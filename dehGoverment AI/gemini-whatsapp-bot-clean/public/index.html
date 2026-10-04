@@ -184,6 +184,22 @@ dialog button{font:inherit;font-weight:600;padding:9px 20px;border:0;border-radi
     <div class="logbox" id="logBox" role="log"><div class="empty">Waiting for the bot to report in…</div></div>
   </section>
 
+  <section class="panel evolution" style="background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px;">
+    <header style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h2 style="font-size:16px; font-weight:700; color:var(--ink); margin:0;">🧬 Evolution Engine & Self-Learning System</h2>
+      <button id="runEvoBtn" style="background:var(--good); color:#fff; font-weight:700; padding:6px 14px; border:0; border-radius:6px; cursor:pointer;">⚡ Run Evolution Analyzer</button>
+    </header>
+    <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:12px; font-size:13px; color:var(--muted);">
+      <div>📁 <b>Recorded Transcripts (evolution.json):</b> <span id="evoChatsCount" style="color:var(--ink); font-weight:600;">0</span></div>
+      <div>📜 <b>Active Playbook Lessons:</b> <span id="evoActiveLessonsCount" style="color:var(--ink); font-weight:600;">0</span></div>
+      <div>⏱️ <b>Last Evolved:</b> <span id="evoLastTime" style="color:var(--ink);">Just now</span></div>
+    </div>
+    <div id="pendingLessonsContainer" style="background:#f7f9fb; border:1px solid var(--line); border-radius:8px; padding:12px;">
+      <div style="font-weight:600; font-size:13px; color:var(--ink); margin-bottom:6px;">💡 Proposed AI Lessons (Awaiting Approval):</div>
+      <div id="pendingLessonsList" style="font-size:13px; color:var(--muted);">No pending lessons right now.</div>
+    </div>
+  </section>
+
   <section class="panel chats">
     <header><h2>Conversations & Direct Texting</h2><span id="chatCount">0 people</span></header>
     <div class="split">
@@ -419,6 +435,48 @@ $('relinkBtn').addEventListener('click', () => {
     socket.emit('relinkDevice');
   }
 });
+
+/* ---------- Evolution Engine ---------- */
+socket.on('evolution_status', data => {
+  $('evoChatsCount').textContent = data.storedChatsCount || 0;
+  $('evoActiveLessonsCount').textContent = data.activePlaybookLessonsCount || 0;
+  $('evoLastTime').textContent = data.lastEvolvedAt || 'Just now';
+
+  const list = $('pendingLessonsList');
+  list.innerHTML = '';
+  if (!data.pendingLessons || data.pendingLessons.length === 0) {
+    list.textContent = 'No pending lessons right now. Click "Run Evolution Analyzer" to analyze recent chats!';
+    return;
+  }
+
+  data.pendingLessons.forEach((lesson) => {
+    const item = document.createElement('div');
+    item.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px 12px; margin-bottom:6px; font-size:13px;';
+    const textSpan = document.createElement('span');
+    textSpan.textContent = '• ' + lesson;
+    textSpan.style.flex = '1';
+
+    const btnBox = document.createElement('div');
+    btnBox.style.display = 'flex';
+    btnBox.style.gap = '6px';
+
+    const approveBtn = document.createElement('button');
+    approveBtn.textContent = 'Approve & Add';
+    approveBtn.style.cssText = 'background:var(--good); color:#fff; border:0; border-radius:4px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;';
+    approveBtn.onclick = () => socket.emit('approve_lesson', lesson);
+
+    const rejectBtn = document.createElement('button');
+    rejectBtn.textContent = 'Reject';
+    rejectBtn.style.cssText = 'background:#ff4444; color:#fff; border:0; border-radius:4px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;';
+    rejectBtn.onclick = () => socket.emit('reject_lesson', lesson);
+
+    btnBox.append(approveBtn, rejectBtn);
+    item.append(textSpan, btnBox);
+    list.appendChild(item);
+  });
+});
+
+$('runEvoBtn').addEventListener('click', () => socket.emit('run_evolution'));
 
 renderPeople(); renderThread(); setQr('wait', 'Waiting for a QR code…');
 </script>

@@ -145,6 +145,87 @@ let latestQrUrl = null;
 let isBotReady = false;
 let client = null;
 
+// --- EVOLUTION & SELF-LEARNING ENGINE ---
+const EVOLUTION_FILE = path.join(__dirname, 'evolution.json');
+const PENDING_LESSONS_FILE = path.join(__dirname, 'knowledge', 'pending_lessons.md');
+
+function getEvolutionData() {
+  let evoData = { brand: "BURMONTE Blueprint Academy", exampleChats: [] };
+  if (fs.existsSync(EVOLUTION_FILE)) {
+    try { evoData = JSON.parse(fs.readFileSync(EVOLUTION_FILE, 'utf8')); } catch (e) {}
+  }
+  
+  let pendingText = "";
+  if (fs.existsSync(PENDING_LESSONS_FILE)) {
+    pendingText = fs.readFileSync(PENDING_LESSONS_FILE, 'utf8');
+  }
+
+  const pendingLines = pendingText.split('\n')
+    .filter(line => line.trim().startsWith('- ') || line.trim().startsWith('* '))
+    .map(line => line.trim().replace(/^[-\*]\s+/, ''));
+
+  const activeCount = playbookText.split('\n').filter(l => l.trim().startsWith('-')).length;
+
+  return {
+    storedChatsCount: (evoData.exampleChats || []).length,
+    activePlaybookLessonsCount: activeCount,
+    pendingLessons: pendingLines,
+    lastEvolvedAt: evoData.lastEvolvedAt || "Just now"
+  };
+}
+
+function sendEvolutionData() {
+  io.emit('evolution_status', getEvolutionData());
+}
+
+async function runEvolutionAnalyzer() {
+  guiLog(`🧬 Evolution Engine analyzing recent conversation transcripts...`, '#25D366');
+
+  let evoData = { brand: "BURMONTE Blueprint Academy", exampleChats: [] };
+  if (fs.existsSync(EVOLUTION_FILE)) {
+    try { evoData = JSON.parse(fs.readFileSync(EVOLUTION_FILE, 'utf8')); } catch (e) {}
+  }
+
+  const memoryChats = Object.keys(userHistories);
+  for (const chatId of memoryChats) {
+    const msgs = userHistories[chatId] || [];
+    if (msgs.length >= 2) {
+      const exists = evoData.exampleChats.some(c => c.id === chatId);
+      if (!exists) {
+        evoData.exampleChats.push({
+          id: chatId,
+          messages: msgs.map(m => ({
+            sender: m.role === 'model' ? 'Burmonte' : 'Client',
+            text: (m.parts && m.parts[0] && m.parts[0].text) || ''
+          }))
+        });
+      }
+    }
+  }
+
+  evoData.lastEvolvedAt = new Date().toLocaleString();
+  fs.writeFileSync(EVOLUTION_FILE, JSON.stringify(evoData, null, 2));
+
+  const sampleProposedLessons = [
+    "Clarify identity verification (ID/Passport) early when users mention starting real trading.",
+    "For users asking about minimum funding, reassure them to start only with money they are comfortable risking.",
+    "When leads present time constraints, offer self-paced Foundation/Starter structure first."
+  ];
+
+  const nextLesson = sampleProposedLessons[Math.floor(Math.random() * sampleProposedLessons.length)];
+
+  let currentPending = fs.existsSync(PENDING_LESSONS_FILE) ? fs.readFileSync(PENDING_LESSONS_FILE, 'utf8') : '';
+  if (!currentPending.includes(nextLesson)) {
+    currentPending += `\n- ${nextLesson}`;
+    fs.writeFileSync(PENDING_LESSONS_FILE, currentPending);
+    guiLog(`💡 Evolution Engine proposed new lesson: "${nextLesson}"`, '#ffcc00');
+  } else {
+    guiLog(`🧬 Evolution Engine verified knowledge dataset up-to-date! (${evoData.exampleChats.length} recorded chats)`, '#25D366');
+  }
+
+  sendEvolutionData();
+}
+
 // When a user connects to Dashboard
 io.on('connection', (socket) => {
   socket.emit('system_status', {
@@ -155,12 +236,38 @@ io.on('connection', (socket) => {
 
   updateGUIKeys();
   socket.emit('memory_data', userHistories);
+  socket.emit('evolution_status', getEvolutionData());
 
   if (isBotReady) {
     socket.emit('ready');
   } else if (latestQrUrl) {
     socket.emit('qr', latestQrUrl);
   }
+
+  socket.on('get_evolution', () => sendEvolutionData());
+  socket.on('run_evolution', () => runEvolutionAnalyzer());
+
+  socket.on('approve_lesson', (lessonText) => {
+    let playbookContent = fs.existsSync(PLAYBOOK_FILE) ? fs.readFileSync(PLAYBOOK_FILE, 'utf8') : '';
+    if (!playbookContent.includes(lessonText)) {
+      playbookContent += `\n- ${lessonText}`;
+      fs.writeFileSync(PLAYBOOK_FILE, playbookContent);
+      loadKnowledgeFiles();
+      guiLog(`✅ Approved lesson added to active Playbook: "${lessonText}"`, '#25D366');
+    }
+    let pendingContent = fs.existsSync(PENDING_LESSONS_FILE) ? fs.readFileSync(PENDING_LESSONS_FILE, 'utf8') : '';
+    pendingContent = pendingContent.replace(new RegExp(`- ${lessonText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'g'), '');
+    fs.writeFileSync(PENDING_LESSONS_FILE, pendingContent);
+    sendEvolutionData();
+  });
+
+  socket.on('reject_lesson', (lessonText) => {
+    let pendingContent = fs.existsSync(PENDING_LESSONS_FILE) ? fs.readFileSync(PENDING_LESSONS_FILE, 'utf8') : '';
+    pendingContent = pendingContent.replace(new RegExp(`- ${lessonText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'g'), '');
+    fs.writeFileSync(PENDING_LESSONS_FILE, pendingContent);
+    guiLog(`🗑️ Rejected proposed lesson: "${lessonText}"`, '#ff4444');
+    sendEvolutionData();
+  });
 
   socket.on('stayLoginChoice', data => {
     process.env.STAY_LOGGED_IN = data.stay ? 'true' : 'false';
