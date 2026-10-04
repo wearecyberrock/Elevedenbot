@@ -414,9 +414,13 @@ async function callOpenAI(promptText, history, chatId) {
       if (resp && resp.output_text) resultText = resp.output_text;
       else if (resp && resp.choices && resp.choices[0]) resultText = resp.choices[0].message.content;
 
-      // If OpenAI Prompt ID lacks knowledge base and says it doesn't have details, fallback to local prompt
-      if (resultText && !/don’t have the current|don't have the current|don’t have programme|don't have program/i.test(resultText)) {
+      // If OpenAI Prompt ID lacks knowledge base and says it doesn't have details or hands off prematurely, fallback to local prompt
+      const isLackingKnowledge = /don’t have|don't have|not available|getting a team member|team member to help|asked a team member/i.test(resultText);
+      if (resultText && !isLackingKnowledge) {
         return sanitizeOutput(resultText);
+      }
+      if (isLackingKnowledge) {
+        guiLog(`⚠️ Prompt ID response lacked knowledge base details. Falling back to local System Prompt + Knowledge Base...`, '#ffcc00');
       }
     } catch (err) {
       errorTracker.logErrorEvent('OPENAI_RESPONSES_FALLBACK', err.message, { promptId: currentPromptId });
