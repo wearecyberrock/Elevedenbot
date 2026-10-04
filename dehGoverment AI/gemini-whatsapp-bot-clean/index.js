@@ -288,11 +288,19 @@ async function callOpenAI(promptText, history, chatId) {
   
   const currentPromptId = promptId || 'pmpt_6ac2d07b85748194a19d228a3b71b21e0c6f0d2d70ec5f6b';
 
+  let conversationContext = "";
+  for (const h of history) {
+    const role = h.role === 'model' ? 'Assistant' : 'User';
+    const text = (h.parts && h.parts[0] && h.parts[0].text) || '';
+    if (text) conversationContext += `${role}: ${text}\n`;
+  }
+  conversationContext += `User: ${promptText}`;
+
   if (currentPromptId && openaiClient.responses && typeof openaiClient.responses.create === 'function') {
     try {
       const resp = await openaiClient.responses.create({
         prompt: { id: currentPromptId, version: "2" },
-        input: promptText
+        input: conversationContext
       });
       if (resp && resp.output_text) return sanitizeOutput(resp.output_text);
       if (resp && resp.choices && resp.choices[0]) return sanitizeOutput(resp.choices[0].message.content);
