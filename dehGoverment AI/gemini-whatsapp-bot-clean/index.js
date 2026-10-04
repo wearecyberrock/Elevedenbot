@@ -100,6 +100,9 @@ let keyHasError = false;
 let openaiKey = process.env.OPENAI_API_KEY ? process.env.OPENAI_API_KEY.trim() : null;
 let promptId = process.env.OPENAI_PROMPT_ID ? process.env.OPENAI_PROMPT_ID.trim() : 'pmpt_6ac2d07b857481939144beb96efb91a00cc166c4582972a6';
 
+// activeProvider options: 'auto', 'bermonte', 'openai', 'gemini'
+let activeProvider = process.env.AI_PROVIDER || 'bermonte';
+
 // Guardrails master toggle switch (default: false / OFF as requested)
 let guardrailsEnabled = process.env.GUARDRAILS_ENABLED === 'true';
 
