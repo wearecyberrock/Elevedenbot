@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ElevEden Bot Console</title>
+<link rel="icon" href="/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#edf1f5; --panel:#fff; --line:#d9e1ea; --ink:#0e2238; --muted:#5f7186;
+  --blue:#1f8ff0; --blue-soft:#e3f1fd; --orange:#f26a1b; --orange-soft:#fdeadd;
+  --good:#12915b; --warn:#c77a00; --bad:#d6382f;
+  --sans:'Manrope',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg)}
+body{font-family:var(--sans);color:var(--ink);font-size:15px;line-height:1.5;min-height:100vh}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+/* Header */
+.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;max-width:1280px;margin:0 auto;padding:20px 24px}
+.brand{display:flex;align-items:center;gap:14px;margin-right:auto}
+.brand img{width:48px;height:48px;border-radius:12px;background:#fff;border:1px solid var(--line);padding:6px;object-fit:contain}
+.brand h1{font-size:20px;font-weight:800;letter-spacing:-.01em;line-height:1.2}
+.brand p{font-size:13px;color:var(--muted)}
+.health{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:500}
+.chip i{width:9px;height:9px;border-radius:50%;background:#aab7c5;flex:none}
+.chip.ok i{background:var(--good)} .chip.warn i{background:var(--warn)} .chip.bad i{background:var(--bad)}
+.chip small{color:var(--muted);font-size:12px;font-weight:400}
+
+/* Layout */
+main{max-width:1280px;margin:0 auto;padding:0 24px 40px;display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.panel>header{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.panel>header h2{font-size:15px;font-weight:800}
+.panel>header span{font-size:13px;color:var(--muted)}
+.conn,.qr,.keys{grid-column:span 4}.log{grid-column:span 5}.chats{grid-column:span 7}
+[hidden]{display:none!important}
+
+/* Connection hero */
+.hero{padding:28px 20px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;flex:1;justify-content:center}
+.orb{width:84px;height:84px;border-radius:50%;background:var(--blue-soft);display:grid;place-items:center;position:relative}
+.orb::before{content:"";width:34px;height:34px;border-radius:50%;background:var(--blue)}
+.orb::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--blue);opacity:0}
+.hero[data-state=ready] .orb::after{animation:ring 2.4s ease-out infinite}
+.hero[data-state=starting] .orb::before{background:var(--warn);animation:blink 1.2s ease-in-out infinite}
+.hero[data-state=starting] .orb{background:#fbf0d9}
+.hero[data-state=qr] .orb{background:var(--orange-soft)} .hero[data-state=qr] .orb::before{background:var(--orange)}
+.hero[data-state=off] .orb{background:#fbe3e1} .hero[data-state=off] .orb::before{background:var(--bad)}
+@keyframes ring{0%{transform:scale(.9);opacity:.7}100%{transform:scale(1.5);opacity:0}}
+@keyframes blink{50%{opacity:.35}}
+.hero h3{font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+.hero p{color:var(--muted);max-width:30ch}
+.qrwrap{padding:20px;display:flex;flex-direction:column;align-items:center;gap:12px;flex:1}
+.qrframe{width:240px;height:240px;border:3px solid var(--line);border-radius:16px;background:#fff;display:grid;place-items:center;padding:10px;font:inherit;color:var(--muted);cursor:default;text-align:center}
+.qrframe[data-state=qr]{border-color:var(--orange);cursor:zoom-in}
+.qrframe[data-state=linked]{border-color:var(--good);color:var(--good)}
+.qrframe[data-state=off]{border-color:var(--bad);color:var(--bad)}
+.qrframe img{width:100%;height:100%;display:block;image-rendering:pixelated}
+.qrmsg{padding:12px;font-size:14px;font-weight:500;max-width:22ch}
+.qrage{font-size:13px;color:var(--muted);min-height:20px;text-align:center}
+.steps{align-self:stretch;padding:14px 0 0 20px;border-top:1px solid var(--line);font-size:14px;display:flex;flex-direction:column;gap:6px}
+.qrframe[data-state=linked]~.steps{opacity:.4}
+dialog{border:0;border-radius:16px;padding:20px;width:min(92vw,500px);text-align:center;color:var(--ink)}
+dialog::backdrop{background:rgba(14,34,56,.65)}
+dialog img{width:100%;display:block;margin:0 auto 14px;image-rendering:pixelated}
+dialog button{font:inherit;font-weight:600;padding:9px 20px;border:0;border-radius:10px;background:var(--ink);color:#fff;cursor:pointer}
+
+/* Log */
+.logbox{background:var(--ink);color:#c9d6e4;font-family:var(--mono);font-size:12.5px;line-height:1.65;padding:14px 18px;height:420px;overflow-y:auto;flex:1}
+.logbox div{white-space:pre-wrap;word-break:break-word}
+.logbox time{color:#6f87a1;margin-right:10px}
+.logbox .empty{color:#6f87a1}
+
+/* Chats */
+.split{display:grid;grid-template-columns:270px 1fr;height:520px}
+.people{border-right:1px solid var(--line);overflow-y:auto;height:100%}
+.person{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 16px;cursor:pointer;font:inherit;color:inherit}
+.person:hover{background:#f5f8fb}
+.person[aria-current=true]{background:var(--blue-soft);box-shadow:inset 3px 0 0 var(--blue)}
+.person b{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:600}
+.person b em{font-style:normal;font-weight:500;font-size:12px;color:var(--muted);flex:none}
+.person span{display:block;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-main{display:flex;flex-direction:column;height:100%;min-width:0;overflow:hidden;background:#f7f9fb}
+.thread{flex:1;min-height:0;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:8px}
+.thread h4{font-size:14px;font-weight:800;margin-bottom:6px;position:sticky;top:0;background:#f7f9fb;padding:4px 0;z-index:2}
+.thread h4 small{font-weight:400;color:var(--muted);margin-left:6px}
+.sendbox{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);background:#fff;flex-shrink:0}
+.msg{max-width:78%;padding:9px 13px;border-radius:14px;font-size:14px;white-space:pre-wrap;word-break:break-word}
+.msg.user{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg.bot{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:4px}
+.blank{margin:auto;text-align:center;color:var(--muted);max-width:32ch;padding:20px}
+.blank b{display:block;color:var(--ink);margin-bottom:4px}
+
+/* Keys */
+.keylist{padding:14px 18px;display:flex;flex-direction:column;gap:8px;flex:1}
+.key{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px}
+.key i{width:10px;height:10px;border-radius:50%;background:#aab7c5;flex:none}
+.key small{margin-left:auto;color:var(--muted);font-size:12.5px;text-align:right}
+.key.active{border-color:var(--blue);background:var(--blue-soft)} .key.active i{background:var(--blue)}
+.key.error{border-color:var(--bad);background:#fdeeed} .key.error i{background:var(--bad)}
+.addkey{display:flex;gap:8px;padding:10px 18px;border-top:1px solid var(--line)}
+.addkey input{flex:1;min-width:0;font:inherit;font-size:13.5px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.addkey button{font:inherit;font-weight:600;font-size:13.5px;padding:8px 14px;border:0;border-radius:10px;background:var(--orange);color:#fff;cursor:pointer}
+.addkey button:hover{opacity:.9}
+
+@media (max-width:960px){
+  .conn,.qr,.log,.chats,.keys{grid-column:span 12}
+  .split{grid-template-columns:1fr;grid-template-rows:170px 1fr;height:520px}
+  .people{border-right:0;border-bottom:1px solid var(--line)}
+  .top,main{padding-left:16px;padding-right:16px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="brand">
+    <img src="/logo.png" alt="ElevEden logo" onerror="this.style.display='none'">
+    <div><h1>ElevEden Bot</h1><p>WhatsApp assistant console</p></div>
+  </div>
+  <div class="health" aria-label="System health">
+    <div class="chip" id="envRow"><i></i>Config <small id="envCheck">checking</small></div>
+    <div class="chip" id="memRow"><i></i>Memory <small id="memCheck">checking</small></div>
+    <div class="chip" id="coreRow"><i></i>Browser <small id="coreCheck">checking</small></div>
+  </div>
+</div>
+
+<main>
+  <section class="panel conn">
+    <header><h2>Connection</h2><span id="connSub">WhatsApp</span></header>
+    <div class="hero" id="hero" data-state="starting" aria-live="polite">
+      <div class="orb"></div>
+      <h3 id="connTitle">Starting up</h3>
+      <p id="connText">The server is booting. This usually takes a few seconds.</p>
+      <button id="relinkBtn" style="margin-top:12px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--ink)">🔄 Transfer Device / New QR</button>
+    </div>
+  </section>
+
+  <section class="panel qr">
+    <header><h2>Link a phone</h2><span id="qrSub">Waiting</span></header>
+    <div class="qrwrap">
+      <button class="qrframe" id="qrFrame" data-state="wait" aria-label="Open QR code full size" disabled>
+        <img id="qrcode" alt="WhatsApp pairing QR code" hidden>
+        <div class="qrmsg" id="qrMsg">Waiting for a QR code…</div>
+      </button>
+      <p class="qrage" id="qrAge" aria-live="polite"></p>
+      <ol class="steps">
+        <li>Open WhatsApp on the phone you want to link.</li>
+        <li>Go to Linked devices and tap Link a device.</li>
+        <li>Point the camera at the code above.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="panel keys">
+    <header><h2>AI & API Configuration</h2><span id="keyCount"></span></header>
+    <div class="addkey" style="border-bottom:1px solid var(--line);background:#f7f9fb;align-items:center;padding:10px 18px;flex-wrap:wrap;gap:6px">
+      <span style="font-size:13px;font-weight:600;color:var(--muted);width:100%">Active AI Persona Mode:</span>
+      <button id="providerBermonteBtn" style="background:#8a2be2;padding:6px 12px;font-size:12px;border-radius:6px;color:#fff;font-weight:700">🏆 Bermonte - ChatGPT AI & Prompt ID</button>
+      <button id="providerAutoBtn" style="background:var(--ink);padding:6px 12px;font-size:12px;border-radius:6px">🤖 Auto</button>
+      <button id="providerOpenAiBtn" style="background:#5f7186;padding:6px 12px;font-size:12px;border-radius:6px">⚡ OpenAI</button>
+      <button id="providerGeminiBtn" style="background:#5f7186;padding:6px 12px;font-size:12px;border-radius:6px">💎 Gemini</button>
+    </div>
+    <div class="keylist" id="keyContainer"><div class="blank">Loading keys…</div></div>
+    <div class="addkey">
+      <input id="newKeyInput" type="password" autocomplete="off" placeholder="Paste Gemini or OpenAI (sk-...) key" aria-label="New API key">
+      <button id="addKeyBtn">Add key</button>
+    </div>
+    <div class="addkey">
+      <input id="promptIdInput" type="text" autocomplete="off" placeholder="Attach Prompt ID (e.g. pmpt_...)" aria-label="OpenAI Prompt ID">
+      <button id="setPromptBtn" style="background:var(--blue)">Attach Prompt</button>
+    </div>
+  </section>
+
+  <section class="panel log">
+    <header><h2>Live activity</h2><span>Newest at the bottom</span></header>
+    <div class="logbox" id="logBox" role="log"><div class="empty">Waiting for the bot to report in…</div></div>
+  </section>
+
+  <section class="panel chats">
+    <header><h2>Conversations & Direct Texting</h2><span id="chatCount">0 people</span></header>
+    <div class="split">
+      <div class="people" id="people"></div>
+      <div class="chat-main">
+        <div class="thread" id="thread"></div>
+        <div class="sendbox">
+          <input id="adminMsgInput" type="text" placeholder="Type a message to send directly as WhatsApp bot..." style="flex:1;min-width:0;font:inherit;font-size:14px;padding:9px 12px;border:1px solid var(--line);border-radius:8px">
+          <button id="adminSendBtn" style="font:inherit;font-weight:600;font-size:14px;padding:9px 16px;border:0;border-radius:8px;background:var(--good);color:#fff;cursor:pointer">Send</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="qrDialog"><img id="qrBig" alt="QR code, large"><button id="qrClose">Close</button></dialog>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+const $ = id => document.getElementById(id);
+let histories = {};
+let selected = null;
+let qrAt = 0, liveAt = 0;
+
+/* ---------- helpers ---------- */
+function el(tag, cls, text){
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function cleanText(h){
+  return (h.parts && h.parts[0] && h.parts[0].text || '').replace(/\[Message from.*?\]:\s*/, '');
+}
+function whoIs(id){
+  const phone = id.split('@')[0];
+  const first = (histories[id] || []).find(h => h.role === 'user');
+  const m = first && first.parts[0] && first.parts[0].text && first.parts[0].text.match(/\[Message from (.*?)\]/);
+  return { name: m ? m[1] : '+' + phone, phone: m ? '+' + phone : '' };
+}
+
+/* ---------- connection ---------- */
+function setConn(state, title, text, sub){
+  $('hero').dataset.state = state;
+  $('connTitle').textContent = title;
+  $('connText').textContent = text;
+  $('connSub').textContent = sub;
+}
+function setQr(state, msg){
+  const f = $('qrFrame');
+  f.dataset.state = state;
+  f.disabled = state !== 'qr';
+  $('qrcode').hidden = state !== 'qr';
+  $('qrMsg').hidden = state === 'qr';
+  $('qrMsg').textContent = msg || '';
+  $('qrSub').textContent = {wait:'Waiting', qr:'Ready to scan', linked:'Linked', off:'Offline'}[state];
+  if (state !== 'qr') $('qrAge').textContent = '';
+}
+function ago(ms){
+  const s = Math.floor(ms / 1000);
+  if (s < 60) return s + 's';
+  const m = Math.floor(s / 60);
+  return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
+}
+setInterval(() => {
+  if (qrAt) $('qrAge').textContent = 'Code refreshed ' + ago(Date.now() - qrAt) + ' ago. It renews on its own.';
+  if (liveAt) $('connText').textContent = 'Connected to WhatsApp for ' + ago(Date.now() - liveAt) + '.';
+}, 1000);
+$('qrFrame').addEventListener('click', () => { $('qrBig').src = $('qrcode').src; $('qrDialog').showModal(); });
+$('qrClose').addEventListener('click', () => $('qrDialog').close());
+$('qrDialog').addEventListener('click', e => { if (e.target === $('qrDialog')) $('qrDialog').close(); });
+socket.on('qr', url => {
+  $('qrcode').src = url;
+  if ($('qrDialog').open) $('qrBig').src = url;
+  qrAt = Date.now(); liveAt = 0;
+  setQr('qr');
+  setConn('qr', 'Waiting for a scan', 'Scan the code in the Link a phone card.', 'Not linked');
+});
+socket.on('ready', () => {
+  qrAt = 0; liveAt = Date.now();
+  if ($('qrDialog').open) $('qrDialog').close();
+  setQr('linked', 'Phone linked. Nothing to scan.');
+  setConn('ready', 'Bot is live', 'Connected to WhatsApp.', 'Connected');
+});
+socket.on('disconnected', () => { qrAt = 0; liveAt = 0; setQr('off', 'Link lost. Restart the server to get a new code.'); setConn('off', 'Disconnected', 'The WhatsApp link dropped. Restart the server to reconnect.', 'Offline'); });
+socket.on('connect_error', () => { qrAt = 0; liveAt = 0; setQr('off', 'Cannot reach the server.'); setConn('off', 'Server unreachable', 'The dashboard cannot reach the bot server. Check that it is running.', 'Offline'); });
+
+/* ---------- health ---------- */
+function health(rowId, textId, ok, okText, badText, bad){
+  const row = $(rowId);
+  row.className = 'chip ' + (ok ? 'ok' : bad);
+  $(textId).textContent = ok ? okText : badText;
+}
+socket.on('system_status', s => {
+  health('envRow','envCheck', s.envOk, 'ok', 'missing', 'bad');
+  health('memRow','memCheck', s.memoryOk, 'ok', 'new file', 'warn');
+  health('coreRow','coreCheck', s.browserOk, 'ok', 'error', 'bad');
+});
+
+/* ---------- logs ---------- */
+socket.on('log', data => {
+  const box = $('logBox');
+  const empty = box.querySelector('.empty');
+  if (empty) empty.remove();
+  const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 40;
+  const line = el('div');
+  const t = el('time', '', new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}));
+  const msg = el('span', '', data.msg);
+  if (data.color && data.color.toLowerCase() !== '#25d366') msg.style.color = data.color;
+  else if (data.color) msg.style.color = '#5cc0ff';
+  line.append(t, msg);
+  box.appendChild(line);
+  while (box.children.length > 500) box.firstChild.remove();
+  if (stick) box.scrollTop = box.scrollHeight;
+});
+
+/* ---------- keys & provider selection ---------- */
+socket.on('keys', d => {
+  const box = $('keyContainer');
+  box.innerHTML = '';
+  const total = d.total || 1;
+  $('keyCount').textContent = total + (total === 1 ? ' key' : ' keys');
+
+  // Update Provider Toggle Highlights
+  const act = d.activeProvider || 'bermonte';
+  $('providerBermonteBtn').style.background = act === 'bermonte' ? '#8a2be2' : '#5f7186';
+  $('providerAutoBtn').style.background = act === 'auto' ? 'var(--good)' : '#5f7186';
+  $('providerOpenAiBtn').style.background = act === 'openai' ? 'var(--good)' : '#5f7186';
+  $('providerGeminiBtn').style.background = act === 'gemini' ? 'var(--good)' : '#5f7186';
+
+  // Gemini Keys
+  for (let i = 0; i < total; i++){
+    const isCur = i === d.current && act === 'gemini';
+    const row = el('div', 'key' + (isCur ? (d.error ? ' error' : ' active') : ''));
+    row.append(el('i'), el('span', '', 'Gemini Key ' + (i + 1)),
+      el('small', '', isCur ? 'In use (MAIN)' : (act === 'auto' ? 'Auto Fallback' : 'Standby')));
+    box.appendChild(row);
+  }
+
+  // OpenAI / Bermonte Status
+  if (d.openaiActive) {
+    const isCurO = act === 'bermonte' || act === 'openai' || act === 'auto';
+    const oRow = el('div', 'key' + (isCurO ? ' active' : ''));
+    oRow.append(el('i'), el('span', '', 'OpenAI ChatGPT API (BURMONTE)'),
+      el('small', '', isCurO ? (act === 'bermonte' ? 'BURMONTE Sales Agent (MAIN)' : (act === 'openai' ? 'OpenAI (MAIN)' : 'Primary (Auto)')) : 'Standby'));
+    box.appendChild(oRow);
+  }
+
+  if (d.promptId) {
+    $('promptIdInput').value = d.promptId;
+  }
+});
+
+$('providerBermonteBtn').addEventListener('click', () => socket.emit('select_active_provider', 'bermonte'));
+$('providerAutoBtn').addEventListener('click', () => socket.emit('select_active_provider', 'auto'));
+$('providerOpenAiBtn').addEventListener('click', () => socket.emit('select_active_provider', 'openai'));
+$('providerGeminiBtn').addEventListener('click', () => socket.emit('select_active_provider', 'gemini'));
+
+function addKey(){
+  const input = $('newKeyInput');
+  const v = input.value.trim();
+  if (!v) return;
+  socket.emit('add_key', v);
+  input.value = '';
+}
+$('addKeyBtn').addEventListener('click', addKey);
+$('newKeyInput').addEventListener('keydown', e => { if (e.key === 'Enter') addKey(); });
+
+$('setPromptBtn').addEventListener('click', () => {
+  const pid = $('promptIdInput').value.trim();
+  socket.emit('set_prompt_id', pid);
+});
+
+/* ---------- conversations ---------- */
+socket.on('memory_data', data => {
+  histories = data || {};
+  renderPeople();
+  renderThread();
+});
+function renderPeople(){
+  const ids = Object.keys(histories);
+  const list = $('people');
+  $('chatCount').textContent = ids.length + (ids.length === 1 ? ' person' : ' people');
+  list.innerHTML = '';
+  if (!ids.length){ list.appendChild(blank('No chats yet', 'Messages will show up here once someone texts the bot.')); return; }
+  if (!selected || !histories[selected]) selected = ids[0];
+  ids.forEach(id => {
+    const h = histories[id];
+    const w = whoIs(id);
+    const b = el('button', 'person');
+    b.setAttribute('aria-current', id === selected);
+    const top = el('b'); top.append(el('span', '', w.name), el('em', '', h.length + ' msgs'));
+    const last = h.length ? cleanText(h[h.length - 1]) : '';
+    b.append(top, el('span', '', last));
+    b.addEventListener('click', () => { selected = id; renderPeople(); renderThread(true); });
+    list.appendChild(b);
+  });
+}
+function renderThread(jump){
+  const box = $('thread');
+  const stick = jump || box.scrollTop + box.clientHeight >= box.scrollHeight - 60;
+  box.innerHTML = '';
+  if (!selected || !histories[selected]){
+    box.appendChild(blank('Pick a conversation', 'Select a person on the left to read everything they have said to the bot.'));
+    return;
+  }
+  const w = whoIs(selected);
+  const head = el('h4', '', w.name);
+  if (w.phone) head.appendChild(el('small', '', w.phone));
+  box.appendChild(head);
+  histories[selected].forEach(h => box.appendChild(el('div', 'msg ' + (h.role === 'model' ? 'bot' : 'user'), cleanText(h))));
+  if (stick) box.scrollTop = box.scrollHeight;
+}
+function blank(title, text){
+  const d = el('div', 'blank');
+  d.append(el('b', '', title), document.createTextNode(text));
+  return d;
+}
+
+function sendAdminMsg() {
+  const input = $('adminMsgInput');
+  const text = input.value.trim();
+  if (!text || !selected) return;
+  socket.emit('send_whatsapp_msg', { recipient: selected, text });
+  input.value = '';
+}
+$('adminSendBtn').addEventListener('click', sendAdminMsg);
+$('adminMsgInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendAdminMsg(); });
+
+$('relinkBtn').addEventListener('click', () => {
+  if (confirm('Are you sure you want to log out the current phone and generate a new QR code?')) {
+    socket.emit('relinkDevice');
+  }
+});
+
+renderPeople(); renderThread(); setQr('wait', 'Waiting for a QR code…');
+</script>
+</body>
+</html>
