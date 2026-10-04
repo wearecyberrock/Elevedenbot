@@ -97,7 +97,7 @@ let currentKeyIndex = 0;
 let keyHasError = false;
 
 let openaiKey = process.env.OPENAI_API_KEY ? process.env.OPENAI_API_KEY.trim() : null;
-let promptId = process.env.OPENAI_PROMPT_ID ? process.env.OPENAI_PROMPT_ID.trim() : 'pmpt_6ac2d07b85748194a19d228a3b71b21e0c6f0d2d70ec5f6b';
+let promptId = process.env.OPENAI_PROMPT_ID ? process.env.OPENAI_PROMPT_ID.trim() : 'pmpt_6ac2d07b857481939144beb96efb91a00cc166c4582972a6';
 
 // activeProvider options: 'auto', 'bermonte', 'openai', 'gemini'
 let activeProvider = process.env.AI_PROVIDER || 'bermonte';
@@ -286,7 +286,7 @@ let isProcessingQueue = false;
 async function callOpenAI(promptText, history, chatId) {
   if (!openaiClient || !openaiKey) throw new Error("OpenAI API Key not configured!");
   
-  const currentPromptId = promptId || 'pmpt_6ac2d07b85748194a19d228a3b71b21e0c6f0d2d70ec5f6b';
+  const currentPromptId = promptId || 'pmpt_6ac2d07b857481939144beb96efb91a00cc166c4582972a6';
 
   let conversationContext = "";
   for (const h of history) {
