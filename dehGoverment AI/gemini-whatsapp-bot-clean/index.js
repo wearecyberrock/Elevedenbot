@@ -410,8 +410,14 @@ async function callOpenAI(promptText, history, chatId) {
         prompt: { id: currentPromptId, version: "2" },
         input: conversationContext
       });
-      if (resp && resp.output_text) return sanitizeOutput(resp.output_text);
-      if (resp && resp.choices && resp.choices[0]) return sanitizeOutput(resp.choices[0].message.content);
+      let resultText = "";
+      if (resp && resp.output_text) resultText = resp.output_text;
+      else if (resp && resp.choices && resp.choices[0]) resultText = resp.choices[0].message.content;
+
+      // If OpenAI Prompt ID lacks knowledge base and says it doesn't have details, fallback to local prompt
+      if (resultText && !/don’t have the current|don't have the current|don’t have programme|don't have program/i.test(resultText)) {
+        return sanitizeOutput(resultText);
+      }
     } catch (err) {
       errorTracker.logErrorEvent('OPENAI_RESPONSES_FALLBACK', err.message, { promptId: currentPromptId });
     }
@@ -537,6 +543,12 @@ async function processQueue(botClient) {
     const capInfo = guardrails.trackGlobalCalls();
     if (capInfo.isAlertThreshold) {
       guiLog(`⚠️ GLOBAL API CALL ALERT: Reached ${capInfo.totalCalls}/${capInfo.limit} daily calls (80% threshold).`, '#ffcc00');
+    }
+
+    // Auto-flag human handoff if response handed off to human/team member
+    if (/team\s+member|getting\s+a\s+team\s+member|asked\s+a\s+team\s+member/i.test(finalResponse)) {
+      humanHandoffs[senderId] = true;
+      guiLog(`🚩 Auto-flagged Chat ${senderId} for Human Handoff. AI auto-reply paused.`, '#ff00ff');
     }
 
     userHistories[senderId].push({ role: 'user', parts: [{ text: messageWithContext }] });
