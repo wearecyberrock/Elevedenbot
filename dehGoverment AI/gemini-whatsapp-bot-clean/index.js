@@ -13,6 +13,7 @@ const http = require('http');
 const { Server } = require('socket.io');
 
 const errorTracker = require('./error_tracker');
+const guardrails = require('./guardrails');
 
 const app = express();
 
@@ -79,6 +80,10 @@ function buildSystemInstruction(chatId = null) {
   prompt += "\n\n=== BUSINESS FACTS ===\n" + (businessFactsText || "DERIV LINK: https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/");
   prompt += "\n\n=== PLAYBOOK (Approved Lessons) ===\n" + (playbookText || "Answer questions first before asking next question.");
   prompt += "\n\n=== EXAMPLES ===\n" + (examplesText || "");
+  if (chatId) {
+    const counters = guardrails.getChatCounters(chatId);
+    prompt += `\n\n=== CHAT SECURITY COUNTERS ===\nOFF_TOPIC_STREAK: ${counters.off_topic_streak}\nMANIPULATION_STRIKES: ${counters.manipulation_strikes}`;
+  }
   return prompt;
 }
 
@@ -374,15 +379,30 @@ async function processQueue(botClient) {
   try {
     if (!userHistories[senderId]) userHistories[senderId] = [];
 
-    const response = await generateAIResponse(messageWithContext, userHistories[senderId], senderId);
+    const rawResponse = await generateAIResponse(messageWithContext, userHistories[senderId], senderId);
+
+    // Prompt K: Check output leak & security rules
+    const leakCheck = guardrails.checkReplyLeaks(rawResponse, systemPromptText, playbookText, examplesText, senderId);
+    let finalResponse = rawResponse;
+    if (leakCheck.isBlocked) {
+      errorTracker.logErrorEvent('GUARDRAIL_BLOCKED_REPLY', leakCheck.reason, { senderId, rawResponse });
+      guiLog(`🛡️ Guardrail Blocked Reply to ${senderId}: ${leakCheck.reason}`, '#ff4444');
+      finalResponse = leakCheck.safeReply;
+    }
+
+    // Prompt L: Track global daily API call cap
+    const capInfo = guardrails.trackGlobalCalls();
+    if (capInfo.isAlertThreshold) {
+      guiLog(`⚠️ GLOBAL API CALL ALERT: Reached ${capInfo.totalCalls}/${capInfo.limit} daily calls (80% threshold).`, '#ffcc00');
+    }
 
     userHistories[senderId].push({ role: 'user', parts: [{ text: messageWithContext }] });
-    userHistories[senderId].push({ role: 'model', parts: [{ text: response }] });
+    userHistories[senderId].push({ role: 'model', parts: [{ text: finalResponse }] });
     saveMemory();
 
     const providerLabel = activeProvider === 'bermonte' ? 'BURMONTE-SOP' : activeProvider.toUpperCase();
-    guiLog(`🤖 Bot [${providerLabel}]: ${response}`, "#ff00ff");
-    try { await msgObject.reply(response); } catch (e) {}
+    guiLog(`🤖 Bot [${providerLabel}]: ${finalResponse}`, "#ff00ff");
+    try { await msgObject.reply(finalResponse); } catch (e) {}
 
     keyHasError = false;
     updateGUIKeys();
@@ -473,7 +493,7 @@ function initWhatsAppClient() {
     if (!msg.body || msg.isStatus || msg.fromMe) return;
 
     const text = msg.body.trim().toLowerCase();
-    guiLog(`👤 Received: ${msg.body}`, '#ffffff');
+    guiLog(`👤 Received: ${guardrails.redactSecrets(msg.body)}`, '#ffffff');
 
     // Section 1 Rule: Check for Human Handoff Triggers
     const handoffTriggers = /human|person|agent|refund|dispute|scam|scammed|ready to pay|under 18|gambling|delete my data/i;
@@ -481,6 +501,23 @@ function initWhatsAppClient() {
       humanHandoffs[msg.from] = true;
       guiLog(`🚩 Human Handoff triggered for ${msg.from}! Flagging chat for human team member.`, '#ff00ff');
       await msg.reply("I'm getting a team member to help with this. They'll message you here.");
+      return;
+    }
+
+    // Prompt L: Rate Limiter Check (8 msg/min, 150 msg/day per customer)
+    const rateCheck = guardrails.checkRateLimits(msg.from);
+    if (rateCheck.limited) {
+      guiLog(`⚠️ Rate limit triggered for ${msg.from}: ${rateCheck.reason}`, '#ffcc00');
+      await msg.reply("Give me a moment, I'll be right back with you.");
+      return;
+    }
+
+    // Prompt J: Security Classifier & Strikes Check
+    const classification = guardrails.classifyCustomerMessage(msg.from, msg.body);
+    if (classification.triggerHuman) {
+      humanHandoffs[msg.from] = true;
+      guiLog(`🚩 Security Guardrail triggered for ${msg.from}! Flagging chat for human. (Off-topic streak: ${classification.off_topic_streak}, Manipulation strikes: ${classification.manipulation_strikes})`, '#ff00ff');
+      await msg.reply("I'm getting a team member to step in to help with this. They'll message you here.");
       return;
     }
 
@@ -534,10 +571,12 @@ function initWhatsAppClient() {
       }
     }
 
-    // Add message to processing queue
+    // Prompt I: Wrap Customer Message in clear delimiters & truncate to 1000 chars
+    const wrappedText = guardrails.wrapCustomerMessage(msg.body);
+
     messageQueue.push({
       senderId: msg.from,
-      messageWithContext: msg.body,
+      messageWithContext: wrappedText,
       msgObject: msg,
       retryCount: 0
     });
