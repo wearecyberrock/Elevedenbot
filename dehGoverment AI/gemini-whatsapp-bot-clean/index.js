@@ -40,16 +40,46 @@ function guiLog(msg, color = "#a9a9a9") {
   io.emit('log', { msg, color });
 }
 
-// Load Evolution Training Data
-let evolutionData = null;
-const EVOLUTION_FILE = path.join(__dirname, 'evolution.json');
-if (fs.existsSync(EVOLUTION_FILE)) {
+// --- DYNAMIC KNOWLEDGE LOADER & FILE WATCHERS ---
+const SYSTEM_PROMPT_FILE = path.join(__dirname, 'prompts', 'system_prompt.txt');
+const BUSINESS_FILE = path.join(__dirname, 'knowledge', 'business.md');
+const PLAYBOOK_FILE = path.join(__dirname, 'knowledge', 'playbook.md');
+const EXAMPLES_FILE = path.join(__dirname, 'knowledge', 'examples.md');
+
+let systemPromptText = "";
+let businessFactsText = "";
+let playbookText = "";
+let examplesText = "";
+
+function loadKnowledgeFiles() {
   try {
-    evolutionData = JSON.parse(fs.readFileSync(EVOLUTION_FILE, 'utf8'));
-    console.log("📜 Evolution chat records & sales flow loaded successfully!");
+    if (fs.existsSync(SYSTEM_PROMPT_FILE)) systemPromptText = fs.readFileSync(SYSTEM_PROMPT_FILE, 'utf8');
+    if (fs.existsSync(BUSINESS_FILE)) businessFactsText = fs.readFileSync(BUSINESS_FILE, 'utf8');
+    if (fs.existsSync(PLAYBOOK_FILE)) playbookText = fs.readFileSync(PLAYBOOK_FILE, 'utf8');
+    if (fs.existsSync(EXAMPLES_FILE)) examplesText = fs.readFileSync(EXAMPLES_FILE, 'utf8');
+    console.log("📜 All knowledge files (system prompt, business, playbook, examples) loaded!");
   } catch (e) {
-    console.error("Error reading evolution.json:", e);
+    console.error("Error loading knowledge files:", e);
   }
+}
+loadKnowledgeFiles();
+
+// Watch knowledge folder for live hot-reloading without restarts
+const knowledgeDir = path.join(__dirname, 'knowledge');
+if (fs.existsSync(knowledgeDir)) {
+  fs.watch(knowledgeDir, (eventType, filename) => {
+    console.log(`🔄 Knowledge file ${filename} modified! Hot-reloading...`);
+    loadKnowledgeFiles();
+    updateGUIKeys();
+  });
+}
+
+function buildSystemInstruction(chatId = null) {
+  let prompt = systemPromptText || "You are the WhatsApp assistant for BURMONTE.";
+  prompt += "\n\n=== BUSINESS FACTS ===\n" + (businessFactsText || "DERIV LINK: https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/");
+  prompt += "\n\n=== PLAYBOOK (Approved Lessons) ===\n" + (playbookText || "Answer questions first before asking next question.");
+  prompt += "\n\n=== EXAMPLES ===\n" + (examplesText || "");
+  return prompt;
 }
 
 // --- API KEYS & PROVIDER SETUP ---
@@ -62,62 +92,12 @@ let currentKeyIndex = 0;
 let keyHasError = false;
 
 let openaiKey = process.env.OPENAI_API_KEY ? process.env.OPENAI_API_KEY.trim() : null;
-let promptId = process.env.OPENAI_PROMPT_ID ? process.env.OPENAI_PROMPT_ID.trim() : 'pmpt_6ac29dc05a1c8194a19d228a3b71b21e0c6f0d2d70ec5f6b';
+let promptId = process.env.OPENAI_PROMPT_ID ? process.env.OPENAI_PROMPT_ID.trim() : 'pmpt_6ac2d07b85748194a19d228a3b71b21e0c6f0d2d70ec5f6b';
 
 // activeProvider options: 'auto', 'bermonte', 'openai', 'gemini'
 let activeProvider = process.env.AI_PROVIDER || 'bermonte';
 
 let openaiClient = openaiKey ? new OpenAI({ apiKey: openaiKey }) : null;
-
-// System Prompts
-const GENERAL_SYSTEM_PROMPT = "You are 'Jahtara', a helpful, friendly, and engaging assistant in WhatsApp chats.";
-
-const DERIV_LINK = (evolutionData && evolutionData.derivLink) || "https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/";
-
-const BERMONTE_STRICT_PROMPT = `STRICT SALES FLOW ENFORCEMENT PROTOCOL:
-You are the official BURMONTE Blueprint Academy WhatsApp Sales Flow Agent.
-You MUST strictly follow this exact 8-step sales funnel ONE STEP AT A TIME. Do NOT skip steps or jump ahead.
-
-[Step 1: Greeting & Request Name]
-- Warmly greet the client. If their name is not known, ask for their name so you can address them properly. Once name is given, move to Step 2.
-
-[Step 2: Send Deriv Registration Link]
-- Send Deriv link: ${DERIV_LINK}
-- Explain: "As it’s currently the most user friendly platform and very compatible with Jamaica’s banking infrastructure."
-- Tell them: "Once you’ve completed the registration, just let me know here and we’ll continue."
-
-[Step 3: Confirm Identity Verification]
-- Ask: "Before we move forward, did you also click 'Try Real Trading' and complete the identity verification? You’ll normally need a valid ID such as your passport, driver’s licence or national ID."
-
-[Step 4: Assess Trading Experience, Schedule & Capital]
-- Ask where they are with trading (first time vs. traded before).
-- Ask their current schedule (working full-time, studying, running a business).
-- Ask planned starting capital ($20, $50 USD, etc.).
-
-[Step 5: Pitch Blueprint Academy Value]
-- Explain: "Getting the Deriv account set up was really just the first part. The next thing is making sure you don't go from having access to the market straight into placing random trades without a proper structure behind what you're doing. That’s actually why we built Blueprint Academy—to help traders develop a structured approach around strategy, execution, risk management and trading psychology, while learning alongside experienced traders instead of trying to figure everything out through trial and error."
-
-[Step 6: Gauge Support Level]
-- Ask: "Which would fit you better: something more independent, or would you prefer closer guidance while you’re developing?"
-
-[Step 7: Recommend Blueprint Elite ($90,000 JMD)]
-- If they prefer closer guidance, recommend Blueprint Elite ($90,000 JMD) which includes 1-on-1 coaching, individual account reviews, performance analysis, and trading-journal reviews.
-- Ask: "Would you like to start with that level of support?"
-
-[Step 8: Closing & Bank Selection]
-- Ask timeline (today/tomorrow).
-- Ask preferred bank (NCB or Scotiabank).
-- Provide NCB/Scotiabank details for JMD $90,000 and request payment confirmation receipt.
-
-STRICT OBJECTION & QUESTION RULES:
-- If asked "Why Deriv", reply: "As it’s currently the most user friendly platform and very compatible with Jamaica’s banking infrastructure."
-- If client says they have their own strategy: Reassure them that guidance optimizes entries, exits, risk management, and journal reviews without discarding their strategy.
-- If client is hostile or price shocked: De-escalate politely and wish them success.`;
-
-function getSystemPrompt() {
-  if (activeProvider === 'bermonte') return BERMONTE_STRICT_PROMPT;
-  return GENERAL_SYSTEM_PROMPT;
-}
 
 function updateGUIKeys() {
   io.emit('keys', {
@@ -130,9 +110,10 @@ function updateGUIKeys() {
   });
 }
 
-// --- PERMANENT CHAT MEMORY ---
+// --- PERMANENT CHAT MEMORY & HANDOFF TRACKER ---
 const MEMORY_FILE = path.join(__dirname, 'chat_memory.json');
 let userHistories = {};
+let humanHandoffs = {}; // tracks chats marked as needing human intervention
 
 if (fs.existsSync(MEMORY_FILE)) {
   try {
@@ -206,7 +187,7 @@ io.on('connection', (socket) => {
     if (['auto', 'bermonte', 'openai', 'gemini'].includes(provider)) {
       activeProvider = provider;
       process.env.AI_PROVIDER = provider;
-      const displayTitle = provider === 'bermonte' ? 'BURMONTE Strict Sales Flow Agent' : provider.toUpperCase();
+      const displayTitle = provider === 'bermonte' ? 'BURMONTE Strict SOP (Section 1 Prompt)' : provider.toUpperCase();
       guiLog(`🔀 Active Mode switched to: [${displayTitle}]`, '#25D366');
       updateGUIKeys();
     }
@@ -217,17 +198,23 @@ io.on('connection', (socket) => {
     triggerRelink();
   });
 
-  // Text directly through the bot via Web Dashboard
+  // Text directly through the bot via Web Dashboard (Human Override)
   socket.on('send_whatsapp_msg', async (data) => {
     const { recipient, text } = data || {};
     if (!recipient || !text || !client) return;
+
+    if (text.trim() === '!resume') {
+      delete humanHandoffs[recipient];
+      guiLog(`▶️ AI Auto-reply resumed for ${recipient}`, '#25D366');
+      return;
+    }
 
     try {
       await client.sendMessage(recipient, text);
       if (!userHistories[recipient]) userHistories[recipient] = [];
       userHistories[recipient].push({ role: 'model', parts: [{ text }] });
       saveMemory();
-      guiLog(`💬 Admin (Dashboard): ${text}`, '#25D366');
+      guiLog(`💬 Human (Dashboard): ${text}`, '#25D366');
     } catch (e) {
       errorTracker.logErrorEvent('SYSTEM_ERROR', e.message, { action: 'send_whatsapp_msg', recipient });
       guiLog(`❌ Failed to send message to ${recipient}: ${e.message}`, '#ff4444');
@@ -238,9 +225,10 @@ io.on('connection', (socket) => {
 // Helper function to reset session and regenerate QR
 async function triggerRelink() {
   if (client) {
-    try { await client.logout(); } catch (e) {}
     try { await client.destroy(); } catch (e) {}
   }
+
+  await new Promise(resolve => setTimeout(resolve, 2000));
 
   const sessionDir = path.join(__dirname, 'sessions');
   if (fs.existsSync(sessionDir)) {
@@ -253,14 +241,47 @@ async function triggerRelink() {
   initWhatsAppClient();
 }
 
-// --- QUEUE SYSTEM FOR GEMINI & OPENAI ---
+// --- SAFETY OUTPUT CHECKER (Section 1 & 2 rules) ---
+function sanitizeOutput(rawText) {
+  let clean = rawText || '';
+  // Preserve URLs before stripping markdown formatting
+  const urls = [];
+  clean = clean.replace(/(https?:\/\/[^\s]+)/g, (match) => {
+    urls.push(match);
+    return `___URL_PLACEHOLDER_${urls.length - 1}___`;
+  });
+
+  // Remove markdown bold, bullets, headers
+  clean = clean.replace(/[\*\_#`]/g, '');
+  clean = clean.replace(/^[-\*\+]\s+/gm, '');
+
+  // Restore URLs
+  clean = clean.replace(/___URL_PLACEHOLDER_(\d+)___/g, (_, index) => urls[Number(index)]);
+  
+  // Clean multiple questions (keep max 1 question mark)
+  const qCount = (clean.match(/\?/g) || []).length;
+  if (qCount > 1) {
+    const parts = clean.split('?');
+    clean = parts.slice(0, 2).join('?') + '.';
+  }
+
+  // Enforce short message length (<60 words)
+  const words = clean.split(/\s+/);
+  if (words.length > 60) {
+    clean = words.slice(0, 55).join(' ') + '.';
+  }
+
+  return clean.trim();
+}
+
+// --- QUEUE SYSTEM FOR AI GENERATION ---
 const messageQueue = [];
 let isProcessingQueue = false;
 
-async function callOpenAI(promptText, history) {
+async function callOpenAI(promptText, history, chatId) {
   if (!openaiClient || !openaiKey) throw new Error("OpenAI API Key not configured!");
   
-  const currentPromptId = promptId || 'pmpt_6ac29dc05a1c8194a19d228a3b71b21e0c6f0d2d70ec5f6b';
+  const currentPromptId = promptId || 'pmpt_6ac2d07b85748194a19d228a3b71b21e0c6f0d2d70ec5f6b';
 
   if (currentPromptId && openaiClient.responses && typeof openaiClient.responses.create === 'function') {
     try {
@@ -268,15 +289,14 @@ async function callOpenAI(promptText, history) {
         prompt: { id: currentPromptId, version: "2" },
         input: promptText
       });
-      if (resp && resp.output_text) return resp.output_text;
-      if (resp && resp.choices && resp.choices[0]) return resp.choices[0].message.content;
+      if (resp && resp.output_text) return sanitizeOutput(resp.output_text);
+      if (resp && resp.choices && resp.choices[0]) return sanitizeOutput(resp.choices[0].message.content);
     } catch (err) {
       errorTracker.logErrorEvent('OPENAI_RESPONSES_FALLBACK', err.message, { promptId: currentPromptId });
-      console.log(`OpenAI Responses API with prompt ID failed: ${err.message}`);
     }
   }
 
-  const messages = [{ role: "system", content: getSystemPrompt() }];
+  const messages = [{ role: "system", content: buildSystemInstruction(chatId) }];
   for (const h of history) {
     const role = h.role === 'model' ? 'assistant' : 'user';
     const text = (h.parts && h.parts[0] && h.parts[0].text) || '';
@@ -286,13 +306,14 @@ async function callOpenAI(promptText, history) {
 
   const completion = await openaiClient.chat.completions.create({
     model: "gpt-4o-mini",
-    messages: messages
+    messages: messages,
+    temperature: 0.6
   });
 
-  return completion.choices[0].message.content;
+  return sanitizeOutput(completion.choices[0].message.content);
 }
 
-async function callGemini(promptText, history) {
+async function callGemini(promptText, history, chatId) {
   if (apiKeys.length === 0) throw new Error("No Gemini API Keys configured!");
 
   const keyToUse = apiKeys[currentKeyIndex];
@@ -302,39 +323,36 @@ async function callGemini(promptText, history) {
 
   let modelName = "gemini-3.8-flash";
   try {
-    const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: getSystemPrompt() });
+    const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: buildSystemInstruction(chatId) });
     const result = await model.generateContent({ contents: historyToSend });
-    return result.response.text();
+    return sanitizeOutput(result.response.text());
   } catch (e1) {
     modelName = "gemini-3.8-flash-lite";
-    const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: getSystemPrompt() });
+    const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: buildSystemInstruction(chatId) });
     const result = await model.generateContent({ contents: historyToSend });
-    return result.response.text();
+    return sanitizeOutput(result.response.text());
   }
 }
 
-async function generateAIResponse(promptText, history) {
-  // Bermonte Mode or OpenAI Mode -> Call OpenAI
+async function generateAIResponse(promptText, history, chatId) {
   if (activeProvider === 'bermonte' || activeProvider === 'openai') {
-    return await callOpenAI(promptText, history);
+    return await callOpenAI(promptText, history, chatId);
   }
 
-  // Gemini Mode
   if (activeProvider === 'gemini') {
-    return await callGemini(promptText, history);
+    return await callGemini(promptText, history, chatId);
   }
 
-  // Auto Mode: OpenAI (if available) -> Gemini Fallback
   if (openaiClient && openaiKey) {
     try {
-      return await callOpenAI(promptText, history);
+      return await callOpenAI(promptText, history, chatId);
     } catch (openaiErr) {
       errorTracker.logErrorEvent('OPENAI_API_FALLBACK', openaiErr.message);
       guiLog(`⚠️ OpenAI API Error: ${openaiErr.message}. Auto-falling back to Gemini...`, '#ffcc00');
     }
   }
 
-  return await callGemini(promptText, history);
+  return await callGemini(promptText, history, chatId);
 }
 
 async function processQueue(botClient) {
@@ -344,16 +362,25 @@ async function processQueue(botClient) {
   const currentTask = messageQueue[0];
   const { senderId, messageWithContext, msgObject } = currentTask;
 
+  // Check if chat is marked as requiring human handoff
+  if (humanHandoffs[senderId]) {
+    guiLog(`⏸️ Chat ${senderId} is assigned to Human. Skipping AI auto-reply.`, '#ffcc00');
+    messageQueue.shift();
+    isProcessingQueue = false;
+    processQueue(botClient);
+    return;
+  }
+
   try {
     if (!userHistories[senderId]) userHistories[senderId] = [];
 
-    const response = await generateAIResponse(messageWithContext, userHistories[senderId]);
+    const response = await generateAIResponse(messageWithContext, userHistories[senderId], senderId);
 
     userHistories[senderId].push({ role: 'user', parts: [{ text: messageWithContext }] });
     userHistories[senderId].push({ role: 'model', parts: [{ text: response }] });
     saveMemory();
 
-    const providerLabel = activeProvider === 'bermonte' ? 'BURMONTE-STRICT-SALES' : activeProvider.toUpperCase();
+    const providerLabel = activeProvider === 'bermonte' ? 'BURMONTE-SOP' : activeProvider.toUpperCase();
     guiLog(`🤖 Bot [${providerLabel}]: ${response}`, "#ff00ff");
     try { await msgObject.reply(response); } catch (e) {}
 
@@ -448,9 +475,13 @@ function initWhatsAppClient() {
     const text = msg.body.trim().toLowerCase();
     guiLog(`👤 Received: ${msg.body}`, '#ffffff');
 
-    // Check for hostile/profanity responses for diagnostic logging
-    if (/fuck|idiot|scam|rip off/i.test(text)) {
-      errorTracker.logErrorEvent('CLIENT_HOSTILITY_OBJECTION', msg.body, { sender: msg.from });
+    // Section 1 Rule: Check for Human Handoff Triggers
+    const handoffTriggers = /human|person|agent|refund|dispute|scam|scammed|ready to pay|under 18|gambling|delete my data/i;
+    if (handoffTriggers.test(text)) {
+      humanHandoffs[msg.from] = true;
+      guiLog(`🚩 Human Handoff triggered for ${msg.from}! Flagging chat for human team member.`, '#ff00ff');
+      await msg.reply("I'm getting a team member to help with this. They'll message you here.");
+      return;
     }
 
     // Admin command check: password override
@@ -475,7 +506,7 @@ function initWhatsAppClient() {
       if (['auto', 'bermonte', 'openai', 'gemini'].includes(p)) {
         activeProvider = p;
         process.env.AI_PROVIDER = p;
-        const nameLabel = p === 'bermonte' ? 'BURMONTE Strict Sales Flow Agent' : p.toUpperCase();
+        const nameLabel = p === 'bermonte' ? 'BURMONTE Section 1 Prompt' : p.toUpperCase();
         guiLog(`🔀 Active Mode switched to: [${nameLabel}] via command`, '#25D366');
         await msg.reply(`✅ Active AI Mode switched to: *${nameLabel}*`);
         updateGUIKeys();
