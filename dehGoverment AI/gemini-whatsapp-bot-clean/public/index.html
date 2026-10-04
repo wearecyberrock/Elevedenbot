@@ -162,7 +162,10 @@ dialog button{font:inherit;font-weight:600;padding:9px 20px;border:0;border-radi
   <section class="panel keys">
     <header><h2>AI & API Configuration</h2><span id="keyCount"></span></header>
     <div class="addkey" style="border-bottom:1px solid var(--line);background:#f7f9fb;align-items:center;padding:10px 18px;flex-wrap:wrap;gap:6px">
-      <span style="font-size:13px;font-weight:600;color:var(--muted);width:100%">Active AI Persona Mode:</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;width:100%">
+        <span style="font-size:13px;font-weight:600;color:var(--muted)">Active AI Persona Mode:</span>
+        <button id="guardrailsToggleBtn" style="background:#ff4444;padding:5px 12px;font-size:12px;border-radius:6px;color:#fff;font-weight:700;border:0;cursor:pointer">🛡️ Guardrails: OFF 🔴 (Free Chat)</button>
+      </div>
       <button id="providerBermonteBtn" style="background:#8a2be2;padding:6px 12px;font-size:12px;border-radius:6px;color:#fff;font-weight:700">🏆 Bermonte - ChatGPT AI & Prompt ID</button>
       <button id="providerAutoBtn" style="background:var(--ink);padding:6px 12px;font-size:12px;border-radius:6px">🤖 Auto</button>
       <button id="providerOpenAiBtn" style="background:#5f7186;padding:6px 12px;font-size:12px;border-radius:6px">⚡ OpenAI</button>
@@ -324,6 +327,14 @@ socket.on('keys', d => {
   const total = d.total || 1;
   $('keyCount').textContent = total + (total === 1 ? ' key' : ' keys');
 
+  // Update Guardrails Toggle Highlights
+  const gOn = !!d.guardrailsEnabled;
+  const gBtn = $('guardrailsToggleBtn');
+  if (gBtn) {
+    gBtn.textContent = gOn ? '🛡️ Guardrails: ON 🟢' : '🛡️ Guardrails: OFF 🔴 (Free Chat)';
+    gBtn.style.background = gOn ? 'var(--good)' : '#ff4444';
+  }
+
   // Update Provider Toggle Highlights
   const act = d.activeProvider || 'bermonte';
   $('providerBermonteBtn').style.background = act === 'bermonte' ? '#8a2be2' : '#5f7186';
@@ -358,6 +369,10 @@ $('providerBermonteBtn').addEventListener('click', () => socket.emit('select_act
 $('providerAutoBtn').addEventListener('click', () => socket.emit('select_active_provider', 'auto'));
 $('providerOpenAiBtn').addEventListener('click', () => socket.emit('select_active_provider', 'openai'));
 $('providerGeminiBtn').addEventListener('click', () => socket.emit('select_active_provider', 'gemini'));
+$('guardrailsToggleBtn').addEventListener('click', () => {
+  const isCurrentlyOn = $('guardrailsToggleBtn').textContent.includes('ON');
+  socket.emit('toggle_guardrails', !isCurrentlyOn);
+});
 
 function addKey(){
   const input = $('newKeyInput');
