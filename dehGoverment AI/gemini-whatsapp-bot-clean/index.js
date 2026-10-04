@@ -254,7 +254,7 @@ function sanitizeOutput(rawText) {
   const urls = [];
   clean = clean.replace(/(https?:\/\/[^\s]+)/g, (match) => {
     urls.push(match);
-    return `___URL_PLACEHOLDER_${urls.length - 1}___`;
+    return `XYZZYURLPLACEHOLDER${urls.length - 1}XYZZY`;
   });
 
   // Remove markdown bold, bullets, headers
@@ -262,7 +262,7 @@ function sanitizeOutput(rawText) {
   clean = clean.replace(/^[-\*\+]\s+/gm, '');
 
   // Restore URLs
-  clean = clean.replace(/___URL_PLACEHOLDER_(\d+)___/g, (_, index) => urls[Number(index)]);
+  clean = clean.replace(/XYZZYURLPLACEHOLDER(\d+)XYZZY/g, (_, index) => urls[Number(index)]);
   
   // Clean multiple questions (keep max 1 question mark)
   const qCount = (clean.match(/\?/g) || []).length;
