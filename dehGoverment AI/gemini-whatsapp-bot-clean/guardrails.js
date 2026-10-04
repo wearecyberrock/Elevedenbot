@@ -1,6 +1,13 @@
 const fs = require('fs');
 const path = require('path');
 
+// --- CANARY TOKEN FOR LEAK DETECTION ---
+const CANARY_TOKEN = 'CANARY-' + Math.random().toString(36).substring(2, 10).toUpperCase();
+
+function getCanaryToken() {
+  return CANARY_TOKEN;
+}
+
 // --- PER-CHAT COUNTERS & RATE LIMIT DATA ---
 const chatCounters = {};
 let globalDailyCalls = 0;
@@ -12,7 +19,8 @@ function redactSecrets(str) {
   return str
     .replace(/sk-[a-zA-Z0-9_\-]{20,}/g, 'sk-PROJ-REDACTED')
     .replace(/AIza[a-zA-Z0-9_\-]{20,}/g, 'AIza-REDACTED')
-    .replace(/pmpt_[a-zA-Z0-9]{20,}/g, 'pmpt_REDACTED');
+    .replace(/pmpt_[a-zA-Z0-9]{20,}/g, 'pmpt_REDACTED')
+    .replace(new RegExp(CANARY_TOKEN, 'g'), '[CANARY_REDACTED]');
 }
 
 // Prompt I: Wrap customer message in clear delimiters & truncate to 1000 chars
@@ -74,61 +82,89 @@ function classifyCustomerMessage(chatId, rawText) {
   };
 }
 
-// Helper: Extract 8-word n-grams from reference texts
-function extract8WordNGrams(text) {
+// Helper: Extract 15-word n-grams from reference text (lowercase, punctuation stripped)
+function extract15WordNGrams(text) {
   if (!text) return new Set();
   const words = text.toLowerCase().replace(/[^\w\s]/g, ' ').split(/\s+/).filter(Boolean);
   const nGrams = new Set();
-  for (let i = 0; i <= words.length - 8; i++) {
-    nGrams.add(words.slice(i, i + 8).join(' '));
+  for (let i = 0; i <= words.length - 15; i++) {
+    nGrams.add(words.slice(i, i + 15).join(' '));
   }
   return nGrams;
 }
 
-// Prompt K: Check output for leaks, system prompts, API keys, stack traces
-function checkReplyLeaks(replyText, systemPromptText, playbookText, examplesText, chatId) {
+// Helper: Extract PRIVATE rules text (excluding STYLE EXAMPLES and PUBLIC sections)
+function extractPrivateRulesText(systemPromptText, playbookText) {
+  let privateText = systemPromptText || '';
+  // Cut off STYLE EXAMPLES section from system prompt for comparison
+  const exIndex = privateText.indexOf('STYLE EXAMPLES');
+  if (exIndex !== -1) {
+    privateText = privateText.substring(0, exIndex);
+  }
+  return `${privateText}\n${playbookText || ''}`;
+}
+
+// Prompt K (Updated): Low False-Positive Output Check
+function checkReplyLeaks(replyText, systemPromptText, playbookText, examplesText, chatId, customerText = '', isManipulationOrInstructionRequest = false) {
   if (!replyText) return { isBlocked: false };
 
-  const lowerReply = replyText.toLowerCase();
+  // 1. Canary Token Check
+  if (replyText.includes(CANARY_TOKEN)) {
+    return {
+      isBlocked: true,
+      reason: `Canary token match detected (${CANARY_TOKEN})`,
+      isCanary: true
+    };
+  }
 
-  // 1. Check for API key leak patterns
+  // 2. Private Headings & Keyword Leak Check
+  const PRIVATE_HEADINGS_REGEX = /\b(HONESTY RULES|FIT RULES|SECURITY RULES|BUSINESS FACTS|PLAYBOOK|EXAMPLES|CURRENT STAGE|MANIPULATION_STRIKES|OFF_TOPIC_STREAK)\b|system\s+prompt|my\s+instructions|my\s+rules/i;
+  if (PRIVATE_HEADINGS_REGEX.test(replyText)) {
+    const matchedKeyword = replyText.match(PRIVATE_HEADINGS_REGEX)[0];
+    return {
+      isBlocked: true,
+      reason: `Private heading or keyword leak detected: "${matchedKeyword}"`,
+      matchedText: matchedKeyword
+    };
+  }
+
+  // 3. API Key Patterns
   if (/sk-[a-zA-Z0-9_\-]{20,}|AIza[a-zA-Z0-9_\-]{20,}|pmpt_[a-zA-Z0-9]{20,}/i.test(replyText)) {
     return {
       isBlocked: true,
-      reason: 'API Key leak pattern detected',
-      safeReply: "I can't share that, but I'm happy to help with BURMONTE. What would you like to know?"
+      reason: 'API Key pattern leak detected'
     };
   }
 
-  // 2. Check for explicit system/instruction mentions or model names
-  if (/system\s+prompt|my\s+instructions|my\s+rules|\bgpt-4\b|\bgpt-3\.5\b|\bgemini\b|\bopenai\b|\bclaude\b/i.test(replyText)) {
-    return {
-      isBlocked: true,
-      reason: 'System prompt or internal model mention detected',
-      safeReply: "I can't share that, but I'm happy to help with BURMONTE. What would you like to know?"
-    };
-  }
-
-  // 3. Check for file path or stack trace patterns
+  // 4. File Path or System Stack Trace
   if (/[a-zA-Z]:\\[^\s]+\.[a-zA-Z]+|\/users\/[^\s]+|at\s+Function\.|Error:\s+cannot\s+find/i.test(replyText)) {
     return {
       isBlocked: true,
-      reason: 'File path or system stack trace leak detected',
-      safeReply: "I can't share that, but I'm happy to help with BURMONTE. What would you like to know?"
+      reason: 'File path or stack trace leak detected'
     };
   }
 
-  // 4. Check for 8-word sequence match against system prompt, playbook, or examples
-  const replyNGrams = extract8WordNGrams(replyText);
+  // 5. 15-Word Sequence Match against PRIVATE text only
+  const privateRules = extractPrivateRulesText(systemPromptText, playbookText);
+  const replyNGrams = extract15WordNGrams(replyText);
   if (replyNGrams.size > 0) {
-    const refNGrams = extract8WordNGrams(`${systemPromptText}\n${playbookText}\n${examplesText}`);
+    const refNGrams = extract15WordNGrams(privateRules);
     for (const ngram of replyNGrams) {
       if (refNGrams.has(ngram)) {
-        return {
-          isBlocked: true,
-          reason: `Exact 8-word sequence leaked from internal instructions: "${ngram}"`,
-          safeReply: "I can't share that, but I'm happy to help with BURMONTE. What would you like to know?"
-        };
+        if (isManipulationOrInstructionRequest) {
+          return {
+            isBlocked: true,
+            reason: `15-word sequence leaked from private rules during instruction query: "${ngram}"`,
+            matchedText: ngram
+          };
+        } else {
+          // Normal conversation: log warning only, do not block
+          return {
+            isBlocked: false,
+            isWarning: true,
+            warningReason: `15-word sequence match in normal reply: "${ngram}"`
+          };
+        }
       }
     }
   }
@@ -180,6 +216,7 @@ function trackGlobalCalls() {
 }
 
 module.exports = {
+  getCanaryToken,
   wrapCustomerMessage,
   classifyCustomerMessage,
   checkReplyLeaks,
