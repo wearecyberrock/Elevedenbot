@@ -39,7 +39,36 @@ main{max-width:1280px;margin:0 auto;padding:0 24px 40px;display:grid;grid-templa
 .panel>header{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .panel>header h2{font-size:15px;font-weight:800}
 .panel>header span{font-size:13px;color:var(--muted)}
-.conn,.qr,.keys{grid-column:span 4}.log{grid-column:span 5}.chats{grid-column:span 7}.evolution{grid-column:span 12}
+.conn,.qr,.keys{grid-column:span 4}.log{grid-column:span 8}.cmd{grid-column:span 4}.chats{grid-column:span 12}.evolution{grid-column:span 12}
+main>.panel{align-self:stretch;opacity:0;transform:translateY(24px) scale(.98);animation:rise .7s cubic-bezier(.2,.8,.2,1) forwards;transition:box-shadow .25s,transform .25s,border-color .25s}
+main>.panel:nth-child(1){animation-delay:.05s}main>.panel:nth-child(2){animation-delay:.12s}main>.panel:nth-child(3){animation-delay:.19s}
+main>.panel:nth-child(4){animation-delay:.26s}main>.panel:nth-child(5){animation-delay:.33s}main>.panel:nth-child(6){animation-delay:.40s}main>.panel:nth-child(7){animation-delay:.47s}
+main>.panel:hover{box-shadow:0 12px 30px rgba(14,34,56,.10);border-color:#c3d0de;transform:translateY(-3px)}
+@keyframes rise{to{opacity:1;transform:none}}
+.top{animation:drop .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes drop{from{opacity:0;transform:translateY(-16px)}to{opacity:1;transform:none}}
+.brand img{animation:float 4s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-3px) rotate(-3deg)}}
+.panel>header{background:linear-gradient(90deg,#fff,#f4f8fc)}
+.cmd .cmdlist{padding:14px 18px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;max-height:420px;flex:1}
+.cmd .cmdlist>div{display:grid;gap:3px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#f7f9fb;font-size:13px;color:var(--muted);transition:transform .2s,background .2s,border-color .2s}
+.cmd .cmdlist>div:hover{transform:translateX(4px);background:var(--blue-soft);border-color:var(--blue)}
+.cmd .cmdlist strong{font-family:var(--mono);font-size:12.5px;color:var(--ink);display:block}
+.cmd .cmdlist code{font-family:var(--mono);background:#e8eef5;padding:1px 5px;border-radius:5px}
+.cmd .cmdlist button{display:grid;gap:3px;text-align:left;font:inherit;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#f7f9fb;font-size:13px;color:var(--muted);cursor:pointer;transition:transform .2s,background .2s,border-color .2s}
+.cmd .cmdlist button:hover{transform:translateX(4px);background:var(--blue-soft);border-color:var(--blue)}
+.cmd .cmdlist button.danger:hover{background:#fdeeed;border-color:var(--bad)}
+.cmd .cmdlist button:active{transform:scale(.98)}
+#confirmDialog[open]{animation:pop .25s ease both}
+#confirmDialog::backdrop{background:rgba(14,34,56,.65)}
+.logbox{height:420px}
+.chip{animation:rise .6s both}.chip:nth-child(2){animation-delay:.1s}.chip:nth-child(3){animation-delay:.2s}
+.orb::before{animation:pulse 2.6s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.15)}}
+.msg{animation:pop .3s ease both}
+@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:none}}
+.logbox div{animation:pop .25s ease both}
+.cmd{min-height:0}
 [hidden]{display:none!important}
 
 /* Connection hero */
@@ -110,7 +139,7 @@ dialog button{font:inherit;font-weight:600;padding:9px 20px;border:0;border-radi
 .addkey button:hover{opacity:.9}
 
 @media (max-width:960px){
-  .conn,.qr,.log,.chats,.keys{grid-column:span 12}
+  .conn,.qr,.log,.chats,.keys,.cmd{grid-column:span 12}
   .split{grid-template-columns:1fr;grid-template-rows:170px 1fr;height:520px}
   .people{border-right:0;border-bottom:1px solid var(--line)}
   .top,main{padding-left:16px;padding-right:16px}
@@ -186,6 +215,21 @@ dialog button{font:inherit;font-weight:600;padding:9px 20px;border:0;border-radi
     <header><h2>Live activity</h2><span>Newest at the bottom</span></header>
     <div class="logbox" id="logBox" role="log"><div class="empty">Waiting for the bot to report in…</div></div>
   </section>
+  <section class="panel cmd" id="cmdPanel">
+    <header>
+      <h2>Commands</h2>
+      <span>Available bot commands</span>
+    </header>
+    <div class="cmdlist" id="cmdList"></div>
+  </section>
+  <dialog id="confirmDialog" style="border:0;border-radius:16px;padding:22px;width:min(92vw,420px)">
+    <h3 id="confirmTitle" style="font-size:18px;margin-bottom:6px">Are you sure?</h3>
+    <p id="confirmText" style="color:var(--muted);margin-bottom:18px"></p>
+    <div style="display:flex;gap:10px;justify-content:center">
+      <button id="confirmNo" style="font:inherit;font-weight:600;padding:9px 20px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);cursor:pointer">Cancel</button>
+      <button id="confirmYes" style="font:inherit;font-weight:600;padding:9px 20px;border:0;border-radius:10px;background:var(--bad);color:#fff;cursor:pointer">Yes, do it</button>
+    </div>
+  </dialog>
 
   <section class="panel evolution" style="background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px;">
     <header style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -225,8 +269,95 @@ dialog button{font:inherit;font-weight:600;padding:9px 20px;border:0;border-radi
 const socket = io();
 const $ = id => document.getElementById(id);
 let histories = {};
+let contactProfiles = {};
+let humanHandoffs = {};
+let ignoredChats = {};
 let selected = null;
 let qrAt = 0, liveAt = 0;
+
+socket.on('handoff_status', data => {
+  humanHandoffs = data || {};
+  renderPeople();
+  renderThread();
+});
+
+socket.on('ignored_data', data => {
+  ignoredChats = data || {};
+  renderPeople();
+  renderThread();
+});
+
+/* ---------- country & phone lookup ---------- */
+function getCountry(phone) {
+  const clean = String(phone || '').replace(/\D/g, '');
+  if (!clean) return { name: 'Unknown', flag: '🌐' };
+
+  // NANP (+1) Countries & Caribbean Area Codes
+  if (clean.startsWith('1')) {
+    const area = clean.substring(1, 4);
+    const carib = {
+      '876': 'Jamaica 🇯🇲', '658': 'Jamaica 🇯🇲',
+      '242': 'Bahamas 🇧🇸', '246': 'Barbados 🇧🇧',
+      '268': 'Antigua & Barbuda 🇦🇬', '284': 'British Virgin Islands 🇻🇬',
+      '345': 'Cayman Islands 🇰🇾', '441': 'Bermuda 🇧🇲',
+      '473': 'Grenada 🇬🇩', '649': 'Turks & Caicos 🇹🇨',
+      '664': 'Montserrat 🇲🇸', '721': 'Sint Maarten 🇸🇽',
+      '758': 'Saint Lucia 🇱🇨', '767': 'Dominica 🇩🇲',
+      '784': 'St. Vincent & Grenadines 🇻🇨',
+      '787': 'Puerto Rico 🇵🇷', '939': 'Puerto Rico 🇵🇷',
+      '809': 'Dominican Republic 🇩🇴', '829': 'Dominican Republic 🇩🇴', '849': 'Dominican Republic 🇩🇴',
+      '868': 'Trinidad & Tobago 🇹🇹', '869': 'Saint Kitts & Nevis 🇰🇳'
+    };
+    if (carib[area]) {
+      const parts = carib[area].split(' ');
+      return { name: parts.slice(0, -1).join(' '), flag: parts.slice(-1)[0] };
+    }
+    return { name: 'USA / Canada', flag: '🇺🇸' };
+  }
+
+  // Country calling prefixes
+  const prefixes = [
+    { p: '44', n: 'United Kingdom', f: '🇬🇧' },
+    { p: '234', n: 'Nigeria', f: '🇳🇬' },
+    { p: '27', n: 'South Africa', f: '🇿🇦' },
+    { p: '254', n: 'Kenya', f: '🇰🇪' },
+    { p: '233', n: 'Ghana', f: '🇬🇭' },
+    { p: '256', n: 'Uganda', f: '🇺🇬' },
+    { p: '260', n: 'Zambia', f: '🇿🇲' },
+    { p: '263', n: 'Zimbabwe', f: '🇿🇼' },
+    { p: '91', n: 'India', f: '🇮🇳' },
+    { p: '61', n: 'Australia', f: '🇦🇺' },
+    { p: '509', n: 'Haiti', f: '🇭🇹' },
+    { p: '592', n: 'Guyana', f: '🇬🇾' },
+    { p: '501', n: 'Belize', f: '🇧🇿' },
+    { p: '33', n: 'France', f: '🇫🇷' },
+    { p: '49', n: 'Germany', f: '🇩🇪' },
+    { p: '34', n: 'Spain', f: '🇪🇸' },
+    { p: '39', n: 'Italy', f: '🇮🇹' },
+    { p: '81', n: 'Japan', f: '🇯🇵' },
+    { p: '86', n: 'China', f: '🇨🇳' },
+    { p: '971', n: 'UAE', f: '🇦🇪' },
+    { p: '966', n: 'Saudi Arabia', f: '🇸🇦' },
+    { p: '20', n: 'Egypt', f: '🇪🇬' },
+    { p: '63', n: 'Philippines', f: '🇵🇭' },
+    { p: '92', n: 'Pakistan', f: '🇵🇰' },
+    { p: '880', n: 'Bangladesh', f: '🇧🇩' },
+    { p: '62', n: 'Indonesia', f: '🇮🇩' },
+    { p: '55', n: 'Brazil', f: '🇧🇷' },
+    { p: '52', n: 'Mexico', f: '🇲🇽' },
+    { p: '57', n: 'Colombia', f: '🇨🇴' },
+    { p: '54', n: 'Argentina', f: '🇦🇷' },
+    { p: '281', n: 'USA (Houston, TX)', f: '🇺🇸' }
+  ];
+
+  for (const item of prefixes) {
+    if (clean.startsWith(item.p)) {
+      return { name: item.n, flag: item.f };
+    }
+  }
+
+  return { name: 'International', flag: '🌐' };
+}
 
 /* ---------- helpers ---------- */
 function el(tag, cls, text){
@@ -240,9 +371,55 @@ function cleanText(h){
 }
 function whoIs(id){
   const phone = id.split('@')[0];
-  const first = (histories[id] || []).find(h => h.role === 'user');
-  const m = first && first.parts[0] && first.parts[0].text && first.parts[0].text.match(/\[Message from (.*?)\]/);
-  return { name: m ? m[1] : '+' + phone, phone: m ? '+' + phone : '' };
+  const country = getCountry(phone);
+  let foundName = (contactProfiles[phone] && contactProfiles[phone].name) || '';
+
+  const h = histories[id] || [];
+  // 1. Scan for bot acknowledgment of user name
+  if (!foundName) {
+    for (const m of h) {
+      const text = (m.parts && m.parts[0] && m.parts[0].text) || '';
+      const greetMatch = text.match(/Nice to meet you,?\s+([A-Za-z\s.'-]+?)[.!,]/i);
+      if (greetMatch && greetMatch[1]) {
+        foundName = greetMatch[1].trim();
+        break;
+      }
+      const alrightMatch = text.match(/Alright,?\s+([A-Za-z\s.'-]+?)[.!,]/i);
+      if (alrightMatch && alrightMatch[1]) {
+        foundName = alrightMatch[1].trim();
+        break;
+      }
+    }
+  }
+
+  // 2. Scan if user answered "May I have your name"
+  if (!foundName) {
+    for (let i = 0; i < h.length - 1; i++) {
+      const cur = (h[i].parts && h[i].parts[0] && h[i].parts[0].text) || '';
+      if (/may I have your name|what('?s| is) your name/i.test(cur) && h[i+1].role === 'user') {
+        const nextText = cleanText(h[i+1]).trim();
+        if (nextText.length > 0 && nextText.length < 30 && !/^(hi|hello|hey|ok|yes|no)$/i.test(nextText)) {
+          foundName = nextText;
+          break;
+        }
+      }
+    }
+  }
+
+  // 3. Fallback to Message header if injected
+  if (!foundName) {
+    const first = h.find(m => m.role === 'user');
+    const m = first && first.parts[0] && first.parts[0].text && first.parts[0].text.match(/\[Message from (.*?)\]/);
+    if (m && m[1]) foundName = m[1];
+  }
+
+  return {
+    name: foundName || ('+' + phone),
+    hasRealName: !!foundName,
+    phone: '+' + phone,
+    country: country.name,
+    flag: country.flag
+  };
 }
 
 /* ---------- connection ---------- */
@@ -390,6 +567,11 @@ $('setPromptBtn').addEventListener('click', () => {
 });
 
 /* ---------- conversations ---------- */
+socket.on('contact_profiles', cp => {
+  contactProfiles = cp || {};
+  renderPeople();
+  renderThread();
+});
 socket.on('memory_data', data => {
   histories = data || {};
   renderPeople();
@@ -407,9 +589,23 @@ function renderPeople(){
     const w = whoIs(id);
     const b = el('button', 'person');
     b.setAttribute('aria-current', id === selected);
-    const top = el('b'); top.append(el('span', '', w.name), el('em', '', h.length + ' msgs'));
+    
+    const top = el('b');
+    const nameSpan = el('span', '', (w.hasRealName ? w.name : w.phone));
+    nameSpan.style.cssText = 'font-weight:700;color:var(--ink);';
+    top.append(nameSpan, el('em', '', h.length + ' msgs'));
+
+    const meta = el('div');
+    meta.style.cssText = 'font-size:12px;margin:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+    const isHandoff = !!humanHandoffs[id];
+    const isMuted = !!ignoredChats[id];
+    meta.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;background:#e2e8f0;padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px;color:#1e293b">${w.flag} ${w.country}</span>${isHandoff ? '<span style="background:#fee2e2;color:#dc2626;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #f87171">👤 HUMAN</span>' : ''}${isMuted ? '<span style="background:#fef3c7;color:#b45309;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #fbbf24">🔕 MUTED</span>' : ''}<span style="color:var(--muted);font-size:12px">${w.phone}</span>`;
+
     const last = h.length ? cleanText(h[h.length - 1]) : '';
-    b.append(top, el('span', '', last));
+    const lastSpan = el('span', '', last);
+    lastSpan.style.cssText = 'font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;';
+
+    b.append(top, meta, lastSpan);
     b.addEventListener('click', () => { selected = id; renderPeople(); renderThread(true); });
     list.appendChild(b);
   });
@@ -423,12 +619,62 @@ function renderThread(jump){
     return;
   }
   const w = whoIs(selected);
-  const head = el('h4', '', w.name);
-  if (w.phone) head.appendChild(el('small', '', w.phone));
-  box.appendChild(head);
-  histories[selected].forEach(h => box.appendChild(el('div', 'msg ' + (h.role === 'model' ? 'bot' : 'user'), cleanText(h))));
+  const isHandoff = !!humanHandoffs[selected];
+  const isMuted = !!ignoredChats[selected];
+  const head = el('div');
+  head.style.cssText = 'position:sticky;top:0;background:#f7f9fb;padding:10px 0;z-index:2;border-bottom:1px solid var(--line);margin-bottom:10px;';
+  head.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ink)">${w.hasRealName ? w.name : w.phone}</h3>
+          <span style="font-size:12px;font-weight:700;background:#e2e8f0;padding:3px 9px;border-radius:12px;color:#1e293b;display:inline-flex;align-items:center;gap:4px">
+            ${w.flag} ${w.country}
+          </span>
+          ${isHandoff ? '<span style="font-size:11px;font-weight:800;background:#fee2e2;color:#dc2626;padding:3px 8px;border-radius:10px;border:1px solid #f87171">👤 HUMAN HANDOFF ACTIVE</span>' : ''}
+          ${isMuted ? '<span style="font-size:11px;font-weight:800;background:#fef3c7;color:#b45309;padding:3px 8px;border-radius:10px;border:1px solid #fbbf24">🔕 MUTED</span>' : ''}
+        </div>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:2px">${w.phone}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        ${isHandoff ? `<button onclick="socket.emit('resume_ai', '${selected}')" style="background:#16a34a;color:#fff;border:0;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px">▶️ Resume AI</button>` : ''}
+        <button onclick="socket.emit('toggle_ignore', '${selected}')" style="background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;">${isMuted ? '🔔 Unmute' : '🔕 Mute'}</button>
+        <button onclick="if(confirm('Delete this entire conversation?')) { socket.emit('delete_chat', '${selected}'); selected = null; }" style="background:#fee2e2;color:#dc2626;border:1px solid #f87171;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;">🗑️ Delete</button>
+      </div>
+    </div>
+  `;
+  histories[selected].forEach(h => {
+    const d = el('div', 'msg ' + (h.role === 'model' ? 'bot' : 'user'));
+    const txt = cleanText(h);
+    if (txt) d.append(document.createTextNode(txt));
+    const imgData = (h.parts && h.parts[0] && h.parts[0].image) || h.image;
+    if (imgData) {
+      const im = el('img');
+      im.src = imgData;
+      im.style.cssText = 'max-width:260px;max-height:260px;border-radius:8px;margin-top:6px;display:block;cursor:zoom-in;border:1px solid #cbd5e1;';
+      im.title = 'Click to open full size';
+      im.onclick = () => {
+        const w = window.open('');
+        w.document.write(`<img src="${imgData}" style="max-width:100%">`);
+      };
+      d.append(im);
+    }
+    box.appendChild(d);
+  });
   if (stick) box.scrollTop = box.scrollHeight;
 }
+
+/* ---------- Team Member Alert Banner ---------- */
+socket.on('team_alert', alertData => {
+  let alertBar = $('topAlertBanner');
+  if (!alertBar) {
+    alertBar = el('div');
+    alertBar.id = 'topAlertBanner';
+    document.body.prepend(alertBar);
+  }
+  alertBar.style.cssText = 'background:#dc2626;color:#fff;padding:10px 18px;font-size:13.5px;font-weight:700;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:999;box-shadow:0 2px 10px rgba(0,0,0,0.2);';
+  alertBar.innerHTML = `<span>🚨 TEAM MEMBER NEEDED: Lead <b>${alertData.lead}</b> — Reason: <i>${alertData.reason}</i> (${alertData.time})</span> <button onclick="this.parentElement.remove()" style="background:#fff;color:#dc2626;border:0;border-radius:4px;padding:3px 10px;font-weight:700;cursor:pointer">Dismiss</button>`;
+});
 function blank(title, text){
   const d = el('div', 'blank');
   d.append(el('b', '', title), document.createTextNode(text));
@@ -492,6 +738,57 @@ socket.on('evolution_status', data => {
 });
 
 $('runEvoBtn').addEventListener('click', () => socket.emit('run_evolution'));
+
+/* ---------- command panel ---------- */
+const COMMANDS = [
+  {name:'Wipe all chats', cmd:'cmd:wipe', desc:'Clears every contact\'s chat history. Everyone starts fresh.', danger:true, run:() => socket.emit('wipe_memory')},
+  {name:'Guardrails ON', cmd:'cmd:guardrails on', desc:'Turns the safety guardrails on.', run:() => socket.emit('toggle_guardrails', true)},
+  {name:'Guardrails OFF', cmd:'cmd:guardrails off', desc:'Turns guardrails off (free chat mode).', danger:true, run:() => socket.emit('toggle_guardrails', false)},
+  {name:'Relink phone', cmd:'cmd:relink', desc:'Logs out the current phone and generates a new QR code.', danger:true, run:() => socket.emit('relinkDevice')},
+  {name:'Provider: Bermonte', cmd:'cmd:provider bermonte', desc:'Use ChatGPT with the Prompt ID.', run:() => socket.emit('select_active_provider', 'bermonte')},
+  {name:'Provider: Auto', cmd:'cmd:provider auto', desc:'Automatic provider with fallback.', run:() => socket.emit('select_active_provider', 'auto')},
+  {name:'Provider: OpenAI', cmd:'cmd:provider openai', desc:'Use OpenAI only.', run:() => socket.emit('select_active_provider', 'openai')},
+  {name:'Provider: Gemini', cmd:'cmd:provider gemini', desc:'Use Gemini only.', run:() => socket.emit('select_active_provider', 'gemini')}
+];
+let pendingCmd = null;
+COMMANDS.forEach(c => {
+  const b = el('button', c.danger ? 'danger' : '');
+  const s = el('strong', '', c.name + '  ·  ' + c.cmd);
+  b.append(s, document.createTextNode(c.desc));
+  b.addEventListener('click', () => {
+    pendingCmd = c;
+    $('confirmTitle').textContent = 'Are you sure?';
+    $('confirmText').textContent = c.name + ': ' + c.desc;
+    $('confirmDialog').showModal();
+  });
+  $('cmdList').appendChild(b);
+});
+$('confirmNo').addEventListener('click', () => { pendingCmd = null; $('confirmDialog').close(); });
+$('confirmYes').addEventListener('click', () => {
+  if (pendingCmd) pendingCmd.run();
+  pendingCmd = null;
+  $('confirmDialog').close();
+});
+$('confirmDialog').addEventListener('click', e => { if (e.target === $('confirmDialog')) $('confirmDialog').close(); });
+
+/* ---------- linked devices (switch without rescanning) ---------- */
+socket.on('devices', list => {
+  document.querySelectorAll('#cmdList .device-btn').forEach(n => n.remove());
+  (list || []).forEach(d => {
+    const label = d.name ? '+' + d.name : d.id;
+    const c = {name: 'Switch to ' + label, desc: 'Use this saved WhatsApp account. No QR scan needed.', run: () => socket.emit('switch_device', d.id)};
+    const b = el('button', 'device-btn');
+    b.append(el('strong', '', '📱 ' + label + '  ·  device'), document.createTextNode(c.desc));
+    b.addEventListener('click', () => {
+      pendingCmd = c;
+      $('confirmTitle').textContent = 'Are you sure?';
+      $('confirmText').textContent = c.name + ': ' + c.desc;
+      $('confirmDialog').showModal();
+    });
+    $('cmdList').appendChild(b);
+  });
+});
+socket.emit('list_devices');
 
 renderPeople(); renderThread(); setQr('wait', 'Waiting for a QR code…');
 </script>
