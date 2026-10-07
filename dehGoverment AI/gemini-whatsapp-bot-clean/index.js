@@ -36,6 +36,7 @@ app.use((req, res, next) => {
 
 // Serve static files from public/
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/chappa', express.static(path.join(__dirname, 'modules', 'chappa-bot', 'public')));
 app.use('/media', express.static(path.join(__dirname, 'media_store')));
 
 // One-click tester report: failures + recent chats + usage (for sending to the developer)
@@ -1710,6 +1711,42 @@ io.on('connection', (socket) => {
       guiLog(`? Rule applied directly to Playbook: ${strictLesson}`, '#25D366');
     } catch(e) {
       guiLog(`? Failed to apply recommendation: ${e.message}`, '#ff4444');
+    }
+  });
+
+  
+  // ---- Multi-Bot & Chappa Isolation Socket API ----
+  const MULTI_BOT_CONFIG_FILE = path.join(__dirname, 'knowledge', 'multi_bot_config.json');
+  function getMultiBotConfig() {
+    try {
+      if (fs.existsSync(MULTI_BOT_CONFIG_FILE)) {
+        return JSON.parse(fs.readFileSync(MULTI_BOT_CONFIG_FILE, 'utf8'));
+      }
+    } catch(e) {}
+    return { bots: {}, tools: [] };
+  }
+
+  socket.emit('multi_bot_config', getMultiBotConfig());
+
+  socket.on('verify_chappa_auth', (password) => {
+    const cfg = getMultiBotConfig();
+    const targetPass = (cfg.bots && cfg.bots.chappa && cfg.bots.chappa.passwordHash) || '123';
+    if (String(password).trim() === targetPass) {
+      socket.emit('chappa_auth_result', { success: true });
+      guiLog('?? Chappa Bot unlocked successfully via password verification.', '#25D366');
+    } else {
+      socket.emit('chappa_auth_result', { success: false, message: 'Invalid password' });
+      guiLog('?? Failed attempt to unlock Chappa Bot (incorrect password).', '#ff4444');
+    }
+  });
+
+  socket.on('save_multi_bot_config', (newConfig) => {
+    try {
+      fs.writeFileSync(MULTI_BOT_CONFIG_FILE, JSON.stringify(newConfig, null, 2), 'utf8');
+      io.emit('multi_bot_config', newConfig);
+      guiLog('?? Multi-Bot configuration & data-sharing permissions saved.', '#25D366');
+    } catch(e) {
+      guiLog('? Error saving Multi-Bot config: ' + e.message, '#ff4444');
     }
   });
 

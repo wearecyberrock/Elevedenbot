@@ -1,0 +1,42 @@
+{
+  "activeMode": "isolated",
+  "clientName": "BURMONTE Blueprint Academy",
+  "masterBrand": "ElevEden AI Hub",
+  "clientAccessLocked": true,
+  "bots": {
+    "burmonte": {
+      "id": "burmonte",
+      "name": "BURMONTE WhatsApp Sales Agent",
+      "type": "whatsapp-sales",
+      "clientFacing": true,
+      "status": "online",
+      "description": "16-step conversational trading sales funnel, Deriv broker setup, receipt auditing",
+      "permissions": {
+        "shareChatData": false,
+        "shareLlmKeys": true,
+        "openAccess": true
+      }
+    },
+    "chappa": {
+      "id": "chappa",
+      "name": "Chappa Bot (AI Companion & OSINT / Radar)",
+      "type": "companion-radar",
+      "clientFacing": false,
+      "status": "integrated",
+      "description": "Animated Holographic HUD, Trade Radar Vision, Speech Engine, WSL terminal automation",
+      "requiresPassword": true,
+      "passwordHash": "123",
+      "permissions": {
+        "shareChatData": false,
+        "shareLlmKeys": false,
+        "openAccess": false
+      }
+    }
+  },
+  "tools": [
+    { "id": "deriv-auditor", "name": "Deriv Receipt Verification", "assignedBot": "burmonte", "shared": false },
+    { "id": "trade-radar", "name": "Trade Radar Vision", "assignedBot": "chappa", "shared": false },
+    { "id": "audio-transcription", "name": "Jamaican English / Patois Transcriber", "assignedBot": "shared", "shared": true },
+    { "id": "wsl-terminal", "name": "WSL Command Engine", "assignedBot": "chappa", "shared": false }
+  ]
+}

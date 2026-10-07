@@ -326,6 +326,8 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
   <button role="tab" data-tab="chats" aria-selected="false">Chats</button>
   <button role="tab" data-tab="knowledge" aria-selected="false">Knowledge</button>
   <button role="tab" data-tab="learning" aria-selected="false">Learning</button>
+  <button role="tab" data-tab="chappa" aria-selected="false">? Chappa Radar</button>
+  <button role="tab" data-tab="hub" aria-selected="false">?? Bot Hub & Matrix</button>
   <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
 </nav>
 
@@ -492,6 +494,97 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       </div>
     </div>
   </section>
+
+  <!-- ==================== TAB: CHAPPA RADAR (PASSWORD PROTECTED) ==================== -->
+  <section class="panel tab-off" data-tab="chappa" id="chappaAuthPanel" style="grid-column: span 12; padding: 40px 20px; text-align: center; border-radius: 22px;">
+    <div style="max-width: 420px; margin: 0 auto; background: var(--panel-solid, #182232); padding: 30px 25px; border-radius: 20px; border: 1px solid var(--line); box-shadow: var(--shadow);">
+      <div style="font-size: 40px; margin-bottom: 12px;">??</div>
+      <h2 style="font-size: 20px; font-weight: 800; margin-bottom: 8px; color: var(--ink);">Chappa Bot Security Gateway</h2>
+      <p style="font-size: 13px; color: var(--muted); margin-bottom: 20px; line-height: 1.5;">This AI companion & radar module is restricted to authorized master operators.</p>
+      <input type="password" id="chappaPassInput" placeholder="Enter security password (123)" style="width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); color: var(--ink); font-size: 14px; margin-bottom: 14px; text-align: center;">
+      <button id="unlockChappaBtn" style="width: 100%; padding: 12px; border-radius: 10px; border: 0; background: linear-gradient(135deg, var(--blue, #00acc1), var(--violet, #7c4dff)); color: #fff; font-weight: 700; font-size: 14px; cursor: pointer;">Unlock Chappa Radar</button>
+      <p id="chappaAuthError" style="font-size: 12px; color: #ff5252; margin-top: 10px; display: none;">Invalid password. Access denied.</p>
+    </div>
+  </section>
+
+  <section class="panel tab-off" data-tab="chappa" id="chappaAppPanel" style="grid-column: span 12; height: 820px; padding: 0; display: none; border-radius: 22px; overflow: hidden;">
+    <header style="padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); background: var(--panel);">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span style="font-size: 18px;">?</span>
+        <h2 style="font-size: 15px; font-weight: 800; margin: 0; color: var(--ink);">Chappa Bot � Holographic Radar & Vision Terminal</h2>
+        <span style="font-size: 11px; background: #25D366; color: #fff; padding: 2px 8px; border-radius: 12px; font-weight: 600;">ACTIVE</span>
+      </div>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <a href="/chappa" target="_blank" style="font-size: 12px; color: var(--blue, #00acc1); text-decoration: none; font-weight: 600;">Open in New Window ?</a>
+        <button id="lockChappaBtn" style="padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 12px; cursor: pointer;">Lock Session</button>
+      </div>
+    </header>
+    <iframe id="chappaFrame" src="" style="width: 100%; height: calc(100% - 50px); border: none; background: #000;"></iframe>
+  </section>
+
+  <!-- ==================== TAB: BOT HUB & SHARING MATRIX ==================== -->
+  <section class="panel tab-off" data-tab="hub" style="grid-column: span 12; padding: 24px; border-radius: 22px;">
+    <header style="padding: 0 0 16px; border-bottom: 1px solid var(--line); display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <h2 style="font-size: 18px; font-weight: 800; color: var(--ink); margin: 0 0 4px;">?? ElevEden Multi-Bot Isolation & Sharing Matrix</h2>
+        <span style="font-size: 13px; color: var(--muted);">Manage connected client bots, isolated tools, data bridges, and client visibility.</span>
+      </div>
+      <button id="saveHubConfigBtn" style="padding: 8px 18px; border-radius: 8px; border: 0; background: var(--good, #25D366); color: #fff; font-weight: 700; cursor: pointer;">Save Matrix Permissions</button>
+    </header>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; margin-top: 20px;">
+      <!-- Burmonte Client Card -->
+      <div style="background: var(--field); border: 1px solid var(--line); border-radius: 16px; padding: 18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px;">
+          <h3 style="font-size: 16px; font-weight: 800; color: var(--ink); margin: 0;">BURMONTE WhatsApp Bot</h3>
+          <span style="font-size: 11px; background: rgba(0, 172, 193, 0.2); color: var(--blue, #00acc1); padding: 3px 8px; border-radius: 8px; font-weight: 700;">CLIENT FACING</span>
+        </div>
+        <p style="font-size: 12.5px; color: var(--muted); line-height: 1.4; margin-bottom: 16px;">
+          Active 16-step sales agent handling Deriv broker signups, qualification, and Jamaica bank transfers.
+        </p>
+        <div style="display:flex; flex-direction:column; gap: 10px; font-size: 13px; color: var(--ink);">
+          <label style="display:flex; justify-content:space-between; align-items:center;">
+            <span>Client Dashboard Visibility</span>
+            <input type="checkbox" id="burmonteClientVis" checked disabled>
+          </label>
+          <label style="display:flex; justify-content:space-between; align-items:center;">
+            <span>Share Chat History to Other Bots</span>
+            <input type="checkbox" id="burmonteShareChats">
+          </label>
+          <label style="display:flex; justify-content:space-between; align-items:center;">
+            <span>Share LLM API Key Pool</span>
+            <input type="checkbox" id="burmonteShareKeys" checked>
+          </label>
+        </div>
+      </div>
+
+      <!-- Chappa Card -->
+      <div style="background: var(--field); border: 1px solid var(--line); border-radius: 16px; padding: 18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px;">
+          <h3 style="font-size: 16px; font-weight: 800; color: var(--ink); margin: 0;">Chappa Bot</h3>
+          <span style="font-size: 11px; background: rgba(124, 77, 255, 0.2); color: #b388ff; padding: 3px 8px; border-radius: 8px; font-weight: 700;">PASSWORD LOCKED (123)</span>
+        </div>
+        <p style="font-size: 12.5px; color: var(--muted); line-height: 1.4; margin-bottom: 16px;">
+          Holographic face HUD, Trade Radar Vision, speech recognition, and WSL automation engine.
+        </p>
+        <div style="display:flex; flex-direction:column; gap: 10px; font-size: 13px; color: var(--ink);">
+          <label style="display:flex; justify-content:space-between; align-items:center;">
+            <span>Show to Client in Production</span>
+            <input type="checkbox" id="chappaClientVis">
+          </label>
+          <label style="display:flex; justify-content:space-between; align-items:center;">
+            <span>Require Security Password</span>
+            <input type="checkbox" id="chappaRequirePass" checked>
+          </label>
+          <label style="display:flex; justify-content:space-between; align-items:center;">
+            <span>Allow Tool Sharing with Burmonte</span>
+            <input type="checkbox" id="chappaShareTools">
+          </label>
+        </div>
+      </div>
+    </div>
+  </section>
+
 </main>
 
 <dialog id="qrDialog"><img id="qrBig" alt="QR code, large"><button id="qrClose">Close</button></dialog>
@@ -1541,6 +1634,129 @@ document.addEventListener('DOMContentLoaded', () => {
             window.addRecommendationItem(recText);
         });
     }
+});
+</script>
+
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  let chappaUnlocked = false;
+
+  const unlockBtn = document.getElementById('unlockChappaBtn');
+  const passInput = document.getElementById('chappaPassInput');
+  const authPanel = document.getElementById('chappaAuthPanel');
+  const appPanel = document.getElementById('chappaAppPanel');
+  const authErr = document.getElementById('chappaAuthError');
+  const lockBtn = document.getElementById('lockChappaBtn');
+  const frame = document.getElementById('chappaFrame');
+
+  function tryUnlock() {
+    const pass = passInput ? passInput.value.trim() : '';
+    if (typeof socket !== 'undefined') {
+      socket.emit('verify_chappa_auth', pass);
+    } else if (pass === '123') {
+      onUnlocked();
+    }
+  }
+
+  function onUnlocked() {
+    chappaUnlocked = true;
+    if (authPanel) authPanel.style.display = 'none';
+    if (appPanel) {
+      appPanel.style.display = 'block';
+      if (frame && !frame.src) frame.src = '/chappa';
+    }
+  }
+
+  if (unlockBtn) unlockBtn.onclick = tryUnlock;
+  if (passInput) passInput.onkeydown = (e) => { if (e.key === 'Enter') tryUnlock(); };
+
+  if (lockBtn) {
+    lockBtn.onclick = () => {
+      chappaUnlocked = false;
+      if (passInput) passInput.value = '';
+      if (authPanel) authPanel.style.display = 'block';
+      if (appPanel) {
+        appPanel.style.display = 'none';
+        if (frame) frame.src = '';
+      }
+    };
+  }
+
+  if (typeof socket !== 'undefined') {
+    socket.on('chappa_auth_result', (res) => {
+      if (res.success) {
+        if (authErr) authErr.style.display = 'none';
+        onUnlocked();
+      } else {
+        if (authErr) authErr.style.display = 'block';
+        if (passInput) passInput.select();
+      }
+    });
+
+    socket.on('multi_bot_config', (cfg) => {
+      if (!cfg || !cfg.bots) return;
+      if (cfg.bots.burmonte && cfg.bots.burmonte.permissions) {
+        const b = cfg.bots.burmonte.permissions;
+        const sChat = document.getElementById('burmonteShareChats');
+        const sKey = document.getElementById('burmonteShareKeys');
+        if (sChat) sChat.checked = !!b.shareChatData;
+        if (sKey) sKey.checked = !!b.shareLlmKeys;
+      }
+      if (cfg.bots.chappa) {
+        const cVis = document.getElementById('chappaClientVis');
+        const cPass = document.getElementById('chappaRequirePass');
+        const cShare = document.getElementById('chappaShareTools');
+        if (cVis) cVis.checked = !!cfg.bots.chappa.clientFacing;
+        if (cPass) cPass.checked = !!cfg.bots.chappa.requiresPassword;
+        if (cShare) cShare.checked = !!(cfg.bots.chappa.permissions && cfg.bots.chappa.permissions.openAccess);
+      }
+    });
+
+    const saveHubBtn = document.getElementById('saveHubConfigBtn');
+    if (saveHubBtn) {
+      saveHubBtn.onclick = () => {
+        const sChat = document.getElementById('burmonteShareChats');
+        const sKey = document.getElementById('burmonteShareKeys');
+        const cVis = document.getElementById('chappaClientVis');
+        const cPass = document.getElementById('chappaRequirePass');
+        const cShare = document.getElementById('chappaShareTools');
+
+        const newConfig = {
+          clientName: "BURMONTE Blueprint Academy",
+          masterBrand: "ElevEden AI Hub",
+          bots: {
+            burmonte: {
+              id: "burmonte",
+              name: "BURMONTE WhatsApp Sales Agent",
+              clientFacing: true,
+              permissions: {
+                shareChatData: sChat ? sChat.checked : false,
+                shareLlmKeys: sKey ? sKey.checked : true
+              }
+            },
+            chappa: {
+              id: "chappa",
+              name: "Chappa Bot (AI Companion & Radar)",
+              clientFacing: cVis ? cVis.checked : false,
+              requiresPassword: cPass ? cPass.checked : true,
+              passwordHash: "123",
+              permissions: {
+                openAccess: cShare ? cShare.checked : false
+              }
+            }
+          }
+        };
+
+        saveHubBtn.innerText = 'Saving...';
+        socket.emit('save_multi_bot_config', newConfig);
+        setTimeout(() => {
+          saveHubBtn.innerText = 'Saved ?';
+          setTimeout(() => saveHubBtn.innerText = 'Save Matrix Permissions', 1500);
+        }, 600);
+      };
+    }
+  }
 });
 </script>
 
