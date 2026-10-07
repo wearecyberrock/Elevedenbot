@@ -36,6 +36,39 @@ app.use((req, res, next) => {
 
 // Serve static files from public/
 app.use(express.static(path.join(__dirname, 'public')));
+
+// ---- CHAPPA BOT API BRIDGE (Speaks Normal English, Uses Project Gemini/OpenAI) ----
+app.post('/api/chappa/chat', express.json(), async (req, res) => {
+  try {
+    const { message, history } = req.body || {};
+    if (!message) return res.status(400).json({ error: "Empty message" });
+
+    const systemPrompt = "You are Chappa, an intelligent, professional AI trading assistant and companion. Speak clearly, concisely, and normally in standard professional English. Do not use slang, patois, or insults. Answer trading questions and analysis accurately in 1-3 sentences.";
+
+    let promptText = systemPrompt + "\n\nRecent conversation:\n";
+    (history || []).forEach(h => {
+      promptText += (h.role === 'user' ? 'User: ' : 'Chappa: ') + (h.content || '') + "\n";
+    });
+    promptText += "User: " + message + "\nChappa:";
+
+    const reply = await llm.textCompletion(promptText, { prefer: 'gemini', temperature: 0.2 });
+    return res.json({
+      reply: reply || "I am ready. How can I assist you with your trading analysis?",
+      command: null,
+      command_output: null,
+      open_trade_radar: /chart|radar|trade/i.test(message),
+      search_results: [],
+      provider: "ElevEden AI Hub"
+    });
+  } catch (err) {
+    console.error("Chappa API bridge error:", err);
+    return res.status(500).json({
+      reply: "System connection active. Ready for your instructions.",
+      error: err.message
+    });
+  }
+});
+
 app.use('/chappa', express.static(path.join(__dirname, 'modules', 'chappa-bot', 'public')));
 app.use('/media', express.static(path.join(__dirname, 'media_store')));
 
