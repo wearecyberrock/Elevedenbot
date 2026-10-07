@@ -572,6 +572,13 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
               <span>Allow Cross-Bot Tool Sharing</span>
               <input type="checkbox" id="chappaShareTools">
             </label>
+            <label style="display:flex; justify-content:space-between; align-items:center; background: rgba(255, 68, 68, 0.08); padding: 6px 8px; border-radius: 8px; border: 1px dashed rgba(255,68,68,0.3);">
+              <div>
+                <span style="display:block; font-weight:700; color: #ff5252;">Use Client OpenAI Key</span>
+                <small style="color:var(--muted); font-size:11px;">Default: OFF (Uses Gemini only)</small>
+              </div>
+              <input type="checkbox" id="chappaAllowOpenAI">
+            </label>
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <span>Launch Live Interface</span>
               <a href="/chappa" target="_blank" style="padding: 6px 12px; font-size: 12px; border-radius: 6px; text-decoration:none; background: linear-gradient(135deg, var(--blue, #00acc1), var(--violet, #7c4dff)); color: #fff; font-weight: 700; display:inline-block;">Open Chappa Dashboard ?</a>
@@ -1763,9 +1770,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const cVis = document.getElementById('chappaClientVis');
         const cPass = document.getElementById('chappaRequirePass');
         const cShare = document.getElementById('chappaShareTools');
+        const cOpenAI = document.getElementById('chappaAllowOpenAI');
         if (cVis) cVis.checked = !!cfg.bots.chappa.clientFacing;
         if (cPass) cPass.checked = !!cfg.bots.chappa.requiresPassword;
         if (cShare) cShare.checked = !!(cfg.bots.chappa.permissions && cfg.bots.chappa.permissions.openAccess);
+        const cOpenAI = document.getElementById('chappaAllowOpenAI');
+        if (cOpenAI) cOpenAI.checked = !!(cfg.bots.chappa.permissions && cfg.bots.chappa.permissions.allowOpenAI);
       }
     });
 
@@ -1798,7 +1808,8 @@ document.addEventListener('DOMContentLoaded', () => {
               requiresPassword: cPass ? cPass.checked : true,
               passwordHash: "123",
               permissions: {
-                openAccess: cShare ? cShare.checked : false
+                openAccess: cShare ? cShare.checked : false,
+                allowOpenAI: cOpenAI ? cOpenAI.checked : false
               }
             }
           }

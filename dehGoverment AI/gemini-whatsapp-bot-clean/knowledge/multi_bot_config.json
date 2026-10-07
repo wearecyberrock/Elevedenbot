@@ -29,14 +29,36 @@
       "permissions": {
         "shareChatData": false,
         "shareLlmKeys": false,
-        "openAccess": false
+        "openAccess": false,
+        "allowOpenAI": false,
+        "provider": "gemini_only"
       }
     }
   },
   "tools": [
-    { "id": "deriv-auditor", "name": "Deriv Receipt Verification", "assignedBot": "burmonte", "shared": false },
-    { "id": "trade-radar", "name": "Trade Radar Vision", "assignedBot": "chappa", "shared": false },
-    { "id": "audio-transcription", "name": "Jamaican English / Patois Transcriber", "assignedBot": "shared", "shared": true },
-    { "id": "wsl-terminal", "name": "WSL Command Engine", "assignedBot": "chappa", "shared": false }
+    {
+      "id": "deriv-auditor",
+      "name": "Deriv Receipt Verification",
+      "assignedBot": "burmonte",
+      "shared": false
+    },
+    {
+      "id": "trade-radar",
+      "name": "Trade Radar Vision",
+      "assignedBot": "chappa",
+      "shared": false
+    },
+    {
+      "id": "audio-transcription",
+      "name": "Jamaican English / Patois Transcriber",
+      "assignedBot": "shared",
+      "shared": true
+    },
+    {
+      "id": "wsl-terminal",
+      "name": "WSL Command Engine",
+      "assignedBot": "chappa",
+      "shared": false
+    }
   ]
 }

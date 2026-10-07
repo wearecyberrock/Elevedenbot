@@ -51,7 +51,16 @@ app.post('/api/chappa/chat', express.json(), async (req, res) => {
     });
     promptText += "User: " + message + "\nChappa:";
 
-    const reply = await llm.textCompletion(promptText, { prefer: 'gemini', temperature: 0.2 });
+    // Strictly Gemini only -- protect client's OpenAI key and billing
+    const chappaCfg = getMultiBotConfig();
+    const canUseOpenAI = chappaCfg.bots && chappaCfg.bots.chappa && chappaCfg.bots.chappa.permissions && chappaCfg.bots.chappa.permissions.allowOpenAI;
+    let reply = '';
+    if (canUseOpenAI) {
+      reply = await llm.textCompletion(promptText, { prefer: 'gemini', temperature: 0.2 });
+    } else {
+      // Force Gemini API directly to avoid using client OpenAI quota
+      reply = await callGemini(promptText, [], 'chappa_session');
+    }
     return res.json({
       reply: reply || "I am ready. How can I assist you with your trading analysis?",
       command: null,
