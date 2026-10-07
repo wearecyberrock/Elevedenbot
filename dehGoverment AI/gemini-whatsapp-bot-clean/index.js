@@ -181,6 +181,22 @@ app.post('/api/chappa/tradehelper', express.json({ limit: '25mb' }), async (req,
   }
 });
 
+
+// ---- ZERO-TOKEN LOCAL RUNNER ENDPOINT ----
+const { runDiagnosticTool } = require('./localRunner');
+
+app.post('/api/tools/exec', express.json(), async (req, res) => {
+  const { command, args, useWsl } = req.body || {};
+  if (!command) return res.status(400).json({ error: "No command specified" });
+
+  try {
+    const result = await runDiagnosticTool(command, Array.isArray(args) ? args : [args], !!useWsl);
+    return res.json(result);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 app.use('/chappa', express.static(path.join(__dirname, 'modules', 'chappa-bot', 'public')));
 app.use('/media', express.static(path.join(__dirname, 'media_store')));
 

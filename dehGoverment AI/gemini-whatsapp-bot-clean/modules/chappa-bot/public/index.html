@@ -50,6 +50,21 @@ input,textarea,select{background:var(--panel);border:1px solid var(--line);borde
     <textarea id="tNotes" rows="3" placeholder="What it does, inputs, outputs, licence"></textarea>
     <button>Add to registry</button>
   </form>
+
+  <div style="margin-top: 15px; border-top: 1px solid var(--line); padding-top: 12px;">
+    <h2>ZERO-TOKEN LOCAL RUNNER</h2>
+    <div style="display:grid; grid-template-columns: 1fr auto; gap: 6px; margin-top: 8px;">
+      <select id="localCmdSelect">
+        <option value="uptime">System Uptime (uptime)</option>
+        <option value="df">Disk Space (df -h)</option>
+        <option value="whoami">User Info (whoami)</option>
+        <option value="ping">Network Check (ping localhost)</option>
+      </select>
+      <button id="runLocalCmdBtn" style="background:var(--ok); color:#000; font-weight:700;">EXECUTE</button>
+    </div>
+    <div id="localRunnerOutput" style="margin-top: 10px; font-family: var(--mono); font-size: 11px; background: #000; padding: 8px; border-radius: 4px; max-height: 140px; overflow: auto; display: none;"></div>
+  </div>
+
 </aside>
 
 <main>
@@ -134,4 +149,45 @@ function boot(){if(awake)return;awake=true;f=0;sp.playBootChime();sp.setWakeWord
 $('mic').onclick=()=>{if(!rec){if(!awake)boot();rec=true;heard='';$('mic').classList.add('rec');$('mic').textContent='Stop & send';setState('listening','<b>listening</b>');sp.startListening()}
  else{rec=false;$('mic').classList.remove('rec');$('mic').textContent='Mic';sp.stopListening();setTimeout(()=>{if(/chappa (sleep|shut down)/i.test(heard)){awake=false;setState('dormant','standby');sp.setWakeWordMode(true)}else send(heard)},300)}};
 render();sp.setWakeWordMode(true);
-</script></body></html>
+</script>
+  <script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const runBtn = document.getElementById('runLocalCmdBtn');
+    const select = document.getElementById('localCmdSelect');
+    const out = document.getElementById('localRunnerOutput');
+
+    if (runBtn) {
+      runBtn.onclick = async () => {
+        const cmd = select ? select.value : 'uptime';
+        runBtn.disabled = true;
+        runBtn.textContent = 'RUNNING...';
+        out.style.display = 'block';
+        out.textContent = 'Executing locally via WSL/Node (0 tokens)...';
+
+        try {
+          const res = await fetch('/api/tools/exec', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ command: cmd, args: cmd === 'df' ? ['-h'] : cmd === 'ping' ? ['127.0.0.1'] : [], useWsl: true })
+          });
+          const data = await res.json();
+          if (data.success) {
+            out.textContent = data.stdout || '[Success with no output]';
+            out.style.color = 'var(--ok)';
+          } else {
+            out.textContent = data.stderr || 'Execution failed';
+            out.style.color = 'var(--hot)';
+          }
+        } catch(e) {
+          out.textContent = 'Request failed: ' + e.message;
+          out.style.color = 'var(--hot)';
+        } finally {
+          runBtn.disabled = false;
+          runBtn.textContent = 'EXECUTE';
+        }
+      };
+    }
+  });
+  </script>
+  
+</body></html>
