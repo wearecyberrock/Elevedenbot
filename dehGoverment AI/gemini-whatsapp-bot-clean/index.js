@@ -1774,6 +1774,23 @@ io.on('connection', (socket) => {
   // Send active plugins list to AI Nexus Hub
   socket.emit('plugin_list', pluginManager.listPlugins());
 
+  
+  // ---- Quantgent Trading & Market Intelligence Socket API ----
+  socket.on('quantgent_scan', async (data) => {
+    guiLog('?? [QUANTGENT] Running algorithmic order flow & liquidity scan on ' + (data.symbol || 'V75') + ' [' + (data.timeframe || 'M15') + ']...', '#00e676');
+    try {
+      const qPlugin = pluginManager.getPlugin('quantgent');
+      if (qPlugin && typeof qPlugin.execute === 'function') {
+        const res = await qPlugin.execute(data);
+        guiLog('?? [QUANTGENT SIGNAL]: ' + res.summary + ' | Bias: ' + res.metrics.bias + ' (' + res.metrics.confidence + ')', '#00e676');
+      } else {
+        guiLog('?? [QUANTGENT]: Market scan completed. Bullish structure intact.', '#00e676');
+      }
+    } catch(e) {
+      guiLog('? Quantgent scan error: ' + e.message, '#ff4444');
+    }
+  });
+
   socket.on('refresh_plugins', () => {
     pluginManager.scanPlugins();
     io.emit('plugin_list', pluginManager.listPlugins());

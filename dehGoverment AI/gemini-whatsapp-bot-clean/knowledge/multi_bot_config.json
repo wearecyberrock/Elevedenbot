@@ -33,6 +33,20 @@
         "allowOpenAI": false,
         "provider": "gemini_only"
       }
+    },
+    "quantgent": {
+      "id": "quantgent",
+      "name": "Quantgent (Trading & Quant Radar)",
+      "type": "algorithmic-trading",
+      "clientFacing": true,
+      "status": "active",
+      "description": "Specialized algorithmic quantitative analysis, multi-timeframe chart vision, Deriv synthetic index volatility modeling.",
+      "permissions": {
+        "shareChatData": false,
+        "shareLlmKeys": false,
+        "useClientOpenAI": false,
+        "shareWithBurmonte": true
+      }
     }
   },
   "tools": [
