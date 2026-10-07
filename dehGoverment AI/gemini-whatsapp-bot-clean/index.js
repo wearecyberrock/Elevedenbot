@@ -38,6 +38,17 @@ app.use((req, res, next) => {
 // Serve static files from public/
 app.use(express.static(path.join(__dirname, 'public')));
 
+const MULTI_BOT_CONFIG_FILE = path.join(__dirname, 'knowledge', 'multi_bot_config.json');
+function getMultiBotConfig() {
+  try {
+    if (fs.existsSync(MULTI_BOT_CONFIG_FILE)) {
+      return JSON.parse(fs.readFileSync(MULTI_BOT_CONFIG_FILE, 'utf8'));
+    }
+  } catch(e) {}
+  return { bots: {}, tools: [] };
+}
+
+
 // ---- CHAPPA BOT API BRIDGE (Speaks Normal English, Uses Project Gemini/OpenAI) ----
 app.post('/api/chappa/chat', express.json(), async (req, res) => {
   try {
@@ -59,8 +70,8 @@ app.post('/api/chappa/chat', express.json(), async (req, res) => {
     if (canUseOpenAI) {
       reply = await llm.textCompletion(promptText, { prefer: 'gemini', temperature: 0.2 });
     } else {
-      // Force Gemini API directly to avoid using client OpenAI quota
-      reply = await callGemini(promptText, [], 'chappa_session');
+      // Force Gemini directly using llm module (no WhatsApp systemInstruction injection)
+      reply = await llm.textCompletion(promptText, { prefer: 'gemini', temperature: 0.2 });
     }
     return res.json({
       reply: reply || "I am ready. How can I assist you with your trading analysis?",
@@ -1813,7 +1824,7 @@ io.on('connection', (socket) => {
 
   
   // ---- Multi-Bot & Chappa Isolation Socket API ----
-  const MULTI_BOT_CONFIG_FILE = path.join(__dirname, 'knowledge', 'multi_bot_config.json');
+  
   function getMultiBotConfig() {
     try {
       if (fs.existsSync(MULTI_BOT_CONFIG_FILE)) {
