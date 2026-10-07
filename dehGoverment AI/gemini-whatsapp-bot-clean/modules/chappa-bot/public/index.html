@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chappa — security tool hub</title>
+<style>
+:root{--ink:#0a0708;--panel:#140e10;--line:#2c1c20;--text:#f1dfe0;--dim:#9b7f84;--hot:#ff2a4d;--ember:#ffb347;--ok:#5be39b;--mono:ui-monospace,"Cascadia Code",Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--ink);color:var(--text);font:14px/1.5 system-ui,sans-serif;height:100vh;display:grid;grid-template-columns:300px 1fr 320px;grid-template-rows:auto 1fr;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:none;border:1px solid var(--line);padding:6px 10px;cursor:pointer;border-radius:4px}
+button:hover{border-color:var(--hot)}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+button.on{background:var(--hot);border-color:var(--hot);color:#fff}
+header{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+header .sp{flex:1}#status{font:12px var(--mono);color:var(--dim)}#status b{color:var(--ember)}
+aside,main{min-height:0;display:flex;flex-direction:column}
+aside{padding:14px;gap:10px;overflow:auto}aside.l{border-right:1px solid var(--line)}aside.r{border-left:1px solid var(--line)}
+h2{font-size:12px;font-weight:600;color:var(--dim);letter-spacing:.04em}
+.tool{border:1px solid var(--line);background:var(--panel);padding:8px 10px;border-radius:4px;display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;align-items:center}
+.tool small{grid-column:2/4;color:var(--dim)}.tool .k{font:11px var(--mono);color:var(--ember)}
+.tool.sel{border-color:var(--hot)}
+#drop{border:1px dashed var(--line);padding:14px;text-align:center;color:var(--dim);border-radius:4px}#drop.over{border-color:var(--hot);color:var(--text)}
+form.add{display:grid;gap:6px}
+input,textarea,select{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 8px;width:100%}
+.hero{position:relative;padding:8px 24px 0}
+#mark{width:100%;height:auto;display:block;max-height:34vh}
+#sub{position:absolute;left:28px;bottom:6px;font:12px var(--mono);color:var(--dim)}
+#out{flex:1;min-height:0;overflow:auto;margin:0 24px;padding:12px;border:1px solid var(--line);background:#0d0809;border-radius:4px;font:13px/1.55 var(--mono);white-space:pre-wrap}
+.m{margin-bottom:10px}.m.u{color:var(--ember)}.m.c{color:var(--ok)}.m i{color:var(--dim);font-style:normal}
+.bar{display:flex;gap:8px;padding:12px 24px}.bar input{flex:1;font-family:var(--mono)}
+#mic.rec{background:var(--hot);border-color:var(--hot)}
+.chip{display:inline-block;border:1px solid var(--line);padding:1px 8px;border-radius:99px;font:11px var(--mono);margin:2px 4px 2px 0}
+.hid{display:none}
+@media(max-width:1000px){body{grid-template-columns:1fr;height:auto;overflow:auto}aside.l,aside.r{border:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<header>
+  <strong style="letter-spacing:.2em">CHAPPA</strong><span id="status">standby — say <b>"chappa boot up"</b> or press the mic</span><span class="sp"></span>
+  <button id="patois" class="on" title="Jamaican Patois replies">Patois</button>
+  <button id="rude" class="on" title="Roast mode">Roast</button>
+  <button id="speak" class="on" title="Read replies aloud">Voice out</button>
+  <button id="term" title="Open real Ubuntu terminal">Terminal</button>
+</header>
+
+<aside class="l">
+  <h2>TOOL REGISTRY</h2>
+  <div id="drop">Drop a tool's README, script, or manifest.json here</div>
+  <form class="add" id="addForm">
+    <input id="tName" placeholder="Name (e.g. nmap, Shodan API)" required>
+    <select id="tType"><option>open-source</option><option>api</option><option>binary</option><option>script</option><option>framework</option></select>
+    <input id="tCmd" placeholder="Run command or endpoint">
+    <textarea id="tNotes" rows="3" placeholder="What it does, inputs, outputs, licence"></textarea>
+    <button>Add to registry</button>
+  </form>
+</aside>
+
+<main>
+  <div class="hero"><canvas id="mark" width="1200" height="300"></canvas><div id="sub">binary core · ubuntu / my_osint_env</div></div>
+  <div id="out"><div class="m"><i>Chappa is the hub. Add tools on the left, tick the ones you want, then Review or Combine on the right.</i></div></div>
+  <form class="bar" id="chat"><button type="button" id="mic">Mic</button><input id="msg" placeholder="Ask Chappa, or run a command in my_osint_env" autocomplete="off"><button class="on">Send</button></form>
+</main>
+
+<aside class="r">
+  <h2>SELECTED (<span id="n">0</span>)</h2><div id="sel" style="color:var(--dim)">Tick tools in the registry.</div>
+  <button id="review">AI review: licence, risk, what it adds</button>
+  <button id="combine">Combine into one workflow</button>
+  <button id="gap">Find gaps in my toolset</button>
+  <h2 style="margin-top:12px">REGISTRY</h2><div id="list" style="display:grid;gap:8px"></div>
+  <h2 style="margin-top:12px">ENGINE</h2>
+  <input id="key" type="password" placeholder="Gemini API key (stored in this browser only)">
+</aside>
+<script src="speech.js"></script>
+<script>
+const $=id=>document.getElementById(id),LS=localStorage;
+let tools=JSON.parse(LS.chappa_tools||'[]'),sel=new Set(JSON.parse(LS.chappa_sel||'[]')),hist=[],busy=false,awake=false,state='dormant';
+const flags={patois:LS.c_pat!=='0',rude:LS.c_rude!=='0',speak:LS.c_spk!=='0'};
+$('key').value=LS.chappa_key||'';$('key').onchange=e=>LS.chappa_key=e.target.value.trim();
+function flagUI(){[['patois','patois'],['rude','rude'],['speak','speak']].forEach(([b,f])=>$(b).classList.toggle('on',flags[f]))}
+['patois','rude','speak'].forEach(k=>$(k).onclick=()=>{flags[k]=!flags[k];LS[{patois:'c_pat',rude:'c_rude',speak:'c_spk'}[k]]=flags[k]?1:0;flagUI()});flagUI();
+
+/* wordmark: CHAPPA drawn as live 1/0 matrix */
+const cv=$('mark'),cx=cv.getContext('2d'),off=document.createElement('canvas');off.width=cv.width;off.height=cv.height;
+const o=off.getContext('2d');o.fillStyle='#fff';o.font='900 250px Impact,"Arial Black",sans-serif';o.textAlign='center';o.textBaseline='middle';o.fillText('CHAPPA',600,160);
+const px=o.getImageData(0,0,off.width,off.height).data,S=10,C=cv.width/S,R=cv.height/S,g=[];
+for(let r=0;r<R;r++){g[r]=[];for(let c=0;c<C;c++)g[r][c]={ch:Math.random()<.5?'1':'0',on:px[((r*S+5)*off.width+c*S+5)*4+3]>128}}
+let f=0;cx.font='bold 11px '+getComputedStyle(document.body).getPropertyValue('--mono');cx.textAlign='center';cx.textBaseline='middle';
+(function draw(){f++;cx.clearRect(0,0,cv.width,cv.height);
+ const p={dormant:.008,idle:.03,listening:.08,thinking:.35,talking:.12}[state],boot=f<60&&awake;
+ const sweep=(f*5)%(cv.width+200)-100;
+ for(let r=0;r<R;r++)for(let c=0;c<C;c++){const k=g[r][c];if(Math.random()<p)k.ch=k.ch==='1'?'0':'1';
+  let col=null;
+  if(k.on){col=state==='dormant'?'#5a1822':state==='thinking'?(Math.abs(c*S-sweep)<60?'#fff':'#ffb347'):'#ff2a4d';if(state==='talking'&&Math.random()<.1)col='#fff'}
+  else if(Math.random()<(state==='dormant'?.03:.07))col='#2a1519';
+  if(col){cx.fillStyle=col;cx.fillText(k.ch,c*S+5,r*S+5)}}
+ requestAnimationFrame(draw)})();
+function setState(s,t){state=s;$('status').innerHTML=t}
+
+/* registry */
+const save=()=>{LS.chappa_tools=JSON.stringify(tools);LS.chappa_sel=JSON.stringify([...sel])};
+function render(){$('n').textContent=sel.size;
+ $('sel').innerHTML=sel.size?tools.filter(t=>sel.has(t.id)).map(t=>`<span class="chip">${esc(t.name)}</span>`).join(''):'Tick tools in the registry.';
+ $('list').innerHTML=tools.map(t=>`<label class="tool ${sel.has(t.id)?'sel':''}"><input type="checkbox" data-id="${t.id}" ${sel.has(t.id)?'checked':''} style="width:auto"><b>${esc(t.name)}</b><span class="k">${esc(t.type)}</span><small>${esc((t.notes||t.cmd||'').slice(0,90))}</small></label>`).join('')||'<span style="color:var(--dim)">Empty. Add your first tool.</span>';
+ document.querySelectorAll('#list input').forEach(i=>i.onchange=()=>{i.checked?sel.add(i.dataset.id):sel.delete(i.dataset.id);save();render()})}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function addTool(t){tools.push({id:'t'+Date.now()+Math.random().toString(36).slice(2,5),...t});save();render()}
+$('addForm').onsubmit=e=>{e.preventDefault();addTool({name:$('tName').value,type:$('tType').value,cmd:$('tCmd').value,notes:$('tNotes').value});e.target.reset()};
+const dz=$('drop');['dragover','dragenter'].forEach(v=>dz.addEventListener(v,e=>{e.preventDefault();dz.classList.add('over')}));
+dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
+dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');[...e.dataTransfer.files].forEach(async fl=>{const txt=(await fl.text()).slice(0,20000);
+ try{const j=JSON.parse(txt);addTool({name:j.name||fl.name,type:j.type||'script',cmd:j.run||j.cmd||'',notes:j.description||j.notes||''})}
+ catch{addTool({name:fl.name,type:'script',cmd:'',notes:txt.slice(0,1500)})}})});
+const picked=()=>tools.filter(t=>sel.has(t.id)).map(t=>`- ${t.name} [${t.type}] run: ${t.cmd||'n/a'} :: ${t.notes}`).join('\n');
+function need(){if(!sel.size){log('c','Tick at least one tool first.');return false}return true}
+$('review').onclick=()=>need()&&send('Review these tools for legal/authorised-use only. For each: what it does, licence, install risk, what it adds, and how to run it safely in my_osint_env:\n'+picked());
+$('combine').onclick=()=>need()&&send('Design one workflow that chains these tools, with the exact order, what output of each feeds the next, and a single runner script I can save in my_osint_env:\n'+picked());
+$('gap').onclick=()=>send('Here is my registry. What common OSINT/security tasks are not covered, and which open-source tools fill each gap?\n'+(tools.map(t=>`- ${t.name} [${t.type}]`).join('\n')||'(empty)'));
+
+/* chat */
+function log(c,t){const d=document.createElement('div');d.className='m '+c;d.textContent=t;$('out').append(d);$('out').scrollTop=1e9}
+async function send(m){if(!m.trim()||busy)return;if(!awake)boot();busy=true;$('msg').value='';
+ log('u','> '+m.split('\n')[0]+(m.includes('\n')?' …':''));hist.push({role:'user',content:m});setState('thinking','<b>working</b> — not frozen');const t0=Date.now(),tick=setInterval(()=>$('status').innerHTML=`<b>working</b> ${((Date.now()-t0)/1000).toFixed(1)}s`,100);
+ try{const r=await fetch('/api/chappa/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:m,history:hist.slice(-6),provider:'gemini',apiKey:LS.chappa_key||'',disrespect:flags.rude,patois:flags.patois,speakOutput:flags.speak})});
+  if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();const rep=d.reply||'No reply.';hist.push({role:'assistant',content:rep});log('c',rep);
+  if(d.command)log('m','$ '+d.command+'\n'+(d.command_output||'[done]'));
+  (d.search_results||[]).forEach(s=>{const a=document.createElement('div');a.className='m';a.innerHTML=`<a style="color:var(--ember)" target="_blank" rel="noopener" href="${esc(s.url)}">${esc(s.title)}</a>`;$('out').append(a)});
+  if(flags.speak)sp.speak(rep.slice(0,600))}
+ catch(e){log('c','Backend not reachable ('+e.message+'). Start the Chappa server, then retry.')}
+ finally{clearInterval(tick);busy=false;setState('idle','<b>online</b>')}}
+$('chat').onsubmit=e=>{e.preventDefault();send($('msg').value)};
+$('term').onclick=()=>fetch('/api/open-terminal',{method:'POST'}).catch(()=>log('c','Could not open terminal.'));
+
+/* voice */
+let rec=false,heard='';
+const sp=new SpeechController({onWakeWordDetected:()=>boot(),onTranscriptionInterim:t=>{heard=t;if(rec)$('msg').value=t},onTranscriptionFinal:t=>{heard=t}});
+function boot(){if(awake)return;awake=true;f=0;sp.playBootChime();sp.setWakeWordMode(false);setState('idle','<b>online</b>');log('c',flags.patois?'Chappa online. Wah yuh need?':'Chappa online. What do you need?')}
+$('mic').onclick=()=>{if(!rec){if(!awake)boot();rec=true;heard='';$('mic').classList.add('rec');$('mic').textContent='Stop & send';setState('listening','<b>listening</b>');sp.startListening()}
+ else{rec=false;$('mic').classList.remove('rec');$('mic').textContent='Mic';sp.stopListening();setTimeout(()=>{if(/chappa (sleep|shut down)/i.test(heard)){awake=false;setState('dormant','standby');sp.setWakeWordMode(true)}else send(heard)},300)}};
+render();sp.setWakeWordMode(true);
+</script></body></html>
