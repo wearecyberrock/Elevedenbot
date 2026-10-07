@@ -326,8 +326,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
   <button role="tab" data-tab="chats" aria-selected="false">Chats</button>
   <button role="tab" data-tab="knowledge" aria-selected="false">Knowledge</button>
   <button role="tab" data-tab="learning" aria-selected="false">Learning</button>
-  <button role="tab" data-tab="chappa" aria-selected="false">? Chappa Radar</button>
-  <button role="tab" data-tab="hub" aria-selected="false">?? Bot Hub & Matrix</button>
+  <button role="tab" data-tab="nexus" aria-selected="false">?? AI Nexus Hub</button>
   <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
 </nav>
 
@@ -495,95 +494,119 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
     </div>
   </section>
 
-  <!-- ==================== TAB: CHAPPA RADAR (PASSWORD PROTECTED) ==================== -->
-  <section class="panel tab-off" data-tab="chappa" id="chappaAuthPanel" style="grid-column: span 12; padding: 40px 20px; text-align: center; border-radius: 22px;">
-    <div style="max-width: 420px; margin: 0 auto; background: var(--panel-solid, #182232); padding: 30px 25px; border-radius: 20px; border: 1px solid var(--line); box-shadow: var(--shadow);">
-      <div style="font-size: 40px; margin-bottom: 12px;">??</div>
-      <h2 style="font-size: 20px; font-weight: 800; margin-bottom: 8px; color: var(--ink);">Chappa Bot Security Gateway</h2>
-      <p style="font-size: 13px; color: var(--muted); margin-bottom: 20px; line-height: 1.5;">This AI companion & radar module is restricted to authorized master operators.</p>
-      <input type="password" id="chappaPassInput" placeholder="Enter security password (123)" style="width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); color: var(--ink); font-size: 14px; margin-bottom: 14px; text-align: center;">
-      <button id="unlockChappaBtn" style="width: 100%; padding: 12px; border-radius: 10px; border: 0; background: linear-gradient(135deg, var(--blue, #00acc1), var(--violet, #7c4dff)); color: #fff; font-weight: 700; font-size: 14px; cursor: pointer;">Unlock Chappa Radar</button>
-      <p id="chappaAuthError" style="font-size: 12px; color: #ff5252; margin-top: 10px; display: none;">Invalid password. Access denied.</p>
-    </div>
-  </section>
-
-  <section class="panel tab-off" data-tab="chappa" id="chappaAppPanel" style="grid-column: span 12; height: 820px; padding: 0; display: none; border-radius: 22px; overflow: hidden;">
-    <header style="padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); background: var(--panel);">
-      <div style="display:flex; align-items:center; gap:10px;">
-        <span style="font-size: 18px;">?</span>
-        <h2 style="font-size: 15px; font-weight: 800; margin: 0; color: var(--ink);">Chappa Bot � Holographic Radar & Vision Terminal</h2>
-        <span style="font-size: 11px; background: #25D366; color: #fff; padding: 2px 8px; border-radius: 12px; font-weight: 600;">ACTIVE</span>
-      </div>
-      <div style="display:flex; gap:10px; align-items:center;">
-        <a href="/chappa" target="_blank" style="font-size: 12px; color: var(--blue, #00acc1); text-decoration: none; font-weight: 600;">Open in New Window ?</a>
-        <button id="lockChappaBtn" style="padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 12px; cursor: pointer;">Lock Session</button>
-      </div>
-    </header>
-    <iframe id="chappaFrame" src="" style="width: 100%; height: calc(100% - 50px); border: none; background: #000;"></iframe>
-  </section>
-
-  <!-- ==================== TAB: BOT HUB & SHARING MATRIX ==================== -->
-  <section class="panel tab-off" data-tab="hub" style="grid-column: span 12; padding: 24px; border-radius: 22px;">
-    <header style="padding: 0 0 16px; border-bottom: 1px solid var(--line); display:flex; justify-content:space-between; align-items:center;">
+  
+  <!-- ==================== UNIFIED TAB: AI NEXUS HUB ==================== -->
+  <section class="panel tab-off" data-tab="nexus" id="nexusPanel" style="grid-column: span 12; padding: 24px; border-radius: 22px;">
+    <!-- Hub Header & Mode Bar -->
+    <header style="padding: 0 0 16px; border-bottom: 1px solid var(--line); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
       <div>
-        <h2 style="font-size: 18px; font-weight: 800; color: var(--ink); margin: 0 0 4px;">?? ElevEden Multi-Bot Isolation & Sharing Matrix</h2>
-        <span style="font-size: 13px; color: var(--muted);">Manage connected client bots, isolated tools, data bridges, and client visibility.</span>
+        <h2 style="font-size: 19px; font-weight: 800; color: var(--ink); margin: 0 0 4px; display:flex; align-items:center; gap:8px;">
+          ?? AI Nexus Hub <span style="font-size: 11px; background: rgba(0, 172, 193, 0.2); color: var(--blue, #00acc1); padding: 3px 8px; border-radius: 8px;">Multi-Bot Orchestrator</span>
+        </h2>
+        <span style="font-size: 13px; color: var(--muted);">Central nervous system: manage isolated client bots, shared AI tools, access passwords, and live sub-agents.</span>
       </div>
-      <button id="saveHubConfigBtn" style="padding: 8px 18px; border-radius: 8px; border: 0; background: var(--good, #25D366); color: #fff; font-weight: 700; cursor: pointer;">Save Matrix Permissions</button>
+      <div style="display:flex; gap:10px;">
+        <button id="nexusSubTabGrid" style="padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-solid); color: var(--ink); font-weight: 700; cursor: pointer;">Bots & Tools Matrix</button>
+        <button id="nexusSubTabChappa" style="padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-weight: 700; cursor: pointer;">? Chappa Terminal</button>
+        <button id="saveHubConfigBtn" style="padding: 7px 16px; border-radius: 8px; border: 0; background: var(--good, #25D366); color: #fff; font-weight: 700; cursor: pointer;">Save Permissions</button>
+      </div>
     </header>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; margin-top: 20px;">
-      <!-- Burmonte Client Card -->
-      <div style="background: var(--field); border: 1px solid var(--line); border-radius: 16px; padding: 18px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px;">
-          <h3 style="font-size: 16px; font-weight: 800; color: var(--ink); margin: 0;">BURMONTE WhatsApp Bot</h3>
-          <span style="font-size: 11px; background: rgba(0, 172, 193, 0.2); color: var(--blue, #00acc1); padding: 3px 8px; border-radius: 8px; font-weight: 700;">CLIENT FACING</span>
+    <!-- Sub-View 1: Bots & Tools Permission Matrix -->
+    <div id="nexusMatrixView" style="margin-top: 20px;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px;">
+        <!-- Bot 1: BURMONTE (Client Instance) -->
+        <div style="background: var(--field); border: 1px solid var(--line); border-radius: 18px; padding: 20px; display:flex; flex-direction:column; gap:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <h3 style="font-size: 16px; font-weight: 800; color: var(--ink); margin: 0;">BURMONTE WhatsApp Bot</h3>
+              <span style="font-size: 11.5px; color: var(--muted);">Client: Blueprint Academy</span>
+            </div>
+            <span style="font-size: 11px; background: rgba(37, 211, 102, 0.15); color: #25D366; padding: 3px 8px; border-radius: 8px; font-weight: 700;">LIVE AGENT</span>
+          </div>
+          <p style="font-size: 12.5px; color: var(--muted); line-height: 1.4; margin: 0;">
+            16-step conversational trading sales funnel, Deriv broker registration, automated receipt auditing, and local Jamaican bank routing.
+          </p>
+          <div style="border-top: 1px solid var(--line); padding-top: 12px; display:flex; flex-direction:column; gap:10px; font-size: 13px; color: var(--ink);">
+            <label style="display:flex; justify-content:space-between; align-items:center;">
+              <span>Client Dashboard Visibility</span>
+              <input type="checkbox" id="burmonteClientVis" checked disabled>
+            </label>
+            <label style="display:flex; justify-content:space-between; align-items:center;">
+              <span>Share Chat Histories to Other Bots</span>
+              <input type="checkbox" id="burmonteShareChats">
+            </label>
+            <label style="display:flex; justify-content:space-between; align-items:center;">
+              <span>Share LLM API Key Pool (Gemini/OpenAI)</span>
+              <input type="checkbox" id="burmonteShareKeys" checked>
+            </label>
+            <label style="display:flex; justify-content:space-between; align-items:center;">
+              <span>Deriv Receipt Auditor Tool</span>
+              <span style="font-size: 11px; color: var(--blue, #00acc1); font-weight:700;">Isolated</span>
+            </label>
+          </div>
         </div>
-        <p style="font-size: 12.5px; color: var(--muted); line-height: 1.4; margin-bottom: 16px;">
-          Active 16-step sales agent handling Deriv broker signups, qualification, and Jamaica bank transfers.
-        </p>
-        <div style="display:flex; flex-direction:column; gap: 10px; font-size: 13px; color: var(--ink);">
-          <label style="display:flex; justify-content:space-between; align-items:center;">
-            <span>Client Dashboard Visibility</span>
-            <input type="checkbox" id="burmonteClientVis" checked disabled>
-          </label>
-          <label style="display:flex; justify-content:space-between; align-items:center;">
-            <span>Share Chat History to Other Bots</span>
-            <input type="checkbox" id="burmonteShareChats">
-          </label>
-          <label style="display:flex; justify-content:space-between; align-items:center;">
-            <span>Share LLM API Key Pool</span>
-            <input type="checkbox" id="burmonteShareKeys" checked>
-          </label>
-        </div>
-      </div>
 
-      <!-- Chappa Card -->
-      <div style="background: var(--field); border: 1px solid var(--line); border-radius: 16px; padding: 18px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px;">
-          <h3 style="font-size: 16px; font-weight: 800; color: var(--ink); margin: 0;">Chappa Bot</h3>
-          <span style="font-size: 11px; background: rgba(124, 77, 255, 0.2); color: #b388ff; padding: 3px 8px; border-radius: 8px; font-weight: 700;">PASSWORD LOCKED (123)</span>
-        </div>
-        <p style="font-size: 12.5px; color: var(--muted); line-height: 1.4; margin-bottom: 16px;">
-          Holographic face HUD, Trade Radar Vision, speech recognition, and WSL automation engine.
-        </p>
-        <div style="display:flex; flex-direction:column; gap: 10px; font-size: 13px; color: var(--ink);">
-          <label style="display:flex; justify-content:space-between; align-items:center;">
-            <span>Show to Client in Production</span>
-            <input type="checkbox" id="chappaClientVis">
-          </label>
-          <label style="display:flex; justify-content:space-between; align-items:center;">
-            <span>Require Security Password</span>
-            <input type="checkbox" id="chappaRequirePass" checked>
-          </label>
-          <label style="display:flex; justify-content:space-between; align-items:center;">
-            <span>Allow Tool Sharing with Burmonte</span>
-            <input type="checkbox" id="chappaShareTools">
-          </label>
+        <!-- Bot 2: CHAPPA BOT (Master Tool / AI Companion) -->
+        <div style="background: var(--field); border: 1px solid var(--line); border-radius: 18px; padding: 20px; display:flex; flex-direction:column; gap:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <h3 style="font-size: 16px; font-weight: 800; color: var(--ink); margin: 0;">Chappa Bot</h3>
+              <span style="font-size: 11.5px; color: var(--muted);">ElevEden Core Companion</span>
+            </div>
+            <span style="font-size: 11px; background: rgba(124, 77, 255, 0.2); color: #b388ff; padding: 3px 8px; border-radius: 8px; font-weight: 700;">PASSWORD LOCKED (123)</span>
+          </div>
+          <p style="font-size: 12.5px; color: var(--muted); line-height: 1.4; margin: 0;">
+            Holographic HUD, Trade Radar Vision, speech recognition, and WSL automation pipeline.
+          </p>
+          <div style="border-top: 1px solid var(--line); padding-top: 12px; display:flex; flex-direction:column; gap:10px; font-size: 13px; color: var(--ink);">
+            <label style="display:flex; justify-content:space-between; align-items:center;">
+              <span>Show to Client in Production Mode</span>
+              <input type="checkbox" id="chappaClientVis">
+            </label>
+            <label style="display:flex; justify-content:space-between; align-items:center;">
+              <span>Require Master Password (123)</span>
+              <input type="checkbox" id="chappaRequirePass" checked>
+            </label>
+            <label style="display:flex; justify-content:space-between; align-items:center;">
+              <span>Allow Cross-Bot Tool Sharing</span>
+              <input type="checkbox" id="chappaShareTools">
+            </label>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span>Launch Live Interface</span>
+              <button id="openChappaInsideNexus" style="padding: 4px 10px; font-size: 11.5px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-solid); color: var(--blue, #00acc1); cursor: pointer; font-weight: 700;">Open Terminal ?</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
+
+    <!-- Sub-View 2: Chappa Security Gate & Live Frame -->
+    <div id="nexusChappaView" style="margin-top: 20px; display: none;">
+      <!-- Password Gate -->
+      <div id="chappaAuthPanel" style="max-width: 420px; margin: 40px auto; background: var(--panel-solid, #182232); padding: 30px 25px; border-radius: 20px; border: 1px solid var(--line); text-align: center; box-shadow: var(--shadow);">
+        <div style="font-size: 40px; margin-bottom: 12px;">??</div>
+        <h2 style="font-size: 20px; font-weight: 800; margin-bottom: 8px; color: var(--ink);">Chappa Bot Security Gateway</h2>
+        <p style="font-size: 13px; color: var(--muted); margin-bottom: 20px; line-height: 1.5;">Enter the authorization password to launch the live HUD and tools.</p>
+        <input type="password" id="chappaPassInput" placeholder="Enter password (123)" style="width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); color: var(--ink); font-size: 14px; margin-bottom: 14px; text-align: center;">
+        <button id="unlockChappaBtn" style="width: 100%; padding: 12px; border-radius: 10px; border: 0; background: linear-gradient(135deg, var(--blue, #00acc1), var(--violet, #7c4dff)); color: #fff; font-weight: 700; font-size: 14px; cursor: pointer;">Unlock Chappa</button>
+        <p id="chappaAuthError" style="font-size: 12px; color: #ff5252; margin-top: 10px; display: none;">Invalid password. Access denied.</p>
+      </div>
+
+      <!-- Live Chappa Application (Revealed after password) -->
+      <div id="chappaAppPanel" style="display: none; height: 750px; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: #000;">
+        <div style="padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size: 13px; font-weight: 800; color: var(--ink);">? Chappa AI Companion & Radar Session</span>
+          <div style="display:flex; gap:10px;">
+            <a href="/chappa" target="_blank" style="font-size: 12px; color: var(--blue, #00acc1); text-decoration: none; font-weight: 600;">Full Window ?</a>
+            <button id="lockChappaBtn" style="padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 11px; cursor: pointer;">Lock</button>
+          </div>
+        </div>
+        <iframe id="chappaFrame" src="" style="width: 100%; height: calc(100% - 42px); border: none;"></iframe>
+      </div>
+    </div>
   </section>
+  
 
 </main>
 
@@ -1638,9 +1661,34 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 
 
+
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   let chappaUnlocked = false;
+
+  const btnGrid = document.getElementById('nexusSubTabGrid');
+  const btnChappa = document.getElementById('nexusSubTabChappa');
+  const viewMatrix = document.getElementById('nexusMatrixView');
+  const viewChappa = document.getElementById('nexusChappaView');
+
+  function showMatrix() {
+    if (viewMatrix) viewMatrix.style.display = 'block';
+    if (viewChappa) viewChappa.style.display = 'none';
+    if (btnGrid) { btnGrid.style.background = 'var(--panel-solid)'; btnGrid.style.color = 'var(--ink)'; }
+    if (btnChappa) { btnChappa.style.background = 'transparent'; btnChappa.style.color = 'var(--muted)'; }
+  }
+
+  function showChappa() {
+    if (viewMatrix) viewMatrix.style.display = 'none';
+    if (viewChappa) viewChappa.style.display = 'block';
+    if (btnChappa) { btnChappa.style.background = 'var(--panel-solid)'; btnChappa.style.color = 'var(--ink)'; }
+    if (btnGrid) { btnGrid.style.background = 'transparent'; btnGrid.style.color = 'var(--muted)'; }
+  }
+
+  if (btnGrid) btnGrid.onclick = showMatrix;
+  if (btnChappa) btnChappa.onclick = showChappa;
+  const openInsideBtn = document.getElementById('openChappaInsideNexus');
+  if (openInsideBtn) openInsideBtn.onclick = showChappa;
 
   const unlockBtn = document.getElementById('unlockChappaBtn');
   const passInput = document.getElementById('chappaPassInput');
@@ -1752,13 +1800,14 @@ document.addEventListener('DOMContentLoaded', () => {
         socket.emit('save_multi_bot_config', newConfig);
         setTimeout(() => {
           saveHubBtn.innerText = 'Saved ?';
-          setTimeout(() => saveHubBtn.innerText = 'Save Matrix Permissions', 1500);
+          setTimeout(() => saveHubBtn.innerText = 'Save Permissions', 1500);
         }, 600);
       };
     }
   }
 });
 </script>
+
 
 </body>
 </html>
