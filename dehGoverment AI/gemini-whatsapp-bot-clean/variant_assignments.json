@@ -1,0 +1,30 @@
+{
+  "109053598531679@lid": {
+    "price_pitch": {
+      "cohort": "low_budget",
+      "id": "v1_low",
+      "at": 1791271165015
+    }
+  },
+  "sim_user_1791344242544@c.us": {
+    "price_pitch": {
+      "cohort": "low_budget",
+      "id": "v1_low",
+      "at": 1791344242565
+    }
+  },
+  "sim_user_1791346682483@c.us": {
+    "price_pitch": {
+      "cohort": "low_budget",
+      "id": "v1_low",
+      "at": 1791346682538
+    }
+  },
+  "sim_user_1791347986240@c.us": {
+    "price_pitch": {
+      "cohort": "low_budget",
+      "id": "v1_low",
+      "at": 1791347986255
+    }
+  }
+}

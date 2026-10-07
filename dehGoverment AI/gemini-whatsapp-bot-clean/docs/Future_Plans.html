@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Eleven Eden Bot – Roadmap</title>
+<style>
+@page { size: A4; margin: 0; }
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',Arial,sans-serif;color:#1c2330;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:297mm;padding:16mm 15mm;page-break-after:always;position:relative;overflow:hidden}
+.cover{background:linear-gradient(150deg,#0b1f17 0%,#0f3d2b 55%,#25D366 140%);color:#fff;display:flex;flex-direction:column;justify-content:center}
+.cover .tag{letter-spacing:4px;font-size:12px;color:#7ff0b0;text-transform:uppercase}
+.cover h1{font-size:46px;line-height:1.1;margin:14px 0 12px}
+.cover p{font-size:16px;color:#cfe9db;max-width:130mm}
+.cover .foot{position:absolute;bottom:16mm;left:15mm;font-size:12px;color:#9fd4b6}
+.dot{position:absolute;border-radius:50%;background:rgba(255,255,255,.06)}
+h2{font-size:26px;color:#0f3d2b;margin-bottom:4px}
+.sub{color:#6b7686;margin-bottom:14px;font-size:13px}
+.bar{height:5px;width:60px;background:#25D366;border-radius:3px;margin:8px 0 14px}
+.timeline{position:relative;margin:10px 0 0 14px;padding-left:22px;border-left:3px solid #25D366}
+.step{position:relative;margin-bottom:12px;background:#f5faf7;border:1px solid #dcefe3;border-radius:10px;padding:10px 14px}
+.step:before{content:attr(data-n);position:absolute;left:-42px;top:8px;width:34px;height:34px;border-radius:50%;background:#25D366;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 0 0 2px #25D366}
+.step h3{font-size:15px;color:#0f3d2b;margin-bottom:3px}
+.step p{font-size:12.5px;color:#3a4556;line-height:1.45}
+.pill{display:inline-block;font-size:10px;font-weight:700;padding:2px 8px;border-radius:20px;background:#0f3d2b;color:#fff;margin-left:6px;vertical-align:middle}
+.pill.now{background:#25D366}
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+th{background:#0f3d2b;color:#fff;text-align:left;padding:8px 10px}
+td{padding:8px 10px;border-bottom:1px solid #e3ebe6;vertical-align:top;line-height:1.4}
+tr:nth-child(even) td{background:#f7fbf9}
+td:first-child{font-weight:700;color:#0f3d2b;white-space:nowrap}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.card{border:1px solid #dcefe3;border-radius:10px;padding:11px 13px;background:#fff;box-shadow:0 2px 6px rgba(15,61,43,.06)}
+.card h4{font-size:13.5px;color:#0f3d2b;margin-bottom:4px}
+.card p,.card li{font-size:12px;color:#3a4556;line-height:1.45}
+.card ul{padding-left:16px}
+.done{background:#eafaf1;border-color:#bfe8cf}
+.warn{background:#fff8e6;border:1px solid #f3dd9b;border-radius:10px;padding:10px 14px;font-size:12px;margin-top:10px;color:#6b5513}
+.footer{position:absolute;bottom:8mm;left:15mm;right:15mm;font-size:10px;color:#98a2b0;display:flex;justify-content:space-between}
+</style></head><body>
+
+<div class="page cover">
+  <div class="dot" style="width:300px;height:300px;right:-80px;top:-60px"></div>
+  <div class="dot" style="width:180px;height:180px;right:60px;bottom:90px"></div>
+  <div class="tag">Project Roadmap</div>
+  <h1>Eleven Eden<br>WhatsApp AI Bot</h1>
+  <p>From private testing to full launch: a five-phase plan to harden, optimize and scale the bot.</p>
+  <div class="foot">Prepared October 2026</div>
+</div>
+
+<div class="page">
+  <h2>The 5-Phase Rollout</h2><div class="bar"></div>
+  <div class="sub">Each phase ends with fixes and upgrades before the next group of testers is added.</div>
+  <div class="timeline">
+    <div class="step" data-n="1"><h3>Small Trusted Group Test <span class="pill now">NEXT</span></h3><p>A few selected people chat with the bot normally. We watch live activity, usage and cost on the dashboard and note anything odd.</p></div>
+    <div class="step" data-n="2"><h3>Break-It Testing</h3><p>Testers try to break it: jailbreak attempts, spam, fake or edited receipts, odd voice notes and photos. Every failure is logged, then fixed and upgraded.</p></div>
+    <div class="step" data-n="3"><h3>Larger Group, Free-Form Chat</h3><p>A bigger group talks to the bot however they like. We use real data to optimize token usage, tune replies and improve sales flow.</p></div>
+    <div class="step" data-n="4"><h3>Move to Cloud / VPS</h3><p>Deploy on a server so the bot runs 24/7. Test with a large group again, then fix and upgrade.</p></div>
+    <div class="step" data-n="5"><h3>Official Launch</h3><p>The bot goes live for real customers, with monitoring, alerts and cost limits in place.</p></div>
+  </div>
+  <div class="footer"><span>Eleven Eden Bot Roadmap</span><span>2</span></div>
+</div>
+
+<div class="page">
+  <h2>Preparation for Each Phase</h2><div class="bar"></div>
+  <table>
+    <tr><th>Phase</th><th>What you do</th><th>What we prepare</th></tr>
+    <tr><td>1. Trusted group</td><td>A few people test normally</td><td>Dashboard live activity, usage and cost panels</td></tr>
+    <tr><td>2. Break-it</td><td>Jailbreaks, spam, fake receipts, odd media</td><td>Failure log and one-click tester report. Each upgrade round starts from that list.</td></tr>
+    <tr><td>3. Larger group</td><td>Free-form chat</td><td>Token optimization from real usage numbers. Per-chat cost and stage stats.</td></tr>
+    <tr><td>4. Cloud / VPS</td><td>Move to server, large test</td><td>Headless Chrome setup, auto-restart (PM2), dashboard password, session and knowledge backups</td></tr>
+    <tr><td>5. Launch</td><td>Go live</td><td>Disconnect alerts, health check, daily cost cap, prompt rollback</td></tr>
+  </table>
+  <h2 style="margin-top:20px;font-size:20px">Token Optimization (Phase 3)</h2><div class="bar"></div>
+  <div class="grid">
+    <div class="card"><h4>Load only what is needed</h4><ul><li>Architecture file only for debug or self-check</li><li>Pricing details only at message 4–5</li><li>Playbook and examples by conversation stage</li></ul></div>
+    <div class="card"><h4>Send less, spend less</h4><ul><li>Only the few most relevant examples</li><li>Trim or summarize long chat history</li><li>Cheap model first, bigger model for receipts and closing</li></ul></div>
+  </div>
+  <div class="warn"><b>Why wait?</b> The bot is live and stable. Changing prompt building now adds risk. Real usage data will show what actually costs the most.</div>
+  <div class="footer"><span>Eleven Eden Bot Roadmap</span><span>3</span></div>
+</div>
+
+<div class="page">
+  <h2>Status and Safeguards</h2><div class="bar"></div>
+  <div class="grid">
+    <div class="card done"><h4>Already built</h4><ul>
+      <li>Dual AI engine (OpenAI primary, Gemini fallback)</li>
+      <li>Voice-note transcription and photo reading</li>
+      <li>Receipt checks: duplicates, amount vs package, edited image, payee</li>
+      <li>ID documents never stored</li>
+      <li>Live dashboard with usage and cost tracking</li>
+      <li>Self-test on real customer media</li>
+      <li>AI knows its own architecture</li>
+      <li>Failure log and one-click tester report</li>
+    </ul></div>
+    <div class="card"><h4>Tips for testing rounds</h4><ul>
+      <li>Click <b>Export tester report</b> on the dashboard after each round and send the file for review</li>
+      <li>Keep a backup copy of the prompt and knowledge files before every upgrade</li>
+      <li>On the VPS run only one WhatsApp session, or it may disconnect</li>
+      <li>Never share the <code>.env</code> keys or dashboard link</li>
+    </ul></div>
+  </div>
+  <h2 style="margin-top:20px;font-size:20px">Upgrade Loop (every phase)</h2><div class="bar"></div>
+  <div class="grid" style="grid-template-columns:repeat(4,1fr)">
+    <div class="card"><h4>1. Test</h4><p>Testers chat with the bot</p></div>
+    <div class="card"><h4>2. Collect</h4><p>Export report of failures</p></div>
+    <div class="card"><h4>3. Fix</h4><p>Upgrade prompts and code</p></div>
+    <div class="card"><h4>4. Repeat</h4><p>Retest, then widen the group</p></div>
+  </div>
+  <div class="footer"><span>Eleven Eden Bot Roadmap</span><span>4</span></div>
+</div>
+</body></html>

@@ -1,0 +1,9 @@
+node_modules/
+.env
+chat_memory.json
+.wwebjs_cache/
+.wwebjs_auth
+.whatsapp_session*
+chrome/
+*.log
+sessions/

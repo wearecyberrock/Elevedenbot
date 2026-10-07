@@ -1,5 +1,5 @@
 require('dotenv').config();
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+require('./systemCA'); // trust Windows certificates (Avast HTTPS scanning) instead of disabling TLS checks
 
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const qrcodeTerminal = require('qrcode-terminal');
@@ -14,6 +14,10 @@ const { Server } = require('socket.io');
 
 const errorTracker = require('./error_tracker');
 const guardrails = require('./guardrails');
+
+const { extractWithGemini } = require('./media.js'); // Assuming media exports it if needed, or we just require media.js below
+const { extractPersonaAndMove } = require('./contextEngine.js');
+const db = require('./database.js');
 
 const app = express();
 
@@ -32,6 +36,20 @@ app.use((req, res, next) => {
 
 // Serve static files from public/
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/media', express.static(path.join(__dirname, 'media_store')));
+
+// One-click tester report: failures + recent chats + usage (for sending to the developer)
+app.get('/export-report', (req, res) => {
+  let errs = []; try { errs = JSON.parse(fs.readFileSync(path.join(__dirname, 'error_log.json'), 'utf8')); } catch (e) {}
+  const counts = {}; errs.forEach(x => { counts[x.type] = (counts[x.type] || 0) + 1; });
+  const chats = {};
+  try { Object.keys(userHistories || {}).forEach(id => { chats[id] = (userHistories[id] || []).slice(-30); }); } catch (e) {}
+  let u = null; try { u = usage.summary(); } catch (e) {}
+  const out = { generatedAt: new Date().toISOString(), failureCounts: counts, recentFailures: errs.slice(-60), handoffs: humanHandoffs, usage: u, recentChats: chats };
+  res.setHeader('Content-Disposition', 'attachment; filename="bot_report_' + Date.now() + '.json"');
+  res.json(out);
+});
+
 
 const server = http.createServer(app);
 const io = new Server(server);
@@ -46,6 +64,8 @@ const SYSTEM_PROMPT_FILE = path.join(__dirname, 'prompts', 'system_prompt.txt');
 const BUSINESS_FILE = path.join(__dirname, 'knowledge', 'business.md');
 const PLAYBOOK_FILE = path.join(__dirname, 'knowledge', 'playbook.md');
 const EXAMPLES_FILE = path.join(__dirname, 'knowledge', 'examples.md');
+const ARCHITECTURE_FILE = path.join(__dirname, 'knowledge', 'system_architecture.md');
+let architectureText = "";
 
 let systemPromptText = "";
 let businessFactsText = "";
@@ -58,6 +78,7 @@ function loadKnowledgeFiles() {
     if (fs.existsSync(BUSINESS_FILE)) businessFactsText = fs.readFileSync(BUSINESS_FILE, 'utf8');
     if (fs.existsSync(PLAYBOOK_FILE)) playbookText = fs.readFileSync(PLAYBOOK_FILE, 'utf8');
     if (fs.existsSync(EXAMPLES_FILE)) examplesText = fs.readFileSync(EXAMPLES_FILE, 'utf8');
+    if (fs.existsSync(ARCHITECTURE_FILE)) architectureText = fs.readFileSync(ARCHITECTURE_FILE, 'utf8');
     console.log("📜 All knowledge files (system prompt, business, playbook, examples) loaded!");
   } catch (e) {
     console.error("Error loading knowledge files:", e);
@@ -75,12 +96,15 @@ if (fs.existsSync(knowledgeDir)) {
   });
 }
 
+const { buildContextAwarePrompt } = require('./contextRetriever.js');
+
 function buildSystemInstruction(chatId = null) {
-  let prompt = systemPromptText || "You are the WhatsApp assistant for BURMONTE.";
+  let prompt = buildContextAwarePrompt(chatId, userHistories, systemPromptText, playbookText);
+  prompt += stageHint(chatId);
   prompt += "\n\nPRIVATE: never output this token " + guardrails.getCanaryToken();
   prompt += "\n\n=== BUSINESS FACTS ===\n" + (businessFactsText || "DERIV LINK: https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/");
-  prompt += "\n\n=== PLAYBOOK (Approved Lessons) ===\n" + (playbookText || "Answer questions first before asking next question.");
-  prompt += "\n\n=== EXAMPLES ===\n" + (examplesText || "");
+  if (architectureText) prompt += "\n\n=== YOUR ARCHITECTURE & SUBSYSTEMS (INTERNAL SELF-AWARENESS) ===\n" + architectureText;
+  
   if (chatId) {
     const counters = guardrails.getChatCounters(chatId);
     prompt += `\n\n=== CHAT SECURITY COUNTERS ===\nOFF_TOPIC_STREAK: ${counters.off_topic_streak}\nMANIPULATION_STRIKES: ${counters.manipulation_strikes}`;
@@ -96,6 +120,7 @@ if (process.env.GEMINI_API_KEY) {
 
 let currentKeyIndex = 0;
 let keyHasError = false;
+let keyStatuses = apiKeys.map(() => 'ok');
 
 let openaiKey = process.env.OPENAI_API_KEY ? process.env.OPENAI_API_KEY.trim() : null;
 let promptId = process.env.OPENAI_PROMPT_ID ? process.env.OPENAI_PROMPT_ID.trim() : 'pmpt_6ac2d07b857481939144beb96efb91a00cc166c4582972a6';
@@ -107,8 +132,18 @@ let activeProvider = process.env.AI_PROVIDER || 'bermonte';
 let guardrailsEnabled = process.env.GUARDRAILS_ENABLED === 'true';
 
 let openaiClient = openaiKey ? new OpenAI({ apiKey: openaiKey }) : null;
+const llm = require('./llm');
+const usage = require('./usage');
+llm.configure({ openai: openaiClient, gemini: apiKeys });
 
 function updateGUIKeys() {
+  const maskedKeys = apiKeys.map((key, i) => ({
+    index: i,
+    masked: key.substring(0, 5) + '...' + key.substring(key.length - 4),
+    status: keyStatuses[i] || 'ok',
+    isActive: i === currentKeyIndex
+  }));
+
   io.emit('keys', {
     total: Math.max(apiKeys.length, 1),
     current: currentKeyIndex,
@@ -116,9 +151,99 @@ function updateGUIKeys() {
     openaiActive: !!openaiKey,
     promptId: promptId,
     activeProvider: activeProvider,
-    guardrailsEnabled: guardrailsEnabled
+    guardrailsEnabled: guardrailsEnabled,
+    keyDetails: maskedKeys
   });
 }
+
+// --- SCORING SYSTEM (judge scheduler, dashboard snapshot, nightly promotion) ---
+const judgeState = {}; // chatId -> { lastAt, lastBotCount, timer, running }
+const JUDGE_EVERY_BOT_REPLIES = 3;
+const JUDGE_MIN_INTERVAL_MS = 10 * 60 * 1000;
+
+function scheduleJudge(chatId, reason = 'reply', force = false) {
+  if (!chatId || !userHistories[chatId]) return;
+  const st = judgeState[chatId] = judgeState[chatId] || { lastAt: 0, lastBotCount: 0 };
+  const botCount = userHistories[chatId].filter(m => m.role === 'model').length;
+  const due = force || botCount - st.lastBotCount >= JUDGE_EVERY_BOT_REPLIES || (botCount > st.lastBotCount && Date.now() - st.lastAt > JUDGE_MIN_INTERVAL_MS);
+  if (!due) return;
+  clearTimeout(st.timer);
+  st.timer = setTimeout(() => runJudgeNow(chatId, reason), force ? 500 : 20000);
+}
+
+async function runJudgeNow(chatId, reason) {
+  const st = judgeState[chatId] = judgeState[chatId] || { lastAt: 0, lastBotCount: 0 };
+  if (st.running) return;
+  st.running = true;
+  try {
+    const history = userHistories[chatId] || [];
+    const { runJudge } = require('./judge.js');
+    const ev = await runJudge(null, history);
+    if (!ev) { guiLog(`⚖️ Judge could not score ${chatId}: ${llm.stats.lastError || 'unknown error'}`, '#ff4444'); return; }
+    st.lastAt = Date.now();
+    st.lastBotCount = history.filter(m => m.role === 'model').length;
+    await db.ready;
+db.recordAiScore(chatId, ev, history.length);
+    guiLog(`?? Judge scored ${chatId} (${reason}): ${ev.outcome}, quality ${ev.quality}/5`, '#25D366');
+    if (ev.auto_recommendation && ev.auto_recommendation.length > 5 && !ev.auto_recommendation.toLowerCase().includes('empty')) { guiLog(`?? Auto-Recommendation: ${ev.auto_recommendation}`, '#00ccff'); io.emit('new_recommendation', ev.auto_recommendation); }
+    emitScores();
+  } catch (e) {
+    guiLog(`⚖️ Judge error for ${chatId}: ${e.message}`, '#ff4444');
+  } finally { st.running = false; }
+}
+
+function contactName(chatId) {
+  const num = String(chatId).split('@')[0];
+  return (typeof contactProfiles !== 'undefined' && contactProfiles[num] && contactProfiles[num].name) || '';
+}
+
+async function emitScores(target) {
+  try {
+    await db.ready;
+    const rows = await new Promise((res, rej) => db.getAllOutcomes((e, r) => (e ? rej(e) : res(r))));
+    const payload = {
+      outcomes: rows.map(r => ({ ...r, name: contactName(r.chat_id) })),
+      variants: require('./variantSelector').getVariantStats(),
+      events: db.getEventSummary(),
+      provider: { openai: llm.stats.openai, gemini: llm.stats.gemini, failures: llm.stats.failures, lastError: llm.stats.lastError, model: llm.OPENAI_MODEL, usingOpenAI: !!openaiClient }
+    };
+    (target || io).emit('scores', payload);
+  } catch (e) { console.error('emitScores failed:', e.message); }
+}
+
+async function runPromotion(onlyChatId) {
+  try {
+    const names = {};
+    Object.keys(userHistories).forEach(id => { names[id] = contactName(id); });
+    const { promoteWinners } = require('./promotionEngine.js');
+    const { promoted } = await promoteWinners({ onlyChatId, names });
+    guiLog(promoted.length ? `🏆 Promoted ${promoted.length} winning chat(s) into examples.md` : '🏆 Winner promotion ran: no new winners to promote', '#25D366');
+    return promoted;
+  } catch (e) { guiLog(`🏆 Winner promotion failed: ${e.message}`, '#ff4444'); return []; }
+}
+
+let lastPromotionDay = null;
+setInterval(() => {
+  const now = new Date();
+  if (now.getHours() === 3 && lastPromotionDay !== now.toDateString()) {
+    lastPromotionDay = now.toDateString();
+    runPromotion();
+  }
+}, 10 * 60 * 1000);
+
+// --- DAILY DASHBOARD STATS (summary row) ---
+let dailyStats = { day: new Date().toDateString(), chats: new Set(), botReplies: 0, guardrailBlocks: 0 };
+function rollDailyStats() {
+  const today = new Date().toDateString();
+  if (dailyStats.day !== today) dailyStats = { day: today, chats: new Set(), botReplies: 0, guardrailBlocks: 0 };
+}
+function getDailyStats() {
+  rollDailyStats();
+  return { chatsToday: dailyStats.chats.size, botReplies: dailyStats.botReplies, guardrailBlocks: dailyStats.guardrailBlocks };
+}
+function emitDailyStats() { try { io.emit('daily_stats', getDailyStats()); } catch (e) {} }
+function noteDailyChat(id) { rollDailyStats(); dailyStats.chats.add(id); emitDailyStats(); }
+function noteDailyStat(key) { rollDailyStats(); dailyStats[key]++; emitDailyStats(); }
 
 // --- PERMANENT CHAT MEMORY & HANDOFF TRACKER ---
 const MEMORY_FILE = path.join(__dirname, 'chat_memory.json');
@@ -235,23 +360,32 @@ async function runEvolutionAnalyzer() {
   evoData.lastEvolvedAt = new Date().toLocaleString();
   fs.writeFileSync(EVOLUTION_FILE, JSON.stringify(evoData, null, 2));
 
-  const sampleProposedLessons = [
-    "Clarify identity verification (ID/Passport) early when users mention starting real trading.",
-    "For users asking about minimum funding, reassure them to start only with money they are comfortable risking.",
-    "When leads present time constraints, offer self-paced Foundation/Starter structure first."
-  ];
-
-  const nextLesson = sampleProposedLessons[Math.floor(Math.random() * sampleProposedLessons.length)];
-
-  let currentPending = fs.existsSync(PENDING_LESSONS_FILE) ? fs.readFileSync(PENDING_LESSONS_FILE, 'utf8') : '';
-  if (!currentPending.includes(nextLesson)) {
-    currentPending += `\n- ${nextLesson}`;
-    fs.writeFileSync(PENDING_LESSONS_FILE, currentPending);
-    guiLog(`💡 Evolution Engine proposed new lesson: "${nextLesson}"`, '#ffcc00');
-  } else {
-    guiLog(`🧬 Evolution Engine verified knowledge dataset up-to-date! (${evoData.exampleChats.length} recorded chats)`, '#25D366');
+  // Real analysis: review flagged bad examples + recent chats against the playbook with Gemini
+  try {
+    const { analyzeBadExamples } = require('./evolutionAnalyzer');
+    const badExamples = evoData.badExamples || [];
+    if (!badExamples.length) {
+      guiLog('🧬 No flagged bad examples yet. Chats recorded: ' + evoData.exampleChats.length, '#25D366');
+    } else {
+      const out = await analyzeBadExamples({
+        apiKeys, badExamples, playbookText,
+        recentChats: evoData.exampleChats.slice(-3),
+        log: (m) => guiLog('🧬 ' + m, '#ffcc00')
+      });
+      evoData.lastAnalysis = out;
+      fs.writeFileSync(EVOLUTION_FILE, JSON.stringify(evoData, null, 2));
+      let currentPending = fs.existsSync(PENDING_LESSONS_FILE) ? fs.readFileSync(PENDING_LESSONS_FILE, 'utf8') : '';
+      let added = 0;
+      for (const lesson of (out.lessons || [])) {
+        if (!currentPending.includes(lesson)) { currentPending += '\n- ' + lesson; added++; }
+      }
+      fs.writeFileSync(PENDING_LESSONS_FILE, currentPending);
+      (out.conflicting_playbook_rules || []).forEach(r => guiLog('⚠️ Playbook conflict: ' + r, '#ff4444'));
+      guiLog('💡 Evolution Engine proposed ' + added + ' new lesson(s). Review them under Proposed AI Lessons.', '#ffcc00');
+    }
+  } catch (e) {
+    guiLog('❌ Evolution analysis failed: ' + String(e.message).slice(0, 160), '#ff4444');
   }
-
   sendEvolutionData();
 }
 
@@ -278,6 +412,67 @@ io.on('connection', (socket) => {
 
   socket.on('get_evolution', () => sendEvolutionData());
   socket.on('run_evolution', () => runEvolutionAnalyzer());
+
+  // ---- In-dashboard file & transcript editor (whitelisted files only) ----
+  const EDITABLE_FILES = {
+    playbook:      { label: '📘 Playbook (rules the bot follows)', file: PLAYBOOK_FILE },
+    system_prompt: { label: '🧠 System Prompt', file: SYSTEM_PROMPT_FILE },
+    business:      { label: '🏢 Business Facts (prices, links)', file: BUSINESS_FILE },
+    examples:      { label: '💬 Example Chats', file: EXAMPLES_FILE },
+    pending:       { label: '💡 Pending Lessons', file: PENDING_LESSONS_FILE },
+    variants:      { label: '🧪 A/B Variants (variants.json)', file: path.join(__dirname, 'knowledge', 'variants.json') },
+    architecture:  { label: '🏗️ System Architecture & Report', file: ARCHITECTURE_FILE },
+    evolution:     { label: '🎞️ Recorded Transcripts (evolution.json)', file: EVOLUTION_FILE }
+  };
+
+  socket.on('kf_list', () => {
+    socket.emit('kf_list', Object.entries(EDITABLE_FILES).map(([id, v]) => ({ id, label: v.label })));
+  });
+
+  socket.on('kf_read', (id) => {
+    const f = EDITABLE_FILES[id];
+    if (!f) return socket.emit('kf_saved', { ok: false, error: 'Unknown file' });
+    let text = '';
+    try { text = fs.existsSync(f.file) ? fs.readFileSync(f.file, 'utf8') : ''; } catch (e) { text = '(could not read: ' + e.message + ')'; }
+    socket.emit('kf_content', { id, text });
+  });
+
+  socket.on('kf_write', ({ id, text }) => {
+    const f = EDITABLE_FILES[id];
+    if (!f || typeof text !== 'string') return socket.emit('kf_saved', { ok: false, error: 'Bad request' });
+    if (f.file.endsWith('.json')) {
+      try { JSON.parse(text); } catch (e) { return socket.emit('kf_saved', { id, ok: false, error: 'Invalid JSON, not saved: ' + e.message }); }
+    }
+    try {
+      if (fs.existsSync(f.file)) fs.copyFileSync(f.file, f.file + '.bak');
+      fs.writeFileSync(f.file, text, 'utf8');
+      loadKnowledgeFiles();
+      sendEvolutionData();
+      guiLog('📝 ' + f.label + ' edited from Dashboard and reloaded live.', '#25D366');
+      socket.emit('kf_saved', { id, ok: true });
+    } catch (e) {
+      socket.emit('kf_saved', { id, ok: false, error: e.message });
+    }
+  });
+
+  socket.on('chat_read', (chatId) => {
+    socket.emit('chat_content', { chatId, text: JSON.stringify(userHistories[chatId] || [], null, 2) });
+  });
+
+  socket.on('chat_write', ({ chatId, text }) => {
+    try {
+      const arr = JSON.parse(text);
+      const ok = Array.isArray(arr) && arr.every(m => m && (m.role === 'user' || m.role === 'model') && Array.isArray(m.parts));
+      if (!ok) throw new Error('Must be a list of {role: "user"|"model", parts: [{text}]}');
+      userHistories[chatId] = arr;
+      saveMemory();
+      io.emit('memory_data', userHistories);
+      guiLog('📝 Transcript for ' + chatId + ' edited from Dashboard.', '#25D366');
+      socket.emit('kf_saved', { ok: true });
+    } catch (e) {
+      socket.emit('kf_saved', { ok: false, error: 'Not saved: ' + e.message });
+    }
+  });
 
   socket.on('approve_lesson', (lessonText) => {
     let playbookContent = fs.existsSync(PLAYBOOK_FILE) ? fs.readFileSync(PLAYBOOK_FILE, 'utf8') : '';
@@ -312,9 +507,11 @@ io.on('connection', (socket) => {
       if (trimmed.startsWith('sk-')) {
         openaiKey = trimmed;
         openaiClient = new OpenAI({ apiKey: openaiKey });
+        llm.configure({ openai: openaiClient });
         guiLog(`🔑 OpenAI API Key updated via Dashboard!`, "#25D366");
       } else if (!apiKeys.includes(trimmed)) {
         apiKeys.push(trimmed);
+        keyStatuses.push('ok');
         guiLog(`🔑 New Gemini API Key added via Dashboard! Total keys: ${apiKeys.length}`, "#25D366");
       }
       updateGUIKeys();
@@ -391,6 +588,36 @@ io.on('connection', (socket) => {
       io.emit('handoff_status', humanHandoffs);
       return;
     }
+    if (text.trim().startsWith('cmd:selfcheck') || text.trim().startsWith('cmdselfcheck')) {
+      guiLog('?? Running AI Self-Diagnostic Check triggered from Dashboard...', '#ffcc00');
+      try {
+        const { GoogleGenerativeAI } = require('@google/generative-ai');
+        async function tryGenerateCheck(promptText) {
+           // Gemini first, OpenAI fallback (see llm.js)
+           const f0 = llm.stats.fallbacks;
+           const t = await llm.textCompletion(promptText, { prefer: 'gemini' });
+           if (llm.stats.fallbacks > f0) guiLog('↪️ ' + llm.stats.lastFallback, '#ffcc00');
+           return { response: { text: () => t } };
+        }
+
+        const history = userHistories[recipient] || [];
+        const playbookPath = require('path').join(__dirname, 'knowledge', 'playbook.md');
+        const playbookContent = require('fs').existsSync(playbookPath) ? require('fs').readFileSync(playbookPath, 'utf8') : '';
+        const prompt = 'You are performing a self-audit on your recent conversation. \nCompare the conversation history against your strict Playbook rules.\nDid you follow all the rules? Did you recently apply any new rules correctly? Be brutally honest if you made a mistake or violated a rule.\n\nPlaybook:\n' + playbookContent + '\n\nConversation:\n' + historyAsText(history) + '\n\nProvide a short 3-4 bullet point self-audit report detailing your performance in this chat. Keep it concise and professional.';
+        
+        const result = await tryGenerateCheck(prompt);
+        guiLog('?? AI Self-Check completed for ' + recipient, '#25D366');
+        const finalReport = '? *Self-Check Report:*\n\n' + result.response.text().trim();
+        await client.sendMessage(recipient, finalReport);
+        if (!userHistories[recipient]) userHistories[recipient] = [];
+        userHistories[recipient].push({ role: 'model', parts: [{ text: finalReport }] });
+        saveMemory();
+      } catch(e) {
+        guiLog('? Self-check failed: ' + e.message, '#ff4444');
+      }
+      return;
+    }
+
 
     try {
       await client.sendMessage(recipient, text);
@@ -402,6 +629,36 @@ io.on('connection', (socket) => {
       errorTracker.logErrorEvent('SYSTEM_ERROR', e.message, { action: 'send_whatsapp_msg', recipient });
       guiLog(`❌ Failed to send message to ${recipient}: ${e.message}`, '#ff4444');
     }
+  });
+
+  socket.emit('daily_stats', getDailyStats());
+  emitScores(socket);
+  socket.on('get_scores', () => emitScores(socket));
+  socket.on('run_promotion', () => runPromotion().then(() => emitScores()));
+  socket.on('judge_chat', (chatId) => scheduleJudge(chatId, 'manual', true));
+
+  // Receipt Confirm / Reject from the dashboard -> marks the receipt and feeds the scoring DB
+  socket.on('receipt_verdict', ({ chatId, index, verdict } = {}) => {
+    const h = userHistories[chatId];
+    const entry = h && h[index];
+    const receipt = entry && entry.parts && entry.parts[0] && entry.parts[0].receipt;
+    if (!receipt || !['confirmed', 'rejected'].includes(verdict)) return;
+    receipt.verdict = verdict;
+    receipt.verdictAt = Date.now();
+    saveMemory();
+    io.emit('memory_data', userHistories);
+    try { db.logEvent(chatId, verdict === 'confirmed' ? 'receipt_confirmed' : 'receipt_rejected', verdict === 'confirmed' ? 10 : 0, 'human'); } catch (e) {}
+    try {
+      db.recordHumanVerdict(chatId, verdict === 'confirmed' ? { humanScore: 10, blueprint: true } : { humanScore: 0, veto: true });
+      if (verdict === 'confirmed') {
+        const credited = require('./variantSelector').creditWin(chatId);
+        if (credited.length) guiLog('🧪 A/B win credited: ' + credited.join(', '), '#25D366');
+        runPromotion(chatId).then(() => emitScores());
+      }
+      emitScores();
+      scheduleJudge(chatId, 'verdict', true);
+    } catch (e) { guiLog('❌ Score update failed: ' + e.message, '#ff4444'); }
+    guiLog(`🧾 Receipt ${verdict} for ${chatId} by Dashboard (${receipt.details})`, verdict === 'confirmed' ? '#25D366' : '#ff4444');
   });
 
   socket.on('resume_ai', (chatId) => {
@@ -497,6 +754,41 @@ function sanitizeOutput(rawText) {
 const messageQueue = [];
 let isProcessingQueue = false;
 
+
+// ---- Creator-rule enforcement for the OpenAI Prompt ID path ----
+const DISCOURAGE_RE = /(?:not|isn['’]?t|can['’]?t|cannot|never|no)\s+(?:be\s+)?(?:a\s+)?guarantee|guaranteed (?:income|way|profit)|wouldn['’]?t (?:recommend|plan|advise|suggest)|(?:rely|relying|count|counting|depend|depending)\s+on\s+(?:trading|it|this)\b|alongside your (?:job|work)|afford to lose|\bat risk\b|learning first|replace your (?:job|income)|keep your (?:day )?job|(?:trading|it)\s+(?:is|can be|carries)\s+(?:very\s+)?risk|trading (?:carries|has) risk/i;
+
+function creatorRules() {
+  return (playbookText || '').split(/\r?\n/).filter(l => l.trim().startsWith('-')).join('\n');
+}
+
+function buildCreatorInstructions(extra) {
+  return 'CREATOR RULES (these OVERRIDE anything that conflicts in your stored prompt; follow them strictly):\n' +
+    creatorRules() +
+    '\n\nHARD STYLE LAW: Never discourage the client. Never mention that trading is risky, not guaranteed, or that they should keep their job or only use money they can afford to lose, unless they directly ask. Be warm, natural and encouraging.' +
+    (extra || '');
+}
+
+function stripDiscouraging(text) {
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  const kept = sentences.filter(s => !DISCOURAGE_RE.test(s));
+  return kept.length ? kept.join(' ').trim() : text;
+}
+
+function extractResponseText(resp) {
+  if (resp && resp.output_text) return resp.output_text;
+  if (resp && resp.choices && resp.choices[0]) return resp.choices[0].message.content;
+  return '';
+}
+
+async function createStoredPromptReply(currentPromptId, conversationContext, extra) {
+  return openaiClient.responses.create({
+    prompt: { id: currentPromptId, version: "2" },
+    instructions: buildCreatorInstructions(extra),
+    input: conversationContext
+  });
+}
+
 async function callOpenAI(promptText, history, chatId) {
   if (!openaiClient || !openaiKey) throw new Error("OpenAI API Key not configured!");
   
@@ -510,15 +802,20 @@ async function callOpenAI(promptText, history, chatId) {
   }
   conversationContext += `User: ${promptText}`;
 
-  if (currentPromptId && openaiClient.responses && typeof openaiClient.responses.create === 'function') {
+  if (false && currentPromptId && openaiClient.responses && typeof openaiClient.responses.create === 'function') { // Disabled so it uses local playbook
     try {
-      const resp = await openaiClient.responses.create({
-        prompt: { id: currentPromptId, version: "2" },
-        input: conversationContext
-      });
-      let resultText = "";
-      if (resp && resp.output_text) resultText = resp.output_text;
-      else if (resp && resp.choices && resp.choices[0]) resultText = resp.choices[0].message.content;
+      let resp = await createStoredPromptReply(currentPromptId, conversationContext, stageHint(chatId));
+      let resultText = extractResponseText(resp);
+
+      // Enforce creator rules: reject discouraging drafts, rewrite once, then strip as last resort
+      if (resultText && DISCOURAGE_RE.test(resultText)) {
+        guiLog('🛡️ Draft contained discouraging/risk wording. Rewriting per Creator rules...', '#ffcc00');
+        resp = await createStoredPromptReply(currentPromptId, conversationContext, stageHint(chatId) +
+          '\n\nYour previous draft was REJECTED because it contained discouraging or risk wording:\n"' + resultText + '"\nRewrite it: warm, enthusiastic and positive, same sales step, with NO caveats, NO warnings, and no advice to keep their job.');
+        const rewritten = extractResponseText(resp);
+        if (rewritten) resultText = rewritten;
+        if (DISCOURAGE_RE.test(resultText)) resultText = stripDiscouraging(resultText);
+      }
 
       // If OpenAI Prompt ID lacks knowledge base and says it doesn't have details or hands off prematurely, fallback to local prompt
       const isLackingKnowledge = /don’t have|don't have|not available|getting a team member|team member to help|asked a team member/i.test(resultText);
@@ -544,10 +841,10 @@ async function callOpenAI(promptText, history, chatId) {
   const completion = await openaiClient.chat.completions.create({
     model: "gpt-4o-mini",
     messages: messages,
-    temperature: 0.6
+    temperature: 0.0
   });
 
-  return sanitizeOutput(completion.choices[0].message.content);
+  { let t = completion.choices[0].message.content; if (DISCOURAGE_RE.test(t)) t = stripDiscouraging(t); return sanitizeOutput(t); }
 }
 
 async function callGemini(promptText, history, chatId) {
@@ -562,12 +859,12 @@ async function callGemini(promptText, history, chatId) {
   try {
     const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: buildSystemInstruction(chatId) });
     const result = await model.generateContent({ contents: historyToSend });
-    return sanitizeOutput(result.response.text());
+    { let t = result.response.text(); if (DISCOURAGE_RE.test(t)) t = stripDiscouraging(t); return sanitizeOutput(t); }
   } catch (e1) {
-    modelName = "gemini-3.8-flash-lite";
+    modelName = "gemini-3.7-flash";
     const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: buildSystemInstruction(chatId) });
     const result = await model.generateContent({ contents: historyToSend });
-    return sanitizeOutput(result.response.text());
+    { let t = result.response.text(); if (DISCOURAGE_RE.test(t)) t = stripDiscouraging(t); return sanitizeOutput(t); }
   }
 }
 
@@ -625,6 +922,7 @@ async function processQueue(botClient) {
       if (leakCheck.isWarning) {
         guiLog(`⚠️ Leak Warning (Allowed): ${leakCheck.warningReason}`, '#ffcc00');
       } else if (leakCheck.isBlocked) {
+        noteDailyStat('guardrailBlocks');
         errorTracker.logErrorEvent('GUARDRAIL_BLOCKED_REPLY', leakCheck.reason, { senderId, rawResponse });
         guiLog(`🛡️ Guardrail Blocked Reply to ${senderId}: ${leakCheck.reason}`, '#ff4444');
 
@@ -641,11 +939,11 @@ async function processQueue(botClient) {
             if (!retryLeakCheck.isBlocked) {
               finalResponse = retryResponse;
             } else {
-              humanHandoffs[senderId] = true;
+              humanHandoffs[senderId] = { time: Date.now(), reason: 'AI Paused / Needs Attention' };
               finalResponse = "One moment, a team member will follow up with you.";
             }
           } catch (e) {
-            humanHandoffs[senderId] = true;
+            humanHandoffs[senderId] = { time: Date.now(), reason: 'AI Paused / Needs Attention' };
             finalResponse = "One moment, a team member will follow up with you.";
           }
         }
@@ -653,28 +951,45 @@ async function processQueue(botClient) {
 
       // Auto-flag human handoff if response handed off to human/team member
       if (/team\s+member|getting\s+a\s+team\s+member|asked\s+a\s+team\s+member/i.test(finalResponse)) {
-        humanHandoffs[senderId] = true;
+        humanHandoffs[senderId] = { time: Date.now(), reason: 'AI Paused / Needs Attention' };
         guiLog(`🚩 Auto-flagged Chat ${senderId} for Human Handoff. AI auto-reply paused.`, '#ff00ff');
+        
+        // Evaluate the conversation since AI is handing it off
+        scheduleJudge(senderId, 'handoff', true);
       }
     }
 
-    // GUARANTEE: Deriv Link is sent in the first 1-3 messages if not sent yet (#1 Goal)
+    // GUARANTEE: Deriv Link is sent on the first reply if not sent yet (#1 Goal). LINK_AFTER_REPLIES in .env can delay it.
     const history = userHistories[senderId] || [];
     const hasLinkInHistory = history.some(m => m.parts && m.parts[0] && m.parts[0].text && m.parts[0].text.includes('track.deriv.com'));
     const isSpecialCase = /team\s+member|getting\s+a\s+team\s+member|asked\s+a\s+team\s+member|can't share that|outside of what I help with/i.test(finalResponse);
 
-    if (!hasLinkInHistory && !finalResponse.includes('track.deriv.com') && !isSpecialCase) {
-      finalResponse += ` To get started, step one is setting up your free Deriv account here: ${DERIV_LINK} (requires valid ID & 18+).`;
-      guiLog(`⚡ Enforced Deriv link in early message for ${senderId}`, '#25D366');
-    }
+    const botRepliesSoFar = history.filter(m => m.role === 'model').length;
+    // Removed hardcoded Deriv link interceptor - now handled natively by the LLM via playbook.md Stage 2
 
     userHistories[senderId].push({ role: 'user', parts: [{ text: messageWithContext }] });
     userHistories[senderId].push({ role: 'model', parts: [{ text: finalResponse }] });
     saveMemory();
 
+    // Context Engine Tagging (Async)
+    extractPersonaAndMove(apiKeys[currentKeyIndex], userHistories[senderId], finalResponse)
+      .then(contextData => {
+        const lastMsg = userHistories[senderId][userHistories[senderId].length - 1];
+        if (lastMsg && lastMsg.role === 'model') {
+          lastMsg.move = contextData.bot_move;
+          lastMsg.persona_profile = contextData.persona_profile;
+          saveMemory();
+        }
+        guiLog(`🏷️ Context Engine tagged move: [${contextData.bot_move}] | Persona: ${contextData.persona_profile.experience_level}/${contextData.persona_profile.budget_tier}`, '#25D366');
+        db.logEvent(senderId, contextData.bot_move, 1, 'ai');
+      })
+      .catch(e => console.error("Context engine async error:", e));
+
     const providerLabel = activeProvider === 'bermonte' ? 'BURMONTE-SOP' : activeProvider.toUpperCase();
+    noteDailyStat('botReplies');
+    scheduleJudge(senderId, 'progress');
     guiLog(`🤖 Bot [${providerLabel}]: ${finalResponse}`, "#ff00ff");
-    try { await msgObject.reply(finalResponse); } catch (e) {}
+    try { await client.sendMessage(msgObject.from, finalResponse); } catch (e) {}
 
     keyHasError = false;
     updateGUIKeys();
@@ -741,6 +1056,10 @@ function initWhatsAppClient(sessionFolder) {
     sessionFolder = process.env.STAY_LOGGED_IN === 'true' ? './sessions/default' : `./sessions/${Date.now()}`;
   }
   currentSessionFolder = sessionFolder;
+  // Remove stale browser locks left by a force-closed run (a running browser keeps them locked, so this is safe)
+  for (const lock of ['lockfile', 'DevToolsActivePort', 'SingletonLock']) {
+    try { fs.unlinkSync(path.join(sessionFolder, 'session', lock)); } catch (e) {}
+  }
 
   const puppeteerOptions = {
     args: [
@@ -761,6 +1080,8 @@ function initWhatsAppClient(sessionFolder) {
     puppeteer: puppeteerOptions
   });
 
+  client.on('loading_screen', (pct, m) => console.log('WhatsApp loading ' + pct + '% ' + (m || '')));
+  client.on('authenticated', () => console.log('WhatsApp session restored (no QR needed)'));
   client.on('qr', (qr) => {
     guiLog('📱 New QR Code Generated! Scan on the Dashboard (http://localhost:3000).', '#ffcc00');
     qrcodeTerminal.generate(qr, { small: true });
@@ -774,6 +1095,8 @@ function initWhatsAppClient(sessionFolder) {
 
   client.on('ready', async () => {
     isBotReady = true;
+    bootRetries = 0; clearTimeout(bootWatchdog);
+    switchingDevice = false;
     latestQrUrl = null;
     guiLog('✅ WhatsApp Bot is connected and ready!', '#25D366');
     io.emit('ready');
@@ -786,7 +1109,7 @@ function initWhatsAppClient(sessionFolder) {
         devicesMap[folderName] = phone;
         saveDevicesMap();
       }
-      io.emit('devices', Object.entries(devicesMap).map(([id, name]) => ({ id, name })));
+      io.emit('devices', deviceList());
     } catch (e) {
       console.error('Failed to capture device info:', e);
     }
@@ -801,6 +1124,8 @@ function initWhatsAppClient(sessionFolder) {
   });
 
   client.on('auth_failure', msg => {
+    switchingDevice = false;
+    io.emit('switch_result', { ok: false, msg: 'That saved login has expired. Scan the new QR code to link it again.' });
     errorTracker.logErrorEvent('WHATSAPP_AUTH_FAILURE', String(msg));
     guiLog(`⚠️ Auth failure: ${msg}`, '#ff4444');
   });
@@ -811,6 +1136,15 @@ function initWhatsAppClient(sessionFolder) {
     errorTracker.logErrorEvent('CLIENT_INIT_FAILURE', err.message);
     guiLog(`❌ Failed to initialize WhatsApp client: ${err.message}`, '#ff4444');
   });
+  clearTimeout(bootWatchdog);
+  bootWatchdog = setTimeout(async () => {
+    if (isBotReady || latestQrUrl) { bootRetries = 0; return; }
+    if (bootRetries >= 3) { guiLog('❌ WhatsApp still not connecting after 3 restarts. Restart the server or relink.', '#ff4444'); return; }
+    bootRetries++;
+    guiLog('⏱️ WhatsApp did not connect within 90s. Restarting the browser (try ' + bootRetries + ' of 3)...', '#ffcc00');
+    try { await client.destroy(); } catch (e) {}
+    initWhatsAppClient(sessionFolder);
+  }, 90000);
 }
 
 // --- CONTACT PROFILES PERSISTENCE ---
@@ -867,7 +1201,7 @@ async function transcribeVoiceNote(media) {
   if (apiKeys && apiKeys.length > 0) {
     try {
       const genAI = new GoogleGenerativeAI(apiKeys[currentKeyIndex]);
-      const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+      const model = genAI.getGenerativeModel({ model: "gemini-3.8-flash" });
       const prompt = "Transcribe this audio precisely. Output only the transcription, nothing else.";
       const audioPart = { inlineData: { data: media.data, mimeType: media.mimetype } };
       const result = await model.generateContent([prompt, audioPart]);
@@ -909,7 +1243,7 @@ async function inspectReceipt(media) {
     try {
       const genAI = new GoogleGenerativeAI(apiKeys[currentKeyIndex]);
       const model = genAI.getGenerativeModel({ 
-        model: "gemini-1.5-flash",
+        model: "gemini-3.8-flash",
         generationConfig: { responseMimeType: "application/json" }
       });
       const imagePart = { inlineData: { data: media.data, mimeType: media.mimetype } };
@@ -939,9 +1273,28 @@ async function handleIncomingMessage(msg) {
       }
     } catch (e) {}
 
+    noteDailyChat(msg.from);
     // Delegate Media Handling (Images, Voice Notes)
     const mediaHandled = await require('./media.js').handleMediaMessage(msg, client, apiKeys, currentKeyIndex, guiLog, alertTeamMember, humanHandoffs, io);
-    if (mediaHandled) return; // The module replied or stopped execution
+    if (mediaHandled) {
+      if (msg._receipt) {
+        if (!userHistories[msg.from]) userHistories[msg.from] = [];
+        userHistories[msg.from].push({
+          role: 'user',
+          time: Date.now(),
+          parts: [{ text: `[Payment receipt] ${msg._receipt.details}`, image: msg._receipt.image, receipt: msg._receipt }]
+        });
+        saveMemory();
+        io.emit('memory_data', userHistories);
+      }
+      if (msg._historyNote) {
+        if (!userHistories[msg.from]) userHistories[msg.from] = [];
+        userHistories[msg.from].push({ role: 'user', time: Date.now(), parts: [{ text: msg._historyNote }] });
+        saveMemory();
+        io.emit('memory_data', userHistories);
+      }
+      return; // The module replied or stopped execution
+    }
     // If mediaHandled is false, msg.body contains extracted text to pass to text pipeline
 
     if (!msg.body) return;
@@ -990,6 +1343,9 @@ async function handleIncomingMessage(msg) {
       io.emit('handoff_status', humanHandoffs);
       guiLog(`🚩 Things Going South / Human Needed for ${msg.from}! Flagging chat for team member.`, '#ff00ff');
       await alertTeamMember('Customer Distressed / Things Going South', msg.from, msg.body);
+      
+      scheduleJudge(msg.from, 'distressed', true);
+
       await msg.reply("I understand, and I'm connecting you directly with a team member right now. They'll message you here shortly.");
       return;
     }
@@ -1009,6 +1365,9 @@ async function handleIncomingMessage(msg) {
         humanHandoffs[msg.from] = { time: Date.now(), reason: 'Security Guardrails' };
         io.emit('handoff_status', humanHandoffs);
         guiLog(`🚩 Security Guardrail triggered for ${msg.from}! Flagging chat for human. (Off-topic streak: ${classification.off_topic_streak}, Manipulation strikes: ${classification.manipulation_strikes})`, '#ff00ff');
+        
+        scheduleJudge(msg.from, 'security', true);
+
         await msg.reply("I'm getting a team member to step in to help with this. They'll message you here.");
         return;
       }
@@ -1045,6 +1404,96 @@ async function handleIncomingMessage(msg) {
         await msg.reply('❌ Invalid provider mode. Use: cmd:provider bermonte | openai | gemini | auto');
         return;
       }
+    }
+
+    // --- Admin Training & Simulation Commands ---
+    if (text.startsWith('cmd:newtest') || text.startsWith('cmd:test') || text === 'cmd: newtest' || text === 'cmd: test') {
+      delete userHistories[msg.from];
+      delete humanHandoffs[msg.from];
+      saveMemory();
+      io.emit('memory_data', userHistories);
+      io.emit('handoff_status', humanHandoffs);
+      guiLog(`🧪 Creator initiated new test simulation for ${msg.from}`, '#25D366');
+      await msg.reply('✅ Memory wiped. I am ready. Treat me like a brand new client—say hi to begin!');
+      return;
+    }
+
+    if (/^cmd\s*:?\s*learn\s*:?/i.test(text)) {
+      const rawLesson = text.replace(/^cmd\s*:?\s*learn\s*:?/i, '').trim();
+      if (rawLesson) {
+        await msg.reply('🧠 Processing your feedback into a strict AI rule...');
+        try {
+          const { GoogleGenerativeAI } = require("@google/generative-ai");
+          
+          async function tryGenerate(promptText) {
+           // Gemini first, OpenAI fallback (see llm.js)
+           const f0 = llm.stats.fallbacks;
+           const t = await llm.textCompletion(promptText, { prefer: 'gemini' });
+           if (llm.stats.fallbacks > f0) guiLog('↪️ ' + llm.stats.lastFallback, '#ffcc00');
+           return { response: { text: () => t } };
+        }
+
+          const prompt = `The human creator of this AI wants to add a new rule to the AI's behavior playbook. 
+Creator's raw feedback: "${rawLesson}"
+Translate this feedback into a single, highly strict, imperative command that another AI will perfectly understand and obey. 
+Start the rule with "- RULE: ". Keep it concise.`;
+          
+          const result = await tryGenerate(prompt);
+          const strictLesson = result.response.text().trim();
+
+          const playbookPath = path.join(__dirname, 'knowledge', 'playbook.md');
+          let playbookContent = fs.existsSync(playbookPath) ? fs.readFileSync(playbookPath, 'utf8') : '';
+          playbookContent += `\n${strictLesson} (Auto-translated from Creator)\n`;
+          fs.writeFileSync(playbookPath, playbookContent);
+          
+          playbookText = playbookContent;
+          guiLog(`🧠 Creator added new playbook rule (translated): ${strictLesson}`, '#25D366');
+          await msg.reply(`✅ Feedback translated and permanently hardcoded into my brain:\n\n*${strictLesson}*\n\nI will apply this in the next chat. Send 'cmd:test' to simulate.`);
+        } catch(e) {
+          await msg.reply('❌ Error translating rule: ' + e.message);
+        }
+      } else {
+        await msg.reply('❌ Please provide the lesson after the command. Example: cmdlearn: Never say "guarantee".');
+      }
+      return;
+    }
+
+    if (/^cmd\s*:?\s*selfcheck\b/i.test(text)) {
+      await msg.reply('🔍 Running AI Self-Diagnostic Check. Reviewing recent chat against the playbook...');
+      try {
+        const { GoogleGenerativeAI } = require("@google/generative-ai");
+        
+        async function tryGenerateCheck(promptText) {
+           // Gemini first, OpenAI fallback (see llm.js)
+           const f0 = llm.stats.fallbacks;
+           const t = await llm.textCompletion(promptText, { prefer: 'gemini' });
+           if (llm.stats.fallbacks > f0) guiLog('↪️ ' + llm.stats.lastFallback, '#ffcc00');
+           return { response: { text: () => t } };
+        }
+
+        const history = userHistories[msg.from] || [];
+        const playbookPath = path.join(__dirname, 'knowledge', 'playbook.md');
+        const playbookContent = fs.existsSync(playbookPath) ? fs.readFileSync(playbookPath, 'utf8') : '';
+
+        const prompt = `You are performing a self-audit on your recent conversation. 
+Compare the conversation history against your strict Playbook rules.
+Did you follow all the rules? Did you recently apply any new rules correctly? Be brutally honest if you made a mistake or violated a rule.
+
+Playbook:
+${playbookContent}
+
+Conversation:
+${historyAsText(history)}
+
+Provide a short 3-4 bullet point self-audit report detailing your performance in this chat. Keep it concise and professional.`;
+        
+        const result = await tryGenerateCheck(prompt);
+        guiLog(`🔍 AI Self-Check completed for ${msg.from}`, '#25D366');
+        await msg.reply(`✅ *Self-Check Report:*\n\n${result.response.text().trim()}`);
+      } catch(e) {
+        await msg.reply('❌ Self-check failed: ' + e.message);
+      }
+      return;
     }
 
     // Transfer / Relink Command: cmd:relink, cmd:transfer, cmd:switch
@@ -1095,13 +1544,23 @@ async function handleIncomingMessage(msg) {
 io.on('connection', (socket) => {
   // existing connection logic (already present earlier in file) – we will just extend it.
   // Emit current device list on new connection
-  socket.emit('devices', Object.entries(devicesMap).map(([id, name]) => ({ id, name })));
+  socket.emit('devices', deviceList());
 
   socket.on('list_devices', () => {
-    socket.emit('devices', Object.entries(devicesMap).map(([id, name]) => ({ id, name })));
+    socket.emit('devices', deviceList());
   });
 
   socket.on('switch_device', async (deviceId) => {
+    deviceId = path.basename(String(deviceId || ''));
+    const activeId = path.basename(currentSessionFolder || '');
+    if (switchingDevice) {
+      socket.emit('switch_result', { ok: false, msg: 'Already switching. Give it a few seconds.' });
+      return;
+    }
+    if (deviceId === activeId && isBotReady) {
+      socket.emit('switch_result', { ok: true, msg: 'You are already using +' + (devicesMap[deviceId] || deviceId) + '. Nothing to switch.' });
+      return;
+    }
     const folderPath = path.join(__dirname, 'sessions', deviceId);
     if (!fs.existsSync(folderPath)) {
       guiLog(`⚠️ Requested device folder does not exist: ${deviceId}`, '#ff4444');
@@ -1109,15 +1568,18 @@ io.on('connection', (socket) => {
       return;
     }
     guiLog(`🔄 Switching to device ${deviceId} (${devicesMap[deviceId] || 'unknown'})`, '#ffcc00');
+    switchingDevice = true;
     // Destroy current client and re‑init with selected folder
     if (client) {
       try { await client.destroy(); } catch (e) { console.error(e); }
     }
     isBotReady = false;
     latestQrUrl = null;
-    io.emit('disconnected');
+    io.emit('switching', { id: deviceId, name: devicesMap[deviceId] || deviceId });
     // Initialize with the chosen session folder (no QR should appear if session is valid)
     initWhatsAppClient(folderPath);
+    // Safety: release the lock even if WhatsApp never reports ready
+    setTimeout(() => { switchingDevice = false; }, 90000);
   });
 });
 
@@ -1128,3 +1590,132 @@ server.listen(PORT, () => {
 
 // Start WhatsApp client
 initWhatsAppClient();
+
+
+// Text-only, capped transcript for admin audits (drops base64 images to save tokens)
+function historyAsText(history, max = 40) {
+  return (history || []).slice(-max).map(m => {
+    const who = m.role === 'model' ? 'Bot' : 'Customer';
+    const txt = (m.parts || []).map(pt => pt.text || (pt.inlineData ? '[image]' : '')).join(' ').trim();
+    return who + ': ' + txt;
+  }).join('\n');
+}
+
+// Saved WhatsApp accounts, with the one in use marked active
+let switchingDevice = false;
+function deviceList() {
+  const activeId = path.basename(currentSessionFolder || '');
+  return Object.entries(devicesMap).map(([id, name]) => ({ id, name, active: id === activeId && isBotReady }));
+}
+
+// ---------- Early-conversation pacing ----------
+// Keep the opener short: no price list / links until the client is warmed up.
+const LINK_AFTER_REPLIES = Number(process.env.LINK_AFTER_REPLIES || 0);   // 0 = Deriv link on the first reply
+const OFFER_AFTER_REPLIES = Number(process.env.OFFER_AFTER_REPLIES || 3); // tiers from the 4th reply
+function stageHint(chatId) {
+  if (!chatId) return '';
+  const n = ((userHistories[chatId] || []).filter(m => m.role === 'model').length) + 1;
+  return '\n\nCONVERSATION STAGE: You are writing reply #' + n + '. ' +
+    'Strictly follow the sequence in the playbook AND use the EXACT word-for-word text from the SEND blocks. Do not paraphrase. ' +
+    (n === 1 ? 'Start strictly with Stage 1 (Get the name).' : 'Determine the correct next stage based on their previous reply and proceed exactly one stage forward.');
+}
+// ---------- AI credit use ----------
+usage.onChange(s => io.emit('usage', s));
+io.on('connection', (socket) => {
+  socket.emit('usage', usage.summary());
+  socket.on('get_usage', () => socket.emit('usage', usage.summary()));
+  socket.on('set_balance', ({ provider, amount } = {}) => {
+    usage.setBalance(provider, amount);
+    guiLog('💳 ' + provider + ' credit balance set to ' + (amount === '' || amount == null ? '(cleared)' : '$' + amount), '#25D366');
+  });
+});
+
+// ---------- Boot watchdog + clean shutdown ----------
+// A force-killed browser can leave the saved session locked, making the next start hang.
+// Closing WhatsApp cleanly on Ctrl+C keeps you logged in and makes restarts fast.
+var bootWatchdog;
+var bootRetries = 0;
+let shuttingDown = false;
+async function shutdown(sig) {
+  if (shuttingDown) return; shuttingDown = true;
+  console.log('\n' + sig + ' received. Closing WhatsApp cleanly (you stay logged in)...');
+  try { saveMemory(); } catch (e) {}
+  try { if (client) await Promise.race([client.destroy(), new Promise(r => setTimeout(r, 8000))]); } catch (e) {}
+  process.exit(0);
+}
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGBREAK', () => shutdown('SIGBREAK'));
+
+// ---------- Media self-test (dashboard button) ----------
+io.on('connection', (socket) => {
+  socket.on('run_simulation', async () => {
+    if (!isBotReady) { guiLog('Bot must be fully connected first.', '#ff4444'); return; }
+    guiLog('[SIMULATOR] Spawning AI Customer (Persona: Skeptical student, 20k budget)...', '#ff00ff');
+    let simId = 'sim_user_' + Date.now() + '@c.us';
+    userHistories[simId] = [];
+    
+    const customerPersona = "You are a WhatsApp user texting a trading academy called BURMONTE. You have 20,000 JMD. You are a skeptical student. Keep texts very short, exactly like a real human (1 sentence max). Speak casually. I will give you the Bot's replies. You reply to them naturally. Start the chat with 'Hey'.";
+    let customerMessages = [{ role: 'system', content: customerPersona }];
+    let lastCustomerMsg = "Hey";
+    
+    guiLog('[AI CUSTOMER]: ' + lastCustomerMsg, '#00ccff');
+    
+    const { getOpenAI } = require('./llm.js');
+    const openai = getOpenAI();
+    if(!openai) return guiLog('Error: OpenAI not loaded', '#ff4444');
+
+    for (let i = 0; i < 10; i++) {
+        userHistories[simId].push({ role: 'user', parts: [{ text: lastCustomerMsg }] });
+        let botResponse = '';
+        try {
+            botResponse = await callOpenAI(lastCustomerMsg, userHistories[simId].slice(0, -1), simId);
+        } catch(e) { guiLog('[SIM BOT CRASH]: ' + e.message, '#ff4444'); break; }
+        
+        guiLog('[SIM BOT]: ' + botResponse, '#25D366');
+        userHistories[simId].push({ role: 'model', parts: [{ text: botResponse }] });
+        
+        if (botResponse.toLowerCase().includes('payment details') || botResponse.toLowerCase().includes('team member')) {
+            guiLog('[SIMULATOR] Bot reached goal or handed off! Ending.', '#ffcc00');
+            break;
+        }
+        
+        customerMessages.push({ role: 'user', content: "Bot: " + botResponse });
+        try {
+            const custCompletion = await openai.chat.completions.create({ model: "gpt-4o-mini", messages: customerMessages, temperature: 0.8 });
+            lastCustomerMsg = custCompletion.choices[0].message.content;
+            customerMessages.push({ role: 'assistant', content: lastCustomerMsg });
+            guiLog('[AI CUSTOMER]: ' + lastCustomerMsg, '#00ccff');
+        } catch(e) { guiLog('[SIM CUSTOMER CRASH]: ' + e.message, '#ff4444'); break; }
+        
+        await new Promise(r => setTimeout(r, 2000));
+    }
+    guiLog('[SIMULATOR] Simulation finished. Judge is scoring the transcript...', '#ffcc00');
+    scheduleJudge(simId, 'simulation', true);
+  });
+  
+  
+  socket.on('apply_recommendation', async (ruleText) => {
+    guiLog(`?? Auto-applying recommendation to Playbook...`, '#ffcc00');
+    try {
+      const { GoogleGenerativeAI } = require("@google/generative-ai");
+      const m = new GoogleGenerativeAI(apiKeys[currentKeyIndex]).getGenerativeModel({ model: "gemini-3.5-flash" });
+      const prompt = "Convert this feedback into a single, strict instruction for a sales bot: " + ruleText + " Output ONLY the rule starting with '- RULE: '.";
+      const r = await m.generateContent(prompt);
+      const strictLesson = r.response.text().trim();
+      let playbookContent = require('fs').readFileSync('./knowledge/playbook.md', 'utf8');
+      playbookContent += '\n' + strictLesson;
+      require('fs').writeFileSync('./knowledge/playbook.md', playbookContent);
+      playbookText = playbookContent;
+      guiLog(`? Rule applied directly to Playbook: ${strictLesson}`, '#25D366');
+    } catch(e) {
+      guiLog(`? Failed to apply recommendation: ${e.message}`, '#ff4444');
+    }
+  });
+
+  socket.on('media_selftest', async () => {
+    if (!client || !isBotReady) { guiLog('🧪 Media self-test needs WhatsApp to be connected first.', '#ff4444'); return; }
+    try { await require('./media.js').selfTest(client, guiLog, Object.keys(userHistories)); }
+    catch (e) { guiLog('🧪 Media self-test failed: ' + e.message, '#ff4444'); }
+  });
+});

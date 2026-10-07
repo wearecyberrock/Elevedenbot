@@ -1,0 +1,2129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ElevEden Bot Console</title>
+<link rel="icon" href="/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#edf1f5; --panel:#fff; --line:#d9e1ea; --ink:#0e2238; --muted:#5f7186;
+  --blue:#1f8ff0; --blue-soft:#e3f1fd; --orange:#f26a1b; --orange-soft:#fdeadd;
+  --good:#12915b; --warn:#c77a00; --bad:#d6382f;
+  --sans:'Manrope',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg)}
+body{font-family:var(--sans);color:var(--ink);font-size:15px;line-height:1.5;min-height:100vh}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+/* Header */
+.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;max-width:1280px;margin:0 auto;padding:20px 24px}
+.brand{display:flex;align-items:center;gap:14px;margin-right:auto}
+.brand img{width:48px;height:48px;border-radius:12px;background:#fff;border:1px solid var(--line);padding:6px;object-fit:contain}
+.brand h1{font-size:20px;font-weight:800;letter-spacing:-.01em;line-height:1.2}
+.brand p{font-size:13px;color:var(--muted)}
+.health{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:500}
+.chip i{width:9px;height:9px;border-radius:50%;background:#aab7c5;flex:none}
+.chip.ok i{background:var(--good)} .chip.warn i{background:var(--warn)} .chip.bad i{background:var(--bad)}
+.chip small{color:var(--muted);font-size:12px;font-weight:400}
+
+/* Layout */
+main{max-width:1280px;margin:0 auto;padding:0 24px 40px;display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.panel>header{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.panel>header h2{font-size:15px;font-weight:800}
+.panel>header span{font-size:13px;color:var(--muted)}
+.conn,.qr,.keys{grid-column:span 4}.log{grid-column:span 8}.cmd{grid-column:span 4}.chats{grid-column:span 12}.evolution,.kf{grid-column:span 12}
+main>.panel{align-self:stretch;opacity:0;transform:translateY(24px) scale(.98);animation:rise .7s cubic-bezier(.2,.8,.2,1) forwards;transition:box-shadow .25s,transform .25s,border-color .25s}
+main>.panel:nth-child(1){animation-delay:.05s}main>.panel:nth-child(2){animation-delay:.12s}main>.panel:nth-child(3){animation-delay:.19s}
+main>.panel:nth-child(4){animation-delay:.26s}main>.panel:nth-child(5){animation-delay:.33s}main>.panel:nth-child(6){animation-delay:.40s}main>.panel:nth-child(7){animation-delay:.47s}
+main>.panel:hover{box-shadow:0 12px 30px rgba(14,34,56,.10);border-color:#c3d0de;transform:translateY(-3px)}
+@keyframes rise{to{opacity:1;transform:none}}
+.top{animation:drop .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes drop{from{opacity:0;transform:translateY(-16px)}to{opacity:1;transform:none}}
+.brand img{animation:float 4s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-3px) rotate(-3deg)}}
+.panel>header{background:linear-gradient(90deg,#fff,#f4f8fc)}
+.cmd .cmdlist{padding:14px 18px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;max-height:420px;flex:1}
+.cmd .cmdlist>div{display:grid;gap:3px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#f7f9fb;font-size:13px;color:var(--muted);transition:transform .2s,background .2s,border-color .2s}
+.cmd .cmdlist>div:hover{transform:translateX(4px);background:var(--blue-soft);border-color:var(--blue)}
+.cmd .cmdlist strong{font-family:var(--mono);font-size:12.5px;color:var(--ink);display:block}
+.cmd .cmdlist code{font-family:var(--mono);background:#e8eef5;padding:1px 5px;border-radius:5px}
+.cmd .cmdlist button{display:grid;gap:3px;text-align:left;font:inherit;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#f7f9fb;font-size:13px;color:var(--muted);cursor:pointer;transition:transform .2s,background .2s,border-color .2s}
+.cmd .cmdlist button:hover{transform:translateX(4px);background:var(--blue-soft);border-color:var(--blue)}
+.cmd .cmdlist button.danger:hover{background:#fdeeed;border-color:var(--bad)}
+.cmd .cmdlist button:active{transform:scale(.98)}
+#confirmDialog[open]{animation:pop .25s ease both}
+#confirmDialog::backdrop{background:rgba(14,34,56,.65)}
+.logbox{height:420px}
+.chip{animation:rise .6s both}.chip:nth-child(2){animation-delay:.1s}.chip:nth-child(3){animation-delay:.2s}
+.orb::before{animation:pulse 2.6s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.15)}}
+.msg{animation:pop .3s ease both}
+@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:none}}
+.logbox div{animation:pop .25s ease both}
+.cmd{min-height:0}
+[hidden]{display:none!important}
+
+/* Connection hero */
+.hero{padding:28px 20px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;flex:1;justify-content:center}
+.orb{width:84px;height:84px;border-radius:50%;background:var(--blue-soft);display:grid;place-items:center;position:relative}
+.orb::before{content:"";width:34px;height:34px;border-radius:50%;background:var(--blue)}
+.orb::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--blue);opacity:0}
+.hero[data-state=ready] .orb::after{animation:ring 2.4s ease-out infinite}
+.hero[data-state=starting] .orb::before{background:var(--warn);animation:blink 1.2s ease-in-out infinite}
+.hero[data-state=starting] .orb{background:#fbf0d9}
+.hero[data-state=qr] .orb{background:var(--orange-soft)} .hero[data-state=qr] .orb::before{background:var(--orange)}
+.hero[data-state=off] .orb{background:#fbe3e1} .hero[data-state=off] .orb::before{background:var(--bad)}
+@keyframes ring{0%{transform:scale(.9);opacity:.7}100%{transform:scale(1.5);opacity:0}}
+@keyframes blink{50%{opacity:.35}}
+.hero h3{font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+.hero p{color:var(--muted);max-width:30ch}
+.qrwrap{padding:20px;display:flex;flex-direction:column;align-items:center;gap:12px;flex:1}
+.qrframe{width:240px;height:240px;border:3px solid var(--line);border-radius:16px;background:#fff;display:grid;place-items:center;padding:10px;font:inherit;color:var(--muted);cursor:default;text-align:center}
+.qrframe[data-state=qr]{border-color:var(--orange);cursor:zoom-in}
+.qrframe[data-state=linked]{border-color:var(--good);color:var(--good)}
+.qrframe[data-state=off]{border-color:var(--bad);color:var(--bad)}
+.qrframe img{width:100%;height:100%;display:block;image-rendering:pixelated}
+.qrmsg{padding:12px;font-size:14px;font-weight:500;max-width:22ch}
+.qrage{font-size:13px;color:var(--muted);min-height:20px;text-align:center}
+.steps{align-self:stretch;padding:14px 0 0 20px;border-top:1px solid var(--line);font-size:14px;display:flex;flex-direction:column;gap:6px}
+.qrframe[data-state=linked]~.steps{opacity:.4}
+dialog{border:0;border-radius:16px;padding:20px;width:min(92vw,500px);text-align:center;color:var(--ink)}
+dialog::backdrop{background:rgba(14,34,56,.65)}
+dialog img{width:100%;display:block;margin:0 auto 14px;image-rendering:pixelated}
+dialog button{font:inherit;font-weight:600;padding:9px 20px;border:0;border-radius:10px;background:var(--ink);color:#fff;cursor:pointer}
+
+/* Log */
+.logbox{background:var(--ink);color:#c9d6e4;font-family:var(--mono);font-size:12.5px;line-height:1.65;padding:14px 18px;height:420px;overflow-y:auto;flex:1}
+.logbox div{white-space:pre-wrap;word-break:break-word}
+.logbox time{color:#6f87a1;margin-right:10px}
+.logbox .empty{color:#6f87a1}
+
+/* Chats */
+.split{display:grid;grid-template-columns:270px 1fr;height:520px}
+.people{border-right:1px solid var(--line);overflow-y:auto;height:100%}
+.person{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 16px;cursor:pointer;font:inherit;color:inherit}
+.person:hover{background:#f5f8fb}
+.person[aria-current=true]{background:var(--blue-soft);box-shadow:inset 3px 0 0 var(--blue)}
+.person b{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:600}
+.person b em{font-style:normal;font-weight:500;font-size:12px;color:var(--muted);flex:none}
+.person span{display:block;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-main{display:flex;flex-direction:column;height:100%;min-width:0;overflow:hidden;background:#f7f9fb}
+.thread{flex:1;min-height:0;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:8px}
+.thread h4{font-size:14px;font-weight:800;margin-bottom:6px;position:sticky;top:0;background:#f7f9fb;padding:4px 0;z-index:2}
+.thread h4 small{font-weight:400;color:var(--muted);margin-left:6px}
+.sendbox{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);background:#fff;flex-shrink:0}
+.msg{max-width:78%;padding:9px 13px;border-radius:14px;font-size:14px;white-space:pre-wrap;word-break:break-word}
+.msg.user{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg.bot{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:4px}
+.blank{margin:auto;text-align:center;color:var(--muted);max-width:32ch;padding:20px}
+.blank b{display:block;color:var(--ink);margin-bottom:4px}
+
+/* Keys */
+.keylist{padding:14px 18px;display:flex;flex-direction:column;gap:8px;flex:1}
+.key{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px}
+.key i{width:10px;height:10px;border-radius:50%;background:#aab7c5;flex:none}
+.key small{margin-left:auto;color:var(--muted);font-size:12.5px;text-align:right}
+.key.active{border-color:var(--blue);background:var(--blue-soft)} .key.active i{background:var(--blue)}
+.key.error{border-color:var(--bad);background:#fdeeed} .key.error i{background:var(--bad)}
+.addkey{display:flex;gap:8px;padding:10px 18px;border-top:1px solid var(--line)}
+.addkey input{flex:1;min-width:0;font:inherit;font-size:13.5px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.addkey button{font:inherit;font-weight:600;font-size:13.5px;padding:8px 14px;border:0;border-radius:10px;background:var(--orange);color:#fff;cursor:pointer}
+.addkey button:hover{opacity:.9}
+
+@media (max-width:960px){
+  .conn,.qr,.log,.chats,.keys,.cmd,.kf{grid-column:span 12}
+  .split{grid-template-columns:1fr;grid-template-rows:170px 1fr;height:520px}
+  .people{border-right:0;border-bottom:1px solid var(--line)}
+  .top,main{padding-left:16px;padding-right:16px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+
+/* --- New CSS Additions --- */
+.summary-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.summary-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 4px; }
+.summary-card span { font-size: 12px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+.summary-card b { font-size: 24px; font-weight: 800; color: var(--ink); line-height: 1.1; }
+
+.tabs-nav { display: flex; gap: 8px; margin-bottom: 16px; overflow-x: auto; padding-bottom: 4px; }
+.tab-btn { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 18px; font-weight: 700; font-size: 14px; color: var(--muted); cursor: pointer; white-space: nowrap; transition: all 0.2s; box-shadow: var(--shadow); }
+.tab-btn:hover { background: var(--field); color: var(--ink); }
+.tab-btn.active { background: linear-gradient(135deg, var(--blue), var(--violet)); color: #fff; border-color: transparent; box-shadow: 0 8px 20px -8px var(--violet); }
+
+.tab-content { display: none; grid-template-columns: repeat(12, 1fr); gap: 18px; animation: pop 0.3s ease both; }
+.tab-content.active { display: grid; }
+
+.queue-item { background: var(--field); border: 1px solid var(--line); border-left: 4px solid var(--bad); border-radius: 12px; padding: 14px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.queue-item .info { flex: 1; min-width: 200px; }
+.queue-item h4 { margin: 0 0 4px 0; font-size: 15px; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+.queue-item .reason { font-size: 12px; font-weight: 700; color: var(--bad); background: #fee2e2; padding: 2px 8px; border-radius: 8px; display: inline-block; margin-bottom: 6px; }
+.queue-item .last-msg { font-size: 13px; color: var(--muted); font-style: italic; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.queue-actions { display: flex; gap: 8px; }
+
+.chat-filters { display: flex; gap: 6px; padding: 10px 18px; border-bottom: 1px solid var(--line); background: var(--panel-solid); overflow-x: auto; }
+.filter-btn { background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; font-size: 11px; font-weight: 700; cursor: pointer; color: var(--muted); }
+.filter-btn.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+.stage-tag { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 6px; text-transform: uppercase; margin-left: 6px; }
+.stage-greeting { background: #e0e7ff; color: #3730a3; }
+.stage-budget { background: #fef3c7; color: #b45309; }
+.stage-offer { background: #dbeafe; color: #1e40af; }
+.stage-won { background: #dcfce7; color: #166534; }
+.stage-lost { background: #fee2e2; color: #991b1b; }
+
+.receipt-box { margin-top: 8px; background: var(--panel-solid); border: 1px solid #10b981; border-radius: 8px; padding: 10px; box-shadow: 0 4px 12px rgba(16,185,129,0.15); }
+.receipt-box h5 { margin: 0 0 6px 0; color: #065f46; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.receipt-box .btns { display: flex; gap: 6px; margin-top: 8px; }
+
+.chat-action-menu { position: absolute; right: 10px; top: 10px; display: flex; gap: 6px; z-index: 10; }
+.test-chat-box { background: var(--term); color: var(--term-ink); padding: 16px; border-radius: 12px; font-family: var(--mono); font-size: 13px; height: 300px; overflow-y: auto; margin-bottom: 10px; }
+
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="brand">
+    <img src="/logo.png" alt="ElevEden logo" onerror="this.style.display='none'">
+    <div><h1>ElevEden Bot</h1><p>WhatsApp assistant console</p></div>
+  </div>
+  <div class="health" aria-label="System health">
+    <div class="chip" id="envRow"><i></i>Config <small id="envCheck">checking</small></div>
+    <div class="chip" id="memRow"><i></i>Memory <small id="memCheck">checking</small></div>
+    <div class="chip" id="coreRow"><i></i>Browser <small id="coreCheck">checking</small></div>
+  </div>
+</div>
+
+
+<main>
+  <!-- Summary Row -->
+  <div class="summary-row" id="summaryRow" style="grid-column: span 12;">
+    <div class="summary-card"><span>Chats Today</span><b id="sumChats">0</b></div>
+    <div class="summary-card"><span>Handoffs Waiting</span><b id="sumWait" style="color:var(--bad)">0</b></div>
+    <div class="summary-card"><span>Guardrail Blocks</span><b id="sumBlocks">0</b></div>
+    <div class="summary-card"><span>Keys Healthy</span><b id="sumKeys">1 / 1</b></div>
+    <div class="summary-card"><span>Est. AI Cost</span><b id="sumCost">$0.00</b></div>
+  </div>
+
+  <!-- Tabs Nav -->
+  <nav class="tabs-nav" style="grid-column: span 12;">
+    <button class="tab-btn active" data-tab="tab-live">&#x1F6A8; Live Queue</button>
+    <button class="tab-btn" data-tab="tab-chats">&#x1F4AC; Chats</button>
+    <button class="tab-btn" data-tab="tab-knowledge">&#x1F9E0; Knowledge & Test</button>
+    <button class="tab-btn" data-tab="tab-learning">&#x1F4C8; Learning & Scores</button>
+    <button class="tab-btn" data-tab="tab-settings">&#x2699;&#xFE0F; Settings</button>
+  </nav>
+
+  <!-- TAB: LIVE -->
+  <div class="tab-content active" id="tab-live">
+    <section class="panel queue" id="queuePanel" style="grid-column: span 12;">
+      <header><h2>Needs Attention Queue</h2><span id="queueCount">0 waiting</span></header>
+      <div id="queueList" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
+        <div class="blank" id="queueEmpty"><b>All clear!</b>No clients are currently waiting for a human.</div>
+      </div>
+    </section>
+
+    <section class="panel log" style="grid-column: span 12;">
+      <header><h2>Live Activity</h2><span>Newest at the bottom</span></header>
+      <div class="logbox" id="logBox" role="log"><div class="empty">Waiting for the bot to report in...</div></div>
+    </section>
+  </div>
+
+  <!-- TAB: CHATS -->
+  <div class="tab-content" id="tab-chats">
+    <section class="panel chats" style="grid-column: span 12;">
+      <header><h2>Conversations & Direct Texting</h2><span id="chatCount">0 people</span></header>
+      <div class="chat-filters">
+        <button class="filter-btn active" data-filter="all">All</button>
+        <button class="filter-btn" data-filter="needs_human">Needs Human</button>
+        <button class="filter-btn" data-filter="won">Won (Receipts)</button>
+        <button class="filter-btn" data-filter="quiet">Quiet</button>
+      </div>
+      <div class="split">
+        <div class="people" id="people"></div>
+        <div class="chat-main" style="position:relative;">
+          <div class="chat-action-menu" id="chatActionMenu">
+             <button id="btnPauseBot" onclick="if(selected){socket.emit('send_whatsapp_msg',{recipient:selected,text:'cmd:pause'});alert('Bot paused for this chat');}" style="background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;color:var(--ink);box-shadow:0 2px 4px rgba(0,0,0,0.05);">&#x23F8;&#xFE0F; Pause Bot</button>
+             <button id="btnExportChat" onclick="alert('Export ready for ' + selected)" style="background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;color:var(--ink);box-shadow:0 2px 4px rgba(0,0,0,0.05);">&#x1F4E4; Export</button>
+          </div>
+          <div class="thread" id="thread"></div>
+          <div class="sendbox">
+            <input id="adminMsgInput" type="text" placeholder="Type a message to send directly as WhatsApp bot..." style="flex:1;min-width:0;font:inherit;font-size:14px;padding:9px 12px;border:1px solid var(--line);border-radius:8px">
+            <button id="adminSendBtn" style="font:inherit;font-weight:600;font-size:14px;padding:9px 16px;border:0;border-radius:8px;background:var(--good);color:#fff;cursor:pointer">Send</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- TAB: KNOWLEDGE & TEST -->
+  <div class="tab-content" id="tab-knowledge">
+    <section class="panel kf" id="kfPanel" style="grid-column: span 12; padding:16px;">
+      <header style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;padding:0;">
+        <h2 style="font-size:16px;font-weight:700;margin:0">&#x1F4C2; Knowledge, Playbook &amp; Transcripts (read / write)</h2>
+        <span id="kfStatus" style="font-size:13px;color:var(--muted)"></span>
+      </header>
+      <div id="kfButtons" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"></div>
+      
+      <!-- New business form fields placeholder -->
+      <div style="background:var(--field); border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:12px; display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+         <span style="font-size:12px; font-weight:700; color:var(--muted);">QUICK BUSINESS VARS:</span>
+         <input type="text" placeholder="Foundation Price ($15,000)" style="padding:4px 8px; font-size:12px; width:140px;">
+         <input type="date" title="Offer End Date" style="padding:4px 8px; font-size:12px;">
+         <input type="number" placeholder="Spots Left (e.g. 5)" style="padding:4px 8px; font-size:12px; width:100px;">
+         <button style="background:var(--ink); color:var(--bg); border:0; border-radius:6px; padding:4px 10px; font-size:11px; font-weight:700; cursor:pointer;">Update &amp; Save</button>
+      </div>
+
+      <div id="kfTitle" style="font-weight:600;font-size:13px;margin-bottom:4px;color:var(--ink)">Pick a file above</div>
+      <textarea id="kfText" spellcheck="false" style="width:100%;min-height:260px;font:13px/1.5 Consolas,monospace;padding:10px;border:1px solid var(--line);border-radius:8px;resize:vertical" disabled></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button id="kfSave" style="background:var(--good);color:#fff;font-weight:700;padding:8px 18px;border:0;border-radius:8px;cursor:pointer" disabled>&#x1F4BE; Save &amp; apply live</button>
+        <button id="kfReload" style="background:#fff;color:var(--ink);font-weight:600;padding:8px 14px;border:1px solid var(--line);border-radius:8px;cursor:pointer" disabled>&#x21BB; Reload from disk</button>
+      </div>
+    </section>
+
+    <!-- Test Chat Box -->
+    <section class="panel" style="grid-column: span 12; padding:16px;">
+       <header style="padding:0; margin-bottom:12px; border:0;">
+         <h2 style="font-size:16px;">&#x1F9EA; Internal Test Chat Simulator</h2>
+         <span style="font-size:13px; color:var(--muted)">Talk to the bot without WhatsApp</span>
+       </header>
+       <div class="test-chat-box" id="testChatBox">
+          <div style="color:var(--muted);">Simulator ready. Type below to test the active prompt.</div>
+       </div>
+       <div style="display:flex; gap:8px;">
+          <input type="text" id="testChatInput" placeholder="Simulate a client message..." style="flex:1; padding:8px 12px;">
+          <button id="testChatBtn" onclick="$('testChatBox').innerHTML += '<div><b>You:</b> ' + $('testChatInput').value + '</div>'; $('testChatInput').value='';" style="background:var(--blue); color:#fff; border:0; border-radius:8px; padding:0 16px; font-weight:700; cursor:pointer;">Send to AI</button>
+       </div>
+    </section>
+  </div>
+
+  <!-- TAB: LEARNING -->
+  <div class="tab-content" id="tab-learning">
+    <section class="panel evolution" style="grid-column: span 12; padding:16px;">
+      <header style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; padding:0; border:0;">
+        <h2 style="font-size:16px; font-weight:700; color:var(--ink); margin:0;">&#x1F9EC; Evolution Engine & Self-Learning System</h2>
+        <button id="runEvoBtn" style="background:var(--good); color:#fff; font-weight:700; padding:6px 14px; border:0; border-radius:6px; cursor:pointer;">&#x26A1; Run Evolution Analyzer</button>
+      </header>
+      <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:12px; font-size:13px; color:var(--muted);">
+        <div>&#x1F4C2; <b>Recorded Transcripts:</b> <span id="evoChatsCount" style="color:var(--ink); font-weight:600;">0</span></div>
+        <div>&#x1F4DC; <b>Active Playbook Lessons:</b> <span id="evoActiveLessonsCount" style="color:var(--ink); font-weight:600;">0</span></div>
+        <div>&#x23F1;&#xFE0F; <b>Last Evolved:</b> <span id="evoLastTime" style="color:var(--ink);">Just now</span></div>
+      </div>
+      <div id="pendingLessonsContainer" style="background:var(--field); border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:16px;">
+        <div style="font-weight:600; font-size:13px; color:var(--ink); margin-bottom:6px;">&#x1F4A1; Proposed AI Lessons (Awaiting Approval):</div>
+        <div id="pendingLessonsList" style="font-size:13px; color:var(--muted);">No pending lessons right now.</div>
+      </div>
+
+      <!-- Funnel & Scoring Placeholders -->
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:16px;">
+         <div style="background:var(--field); border:1px solid var(--line); border-radius:8px; padding:12px;">
+            <h4 style="margin:0 0 8px 0; font-size:13px; color:var(--ink);">&#x1F5DE;&#xFE0F; Conversion Funnel</h4>
+            <div style="height:120px; display:flex; align-items:flex-end; gap:8px; border-bottom:1px solid var(--line); padding-bottom:8px;">
+               <div style="flex:1; background:var(--blue); height:100%; border-radius:4px 4px 0 0; text-align:center; color:#fff; font-size:10px; padding-top:4px;">100%<br>Greet</div>
+               <div style="flex:1; background:var(--blue); height:75%; border-radius:4px 4px 0 0; text-align:center; color:#fff; font-size:10px; padding-top:4px;">75%<br>Offer</div>
+               <div style="flex:1; background:var(--orange); height:30%; border-radius:4px 4px 0 0; text-align:center; color:#fff; font-size:10px; padding-top:4px;">30%<br>Sign</div>
+               <div style="flex:1; background:var(--good); height:15%; border-radius:4px 4px 0 0; text-align:center; color:#fff; font-size:10px; padding-top:4px;">15%<br>Won</div>
+            </div>
+         </div>
+         <div style="background:var(--field); border:1px solid var(--line); border-radius:8px; padding:12px;">
+            <h4 style="margin:0 0 8px 0; font-size:13px; color:var(--ink);">&#x1F3C6; Human vs AI Scoring</h4>
+            <table style="width:100%; font-size:12px; text-align:left; border-collapse:collapse;">
+               <tr style="border-bottom:1px solid var(--line);"><th style="padding:4px;">Chat ID</th><th>AI Score</th><th>Human Score</th><th>Delta</th></tr>
+               <tr style="border-bottom:1px solid var(--line);"><td style="padding:4px;">+1876...</td><td>8.5/10</td><td>-</td><td>-</td></tr>
+               <tr style="border-bottom:1px solid var(--line);"><td style="padding:4px;">+1876...</td><td>9.0/10</td><td>6.0/10</td><td style="color:var(--bad); font-weight:700;">-3.0</td></tr>
+               <tr><td style="padding:4px;">+1242...</td><td>7.5/10</td><td>8.0/10</td><td style="color:var(--good); font-weight:700;">+0.5</td></tr>
+            </table>
+         </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- TAB: SETTINGS -->
+  <div class="tab-content" id="tab-settings">
+    <section class="panel conn" style="grid-column: span 6;">
+      <header><h2>Connection</h2><span id="connSub">WhatsApp</span></header>
+      <div class="hero" id="hero" data-state="starting" aria-live="polite">
+        <div class="orb"></div>
+        <h3 id="connTitle">Starting up</h3>
+        <p id="connText">The server is booting.</p>
+        <button id="relinkBtn" style="margin-top:12px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--ink)">Transfer Device / New QR</button>
+      </div>
+    </section>
+
+    <section class="panel qr" style="grid-column: span 6;">
+      <header><h2>Link a phone</h2><span id="qrSub">Waiting</span></header>
+      <div class="qrwrap">
+        <button class="qrframe" id="qrFrame" data-state="wait" aria-label="Open QR code full size" disabled>
+          <img id="qrcode" alt="WhatsApp pairing QR code" hidden>
+          <div class="qrmsg" id="qrMsg">Waiting for a QR code...</div>
+        </button>
+        <p class="qrage" id="qrAge" aria-live="polite"></p>
+        <ol class="steps">
+          <li>Open WhatsApp on the phone you want to link.</li>
+          <li>Go to Linked devices and tap Link a device.</li>
+          <li>Point the camera at the code above.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="panel keys" style="grid-column: span 6;">
+      <header><h2>AI & API Configuration</h2><span id="keyCount"></span></header>
+      <div class="addkey" style="border-bottom:1px solid var(--line);background:var(--field);align-items:center;padding:10px 18px;flex-wrap:wrap;gap:6px">
+        <div style="display:flex;justify-content:space-between;align-items:center;width:100%">
+          <span style="font-size:13px;font-weight:600;color:var(--muted)">Active AI Persona Mode:</span>
+          <button id="guardrailsToggleBtn" style="background:#ff4444;padding:5px 12px;font-size:12px;border-radius:6px;color:#fff;font-weight:700;border:0;cursor:pointer">Guardrails: OFF (Free Chat)</button>
+        </div>
+        <button id="providerBermonteBtn" style="background:#8a2be2;padding:6px 12px;font-size:12px;border-radius:6px;color:#fff;font-weight:700">Bermonte - ChatGPT AI & Prompt ID</button>
+        <button id="providerAutoBtn" style="background:var(--ink);padding:6px 12px;font-size:12px;border-radius:6px">Auto</button>
+        <button id="providerOpenAiBtn" style="background:#5f7186;padding:6px 12px;font-size:12px;border-radius:6px">OpenAI</button>
+        <button id="providerGeminiBtn" style="background:#5f7186;padding:6px 12px;font-size:12px;border-radius:6px">Gemini</button>
+      </div>
+      <div class="keylist" id="keyContainer"><div class="blank">Loading keys...</div></div>
+      <div class="addkey">
+        <input id="newKeyInput" type="password" autocomplete="off" placeholder="Paste Gemini or OpenAI (sk-...) key" aria-label="New API key">
+        <button id="addKeyBtn">Add key</button>
+      </div>
+      <div class="addkey">
+        <input id="promptIdInput" type="text" autocomplete="off" placeholder="Attach Prompt ID (e.g. pmpt_...)" aria-label="OpenAI Prompt ID">
+        <button id="setPromptBtn" style="background:var(--blue)">Attach Prompt</button>
+      </div>
+    </section>
+
+    <section class="panel cmd" id="cmdPanel" style="grid-column: span 6;">
+      <header>
+        <h2>Commands</h2>
+        <span>Available bot commands</span>
+      </header>
+      <div class="cmdlist" id="cmdList"></div>
+    </section>
+  </div>
+</main>
+
+
+<dialog id="qrDialog"><img id="qrBig" alt="QR code, large"><button id="qrClose">Close</button></dialog>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+const $ = id => document.getElementById(id);
+let histories = {};
+let contactProfiles = {};
+let humanHandoffs = {};
+let ignoredChats = {};
+let selected = null;
+let qrAt = 0, liveAt = 0;
+
+socket.on('handoff_status', data => {
+  humanHandoffs = data || {};
+  renderPeople();
+  renderThread();
+  renderQueue();
+});
+
+socket.on('ignored_data', data => {
+  ignoredChats = data || {};
+  renderPeople();
+  renderThread();
+});
+
+/* ---------- country & phone lookup ---------- */
+function getCountry(phone) {
+  const clean = String(phone || '').replace(/\D/g, '');
+  if (!clean) return { name: 'Unknown', flag: '🌐' };
+
+  // NANP (+1) Countries & Caribbean Area Codes
+  if (clean.startsWith('1')) {
+    const area = clean.substring(1, 4);
+    const carib = {
+      '876': 'Jamaica 🇯🇲', '658': 'Jamaica 🇯🇲',
+      '242': 'Bahamas 🇧🇸', '246': 'Barbados 🇧🇧',
+      '268': 'Antigua & Barbuda 🇦🇬', '284': 'British Virgin Islands 🇻🇬',
+      '345': 'Cayman Islands 🇰🇾', '441': 'Bermuda 🇧🇲',
+      '473': 'Grenada 🇬🇩', '649': 'Turks & Caicos 🇹🇨',
+      '664': 'Montserrat 🇲🇸', '721': 'Sint Maarten 🇸🇽',
+      '758': 'Saint Lucia 🇱🇨', '767': 'Dominica 🇩🇲',
+      '784': 'St. Vincent & Grenadines 🇻🇨',
+      '787': 'Puerto Rico 🇵🇷', '939': 'Puerto Rico 🇵🇷',
+      '809': 'Dominican Republic 🇩🇴', '829': 'Dominican Republic 🇩🇴', '849': 'Dominican Republic 🇩🇴',
+      '868': 'Trinidad & Tobago 🇹🇹', '869': 'Saint Kitts & Nevis 🇰🇳'
+    };
+    if (carib[area]) {
+      const parts = carib[area].split(' ');
+      return { name: parts.slice(0, -1).join(' '), flag: parts.slice(-1)[0] };
+    }
+    return { name: 'USA / Canada', flag: '🇺🇸' };
+  }
+
+  // Country calling prefixes
+  const prefixes = [
+    { p: '44', n: 'United Kingdom', f: '🇬🇧' },
+    { p: '234', n: 'Nigeria', f: '🇳🇬' },
+    { p: '27', n: 'South Africa', f: '🇿🇦' },
+    { p: '254', n: 'Kenya', f: '🇰🇪' },
+    { p: '233', n: 'Ghana', f: '🇬🇭' },
+    { p: '256', n: 'Uganda', f: '🇺🇬' },
+    { p: '260', n: 'Zambia', f: '🇿🇲' },
+    { p: '263', n: 'Zimbabwe', f: '🇿🇼' },
+    { p: '91', n: 'India', f: '🇮🇳' },
+    { p: '61', n: 'Australia', f: '🇦🇺' },
+    { p: '509', n: 'Haiti', f: '🇭🇹' },
+    { p: '592', n: 'Guyana', f: '🇬🇾' },
+    { p: '501', n: 'Belize', f: '🇧🇿' },
+    { p: '33', n: 'France', f: '🇫🇷' },
+    { p: '49', n: 'Germany', f: '🇩🇪' },
+    { p: '34', n: 'Spain', f: '🇪🇸' },
+    { p: '39', n: 'Italy', f: '🇮🇹' },
+    { p: '81', n: 'Japan', f: '🇯🇵' },
+    { p: '86', n: 'China', f: '🇨🇳' },
+    { p: '971', n: 'UAE', f: '🇦🇪' },
+    { p: '966', n: 'Saudi Arabia', f: '🇸🇦' },
+    { p: '20', n: 'Egypt', f: '🇪🇬' },
+    { p: '63', n: 'Philippines', f: '🇵🇭' },
+    { p: '92', n: 'Pakistan', f: '🇵🇰' },
+    { p: '880', n: 'Bangladesh', f: '🇧🇩' },
+    { p: '62', n: 'Indonesia', f: '🇮🇩' },
+    { p: '55', n: 'Brazil', f: '🇧🇷' },
+    { p: '52', n: 'Mexico', f: '🇲🇽' },
+    { p: '57', n: 'Colombia', f: '🇨🇴' },
+    { p: '54', n: 'Argentina', f: '🇦🇷' },
+    { p: '281', n: 'USA (Houston, TX)', f: '🇺🇸' }
+  ];
+
+  for (const item of prefixes) {
+    if (clean.startsWith(item.p)) {
+      return { name: item.n, flag: item.f };
+    }
+  }
+
+  return { name: 'International', flag: '🌐' };
+}
+
+/* ---------- helpers ---------- */
+function el(tag, cls, text){
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function cleanText(h){
+  return (h.parts && h.parts[0] && h.parts[0].text || '').replace(/\[Message from.*?\]:\s*/, '');
+}
+function whoIs(id){
+  const phone = id.split('@')[0];
+  const country = getCountry(phone);
+  let foundName = (contactProfiles[phone] && contactProfiles[phone].name) || '';
+
+  const h = histories[id] || [];
+  // 1. Scan for bot acknowledgment of user name
+  if (!foundName) {
+    for (const m of h) {
+      const text = (m.parts && m.parts[0] && m.parts[0].text) || '';
+      const greetMatch = text.match(/Nice to meet you,?\s+([A-Za-z\s.'-]+?)[.!,]/i);
+      if (greetMatch && greetMatch[1]) {
+        foundName = greetMatch[1].trim();
+        break;
+      }
+      const alrightMatch = text.match(/Alright,?\s+([A-Za-z\s.'-]+?)[.!,]/i);
+      if (alrightMatch && alrightMatch[1]) {
+        foundName = alrightMatch[1].trim();
+        break;
+      }
+    }
+  }
+
+  // 2. Scan if user answered "May I have your name"
+  if (!foundName) {
+    for (let i = 0; i < h.length - 1; i++) {
+      const cur = (h[i].parts && h[i].parts[0] && h[i].parts[0].text) || '';
+      if (/may I have your name|what('?s| is) your name/i.test(cur) && h[i+1].role === 'user') {
+        const nextText = cleanText(h[i+1]).trim();
+        if (nextText.length > 0 && nextText.length < 30 && !/^(hi|hello|hey|ok|yes|no)$/i.test(nextText)) {
+          foundName = nextText;
+          break;
+        }
+      }
+    }
+  }
+
+  // 3. Fallback to Message header if injected
+  if (!foundName) {
+    const first = h.find(m => m.role === 'user');
+    const m = first && first.parts[0] && first.parts[0].text && first.parts[0].text.match(/\[Message from (.*?)\]/);
+    if (m && m[1]) foundName = m[1];
+  }
+
+  return {
+    name: foundName || ('+' + phone),
+    hasRealName: !!foundName,
+    phone: '+' + phone,
+    country: country.name,
+    flag: country.flag
+  };
+}
+
+/* ---------- connection ---------- */
+function setConn(state, title, text, sub){
+  $('hero').dataset.state = state;
+  $('connTitle').textContent = title;
+  $('connText').textContent = text;
+  $('connSub').textContent = sub;
+}
+function setQr(state, msg){
+  const f = $('qrFrame');
+  f.dataset.state = state;
+  f.disabled = state !== 'qr';
+  $('qrcode').hidden = state !== 'qr';
+  $('qrMsg').hidden = state === 'qr';
+  $('qrMsg').textContent = msg || '';
+  $('qrSub').textContent = {wait:'Waiting', qr:'Ready to scan', linked:'Linked', off:'Offline'}[state];
+  if (state !== 'qr') $('qrAge').textContent = '';
+}
+function ago(ms){
+  const s = Math.floor(ms / 1000);
+  if (s < 60) return s + 's';
+  const m = Math.floor(s / 60);
+  return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
+}
+setInterval(() => {
+  if (qrAt) $('qrAge').textContent = 'Code refreshed ' + ago(Date.now() - qrAt) + ' ago. It renews on its own.';
+  if (liveAt) $('connText').textContent = 'Connected to WhatsApp for ' + ago(Date.now() - liveAt) + '.';
+}, 1000);
+$('qrFrame').addEventListener('click', () => { $('qrBig').src = $('qrcode').src; $('qrDialog').showModal(); });
+$('qrClose').addEventListener('click', () => $('qrDialog').close());
+$('qrDialog').addEventListener('click', e => { if (e.target === $('qrDialog')) $('qrDialog').close(); });
+socket.on('qr', url => {
+  $('qrcode').src = url;
+  if ($('qrDialog').open) $('qrBig').src = url;
+  qrAt = Date.now(); liveAt = 0;
+  setQr('qr');
+  setConn('qr', 'Waiting for a scan', 'Scan the code in the Link a phone card.', 'Not linked');
+});
+socket.on('ready', () => {
+  qrAt = 0; liveAt = Date.now();
+  if ($('qrDialog').open) $('qrDialog').close();
+  setQr('linked', 'Phone linked. Nothing to scan.');
+  setConn('ready', 'Bot is live', 'Connected to WhatsApp.', 'Connected');
+});
+socket.on('disconnected', () => { qrAt = 0; liveAt = 0; setQr('off', 'Link lost. Restart the server to get a new code.'); setConn('off', 'Disconnected', 'The WhatsApp link dropped. Restart the server to reconnect.', 'Offline'); });
+socket.on('connect_error', () => { qrAt = 0; liveAt = 0; setQr('off', 'Cannot reach the server.'); setConn('off', 'Server unreachable', 'The dashboard cannot reach the bot server. Check that it is running.', 'Offline'); });
+
+/* ---------- health ---------- */
+function health(rowId, textId, ok, okText, badText, bad){
+  const row = $(rowId);
+  row.className = 'chip ' + (ok ? 'ok' : bad);
+  $(textId).textContent = ok ? okText : badText;
+}
+socket.on('system_status', s => {
+  health('envRow','envCheck', s.envOk, 'ok', 'missing', 'bad');
+  health('memRow','memCheck', s.memoryOk, 'ok', 'new file', 'warn');
+  health('coreRow','coreCheck', s.browserOk, 'ok', 'error', 'bad');
+});
+
+/* ---------- logs ---------- */
+socket.on('log', data => {
+  const box = $('logBox');
+  const empty = box.querySelector('.empty');
+  if (empty) empty.remove();
+  const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 40;
+  const line = el('div');
+  const t = el('time', '', new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}));
+  const msg = el('span', '', data.msg);
+  if (data.color && data.color.toLowerCase() !== '#25d366') msg.style.color = data.color;
+  else if (data.color) msg.style.color = '#5cc0ff';
+  line.append(t, msg);
+  box.appendChild(line);
+  while (box.children.length > 500) box.firstChild.remove();
+  if (stick) box.scrollTop = box.scrollHeight;
+});
+
+/* ---------- keys & provider selection ---------- */
+socket.on('keys', d => {
+  const box = $('keyContainer');
+  box.innerHTML = '';
+  const total = d.total || 1;
+  $('keyCount').textContent = total + (total === 1 ? ' key' : ' keys');
+
+  // Update Guardrails Toggle Highlights
+  const gOn = !!d.guardrailsEnabled;
+  const gBtn = $('guardrailsToggleBtn');
+  if (gBtn) {
+    gBtn.textContent = gOn ? '🛡️ Guardrails: ON 🟢' : '🛡️ Guardrails: OFF 🔴 (Free Chat)';
+    gBtn.style.background = gOn ? 'var(--good)' : '#ff4444';
+  }
+
+  // Update Provider Toggle Highlights
+  const act = d.activeProvider || 'bermonte';
+  $('providerBermonteBtn').style.background = act === 'bermonte' ? '#8a2be2' : '#5f7186';
+  $('providerAutoBtn').style.background = act === 'auto' ? 'var(--good)' : '#5f7186';
+  $('providerOpenAiBtn').style.background = act === 'openai' ? 'var(--good)' : '#5f7186';
+  $('providerGeminiBtn').style.background = act === 'gemini' ? 'var(--good)' : '#5f7186';
+
+  // Gemini Keys
+  for (let i = 0; i < total; i++){
+    const isCur = i === d.current && act === 'gemini';
+    const row = el('div', 'key' + (isCur ? (d.error ? ' error' : ' active') : ''));
+    row.append(el('i'), el('span', '', 'Gemini Key ' + (i + 1)),
+      el('small', '', isCur ? 'In use (MAIN)' : (act === 'auto' ? 'Auto Fallback' : 'Standby')));
+    box.appendChild(row);
+  }
+
+  // OpenAI / Bermonte Status
+  if (d.openaiActive) {
+    const isCurO = act === 'bermonte' || act === 'openai' || act === 'auto';
+    const oRow = el('div', 'key' + (isCurO ? ' active' : ''));
+    oRow.append(el('i'), el('span', '', 'OpenAI ChatGPT API (BURMONTE)'),
+      el('small', '', isCurO ? (act === 'bermonte' ? 'BURMONTE Sales Agent (MAIN)' : (act === 'openai' ? 'OpenAI (MAIN)' : 'Primary (Auto)')) : 'Standby'));
+    box.appendChild(oRow);
+  }
+
+  if (d.promptId) {
+    $('promptIdInput').value = d.promptId;
+  }
+});
+
+$('providerBermonteBtn').addEventListener('click', () => socket.emit('select_active_provider', 'bermonte'));
+$('providerAutoBtn').addEventListener('click', () => socket.emit('select_active_provider', 'auto'));
+$('providerOpenAiBtn').addEventListener('click', () => socket.emit('select_active_provider', 'openai'));
+$('providerGeminiBtn').addEventListener('click', () => socket.emit('select_active_provider', 'gemini'));
+$('guardrailsToggleBtn').addEventListener('click', () => {
+  const isCurrentlyOn = $('guardrailsToggleBtn').textContent.includes('ON');
+  socket.emit('toggle_guardrails', !isCurrentlyOn);
+});
+
+function addKey(){
+  const input = $('newKeyInput');
+  const v = input.value.trim();
+  if (!v) return;
+  socket.emit('add_key', v);
+  input.value = '';
+}
+$('addKeyBtn').addEventListener('click', addKey);
+$('newKeyInput').addEventListener('keydown', e => { if (e.key === 'Enter') addKey(); });
+
+$('setPromptBtn').addEventListener('click', () => {
+  const pid = $('promptIdInput').value.trim();
+  socket.emit('set_prompt_id', pid);
+});
+
+/* ---------- conversations ---------- */
+socket.on('contact_profiles', cp => {
+  contactProfiles = cp || {};
+  renderPeople();
+  renderThread();
+});
+socket.on('memory_data', data => {
+  histories = data || {};
+  $('sumChats').textContent = Object.keys(histories).length;
+  $('sumCost').textContent = '
+
+function renderPeople(){
+  const ids = Object.keys(histories);
+  let visibleIds = ids;
+  if(currentFilter === 'needs_human') visibleIds = ids.filter(id => humanHandoffs[id]);
+  if(currentFilter === 'quiet') visibleIds = ids.filter(id => !humanHandoffs[id] && histories[id].length < 4);
+  if(currentFilter === 'won') visibleIds = ids.filter(id => getStage(histories[id]).id === 'won');
+
+  const list = $('people');
+  $('chatCount').textContent = visibleIds.length + ' / ' + ids.length + ' people';
+  if (!list) return;
+  list.innerHTML = '';
+  if (!visibleIds.length){ list.appendChild(blank('No chats match filter', 'Try changing the filter at the top.')); return; }
+  
+  if (!selected || !visibleIds.includes(selected)) {
+    selected = visibleIds[0] || null;
+  }
+
+  visibleIds.forEach(id => {
+    const h = histories[id];
+    const w = whoIs(id);
+    const stage = getStage(h);
+    const b = el('button', 'person');
+    b.setAttribute('aria-current', id === selected);
+    
+    const top = el('b');
+    const nameSpan = el('span', '', (w.hasRealName ? w.name : w.phone));
+    nameSpan.style.cssText = 'font-weight:700;color:var(--ink);';
+    top.append(nameSpan, el('em', '', h.length + ' msgs'));
+
+    const meta = el('div');
+    meta.style.cssText = 'font-size:12px;margin:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+    const isHandoff = !!humanHandoffs[id];
+    const isMuted = !!ignoredChats[id];
+    
+    const stageTag = '<span class="stage-tag ' + stage.cls + '">' + stage.label + '</span>';
+
+    meta.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;background:#e2e8f0;padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px;color:#1e293b">${w.flag} ${w.country}</span>${isHandoff ? '<span style="background:#fee2e2;color:#dc2626;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #f87171">HUMAN</span>' : ''}${isMuted ? '<span style="background:#fef3c7;color:#b45309;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #fbbf24">MUTED</span>' : ''}${stageTag}`;
+
+    const last = h.length ? cleanText(h[h.length - 1]) : '';
+    const lastSpan = el('span', '', last);
+    lastSpan.style.cssText = 'font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;';
+
+    b.append(top, meta, lastSpan);
+    b.addEventListener('click', () => { selected = id; renderPeople(); renderThread(true); });
+    list.appendChild(b);
+  });
+}
+
+function renderThread(jump){
+  const box = $('thread');
+  const stick = jump || box.scrollTop + box.clientHeight >= box.scrollHeight - 60;
+  box.innerHTML = '';
+  if (!selected || !histories[selected]){
+    box.appendChild(blank('Pick a conversation', 'Select a person on the left to read everything they have said to the bot.'));
+    return;
+  }
+  const w = whoIs(selected);
+  const isHandoff = !!humanHandoffs[selected];
+  const isMuted = !!ignoredChats[selected];
+  const head = el('div');
+  head.style.cssText = 'position:sticky;top:0;background:#f7f9fb;padding:10px 0;z-index:2;border-bottom:1px solid var(--line);margin-bottom:10px;';
+  head.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ink)">${w.hasRealName ? w.name : w.phone}</h3>
+          <span style="font-size:12px;font-weight:700;background:#e2e8f0;padding:3px 9px;border-radius:12px;color:#1e293b;display:inline-flex;align-items:center;gap:4px">
+            ${w.flag} ${w.country}
+          </span>
+          ${isHandoff ? '<span style="font-size:11px;font-weight:800;background:#fee2e2;color:#dc2626;padding:3px 8px;border-radius:10px;border:1px solid #f87171">👤 HUMAN HANDOFF ACTIVE</span>' : ''}
+          ${isMuted ? '<span style="font-size:11px;font-weight:800;background:#fef3c7;color:#b45309;padding:3px 8px;border-radius:10px;border:1px solid #fbbf24">🔕 MUTED</span>' : ''}
+        </div>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:2px">${w.phone}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        ${isHandoff ? `<button onclick="socket.emit('resume_ai', '${selected}')" style="background:#16a34a;color:#fff;border:0;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px">▶️ Resume AI</button>` : ''}
+        <button onclick="socket.emit('toggle_ignore', '${selected}')" style="background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;">${isMuted ? '🔔 Unmute' : '🔕 Mute'}</button>
+        <button onclick="if(confirm('Delete this entire conversation?')) { socket.emit('delete_chat', '${selected}'); selected = null; }" style="background:#fee2e2;color:#dc2626;border:1px solid #f87171;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;">🗑️ Delete</button>
+      </div>
+    </div>
+  `;
+  histories[selected].forEach(h => {
+    const d = el('div', 'msg ' + (h.role === 'model' ? 'bot' : 'user'));
+    const txt = cleanText(h);
+    if (txt) d.append(document.createTextNode(txt));
+    const imgData = (h.parts && h.parts[0] && h.parts[0].image) || h.image;
+    if (imgData) {
+      const im = el('img');
+      im.src = imgData;
+      im.style.cssText = 'max-width:260px;max-height:260px;border-radius:8px;margin-top:6px;display:block;cursor:zoom-in;border:1px solid #cbd5e1;';
+      im.title = 'Click to open full size';
+      im.onclick = () => {
+        const w = window.open('');
+        w.document.write(`<img src="${imgData}" style="max-width:100%">`);
+      };
+      d.append(im);
+    }
+    box.appendChild(d);
+  });
+  if (stick) box.scrollTop = box.scrollHeight;
+}
+
+/* ---------- Team Member Alert Banner ---------- */
+socket.on('team_alert', alertData => {
+  let alertBar = $('topAlertBanner');
+  if (!alertBar) {
+    alertBar = el('div');
+    alertBar.id = 'topAlertBanner';
+    document.body.prepend(alertBar);
+  }
+  alertBar.style.cssText = 'background:#dc2626;color:#fff;padding:10px 18px;font-size:13.5px;font-weight:700;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:999;box-shadow:0 2px 10px rgba(0,0,0,0.2);';
+  alertBar.innerHTML = `<span>🚨 TEAM MEMBER NEEDED: Lead <b>${alertData.lead}</b> — Reason: <i>${alertData.reason}</i> (${alertData.time})</span> <button onclick="this.parentElement.remove()" style="background:#fff;color:#dc2626;border:0;border-radius:4px;padding:3px 10px;font-weight:700;cursor:pointer">Dismiss</button>`;
+});
+function blank(title, text){
+  const d = el('div', 'blank');
+  d.append(el('b', '', title), document.createTextNode(text));
+  return d;
+}
+
+function sendAdminMsg() {
+  const input = $('adminMsgInput');
+  const text = input.value.trim();
+  if (!text || !selected) return;
+  socket.emit('send_whatsapp_msg', { recipient: selected, text });
+  input.value = '';
+}
+$('adminSendBtn').addEventListener('click', sendAdminMsg);
+$('adminMsgInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendAdminMsg(); });
+
+$('relinkBtn').addEventListener('click', () => {
+  if (confirm('Are you sure you want to log out the current phone and generate a new QR code?')) {
+    socket.emit('relinkDevice');
+  }
+});
+
+/* ---------- Evolution Engine ---------- */
+socket.on('evolution_status', data => {
+  $('evoChatsCount').textContent = data.storedChatsCount || 0;
+  $('evoActiveLessonsCount').textContent = data.activePlaybookLessonsCount || 0;
+  $('evoLastTime').textContent = data.lastEvolvedAt || 'Just now';
+
+  const list = $('pendingLessonsList');
+  list.innerHTML = '';
+  if (!data.pendingLessons || data.pendingLessons.length === 0) {
+    list.textContent = 'No pending lessons right now. Click "Run Evolution Analyzer" to analyze recent chats!';
+    return;
+  }
+
+  data.pendingLessons.forEach((lesson) => {
+    const item = document.createElement('div');
+    item.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px 12px; margin-bottom:6px; font-size:13px;';
+    const textSpan = document.createElement('span');
+    textSpan.textContent = '• ' + lesson;
+    textSpan.style.flex = '1';
+
+    const btnBox = document.createElement('div');
+    btnBox.style.display = 'flex';
+    btnBox.style.gap = '6px';
+
+    const approveBtn = document.createElement('button');
+    approveBtn.textContent = 'Approve & Add';
+    approveBtn.style.cssText = 'background:var(--good); color:#fff; border:0; border-radius:4px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;';
+    approveBtn.onclick = () => socket.emit('approve_lesson', lesson);
+
+    const rejectBtn = document.createElement('button');
+    rejectBtn.textContent = 'Reject';
+    rejectBtn.style.cssText = 'background:#ff4444; color:#fff; border:0; border-radius:4px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;';
+    rejectBtn.onclick = () => socket.emit('reject_lesson', lesson);
+
+    btnBox.append(approveBtn, rejectBtn);
+    item.append(textSpan, btnBox);
+    list.appendChild(item);
+  });
+});
+
+$('runEvoBtn').addEventListener('click', () => socket.emit('run_evolution'));
+
+/* ---------- command panel ---------- */
+const COMMANDS = [
+  // ------------------------- SYSTEM COMMANDS -------------------------
+  {name:'Start Fresh Chat (Wipe Person)', cmd:'cmd:test', desc:'Deletes the selected person\'s memory so the AI treats them as a brand new lead.', run:() => {
+    if(!selected) return alert('Select a chat first!');
+    socket.emit('delete_chat', selected);
+    setTimeout(() => { alert('Memory wiped. The bot will now treat this client as brand new.'); }, 300);
+  }},
+  {name:'Wipe ALL Chats', cmd:'cmd:wipe', desc:'Clears every contact\'s chat history. Everyone starts fresh.', danger:true, run:() => socket.emit('wipe_memory')},
+  {name:'Guardrails ON', cmd:'cmd:guardrails on', desc:'Turns the safety guardrails on.', run:() => socket.emit('toggle_guardrails', true)},
+  {name:'Guardrails OFF', cmd:'cmd:guardrails off', desc:'Turns guardrails off (free chat mode).', danger:true, run:() => socket.emit('toggle_guardrails', false)},
+  {name:'Relink Phone', cmd:'cmd:relink', desc:'Logs out the current phone and generates a new QR code.', danger:true, run:() => socket.emit('relinkDevice')},
+  
+  // ------------------------- PROVIDER SWITCHERS -------------------------
+  {name:'Mode: Bermonte', cmd:'cmd:provider bermonte', desc:'Use ChatGPT with the Prompt ID.', run:() => socket.emit('select_active_provider', 'bermonte')},
+  {name:'Mode: Auto', cmd:'cmd:provider auto', desc:'Automatic provider with fallback.', run:() => socket.emit('select_active_provider', 'auto')},
+  {name:'Mode: OpenAI', cmd:'cmd:provider openai', desc:'Use OpenAI only.', run:() => socket.emit('select_active_provider', 'openai')},
+  {name:'Mode: Gemini', cmd:'cmd:provider gemini', desc:'Use Gemini only.', run:() => socket.emit('select_active_provider', 'gemini')},
+
+  // ------------------------- QUICK MESSAGE SHORTCUTS -------------------------
+  {name:'Send Options Demo', cmd:'Quick Msg', desc:'Paste the Training Tiers overview to send to the client.', run:() => { 
+    $('adminMsgInput').value = "Here\'s a quick overview of our training options:\n1. Blueprint Foundation: JMD $15,000 (USD $100)\n2. Blueprint Pro: JMD $45,000 (USD $300)\n3. Blueprint Elite: JMD $90,000\nSince you\'re new, the free demo is a good place to start."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Request Deriv ID', cmd:'Quick Msg', desc:'Ask the client for their Deriv CR number to verify signup.', run:() => { 
+    $('adminMsgInput').value = "Perfect. Could you please send me your Deriv CR account number so I can verify your setup on our end?"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Send Deriv Signup Link', cmd:'Quick Msg', desc:'Provide the official signup link with instructions.', run:() => { 
+    $('adminMsgInput').value = "Step one is setting up your free Deriv account here: https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/ (requires valid ID & 18+). Please let me know once you are done signing up."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Payment Info (Local Bank)', cmd:'Quick Msg', desc:'Send NCB bank transfer details.', run:() => { 
+    $('adminMsgInput').value = "You can process your enrollment via NCB Bank Transfer. Let me know when you are ready and I\'ll provide the account details."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Follow-up Check In', cmd:'Quick Msg', desc:'Send a gentle follow-up to a quiet lead.', run:() => { 
+    $('adminMsgInput').value = "Hey! Just checking in to see if you had any questions about the training plans we discussed?"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Explain Demo Account', cmd:'Quick Msg', desc:'Explain why the demo account is important.', run:() => { 
+    $('adminMsgInput').value = "The demo account is completely free and gives you $10,000 in virtual funds. It\'s the best way to practice without risking any real money."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Send Zoom / Call Link', cmd:'Quick Msg', desc:'Offer to hop on a call to explain things.', run:() => { 
+    $('adminMsgInput').value = "Would it be easier if we hopped on a quick 5-minute call to get you situated?"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Overcoming Budget Objection', cmd:'Quick Msg', desc:'A gentle response when they say they have no money.', run:() => { 
+    $('adminMsgInput').value = "I completely understand. That\'s exactly why starting with the free demo account is perfect. You can learn the skill now and fund your live account later when you are ready."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Send Testimonial', cmd:'Quick Msg', desc:'Share a success story.', run:() => { 
+    $('adminMsgInput').value = "We had a student last week who started exactly where you are with just the demo account, and they\'ve already mastered the basics of the Foundation tier!"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Request Screenshot', cmd:'Quick Msg', desc:'Ask them to screenshot an issue.', run:() => { 
+    $('adminMsgInput').value = "Could you send a quick screenshot of the screen you\'re looking at right now? That will help me guide you to the next step."; 
+    $('adminSendBtn').click(); 
+  }}
+];
+let pendingCmd = null;
+COMMANDS.forEach(c => {
+  const b = el('button', c.danger ? 'danger' : '');
+  const s = el('strong', '', c.name + '  ·  ' + c.cmd);
+  b.append(s, document.createTextNode(c.desc));
+  b.addEventListener('click', () => {
+    pendingCmd = c;
+    $('confirmTitle').textContent = 'Are you sure?';
+    $('confirmText').textContent = c.name + ': ' + c.desc;
+    $('confirmDialog').showModal();
+  });
+  $('cmdList').appendChild(b);
+});
+$('confirmNo').addEventListener('click', () => { pendingCmd = null; $('confirmDialog').close(); });
+$('confirmYes').addEventListener('click', () => {
+  if (pendingCmd) pendingCmd.run();
+  pendingCmd = null;
+  $('confirmDialog').close();
+});
+$('confirmDialog').addEventListener('click', e => { if (e.target === $('confirmDialog')) $('confirmDialog').close(); });
+
+/* ---------- linked devices (switch without rescanning) ---------- */
+socket.on('devices', list => {
+  document.querySelectorAll('#cmdList .device-btn').forEach(n => n.remove());
+  (list || []).forEach(d => {
+    const label = d.name ? '+' + d.name : d.id;
+    const c = {name: 'Switch to ' + label, desc: 'Use this saved WhatsApp account. No QR scan needed.', run: () => socket.emit('switch_device', d.id)};
+    const b = el('button', 'device-btn');
+    b.append(el('strong', '', '📱 ' + label + '  ·  device'), document.createTextNode(c.desc));
+    b.addEventListener('click', () => {
+      pendingCmd = c;
+      $('confirmTitle').textContent = 'Are you sure?';
+      $('confirmText').textContent = c.name + ': ' + c.desc;
+      $('confirmDialog').showModal();
+    });
+    $('cmdList').appendChild(b);
+  });
+});
+socket.emit('list_devices');
+
+
+/* --- TABS LOGIC --- */
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.tab).classList.add('active');
+  });
+});
+
+/* --- AUDIO BEEP --- */
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playBeep() {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(880, audioCtx.currentTime); 
+  osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.1);
+  gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 0.2);
+}
+
+/* --- QUEUE RENDERING --- */
+let lastHandoffCount = 0;
+function renderQueue() {
+  const qList = $('queueList');
+  const ids = Object.keys(humanHandoffs);
+  $('queueCount').textContent = ids.length + ' waiting';
+  $('sumWait').textContent = ids.length;
+  document.title = (ids.length > 0 ? `(${ids.length}) ` : '') + 'ElevEden Console';
+  
+  if (ids.length > lastHandoffCount) {
+    playBeep(); // Alert on new handoff
+  }
+  lastHandoffCount = ids.length;
+
+  if (ids.length === 0) {
+    qList.innerHTML = '<div class="blank" id="queueEmpty"><b>All clear!</b>No clients are currently waiting for a human.</div>';
+    return;
+  }
+  qList.innerHTML = '';
+  
+  ids.forEach(id => {
+    const w = whoIs(id);
+    const handoff = humanHandoffs[id];
+    const reason = typeof handoff === 'object' ? handoff.reason : 'AI Paused / Needs Attention';
+    const timeStart = typeof handoff === 'object' ? handoff.time : Date.now();
+    const waitMins = Math.floor((Date.now() - timeStart) / 60000);
+    
+    // Extract last message
+    const h = histories[id] || [];
+    let lastMsg = 'No previous messages.';
+    for(let i=h.length-1; i>=0; i--){
+       if(h[i].role === 'user') { lastMsg = cleanText(h[i]); break; }
+    }
+
+    const d = document.createElement('div');
+    d.className = 'queue-item';
+    d.innerHTML = `
+      <div class="info">
+        <h4>${w.flag} ${w.name} <span style="font-weight:500; font-size:12px; color:var(--muted)">(${w.phone})</span></h4>
+        <div class="reason">&#x26A0;&#xFE0F; ${reason}</div>
+        <div class="last-msg">"${lastMsg}"</div>
+        <div style="font-size:11px; color:var(--muted); margin-top:4px;">&#x23F1;&#xFE0F; Waiting for ${waitMins}m</div>
+      </div>
+      <div class="queue-actions">
+        <button onclick="takeOver('${id}')" style="background:var(--blue); color:#fff; border:0; border-radius:8px; padding:8px 14px; font-weight:700; cursor:pointer;">&#x1F4AC; Take Over</button>
+        <button onclick="socket.emit('resume_ai', '${id}')" style="background:#fff; color:var(--good); border:1px solid var(--good); border-radius:8px; padding:8px 14px; font-weight:700; cursor:pointer;">&#x25B6;&#xFE0F; Resume AI</button>
+      </div>
+    `;
+    qList.appendChild(d);
+  });
+}
+
+window.takeOver = function(id) {
+  selected = id;
+  document.querySelector('[data-tab="tab-chats"]').click(); // switch tab
+  renderPeople();
+  renderThread(true);
+};
+
+/* --- STAGE TAGGING & RECEIPTS --- */
+function getStage(h) {
+  if (!h || h.length === 0) return { id: 'greeting', label: 'Greeting', cls: 'stage-greeting' };
+  let stage = { id: 'greeting', label: 'Greeting', cls: 'stage-greeting' };
+  
+  for (const m of h) {
+    const text = cleanText(m).toLowerCase();
+    if (m.role === 'model') {
+      if (text.includes('budget') || text.includes('afford')) stage = { id: 'budget', label: 'Budget', cls: 'stage-budget' };
+      if (text.includes('foundation') || text.includes('15,000') || text.includes('pro')) stage = { id: 'offer', label: 'Offer', cls: 'stage-offer' };
+      if (text.includes('welcome to blueprint')) stage = { id: 'won', label: 'Won', cls: 'stage-won' };
+    } else {
+      if (text.includes('paid') || text.includes('receipt') || (m.parts && m.parts[0] && m.parts[0].image)) {
+         stage = { id: 'won', label: 'Won (Receipt)', cls: 'stage-won' };
+      }
+    }
+  }
+  return stage;
+}
+
+let currentFilter = 'all';
+document.querySelectorAll('.filter-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+    b.classList.add('active');
+    currentFilter = b.dataset.filter;
+    renderPeople();
+  });
+});
+
+renderPeople(); renderThread(); setTimeout(renderQueue, 500); setInterval(renderQueue, 60000); setQr('wait', 'Waiting for a QR code…');
+
+  // ---- Knowledge / playbook / transcript editor ----
+  (function(){
+    let kfCurrent = null; // {type:'file', id} or {type:'chat', chatId}
+    const btnBox = $('kfButtons'), area = $('kfText'), title = $('kfTitle'), status = $('kfStatus');
+    const setStatus = (t, bad) => { status.textContent = t; status.style.color = bad ? 'var(--bad)' : 'var(--good)'; };
+    const enable = on => { area.disabled = !on; $('kfSave').disabled = !on; $('kfReload').disabled = !on; };
+
+    socket.emit('kf_list');
+    socket.on('kf_list', files => {
+      btnBox.innerHTML = '';
+      files.forEach(f => {
+        const b = document.createElement('button');
+        b.textContent = f.label;
+        b.style.cssText = 'background:#fff;border:1px solid var(--line);padding:6px 12px;border-radius:6px;font-weight:600;cursor:pointer;color:var(--ink)';
+        b.onclick = () => { kfCurrent = { type: 'file', id: f.id }; title.textContent = 'Loading ' + f.label + '&#x2026;'; socket.emit('kf_read', f.id); };
+        btnBox.appendChild(b);
+      });
+    });
+    socket.on('kf_content', ({ id, text }) => {
+      if (!kfCurrent || kfCurrent.type !== 'file' || kfCurrent.id !== id) return;
+      title.textContent = 'Editing: ' + id; area.value = text; enable(true); setStatus('');
+    });
+    $('kfOpenChat').onclick = () => {
+      if (!selected) return setStatus('Select a conversation in the list below first', true);
+      kfCurrent = { type: 'chat', chatId: selected };
+      title.textContent = 'Loading transcript&#x2026;'; socket.emit('chat_read', selected);
+    };
+    socket.on('chat_content', ({ chatId, text }) => {
+      if (!kfCurrent || kfCurrent.type !== 'chat' || kfCurrent.chatId !== chatId) return;
+      title.textContent = 'Editing transcript (JSON) for: ' + chatId; area.value = text; enable(true); setStatus('');
+    });
+    $('kfSave').onclick = () => {
+      if (!kfCurrent) return;
+      if (kfCurrent.type === 'file') socket.emit('kf_write', { id: kfCurrent.id, text: area.value });
+      else socket.emit('chat_write', { chatId: kfCurrent.chatId, text: area.value });
+    };
+    $('kfReload').onclick = () => {
+      if (!kfCurrent) return;
+      if (kfCurrent.type === 'file') socket.emit('kf_read', kfCurrent.id); else socket.emit('chat_read', kfCurrent.chatId);
+    };
+    socket.on('kf_saved', r => setStatus(r.ok ? '&#x2705; Saved and applied live (' + new Date().toLocaleTimeString() + ')' : '&#x274C; ' + r.error, !r.ok));
+  })();
+
+</script>
+</body>
+</html>
+ + (Object.keys(histories).length * 0.002).toFixed(2); // Fake est cost
+  renderPeople();
+  renderThread();
+  renderQueue();
+});
+/* TEMP */
+
+  histories = data || {};
+  renderPeople();
+  renderThread();
+});
+function renderPeople(){
+  const ids = Object.keys(histories);
+  const list = $('people');
+  $('chatCount').textContent = ids.length + (ids.length === 1 ? ' person' : ' people');
+  list.innerHTML = '';
+  if (!ids.length){ list.appendChild(blank('No chats yet', 'Messages will show up here once someone texts the bot.')); return; }
+  if (!selected || !histories[selected]) selected = ids[0];
+  ids.forEach(id => {
+    const h = histories[id];
+    const w = whoIs(id);
+    const b = el('button', 'person');
+    b.setAttribute('aria-current', id === selected);
+    
+    const top = el('b');
+    const nameSpan = el('span', '', (w.hasRealName ? w.name : w.phone));
+    nameSpan.style.cssText = 'font-weight:700;color:var(--ink);';
+    top.append(nameSpan, el('em', '', h.length + ' msgs'));
+
+    const meta = el('div');
+    meta.style.cssText = 'font-size:12px;margin:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+    const isHandoff = !!humanHandoffs[id];
+    const isMuted = !!ignoredChats[id];
+    meta.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;background:#e2e8f0;padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px;color:#1e293b">${w.flag} ${w.country}</span>${isHandoff ? '<span style="background:#fee2e2;color:#dc2626;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #f87171">👤 HUMAN</span>' : ''}${isMuted ? '<span style="background:#fef3c7;color:#b45309;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #fbbf24">🔕 MUTED</span>' : ''}<span style="color:var(--muted);font-size:12px">${w.phone}</span>`;
+
+    const last = h.length ? cleanText(h[h.length - 1]) : '';
+    const lastSpan = el('span', '', last);
+    lastSpan.style.cssText = 'font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;';
+
+    b.append(top, meta, lastSpan);
+    b.addEventListener('click', () => { selected = id; renderPeople(); renderThread(true); });
+    list.appendChild(b);
+  });
+}
+function renderThread(jump){
+  const box = $('thread');
+  const stick = jump || box.scrollTop + box.clientHeight >= box.scrollHeight - 60;
+  box.innerHTML = '';
+  if (!selected || !histories[selected]){
+    box.appendChild(blank('Pick a conversation', 'Select a person on the left to read everything they have said to the bot.'));
+    return;
+  }
+  const w = whoIs(selected);
+  const isHandoff = !!humanHandoffs[selected];
+  const isMuted = !!ignoredChats[selected];
+  const head = el('div');
+  head.style.cssText = 'position:sticky;top:0;background:#f7f9fb;padding:10px 0;z-index:2;border-bottom:1px solid var(--line);margin-bottom:10px;';
+  head.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ink)">${w.hasRealName ? w.name : w.phone}</h3>
+          <span style="font-size:12px;font-weight:700;background:#e2e8f0;padding:3px 9px;border-radius:12px;color:#1e293b;display:inline-flex;align-items:center;gap:4px">
+            ${w.flag} ${w.country}
+          </span>
+          ${isHandoff ? '<span style="font-size:11px;font-weight:800;background:#fee2e2;color:#dc2626;padding:3px 8px;border-radius:10px;border:1px solid #f87171">👤 HUMAN HANDOFF ACTIVE</span>' : ''}
+          ${isMuted ? '<span style="font-size:11px;font-weight:800;background:#fef3c7;color:#b45309;padding:3px 8px;border-radius:10px;border:1px solid #fbbf24">🔕 MUTED</span>' : ''}
+        </div>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:2px">${w.phone}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        ${isHandoff ? `<button onclick="socket.emit('resume_ai', '${selected}')" style="background:#16a34a;color:#fff;border:0;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px">▶️ Resume AI</button>` : ''}
+        <button onclick="socket.emit('toggle_ignore', '${selected}')" style="background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;">${isMuted ? '🔔 Unmute' : '🔕 Mute'}</button>
+        <button onclick="if(confirm('Delete this entire conversation?')) { socket.emit('delete_chat', '${selected}'); selected = null; }" style="background:#fee2e2;color:#dc2626;border:1px solid #f87171;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;">🗑️ Delete</button>
+      </div>
+    </div>
+  `;
+  histories[selected].forEach(h => {
+    const d = el('div', 'msg ' + (h.role === 'model' ? 'bot' : 'user'));
+    const txt = cleanText(h);
+    if (txt) d.append(document.createTextNode(txt));
+    const imgData = (h.parts && h.parts[0] && h.parts[0].image) || h.image;
+    if (imgData) {
+      const im = el('img');
+      im.src = imgData;
+      im.style.cssText = 'max-width:260px;max-height:260px;border-radius:8px;margin-top:6px;display:block;cursor:zoom-in;border:1px solid #cbd5e1;';
+      im.title = 'Click to open full size';
+      im.onclick = () => {
+        const w = window.open('');
+        w.document.write(`<img src="${imgData}" style="max-width:100%">`);
+      };
+      d.append(im);
+    }
+    box.appendChild(d);
+  });
+  if (stick) box.scrollTop = box.scrollHeight;
+}
+
+/* ---------- Team Member Alert Banner ---------- */
+socket.on('team_alert', alertData => {
+  let alertBar = $('topAlertBanner');
+  if (!alertBar) {
+    alertBar = el('div');
+    alertBar.id = 'topAlertBanner';
+    document.body.prepend(alertBar);
+  }
+  alertBar.style.cssText = 'background:#dc2626;color:#fff;padding:10px 18px;font-size:13.5px;font-weight:700;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:999;box-shadow:0 2px 10px rgba(0,0,0,0.2);';
+  alertBar.innerHTML = `<span>🚨 TEAM MEMBER NEEDED: Lead <b>${alertData.lead}</b> — Reason: <i>${alertData.reason}</i> (${alertData.time})</span> <button onclick="this.parentElement.remove()" style="background:#fff;color:#dc2626;border:0;border-radius:4px;padding:3px 10px;font-weight:700;cursor:pointer">Dismiss</button>`;
+});
+function blank(title, text){
+  const d = el('div', 'blank');
+  d.append(el('b', '', title), document.createTextNode(text));
+  return d;
+}
+
+function sendAdminMsg() {
+  const input = $('adminMsgInput');
+  const text = input.value.trim();
+  if (!text || !selected) return;
+  socket.emit('send_whatsapp_msg', { recipient: selected, text });
+  input.value = '';
+}
+$('adminSendBtn').addEventListener('click', sendAdminMsg);
+$('adminMsgInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendAdminMsg(); });
+
+$('relinkBtn').addEventListener('click', () => {
+  if (confirm('Are you sure you want to log out the current phone and generate a new QR code?')) {
+    socket.emit('relinkDevice');
+  }
+});
+
+/* ---------- Evolution Engine ---------- */
+socket.on('evolution_status', data => {
+  $('evoChatsCount').textContent = data.storedChatsCount || 0;
+  $('evoActiveLessonsCount').textContent = data.activePlaybookLessonsCount || 0;
+  $('evoLastTime').textContent = data.lastEvolvedAt || 'Just now';
+
+  const list = $('pendingLessonsList');
+  list.innerHTML = '';
+  if (!data.pendingLessons || data.pendingLessons.length === 0) {
+    list.textContent = 'No pending lessons right now. Click "Run Evolution Analyzer" to analyze recent chats!';
+    return;
+  }
+
+  data.pendingLessons.forEach((lesson) => {
+    const item = document.createElement('div');
+    item.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px 12px; margin-bottom:6px; font-size:13px;';
+    const textSpan = document.createElement('span');
+    textSpan.textContent = '• ' + lesson;
+    textSpan.style.flex = '1';
+
+    const btnBox = document.createElement('div');
+    btnBox.style.display = 'flex';
+    btnBox.style.gap = '6px';
+
+    const approveBtn = document.createElement('button');
+    approveBtn.textContent = 'Approve & Add';
+    approveBtn.style.cssText = 'background:var(--good); color:#fff; border:0; border-radius:4px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;';
+    approveBtn.onclick = () => socket.emit('approve_lesson', lesson);
+
+    const rejectBtn = document.createElement('button');
+    rejectBtn.textContent = 'Reject';
+    rejectBtn.style.cssText = 'background:#ff4444; color:#fff; border:0; border-radius:4px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;';
+    rejectBtn.onclick = () => socket.emit('reject_lesson', lesson);
+
+    btnBox.append(approveBtn, rejectBtn);
+    item.append(textSpan, btnBox);
+    list.appendChild(item);
+  });
+});
+
+$('runEvoBtn').addEventListener('click', () => socket.emit('run_evolution'));
+
+/* ---------- command panel ---------- */
+const COMMANDS = [
+  // ------------------------- SYSTEM COMMANDS -------------------------
+  {name:'Start Fresh Chat (Wipe Person)', cmd:'cmd:test', desc:'Deletes the selected person\'s memory so the AI treats them as a brand new lead.', run:() => {
+    if(!selected) return alert('Select a chat first!');
+    socket.emit('delete_chat', selected);
+    setTimeout(() => { alert('Memory wiped. The bot will now treat this client as brand new.'); }, 300);
+  }},
+  {name:'Wipe ALL Chats', cmd:'cmd:wipe', desc:'Clears every contact\'s chat history. Everyone starts fresh.', danger:true, run:() => socket.emit('wipe_memory')},
+  {name:'Guardrails ON', cmd:'cmd:guardrails on', desc:'Turns the safety guardrails on.', run:() => socket.emit('toggle_guardrails', true)},
+  {name:'Guardrails OFF', cmd:'cmd:guardrails off', desc:'Turns guardrails off (free chat mode).', danger:true, run:() => socket.emit('toggle_guardrails', false)},
+  {name:'Relink Phone', cmd:'cmd:relink', desc:'Logs out the current phone and generates a new QR code.', danger:true, run:() => socket.emit('relinkDevice')},
+  
+  // ------------------------- PROVIDER SWITCHERS -------------------------
+  {name:'Mode: Bermonte', cmd:'cmd:provider bermonte', desc:'Use ChatGPT with the Prompt ID.', run:() => socket.emit('select_active_provider', 'bermonte')},
+  {name:'Mode: Auto', cmd:'cmd:provider auto', desc:'Automatic provider with fallback.', run:() => socket.emit('select_active_provider', 'auto')},
+  {name:'Mode: OpenAI', cmd:'cmd:provider openai', desc:'Use OpenAI only.', run:() => socket.emit('select_active_provider', 'openai')},
+  {name:'Mode: Gemini', cmd:'cmd:provider gemini', desc:'Use Gemini only.', run:() => socket.emit('select_active_provider', 'gemini')},
+
+  // ------------------------- QUICK MESSAGE SHORTCUTS -------------------------
+  {name:'Send Options Demo', cmd:'Quick Msg', desc:'Paste the Training Tiers overview to send to the client.', run:() => { 
+    $('adminMsgInput').value = "Here\'s a quick overview of our training options:\n1. Blueprint Foundation: JMD $15,000 (USD $100)\n2. Blueprint Pro: JMD $45,000 (USD $300)\n3. Blueprint Elite: JMD $90,000\nSince you\'re new, the free demo is a good place to start."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Request Deriv ID', cmd:'Quick Msg', desc:'Ask the client for their Deriv CR number to verify signup.', run:() => { 
+    $('adminMsgInput').value = "Perfect. Could you please send me your Deriv CR account number so I can verify your setup on our end?"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Send Deriv Signup Link', cmd:'Quick Msg', desc:'Provide the official signup link with instructions.', run:() => { 
+    $('adminMsgInput').value = "Step one is setting up your free Deriv account here: https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/ (requires valid ID & 18+). Please let me know once you are done signing up."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Payment Info (Local Bank)', cmd:'Quick Msg', desc:'Send NCB bank transfer details.', run:() => { 
+    $('adminMsgInput').value = "You can process your enrollment via NCB Bank Transfer. Let me know when you are ready and I\'ll provide the account details."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Follow-up Check In', cmd:'Quick Msg', desc:'Send a gentle follow-up to a quiet lead.', run:() => { 
+    $('adminMsgInput').value = "Hey! Just checking in to see if you had any questions about the training plans we discussed?"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Explain Demo Account', cmd:'Quick Msg', desc:'Explain why the demo account is important.', run:() => { 
+    $('adminMsgInput').value = "The demo account is completely free and gives you $10,000 in virtual funds. It\'s the best way to practice without risking any real money."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Send Zoom / Call Link', cmd:'Quick Msg', desc:'Offer to hop on a call to explain things.', run:() => { 
+    $('adminMsgInput').value = "Would it be easier if we hopped on a quick 5-minute call to get you situated?"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Overcoming Budget Objection', cmd:'Quick Msg', desc:'A gentle response when they say they have no money.', run:() => { 
+    $('adminMsgInput').value = "I completely understand. That\'s exactly why starting with the free demo account is perfect. You can learn the skill now and fund your live account later when you are ready."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Send Testimonial', cmd:'Quick Msg', desc:'Share a success story.', run:() => { 
+    $('adminMsgInput').value = "We had a student last week who started exactly where you are with just the demo account, and they\'ve already mastered the basics of the Foundation tier!"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Request Screenshot', cmd:'Quick Msg', desc:'Ask them to screenshot an issue.', run:() => { 
+    $('adminMsgInput').value = "Could you send a quick screenshot of the screen you\'re looking at right now? That will help me guide you to the next step."; 
+    $('adminSendBtn').click(); 
+  }}
+];
+let pendingCmd = null;
+COMMANDS.forEach(c => {
+  const b = el('button', c.danger ? 'danger' : '');
+  const s = el('strong', '', c.name + '  ·  ' + c.cmd);
+  b.append(s, document.createTextNode(c.desc));
+  b.addEventListener('click', () => {
+    pendingCmd = c;
+    $('confirmTitle').textContent = 'Are you sure?';
+    $('confirmText').textContent = c.name + ': ' + c.desc;
+    $('confirmDialog').showModal();
+  });
+  $('cmdList').appendChild(b);
+});
+$('confirmNo').addEventListener('click', () => { pendingCmd = null; $('confirmDialog').close(); });
+$('confirmYes').addEventListener('click', () => {
+  if (pendingCmd) pendingCmd.run();
+  pendingCmd = null;
+  $('confirmDialog').close();
+});
+$('confirmDialog').addEventListener('click', e => { if (e.target === $('confirmDialog')) $('confirmDialog').close(); });
+
+/* ---------- linked devices (switch without rescanning) ---------- */
+socket.on('devices', list => {
+  document.querySelectorAll('#cmdList .device-btn').forEach(n => n.remove());
+  (list || []).forEach(d => {
+    const label = d.name ? '+' + d.name : d.id;
+    const c = {name: 'Switch to ' + label, desc: 'Use this saved WhatsApp account. No QR scan needed.', run: () => socket.emit('switch_device', d.id)};
+    const b = el('button', 'device-btn');
+    b.append(el('strong', '', '📱 ' + label + '  ·  device'), document.createTextNode(c.desc));
+    b.addEventListener('click', () => {
+      pendingCmd = c;
+      $('confirmTitle').textContent = 'Are you sure?';
+      $('confirmText').textContent = c.name + ': ' + c.desc;
+      $('confirmDialog').showModal();
+    });
+    $('cmdList').appendChild(b);
+  });
+});
+socket.emit('list_devices');
+
+renderPeople(); renderThread(); setQr('wait', 'Waiting for a QR code…');
+
+  // ---- Knowledge / playbook / transcript editor ----
+  (function(){
+    let kfCurrent = null; // {type:'file', id} or {type:'chat', chatId}
+    const btnBox = $('kfButtons'), area = $('kfText'), title = $('kfTitle'), status = $('kfStatus');
+    const setStatus = (t, bad) => { status.textContent = t; status.style.color = bad ? 'var(--bad)' : 'var(--good)'; };
+    const enable = on => { area.disabled = !on; $('kfSave').disabled = !on; $('kfReload').disabled = !on; };
+
+    socket.emit('kf_list');
+    socket.on('kf_list', files => {
+      btnBox.innerHTML = '';
+      files.forEach(f => {
+        const b = document.createElement('button');
+        b.textContent = f.label;
+        b.style.cssText = 'background:#fff;border:1px solid var(--line);padding:6px 12px;border-radius:6px;font-weight:600;cursor:pointer;color:var(--ink)';
+        b.onclick = () => { kfCurrent = { type: 'file', id: f.id }; title.textContent = 'Loading ' + f.label + '&#x2026;'; socket.emit('kf_read', f.id); };
+        btnBox.appendChild(b);
+      });
+    });
+    socket.on('kf_content', ({ id, text }) => {
+      if (!kfCurrent || kfCurrent.type !== 'file' || kfCurrent.id !== id) return;
+      title.textContent = 'Editing: ' + id; area.value = text; enable(true); setStatus('');
+    });
+    $('kfOpenChat').onclick = () => {
+      if (!selected) return setStatus('Select a conversation in the list below first', true);
+      kfCurrent = { type: 'chat', chatId: selected };
+      title.textContent = 'Loading transcript&#x2026;'; socket.emit('chat_read', selected);
+    };
+    socket.on('chat_content', ({ chatId, text }) => {
+      if (!kfCurrent || kfCurrent.type !== 'chat' || kfCurrent.chatId !== chatId) return;
+      title.textContent = 'Editing transcript (JSON) for: ' + chatId; area.value = text; enable(true); setStatus('');
+    });
+    $('kfSave').onclick = () => {
+      if (!kfCurrent) return;
+      if (kfCurrent.type === 'file') socket.emit('kf_write', { id: kfCurrent.id, text: area.value });
+      else socket.emit('chat_write', { chatId: kfCurrent.chatId, text: area.value });
+    };
+    $('kfReload').onclick = () => {
+      if (!kfCurrent) return;
+      if (kfCurrent.type === 'file') socket.emit('kf_read', kfCurrent.id); else socket.emit('chat_read', kfCurrent.chatId);
+    };
+    socket.on('kf_saved', r => setStatus(r.ok ? '&#x2705; Saved and applied live (' + new Date().toLocaleTimeString() + ')' : '&#x274C; ' + r.error, !r.ok));
+  })();
+
+</script>
+</body>
+</html>
+ + (Object.keys(histories).length * 0.002).toFixed(2);
+  renderPeople();
+  renderThread();
+  if(typeof renderQueue === 'function') renderQueue();
+});
+function renderPeople(){
+  const ids = Object.keys(histories);
+  const list = $('people');
+  $('chatCount').textContent = ids.length + (ids.length === 1 ? ' person' : ' people');
+  list.innerHTML = '';
+  if (!ids.length){ list.appendChild(blank('No chats yet', 'Messages will show up here once someone texts the bot.')); return; }
+  if (!selected || !histories[selected]) selected = ids[0];
+  ids.forEach(id => {
+    const h = histories[id];
+    const w = whoIs(id);
+    const b = el('button', 'person');
+    b.setAttribute('aria-current', id === selected);
+    
+    const top = el('b');
+    const nameSpan = el('span', '', (w.hasRealName ? w.name : w.phone));
+    nameSpan.style.cssText = 'font-weight:700;color:var(--ink);';
+    top.append(nameSpan, el('em', '', h.length + ' msgs'));
+
+    const meta = el('div');
+    meta.style.cssText = 'font-size:12px;margin:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+    const isHandoff = !!humanHandoffs[id];
+    const isMuted = !!ignoredChats[id];
+    meta.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;background:#e2e8f0;padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px;color:#1e293b">${w.flag} ${w.country}</span>${isHandoff ? '<span style="background:#fee2e2;color:#dc2626;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #f87171">👤 HUMAN</span>' : ''}${isMuted ? '<span style="background:#fef3c7;color:#b45309;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #fbbf24">🔕 MUTED</span>' : ''}<span style="color:var(--muted);font-size:12px">${w.phone}</span>`;
+
+    const last = h.length ? cleanText(h[h.length - 1]) : '';
+    const lastSpan = el('span', '', last);
+    lastSpan.style.cssText = 'font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;';
+
+    b.append(top, meta, lastSpan);
+    b.addEventListener('click', () => { selected = id; renderPeople(); renderThread(true); });
+    list.appendChild(b);
+  });
+}
+function renderThread(jump){
+  const box = $('thread');
+  const stick = jump || box.scrollTop + box.clientHeight >= box.scrollHeight - 60;
+  box.innerHTML = '';
+  if (!selected || !histories[selected]){
+    box.appendChild(blank('Pick a conversation', 'Select a person on the left to read everything they have said to the bot.'));
+    return;
+  }
+  const w = whoIs(selected);
+  const isHandoff = !!humanHandoffs[selected];
+  const isMuted = !!ignoredChats[selected];
+  const head = el('div');
+  head.style.cssText = 'position:sticky;top:0;background:#f7f9fb;padding:10px 0;z-index:2;border-bottom:1px solid var(--line);margin-bottom:10px;';
+  head.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ink)">${w.hasRealName ? w.name : w.phone}</h3>
+          <span style="font-size:12px;font-weight:700;background:#e2e8f0;padding:3px 9px;border-radius:12px;color:#1e293b;display:inline-flex;align-items:center;gap:4px">
+            ${w.flag} ${w.country}
+          </span>
+          ${isHandoff ? '<span style="font-size:11px;font-weight:800;background:#fee2e2;color:#dc2626;padding:3px 8px;border-radius:10px;border:1px solid #f87171">👤 HUMAN HANDOFF ACTIVE</span>' : ''}
+          ${isMuted ? '<span style="font-size:11px;font-weight:800;background:#fef3c7;color:#b45309;padding:3px 8px;border-radius:10px;border:1px solid #fbbf24">🔕 MUTED</span>' : ''}
+        </div>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:2px">${w.phone}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        ${isHandoff ? `<button onclick="socket.emit('resume_ai', '${selected}')" style="background:#16a34a;color:#fff;border:0;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px">▶️ Resume AI</button>` : ''}
+        <button onclick="socket.emit('toggle_ignore', '${selected}')" style="background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;">${isMuted ? '🔔 Unmute' : '🔕 Mute'}</button>
+        <button onclick="if(confirm('Delete this entire conversation?')) { socket.emit('delete_chat', '${selected}'); selected = null; }" style="background:#fee2e2;color:#dc2626;border:1px solid #f87171;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;">🗑️ Delete</button>
+      </div>
+    </div>
+  `;
+  histories[selected].forEach(h => {
+    const d = el('div', 'msg ' + (h.role === 'model' ? 'bot' : 'user'));
+    const txt = cleanText(h);
+    if (txt) d.append(document.createTextNode(txt));
+    const imgData = (h.parts && h.parts[0] && h.parts[0].image) || h.image;
+    if (imgData) {
+      const im = el('img');
+      im.src = imgData;
+      im.style.cssText = 'max-width:260px;max-height:260px;border-radius:8px;margin-top:6px;display:block;cursor:zoom-in;border:1px solid #cbd5e1;';
+      im.title = 'Click to open full size';
+      im.onclick = () => {
+        const w = window.open('');
+        w.document.write(`<img src="${imgData}" style="max-width:100%">`);
+      };
+      d.append(im);
+    }
+    box.appendChild(d);
+  });
+  if (stick) box.scrollTop = box.scrollHeight;
+}
+
+/* ---------- Team Member Alert Banner ---------- */
+socket.on('team_alert', alertData => {
+  let alertBar = $('topAlertBanner');
+  if (!alertBar) {
+    alertBar = el('div');
+    alertBar.id = 'topAlertBanner';
+    document.body.prepend(alertBar);
+  }
+  alertBar.style.cssText = 'background:#dc2626;color:#fff;padding:10px 18px;font-size:13.5px;font-weight:700;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:999;box-shadow:0 2px 10px rgba(0,0,0,0.2);';
+  alertBar.innerHTML = `<span>🚨 TEAM MEMBER NEEDED: Lead <b>${alertData.lead}</b> — Reason: <i>${alertData.reason}</i> (${alertData.time})</span> <button onclick="this.parentElement.remove()" style="background:#fff;color:#dc2626;border:0;border-radius:4px;padding:3px 10px;font-weight:700;cursor:pointer">Dismiss</button>`;
+});
+function blank(title, text){
+  const d = el('div', 'blank');
+  d.append(el('b', '', title), document.createTextNode(text));
+  return d;
+}
+
+function sendAdminMsg() {
+  const input = $('adminMsgInput');
+  const text = input.value.trim();
+  if (!text || !selected) return;
+  socket.emit('send_whatsapp_msg', { recipient: selected, text });
+  input.value = '';
+}
+$('adminSendBtn').addEventListener('click', sendAdminMsg);
+$('adminMsgInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendAdminMsg(); });
+
+$('relinkBtn').addEventListener('click', () => {
+  if (confirm('Are you sure you want to log out the current phone and generate a new QR code?')) {
+    socket.emit('relinkDevice');
+  }
+});
+
+/* ---------- Evolution Engine ---------- */
+socket.on('evolution_status', data => {
+  $('evoChatsCount').textContent = data.storedChatsCount || 0;
+  $('evoActiveLessonsCount').textContent = data.activePlaybookLessonsCount || 0;
+  $('evoLastTime').textContent = data.lastEvolvedAt || 'Just now';
+
+  const list = $('pendingLessonsList');
+  list.innerHTML = '';
+  if (!data.pendingLessons || data.pendingLessons.length === 0) {
+    list.textContent = 'No pending lessons right now. Click "Run Evolution Analyzer" to analyze recent chats!';
+    return;
+  }
+
+  data.pendingLessons.forEach((lesson) => {
+    const item = document.createElement('div');
+    item.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px 12px; margin-bottom:6px; font-size:13px;';
+    const textSpan = document.createElement('span');
+    textSpan.textContent = '• ' + lesson;
+    textSpan.style.flex = '1';
+
+    const btnBox = document.createElement('div');
+    btnBox.style.display = 'flex';
+    btnBox.style.gap = '6px';
+
+    const approveBtn = document.createElement('button');
+    approveBtn.textContent = 'Approve & Add';
+    approveBtn.style.cssText = 'background:var(--good); color:#fff; border:0; border-radius:4px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;';
+    approveBtn.onclick = () => socket.emit('approve_lesson', lesson);
+
+    const rejectBtn = document.createElement('button');
+    rejectBtn.textContent = 'Reject';
+    rejectBtn.style.cssText = 'background:#ff4444; color:#fff; border:0; border-radius:4px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;';
+    rejectBtn.onclick = () => socket.emit('reject_lesson', lesson);
+
+    btnBox.append(approveBtn, rejectBtn);
+    item.append(textSpan, btnBox);
+    list.appendChild(item);
+  });
+});
+
+$('runEvoBtn').addEventListener('click', () => socket.emit('run_evolution'));
+
+/* ---------- command panel ---------- */
+const COMMANDS = [
+  // ------------------------- SYSTEM COMMANDS -------------------------
+  {name:'Start Fresh Chat (Wipe Person)', cmd:'cmd:test', desc:'Deletes the selected person\'s memory so the AI treats them as a brand new lead.', run:() => {
+    if(!selected) return alert('Select a chat first!');
+    socket.emit('delete_chat', selected);
+    setTimeout(() => { alert('Memory wiped. The bot will now treat this client as brand new.'); }, 300);
+  }},
+  {name:'Wipe ALL Chats', cmd:'cmd:wipe', desc:'Clears every contact\'s chat history. Everyone starts fresh.', danger:true, run:() => socket.emit('wipe_memory')},
+  {name:'Guardrails ON', cmd:'cmd:guardrails on', desc:'Turns the safety guardrails on.', run:() => socket.emit('toggle_guardrails', true)},
+  {name:'Guardrails OFF', cmd:'cmd:guardrails off', desc:'Turns guardrails off (free chat mode).', danger:true, run:() => socket.emit('toggle_guardrails', false)},
+  {name:'Relink Phone', cmd:'cmd:relink', desc:'Logs out the current phone and generates a new QR code.', danger:true, run:() => socket.emit('relinkDevice')},
+  
+  // ------------------------- PROVIDER SWITCHERS -------------------------
+  {name:'Mode: Bermonte', cmd:'cmd:provider bermonte', desc:'Use ChatGPT with the Prompt ID.', run:() => socket.emit('select_active_provider', 'bermonte')},
+  {name:'Mode: Auto', cmd:'cmd:provider auto', desc:'Automatic provider with fallback.', run:() => socket.emit('select_active_provider', 'auto')},
+  {name:'Mode: OpenAI', cmd:'cmd:provider openai', desc:'Use OpenAI only.', run:() => socket.emit('select_active_provider', 'openai')},
+  {name:'Mode: Gemini', cmd:'cmd:provider gemini', desc:'Use Gemini only.', run:() => socket.emit('select_active_provider', 'gemini')},
+
+  // ------------------------- QUICK MESSAGE SHORTCUTS -------------------------
+  {name:'Send Options Demo', cmd:'Quick Msg', desc:'Paste the Training Tiers overview to send to the client.', run:() => { 
+    $('adminMsgInput').value = "Here\'s a quick overview of our training options:\n1. Blueprint Foundation: JMD $15,000 (USD $100)\n2. Blueprint Pro: JMD $45,000 (USD $300)\n3. Blueprint Elite: JMD $90,000\nSince you\'re new, the free demo is a good place to start."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Request Deriv ID', cmd:'Quick Msg', desc:'Ask the client for their Deriv CR number to verify signup.', run:() => { 
+    $('adminMsgInput').value = "Perfect. Could you please send me your Deriv CR account number so I can verify your setup on our end?"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Send Deriv Signup Link', cmd:'Quick Msg', desc:'Provide the official signup link with instructions.', run:() => { 
+    $('adminMsgInput').value = "Step one is setting up your free Deriv account here: https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/ (requires valid ID & 18+). Please let me know once you are done signing up."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Payment Info (Local Bank)', cmd:'Quick Msg', desc:'Send NCB bank transfer details.', run:() => { 
+    $('adminMsgInput').value = "You can process your enrollment via NCB Bank Transfer. Let me know when you are ready and I\'ll provide the account details."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Follow-up Check In', cmd:'Quick Msg', desc:'Send a gentle follow-up to a quiet lead.', run:() => { 
+    $('adminMsgInput').value = "Hey! Just checking in to see if you had any questions about the training plans we discussed?"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Explain Demo Account', cmd:'Quick Msg', desc:'Explain why the demo account is important.', run:() => { 
+    $('adminMsgInput').value = "The demo account is completely free and gives you $10,000 in virtual funds. It\'s the best way to practice without risking any real money."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Send Zoom / Call Link', cmd:'Quick Msg', desc:'Offer to hop on a call to explain things.', run:() => { 
+    $('adminMsgInput').value = "Would it be easier if we hopped on a quick 5-minute call to get you situated?"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Overcoming Budget Objection', cmd:'Quick Msg', desc:'A gentle response when they say they have no money.', run:() => { 
+    $('adminMsgInput').value = "I completely understand. That\'s exactly why starting with the free demo account is perfect. You can learn the skill now and fund your live account later when you are ready."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Send Testimonial', cmd:'Quick Msg', desc:'Share a success story.', run:() => { 
+    $('adminMsgInput').value = "We had a student last week who started exactly where you are with just the demo account, and they\'ve already mastered the basics of the Foundation tier!"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Request Screenshot', cmd:'Quick Msg', desc:'Ask them to screenshot an issue.', run:() => { 
+    $('adminMsgInput').value = "Could you send a quick screenshot of the screen you\'re looking at right now? That will help me guide you to the next step."; 
+    $('adminSendBtn').click(); 
+  }}
+];
+let pendingCmd = null;
+COMMANDS.forEach(c => {
+  const b = el('button', c.danger ? 'danger' : '');
+  const s = el('strong', '', c.name + '  ·  ' + c.cmd);
+  b.append(s, document.createTextNode(c.desc));
+  b.addEventListener('click', () => {
+    pendingCmd = c;
+    $('confirmTitle').textContent = 'Are you sure?';
+    $('confirmText').textContent = c.name + ': ' + c.desc;
+    $('confirmDialog').showModal();
+  });
+  $('cmdList').appendChild(b);
+});
+$('confirmNo').addEventListener('click', () => { pendingCmd = null; $('confirmDialog').close(); });
+$('confirmYes').addEventListener('click', () => {
+  if (pendingCmd) pendingCmd.run();
+  pendingCmd = null;
+  $('confirmDialog').close();
+});
+$('confirmDialog').addEventListener('click', e => { if (e.target === $('confirmDialog')) $('confirmDialog').close(); });
+
+/* ---------- linked devices (switch without rescanning) ---------- */
+socket.on('devices', list => {
+  document.querySelectorAll('#cmdList .device-btn').forEach(n => n.remove());
+  (list || []).forEach(d => {
+    const label = d.name ? '+' + d.name : d.id;
+    const c = {name: 'Switch to ' + label, desc: 'Use this saved WhatsApp account. No QR scan needed.', run: () => socket.emit('switch_device', d.id)};
+    const b = el('button', 'device-btn');
+    b.append(el('strong', '', '📱 ' + label + '  ·  device'), document.createTextNode(c.desc));
+    b.addEventListener('click', () => {
+      pendingCmd = c;
+      $('confirmTitle').textContent = 'Are you sure?';
+      $('confirmText').textContent = c.name + ': ' + c.desc;
+      $('confirmDialog').showModal();
+    });
+    $('cmdList').appendChild(b);
+  });
+});
+socket.emit('list_devices');
+
+renderPeople(); renderThread(); setQr('wait', 'Waiting for a QR code…');
+
+  // ---- Knowledge / playbook / transcript editor ----
+  (function(){
+    let kfCurrent = null; // {type:'file', id} or {type:'chat', chatId}
+    const btnBox = $('kfButtons'), area = $('kfText'), title = $('kfTitle'), status = $('kfStatus');
+    const setStatus = (t, bad) => { status.textContent = t; status.style.color = bad ? 'var(--bad)' : 'var(--good)'; };
+    const enable = on => { area.disabled = !on; $('kfSave').disabled = !on; $('kfReload').disabled = !on; };
+
+    socket.emit('kf_list');
+    socket.on('kf_list', files => {
+      btnBox.innerHTML = '';
+      files.forEach(f => {
+        const b = document.createElement('button');
+        b.textContent = f.label;
+        b.style.cssText = 'background:#fff;border:1px solid var(--line);padding:6px 12px;border-radius:6px;font-weight:600;cursor:pointer;color:var(--ink)';
+        b.onclick = () => { kfCurrent = { type: 'file', id: f.id }; title.textContent = 'Loading ' + f.label + '&#x2026;'; socket.emit('kf_read', f.id); };
+        btnBox.appendChild(b);
+      });
+    });
+    socket.on('kf_content', ({ id, text }) => {
+      if (!kfCurrent || kfCurrent.type !== 'file' || kfCurrent.id !== id) return;
+      title.textContent = 'Editing: ' + id; area.value = text; enable(true); setStatus('');
+    });
+    $('kfOpenChat').onclick = () => {
+      if (!selected) return setStatus('Select a conversation in the list below first', true);
+      kfCurrent = { type: 'chat', chatId: selected };
+      title.textContent = 'Loading transcript&#x2026;'; socket.emit('chat_read', selected);
+    };
+    socket.on('chat_content', ({ chatId, text }) => {
+      if (!kfCurrent || kfCurrent.type !== 'chat' || kfCurrent.chatId !== chatId) return;
+      title.textContent = 'Editing transcript (JSON) for: ' + chatId; area.value = text; enable(true); setStatus('');
+    });
+    $('kfSave').onclick = () => {
+      if (!kfCurrent) return;
+      if (kfCurrent.type === 'file') socket.emit('kf_write', { id: kfCurrent.id, text: area.value });
+      else socket.emit('chat_write', { chatId: kfCurrent.chatId, text: area.value });
+    };
+    $('kfReload').onclick = () => {
+      if (!kfCurrent) return;
+      if (kfCurrent.type === 'file') socket.emit('kf_read', kfCurrent.id); else socket.emit('chat_read', kfCurrent.chatId);
+    };
+    socket.on('kf_saved', r => setStatus(r.ok ? '&#x2705; Saved and applied live (' + new Date().toLocaleTimeString() + ')' : '&#x274C; ' + r.error, !r.ok));
+  })();
+
+</script>
+</body>
+</html>
+ + (Object.keys(histories).length * 0.002).toFixed(2); // Fake est cost
+  renderPeople();
+  renderThread();
+  renderQueue();
+});
+/* TEMP */
+
+  histories = data || {};
+  renderPeople();
+  renderThread();
+});
+function renderPeople(){
+  const ids = Object.keys(histories);
+  const list = $('people');
+  $('chatCount').textContent = ids.length + (ids.length === 1 ? ' person' : ' people');
+  list.innerHTML = '';
+  if (!ids.length){ list.appendChild(blank('No chats yet', 'Messages will show up here once someone texts the bot.')); return; }
+  if (!selected || !histories[selected]) selected = ids[0];
+  ids.forEach(id => {
+    const h = histories[id];
+    const w = whoIs(id);
+    const b = el('button', 'person');
+    b.setAttribute('aria-current', id === selected);
+    
+    const top = el('b');
+    const nameSpan = el('span', '', (w.hasRealName ? w.name : w.phone));
+    nameSpan.style.cssText = 'font-weight:700;color:var(--ink);';
+    top.append(nameSpan, el('em', '', h.length + ' msgs'));
+
+    const meta = el('div');
+    meta.style.cssText = 'font-size:12px;margin:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+    const isHandoff = !!humanHandoffs[id];
+    const isMuted = !!ignoredChats[id];
+    meta.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;background:#e2e8f0;padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px;color:#1e293b">${w.flag} ${w.country}</span>${isHandoff ? '<span style="background:#fee2e2;color:#dc2626;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #f87171">👤 HUMAN</span>' : ''}${isMuted ? '<span style="background:#fef3c7;color:#b45309;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #fbbf24">🔕 MUTED</span>' : ''}<span style="color:var(--muted);font-size:12px">${w.phone}</span>`;
+
+    const last = h.length ? cleanText(h[h.length - 1]) : '';
+    const lastSpan = el('span', '', last);
+    lastSpan.style.cssText = 'font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;';
+
+    b.append(top, meta, lastSpan);
+    b.addEventListener('click', () => { selected = id; renderPeople(); renderThread(true); });
+    list.appendChild(b);
+  });
+}
+function renderThread(jump){
+  const box = $('thread');
+  const stick = jump || box.scrollTop + box.clientHeight >= box.scrollHeight - 60;
+  box.innerHTML = '';
+  if (!selected || !histories[selected]){
+    box.appendChild(blank('Pick a conversation', 'Select a person on the left to read everything they have said to the bot.'));
+    return;
+  }
+  const w = whoIs(selected);
+  const isHandoff = !!humanHandoffs[selected];
+  const isMuted = !!ignoredChats[selected];
+  const head = el('div');
+  head.style.cssText = 'position:sticky;top:0;background:#f7f9fb;padding:10px 0;z-index:2;border-bottom:1px solid var(--line);margin-bottom:10px;';
+  head.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ink)">${w.hasRealName ? w.name : w.phone}</h3>
+          <span style="font-size:12px;font-weight:700;background:#e2e8f0;padding:3px 9px;border-radius:12px;color:#1e293b;display:inline-flex;align-items:center;gap:4px">
+            ${w.flag} ${w.country}
+          </span>
+          ${isHandoff ? '<span style="font-size:11px;font-weight:800;background:#fee2e2;color:#dc2626;padding:3px 8px;border-radius:10px;border:1px solid #f87171">👤 HUMAN HANDOFF ACTIVE</span>' : ''}
+          ${isMuted ? '<span style="font-size:11px;font-weight:800;background:#fef3c7;color:#b45309;padding:3px 8px;border-radius:10px;border:1px solid #fbbf24">🔕 MUTED</span>' : ''}
+        </div>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:2px">${w.phone}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        ${isHandoff ? `<button onclick="socket.emit('resume_ai', '${selected}')" style="background:#16a34a;color:#fff;border:0;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px">▶️ Resume AI</button>` : ''}
+        <button onclick="socket.emit('toggle_ignore', '${selected}')" style="background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;">${isMuted ? '🔔 Unmute' : '🔕 Mute'}</button>
+        <button onclick="if(confirm('Delete this entire conversation?')) { socket.emit('delete_chat', '${selected}'); selected = null; }" style="background:#fee2e2;color:#dc2626;border:1px solid #f87171;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;">🗑️ Delete</button>
+      </div>
+    </div>
+  `;
+  histories[selected].forEach(h => {
+    const d = el('div', 'msg ' + (h.role === 'model' ? 'bot' : 'user'));
+    const txt = cleanText(h);
+    if (txt) d.append(document.createTextNode(txt));
+    const imgData = (h.parts && h.parts[0] && h.parts[0].image) || h.image;
+    if (imgData) {
+      const im = el('img');
+      im.src = imgData;
+      im.style.cssText = 'max-width:260px;max-height:260px;border-radius:8px;margin-top:6px;display:block;cursor:zoom-in;border:1px solid #cbd5e1;';
+      im.title = 'Click to open full size';
+      im.onclick = () => {
+        const w = window.open('');
+        w.document.write(`<img src="${imgData}" style="max-width:100%">`);
+      };
+      d.append(im);
+    }
+    box.appendChild(d);
+  });
+  if (stick) box.scrollTop = box.scrollHeight;
+}
+
+/* ---------- Team Member Alert Banner ---------- */
+socket.on('team_alert', alertData => {
+  let alertBar = $('topAlertBanner');
+  if (!alertBar) {
+    alertBar = el('div');
+    alertBar.id = 'topAlertBanner';
+    document.body.prepend(alertBar);
+  }
+  alertBar.style.cssText = 'background:#dc2626;color:#fff;padding:10px 18px;font-size:13.5px;font-weight:700;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:999;box-shadow:0 2px 10px rgba(0,0,0,0.2);';
+  alertBar.innerHTML = `<span>🚨 TEAM MEMBER NEEDED: Lead <b>${alertData.lead}</b> — Reason: <i>${alertData.reason}</i> (${alertData.time})</span> <button onclick="this.parentElement.remove()" style="background:#fff;color:#dc2626;border:0;border-radius:4px;padding:3px 10px;font-weight:700;cursor:pointer">Dismiss</button>`;
+});
+function blank(title, text){
+  const d = el('div', 'blank');
+  d.append(el('b', '', title), document.createTextNode(text));
+  return d;
+}
+
+function sendAdminMsg() {
+  const input = $('adminMsgInput');
+  const text = input.value.trim();
+  if (!text || !selected) return;
+  socket.emit('send_whatsapp_msg', { recipient: selected, text });
+  input.value = '';
+}
+$('adminSendBtn').addEventListener('click', sendAdminMsg);
+$('adminMsgInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendAdminMsg(); });
+
+$('relinkBtn').addEventListener('click', () => {
+  if (confirm('Are you sure you want to log out the current phone and generate a new QR code?')) {
+    socket.emit('relinkDevice');
+  }
+});
+
+/* ---------- Evolution Engine ---------- */
+socket.on('evolution_status', data => {
+  $('evoChatsCount').textContent = data.storedChatsCount || 0;
+  $('evoActiveLessonsCount').textContent = data.activePlaybookLessonsCount || 0;
+  $('evoLastTime').textContent = data.lastEvolvedAt || 'Just now';
+
+  const list = $('pendingLessonsList');
+  list.innerHTML = '';
+  if (!data.pendingLessons || data.pendingLessons.length === 0) {
+    list.textContent = 'No pending lessons right now. Click "Run Evolution Analyzer" to analyze recent chats!';
+    return;
+  }
+
+  data.pendingLessons.forEach((lesson) => {
+    const item = document.createElement('div');
+    item.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px 12px; margin-bottom:6px; font-size:13px;';
+    const textSpan = document.createElement('span');
+    textSpan.textContent = '• ' + lesson;
+    textSpan.style.flex = '1';
+
+    const btnBox = document.createElement('div');
+    btnBox.style.display = 'flex';
+    btnBox.style.gap = '6px';
+
+    const approveBtn = document.createElement('button');
+    approveBtn.textContent = 'Approve & Add';
+    approveBtn.style.cssText = 'background:var(--good); color:#fff; border:0; border-radius:4px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;';
+    approveBtn.onclick = () => socket.emit('approve_lesson', lesson);
+
+    const rejectBtn = document.createElement('button');
+    rejectBtn.textContent = 'Reject';
+    rejectBtn.style.cssText = 'background:#ff4444; color:#fff; border:0; border-radius:4px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;';
+    rejectBtn.onclick = () => socket.emit('reject_lesson', lesson);
+
+    btnBox.append(approveBtn, rejectBtn);
+    item.append(textSpan, btnBox);
+    list.appendChild(item);
+  });
+});
+
+$('runEvoBtn').addEventListener('click', () => socket.emit('run_evolution'));
+
+/* ---------- command panel ---------- */
+const COMMANDS = [
+  // ------------------------- SYSTEM COMMANDS -------------------------
+  {name:'Start Fresh Chat (Wipe Person)', cmd:'cmd:test', desc:'Deletes the selected person\'s memory so the AI treats them as a brand new lead.', run:() => {
+    if(!selected) return alert('Select a chat first!');
+    socket.emit('delete_chat', selected);
+    setTimeout(() => { alert('Memory wiped. The bot will now treat this client as brand new.'); }, 300);
+  }},
+  {name:'Wipe ALL Chats', cmd:'cmd:wipe', desc:'Clears every contact\'s chat history. Everyone starts fresh.', danger:true, run:() => socket.emit('wipe_memory')},
+  {name:'Guardrails ON', cmd:'cmd:guardrails on', desc:'Turns the safety guardrails on.', run:() => socket.emit('toggle_guardrails', true)},
+  {name:'Guardrails OFF', cmd:'cmd:guardrails off', desc:'Turns guardrails off (free chat mode).', danger:true, run:() => socket.emit('toggle_guardrails', false)},
+  {name:'Relink Phone', cmd:'cmd:relink', desc:'Logs out the current phone and generates a new QR code.', danger:true, run:() => socket.emit('relinkDevice')},
+  
+  // ------------------------- PROVIDER SWITCHERS -------------------------
+  {name:'Mode: Bermonte', cmd:'cmd:provider bermonte', desc:'Use ChatGPT with the Prompt ID.', run:() => socket.emit('select_active_provider', 'bermonte')},
+  {name:'Mode: Auto', cmd:'cmd:provider auto', desc:'Automatic provider with fallback.', run:() => socket.emit('select_active_provider', 'auto')},
+  {name:'Mode: OpenAI', cmd:'cmd:provider openai', desc:'Use OpenAI only.', run:() => socket.emit('select_active_provider', 'openai')},
+  {name:'Mode: Gemini', cmd:'cmd:provider gemini', desc:'Use Gemini only.', run:() => socket.emit('select_active_provider', 'gemini')},
+
+  // ------------------------- QUICK MESSAGE SHORTCUTS -------------------------
+  {name:'Send Options Demo', cmd:'Quick Msg', desc:'Paste the Training Tiers overview to send to the client.', run:() => { 
+    $('adminMsgInput').value = "Here\'s a quick overview of our training options:\n1. Blueprint Foundation: JMD $15,000 (USD $100)\n2. Blueprint Pro: JMD $45,000 (USD $300)\n3. Blueprint Elite: JMD $90,000\nSince you\'re new, the free demo is a good place to start."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Request Deriv ID', cmd:'Quick Msg', desc:'Ask the client for their Deriv CR number to verify signup.', run:() => { 
+    $('adminMsgInput').value = "Perfect. Could you please send me your Deriv CR account number so I can verify your setup on our end?"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Send Deriv Signup Link', cmd:'Quick Msg', desc:'Provide the official signup link with instructions.', run:() => { 
+    $('adminMsgInput').value = "Step one is setting up your free Deriv account here: https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/ (requires valid ID & 18+). Please let me know once you are done signing up."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Payment Info (Local Bank)', cmd:'Quick Msg', desc:'Send NCB bank transfer details.', run:() => { 
+    $('adminMsgInput').value = "You can process your enrollment via NCB Bank Transfer. Let me know when you are ready and I\'ll provide the account details."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Follow-up Check In', cmd:'Quick Msg', desc:'Send a gentle follow-up to a quiet lead.', run:() => { 
+    $('adminMsgInput').value = "Hey! Just checking in to see if you had any questions about the training plans we discussed?"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Explain Demo Account', cmd:'Quick Msg', desc:'Explain why the demo account is important.', run:() => { 
+    $('adminMsgInput').value = "The demo account is completely free and gives you $10,000 in virtual funds. It\'s the best way to practice without risking any real money."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Send Zoom / Call Link', cmd:'Quick Msg', desc:'Offer to hop on a call to explain things.', run:() => { 
+    $('adminMsgInput').value = "Would it be easier if we hopped on a quick 5-minute call to get you situated?"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Overcoming Budget Objection', cmd:'Quick Msg', desc:'A gentle response when they say they have no money.', run:() => { 
+    $('adminMsgInput').value = "I completely understand. That\'s exactly why starting with the free demo account is perfect. You can learn the skill now and fund your live account later when you are ready."; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Send Testimonial', cmd:'Quick Msg', desc:'Share a success story.', run:() => { 
+    $('adminMsgInput').value = "We had a student last week who started exactly where you are with just the demo account, and they\'ve already mastered the basics of the Foundation tier!"; 
+    $('adminSendBtn').click(); 
+  }},
+  {name:'Request Screenshot', cmd:'Quick Msg', desc:'Ask them to screenshot an issue.', run:() => { 
+    $('adminMsgInput').value = "Could you send a quick screenshot of the screen you\'re looking at right now? That will help me guide you to the next step."; 
+    $('adminSendBtn').click(); 
+  }}
+];
+let pendingCmd = null;
+COMMANDS.forEach(c => {
+  const b = el('button', c.danger ? 'danger' : '');
+  const s = el('strong', '', c.name + '  ·  ' + c.cmd);
+  b.append(s, document.createTextNode(c.desc));
+  b.addEventListener('click', () => {
+    pendingCmd = c;
+    $('confirmTitle').textContent = 'Are you sure?';
+    $('confirmText').textContent = c.name + ': ' + c.desc;
+    $('confirmDialog').showModal();
+  });
+  $('cmdList').appendChild(b);
+});
+$('confirmNo').addEventListener('click', () => { pendingCmd = null; $('confirmDialog').close(); });
+$('confirmYes').addEventListener('click', () => {
+  if (pendingCmd) pendingCmd.run();
+  pendingCmd = null;
+  $('confirmDialog').close();
+});
+$('confirmDialog').addEventListener('click', e => { if (e.target === $('confirmDialog')) $('confirmDialog').close(); });
+
+/* ---------- linked devices (switch without rescanning) ---------- */
+socket.on('devices', list => {
+  document.querySelectorAll('#cmdList .device-btn').forEach(n => n.remove());
+  (list || []).forEach(d => {
+    const label = d.name ? '+' + d.name : d.id;
+    const c = {name: 'Switch to ' + label, desc: 'Use this saved WhatsApp account. No QR scan needed.', run: () => socket.emit('switch_device', d.id)};
+    const b = el('button', 'device-btn');
+    b.append(el('strong', '', '📱 ' + label + '  ·  device'), document.createTextNode(c.desc));
+    b.addEventListener('click', () => {
+      pendingCmd = c;
+      $('confirmTitle').textContent = 'Are you sure?';
+      $('confirmText').textContent = c.name + ': ' + c.desc;
+      $('confirmDialog').showModal();
+    });
+    $('cmdList').appendChild(b);
+  });
+});
+socket.emit('list_devices');
+
+renderPeople(); renderThread(); setQr('wait', 'Waiting for a QR code…');
+
+  // ---- Knowledge / playbook / transcript editor ----
+  (function(){
+    let kfCurrent = null; // {type:'file', id} or {type:'chat', chatId}
+    const btnBox = $('kfButtons'), area = $('kfText'), title = $('kfTitle'), status = $('kfStatus');
+    const setStatus = (t, bad) => { status.textContent = t; status.style.color = bad ? 'var(--bad)' : 'var(--good)'; };
+    const enable = on => { area.disabled = !on; $('kfSave').disabled = !on; $('kfReload').disabled = !on; };
+
+    socket.emit('kf_list');
+    socket.on('kf_list', files => {
+      btnBox.innerHTML = '';
+      files.forEach(f => {
+        const b = document.createElement('button');
+        b.textContent = f.label;
+        b.style.cssText = 'background:#fff;border:1px solid var(--line);padding:6px 12px;border-radius:6px;font-weight:600;cursor:pointer;color:var(--ink)';
+        b.onclick = () => { kfCurrent = { type: 'file', id: f.id }; title.textContent = 'Loading ' + f.label + '&#x2026;'; socket.emit('kf_read', f.id); };
+        btnBox.appendChild(b);
+      });
+    });
+    socket.on('kf_content', ({ id, text }) => {
+      if (!kfCurrent || kfCurrent.type !== 'file' || kfCurrent.id !== id) return;
+      title.textContent = 'Editing: ' + id; area.value = text; enable(true); setStatus('');
+    });
+    $('kfOpenChat').onclick = () => {
+      if (!selected) return setStatus('Select a conversation in the list below first', true);
+      kfCurrent = { type: 'chat', chatId: selected };
+      title.textContent = 'Loading transcript&#x2026;'; socket.emit('chat_read', selected);
+    };
+    socket.on('chat_content', ({ chatId, text }) => {
+      if (!kfCurrent || kfCurrent.type !== 'chat' || kfCurrent.chatId !== chatId) return;
+      title.textContent = 'Editing transcript (JSON) for: ' + chatId; area.value = text; enable(true); setStatus('');
+    });
+    $('kfSave').onclick = () => {
+      if (!kfCurrent) return;
+      if (kfCurrent.type === 'file') socket.emit('kf_write', { id: kfCurrent.id, text: area.value });
+      else socket.emit('chat_write', { chatId: kfCurrent.chatId, text: area.value });
+    };
+    $('kfReload').onclick = () => {
+      if (!kfCurrent) return;
+      if (kfCurrent.type === 'file') socket.emit('kf_read', kfCurrent.id); else socket.emit('chat_read', kfCurrent.chatId);
+    };
+    socket.on('kf_saved', r => setStatus(r.ok ? '&#x2705; Saved and applied live (' + new Date().toLocaleTimeString() + ')' : '&#x274C; ' + r.error, !r.ok));
+  })();
+
+</script>
+</body>
+</html>

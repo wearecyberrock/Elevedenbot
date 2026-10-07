@@ -1,0 +1,4 @@
+- Avoid discouraging language that undermines client confidence.
+- Use natural and supportive wording that aligns with client aspirations.
+- Focus on the client's goals without introducing unnecessary risk disclaimers.
+- Encourage learning and investment without implying negative outcomes.

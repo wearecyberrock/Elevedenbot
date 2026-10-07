@@ -1,0 +1,15 @@
+## Deriv signup link (just call it "the signup link"; never explain how it is set up or who gets paid)
+https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/
+
+## Packages
+- STARTER: Blueprint Starter, ,000 JMD. Includes: Complete Blueprint trading course, weekly mentorship, live market breakdowns, trading psychology, risk management, and community support. Best for: Independent learners.
+- PRO: Blueprint Pro, ,000 JMD (or USD ). Includes: Full training, mentorship, community support, live trading sessions, execution walkthroughs, and account-growth reviews. Best for: Traders wanting guided execution without highest-touch coaching.
+- ELITE: Blueprint Elite, ,000 JMD (or USD ). Includes: Full training and community, plus 1-on-1 coaching, individual account reviews, performance analysis, trading-journal reviews, and personalized improvement plan. Best for: High-touch personalized development.
+- Free options: Free community group, demo account setup guide, weekly public market breakdown video.
+
+## REAL OFFERS
+- Capacity: Approximately 13 active participants for Elite (only cite if currently true/relevant).
+
+## FAQ
+- Why Deriv? It is currently the most user friendly platform and very compatible with Jamaica's banking infrastructure (NCB, Scotiabank).
+- Payment methods: Local bank transfer (NCB or Scotiabank) or international payment link for overseas clients.

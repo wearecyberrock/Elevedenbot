@@ -1,0 +1,368 @@
+==========================================================================
+  ELEVEDEN / BURMONTE WHATSAPP SALES BOT - SYSTEM REPORT
+  What it can do, what it can't, what you built, and an honest rating
+  Generated: 6 October 2026
+==========================================================================
+
+This report is based on reading the actual code and data files, not on
+what the features were meant to do. Where something is built but not
+switched on, it says so.
+
+
+--------------------------------------------------------------------------
+1. WHAT THE SYSTEM IS
+--------------------------------------------------------------------------
+
+A WhatsApp sales assistant for the Blueprint trading training business.
+It connects to a real WhatsApp number (by scanning a QR code), replies to
+leads automatically with AI, walks them toward signing up for Deriv and
+buying a training tier, and hands the chat to a person when money,
+anger or confusion is involved. You run it from a web dashboard at
+http://localhost:3000.
+
+
+--------------------------------------------------------------------------
+2. WHAT IT CAN DO (WORKING TODAY)
+--------------------------------------------------------------------------
+
+A. TALKING TO CLIENTS
+   - Replies to WhatsApp messages automatically, 24/7, while the PC is on.
+   - Four AI modes you can switch live:
+       * Bermonte  - OpenAI with your stored Prompt ID (main mode)
+       * OpenAI    - gpt-4o-mini with the local system prompt
+       * Gemini    - Google Gemini with the local system prompt
+       * Auto      - tries one, falls back to the other if it fails
+   - If the Prompt ID reply is missing business details, it falls back to
+     the local system prompt + knowledge files automatically.
+   - Remembers every conversation permanently (chat_memory.json) and saves
+     contact names from WhatsApp profiles.
+   - Uses your knowledge files on every reply:
+       * playbook.md   - 16 rules the bot must follow
+       * business.md   - prices, links, offers
+       * examples.md   - example good conversations
+       * system prompt
+     Editing any of these is picked up instantly (hot reload), no restart.
+   - Picks example conversations that match the lead's budget and
+     experience level (context-aware examples).
+
+B. IMAGES AND VOICE NOTES
+   - Reads images and voice notes with Gemini.
+   - Detects PAYMENT RECEIPTS and pulls out amount, currency, bank, date
+     and reference number.
+   - On a receipt: pauses the AI for that chat, alerts the team, forwards
+     the receipt image to the owner's WhatsApp, tells the client "the team
+     will confirm", and (new) shows the receipt inside the dashboard chat
+     with Confirm / Reject buttons.
+   - Normal photos are described and passed to the AI as text.
+
+C. SAFETY (GUARDRAILS)
+   - Wraps client messages in tags and cuts them to 1000 characters so
+     clients can't easily inject instructions.
+   - Leak detection: a secret canary token plus a check for 15-word chunks
+     copied from your private prompt/playbook. Leaky replies are blocked
+     and regenerated; if the retry also leaks, a person takes over.
+   - Blocks "discouraging" wording (unsolicited risk warnings, "don't quit
+     your job", etc.) and rewrites the reply, per your playbook rules.
+   - Rate limits per client: 8 messages a minute, 150 a day.
+   - Tracks off-topic streaks and manipulation attempts; too many strikes
+     hands the chat to a person.
+   - Guardrails can be switched ON / OFF (free chat mode).
+
+D. HUMAN HANDOFF
+   - Automatic handoff on: payment receipts, angry/distressed words
+     (scam, refund, lawyer, swearing, "real person", etc.), security
+     strikes, guardrail failures, media errors, or the AI saying a team
+     member will follow up.
+   - While handed off, the AI stays silent but still records messages.
+   - If nobody responds within 8 MINUTES, the AI resumes on its own so
+     the lead is never left hanging.
+   - Team alert banner on the dashboard, plus WhatsApp alert to the owner.
+
+E. YOUR ADMIN COMMANDS (typed in WhatsApp)
+   - cmd:test / cmd:newtest   - wipe your own chat and start as a new lead
+   - cmd:learn <feedback>     - turns your feedback into a new playbook rule
+   - cmd:selfcheck            - bot audits its own chat against the playbook
+   - cmd:wipe / cmd:clear     - wipe every chat
+   - cmd:guardrails on|off
+   - cmd:provider bermonte|openai|gemini|auto
+   - cmd:relink / transfer / switch - log out and make a new QR code
+   - The parser forgives spacing and colons ("Cmd learn :", "cmdlearn:").
+
+F. THE DASHBOARD (http://localhost:3000)
+   - Password protected.
+   - Summary row: chats today, waiting on you, guardrail blocks, API keys
+     healthy, bot replies today.
+   - Tabs: Live / Chats / Knowledge / Learning / Settings.
+   - LIVE: "Needs attention" queue - who is waiting, why, for how long,
+     their last message, Take over / Resume AI buttons, count in the
+     browser tab title, optional beep.
+   - CHATS: every conversation, stage tag on each (Greeting, Account,
+     Budget, Offer, Handoff, Won, Lost), filters (All, Needs human,
+     Quiet, Won), search (press /), type replies as the bot, mute,
+     delete, resume AI, inline receipts with Confirm / Reject.
+   - KNOWLEDGE: read and edit the playbook, system prompt, business facts,
+     examples, pending lessons, variants and any chat transcript - saved
+     and applied live.
+   - LEARNING: Evolution Engine panel (see section 3).
+   - SETTINGS: connection status, QR code, switch between saved WhatsApp
+     numbers without rescanning, add API keys, attach Prompt ID, provider
+     and guardrail switches, 20 one-click commands and quick replies.
+   - Day / night theme.
+
+G. RELIABILITY
+   - Multiple Gemini keys with automatic rotation when one runs out.
+   - Error log file (error_log.json) for failures.
+   - Saved device sessions so you can swap numbers without re-scanning.
+
+
+--------------------------------------------------------------------------
+3. THE LEARNING SYSTEM (EVOLUTION, JUDGE, SCORING) - STATUS
+   (updated 6 Oct 2026, 1:00 AM - scoring moved to OpenAI and wired up)
+--------------------------------------------------------------------------
+
+All scoring / learning AI calls now go through llm.js: OpenAI gpt-4o-mini
+first (paid, no daily quota), Gemini as backup. Tested live: 3 of 3 chats
+scored, 0 failures, about 2 seconds each.
+
+  PIECE                        STATUS
+  ---------------------------  ------------------------------------------
+  cmd:learn                    WORKING. Your feedback becomes a playbook
+                               rule immediately.
+
+  AI Judge                     WORKING. Scores each chat 0-5 on listening,
+                               answering, fit check, no pressure, on topic,
+                               clear next step and tone, plus an outcome
+                               and a one-line summary. Runs automatically
+                               after every 3 bot replies (or 10 min), on
+                               every handoff, and when you confirm/reject
+                               a receipt. "Score the selected chat now"
+                               button on the Learning tab.
+
+  Human scores                 WORKING. Confirm payment = +10 human score
+                               and marks the chat as a sale; Reject = 0
+                               and vetoes it. Human scores always override
+                               AI scores and are never overwritten by the
+                               judge (the old code reset them to 0).
+
+  Context Engine               WORKING on OpenAI. Tags each bot move
+                               (opener, send_link, price_pitch...) and the
+                               lead's experience / budget / style.
+
+  Evolution Analyzer           WORKING on OpenAI. Still manual: press
+                               "Run Evolution Analyzer". Lessons still
+                               need your approval.
+
+  Winner Promotion             WORKING. Runs every night at 3 AM and
+                               instantly when you confirm a payment.
+                               Copies winning chats (anonymized, last 30
+                               messages, max 12 examples) into
+                               examples.md so the bot learns from them.
+                               By default only chats with a PAYMENT YOU
+                               CONFIRMED count - the AI judge is too
+                               generous to trust alone. Set
+                               PROMOTE_AI_WINNERS=true in .env to change.
+
+  A/B Price-Pitch Test         WORKING. Each chat is given one variant and
+                               keeps it. Each new chat = 1 trial; a
+                               confirmed payment = 1 win for that variant.
+                               Over time the bot uses the winner more
+                               (80%) while still testing (20%).
+                               Prices fixed to match business.md (the old
+                               text quoted Elite at $500) and the made-up
+                               starting stats were reset to 0.
+
+  Scores dashboard             WORKING. Learning tab: chat scores table
+                               (AI vs human, disagreements highlighted),
+                               A/B results, provider status and errors.
+
+  Funnel chart                 NOT BUILT YET.
+
+Bottom line: the loop now runs end to end. Chats get scored, you confirm
+payments, winners become examples, and winning price pitches get used
+more. It needs real sales volume before the A/B numbers mean anything.
+
+Also fixed: the bot was turning off HTTPS certificate checking for all
+connections (NODE_TLS_REJECT_UNAUTHORIZED=0) to get past Avast's web
+shield. Replaced with trusting the Windows certificate store
+(systemCA.js) - same result, without the security hole.
+
+
+--------------------------------------------------------------------------
+4. LIMITS AND RISKS
+--------------------------------------------------------------------------
+
+  1. Runs on your PC. If the PC sleeps, shuts down or loses internet, the
+     bot stops replying.
+  2. Uses an unofficial WhatsApp Web connection (whatsapp-web.js). WhatsApp
+     can ban numbers that look automated. Keep volume reasonable and use a
+     number you can afford to lose.
+  3. Gemini free tier (about 20 requests a day) still powers image and voice
+     note reading. Scoring and learning now use OpenAI, so they no longer
+     depend on it. A paid Gemini key would make receipt reading reliable.
+  4. Dashboard password defaults to "admin" if DASHBOARD_PASS / 
+     ADMIN_PASSWORD is not set in .env - set a real one. Also,
+     cmd:adminpasswordoverride turns the password off.
+  5. Dashboard has no proper login page, session timeout or activity log,
+     and it's only reachable from your own PC unless you expose it.
+  6. Stage tags on chats are keyword guesses, not AI analysis - they will
+     sometimes be wrong.
+  7. "Chats today" and "Bot replies today" reset when the bot restarts.
+  8. There is no estimated AI cost tracking (token usage isn't recorded).
+  9. The 8-minute auto-resume means if you miss a handoff, the AI takes
+     the chat back - good for leads, risky for an angry customer.
+ 10. The receipt reader can misread amounts; a person must still confirm
+     every payment in the bank app. The bot never confirms money itself.
+ 11. Everything is stored in local files (JSON + SQLite). No cloud backup.
+ 12. One business per install. No multi-client switcher.
+
+
+--------------------------------------------------------------------------
+5. WHAT YOU BUILT (THE PIECES THAT MAKE IT WHAT IT IS)
+--------------------------------------------------------------------------
+
+  index.js              The brain: WhatsApp connection, AI calls, providers,
+                        commands, handoffs, dashboard server.
+  media.js              Image / voice note reading and receipt detection.
+  guardrails.js         Injection wrapping, leak detection, canary token,
+                        rate limits, strike tracking.
+  judge.js              AI judge that scores conversations.
+  contextEngine.js      Tags the lead's persona and the bot's sales move.
+  contextRetriever.js   Picks matching example chats for the prompt.
+  variantSelector.js    A/B reply variants by budget cohort.
+  evolutionAnalyzer.js  Reads bad chats and proposes playbook lessons,
+                        rotating through models and keys.
+  promotionEngine.js    Promotes winning chats into examples (not scheduled).
+  database.js           SQLite scoring database (events, chat outcomes).
+  error_tracker.js      Error logging.
+  public/index.html     The dashboard (Claude's design + queue, tabs,
+                        summary row, stage tags, filters, inline receipts).
+  knowledge/            playbook.md, business.md, examples.md,
+                        pending_lessons.md, variants.json.
+  evolution.json        Brand info, pricing, 12-step sales flow, recorded
+                        transcripts, bad examples, last analysis.
+  chat_memory.json      Every conversation.
+  scores.sqlite         Scoring data.
+  Test tools            generate_tests.js, test_media_runner.js,
+                        runBadExample.js, shot.js (dashboard screenshots).
+
+  Key decisions you made along the way:
+  - No negativity: no unsolicited risk warnings, enthusiasm when a client
+    wants to quit their job or make serious money.
+  - Introduce the training tiers early (within the first 4-5 messages).
+  - Free demo account first for beginners.
+  - Money always goes to a human; the bot never confirms a payment.
+  - Never leave a lead hanging (8-minute auto-resume).
+  - Teach the bot by chatting with it (cmd:learn, cmd:selfcheck, cmd:test).
+
+
+--------------------------------------------------------------------------
+6. RATING
+--------------------------------------------------------------------------
+
+  AREA                              SCORE   WHY
+  --------------------------------  ------  -----------------------------
+  Core chatting & sales flow        8 / 10  Multi-provider, memory, live
+                                            knowledge files, good fallbacks.
+  Receipt & media handling          8 / 10  Real extraction, forwarding,
+                                            handoff, now inline confirm.
+  Safety / guardrails               8 / 10  Unusually thorough for a small
+                                            bot: canary, n-gram leak check,
+                                            rate limits, strikes.
+  Human handoff                     8 / 10  Clear triggers, queue, alerts,
+                                            auto-resume.
+  Dashboard / operator experience   7.5/10  Queue, tabs, filters, editor,
+                                            commands. Missing login page,
+                                            phone layout, test chat box.
+  Admin teaching tools              8 / 10  cmd:learn and cmd:selfcheck are
+                                            fast and practical.
+  Self-learning (evolution/scoring) 7 / 10  Connected end to end on OpenAI.
+                                            Needs real sales volume + funnel.
+  Reliability / hosting             5 / 10  Runs on a home PC, unofficial
+                                            WhatsApp API, free-tier limits.
+  Security of the dashboard         5 / 10  Weak default password, override
+                                            command, no sessions.
+
+  OVERALL: 7.5 / 10 (was 7 before the scoring fix)
+
+  For a solo-built system this is well above average. The day-to-day
+  sales bot, safety layer and handoff process are good enough to run real
+  leads. What holds it back now: the self-learning loop needs real sales volume
+  to prove itself, image reading still depends on the free Gemini quota,
+  and it runs on a home PC through an unofficial WhatsApp connection.
+
+
+--------------------------------------------------------------------------
+7. WHAT WOULD RAISE THE RATING (IN ORDER)
+--------------------------------------------------------------------------
+
+  1. Paid Gemini key (or several free keys)          -> image and voice
+     note reading stops failing.
+  2. DONE: scoring, promotion and A/B learning are wired up on OpenAI.
+  3. Set a strong dashboard password, remove the
+     override command, add a login page               -> security.
+  4. Host on a small always-on server (VPS) instead
+     of the home PC                                   -> reliability.
+  5. Build the remaining dashboard items: test chat
+     box, save with undo, funnel chart, human-vs-AI
+     score table, phone layout.
+  6. Long term: move to the official WhatsApp
+     Business API to remove the ban risk.
+
+==========================================================================
+
+
+------------------------------------------------------------
+UPDATE (Oct 6): COMMANDS AND MEDIA NOW FALL BACK TO OPENAI
+------------------------------------------------------------
+- cmd:learn, cmd:selfcheck (WhatsApp and dashboard), receipt image reading
+  and voice-note transcription all try Gemini first. If Gemini fails
+  (quota, bad key, outage), they switch to OpenAI automatically:
+    * text commands -> gpt-4o-mini
+    * receipt images -> gpt-4o-mini vision
+    * voice notes    -> whisper-1
+- Every fallback is written to the dashboard log ("gemini failed, used openai").
+- Self-check now sends a text-only transcript (last 40 messages) instead of
+  raw history, so receipt images no longer bloat the prompt.
+- Limit softened: Gemini's free-tier quota no longer breaks these features,
+  as long as an OpenAI key is set. OpenAI vision and Whisper cost a small
+  amount per use.
+- Not changed: the main customer reply path still uses whichever provider
+  you pick in Settings.
+
+
+------------------------------------------------------------
+UPDATE (Oct 6, late): VOICE NOTES + PHOTOS FIXED, RECEIPT CHECKS, CREDIT TRACKER
+------------------------------------------------------------
+ROOT CAUSE OF VOICE/PHOTO FAILURES
+- WhatsApp Web renamed an internal message id field (late Sept 2026). whatsapp-web.js
+  1.34.7 broke: media downloads, reading chats, sending media. Error shown was just "r".
+- Fix: upgraded whatsapp-web.js to the GitHub version with the official fix
+  (package.json pins commit 064a3d5). Old version backed up in %TEMP%\wwebjs_1.34.7_backup.
+- Side effect: WhatsApp now connects on the first try in under a minute (was 3-5 min).
+- Verified on the real voice note and photo that failed at 2:19-2:20 AM.
+
+MEDIA PIPELINE (media.js, rewritten)
+- 3 download methods: library, direct download + decrypt (WhatsApp's own encryption,
+  independent of WhatsApp Web changes), and page memory. First that works wins.
+- Voice: OpenAI gpt-4o-mini-transcribe (handles Patois well), whisper-1 then Gemini as backup.
+  Saved to media_store/voice.
+- Photos and PDF receipts: OpenAI vision first. Sorted into payment receipt / Deriv screen /
+  ID document / other. Captions are read.
+- Receipt checks shown on the dashboard card and in your alert (you still confirm):
+  amount vs package (prices read live from business.md, incl. half-payment installments),
+  duplicate image or reference, old/future date, failed/pending status, payee name
+  (set RECEIPT_PAYEE in .env to enable), looks edited.
+- ID photos are never stored or forwarded; customer is told to upload to Deriv.
+- Settings > Commands > "Test voice & photo" re-reads recent real customer media and reports.
+
+OTHER CHANGES TODAY
+- Opener: short greeting + Deriv link; tiers/prices wait until ~4th reply unless asked.
+- AI credit use panel (Settings) + "AI cost today" card: every OpenAI/Gemini call counted,
+  per model and key, 14-day chart, optional balance tracking. Prices in usage_prices.json.
+- Startup watchdog (auto-restarts browser if WhatsApp hangs) + clean shutdown on Ctrl+C.
+- Saved-account button shows "in use" instead of reconnecting the same account.
+
+KNOWN LIMITS
+- whatsapp-web.js is unofficial; WhatsApp changes can break it again. When media or chats
+  fail with odd one-letter errors, update the library first.
+- Videos and stickers are not analysed (videos get a polite "send a screenshot" reply).

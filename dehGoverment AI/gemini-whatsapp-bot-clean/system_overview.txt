@@ -1,0 +1,38 @@
+BURMONTE ElevEden AI - System Overview & Architecture
+=====================================================
+
+1. Core AI Conversational Engine
+--------------------------------
+- Powered by Google Gemini (gemini-3.8-flash) to handle seamless, natural conversations matching BURMONTE's exact SOPs.
+- Features API Key Rotation: The system automatically cycles through multiple API keys provided in the `.env` file (`GEMINI_API_KEYS=key1,key2,key3`) to distribute rate limits and avoid hitting quotas on the free tier.
+- Strict Guardrails: Automatically redacts secrets and checks responses to ensure the bot never leaks its prompt instructions or drops its persona, even if attacked by prompt-injection from the user.
+
+2. Media Handling (media.js)
+----------------------------
+- Architecture: A dedicated pipeline that intercepts all incoming images and voice notes before the text AI even sees them.
+- Images: Optimizes and shrinks photos using `sharp`, then sends them to Gemini to extract JSON data (checking for payment receipts, amounts, banks, and reference numbers).
+- Voice Notes: Attempts to natively transcribe voice messages to text.
+- *LIMITATIONS TO NOTE:* Because of limitations with WhatsApp's Linked Devices (`@lid` format) occasionally preventing media downloads, and potential Gemini API quota limits (429 Quota Exceeded), the voice and image extraction may occasionally fail. 
+- *Fallback Mechanism:* If media processing fails for ANY reason, the system safely catches the error and replies with a natural fallback: "I couldn't process that image. Could you send it again or type the details for me?" or "I can't listen to voice messages right now, could you quickly type that out for me?". It will never crash the bot.
+
+3. Human Handoff & Auto-Resume
+------------------------------
+- Triggers: Automatically pauses AI replies if the bot encounters a payment receipt, fails to process media, or if the user explicitly asks for a human.
+- Alerting: Immediately sends a WhatsApp notification to the Admin/Team Member (`ALERT_PHONE` in `.env`) containing the lead's number and reason for handoff.
+- 8-Minute Auto-Resume: If the team member does not manually reply within 8 minutes, the system automatically clears the handoff flag and the AI resumes the conversation. This guarantees no lead is left waiting indefinitely.
+
+4. ElevEden Dashboard (localhost:3000)
+--------------------------------------
+- A locally hosted web dashboard that displays live chat transcripts, user profiles, and active human handoffs (highlighted in red).
+- Operators can monitor the AI, read memory logs, and manually force the AI to resume a chat using the `!resume` command directly from the dashboard interface.
+
+How to Boot the Bot:
+--------------------
+Simply double-click the `start_bot.bat` file located in the project folder. It will automatically check for dependencies and launch the bot and dashboard.
+
+How to Push Updates to Git:
+---------------------------
+Open your terminal in the project folder and run:
+git add .
+git commit -m "Updated bot functionality"
+git push
