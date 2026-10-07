@@ -588,7 +588,26 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       </div>
     </div>
 
-    <!-- Sub-View 2: Chappa Security Gate & Live Frame -->
+    
+      <!-- ==================== PLUG-AND-PLAY TOOLS & SOFTWARE "POT" ==================== -->
+      <div style="grid-column: 1 / -1; margin-top: 15px; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 20px; padding: 22px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom: 16px; border-bottom: 1px solid var(--line); padding-bottom: 14px;">
+          <div>
+            <h3 style="font-size: 16px; font-weight: 800; color: var(--ink); margin: 0 0 4px; display:flex; align-items:center; gap:8px;">
+              ?? Plug-and-Play Tool & Software "Pot" <span style="font-size: 11px; background: rgba(0, 172, 193, 0.2); color: var(--blue, #00acc1); padding: 2px 8px; border-radius: 8px;">Auto-Discovering</span>
+            </h3>
+            <span style="font-size: 12.5px; color: var(--muted);">Drop any script, open-source tool, or scraper into <code>/plugins</code> folder. Toggle resource-sharing across bots below.</span>
+          </div>
+          <button id="rescanPluginsBtn" style="padding: 6px 14px; font-size: 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); font-weight: 700; cursor: pointer;">?? Scan /plugins Folder</button>
+        </div>
+
+        <div id="pluginPotList" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px;">
+          <div style="color: var(--muted); font-size: 13px; font-style: italic;">Loading discovered tools from pot...</div>
+        </div>
+      </div>
+    </div>
+
+<!-- Sub-View 2: Chappa Security Gate & Live Frame -->
     <div id="nexusChappaView" style="margin-top: 20px; display: none;">
       <!-- Password Gate -->
       <div id="chappaAuthPanel" style="max-width: 420px; margin: 40px auto; background: var(--panel-solid, #182232); padding: 30px 25px; border-radius: 20px; border: 1px solid var(--line); text-align: center; box-shadow: var(--shadow);">
@@ -1756,6 +1775,51 @@ document.addEventListener('DOMContentLoaded', () => {
         if (passInput) passInput.select();
       }
     });
+
+    
+    socket.on('plugin_list', (plugins) => {
+      const container = document.getElementById('pluginPotList');
+      if (!container) return;
+      if (!plugins || plugins.length === 0) {
+        container.innerHTML = '<div style="color: var(--muted); font-size: 13px; font-style: italic;">No custom plugins found in /plugins yet. Drop a .js file there to auto-load!</div>';
+        return;
+      }
+
+      container.innerHTML = plugins.map(p => `
+        <div style="background: var(--field); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <strong style="color: var(--ink); font-size: 14px;">${p.name}</strong>
+              <span style="font-size: 10px; background: rgba(0, 172, 193, 0.15); color: var(--blue, #00acc1); padding: 2px 6px; border-radius: 6px; font-weight:700; text-transform:uppercase;">${p.category}</span>
+            </div>
+            <p style="font-size: 12px; color: var(--muted); line-height: 1.4; margin: 0;">${p.description || 'Custom modular plugin script'}</p>
+          </div>
+          <div style="border-top: 1px solid var(--line); padding-top: 10px; display:flex; flex-direction:column; gap:6px; font-size: 11.5px; color: var(--ink);">
+            <label style="display:flex; justify-content:space-between; align-items:center;">
+              <span>Share with BURMONTE Bot</span>
+              <input type="checkbox" checked>
+            </label>
+            <label style="display:flex; justify-content:space-between; align-items:center;">
+              <span>Share Chat Memory</span>
+              <input type="checkbox">
+            </label>
+            <label style="display:flex; justify-content:space-between; align-items:center;">
+              <span>Allow Client OpenAI Key</span>
+              <input type="checkbox">
+            </label>
+          </div>
+        </div>
+      `).join('');
+    });
+
+    const rescanBtn = document.getElementById('rescanPluginsBtn');
+    if (rescanBtn) {
+      rescanBtn.onclick = () => {
+        rescanBtn.innerText = 'Scanning...';
+        socket.emit('refresh_plugins');
+        setTimeout(() => { rescanBtn.innerText = '?? Scan /plugins Folder'; }, 1000);
+      };
+    }
 
     socket.on('multi_bot_config', (cfg) => {
       if (!cfg || !cfg.bots) return;

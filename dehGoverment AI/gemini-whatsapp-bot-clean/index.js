@@ -1,3 +1,4 @@
+const pluginManager = require('./pluginManager');
 require('dotenv').config();
 require('./systemCA'); // trust Windows certificates (Avast HTTPS scanning) instead of disabling TLS checks
 
@@ -1769,6 +1770,16 @@ io.on('connection', (socket) => {
   }
 
   socket.emit('multi_bot_config', getMultiBotConfig());
+
+  // Send active plugins list to AI Nexus Hub
+  socket.emit('plugin_list', pluginManager.listPlugins());
+
+  socket.on('refresh_plugins', () => {
+    pluginManager.scanPlugins();
+    io.emit('plugin_list', pluginManager.listPlugins());
+    guiLog('?? Plugin pot re-scanned. Discovered active tools: ' + pluginManager.listPlugins().length, '#25D366');
+  });
+
 
   socket.on('verify_chappa_auth', (password) => {
     const cfg = getMultiBotConfig();
