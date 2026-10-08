@@ -65,15 +65,15 @@ function setupChappa(app, io) {
   });
 
   // PTY execution
-  app.post('/api/pty/run', (req, res) => {
-    const { command } = req.body;
+  app.post('/api/pty/run', express.json(), (req, res) => {
+    const { command } = req.body || {};
     if (!command) return res.status(400).json({ error: 'Command required' });
     ptyManager.write(command + '\r');
     res.json({ success: true });
   });
 
-  app.post('/api/pty/restart', (req, res) => {
-    const { cwd } = req.body;
+  app.post('/api/pty/restart', express.json(), (req, res) => {
+    const { cwd } = req.body || {};
     ptyManager.restart(cwd);
     res.json({ success: true });
   });
@@ -126,13 +126,18 @@ function setupChappa(app, io) {
   });
 
   // Run structured tool command
-  app.post('/api/run', async (req, res) => {
-    const { tool_id, command_id, field_values, cwd } = req.body;
-    if (!tool_id || !command_id) {
-      return res.status(400).json({ error: 'tool_id and command_id are required' });
+  app.post('/api/run', express.json(), (req, res) => {
+    const body = req.body || {};
+    const toolId = body.toolId || body.tool_id;
+    const commandId = body.commandId || body.command_id;
+    const fieldValues = body.fieldValues || body.field_values || {};
+    const cwd = body.cwd || '~';
+
+    if (!toolId || !commandId) {
+      return res.status(400).json({ error: 'toolId and commandId are required' });
     }
     try {
-      const result = await commandRunner.run(tool_id, command_id, field_values || {}, cwd || '~');
+      const result = commandRunner.startCommand({ toolId, commandId, fieldValues, cwd });
       res.json(result);
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -140,9 +145,9 @@ function setupChappa(app, io) {
   });
 
   // AI Security Review & Assistant using Gemini
-  app.post('/api/ai/review', async (req, res) => {
+  app.post('/api/ai/review', express.json(), async (req, res) => {
     try {
-      const { command, output } = req.body;
+      const { command, output } = req.body || {};
       const prompt = `You are Chappa, an elite cybersecurity defense engineer. Review this command and output:
 Command: ${command || 'N/A'}
 Output: ${output || 'N/A'}

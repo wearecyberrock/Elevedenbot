@@ -273,6 +273,10 @@ class CommandRunner {
     });
   }
 
+  run(toolId, commandId, fieldValues = {}, cwd = '~') {
+    return this.runCommand({ toolId, commandId, fieldValues, cwd });
+  }
+
   startChainCommand({ chainId, chainName, compiledCommand, cwd = '~', userAccount = 'local-operator' }) {
     if (!compiledCommand || typeof compiledCommand !== 'string' || !compiledCommand.trim()) {
       throw new Error('Missing or empty chained command string.');

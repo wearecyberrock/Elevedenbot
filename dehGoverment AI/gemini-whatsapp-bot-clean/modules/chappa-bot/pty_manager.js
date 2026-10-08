@@ -7,7 +7,15 @@ class PtyManager {
     this.process = null;
     this.historyBuffer = '';
     this.maxHistoryLength = 100000; // 100KB history buffer
-    this.bridgePath = '/mnt/c/Users/shaki/Desktop/chappa-app/pty_bridge.py';
+    
+    // Dynamically resolve real WSL path to pty_bridge.py
+    const localBridge = path.join(__dirname, 'pty_bridge.py');
+    let wslBridge = localBridge.replace(/\\/g, '/');
+    if (/^[A-Za-z]:\//.test(wslBridge)) {
+      wslBridge = `/mnt/${wslBridge[0].toLowerCase()}/${wslBridge.slice(3)}`;
+    }
+    this.bridgePath = wslBridge;
+
     this.currentCwd = '~';
     this.cols = 100;
     this.rows = 28;
@@ -36,7 +44,7 @@ class PtyManager {
       wslCwd = '/mnt/c/' + wslCwd.slice(3).replace(/\\/g, '/');
     }
 
-    const args = ['-u', 'code', 'python3', this.bridgePath, wslCwd, String(this.cols), String(this.rows)];
+    const args = ['--', 'python3', this.bridgePath, wslCwd, String(this.cols), String(this.rows)];
 
     try {
       this.process = spawn('wsl', args, {
