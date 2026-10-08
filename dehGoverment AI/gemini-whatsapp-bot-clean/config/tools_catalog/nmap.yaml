@@ -1,0 +1,25 @@
+name: "Nmap"
+id: "nmap"
+category: "Network Auditing & Port Discovery"
+official_url: "https://nmap.org"
+creator: "Gordon Lyon (Fyodor)"
+license: "Nmap Public Source License (NPSL)"
+
+what_it_does: >
+  The industry-standard open-source network scanner for vulnerability scanning,
+  network mapping, open port discovery, and service detection.
+
+key_features:
+  - "Stealth SYN scans, UDP, TCP connect scans"
+  - "OS detection and software version fingerprinting"
+  - "Nmap Scripting Engine (NSE) for vulnerability discovery"
+
+pricing_tiers:
+  - tier: "Open Source"
+    price: "Free"
+
+chappa_integration:
+  command: "nmap"
+  execution_mode: "wsl_terminal"
+  status: "verified"
+  last_verified: "2026-10-08"

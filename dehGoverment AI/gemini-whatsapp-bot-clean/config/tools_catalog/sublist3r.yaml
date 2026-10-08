@@ -1,0 +1,26 @@
+name: "Sublist3r"
+id: "sublist3r"
+category: "OSINT & Subdomain Enumeration"
+official_url: "https://github.com/aboul3la/Sublist3r"
+creator: "Ahmed Aboul-Ela"
+license: "GPL-2.0"
+
+what_it_does: >
+  A fast Python tool designed to enumerate subdomains of websites using OSINT.
+  Gathers subdomains from search engines (Google, Yahoo, Bing, Baidu, Ask) and platforms
+  (Netcraft, Virustotal, ThreatCrowd, DNSdumpster).
+
+key_features:
+  - "Multi-engine OSINT search integration"
+  - "Integrated subbrute module for brute-forcing"
+  - "Zero API key required for standard queries"
+
+pricing_tiers:
+  - tier: "Open Source"
+    price: "Free"
+
+chappa_integration:
+  command: "python3 sublist3r.py"
+  execution_mode: "wsl_terminal"
+  status: "verified"
+  last_verified: "2026-10-08"
