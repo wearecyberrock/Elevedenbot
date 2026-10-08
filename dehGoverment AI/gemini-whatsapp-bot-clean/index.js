@@ -1,4 +1,10 @@
 const pluginManager = require('./pluginManager');
+process.on('unhandledRejection', (reason) => {
+  console.warn('⚠️ Process caught unhandled rejection:', reason && reason.message ? reason.message : reason);
+});
+process.on('uncaughtException', (err) => {
+  console.warn('⚠️ Process caught uncaught exception:', err.message);
+});
 require('dotenv').config();
 require('./systemCA'); // trust Windows certificates (Avast HTTPS scanning) instead of disabling TLS checks
 
@@ -1189,7 +1195,7 @@ async function processQueue(botClient) {
 // Global variables for device handling
 let currentSessionFolder = null;
 const DEVICES_FILE = path.join(__dirname, 'devices.json');
-let devicesMap = {};
+let devicesMap = { default: "18764094380" };
 
 function loadDevicesMap() {
   if (fs.existsSync(DEVICES_FILE)) {
@@ -1218,6 +1224,17 @@ function initWhatsAppClient(sessionFolder) {
     sessionFolder = process.env.STAY_LOGGED_IN === 'true' ? './sessions/default' : `./sessions/${Date.now()}`;
   }
   currentSessionFolder = sessionFolder;
+  if (!fs.existsSync(sessionFolder) || !fs.existsSync(path.join(sessionFolder, 'session'))) {
+    const backupFolder = path.join(__dirname, 'sessions_backup', 'default_18764094380');
+    if (fs.existsSync(backupFolder)) {
+      try {
+        fs.cpSync(backupFolder, sessionFolder, { recursive: true });
+        console.log('🛡️ Restored saved WhatsApp session from permanent backup!');
+      } catch (e) {
+        console.error('Failed to restore session backup:', e);
+      }
+    }
+  }
   // Remove stale browser locks left by a force-closed run (a running browser keeps them locked, so this is safe)
   for (const lock of ['lockfile', 'DevToolsActivePort', 'SingletonLock']) {
     try { fs.unlinkSync(path.join(sessionFolder, 'session', lock)); } catch (e) {}
@@ -1229,7 +1246,8 @@ function initWhatsAppClient(sessionFolder) {
       '--disable-setuid-sandbox',
       '--disable-dev-shm-usage',
       '--disable-gpu',
-      '--no-zygote'
+      '--no-zygote',
+      '--dns-result-order=ipv4first'
     ]
   };
   if (browserPath) {
@@ -1283,6 +1301,10 @@ function initWhatsAppClient(sessionFolder) {
     errorTracker.logErrorEvent('WHATSAPP_DISCONNECTED', String(reason));
     guiLog(`❌ Client disconnected: ${reason}`, '#ff4444');
     io.emit('disconnected');
+    if (reason === 'LOGOUT') {
+      guiLog('🔄 Session logged out. Generating fresh QR code...', '#ffcc00');
+      triggerRelink().catch(e => console.error('Relink error:', e));
+    }
   });
 
   client.on('auth_failure', msg => {
@@ -1297,6 +1319,10 @@ function initWhatsAppClient(sessionFolder) {
   client.initialize().catch(err => {
     errorTracker.logErrorEvent('CLIENT_INIT_FAILURE', err.message);
     guiLog(`❌ Failed to initialize WhatsApp client: ${err.message}`, '#ff4444');
+    setTimeout(async () => {
+      try { await client.destroy(); } catch (e) {}
+      initWhatsAppClient(sessionFolder);
+    }, 4000);
   });
   clearTimeout(bootWatchdog);
   bootWatchdog = setTimeout(async () => {
