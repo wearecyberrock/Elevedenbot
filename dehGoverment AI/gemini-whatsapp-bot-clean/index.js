@@ -31,12 +31,14 @@ const { GatewayEngine } = require('./modules/gateway/gatewayEngine.js');
 const { ManagerEngine } = require('./modules/manager/managerEngine.js');
 const { QuantEngine } = require('./modules/quantgent/quantEngine.js');
 const { DeployAdapter } = require('./modules/chappa-bot/deployAdapter.js');
+const { LiveSimulator } = require('./modules/simulation/liveSimulator.js');
 
 const globalGateway = new GatewayEngine();
 const globalManager = new ManagerEngine({ gateway: globalGateway });
 const globalQuant = new QuantEngine();
 const globalDeploy = new DeployAdapter();
 const globalClients = new ClientRegistry();
+const liveSimulator = new LiveSimulator();
 
 const app = express();
 
@@ -1211,13 +1213,13 @@ async function callGemini(promptText, history, chatId) {
 
   const historyToSend = [...history, { role: 'user', parts: [{ text: promptText }] }];
 
-  let modelName = "gemini-3.8-flash";
+  let modelName = "gemini-2.5-flash";
   try {
     const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: buildSystemInstruction(chatId) });
     const result = await model.generateContent({ contents: historyToSend });
     { let t = result.response.text(); if (DISCOURAGE_RE.test(t)) t = stripDiscouraging(t); return sanitizeOutput(t); }
   } catch (e1) {
-    modelName = "gemini-3.7-flash";
+    modelName = "gemini-1.5-flash";
     const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: buildSystemInstruction(chatId) });
     const result = await model.generateContent({ contents: historyToSend });
     { let t = result.response.text(); if (DISCOURAGE_RE.test(t)) t = stripDiscouraging(t); return sanitizeOutput(t); }
@@ -2127,51 +2129,39 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGBREAK', () => shutdown('SIGBREAK'));
 
-// ---------- Media self-test (dashboard button) ----------
+// ---------- Live Multi-Persona Adversarial Simulation & Learning (Stage 1.5+) ----------
 io.on('connection', (socket) => {
-  socket.on('run_simulation', async () => {
-    if (!isBotReady) { guiLog('Bot must be fully connected first.', '#ff4444'); return; }
-    guiLog('[SIMULATOR] Spawning AI Customer (Persona: Skeptical student, 20k budget)...', '#ff00ff');
-    let simId = 'sim_user_' + Date.now() + '@c.us';
-    userHistories[simId] = [];
-    
-    const customerPersona = "You are a WhatsApp user texting a trading academy called BURMONTE. You have 20,000 JMD. You are a skeptical student. Keep texts very short, exactly like a real human (1 sentence max). Speak casually. I will give you the Bot's replies. You reply to them naturally. Start the chat with 'Hey'.";
-    let customerMessages = [{ role: 'system', content: customerPersona }];
-    let lastCustomerMsg = "Hey";
-    
-    guiLog('[AI CUSTOMER]: ' + lastCustomerMsg, '#00ccff');
-    
-    const { getOpenAI } = require('./llm.js');
-    const openai = getOpenAI();
-    if(!openai) return guiLog('Error: OpenAI not loaded', '#ff4444');
+  // Send scenario list on connect
+  socket.emit('simulation_scenarios', liveSimulator.getScenarios());
+  socket.emit('simulation_learnings', liveSimulator.getLearnings());
 
-    for (let i = 0; i < 10; i++) {
-        userHistories[simId].push({ role: 'user', parts: [{ text: lastCustomerMsg }] });
-        let botResponse = '';
-        try {
-            botResponse = await callOpenAI(lastCustomerMsg, userHistories[simId].slice(0, -1), simId);
-        } catch(e) { guiLog('[SIM BOT CRASH]: ' + e.message, '#ff4444'); break; }
-        
-        guiLog('[SIM BOT]: ' + botResponse, '#25D366');
-        userHistories[simId].push({ role: 'model', parts: [{ text: botResponse }] });
-        
-        if (botResponse.toLowerCase().includes('payment details') || botResponse.toLowerCase().includes('team member')) {
-            guiLog('[SIMULATOR] Bot reached goal or handed off! Ending.', '#ffcc00');
-            break;
-        }
-        
-        customerMessages.push({ role: 'user', content: "Bot: " + botResponse });
-        try {
-            const custCompletion = await openai.chat.completions.create({ model: "gpt-4o-mini", messages: customerMessages, temperature: 0.8 });
-            lastCustomerMsg = custCompletion.choices[0].message.content;
-            customerMessages.push({ role: 'assistant', content: lastCustomerMsg });
-            guiLog('[AI CUSTOMER]: ' + lastCustomerMsg, '#00ccff');
-        } catch(e) { guiLog('[SIM CUSTOMER CRASH]: ' + e.message, '#ff4444'); break; }
-        
-        await new Promise(r => setTimeout(r, 2000));
+  socket.on('get_simulation_scenarios', () => {
+    socket.emit('simulation_scenarios', liveSimulator.getScenarios());
+  });
+
+  socket.on('get_simulation_learnings', () => {
+    socket.emit('simulation_learnings', liveSimulator.getLearnings());
+  });
+
+  socket.on('run_simulation', async (data) => {
+    const scenarioId = (data && data.scenarioId) || 'scam_skeptic';
+    const turns = (data && data.turns) || 3;
+    guiLog(`🎮 Starting Live Adversarial Simulation in sandbox mode (Turns: ${turns})...`, '#ba68c8');
+    
+    try {
+      await liveSimulator.runLiveSimulation({
+        scenarioId,
+        io,
+        guiLog: (msg, color) => guiLog(msg, color),
+        callBotFn: (promptText, hist, id) => generateAIResponse(promptText, hist, id),
+        maxTurns: turns
+      });
+
+      // Reload playbook in memory so newly learned rules take effect instantly
+      loadKnowledge();
+    } catch (err) {
+      guiLog(`❌ [Simulator Error]: ${err.message}`, '#ff4444');
     }
-    guiLog('[SIMULATOR] Simulation finished. Judge is scoring the transcript...', '#ffcc00');
-    scheduleJudge(simId, 'simulation', true);
   });
 
   socket.on('run_rule_simulation', async (data) => {

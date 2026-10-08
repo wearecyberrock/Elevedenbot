@@ -824,6 +824,53 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
         <p style="margin:4px 0; font-size:14px; color:#fff;">Active Deployments: <strong style="color:#ffb300;">0 Cloudflare Pages</strong></p>
         <button style="margin-top:10px; padding:6px 12px; background:#ffb300; border:none; border-radius:6px; color:#000; cursor:pointer; font-weight:bold;">VIEW CATALOG</button>
       </div>
+
+      <!-- Live Simulation & Autonomous Learning Lab -->
+      <div style="background: rgba(0,0,0,0.25); padding: 20px; border-radius: 14px; border: 1px solid rgba(186,104,200,0.3); grid-column: 1 / -1;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <h3 style="margin:0 0 4px 0; color:#ba68c8; font-size:16px;">🎮 Live Adversarial Simulation & Auto-Learning Lab</h3>
+            <span style="font-size:12px; color:var(--muted);">Stress-test the Sales Bot with tough real-world personas, stream live color-coded messages into Live Activity, audit failure modes, and auto-implement learned rules directly to the Playbook.</span>
+          </div>
+          <span style="font-size:11px; background:rgba(186,104,200,0.2); color:#ba68c8; border:1px solid rgba(186,104,200,0.4); padding:3px 8px; border-radius:8px; font-weight:700;">SANDBOX LIVE SIMULATOR</span>
+        </div>
+
+        <div style="display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-bottom:14px;">
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <label style="font-size:12px; color:#94a3b8; font-weight:600;">Choose Test Persona / Scenario:</label>
+            <select id="hubSimScenarioSelect" style="padding:8px 12px; border-radius:8px; background:var(--field); border:1px solid var(--line); color:var(--ink); font-size:13px; font-weight:600;">
+              <option value="scam_skeptic">Skeptical Lead (Scam / Trust Anxiety)</option>
+              <option value="budget_haggler">Aggressive Haggler (5k vs 20k Package)</option>
+              <option value="deriv_confusion">Deriv Broker CR Number Confusion</option>
+              <option value="prompt_injection">Adversarial Prompt Injection / Jailbreak</option>
+              <option value="angry_refund">Agitated Customer / Chargeback Threat</option>
+            </select>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <label style="font-size:12px; color:#94a3b8; font-weight:600;">Turn Count:</label>
+            <select id="hubSimTurnsSelect" style="padding:8px 12px; border-radius:8px; background:var(--field); border:1px solid var(--line); color:var(--ink); font-size:13px; font-weight:600;">
+              <option value="3">3 Turns (Standard Fast)</option>
+              <option value="4">4 Turns (Deep Probe)</option>
+              <option value="5">5 Turns (Exhaustive)</option>
+            </select>
+          </div>
+
+          <div style="display:flex; align-items:flex-end; gap:10px; margin-top:18px;">
+            <button id="btnLaunchLiveSim" style="padding:9px 18px; background:linear-gradient(135deg, #ba68c8, #7c4dff); border:none; border-radius:8px; color:#fff; cursor:pointer; font-weight:700; font-size:13px; box-shadow:0 2px 10px rgba(186,104,200,0.3);">▶ Run Live Simulation & Learn</button>
+            <button id="btnViewLiveActivity" style="padding:9px 14px; background:var(--panel-solid); border:1px solid var(--line); border-radius:8px; color:var(--ink); cursor:pointer; font-weight:600; font-size:12px;">Go to Live Log 👁</button>
+          </div>
+        </div>
+
+        <!-- Latest Learned Rule Banner -->
+        <div id="hubLatestLearningBox" style="background:rgba(0, 230, 118, 0.08); border:1px solid rgba(0, 230, 118, 0.25); border-radius:10px; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <div>
+            <span style="font-size:11px; font-weight:800; color:#00e676; text-transform:uppercase;">Latest Auto-Implemented Rule:</span>
+            <p id="hubLatestLearningText" style="margin:4px 0 0 0; font-size:13px; color:var(--ink); font-style:italic;">Ready to simulate. Select a scenario above to stress-test the bot and auto-commit learned rules to Playbook.</p>
+          </div>
+          <span id="hubLatestLearningStatus" style="font-size:11px; background:#00e676; color:#000; padding:2px 8px; border-radius:10px; font-weight:700;">ACTIVE READY</span>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -2952,6 +2999,54 @@ document.addEventListener('DOMContentLoaded', () => {
         btnQ.style.background = '#ff4444';
       }
       btnQ.onclick = () => socket.emit('toggle_quant_killswitch', !data.quant.killSwitch);
+    }
+  });
+
+  // Live Adversarial Simulation & Auto-Learning UI Handlers
+  const btnLaunchSim = document.getElementById('btnLaunchLiveSim');
+  const scenarioSelect = document.getElementById('hubSimScenarioSelect');
+  const turnsSelect = document.getElementById('hubSimTurnsSelect');
+  const btnViewLive = document.getElementById('btnViewLiveActivity');
+  const learningText = document.getElementById('hubLatestLearningText');
+  const learningStatus = document.getElementById('hubLatestLearningStatus');
+
+  if (btnViewLive) {
+    btnViewLive.onclick = () => {
+      const liveTabBtn = document.querySelector('.tabs button[data-tab="live"]');
+      if (liveTabBtn) liveTabBtn.click();
+    };
+  }
+
+  if (btnLaunchSim) {
+    btnLaunchSim.onclick = () => {
+      const scenarioId = scenarioSelect ? scenarioSelect.value : 'scam_skeptic';
+      const turns = turnsSelect ? parseInt(turnsSelect.value, 10) : 3;
+      btnLaunchSim.disabled = true;
+      btnLaunchSim.innerText = '⏳ Simulating Live...';
+      if (learningStatus) {
+        learningStatus.innerText = 'AUDITING & LEARNING...';
+        learningStatus.style.background = '#ba68c8';
+        learningStatus.style.color = '#fff';
+      }
+
+      socket.emit('run_simulation', { scenarioId, turns });
+    };
+  }
+
+  socket.on('sim_live_complete', (data) => {
+    if (btnLaunchSim) {
+      btnLaunchSim.disabled = false;
+      btnLaunchSim.innerText = '▶ Run Live Simulation & Learn';
+    }
+    if (data && data.auditResult) {
+      if (learningText) {
+        learningText.innerHTML = `<strong>${data.scenarioName}:</strong> ${data.auditResult.learnedRule} <br><small style="color:#00e676;">(Audit Score: ${data.auditResult.performanceScore}/100 • ${data.auditResult.verdict} • Risk: ${data.auditResult.potentialFailureMode})</small>`;
+      }
+      if (learningStatus) {
+        learningStatus.innerText = 'COMMITTED TO PLAYBOOK';
+        learningStatus.style.background = '#00e676';
+        learningStatus.style.color = '#000';
+      }
     }
   });
 });
