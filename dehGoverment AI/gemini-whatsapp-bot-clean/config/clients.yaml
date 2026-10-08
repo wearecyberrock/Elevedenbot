@@ -1,0 +1,38 @@
+# ==============================================================================
+# ELEVEDEN MULTI-CLIENT WHATSAPP REGISTRY (config/clients.yaml)
+# ==============================================================================
+# Maps client devices, session isolation paths, assigned bots, and persona configs.
+
+system_limits:
+  max_simultaneous_active_laptop: 2   # Prevent Chromium RAM exhaustion on host
+  max_simultaneous_active_cloud: 5
+  memory_threshold_mb_per_client: 450
+
+clients:
+  - id: "default"
+    label: "BURMONTE Main Sales Line"
+    phone_alias: "18764094380"
+    session_path: "sessions/default"
+    assigned_bot: "burmonte"
+    status: "active"                  # active | stopped | needs_qr | banned
+    human_takeover: false
+    rate_limit:
+      max_messages_per_minute: 12
+      daily_message_cap: 350
+    persona_override: null
+    allowed_contacts: []              # Empty = all allowed
+    blocked_contacts: []
+
+  - id: "phone_809"
+    label: "ElevEden Secondary Operations"
+    phone_alias: "18768090451"
+    session_path: "sessions/phone_809"
+    assigned_bot: "chappa"
+    status: "standby"
+    human_takeover: false
+    rate_limit:
+      max_messages_per_minute: 10
+      daily_message_cap: 250
+    persona_override: null
+    allowed_contacts: []
+    blocked_contacts: []
