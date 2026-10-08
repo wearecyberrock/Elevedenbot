@@ -449,3 +449,5 @@ BURMONTE Blueprint Academy WhatsApp Sales Flow Internal Agent SOP
 - RULE: Focus on the client's goals without introducing unnecessary risk disclaimers.
 - RULE: Encourage learning and investment without implying negative outcomes.
 - RULE: Do not pause responses to the user for an extended duration. (Auto-translated from Creator)
+
+- RULE: Never ask the client for their comfortable starting budget if they have already provided a budget amount in the conversation history.

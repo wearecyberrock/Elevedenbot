@@ -268,6 +268,37 @@ app.post('/api/quantgent/confluence', express.json({ limit: '30mb' }), async (re
   }
 });
 
+// Rule Simulation & Targeted Testing API
+const ruleSimulator = require('./ruleSimulator');
+
+app.get('/api/rules/list', (req, res) => {
+  res.json({ rules: ruleSimulator.getPlaybookRules() });
+});
+
+app.get('/api/rules/simulations', (req, res) => {
+  res.json({ history: ruleSimulator.getSimulationHistory() });
+});
+
+app.post('/api/rules/simulate', express.json(), async (req, res) => {
+  const { rule, turns, scenario } = req.body || {};
+  if (!rule) return res.status(400).json({ error: "Rule text is required" });
+  try {
+    guiLog(`🧪 [RULE SIMULATION START]: Testing rule "${rule.slice(0, 60)}..."`, '#ba68c8');
+    const result = await ruleSimulator.runRuleSimulation({
+      ruleText: rule,
+      callBotFn: (text, history, chatId) => callOpenAI(text, history, chatId),
+      io,
+      maxTurns: parseInt(turns, 10) || 4,
+      customScenario: scenario
+    });
+    const statusColor = result.evaluation.passed ? '#00e676' : '#ff4444';
+    guiLog(`🏁 [RULE SIMULATION RESULT]: ${result.evaluation.verdict} (Score: ${result.evaluation.score}/100)`, statusColor);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 function guiLog(msg, color = "#a9a9a9") {
   console.log(msg);
   io.emit('log', { msg, color });
@@ -1926,6 +1957,28 @@ io.on('connection', (socket) => {
     }
     guiLog('[SIMULATOR] Simulation finished. Judge is scoring the transcript...', '#ffcc00');
     scheduleJudge(simId, 'simulation', true);
+  });
+
+  socket.on('run_rule_simulation', async (data) => {
+    const { rule, turns, scenario } = data || {};
+    if (!rule) return socket.emit('rule_sim_error', { error: 'Rule text is required' });
+    try {
+      guiLog(`🧪 [RULE SIMULATION]: Starting test for "${rule.slice(0, 50)}..."`, '#ba68c8');
+      await ruleSimulator.runRuleSimulation({
+        ruleText: rule,
+        callBotFn: (text, history, chatId) => callOpenAI(text, history, chatId),
+        io,
+        maxTurns: parseInt(turns, 10) || 4,
+        customScenario: scenario
+      });
+    } catch (e) {
+      guiLog(`❌ [RULE SIM ERROR]: ${e.message}`, '#ff4444');
+      socket.emit('rule_sim_error', { error: e.message });
+    }
+  });
+
+  socket.on('get_rules', () => {
+    socket.emit('rules_list', ruleSimulator.getPlaybookRules());
   });
   
   
