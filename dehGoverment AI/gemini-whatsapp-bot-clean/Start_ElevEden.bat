@@ -29,7 +29,12 @@ if not exist .env (
     echo.
 )
 
-echo [INFO] Booting up ElevEden Bot...
+:loop
+echo [INFO] Booting up ElevEden Bot at %TIME%...
 echo.
 node index.js
-pause
+echo.
+echo [WARNING] Server stopped or exited at %TIME%.
+echo [INFO] Auto-restarting in 5 seconds to maintain overnight uptime...
+timeout /t 5 /nobreak >nul
+goto loop
