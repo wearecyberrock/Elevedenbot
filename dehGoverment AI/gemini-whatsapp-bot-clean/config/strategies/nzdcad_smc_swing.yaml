@@ -1,0 +1,25 @@
+# ==============================================================================
+# QUANTBOT STRATEGY: NZDCAD 4H SMC SWING (config/strategies/nzdcad_smc_swing.yaml)
+# ==============================================================================
+# Modelled after the uploaded TradingView 4h structural setup (SMC/Order Flow).
+
+id: "nzdcad_smc_swing"
+name: "NZDCAD 4H Patient Swing Strategy"
+symbol: "NZDCAD"
+timeframe: "4h"
+category: "Smart Money Concepts / Swing"
+
+parameters:
+  psychological_level: 0.80000
+  support_invalidation: 0.79600
+  order_block_entry: 0.80212
+  take_profit_target: 0.80554
+  risk_reward_ratio: 1.62
+  mandatory_stop_loss_pips: 61.2
+
+risk_limits:
+  max_risk_pct_per_trade: 2.0         # 2% max risk of account
+  max_open_positions: 1
+  stop_loss_required: true
+
+execution_mode: "paper"                # backtest | paper | live
