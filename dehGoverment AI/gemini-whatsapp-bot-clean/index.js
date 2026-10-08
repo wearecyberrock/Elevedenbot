@@ -379,6 +379,8 @@ let guardrailsEnabled = process.env.GUARDRAILS_ENABLED === 'true';
 let openaiClient = openaiKey ? new OpenAI({ apiKey: openaiKey }) : null;
 const llm = require('./llm');
 const usage = require('./usage');
+const { WhatsAppSessionManager } = require('./modules/whatsapp/sessionManager');
+let sessionManager = null;
 llm.configure({ openai: openaiClient, gemini: apiKeys });
 
 function updateGUIKeys() {
@@ -1331,7 +1333,19 @@ async function processQueue(botClient) {
     noteDailyStat('botReplies');
     scheduleJudge(senderId, 'progress');
     guiLog(`ðŸ¤– Bot [${providerLabel}]: ${finalResponse}`, "#ff00ff");
-    try { await client.sendMessage(msgObject.from, finalResponse); } catch (e) {}
+    try {
+      if (sessionManager && isBotReady) {
+        await sessionManager.humanizedSend(client, msgObject.from, finalResponse);
+      } else if (client && isBotReady) {
+        await client.sendMessage(msgObject.from, finalResponse);
+      } else if (sessionManager) {
+        sessionManager.queueOutboundMessage(msgObject.from, finalResponse);
+      }
+    } catch (e) {
+      if (sessionManager) {
+        sessionManager.queueOutboundMessage(msgObject.from, finalResponse);
+      }
+    }
 
     keyHasError = false;
     updateGUIKeys();
@@ -1398,12 +1412,23 @@ function initWhatsAppClient(sessionFolder) {
     sessionFolder = process.env.STAY_LOGGED_IN === 'true' ? './sessions/default' : `./sessions/${Date.now()}`;
   }
   currentSessionFolder = sessionFolder;
+  if (!sessionManager || sessionManager.sessionFolder !== sessionFolder) {
+    sessionManager = new WhatsAppSessionManager({
+      sessionFolder,
+      backupBaseDir: path.join(__dirname, 'sessions_backup'),
+      clientId: path.basename(sessionFolder),
+      logger: console.log,
+      guiLog: (msg, color) => guiLog(msg, color),
+      io
+    });
+  }
+
   if (!fs.existsSync(sessionFolder) || !fs.existsSync(path.join(sessionFolder, 'session'))) {
     const backupFolder = path.join(__dirname, 'sessions_backup', 'default_18764094380');
     if (fs.existsSync(backupFolder)) {
       try {
         fs.cpSync(backupFolder, sessionFolder, { recursive: true });
-        console.log('ðŸ›¡ï¸ Restored saved WhatsApp session from permanent backup!');
+        console.log('🛡️ Restored saved WhatsApp session from permanent backup!');
       } catch (e) {
         console.error('Failed to restore session backup:', e);
       }
@@ -1437,7 +1462,7 @@ function initWhatsAppClient(sessionFolder) {
   client.on('loading_screen', (pct, m) => console.log('WhatsApp loading ' + pct + '% ' + (m || '')));
   client.on('authenticated', () => console.log('WhatsApp session restored (no QR needed)'));
   client.on('qr', (qr) => {
-    guiLog('ðŸ“± New QR Code Generated! Scan on the Dashboard (http://localhost:3000).', '#ffcc00');
+    guiLog('📱 New QR Code Generated! Scan on the Dashboard (http://localhost:3000).', '#ffcc00');
     qrcodeTerminal.generate(qr, { small: true });
     qrcodeWeb.toDataURL(qr, (err, url) => {
       if (!err) {
@@ -1452,7 +1477,17 @@ function initWhatsAppClient(sessionFolder) {
     bootRetries = 0; clearTimeout(bootWatchdog);
     switchingDevice = false;
     latestQrUrl = null;
-    guiLog('âœ… WhatsApp Bot is connected and ready!', '#25D366');
+    
+    // Resilient Session Manager Hooks
+    sessionManager.resetBackoff();
+    sessionManager.startWatchdog(client, () => {
+      guiLog('⚠️ Watchdog detected unresponsive socket. Forcing clean reconnect...', '#ffcc00');
+      initWhatsAppClient(sessionFolder);
+    });
+    sessionManager.startBackupDaemon();
+    await sessionManager.flushOutboundQueue(client);
+
+    guiLog('✅ WhatsApp Bot is connected and ready!', '#25D366');
     io.emit('ready');
     // Capture device info (phone number) for UI
     try {
@@ -1472,12 +1507,30 @@ function initWhatsAppClient(sessionFolder) {
   client.on('disconnected', (reason) => {
     isBotReady = false;
     latestQrUrl = null;
+    sessionManager.stopWatchdog();
     errorTracker.logErrorEvent('WHATSAPP_DISCONNECTED', String(reason));
-    guiLog(`âŒ Client disconnected: ${reason}`, '#ff4444');
+
+    const decision = sessionManager.classifyDisconnect(reason);
+    guiLog(`🔌 Disconnected (${reason}): ${decision.description}`, decision.status === 'reconnecting' ? '#ffcc00' : '#ff4444');
     io.emit('disconnected');
-    if (reason === 'LOGOUT') {
-      guiLog('ðŸ”„ Session logged out. Generating fresh QR code...', '#ffcc00');
-      triggerRelink().catch(e => console.error('Relink error:', e));
+    io.emit('session_status', { status: decision.status, reason });
+
+    if (decision.action === 'STOP') {
+      guiLog('🛑 Permanent logout or ban detected. Halting reconnect loop to safeguard number.', '#ff4444');
+      if (decision.status === 'needs_qr') {
+        guiLog('🔄 Generating fresh QR code...', '#ffcc00');
+        triggerRelink().catch(e => console.error('Relink error:', e));
+      }
+      return;
+    }
+
+    if (decision.action === 'RECONNECT') {
+      const delayMs = sessionManager.getNextBackoffMs();
+      guiLog(`⏳ Auto-reconnecting in ${Math.round(delayMs / 1000)}s (attempt ${sessionManager.reconnectAttempts})...`, '#ffcc00');
+      setTimeout(async () => {
+        try { if (client) await client.destroy(); } catch (e) {}
+        initWhatsAppClient(sessionFolder);
+      }, delayMs);
     }
   });
 
@@ -1638,6 +1691,7 @@ async function inspectReceipt(media) {
 async function handleIncomingMessage(msg) {
     if ((!msg.body && !msg.hasMedia) || msg.isStatus || msg.fromMe) return;
     if (ignoredChats[msg.from]) return; // AI is muted for this user
+    if (sessionManager && sessionManager.isDuplicateMessage(msg.id && (msg.id._serialized || msg.id.id))) return;
 
     // Capture WhatsApp user's profile name and phone number
     try {
