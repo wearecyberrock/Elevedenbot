@@ -1,0 +1,41 @@
+# ==============================================================================
+# ELEVEDEN TASK ROUTING & FALLBACK CHAINS (config/routing.yaml)
+# ==============================================================================
+
+routing_rules:
+  - task_type: "sales_inquiry"
+    assigned_bot: "burmonte"
+    primary_provider: "openrouter-free-llama"
+    fallback_chain:
+      - "openrouter-free-gemini"
+      - "gemini-native-flash"
+      - "openai-native-mini"
+      - "ollama-local-tiny"
+      - "canned_sales_reply"
+
+  - task_type: "receipt_verification"
+    assigned_bot: "burmonte"
+    primary_provider: "openai-native-mini"
+    fallback_chain:
+      - "gemini-native-flash"
+      - "openrouter-free-gemini"
+
+  - task_type: "tech_tools_research"
+    assigned_bot: "chappa"
+    primary_provider: "openrouter-free-deepseek"
+    fallback_chain:
+      - "openrouter-free-llama"
+      - "gemini-native-flash"
+      - "ollama-local-tiny"
+
+  - task_type: "quant_market_analysis"
+    assigned_bot: "quantbot"
+    primary_provider: "openrouter-free-deepseek"
+    fallback_chain:
+      - "gemini-native-flash"
+      - "openrouter-free-llama"
+      - "ollama-local-tiny"
+
+canned_replies:
+  canned_sales_reply: "Hey! We're experiencing a high volume of inquiries right now. A team member will step in shortly to guide your setup!"
+  canned_overload: "One moment while we pull up your details..."

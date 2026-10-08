@@ -1,0 +1,27 @@
+# ==============================================================================
+# ELEVEDEN GATEWAY OVERLOAD & BUDGET LIMITS (config/limits.yaml)
+# ==============================================================================
+
+concurrency:
+  max_parallel_llm_calls_laptop: 2     # Protect host CPU/RAM
+  max_parallel_llm_calls_cloud: 10
+  queue_timeout_ms: 15000              # If waiting in queue > 15s, send temporary 'one moment' notice
+
+rate_limits:
+  per_user_messages_per_minute: 8
+  per_client_messages_per_minute: 25
+
+budgets:
+  # Free tier default as requested by owner
+  daily_cost_cap_usd: 0.50             # Failsafe limit
+  monthly_cost_cap_usd: 5.00
+  enforce_free_tier_first: true        # Prioritize OpenRouter :free models
+
+circuit_breaker:
+  consecutive_failure_threshold: 3     # After 3 consecutive fails, trip provider
+  cooldown_seconds: 60                 # Wait 60s before retrying tripped provider
+
+abuse_filters:
+  max_message_chars: 2000
+  max_attachments_per_message: 2
+  block_spam_patterns: true

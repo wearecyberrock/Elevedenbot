@@ -1,0 +1,90 @@
+# ==============================================================================
+# ELEVEDEN UNIFIED PROVIDER REGISTRY (config/providers.yaml)
+# ==============================================================================
+# Defines model endpoints, adapters, token pricing, and capability profiles.
+
+providers:
+  # --- OpenRouter Free Tier (Top Priority for Cost Control) ---
+  - id: "openrouter-free-llama"
+    type: "openrouter"
+    model: "meta-llama/llama-3.3-70b-instruct:free"
+    base_url: "https://openrouter.ai/api/v1"
+    key_env: "OPENROUTER_API_KEY"
+    cost_per_1k_in: 0.00
+    cost_per_1k_out: 0.00
+    context_size: 131072
+    strengths: ["sales", "reasoning", "general"]
+    allowed_bots: ["burmonte", "chappa", "quantbot"]
+    priority: 1
+    timeout_ms: 12000
+    enabled: true
+
+  - id: "openrouter-free-gemini"
+    type: "openrouter"
+    model: "google/gemini-2.0-flash-exp:free"
+    base_url: "https://openrouter.ai/api/v1"
+    key_env: "OPENROUTER_API_KEY"
+    cost_per_1k_in: 0.00
+    cost_per_1k_out: 0.00
+    context_size: 1048576
+    strengths: ["vision", "rapid_classification", "speed"]
+    allowed_bots: ["burmonte", "chappa", "quantbot"]
+    priority: 2
+    timeout_ms: 8000
+    enabled: true
+
+  - id: "openrouter-free-deepseek"
+    type: "openrouter"
+    model: "deepseek/deepseek-r1:free"
+    base_url: "https://openrouter.ai/api/v1"
+    key_env: "OPENROUTER_API_KEY"
+    cost_per_1k_in: 0.00
+    cost_per_1k_out: 0.00
+    context_size: 65536
+    strengths: ["math", "quant", "code_review"]
+    allowed_bots: ["chappa", "quantbot"]
+    priority: 3
+    timeout_ms: 18000
+    enabled: true
+
+  # --- Gemini Native API ---
+  - id: "gemini-native-flash"
+    type: "gemini"
+    model: "gemini-2.5-flash"
+    key_env: "GEMINI_API_KEY"
+    cost_per_1k_in: 0.0001
+    cost_per_1k_out: 0.0004
+    context_size: 1048576
+    strengths: ["vision", "multimodal", "fast_replies"]
+    allowed_bots: ["burmonte", "chappa", "quantbot"]
+    priority: 4
+    timeout_ms: 10000
+    enabled: true
+
+  # --- OpenAI Native API ---
+  - id: "openai-native-mini"
+    type: "openai"
+    model: "gpt-4o-mini"
+    key_env: "OPENAI_API_KEY"
+    cost_per_1k_in: 0.00015
+    cost_per_1k_out: 0.0006
+    context_size: 128000
+    strengths: ["structured_json", "receipt_audit", "precision"]
+    allowed_bots: ["burmonte"]
+    priority: 5
+    timeout_ms: 10000
+    enabled: true
+
+  # --- Ollama Local (Offline / No-Internet Backup) ---
+  - id: "ollama-local-tiny"
+    type: "ollama"
+    model: "llama3.2:1b"
+    base_url: "http://localhost:11434"
+    cost_per_1k_in: 0.00
+    cost_per_1k_out: 0.00
+    context_size: 8192
+    strengths: ["offline_backup", "fast_classification"]
+    allowed_bots: ["burmonte", "chappa", "quantbot"]
+    priority: 6
+    timeout_ms: 15000
+    enabled: true
