@@ -1,0 +1,29 @@
+{
+  "id": "cd",
+  "name": "Change Directory (cd / cl)",
+  "binary": "ls",
+  "category": "Files",
+  "description": "Navigate into subfolders, switch active environment directory, and list contents",
+  "requires_sudo": false,
+  "danger_level": "low",
+  "commands": [
+    {
+      "id": "navigate_folder",
+      "label": "Enter Directory (cd / cl)",
+      "description": "Navigate into a subfolder (e.g. theHarvester, my_osint_env, ..) and list its files",
+      "args_template": ["-la", "{folder}"],
+      "output_parser": "table",
+      "fields": [
+        {
+          "name": "folder",
+          "label": "Folder to Enter (cd / cl)",
+          "type": "text",
+          "default": ".",
+          "required": true,
+          "validate": "existing_path",
+          "placeholder": "e.g. theHarvester, my_osint_env, RED_HAWK, .."
+        }
+      ]
+    }
+  ]
+}

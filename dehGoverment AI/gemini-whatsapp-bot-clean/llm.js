@@ -119,6 +119,28 @@ async function imageJson(prompt, mime, b64, { prefer = 'openai' } = {}) {
   });
 }
 
+// Image -> Text/Markdown analysis. Gemini first (free & fast), OpenAI backup.
+async function imageTextCompletion(prompt, mime = 'image/jpeg', b64, { prefer = 'gemini' } = {}) {
+  return runOrdered('imageText', prefer, {
+    gemini: () => geminiGenerate([prompt, { inlineData: { mimeType: mime, data: b64 } }], { json: false, temperature: 0.1, maxModels: 2 }),
+    openai: async () => {
+      if (!openaiClient) throw new Error('No OpenAI key configured');
+      const r = await openaiClient.chat.completions.create({
+        model: OPENAI_VISION_MODEL,
+        temperature: 0.2,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'text', text: prompt },
+            { type: 'image_url', image_url: { url: `data:${mime};base64,${b64}`, detail: 'high' } }
+          ]
+        }]
+      });
+      return r.choices[0].message.content;
+    }
+  });
+}
+
 // Voice note -> { transcript, model }. OpenAI first: gpt-4o-mini-transcribe (better with accents), whisper-1 backup, then Gemini.
 async function audioTranscript(prompt, mime, b64, { prefer = 'openai', vocab = '' } = {}) {
   return runOrdered('audio', prefer, {
@@ -146,4 +168,4 @@ async function audioTranscript(prompt, mime, b64, { prefer = 'openai', vocab = '
 
 function getOpenAI() { return openaiClient; }
 
-module.exports = { configure, hasOpenAI, getOpenAI, jsonCompletion, textCompletion, imageJson, audioTranscript, stats, OPENAI_MODEL };
+module.exports = { configure, hasOpenAI, getOpenAI, jsonCompletion, textCompletion, imageJson, imageTextCompletion, audioTranscript, stats, OPENAI_MODEL };

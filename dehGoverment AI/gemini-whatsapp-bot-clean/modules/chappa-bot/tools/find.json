@@ -1,0 +1,56 @@
+{
+  "id": "find",
+  "name": "Find Files (find)",
+  "binary": "find",
+  "category": "Files",
+  "description": "Locate files and folders matching specific patterns, extensions, or types",
+  "requires_sudo": false,
+  "danger_level": "low",
+  "commands": [
+    {
+      "id": "find_by_name",
+      "label": "Search by Name / Extension",
+      "description": "Find files matching a specific pattern (e.g. *.py, *.txt, *.sh, *.php)",
+      "args_template": ["{base_dir}", "-maxdepth", "4", "-name", "{name_pattern}"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "base_dir",
+          "label": "Starting Directory",
+          "type": "text",
+          "default": "~",
+          "required": true,
+          "validate": "existing_path",
+          "placeholder": "e.g. ~, theHarvester, or RED_HAWK"
+        },
+        {
+          "name": "name_pattern",
+          "label": "Filename Pattern",
+          "type": "text",
+          "default": "*.py",
+          "required": true,
+          "validate": "safe_filename",
+          "placeholder": "e.g. *.py, *.php, *.txt, or *config*"
+        }
+      ]
+    },
+    {
+      "id": "find_directories",
+      "label": "List All Subdirectories",
+      "description": "Find all folders and subdirectories under the chosen path",
+      "args_template": ["{base_dir}", "-maxdepth", "3", "-type", "d"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "base_dir",
+          "label": "Starting Directory",
+          "type": "text",
+          "default": "~",
+          "required": true,
+          "validate": "existing_path",
+          "placeholder": "e.g. ~"
+        }
+      ]
+    }
+  ]
+}

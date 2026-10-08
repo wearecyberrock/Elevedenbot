@@ -1,0 +1,66 @@
+{
+  "id": "maigret",
+  "name": "Maigret (Dossier OSINT)",
+  "binary": "maigret",
+  "category": "OSINT & Security",
+  "description": "Collect a comprehensive dossier on a person by username across thousands of sites and search engines.",
+  "requires_sudo": false,
+  "danger_level": "low",
+  "timeout_seconds": 240,
+  "commands": [
+    {
+      "id": "quick_scan",
+      "label": "Top Sites Scan",
+      "description": "Quickly inspects the most popular 500 online platforms for the target username.",
+      "args_template": ["{username}", "--top-sites", "500", "--no-progressbar", "--no-color"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "username",
+          "label": "Target Username",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. target_user"
+        }
+      ]
+    },
+    {
+      "id": "full_dossier",
+      "label": "Full Dossier Scan (-a)",
+      "description": "Exhaustive scan of thousands of platforms with recursive account extraction.",
+      "args_template": ["{username}", "-a", "--no-progressbar", "--no-color"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "username",
+          "label": "Target Username",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. target_user"
+        }
+      ]
+    },
+    {
+      "id": "html_report",
+      "label": "Generate HTML Report (-H)",
+      "description": "Collects accounts and compiles an interactive HTML dossier report in reports/ folder.",
+      "args_template": ["{username}", "-H", "--no-progressbar", "--no-color"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "username",
+          "label": "Target Username",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. target_user"
+        }
+      ]
+    }
+  ]
+}

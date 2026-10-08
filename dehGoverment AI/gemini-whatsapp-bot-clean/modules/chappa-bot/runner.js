@@ -1,0 +1,458 @@
+const { spawn } = require('child_process');
+const { validateField } = require('./validators');
+const crypto = require('crypto');
+
+/**
+ * Builds an argument array safely by substituting placeholder values.
+ * Placeholders are specified as "{field_name}".
+ */
+function buildArgArray(argsTemplate, fields, fieldValues) {
+  const result = [];
+
+  // Map fields by name for quick reference
+  const fieldMap = new Map();
+  (fields || []).forEach(f => fieldMap.set(f.name, f));
+
+  for (const token of argsTemplate) {
+    // Check if token contains a placeholder like {target}
+    const match = token.match(/^\{([a-zA-Z0-9_-]+)\}$/);
+    if (match) {
+      const fieldName = match[1];
+      const fieldDef = fieldMap.get(fieldName);
+      const val = fieldValues[fieldName];
+
+      if (fieldDef && fieldDef.type === 'checkbox') {
+        // If checkbox is checked (truthy), include the flag or value
+        if (val) {
+          result.push(token);
+        }
+      } else if (fieldDef && fieldDef.type === 'multiselect') {
+        if (Array.isArray(val)) {
+          val.forEach(item => result.push(String(item)));
+        }
+      } else {
+        if (val !== undefined && val !== null && val !== '') {
+          result.push(String(val));
+        }
+      }
+    } else {
+      // Check for partial inline placeholder like --port={port}
+      if (token.includes('{') && token.includes('}')) {
+        let replaced = token;
+        token.replace(/\{([a-zA-Z0-9_-]+)\}/g, (fullMatch, fieldName) => {
+          const val = fieldValues[fieldName] !== undefined ? fieldValues[fieldName] : '';
+          replaced = replaced.replace(fullMatch, String(val));
+        });
+        result.push(replaced);
+      } else {
+        result.push(token);
+      }
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Executes a tool command safely in WSL / Linux environment with argument array (subprocess shell=False).
+ */
+class CommandRunner {
+  constructor(toolLoader, historyDb, io) {
+    this.toolLoader = toolLoader;
+    this.historyDb = historyDb;
+    this.io = io;
+    this.activeProcesses = new Map(); // runId -> childProcess
+  }
+
+  startCommand({ toolId, commandId, fieldValues, cwd = '~', userAccount = 'local-operator' }) {
+    const runId = crypto.randomUUID();
+    const startTime = Date.now();
+
+    // 1. Verify Tool exists
+    const tool = this.toolLoader.get(toolId);
+    if (!tool) {
+      throw new Error(`Tool "${toolId}" not found in loaded definitions.`);
+    }
+
+    // 2. Allowlist Check
+    if (!this.toolLoader.isBinaryAllowed(tool.binary)) {
+      throw new Error(`Binary "${tool.binary}" is not in the system allowlist.`);
+    }
+
+    // 3. Verify Command exists
+    const cmd = tool.commands.find(c => c.id === commandId);
+    if (!cmd) {
+      throw new Error(`Command "${commandId}" not found for tool "${toolId}".`);
+    }
+
+    // 4. Validate fields against declared validators
+    const fields = cmd.fields || [];
+    for (const field of fields) {
+      const val = fieldValues ? fieldValues[field.name] : undefined;
+
+      if (field.required && (val === undefined || val === null || val === '')) {
+        throw new Error(`Field "${field.label || field.name}" is required.`);
+      }
+
+      if (val !== undefined && val !== null && val !== '') {
+        if (field.validate) {
+          const isValid = validateField(field.validate, val);
+          if (!isValid) {
+            throw new Error(`Field "${field.label || field.name}" failed validation (${field.validate}): invalid value "${val}"`);
+          }
+        }
+      }
+    }
+
+    // 5. Build Safe Argument Array
+    // Automatically expand ~ or relative path appropriately for Ubuntu user home
+    const sanitizedFieldValues = { ...(fieldValues || {}) };
+    for (const key of Object.keys(sanitizedFieldValues)) {
+      if (typeof sanitizedFieldValues[key] === 'string') {
+        let v = sanitizedFieldValues[key].trim();
+        if (v === '~' || v.startsWith('~/')) {
+          sanitizedFieldValues[key] = v.replace(/^~/, '/home/code');
+        }
+      }
+    }
+
+    const argArray = buildArgArray(cmd.args_template, fields, sanitizedFieldValues);
+
+    // Normalize execution working directory (cwd)
+    let executionCwd = cwd ? cwd.trim() : '~';
+    if (executionCwd === '~' || executionCwd.startsWith('~/')) {
+      executionCwd = executionCwd.replace(/^~/, '/home/code');
+    } else if (!executionCwd.startsWith('/') && !executionCwd.startsWith('\\')) {
+      // Relative path: anchor to /home/code/
+      executionCwd = `/home/code/${executionCwd}`;
+    }
+
+    // Full terminal representation for display/logging
+    const promptDisplay = executionCwd.startsWith('/home/code') ? executionCwd.replace('/home/code', '~') : executionCwd;
+    const fullCmdStr = `${tool.requires_sudo ? 'sudo ' : ''}${tool.binary} ${argArray.map(a => a.includes(' ') ? `"${a}"` : a).join(' ')}`.trim();
+
+    // 6. Record run in SQLite
+    this.historyDb.insertRun({
+      id: runId,
+      tool_id: tool.id,
+      command_id: cmd.id,
+      command_label: cmd.label,
+      binary: tool.binary,
+      args: argArray,
+      field_values: fieldValues || {},
+      full_command_str: fullCmdStr,
+      danger_level: tool.danger_level || 'low',
+      requires_sudo: tool.requires_sudo,
+      start_time: startTime,
+      user_account: userAccount
+    });
+
+    // Notify clients that run started
+    this.io.emit('run_started', {
+      runId,
+      toolId: tool.id,
+      commandId: cmd.id,
+      commandLabel: cmd.label,
+      fullCommandStr: fullCmdStr,
+      argArray,
+      outputParser: cmd.output_parser || 'raw',
+      dangerLevel: tool.danger_level,
+      requiresSudo: tool.requires_sudo,
+      cwd: promptDisplay,
+      startTime
+    });
+
+    // 7. Execute using WSL directly in the selected working directory
+    const spawnBinary = 'wsl';
+    const wslPathEnv = 'PATH=/home/code/my_osint_env/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+    const spawnArgs = tool.requires_sudo
+      ? ['--cd', executionCwd, '-e', 'sudo', 'env', wslPathEnv, tool.binary, ...argArray]
+      : ['--cd', executionCwd, '-e', 'env', wslPathEnv, tool.binary, ...argArray];
+
+    let stdoutAcc = '';
+    let stderrAcc = '';
+    const timeoutMs = (tool.timeout_seconds || 30) * 1000;
+
+    // Send instant terminal prompt echo
+    const initialPrompt = `code@SRL-SLR1:${promptDisplay}$ ${fullCmdStr}\n`;
+    this.io.emit('run_output', { runId, stream: 'stdout', chunk: initialPrompt });
+
+    let killedDueToTimeout = false;
+    const child = spawn(spawnBinary, spawnArgs, {
+      shell: false, // CRITICAL: NEVER EXECUTE IN SHELL
+      windowsHide: true
+    });
+
+    this.activeProcesses.set(runId, child);
+
+    // Handle Timeout
+    const timer = setTimeout(() => {
+      killedDueToTimeout = true;
+      this.io.emit('run_output', { runId, stream: 'stderr', chunk: `\n[TIMEOUT] Process exceeded timeout limit of ${tool.timeout_seconds || 30}s. Terminating.` });
+      try {
+        child.kill('SIGTERM');
+      } catch (e) {}
+    }, timeoutMs);
+
+    child.stdout.on('data', (data) => {
+      const text = data.toString('utf8');
+      stdoutAcc += text;
+      this.io.emit('run_output', { runId, stream: 'stdout', chunk: text });
+    });
+
+    child.stderr.on('data', (data) => {
+      const text = data.toString('utf8');
+      stderrAcc += text;
+      this.io.emit('run_output', { runId, stream: 'stderr', chunk: text });
+    });
+
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      this.activeProcesses.delete(runId);
+      const endTime = Date.now();
+      const durationMs = endTime - startTime;
+      stderrAcc += `\nFailed to start process: ${err.message}`;
+
+      this.historyDb.updateRun(runId, {
+        exit_code: -1,
+        stdout: stdoutAcc,
+        stderr: stderrAcc,
+        end_time: endTime,
+        duration_ms: durationMs
+      });
+
+      this.io.emit('run_completed', {
+        runId,
+        exitCode: -1,
+        stdout: stdoutAcc,
+        stderr: stderrAcc,
+        durationMs,
+        error: err.message
+      });
+    });
+
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      this.activeProcesses.delete(runId);
+      const endTime = Date.now();
+      const durationMs = endTime - startTime;
+
+      this.historyDb.updateRun(runId, {
+        exit_code: code,
+        stdout: stdoutAcc,
+        stderr: stderrAcc,
+        end_time: endTime,
+        duration_ms: durationMs
+      });
+
+      this.io.emit('run_completed', {
+        runId,
+        exitCode: code,
+        stdout: stdoutAcc,
+        stderr: stderrAcc,
+        durationMs
+      });
+    });
+
+    return {
+      runId,
+      fullCommandStr: fullCmdStr,
+      status: 'running'
+    };
+  }
+
+  runCommand(options) {
+    return new Promise((resolve) => {
+      const started = this.startCommand(options);
+      const handler = (data) => {
+        if (data.runId === started.runId) {
+          resolve(data);
+        }
+      };
+      this.io.on('run_completed', handler);
+    });
+  }
+
+  startChainCommand({ chainId, chainName, compiledCommand, cwd = '~', userAccount = 'local-operator' }) {
+    if (!compiledCommand || typeof compiledCommand !== 'string' || !compiledCommand.trim()) {
+      throw new Error('Missing or empty chained command string.');
+    }
+
+    const runId = crypto.randomUUID();
+    const startTime = Date.now();
+
+    let executionCwd = cwd ? cwd.trim() : '~';
+    if (executionCwd === '~' || executionCwd.startsWith('~/')) {
+      executionCwd = executionCwd.replace(/^~/, '/home/code');
+    } else if (!executionCwd.startsWith('/') && !executionCwd.startsWith('\\')) {
+      executionCwd = `/home/code/${executionCwd}`;
+    }
+
+    const promptDisplay = executionCwd.startsWith('/home/code') ? executionCwd.replace('/home/code', '~') : executionCwd;
+    const fullCmdStr = compiledCommand.trim();
+
+    // 1. Record run in SQLite
+    this.historyDb.insertRun({
+      id: runId,
+      tool_id: 'custom_chain',
+      command_id: chainId || 'chain_execution',
+      command_label: chainName || 'Custom Command Chain',
+      binary: 'chain',
+      args: ['bash', '-c', fullCmdStr],
+      field_values: {},
+      full_command_str: fullCmdStr,
+      danger_level: 'medium',
+      requires_sudo: false,
+      start_time: startTime,
+      user_account: userAccount
+    });
+
+    // 2. Notify clients that run started
+    this.io.emit('run_started', {
+      runId,
+      toolId: 'custom_chain',
+      commandId: chainId || 'chain_execution',
+      commandLabel: chainName || 'Custom Command Chain',
+      fullCommandStr: fullCmdStr,
+      argArray: ['bash', '-c', fullCmdStr],
+      outputParser: 'raw',
+      dangerLevel: 'medium',
+      requiresSudo: false,
+      cwd: promptDisplay,
+      startTime
+    });
+
+    // 3. Normalize Windows UNC WSL paths for WSL bash
+    let normalizedCmd = fullCmdStr
+      .replace(/\\\\wsl\.localhost\\Ubuntu/gi, '')
+      .replace(/\\\\wsl\$\\Ubuntu/gi, '')
+      .replace(/\\\\wsl\.localhost/gi, '')
+      .replace(/\\\\wsl\$/gi, '');
+    
+    // Normalize pushd / cd Windows path slashes
+    normalizedCmd = normalizedCmd.replace(/(pushd|cd)\s+([^\s&]+)/gi, (m, op, targetPath) => {
+      return `${op} ${targetPath.replace(/\\/g, '/')}`;
+    });
+
+    const wslPathEnv = 'PATH=/home/code/my_osint_env/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+    const spawnBinary = 'wsl';
+    const spawnArgs = ['--cd', executionCwd, '-e', 'env', wslPathEnv, 'bash', '-c', normalizedCmd];
+
+    let stdoutAcc = '';
+    let stderrAcc = '';
+    const timeoutMs = 120000;
+
+    const initialPrompt = `code@SRL-SLR1:${promptDisplay}$ ${fullCmdStr}\n`;
+    this.io.emit('run_output', { runId, stream: 'stdout', chunk: initialPrompt });
+
+    let killedDueToTimeout = false;
+    const child = spawn(spawnBinary, spawnArgs, {
+      shell: false,
+      windowsHide: true
+    });
+
+    this.activeProcesses.set(runId, child);
+
+    const timer = setTimeout(() => {
+      killedDueToTimeout = true;
+      this.io.emit('run_output', { runId, stream: 'stderr', chunk: `\n[TIMEOUT] Custom Chain exceeded timeout limit of 120s. Terminating.` });
+      try { child.kill('SIGTERM'); } catch (e) {}
+    }, timeoutMs);
+
+    child.stdout.on('data', (data) => {
+      const text = data.toString('utf8');
+      stdoutAcc += text;
+      this.io.emit('run_output', { runId, stream: 'stdout', chunk: text });
+    });
+
+    child.stderr.on('data', (data) => {
+      const text = data.toString('utf8');
+      stderrAcc += text;
+      this.io.emit('run_output', { runId, stream: 'stderr', chunk: text });
+    });
+
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      this.activeProcesses.delete(runId);
+      const endTime = Date.now();
+      const durationMs = endTime - startTime;
+      stderrAcc += `\nFailed to start chain process: ${err.message}`;
+
+      this.historyDb.updateRun(runId, {
+        exit_code: -1,
+        stdout: stdoutAcc,
+        stderr: stderrAcc,
+        end_time: endTime,
+        duration_ms: durationMs
+      });
+
+      this.io.emit('run_completed', {
+        runId,
+        exitCode: -1,
+        stdout: stdoutAcc,
+        stderr: stderrAcc,
+        durationMs,
+        error: err.message
+      });
+    });
+
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      this.activeProcesses.delete(runId);
+      const endTime = Date.now();
+      const durationMs = endTime - startTime;
+
+      this.historyDb.updateRun(runId, {
+        exit_code: code,
+        stdout: stdoutAcc,
+        stderr: stderrAcc,
+        end_time: endTime,
+        duration_ms: durationMs
+      });
+
+      this.io.emit('run_completed', {
+        runId,
+        exitCode: code,
+        stdout: stdoutAcc,
+        stderr: stderrAcc,
+        durationMs,
+        timedOut: killedDueToTimeout
+      });
+    });
+
+    return {
+      runId,
+      fullCommandStr: fullCmdStr,
+      startTime
+    };
+  }
+
+  sendInput(runId, text) {
+    const child = this.activeProcesses.get(runId);
+    if (child && child.stdin && child.stdin.writable) {
+      child.stdin.write(text);
+      return true;
+    }
+    return false;
+  }
+
+  cancelCommand(runId) {
+    const child = this.activeProcesses.get(runId);
+    if (child) {
+      try {
+        child.kill('SIGKILL');
+        this.activeProcesses.delete(runId);
+        this.io.emit('run_output', { runId, stream: 'stderr', chunk: '\n[CANCELLED] Process cancelled by user request.' });
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+    return false;
+  }
+}
+
+module.exports = {
+  buildArgArray,
+  CommandRunner
+};

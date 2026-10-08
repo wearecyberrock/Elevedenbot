@@ -1,193 +1,493 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Chappa — security tool hub</title>
-<style>
-:root{--ink:#0a0708;--panel:#140e10;--line:#2c1c20;--text:#f1dfe0;--dim:#9b7f84;--hot:#ff2a4d;--ember:#ffb347;--ok:#5be39b;--mono:ui-monospace,"Cascadia Code",Consolas,monospace}
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--ink);color:var(--text);font:14px/1.5 system-ui,sans-serif;height:100vh;display:grid;grid-template-columns:300px 1fr 320px;grid-template-rows:auto 1fr;overflow:hidden}
-button,input,textarea,select{font:inherit;color:inherit}
-button{background:none;border:1px solid var(--line);padding:6px 10px;cursor:pointer;border-radius:4px}
-button:hover{border-color:var(--hot)}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
-button.on{background:var(--hot);border-color:var(--hot);color:#fff}
-header{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
-header .sp{flex:1}#status{font:12px var(--mono);color:var(--dim)}#status b{color:var(--ember)}
-aside,main{min-height:0;display:flex;flex-direction:column}
-aside{padding:14px;gap:10px;overflow:auto}aside.l{border-right:1px solid var(--line)}aside.r{border-left:1px solid var(--line)}
-h2{font-size:12px;font-weight:600;color:var(--dim);letter-spacing:.04em}
-.tool{border:1px solid var(--line);background:var(--panel);padding:8px 10px;border-radius:4px;display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;align-items:center}
-.tool small{grid-column:2/4;color:var(--dim)}.tool .k{font:11px var(--mono);color:var(--ember)}
-.tool.sel{border-color:var(--hot)}
-#drop{border:1px dashed var(--line);padding:14px;text-align:center;color:var(--dim);border-radius:4px}#drop.over{border-color:var(--hot);color:var(--text)}
-form.add{display:grid;gap:6px}
-input,textarea,select{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 8px;width:100%}
-.hero{position:relative;padding:8px 24px 0}
-#mark{width:100%;height:auto;display:block;max-height:34vh}
-#sub{position:absolute;left:28px;bottom:6px;font:12px var(--mono);color:var(--dim)}
-#out{flex:1;min-height:0;overflow:auto;margin:0 24px;padding:12px;border:1px solid var(--line);background:#0d0809;border-radius:4px;font:13px/1.55 var(--mono);white-space:pre-wrap}
-.m{margin-bottom:10px}.m.u{color:var(--ember)}.m.c{color:var(--ok)}.m i{color:var(--dim);font-style:normal}
-.bar{display:flex;gap:8px;padding:12px 24px}.bar input{flex:1;font-family:var(--mono)}
-#mic.rec{background:var(--hot);border-color:var(--hot)}
-.chip{display:inline-block;border:1px solid var(--line);padding:1px 8px;border-radius:99px;font:11px var(--mono);margin:2px 4px 2px 0}
-.hid{display:none}
-@media(max-width:1000px){body{grid-template-columns:1fr;height:auto;overflow:auto}aside.l,aside.r{border:0}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important}}
-</style></head><body>
-<header>
-  <strong style="letter-spacing:.2em">CHAPPA</strong><span id="status">standby — say <b>"chappa boot up"</b> or press the mic</span><span class="sp"></span>
-  <button id="patois" class="on" title="Jamaican Patois replies">Patois</button>
-  <button id="rude" class="on" title="Roast mode">Roast</button>
-  <button id="speak" class="on" title="Read replies aloud">Voice out</button>
-  <button id="term" title="Open real Ubuntu terminal">Terminal</button>
-</header>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CHAPPA — GUI Command Builder for CLI Tools</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Ubuntu+Mono:ital,wght@0,400;0,700;1,400&family=Ubuntu:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./vendor/xterm.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="./vendor/xterm.js"></script>
+  <script src="./vendor/addon-fit.js"></script>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Sidebar / Tool Navigator -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo-icon"><i class="fa-solid fa-terminal"></i></div>
+        <div>
+          <h1 class="brand-title">CHAPPA</h1>
+          <span class="brand-subtitle">CLI GUI Engine v1.0</span>
+        </div>
+      </div>
 
-<aside class="l">
-  <h2>TOOL REGISTRY</h2>
-  <div id="drop">Drop a tool's README, script, or manifest.json here</div>
-  <form class="add" id="addForm">
-    <input id="tName" placeholder="Name (e.g. nmap, Shodan API)" required>
-    <select id="tType"><option>open-source</option><option>api</option><option>binary</option><option>script</option><option>framework</option></select>
-    <input id="tCmd" placeholder="Run command or endpoint">
-    <textarea id="tNotes" rows="3" placeholder="What it does, inputs, outputs, licence"></textarea>
-    <button>Add to registry</button>
-  </form>
+      <div class="search-box">
+        <i class="fa-solid fa-magnifying-glass search-icon"></i>
+        <input type="text" id="tool-search" placeholder="Search CLI tools..." autocomplete="off">
+      </div>
 
-  <div style="margin-top: 15px; border-top: 1px solid var(--line); padding-top: 12px;">
-    <h2>ZERO-TOKEN LOCAL RUNNER</h2>
-    <div style="display:grid; grid-template-columns: 1fr auto; gap: 6px; margin-top: 8px;">
-      <select id="localCmdSelect">
-        <option value="uptime">System Uptime (uptime)</option>
-        <option value="df">Disk Space (df -h)</option>
-        <option value="whoami">User Info (whoami)</option>
-        <option value="ping">Network Check (ping localhost)</option>
-      </select>
-      <button id="runLocalCmdBtn" style="background:var(--ok); color:#000; font-weight:700;">EXECUTE</button>
-    </div>
-    <div id="localRunnerOutput" style="margin-top: 10px; font-family: var(--mono); font-size: 11px; background: #000; padding: 8px; border-radius: 4px; max-height: 140px; overflow: auto; display: none;"></div>
+      <!-- Dedicated Custom Command Chain Builder Tab -->
+      <div class="custom-cmd-tab-nav">
+        <button id="custom-command-tab-btn" class="custom-cmd-nav-btn" title="Open Custom Command Chain Builder">
+          <div class="custom-cmd-nav-left">
+            <i class="fa-solid fa-link"></i>
+            <span>Custom Command</span>
+          </div>
+          <span class="custom-cmd-badge">CHAIN</span>
+        </button>
+      </div>
+
+      <nav class="tool-nav">
+        <div class="nav-section-title">CATEGORIES & TOOLS</div>
+        <div id="tool-list" class="tool-list">
+          <!-- Dynamically populated from /api/tools -->
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="view-saved-btn" class="footer-btn"><i class="fa-solid fa-bookmark"></i> Presets</button>
+        <button id="view-history-btn" class="footer-btn"><i class="fa-solid fa-clock-rotate-left"></i> History</button>
+        <button id="view-audit-btn" class="footer-btn"><i class="fa-solid fa-shield-halved"></i> Audit</button>
+      </div>
+    </aside>
+
+    <!-- Main Command Workspace -->
+    <main class="main-content">
+      <header class="top-bar">
+        <div class="tool-header-info">
+          <span id="active-category" class="category-pill">Files</span>
+          <h2 id="active-tool-title">List Directory (ls)</h2>
+          <span id="active-danger-badge" class="danger-badge low">low danger</span>
+          <span id="active-sudo-badge" class="sudo-badge hidden"><i class="fa-solid fa-lock"></i> sudo</span>
+        </div>
+        
+        <!-- Global Environment Directory Selector -->
+        <div class="global-env-wrapper">
+          <label class="env-label" for="global-cwd-select"><i class="fa-solid fa-folder-tree"></i> Active Directory:</label>
+          <select id="global-cwd-select" class="global-cwd-select" title="Change Ubuntu Environment Directory">
+            <option value="~">Entire Home (~ / /home/code)</option>
+            <option value="theHarvester">theHarvester (~/theHarvester)</option>
+            <option value="my_osint_env">my_osint_env (~/my_osint_env)</option>
+            <option value="osint-toolkit">osint-toolkit (~/osint-toolkit)</option>
+            <option value="RED_HAWK">RED_HAWK (~/RED_HAWK)</option>
+            <option value="Blackeye">Blackeye (~/Blackeye)</option>
+            <option value="yuhtooredeye">yuhtooredeye (~/yuhtooredeye)</option>
+            <option value="Desktop">Desktop (/mnt/c/Users/shaki/Desktop)</option>
+          </select>
+          <button id="open-explorer-btn" class="btn btn-sm btn-secondary" title="Open Ubuntu File Explorer & Search"><i class="fa-solid fa-folder-open"></i> Browse</button>
+          <button id="open-vscode-btn" class="btn btn-sm btn-secondary" title="Open Active Directory in VS Code"><i class="fa-solid fa-code" style="color:#38bdf8"></i> VS Code</button>
+          <button id="open-win-explorer-btn" class="btn btn-sm btn-secondary" title="Open Active Directory in Windows Explorer"><i class="fa-regular fa-folder" style="color:#f59e0b"></i> PC Folder</button>
+        </div>
+
+        <div class="quick-status">
+          <div class="env-badge" id="env-badge" title="Active Host Environment">
+            <i class="fa-brands fa-ubuntu" style="color: #e95420; font-size: 1rem;"></i>
+            <span id="env-text">Ubuntu 24.04 (user: code)</span>
+          </div>
+          <span class="status-indicator ready" id="connection-status">
+            <span class="status-dot"></span> Online
+          </span>
+        </div>
+      </header>
+
+      <!-- Command Tabs -->
+      <div class="tabs-container" id="command-tabs">
+        <!-- Rendered dynamically -->
+      </div>
+
+      <!-- Command Workspace Panel -->
+      <div class="workspace-body">
+        <div class="form-container" id="standard-form-container">
+          <div class="command-meta">
+            <p id="command-description" class="command-desc">Command description...</p>
+          </div>
+
+          <!-- Dynamic Form -->
+          <form id="command-form" class="dynamic-form" onsubmit="return false;">
+            <div id="fields-container" class="fields-grid">
+              <!-- Dynamically populated inputs -->
+            </div>
+
+            <!-- Live Terminal Command Preview -->
+            <div class="preview-box">
+              <div class="preview-header">
+                <span><i class="fa-solid fa-code"></i> LIVE COMMAND PREVIEW (Argument Array Safe)</span>
+                <button type="button" class="copy-btn" id="copy-preview-btn" title="Copy preview"><i class="fa-regular fa-copy"></i> Copy</button>
+              </div>
+              <div class="preview-code-wrap">
+                <code id="command-preview-text">ls -la .</code>
+              </div>
+            </div>
+
+            <!-- Execution Actions -->
+            <div class="form-actions">
+              <button id="run-btn" class="btn btn-primary" type="button">
+                <i class="fa-solid fa-play"></i> <span id="run-btn-text">Run Command</span>
+              </button>
+              <button id="save-action-btn" class="btn btn-secondary" type="button" title="Save this configured command as a 1-click Preset">
+                <i class="fa-regular fa-bookmark"></i> Save Preset
+              </button>
+              <button id="queue-btn" class="btn btn-secondary" type="button" title="Add this command to queue">
+                <i class="fa-solid fa-list-check"></i> <span id="queue-btn-text">Queue Command</span>
+              </button>
+              <button id="cancel-btn" class="btn btn-danger hidden" type="button">
+                <i class="fa-solid fa-stop"></i> Cancel
+              </button>
+            </div>
+          </form>
+
+          <!-- Command Queue Panel -->
+          <div id="queue-panel" class="queue-panel hidden">
+            <div class="queue-header">
+              <span><i class="fa-solid fa-layer-group"></i> Command Queue (<span id="queue-count">0</span>)</span>
+              <div class="queue-actions">
+                <button id="run-queue-btn" class="btn btn-sm btn-success"><i class="fa-solid fa-forward"></i> Run All</button>
+                <button id="clear-queue-btn" class="btn btn-sm btn-secondary"><i class="fa-solid fa-trash"></i> Clear</button>
+              </div>
+            </div>
+            <div id="queue-items-list" class="queue-items-list">
+              <!-- Dynamically queued commands -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Dedicated Custom Command Chain Builder Panel -->
+        <div id="chain-builder-container" class="chain-builder-container hidden">
+          <div class="chain-builder-header">
+            <div class="chain-title-wrap">
+              <span class="chain-pill-purple"><i class="fa-solid fa-link"></i> CHAIN BUILDER</span>
+              <h3>Custom Command Chain Builder</h3>
+            </div>
+            <p class="chain-desc">
+              Paste individual commands and click <strong>Add a Chain</strong> to link them into an atomic execution sequence. Chained commands are compiled with <code>&amp;&amp;</code> so the pipeline halts immediately if any step fails.
+            </p>
+          </div>
+
+          <!-- Command Input & Add Chain Row -->
+          <div class="chain-input-card">
+            <label class="field-label" for="chain-step-input">
+              <i class="fa-solid fa-terminal"></i> Paste Single Command Step:
+            </label>
+            <div class="chain-input-row">
+              <input type="text" id="chain-step-input" class="field-input chain-step-input" placeholder="e.g. pushd \\wsl.localhost\Ubuntu\home\code\placeholder" autocomplete="off">
+              <button type="button" id="add-chain-btn" class="btn btn-purple">
+                <i class="fa-solid fa-link"></i> Add a Chain
+              </button>
+            </div>
+          </div>
+
+          <!-- Visual Chain Sequence Steps -->
+          <div class="chain-sequence-section">
+            <div class="section-subheading">
+              <span><i class="fa-solid fa-diagram-project"></i> Execution Sequence (<span id="chain-steps-count">0</span> steps)</span>
+              <span class="step-hint">Stops immediately on failure (&amp;&amp;)</span>
+            </div>
+            <div id="chain-steps-list" class="chain-steps-list">
+              <div class="empty-chain-placeholder" id="empty-chain-placeholder">
+                <i class="fa-solid fa-arrow-up"></i>
+                <p>Paste a command above and click "Add a Chain" to begin linking your multi-command workflow.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Compiled Output Preview -->
+          <div class="preview-box chain-preview-box">
+            <div class="preview-header">
+              <span><i class="fa-solid fa-code"></i> COMPILED ATOMIC CHAIN (Executes sequentially via &amp;&amp;)</span>
+              <button type="button" class="copy-btn" id="copy-chain-preview-btn" title="Copy compiled chain"><i class="fa-regular fa-copy"></i> Copy</button>
+            </div>
+            <div class="preview-code-wrap">
+              <code id="chain-compiled-preview">// No commands in chain yet</code>
+            </div>
+          </div>
+
+          <!-- Builder Actions -->
+          <div class="form-actions chain-actions">
+            <button id="run-chain-now-btn" class="btn btn-primary" type="button" disabled>
+              <i class="fa-solid fa-play"></i> Run Chain Now
+            </button>
+            <button id="open-save-chain-modal-btn" class="btn btn-purple" type="button" disabled>
+              <i class="fa-solid fa-floppy-disk"></i> Save Chain
+            </button>
+            <button id="clear-chain-btn" class="btn btn-secondary" type="button">
+              <i class="fa-solid fa-rotate-left"></i> Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Output Console & Parsers -->
+        <section class="output-panel" id="output-panel">
+          <div class="output-header" id="output-header">
+            <div class="output-header-left">
+              <i class="fa-solid fa-display"></i> Output Viewer
+              <span id="output-meta-status" class="output-status idle">Idle</span>
+            </div>
+            <div class="output-controls">
+              <button class="btn-toggle active" id="toggle-raw-view"><i class="fa-brands fa-ubuntu"></i> Ubuntu Terminal</button>
+              <button class="btn-toggle" id="toggle-parsed-view"><i class="fa-solid fa-table"></i> Parsed Table</button>
+              <button class="btn-toggle" id="toggle-ai-view"><i class="fa-solid fa-brain"></i> AI Review</button>
+              <button class="btn-icon" id="instant-copy-output-btn" title="Instant Copy Terminal Output"><i class="fa-solid fa-clipboard"></i> Copy</button>
+              <button class="btn-icon" id="restart-pty-btn" title="Reset / Restart Ubuntu Bash Shell"><i class="fa-solid fa-rotate"></i> Reset</button>
+              <button class="btn-icon" id="detach-output-btn" title="Detach into Movable Window"><i class="fa-solid fa-arrow-up-right-from-square"></i> Detach</button>
+              <button class="btn-icon" id="expand-output-btn" title="Expand / Minimize Panel"><i class="fa-solid fa-up-right-and-down-left-from-center"></i></button>
+              <button class="btn-icon" id="clear-output-btn" title="Clear console"><i class="fa-solid fa-eraser"></i></button>
+            </div>
+          </div>
+
+          <!-- Multi-Terminal Split Container -->
+          <div class="output-terminals-wrapper" id="terminals-wrapper">
+            <div class="terminal-pane active-pane" id="main-terminal-pane" data-pane-id="main">
+              <div class="pane-tab-bar">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span class="pane-title"><i class="fa-brands fa-ubuntu" style="color:#e95420"></i> Ubuntu 24.04 WSL Bash (code@SRL-SLR1)</span>
+                  <span class="pane-badge" id="main-pane-badge">Live Interactive</span>
+                </div>
+                <div class="terminal-staged-pill hidden" id="terminal-staged-pill">
+                  <span class="staged-pill-label" id="terminal-staged-label"><i class="fa-solid fa-code"></i> Staged:</span>
+                  <code id="terminal-staged-pill-cmd" class="staged-pill-cmd">ls -la</code>
+                  <button type="button" id="terminal-staged-run-btn" class="btn-staged-run" title="Run in Ubuntu Terminal"><i class="fa-solid fa-play"></i> Run</button>
+                </div>
+              </div>
+              <div class="output-content-area">
+                <div id="raw-terminal-view" class="terminal-container" style="padding:6px; height:100%; box-sizing:border-box;">
+                  <div id="xterm-container" style="width:100%; height:100%;"></div>
+                </div>
+                <div id="parsed-output-view" class="parsed-container hidden">
+                  <div class="empty-output">Select a tool and click "Run Command" to view structured results.</div>
+                </div>
+                <div id="ai-review-view" class="ai-review-container hidden">
+                  <div class="ai-header-bar">
+                    <div class="ai-header-title">
+                      <i class="fa-solid fa-brain" style="color:var(--primary)"></i>
+                      <strong>Gemini AI Intelligence Review</strong>
+                      <span class="ai-model-tag"><i class="fa-solid fa-bolt"></i> gemini-3.8-flash</span>
+                    </div>
+                    <button class="btn btn-sm btn-primary" id="trigger-ai-review-btn">
+                      <i class="fa-solid fa-wand-magic-sparkles"></i> Review Output
+                    </button>
+                  </div>
+                  <div id="ai-review-body" class="ai-review-content">
+                    <div class="empty-output">
+                      Run any command (e.g. theHarvester, hackingtool, ps, find) and click "Review Output" to receive an instant AI security analysis, entity extraction, and actionable follow-up CLI suggestions.
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive CLI Input Bar for Booting/Interacting with Tools -->
+          <div class="terminal-input-bar">
+            <span class="input-prompt-label" id="input-prompt-label" title="Ubuntu Terminal Input"><span class="ubuntu-prompt-user">code@SRL-SLR1</span><span class="ubuntu-prompt-colon">:</span><span class="ubuntu-prompt-path">~</span><span class="ubuntu-prompt-dollar">$</span></span>
+            <input type="text" id="terminal-cli-input" placeholder="Send input or select menu number (e.g. 1, 2, /search, exit)..." autocomplete="off">
+            <button id="terminal-send-btn" class="btn btn-sm btn-primary"><i class="fa-solid fa-paper-plane"></i> Send</button>
+          </div>
+        </section>
+      </div>
+    </main>
   </div>
 
-</aside>
+  <!-- Container for Movable/Draggable Floating Windows -->
+  <div id="floating-windows-container"></div>
 
-<main>
-  <div class="hero"><canvas id="mark" width="1200" height="300"></canvas><div id="sub">binary core · ubuntu / my_osint_env</div></div>
-  <div id="out"><div class="m"><i>Chappa is the hub. Add tools on the left, tick the ones you want, then Review or Combine on the right.</i></div></div>
-  <form class="bar" id="chat"><button type="button" id="mic">Mic</button><input id="msg" placeholder="Ask Chappa, or run a command in my_osint_env" autocomplete="off"><button class="on">Send</button></form>
-</main>
+  <!-- High / Medium Danger Confirmation Modal -->
+  <div id="confirm-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <i class="fa-solid fa-triangle-exclamation modal-warn-icon"></i>
+        <h3 id="confirm-modal-title">Security Confirmation</h3>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-modal-message">This command operates at an elevated danger level. Are you sure you want to execute it?</p>
+        <div class="confirm-command-box">
+          <code id="confirm-command-preview">sudo rm -rf /</code>
+        </div>
+        <div id="confirm-phrase-wrapper" class="phrase-input-wrap hidden">
+          <label>Type <strong id="required-phrase">ls</strong> to confirm execution:</label>
+          <input type="text" id="confirm-phrase-input" placeholder="Type command name to authorize">
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="modal-cancel-btn" class="btn btn-secondary">Cancel</button>
+        <button id="modal-proceed-btn" class="btn btn-danger">Execute Command</button>
+      </div>
+    </div>
+  </div>
 
-<aside class="r">
-  <h2>SELECTED (<span id="n">0</span>)</h2><div id="sel" style="color:var(--dim)">Tick tools in the registry.</div>
-  <button id="review">AI review: licence, risk, what it adds</button>
-  <button id="combine">Combine into one workflow</button>
-  <button id="gap">Find gaps in my toolset</button>
-  <h2 style="margin-top:12px">REGISTRY</h2><div id="list" style="display:grid;gap:8px"></div>
-  <h2 style="margin-top:12px">ENGINE</h2>
-  <input id="key" type="password" placeholder="Gemini API key (stored in this browser only)">
-</aside>
-<script src="speech.js"></script>
-<script>
-const $=id=>document.getElementById(id),LS=localStorage;
-let tools=JSON.parse(LS.chappa_tools||'[]'),sel=new Set(JSON.parse(LS.chappa_sel||'[]')),hist=[],busy=false,awake=false,state='dormant';
-const flags={patois:LS.c_pat!=='0',rude:LS.c_rude!=='0',speak:LS.c_spk!=='0'};
-$('key').value=LS.chappa_key||'';$('key').onchange=e=>LS.chappa_key=e.target.value.trim();
-function flagUI(){[['patois','patois'],['rude','rude'],['speak','speak']].forEach(([b,f])=>$(b).classList.toggle('on',flags[f]))}
-['patois','rude','speak'].forEach(k=>$(k).onclick=()=>{flags[k]=!flags[k];LS[{patois:'c_pat',rude:'c_rude',speak:'c_spk'}[k]]=flags[k]?1:0;flagUI()});flagUI();
+  <!-- Inspection / Right Click Modal -->
+  <div id="inspect-modal" class="modal hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <i class="fa-solid fa-circle-info"></i>
+        <h3>Inspect Command Details</h3>
+        <button class="modal-close-x" id="inspect-close-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="inspect-field">
+          <label>CLI Binary & Tool:</label>
+          <div id="inspect-binary" class="inspect-val"></div>
+        </div>
+        <div class="inspect-field">
+          <label><i class="fa-solid fa-lightbulb"></i> What this command does (Purpose & Flags):</label>
+          <div id="inspect-purpose" class="inspect-desc-box"></div>
+        </div>
+        <div class="inspect-field">
+          <label>Argument Array (Safe Structure):</label>
+          <pre id="inspect-arg-array" class="code-block"></pre>
+        </div>
+        <div class="inspect-field">
+          <label>Equivalent Terminal Command (Quoted):</label>
+          <div class="copy-bar">
+            <code id="inspect-terminal-str" class="code-str"></code>
+            <button id="inspect-copy-btn" class="btn btn-sm btn-secondary"><i class="fa-regular fa-copy"></i> Copy</button>
+          </div>
+        </div>
+        <div class="inspect-field">
+          <label>Stored Form Values:</label>
+          <pre id="inspect-field-values" class="code-block"></pre>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="inspect-edit-btn" class="btn btn-primary"><i class="fa-solid fa-pen-to-square"></i> Edit & Re-run in Form</button>
+        <button id="inspect-rerun-btn" class="btn btn-success"><i class="fa-solid fa-rotate-right"></i> Re-run Now</button>
+      </div>
+    </div>
+  </div>
 
-/* wordmark: CHAPPA drawn as live 1/0 matrix */
-const cv=$('mark'),cx=cv.getContext('2d'),off=document.createElement('canvas');off.width=cv.width;off.height=cv.height;
-const o=off.getContext('2d');o.fillStyle='#fff';o.font='900 250px Impact,"Arial Black",sans-serif';o.textAlign='center';o.textBaseline='middle';o.fillText('CHAPPA',600,160);
-const px=o.getImageData(0,0,off.width,off.height).data,S=10,C=cv.width/S,R=cv.height/S,g=[];
-for(let r=0;r<R;r++){g[r]=[];for(let c=0;c<C;c++)g[r][c]={ch:Math.random()<.5?'1':'0',on:px[((r*S+5)*off.width+c*S+5)*4+3]>128}}
-let f=0;cx.font='bold 11px '+getComputedStyle(document.body).getPropertyValue('--mono');cx.textAlign='center';cx.textBaseline='middle';
-(function draw(){f++;cx.clearRect(0,0,cv.width,cv.height);
- const p={dormant:.008,idle:.03,listening:.08,thinking:.35,talking:.12}[state],boot=f<60&&awake;
- const sweep=(f*5)%(cv.width+200)-100;
- for(let r=0;r<R;r++)for(let c=0;c<C;c++){const k=g[r][c];if(Math.random()<p)k.ch=k.ch==='1'?'0':'1';
-  let col=null;
-  if(k.on){col=state==='dormant'?'#5a1822':state==='thinking'?(Math.abs(c*S-sweep)<60?'#fff':'#ffb347'):'#ff2a4d';if(state==='talking'&&Math.random()<.1)col='#fff'}
-  else if(Math.random()<(state==='dormant'?.03:.07))col='#2a1519';
-  if(col){cx.fillStyle=col;cx.fillText(k.ch,c*S+5,r*S+5)}}
- requestAnimationFrame(draw)})();
-function setState(s,t){state=s;$('status').innerHTML=t}
+  <!-- History & Audit Modal View -->
+  <div id="history-modal" class="modal hidden">
+    <div class="modal-card modal-xl">
+      <div class="modal-header">
+        <i class="fa-solid fa-clock-rotate-left"></i>
+        <h3 id="history-modal-title">Execution History</h3>
+        <button class="modal-close-x" id="history-close-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="history-table-wrapper">
+          <table class="data-table" id="history-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Tool</th>
+                <th>Command</th>
+                <th>Status</th>
+                <th>Duration</th>
+                <th>Terminal Command</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="history-table-body">
+              <!-- Rows populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
 
-/* registry */
-const save=()=>{LS.chappa_tools=JSON.stringify(tools);LS.chappa_sel=JSON.stringify([...sel])};
-function render(){$('n').textContent=sel.size;
- $('sel').innerHTML=sel.size?tools.filter(t=>sel.has(t.id)).map(t=>`<span class="chip">${esc(t.name)}</span>`).join(''):'Tick tools in the registry.';
- $('list').innerHTML=tools.map(t=>`<label class="tool ${sel.has(t.id)?'sel':''}"><input type="checkbox" data-id="${t.id}" ${sel.has(t.id)?'checked':''} style="width:auto"><b>${esc(t.name)}</b><span class="k">${esc(t.type)}</span><small>${esc((t.notes||t.cmd||'').slice(0,90))}</small></label>`).join('')||'<span style="color:var(--dim)">Empty. Add your first tool.</span>';
- document.querySelectorAll('#list input').forEach(i=>i.onchange=()=>{i.checked?sel.add(i.dataset.id):sel.delete(i.dataset.id);save();render()})}
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function addTool(t){tools.push({id:'t'+Date.now()+Math.random().toString(36).slice(2,5),...t});save();render()}
-$('addForm').onsubmit=e=>{e.preventDefault();addTool({name:$('tName').value,type:$('tType').value,cmd:$('tCmd').value,notes:$('tNotes').value});e.target.reset()};
-const dz=$('drop');['dragover','dragenter'].forEach(v=>dz.addEventListener(v,e=>{e.preventDefault();dz.classList.add('over')}));
-dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
-dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');[...e.dataTransfer.files].forEach(async fl=>{const txt=(await fl.text()).slice(0,20000);
- try{const j=JSON.parse(txt);addTool({name:j.name||fl.name,type:j.type||'script',cmd:j.run||j.cmd||'',notes:j.description||j.notes||''})}
- catch{addTool({name:fl.name,type:'script',cmd:'',notes:txt.slice(0,1500)})}})});
-const picked=()=>tools.filter(t=>sel.has(t.id)).map(t=>`- ${t.name} [${t.type}] run: ${t.cmd||'n/a'} :: ${t.notes}`).join('\n');
-function need(){if(!sel.size){log('c','Tick at least one tool first.');return false}return true}
-$('review').onclick=()=>need()&&send('Review these tools for legal/authorised-use only. For each: what it does, licence, install risk, what it adds, and how to run it safely in my_osint_env:\n'+picked());
-$('combine').onclick=()=>need()&&send('Design one workflow that chains these tools, with the exact order, what output of each feeds the next, and a single runner script I can save in my_osint_env:\n'+picked());
-$('gap').onclick=()=>send('Here is my registry. What common OSINT/security tasks are not covered, and which open-source tools fill each gap?\n'+(tools.map(t=>`- ${t.name} [${t.type}]`).join('\n')||'(empty)'));
+  <!-- Ubuntu Visual File & Folder Explorer Modal -->
+  <div id="explorer-modal" class="modal hidden">
+    <div class="modal-card modal-xl" style="height: 80vh">
+      <div class="modal-header">
+        <i class="fa-solid fa-folder-tree" style="color:var(--primary)"></i>
+        <h3>Ubuntu File & Folder Navigator</h3>
+        <button class="modal-close-x" id="explorer-close-btn">&times;</button>
+      </div>
+      <div class="modal-body" style="display:flex; flex-direction:column; gap:12px; height:100%; overflow:hidden">
+        <div style="display:flex; gap:10px">
+          <input type="text" id="explorer-search" class="field-input" placeholder="Search folders or files (e.g. hackingtool, README, pyproject, .sh, etc)...">
+          <button id="refresh-tree-btn" class="btn btn-sm btn-secondary"><i class="fa-solid fa-rotate-right"></i> Refresh</button>
+        </div>
+        <div class="explorer-tree-wrap" id="explorer-tree-wrap" style="flex:1; overflow-y:auto; background:#0b1120; border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:12px">
+          <!-- Dynamically populated nested tree -->
+        </div>
+      </div>
+    </div>
+  </div>
 
-/* chat */
-function log(c,t){const d=document.createElement('div');d.className='m '+c;d.textContent=t;$('out').append(d);$('out').scrollTop=1e9}
-async function send(m){if(!m.trim()||busy)return;if(!awake)boot();busy=true;$('msg').value='';
- log('u','> '+m.split('\n')[0]+(m.includes('\n')?' …':''));hist.push({role:'user',content:m});setState('thinking','<b>working</b> — not frozen');const t0=Date.now(),tick=setInterval(()=>$('status').innerHTML=`<b>working</b> ${((Date.now()-t0)/1000).toFixed(1)}s`,100);
- try{const r=await fetch('/api/chappa/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:m,history:hist.slice(-6),provider:'gemini',apiKey:LS.chappa_key||'',disrespect:flags.rude,patois:flags.patois,speakOutput:flags.speak})});
-  if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();const rep=d.reply||'No reply.';hist.push({role:'assistant',content:rep});log('c',rep);
-  if(d.command)log('m','$ '+d.command+'\n'+(d.command_output||'[done]'));
-  (d.search_results||[]).forEach(s=>{const a=document.createElement('div');a.className='m';a.innerHTML=`<a style="color:var(--ember)" target="_blank" rel="noopener" href="${esc(s.url)}">${esc(s.title)}</a>`;$('out').append(a)});
-  if(flags.speak)sp.speak(rep.slice(0,600))}
- catch(e){log('c','Backend not reachable ('+e.message+'). Start the Chappa server, then retry.')}
- finally{clearInterval(tick);busy=false;setState('idle','<b>online</b>')}}
-$('chat').onsubmit=e=>{e.preventDefault();send($('msg').value)};
-$('term').onclick=()=>fetch('/api/open-terminal',{method:'POST'}).catch(()=>log('c','Could not open terminal.'));
+  <!-- Saved Presets Modal -->
+  <div id="saved-modal" class="modal hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <i class="fa-solid fa-bookmark" style="color:var(--primary)"></i>
+        <h3>Saved Command Presets (1-Click Run)</h3>
+        <button class="modal-close-x" id="saved-close-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:14px">
+          Quickly run pre-configured tools in specific Ubuntu environments and subfolders without re-typing flags.
+        </p>
+        <div id="saved-presets-list" class="queue-items-list" style="max-height:360px">
+          <!-- Populated from /api/saved-actions -->
+        </div>
+      </div>
+    </div>
+  </div>
 
-/* voice */
-let rec=false,heard='';
-const sp=new SpeechController({onWakeWordDetected:()=>boot(),onTranscriptionInterim:t=>{heard=t;if(rec)$('msg').value=t},onTranscriptionFinal:t=>{heard=t}});
-function boot(){if(awake)return;awake=true;f=0;sp.playBootChime();sp.setWakeWordMode(false);setState('idle','<b>online</b>');log('c',flags.patois?'Chappa online. Wah yuh need?':'Chappa online. What do you need?')}
-$('mic').onclick=()=>{if(!rec){if(!awake)boot();rec=true;heard='';$('mic').classList.add('rec');$('mic').textContent='Stop & send';setState('listening','<b>listening</b>');sp.startListening()}
- else{rec=false;$('mic').classList.remove('rec');$('mic').textContent='Mic';sp.stopListening();setTimeout(()=>{if(/chappa (sleep|shut down)/i.test(heard)){awake=false;setState('dormant','standby');sp.setWakeWordMode(true)}else send(heard)},300)}};
-render();sp.setWakeWordMode(true);
-</script>
-  <script>
-  document.addEventListener('DOMContentLoaded', () => {
-    const runBtn = document.getElementById('runLocalCmdBtn');
-    const select = document.getElementById('localCmdSelect');
-    const out = document.getElementById('localRunnerOutput');
+  <!-- Save & Sort Custom Chain Modal -->
+  <div id="save-chain-modal" class="modal hidden">
+    <div class="modal-card modal-md">
+      <div class="modal-header modal-header-purple">
+        <div style="display:flex; align-items:center; gap:8px">
+          <i class="fa-solid fa-link" style="color:#c084fc"></i>
+          <h3>Save Custom Command Chain</h3>
+        </div>
+        <button class="modal-close-x" id="save-chain-close-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group" style="margin-bottom:14px">
+          <label class="field-label" for="save-chain-name-input">
+            <i class="fa-solid fa-tag"></i> Chain Name <span class="required" style="color:#ef4444">*</span>
+          </label>
+          <input type="text" id="save-chain-name-input" class="field-input" placeholder="e.g. Deploy Placeholder Script" autocomplete="off">
+        </div>
 
-    if (runBtn) {
-      runBtn.onclick = async () => {
-        const cmd = select ? select.value : 'uptime';
-        runBtn.disabled = true;
-        runBtn.textContent = 'RUNNING...';
-        out.style.display = 'block';
-        out.textContent = 'Executing locally via WSL/Node (0 tokens)...';
+        <div class="form-group" style="margin-bottom:14px">
+          <label class="field-label" for="save-chain-category-select">
+            <i class="fa-solid fa-folder-tree"></i> Target Category <span class="required" style="color:#ef4444">*</span>
+          </label>
+          <select id="save-chain-category-select" class="field-input" style="background:#0b1120; color:#fff">
+            <!-- Dynamically populated from existing tool categories -->
+          </select>
+        </div>
 
-        try {
-          const res = await fetch('/api/tools/exec', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ command: cmd, args: cmd === 'df' ? ['-h'] : cmd === 'ping' ? ['127.0.0.1'] : [], useWsl: true })
-          });
-          const data = await res.json();
-          if (data.success) {
-            out.textContent = data.stdout || '[Success with no output]';
-            out.style.color = 'var(--ok)';
-          } else {
-            out.textContent = data.stderr || 'Execution failed';
-            out.style.color = 'var(--hot)';
-          }
-        } catch(e) {
-          out.textContent = 'Request failed: ' + e.message;
-          out.style.color = 'var(--hot)';
-        } finally {
-          runBtn.disabled = false;
-          runBtn.textContent = 'EXECUTE';
-        }
-      };
-    }
-  });
-  </script>
-  
-</body></html>
+        <div class="form-group hidden" id="new-category-input-group" style="margin-bottom:14px">
+          <label class="field-label" for="save-chain-new-category">
+            <i class="fa-solid fa-folder-plus"></i> New Category Name:
+          </label>
+          <input type="text" id="save-chain-new-category" class="field-input" placeholder="e.g. Automation" autocomplete="off">
+        </div>
+
+        <div class="form-group">
+          <label class="field-label"><i class="fa-solid fa-code"></i> Compiled Output Preview:</label>
+          <div class="preview-code-wrap" style="max-height:100px; overflow-y:auto; background:#0b1120; border:1px solid #334155; border-radius:4px; padding:8px">
+            <code id="save-chain-preview-snippet" style="font-size:0.78rem; color:#c084fc; word-break:break-all"></code>
+          </div>
+        </div>
+
+        <div class="form-actions" style="margin-top:20px; display:flex; justify-content:flex-end; gap:8px">
+          <button type="button" class="btn btn-secondary" id="cancel-save-chain-btn">Cancel</button>
+          <button type="button" class="btn btn-purple" id="confirm-save-chain-btn"><i class="fa-solid fa-check"></i> Save to Category</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Context Menu (Right Click & Kebab menu) -->
+  <div id="context-menu" class="context-menu hidden">
+    <div class="ctx-item" id="ctx-inspect"><i class="fa-solid fa-eye"></i> Inspect command</div>
+    <div class="ctx-item" id="ctx-edit"><i class="fa-solid fa-pen-to-square"></i> Edit and re-run</div>
+    <div class="ctx-item" id="ctx-copy"><i class="fa-regular fa-copy"></i> Copy as terminal command</div>
+    <div class="ctx-divider"></div>
+    <div class="ctx-item" id="ctx-rerun"><i class="fa-solid fa-rotate-right"></i> Re-run exact array</div>
+  </div>
+
+  <script src="./app.js"></script>
+  <script src="./chappa-extras.js"></script>
+</body>
+</html>

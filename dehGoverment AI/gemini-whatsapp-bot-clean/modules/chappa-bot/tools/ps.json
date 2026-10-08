@@ -1,0 +1,37 @@
+{
+  "id": "ps",
+  "name": "Process Status (ps)",
+  "binary": "ps",
+  "category": "System",
+  "description": "Report a snapshot of the current processes running on the system",
+  "requires_sudo": false,
+  "danger_level": "low",
+  "commands": [
+    {
+      "id": "all_processes",
+      "label": "All Processes (aux)",
+      "description": "Display user, PID, CPU%, MEM%, and command for all running processes (ps aux)",
+      "args_template": ["aux"],
+      "output_parser": "table",
+      "fields": []
+    },
+    {
+      "id": "user_processes",
+      "label": "By User",
+      "description": "Show processes owned by a specified system user (ps -u {username})",
+      "args_template": ["-u", "{username}"],
+      "output_parser": "table",
+      "fields": [
+        {
+          "name": "username",
+          "label": "Username",
+          "type": "text",
+          "default": "root",
+          "required": true,
+          "validate": "safe_filename",
+          "placeholder": "e.g. root, ubuntu, www-data"
+        }
+      ]
+    }
+  ]
+}

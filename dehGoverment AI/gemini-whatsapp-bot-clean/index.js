@@ -222,6 +222,52 @@ app.get('/export-report', (req, res) => {
 const server = http.createServer(app);
 const io = new Server(server);
 
+// Modules: SuperPowerSave, Unified Chappa Engine, Quantgent Confluence
+const powerSave = require('./powerSave');
+const { setupChappa } = require('./modules/chappa-bot/chappaRoutes');
+const { fetchMarketData, analyzeChartConfluence } = require('./modules/quantgent/quantgentEngine');
+
+powerSave.initPowerSave(io);
+setupChappa(app, io);
+
+// SuperPowerSave API routes
+app.get('/api/system/powersave', (req, res) => res.json(powerSave.getStatus()));
+app.post('/api/system/powersave', express.json(), (req, res) => {
+  const { enabled, turnOffScreen } = req.body || {};
+  const status = powerSave.setPowerSave(enabled, { turnOffScreen });
+  guiLog(status.enabled ? '⚡ SuperPowerSave Mode: ACTIVE (Overnight battery/CPU saver)' : '⚡ SuperPowerSave Mode: OFF', '#ffcc00');
+  res.json(status);
+});
+
+// Quantgent Market Data & Multi-Modal Confluence API
+app.get('/api/quantgent/marketdata', async (req, res) => {
+  try {
+    const symbol = req.query.symbol || 'BTCUSDT';
+    const timeframe = req.query.timeframe || '15m';
+    const data = await fetchMarketData(symbol, timeframe);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/quantgent/confluence', express.json({ limit: '30mb' }), async (req, res) => {
+  try {
+    const { symbol, timeframe, image, notes } = req.body || {};
+    const result = await analyzeChartConfluence({
+      symbol: symbol || 'BTCUSDT',
+      timeframe: timeframe || '15m',
+      imageDataBase64: image,
+      userNotes: notes,
+      webhookData: tvAlerts.slice(-1)[0] || null
+    });
+    guiLog(`📈 [QUANTGENT CONFLUENCE]: Evaluated ${result.symbol} [${result.timeframe}] with actual market data + picture confirmation`, '#00e676');
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 function guiLog(msg, color = "#a9a9a9") {
   console.log(msg);
   io.emit('log', { msg, color });

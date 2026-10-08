@@ -1,0 +1,37 @@
+{
+  "id": "grep",
+  "name": "Search Text (grep)",
+  "binary": "grep",
+  "category": "Files",
+  "description": "Print lines matching a pattern in files",
+  "requires_sudo": false,
+  "danger_level": "low",
+  "commands": [
+    {
+      "id": "search_in_path",
+      "label": "Pattern Search",
+      "description": "Search recursively or directly for a string in target path",
+      "args_template": ["-rn", "--color=never", "{pattern}", "{path}"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "pattern",
+          "label": "Search Pattern",
+          "type": "text",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. root, error, port"
+        },
+        {
+          "name": "path",
+          "label": "Search Target Path",
+          "type": "path",
+          "default": "/etc/hosts",
+          "required": true,
+          "validate": "existing_path",
+          "placeholder": "e.g. /etc/hosts or /var/log"
+        }
+      ]
+    }
+  ]
+}

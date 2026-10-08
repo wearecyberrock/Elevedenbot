@@ -1,0 +1,66 @@
+{
+  "id": "sherlock",
+  "name": "Sherlock (Username OSINT)",
+  "binary": "sherlock",
+  "category": "OSINT & Security",
+  "description": "Hunt down social media accounts by username across 300+ social networks.",
+  "requires_sudo": false,
+  "danger_level": "low",
+  "timeout_seconds": 600,
+  "commands": [
+    {
+      "id": "find_found",
+      "label": "Print Found Accounts (--print-found)",
+      "description": "Scans social networks and outputs only the confirmed profiles found.",
+      "args_template": ["{username}", "--print-found", "--no-color"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "username",
+          "label": "Target Username",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. j_doe, hacker123"
+        }
+      ]
+    },
+    {
+      "id": "find_all",
+      "label": "Full Network Scan",
+      "description": "Scans all networks showing both found and checked services.",
+      "args_template": ["{username}", "--no-color"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "username",
+          "label": "Target Username",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. j_doe, hacker123"
+        }
+      ]
+    },
+    {
+      "id": "csv_export",
+      "label": "Export Results to CSV",
+      "description": "Scans platforms and writes structured CSV report to the working directory.",
+      "args_template": ["{username}", "--csv", "--print-found", "--no-color"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "username",
+          "label": "Target Username",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. j_doe, hacker123"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "id": "httpx",
+  "name": "HTTPX (HTTP Probe & Client)",
+  "binary": "httpx",
+  "category": "OSINT & Security",
+  "description": "High-speed next-generation HTTP client and probe to inspect endpoints, SSL certificates, headers, and status codes.",
+  "requires_sudo": false,
+  "danger_level": "low",
+  "timeout_seconds": 60,
+  "commands": [
+    {
+      "id": "probe_url",
+      "label": "Inspect URL & Response",
+      "description": "Probe a web endpoint, follow redirects, and inspect response headers and content.",
+      "args_template": ["{url}", "--follow-redirects"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "url",
+          "label": "Target URL",
+          "type": "text",
+          "default": "https://example.com",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. https://example.com, https://realtor.com"
+        }
+      ]
+    },
+    {
+      "id": "verbose_probe",
+      "label": "Verbose Inspection (-v)",
+      "description": "Shows full request headers, response headers, and body metadata.",
+      "args_template": ["{url}", "-v", "--follow-redirects"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "url",
+          "label": "Target URL",
+          "type": "text",
+          "default": "https://example.com",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. https://example.com"
+        }
+      ]
+    },
+    {
+      "id": "head_probe",
+      "label": "Quick Headers Check (HEAD)",
+      "description": "Fetches security headers, server types, and cookies without downloading body.",
+      "args_template": ["{url}", "-m", "HEAD"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "url",
+          "label": "Target URL",
+          "type": "text",
+          "default": "https://example.com",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. https://example.com"
+        }
+      ]
+    }
+  ]
+}

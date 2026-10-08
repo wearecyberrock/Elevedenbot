@@ -1,0 +1,55 @@
+{
+  "id": "ngrok",
+  "name": "Ngrok Tunnel",
+  "binary": "ngrok",
+  "category": "Network & Tunnels",
+  "description": "Unified ingress platform for exposing local servers to the internet",
+  "requires_sudo": false,
+  "danger_level": "medium",
+  "commands": [
+    {
+      "id": "http_tunnel",
+      "label": "Tunnel HTTP Port",
+      "description": "Expose a local HTTP port (e.g. 3000, 3001, 8080) to a public ngrok URL",
+      "args_template": ["http", "{port}"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "port",
+          "label": "Local Port",
+          "type": "number",
+          "default": 3001,
+          "required": true,
+          "validate": "integer",
+          "placeholder": "e.g. 3000 or 3001"
+        }
+      ]
+    },
+    {
+      "id": "add_authtoken",
+      "label": "Set Authtoken",
+      "description": "Save your ngrok personal auth token to the local configuration",
+      "args_template": ["config", "add-authtoken", "{token}"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "token",
+          "label": "Ngrok Authtoken",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "token",
+          "placeholder": "Paste your ngrok auth token here"
+        }
+      ]
+    },
+    {
+      "id": "version",
+      "label": "Check Ngrok Version",
+      "description": "Display installed ngrok version and environment info",
+      "args_template": ["version"],
+      "output_parser": "raw",
+      "fields": []
+    }
+  ]
+}

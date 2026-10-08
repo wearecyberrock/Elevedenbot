@@ -1,0 +1,84 @@
+{
+  "id": "holehe",
+  "name": "Holehe (Email OSINT)",
+  "binary": "holehe",
+  "category": "OSINT & Security",
+  "description": "Checks if an email address is attached to an account on 120+ social media and online services (Twitter, Instagram, GitHub, Spotify, etc.) using forgotten password endpoints.",
+  "requires_sudo": false,
+  "danger_level": "low",
+  "timeout_seconds": 120,
+  "commands": [
+    {
+      "id": "only_used",
+      "label": "Only Registered Sites (--only-used)",
+      "description": "Scans platforms and displays only services where the email is actively registered.",
+      "args_template": ["{email}", "--only-used", "--no-clear"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "email",
+          "label": "Target Email",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "email",
+          "placeholder": "e.g. test@gmail.com"
+        }
+      ]
+    },
+    {
+      "id": "check_email",
+      "label": "Full Platform Scan",
+      "description": "Scans all 120+ websites showing both used, unused, and rate-limited services.",
+      "args_template": ["{email}", "--no-clear"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "email",
+          "label": "Target Email",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "email",
+          "placeholder": "e.g. test@gmail.com"
+        }
+      ]
+    },
+    {
+      "id": "fast_scan",
+      "label": "Fast Scan (No Recovery)",
+      "description": "Fast reconnaissance scan skipping password recovery workflows.",
+      "args_template": ["{email}", "--only-used", "--no-password-recovery", "--no-clear"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "email",
+          "label": "Target Email",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "email",
+          "placeholder": "e.g. test@gmail.com"
+        }
+      ]
+    },
+    {
+      "id": "csv_export",
+      "label": "Export CSV Report",
+      "description": "Scans targets and saves a CSV report with findings in the current directory.",
+      "args_template": ["{email}", "--csv", "--no-clear"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "email",
+          "label": "Target Email",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "email",
+          "placeholder": "e.g. test@gmail.com"
+        }
+      ]
+    }
+  ]
+}

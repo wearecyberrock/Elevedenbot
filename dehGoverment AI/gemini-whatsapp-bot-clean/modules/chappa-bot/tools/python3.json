@@ -1,0 +1,38 @@
+{
+  "id": "python3",
+  "name": "Python 3 Runner",
+  "binary": "python3",
+  "category": "Development & Scripts",
+  "description": "Execute Python scripts or launch Python programs in the terminal",
+  "requires_sudo": false,
+  "danger_level": "medium",
+  "timeout_seconds": 300,
+  "commands": [
+    {
+      "id": "run_script",
+      "label": "Execute Script File",
+      "description": "Run a Python script file located in the current environment",
+      "args_template": ["{script_path}"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "script_path",
+          "label": "Script File (.py)",
+          "type": "text",
+          "default": "script.py",
+          "required": true,
+          "validate": "existing_path",
+          "placeholder": "e.g. hackingtool.py, vba_extract.py, script.py"
+        }
+      ]
+    },
+    {
+      "id": "check_version",
+      "label": "Check Python Version",
+      "description": "Print Python version and build details",
+      "args_template": ["--version"],
+      "output_parser": "raw",
+      "fields": []
+    }
+  ]
+}

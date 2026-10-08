@@ -1,0 +1,38 @@
+{
+  "id": "hackingtool",
+  "name": "HackingTool Suite",
+  "binary": "hackingtool",
+  "category": "OSINT & Security",
+  "description": "All-in-one hacking tool suite with 21 categories and 185+ modules",
+  "requires_sudo": false,
+  "danger_level": "medium",
+  "timeout_seconds": 300,
+  "commands": [
+    {
+      "id": "launch_interactive",
+      "label": "Launch HackingTool Console",
+      "description": "Boot up the full HackingTool v2.0.0 interactive banner and category menu inside the terminal",
+      "args_template": [],
+      "output_parser": "raw",
+      "fields": []
+    },
+    {
+      "id": "search_tools",
+      "label": "Search Modules (/search)",
+      "description": "Search for specific tools inside HackingTool (e.g. osint, wifi, scan, phish)",
+      "args_template": ["/search", "{query}"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "query",
+          "label": "Search Query",
+          "type": "text",
+          "default": "osint",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. osint, nmap, ddos, sql, wifi"
+        }
+      ]
+    }
+  ]
+}

@@ -48,17 +48,41 @@ label{display:block;font-size:12px;color:var(--dim);margin:8px 0 3px}
     <div id="quiz" class="hid"></div>
   </div>
   <div class="card" style="margin-top:16px">
-    <h2>2 · SHOW QUANTGENT THE CHART</h2>
+    <h2>2 · ACTUAL MARKET DATA + CHART PICTURE CONFLUENCE</h2>
+    <div class="two" style="margin-bottom:10px">
+      <div>
+        <label>Asset / Symbol (TradingView / Binance / Deriv)</label>
+        <input id="sym" type="text" value="BTCUSDT" placeholder="e.g. BTCUSDT, EURUSD, XAUUSD, Volatility 75">
+      </div>
+      <div>
+        <label>Timeframe</label>
+        <select id="tfSelect">
+          <option value="5m">5 Minutes (5m)</option>
+          <option value="15m" selected>15 Minutes (15m - Recommended)</option>
+          <option value="1h">1 Hour (1h)</option>
+          <option value="4h">4 Hours (4h)</option>
+          <option value="1d">Daily (1d)</option>
+        </select>
+      </div>
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <button id="pullDataBtn" style="border-color:var(--up);color:var(--up)">⚡ Pull Live Market Data</button>
+      <span id="dataStatus" style="font-size:12px;color:var(--dim)">Ready to fetch live tick data</span>
+    </div>
+    <div id="liveDataBox" class="coach" style="display:none;margin-bottom:12px;border-left-color:var(--ice)"></div>
+
+    <h2>CHART PICTURE (TRADINGVIEW SNAPSHOT)</h2>
     <div class="slots" id="slots"></div>
     <div class="row">
       <button id="snap" class="p">Snap TradingView tab</button>
-      <button id="up">Upload</button><input type="file" id="file" accept="image/*" class="hid">
-      <button id="go">Analyse</button>
-      <span style="color:var(--dim);font-size:12px">or press Ctrl+V after a screenshot. Slots fill higher → lower timeframe.</span>
+      <button id="up">Upload Chart Image</button><input type="file" id="file" accept="image/*" class="hid">
+      <button id="go" style="background:var(--up);color:#06101c;font-weight:700">⚡ Run Confluence Analysis</button>
+      <span style="color:var(--dim);font-size:12px">Cross-checks real numerical indicators with visual price geometry.</span>
     </div>
   </div>
   <div class="card" id="res" style="margin-top:16px">
-    <h2>3 · READ</h2><div id="resBody" style="color:var(--dim)">Add a chart and press Analyse.</div>
+    <h2>3 · CONFLUENCE INTELLIGENCE (DATA VS PICTURE)</h2>
+    <div id="resBody" style="color:var(--dim)">Add a chart, pull actual data, and click Run Confluence Analysis.</div>
   </div>
 </section>
 <section style="display:grid;gap:16px;align-content:start">
@@ -105,20 +129,75 @@ $('up').onclick=()=>$('file').click();$('file').onchange=e=>{const f=e.target.fi
 addEventListener('paste',e=>{for(const it of e.clipboardData?.items||[])if(it.type.startsWith('image')){const r=new FileReader();r.onload=x=>put(x.target.result);r.readAsDataURL(it.getAsFile());break}});
 drawSlots();
 
-/* analysis (same backend route Chappa already had) */
-const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-$('go').onclick=async()=>{const imgs=slots.filter(s=>s.d).map(s=>({data:s.d,timeframe:s.tf,label:s.tf}));if(!imgs.length){$('resBody').textContent='Add at least one chart first.';return}
- $('resBody').textContent='Reading structure…';
- try{const r=await fetch('/api/chappa/tradehelper',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({images:imgs,timeframe:'Multi-Timeframe',style:ST[style][0],market:'forex/crypto/indices via TradingView',apiKey:LS.chappa_key||''})});
-  if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json(),a=d.analysis||{};const bias=(a.bias||'NEUTRAL').toUpperCase(),bull=a.bullish_probability??50,bear=a.bearish_probability??100-bull,L=a.key_levels||{};
-  $('resBody').style.color='var(--text)';
-  $('resBody').innerHTML=`<div class="bias ${bias==='BULLISH'?'up':bias==='BEARISH'?'dn':'nt'}">${bias} <span style="font-size:14px;color:var(--dim)">${esc(a.symbol||'')} · ${a.confidence??'--'}% confidence · ${ST[style][0]} lens</span></div>
-  <div class="track"><div style="width:${bull}%;background:var(--up)">${bull}%</div><div style="width:${bear}%;background:var(--dn)">${bear}%</div></div>
-  <div class="lv"><span>Entry</span><b>${esc(L.entry_zone||L.entry||'wait')}</b><span>Stop (invalid if hit)</span><b>${esc(L.invalidation_stop||L.stop_loss||'—')}</b><span>Target</span><b>${esc(L.target_1||L.target||'—')}</b><span>Support / Resistance</span><b>${esc(L.support||'—')} / ${esc(L.resistance||'—')}</b></div>
-  <div style="margin-top:10px">${(a.patterns||[]).map(p=>`<span class="chip">${esc(p)}</span>`).join('')}</div>
-  <div class="coach"><b>Why:</b> ${esc(a.summary||'')}<br><b>If you're new:</b> only take this if price reaches the entry zone and your stop keeps risk at or under your % on the right. If not, skip it.</div>`;
-  if(L.entry_zone||L.entry){const n=parseFloat(String(L.entry_zone||L.entry).replace(/[^0-9.]/g,'')),s=parseFloat(String(L.invalidation_stop||L.stop_loss||'').replace(/[^0-9.]/g,''));if(n&&s){$('en').value=n;$('sl').value=s;calc()}}
- }catch(e){$('resBody').textContent='Analysis failed ('+e.message+'). Is the backend running?'}};
+/* Live Market Data Puller */
+let lastFetchedData = null;
+$('pullDataBtn').onclick = async () => {
+  const sym = $('sym').value.trim() || 'BTCUSDT';
+  const tf = $('tfSelect').value;
+  $('dataStatus').textContent = 'Fetching live feeds for ' + sym + '...';
+  try {
+    const res = await fetch(`/api/quantgent/marketdata?symbol=${encodeURIComponent(sym)}&timeframe=${encodeURIComponent(tf)}`);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const d = await res.json();
+    lastFetchedData = d;
+    $('dataStatus').textContent = `Live: $${d.currentPrice} | RSI: ${d.rsi} | ${d.trend}`;
+    $('liveDataBox').style.display = 'block';
+    $('liveDataBox').innerHTML = `<b>📊 LIVE ACTUAL DATA (${d.source}):</b><br>
+    <b>Price:</b> $${d.currentPrice} | <b>RSI(14):</b> ${d.rsi} | <b>SMA 20:</b> ${d.sma20 || '--'} | <b>24h High/Low:</b> ${d.high24h || '--'} / ${d.low24h || '--'}<br>
+    <b>Bias:</b> <span style="color:${d.trend.includes('Bullish') ? 'var(--up)' : 'var(--dn)'}">${d.trend}</span>`;
+  } catch (e) {
+    $('dataStatus').textContent = 'Fetch failed (' + e.message + ')';
+  }
+};
+
+/* Confluence Analysis (Actual Data vs Picture View) */
+const esc = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+$('go').onclick = async () => {
+  const sym = $('sym').value.trim() || 'BTCUSDT';
+  const tf = $('tfSelect').value;
+  const imgs = slots.filter(s => s.d).map(s => s.d);
+  const primaryImage = imgs[0] || null;
+
+  $('resBody').textContent = '⚡ Cross-examining actual numerical data against chart picture geometry…';
+  try {
+    const r = await fetch('/api/quantgent/confluence', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        symbol: sym,
+        timeframe: tf,
+        image: primaryImage,
+        notes: `Style: ${ST[style][0]} | Lens: ${ST[style][2]}`
+      })
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    const actual = d.actualData || {};
+    $('resBody').style.color = 'var(--text)';
+    
+    // Format report
+    let formattedHtml = `<div class="bias up" style="font-size:24px">CONFLUENCE REPORT: ${esc(d.symbol)} [${esc(d.timeframe)}]</div>
+    <div style="font-size:12px;color:var(--dim);margin-bottom:8px">Source: ${esc(actual.source || 'Live Feed')} · Current Price: $${esc(actual.currentPrice || '--')} · RSI: ${esc(actual.rsi || '--')}</div>
+    <div style="background:#0e1626;padding:12px;border-radius:8px;border:1px solid var(--line);white-space:pre-wrap;font-family:inherit;font-size:13.5px;line-height:1.6">${esc(d.confluenceReport)}</div>`;
+
+    $('resBody').innerHTML = formattedHtml;
+
+    // Parse entry and stop if present in report
+    const matchEn = d.confluenceReport.match(/Entry(?:\s*Zone)?[:\s*]+\$?([0-9,.]+)/i);
+    const matchSl = d.confluenceReport.match(/Stop(?:\s*Loss)?[:\s*]+\$?([0-9,.]+)/i);
+    if (matchEn && matchSl) {
+      const enVal = parseFloat(matchEn[1].replace(/,/g, ''));
+      const slVal = parseFloat(matchSl[1].replace(/,/g, ''));
+      if (enVal && slVal) {
+        $('en').value = enVal;
+        $('sl').value = slVal;
+        calc();
+      }
+    }
+  } catch (e) {
+    $('resBody').textContent = 'Confluence analysis failed (' + e.message + '). Check server connection.';
+  }
+};
 
 /* position size */
 function calc(){const a=+$('acc').value,r=+$('rk').value,e=+$('en').value,s=+$('sl').value;if(!(a&&r&&e&&s)||e===s){['o1','o2','o3'].forEach(i=>$(i).textContent='—');return}
