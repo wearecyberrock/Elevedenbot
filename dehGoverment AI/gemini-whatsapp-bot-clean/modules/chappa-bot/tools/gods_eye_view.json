@@ -1,0 +1,28 @@
+{
+  "id": "gods_eye_view",
+  "name": "God's Eye View (Geospatial 3D OSINT)",
+  "binary": "git",
+  "category": "Geospatial & 3D Intelligence",
+  "description": "3D Geospatial exploration & photogrammetry tool by Bilawal Sidhu integrating Cesium, 3D Gaussian Splats, and satellite reconnaissance.",
+  "requires_sudo": false,
+  "danger_level": "low",
+  "timeout_seconds": 300,
+  "commands": [
+    {
+      "id": "clone_repo",
+      "label": "Clone / Update Repository",
+      "description": "Clones the official God's Eye View open-source codebase to local WSL/environment.",
+      "args_template": ["clone", "https://github.com/bilawalsidhu/gods-eye-view.git"],
+      "output_parser": "raw",
+      "fields": []
+    },
+    {
+      "id": "status",
+      "label": "Check Codebase & Dependencies",
+      "description": "Verifies whether the repository is cloned and checks git commit status.",
+      "args_template": ["-C", "gods-eye-view", "status"],
+      "output_parser": "raw",
+      "fields": []
+    }
+  ]
+}
