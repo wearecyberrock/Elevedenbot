@@ -1437,29 +1437,26 @@ function initWhatsAppClient(sessionFolder) {
     });
   }
 
-  if (!fs.existsSync(sessionFolder) || !fs.existsSync(path.join(sessionFolder, 'session'))) {
-    const backupFolder = path.join(__dirname, 'sessions_backup', 'default_18764094380');
-    if (fs.existsSync(backupFolder)) {
-      try {
-        fs.cpSync(backupFolder, sessionFolder, { recursive: true });
-        console.log('🛡️ Restored saved WhatsApp session from permanent backup!');
-      } catch (e) {
-        console.error('Failed to restore session backup:', e);
-      }
+  // Ensure session lockfiles are cleared if an old process aborted
+  if (fs.existsSync(sessionFolder) && fs.existsSync(path.join(sessionFolder, 'session'))) {
+    for (const lock of ['lockfile', 'DevToolsActivePort', 'SingletonLock']) {
+      try { fs.unlinkSync(path.join(sessionFolder, 'session', lock)); } catch (e) {}
     }
   }
-  // Remove stale browser locks left by a force-closed run (a running browser keeps them locked, so this is safe)
-  for (const lock of ['lockfile', 'DevToolsActivePort', 'SingletonLock']) {
-    try { fs.unlinkSync(path.join(sessionFolder, 'session', lock)); } catch (e) {}
-  }
+
+  const userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
   const puppeteerOptions = {
+    headless: true,
     args: [
       '--no-sandbox',
       '--disable-setuid-sandbox',
       '--disable-dev-shm-usage',
       '--disable-gpu',
       '--no-zygote',
+      '--no-first-run',
+      '--disable-blink-features=AutomationControlled',
+      `--user-agent=${userAgent}`,
       '--dns-result-order=ipv4first'
     ]
   };
@@ -1469,6 +1466,7 @@ function initWhatsAppClient(sessionFolder) {
 
   client = new Client({
     authStrategy: new LocalAuth({ dataPath: sessionFolder }),
+    userAgent,
     webVersionCache: { type: 'none' },
     puppeteer: puppeteerOptions
   });
