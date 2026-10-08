@@ -60,10 +60,15 @@ class PtyManager {
       });
 
       this.process.on('close', (code) => {
-        console.log(`[PtyManager] Ubuntu shell session ended (code ${code}). Auto-restarting fresh shell...`);
         this.process = null;
         this.isStarting = false;
-        setTimeout(() => this.start(), 1000);
+        this.crashCount = (this.crashCount || 0) + 1;
+        if (this.crashCount >= 3) {
+          console.warn(`[PtyManager] WSL PTY exited repeatedly (code ${code}). Auto-restart paused to conserve laptop CPU.`);
+          return;
+        }
+        console.log(`[PtyManager] Ubuntu shell session ended (code ${code}). Retrying in 10s...`);
+        setTimeout(() => this.start(), 10000);
       });
 
       this.process.on('error', (err) => {
