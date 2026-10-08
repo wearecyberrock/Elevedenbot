@@ -7,7 +7,7 @@
           "id": "v1_high",
           "text": "Blueprint Elite is JMD $90,000 (USD $600). It includes the full training plus 1-on-1 coaching, individual account reviews and journal reviews. Want me to walk you through what the coaching covers?",
           "wins": 0,
-          "trials": 0
+          "trials": 1
         },
         {
           "id": "v2_high",
@@ -24,7 +24,7 @@
           "id": "v1_low",
           "text": "Blueprint Foundation is JMD $15,000 (USD $100). It gives you the core video lessons, trade setup guides and community access. Would that work for you right now?",
           "wins": 0,
-          "trials": 4
+          "trials": 9
         },
         {
           "id": "v2_low",

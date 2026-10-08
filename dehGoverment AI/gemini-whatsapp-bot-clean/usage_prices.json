@@ -36,6 +36,16 @@
     "whisper-1": {
       "perMinute": 0.006
     },
+    "gpt-4o-mini-transcribe": {
+      "perMinute": 0.003
+    },
+    "gpt-4o-transcribe": {
+      "perMinute": 0.006
+    },
+    "tts-1": {
+      "in": 0,
+      "out": 0
+    },
     "_default": {
       "in": 0.4,
       "out": 1.6
@@ -81,7 +91,13 @@
   },
   "geminiFreeTier": true,
   "balances": {
-    "openai": null,
-    "gemini": null
+    "openai": {
+      "amount": 20,
+      "since": "2026-10-08T04:05:31.851Z"
+    },
+    "gemini": {
+      "amount": 20,
+      "since": "2026-10-08T04:05:38.904Z"
+    }
   }
 }

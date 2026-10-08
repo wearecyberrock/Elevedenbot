@@ -377,7 +377,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
     </div>
     <div class="keylist" id="keyContainer"><div class="blank">Loading keys…</div></div>
     <div class="addkey">
-      <input id="newKeyInput" type="password" autocomplete="off" placeholder="Paste Gemini or OpenAI (sk-...) key" aria-label="New API key">
+      <input id="newKeyInput" type="password" autocomplete="off" placeholder="Paste Gemini, OpenAI, or OpenRouter (sk-or-...) key" aria-label="New API key">
       <button id="addKeyBtn">Add key</button>
     </div>
     <div class="addkey">
@@ -693,7 +693,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
             </label>
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <span>Launch Live Interface</span>
-              <a href="/chappa" target="_blank" style="padding: 6px 12px; font-size: 12px; border-radius: 6px; text-decoration:none; background: linear-gradient(135deg, var(--blue, #00acc1), var(--violet, #7c4dff)); color: #fff; font-weight: 700; display:inline-block;">Open Chappa Dashboard ?</a>
+              <a href="/chappa" target="_blank" style="padding: 6px 12px; font-size: 12px; border-radius: 6px; text-decoration:none; background: linear-gradient(135deg, var(--blue, #00acc1), var(--violet, #7c4dff)); color: #fff; font-weight: 700; display:inline-block;">Open Chappa Dashboard ↗</a>
             </div>
           </div>
         </div>
@@ -703,7 +703,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <div>
               <h3 style="font-size: 16px; font-weight: 800; color: #00e676; margin: 0; display:flex; align-items:center; gap:6px;">
-                ?? Quantgent <span style="font-size: 10px; background: rgba(0, 230, 118, 0.15); color: #00e676; padding: 2px 6px; border-radius: 6px;">QUANT & RADAR</span>
+                📈 Quantgent <span style="font-size: 10px; background: rgba(0, 230, 118, 0.15); color: #00e676; padding: 2px 6px; border-radius: 6px;">QUANT & RADAR</span>
               </h3>
               <span style="font-size: 11.5px; color: var(--muted);">Algorithmic Financial & Trading Intelligence</span>
             </div>
@@ -712,8 +712,8 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 
           <!-- Market Ticker simulation line -->
           <div style="background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(0, 230, 118, 0.2); border-radius: 10px; padding: 10px 12px; font-family: monospace; font-size: 12px; display:flex; justify-content:space-between; align-items:center;">
-            <span style="color: #00e676;">?? V75 / VOLATILITY RADAR</span>
-            <span style="color: #69f0ae; font-weight:700;">+3.42% ? BULLISH</span>
+            <span style="color: #00e676;">⚡ V75 / VOLATILITY RADAR</span>
+            <span style="color: #69f0ae; font-weight:700;">+3.42% ↗ BULLISH</span>
           </div>
 
           <p style="font-size: 12.5px; color: var(--muted); line-height: 1.4; margin: 0;">
@@ -736,8 +736,8 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
             <div style="display:flex; justify-content:space-between; align-items:center; margin-top: 4px;">
               <span style="font-size:12px; color: #69f0ae;">Live Radar Vision</span>
               <div style="display:flex; gap:6px;">
-                <button id="triggerQuantRadarBtn" style="padding: 5px 10px; font-size: 11.5px; border-radius: 6px; border: 0; background: #00e676; color: #000; cursor: pointer; font-weight: 800;">Scan ?</button>
-                <a href="/quantgent" target="_blank" style="padding: 5px 10px; font-size: 11.5px; border-radius: 6px; border: 1px solid rgba(0,230,118,0.4); background: rgba(0,230,118,0.1); color: #00e676; text-decoration: none; font-weight: 800; display:inline-block;">Open GUI ?</a>
+                <button id="triggerQuantRadarBtn" style="padding: 5px 10px; font-size: 11.5px; border-radius: 6px; border: 0; background: #00e676; color: #000; cursor: pointer; font-weight: 800;">Scan 📡</button>
+                <a href="/quantgent" target="_blank" style="padding: 5px 10px; font-size: 11.5px; border-radius: 6px; border: 1px solid rgba(0,230,118,0.4); background: rgba(0,230,118,0.1); color: #00e676; text-decoration: none; font-weight: 800; display:inline-block;">Open GUI ↗</a>
               </div>
             </div>
           </div>
@@ -752,11 +752,11 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom: 16px; border-bottom: 1px solid var(--line); padding-bottom: 14px;">
           <div>
             <h3 style="font-size: 16px; font-weight: 800; color: var(--ink); margin: 0 0 4px; display:flex; align-items:center; gap:8px;">
-              ?? Plug-and-Play Tool & Software "Pot" <span style="font-size: 11px; background: rgba(0, 172, 193, 0.2); color: var(--blue, #00acc1); padding: 2px 8px; border-radius: 8px;">Auto-Discovering</span>
+              🔌 Plug-and-Play Tool & Software "Pot" <span style="font-size: 11px; background: rgba(0, 172, 193, 0.2); color: var(--blue, #00acc1); padding: 2px 8px; border-radius: 8px;">Auto-Discovering</span>
             </h3>
             <span style="font-size: 12.5px; color: var(--muted);">Drop any script, open-source tool, or scraper into <code>/plugins</code> folder. Toggle resource-sharing across bots below.</span>
           </div>
-          <button id="rescanPluginsBtn" style="padding: 6px 14px; font-size: 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); font-weight: 700; cursor: pointer;">?? Scan /plugins Folder</button>
+          <button id="rescanPluginsBtn" style="padding: 6px 14px; font-size: 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); font-weight: 700; cursor: pointer;">🔍 Scan /plugins Folder</button>
         </div>
 
         <div id="pluginPotList" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px;">
@@ -1938,13 +1938,6 @@ document.addEventListener('DOMContentLoaded', () => {
       if (frame && !frame.src) frame.src = '/chappa';
     }
   }
-    chappaUnlocked = true;
-    if (authPanel) authPanel.style.display = 'none';
-    if (appPanel) {
-      appPanel.style.display = 'block';
-      if (frame && !frame.src) frame.src = '/chappa';
-    }
-  }
 
   if (unlockBtn) unlockBtn.onclick = tryUnlock;
   if (passInput) passInput.onkeydown = (e) => { if (e.key === 'Enter') tryUnlock(); };
@@ -2034,8 +2027,16 @@ document.addEventListener('DOMContentLoaded', () => {
         if (cVis) cVis.checked = !!cfg.bots.chappa.clientFacing;
         if (cPass) cPass.checked = !!cfg.bots.chappa.requiresPassword;
         if (cShare) cShare.checked = !!(cfg.bots.chappa.permissions && cfg.bots.chappa.permissions.openAccess);
-        const cOpenAI = document.getElementById('chappaAllowOpenAI');
         if (cOpenAI) cOpenAI.checked = !!(cfg.bots.chappa.permissions && cfg.bots.chappa.permissions.allowOpenAI);
+      }
+      if (cfg.bots.quantgent && cfg.bots.quantgent.permissions) {
+        const q = cfg.bots.quantgent.permissions;
+        const qShare = document.getElementById('quantgentShareBurmonte');
+        const qIso = document.getElementById('quantgentIsolatedSignals');
+        const qOpenAI = document.getElementById('quantgentAllowOpenAI');
+        if (qShare) qShare.checked = q.shareWithBurmonte !== false;
+        if (qIso) qIso.checked = q.isolatedSignals !== false;
+        if (qOpenAI) qOpenAI.checked = !!q.useClientOpenAI;
       }
     });
 
@@ -2047,6 +2048,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const cVis = document.getElementById('chappaClientVis');
         const cPass = document.getElementById('chappaRequirePass');
         const cShare = document.getElementById('chappaShareTools');
+        const cOpenAI = document.getElementById('chappaAllowOpenAI');
+        const qShare = document.getElementById('quantgentShareBurmonte');
+        const qIso = document.getElementById('quantgentIsolatedSignals');
+        const qOpenAI = document.getElementById('quantgentAllowOpenAI');
 
         const newConfig = {
           clientName: "BURMONTE Blueprint Academy",
@@ -2071,6 +2076,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 openAccess: cShare ? cShare.checked : false,
                 allowOpenAI: cOpenAI ? cOpenAI.checked : false
               }
+            },
+            quantgent: {
+              id: "quantgent",
+              name: "Quantgent (Trading & Quant Radar)",
+              clientFacing: true,
+              permissions: {
+                shareWithBurmonte: qShare ? qShare.checked : true,
+                isolatedSignals: qIso ? qIso.checked : true,
+                useClientOpenAI: qOpenAI ? qOpenAI.checked : false
+              }
             }
           }
         };
@@ -2078,7 +2093,7 @@ document.addEventListener('DOMContentLoaded', () => {
         saveHubBtn.innerText = 'Saving...';
         socket.emit('save_multi_bot_config', newConfig);
         setTimeout(() => {
-          saveHubBtn.innerText = 'Saved ?';
+          saveHubBtn.innerText = 'Saved ✓';
           setTimeout(() => saveHubBtn.innerText = 'Save Permissions', 1500);
         }, 600);
       };
@@ -2693,8 +2708,8 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
           ${isMuted 
-            ? `<button class="toggleBtn" style="background:#16a34a; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:11px; font-weight:700; cursor:pointer;">▶️ Resume AI</button>`
-            : `<button class="toggleBtn" style="background:linear-gradient(135deg, #ef4444, #dc2626); color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:11px; font-weight:700; cursor:pointer;">🛑 Shut Down AI</button>`
+            ? `<button class="toggleBtn" style="background:#ef4444; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:11px; font-weight:700; cursor:pointer;">▶️ Resume AI (Shutdown)</button>`
+            : `<button class="toggleBtn" style="background:#16a34a; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:11px; font-weight:700; cursor:pointer;">🛑 Shut Down AI (Active)</button>`
           }
           <button class="openBtn" style="background:#334155; color:#cbd5e1; border:1px solid rgba(255,255,255,0.1); border-radius:6px; padding:5px 10px; font-size:11px; font-weight:600; cursor:pointer;">
             💬 Open
@@ -2726,14 +2741,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!globalFreezeBtn || !globalFreezeLabel) return;
     if (shutdownData.globalPaused) {
       globalFreezeLabel.innerHTML = '<strong style="color:#ef4444;">FROZEN: All AI replies stopped across entire bot!</strong>';
-      globalFreezeBtn.textContent = '▶️ Unfreeze All AI Responses';
-      globalFreezeBtn.style.background = '#16a34a';
-      globalFreezeBtn.style.borderColor = '#22c55e';
+      globalFreezeBtn.textContent = '▶️ Unfreeze All AI Responses (Shutdown)';
+      globalFreezeBtn.style.background = '#ef4444';
+      globalFreezeBtn.style.borderColor = '#dc2626';
     } else {
       globalFreezeLabel.innerHTML = '<span style="color:#94a3b8;">Normal: AI replying automatically</span>';
-      globalFreezeBtn.textContent = '🛑 Freeze All AI Responses';
-      globalFreezeBtn.style.background = '#334155';
-      globalFreezeBtn.style.borderColor = 'rgba(255,255,255,0.15)';
+      globalFreezeBtn.textContent = '🛑 Freeze All AI Responses (Active)';
+      globalFreezeBtn.style.background = '#16a34a';
+      globalFreezeBtn.style.borderColor = '#22c55e';
     }
   }
 
@@ -2747,18 +2762,22 @@ document.addEventListener('DOMContentLoaded', () => {
   // Actions
   function shutdownChat(targetId, reason) {
     if (!targetId) return;
-    if (typeof socket !== 'undefined') {
+    
+    // Instant optimistic UI update
+    shutdownData.ignored[targetId] = true;
+    if (!shutdownData.handoffs) shutdownData.handoffs = {};
+    shutdownData.handoffs[targetId] = { time: Date.now(), reason: reason || 'Manual Admin Shutdown' };
+    renderShutdownUI();
+
+    // Dual persistence: Socket + REST fallback
+    if (typeof socket !== 'undefined' && socket.connected) {
       socket.emit('shutdown_chat', { contactId: targetId, reason: reason || 'Manual Admin Shutdown' });
-    } else {
-      fetch('/api/chats/shutdown', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contactId: targetId, reason })
-      }).then(r => r.json()).then(data => {
-        shutdownData.ignored[targetId] = true;
-        renderShutdownUI();
-      });
     }
+    fetch('/api/chats/shutdown', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contactId: targetId, reason })
+    }).catch(e => console.warn('Shutdown fetch fallback error:', e));
 
     if (feedback) {
       feedback.style.display = 'block';
@@ -2772,18 +2791,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function resumeChat(targetId) {
     if (!targetId) return;
-    if (typeof socket !== 'undefined') {
+    
+    // Instant optimistic UI update
+    delete shutdownData.ignored[targetId];
+    if (shutdownData.handoffs) delete shutdownData.handoffs[targetId];
+    renderShutdownUI();
+
+    // Dual persistence: Socket + REST fallback
+    if (typeof socket !== 'undefined' && socket.connected) {
       socket.emit('resume_chat', targetId);
-    } else {
-      fetch('/api/chats/resume', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contactId: targetId })
-      }).then(r => r.json()).then(data => {
-        delete shutdownData.ignored[targetId];
-        renderShutdownUI();
-      });
     }
+    fetch('/api/chats/resume', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contactId: targetId })
+    }).catch(e => console.warn('Resume fetch fallback error:', e));
 
     if (feedback) {
       feedback.style.display = 'block';
@@ -2814,18 +2836,20 @@ document.addEventListener('DOMContentLoaded', () => {
       if (willFreeze && !confirm('Are you sure you want to FREEZE ALL AI responses across the entire bot? No incoming message will receive an automated AI response until un-frozen.')) {
         return;
       }
-      if (typeof socket !== 'undefined') {
+      
+      // Instant optimistic UI update
+      shutdownData.globalPaused = willFreeze;
+      renderGlobalFreeze();
+
+      // Dual persistence: Socket + REST fallback
+      if (typeof socket !== 'undefined' && socket.connected) {
         socket.emit('toggle_global_shutdown', willFreeze);
-      } else {
-        fetch('/api/chats/global-shutdown', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ enabled: willFreeze })
-        }).then(r => r.json()).then(data => {
-          shutdownData.globalPaused = willFreeze;
-          renderGlobalFreeze();
-        });
       }
+      fetch('/api/chats/global-shutdown', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: willFreeze })
+      }).catch(e => console.warn('Global freeze fetch fallback error:', e));
     };
   }
 

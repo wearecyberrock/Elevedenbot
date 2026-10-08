@@ -13,3 +13,9 @@ https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/
 ## FAQ
 - Why Deriv? It is currently the most user friendly platform and very compatible with Jamaica's banking infrastructure (NCB, Scotiabank).
 - Payment methods: Local bank transfer (NCB or Scotiabank) or international payment link for overseas clients.
+
+## TESTIMONIALS AND SUCCESS STORIES
+- John (Starter): "The Blueprint course completely changed how I look at risk management. I used to blow accounts in days, now I've been consistently profitable for 3 months."
+- Sarah (Elite): "The 1-on-1 coaching was exactly what I needed. Having someone review my trading journal weekly showed me mistakes I didn't even know I was making. Made my Elite fee back in my first month live."
+- Michael (Pro): "The live execution walkthroughs are gold. Actually seeing how a pro takes a trade in real time gave me the confidence to pull the trigger."
+- Note: Always keep testimonials natural and conversational if asked. Do not dump them all at once.
