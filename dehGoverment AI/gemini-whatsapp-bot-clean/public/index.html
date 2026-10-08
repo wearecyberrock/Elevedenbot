@@ -792,6 +792,41 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
   </section>
   
 
+  <section class="panel tab-off" data-tab="controlhub" id="controlhubPanel" style="grid-column: span 12; padding: 24px; border-radius: 20px; background: var(--panel);">
+    <header style="padding-bottom: 20px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center;">
+      <h2 style="font-size: 20px; font-weight: 800; color: #fff; margin: 0;">?? Antigravity Orchestrator (Stage 1E)</h2>
+    </header>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-top: 20px;">
+      <!-- Gateway Monitor -->
+      <div style="background: rgba(0,0,0,0.2); padding: 16px; border-radius: 12px; border: 1px solid var(--line);">
+        <h3 style="margin:0 0 12px 0; color:#00acc1;">?? API Gateway</h3>
+        <p style="margin:4px 0; font-size:14px; color:#fff;">Active Calls: <strong id="hubGatewayActive" style="color:#00acc1;">0</strong></p>
+        <p style="margin:4px 0; font-size:14px; color:#fff;">Queue Depth: <strong id="hubGatewayQueue" style="color:#00acc1;">0</strong></p>
+        <p style="margin:4px 0; font-size:14px; color:#fff;">Daily Cost: <strong id="hubGatewayCost" style="color:#00acc1;">$0.00</strong></p>
+        <button id="btnGatewayKill" style="margin-top:10px; padding:6px 12px; background:#ff4444; border:none; border-radius:6px; color:#fff; cursor:pointer; font-weight:bold;">HALT GATEWAY</button>
+      </div>
+
+      <!-- Quantbot HUD -->
+      <div style="background: rgba(0,0,0,0.2); padding: 16px; border-radius: 12px; border: 1px solid var(--line);">
+        <h3 style="margin:0 0 12px 0; color:#00e676;">?? Quantbot Live HUD</h3>
+        <p style="margin:4px 0; font-size:14px; color:#fff;">Balance: <strong id="hubQuantBalance" style="color:#00e676;">$20.00</strong></p>
+        <p style="margin:4px 0; font-size:14px; color:#fff;">Mode: <strong id="hubQuantMode" style="color:#00e676; text-transform:uppercase;">paper</strong></p>
+        <p style="margin:4px 0; font-size:14px; color:#fff;">Open Positions: <strong id="hubQuantPositions" style="color:#00e676;">0</strong></p>
+        <p style="margin:4px 0; font-size:14px; color:#fff;">Status: <strong id="hubQuantStatus" style="color:#00e676;">ACTIVE</strong></p>
+        <button id="btnQuantKill" style="margin-top:10px; padding:6px 12px; background:#ff4444; border:none; border-radius:6px; color:#fff; cursor:pointer; font-weight:bold;">EMERGENCY STOP (LIQUIDATE)</button>
+      </div>
+
+      <!-- Chappa Deployments -->
+      <div style="background: rgba(0,0,0,0.2); padding: 16px; border-radius: 12px; border: 1px solid var(--line);">
+        <h3 style="margin:0 0 12px 0; color:#ffb300;">?? Chappa Operations</h3>
+        <p style="margin:4px 0; font-size:14px; color:#fff;">Active Tools: <strong style="color:#ffb300;">God's Eye View, Nmap, Sublist3r</strong></p>
+        <p style="margin:4px 0; font-size:14px; color:#fff;">Active Deployments: <strong style="color:#ffb300;">0 Cloudflare Pages</strong></p>
+        <button style="margin-top:10px; padding:6px 12px; background:#ffb300; border:none; border-radius:6px; color:#000; cursor:pointer; font-weight:bold;">VIEW CATALOG</button>
+      </div>
+    </div>
+  </section>
+
 </main>
 
 <dialog id="qrDialog"><img id="qrBig" alt="QR code, large"><button id="qrClose">Close</button></dialog>
@@ -2873,5 +2908,51 @@ document.addEventListener('DOMContentLoaded', () => {
 })();
 </script>
 
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  if (typeof socket === 'undefined') return;
+  socket.on('engine_status', (data) => {
+    if(data.gateway) {
+      document.getElementById('hubGatewayActive').innerText = data.gateway.activeCalls;
+      document.getElementById('hubGatewayQueue').innerText = data.gateway.queueDepth;
+      document.getElementById('hubGatewayCost').innerText = '$' + (data.gateway.dailyCostUsd || 0).toFixed(2);
+      const btnG = document.getElementById('btnGatewayKill');
+      if(data.gateway.killswitch) {
+        btnG.innerText = 'RESUME GATEWAY';
+        btnG.style.background = '#00e676';
+      } else {
+        btnG.innerText = 'HALT GATEWAY';
+        btnG.style.background = '#ff4444';
+      }
+      btnG.onclick = () => socket.emit('toggle_gateway_killswitch', !data.gateway.killswitch);
+    }
+
+    if(data.quant) {
+      document.getElementById('hubQuantBalance').innerText = '$' + (data.quant.balance || 20).toFixed(2);
+      document.getElementById('hubQuantMode').innerText = data.quant.mode || 'paper';
+      document.getElementById('hubQuantPositions').innerText = (data.quant.openPositions || []).length;
+      
+      const qStatus = document.getElementById('hubQuantStatus');
+      if (data.quant.isHalted || data.quant.killSwitch) {
+        qStatus.innerText = 'HALTED - ' + (data.quant.haltReason || 'Manual Killswitch');
+        qStatus.style.color = '#ff4444';
+      } else {
+        qStatus.innerText = 'ACTIVE';
+        qStatus.style.color = '#00e676';
+      }
+
+      const btnQ = document.getElementById('btnQuantKill');
+      if(data.quant.killSwitch) {
+        btnQ.innerText = 'RESUME TRADING';
+        btnQ.style.background = '#00e676';
+      } else {
+        btnQ.innerText = 'EMERGENCY STOP (LIQUIDATE)';
+        btnQ.style.background = '#ff4444';
+      }
+      btnQ.onclick = () => socket.emit('toggle_quant_killswitch', !data.quant.killSwitch);
+    }
+  });
+});
+</script>
 </body>
 </html>

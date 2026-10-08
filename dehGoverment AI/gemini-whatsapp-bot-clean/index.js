@@ -26,6 +26,18 @@ const { extractWithGemini } = require('./media.js'); // Assuming media exports i
 const { extractPersonaAndMove } = require('./contextEngine.js');
 const db = require('./database.js');
 
+const { ClientRegistry } = require('./modules/whatsapp/clientRegistry.js');
+const { GatewayEngine } = require('./modules/gateway/gatewayEngine.js');
+const { ManagerEngine } = require('./modules/manager/managerEngine.js');
+const { QuantEngine } = require('./modules/quantgent/quantEngine.js');
+const { DeployAdapter } = require('./modules/chappa-bot/deployAdapter.js');
+
+const globalGateway = new GatewayEngine();
+const globalManager = new ManagerEngine({ gateway: globalGateway });
+const globalQuant = new QuantEngine();
+const globalDeploy = new DeployAdapter();
+const globalClients = new ClientRegistry();
+
 const app = express();
 
 // Basic Auth middleware (unless override)
@@ -2014,6 +2026,42 @@ io.on('connection', (socket) => {
     setTimeout(() => { switchingDevice = false; }, 90000);
   });
 });
+
+// Stage 1E: New Engine UI Bridges
+io.on('connection', (socket) => {
+  socket.on('toggle_quant_killswitch', (state) => {
+    globalQuant.killSwitch = !!state;
+    guiLog(`[Quantbot] Trading Killswitch ${state ? 'ENGAGED' : 'DISENGAGED'}`, state ? '#ff4444' : '#00e676');
+  });
+  
+  socket.on('toggle_gateway_killswitch', (state) => {
+    globalGateway.isKillswitchEngaged = !!state;
+    guiLog(`[Gateway] Traffic Killswitch ${state ? 'ENGAGED' : 'DISENGAGED'}`, state ? '#ff4444' : '#00e676');
+  });
+
+  socket.on('stop_client', (clientId) => {
+    guiLog(`[System] Stop requested for client: ${clientId}`, '#ff4444');
+  });
+});
+
+setInterval(() => {
+  if (io) {
+    let quantStatus = {};
+    if (typeof globalQuant.getStatus === 'function') {
+      quantStatus = globalQuant.getStatus();
+    }
+
+    io.emit('engine_status', {
+      gateway: {
+        activeCalls: globalGateway.activeCalls,
+        queueDepth: globalGateway.queue.length,
+        dailyCostUsd: globalGateway.dailyCostUsd,
+        killswitch: globalGateway.isKillswitchEngaged
+      },
+      quant: quantStatus
+    });
+  }
+}, 2000);
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
