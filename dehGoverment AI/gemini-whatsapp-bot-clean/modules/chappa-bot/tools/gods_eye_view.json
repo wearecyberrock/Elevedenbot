@@ -7,12 +7,14 @@
   "requires_sudo": false,
   "danger_level": "low",
   "timeout_seconds": 300,
+  "is_web_tool": true,
+  "web_url": "http://localhost:4173",
   "commands": [
     {
-      "id": "clone_repo",
-      "label": "Clone / Update Repository",
-      "description": "Clones the official God's Eye View open-source codebase to local WSL/environment.",
-      "args_template": ["clone", "https://github.com/bilawalsidhu/gods-eye-view.git"],
+      "id": "boot_server",
+      "label": "🚀 Boot & Launch in New Tab (Port 4173)",
+      "description": "Starts the local 3D geospatial viewer dev server and automatically opens it in a new browser tab.",
+      "args_template": ["-C", "gods-eye-view", "status"],
       "output_parser": "raw",
       "fields": []
     },

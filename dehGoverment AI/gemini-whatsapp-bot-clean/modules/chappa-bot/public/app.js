@@ -458,6 +458,25 @@ function selectTool(tool) {
   activeCategoryEl.textContent = tool.category || 'General';
   activeToolTitleEl.textContent = tool.name;
 
+  // Add 1-Click Launch button for web tools (God's Eye View)
+  if (tool.id === 'gods_eye_view' || tool.is_web_tool || tool.web_url) {
+    const launchBtn = document.createElement('button');
+    launchBtn.className = 'web-tool-launch-btn';
+    launchBtn.style.cssText = 'margin-left:14px; padding:6px 14px; background:linear-gradient(135deg, #00acc1, #7c4dff); color:#fff; border:none; border-radius:8px; font-weight:700; cursor:pointer; font-size:12px; box-shadow:0 2px 10px rgba(0,172,193,0.3); vertical-align:middle;';
+    launchBtn.innerHTML = '🚀 Boot Up & Open in New Tab ↗';
+    launchBtn.onclick = async () => {
+      launchBtn.disabled = true;
+      launchBtn.innerText = '⏳ Booting God\'s Eye View...';
+      try {
+        await fetch('/api/godeye/boot', { method: 'POST' });
+      } catch (e) {}
+      window.open(tool.web_url || 'http://localhost:4173', '_blank');
+      launchBtn.disabled = false;
+      launchBtn.innerHTML = '🚀 Boot Up & Open in New Tab ↗';
+    };
+    activeToolTitleEl.appendChild(launchBtn);
+  }
+
   // Danger badge
   activeDangerBadgeEl.className = `danger-badge ${tool.danger_level || 'low'}`;
   activeDangerBadgeEl.textContent = `${tool.danger_level || 'low'} danger`;

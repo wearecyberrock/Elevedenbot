@@ -164,6 +164,74 @@ Provide a direct, technical breakdown:
     }
   });
 
+  // God's Eye View 3D Recon Server Controller
+  let godEyeProcess = null;
+
+  async function checkPort4173() {
+    return new Promise((resolve) => {
+      const net = require('net');
+      const socket = new net.Socket();
+      socket.setTimeout(800);
+      socket.on('connect', () => {
+        socket.destroy();
+        resolve(true);
+      });
+      socket.on('timeout', () => {
+        socket.destroy();
+        resolve(false);
+      });
+      socket.on('error', () => {
+        socket.destroy();
+        resolve(false);
+      });
+      socket.connect(4173, '127.0.0.1');
+    });
+  }
+
+  app.get('/api/godeye/status', async (req, res) => {
+    const isRunning = await checkPort4173();
+    res.json({ running: isRunning, url: 'http://localhost:4173' });
+  });
+
+  app.post('/api/godeye/boot', async (req, res) => {
+    const alreadyRunning = await checkPort4173();
+    if (alreadyRunning) {
+      return res.json({ success: true, running: true, url: 'http://localhost:4173' });
+    }
+
+    try {
+      godEyeProcess = spawn('wsl', ['--cd', '/home/code/gods-eye-view', './node_modules/.bin/vite', '--host', '0.0.0.0', '--port', '4173'], {
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe']
+      });
+
+      godEyeProcess.stdout.on('data', (d) => console.log('[GodsEye]', d.toString('utf8').trim()));
+      godEyeProcess.stderr.on('data', (d) => console.warn('[GodsEye Err]', d.toString('utf8').trim()));
+      godEyeProcess.on('close', (code) => {
+        console.log(`[GodsEye] Exited with code ${code}`);
+        godEyeProcess = null;
+      });
+
+      // Poll until port 4173 is open
+      for (let i = 0; i < 20; i++) {
+        await new Promise(r => setTimeout(r, 500));
+        if (await checkPort4173()) break;
+      }
+
+      res.json({ success: true, running: true, url: 'http://localhost:4173' });
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.post('/api/godeye/stop', (req, res) => {
+    if (godEyeProcess) {
+      try { godEyeProcess.kill('SIGTERM'); } catch (e) {}
+      godEyeProcess = null;
+    }
+    res.json({ success: true, running: false });
+  });
+
   // Mount to app under /chappa
   app.use('/chappa', router);
 }
