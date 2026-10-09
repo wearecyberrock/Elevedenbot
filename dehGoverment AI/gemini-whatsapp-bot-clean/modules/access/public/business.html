@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Business desk · Eleveden</title
+  ><style>
+    body {
+      background: #0b1220;
+      color: #eef4ff;
+      font: 15px system-ui;
+      margin: 0;
+      padding: 20px;
+    }
+    main {
+      max-width: 1050px;
+      margin: auto;
+    }
+    a {
+      color: #9ccfff;
+    }
+    input,
+    select,
+    textarea,
+    button {
+      box-sizing: border-box;
+      background: #152137;
+      color: inherit;
+      border: 1px solid #456;
+      border-radius: 7px;
+      padding: 10px;
+      max-width: 100%;
+    }
+    button {
+      cursor: pointer;
+    }
+    textarea {
+      width: 100%;
+      min-height: 90px;
+    }
+    section,
+    details {
+      background: #101c30;
+      padding: 16px;
+      border: 1px solid #33445e;
+      border-radius: 10px;
+      margin: 14px 0;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      max-height: 350px;
+      overflow: auto;
+    }
+    .row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    #error {
+      color: #ffaaaa;
+    }
+    .overdue {
+      color: #ff9d9d;
+    }
+    small {
+      color: #afbdd2;
+    }
+  </style>
+  <main>
+    <div class="row">
+      <h1>Business desk · 1.2.0</h1>
+      <span id="user"></span><button id="logout">Sign out</button>
+    </div>
+    <nav>
+      <a href="/customers">Find customers</a> ·
+      <a href="/instances/">Phone instances</a> ·
+      <a id="access" href="/access" hidden>Manage access</a>
+    </nav>
+    <p id="error" role="alert"></p>
+    <div class="row">
+      <select id="business" aria-label="Business"></select
+      ><button id="refresh">Refresh conversations</button
+      ><a id="backup" href="#">Download business data backup</a>
+    </div>
+    <p>
+      Handoffs stay paused until someone resolves them. Red waiting times
+      indicate more than eight minutes without a confirmed staff reply. Sending
+      a reply does not automatically resume the AI.
+    </p>
+    <section>
+      <h2>Conversations</h2>
+      <div id="chats"></div>
+    </section>
+    <section id="commands">
+      <h2>Owner instructions</h2>
+      <p>
+        Use <code>cmd: learn &lt;instruction&gt;</code>,
+        <code>cmd: status</code> or <code>cmd: help</code>. Learning saves your
+        instruction directly; no API credit is required.
+      </p>
+      <form id="commandForm">
+        <input
+          id="command"
+          placeholder="cmd: learn Our shop closes at 5 PM."
+          required
+          style="width: 100%"
+        /><button>Run owner command</button>
+      </form>
+      <pre id="commandResult"></pre>
+    </section>
+    <details id="passwordPanel">
+      <summary>Change my password</summary>
+      <form id="passwordForm">
+        <input
+          id="current"
+          type="password"
+          placeholder="Current password"
+          autocomplete="current-password"
+          required
+        /><input
+          id="newPassword"
+          type="password"
+          placeholder="New password"
+          autocomplete="new-password"
+          minlength="3"
+          required
+        /><button>Change password and sign out</button>
+      </form>
+    </details>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let actor,
+      rows,
+      staff = [];
+    async function api(url, method = "GET", body) {
+      const r = await fetch(url, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          "X-Eleveden-Request": "1",
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (r.status === 401) {
+        location.href = "/login";
+        throw new Error("Sign in again");
+      }
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Request failed");
+      return d;
+    }
+    function error(e) {
+      $("error").textContent = e.message;
+    }
+    function endpoint(action) {
+      return (
+        "/api/business/" +
+        encodeURIComponent($("business").value) +
+        "/" +
+        action
+      );
+    }
+    async function load() {
+      try {
+        $("error").textContent = "";
+        const [d, s] = await Promise.all([
+          api(endpoint("chats")),
+          api(endpoint("staff")),
+        ]);
+        rows = d;
+        staff = s.users;
+        render();
+        $("backup").href = endpoint("backup");
+      } catch (e) {
+        error(e);
+      }
+    }
+    function button(text, fn) {
+      const b = document.createElement("button");
+      b.textContent = text;
+      b.onclick = () => Promise.resolve().then(fn).catch(error);
+      return b;
+    }
+    function render() {
+      $("chats").replaceChildren();
+      for (const chat of [
+        ...new Set([
+          ...Object.keys(rows.attention),
+          ...Object.keys(rows.chats),
+        ]),
+      ]) {
+        const h = rows.attention[chat],
+          details = document.createElement("details"),
+          title = document.createElement("summary");
+        title.textContent =
+          chat +
+          (h
+            ? " · " +
+              h.status +
+              " · " +
+              (h.assignedTo || "unassigned") +
+              " · waited " +
+              Math.floor(h.waitSeconds / 60) +
+              "m"
+            : " · AI conversation");
+        if (h?.overdue) title.className = "overdue";
+        details.append(title);
+        if (h) {
+          const reason = document.createElement("p");
+          reason.textContent = h.reason;
+          details.append(reason);
+          const select = document.createElement("select");
+          select.setAttribute("aria-label", "Assigned staff");
+          for (const u of staff.filter(
+            (u) => actor.role !== "staff" || u.username === actor.username,
+          )) {
+            const o = document.createElement("option");
+            o.value = u.username;
+            o.textContent = u.username;
+            select.append(o);
+          }
+          select.value = h.assignedTo || actor.username;
+          details.append(
+            select,
+            button("Assign / claim", async () => {
+              await api(endpoint("assign"), "POST", {
+                chat,
+                assignee: select.value,
+              });
+              await load();
+            }),
+          );
+        }
+        const pre = document.createElement("pre");
+        pre.textContent = (rows.chats[chat] || [])
+          .map(
+            (m) =>
+              (m.staff ? "Staff " + m.staff : m.role) +
+              ": " +
+              (m.text ||
+                m.parts?.map((p) => p.text || "").join(" ") ||
+                "[media]"),
+          )
+          .join("\n\n");
+        details.append(pre);
+        const form = document.createElement("form"),
+          text = document.createElement("textarea"),
+          send = document.createElement("button");
+        text.placeholder = "Reply as the business team";
+        text.required = true;
+        send.textContent = "Send WhatsApp reply";
+        form.append(text, send);
+        form.onsubmit = async (e) => {
+          e.preventDefault();
+          send.disabled = true;
+          try {
+            await api(endpoint("reply"), "POST", { chat, text: text.value });
+            await load();
+          } catch (e) {
+            error(e);
+          } finally {
+            send.disabled = false;
+          }
+        };
+        details.append(form);
+        if (h)
+          details.append(
+            button("Resolve and resume AI", async () => {
+              await api(endpoint("resolve"), "POST", { chat });
+              await load();
+            }),
+          );
+        if (actor.role !== "staff")
+          details.append(
+            button("Delete local customer records", async () => {
+              if (
+                prompt("Type this chat ID to delete local records: " + chat) !==
+                chat
+              )
+                return;
+              await api(endpoint("customer"), "DELETE", {
+                chat,
+                confirm: chat,
+              });
+              await load();
+            }),
+          );
+        $("chats").append(details);
+      }
+      if (
+        !Object.keys(rows.chats).length &&
+        !Object.keys(rows.attention).length
+      )
+        $("chats").textContent = "No conversations yet.";
+      const archive = document.createElement("details"),
+        summary = document.createElement("summary"),
+        pre = document.createElement("pre");
+      summary.textContent =
+        "Resolved handoff history (" + rows.closed.length + ")";
+      pre.textContent = rows.closed
+        .map(
+          (r) =>
+            r.chat +
+            " · " +
+            r.reason +
+            " · resolved by " +
+            r.resolvedBy +
+            " · " +
+            new Date(r.resolvedAt).toLocaleString(),
+        )
+        .join("\n");
+      archive.append(summary, pre);
+      $("chats").append(archive);
+    }
+    $("refresh").onclick = load;
+    $("business").onchange = load;
+    $("logout").onclick = async () => {
+      await api("/api/auth/logout", "POST");
+      location.href = "/login";
+    };
+    $("commandForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        $("commandResult").textContent = (
+          await api(endpoint("command"), "POST", {
+            command: $("command").value,
+          })
+        ).reply;
+      } catch (e) {
+        error(e);
+      }
+    };
+    $("passwordForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/auth/password", "POST", {
+          current: $("current").value,
+          password: $("newPassword").value,
+        });
+        location.href = "/login";
+      } catch (e) {
+        error(e);
+      }
+    };
+    api("/api/business")
+      .then((d) => {
+        actor = d.actor;
+        $("user").textContent = actor.username + " · " + actor.role;
+        $("commands").hidden = actor.role === "staff";
+        $("backup").hidden = actor.role === "staff";
+        $("access").hidden = actor.role !== "admin";
+        $("passwordPanel").hidden = actor.role === "admin";
+        for (const b of d.businesses) {
+          const o = document.createElement("option");
+          o.value = b.id;
+          o.textContent = b.label + " · " + b.status;
+          $("business").append(o);
+        }
+        if (d.businesses.length) load();
+        else
+          $("chats").textContent =
+            "Ask the administrator to assign a business.";
+      })
+      .catch(error);
+  </script>
+</html>

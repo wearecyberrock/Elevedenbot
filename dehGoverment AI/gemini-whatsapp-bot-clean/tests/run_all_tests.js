@@ -15,6 +15,7 @@ for (const name of ['OPENAI_API_KEY', 'BOT_OPENAI_API_KEY', 'BOT_OPENAI_API_KE',
 for (const name of Object.keys(testEnv)) if (/API_KEY|API_KE|API_TOKEN/.test(name)) delete testEnv[name];
 
 const TEST_SCRIPTS = [
+  { name: 'Business Access & Staff Handoff', file: 'test_access_and_staff_handoff.js' },
   { name: 'Existing Customer History & Profiles', file: 'test_existing_history_and_profiles.js' },
   { name: 'Concurrent Instances & Credit Rotation', file: 'test_instances_and_credit_rotation.js' },
   { name: 'Quantgent & Chappa Product Regression', file: 'test_quant_and_chappa_product.js' },

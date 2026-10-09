@@ -7,11 +7,24 @@ function setupInstances(app, options = {}) {
   const service = options.service || new InstanceService(options);
   const router = express.Router();
   router.use(express.json({ limit: '100kb' }));
+  if (options.access) router.use((req,res,next)=>{
+    const actor=req.actor,access=options.access;
+    if(actor.role==='admin')return next();
+    const id=req.path.split('/')[1];
+    if(id&&id!=='scenarios'&&!access.can(actor,id))return res.status(403).json({error:'Business access denied'});
+    if(req.method==='POST'&&req.path==='/')return res.status(403).json({error:'Administrator creates business instances'});
+    if(actor.role==='staff'&&req.method!=='GET')return res.status(403).json({error:'Owner access required'});
+    if(req.method==='PUT'){
+      const config=service.entry(id).config;
+      for(const field of ['credentials','ownerPhone','phone'])if(field in req.body&&JSON.stringify(req.body[field])!==JSON.stringify(config[field]||''))return res.status(403).json({error:'Administrator manages phone and API bindings'});
+    }
+    next();
+  });
   const route = fn => async (req, res) => {
     try { await fn(req, res); }
     catch (error) { res.status(error.message === 'Instance not found' ? 404 : 400).json({ error: error.message }); }
   };
-  router.get('/', route((req, res) => res.json({ instances: service.list(), queue: service.gateway.getStatus(), maxActive: service.maxActive })));
+  router.get('/', route((req, res) => res.json({ instances: service.list().filter(i=>!options.access||options.access.can(req.actor,i.id)), queue: service.gateway.getStatus(), maxActive: service.maxActive })));
   router.get('/scenarios', route((req, res) => res.json({ scenarios: require('../simulation/liveSimulator').SCENARIOS.map(({ id, name, description }) => ({ id, name, description })) })));
   router.post('/', route((req, res) => res.status(201).json(service.create(req.body))));
   router.put('/:id', route((req, res) => res.json(service.update(req.params.id, req.body))));

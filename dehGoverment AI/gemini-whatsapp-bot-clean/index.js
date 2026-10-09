@@ -42,22 +42,9 @@ const liveSimulator = new LiveSimulator();
 
 const app = express();
 
-// Basic Auth middleware (unless override)
-app.use((req, res, next) => {
-  if (process.env.ADMIN_PASSWORD_OVERRIDE === 'true') return next();
-  // Cloud linking exemptions: allow QR code view, image download, and pairing code API without password prompt
-  if (req.path === '/qr' || req.path === '/qr.png' || req.path.startsWith('/api/pair')) {
-    return next();
-  }
-  const basicAuth = require('express-basic-auth');
-  const user = process.env.DASHBOARD_USER || process.env.ADMIN_USER || 'admin';
-  const pass = process.env.DASHBOARD_PASS || process.env.ADMIN_PASSWORD || 'admin';
-  return basicAuth({
-    users: { [user]: pass },
-    challenge: true,
-    unauthorizedResponse: () => 'Unauthorized'
-  })(req, res, next);
-});
+const { AccessService } = require('./modules/access/accessService');
+const access = new AccessService();
+access.install(app);
 
 // Serve static files from public/
 app.use(express.static(path.join(__dirname, 'public')));
@@ -222,16 +209,14 @@ const server = http.createServer(app);
 const io = new Server(server);
 // Protect WebSocket upgrades and long polling with the same dashboard login.
 io.engine.use((req, res, next) => {
-  if (process.env.ADMIN_PASSWORD_OVERRIDE === 'true') return next();
-  const credentials = require('basic-auth')(req);
-  const compare = require('express-basic-auth').safeCompare;
-  const user = process.env.DASHBOARD_USER || process.env.ADMIN_USER || 'admin';
-  const pass = process.env.DASHBOARD_PASS || process.env.ADMIN_PASSWORD || 'admin';
-  if (credentials && compare(credentials.name, user) && compare(credentials.pass, pass)) return next();
-  res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Eleveden"' }); res.end('Unauthorized');
+  const actor = access.actor(req);
+  const origin=req.headers.origin;
+  if(origin && !['http://'+req.headers.host,'https://'+req.headers.host].includes(origin)){res.writeHead(403);return res.end('Origin denied');}
+  if (actor?.role === 'admin') {req.actor=actor;return next();}
+  res.writeHead(actor ? 403 : 401); res.end('Administrator access required');
 });
 const { setupInstances } = require('./modules/instances/routes');
-const businessInstances = setupInstances(app, { formatter: sanitizeOutput });
+const businessInstances = setupInstances(app, { formatter: sanitizeOutput, access });
 
 // Modules: SuperPowerSave, Unified Chappa Engine, Quantgent Confluence
 const powerSave = require('./powerSave');
@@ -530,20 +515,13 @@ function noteDailyStat(key) { rollDailyStats(); dailyStats[key]++; emitDailyStat
 // --- PERMANENT CHAT MEMORY & HANDOFF TRACKER ---
 const MEMORY_FILE = path.join(__dirname, 'chat_memory.json');
 let userHistories = {};
-let humanHandoffs = {}; // tracks chats marked as needing human intervention: { [id]: { time: number, reason: string } }
-const HANDOFF_TIMEOUT_MS = 8 * 60 * 1000; // 8 minutes auto-resume timeout
-
+const PRIMARY_HANDOFF_FILE = path.join(__dirname, 'data', 'primary-handoffs.json');
+const { openHandoff, updateHandoff } = require('./modules/handoff/handoff');
+let primaryHandoffState = fs.existsSync(PRIMARY_HANDOFF_FILE) ? JSON.parse(fs.readFileSync(PRIMARY_HANDOFF_FILE, 'utf8')) : {attention:{},closed:[]};
+let humanHandoffs = primaryHandoffState.attention;
+function savePrimaryHandoffs(){primaryHandoffState.attention=humanHandoffs;fs.mkdirSync(path.dirname(PRIMARY_HANDOFF_FILE),{recursive:true,mode:0o700});fs.writeFileSync(PRIMARY_HANDOFF_FILE+'.tmp',JSON.stringify(primaryHandoffState),{mode:0o600});fs.renameSync(PRIMARY_HANDOFF_FILE+'.tmp',PRIMARY_HANDOFF_FILE);}
 function isHandoffActive(senderId) {
-  if (!humanHandoffs[senderId]) return false;
-  const handoff = humanHandoffs[senderId];
-  const handoffTime = typeof handoff === 'object' && handoff.time ? handoff.time : 0;
-  if (Date.now() - handoffTime > HANDOFF_TIMEOUT_MS) {
-    guiLog(`â° Team member did not respond within 8 minutes for ${senderId}. Auto-resuming AI assistant so lead is never left hanging!`, '#25D366');
-    delete humanHandoffs[senderId];
-    io.emit('handoff_status', humanHandoffs);
-    return false;
-  }
-  return true;
+  return !!humanHandoffs[senderId]; // staff explicitly resolves; never silently resumes an overdue handoff
 }
 
 if (fs.existsSync(MEMORY_FILE)) {
@@ -598,9 +576,9 @@ app.post('/api/chats/shutdown', express.json(), (req, res) => {
   let target = contactId.trim();
   if (!target.includes('@')) target = target.replace(/[^0-9]/g, '') + '@c.us';
   ignoredChats[target] = true;
-  humanHandoffs[target] = { time: Date.now(), reason: reason || 'Manual Admin Shutdown' };
+  humanHandoffs[target] = openHandoff(humanHandoffs[target], reason || 'Manual Admin Shutdown');
   saveIgnored();
-  if (io) io.emit('handoff_status', humanHandoffs);
+  if (io) savePrimaryHandoffs();io.emit('handoff_status', humanHandoffs);
   broadcastShutdownStatus();
   guiLog(`ðŸ›‘ AI Responses SHUT DOWN for ${target} (${reason || 'Dashboard'})`, '#ef4444');
   res.json({ success: true, target, ignored: true });
@@ -614,7 +592,7 @@ app.post('/api/chats/resume', express.json(), (req, res) => {
   delete ignoredChats[target];
   delete humanHandoffs[target];
   saveIgnored();
-  if (io) io.emit('handoff_status', humanHandoffs);
+  if (io) savePrimaryHandoffs();io.emit('handoff_status', humanHandoffs);
   broadcastShutdownStatus();
   guiLog(`â–¶ï¸ AI Responses RESUMED for ${target}`, '#25D366');
   res.json({ success: true, target, resumed: true });
@@ -995,9 +973,9 @@ io.on('connection', (socket) => {
     let target = contactId.trim();
     if (!target.includes('@')) target = target.replace(/[^0-9]/g, '') + '@c.us';
     ignoredChats[target] = true;
-    humanHandoffs[target] = { time: Date.now(), reason: reason || 'Manual Admin Shutdown' };
+    humanHandoffs[target] = openHandoff(humanHandoffs[target], reason || 'Manual Admin Shutdown');
     saveIgnored();
-    if (io) io.emit('handoff_status', humanHandoffs);
+    if (io) savePrimaryHandoffs();io.emit('handoff_status', humanHandoffs);
     broadcastShutdownStatus();
     guiLog(`🛑 AI Responses SHUT DOWN for ${target} (${reason || 'Dashboard'})`, '#ef4444');
   });
@@ -1009,7 +987,7 @@ io.on('connection', (socket) => {
     delete ignoredChats[target];
     delete humanHandoffs[target];
     saveIgnored();
-    if (io) io.emit('handoff_status', humanHandoffs);
+    if (io) savePrimaryHandoffs();io.emit('handoff_status', humanHandoffs);
     broadcastShutdownStatus();
     guiLog(`▶️ AI Responses RESUMED for ${target}`, '#25D366');
   });
@@ -1167,7 +1145,7 @@ io.on('connection', (socket) => {
     humanHandoffs = {};
     fs.writeFileSync(MEMORY_FILE, JSON.stringify({}, null, 2));
     io.emit('memory_data', userHistories);
-    io.emit('handoff_status', humanHandoffs);
+    savePrimaryHandoffs();io.emit('handoff_status', humanHandoffs);
     guiLog('ðŸ§¹ All contact chat memory wiped from Dashboard!', '#25D366');
   });
 
@@ -1176,7 +1154,7 @@ io.on('connection', (socket) => {
     delete userHistories[contactId];
     delete humanHandoffs[contactId];
     saveMemory();
-    io.emit('handoff_status', humanHandoffs);
+    savePrimaryHandoffs();io.emit('handoff_status', humanHandoffs);
     guiLog(`ðŸ—‘ï¸ Deleted chat history for ${contactId}`, '#ff4444');
   });
 
@@ -1200,7 +1178,7 @@ io.on('connection', (socket) => {
     if (text.trim() === '!resume') {
       delete humanHandoffs[recipient];
       guiLog(`â–¶ï¸ AI Auto-reply resumed for ${recipient}`, '#25D366');
-      io.emit('handoff_status', humanHandoffs);
+      savePrimaryHandoffs();io.emit('handoff_status', humanHandoffs);
       return;
     }
     if (text.trim().startsWith('cmd:selfcheck') || text.trim().startsWith('cmdselfcheck')) {
@@ -1236,6 +1214,7 @@ io.on('connection', (socket) => {
 
     try {
       await client.sendMessage(recipient, text);
+      humanHandoffs[recipient]=updateHandoff(openHandoff(humanHandoffs[recipient],'Staff conversation'),'reply',socket.request.actor?.username||'admin');savePrimaryHandoffs();
       if (!userHistories[recipient]) userHistories[recipient] = [];
       userHistories[recipient].push({ role: 'model', parts: [{ text }] });
       saveMemory();
@@ -1280,7 +1259,7 @@ io.on('connection', (socket) => {
     if (chatId && humanHandoffs[chatId]) {
       delete humanHandoffs[chatId];
       guiLog(`â–¶ï¸ AI Auto-reply resumed for ${chatId} by Dashboard`, '#25D366');
-      io.emit('handoff_status', humanHandoffs);
+      savePrimaryHandoffs();io.emit('handoff_status', humanHandoffs);
     }
   });
 });
@@ -1523,8 +1502,8 @@ app.post('/api/manager/classify', express.json(), (req, res) => res.json({ task:
 function processQueue(botClient) {
   for (const task of messageQueue.splice(0)) {
     legacyReplyGateway.executeQueued(() => processLegacyTask(botClient, task), 5, task.senderId).catch(() => {
-      humanHandoffs[task.senderId] = { time: Date.now(), reason: 'Reply failed or queue limit reached; review conversation' };
-      io.emit('handoff_status', humanHandoffs);
+      humanHandoffs[task.senderId] = openHandoff(humanHandoffs[task.senderId], 'Reply failed or queue limit reached; review conversation');
+      savePrimaryHandoffs();io.emit('handoff_status', humanHandoffs);
       guiLog('Reply needs review for ' + task.senderId + '. Check provider and connection status.', '#ff4444');
     });
   }
@@ -1567,11 +1546,11 @@ async function processLegacyTask(botClient, currentTask) {
             if (!retryLeakCheck.isBlocked) {
               finalResponse = retryResponse;
             } else {
-              humanHandoffs[senderId] = { time: Date.now(), reason: 'AI Paused / Needs Attention' };
+              humanHandoffs[senderId] = openHandoff(humanHandoffs[senderId], 'AI Paused / Needs Attention');
               finalResponse = "One moment, a team member will follow up with you.";
             }
           } catch (e) {
-            humanHandoffs[senderId] = { time: Date.now(), reason: 'AI Paused / Needs Attention' };
+            humanHandoffs[senderId] = openHandoff(humanHandoffs[senderId], 'AI Paused / Needs Attention');
             finalResponse = "One moment, a team member will follow up with you.";
           }
         }
@@ -1579,7 +1558,7 @@ async function processLegacyTask(botClient, currentTask) {
 
       // Auto-flag human handoff if response handed off to human/team member
       if (/team\s+member|getting\s+a\s+team\s+member|asked\s+a\s+team\s+member/i.test(finalResponse)) {
-        humanHandoffs[senderId] = { time: Date.now(), reason: 'AI Paused / Needs Attention' };
+        humanHandoffs[senderId] = openHandoff(humanHandoffs[senderId], 'AI Paused / Needs Attention');
         guiLog(`ðŸš© Auto-flagged Chat ${senderId} for Human Handoff. AI auto-reply paused.`, '#ff00ff');
 
         // Evaluate the conversation since AI is handing it off
@@ -1955,12 +1934,25 @@ app.get('/api/customer-profiles', (req, res) => {
   for (const [chat, profile] of Object.entries(contactProfiles)) rows.push({ instance:'primary', business:'Primary bot', chat, profile:{...profile,fields:{name:{value:profile.name,source:'legacy_contact'},number:{value:profile.number,source:'whatsapp_contact'},...profile.fields}} });
   for (const entry of businessInstances.entries.values()) for (const [chat,profile] of Object.entries(entry.state.profiles)) rows.push({instance:entry.config.id,business:entry.config.label,chat,profile});
   const query=String(req.query.q||'').toLowerCase().slice(0,200),instance=String(req.query.instance||'');
-  const matches=rows.filter(row=>(!instance||row.instance===instance)&&(!query||JSON.stringify(row).toLowerCase().includes(query)));
+  const matches=rows.filter(row=>access.can(req.actor,row.instance)&&(!instance||row.instance===instance)&&(!query||JSON.stringify(row).toLowerCase().includes(query)));
   const limit=Math.max(1,Math.min(200,Number(req.query.limit)||100)),offset=Math.max(0,Number(req.query.offset)||0);
   res.set('Cache-Control','no-store');res.json({total:matches.length,rows:matches.slice(offset,offset+limit),offset,limit});
 });
 app.get('/customers', (req, res) => res.sendFile(path.join(__dirname,'public','customers.html')));
 
+
+async function primaryOwnerCommand(command) {
+  if(command.name==='help')return{reply:'cmd: learn <instruction> · cmd: status · cmd: test (reset your test chat) · cmd: selfcheck (uses API credit) · cmd: provider openai|gemini|auto|bermonte · cmd: guardrails on|off. WhatsApp commands require ADMIN_PHONE.'};
+  if(command.name==='status')return{reply:'BURMONTE: '+(isBotReady?'connected':'not connected')+' · '+legacyReplyGateway.getStatus().waiting+' queued · '+Object.keys(humanHandoffs).length+' awaiting staff'};
+  if(command.name==='learn'){const result=require('./modules/access/ownerCommands').appendOwnerLesson(path.join(__dirname,'knowledge','playbook.md'),command.argument);playbookText=result.content;return{reply:'Owner instruction saved to the playbook: '+result.rule};}
+  throw new Error('Use cmd: help. Test reset, provider changes and selfcheck are available through the configured WhatsApp owner.');
+}
+require('./modules/access/businessRoutes').setupBusinessRoutes(app,{access,instances:businessInstances,primary:{
+ status:()=>({status:isBotReady?'connected':'disconnected'}),playbook:()=>playbookText,command:primaryOwnerCommand,
+ resume:chat=>{delete ignoredChats[chat];saveIgnored();},
+ deleteCustomer:chat=>{if(legacyReplyGateway.getStatus().active||legacyReplyGateway.getStatus().waiting)throw new Error('Wait for the primary queue before deleting');delete userHistories[chat];delete contactProfiles[chat.split('@')[0]];delete humanHandoffs[chat];delete ignoredChats[chat];primaryHistoryStatus.set(chat,'deleted');primaryHandoffState.deletedCustomers ||= {};primaryHandoffState.deletedCustomers[chat]=Date.now();primaryHandoffState.closed=primaryHandoffState.closed.filter(r=>r.chat!==chat);saveMemory();saveContactProfiles();saveIgnored();savePrimaryHandoffs();},
+ store:()=>({chats:userHistories,profiles:contactProfiles,attention:humanHandoffs,closed:primaryHandoffState.closed,persist:()=>{saveMemory();savePrimaryHandoffs();},send:async(chat,text)=>{if(legacyReplyGateway.getStatus().active||legacyReplyGateway.getStatus().waiting)throw new Error('Wait for pending AI work');if(!isBotReady||!client)throw new Error('Connect the primary phone first');await client.sendMessage(chat,text);}})
+}});
 
 // --- TEAM MEMBER ALERT & MEDIA HANDLERS ---
 async function alertTeamMember(reason, senderId, details = '') {
@@ -2067,6 +2059,7 @@ async function hydratePrimaryHistory(msg) {
   const work = (async () => {
     const { fetchPreviousContext, mergeHistory } = require('./modules/whatsapp/historyContext');
     const previous = await fetchPreviousContext(msg);
+    if(primaryHandoffState.deletedCustomers?.[msg.from])previous.history=previous.history.filter(h=>(h.time||h.at||0)>primaryHandoffState.deletedCustomers[msg.from]);
     primaryHistoryStatus.set(msg.from, previous.status);
     if (previous.history.length) {
       const local = (userHistories[msg.from] || []).map(h => ({ ...h, role: h.role === 'model' ? 'assistant' : 'user', text: h.parts?.map(p => p.text || '').join(' ') || '', at: h.time }));
@@ -2079,8 +2072,23 @@ async function hydratePrimaryHistory(msg) {
 }
 async function handleIncomingMessage(msg) {
     if ((!msg.body && !msg.hasMedia) || msg.isStatus || msg.fromMe) return;
-    if (ignoredChats[msg.from]) return; // AI is muted for this user
     if (sessionManager && sessionManager.isDuplicateMessage(msg.id && (msg.id._serialized || msg.id.id))) return;
+    const { parseCommand } = require('./modules/access/ownerCommands');
+    const ownerCommand = parseCommand(msg.body);
+    if (ownerCommand) {
+      const owner = String(process.env.ADMIN_PHONE || '').replace(/\D/g, '');
+      if (!owner || msg.from.split('@')[0] !== owner) {
+        await msg.reply('This command is available only to the configured business owner.');
+        return;
+      }
+    }
+    if (ownerCommand && ['learn','help','status'].includes(ownerCommand.name)) {
+      try { const result = await primaryOwnerCommand(ownerCommand); await msg.reply(result.reply); }
+      catch (e) { await msg.reply(e.message); }
+      return;
+    }
+    if (ownerCommand?.name === 'unknown') { await msg.reply('Unknown command. Use cmd: help.'); return; }
+    if (ignoredChats[msg.from]) return; // AI is muted for this user
     await hydratePrimaryHistory(msg);
 
     // Save explicitly supplied facts even when optional AI profiling is offline.
@@ -2102,6 +2110,7 @@ async function handleIncomingMessage(msg) {
     // Delegate Media Handling (Images, Voice Notes)
     const mediaHandled = await require('./media.js').handleMediaMessage(msg, client, apiKeys, currentKeyIndex, guiLog, alertTeamMember, humanHandoffs, io);
     if (mediaHandled) {
+      savePrimaryHandoffs();
       if (msg._receipt) {
         if (!userHistories[msg.from]) userHistories[msg.from] = [];
         userHistories[msg.from].push({
@@ -2123,14 +2132,7 @@ async function handleIncomingMessage(msg) {
     // If mediaHandled is false, msg.body contains extracted text to pass to text pipeline
 
     if (!msg.body) return;
-    const text = msg.body.trim().toLowerCase();
-    if (/^cmd\b/i.test(text)) {
-      const owner = String(process.env.ADMIN_PHONE || '').replace(/\D/g, '');
-      if (!owner || msg.from.split('@')[0] !== owner) {
-        await msg.reply('This command is available only to the configured business owner.');
-        return;
-      }
-    }
+    const text = ownerCommand ? 'cmd:' + ownerCommand.name + (ownerCommand.argument ? ' ' + ownerCommand.argument.toLowerCase() : '') : msg.body.trim().toLowerCase();
     guiLog(`ðŸ‘¤ Received: ${guardrails.redactSecrets(msg.body)}`, '#ffffff');
 
     // If chat is already flagged for a human team member, check if timeout expired or hold AI replies
@@ -2162,7 +2164,7 @@ async function handleIncomingMessage(msg) {
       humanHandoffs = {};
       fs.writeFileSync(MEMORY_FILE, JSON.stringify({}, null, 2));
       io.emit('memory_data', userHistories);
-      io.emit('handoff_status', humanHandoffs);
+      savePrimaryHandoffs();io.emit('handoff_status', humanHandoffs);
       guiLog(`ðŸ§¹ All contact chat memory wiped completely!`, '#25D366');
       await msg.reply('ðŸ§¹ *Chat memory wiped completely!* All contacts start fresh.');
       return;
@@ -2171,8 +2173,8 @@ async function handleIncomingMessage(msg) {
     // "Things Go South" / Urgent Human Assistance Triggers
     const southTriggers = /\b(scammed|fraud|stole|police|lawyer|sue|court|report you|dispute|refund|chargeback|human|agent|talk to someone|real person|manager)\b/i;
     if (southTriggers.test(text)) {
-      humanHandoffs[msg.from] = { time: Date.now(), reason: 'Customer Distressed / Things Going South' };
-      io.emit('handoff_status', humanHandoffs);
+      humanHandoffs[msg.from] = openHandoff(humanHandoffs[msg.from], 'Customer Distressed / Things Going South');
+      savePrimaryHandoffs();io.emit('handoff_status', humanHandoffs);
       guiLog(`ðŸš© Things Going South / Human Needed for ${msg.from}! Flagging chat for team member.`, '#ff00ff');
       await alertTeamMember('Customer Distressed / Things Going South', msg.from, msg.body);
 
@@ -2194,8 +2196,8 @@ async function handleIncomingMessage(msg) {
       // Prompt J: Security Classifier & Strikes Check
       const classification = guardrails.classifyCustomerMessage(msg.from, msg.body);
       if (classification.triggerHuman) {
-        humanHandoffs[msg.from] = { time: Date.now(), reason: 'Security Guardrails' };
-        io.emit('handoff_status', humanHandoffs);
+        humanHandoffs[msg.from] = openHandoff(humanHandoffs[msg.from], 'Security Guardrails');
+        savePrimaryHandoffs();io.emit('handoff_status', humanHandoffs);
         guiLog(`ðŸš© Security Guardrail triggered for ${msg.from}! Flagging chat for human. (Off-topic streak: ${classification.off_topic_streak}, Manipulation strikes: ${classification.manipulation_strikes})`, '#ff00ff');
 
         scheduleJudge(msg.from, 'security', true);
@@ -2205,20 +2207,7 @@ async function handleIncomingMessage(msg) {
       }
     }
 
-    // Admin command check: password override
-    if (text.startsWith('cmd:adminpasswordoverride')) {
-      const adminPhone = process.env.ADMIN_PHONE;
-      const senderPhone = msg.from.split('@')[0];
-      if (adminPhone && adminPhone === senderPhone) {
-        process.env.ADMIN_PASSWORD_OVERRIDE = 'true';
-        guiLog('ðŸ”§ Admin password override enabled via WhatsApp command.', '#ffcc00');
-        await msg.reply('âœ… Admin password override activated.');
-        return;
-      } else {
-        await msg.reply('âŒ Unauthorized command sender.');
-        return;
-      }
-    }
+    if (text.startsWith('cmd:adminpasswordoverride')) { await msg.reply('Dashboard login stays enabled. Manage users in the Access page.'); return; }
 
     // Command: Provider switch (cmd:provider bermonte / openai / gemini / auto)
     if (text.startsWith('cmd:provider')) {
@@ -2244,49 +2233,9 @@ async function handleIncomingMessage(msg) {
       delete humanHandoffs[msg.from];
       saveMemory();
       io.emit('memory_data', userHistories);
-      io.emit('handoff_status', humanHandoffs);
+      savePrimaryHandoffs();io.emit('handoff_status', humanHandoffs);
       guiLog(`ðŸ§ª Creator initiated new test simulation for ${msg.from}`, '#25D366');
       await msg.reply('âœ… Memory wiped. I am ready. Treat me like a brand new clientâ€”say hi to begin!');
-      return;
-    }
-
-    if (/^cmd\s*:?\s*learn\s*:?/i.test(text)) {
-      const rawLesson = text.replace(/^cmd\s*:?\s*learn\s*:?/i, '').trim();
-      if (rawLesson) {
-        await msg.reply('ðŸ§  Processing your feedback into a strict AI rule...');
-        try {
-          const { GoogleGenerativeAI } = require("@google/generative-ai");
-
-          async function tryGenerate(promptText) {
-           // Gemini first, OpenAI fallback (see llm.js)
-           const f0 = llm.stats.fallbacks;
-           const t = await llm.textCompletion(promptText, { prefer: 'gemini' });
-           if (llm.stats.fallbacks > f0) guiLog('â†ªï¸ ' + llm.stats.lastFallback, '#ffcc00');
-           return { response: { text: () => t } };
-        }
-
-          const prompt = `The human creator of this AI wants to add a new rule to the AI's behavior playbook.
-Creator's raw feedback: "${rawLesson}"
-Translate this feedback into a single, highly strict, imperative command that another AI will perfectly understand and obey.
-Start the rule with "- RULE: ". Keep it concise.`;
-
-          const result = await tryGenerate(prompt);
-          const strictLesson = result.response.text().trim();
-
-          const playbookPath = path.join(__dirname, 'knowledge', 'playbook.md');
-          let playbookContent = fs.existsSync(playbookPath) ? fs.readFileSync(playbookPath, 'utf8') : '';
-          playbookContent += `\n${strictLesson} (Auto-translated from Creator)\n`;
-          fs.writeFileSync(playbookPath, playbookContent);
-
-          playbookText = playbookContent;
-          guiLog(`ðŸ§  Creator added new playbook rule (translated): ${strictLesson}`, '#25D366');
-          await msg.reply(`âœ… Feedback translated and permanently hardcoded into my brain:\n\n*${strictLesson}*\n\nI will apply this in the next chat. Send 'cmd:test' to simulate.`);
-        } catch(e) {
-          await msg.reply('âŒ Error translating rule: ' + e.message);
-        }
-      } else {
-        await msg.reply('âŒ Please provide the lesson after the command. Example: cmdlearn: Never say "guarantee".');
-      }
       return;
     }
 
@@ -2559,7 +2508,8 @@ let shuttingDown = false;
 async function shutdown(sig) {
   if (shuttingDown) return; shuttingDown = true;
   console.log('\n' + sig + ' received. Closing WhatsApp cleanly (you stay logged in)...');
-  try { saveMemory(); } catch (e) {}
+  try { saveMemory(); savePrimaryHandoffs(); } catch (e) {}
+  try { await Promise.race([Promise.allSettled([...businessInstances.entries.values()].filter(e=>e.client).map(e=>businessInstances.stop(e.config.id))),new Promise(resolve=>setTimeout(resolve,8000))]); } catch {}
   try { if (client) await Promise.race([client.destroy(), new Promise(r => setTimeout(r, 8000))]); } catch (e) {}
   process.exit(0);
 }

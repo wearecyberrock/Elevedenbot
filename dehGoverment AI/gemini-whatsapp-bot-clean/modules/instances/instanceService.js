@@ -2,6 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const { EventEmitter } = require('events');
 const { GatewayEngine } = require('../gateway/gatewayEngine');
+const { openHandoff, updateHandoff } = require('../handoff/handoff');
+const { parseCommand, normalizeLesson } = require('../access/ownerCommands');
 const { ProviderPool } = require('./providerPool');
 const { getCustomerContext } = require('../../customerService');
 const { fetchPreviousContext, mergeHistory } = require('../whatsapp/historyContext');
@@ -41,7 +43,7 @@ function validateConfig(input) {
   const verifiedEvidence = input.verifiedEvidence || [];
   if (!Array.isArray(verifiedEvidence) || verifiedEvidence.length > 20 || verifiedEvidence.some(e => typeof e !== 'string' || !e.trim() || e.length > 1000)) throw new Error('Use at most 20 verified, consented case summaries of up to 1,000 characters');
   return { id, label, playbook, provider, credentials: credentials.map(b => ({ provider: b.provider, variable: b.variable })),
-    phone, promptId, verifiedEvidence, dailyBudgetUsd, models: { openai: String(input.models?.openai || 'gpt-4o-mini'), gemini: String(input.models?.gemini || 'gemini-3.8-flash') } };
+    phone, ownerPhone:String(input.ownerPhone||'').replace(/\D/g,''), promptId, verifiedEvidence, dailyBudgetUsd, models: { openai: String(input.models?.openai || 'gpt-4o-mini'), gemini: String(input.models?.gemini || 'gemini-3.8-flash') } };
 }
 
 class InstanceService extends EventEmitter {
@@ -67,6 +69,8 @@ class InstanceService extends EventEmitter {
     const state = read(path.join(this.dir(config.id), 'state.json'), { chats: {}, processed: {}, usage: { day: '', cost: 0, tokens: 0 }, attention: {} });
     state.historyStatus ||= {};
     state.profiles ||= {};
+    state.closedHandoffs ||= [];
+    state.deletedCustomers ||= {};
     for (const [id, record] of Object.entries(state.processed)) if (['pending', 'sending'].includes(record.status)) record.status = 'interrupted';
     const entry = { config, state, status: 'stopped', client: null, qr: null, pairingCode: null, providers: this.providerFactory(), error: null };
     this.entries.set(config.id, entry);
@@ -138,6 +142,14 @@ class InstanceService extends EventEmitter {
   async handle(id, message) {
     const entry = this.entry(id);
     if (!message.id || !message.chat || ['__proto__', 'constructor', 'prototype'].includes(message.id) || ['__proto__', 'constructor', 'prototype'].includes(message.chat)) throw new Error('A stable message ID and chat are required');
+    const command = parseCommand(message.text);
+    if (command) {
+      if (!entry.config.ownerPhone || message.chat.split('@')[0] !== entry.config.ownerPhone) { await entry.client?.sendMessage(message.chat, 'This command is available only to the configured business owner.'); return {commandDenied:true}; }
+      if (command.name === 'help') { await entry.client.sendMessage(message.chat, 'cmd: status · cmd: learn <instruction>. Stop the phone and use Business instances to edit the playbook or approve lessons.'); return {command:true}; }
+      if (command.name === 'learn') { try { this.addOwnerLesson(id,command.argument);await entry.client.sendMessage(message.chat,'Owner instruction saved to this business playbook.'); } catch(e){await entry.client.sendMessage(message.chat,e.message);}return {command:true}; }
+      if (command.name === 'status') { await entry.client.sendMessage(message.chat, entry.status+' · '+Object.keys(entry.state.attention).length+' need staff review'); return {command:true}; }
+      await entry.client.sendMessage(message.chat, 'Use the authenticated Business dashboard for instructions and changes. Other businesses and server commands are unavailable here.');return {command:true};
+    }
     if (entry.state.processed[message.id]) return { duplicate: true };
     if (!entry.client || entry.status !== 'connected') throw new Error('Phone is not connected');
     const phoneClient = entry.client;
@@ -151,7 +163,7 @@ class InstanceService extends EventEmitter {
         if (entry.state.usage.day !== day) entry.state.usage = { day, cost: 0, tokens: 0 };
         if (!entry.state.historyStatus[message.chat] && message.previousContext) {
           const previous = await message.previousContext();
-          entry.state.chats[message.chat] = mergeHistory(entry.state.chats[message.chat] || [], previous.history);
+          entry.state.chats[message.chat] = mergeHistory(entry.state.chats[message.chat] || [], previous.history.filter(h=>!entry.state.deletedCustomers[message.chat]||(h.at||h.time||0)>entry.state.deletedCustomers[message.chat]));
           entry.state.historyStatus[message.chat] = { status: previous.status, count: previous.history.length, checkedAt: previous.checkedAt };
           this.persist(entry);
         }
@@ -178,7 +190,7 @@ class InstanceService extends EventEmitter {
         const need = getCustomerContext(text);
         let result;
         if (message.hasMedia || ['human_help', 'payment_support'].includes(need.intent)) {
-          entry.state.attention[message.chat] = { reason: message.hasMedia ? 'Media needs staff review' : need.intent, at: Date.now() };
+          entry.state.attention[message.chat] = openHandoff(entry.state.attention[message.chat], message.hasMedia ? 'Media needs staff review' : need.intent);
           result = { text: 'I have flagged this conversation for the business team to review. Please do not send passwords, PINs or verification codes here.', estimatedCostUsd: 0 };
         } else result = await entry.providers.complete({ ...entry.config, priorHistoryStatus: entry.state.historyStatus[message.chat]?.status, customerProfile:entry.state.profiles[message.chat] }, history.slice(-40), text);
         if (entry.client !== phoneClient || entry.status !== 'connected') throw new Error('Phone changed before reply delivery');
@@ -199,13 +211,14 @@ class InstanceService extends EventEmitter {
     } catch (error) {
       const record = entry.state.processed[message.id];
       record.status = record.status === 'sending' ? 'delivery_unknown' : 'failed';
-      entry.state.attention[message.chat] = { reason: record.status === 'delivery_unknown' ? 'Delivery uncertain; check before resending' : 'Reply failed; check providers and connection', at: Date.now() };
+      entry.state.attention[message.chat] = openHandoff(entry.state.attention[message.chat], record.status === 'delivery_unknown' ? 'Delivery uncertain; check before resending' : 'Reply failed; check providers and connection');
       entry.error = 'A conversation needs attention. Check the instance provider and phone status.';
       this.persist(entry); this.emit('status', this.public(entry));
       throw error;
     }
   }
-  resume(id, chat) { const entry = this.entry(id); delete entry.state.attention[chat]; this.persist(entry); }
+  addOwnerLesson(id,lesson){const entry=this.entry(id);if(entry.simulating||Object.values(entry.state.processed).some(r=>['pending','sending'].includes(r.status)))throw new Error('Wait for pending conversations and simulations before changing instructions');const rule=normalizeLesson(lesson);const playbook=entry.config.playbook.split('\n').includes(rule)?entry.config.playbook:entry.config.playbook.trimEnd()+'\n'+rule+'\n';entry.config=validateConfig({...entry.config,playbook});atomicWrite(path.join(this.dir(id),'config.json'),entry.config);return rule;}
+  resume(id, chat) { const entry = this.entry(id); if(entry.state.attention[chat])entry.state.closedHandoffs.push({chat,...updateHandoff(entry.state.attention[chat],'resolve','dashboard')});entry.state.closedHandoffs=entry.state.closedHandoffs.slice(-500);delete entry.state.attention[chat]; this.persist(entry); }
   editProfile(id, chat, fields) {
     const entry = this.entry(id);
     if (!Object.hasOwn(entry.state.profiles, chat)) throw new Error('Customer profile not found');
@@ -220,7 +233,7 @@ class InstanceService extends EventEmitter {
     return this.gateway.executeQueued(async () => {
       if (entry.client !== phoneClient || entry.status !== 'connected') throw new Error('Phone changed before history read');
       const previous = await fetchPreviousContext({ from: chat, timestamp: Date.now()/1000 + 1, getChat: () => phoneClient.getChatById(chat) });
-      entry.state.chats[chat] = mergeHistory(entry.state.chats[chat] || [], previous.history);
+      entry.state.chats[chat] = mergeHistory(entry.state.chats[chat] || [], previous.history.filter(h=>!entry.state.deletedCustomers[chat]||(h.at||h.time||0)>entry.state.deletedCustomers[chat]));
       entry.state.historyStatus[chat] = { status: previous.status, count: previous.history.length, checkedAt: previous.checkedAt };
       this.persist(entry);
       return entry.state.historyStatus[chat];

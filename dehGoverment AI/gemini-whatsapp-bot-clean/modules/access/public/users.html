@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Manage business access</title
+  ><style>
+    body {
+      background: #0b1220;
+      color: #eef4ff;
+      font: 16px system-ui;
+      margin: 20px;
+    }
+    main {
+      max-width: 850px;
+      margin: auto;
+    }
+    a {
+      color: #9ccfff;
+    }
+    input,
+    select,
+    button {
+      box-sizing: border-box;
+      background: #152137;
+      color: inherit;
+      padding: 12px;
+      border: 1px solid #456;
+      border-radius: 8px;
+      max-width: 100%;
+    }
+    label {
+      display: block;
+      margin: 15px 0;
+    }
+    input {
+      width: 100%;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    #error {
+      color: #ffaaaa;
+    }
+  </style>
+  <main>
+    <h1>Manage access · 1.2.0</h1>
+    <a href="/">Dashboard</a> · <a href="/business">Staff handoffs</a>
+    <p>
+      Owners manage their assigned business. Staff review conversations, claim
+      handoffs and reply. Only the administrator can access Chappa, other bots,
+      API bindings and server settings.
+    </p>
+    <p>
+      The initial local BURMONTE account uses the requested test password.
+      Change it here or in the Business desk before exposing the service.
+    </p>
+    <form id="form">
+      <label
+        >Username<input
+          id="username"
+          required
+          pattern="[a-zA-Z0-9_-]{2,48}" /></label
+      ><label
+        >Password<input
+          id="password"
+          type="password"
+          placeholder="Required for a new user; blank keeps current password"
+          autocomplete="new-password" /></label
+      ><label
+        >Role<select id="role">
+          <option value="owner">Business owner</option>
+          <option value="staff">Staff member</option>
+        </select></label
+      ><label
+        >Assigned businesses
+        <div id="businesses"></div></label
+      ><label
+        >Enabled<select id="enabled">
+          <option value="true">Yes</option>
+          <option value="false">No</option>
+        </select></label
+      ><button>Save user</button>
+    </form>
+    <p id="error" role="alert"></p>
+    <h2>Existing users</h2>
+    <div id="users"></div>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    async function api(url, method = "GET", body) {
+      const r = await fetch(url, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          "X-Eleveden-Request": "1",
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      return d;
+    }
+    async function load() {
+      const d = await api("/api/access/users");
+      $("users").replaceChildren();
+      for (const u of d.users) {
+        const p = document.createElement("p"),
+          b = document.createElement("button");
+        b.textContent =
+          u.username +
+          " · " +
+          u.role +
+          " · " +
+          u.instances.join(", ") +
+          " · " +
+          (u.enabled ? "enabled" : "disabled");
+        b.onclick = () => {
+          $("username").value = u.username;
+          $("password").value = "";
+          $("role").value = u.role;
+          $("enabled").value = String(u.enabled);
+          for (const c of document.querySelectorAll("[name=instance]"))
+            c.checked = u.instances.includes(c.value);
+        };
+        p.append(b);
+        $("users").append(p);
+      }
+    }
+    $("form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/access/users", "PUT", {
+          username: $("username").value,
+          password: $("password").value || undefined,
+          role: $("role").value,
+          enabled: $("enabled").value === "true",
+          instances: Array.from(
+            document.querySelectorAll("[name=instance]:checked"),
+          ).map((e) => e.value),
+        });
+        $("password").value = "";
+        $("error").textContent =
+          "Saved. Existing sessions for this user were signed out.";
+        await load();
+      } catch (e) {
+        $("error").textContent = e.message;
+      }
+    };
+    api("/api/business")
+      .then((d) => {
+        for (const business of d.businesses) {
+          const label = document.createElement("label"),
+            c = document.createElement("input");
+          c.type = "checkbox";
+          c.style.width = "auto";
+          c.name = "instance";
+          c.value = business.id;
+          label.append(
+            c,
+            document.createTextNode(
+              " " + business.label + " (" + business.id + ")",
+            ),
+          );
+          $("businesses").append(label);
+        }
+        return load();
+      })
+      .catch((e) => ($("error").textContent = e.message));
+  </script>
+</html>

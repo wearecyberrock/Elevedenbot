@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Eleveden login</title
+  ><style>
+    body {
+      background: #0b1220;
+      color: #e8eef8;
+      font: 16px system-ui;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+    }
+    main {
+      width: min(360px, 85vw);
+      padding: 28px;
+      background: #152137;
+      border-radius: 16px;
+    }
+    input,
+    button {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 12px;
+      margin: 8px 0;
+      border: 1px solid #456;
+      border-radius: 8px;
+      background: #0b1220;
+      color: inherit;
+    }
+    button {
+      background: #2273cb;
+      cursor: pointer;
+    }
+    #error {
+      color: #ffaaaa;
+    }
+  </style>
+  <main>
+    <h1>Eleveden</h1>
+    <p>Sign in to your business.</p>
+    <form id="login">
+      <label
+        >Username<input id="username" autocomplete="username" required /></label
+      ><label
+        >Password<input
+          id="password"
+          type="password"
+          autocomplete="current-password"
+          required /></label
+      ><button>Sign in</button>
+    </form>
+    <p id="error" role="alert"></p>
+  </main>
+  <script>
+    document.getElementById("login").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const r = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: document.getElementById("username").value,
+            password: document.getElementById("password").value,
+          }),
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error);
+        location.href = d.next;
+      } catch (e) {
+        document.getElementById("error").textContent = e.message;
+      }
+    };
+  </script>
+</html>

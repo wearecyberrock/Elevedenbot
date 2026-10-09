@@ -1,6 +1,6 @@
 # Eleveden product validation
 
-Release 1.1.0 introduces isolated business instances and the Customer directory. Code publication is recorded in the release report; deployment and multiple-real-phone validation are separate checks. Offline simulations establish software behavior, not AI answer quality or superiority to iZap.
+Release 1.2.0 adds business logins, staff handoff tracking and owner-command fixes on top of release 1.1.0, which introduced isolated business instances and the Customer directory. Code publication is recorded in the release report; deployment and multiple-real-phone validation are separate checks. Offline simulations establish software behavior, not AI answer quality or superiority to iZap.
 
 ## Business instances
 
@@ -52,7 +52,7 @@ TradingView alerts require configured `TV_SECRET` plus the dashboard's HTTP auth
 
 ## Validation evidence and rollout blockers
 
-- All 12 `npm test` suites passed in a disposable app copy with production provider credentials removed.
+- All 13 `npm test` suites passed in a disposable app copy with production provider credentials removed.
 - 20 simulated customers / 40 messages passed on the isolated-instance pipeline; the actual primary queue/send pipeline also passed with an injected provider. Four-call limits, same-chat order, duplicates, budgets, queue overflow/deadline, handoff, persistence and provider cooldown/fallback were checked.
 - Separate-business simulation proposals and explicit approval were checked for isolation and idempotence.
 - Market-feed outage/staleness, paper risk/persistence/day rollover, and persistent Chappa history/native command execution were checked.
@@ -65,8 +65,10 @@ Saved browser profiles and runtime conversation/evolution logs have been removed
 
 ## Recommended next milestones for the three bots
 
-- **BURMONTE / business assistant:** replace the conflicting price references with one owner-approved catalog; add staff assignment and response tracking; evaluate final sent replies with real Jamaican customers. A production multi-owner platform also needs individual roles and tenant access controls—the current dashboard is one administrator console.
+- **BURMONTE / business assistant:** replace the conflicting price references with one owner-approved catalog; add staff assignment and response tracking; evaluate final sent replies with real Jamaican customers. Owners and staff now have assigned-business permissions; use Manage access and the Business desk. A shared administrator/server remains, and deployment isolation, retention review and operational monitoring still require rollout work.
 - **Chappa:** install and verify only the external tools needed for the operator's workflow; run third-party tools in isolated workspaces; add reviewed maintenance checklists with reproducible output. The new System health tab distinguishes installed binaries from catalog definitions.
 - **Quantgent:** connect a reachable licensed feed for intended assets, add fees/slippage and historical replay to paper evaluation, then validate strategies on held-out data. Paper observations and AI commentary are not validated trading performance, calibrated probabilities or real execution.
 
 Supported configuration limits are three simultaneous business phones, four active conversations per gateway, 200 waiting tasks, two-minute queue deadlines, 20 messages/minute per sender for the reply gateways, 200 retained messages per chat, 40 context messages sent to an instance model, 5,000 retained delivery IDs per business, and five turns per business simulation. These are software limits, not demonstrated capacity on arbitrary hardware or provider quotas. The primary and business gateways are independent, so combined execution may reach eight calls when both are enabled. The load evidence covers 20 simulated customers, not unlimited traffic.
+
+See [Local login and handoff instructions](LOCAL_LOGIN_AND_HANDOFF.md) for the requested BURMONTE test login, roles, command syntax, data backup/deletion scope and local setup.

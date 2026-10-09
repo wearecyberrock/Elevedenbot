@@ -1,0 +1,289 @@
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const basic = require("basic-auth");
+const { safeCompare } = require("express-basic-auth");
+function hash(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  return salt + ":" + crypto.scryptSync(password, salt, 64).toString("hex");
+}
+function verify(password, digest) {
+  try {
+    const [salt, key] = digest.split(":");
+    return crypto.timingSafeEqual(
+      Buffer.from(key, "hex"),
+      crypto.scryptSync(password, salt, 64),
+    );
+  } catch {
+    return false;
+  }
+}
+class AccessService {
+  constructor({
+    file = path.join(__dirname, "../../data/access/users.json"),
+    env = process.env,
+  } = {}) {
+    this.file = file;
+    this.env = env;
+    this.sessions = new Map();
+    this.attempts = new Map();
+    this.users = fs.existsSync(file)
+      ? JSON.parse(fs.readFileSync(file, "utf8"))
+      : [];
+    if (!fs.existsSync(file)) {
+      this.users.push({
+        username: env.BURMONTE_USER || "burmonte",
+        passwordHash: hash(env.BURMONTE_PASSWORD || "123"),
+        role: "owner",
+        instances: ["primary", "burmonte-first-client"],
+        enabled: true,
+      });
+      this.save();
+    }
+  }
+  save() {
+    fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(this.file + ".tmp", JSON.stringify(this.users, null, 2), {
+      mode: 0o600,
+    });
+    fs.renameSync(this.file + ".tmp", this.file);
+  }
+  public(u) {
+    return {
+      username: u.username,
+      role: u.role,
+      instances: u.instances || [],
+      enabled: u.enabled !== false,
+    };
+  }
+  authenticate(username, password) {
+    if (password.length > 128 || username.length > 48) return null;
+    const admin = this.env.DASHBOARD_USER || this.env.ADMIN_USER || "admin",
+      pass = this.env.DASHBOARD_PASS || this.env.ADMIN_PASSWORD || "admin";
+    if (safeCompare(username, admin) && safeCompare(password, pass))
+      return { username: admin, role: "admin", instances: [], enabled: true };
+    const u = this.users.find(
+      (u) => u.username === username && u.enabled !== false,
+    );
+    return u && verify(password, u.passwordHash) ? this.public(u) : null;
+  }
+  actor(req) {
+    const token = String(req.headers.cookie || "")
+      .split(";")
+      .map((s) => s.trim())
+      .find((s) => s.startsWith("eleveden_session="))
+      ?.slice(17);
+    const session = this.sessions.get(token);
+    if (session && session.expires > Date.now()) {
+      const u = this.users.find(
+        (u) => u.username === session.username && u.enabled !== false,
+      );
+      const admin = this.env.DASHBOARD_USER || this.env.ADMIN_USER || "admin";
+      if (session.username === admin)
+        return { username: admin, role: "admin", instances: [], cookie: true };
+      if (u) return { ...this.public(u), cookie: true };
+    }
+    if (session) this.sessions.delete(token);
+    const b = basic(req);
+    return b ? this.authenticate(b.name, b.pass) : null;
+  }
+  can(actor, id) {
+    return actor?.role === "admin" || actor?.instances?.includes(id);
+  }
+  upsert(input) {
+    const username = String(input.username || "").trim();
+    if (!/^[a-zA-Z0-9_-]{2,48}$/.test(username))
+      throw new Error(
+        "Username needs 2–48 letters, numbers, hyphens or underscores",
+      );
+    if (
+      username === (this.env.DASHBOARD_USER || this.env.ADMIN_USER || "admin")
+    )
+      throw new Error(
+        "Configure the administrator through environment settings",
+      );
+    if (!["owner", "staff"].includes(input.role))
+      throw new Error("Choose owner or staff");
+    if (
+      !Array.isArray(input.instances) ||
+      !input.instances.length ||
+      input.instances.some(
+        (id) => !/^primary$|^[a-z0-9][a-z0-9_-]{0,47}$/.test(id),
+      )
+    )
+      throw new Error("Assign at least one valid business ID");
+    const existing = this.users.find((u) => u.username === username);
+    if (!existing && !input.password) throw new Error("A password is required");
+    if (
+      input.password != null &&
+      (typeof input.password !== "string" ||
+        input.password.length < 3 ||
+        input.password.length > 128)
+    )
+      throw new Error("Password must have 3–128 characters");
+    const u = {
+      username,
+      role: input.role,
+      instances: [...new Set(input.instances)],
+      enabled: input.enabled !== false,
+      passwordHash: input.password
+        ? hash(input.password)
+        : existing.passwordHash,
+    };
+    if (existing) this.users.splice(this.users.indexOf(existing), 1, u);
+    else this.users.push(u);
+    this.save();
+    for (const [token, s] of this.sessions)
+      if (s.username === username) this.sessions.delete(token);
+    return this.public(u);
+  }
+  middleware() {
+    return (req, res, next) => {
+      const actor = this.actor(req);
+      if (!actor) {
+        if (
+          req.method === "GET" &&
+          !req.path.startsWith("/api/") &&
+          !req.path.startsWith("/socket.io")
+        )
+          return res.redirect("/login");
+        res.set("WWW-Authenticate", 'Basic realm="Eleveden"');
+        return res.status(401).json({ error: "Login required" });
+      }
+      req.actor = actor;
+      res.set("Cache-Control", "no-store");
+      if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+        const origin = req.headers.origin;
+        if (
+          (actor.cookie && req.headers["x-eleveden-request"] !== "1") ||
+          (origin && origin !== `${req.protocol}://${req.get("host")}`)
+        )
+          return res.status(403).json({ error: "Request verification failed" });
+      }
+      if (actor.role === "admin") return next();
+      if (req.path === "/") return res.redirect("/business");
+      if (
+        [
+          "/business",
+          "/customers",
+          "/customers.html",
+          "/api/auth/me",
+          "/api/auth/password",
+          "/api/auth/logout",
+          "/api/customer-profiles",
+          "/api/business",
+        ].includes(req.path) ||
+        req.path.startsWith("/api/business/")
+      )
+        return next();
+      if (req.path === "/instances" || req.path.startsWith("/instances/"))
+        return next();
+      if (
+        req.path === "/api/instances" ||
+        req.path.startsWith("/api/instances/")
+      )
+        return next();
+      return res.status(403).json({ error: "Administrator access required" });
+    };
+  }
+  install(app) {
+    const express = require("express");
+    app.get("/login", (req, res) =>
+      res.sendFile(path.join(__dirname, "public/login.html")),
+    );
+    app.post("/api/auth/login", express.json({ limit: "4kb" }), (req, res) => {
+      const key = req.ip,
+        now = Date.now();
+      let a = this.attempts.get(key);
+      if (!a || now - a.at > 60000) {
+        a = { at: now, count: 0 };
+        this.attempts.set(key, a);
+      }
+      if (++a.count > 10)
+        return res
+          .status(429)
+          .json({ error: "Too many attempts; wait one minute" });
+      if (this.attempts.size > 10000)
+        for (const [k, v] of this.attempts)
+          if (now - v.at > 60000) this.attempts.delete(k);
+      const actor = this.authenticate(
+        String(req.body.username || ""),
+        String(req.body.password || ""),
+      );
+      if (!actor)
+        return res
+          .status(401)
+          .json({ error: "Incorrect username or password" });
+      const token = crypto.randomBytes(32).toString("hex");
+      this.sessions.set(token, {
+        username: actor.username,
+        expires: now + 8 * 60 * 60 * 1000,
+      });
+      for (const [k, v] of this.sessions)
+        if (v.expires < now) this.sessions.delete(k);
+      res.cookie("eleveden_session", token, {
+        httpOnly: true,
+        sameSite: "strict",
+        secure: req.secure,
+        maxAge: 8 * 60 * 60 * 1000,
+        path: "/",
+      });
+      res.json({ actor, next: actor.role === "admin" ? "/" : "/business" });
+    });
+    app.use(this.middleware());
+    app.get("/api/auth/me", (req, res) => res.json(this.public(req.actor)));
+    app.post("/api/auth/logout", (req, res) => {
+      const token = String(req.headers.cookie || "")
+        .split(";")
+        .map((s) => s.trim())
+        .find((s) => s.startsWith("eleveden_session="))
+        ?.slice(17);
+      this.sessions.delete(token);
+      res.clearCookie("eleveden_session", { path: "/" });
+      res.json({ ok: true });
+    });
+    app.post(
+      "/api/auth/password",
+      express.json({ limit: "4kb" }),
+      (req, res) => {
+        if (req.actor.role === "admin")
+          return res.status(400).json({
+            error: "Set administrator password in environment settings",
+          });
+        if (
+          !this.authenticate(req.actor.username, String(req.body.current || ""))
+        )
+          return res
+            .status(401)
+            .json({ error: "Current password is incorrect" });
+        try {
+          const user = this.users.find(
+            (u) => u.username === req.actor.username,
+          );
+          this.upsert({ ...this.public(user), password: req.body.password });
+          res.clearCookie("eleveden_session", { path: "/" });
+          res.json({ ok: true });
+        } catch (e) {
+          res.status(400).json({ error: e.message });
+        }
+      },
+    );
+    app.get("/api/access/users", (req, res) =>
+      res.json({ users: this.users.map((u) => this.public(u)) }),
+    );
+    app.put("/api/access/users", express.json({ limit: "8kb" }), (req, res) => {
+      try {
+        res.json(this.upsert(req.body));
+      } catch (e) {
+        res.status(400).json({ error: e.message });
+      }
+    });
+    app.get("/access", (req, res) =>
+      res.sendFile(path.join(__dirname, "public/users.html")),
+    );
+    app.get("/business", (req, res) =>
+      res.sendFile(path.join(__dirname, "public/business.html")),
+    );
+  }
+}
+module.exports = { AccessService, hash, verify };
