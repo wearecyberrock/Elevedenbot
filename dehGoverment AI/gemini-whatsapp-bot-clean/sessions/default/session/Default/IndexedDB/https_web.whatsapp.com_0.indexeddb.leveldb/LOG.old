@@ -1,0 +1,24 @@
+2026/10/08-20:07:18.238 5d3c Reusing MANIFEST C:\Users\shaki\Desktop\dehGoverment AI\gemini-whatsapp-bot-clean\sessions\default\session\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb/MANIFEST-000001
+2026/10/08-20:07:18.240 5d3c Recovering log #15
+2026/10/08-20:07:18.320 5d3c Reusing old log C:\Users\shaki\Desktop\dehGoverment AI\gemini-whatsapp-bot-clean\sessions\default\session\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb/000015.log 
+2026/10/08-20:07:57.095 33b0 Level-0 table #20: started
+2026/10/08-20:07:57.332 33b0 Level-0 table #20: 1080085 bytes OK
+2026/10/08-20:07:57.336 33b0 Delete type=0 #15
+2026/10/08-20:07:57.385 33b0 Compacting 1@1 + 1@2 files
+2026/10/08-20:07:58.346 33b0 Generated table #21@1: 38566 keys, 2209572 bytes
+2026/10/08-20:07:58.514 33b0 Generated table #22@1: 3666 keys, 146314 bytes
+2026/10/08-20:07:58.514 33b0 Compacted 1@1 + 1@2 files => 2355886 bytes
+2026/10/08-20:07:58.517 33b0 compacted to: files[ 0 0 2 0 0 0 0 ]
+2026/10/08-20:08:18.040 1a70 Level-0 table #24: started
+2026/10/08-20:08:18.123 1a70 Level-0 table #24: 1018889 bytes OK
+2026/10/08-20:08:18.127 1a70 Delete type=2 #17
+2026/10/08-20:08:18.127 1a70 Delete type=0 #19
+2026/10/08-20:08:18.127 1a70 Delete type=2 #20
+2026/10/08-20:08:18.141 1a70 Compacting 1@1 + 2@2 files
+2026/10/08-20:08:18.392 1a70 Generated table #25@1: 31862 keys, 2202599 bytes
+2026/10/08-20:08:18.472 1a70 Generated table #26@1: 28467 keys, 628490 bytes
+2026/10/08-20:08:18.472 1a70 Compacted 1@1 + 2@2 files => 2831089 bytes
+2026/10/08-20:08:18.474 1a70 compacted to: files[ 0 0 2 0 0 0 0 ]
+2026/10/08-20:08:18.475 1a70 Delete type=2 #21
+2026/10/08-20:08:18.475 1a70 Delete type=2 #22
+2026/10/08-20:08:18.475 1a70 Delete type=2 #24

@@ -361,6 +361,19 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
         <li>Go to Linked devices and tap Link a device.</li>
         <li>Point the camera at the code above.</li>
       </ol>
+      <div style="margin-top:16px;border-top:1px dashed var(--line);padding-top:14px;text-align:left">
+        <h4 style="font-size:13px;font-weight:700;margin-bottom:6px;color:#25D366">📱 Or Link with Phone Number (No Camera Needed)</h4>
+        <p style="font-size:12px;color:var(--muted);margin-bottom:8px">Generate an 8-digit code to link via WhatsApp &gt; Linked Devices &gt; Link with phone number instead.</p>
+        <div style="display:flex;gap:6px;margin-bottom:10px">
+          <input id="pairPhoneInput" type="tel" placeholder="e.g. 18768090451" style="flex:1;padding:8px 10px;font-size:13px;border:1px solid var(--line);border-radius:6px;background:#f8fafc" />
+          <button id="getPairCodeBtn" type="button" style="background:#25D366;color:#000;border:none;border-radius:6px;padding:8px 12px;font-size:13px;font-weight:700;cursor:pointer">Get Code</button>
+        </div>
+        <div id="pairCodeBox" style="display:none;background:#0f172a;color:#38bdf8;padding:12px;border-radius:8px;text-align:center;border:1px solid #38bdf8;margin-bottom:8px">
+          <div style="font-size:11px;color:#94a3b8;margin-bottom:2px">ENTER IN WHATSAPP:</div>
+          <div id="pairCodeText" style="font-size:24px;font-weight:800;letter-spacing:2px;font-family:monospace"></div>
+        </div>
+        <p style="font-size:11px;color:var(--muted)">Direct cloud access: <a href="/qr" target="_blank" style="color:#25D366;font-weight:600">Open /qr web page</a> &bull; <a href="/qr.png" target="_blank" style="color:var(--ink)">View /qr.png</a></p>
+      </div>
     </div>
   </section>
 
@@ -1089,6 +1102,34 @@ socket.on('ready', () => {
 });
 socket.on('disconnected', () => { qrAt = 0; liveAt = 0; setQr('off', 'Link lost. Restart the server to get a new code.'); setConn('off', 'Disconnected', 'The WhatsApp link dropped. Restart the server to reconnect.', 'Offline'); });
 socket.on('connect_error', () => { qrAt = 0; liveAt = 0; setQr('off', 'Cannot reach the server.'); setConn('off', 'Server unreachable', 'The dashboard cannot reach the bot server. Check that it is running.', 'Offline'); });
+
+if ($('getPairCodeBtn')) {
+  $('getPairCodeBtn').addEventListener('click', () => {
+    const phone = ($('pairPhoneInput').value || '').trim();
+    if (!phone) return alert('Please enter phone number including country code (e.g. 18768090451)');
+    $('getPairCodeBtn').textContent = 'Requesting...';
+    $('getPairCodeBtn').disabled = true;
+    socket.emit('request_pairing_code', { phone });
+  });
+}
+socket.on('pairing_code', data => {
+  if ($('getPairCodeBtn')) {
+    $('getPairCodeBtn').textContent = 'Get Code';
+    $('getPairCodeBtn').disabled = false;
+  }
+  const code = (data && data.code) || data;
+  if (code && $('pairCodeBox') && $('pairCodeText')) {
+    $('pairCodeBox').style.display = 'block';
+    $('pairCodeText').textContent = code;
+  }
+});
+socket.on('pairing_code_error', err => {
+  if ($('getPairCodeBtn')) {
+    $('getPairCodeBtn').textContent = 'Get Code';
+    $('getPairCodeBtn').disabled = false;
+  }
+  alert('Pairing Code Error: ' + ((err && err.error) || err || 'Failed to generate code'));
+});
 
 /* ---------- health ---------- */
 function health(rowId, textId, ok, okText, badText, bad){

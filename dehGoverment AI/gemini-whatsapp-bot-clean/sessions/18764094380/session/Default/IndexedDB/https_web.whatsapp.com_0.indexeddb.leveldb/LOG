@@ -1,0 +1,25 @@
+2026/10/07-22:38:04.348 28f4 Reusing MANIFEST C:\Users\shaki\Desktop\dehGoverment AI\gemini-whatsapp-bot-clean\sessions\default\session\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb/MANIFEST-000001
+2026/10/07-22:38:04.350 28f4 Recovering log #109
+2026/10/07-22:38:04.351 28f4 Reusing old log C:\Users\shaki\Desktop\dehGoverment AI\gemini-whatsapp-bot-clean\sessions\default\session\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb/000109.log 
+2026/10/07-22:38:04.352 28f4 Delete type=2 #103
+2026/10/07-22:38:04.352 28f4 Delete type=2 #104
+2026/10/07-22:38:04.352 28f4 Delete type=2 #105
+2026/10/07-22:38:04.352 28f4 Delete type=2 #106
+2026/10/07-22:38:04.352 28f4 Delete type=2 #107
+2026/10/07-22:38:04.353 28f4 Delete type=2 #108
+2026/10/07-22:38:04.427 5df4 Level-0 table #119: started
+2026/10/07-22:38:04.442 5df4 Level-0 table #119: 316 bytes OK
+2026/10/07-22:38:04.449 5df4 Delete type=0 #109
+2026/10/07-22:38:04.451 2500 Manual compaction at level-0 from '\x00\x01\x00\x00\x00' @ 72057594037927935 : 1 .. '\x00\x02\x00\x00\x00' @ 0 : 0; will stop at (end)
+2026/10/07-22:38:04.451 2500 Manual compaction at level-1 from '\x00\x01\x00\x00\x00' @ 72057594037927935 : 1 .. '\x00\x02\x00\x00\x00' @ 0 : 0; will stop at '\x00\x0f\x00\x00\x05' @ 1105769 : 1
+2026/10/07-22:38:04.451 2500 Compacting 1@1 + 6@2 files
+2026/10/07-22:38:04.635 2500 Generated table #120@1: 19186 keys, 2210010 bytes
+2026/10/07-22:38:04.900 2500 Generated table #121@1: 12543 keys, 2162486 bytes
+2026/10/07-22:38:05.199 2500 Generated table #122@1: 37694 keys, 2168255 bytes
+2026/10/07-22:38:06.137 2500 Generated table #123@1: 90997 keys, 2239386 bytes
+2026/10/07-22:38:06.586 2500 Generated table #124@1: 90783 keys, 2240949 bytes
+2026/10/07-22:38:06.932 2500 Generated table #125@1: 63475 keys, 1630637 bytes
+2026/10/07-22:38:06.932 2500 Compacted 1@1 + 6@2 files => 12651723 bytes
+2026/10/07-22:38:06.934 2500 compacted to: files[ 0 0 6 0 0 0 0 ]
+2026/10/07-22:38:06.935 2500 Delete type=2 #119
+2026/10/07-22:38:06.936 5cc0 Manual compaction at level-1 from '\x00\x0f\x00\x00\x05' @ 1105769 : 1 .. '\x00\x02\x00\x00\x00' @ 0 : 0; will stop at (end)

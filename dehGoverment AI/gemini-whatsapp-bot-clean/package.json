@@ -4,6 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "start": "node index.js",
+    "pair": "node scripts/request_pairing_code.js",
     "test": "node tests/run_all_tests.js",
     "test:evo": "node tests/test_evolution_cycle.js",
     "redteam": "node tests/run_red_team.js",
