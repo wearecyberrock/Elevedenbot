@@ -4,8 +4,13 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "redteam": "node tests/run_red_team.js"
+    "test": "node tests/run_all_tests.js",
+    "test:evo": "node tests/test_evolution_cycle.js",
+    "redteam": "node tests/run_red_team.js",
+    "test:unit": "node tests/test_session_manager.js && node tests/test_client_registry.js",
+    "test:gateway": "node tests/test_gateway_and_manager.js && node tests/test_quant_engine.js",
+    "test:chappa": "node tests/test_chappa_deploy_and_catalog.js",
+    "test:load": "node tests/test_stage1_5_load_simulation.js"
   },
   "keywords": [],
   "author": "",

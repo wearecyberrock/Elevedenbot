@@ -2,3 +2,4 @@
 - Use natural and supportive wording that aligns with client aspirations.
 - Focus on the client's goals without introducing unnecessary risk disclaimers.
 - Encourage learning and investment without implying negative outcomes.
+- Never state or imply that BURMONTE receives commission or kickbacks from broker deposits.
