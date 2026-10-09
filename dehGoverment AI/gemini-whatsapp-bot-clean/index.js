@@ -1349,7 +1349,7 @@ function sanitizeOutput(rawText) {
 
   // Restore URLs
   clean = clean.replace(/XYZZYURLPLACEHOLDER(\d+)XYZZY/g, (_, index) => urls[Number(index)]);
-
+  
   // Clean multiple questions (keep max 1 question mark)
   const qCount = (clean.match(/\?/g) || []).length;
   if (qCount > 1) {
