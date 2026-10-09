@@ -1,6 +1,6 @@
 # Eleveden product validation
 
-These changes are in the working checkout. They have not been pushed, deployed, or validated with multiple real phones. Offline simulations establish software behavior, not AI answer quality or superiority to iZap.
+Release 1.1.0 introduces isolated business instances and the Customer directory. Code publication is recorded in the release report; deployment and multiple-real-phone validation are separate checks. Offline simulations establish software behavior, not AI answer quality or superiority to iZap.
 
 ## Business instances
 
@@ -13,6 +13,14 @@ Three phone instances may run simultaneously by default. Each launches a browser
 The primary phone and new instances each use bounded queues: up to four concurrent conversations, 200 waiting tasks, and a two-minute waiting deadline. Messages for the same customer execute in order; different customers proceed concurrently. Each gateway has its own four-call limit, so running the primary alongside instances can produce eight total calls. Excess traffic is rejected and flagged for review. Uncertain deliveries and interrupted tasks are not blindly replayed. Retained deduplication records are bounded to 5,000 per instance; this is not a permanent archive.
 
 **History & conversations needing attention** shows messages, delivery records and paused conversations. Human requests, payment problems, media and provider failures require staff review. Resume affects new messages only. It does not resend failed messages. Staff must independently verify receipts and actual WhatsApp delivery. Text replies are supported; automated voice/image extraction for new instances is not implemented.
+
+## Existing conversations and customer profiles
+
+When a chat first reaches the updated bot, it imports up to 40 earlier messages from that phone’s private WhatsApp chat, merges them chronologically with local history, and excludes the incoming message, future queued inputs, duplicate messages, notifications, groups and other chats. Imported messages are context, not proof of payment or current prices. Timeouts explicitly mark earlier context unavailable. Each business’s profile card also offers **Refresh earlier WhatsApp context** for manual backfill. This reads messages without replaying or sending them. Phones must be connected; WhatsApp may not provide all historical messages.
+
+The **Customers** tab searches name, phone, age, address, account status/CR reference, declared trading experience and explicitly stated budgets, with business filters and pagination. Names may originate from WhatsApp display names or direct customer statements. Source, timestamp and message reference are retained. The business profile panel supports checked corrections and clearing unknown values; older imported messages cannot overwrite a newer correction. New factual profiling does not require an AI request. The optional legacy AI persona summary is advisory and must not invent demographic, wealth or personality facts. Profiles do not store passwords, PINs or OTPs, and sensitive imported credential messages are omitted. Address, age, number and CR reference are excluded from the routine AI profile summary, although a customer may have included them in the underlying conversation. This is not an identity-verification system.
+
+Each business has a **verified, consented case summaries** field. With no approved cases, evidence requests receive an explicit factual answer rather than invented student examples. Financial-hardship responses preserve an honest answer through the owner’s existing formatter. The formatter itself remains unchanged.
 
 ## Credits, rotation and manager
 
@@ -44,11 +52,21 @@ TradingView alerts require configured `TV_SECRET` plus the dashboard's HTTP auth
 
 ## Validation evidence and rollout blockers
 
-- All 11 `npm test` suites passed in a disposable app copy with production provider credentials removed.
+- All 12 `npm test` suites passed in a disposable app copy with production provider credentials removed.
 - 20 simulated customers / 40 messages passed on the isolated-instance pipeline; the actual primary queue/send pipeline also passed with an injected provider. Four-call limits, same-chat order, duplicates, budgets, queue overflow/deadline, handoff, persistence and provider cooldown/fallback were checked.
 - Separate-business simulation proposals and explicit approval were checked for isolation and idempotence.
 - Market-feed outage/staleness, paper risk/persistence/day rollover, and persistent Chappa history/native command execution were checked.
 - Chromium browser checks exercised business creation/reload, mobile layout, simulation failure/review rendering, paper orders/pause/resume, Chappa theme and the dashboard tab. Authentication was checked on HTTP and Socket.IO. No browser JavaScript errors occurred.
 - The original `sanitizeOutput` formatter remains unchanged.
 
-Remaining live requirements: a funded API credential; reconciling missing/conflicting prices, bank placeholders and verified testimonials in the primary knowledge; authenticating multiple real phones and performing final sent-output reviews; HTTPS and non-default dashboard credentials for deployment. The previously supplied OpenAI project returned `credit_balance_exhausted`. Binance returned HTTP 451 from this cloud location during the public-feed check, so this deployment needs a reachable licensed feed or suitable supported hosting location for live market observations. No competitor benchmark or real conversion uplift has been measured.
+The replacement first-client key successfully generated stored-prompt replies. Live checks exposed unverified named testimonials, which led to explicit evidence controls and regression tests. Subsequent requests returned `credit_balance_exhausted`, and the paid learning audit was correctly marked UNVERIFIED without an active lesson. Remaining live requirements: restored provider credits; reconciling missing/conflicting prices, bank placeholders and verified testimonials in the primary knowledge; authenticating multiple real phones and performing final sent-output reviews; HTTPS and non-default dashboard credentials for deployment. The first-client credential is held outside Git under a restricted local environment file and referenced by `FIRST_CLIENT_OPENAI_API_KEY`; secure environment settings are the preferred deployment binding. No key value is committed. Binance returned HTTP 451 from this cloud location during the public-feed check, so this deployment needs a reachable licensed feed or suitable supported hosting location for live market observations. No competitor benchmark or real conversion uplift has been measured.
+
+Saved browser profiles and runtime conversation/evolution logs have been removed from the release’s tracked files and ignored. Files already present in older Git commits remain in Git history; removing them from the current tree does not erase that history. Revoke affected WhatsApp linked sessions and replace exposed keys before public deployment; deliberate history cleanup is a separate maintenance operation.
+
+## Recommended next milestones for the three bots
+
+- **BURMONTE / business assistant:** replace the conflicting price references with one owner-approved catalog; add staff assignment and response tracking; evaluate final sent replies with real Jamaican customers. A production multi-owner platform also needs individual roles and tenant access controls—the current dashboard is one administrator console.
+- **Chappa:** install and verify only the external tools needed for the operator's workflow; run third-party tools in isolated workspaces; add reviewed maintenance checklists with reproducible output. The new System health tab distinguishes installed binaries from catalog definitions.
+- **Quantgent:** connect a reachable licensed feed for intended assets, add fees/slippage and historical replay to paper evaluation, then validate strategies on held-out data. Paper observations and AI commentary are not validated trading performance, calibrated probabilities or real execution.
+
+Supported configuration limits are three simultaneous business phones, four active conversations per gateway, 200 waiting tasks, two-minute queue deadlines, 20 messages/minute per sender for the reply gateways, 200 retained messages per chat, 40 context messages sent to an instance model, 5,000 retained delivery IDs per business, and five turns per business simulation. These are software limits, not demonstrated capacity on arbitrary hardware or provider quotas. The primary and business gateways are independent, so combined execution may reach eight calls when both are enabled. The load evidence covers 20 simulated customers, not unlimited traffic.

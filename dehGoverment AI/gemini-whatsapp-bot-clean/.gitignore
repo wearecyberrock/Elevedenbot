@@ -2,7 +2,6 @@ node_modules/
 .env
 chat_memory.json
 contacts.json
-devices.json
 scores.sqlite
 usage.json
 .wwebjs_cache/
@@ -10,7 +9,12 @@ usage.json
 .whatsapp_session*
 chrome/
 *.log
-sessions/
 sessions_backup/
 data/
 media_store/
+sessions/
+devices.json
+error_log.json
+evolution.json
+latest_qr.png
+knowledge/rule_sim_history.json

@@ -16,7 +16,7 @@ The primary bot is a BURMONTE trading-education assistant. Isolated business ins
 
 ## What was tested
 
-`npm test` runs eleven suites with provider credentials removed from subprocesses to prevent paid API requests. Run it in a disposable full copy because legacy tests create local data/site outputs.
+`npm test` runs twelve suites with provider credentials removed from subprocesses to prevent paid API requests. Run it in a disposable full copy because legacy tests create local data/site outputs.
 
 The new `tests/test_customer_service_and_learning.js` exercises:
 

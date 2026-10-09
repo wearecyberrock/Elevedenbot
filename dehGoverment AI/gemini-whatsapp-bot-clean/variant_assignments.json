@@ -3,7 +3,7 @@
     "price_pitch": {
       "cohort": "low_budget",
       "id": "v1_low",
-      "at": 1791271165015
+      "at": 1791507444643
     }
   },
   "sim_user_1791344242544@c.us": {
@@ -25,6 +25,41 @@
       "cohort": "low_budget",
       "id": "v1_low",
       "at": 1791347986255
+    }
+  },
+  "chappa_session": {
+    "price_pitch": {
+      "cohort": "low_budget",
+      "id": "v1_low",
+      "at": 1791386748967
+    }
+  },
+  "56728313942113@lid": {
+    "price_pitch": {
+      "cohort": "low_budget",
+      "id": "v1_low",
+      "at": 1791432187092
+    }
+  },
+  "116162121756845@lid": {
+    "price_pitch": {
+      "cohort": "low_budget",
+      "id": "v1_low",
+      "at": 1791473611668
+    }
+  },
+  "sim_rule_1791474129291": {
+    "price_pitch": {
+      "cohort": "low_budget",
+      "id": "v1_low",
+      "at": 1791474132215
+    }
+  },
+  "201846970957870@lid": {
+    "price_pitch": {
+      "cohort": "low_budget",
+      "id": "v1_low",
+      "at": 1791474530450
     }
   }
 }

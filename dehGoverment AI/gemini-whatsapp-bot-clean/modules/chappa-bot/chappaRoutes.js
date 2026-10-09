@@ -8,6 +8,13 @@ const { HistoryDB } = require('./db');
 const { CommandRunner } = require('./runner');
 const PtyManager = require('./pty_manager');
 const llm = require('../../llm');
+function binaryAvailability(binary) {
+  if (process.platform === 'win32') return 'not_checked_in_wsl';
+  for (const dir of String(process.env.PATH || '').split(path.delimiter)) {
+    try { fs.accessSync(path.join(dir,binary),fs.constants.X_OK); return 'installed'; } catch {}
+  }
+  return 'missing';
+}
 
 function setupChappa(app, io) {
   const router = express.Router();
@@ -34,7 +41,7 @@ function setupChappa(app, io) {
   // GET /api/tools
   app.get('/api/tools', (req, res) => {
     try {
-      const baseTools = [...toolLoader.getAll()];
+      const baseTools = toolLoader.getAll().map(t=>({...t,binaryAvailability:binaryAvailability(t.binary)}));
       const chains = historyDb.getChains ? historyDb.getChains() : [];
       chains.forEach(chain => {
         baseTools.push({
@@ -234,6 +241,7 @@ Provide a direct, technical breakdown:
 
   // Mount to app under /chappa
   app.use('/chappa', router);
+  return { getAvailability:()=>toolLoader.getAll().map(t=>({id:t.id,binary:t.binary,state:binaryAvailability(t.binary)})) };
 }
 
 module.exports = { setupChappa };

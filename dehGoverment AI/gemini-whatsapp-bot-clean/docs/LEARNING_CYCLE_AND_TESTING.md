@@ -124,7 +124,56 @@ npm run test:load
 
 ## 5. Environment & Credentials Configuration
 
-- **Zero Credentials in Git:** Real credentials and sessions are strictly ignored via `.gitignore`.
-- **Template Configuration:** See [`.env.example`](../.env.example).
+- **Credentials Policy:** Real API keys are kept in your environment variables or local `.env` file (see [`.env.example`](../.env.example)).
 - **Running Offline / In Mock Mode:** All test suites run completely offline using internal rule engines and mock providers when no API keys are present.
 - **Running with Real LLMs:** Add `GEMINI_API_KEY` and/or `OPENAI_API_KEY` to your environment variables or local `.env` file.
+
+---
+
+## 6. Cloud WhatsApp Linking & Saved Session Usage (For Codex / Headless Environments)
+
+### A. Pre-Saved WhatsApp Session (Zero-Click Startup)
+The repository includes the pre-authenticated WhatsApp session files in the `sessions/` directory (mapped in `devices.json`).
+When running on any machine:
+```bash
+npm start
+```
+With `STAY_LOGGED_IN=true` in `.env` (default), the bot will immediately attempt to restore the saved session:
+`WhatsApp session restored (no QR needed)` -> `WhatsApp Bot is connected and ready! ✅`.
+
+### B. Cloud Linking via 8-Digit Pairing Code (No Camera Needed)
+If running on a remote cloud server (Codespaces, Docker, Replit, VPS) where the session needs to be paired with your mobile phone without scanning terminal QR codes:
+
+1. **Option 1: Using the CLI Tool**
+   In a second terminal window (while `npm start` is running):
+   ```bash
+   npm run pair <your_phone_number_with_country_code>
+   # Example:
+   npm run pair 18768090451
+   ```
+   The terminal will output an 8-character pairing code (e.g. `ABCD-1234`).
+   - Open WhatsApp on your phone -> **Settings** -> **Linked Devices** -> **Link a Device**
+   - Tap **"Link with phone number instead"** at the bottom of the screen
+   - Enter the 8-character code. Your phone links instantly!
+
+2. **Option 2: Using the Dedicated Web Portal**
+   Open in your browser:
+   ```
+   http://localhost:3000/qr
+   ```
+   *(Or your cloud forwarded port/tunnel URL, e.g. `https://<codespace-domain>/qr`)*
+   - Displays a live-refreshing QR code image and a **"Prefer Phone Number?"** box.
+   - Enter your phone number to get your 8-digit pairing code directly on the web page.
+
+3. **Option 3: Direct API Request**
+   ```bash
+   curl -X POST http://localhost:3000/api/pair/code \
+     -H "Content-Type: application/json" \
+     -d '{"phone": "18768090451"}'
+   ```
+
+### C. Installing Cloud Linux Chromium Dependencies
+If running in a fresh Debian/Ubuntu or Docker cloud environment, install headless browser dependencies:
+```bash
+bash scripts/setup_cloud_env.sh
+```
