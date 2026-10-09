@@ -44,10 +44,12 @@ class PtyManager {
       wslCwd = '/mnt/c/' + wslCwd.slice(3).replace(/\\/g, '/');
     }
 
-    const args = ['--', 'python3', this.bridgePath, wslCwd, String(this.cols), String(this.rows)];
+    const bridgeArgs = [this.bridgePath, wslCwd, String(this.cols), String(this.rows)];
+    const command = process.platform === 'win32' ? 'wsl' : 'python3';
+    const args = process.platform === 'win32' ? ['--', 'python3', ...bridgeArgs] : bridgeArgs;
 
     try {
-      this.process = spawn('wsl', args, {
+      this.process = spawn(command, args, {
         windowsHide: true,
         stdio: ['pipe', 'pipe', 'pipe']
       });

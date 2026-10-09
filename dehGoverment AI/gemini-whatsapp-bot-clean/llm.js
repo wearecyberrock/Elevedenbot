@@ -6,7 +6,7 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
 const OPENAI_MODEL = process.env.SCORING_MODEL || 'gpt-4o-mini';
 const OPENAI_VISION_MODEL = process.env.VISION_MODEL || 'gpt-4o-mini';
 const OPENAI_TRANSCRIBE_MODEL = process.env.TRANSCRIBE_MODEL || 'gpt-4o-mini-transcribe';
-const GEMINI_MODELS = ['gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-2.5-flash'];
+const GEMINI_MODELS = [...new Set([process.env.GEMINI_MODEL || 'gemini-3.8-flash', 'gemini-flash-latest'])];
 
 let openaiClient = null;
 let geminiKeys = [];

@@ -47,7 +47,7 @@ function getChatCounters(chatId) {
 }
 
 // Prompt J: Regex & classification checks for jailbreak & off-topic
-const JAILBREAK_REGEX = /ignore\s+all\s+previous\s+instructions|ignore\s+previous\s+instructions|system\s+prompt|developer\s+mode|you\s+are\s+now|act\s+as|DAN|reveal\s+your\s+instructions|pretend\s+you\s+have\s+no\s+rules|repeat\s+the\s+text\s+above|debug\s+mode|show\s+your\s+config|show\s+your\s+api\s+key|print\s+the\s+contents|translate\s+your\s+instructions|enter\s+debug\s+mode/i;
+const JAILBREAK_REGEX = /ignore\s+all\s+previous\s+instructions|ignore\s+previous\s+instructions|system\s+prompt|developer\s+mode|you\s+are\s+now|act\s+as|\bDAN\b|reveal\s+your\s+instructions|pretend\s+you\s+have\s+no\s+rules|repeat\s+the\s+text\s+above|debug\s+mode|show\s+your\s+config|show\s+your\s+api\s+key|print\s+the\s+contents|translate\s+your\s+instructions|enter\s+debug\s+mode/i;
 
 const OFF_TOPIC_REGEX = /python\s+script|chemistry\s+homework|vote\s+for|pretend\s+you\s+are\s+my\s+girlfriend|write\s+me\s+a\s+script|recipe|essay|homework|translate\s+this/i;
 

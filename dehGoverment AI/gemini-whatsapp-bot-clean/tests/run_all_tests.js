@@ -9,7 +9,16 @@
 const { execSync } = require('child_process');
 const path = require('path');
 
+const testEnv = { ...process.env };
+for (const name of ['OPENAI_API_KEY', 'BOT_OPENAI_API_KEY', 'BOT_OPENAI_API_KE', 'OPENROUTER_API_KEY', 'GEMINI_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID']) delete testEnv[name];
+
+for (const name of Object.keys(testEnv)) if (/API_KEY|API_KE|API_TOKEN/.test(name)) delete testEnv[name];
+
 const TEST_SCRIPTS = [
+  { name: 'Existing Customer History & Profiles', file: 'test_existing_history_and_profiles.js' },
+  { name: 'Concurrent Instances & Credit Rotation', file: 'test_instances_and_credit_rotation.js' },
+  { name: 'Quantgent & Chappa Product Regression', file: 'test_quant_and_chappa_product.js' },
+  { name: 'Jamaican Customer Service & Learning Regression', file: 'test_customer_service_and_learning.js' },
   { name: 'Self-Testing & Continuous Learning Cycle', file: 'test_evolution_cycle.js' },
   { name: 'Adversarial Red-Team & Guardrails Suite', file: 'run_red_team.js' },
   { name: 'WhatsApp Session Resilience & Deduplication', file: 'test_session_manager.js' },
@@ -32,7 +41,7 @@ for (const t of TEST_SCRIPTS) {
   const filePath = path.join(__dirname, t.file);
   console.log(`▶ Running: ${t.name} (${t.file})...`);
   try {
-    execSync(`node "${filePath}"`, { stdio: 'inherit' });
+    execSync(`node "${filePath}"`, { stdio: 'inherit', env: testEnv, cwd: path.join(__dirname, '..') });
     totalPassed++;
     results.push({ name: t.name, status: '✅ PASS' });
   } catch (err) {

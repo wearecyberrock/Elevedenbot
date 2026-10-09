@@ -61,6 +61,7 @@ class CommandRunner {
     this.toolLoader = toolLoader;
     this.historyDb = historyDb;
     this.io = io;
+    this.homeDir = process.platform === 'win32' ? '/home/code' : process.cwd();
     this.activeProcesses = new Map(); // runId -> childProcess
   }
 
@@ -111,7 +112,7 @@ class CommandRunner {
       if (typeof sanitizedFieldValues[key] === 'string') {
         let v = sanitizedFieldValues[key].trim();
         if (v === '~' || v.startsWith('~/')) {
-          sanitizedFieldValues[key] = v.replace(/^~/, '/home/code');
+          sanitizedFieldValues[key] = v.replace(/^~/, this.homeDir);
         }
       }
     }
@@ -121,14 +122,14 @@ class CommandRunner {
     // Normalize execution working directory (cwd)
     let executionCwd = cwd ? cwd.trim() : '~';
     if (executionCwd === '~' || executionCwd.startsWith('~/')) {
-      executionCwd = executionCwd.replace(/^~/, '/home/code');
+      executionCwd = executionCwd.replace(/^~/, this.homeDir);
     } else if (!executionCwd.startsWith('/') && !executionCwd.startsWith('\\')) {
       // Relative path: anchor to /home/code/
-      executionCwd = `/home/code/${executionCwd}`;
+      executionCwd = `${this.homeDir}/${executionCwd}`;
     }
 
     // Full terminal representation for display/logging
-    const promptDisplay = executionCwd.startsWith('/home/code') ? executionCwd.replace('/home/code', '~') : executionCwd;
+    const promptDisplay = executionCwd.startsWith(this.homeDir) ? executionCwd.replace(this.homeDir, '~') : executionCwd;
     const fullCmdStr = `${tool.requires_sudo ? 'sudo ' : ''}${tool.binary} ${argArray.map(a => a.includes(' ') ? `"${a}"` : a).join(' ')}`.trim();
 
     // 6. Record run in SQLite
@@ -163,9 +164,9 @@ class CommandRunner {
     });
 
     // 7. Execute using WSL directly in the selected working directory
-    const spawnBinary = 'wsl';
+    const spawnBinary = process.platform === 'win32' ? 'wsl' : (tool.requires_sudo ? 'sudo' : tool.binary);
     const wslPathEnv = 'PATH=/home/code/my_osint_env/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
-    const spawnArgs = tool.requires_sudo
+    const spawnArgs = process.platform !== 'win32' ? (tool.requires_sudo ? ['-n', tool.binary, ...argArray] : argArray) : tool.requires_sudo
       ? ['--cd', executionCwd, '-e', 'sudo', 'env', wslPathEnv, tool.binary, ...argArray]
       : ['--cd', executionCwd, '-e', 'env', wslPathEnv, tool.binary, ...argArray];
 
@@ -174,13 +175,14 @@ class CommandRunner {
     const timeoutMs = (tool.timeout_seconds || 30) * 1000;
 
     // Send instant terminal prompt echo
-    const initialPrompt = `code@SRL-SLR1:${promptDisplay}$ ${fullCmdStr}\n`;
+    const initialPrompt = `shell:${promptDisplay}$ ${fullCmdStr}\n`;
     this.io.emit('run_output', { runId, stream: 'stdout', chunk: initialPrompt });
 
     let killedDueToTimeout = false;
     const child = spawn(spawnBinary, spawnArgs, {
       shell: false, // CRITICAL: NEVER EXECUTE IN SHELL
-      windowsHide: true
+      windowsHide: true,
+      cwd: process.platform === 'win32' ? undefined : executionCwd
     });
 
     this.activeProcesses.set(runId, child);
@@ -287,12 +289,12 @@ class CommandRunner {
 
     let executionCwd = cwd ? cwd.trim() : '~';
     if (executionCwd === '~' || executionCwd.startsWith('~/')) {
-      executionCwd = executionCwd.replace(/^~/, '/home/code');
+      executionCwd = executionCwd.replace(/^~/, this.homeDir);
     } else if (!executionCwd.startsWith('/') && !executionCwd.startsWith('\\')) {
-      executionCwd = `/home/code/${executionCwd}`;
+      executionCwd = `${this.homeDir}/${executionCwd}`;
     }
 
-    const promptDisplay = executionCwd.startsWith('/home/code') ? executionCwd.replace('/home/code', '~') : executionCwd;
+    const promptDisplay = executionCwd.startsWith(this.homeDir) ? executionCwd.replace(this.homeDir, '~') : executionCwd;
     const fullCmdStr = compiledCommand.trim();
 
     // 1. Record run in SQLite
@@ -339,20 +341,21 @@ class CommandRunner {
     });
 
     const wslPathEnv = 'PATH=/home/code/my_osint_env/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
-    const spawnBinary = 'wsl';
-    const spawnArgs = ['--cd', executionCwd, '-e', 'env', wslPathEnv, 'bash', '-c', normalizedCmd];
+    const spawnBinary = process.platform === 'win32' ? 'wsl' : 'bash';
+    const spawnArgs = process.platform === 'win32' ? ['--cd', executionCwd, '-e', 'env', wslPathEnv, 'bash', '-c', normalizedCmd] : ['-c', normalizedCmd];
 
     let stdoutAcc = '';
     let stderrAcc = '';
     const timeoutMs = 120000;
 
-    const initialPrompt = `code@SRL-SLR1:${promptDisplay}$ ${fullCmdStr}\n`;
+    const initialPrompt = `shell:${promptDisplay}$ ${fullCmdStr}\n`;
     this.io.emit('run_output', { runId, stream: 'stdout', chunk: initialPrompt });
 
     let killedDueToTimeout = false;
     const child = spawn(spawnBinary, spawnArgs, {
       shell: false,
-      windowsHide: true
+      windowsHide: true,
+      cwd: process.platform === 'win32' ? undefined : executionCwd
     });
 
     this.activeProcesses.set(runId, child);

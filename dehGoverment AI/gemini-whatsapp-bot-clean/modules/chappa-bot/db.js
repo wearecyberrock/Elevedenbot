@@ -1,13 +1,9 @@
 let Database;
 try {
   Database = require('better-sqlite3');
-} catch (e) {
-  try {
-    Database = require('C:/Users/shaki/Desktop/chappa-app/node_modules/better-sqlite3');
-  } catch (e2) {
-    console.warn('[Chappa DB] SQLite not available, running in memory mock mode.');
-    Database = class { exec() {} prepare() { return { all: () => [], get: () => null, run: () => ({ changes: 0 }) }; } };
-  }
+} catch {
+  Database = null;
+  console.info('[Chappa DB] Using persistent JSON history (optional SQLite driver unavailable).');
 }
 const path = require('path');
 
@@ -206,4 +202,4 @@ class HistoryDB {
   }
 }
 
-module.exports = { HistoryDB };
+module.exports = { HistoryDB: Database ? HistoryDB : require('./historyJsonDB').JsonHistoryDB };

@@ -80,14 +80,14 @@
             <option value="Desktop">Desktop (/mnt/c/Users/shaki/Desktop)</option>
           </select>
           <button id="open-explorer-btn" class="btn btn-sm btn-secondary" title="Open Ubuntu File Explorer & Search"><i class="fa-solid fa-folder-open"></i> Browse</button>
-          <button id="open-vscode-btn" class="btn btn-sm btn-secondary" title="Open Active Directory in VS Code"><i class="fa-solid fa-code" style="color:#38bdf8"></i> VS Code</button>
+          <button id="open-vscode-btn" class="btn btn-sm btn-secondary" title="Open Active Directory in VS Code"><i class="fa-solid fa-code" style="color:#ff475c"></i> VS Code</button>
           <button id="open-win-explorer-btn" class="btn btn-sm btn-secondary" title="Open Active Directory in Windows Explorer"><i class="fa-regular fa-folder" style="color:#f59e0b"></i> PC Folder</button>
         </div>
 
         <div class="quick-status">
           <div class="env-badge" id="env-badge" title="Active Host Environment">
             <i class="fa-brands fa-ubuntu" style="color: #e95420; font-size: 1rem;"></i>
-            <span id="env-text">Ubuntu 24.04 (user: code)</span>
+            <span id="env-text">Operations shell</span>
           </div>
           <span class="status-indicator ready" id="connection-status">
             <span class="status-dot"></span> Online
@@ -244,7 +244,7 @@
             <div class="terminal-pane active-pane" id="main-terminal-pane" data-pane-id="main">
               <div class="pane-tab-bar">
                 <div style="display:flex; align-items:center; gap:8px;">
-                  <span class="pane-title"><i class="fa-brands fa-ubuntu" style="color:#e95420"></i> Ubuntu 24.04 WSL Bash (code@SRL-SLR1)</span>
+                  <span class="pane-title"><i class="fa-brands fa-ubuntu" style="color:#e95420"></i> Chappa · Operations terminal</span>
                   <span class="pane-badge" id="main-pane-badge">Live Interactive</span>
                 </div>
                 <div class="terminal-staged-pill hidden" id="terminal-staged-pill">
@@ -283,7 +283,7 @@
 
           <!-- Interactive CLI Input Bar for Booting/Interacting with Tools -->
           <div class="terminal-input-bar">
-            <span class="input-prompt-label" id="input-prompt-label" title="Ubuntu Terminal Input"><span class="ubuntu-prompt-user">code@SRL-SLR1</span><span class="ubuntu-prompt-colon">:</span><span class="ubuntu-prompt-path">~</span><span class="ubuntu-prompt-dollar">$</span></span>
+            <span class="input-prompt-label" id="input-prompt-label" title="Ubuntu Terminal Input"><span class="ubuntu-prompt-user">shell</span><span class="ubuntu-prompt-colon">:</span><span class="ubuntu-prompt-path">~</span><span class="ubuntu-prompt-dollar">$</span></span>
             <input type="text" id="terminal-cli-input" placeholder="Send input or select menu number (e.g. 1, 2, /search, exit)..." autocomplete="off">
             <button id="terminal-send-btn" class="btn btn-sm btn-primary"><i class="fa-solid fa-paper-plane"></i> Send</button>
           </div>

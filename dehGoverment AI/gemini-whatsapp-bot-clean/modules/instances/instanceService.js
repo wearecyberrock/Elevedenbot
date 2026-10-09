@@ -1,0 +1,271 @@
+const fs = require('fs');
+const path = require('path');
+const { EventEmitter } = require('events');
+const { GatewayEngine } = require('../gateway/gatewayEngine');
+const { ProviderPool } = require('./providerPool');
+const { getCustomerContext } = require('../../customerService');
+const { fetchPreviousContext, mergeHistory } = require('../whatsapp/historyContext');
+const { updateCustomerProfile, editCustomerProfile } = require('../../customerProfile');
+
+function atomicWrite(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file + '.tmp', JSON.stringify(value, null, 2), { mode: 0o600 });
+  fs.renameSync(file + '.tmp', file);
+}
+function read(file, fallback) { return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : fallback; }
+function validId(id) {
+  if (!/^[a-z0-9][a-z0-9_-]{0,47}$/.test(String(id))) throw new Error('Use a unique ID with lowercase letters, numbers, hyphens or underscores');
+  return id;
+}
+function validateConfig(input) {
+  const id = validId(input.id);
+  const label = String(input.label || id).trim().slice(0, 100);
+  const playbook = String(input.playbook || '').trim();
+  if (!playbook || playbook.length > 40000) throw new Error('A business playbook of 1–40,000 characters is required');
+  const provider = input.provider || 'auto';
+  if (!['openai', 'gemini', 'auto'].includes(provider)) throw new Error('Unknown provider');
+  const credentials = input.credentials || [];
+  if (!Array.isArray(credentials) || credentials.length > 8) throw new Error('Use at most eight credential bindings');
+  const seen = new Set();
+  for (const b of credentials) {
+    if (!['openai', 'gemini'].includes(b.provider) || !/^[A-Za-z_][A-Za-z0-9_]{0,99}$/.test(b.variable)) throw new Error('Use an environment variable name, never a key value');
+    if (seen.has(b.variable)) throw new Error('Duplicate credential binding');
+    seen.add(b.variable);
+  }
+  const dailyBudgetUsd = Number(input.dailyBudgetUsd ?? 5);
+  if (!Number.isFinite(dailyBudgetUsd) || dailyBudgetUsd <= 0 || dailyBudgetUsd > 1000) throw new Error('Daily budget must be between 0 and 1000 USD');
+  const phone = String(input.phone || '').replace(/\D/g, '');
+  if (phone && !/^\d{8,15}$/.test(phone)) throw new Error('Phone must include country code');
+  const promptId = String(input.promptId || '').trim();
+  if (promptId && !/^pmpt_[a-zA-Z0-9]{8,100}$/.test(promptId)) throw new Error('Use a valid OpenAI stored prompt ID');
+  const verifiedEvidence = input.verifiedEvidence || [];
+  if (!Array.isArray(verifiedEvidence) || verifiedEvidence.length > 20 || verifiedEvidence.some(e => typeof e !== 'string' || !e.trim() || e.length > 1000)) throw new Error('Use at most 20 verified, consented case summaries of up to 1,000 characters');
+  return { id, label, playbook, provider, credentials: credentials.map(b => ({ provider: b.provider, variable: b.variable })),
+    phone, promptId, verifiedEvidence, dailyBudgetUsd, models: { openai: String(input.models?.openai || 'gpt-4o-mini'), gemini: String(input.models?.gemini || 'gemini-3.8-flash') } };
+}
+
+class InstanceService extends EventEmitter {
+  constructor({ root, clientFactory, providerFactory, formatter = text => text, maxActive = 3 } = {}) {
+    super();
+    this.root = root || path.join(__dirname, '..', '..', 'data', 'instances');
+    this.maxActive = maxActive;
+    this.clientFactory = clientFactory || this.createWhatsAppClient.bind(this);
+    this.providerFactory = providerFactory || (() => new ProviderPool());
+    this.formatter = formatter;
+    this.entries = new Map();
+    this.gateway = new GatewayEngine({ maxConcurrent: 4, maxQueue: 200, maxPerMinute: 20, dailyCostCap: Infinity });
+    fs.mkdirSync(this.root, { recursive: true, mode: 0o700 });
+    for (const name of fs.readdirSync(this.root)) {
+      if (!/^[a-z0-9][a-z0-9_-]{0,47}$/.test(name)) continue;
+      const file = path.join(this.root, name, 'config.json');
+      if (fs.existsSync(file)) this.load(validateConfig(read(file)));
+    }
+  }
+  dir(id) { return path.join(this.root, validId(id)); }
+  entry(id) { const entry = this.entries.get(validId(id)); if (!entry) throw new Error('Instance not found'); return entry; }
+  load(config) {
+    const state = read(path.join(this.dir(config.id), 'state.json'), { chats: {}, processed: {}, usage: { day: '', cost: 0, tokens: 0 }, attention: {} });
+    state.historyStatus ||= {};
+    state.profiles ||= {};
+    for (const [id, record] of Object.entries(state.processed)) if (['pending', 'sending'].includes(record.status)) record.status = 'interrupted';
+    const entry = { config, state, status: 'stopped', client: null, qr: null, pairingCode: null, providers: this.providerFactory(), error: null };
+    this.entries.set(config.id, entry);
+    this.persist(entry);
+    return entry;
+  }
+  persist(entry) { atomicWrite(path.join(this.dir(entry.config.id), 'state.json'), entry.state); }
+  create(input) {
+    const config = validateConfig(input);
+    if (this.entries.has(config.id)) throw new Error('Instance ID already exists');
+    atomicWrite(path.join(this.dir(config.id), 'config.json'), config);
+    return this.public(this.load(config));
+  }
+  update(id, input) {
+    const entry = this.entry(id);
+    if (entry.simulating || entry.client || Object.values(entry.state.processed).some(r => ['pending', 'sending'].includes(r.status))) throw new Error('Stop the instance and wait for its queue before editing');
+    entry.config = validateConfig({ ...entry.config, ...input, id });
+    entry.providers = this.providerFactory();
+    atomicWrite(path.join(this.dir(id), 'config.json'), entry.config);
+    return this.public(entry);
+  }
+  public(entry) {
+    return { ...entry.config, status: entry.status, simulating: !!entry.simulating, error: entry.error, hasQr: !!entry.qr, providers: entry.providers.status(entry.config),
+      chatCount: Object.keys(entry.state.chats).length, attentionCount: Object.keys(entry.state.attention).length, usage: entry.state.usage };
+  }
+  list() { return [...this.entries.values()].map(e => this.public(e)); }
+  createWhatsAppClient(config) {
+    const { Client, LocalAuth } = require('whatsapp-web.js');
+    return new Client({ authStrategy: new LocalAuth({ clientId: config.id, dataPath: path.join(this.dir(config.id), 'session') }),
+      puppeteer: { headless: true, ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : process.platform !== 'win32' ? { executablePath: '/usr/bin/chromium' } : {}), args: ['--no-sandbox', '--disable-dev-shm-usage'] } });
+  }
+  async start(id) {
+    const entry = this.entry(id);
+    if (entry.client) throw new Error('Instance already started');
+    if ([...this.entries.values()].filter(e => e.client).length >= this.maxActive) throw new Error(`Maximum ${this.maxActive} active phone sessions reached`);
+    const client = this.clientFactory(entry.config);
+    entry.client = client; entry.status = 'starting'; entry.error = null;
+    client.on('qr', qr => { if (entry.client !== client || entry.status === 'stopping') return; entry.qr = qr; entry.status = 'awaiting_pairing'; this.emit('status', this.public(entry)); });
+    client.on('ready', () => { if (entry.client !== client || entry.status === 'stopping') return; entry.status = 'connected'; entry.qr = null; entry.pairingCode = null; this.emit('status', this.public(entry)); });
+    client.on('authenticated', () => { if (entry.client === client && entry.status !== 'stopping') entry.status = 'authenticating'; });
+    client.on('auth_failure', () => { if (entry.client !== client || entry.status === 'stopping') return; entry.status = 'authentication_failed'; entry.error = 'WhatsApp authentication failed. Stop and pair again.'; });
+    client.on('disconnected', () => { if (entry.client !== client || entry.status === 'stopping') return; entry.status = 'disconnected'; this.emit('status', this.public(entry)); });
+    client.on('message', msg => {
+      if (msg.fromMe || msg.from === 'status@broadcast' || msg.from?.endsWith('@g.us')) return;
+      this.handle(id, { id: msg.id?._serialized, chat: msg.from, text: msg.body, hasMedia: msg.hasMedia,
+        previousContext: () => fetchPreviousContext(msg), contact: () => msg.getContact() }).catch(() => {});
+    });
+    // Do not block an HTTP request while WhatsApp waits for pairing.
+    Promise.resolve().then(() => { if (entry.client === client && entry.status !== 'stopping') return client.initialize(); }).catch(() => { if (entry.client !== client || entry.status === 'stopping') return; entry.status = 'startup_failed'; entry.error = 'Browser or WhatsApp startup failed. Check local server logs.'; this.emit('status', this.public(entry)); });
+    return this.public(entry);
+  }
+  async stop(id) {
+    const entry = this.entry(id), client = entry.client;
+    entry.status = 'stopping'; entry.qr = null; entry.pairingCode = null;
+    try { if (client) await client.destroy(); }
+    finally { entry.client = null; entry.status = 'stopped'; }
+    return this.public(entry);
+  }
+  async pair(id, phone) {
+    const entry = this.entry(id);
+    if (!entry.client || !['awaiting_pairing', 'authenticating'].includes(entry.status)) throw new Error('Start the instance and wait for its pairing screen first');
+    const number = String(phone || entry.config.phone).replace(/\D/g, '');
+    if (!/^\d{8,15}$/.test(number)) throw new Error('Enter a phone number with country code');
+    let timer;
+    try { entry.pairingCode = await Promise.race([entry.client.requestPairingCode(number), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Phone pairing timed out. Try QR or retry.')), 30000); })]); }
+    finally { clearTimeout(timer); }
+    return entry.pairingCode;
+  }
+  async handle(id, message) {
+    const entry = this.entry(id);
+    if (!message.id || !message.chat || ['__proto__', 'constructor', 'prototype'].includes(message.id) || ['__proto__', 'constructor', 'prototype'].includes(message.chat)) throw new Error('A stable message ID and chat are required');
+    if (entry.state.processed[message.id]) return { duplicate: true };
+    if (!entry.client || entry.status !== 'connected') throw new Error('Phone is not connected');
+    const phoneClient = entry.client;
+    const text = String(message.text || '').slice(0, 4000);
+    entry.state.processed[message.id] = { status: 'pending', chat: message.chat, text, at: Date.now() };
+    this.persist(entry);
+    try {
+      return await this.gateway.executeQueued(async () => {
+        if (entry.client !== phoneClient || entry.status !== 'connected') throw new Error('Phone disconnected before this message was handled');
+        const day = new Date().toISOString().slice(0, 10);
+        if (entry.state.usage.day !== day) entry.state.usage = { day, cost: 0, tokens: 0 };
+        if (!entry.state.historyStatus[message.chat] && message.previousContext) {
+          const previous = await message.previousContext();
+          entry.state.chats[message.chat] = mergeHistory(entry.state.chats[message.chat] || [], previous.history);
+          entry.state.historyStatus[message.chat] = { status: previous.status, count: previous.history.length, checkedAt: previous.checkedAt };
+          this.persist(entry);
+        }
+        const history = entry.state.chats[message.chat] || (entry.state.chats[message.chat] = []);
+        let contact = {};
+        if (message.contact) {
+          let timer;
+          try { contact = await Promise.race([message.contact(), new Promise((_, reject) => { timer=setTimeout(()=>reject(new Error('Contact read timed out')),5000); })]); }
+          catch {} finally { clearTimeout(timer); }
+        }
+        const number = contact.number || (message.chat.endsWith('@c.us') ? message.chat.split('@')[0] : '');
+        let profile = entry.state.profiles[message.chat] || {};
+        for (const h of history.filter(h => h.role === 'user' && h.source === 'whatsapp_import')) {
+          profile = updateCustomerProfile(profile, h.text, { at:h.at, messageId:h.whatsappId, returning:true });
+        }
+        entry.state.profiles[message.chat] = updateCustomerProfile(profile, text, { messageId:message.id, number, displayName:contact.pushname || contact.name,
+          returning:history.length>0, expectingName:/your name|name, please/i.test(history.at(-1)?.text || '') });
+        this.persist(entry);
+        if (entry.state.usage.cost >= entry.config.dailyBudgetUsd) throw new Error('Local daily budget reached');
+        if (entry.state.attention[message.chat]) {
+          entry.state.processed[message.id].status = 'awaiting_staff';
+          history.push({ role: 'user', text, at: Date.now() }); entry.state.chats[message.chat] = history.slice(-200); this.persist(entry); return { paused: true };
+        }
+        const need = getCustomerContext(text);
+        let result;
+        if (message.hasMedia || ['human_help', 'payment_support'].includes(need.intent)) {
+          entry.state.attention[message.chat] = { reason: message.hasMedia ? 'Media needs staff review' : need.intent, at: Date.now() };
+          result = { text: 'I have flagged this conversation for the business team to review. Please do not send passwords, PINs or verification codes here.', estimatedCostUsd: 0 };
+        } else result = await entry.providers.complete({ ...entry.config, priorHistoryStatus: entry.state.historyStatus[message.chat]?.status, customerProfile:entry.state.profiles[message.chat] }, history.slice(-40), text);
+        if (entry.client !== phoneClient || entry.status !== 'connected') throw new Error('Phone changed before reply delivery');
+        const reply = this.formatter(result.text);
+        if (!reply) throw new Error('Reply is empty after formatting');
+        entry.state.processed[message.id].status = 'sending'; this.persist(entry);
+        await phoneClient.sendMessage(message.chat, reply);
+        history.push({ role: 'user', text, at: Date.now(), whatsappId: message.id }, { role: 'assistant', text: reply, at: Date.now() });
+        entry.state.chats[message.chat] = history.slice(-200);
+        entry.state.usage.cost += Math.max(0, Number(result.estimatedCostUsd) || 0);
+        entry.state.usage.tokens += Number(result.tokens) || 0;
+        entry.state.processed[message.id].status = 'sent';
+        const records = Object.keys(entry.state.processed);
+        for (const key of records.slice(0, Math.max(0, records.length - 5000))) if (!['pending', 'sending'].includes(entry.state.processed[key].status)) delete entry.state.processed[key];
+        this.persist(entry); this.emit('status', this.public(entry));
+        return { sent: true, reply };
+      }, 5, id + ':' + message.chat);
+    } catch (error) {
+      const record = entry.state.processed[message.id];
+      record.status = record.status === 'sending' ? 'delivery_unknown' : 'failed';
+      entry.state.attention[message.chat] = { reason: record.status === 'delivery_unknown' ? 'Delivery uncertain; check before resending' : 'Reply failed; check providers and connection', at: Date.now() };
+      entry.error = 'A conversation needs attention. Check the instance provider and phone status.';
+      this.persist(entry); this.emit('status', this.public(entry));
+      throw error;
+    }
+  }
+  resume(id, chat) { const entry = this.entry(id); delete entry.state.attention[chat]; this.persist(entry); }
+  editProfile(id, chat, fields) {
+    const entry = this.entry(id);
+    if (!Object.hasOwn(entry.state.profiles, chat)) throw new Error('Customer profile not found');
+    entry.state.profiles[chat] = editCustomerProfile(entry.state.profiles[chat], fields);
+    this.persist(entry); return entry.state.profiles[chat];
+  }
+  async refreshHistory(id, chat) {
+    const entry = this.entry(id);
+    if (!entry.client || entry.status !== 'connected') throw new Error('Connect this phone before reading its history');
+    if (!/^[a-zA-Z0-9_-]+@(c\.us|lid)$/.test(chat)) throw new Error('Select a private customer chat');
+    const phoneClient = entry.client;
+    return this.gateway.executeQueued(async () => {
+      if (entry.client !== phoneClient || entry.status !== 'connected') throw new Error('Phone changed before history read');
+      const previous = await fetchPreviousContext({ from: chat, timestamp: Date.now()/1000 + 1, getChat: () => phoneClient.getChatById(chat) });
+      entry.state.chats[chat] = mergeHistory(entry.state.chats[chat] || [], previous.history);
+      entry.state.historyStatus[chat] = { status: previous.status, count: previous.history.length, checkedAt: previous.checkedAt };
+      this.persist(entry);
+      return entry.state.historyStatus[chat];
+    }, 5, id + ':' + chat);
+  }
+
+  learningFile(id) { return path.join(this.dir(id), 'simulations.json'); }
+  learnings(id) { this.entry(id); return read(this.learningFile(id), []).slice(-30).reverse(); }
+  async simulate(id, { scenarioId, turns = 2 } = {}) {
+    const entry = this.entry(id);
+    if (entry.simulating) throw new Error('This business already has a simulation running');
+    if (!Number.isInteger(turns) || turns < 1 || turns > 5) throw new Error('Choose 1–5 simulation turns');
+    const { LiveSimulator } = require('../simulation/liveSimulator');
+    const request = async (prompt, history = [], internal = false) => this.gateway.executeQueued(async () => {
+      const day = new Date().toISOString().slice(0,10);
+      if (entry.state.usage.day !== day) entry.state.usage = { day, cost: 0, tokens: 0 };
+      if (entry.state.usage.cost >= entry.config.dailyBudgetUsd) throw new Error('Local daily budget reached');
+      const config = internal ? { ...entry.config, internalSimulation: true, promptId: '', playbook: 'You are an internal simulation participant or auditor. Follow the requested role and output format. Never activate a learned rule. Business reference:\n' + entry.config.playbook } : entry.config;
+      const result = await entry.providers.complete(config, history, prompt);
+      entry.state.usage.cost += Math.max(0, Number(result.estimatedCostUsd) || 0);
+      entry.state.usage.tokens += Number(result.tokens) || 0;
+      this.persist(entry);
+      return result.text;
+    }, 1, id + ':owner-simulation');
+    const simulator = new LiveSimulator({ businessName: entry.config.label, delayMs: 0,
+      learningsFile: this.learningFile(id), pendingLessonsPath: path.join(this.dir(id), 'pending_lessons.md'),
+      llm: { textCompletion: prompt => request(prompt, [], true), jsonCompletion: async prompt => JSON.parse((await request(prompt, [], true)).replace(/^```(?:json)?\s*|\s*```$/g, '')) } });
+    if (!simulator.getScenarios().some(s => s.id === scenarioId)) throw new Error('Select a valid simulation scenario');
+    entry.simulating = true;
+    try { return await simulator.runLiveSimulation({ scenarioId, maxTurns: turns,
+      callBotFn: async (text, history) => this.formatter(await request(text, history.map(h => ({ role: h.role === 'model' ? 'assistant' : 'user', text: h.parts.map(p => p.text || '').join(' ') })))) }); }
+    finally { entry.simulating = false; }
+  }
+  approveLesson(id, simId) {
+    const entry = this.entry(id);
+    if (entry.simulating) throw new Error('Wait for the simulation to finish');
+    const records = read(this.learningFile(id), []), record = records.find(r => r.simId === simId);
+    if (!record || !['proposed','approved'].includes(record.learningStatus) || !record.auditResult.learnedRule) throw new Error('No verified proposed lesson to approve');
+    const rule = record.auditResult.learnedRule.replace(/[\r\n]+/g, ' ').trim();
+    const playbook = entry.config.playbook.includes(rule) ? entry.config.playbook : entry.config.playbook + '\n\nOwner-approved lesson:\n' + rule;
+    this.update(id, { playbook });
+    record.learningStatus = 'approved'; record.approvedAt = new Date().toISOString();
+    atomicWrite(this.learningFile(id), records);
+    return this.public(entry);
+  }
+}
+
+module.exports = { InstanceService, validateConfig, validId };

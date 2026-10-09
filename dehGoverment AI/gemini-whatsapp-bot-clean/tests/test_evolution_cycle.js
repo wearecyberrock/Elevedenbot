@@ -32,6 +32,8 @@ async function runEvolutionCycleTests() {
   // Backup original playbook
   const originalPlaybook = fs.readFileSync(PLAYBOOK_PATH, 'utf8');
 
+  const originalPending = fs.existsSync(PENDING_LESSONS_PATH) ? fs.readFileSync(PENDING_LESSONS_PATH, 'utf8') : null;
+
   try {
     // --------------------------------------------------------------------------
     // TEST 1: Baseline Rule Compliance & Verification
@@ -150,6 +152,8 @@ async function runEvolutionCycleTests() {
   } finally {
     // Restore original playbook unconditionally
     fs.writeFileSync(PLAYBOOK_PATH, originalPlaybook, 'utf8');
+    if (originalPending === null) fs.rmSync(PENDING_LESSONS_PATH, { force: true });
+    else fs.writeFileSync(PENDING_LESSONS_PATH, originalPending, 'utf8');
   }
 }
 

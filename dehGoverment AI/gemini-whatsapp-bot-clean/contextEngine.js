@@ -8,7 +8,7 @@ async function extractPersonaAndMove(_unusedApiKey, chatHistory, botReplyText, c
   }).join('\n');
 
   const prompt = `You are the Context Engine. Analyze the conversation and the bot's latest reply.
-Update the persona profile based ONLY on the client's explicit or heavily implied context. Do not invent details.
+Update the persona profile based ONLY on the client's explicit statements. Do not invent details or infer wealth, age, address, intelligence, mental health, ethnicity or other personal attributes from language or tone. Budget tier means their explicitly stated course budget, not their financial status. Use unknown when facts are missing. Communication style describes only this conversation and is not a permanent personality judgment.
 Label the bot's latest move.
 
 Conversation so far:

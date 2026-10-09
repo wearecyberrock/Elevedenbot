@@ -325,6 +325,8 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 <nav class="tabs" role="tablist" aria-label="Dashboard sections">
   <button role="tab" data-tab="live" aria-selected="true">Live <span class="count" id="tabCount" hidden>0</span></button>
   <button role="tab" data-tab="chats" aria-selected="false">Chats</button>
+  <button role="tab" data-tab="customers" aria-selected="false">Customers</button>
+  <button role="tab" data-tab="instances" aria-selected="false">Business instances</button>
   <button role="tab" data-tab="shutdown" aria-selected="false" style="color:#f87171; font-weight:700;">🛑 Shutdown Responses <span class="count" id="shutdownTabCount" hidden style="background:#ef4444; color:#fff; font-size:10px; padding:1px 6px; border-radius:10px; margin-left:4px;">0</span></button>
   <button role="tab" data-tab="knowledge" aria-selected="false">Knowledge</button>
   <button role="tab" data-tab="learning" aria-selected="false">Learning</button>
@@ -333,6 +335,8 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 </nav>
 
 <main>
+<section class="panel tab-off" data-tab="customers" style="grid-column:span 12;padding:0"><iframe src="/customers" title="Customer directory" style="width:100%;height:85vh;border:0;border-radius:12px"></iframe></section>
+<section class="panel tab-off" data-tab="instances" style="grid-column:span 12;padding:0"><iframe src="/instances/" title="Business instances" style="width:100%;height:85vh;border:0;border-radius:12px"></iframe></section>
   <section class="panel queue" data-tab="live">
     <header><h2>Needs attention</h2><span style="display:flex;gap:10px;align-items:center"><span id="queueSub">0 waiting</span><button class="sound" id="soundToggle" title="Play a sound when someone new needs you">Sound: off</button></span></header>
     <div class="qlist" id="queueList"></div>
@@ -400,12 +404,12 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
         <button data-r="month" aria-pressed="false">Last 30 days</button>
       </div>
       <div class="ucards">
-        <div class="ucard"><h4>OpenAI</h4><div class="big" id="uOpenai">$0.00</div><div class="meta" id="uOpenaiMeta">0 calls</div>
+        <div class="ucard"><h4>OpenAI · estimated cost</h4><div class="big" id="uOpenai">$0.00</div><div class="meta" id="uOpenaiMeta">0 calls</div>
           <div class="left" id="uOpenaiLeft"></div><div class="ubar" id="uOpenaiBar" hidden><i></i></div>
-          <div class="bal"><input id="uOpenaiBal" type="number" step="0.01" min="0" placeholder="Credit $"><button data-bal="openai">Set balance</button></div></div>
-        <div class="ucard"><h4>Gemini</h4><div class="big" id="uGemini">$0.00</div><div class="meta" id="uGeminiMeta">0 calls</div>
+          <div class="bal"><input id="uOpenaiBal" type="number" step="0.01" min="0" placeholder="Credit $"><button data-bal="openai">Set manual balance</button></div></div>
+        <div class="ucard"><h4>Gemini · estimated cost</h4><div class="big" id="uGemini">$0.00</div><div class="meta" id="uGeminiMeta">0 calls</div>
           <div class="left" id="uGeminiLeft"></div><div class="ubar" id="uGeminiBar" hidden><i></i></div>
-          <div class="bal"><input id="uGeminiBal" type="number" step="0.01" min="0" placeholder="Credit $"><button data-bal="gemini">Set balance</button></div></div>
+          <div class="bal"><input id="uGeminiBal" type="number" step="0.01" min="0" placeholder="Credit $"><button data-bal="gemini">Set manual balance</button></div></div>
       </div>
       <div><div class="unote" style="margin-bottom:4px">Last 14 days (blue = OpenAI, orange = Gemini)</div><div class="uchart" id="uChart"></div></div>
       <div style="overflow-x:auto"><table class="utable"><thead><tr><th>API</th><th>Model</th><th>Key</th><th>Calls</th><th>Tokens in</th><th>Tokens out</th><th>Cost</th></tr></thead><tbody id="uRows"><tr><td colspan="7" class="unote">No AI calls yet.</td></tr></tbody></table></div>
@@ -3051,11 +3055,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (data && data.auditResult) {
       if (learningText) {
-        learningText.innerHTML = `<strong>${data.scenarioName}:</strong> ${data.auditResult.learnedRule} <br><small style="color:#00e676;">(Audit Score: ${data.auditResult.performanceScore}/100 • ${data.auditResult.verdict} • Risk: ${data.auditResult.potentialFailureMode})</small>`;
+        const score = data.auditResult.performanceScore === null ? 'Unverified' : data.auditResult.performanceScore + '/100';
+        learningText.textContent = `${data.scenarioName}: ${data.auditResult.learnedRule || 'No verified lesson generated.'} (Audit: ${score}; ${data.auditResult.verdict})`;
       }
       if (learningStatus) {
-        learningStatus.innerText = 'COMMITTED TO PLAYBOOK';
-        learningStatus.style.background = '#00e676';
+        learningStatus.innerText = data.learningStatus === 'proposed' ? 'AWAITING OWNER REVIEW' : 'AUDIT UNVERIFIED';
+        learningStatus.style.background = '#ffcc00';
         learningStatus.style.color = '#000';
       }
     }

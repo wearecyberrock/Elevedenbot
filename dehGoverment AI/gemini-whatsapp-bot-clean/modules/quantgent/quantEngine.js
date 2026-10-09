@@ -8,11 +8,13 @@
 
 const fs = require('fs');
 const path = require('path');
+const { randomUUID } = require('crypto');
 
 class QuantEngine {
   constructor(options = {}) {
     this.mode = options.mode || 'paper'; // 'backtest' | 'paper' | 'live'
-    this.balance = options.startingBalance || 20.00; // $20 USD micro account as specified
+    this.balance = options.startingBalance ?? 20.00;
+    if (!Number.isFinite(this.balance) || this.balance <= 0) throw new Error('Starting paper balance must be positive');
     this.initialBalance = this.balance;
     this.peakBalance = this.balance;
     this.journalFile = options.journalFile || path.join(__dirname, '..', '..', 'data', 'trade_journal.json');
@@ -31,8 +33,16 @@ class QuantEngine {
     this.haltReason = null;
     this.dailyLossUsd = 0.0;
     this.killSwitch = false;
+    this.clock = options.clock || (() => new Date());
+    this.dailyDate = this.clock().toISOString().slice(0,10);
+    this.dailyStartingBalance = this.balance;
+    this.stateFile = options.stateFile || this.journalFile + '.state.json';
 
     this.ensureDataDir();
+    if (fs.existsSync(this.stateFile)) {
+      const saved = JSON.parse(fs.readFileSync(this.stateFile, 'utf8'));
+      for (const key of ['balance','initialBalance','peakBalance','openPositions','isHalted','haltReason','dailyLossUsd','killSwitch','dailyDate','dailyStartingBalance']) if (saved[key] !== undefined) this[key] = saved[key];
+    }
   }
 
   ensureDataDir() {
@@ -45,6 +55,9 @@ class QuantEngine {
    * Risk Check before allowing any order execution
    */
   validateOrderRisk({ symbol, type, entryPrice, stopLossPrice, units }) {
+    this.rollDay();
+    if (!/^[A-Z0-9._-]{2,30}$/.test(String(symbol)) || !['BUY','SELL'].includes(type) || ![entryPrice,stopLossPrice,units].every(Number.isFinite) || entryPrice <= 0 || stopLossPrice <= 0 || units <= 0) return { allowed:false, reason:'Invalid symbol, side, price or quantity' };
+    if (type === 'BUY' ? stopLossPrice >= entryPrice : stopLossPrice <= entryPrice) return { allowed:false, reason:'Stop loss must be on the loss side of entry' };
     if (this.killSwitch) {
       return { allowed: false, reason: 'EMERGENCY KILLSWITCH IS ACTIVE' };
     }
@@ -66,7 +79,7 @@ class QuantEngine {
     const potentialLossUsd = riskPerUnit * units;
     const maxAllowedRiskUsd = (this.balance * this.riskRules.maxRiskPctPerTrade) / 100;
 
-    if (potentialLossUsd > maxAllowedRiskUsd * 1.05) { // 5% buffer for rounding
+    if (potentialLossUsd > maxAllowedRiskUsd + 1e-9) {
       return {
         allowed: false,
         reason: `RISK EXCEEDED: Potential loss ($${potentialLossUsd.toFixed(2)}) exceeds max 2% limit ($${maxAllowedRiskUsd.toFixed(2)})`
@@ -80,13 +93,15 @@ class QuantEngine {
    * Place Paper Order
    */
   async placePaperOrder({ symbol, side, entryPrice, stopLossPrice, takeProfitPrice, units, strategyName }) {
+    if (this.mode !== 'paper') throw new Error('Only paper execution is supported');
+    if (!Number.isFinite(takeProfitPrice) || takeProfitPrice <= 0 || (side === 'BUY' ? takeProfitPrice <= entryPrice : takeProfitPrice >= entryPrice)) throw new Error('Take profit must be on the profitable side of entry');
     const riskCheck = this.validateOrderRisk({ symbol, type: side, entryPrice, stopLossPrice, units });
     if (!riskCheck.allowed) {
       this.logJournal({ event: 'REJECTED_ORDER', symbol, reason: riskCheck.reason, timestamp: new Date().toISOString() });
       throw new Error(`[Risk Engine Rejected] ${riskCheck.reason}`);
     }
 
-    const orderId = 'ORD_' + Date.now();
+    const orderId = 'ORD_' + randomUUID();
     const position = {
       orderId,
       symbol,
@@ -102,6 +117,7 @@ class QuantEngine {
 
     this.openPositions.push(position);
     this.logJournal({ event: 'ORDER_OPENED', ...position });
+    this.persist();
     return position;
   }
 
@@ -109,6 +125,8 @@ class QuantEngine {
    * Update Open Positions against live tick price
    */
   evaluatePriceTick(symbol, currentPrice) {
+    this.rollDay();
+    if (!Number.isFinite(currentPrice) || currentPrice <= 0) throw new Error('Tick price must be positive');
     if (this.openPositions.length === 0) return [];
 
     const closed = [];
@@ -121,7 +139,7 @@ class QuantEngine {
       if (pos.side === 'BUY') {
         if (currentPrice <= pos.stopLossPrice) {
           exitReason = 'STOP_LOSS_HIT';
-          exitPrice = pos.stopLossPrice;
+          exitPrice = currentPrice; // A gap can exceed the intended stop risk.
         } else if (currentPrice >= pos.takeProfitPrice) {
           exitReason = 'TAKE_PROFIT_HIT';
           exitPrice = pos.takeProfitPrice;
@@ -129,7 +147,7 @@ class QuantEngine {
       } else if (pos.side === 'SELL') {
         if (currentPrice >= pos.stopLossPrice) {
           exitReason = 'STOP_LOSS_HIT';
-          exitPrice = pos.stopLossPrice;
+          exitPrice = currentPrice;
         } else if (currentPrice <= pos.takeProfitPrice) {
           exitReason = 'TAKE_PROFIT_HIT';
           exitPrice = pos.takeProfitPrice;
@@ -167,12 +185,13 @@ class QuantEngine {
       return true; // Keep open
     });
 
+    this.persist();
     return closed;
   }
 
   checkDrawdownAndDailyHalts() {
     // 1. Daily Loss Check (5%)
-    const maxDailyAllowed = (this.initialBalance * this.riskRules.maxDailyLossPct) / 100;
+    const maxDailyAllowed = (this.dailyStartingBalance * this.riskRules.maxDailyLossPct) / 100;
     if (this.dailyLossUsd >= maxDailyAllowed) {
       this.isHalted = true;
       this.haltReason = `DAILY LOSS CAP HIT: Lost $${this.dailyLossUsd.toFixed(2)} (>= 5% of starting capital). Trading halted for the day.`;
@@ -193,7 +212,24 @@ class QuantEngine {
     if (this.killSwitch) {
       this.isHalted = true;
       this.haltReason = 'EMERGENCY KILLSWITCH ENGAGED BY USER';
+    } else if (this.haltReason === 'EMERGENCY KILLSWITCH ENGAGED BY USER') {
+      this.isHalted = false; this.haltReason = null;
+      this.checkDrawdownAndDailyHalts();
     }
+    this.persist();
+  }
+
+  rollDay() {
+    const day = this.clock().toISOString().slice(0,10);
+    if (day === this.dailyDate) return;
+    this.dailyDate = day; this.dailyLossUsd = 0; this.dailyStartingBalance = this.balance;
+    if (!this.killSwitch && this.haltReason?.startsWith('DAILY LOSS CAP HIT')) { this.isHalted=false;this.haltReason=null; }
+    this.checkDrawdownAndDailyHalts(); this.persist();
+  }
+  persist() {
+    const saved = {};
+    for (const key of ['balance','initialBalance','peakBalance','openPositions','isHalted','haltReason','dailyLossUsd','killSwitch','dailyDate','dailyStartingBalance']) saved[key]=this[key];
+    fs.writeFileSync(this.stateFile+'.tmp',JSON.stringify(saved,null,2),{mode:0o600});fs.renameSync(this.stateFile+'.tmp',this.stateFile);
   }
 
   logJournal(record) {
@@ -201,10 +237,11 @@ class QuantEngine {
       const logs = JSON.parse(fs.readFileSync(this.journalFile, 'utf8') || '[]');
       logs.push(record);
       fs.writeFileSync(this.journalFile, JSON.stringify(logs, null, 2), 'utf8');
-    } catch (_) {}
+    } catch (error) { throw new Error('Trade journal could not be saved: ' + error.message); }
   }
 
   getStatus() {
+    this.rollDay();
     return {
       mode: this.mode,
       balance: this.balance,

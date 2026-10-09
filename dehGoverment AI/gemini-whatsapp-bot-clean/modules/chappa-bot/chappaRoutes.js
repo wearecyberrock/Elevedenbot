@@ -12,7 +12,7 @@ const llm = require('../../llm');
 function setupChappa(app, io) {
   const router = express.Router();
   const TOOLS_DIR = path.join(__dirname, 'tools');
-  const DB_PATH = path.join(__dirname, 'chappa.db');
+  const DB_PATH = path.join(__dirname, '..', '..', 'data', 'chappa.db');
 
   // Initialize unified components
   const toolLoader = new ToolLoader(TOOLS_DIR);
@@ -97,9 +97,9 @@ function setupChappa(app, io) {
     try {
       let raw = '';
       try {
-        raw = execSync('wsl --cd ~ -e find . -maxdepth 4 -type d', { encoding: 'utf8', timeout: 5000 });
+        raw = execSync(process.platform === 'win32' ? 'wsl --cd ~ -e find . -maxdepth 4 -type d' : "find . -maxdepth 3 -type d -not -path './node_modules*' -not -path './.git*'", { encoding: 'utf8', timeout: 5000 });
       } catch (err) {
-        raw = '.\n./my_osint_inv\n./recon\n./tools';
+        raw = '.';
       }
       const dirs = raw.split('\n')
         .map(d => d.trim().replace(/^\.\/?/, ''))
@@ -115,7 +115,7 @@ function setupChappa(app, io) {
     try {
       let raw = '';
       try {
-        raw = execSync('wsl --cd ~ -e find . -maxdepth 3', { encoding: 'utf8', timeout: 5000 });
+        raw = execSync(process.platform === 'win32' ? 'wsl --cd ~ -e find . -maxdepth 3' : "find . -maxdepth 2 -not -path './node_modules*' -not -path './.git*'", { encoding: 'utf8', timeout: 5000 });
       } catch (err) {
         raw = '.';
       }

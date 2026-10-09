@@ -23,7 +23,8 @@ class ManagerEngine {
 
   initClients() {
     // OpenAI Native or OpenRouter via OpenAI client
-    const orKey = process.env.OPENROUTER_API_KEY || (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.startsWith('sk-or-') ? process.env.OPENAI_API_KEY : null);
+    const openaiKey = process.env.BOT_OPENAI_API_KEY || process.env.BOT_OPENAI_API_KE || process.env.OPENAI_API_KEY;
+    const orKey = process.env.OPENROUTER_API_KEY || (openaiKey && openaiKey.startsWith('sk-or-') ? openaiKey : null);
     if (orKey) {
       this.clients.set('openrouter', new OpenAI({
         apiKey: orKey.trim(),
@@ -31,9 +32,9 @@ class ManagerEngine {
       }));
     }
 
-    if (process.env.OPENAI_API_KEY && !process.env.OPENAI_API_KEY.startsWith('sk-or-')) {
+    if (openaiKey && !openaiKey.startsWith('sk-or-')) {
       this.clients.set('openai', new OpenAI({
-        apiKey: process.env.OPENAI_API_KEY.trim()
+        apiKey: openaiKey.trim()
       }));
     }
 
@@ -102,11 +103,12 @@ class ManagerEngine {
       const client = this.clients.get('gemini');
       if (!client) throw new Error('Gemini client not configured');
 
-      const model = client.getGenerativeModel({ model: 'gemini-2.5-flash' });
+      const modelName = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+      const model = client.getGenerativeModel({ model: modelName });
       const resp = await model.generateContent(prompt);
       const text = resp.response.text().trim();
       const latency = Date.now() - startTime;
-      return { text, provider: providerId, model: 'gemini-2.5-flash', latency, cost: 0.0001 };
+      return { text, provider: providerId, model: modelName, latency, cost: 0.0001 };
     }
 
     // 3. OpenAI native
@@ -191,7 +193,7 @@ class ManagerEngine {
     // Safe canned fallback
     return {
       success: false,
-      text: "Hey! We're experiencing high volume right now. A team member will step in shortly to guide your setup!",
+      text: "Hey! We're experiencing high volume right now. I cannot complete that request right now. Please contact the business team directly for help.",
       provider: 'canned_fallback',
       errors,
       taskType

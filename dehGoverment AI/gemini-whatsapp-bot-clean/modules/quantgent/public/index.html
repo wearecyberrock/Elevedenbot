@@ -51,8 +51,8 @@ label{display:block;font-size:12px;color:var(--dim);margin:8px 0 3px}
     <h2>2 · ACTUAL MARKET DATA + CHART PICTURE CONFLUENCE</h2>
     <div class="two" style="margin-bottom:10px">
       <div>
-        <label>Asset / Symbol (TradingView / Binance / Deriv)</label>
-        <input id="sym" type="text" value="BTCUSDT" placeholder="e.g. BTCUSDT, EURUSD, XAUUSD, Volatility 75">
+        <label>Binance spot symbol</label>
+        <input id="sym" type="text" value="BTCUSDT" placeholder="e.g. BTCUSDT, ETHUSDT">
       </div>
       <div>
         <label>Timeframe</label>
@@ -86,11 +86,12 @@ label{display:block;font-size:12px;color:var(--dim);margin:8px 0 3px}
   </div>
 </section>
 <section style="display:grid;gap:16px;align-content:start">
-  <div class="card"><h2>POSITION SIZE</h2>
+  <div class="card"><h2>POSITION SIZE · EDUCATIONAL</h2><p style="color:var(--dim);font-size:12px">Maximum 2% risk. Calculation assumes USD price per asset unit; FX lots require broker conversion. Fees and slippage are excluded.</p>
     <div class="two"><div><label>Account (USD)</label><input id="acc" type="number" value="1000"></div><div><label>Risk per trade %</label><input id="rk" type="number" value="1" step=".25"></div>
     <div><label>Entry</label><input id="en" type="number" step="any"></div><div><label>Stop</label><input id="sl" type="number" step="any"></div></div>
-    <div class="lv" style="margin-top:12px"><span>Risk amount</span><b id="o1">—</b><span>Units / lots by stop distance</span><b id="o2">—</b><span>1R / 2R target</span><b id="o3">—</b></div>
+    <div class="lv" style="margin-top:12px"><span>Risk amount</span><b id="o1">—</b><span>Asset units by stop distance (not lots)</span><b id="o2">—</b><span>1R / 2R target</span><b id="o3">—</b></div>
   </div>
+  <div class="card"><h2>PAPER DESK · NO REAL ORDERS</h2><p class="muted">A separate $20 practice account. Maximum 2% risk and one position. P&amp;L is in USDT-equivalent units; fees and slippage are excluded. Feed checks occur when you press Refresh, not continuously.</p><div id="paperStatus" style="white-space:pre-wrap;margin:10px 0"></div><form id="paperForm"><label>Spot symbol</label><input id="paperSymbol" value="BTCUSDT" required><div class="two"><div><label>Side</label><select id="paperSide"><option>BUY</option><option>SELL</option></select></div><div><label>Asset units</label><input id="paperUnits" type="number" step="any" min="0" required></div><div><label>Entry</label><input id="paperEntry" type="number" step="any" min="0" required></div><div><label>Stop loss</label><input id="paperStop" type="number" step="any" min="0" required></div></div><label>Take profit</label><input id="paperTarget" type="number" step="any" min="0" required><div class="row"><button type="submit" class="p">Open practice position</button></div></form><div class="row"><button id="paperRefresh">Refresh against feed</button><button id="paperKill">Pause new orders</button><button id="paperResume">Resume new orders</button></div><div id="paperError" role="alert" style="color:var(--dn)"></div></div>
   <div class="card"><h2>TRADINGVIEW ALERTS</h2><div class="feed" id="feed"><div style="color:var(--dim)">Waiting. Webhook setup is in INTEGRATION.md.</div></div></div>
   <div class="card"><h2>RULES QUANTGENT HOLDS YOU TO</h2><div id="rules" style="font-size:13px;color:var(--dim)"></div></div>
 </section></div>
@@ -140,10 +141,11 @@ $('pullDataBtn').onclick = async () => {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const d = await res.json();
     lastFetchedData = d;
+    if (!d.available) { $('liveDataBox').style.display='none'; throw new Error(d.reason); }
     $('dataStatus').textContent = `Live: $${d.currentPrice} | RSI: ${d.rsi} | ${d.trend}`;
     $('liveDataBox').style.display = 'block';
-    $('liveDataBox').innerHTML = `<b>📊 LIVE ACTUAL DATA (${d.source}):</b><br>
-    <b>Price:</b> $${d.currentPrice} | <b>RSI(14):</b> ${d.rsi} | <b>SMA 20:</b> ${d.sma20 || '--'} | <b>24h High/Low:</b> ${d.high24h || '--'} / ${d.low24h || '--'}<br>
+    $('liveDataBox').innerHTML = `<b>📊 LIVE ACTUAL DATA (${esc(d.source)}):</b><br>
+    <b>Price:</b> $${d.currentPrice} | <b>RSI(14):</b> ${d.rsi} | <b>SMA 20:</b> ${d.sma20 || '--'} | <b>${d.windowCandles}-candle High/Low:</b> ${d.windowHigh} / ${d.windowLow}<br>
     <b>Bias:</b> <span style="color:${d.trend.includes('Bullish') ? 'var(--up)' : 'var(--dn)'}">${d.trend}</span>`;
   } catch (e) {
     $('dataStatus').textContent = 'Fetch failed (' + e.message + ')';
@@ -172,6 +174,7 @@ $('go').onclick = async () => {
     });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const d = await r.json();
+    if (!d.success) throw new Error(d.confluenceReport || 'Analysis unavailable');
     const actual = d.actualData || {};
     $('resBody').style.color = 'var(--text)';
     
@@ -200,11 +203,18 @@ $('go').onclick = async () => {
 };
 
 /* position size */
-function calc(){const a=+$('acc').value,r=+$('rk').value,e=+$('en').value,s=+$('sl').value;if(!(a&&r&&e&&s)||e===s){['o1','o2','o3'].forEach(i=>$(i).textContent='—');return}
+function calc(){const a=+$('acc').value,r=+$('rk').value,e=+$('en').value,s=+$('sl').value;if(![a,r,e,s].every(Number.isFinite)||a<=0||r<=0||r>2||e<=0||s<=0||e===s){['o1','o2','o3'].forEach(i=>$(i).textContent='—');return}
  const risk=a*r/100,d=Math.abs(e-s),dir=e>s?1:-1;$('o1').textContent='$'+risk.toFixed(2);$('o2').textContent=(risk/d).toFixed(4)+' units';$('o3').textContent=(e+dir*d).toFixed(5)+' / '+(e+dir*2*d).toFixed(5)}
 ['acc','rk','en','sl'].forEach(i=>$(i).oninput=calc);calc();
 
 /* TradingView webhook alerts, served by your backend */
 async function poll(){try{const r=await fetch('/api/quantgent/alerts');if(!r.ok)return;const l=await r.json();if(l.length)$('feed').innerHTML=l.slice(-8).reverse().map(a=>`<div><b class="${/buy|long/i.test(a.action)?'up':/sell|short/i.test(a.action)?'dn':'nt'}">${esc(a.action)}</b> ${esc(a.symbol)} @ ${esc(a.price)} <span style="color:var(--dim)">${esc(a.tf||'')} ${esc(a.note||'')}</span></div>`).join('')}catch{}}
 poll();setInterval(poll,5000);
+async function paperApi(url='',body){const r=await fetch('/api/quantgent/paper'+url,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error);return d}
+function showPaper(d){$('paperStatus').textContent='Practice balance: $'+d.balance.toFixed(2)+' · Daily loss: $'+d.dailyLossUsd.toFixed(2)+'\n'+(d.isHalted?d.haltReason:'Ready for practice')+'\n'+d.openPositions.map(p=>p.side+' '+p.symbol+' · '+p.units+' units · Entry '+p.entryPrice+' · Stop '+p.stopLossPrice+' · Target '+p.takeProfitPrice).join('\n')}
+async function refreshPaper(){try{showPaper(await paperApi())}catch(e){$('paperError').textContent=e.message}}
+$('paperForm').onsubmit=async e=>{e.preventDefault();try{$('paperError').textContent='';await paperApi('/orders',{symbol:$('paperSymbol').value.trim().toUpperCase(),side:$('paperSide').value,units:Number($('paperUnits').value),entryPrice:Number($('paperEntry').value),stopLossPrice:Number($('paperStop').value),takeProfitPrice:Number($('paperTarget').value)});await refreshPaper()}catch(e){$('paperError').textContent=e.message}};
+$('paperRefresh').onclick=async()=>{try{const d=await paperApi('/refresh',{});showPaper(d.status);$('paperError').textContent=''}catch(e){$('paperError').textContent=e.message}};
+for(const [id,active] of [['paperKill',true],['paperResume',false]])$(id).onclick=async()=>{try{showPaper(await paperApi('/kill',{active}))}catch(e){$('paperError').textContent=e.message}};
+refreshPaper();
 </script></body></html>

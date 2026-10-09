@@ -66,7 +66,7 @@ function formatUbuntuTerminal(rawText, isRunning = false) {
   text = text.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '');
 
   // 3. Highlight authentic Ubuntu prompt lines:
-  // e.g. "code@SRL-SLR1:~$ ..." or "code@hostname:/path$ ..."
+  // e.g. "shell:~$ ..." or "code@hostname:/path$ ..."
   text = text.replace(
     /(^|\n)(code@[a-zA-Z0-9_\-\.]+):([^\$\n\r#]+)(\$|#)\s*(.*)/g,
     (match, prefix, userHost, path, promptChar, cmd) => {
@@ -102,7 +102,7 @@ socket.on('run_started', (data) => {
     if (targetCodeEl) targetCodeEl.innerHTML = formatUbuntuTerminal('', true);
   }
 
-  parsedOutputView.innerHTML = `<div class="empty-output"><i class="fa-solid fa-terminal fa-fade"></i> [Executing in Ubuntu WSL] <code>${escapeHtml(data.fullCommandStr)}</code></div>`;
+  parsedOutputView.innerHTML = `<div class="empty-output"><i class="fa-solid fa-terminal fa-fade"></i> [Executing in local shell] <code>${escapeHtml(data.fullCommandStr)}</code></div>`;
 
   // Auto switch to Raw Terminal view for raw/interactive programs so live output is visible immediately
   if (data.outputParser === 'raw' || data.toolId === 'hackingtool') {
@@ -1274,7 +1274,7 @@ function setupEventListeners() {
           </div>
         </div>
         <div class="output-content-area" style="overflow-y:auto; flex:1">
-          <pre class="terminal-container" style="padding:14px; margin:0"><code id="code-${paneId}"><span class="ubuntu-prompt-user">code@SRL-SLR1</span><span class="ubuntu-prompt-colon">:</span><span class="ubuntu-prompt-path">~</span><span class="ubuntu-prompt-dollar">$</span> </code></pre>
+          <pre class="terminal-container" style="padding:14px; margin:0"><code id="code-${paneId}"><span class="ubuntu-prompt-user">shell</span><span class="ubuntu-prompt-colon">:</span><span class="ubuntu-prompt-path">~</span><span class="ubuntu-prompt-dollar">$</span> </code></pre>
         </div>
       `;
 
@@ -1468,7 +1468,7 @@ function setupEventListeners() {
 
   if (detachOutputBtn) {
     detachOutputBtn.addEventListener('click', () => {
-      const activeTitle = activeCommand ? `${activeTool.binary} - ${activeCommand.label}` : 'Ubuntu Terminal (code@SRL-SLR1)';
+      const activeTitle = activeCommand ? `${activeTool.binary} - ${activeCommand.label}` : 'Chappa terminal';
       createFloatingWindow(activeTitle);
     });
   }

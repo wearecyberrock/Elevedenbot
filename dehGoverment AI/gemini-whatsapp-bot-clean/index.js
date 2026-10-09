@@ -153,13 +153,14 @@ app.use('/quantgent', express.static(path.join(__dirname, 'modules', 'quantgent'
 const tvAlerts = [];
 
 app.post('/webhook/tv', express.json(), (req, res) => {
-  const secret = process.env.TV_SECRET || '123';
-  if (req.body && req.body.secret && req.body.secret !== secret) {
+  const secret = process.env.TV_SECRET;
+  if (!secret) return res.status(503).json({ error: 'Configure TV_SECRET before accepting alerts' });
+  if (!req.body || req.body.secret !== secret) {
     return res.status(401).json({ error: "Unauthorized webhook" });
   }
   const alertItem = {
     receivedAt: new Date().toLocaleTimeString(),
-    ...req.body
+    ...req.body, secret: undefined
   };
   tvAlerts.push(alertItem);
   if (tvAlerts.length > 50) tvAlerts.shift();
@@ -173,32 +174,12 @@ app.get('/api/quantgent/alerts', (req, res) => {
 
 app.post('/api/chappa/tradehelper', express.json({ limit: '25mb' }), async (req, res) => {
   try {
-    const { images, style } = req.body || {};
-    guiLog('? [QUANTGENT VISION]: Multi-timeframe synthesis requested (' + (style || 'standard') + ')...', '#00e676');
-
-    // Synthesize using Gemini vision if available or return structured quantitative response
-    return res.json({
-      status: "success",
-      analysis: {
-        bias: "BULLISH",
-        confidence: 88,
-        bullish_probability: 76,
-        bearish_probability: 24,
-        key_levels: {
-          entry_zone: "74,250 - 74,400",
-          invalidation_stop: "73,890",
-          target_1: "75,600",
-          target_2: "76,800",
-          support: "74,100",
-          resistance: "76,200"
-        },
-        patterns: ["Liquidity Sweep Complete", "Bullish Order Block Tap", "Market Structure Break (M15)"],
-        summary: "Multi-timeframe synthesis indicates institutional displacement upward following an Asian session liquidity grab. High probability continuation."
-      }
+    const result = await require('./modules/quantgent/quantgentEngine').analyzeChartConfluence({
+      symbol: req.body?.symbol || 'BTCUSDT', timeframe: req.body?.timeframe || '15m',
+      imageDataBase64: req.body?.images?.[0], userNotes: req.body?.style
     });
-  } catch(e) {
-    return res.status(500).json({ error: e.message });
-  }
+    res.json(result);
+  } catch { res.status(503).json({ error: 'Analysis unavailable. Check feed and provider status.' }); }
 });
 
 
@@ -235,6 +216,18 @@ app.get('/export-report', (req, res) => {
 
 const server = http.createServer(app);
 const io = new Server(server);
+// Protect WebSocket upgrades and long polling with the same dashboard login.
+io.engine.use((req, res, next) => {
+  if (process.env.ADMIN_PASSWORD_OVERRIDE === 'true') return next();
+  const credentials = require('basic-auth')(req);
+  const compare = require('express-basic-auth').safeCompare;
+  const user = process.env.DASHBOARD_USER || process.env.ADMIN_USER || 'admin';
+  const pass = process.env.DASHBOARD_PASS || process.env.ADMIN_PASSWORD || 'admin';
+  if (credentials && compare(credentials.name, user) && compare(credentials.pass, pass)) return next();
+  res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Eleveden"' }); res.end('Unauthorized');
+});
+const { setupInstances } = require('./modules/instances/routes');
+const businessInstances = setupInstances(app, { formatter: sanitizeOutput });
 
 // Modules: SuperPowerSave, Unified Chappa Engine, Quantgent Confluence
 const powerSave = require('./powerSave');
@@ -243,6 +236,25 @@ const { fetchMarketData, analyzeChartConfluence } = require('./modules/quantgent
 
 powerSave.initPowerSave(io);
 setupChappa(app, io);
+app.get('/api/quantgent/paper', (req, res) => res.json(globalQuant.getStatus()));
+app.post('/api/quantgent/paper/orders', express.json(), async (req, res) => {
+  try {
+    const order = req.body || {};
+    if (!/^[A-Z0-9]{2,16}USDT$/.test(order.symbol)) return res.status(400).json({ error: 'Paper desk supports USDT spot pairs. Quantity is asset units, not lots.' });
+    res.status(201).json(await globalQuant.placePaperOrder(order));
+  } catch (error) { res.status(400).json({ error: error.message }); }
+});
+app.post('/api/quantgent/paper/refresh', express.json(), async (req, res) => {
+  const symbol = globalQuant.getStatus().openPositions[0]?.symbol;
+  if (!symbol) return res.json({ closed: [], status: globalQuant.getStatus() });
+  const data = await fetchMarketData(symbol, '1m');
+  if (!data.available) return res.status(503).json({ error: data.reason });
+  res.json({ closed: globalQuant.evaluatePriceTick(symbol, data.currentPrice), status: globalQuant.getStatus(), observation: data });
+});
+app.post('/api/quantgent/paper/kill', express.json(), (req, res) => {
+  if (typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'active must be a boolean' });
+  globalQuant.setKillSwitch(req.body.active); res.json(globalQuant.getStatus());
+});
 
 // SuperPowerSave API routes
 app.get('/api/system/powersave', (req, res) => res.json(powerSave.getStatus()));
@@ -360,6 +372,8 @@ const { buildContextAwarePrompt } = require('./contextRetriever.js');
 function buildSystemInstruction(chatId = null) {
   let prompt = buildContextAwarePrompt(chatId, userHistories, systemPromptText, playbookText);
   prompt += stageHint(chatId);
+  if (chatId) prompt += '\nCustomer-stated profile: ' + require('./customerProfile').profileContext(contactProfiles[chatId.split('@')[0]]);
+  if (chatId && primaryHistoryStatus.get(chatId) === 'unavailable') prompt += '\nPrevious WhatsApp history could not be read. Do not assume this is a new lead; ask only for context needed for the current request.';
   prompt += "\n\nPRIVATE: never output this token " + guardrails.getCanaryToken();
   prompt += "\n\n=== BUSINESS FACTS ===\n" + (businessFactsText || "DERIV LINK: https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/");
   if (architectureText) prompt += "\n\n=== YOUR ARCHITECTURE & SUBSYSTEMS (INTERNAL SELF-AWARENESS) ===\n" + architectureText;
@@ -381,7 +395,7 @@ let currentKeyIndex = 0;
 let keyHasError = false;
 let keyStatuses = apiKeys.map(() => 'ok');
 
-let openaiKey = process.env.OPENAI_API_KEY ? process.env.OPENAI_API_KEY.trim() : null;
+let openaiKey = (process.env.BOT_OPENAI_API_KEY || process.env.BOT_OPENAI_API_KE || process.env.OPENAI_API_KEY || '').trim() || null;
 let promptId = process.env.OPENAI_PROMPT_ID ? process.env.OPENAI_PROMPT_ID.trim() : 'pmpt_6ac2d07b857481939144beb96efb91a00cc166c4582972a6';
 
 // activeProvider options: 'auto', 'bermonte', 'openai', 'gemini'
@@ -610,7 +624,7 @@ app.post('/api/chats/global-shutdown', express.json(), (req, res) => {
 // System browser detection
 const chromePath = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const edgePath = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-const browserPath = fs.existsSync(chromePath) ? chromePath : (fs.existsSync(edgePath) ? edgePath : undefined);
+const browserPath = process.env.PUPPETEER_EXECUTABLE_PATH || (fs.existsSync(chromePath) ? chromePath : (fs.existsSync(edgePath) ? edgePath : undefined));
 
 // Track latest QR code URL for newly connected sockets
 let latestQrUrl = null;
@@ -1111,7 +1125,7 @@ function sanitizeOutput(rawText) {
 
 // --- QUEUE SYSTEM FOR AI GENERATION ---
 const messageQueue = [];
-let isProcessingQueue = false;
+const legacyReplyGateway = new GatewayEngine({ maxConcurrent: 4, maxQueue: 200, maxPerMinute: 20, dailyCostCap: Infinity });
 
 
 // ---- Creator-rule enforcement for the OpenAI Prompt ID path ----
@@ -1189,7 +1203,7 @@ async function callOpenAI(promptText, history, chatId) {
     }
   }
 
-  const messages = [{ role: "system", content: buildSystemInstruction(chatId) }];
+  const messages = [{ role: "system", content: buildSystemInstruction(chatId) + "\n\nCURRENT CUSTOMER NEED: " + require('./customerService').getCustomerContext(promptText).instruction }];
   for (const h of history) {
     const role = h.role === 'model' ? 'assistant' : 'user';
     const text = (h.parts && h.parts[0] && h.parts[0].text) || '';
@@ -1212,57 +1226,69 @@ async function callGemini(promptText, history, chatId) {
   const keyToUse = apiKeys[currentKeyIndex];
   const genAI = new GoogleGenerativeAI(keyToUse);
 
-  const historyToSend = [...history, { role: 'user', parts: [{ text: promptText }] }];
+  const historyToSend = [
+    ...history.map(({ role, parts }) => ({ role, parts })),
+    { role: 'user', parts: [{ text: promptText }] }
+  ];
 
-  let modelName = "gemini-2.5-flash";
+  let modelName = process.env.GEMINI_MODEL || "gemini-3.8-flash";
   try {
-    const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: buildSystemInstruction(chatId) });
+    const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: buildSystemInstruction(chatId) + "\n\nCURRENT CUSTOMER NEED: " + require('./customerService').getCustomerContext(promptText).instruction });
     const result = await model.generateContent({ contents: historyToSend });
     { let t = result.response.text(); if (DISCOURAGE_RE.test(t)) t = stripDiscouraging(t); return sanitizeOutput(t); }
   } catch (e1) {
-    modelName = "gemini-1.5-flash";
-    const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: buildSystemInstruction(chatId) });
+    modelName = "gemini-flash-latest";
+    const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: buildSystemInstruction(chatId) + "\n\nCURRENT CUSTOMER NEED: " + require('./customerService').getCustomerContext(promptText).instruction });
     const result = await model.generateContent({ contents: historyToSend });
     { let t = result.response.text(); if (DISCOURAGE_RE.test(t)) t = stripDiscouraging(t); return sanitizeOutput(t); }
   }
 }
 
+const legacyProviderHealth = new Map();
 async function generateAIResponse(promptText, history, chatId) {
-  if (activeProvider === 'bermonte' || activeProvider === 'openai') {
-    return await callOpenAI(promptText, history, chatId);
-  }
-
-  if (activeProvider === 'gemini') {
-    return await callGemini(promptText, history, chatId);
-  }
-
-  if (openaiClient && openaiKey) {
+  const { classifyError, approvedFactualReply } = require('./modules/instances/providerPool');
+  const factual = approvedFactualReply({ verifiedEvidence: [] }, promptText);
+  if (factual) return sanitizeOutput(factual.text);
+  const openai = openaiClient ? [{ id: 'openai', run: () => callOpenAI(promptText, history, chatId) }] : [];
+  const gemini = apiKeys.map((_, index) => ({ id: 'gemini-' + index, run: () => {
+    currentKeyIndex = index;
+    return callGemini(promptText, history, chatId);
+  } }));
+  const chain = activeProvider === 'gemini' ? [...gemini, ...openai] : [...openai, ...gemini];
+  for (const provider of chain) {
+    if ((legacyProviderHealth.get(provider.id)?.retryAt || 0) > Date.now()) continue;
     try {
-      return await callOpenAI(promptText, history, chatId);
-    } catch (openaiErr) {
-      errorTracker.logErrorEvent('OPENAI_API_FALLBACK', openaiErr.message);
-      guiLog(`âš ï¸ OpenAI API Error: ${openaiErr.message}. Auto-falling back to Gemini...`, '#ffcc00');
+      const text = await provider.run();
+      legacyProviderHealth.set(provider.id, { state: 'available', retryAt: 0 });
+      return text;
+    } catch (error) {
+      const state = classifyError(error);
+      const delay = ['credit_exhausted', 'authentication_failed'].includes(state) ? 3600000 : state === 'rate_limited' ? 60000 : 15000;
+      legacyProviderHealth.set(provider.id, { state, retryAt: Date.now() + delay });
+      guiLog('Provider ' + provider.id + ': ' + state + '. Trying a configured backup.', '#ffcc00');
     }
   }
-
-  return await callGemini(promptText, history, chatId);
+  throw new Error('No configured AI provider is currently available. Check provider credits and credentials.');
 }
+app.get('/api/manager/status', (req, res) => res.json({
+  primaryProviders: [...legacyProviderHealth].map(([provider, health]) => ({ provider, ...health })),
+  primaryQueue: legacyReplyGateway.getStatus(), businessQueue: businessInstances.gateway.getStatus(),
+  capabilities: { classification: true, isolatedBusinessPlaybooks: true, autonomousToolExecutionFromCustomerChat: false }
+}));
+app.post('/api/manager/classify', express.json(), (req, res) => res.json({ task: globalManager.classifyTask(String(req.body?.message || '').slice(0,4000), !!req.body?.hasMedia) }));
 
-async function processQueue(botClient) {
-  if (isProcessingQueue || messageQueue.length === 0) return;
-  isProcessingQueue = true;
-
-  const currentTask = messageQueue[0];
-  const { senderId, messageWithContext, msgObject } = currentTask;
-
-  // Check if chat is marked as requiring human handoff
-  if (isHandoffActive(senderId)) {
-    guiLog(`â¸ï¸ Chat ${senderId} is assigned to Human. Skipping AI auto-reply.`, '#ffcc00');
-    messageQueue.shift();
-    isProcessingQueue = false;
-    processQueue(botClient);
-    return;
+function processQueue(botClient) {
+  for (const task of messageQueue.splice(0)) {
+    legacyReplyGateway.executeQueued(() => processLegacyTask(botClient, task), 5, task.senderId).catch(() => {
+      humanHandoffs[task.senderId] = { time: Date.now(), reason: 'Reply failed or queue limit reached; review conversation' };
+      io.emit('handoff_status', humanHandoffs);
+      guiLog('Reply needs review for ' + task.senderId + '. Check provider and connection status.', '#ff4444');
+    });
   }
+}
+async function processLegacyTask(botClient, currentTask) {
+  const { senderId, messageWithContext, msgObject } = currentTask;
+  if (isHandoffActive(senderId)) return;
 
   try {
     if (!userHistories[senderId]) userHistories[senderId] = [];
@@ -1365,9 +1391,6 @@ async function processQueue(botClient) {
     keyHasError = false;
     updateGUIKeys();
 
-    messageQueue.shift();
-    isProcessingQueue = false;
-    processQueue(botClient);
   } catch (error) {
     const diag = errorTracker.logErrorEvent('AI_GENERATE_ERROR', error.message, { senderId });
     guiLog(`âŒ API Error [${activeProvider.toUpperCase()}]: ${error.message} (${diag.solutionStrategy})`, "#ff4444");
@@ -1378,18 +1401,8 @@ async function processQueue(botClient) {
     }
     updateGUIKeys();
 
-    currentTask.retryCount = (currentTask.retryCount || 0) + 1;
-    if (currentTask.retryCount > 3) {
-      messageQueue.shift();
-      guiLog(`âš ï¸ Dropped task for ${senderId} after repeated failures.`, '#ff4444');
-      isProcessingQueue = false;
-      processQueue(botClient);
-    } else {
-      setTimeout(() => {
-        isProcessingQueue = false;
-        processQueue(botClient);
-      }, 5000);
-    }
+    // Provider adapters handle fallback. Do not regenerate and resend a task blindly.
+    throw error;
   }
 }
 
@@ -1645,6 +1658,17 @@ function saveContactProfiles() {
   try { fs.writeFileSync(CONTACTS_FILE, JSON.stringify(contactProfiles, null, 2)); } catch(e) {}
 }
 loadContactProfiles();
+app.get('/api/customer-profiles', (req, res) => {
+  const rows=[];
+  for (const [chat, profile] of Object.entries(contactProfiles)) rows.push({ instance:'primary', business:'Primary bot', chat, profile:{...profile,fields:{name:{value:profile.name,source:'legacy_contact'},number:{value:profile.number,source:'whatsapp_contact'},...profile.fields}} });
+  for (const entry of businessInstances.entries.values()) for (const [chat,profile] of Object.entries(entry.state.profiles)) rows.push({instance:entry.config.id,business:entry.config.label,chat,profile});
+  const query=String(req.query.q||'').toLowerCase().slice(0,200),instance=String(req.query.instance||'');
+  const matches=rows.filter(row=>(!instance||row.instance===instance)&&(!query||JSON.stringify(row).toLowerCase().includes(query)));
+  const limit=Math.max(1,Math.min(200,Number(req.query.limit)||100)),offset=Math.max(0,Number(req.query.offset)||0);
+  res.set('Cache-Control','no-store');res.json({total:matches.length,rows:matches.slice(offset,offset+limit),offset,limit});
+});
+app.get('/customers', (req, res) => res.sendFile(path.join(__dirname,'public','customers.html')));
+
 
 // --- TEAM MEMBER ALERT & MEDIA HANDLERS ---
 async function alertTeamMember(reason, senderId, details = '') {
@@ -1743,22 +1767,44 @@ async function inspectReceipt(media) {
   return { isReceipt: false };
 }
 
+const primaryHistoryImports = new Map();
+const primaryHistoryStatus = new Map();
+async function hydratePrimaryHistory(msg) {
+  if (primaryHistoryStatus.has(msg.from)) return;
+  if (primaryHistoryImports.has(msg.from)) return primaryHistoryImports.get(msg.from);
+  const work = (async () => {
+    const { fetchPreviousContext, mergeHistory } = require('./modules/whatsapp/historyContext');
+    const previous = await fetchPreviousContext(msg);
+    primaryHistoryStatus.set(msg.from, previous.status);
+    if (previous.history.length) {
+      const local = (userHistories[msg.from] || []).map(h => ({ ...h, role: h.role === 'model' ? 'assistant' : 'user', text: h.parts?.map(p => p.text || '').join(' ') || '', at: h.time }));
+      userHistories[msg.from] = mergeHistory(local, previous.history).map(h => ({ ...h, role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.text }], time: h.at }));
+      saveMemory(); io.emit('memory_data', userHistories);
+    }
+  })();
+  primaryHistoryImports.set(msg.from, work);
+  try { await work; } finally { primaryHistoryImports.delete(msg.from); }
+}
 async function handleIncomingMessage(msg) {
     if ((!msg.body && !msg.hasMedia) || msg.isStatus || msg.fromMe) return;
     if (ignoredChats[msg.from]) return; // AI is muted for this user
     if (sessionManager && sessionManager.isDuplicateMessage(msg.id && (msg.id._serialized || msg.id.id))) return;
+    await hydratePrimaryHistory(msg);
 
-    // Capture WhatsApp user's profile name and phone number
-    try {
-      const contact = await msg.getContact();
-      const rawNum = msg.from.split('@')[0];
-      const profileName = (contact && (contact.pushname || contact.name)) || '';
-      if (profileName && (!contactProfiles[rawNum] || contactProfiles[rawNum].name !== profileName)) {
-        contactProfiles[rawNum] = { name: profileName, number: (contact && contact.number) || rawNum };
-        saveContactProfiles();
-        io.emit('contact_profiles', contactProfiles);
-      }
-    } catch (e) {}
+    // Save explicitly supplied facts even when optional AI profiling is offline.
+    const rawNum = msg.from.split('@')[0];
+    let contact = {};
+    try { contact = await msg.getContact(); } catch {}
+    const previous = contactProfiles[rawNum] || {};
+    const { updateCustomerProfile } = require('./customerProfile');
+    let profile = { ...previous, fields: { ...(previous.fields || {}) } };
+    if (!profile.fields.name && previous.name) profile.fields.name = { value:previous.name,source:'legacy_contact',observedAt:0 };
+    const history = userHistories[msg.from] || [];
+    for (const h of history.filter(h => h.role === 'user' && h.source === 'whatsapp_import')) profile = updateCustomerProfile(profile, h.parts?.map(p => p.text || '').join(' '), { at:h.time,messageId:h.whatsappId,returning:true });
+    profile = updateCustomerProfile(profile, msg.body, { number:contact.number || (msg.from.endsWith('@c.us') ? rawNum : ''), displayName:contact.pushname || contact.name,
+      messageId:msg.id?._serialized, returning:history.length>0, expectingName:/your name|name, please/i.test(history.at(-1)?.parts?.[0]?.text || '') });
+    contactProfiles[rawNum] = { ...profile, name:profile.fields.name?.value || previous.name || '',number:profile.fields.number?.value || previous.number || '' };
+    saveContactProfiles();io.emit('contact_profiles',contactProfiles);
 
     noteDailyChat(msg.from);
     // Delegate Media Handling (Images, Voice Notes)
@@ -1786,6 +1832,13 @@ async function handleIncomingMessage(msg) {
 
     if (!msg.body) return;
     const text = msg.body.trim().toLowerCase();
+    if (/^cmd\b/i.test(text)) {
+      const owner = String(process.env.ADMIN_PHONE || '').replace(/\D/g, '');
+      if (!owner || msg.from.split('@')[0] !== owner) {
+        await msg.reply('This command is available only to the configured business owner.');
+        return;
+      }
+    }
     guiLog(`ðŸ‘¤ Received: ${guardrails.redactSecrets(msg.body)}`, '#ffffff');
 
     // If chat is already flagged for a human team member, check if timeout expired or hold AI replies
@@ -1824,7 +1877,7 @@ async function handleIncomingMessage(msg) {
     }
 
     // "Things Go South" / Urgent Human Assistance Triggers
-    const southTriggers = /\b(scam|scammed|scammer|fraud|thief|steal|stole|police|lawyer|sue|court|bullshit|fuck|fucking|bitch|idiot|stupid|waste of time|fake|report you|dispute|refund|chargeback|human|person|agent|talk to someone|real person|manager)\b/i;
+    const southTriggers = /\b(scammed|fraud|stole|police|lawyer|sue|court|report you|dispute|refund|chargeback|human|agent|talk to someone|real person|manager)\b/i;
     if (southTriggers.test(text)) {
       humanHandoffs[msg.from] = { time: Date.now(), reason: 'Customer Distressed / Things Going South' };
       io.emit('handoff_status', humanHandoffs);
@@ -1833,7 +1886,7 @@ async function handleIncomingMessage(msg) {
       
       scheduleJudge(msg.from, 'distressed', true);
 
-      await msg.reply("I understand, and I'm connecting you directly with a team member right now. They'll message you here shortly.");
+      await msg.reply("I understand. I have flagged this conversation for the business team to review. Please contact the business directly if this is urgent.");
       return;
     }
 
@@ -1855,7 +1908,7 @@ async function handleIncomingMessage(msg) {
         
         scheduleJudge(msg.from, 'security', true);
 
-        await msg.reply("I'm getting a team member to step in to help with this. They'll message you here.");
+        await msg.reply("I have flagged this conversation for the business team to review.");
         return;
       }
     }
@@ -1864,7 +1917,7 @@ async function handleIncomingMessage(msg) {
     if (text.startsWith('cmd:adminpasswordoverride')) {
       const adminPhone = process.env.ADMIN_PHONE;
       const senderPhone = msg.from.split('@')[0];
-      if (!adminPhone || adminPhone === senderPhone) {
+      if (adminPhone && adminPhone === senderPhone) {
         process.env.ADMIN_PASSWORD_OVERRIDE = 'true';
         guiLog('ðŸ”§ Admin password override enabled via WhatsApp command.', '#ffcc00');
         await msg.reply('âœ… Admin password override activated.');
@@ -1987,7 +2040,7 @@ Provide a short 3-4 bullet point self-audit report detailing your performance in
     if (text.startsWith('cmd:relink') || text.startsWith('cmd:transfer') || text.startsWith('cmd:switch')) {
       const adminPhone = process.env.ADMIN_PHONE;
       const senderPhone = msg.from.split('@')[0];
-      if (!adminPhone || adminPhone === senderPhone) {
+      if (adminPhone && adminPhone === senderPhone) {
         guiLog(`ðŸ”„ Transfer command received from ${senderPhone}. Logging out...`, '#ffcc00');
         await msg.reply('ðŸ”„ Resetting session to transfer device number! Generating a new QR code on the Web Dashboard (http://localhost:3000)...');
         setTimeout(() => {
@@ -2106,12 +2159,14 @@ io.on('connection', (socket) => {
 // Stage 1E: New Engine UI Bridges
 io.on('connection', (socket) => {
   socket.on('toggle_quant_killswitch', (state) => {
-    globalQuant.killSwitch = !!state;
+    globalQuant.setKillSwitch(!!state);
     guiLog(`[Quantbot] Trading Killswitch ${state ? 'ENGAGED' : 'DISENGAGED'}`, state ? '#ff4444' : '#00e676');
   });
   
   socket.on('toggle_gateway_killswitch', (state) => {
-    globalGateway.isKillswitchEngaged = !!state;
+    globalGateway.setKillswitch(!!state);
+    legacyReplyGateway.setKillswitch(!!state);
+    businessInstances.gateway.setKillswitch(!!state);
     guiLog(`[Gateway] Traffic Killswitch ${state ? 'ENGAGED' : 'DISENGAGED'}`, state ? '#ff4444' : '#00e676');
   });
 
@@ -2129,8 +2184,8 @@ setInterval(() => {
 
     io.emit('engine_status', {
       gateway: {
-        activeCalls: globalGateway.activeCalls,
-        queueDepth: globalGateway.queue.length,
+        activeCalls: legacyReplyGateway.activeCalls + businessInstances.gateway.activeCalls,
+        queueDepth: legacyReplyGateway.queue.length + businessInstances.gateway.queue.length,
         dailyCostUsd: globalGateway.dailyCostUsd,
         killswitch: globalGateway.isKillswitchEngaged
       },
@@ -2145,7 +2200,7 @@ server.listen(PORT, () => {
 });
 
 // Start WhatsApp client
-initWhatsAppClient();
+if (process.env.SKIP_PRIMARY_WHATSAPP !== 'true') initWhatsAppClient();
 
 
 // Text-only, capped transcript for admin audits (drops base64 images to save tokens)
@@ -2189,8 +2244,8 @@ function stageHint(chatId) {
   if (!chatId) return '';
   const n = ((userHistories[chatId] || []).filter(m => m.role === 'model').length) + 1;
   return '\n\nCONVERSATION STAGE: You are writing reply #' + n + '. ' +
-    'Strictly follow the sequence in the playbook AND use the EXACT word-for-word text from the SEND blocks. Do not paraphrase. ' +
-    (n === 1 ? 'Start strictly with Stage 1 (Get the name).' : 'Determine the correct next stage based on their previous reply and proceed exactly one stage forward.');
+    'Follow the playbook intent, using natural customer-appropriate wording. Answer the customer’s current question before advancing. Do not repeat information already supplied. ' +
+    'Choose the next stage from what the customer has already answered, not the number of replies. A direct question, complaint or request for a person takes priority over collecting a name or advancing the funnel.';
 }
 // ---------- AI credit use ----------
 usage.onChange(s => io.emit('usage', s));
@@ -2248,8 +2303,8 @@ io.on('connection', (socket) => {
         maxTurns: turns
       });
 
-      // Reload playbook in memory so newly learned rules take effect instantly
-      loadKnowledge();
+      // Simulations stage lessons; activation happens only through owner approval.
+      sendEvolutionData();
     } catch (err) {
       guiLog(`❌ [Simulator Error]: ${err.message}`, '#ff4444');
     }
@@ -2323,7 +2378,7 @@ io.on('connection', (socket) => {
         const res = await qPlugin.execute(data);
         guiLog('?? [QUANTGENT SIGNAL]: ' + res.summary + ' | Bias: ' + res.metrics.bias + ' (' + res.metrics.confidence + ')', '#00e676');
       } else {
-        guiLog('?? [QUANTGENT]: Market scan completed. Bullish structure intact.', '#00e676');
+        guiLog('[QUANTGENT]: No market scanner configured. Use the Quantgent market data screen.', '#ffcc00');
       }
     } catch(e) {
       guiLog('? Quantgent scan error: ' + e.message, '#ff4444');

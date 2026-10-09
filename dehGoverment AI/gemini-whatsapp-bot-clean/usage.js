@@ -138,12 +138,12 @@ function summary() {
     const b = prices.balances[prov];
     if (b && typeof b.amount === 'number') {
       const spent = spentSince(prov, b.since);
-      balances[prov] = { start: b.amount, since: b.since, spent, left: b.amount - spent };
+      balances[prov] = { start: b.amount, since: b.since, spent, left: b.amount - spent, source: 'manual_start_minus_estimated_usage', verifiedProviderBalance: false };
     }
   }
   const t = totals(todayRows);
   const days = Object.keys(data.days).sort().slice(-14).map(d => ({ day: d, ...totals(Object.values(data.days[d])) }));
-  return { today: { rows: todayRows, totals: t }, week: { rows: week, totals: totals(week) }, month: { rows: month, totals: totals(month) }, days, balances, geminiFreeTier: !!prices.geminiFreeTier, since: data.since };
+  return { costIsEstimate: true, balanceIsProviderVerified: false, today: { rows: todayRows, totals: t }, week: { rows: week, totals: totals(week) }, month: { rows: month, totals: totals(month) }, days, balances, geminiFreeTier: !!prices.geminiFreeTier, since: data.since };
 }
 
 function setBalance(provider, amount) {

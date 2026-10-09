@@ -1,29 +1,12 @@
-// Quantgent — Autonomous Financial Intelligence & Quantitative Trading Bot
+const { fetchMarketData } = require('../modules/quantgent/quantgentEngine');
 module.exports = {
-  id: "quantgent",
-  name: "Quantgent (Trading & Market Intel Bot)",
-  description: "Specialized algorithmic quantitative analysis, multi-timeframe chart radar, and synthetic index volatility forecasting.",
-  category: "finance",
-  defaultPermissions: {
-    shareWithBurmonte: true,     // Shares technical analysis insights with Burmonte
-    shareMemory: false,          // Keeps proprietary trade signals isolated
-    useClientOpenAI: false,      // Strictly uses Gemini & free technical APIs
-    useGeminiPool: true
-  },
-  execute: async ({ symbol = "Volatility 75 Index", timeframe = "M15", action = "analyze" }) => {
-    return {
-      status: "success",
-      bot: "Quantgent",
-      asset: symbol,
-      timeframe: timeframe,
-      metrics: {
-        trend: "Bullish Structure (Higher Highs)",
-        bias: "Long on Retracement",
-        support: "74,210.50",
-        resistance: "76,890.00",
-        confidence: "87%"
-      },
-      summary: `Quantgent algorithmic scan completed for ${symbol} [${timeframe}]. Order flow favors institutional liquidity sweep before continuation.`
-    };
+  id: 'quantgent', name: 'Quantgent (Market study & paper trading)', category: 'finance',
+  description: 'Verified spot-candle observations, chart education and paper risk controls.',
+  defaultPermissions: { shareWithBurmonte: false, shareMemory: false, useClientOpenAI: false, useGeminiPool: true },
+  execute: async ({ symbol='BTCUSDT', timeframe='15m' }) => {
+    const data=await fetchMarketData(symbol,timeframe);
+    return { status:data.available?'success':'unavailable', bot:'Quantgent', asset:symbol,timeframe,actualData:data,
+      metrics:{bias:data.available?data.trend:'Unavailable',confidence:'Not calibrated'},
+      summary:data.available?`${symbol} ${timeframe}: ${data.trend}; RSI ${data.rsi}. Source: ${data.source}. Educational observations.`:data.reason };
   }
 };

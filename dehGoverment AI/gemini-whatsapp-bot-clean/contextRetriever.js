@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { getAssignedVariant } = require('./variantSelector');
+const { SERVICE_GUIDANCE } = require('./customerService');
 
 const EXAMPLES_FILE = path.join(__dirname, 'knowledge', 'examples.md');
 
@@ -40,11 +41,12 @@ function buildContextAwarePrompt(chatId, userHistories, systemPromptText, playbo
   let fullPrompt = `${systemPromptText || ""}\n\n== PLAYBOOK ==\n${playbookText || ""}\n\n`;
 
   if (pricePitchVariant) {
-    fullPrompt += `== ACTIVE A/B TEST INSTRUCTION ==\nIf you are pitching the price right now, you MUST use this exact variant text (it is tailored for the current user's cohort):\n"${pricePitchVariant}"\n\n`;
+    fullPrompt += `== ACTIVE A/B TEST INSTRUCTION ==\nIf you are pitching the price right now, you may use this wording only after checking it against current approved business facts. Never copy unverified prices, currency conversions, availability or payment plans:\n"${pricePitchVariant}"\n\n`;
   }
 
   fullPrompt += `== BEST EXAMPLES FOR CURRENT PERSONA (Budget: ${currentPersona.budget_tier}, Experience: ${currentPersona.experience_level}) ==\n${relevantExamples || "No exact examples yet."}\n`;
 
+  fullPrompt += `\n== JAMAICAN CUSTOMER SERVICE ==\n${SERVICE_GUIDANCE}\n`;
   return fullPrompt;
 }
 

@@ -65,7 +65,7 @@ engine.placePaperOrder({
   console.log('   ✅ Emergency killswitch halts trading immediately!');
 
   // Cleanup
-  try { fs.unlinkSync(tempJournal); } catch (_) {}
+  try { fs.unlinkSync(tempJournal); fs.unlinkSync(tempJournal + '.state.json'); } catch (_) {}
 
   console.log('\n🎉 ALL QUANTBOT RISK & EXECUTION ENGINE TESTS PASSED!');
 });
