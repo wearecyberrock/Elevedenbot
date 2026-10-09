@@ -342,9 +342,10 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
     <div class="hero" id="hero" data-state="starting" aria-live="polite">
       <div class="orb"></div>
       <h3 id="connTitle">Starting up</h3>
-      <p id="connText">The server is booting. This usually takes a few seconds.</p>
-      <button id="relinkBtn" style="margin-top:12px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--ink)">Transfer Device / New QR</button>
-    </div>
+      <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+        <button id="linkNewBtn" style="padding:8px 14px;border:1px solid #10b981;border-radius:8px;background:#10b981;font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:#fff">+ Link Another Phone (New QR)</button>
+        <button id="relinkBtn" style="padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--ink)">Reset Active Session</button>
+      </div>
   </section>
 
   <section class="panel qr" data-tab="settings">
@@ -1334,6 +1335,14 @@ if ($('powerSaveBtn')) {
 }
 $('adminMsgInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendAdminMsg(); });
 
+if ($('linkNewBtn')) {
+  $('linkNewBtn').addEventListener('click', () => {
+    if (confirm('Link an additional phone? This generates a fresh QR code without deleting your existing saved phones.')) {
+      socket.emit('link_new_device');
+    }
+  });
+}
+
 $('relinkBtn').addEventListener('click', () => {
   if (confirm('Are you sure you want to log out the current phone and generate a new QR code?')) {
     socket.emit('relinkDevice');
@@ -1392,8 +1401,8 @@ const COMMANDS = [
   }},
   {name:'Wipe ALL Chats', cmd:'cmd:wipe', desc:'Clears every contact\'s chat history. Everyone starts fresh.', danger:true, run:() => socket.emit('wipe_memory')},
   {name:'Guardrails ON', cmd:'cmd:guardrails on', desc:'Turns the safety guardrails on.', run:() => socket.emit('toggle_guardrails', true)},
-  {name:'Guardrails OFF', cmd:'cmd:guardrails off', desc:'Turns guardrails off (free chat mode).', danger:true, run:() => socket.emit('toggle_guardrails', false)},
-  {name:'Relink Phone', cmd:'cmd:relink', desc:'Logs out the current phone and generates a new QR code.', danger:true, run:() => socket.emit('relinkDevice')},
+  {name:'Link Another Phone (+)', cmd:'cmd:linknew', desc:'Generates a new QR code to link an additional phone without erasing existing accounts.', run:() => socket.emit('link_new_device')},
+  {name:'Relink Current Phone', cmd:'cmd:relink', desc:'Refreshes session for the current active phone and generates a QR code.', danger:true, run:() => socket.emit('relinkDevice')},
   
   // ------------------------- PROVIDER SWITCHERS -------------------------
   {name:'Mode: Bermonte', cmd:'cmd:provider bermonte', desc:'Use ChatGPT with the Prompt ID.', run:() => socket.emit('select_active_provider', 'bermonte')},

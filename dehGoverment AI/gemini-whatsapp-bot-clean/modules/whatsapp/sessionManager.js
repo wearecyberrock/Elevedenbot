@@ -10,6 +10,27 @@
 const fs = require('fs');
 const path = require('path');
 
+function safeCopyDir(src, dest) {
+  if (!fs.existsSync(dest)) fs.mkdirSync(dest, { recursive: true });
+  const entries = fs.readdirSync(src, { withFileTypes: true });
+  for (const entry of entries) {
+    const srcPath = path.join(src, entry.name);
+    const destPath = path.join(dest, entry.name);
+    if (['lockfile', 'DevToolsActivePort', 'SingletonLock', 'Sessions', 'Crashpad', 'BrowserMetrics-spare.pma'].includes(entry.name)) {
+      continue;
+    }
+    if (entry.isDirectory()) {
+      safeCopyDir(srcPath, destPath);
+    } else {
+      try {
+        fs.copyFileSync(srcPath, destPath);
+      } catch (err) {
+        // Skip transient locked files on Windows
+      }
+    }
+  }
+}
+
 class WhatsAppSessionManager {
   constructor(options = {}) {
     this.sessionFolder = options.sessionFolder || path.join(__dirname, '..', '..', 'sessions', 'default');
@@ -169,8 +190,8 @@ class WhatsAppSessionManager {
       const targetDir = path.join(this.backupBaseDir, `${this.clientId}_${Date.now()}`);
       if (!fs.existsSync(this.backupBaseDir)) fs.mkdirSync(this.backupBaseDir, { recursive: true });
 
-      // Copy directory recursively
-      fs.cpSync(this.sessionFolder, targetDir, { recursive: true });
+      // Copy directory recursively using safeCopyDir to prevent Windows EBUSY/EPIPE
+      safeCopyDir(this.sessionFolder, targetDir);
       this.logger(`[Backup] WhatsApp session preserved to: ${path.basename(targetDir)}`);
 
       // Rotate old backups (keep last 5)

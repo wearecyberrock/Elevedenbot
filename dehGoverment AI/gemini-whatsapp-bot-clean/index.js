@@ -1028,7 +1028,7 @@ io.on('connection', (socket) => {
   });
 });
 
-// Helper function to reset session and regenerate QR
+// Helper function to reset session and regenerate QR (preserves all saved phone accounts)
 async function triggerRelink() {
   if (client) {
     try { await client.destroy(); } catch (e) {}
@@ -1036,9 +1036,10 @@ async function triggerRelink() {
 
   await new Promise(resolve => setTimeout(resolve, 2000));
 
-  const sessionDir = path.join(__dirname, 'sessions');
-  if (fs.existsSync(sessionDir)) {
-    try { fs.rmSync(sessionDir, { recursive: true, force: true }); } catch (e) {}
+  // Only remove temporary or default session, keeping all named phone folders safe!
+  const defaultDir = path.join(__dirname, 'sessions', 'default');
+  if (fs.existsSync(defaultDir)) {
+    try { fs.rmSync(defaultDir, { recursive: true, force: true }); } catch (e) {}
   }
 
   isBotReady = false;
@@ -1420,6 +1421,25 @@ function saveDevicesMap() {
 
 loadDevicesMap();
 
+function safeCopyDir(src, dest) {
+  if (!fs.existsSync(dest)) fs.mkdirSync(dest, { recursive: true });
+  const entries = fs.readdirSync(src, { withFileTypes: true });
+  for (const entry of entries) {
+    const srcPath = path.join(src, entry.name);
+    const destPath = path.join(dest, entry.name);
+    if (['lockfile', 'DevToolsActivePort', 'SingletonLock', 'Sessions', 'Crashpad', 'BrowserMetrics-spare.pma'].includes(entry.name)) {
+      continue;
+    }
+    if (entry.isDirectory()) {
+      safeCopyDir(srcPath, destPath);
+    } else {
+      try {
+        fs.copyFileSync(srcPath, destPath);
+      } catch (err) {}
+    }
+  }
+}
+
 function initWhatsAppClient(sessionFolder) {
   // Determine folder if not supplied
   if (!sessionFolder) {
@@ -1501,14 +1521,37 @@ function initWhatsAppClient(sessionFolder) {
 
     guiLog('✅ WhatsApp Bot is connected and ready!', '#25D366');
     io.emit('ready');
-    // Capture device info (phone number) for UI
+    // Capture device info (phone number) for UI and permanently save
     try {
       const widObj = client.info && client.info.wid;
       const phone = (widObj && widObj.user) ? widObj.user : String((widObj && widObj._serialized) || widObj || '').split('@')[0];
       const folderName = path.basename(sessionFolder);
       if (phone && phone !== 'undefined') {
-        devicesMap[folderName] = phone;
+        // Register permanently
+        devicesMap[phone] = phone;
+        if (folderName && folderName !== 'default') {
+          devicesMap[folderName] = phone;
+        }
         saveDevicesMap();
+
+        // Persist dedicated copy in sessions/<phone> and sessions_backup/<phone>
+        const permanentSessionPath = path.join(__dirname, 'sessions', phone);
+        const permanentBackupPath = path.join(__dirname, 'sessions_backup', phone);
+
+        if (path.resolve(sessionFolder) !== path.resolve(permanentSessionPath)) {
+          try {
+            safeCopyDir(sessionFolder, permanentSessionPath);
+          } catch (e) {
+            console.error('Failed to sync to permanent session path:', e.message);
+          }
+        }
+
+        try {
+          safeCopyDir(sessionFolder, permanentBackupPath);
+          guiLog(`🛡️ Saved device +${phone} permanently!`, '#25D366');
+        } catch (e) {
+          console.error('Failed to sync to permanent backup path:', e.message);
+        }
       }
       io.emit('devices', deviceList());
     } catch (e) {
@@ -1997,33 +2040,66 @@ io.on('connection', (socket) => {
   socket.on('switch_device', async (deviceId) => {
     deviceId = path.basename(String(deviceId || ''));
     const activeId = path.basename(currentSessionFolder || '');
+    let activePhone = null;
+    if (client && client.info && client.info.wid) {
+      activePhone = client.info.wid.user || String(client.info.wid._serialized || '').split('@')[0];
+    }
+
     if (switchingDevice) {
       socket.emit('switch_result', { ok: false, msg: 'Already switching. Give it a few seconds.' });
       return;
     }
-    if (deviceId === activeId && isBotReady) {
-      socket.emit('switch_result', { ok: true, msg: 'You are already using +' + (devicesMap[deviceId] || deviceId) + '. Nothing to switch.' });
+    const targetPhone = devicesMap[deviceId] || deviceId;
+    if ((deviceId === activeId || targetPhone === activePhone) && isBotReady) {
+      socket.emit('switch_result', { ok: true, msg: 'You are already using +' + targetPhone + '. Nothing to switch.' });
       return;
     }
-    const folderPath = path.join(__dirname, 'sessions', deviceId);
+
+    // Locate target device folder: check sessions/deviceId, sessions/targetPhone, or restore from sessions_backup
+    let folderPath = path.join(__dirname, 'sessions', deviceId);
     if (!fs.existsSync(folderPath)) {
-      guiLog(`âš ï¸ Requested device folder does not exist: ${deviceId}`, '#ff4444');
+      folderPath = path.join(__dirname, 'sessions', targetPhone);
+    }
+    if (!fs.existsSync(folderPath)) {
+      const backupPath = path.join(__dirname, 'sessions_backup', targetPhone);
+      if (fs.existsSync(backupPath)) {
+        try {
+          safeCopyDir(backupPath, folderPath);
+          guiLog(`🛡️ Restored device +${targetPhone} from permanent backup.`, '#25D366');
+        } catch (e) {
+          console.error('Failed to restore from backup on switch:', e);
+        }
+      }
+    }
+
+    if (!fs.existsSync(folderPath)) {
+      guiLog(`⚠️ Requested device folder does not exist: ${deviceId}`, '#ff4444');
       socket.emit('log', { msg: `Device folder missing: ${deviceId}`, color: '#ff4444' });
       return;
     }
-    guiLog(`ðŸ”„ Switching to device ${deviceId} (${devicesMap[deviceId] || 'unknown'})`, '#ffcc00');
+
+    guiLog(`🔄 Switching to device +${targetPhone}`, '#ffcc00');
     switchingDevice = true;
-    // Destroy current client and reâ€‘init with selected folder
     if (client) {
       try { await client.destroy(); } catch (e) { console.error(e); }
     }
     isBotReady = false;
     latestQrUrl = null;
-    io.emit('switching', { id: deviceId, name: devicesMap[deviceId] || deviceId });
-    // Initialize with the chosen session folder (no QR should appear if session is valid)
+    io.emit('switching', { id: deviceId, name: targetPhone });
     initWhatsAppClient(folderPath);
-    // Safety: release the lock even if WhatsApp never reports ready
     setTimeout(() => { switchingDevice = false; }, 90000);
+  });
+
+  socket.on('link_new_device', async () => {
+    guiLog('📱 Setting up pairing slot for an additional phone...', '#ffcc00');
+    if (client) {
+      try { await client.destroy(); } catch (e) {}
+    }
+    isBotReady = false;
+    latestQrUrl = null;
+    io.emit('disconnected');
+    const newSessionFolder = path.join(__dirname, 'sessions', `device_${Date.now()}`);
+    initWhatsAppClient(newSessionFolder);
   });
 });
 
@@ -2085,7 +2161,24 @@ function historyAsText(history, max = 40) {
 let switchingDevice = false;
 function deviceList() {
   const activeId = path.basename(currentSessionFolder || '');
-  return Object.entries(devicesMap).map(([id, name]) => ({ id, name, active: id === activeId && isBotReady }));
+  let activePhone = null;
+  if (client && client.info && client.info.wid) {
+    activePhone = client.info.wid.user || String(client.info.wid._serialized || '').split('@')[0];
+  }
+
+  const seen = new Set();
+  const list = [];
+  for (const [id, phone] of Object.entries(devicesMap)) {
+    if (!phone || seen.has(phone)) continue;
+    seen.add(phone);
+    const isActive = isBotReady && (
+      (activePhone && phone === activePhone) ||
+      id === activeId ||
+      phone === activeId
+    );
+    list.push({ id, name: phone, active: isActive });
+  }
+  return list;
 }
 
 // ---------- Early-conversation pacing ----------
