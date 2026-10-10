@@ -9,6 +9,7 @@ const {
   clone,
   PlatformError,
 } = require("./contracts");
+const { canAccessTenant } = require("../access/policy");
 const ACTIVE = new Set(["queued", "running"]);
 class PlatformRuntime {
   constructor({
@@ -47,7 +48,7 @@ class PlatformRuntime {
       }
   }
   can(actor, tenant) {
-    return actor?.role === "admin" || (actor?.instances || []).includes(tenant);
+    return canAccessTenant(actor, tenant);
   }
   authorize(actor, bot) {
     assert(
@@ -238,6 +239,11 @@ class PlatformRuntime {
         }));
       };
       const normalSteps = normalise(steps);
+      const checkTools = items => { for (const step of items) {
+        if (step.toolId) assert(actor.role === "admin" || !actor.toolPermissions || actor.toolPermissions.includes(step.toolId), "tool_access_denied", "Tool permission required.", 403);
+        if (step.steps) checkTools(step.steps);
+      }};
+      checkTools(normalSteps);
       assert(
         new Set(normalSteps.map((s) => s.id)).size === normalSteps.length,
         "duplicate_step",
@@ -250,6 +256,7 @@ class PlatformRuntime {
         tenant: bot.tenant,
         botId: bot.id,
         actor: actor.username,
+        toolPermissions: actor.role === "admin" ? null : actor.toolPermissions || null,
         status: "queued",
         createdAt: new Date().toISOString(),
         budgetUsd,
@@ -368,6 +375,8 @@ class PlatformRuntime {
         const tool = this.registry.tools.get(step.toolId);
         assert(
           tool &&
+            !tool.adminOnly &&
+            tool.enabled !== false && tool.implemented !== false &&
             bot.tools.includes(tool.id) &&
             tool.capabilities.includes(step.capability),
           "tool_not_allowed",
@@ -635,30 +644,35 @@ class PlatformRuntime {
                 allowedFields,
               );
             else if (step.toolId) {
+              assert(!job.toolPermissions || job.toolPermissions.includes(step.toolId), "tool_access_denied", "Tool permission required", 403);
               const tool = this.registry.tools.get(step.toolId);
+              const readiness = require("../catalog/readiness").toolReadiness(tool);
+              assert(readiness.state === "ready", readiness.state, readiness.reason, 503);
               result = await tool.execute({ input, bot: clone(bot), signal });
               result = { ...result, costUsd: 0, cacheHit: false };
             } else if (
               step.capability !== "math" &&
               bot.tools.some(
                 (t) =>
-                  this.registry.tools
+                  (!job.toolPermissions || job.toolPermissions.includes(t)) && this.registry.tools
                     .get(t)
                     ?.capabilities.includes(step.capability) &&
-                  !this.registry.tools.get(t).sideEffects,
+                  !this.registry.tools.get(t).sideEffects && !this.registry.tools.get(t).adminOnly && require("../catalog/readiness").toolReadiness(this.registry.tools.get(t)).state === "ready",
               )
             ) {
               const tool = bot.tools
                 .map((t) => this.registry.tools.get(t))
                 .find(
                   (t) =>
-                    t?.capabilities.includes(step.capability) && !t.sideEffects,
+                    t?.capabilities.includes(step.capability) && !t.sideEffects && !t.adminOnly && require("../catalog/readiness").toolReadiness(t).state === "ready" && (!job.toolPermissions || job.toolPermissions.includes(t.id)),
                 );
               result = await tool.execute({ input, bot, signal });
               result = { ...result, costUsd: 0 };
             } else if (
               step.capability === "math" &&
               bot.tools.includes("calculator") &&
+              require("../catalog/readiness").toolReadiness(this.registry.tools.get("calculator")).state === "ready" &&
+              (!job.toolPermissions || job.toolPermissions.includes("calculator")) &&
               /^[\d\s.eE()+*/%^+-]+$/.test(input.expression || input.text || "")
             )
               result = await this.registry.tools

@@ -96,7 +96,7 @@ function setupBusinessRoutes(app, { access, instances, primary }) {
         },
         ...access.users
           .filter((u) => u.enabled !== false && access.can(u, req.params.id))
-          .map((u) => access.public(u)),
+          .map((u) => ({username:u.username, role:u.role, enabled:u.enabled !== false})),
       ],
     }),
   );
@@ -283,6 +283,10 @@ function setupBusinessRoutes(app, { access, instances, primary }) {
         throw new Error(
           "Use cmd: help, cmd: status or cmd: learn <instruction>",
         );
+      if (req.actor.role !== "admin" && !["help", "status"].includes(c.name))
+        return res.status(403).json({ error: "Administrator access required for bot logic changes" });
+      if (req.actor.role !== "admin" && c.name === "help")
+        return res.json({reply:"cmd: status. Manage operations and staff in your bot Owner dashboard; logic changes require Creator / Admin."});
       if (req.params.id === "primary")
         return res.json(await primary.command(c));
       const s = store(req.params.id);
@@ -303,6 +307,13 @@ function setupBusinessRoutes(app, { access, instances, primary }) {
       );
     }),
   );
+  for (const action of ["start", "stop"]) router.post("/:id/" + action, wrap(async (req, res) => {
+    if (req.actor.role === "staff") return res.status(403).json({error: "Owner access required"});
+    if (req.params.id === "primary") {
+      if (!primary[action]) return res.status(409).json({error: "Phone control unavailable"});
+      res.json(await primary[action]());
+    } else res.json(await instances[action](req.params.id));
+  }));
   app.use("/api/business", router);
 }
 module.exports = { setupBusinessRoutes };

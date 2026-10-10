@@ -27,7 +27,7 @@
     <nav aria-label="Workspace">
       <a class="active" href="/business" title="Overview of customer conversations and active handoff tickets">Overview</a>
       <a href="/customers" title="Customer database and extracted contact profiles">Customers</a>
-      <a href="/instances/" title="Manage and duplicate multi-tenant WhatsApp bots">Phone instances</a>
+      <a id="phoneInstances" href="/instances/" title="Manage and duplicate multi-tenant WhatsApp bots">Phone instances</a>
       <a id="dashboard" href="/login?view=dashboard" title="Open master AI console">Full dashboard ↗</a>
       <a id="access" href="/access" hidden title="Admin user management and role assignment">Manage access</a>
     </nav>
@@ -94,8 +94,8 @@
           <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">After resolving the customer's inquiry or confirming payment, click <strong>Resolve and resume AI</strong>. This clears the waiting flag and permits the AI assistant to handle future routine questions automatically.</p>
         </div>
         <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)">
-          <h3 style="font-size:15px;color:var(--orange);margin-top:0;margin-bottom:6px">👑 Owner Commands & Instant Learning</h3>
-          <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">Business owners can enter commands like <code>cmd: learn [new policy or price]</code>. This instantly teaches the bot new facts without editing source code or spending API tokens.</p>
+          <h3 style="font-size:15px;color:var(--orange);margin-top:0;margin-bottom:6px">👑 Bot Operations</h3>
+          <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">Owners can check bot status and manage operations in the Owner dashboard. Playbook and prompt changes require Creator / Admin.</p>
         </div>
         <div>
           <h3 style="font-size:15px;color:var(--blue);margin-top:0;margin-bottom:6px">📱 Authorized Admin Numbers</h3>
@@ -360,10 +360,11 @@
         actor = d.actor;
         const roleIcons = { admin: '👑 Creator / Admin', owner: '🏢 Business Owner', staff: '🎧 Support Staff' };
         $("user").textContent = (actor.name || actor.username) + " · " + (roleIcons[actor.role] || actor.role);
-        $("commands").hidden = actor.role === "staff";
+        $("commands").hidden = actor.role !== "admin";
         $("backup").hidden = actor.role === "staff";
         $("access").hidden = actor.role !== "admin";
-        $("dashboard").href = actor.role === "admin" ? "/" : "/login?view=dashboard";
+        $("phoneInstances").hidden = actor.role !== "admin";
+        $("dashboard").href = "/hub";
         $("passwordPanel").hidden = actor.role === "admin";
         for (const b of d.businesses) {
           const o = document.createElement("option");

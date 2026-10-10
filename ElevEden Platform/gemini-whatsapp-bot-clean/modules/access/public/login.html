@@ -7,10 +7,10 @@
 const query=new URLSearchParams(location.search), bot=['eden','chappa','quantgent'].includes(query.get('bot'))?query.get('bot'):'eden';
 const wantsDashboard=query.get('view')==='dashboard';let role=wantsDashboard?'admin':'owner';
 const $=id=>document.getElementById(id);
-function selectRole(value){role=value;document.querySelectorAll('[data-role]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.role===role)));
+function selectRole(value){role=value==='creator'?'admin':value;document.querySelectorAll('[data-role]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.role===role)));
 if(role==='staff'){$('loginHint').textContent='Staff desk · Sign in to claim customer chats and replies.';if(!$('username').value||['owner','admin','creator'].includes($('username').value))$('username').value='staff';}
 else if(role==='admin'||role==='creator'){$('loginHint').textContent='Admin & Creator console · Full master platform access.';if(!$('username').value||['owner','staff'].includes($('username').value))$('username').value='admin';}
-else{$('loginHint').textContent='Business Owner workspace · Manage your business bot and SOP.';if(!$('username').value||['admin','staff','creator'].includes($('username').value))$('username').value='owner';}}
+else{$('loginHint').textContent='Business Owner workspace · Manage your bot operations and team.';if(!$('username').value||['admin','staff','creator'].includes($('username').value))$('username').value='owner';}}
 document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>selectRole(b.dataset.role));selectRole(role);
 if(wantsDashboard){$('loginHeading').textContent='ElevEden dashboard';$('deskLink').hidden=false;}
 $('bot').value=bot;$('bot').onchange=()=>{query.set('bot',$('bot').value);location.search=query.toString();};
@@ -24,7 +24,7 @@ $('voice').onclick=()=>{
  if(!Recognition){$('voiceStatus').textContent='Voice is unavailable in this browser. Choose a role above and type your credentials.';return;}
  if(recognition){recognition.abort();recognition=null;return;}
  recognition=new Recognition();recognition.lang='en-US';recognition.interimResults=false;
- recognition.onresult=e=>{const text=e.results[0][0].transcript.toLowerCase();const match=text.match(/(?:log\s*in|sign\s*in)(?:\s+as)?\s+(admin(?:istrator)?|owner|creator)/);if(match){selectRole(match[1].startsWith('admin')?'admin':match[1]);$('voiceStatus').textContent='Selected '+role+'. Enter your credentials.';$('username').focus();}else{$('voiceStatus').textContent='Try “login as owner”, “login as admin” or “login as creator”.';}};
+ recognition.onresult=e=>{const text=e.results[0][0].transcript.toLowerCase();const match=text.match(/(?:log\s*in|sign\s*in)(?:\s+as)?\s+(admin(?:istrator)?|owner|creator|staff)/);if(match){selectRole(match[1].startsWith('admin')?'admin':match[1]);$('voiceStatus').textContent='Selected '+role+'. Enter your credentials.';$('username').focus();}else{$('voiceStatus').textContent='Try “login as owner”, “login as admin” or “login as creator”.';}};
  recognition.onerror=e=>{$('voiceStatus').textContent=e.error==='not-allowed'?'Microphone access was declined. You can sign in by typing.':'Voice unavailable. Choose a role and type your credentials.';};
  recognition.onend=()=>{recognition=null;$('voice').textContent='◉ Voice login';};$('voice').textContent='Listening…';$('voiceStatus').textContent='Listening for your login role…';try{recognition.start();}catch{recognition=null;$('voice').textContent='◉ Voice login';$('voiceStatus').textContent='Could not start voice. Choose your role above.';}
 };

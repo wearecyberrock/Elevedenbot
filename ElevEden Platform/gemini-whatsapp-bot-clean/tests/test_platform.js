@@ -1016,7 +1016,9 @@ const admin = { role: "admin", username: "admin" },
       const catalogue = await (
         await fetch(base + "/api/platform/catalogue", { headers })
       ).json();
-      assert(catalogue.bots.every((b) => b.tenant === "alpha"));
+      assert(catalogue.bots.some((b) => b.tenant === "beta" && !b.accessible));
+      assert(catalogue.bots.filter(b => b.accessible).every((b) => b.tenant === "alpha"));
+      assert(catalogue.bots.every(b => !Object.hasOwn(b, "instructions") && !Object.hasOwn(b, "providers")));
       assert.deepEqual(catalogue.providers, []);
       assert.equal(
         (

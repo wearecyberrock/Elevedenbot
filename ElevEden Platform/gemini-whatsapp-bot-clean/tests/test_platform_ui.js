@@ -34,6 +34,7 @@ const { installPlatformRoutes } = require("../modules/platform/routes");
       });
     access.install(app);
     installPlatformRoutes(app, runtime);
+    require("../modules/access/botRoutes").installBotRoutes(app, {runtime,access});
     app.get("/api/business", (req, res) =>
       res.json({
         actor: access.public(req.actor),
@@ -240,7 +241,7 @@ const { installPlatformRoutes } = require("../modules/platform/routes");
         (h) => h.textContent === "Math Team",
       ),
     );
-    assert.equal(await page.$$eval(".card", (e) => e.length), 7);
+    assert.equal(await page.$$eval(".card", (e) => e.length), 6 + runtime.registry.tools.size);
     await page.screenshot({
       path: path.join(root, "work/modular-workspace-hub.png"),
     });
@@ -273,7 +274,7 @@ const { installPlatformRoutes } = require("../modules/platform/routes");
     assert.equal(await page.$eval("#admin", (e) => e.hidden), true);
     assert.equal(
       await page.evaluate(async () => (await fetch("/burmonte")).status),
-      403,
+      200,
     );
     await page.select("#capability", "math");
     await page.type("#input", "2+2");
@@ -282,6 +283,30 @@ const { installPlatformRoutes } = require("../modules/platform/routes");
       () => document.querySelector("#output").textContent.startsWith("4"),
       { timeout: 7000 },
     );
+    await page.goto(base + "/bots/business%3Aprimary/owner");
+    await page.waitForSelector("#settingsPanel:not([hidden])");
+    await page.$eval("#daily", e => e.value = "1.5");
+    await page.$eval("#budget", e => e.value = "0.01");
+    await page.click("#settingsForm button");
+    await page.waitForFunction(() => document.querySelector("#saved").textContent === "Settings saved.");
+    assert.equal(runtime.registry.bot("business:primary").dailyBudgetUsd, 1.5);
+    await page.type("#username", "desk-teammate");
+    await page.type("#password", "initial-password");
+    await page.click("#teamForm button");
+    await page.waitForFunction(() => document.querySelector("#team").textContent.includes("desk-teammate"));
+    assert.deepEqual(access.authenticate("desk-teammate", "initial-password").instances, ["primary"]);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.screenshot({path:path.join(root, "work/bot-owner-mobile.png")});
+    await page.evaluate(async () => fetch("/api/auth/login", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({username:"staff",password:"123"}),
+    }));
+    await page.goto(base + "/bots/business%3Aprimary/staff");
+    await page.waitForFunction(() => document.querySelector("#identity").textContent.includes("staff"));
+    assert.equal(await page.$eval("#settingsPanel", e => e.hidden), true);
+    assert.equal(await page.$eval("#teamPanel", e => e.hidden), true);
+    assert.equal(await page.evaluate(async () => (await fetch("/bots/business%3Aprimary/owner")).status), 403);
+    await page.screenshot({path:path.join(root, "work/bot-staff-mobile.png")});
     assert.deepEqual(errors, []);
     console.log(
       "PASS: original GUI retained, separate Eden/Burmonte consoles and tab preferences, zero-cost task UI, dynamic bot registration in hub, portrait layout and owner controls/scopes.",

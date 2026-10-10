@@ -231,6 +231,9 @@ async function main() {
       method: "POST",
       body: { command: "CMD: learn Keep Jamaican Dollar prices clear." },
     });
+    assert.equal(r.status, 403);
+    assert.equal(alpha.config.playbook, "Approved alpha");
+    r = await request("/api/business/alpha/command", {method:"POST", cookie:administrator, body:{command:"cmd: learn Keep Jamaican Dollar prices clear."}});
     assert.equal(r.status, 200);
     assert.match(alpha.config.playbook, /Keep Jamaican Dollar/);
     assert.equal(instances.entry("beta").config.playbook, "Approved beta");
@@ -289,6 +292,8 @@ async function main() {
       chat: "18765550001@c.us",
       text: "cmd:learn Be clear and helpful.",
     });
+    assert(!/Be clear and helpful/.test(alpha.config.playbook));
+    await instances.handle("alpha", {id:"cmd-creator",chat:"18768090451@c.us",text:"cmd:learn Be clear and helpful."});
     assert.match(alpha.config.playbook, /Be clear and helpful/);
     assert.equal(instances.entry("beta").config.playbook, "Approved beta");
     access.upsert({
@@ -378,6 +383,9 @@ async function main() {
     assert.match(replies.at(-1), /configured business owner/);
     assert(!fs.existsSync(path.join(dir, "knowledge/playbook.md")));
     await commandFrom("18765550001@c.us", "CMD: learn Keep JMD Prices Clear.");
+    assert.match(replies.at(-1), /Creator \/ Admin access required/);
+    assert(!fs.existsSync(path.join(dir, "knowledge/playbook.md")));
+    await commandFrom("18768090451@c.us", "CMD: learn Keep JMD Prices Clear.");
     assert.match(replies.at(-1), /Owner instruction saved/);
     assert.match(
       fs.readFileSync(path.join(dir, "knowledge/playbook.md"), "utf8"),

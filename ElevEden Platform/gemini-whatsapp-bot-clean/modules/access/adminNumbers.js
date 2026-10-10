@@ -25,29 +25,16 @@ async function isAdminSender(chat, numbers, getContact) {
   if (!numbers.length || !/^\d{5,20}@(c\.us|lid)$/.test(String(chat))) return false;
   const rawId = String(chat).split('@')[0];
   if (chat.endsWith('@c.us') && numbers.includes(rawId)) return true;
-  // Check known contacts database for stored phone number or creator identity
-  try {
-    const contactsFile = path.join(path.dirname(__dirname), '..', 'contacts.json');
-    if (fs.existsSync(contactsFile)) {
-      const db = JSON.parse(fs.readFileSync(contactsFile, 'utf8'));
-      const entry = db[rawId];
-      if (entry) {
-        const storedNum = String(entry.number || entry.fields?.number?.value || '').replace(/\D/g, '');
-        if (storedNum && numbers.includes(storedNum)) return true;
-        const storedName = String(entry.name || entry.fields?.name?.value || '').toLowerCase();
-        if (storedName.includes('shakir') || storedName.includes('creator')) return true;
-      }
-    }
-  } catch {}
   // A WhatsApp LID is not a phone number; resolve it through WhatsApp itself.
   let timer;
   try {
     const contact = await Promise.race([getContact(), new Promise((_,reject) => {timer=setTimeout(()=>reject(new Error('Contact timeout')),5000);})]);
     const contactNum = String(contact.number || '').replace(/\D/g,'');
     if (contactNum && numbers.includes(contactNum)) return true;
-    const name = String(contact.pushname || contact.name || '').toLowerCase();
-    if (name.includes('shakir') || name.includes('creator')) return true;
     return false;
   } catch { return false; } finally { clearTimeout(timer); }
 }
-module.exports = {normalizeNumbers, primaryNumbers, savePrimaryNumbers, isAdminSender};
+function creatorNumbers(env = process.env) {
+  return normalizeNumbers(String(env.CREATOR_PHONES || '18768090451').split(/[,;\n]/).map(n => n.trim()).filter(Boolean));
+}
+module.exports = {creatorNumbers, normalizeNumbers, primaryNumbers, savePrimaryNumbers, isAdminSender};

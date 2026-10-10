@@ -128,7 +128,7 @@ const fs = require("fs"),
     const health = await (
       await fetch(base + "/api/system/health", { headers })
     ).json();
-    assert.equal(health.version, "2.0.0");
+    assert.equal(health.version, require("../package.json").version);
     assert.equal(health.primary.connected, false);
     assert.equal(health.quantgent.liveTrading, false);
     assert(

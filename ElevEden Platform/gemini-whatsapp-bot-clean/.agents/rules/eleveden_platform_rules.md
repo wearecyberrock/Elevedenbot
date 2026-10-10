@@ -11,8 +11,9 @@ description: Core operational guidelines, authority hierarchy, bot dry copy beha
   - Strictly exempt from the Canary Test Mode rollout cap (`TEST_MAX_PEOPLE`).
   - Identified as lead developer in system prompts for natural diagnostic testing.
 - **Business Owner (`18764094380` - Burmonte):**
-  - Dedicated to their specific business console (`/burmonte`).
-  - Authorized to manage business WhatsApp session, prompt rules, and view assigned customer conversations.
+  - Assigned bot owner dashboard; `/burmonte` is the administrator engineering console.
+  - Authorized to manage business WhatsApp session, operational settings, staff assignments, and assigned conversations.
+  - Playbooks, stored prompts, evolution approvals, and code changes require Creator / Admin; owners and staff cannot activate logic changes.
 - **Staff Members:**
   - Strictly assigned per business in `/business`.
   - Blocked from administrative controls, bot duplication, and platform configuration.
@@ -24,8 +25,8 @@ description: Core operational guidelines, authority hierarchy, bot dry copy beha
 ## 3. Modular Bot Duplication ("Dry Copy")
 - Creating new client bots must be done without code generation via the `/instances` portal (`POST /api/instances/:id/duplicate`).
 - Duplication clones playbook, SOP, prompt instructions, and tool configs.
-- Duplication **strictly resets** customer conversation history, phone sessions, and attention flags so each client bot starts completely isolated and clean.
+- Duplication **strictly resets** customer conversation history, phone sessions, attention flags, credential bindings, stored prompt IDs, verified customer evidence, sharing grants and team assignments so each client bot starts isolated and clean. Credentials are reused only by an explicit administrator API option.
 
 ## 4. Diagnostics & Continuous Evolution
 - Full multi-subsystem diagnostics (`POST /api/system/run-diagnostics`) runs an active check across providers, primary WhatsApp, multi-tenant businesses, storage consistency, Chappa security tools, and Quantgent risk engine.
-- Transcripts are evaluated against the playbook, and new candidate lessons are staged in `knowledge/pending_lessons.md` for human or owner approval.
+- Transcripts are evaluated against the playbook, and new candidate lessons are staged in `knowledge/pending_lessons.md` for Creator / Admin approval.

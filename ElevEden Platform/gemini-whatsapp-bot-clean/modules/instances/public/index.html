@@ -154,8 +154,8 @@ dialog h2{margin-top:0;font-size:21px;color:#fff}
 <dialog id="duplicateModal">
   <form id="duplicateForm" method="dialog">
     <h2>⚡ Duplicate Bot as New Business (Dry Copy)</h2>
-    <p class="muted">Creates an isolated clone with fresh session storage and independent conversation history, inheriting the configured playbook and provider settings.</p>
-    <label for="dupLabel">New Business Name</label>
+    <p class="muted">Creates an isolated clone with fresh session storage and independent conversation history, reusing the playbook and tool assignments. API bindings and customer data start empty.</p>
+    <p>Copies the playbook, tool assignments and workflow limits. Credentials, stored prompts, verified customer evidence, teams, chats and phone sessions start empty. Configure the new bot before starting it.</p><label for="dupLabel">New Business Name</label>
     <input id="dupLabel" required placeholder="e.g. Montego Bay Auto" title="Enter the name of the new business">
     <label for="dupId">New Instance ID (Slug)</label>
     <input id="dupId" required pattern="[a-z0-9][a-z0-9_-]{0,47}" placeholder="e.g. montego-bay-auto" title="Unique lowercase identifier without spaces">
@@ -212,7 +212,7 @@ dialog h2{margin-top:0;font-size:21px;color:#fff}
     <div class="help-section">
       <h3>🔑 Role Permissions & Credentials</h3>
       <p>• <strong>Creator / Admin (admin / 123):</strong> Full access to all bots, system diagnostics, API bindings, and user access management.</p>
-      <p>• <strong>Business Owner (owner / 123):</strong> Access to own business dashboard, playbook editing, customer profiles, and owner commands.</p>
+      <p>• <strong>Business Owner (owner / 123):</strong> Access to the assigned bot owner dashboard, operational settings, staff assignments and customer profiles. Playbook editing requires Creator / Admin.</p>
       <p>• <strong>Support Staff (staff / 123):</strong> Claim customer conversations, send human replies, and view CRM facts.</p>
     </div>
   </div>
@@ -237,7 +237,7 @@ $('duplicateBtn').onclick=()=>{
   $('dupLabel').value=curr?(curr.label+' (Copy)'):'';
   $('dupId').value=curr?(curr.id+'-copy'):'';
   $('dupPhone').value='';
-  $('dupOwnerPhone').value=curr?.ownerPhone||'';
+  $('dupOwnerPhone').value='';
   $('dupBudget').value=curr?.dailyBudgetUsd||5;
   $('dupKeepPlaybook').checked=true;
   $('duplicateModal').showModal();

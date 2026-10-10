@@ -15,6 +15,8 @@ for (const name of ['OPENAI_API_KEY', 'BOT_OPENAI_API_KEY', 'BOT_OPENAI_API_KE',
 for (const name of Object.keys(testEnv)) if (/API_KEY|API_KE|API_TOKEN/.test(name)) delete testEnv[name];
 
 const TEST_SCRIPTS = [
+  {name:"Local Catalog Lifecycle & Download Security",file:"test_catalog_lifecycle.js"},
+  { name:'Bot RBAC & Entity Migration', file:'test_bot_rbac.js' },
   { name:'Platform Native Adapter Protocols',file:'test_platform_adapters.js' },
   { name:'Complete Application Cold Start',file:'test_platform_startup.js' },
   { name:'Modular Platform & Cost Controls',file:'test_platform.js' },

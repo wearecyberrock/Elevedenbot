@@ -1,19 +1,21 @@
-# Local testing: Eleveden 1.2.0
+# Local testing: ElevEden 2.1.0
 
-Pull `main`, open `dehGoverment AI/gemini-whatsapp-bot-clean`, run `npm ci`, then `npm start`. Keep your existing `.env`, `sessions` and ignored `data` folder. Stop the old process before starting this release. No new package is required beyond the existing lockfile.
+Pull `main`, open `ElevEden Platform/gemini-whatsapp-bot-clean`, run `npm ci`, then `npm start`. Keep your existing `.env`, `sessions` and ignored `data` folder. Stop the old process before starting this release. No new package is required beyond the existing lockfile.
 
 Open the app in your browser and sign in:
 
-- **Business owner:** username `burmonte`, password `123`, as requested for local testing. This account accesses the primary BURMONTE business and the prepared `burmonte-first-client` instance if present. The primary phone's existing session and API configuration continue to work.
-- **Administrator:** your existing `DASHBOARD_USER` / `DASHBOARD_PASS` (or `ADMIN_USER` / `ADMIN_PASSWORD`). The existing fallback is `admin` / `admin`. The administrator manages all bots, creates phone instances and assigns accounts.
+- **Business owner:** username `burmonte`, password `123`, as requested for local testing. Fresh accounts access the primary BURMONTE business. Existing account assignments are preserved. The primary phone's existing session and API configuration continue to work.
+- **Administrator:** your existing `DASHBOARD_USER` / `DASHBOARD_PASS` (or `ADMIN_USER` / `ADMIN_PASSWORD`). The local fallback is `admin` / `123`; a configured password is authoritative and disables fallback passwords. The administrator manages all bots, creates phone instances and assigns accounts.
 
-The initial business account is created only when `data/access/users.json` does not exist. Set `BURMONTE_USER` and `BURMONTE_PASSWORD` before the first start to override the local defaults; subsequent changes use **Manage access** or **Change my password**, not a restart. Passwords are salted and hashed with scrypt; the ignored access file contains hashes, never plaintext passwords. Preserve this file securely across restarts. Changing or disabling a business user revokes their active sessions. Login sessions expire after eight hours and restart signs users out. Change both test/default passwords before exposing the server; use HTTPS. `ADMIN_PASSWORD_OVERRIDE` no longer bypasses access control, and `cmd:adminpasswordoverride` cannot disable it.
+The initial business account is created only when `data/access/users.json` does not exist. Change local test user credentials through **Manage access** or **Change my password**. Configure the administrator in the private environment. Passwords are salted and hashed with scrypt; the ignored access file contains hashes, never plaintext passwords. Preserve this file securely across restarts. Changing or disabling a business user revokes their active sessions. Login sessions expire after eight hours and restart signs users out. Change test passwords before giving accounts to the client. This release binds to loopback; internet/HTTPS hosting is deferred. `ADMIN_PASSWORD_OVERRIDE` no longer bypasses access control, and `cmd:adminpasswordoverride` cannot disable it.
+
+Current permissions and migration details: [RBAC refactor review](EDEN-RBAC-REFACTOR.md).
 
 ## Roles and business isolation
 
-The admin dashboard has links to **Manage access** and **Staff handoffs**. Create each additional business in **Business instances**, then assign its ID in Manage access. Owners can manage their assigned playbook, profiles, learning and phone controls. Only the administrator changes API bindings, phone numbers and owner-command phone numbers, preventing a business user from choosing another customer's credentials. Staff can review assigned-business conversations, claim handoffs, reply and resolve; they cannot change playbooks, run paid simulations, edit profiles, download backups or delete records.
+The admin dashboard has links to **Manage access** and **Staff handoffs**. Create each additional business in **Business instances**, then assign its ID in Manage access. Owners can manage their assigned operational settings, staff, profiles and phone controls. Playbooks, stored prompts, learning activation and duplication require Creator / Admin. Only the administrator changes API bindings, phone numbers and owner-command phone numbers, preventing a business user from choosing another customer's credentials. Staff can review assigned-business conversations, claim handoffs, reply and resolve; they cannot change playbooks, run paid simulations, edit profiles, download backups or delete records.
 
-Business logins land on **Business desk**, not the global bot dashboard. Customer search is filtered on the server. Other-business APIs, global settings, Chappa tools, Quantgent and global Socket.IO events are rejected. Existing direct API scripts may continue using administrator HTTP Basic Auth. Browser logins use HttpOnly, SameSite cookies; write requests require the app's request header and same-origin checks. Unauthenticated QR and phone-pair routes are no longer public. Pairing CLI already accepts dashboard credentials.
+Business logins land on the shared **Workspace hub**, with guarded owner/staff bot dashboards. Customer search is filtered on the server. Other-business APIs, global settings, shell tools and global Socket.IO events are rejected. Chappa and Quantgent runtime access can be assigned independently. Existing direct API scripts may continue using administrator HTTP Basic Auth. Browser logins use HttpOnly, SameSite cookies; write requests require the app's request header and same-origin checks. Unauthenticated QR and phone-pair routes are no longer public. Pairing CLI already accepts dashboard credentials.
 
 ## Staff handoffs
 
@@ -29,18 +31,18 @@ Select allowed sender numbers under **WhatsApp admin numbers** in the Business d
 
 - `cmd: help`: lists available commands.
 - `cmd: status`: phone state and staff attention count; no paid API call.
-- `cmd: learn Our shop closes at 5 PM.`: saves this explicit owner instruction directly to that business's playbook without paid translation. Original case is preserved; repeated identical rules are not duplicated. Instructions containing credentials are rejected. Wait for any pending instance replies/simulation before changing its rules.
+- `cmd: learn Our shop closes at 5 PM.`: requires a verified Creator / Admin sender and saves this instruction directly to that business's playbook without paid translation. Original case is preserved; repeated identical rules are not duplicated. Instructions containing credentials are rejected. Wait for any pending instance replies/simulation before changing its rules.
 - `cmd: test` / `cmd: newtest`: on the primary WhatsApp owner chat, clears only that owner's test conversation so they can start again. This does **not** run an audited simulation.
-- `cmd: selfcheck`: primary diagnostic using AI; needs a funded provider. API errors remain failures.
-- `cmd: provider openai|gemini|auto|bermonte` and `cmd: guardrails on|off`: existing primary-owner controls, accepting spaces after the colon.
+- `cmd: selfcheck`: Creator / Admin primary diagnostic using AI; needs a funded provider. API errors remain failures.
+- `cmd: provider openai|gemini|auto|bermonte` and `cmd: guardrails on|off`: Creator / Admin controls, accepting spaces after the colon.
 
-`cmdlearn:` and uppercase/spaced variants of the supported commands are normalized. Customer attempts cannot change rules. A direct instruction from the authenticated owner is deliberately saved immediately; model-generated simulation lessons still require review and approval. Per-instance WhatsApp supports help/status/learn; other changes use its authenticated controls rather than global commands.
+`cmdlearn:` and uppercase/spaced variants of the supported commands are normalized. Customer attempts cannot change rules. A direct instruction from a verified Creator / Admin is saved immediately; model-generated simulation lessons still require review and approval. Per-instance WhatsApp supports help/status/learn; other changes use its authenticated controls rather than global commands.
 
 This release adds access boundaries inside the app. All businesses still share one Node server and its administrator; separate hosts/containers are needed if customers require stronger operating-system isolation. A real multi-phone, paid-model and end-to-end WhatsApp pilot remains necessary.
 
 ### Select WhatsApp command administrators
 
-Sign in as a dashboard administrator, open **Business desk**, select the business, and save **WhatsApp admin numbers** (one sender number per line, including country code). Changes apply immediately, including while connected. An empty list denies all WhatsApp CMD commands. Dashboard owners and staff cannot change this list. The list is scoped to the selected business and persists across restarts.
+Sign in as a dashboard administrator, open **Business desk**, select the business, and save **WhatsApp admin numbers** (one sender number per line, including country code). Changes apply immediately, including while connected. An empty list denies business command senders; verified Creator / Admin authority remains independent. Dashboard owners and staff cannot change this list. The list is scoped to the selected business and persists across restarts.
 
 For the primary phone, the saved list replaces `ADMIN_PHONE` / `ADMIN_PHONES`; those environment variables seed the list only before the first save. Existing instances migrate their owner number into the list. The instance editor also exposes the list when the phone is stopped. WhatsApp LID senders are checked using the phone number resolved by WhatsApp, never by treating the LID as a phone number.
 

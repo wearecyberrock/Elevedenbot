@@ -1,5 +1,17 @@
 # Extend ElevEden without editing the application core
 
+## Local catalog lifecycle
+
+Use `/catalog` for normal creation and duplication. Categories are Business bots (`business_bot`), Software tools (`software_tool`, including Chappa/Quantgent and reusable functions), and Downloads (`download`). Open-source status and license are metadata rather than a fourth execution category.
+
+Business creation uses the existing instance service. Configure its provider environment bindings and phone in `/instances`. Owner and staff views are generated automatically. Duplicates copy playbooks, tools, capability/workflow limits and voice settings; they reset credentials, stored prompt IDs, customer evidence, histories, phone sessions, teams, provider extras and cross-tenant delegates/grants. Selected templates persist under `business-templates` so assignments survive restarts. Never reuse an existing tenant ID for a new business.
+
+Software application copies reuse the task workflow definition with a new tenant. Provider assignments, delegates and application workspace paths start empty. They do not clone a process-global Chappa terminal or Quantgent paper account; those remain administrator consoles. Existing functions can be copied by referencing their original `implementationId`; the code stays in the trusted module. Capability escalation, alias chains and weaker security flags are rejected. Missing implementations remain discoverable and cannot execute.
+
+Downloads support streamed local packages up to 512 MB with SHA-256, version, OS, license, role and tenant permissions. No packages are fetched or run automatically. Upload replaces the published immutable blob; duplicate entries share its contents, with administrator-only access until assigned. Keep `data/platform/download-files` together with metadata during backups. Old unreferenced blobs can be removed during local maintenance after checking every download reference.
+
+The hub discovers changes every five seconds while visible and on focus. Readiness is independent of permissions: Ready, Needs setup, Unavailable, Disabled or Not implemented. Configured provider credentials are not evidence of successful live connectivity.
+
 ## Register a bot
 
 Open `/platform` as an administrator, expand **Bots and teams**, and use **New bot template**. A definition declares what the bot can do and which resources it can use:
@@ -29,7 +41,7 @@ New bots appear in the hub and voice navigation after loading the page again. Sa
 
 Use the actual business ID as `tenant` for a business-owned specialist. Assign that business to the owner in Manage access. Credential bindings must permit that tenant, and the bot must explicitly list the provider. System credentials are not automatically granted to a new business.
 
-Business bots are generated as `business:<id>`. Their playbook, identity and daily business allowance come from the business settings. You can append capabilities, custom provider IDs, tools, delegates, voice metadata and workflow limits in the platform editor. Generated pools under `business:<id>:...` are read-only in that editor; create a separate custom provider ID instead.
+Business bots are generated as `business:<id>`. Their playbook and identity come from administrator-managed business settings. Owner operational overrides are applied after synchronization. You can append capabilities, custom provider IDs, tools, delegates, voice metadata and workflow limits in the platform editor. Generated pools under `business:<id>:...` are read-only in that editor; create a separate custom provider ID instead.
 
 ## Add an API or rotate credentials
 

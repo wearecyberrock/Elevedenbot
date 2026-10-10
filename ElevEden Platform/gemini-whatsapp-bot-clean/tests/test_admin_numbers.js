@@ -19,6 +19,7 @@ async function main() {
     assert(!await isAdminSender('18765550002@lid',numbers,async()=>({number:'18765550001'})));
     assert(await isAdminSender('123456789@lid',numbers,async()=>({number:'18765550002'})));
     assert(!await isAdminSender('123456789@lid',numbers,async()=>{throw Error('offline')}));
+    assert(!await isAdminSender('123456789@lid',numbers,async()=>({number:'18765550001',name:'Shakir Creator'})));
     console.log('PASS: admin number validation, migration, persistence, explicit revocation, groups and LID sender resolution.');
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 }

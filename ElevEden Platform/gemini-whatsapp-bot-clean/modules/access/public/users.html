@@ -46,12 +46,12 @@
   </style>
 <link rel="stylesheet" href="/eden/workspace.css"><script src="/eden/workspace.js" defer></script>
   <main>
-    <h1>Manage access · 2.0.0</h1>
+    <h1>Manage access · 2.1.0</h1>
     <a href="/">Dashboard</a> · <a href="/business">Staff handoffs</a>
     <p>
       Owners manage their assigned business. Staff review conversations, claim
-      handoffs and reply. Only the administrator can access Chappa, other bots,
-      API bindings and server settings.
+      handoffs and reply. Assign Chappa and Quantgent independently below.
+      API bindings, prompt editing, shell tools and server settings require administrator access.
     </p>
     <p>
       The initial local BURMONTE account uses the requested test password.
@@ -75,14 +75,16 @@
           <option value="staff">Staff member</option>
         </select></label
       ><label
-        >Assigned businesses
+        >Assigned bots
         <div id="businesses"></div></label
       ><label
         >Enabled<select id="enabled">
           <option value="true">Yes</option>
           <option value="false">No</option>
         </select></label
-      ><button>Save user</button>
+      ><label>Tool access<select id="toolMode"><option value="assigned">Tools assigned to the bot</option><option value="restricted">Selected tools only</option></select></label>
+      <label>Selected tool IDs<input id="toolPermissions" placeholder="calculator, market-data"></label>
+      <p>Selected tools also require bot access. Leave the list empty to deny all tools.</p><button>Save user</button>
     </form>
     <p id="error" role="alert"></p>
     <h2>Existing users</h2>
@@ -122,6 +124,8 @@
           $("password").value = "";
           $("role").value = u.role;
           $("enabled").value = String(u.enabled);
+          $("toolMode").value = u.toolPermissions ? "restricted" : "assigned";
+          $("toolPermissions").value = (u.toolPermissions || []).join(", ");
           for (const c of document.querySelectorAll("[name=instance]"))
             c.checked = u.instances.includes(c.value);
         };
@@ -136,6 +140,7 @@
           username: $("username").value,
           password: $("password").value || undefined,
           role: $("role").value,
+          toolPermissions: $("toolMode").value === "restricted" ? $("toolPermissions").value.split(",").map(s => s.trim()).filter(Boolean) : null,
           enabled: $("enabled").value === "true",
           instances: Array.from(
             document.querySelectorAll("[name=instance]:checked"),
@@ -149,9 +154,9 @@
         $("error").textContent = e.message;
       }
     };
-    api("/api/business")
+    api("/api/platform/catalogue")
       .then((d) => {
-        for (const business of d.businesses) {
+        for (const business of d.bots.filter(b => b.tenant !== "system").map(b => ({id:b.tenant,label:b.name}))) {
           const label = document.createElement("label"),
             c = document.createElement("input");
           c.type = "checkbox";

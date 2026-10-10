@@ -65,6 +65,11 @@ function botDefinition(input) {
     id: id(input.id),
     name: String(input.name || input.id).slice(0, 120),
     tenant: id(input.tenant || "system"),
+    category: input.category || (input.id.startsWith("business:") ? "business_bot" : "software_tool"),
+    implemented: input.implemented !== false,
+    description: String(input.description || "").slice(0, 1000),
+    license: String(input.license || "").slice(0, 100),
+    openSource: input.openSource === true,
     version: String(input.version || "1"),
     capabilities: capabilities(input.capabilities),
     instructions: String(input.instructions || "").slice(0, 40000),
@@ -74,6 +79,8 @@ function botDefinition(input) {
     collaboration: input.collaboration === true,
     enabled: input.enabled !== false,
     workspace: input.workspace || null,
+    owner_view: "/bots/" + encodeURIComponent(input.id) + "/owner",
+    staff_view: "/bots/" + encodeURIComponent(input.id) + "/staff",
     dailyBudgetUsd: finite(input.dailyBudgetUsd, 5),
     jobBudgetUsd: finite(input.jobBudgetUsd, 0.05),
     maxSteps: integer(input.maxSteps, 8, 1, 64),
@@ -82,6 +89,7 @@ function botDefinition(input) {
     cacheTtlMs: finite(input.cacheTtlMs, 0, 0, 86400000),
     voice: input.voice ? clone(input.voice) : null,
   };
+  assert(["business_bot", "software_tool"].includes(b.category), "invalid_category", "Choose business_bot or software_tool");
   assert(
     !b.workspace || /^\/(?!\/)[a-zA-Z0-9_/?=&%.-]*$/.test(b.workspace),
     "invalid_workspace",

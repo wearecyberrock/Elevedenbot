@@ -302,7 +302,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 <div class="top">
   <div class="brand">
     <div class="mark"><img src="/logo.png" alt="ElevEden logo" onerror="this.style.display='none'"></div>
-    <div><h1>ElevEden <em>Platform</em></h1><p>Modular AI command centre · v2.0.0</p></div>
+    <div><h1>ElevEden <em>Platform</em></h1><p>Modular AI command centre · v2.1.0</p></div>
   </div>
   <span class="badge">Powered by AI</span>
   <div class="health" aria-label="System health">
@@ -341,7 +341,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 
 <main>
 <section class="panel tab-off" data-tab="platform" style="grid-column:span 12;padding:0;overflow:hidden"><iframe data-src="/platform" title="Eden platform jobs and resources" style="width:100%;height:1150px;border:0"></iframe></section>
-<section class="panel tab-off" data-tab="health" style="grid-column:span 12;padding:20px"><h2>System health · 2.0.0</h2><p>Actual queues, phone state, provider checks, tool binaries and the practice account.</p><div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap"><button id="refreshHealth" type="button">Refresh system health</button><button id="runDiagnosticsBtn" type="button" style="background:#2f7cf6;color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;font-weight:600">⚡ Run Full Diagnostic Check & Auto-Evolution</button></div><pre id="systemHealth" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
+<section class="panel tab-off" data-tab="health" style="grid-column:span 12;padding:20px"><h2>System health · 2.1.0</h2><p>Actual queues, phone state, provider checks, tool binaries and the practice account.</p><div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap"><button id="refreshHealth" type="button">Refresh system health</button><button id="runDiagnosticsBtn" type="button" style="background:#2f7cf6;color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;font-weight:600">⚡ Run Full Diagnostic Check & Auto-Evolution</button></div><pre id="systemHealth" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
 <section class="panel tab-off" data-tab="customers" style="grid-column:span 12;padding:0"><iframe data-src="/customers" title="Customer directory" style="width:100%;height:85vh;border:0;border-radius:12px"></iframe></section>
 <section class="panel tab-off" data-tab="instances" style="grid-column:span 12;padding:0"><iframe data-src="/instances/" title="Business instances" style="width:100%;height:85vh;border:0;border-radius:12px"></iframe></section>
   <section class="panel queue" data-tab="live">
@@ -1855,7 +1855,7 @@ try { startTab = localStorage.getItem(document.body.dataset.workspace==='burmont
 if(document.body.dataset.workspace==='platform'&&!['platform','health','instances','customers'].includes(startTab))startTab='platform';
 if(document.body.dataset.workspace==='burmonte'&&['platform','instances'].includes(startTab))startTab='live';
 showTab(startTab);
-if(document.body.dataset.workspace==='burmonte'){document.querySelector('.brand h1').innerHTML='Burmonte <em>Bot</em>';document.querySelector('.brand p').textContent='Business WhatsApp console · v2.0.0';}
+if(document.body.dataset.workspace==='burmonte'){document.querySelector('.brand h1').innerHTML='Burmonte <em>Bot</em>';document.querySelector('.brand p').textContent='Business WhatsApp console · v2.1.0';}
 renderQueue();
 
 renderPeople(); renderThread(); setQr('wait', 'Waiting for a QR code…');
@@ -3151,7 +3151,9 @@ document.getElementById('runDiagnosticsBtn').onclick=async()=>{
 };
 
 document.getElementById('masterHelpBtn').onclick = () => document.getElementById('masterHelpModal').showModal();
-document.getElementById('masterHelpClose').onclick = () => document.getElementById('masterHelpModal').close();
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('masterHelpClose').onclick = () => document.getElementById('masterHelpModal').close();
+});
 </script>
 
 <!-- Master Help & Guide Modal Dialog -->

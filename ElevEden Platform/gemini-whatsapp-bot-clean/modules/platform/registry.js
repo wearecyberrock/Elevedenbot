@@ -86,6 +86,7 @@ class Registry {
   bot(name) {
     const b = this.bots.get(id(name));
     assert(b && b.enabled, "bot_unavailable", "Bot not available.", 404);
+    assert(b.implemented !== false, "not_implemented", "This entry is not implemented yet.", 503);
     return clone(b);
   }
   catalogue() {

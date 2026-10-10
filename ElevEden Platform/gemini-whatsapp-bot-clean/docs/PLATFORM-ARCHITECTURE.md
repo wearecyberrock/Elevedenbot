@@ -47,9 +47,9 @@ flowchart TD
 
 ## Eden and Burmonte separation
 
-`/` opens the Eden platform workspace. `/burmonte` opens the original business console with its own heading and tab preference. Both reuse the existing visual shell, light/dark theme and cinematic assets. Burmonte’s business tabs and customer KPIs stay in its console; Eden defaults to jobs and platform controls.
+`/hub` shows all bots/tools to authenticated users. `/` opens the admin-only Eden platform workspace. `/burmonte` opens the original administrator business console with its own heading and tab preference. Both reuse the existing visual shell, light/dark theme and cinematic assets. Burmonte’s business tabs and customer KPIs stay in its console; Eden defaults to jobs and platform controls.
 
-Eden uses tenant `system`. Burmonte uses bot `business:primary`, tenant `primary`. Each additional phone business gets `business:<business-id>` with its own assigned credential bindings and playbook. Ordinary business jobs receive no other business’s history or keys. Owners can access only their assigned tenant jobs and artifacts; provider configuration and grants require an administrator.
+Owner/staff dashboards use guarded `/bots/<bot-id>/owner` and `/bots/<bot-id>/staff` routes. Chappa and Quantgent use independent tenants `chappa` and `quantgent`. Eden uses tenant `system`. Burmonte uses bot `business:primary`, tenant `primary`. Each additional phone business gets `business:<business-id>` with its own assigned credential bindings and playbook. Ordinary business jobs receive no other business’s history or keys. Owners can access only their assigned tenant jobs and artifacts; provider configuration and grants require an administrator.
 
 The existing history import still loads available prior WhatsApp messages before the reply path. This release passes recent context and the customer-stated profile through the business bridge. Burmonte sends the latest 40 messages to the worker while preserving the stored archive and profile, so a long conversation does not fail the runtime's bounded history check. It does not fabricate missing history or reset existing customers. WhatsApp availability still determines which old messages can be imported.
 
@@ -115,3 +115,5 @@ Stop the server, back up the existing ignored runtime/session data, update the s
 To roll back application code, stop the server and restore the previous release. Preserve the backup and new `data/platform/` for review; the older application does not depend on that new store. Configuration history restores definitions, not WhatsApp messages, provider charges, delivered replies or external actions.
 
 Remaining live checks: reconnect the actual phones, exercise the intended APIs with working credit, verify market-feed availability in the deployment location, and measure costs/quality on realistic traffic. Publication to Git is separate from deploying and restarting your running server.
+
+The current RBAC changes and specialist scope upgrade are documented in [the refactor review](EDEN-RBAC-REFACTOR.md).

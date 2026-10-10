@@ -8,6 +8,7 @@ const { ProviderRouter } = require("./providerRouter");
 const { PlatformRuntime } = require("./runtime");
 const { registerAdapters } = require("./adapters");
 const { registerLocalTools } = require("./tools");
+const { applyOperations } = require("./botOperations");
 const { assert, digest, finite, integer } = require("./contracts");
 function credentialAccount(env, variable, family) {
   return (
@@ -29,6 +30,17 @@ function createPlatform({
     registry = new Registry(store);
   registerAdapters(registry);
   registerLocalTools(registry);
+  // Discover every Chappa tool without exposing command templates or executing it.
+  const toolsDir = path.join(__dirname, "../chappa-bot/tools");
+  const { validateToolDefinition } = require("../chappa-bot/loader");
+  for (const filename of fs.readdirSync(toolsDir).filter(f => f.endsWith(".json"))) {
+    const tool = JSON.parse(fs.readFileSync(path.join(toolsDir, filename), "utf8"));
+    if (validateToolDefinition(tool).valid) registry.registerTool({
+      id: "chappa:" + tool.id, name: tool.name, description: tool.description,
+      capabilities: ["code"], sideEffects: true, adminOnly: true,
+      workspace: "/chappa/", binary:tool.binary, category:"software_tool", implemented:true, execute: async () => { throw new Error("Use Chappa's explicit execution controls"); },
+    });
+  }
   const settings = store.get("settings", "platform", {
     dailyBudgetUsd: Number(env.PLATFORM_DAILY_BUDGET_USD || 10),
     tenantBudgetUsd: Number(env.PLATFORM_TENANT_BUDGET_USD || 5),
@@ -92,6 +104,8 @@ function createPlatform({
     module.register({ registry, store, runtime, artifacts });
   };
   if (initialize) installDefaults(runtime);
+  require("../catalog/catalogService").loadTools(runtime);
+  for (const bot of registry.bots.values()) applyOperations(runtime, bot);
   return runtime;
 }
 function installDefaults(runtime) {
@@ -116,7 +130,7 @@ function installDefaults(runtime) {
           ? "openrouter"
           : "openai",
     ),
-    tenants: ["system", "primary"],
+    tenants: ["system", "primary", "chappa", "quantgent"],
   }));
   const openai = bindings.filter(
     (b) =>
@@ -295,7 +309,7 @@ function installDefaults(runtime) {
     {
       id: "chappa",
       name: "Chappa",
-      tenant: "system",
+      tenant: "chappa",
       capabilities: ["text", "code", "math", "planning", "vision"],
       providers: ["shared-gemini", "shared-gemini-latest"],
       tools: ["calculator"],
@@ -308,7 +322,7 @@ function installDefaults(runtime) {
     {
       id: "quantgent",
       name: "Quantgent",
-      tenant: "system",
+      tenant: "quantgent",
       capabilities: ["text", "math", "planning", "vision", "market"],
       providers: ["shared-gemini", "shared-gemini-latest"],
       tools: ["calculator", "market-data"],
@@ -318,8 +332,23 @@ function installDefaults(runtime) {
       voice: { profile: "quantgent" },
     },
   ];
-  for (const bot of definitions)
-    if (!registry.bots.has(bot.id)) registry.registerBot(bot);
+  // Idempotently detach legacy specialist records, preserving their custom settings.
+  for (const bot of definitions) {
+    const old = registry.bots.get(bot.id);
+    if (!old) registry.registerBot(bot);
+    else if (["chappa", "quantgent"].includes(bot.id) && old.tenant === "system")
+      registry.registerBot({ ...old, tenant: bot.id });
+  }
+  // Existing shared pools retain their account identity and quota; only the two
+  // extracted specialists receive the scopes they previously had through system.
+  if (!runtime.store.get("settings", "specialist-scopes-v1")) {
+    for (const p of registry.providers.values()) if (p.id.startsWith("shared-"))
+      registry.registerProvider({ ...p, credentials: p.credentials.map(c => ({
+        ...c, tenants: c.tenants.includes("system")
+          ? [...new Set([...c.tenants, "chappa", "quantgent"])] : c.tenants,
+      })) });
+    runtime.store.put("settings", "specialist-scopes-v1", { completed: true });
+  }
   const manifest = path.join(__dirname, "../../config/platform/modules.json");
   if (fs.existsSync(manifest)) {
     const modules = JSON.parse(fs.readFileSync(manifest));
@@ -475,12 +504,15 @@ function syncBusiness(runtime, config) {
     { persist: false },
   );
   providers.push(transcriptionId);
-  const old = registry.bots.get(botId);
-  return registry.registerBot(
+  const saved = config.platform || runtime.store?.get("business-templates", config.id, {});
+  const old = registry.bots.get(botId) || saved;
+  const bot = registry.registerBot(
     {
       id: botId,
       name: config.label || config.id,
       tenant: config.id,
+      category:"business_bot",
+      implemented:true,
       capabilities: [
         "text",
         "code",
@@ -520,5 +552,6 @@ function syncBusiness(runtime, config) {
     },
     { persist: false },
   );
+  return applyOperations(runtime, bot);
 }
 module.exports = { createPlatform, syncBusiness };

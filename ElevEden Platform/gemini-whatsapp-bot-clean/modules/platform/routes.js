@@ -2,6 +2,7 @@
 const express = require("express"),
   path = require("path");
 const { assert, digest, id, finite, integer } = require("./contracts");
+const { publicBot, canExecuteTool } = require("../access/policy");
 const publicJob = (job) => {
   const { contextInstructions, ...visible } = job;
   return visible;
@@ -31,13 +32,14 @@ function installPlatformRoutes(app, runtime, { sync = () => {} } = {}) {
     "/catalogue",
     wrap((req, res) => {
       const catalogue = runtime.registry.catalogue();
-      const visible = runtime.list(req.actor);
+      const {botReadiness,toolReadiness}=require("../catalog/readiness");
+      const visible = catalogue.bots.map(b => ({...publicBot(b, req.actor), readiness:botReadiness(runtime,b)}));
       res.json({
         bots: visible,
         providers: req.actor.role === "admin" ? runtime.router.status() : [],
         providerDefinitions:
           req.actor.role === "admin" ? catalogue.providers : [],
-        tools: catalogue.tools,
+        tools: catalogue.tools.map(t => ({ ...t, category:"software_tool", readiness:toolReadiness(runtime.registry.tools.get(t.id)), accessible: t.adminOnly ? req.actor.role === "admin" : visible.some(b => b.enabled && b.accessible && canExecuteTool(req.actor, b, t.id)) })),
         adapters: req.actor.role === "admin" ? catalogue.adapters : [],
         version: require("../../package.json").version,
       });

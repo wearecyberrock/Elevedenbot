@@ -4,7 +4,7 @@ const { EventEmitter } = require('events');
 const { GatewayEngine } = require('../gateway/gatewayEngine');
 const { openHandoff, updateHandoff } = require('../handoff/handoff');
 const { parseCommand, normalizeLesson } = require('../access/ownerCommands');
-const { normalizeNumbers, isAdminSender } = require('../access/adminNumbers');
+const { normalizeNumbers, isAdminSender, creatorNumbers } = require('../access/adminNumbers');
 const { ProviderPool } = require('./providerPool');
 const { getCustomerContext } = require('../../customerService');
 const { fetchPreviousContext, mergeHistory } = require('../whatsapp/historyContext');
@@ -48,11 +48,12 @@ function validateConfig(input) {
 }
 
 class InstanceService extends EventEmitter {
-  constructor({ root, clientFactory, providerFactory, formatter = text => text, maxActive = 3 } = {}) {
+  constructor({ root, clientFactory, providerFactory, formatter = text => text, maxActive = 3, platform } = {}) {
     super();
     this.root = root || path.join(__dirname, '..', '..', 'data', 'instances');
     if(!Number.isInteger(maxActive)||maxActive<1||maxActive>32)throw new Error("Configure 1–32 active business phones.");
     this.maxActive = maxActive;
+    this.platform = platform;
     this.clientFactory = clientFactory || this.createWhatsAppClient.bind(this);
     this.providerFactory = providerFactory || (() => new ProviderPool());
     this.formatter = formatter;
@@ -80,9 +81,14 @@ class InstanceService extends EventEmitter {
     return entry;
   }
   persist(entry) { atomicWrite(path.join(this.dir(entry.config.id), 'state.json'), entry.state); }
+  ensureNewId(id) {
+    if (['primary','system','chappa','quantgent'].includes(id) || this.entries.has(id) ||
+        this.platform && [...this.platform.registry.bots.values()].some(b=>b.tenant===id))
+      throw new Error('Instance ID or tenant already exists');
+  }
   create(input) {
     const config = validateConfig(input);
-    if (this.entries.has(config.id)) throw new Error('Instance ID already exists');
+    this.ensureNewId(config.id);
     atomicWrite(path.join(this.dir(config.id), 'config.json'), config);
     return this.public(this.load(config));
   }
@@ -107,8 +113,10 @@ class InstanceService extends EventEmitter {
     } else {
       sourceConfig = this.entry(sourceId).config;
     }
+    const primaryBot=sourceId==='primary' && this.platform?.registry.bots.get('business:primary');
+    if(primaryBot)sourceConfig={...sourceConfig,playbook:primaryBot.instructions,dailyBudgetUsd:primaryBot.dailyBudgetUsd};
     const newId = validId(overrides.id || `${sourceId}-copy-${Date.now().toString().slice(-4)}`);
-    if (this.entries.has(newId)) throw new Error('Instance ID already exists');
+    this.ensureNewId(newId);
     const newConfig = validateConfig({
       ...sourceConfig,
       ...overrides,
@@ -116,8 +124,16 @@ class InstanceService extends EventEmitter {
       label: overrides.label || `${sourceConfig.label} (Copy)`,
       phone: overrides.phone || '',
       ownerPhone: overrides.ownerPhone || '',
-      adminNumbers: overrides.adminNumbers || []
+      adminNumbers: overrides.adminNumbers || [],
+      credentials: overrides.credentials || (overrides.shareCredentials === true ? sourceConfig.credentials : []),
+      promptId: overrides.promptId || '',
+      verifiedEvidence: overrides.verifiedEvidence || []
     });
+    const sourceBot = this.platform?.registry.bots.get('business:' + sourceId);
+    if (sourceBot) {
+      const { tools, capabilities, maxSteps, maxDepth, maxOutputTokens, jobBudgetUsd, voice } = sourceBot;
+      this.platform.store.put('business-templates', newId, {tools, capabilities, maxSteps, maxDepth, maxOutputTokens, jobBudgetUsd, voice, delegates:[], collaboration:false});
+    }
     // Create new folder with clean state (dry copy: no chats, no lockfiles)
     atomicWrite(path.join(this.dir(newId), 'config.json'), newConfig);
     atomicWrite(path.join(this.dir(newId), 'state.json'), {
@@ -198,8 +214,10 @@ class InstanceService extends EventEmitter {
     if (!message.id || !message.chat || ['__proto__', 'constructor', 'prototype'].includes(message.id) || ['__proto__', 'constructor', 'prototype'].includes(message.chat)) throw new Error('A stable message ID and chat are required');
     const command = parseCommand(message.text);
     if (command) {
-      if (!await isAdminSender(message.chat, entry.config.adminNumbers, message.contact)) { await entry.client?.sendMessage(message.chat, 'This command is available only to the configured business owner or selected admin numbers.'); return {commandDenied:true}; }
-      if (command.name === 'help') { await entry.client.sendMessage(message.chat, 'cmd: status · cmd: learn <instruction>. Stop the phone and use Business instances to edit the playbook or approve lessons.'); return {command:true}; }
+      const creator = await isAdminSender(message.chat, creatorNumbers(), message.contact);
+      if (!creator && !await isAdminSender(message.chat, entry.config.adminNumbers, message.contact)) { await entry.client?.sendMessage(message.chat, 'This command is available only to the configured business owner or selected admin numbers.'); return {commandDenied:true}; }
+      if (!creator && !['help','status'].includes(command.name)) { await entry.client?.sendMessage(message.chat, 'Creator / Admin access required for bot logic changes.'); return {commandDenied:true}; }
+      if (command.name === 'help') { await entry.client.sendMessage(message.chat, 'cmd: status. Creator / Admin can use cmd: learn <instruction> or edit playbooks and approve lessons in Business instances.'); return {command:true}; }
       if (command.name === 'learn') { try { this.addOwnerLesson(id,command.argument);await entry.client.sendMessage(message.chat,'Owner instruction saved to this business playbook.'); } catch(e){await entry.client.sendMessage(message.chat,e.message);}return {command:true}; }
       if (command.name === 'status') { await entry.client.sendMessage(message.chat, entry.status+' · '+Object.keys(entry.state.attention).length+' need staff review'); return {command:true}; }
       await entry.client.sendMessage(message.chat, 'Use the authenticated Business dashboard for instructions and changes. Other businesses and server commands are unavailable here.');return {command:true};

@@ -12,26 +12,42 @@
  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)toggle();});
  let registry=[],loaded=false,enabled=false,recognition,restart=0,messageTimer;
  function say(text){clearTimeout(messageTimer);status.textContent=text;messageTimer=setTimeout(()=>status.textContent='',8000);}
- async function load(){
-  if(loaded)return;
+ async function load(force=false){
+  if(loaded&&!force)return;
   const r=await fetch('/api/business');if(!r.ok)throw new Error('Could not load assigned workspaces.');const d=await r.json();
   registry=[{name:'Workspace hub',url:'/hub',aliases:['hub','workspace hub','all bots','dashboard']}];
-  if(d.actor.role==='admin')registry.push({name:'Eden · Platform console',url:'/',aliases:['full dashboard','full console','eden dashboard','eden','eden bot']},{name:'Chappa',url:'/chappa/',aliases:['chappa','chappa bot','chopper','chopper bot','chapa']},{name:'Quantgent',url:'/quantgent/',aliases:['quantgent','quantgent bot','quantum','quantum bot','quant gent','quant agent']});
-  for(const b of d.businesses){const aliases=[b.label,b.label+' bot',b.id];if(normal(b.label)==='burmonte')aliases.push('bermo','bermonte','burmo','bur monte','burmonte bot','burmonte desk','staff desk');registry.push({name:b.label,url:'/business?business='+encodeURIComponent(b.id),aliases:aliases.map(normal),business:b});}
-  registry.push({name:'Platform · Jobs & budgets',url:'/platform',aliases:['platform','jobs','cost controls']});
-  if(d.actor.role==='admin')registry.push({name:'Burmonte · Master AI Console',url:'/burmonte',aliases:['burmonte console','business console','master console','ai console','engineering console']});
-  try{const response=await fetch('/api/platform/catalogue');if(response.ok){const catalogue=await response.json();for(const b of catalogue.bots){if(!b.enabled||['eden','chappa','quantgent'].includes(b.id)||b.id.startsWith('business:'))continue;registry.push({name:b.name,url:b.workspace||'/platform?botId='+encodeURIComponent(b.id),aliases:[b.id,b.name,b.name+' bot'].map(normal),platformBot:true,capabilities:b.capabilities});}}}catch{}
+  registry.push({name:'Eden · System dashboard',url:'/',aliases:['full dashboard','full console','eden dashboard','eden'],accessible:d.actor.role==='admin'});
+  let catalogue;
+  try{const response=await fetch('/api/platform/catalogue');if(response.ok)catalogue=await response.json();}catch{}
+  const bots=catalogue?.bots || [
+   {id:'chappa',name:'Chappa',tenant:'chappa',capabilities:[],enabled:true},
+   {id:'quantgent',name:'Quantgent',tenant:'quantgent',capabilities:[],enabled:true},
+   ...d.businesses.map(b=>({id:'business:'+b.id,name:b.label,tenant:b.id,capabilities:[],enabled:true}))
+  ];
+  for(const b of bots){
+   if(b.id==='eden')continue;
+   const accessible=b.accessible ?? (d.actor.role==='admin'||d.actor.instances.includes(b.tenant));
+   const view=d.actor.role==='staff'?'staff':'owner';
+   const url=b[view+'_view'] || '/bots/'+encodeURIComponent(b.id)+'/'+view;
+   const aliases=[b.id,b.name,b.name+' bot'];if(normal(b.name)==='burmonte')aliases.push('bermo','bermonte','burmo','bur monte','burmonte desk','staff desk');
+   registry.push({name:b.name,url,aliases:aliases.map(normal),platformBot:true,category:b.category||"software_tool",readiness:b.readiness,capabilities:b.capabilities,accessible:accessible&&b.enabled,bot:b});
+  }
+  registry.push({name:'Tasks & budgets',url:'/platform',aliases:['platform','jobs','cost controls'],accessible:true});
+  for(const tool of catalogue?.tools || []) registry.push({name:tool.name || tool.id,url:'/tools/'+encodeURIComponent(tool.id),aliases:[tool.id,tool.name||tool.id].map(normal),tool:true,category:"software_tool",readiness:tool.readiness,accessible:tool.accessible,capabilities:tool.capabilities});
+  try{const r=await fetch('/api/catalog/downloads');if(r.ok){const d=await r.json();for(const item of d.downloads)registry.push({name:item.name,url:'/catalog',aliases:[normal(item.name)],category:'download',readiness:item.readiness,accessible:item.accessible,download:item});}}catch{}
   const links=panel.querySelector('.eden-switch-links');links.replaceChildren();
-  for(const item of registry){const a=document.createElement('a');a.href=item.url;a.textContent=item.name;links.append(a);}
+  for(const item of registry){const a=document.createElement('a');a.href=item.url;a.textContent=item.name+(item.accessible===false?' · Permission required':'');links.append(a);}
   loaded=true;
   window.dispatchEvent(new CustomEvent('eden-workspaces-ready',{detail:{actor:d.actor,workspaces:registry}}));
  }
  load().catch(()=>say('Workspaces unavailable. Try refreshing.'));
+ if(location.pathname==='/hub'){setInterval(()=>{if(!document.hidden)load(true).catch(()=>{});},5000);window.addEventListener('focus',()=>load(true).catch(()=>{}));}
+ window.addEventListener('eden-refresh-workspaces',()=>load(true).catch(()=>{}));
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
  function stop(){enabled=false;clearTimeout(restart);recognition?.abort();mic.setAttribute('aria-pressed','false');mic.textContent='◉ Voice';}
  function listen(){
   if(!enabled)return;recognition=new Recognition();recognition.lang='en-US';recognition.continuous=true;recognition.interimResults=false;
-  recognition.onresult=async e=>{for(let i=e.resultIndex;i<e.results.length;i++){if(!e.results[i].isFinal)continue;const spoken=normal(e.results[i][0].transcript);const match=spoken.match(/^(?:please )?(?:open|launch|switch to|go to|show)(?: the)? (.+?)(?: please)?$/);if(!match)continue;await load().catch(()=>{});const target=match[1].replace(/ (?:bot|workspace)$/,'');const matches=registry.filter(w=>w.aliases.some(a=>normal(a).replace(/ (?:bot|workspace)$/,'')===target));const found=matches.length===1?matches[0]:null;if(found){stop();say('Opening '+found.name+'…');location.href=found.url;return;}say('No matching workspace. Say “open” and a name from Workspaces.');}};
+  recognition.onresult=async e=>{for(let i=e.resultIndex;i<e.results.length;i++){if(!e.results[i].isFinal)continue;const spoken=normal(e.results[i][0].transcript);const match=spoken.match(/^(?:please )?(?:open|launch|switch to|go to|show)(?: the)? (.+?)(?: please)?$/);if(!match)continue;await load().catch(()=>{});const target=match[1].replace(/ (?:bot|workspace)$/,'');const matches=registry.filter(w=>w.aliases.some(a=>normal(a).replace(/ (?:bot|workspace)$/,'')===target));const found=matches.length===1?matches[0]:null;if(found?.accessible===false){say('Permission required for '+found.name+'.');return;}if(found){stop();say('Opening '+found.name+'…');location.href=found.url;return;}say('No matching workspace. Say “open” and a name from Workspaces.');}};
   recognition.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){stop();say('Microphone unavailable. Use the Workspaces menu.');}else if(e.error!=='no-speech'&&e.error!=='aborted'){stop();say('Voice unavailable. Use the Workspaces menu.');}};
   recognition.onend=()=>{if(enabled)restart=setTimeout(listen,400);};
   try{recognition.start();}catch{stop();say('Could not start voice. Try again.');}

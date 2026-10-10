@@ -222,7 +222,7 @@ io.engine.use((req, res, next) => {
   res.writeHead(actor ? 403 : 401); res.end('Administrator access required');
 });
 const { setupInstances } = require('./modules/instances/routes');
-const businessInstances = setupInstances(app, { formatter: sanitizeOutput, access, maxActive:Number(process.env.MAX_ACTIVE_BUSINESS_PHONES||3),providerFactory:()=>new ProviderPool({platform}) });
+const businessInstances = setupInstances(app, { platform, formatter: sanitizeOutput, access, maxActive:Number(process.env.MAX_ACTIVE_BUSINESS_PHONES||3),providerFactory:()=>new ProviderPool({platform}) });
 
 // Modules: SuperPowerSave, Unified Chappa Engine, Quantgent Confluence
 const powerSave = require('./powerSave');
@@ -1490,7 +1490,13 @@ const primaryBusinessBot=new PrimaryBusinessBot({platform,getConfig:()=>({id:'pr
 function syncPrimaryCredentials(){if(openaiKey)process.env.PRIMARY_OPENAI_RUNTIME_KEY=openaiKey;apiKeys.forEach((key,i)=>{process.env['PRIMARY_GEMINI_RUNTIME_KEY_'+i]=key;});primaryBusinessBot.sync();}
 syncPrimaryCredentials();
 async function generateAIResponse(promptText,history,chatId){return primaryBusinessBot.reply(promptText,history,chatId);}
-require('./modules/platform/routes').installPlatformRoutes(app,platform,{sync:()=>{primaryBusinessBot.sync();for(const entry of businessInstances.entries.values())syncBusiness(platform,entry.config);}});
+const syncBotRegistry = () => {
+  primaryBusinessBot.sync();
+  for (const entry of businessInstances.entries.values()) syncBusiness(platform,entry.config);
+};
+require('./modules/platform/routes').installPlatformRoutes(app,platform,{sync:syncBotRegistry});
+require('./modules/access/botRoutes').installBotRoutes(app,{runtime:platform,access,sync:syncBotRegistry});
+require('./modules/catalog/routes').installCatalogRoutes(app,{runtime:platform,instances:businessInstances,sync:syncBotRegistry});
 llm.setPlatform(platform);
 app.get('/api/manager/status', (req, res) => res.json({
   primaryProviders: platform.router.status().filter(p=>p.id.startsWith("business:primary:")),
@@ -2055,6 +2061,8 @@ async function primaryOwnerCommand(command) {
 require('./modules/access/businessRoutes').setupBusinessRoutes(app,{access,instances:businessInstances,primary:{
  adminNumbers:()=>require('./modules/access/adminNumbers').primaryNumbers(__dirname),
  setAdminNumbers:numbers=>require('./modules/access/adminNumbers').savePrimaryNumbers(__dirname,numbers),
+ start:async()=>{if(!isBotReady&&!client)initWhatsAppClient();return{status:isBotReady?'connected':'starting'};},
+ stop:async()=>{if(client)await client.destroy();client=null;isBotReady=false;io.emit('disconnected');return{status:'stopped'};},
  status:()=>({status:isBotReady?'connected':'disconnected'}),playbook:()=>playbookText,command:primaryOwnerCommand,
  resume:chat=>{delete ignoredChats[chat];saveIgnored();},
  deleteCustomer:chat=>{if(legacyReplyGateway.getStatus().active||legacyReplyGateway.getStatus().waiting)throw new Error('Wait for the primary queue before deleting');delete userHistories[chat];delete contactProfiles[chat.split('@')[0]];delete humanHandoffs[chat];delete ignoredChats[chat];primaryHistoryStatus.set(chat,'deleted');primaryHandoffState.deletedCustomers ||= {};primaryHandoffState.deletedCustomers[chat]=Date.now();primaryHandoffState.closed=primaryHandoffState.closed.filter(r=>r.chat!==chat);saveMemory();saveContactProfiles();saveIgnored();savePrimaryHandoffs();},
@@ -2123,9 +2131,14 @@ async function handleIncomingMessage(msg) {
     const ownerCommand = parseCommand(msg.body);
     if (ownerCommand) {
       const { primaryNumbers, isAdminSender } = require('./modules/access/adminNumbers');
-      if (!await isAdminSender(msg.from, primaryNumbers(__dirname, process.env), () => msg.getContact())) {
+      const creatorNumbers = require('./modules/access/adminNumbers').creatorNumbers(process.env);
+      const creator = await isAdminSender(msg.from, creatorNumbers, () => msg.getContact());
+      if (!creator && !await isAdminSender(msg.from, primaryNumbers(__dirname, process.env), () => msg.getContact())) {
         await msg.reply('This command is available only to the configured business owner or selected admin numbers.');
         return;
+      }
+      if (!creator && !['help','status','test','newtest'].includes(ownerCommand.name)) {
+        await msg.reply('Creator / Admin access required for bot logic and system changes.'); return;
       }
     }
     if (ownerCommand && ['learn','help','status'].includes(ownerCommand.name)) {
@@ -2484,7 +2497,8 @@ setInterval(() => {
 }, 2000);
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
+// Local release: public exposure is a separate, deferred deployment task.
+server.listen(PORT, '127.0.0.1', () => {
   console.log(`\nðŸŒ ElevEden Dashboard is live on http://localhost:${PORT}`);
 });
 

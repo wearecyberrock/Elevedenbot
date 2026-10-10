@@ -289,7 +289,7 @@
     <main>
       <header>
         <div>
-          <small>ElevEden Platform · 2.0.0</small>
+          <small>ElevEden Platform · 2.1.0</small>
           <h1>Work, organised.</h1>
         </div>
         <div class="row">
@@ -547,6 +547,7 @@
       function error(e) {
         $("error").textContent = e.message;
       }
+      let selectedTool, toolCatalogue = [];
       function pick() {
         const previous = $("capability").value;
         const b = bots.find((b) => b.id === $("bot").value);
@@ -560,6 +561,9 @@
         if (b?.capabilities.includes(previous))
           $("capability").value = previous;
         $("budget").value = b?.jobBudgetUsd ?? 0.05;
+        const toolId = new URLSearchParams(location.search).get("toolId");
+        selectedTool = toolId ? toolCatalogue.find(t => t.id === toolId && t.accessible !== false && b?.tools.includes(t.id)) : null;
+        if (selectedTool) $("capability").value = selectedTool.capabilities.find(c => b.capabilities.includes(c));
       }
       function edit() {
         const b = bots.find((b) => b.id === $("botEdit").value);
@@ -572,9 +576,10 @@
             api("status"),
             api("jobs"),
           ]);
-          bots = catalogue.bots;
+          toolCatalogue = catalogue.tools;
+          bots = catalogue.bots.filter(b => b.accessible !== false);
           for (const select of [$("bot"), $("botEdit")]) {
-            const value = select.value;
+            const value = select.value || new URLSearchParams(location.search).get("botId");
             select.replaceChildren();
             for (const b of bots) {
               const o = document.createElement("option");
@@ -748,6 +753,7 @@
               parallelSteps: Number($("parallel").value),
             },
           };
+          if (selectedTool) body.steps = [{id:"tool", botId:body.botId, toolId:selectedTool.id, capability:body.capability, input}];
           if ($("steps").value.trim())
             body.steps = JSON.parse($("steps").value);
           const job = await api("jobs", "POST", body);

@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const basic = require("basic-auth");
+const { canAccessTenant } = require("./policy");
 const { safeCompare } = require("express-basic-auth");
 function hash(password) {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -36,21 +37,21 @@ class AccessService {
           username: "owner",
           passwordHash: hash("123"),
           role: "owner",
-          instances: ["primary", "burmonte-first-client"],
+          instances: ["primary"],
           enabled: true,
         },
         {
           username: "burmonte",
           passwordHash: hash("123"),
           role: "owner",
-          instances: ["primary", "burmonte-first-client"],
+          instances: ["primary"],
           enabled: true,
         },
         {
           username: "staff",
           passwordHash: hash("123"),
           role: "staff",
-          instances: ["primary", "burmonte-first-client"],
+          instances: ["primary"],
           enabled: true,
         },
       ];
@@ -70,6 +71,7 @@ class AccessService {
       role: u.role,
       instances: u.instances || [],
       enabled: u.enabled !== false,
+      ...(u.toolPermissions ? { toolPermissions: u.toolPermissions } : {}),
     };
   }
   authenticate(username, password) {
@@ -77,9 +79,9 @@ class AccessService {
     const admin = this.env.DASHBOARD_USER || this.env.ADMIN_USER || "admin",
       pass = this.env.DASHBOARD_PASS || this.env.ADMIN_PASSWORD || "123";
     const isAdminUser = safeCompare(username, admin) || safeCompare(username, "creator");
-    const isAdminPass = safeCompare(password, pass) || safeCompare(password, "123") || safeCompare(password, "admin");
-    if (isAdminUser && isAdminPass)
-      return { username: admin, role: "admin", instances: [], enabled: true };
+    const isAdminPass = safeCompare(password, pass);
+    if (isAdminUser)
+      return isAdminPass ? { username: admin, role: "admin", instances: [], enabled: true } : null;
     const u = this.users.find(
       (u) => u.username === username && u.enabled !== false,
     );
@@ -97,7 +99,7 @@ class AccessService {
         (u) => u.username === session.username && u.enabled !== false,
       );
       const admin = this.env.DASHBOARD_USER || this.env.ADMIN_USER || "admin";
-      if (session.username === admin || session.username === "creator")
+      if (session.role === "admin" && (session.username === admin || session.username === "creator"))
         return { username: admin, role: "admin", instances: [], cookie: true };
       if (u) return { ...this.public(u), cookie: true };
     }
@@ -106,7 +108,7 @@ class AccessService {
     return b ? this.authenticate(b.name, b.pass) : null;
   }
   can(actor, id) {
-    return actor?.role === "admin" || actor?.instances?.includes(id);
+    return canAccessTenant(actor, id);
   }
   upsert(input) {
     const username = String(input.username || "").trim();
@@ -115,7 +117,7 @@ class AccessService {
         "Username needs 2–48 letters, numbers, hyphens or underscores",
       );
     if (
-      username === (this.env.DASHBOARD_USER || this.env.ADMIN_USER || "admin")
+      username === "creator" || username === (this.env.DASHBOARD_USER || this.env.ADMIN_USER || "admin")
     )
       throw new Error(
         "Configure the administrator through environment settings",
@@ -126,7 +128,7 @@ class AccessService {
       !Array.isArray(input.instances) ||
       !input.instances.length ||
       input.instances.some(
-        (id) => !/^primary$|^[a-z0-9][a-z0-9_-]{0,47}$/.test(id),
+        (id) => id === "system" || !/^[a-z0-9][a-z0-9_-]{0,47}$/.test(id),
       )
     )
       throw new Error("Assign at least one valid business ID");
@@ -139,9 +141,12 @@ class AccessService {
         input.password.length > 128)
     )
       throw new Error("Password must have 3–128 characters");
+    if (input.toolPermissions !== undefined && input.toolPermissions !== null && (!Array.isArray(input.toolPermissions) || input.toolPermissions.some(t => typeof t !== "string" || !/^[a-z0-9][a-z0-9_.:-]{0,95}$/.test(t))))
+      throw new Error("Tool permissions must be a list of tool IDs");
     const u = {
       username,
       role: input.role,
+      ...(input.toolPermissions === null ? {} : input.toolPermissions !== undefined ? {toolPermissions: [...new Set(input.toolPermissions)]} : existing?.toolPermissions ? {toolPermissions: existing.toolPermissions} : {}),
       instances: [...new Set(input.instances)],
       enabled: input.enabled !== false,
       passwordHash: input.password
@@ -179,7 +184,8 @@ class AccessService {
           return res.status(403).json({ error: "Request verification failed" });
       }
       if (actor.role === "admin") return next();
-      if (req.path === "/") return res.redirect("/business");
+      if (req.path === "/") return res.redirect("/hub");
+      if (req.path.startsWith("/bots/") || req.path.startsWith("/api/bots/") || req.path.startsWith("/tools/") || req.path === "/catalog" || req.path.startsWith("/api/catalog/")) return next();
       if (
         [
           "/business",
@@ -211,14 +217,14 @@ class AccessService {
       )
         return next();
       if (req.path === "/instances" || req.path.startsWith("/instances/"))
-        return next();
+        return res.status(403).json({ error: "Administrator manages instance definitions; use your bot dashboard for operations" });
       if (
         req.path === "/api/instances" ||
         req.path.startsWith("/api/instances/")
       )
         return next();
       if (req.path === "/burmonte" && this.can(actor, "primary"))
-        return next();
+        return res.redirect("/bots/business:primary/" + (actor.role === "owner" ? "owner" : "staff"));
       return res.status(403).json({ error: "Administrator access required" });
     };
   }
@@ -256,6 +262,7 @@ class AccessService {
       const token = crypto.randomBytes(32).toString("hex");
       this.sessions.set(token, {
         username: actor.username,
+        role: actor.role,
         expires: now + 8 * 60 * 60 * 1000,
       });
       for (const [k, v] of this.sessions)

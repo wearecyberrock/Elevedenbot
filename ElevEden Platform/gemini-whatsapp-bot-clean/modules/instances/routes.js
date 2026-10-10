@@ -14,9 +14,10 @@ function setupInstances(app, options = {}) {
     if(id&&id!=='scenarios'&&!access.can(actor,id))return res.status(403).json({error:'Business access denied'});
     if(req.method==='POST'&&req.path==='/')return res.status(403).json({error:'Administrator creates business instances'});
     if(actor.role==='staff'&&req.method!=='GET')return res.status(403).json({error:'Owner access required'});
+    if(req.path.endsWith('/duplicate') || req.path.endsWith('/approve-lesson') || (req.path.endsWith('/simulations') && req.method !== 'GET'))return res.status(403).json({error:'Administrator access required'});
     if(req.method==='PUT'){
       const config=service.entry(id).config;
-      for(const field of ['credentials','ownerPhone','adminNumbers','phone'])if(field in req.body&&JSON.stringify(req.body[field])!==JSON.stringify(config[field]||(field==='adminNumbers'?[]:'')))return res.status(403).json({error:'Administrator manages phone and API bindings'});
+      for(const field of ['playbook','promptId','models','provider','verifiedEvidence','credentials','ownerPhone','adminNumbers','phone'])if(field in req.body&&JSON.stringify(req.body[field])!==JSON.stringify(config[field]||(field==='adminNumbers'?[]:'')))return res.status(403).json({error:'Administrator manages playbooks, prompts, phone and API bindings'});
     }
     next();
   });
