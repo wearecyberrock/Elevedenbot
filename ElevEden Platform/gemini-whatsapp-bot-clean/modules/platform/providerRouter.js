@@ -98,6 +98,7 @@ class ProviderRouter {
       const p = this.registry.providers.get(providerId);
       if (
         !p?.enabled ||
+        (request.providerId && p.id !== request.providerId) ||
         !p.capabilities.includes(request.capability) ||
         !this.registry.adapters.has(p.adapter) ||
         p.quality < (request.minQuality || 0)
@@ -272,6 +273,7 @@ class ProviderRouter {
             artifacts: result.artifacts || [],
             usage: result.usage || null,
             provider: provider.id,
+            adapter: provider.adapter,
             model: provider.model,
             costUsd: actual ?? cost,
             costIsEstimate: true,

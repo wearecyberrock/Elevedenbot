@@ -64,6 +64,8 @@ function createPlatform({
     maxConcurrent: settings.maxConcurrent,
   });
   runtime.env = env;
+  require("./collaboration").initializeSkills(runtime);
+  require("./mediaTools").registerMediaTools(runtime);
   runtime.configure = settings;
   runtime.paused = settings.paused === true;
   runtime.maxConcurrent = integer(settings.maxConcurrent, 4, 1, 32);

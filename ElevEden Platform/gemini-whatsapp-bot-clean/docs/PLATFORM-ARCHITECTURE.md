@@ -1,5 +1,7 @@
 # ElevEden 2.0 — architecture and understanding sheet
 
+This describes the original shared runtime. The 2.2 additions are [bounded collective workflows and organized media delivery](COLLECTIVE-WORKFLOWS.md), guided by [Eden's long-term collective superintelligence goal](EDEN-SUPERINTELLIGENCE-GOAL.md). `collaboration.js` compiles reusable skills, `mediaTools.js` renders bounded local video, and `deliverables.js` builds authorized manifests/ZIP downloads over the existing runtime and artifact store.
+
 ## What you are building
 
 You want a collection of specialised bots that can keep gaining abilities as technology changes. A bot might serve a business on WhatsApp, write software, analyse markets, work with documents, generate images or speak. It can use one provider, several providers, local tools, or an explicitly configured team of other bots. A team can contain another team.

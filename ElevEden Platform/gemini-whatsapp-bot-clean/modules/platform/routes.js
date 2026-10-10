@@ -45,6 +45,31 @@ function installPlatformRoutes(app, runtime, { sync = () => {} } = {}) {
       });
     }),
   );
+  router.get('/skills',wrap((req,res)=>res.json({skills:require('./collaboration').skillCatalogue(runtime)})));
+  router.get('/collaborators',wrap((req,res)=>res.json({collaborators:require('./collaboration').collaborators(runtime,req.actor,req.query.botId)})));
+  router.post('/skills/:skillId/plan',wrap((req,res)=>{
+    const plan=require('./collaboration').compileSkill(runtime,req.actor,req.params.skillId,req.body);
+    res.json({skillId:req.params.skillId,steps:plan.steps.map(({id,botId,providerId,capability,role,dependsOn,toolId,requireApproval})=>({id,botId,providerId,capability,role:role||'worker',dependsOn:dependsOn||[],toolId:toolId||null,requireApproval:requireApproval===true})),warning:'Configured providers may charge for execution. Model review is not proof of correctness.'});
+  }));
+  router.post('/skills/:skillId/jobs',wrap((req,res)=>{
+    const plan=require('./collaboration').compileSkill(runtime,req.actor,req.params.skillId,req.body);
+    res.status(202).json(publicJob(runtime.submit(req.actor,plan)));
+  }));
+  router.get('/jobs/:jobId/deliverables',wrap((req,res)=>res.json(require('./deliverables').deliverables(runtime,req.actor,req.params.jobId))));
+  router.get('/jobs/:jobId/package',wrap(async(req,res)=>{
+    const job=runtime.getJob(req.actor,req.params.jobId);
+    assert(!['queued','running'].includes(job.status),'not_finished','Wait for this task to finish before downloading its package.',409);
+    require('./deliverables').deliverables(runtime,req.actor,job.id);
+    res.set({'Content-Type':'application/zip','Content-Disposition':'attachment; filename="'+job.id+'.zip"','X-Content-Type-Options':'nosniff'});
+    try {await require('stream/promises').pipeline(require('stream').Readable.from(require('./deliverables').packageZip(runtime,req.actor,job.id)),res);}catch(e){if(!res.headersSent)throw e;res.destroy();}
+  }));
+  router.get('/artifacts/:artifactId/preview',wrap((req,res)=>{
+    const {meta,data}=runtime.artifacts.read(req.params.artifactId);
+    assert(runtime.can(req.actor,meta.tenant),'not_found','Artifact not found.',404);
+    assert(['image/png','image/jpeg','image/webp','audio/mpeg','audio/wav','audio/ogg','audio/mp4','video/mp4','video/webm'].includes(meta.mime),'preview_unavailable','Download this format to open it in its application.',415);
+    res.set({'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Content-Disposition':'inline; filename="'+meta.name+'"'});
+    res.type(meta.mime).send(data);
+  }));
   router.get(
     "/status",
     wrap((req, res) => res.json(runtime.status(req.actor))),
@@ -177,12 +202,12 @@ function installPlatformRoutes(app, runtime, { sync = () => {} } = {}) {
       assert(
         fields.length &&
           fields.every((f) =>
-            ["text", "expression", "attachments", "durationSeconds"].includes(
+            ["text", "expression", "attachments", "durationSeconds", "data"].includes(
               f,
             ),
           ),
         "invalid_grant",
-        "Share only text, expressions, attachments or audio duration.",
+        "Share only text, expressions, attachments, structured data or audio duration.",
       );
       const grant = {
         from: from.id,
@@ -261,6 +286,25 @@ function installPlatformRoutes(app, runtime, { sync = () => {} } = {}) {
       res.json(runtime.registry.restore(req.params.revisionId));
     }),
   );
+  router.post('/evaluations/compare',wrap(async(req,res)=>{
+    admin(req);
+    const cases=req.body.cases;
+    assert(Array.isArray(cases)&&cases.length>0&&cases.length<=3&&cases.every(c=>typeof c.equals==='string'||typeof c.contains==='string'),'invalid_evaluation','Use one to three cases with an expected value or required phrase.');
+    const rows=[];
+    for(const [index,c] of cases.entries()) {
+      const request={...req.body,input:c.input||{},idempotencyKey:undefined};
+      const plan=require('./collaboration').compileSkill(runtime,req.actor,req.body.skillId||'review-refine',request);
+      const baselineStart=Date.now();
+      const baseline=await runtime.run(req.actor,{botId:req.body.botId,steps:[{id:'answer',capability:'text',providerId:req.body.baselineProviderId||null,input:c.input||{}}],options:{budgetUsd:req.body.options?.budgetUsd,cacheTtlMs:0}});
+      const baselineDurationMs=Date.now()-baselineStart,start=Date.now();
+      const collective=await runtime.run(req.actor,plan);
+      const grade=job=>({jobId:job.id,status:job.status,output:job.output?.text||'',passed:job.status==='completed'&&(c.equals===undefined||job.output?.text===c.equals)&&(c.contains===undefined||job.output?.text?.includes(c.contains)),estimatedCostUsd:job.estimatedCostUsd});
+      rows.push({case:index,baseline:{...grade(baseline),durationMs:baselineDurationMs},collective:{...grade(collective),durationMs:Date.now()-start}});
+    }
+    const evaluation={id:'evaluation-'+require('crypto').randomUUID(),botId:req.body.botId,createdAt:new Date().toISOString(),type:'single-vs-collective',results:rows,
+      summary:{cases:rows.length,baselinePassed:rows.filter(r=>r.baseline.passed).length,collectivePassed:rows.filter(r=>r.collective.passed).length,wins:rows.filter(r=>!r.baseline.passed&&r.collective.passed).length,regressions:rows.filter(r=>r.baseline.passed&&!r.collective.passed).length}};
+    runtime.store.put('evaluations',evaluation.id,evaluation);res.json(evaluation);
+  }));
   router.post(
     "/evaluations",
     wrap(async (req, res) => {

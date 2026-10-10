@@ -128,3 +128,7 @@ npm test
 Browser checks are available through `npm run test:catalog-ui`, `npm run test:platform-ui`, `npm run test:dashboard` and `npm run test:boot`. Their current test fixtures use `/usr/bin/chromium`; adapt that executable path for a different test machine.
 
 Read [the local release report](../RELEASE-2.1.0.md) for the Burmonte pilot checklist and verification limits. Test real WhatsApp delivery, reconnections, representative replies, human handoffs, provider outages, budgets and cross-business isolation before considering internet/mobile/cloud deployment.
+
+## Collective intelligence addition
+
+For the final 2.2 foundation, read [Eden's long-term superintelligence goal and the Island Kitchen media-package story](EDEN-SUPERINTELLIGENCE-GOAL.md), with [workflow setup instructions](COLLECTIVE-WORKFLOWS.md). The existing role/duplication/pilot scenario below remains the client-testing checklist. The long-term goal does not imply achieved superintelligence; feature work now pauses for local client testing.

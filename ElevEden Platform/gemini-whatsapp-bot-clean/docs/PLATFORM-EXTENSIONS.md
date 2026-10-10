@@ -1,5 +1,7 @@
 # Extend ElevEden without editing the application core
 
+Version 2.2 adds [reusable collective skills, pinned models, review gates, media handoffs and ZIP delivery](COLLECTIVE-WORKFLOWS.md). Trusted modules can call `runtime.registerSkill(...)` in addition to registering tools/adapters/bots. The permanent direction is [Eden's collective superintelligence goal](EDEN-SUPERINTELLIGENCE-GOAL.md).
+
 ## Local catalog lifecycle
 
 Use `/catalog` for normal creation and duplication. Categories are Business bots (`business_bot`), Software tools (`software_tool`, including Chappa/Quantgent and reusable functions), and Downloads (`download`). Open-source status and license are metadata rather than a fourth execution category.

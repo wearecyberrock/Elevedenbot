@@ -352,10 +352,10 @@
               /></label>
             </div>
             <label
-              >Optional image, audio or document<input
+              >Optional image, audio, video or document<input
                 id="attachment"
                 type="file"
-                accept="image/png,image/jpeg,image/webp,audio/*,application/pdf" /></label
+                accept="image/png,image/jpeg,image/webp,audio/*,video/mp4,video/webm,application/pdf" /></label
             ><label
               >Audio duration in seconds (required for transcription)<input
                 id="duration"
@@ -365,6 +365,19 @@
               ><input id="planning" type="checkbox" /> Ask an AI to plan this
               task (adds a paid call)</label
             >
+            <label>Workflow skill<select id="skill">
+              <option value="">Direct task · one worker</option>
+              <option value="review-refine">Draft, review, revise and check</option>
+              <option value="compare-synthesize">Compare independent proposals and synthesize</option>
+              <option value="creative-pack">Business image, narration and video package</option>
+            </select></label>
+            <div id="skillSettings" hidden>
+              <label>Contributors · select up to ten allowed models<select id="contributors" multiple style="min-height:120px"></select></label>
+              <label>Reviewer<select id="reviewer"></select></label>
+              <label>Acceptance criteria<textarea id="criteria" placeholder="Approved facts, audience, tone, format and what a good result must satisfy…"></textarea></label>
+              <p>Additional stages may cost more. A final model review can flag issues; preview media before publishing. Missing resources are reported before this workflow starts.</p>
+              <button type="button" id="checkPlan">Check workflow setup</button><pre id="planSummary"></pre>
+            </div>
             <details id="collabDetails">
               <summary>🤝 Multi-AI Collaboration & Team Workflows</summary>
               <p>
@@ -417,6 +430,7 @@
           </div>
           <pre id="output">Select a job to view its results.</pre>
           <p id="resultMeta"></p>
+          <p id="reviewSummary"></p><a id="packageDownload" hidden>Download organized package (.zip)</a>
           <div id="files"></div>
           <details>
             <summary>🔍 Technical JSON & Step Audit</summary>
@@ -510,6 +524,7 @@
 [{"capability":"math","input":{"text":"(12+8)*3"},"equals":"60"}]</textarea
           >
           <button id="evaluate">Run checks for selected bot</button>
+          <button id="compareEvaluation" type="button">Compare direct vs selected skill</button>
           <pre id="evaluationResult">No checks run.</pre>
           <label>Previous configurations<select id="revision"></select></label>
           <p>
@@ -564,7 +579,32 @@
         const toolId = new URLSearchParams(location.search).get("toolId");
         selectedTool = toolId ? toolCatalogue.find(t => t.id === toolId && t.accessible !== false && b?.tools.includes(t.id)) : null;
         if (selectedTool) $("capability").value = selectedTool.capabilities.find(c => b.capabilities.includes(c));
+        loadCollaborators().catch(error);
       }
+      async function loadCollaborators() {
+        const botId=$('bot').value;if(!botId)return;
+        const data=await api('collaborators?botId='+encodeURIComponent(botId));
+        if($('bot').value!==botId)return;
+        for(const select of [$('contributors'),$('reviewer')]) {
+          const selected=Array.from(select.selectedOptions).map(o=>o.value),fresh=!select.options.length;select.replaceChildren();
+          for(const [index,c] of data.collaborators.entries()) {
+            if(!c.configured)continue;
+            const o=document.createElement('option');o.value=JSON.stringify({botId:c.botId,providerId:c.providerId});o.textContent=c.botName+' · '+c.model;
+            o.selected=selected.includes(o.value)||(fresh&&(select.multiple?index<2:index===1));select.append(o);
+          }
+        }
+      }
+      function skillRequest(input,options={}) {
+        return {botId:$('bot').value,input,criteria:$('criteria').value,
+          contributors:Array.from($('contributors').selectedOptions).map(o=>JSON.parse(o.value)),
+          reviewer:$('reviewer').value?JSON.parse($('reviewer').value):undefined,options};
+      }
+      $('skill').onchange=()=>{
+        const active=!!$('skill').value;$('skillSettings').hidden=!active;$('capability').disabled=active;
+        $('planning').disabled=active;$('collabDetails').hidden=active;
+        if(active)$('planning').checked=false;
+      };
+      $('checkPlan').onclick=async()=>{try{const p=await api('skills/'+$('skill').value+'/plan','POST',skillRequest({text:$('input').value}));$('planSummary').textContent=p.steps.map(s=>s.id+' · '+s.capability+' · '+s.role).join(' → ');}catch(e){$('planSummary').textContent=e.message;}};
       function edit() {
         const b = bots.find((b) => b.id === $("botEdit").value);
         $("botJson").value = JSON.stringify(b, null, 2);
@@ -576,6 +616,10 @@
             api("status"),
             api("jobs"),
           ]);
+          const skillDefinitions=await api('skills');
+          const chosenSkill=$('skill').value;
+          for(const skill of skillDefinitions.skills)if(!Array.from($('skill').options).some(o=>o.value===skill.id)){const o=document.createElement('option');o.value=skill.id;o.textContent=skill.name;$('skill').append(o);}
+          $('skill').value=chosenSkill;
           toolCatalogue = catalogue.tools;
           bots = catalogue.bots.filter(b => b.accessible !== false);
           for (const select of [$("bot"), $("botEdit")]) {
@@ -701,12 +745,22 @@
           2,
         );
         $("files").replaceChildren();
-        for (const a of j.output?.artifacts || []) {
-          const link = document.createElement("a");
-          link.href = "/api/platform/artifacts/" + a.id;
-          link.textContent = a.name + " · " + a.mime;
-          link.download = a.name;
-          $("files").append(link);
+        $('packageDownload').hidden=true;$('reviewSummary').textContent='';
+        if(!['queued','running'].includes(j.status)) {
+          const d=await api('jobs/'+id+'/deliverables');
+          $('reviewSummary').textContent=(d.review.approved===true?'Final model review approved. ':d.review.approved===false?'Review requires changes. ':'No final model review requested. ')+(d.mediaReviewRequired?'Preview media before publishing. ':'')+d.distinctModels+' distinct configured model identities recorded.';
+          $('packageDownload').hidden=false;$('packageDownload').href='/api/platform/jobs/'+id+'/package';
+          for(const file of d.files) {
+            const row=document.createElement('div'),label=document.createElement('p'),link=document.createElement('a');
+            label.textContent=file.step+' · '+file.role;link.href=file.download;link.download=file.name;link.textContent=file.name+' · '+file.mime;row.append(label,link);
+            if(file.preview) {
+              const media=document.createElement(file.mime.startsWith('image/')?'img':file.mime.startsWith('audio/')?'audio':'video');
+              media.src=file.preview;media.style.maxWidth='100%';media.style.display='block';
+              if(media.tagName==='IMG'){media.alt=file.name;media.loading='lazy';}else{media.controls=true;media.preload='metadata';}
+              row.append(media);
+            }
+            $('files').append(row);
+          }
         }
         if (["queued", "running"].includes(j.status))
           timer = setTimeout(() => show(id).catch(error), 1500);
@@ -723,8 +777,8 @@
           const input = { text: $("input").value };
           const file = $("attachment").files[0];
           if (file) {
-            if (file.size > 8 * 1024 * 1024)
-              throw Error("Use files under 8 MB.");
+            if (file.size > 20 * 1024 * 1024)
+              throw Error("Use files under 20 MB.");
             const data = await new Promise((resolve, reject) => {
               const r = new FileReader();
               r.onload = () => resolve(String(r.result).split(",")[1]);
@@ -754,9 +808,11 @@
             },
           };
           if (selectedTool) body.steps = [{id:"tool", botId:body.botId, toolId:selectedTool.id, capability:body.capability, input}];
-          if ($("steps").value.trim())
+          if (!$('skill').value && $("steps").value.trim())
             body.steps = JSON.parse($("steps").value);
-          const job = await api("jobs", "POST", body);
+          const job = $('skill').value
+            ? await api('skills/'+$('skill').value+'/jobs','POST',{...skillRequest(input,body.options),idempotencyKey:body.idempotencyKey})
+            : await api("jobs", "POST", body);
           $("taskStatus").textContent = "Job created: " + job.id;
           await show(job.id);
         } catch (e) {
@@ -868,6 +924,7 @@
           error(e);
         }
       };
+      $('compareEvaluation').onclick=async()=>{const button=$('compareEvaluation');button.disabled=true;try{if(!$('skill').value)throw Error('Choose a reviewed workflow skill first.');const request=skillRequest({text:$('input').value},{budgetUsd:Number($('budget').value)});const result=await api('evaluations/compare','POST',{...request,skillId:$('skill').value,baselineProviderId:request.contributors[0]?.providerId,cases:JSON.parse($('evaluationJson').value)});$('evaluationResult').textContent=JSON.stringify(result,null,2);}catch(e){error(e);}finally{button.disabled=false;}};
       $("evaluate").onclick = async () => {
         try {
           const result = await api("evaluations", "POST", {

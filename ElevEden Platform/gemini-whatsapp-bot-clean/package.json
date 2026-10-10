@@ -1,6 +1,6 @@
 {
   "name": "eleveden-platform",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "ElevEden Modular Autonomous Multi-Agent Platform",
   "main": "index.js",
   "scripts": {
@@ -18,7 +18,9 @@
     "test:platform": "node tests/test_platform.js",
     "test:platform-ui": "node tests/test_platform_ui.js",
     "test:catalog": "node tests/test_catalog_lifecycle.js",
-    "test:catalog-ui": "node tests/test_catalog_ui.js"
+    "test:catalog-ui": "node tests/test_catalog_ui.js",
+    "test:collective": "node tests/test_collective_workflows.js",
+    "test:collective-ui": "node tests/test_collective_ui.js"
   },
   "keywords": [],
   "author": "",

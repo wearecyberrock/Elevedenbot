@@ -1,10 +1,12 @@
-# ElevEden 2.1.0 · Local client-test release
+# ElevEden 2.2.0 · Local collective workflow release
 
 ElevEden organises independent bots and businesses through a shared task runtime, provider registry and cost controls. Burmonte remains a business bot with its own customer context and console. Chappa and Quantgent retain their existing workspaces.
 
 For a plain-language walkthrough and startup steps, read [the Burmonte → Island Kitchen scenario and testing guide](docs/USER-SCENARIO-AND-TESTING.md).
 
 Start with [the architecture and understanding sheet](docs/PLATFORM-ARCHITECTURE.md), [the extension guide](docs/PLATFORM-EXTENSIONS.md), and [the local release report](RELEASE-2.1.0.md).
+
+The long-term ambition is recorded in [Eden's collective superintelligence goal](docs/EDEN-SUPERINTELLIGENCE-GOAL.md). Version 2.2 adds bounded multi-model review/synthesis and creative media workflows, safe previews, organized ZIP delivery and baseline comparison. Read [the 2.2 release report](RELEASE-2.2.0.md) and [workflow setup guide](docs/COLLECTIVE-WORKFLOWS.md). Better results must be measured; adding agents is not proof of superintelligence.
 
 ## Run
 
@@ -24,7 +26,7 @@ Owners operate their assigned businesses and manage staff from the bot owner das
 
 ## Checks
 
-`npm test` runs 20 suites, including platform budget/isolation/recovery checks, real SDK protocols against local fixtures, and a full application cold start with provider keys removed. `npm run test:catalog-ui`, `npm run test:platform-ui`, `npm run test:dashboard`, and `npm run test:boot` run Chromium checks. Browser tests use `/usr/bin/chromium` in this test environment.
+`npm test` runs 21 suites, including collective review/media/security checks, platform budget/isolation/recovery checks, real SDK protocols against local fixtures, and a full application cold start with provider keys removed. `npm run test:collective-ui`, `npm run test:catalog-ui`, `npm run test:platform-ui`, `npm run test:dashboard`, and `npm run test:boot` run Chromium checks. Browser tests use `/usr/bin/chromium` in this test environment. Collective media integration tests also require FFmpeg/FFprobe and Python 3 for ZIP validation.
 
 The file-backed platform runtime supports one application process. Multi-host workers need transactional shared storage and a shared queue before deployment. Provider prices and spend are estimates; live savings and answer quality require a representative production benchmark.
 
