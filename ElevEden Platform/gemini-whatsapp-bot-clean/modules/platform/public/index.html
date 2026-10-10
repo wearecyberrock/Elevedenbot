@@ -157,12 +157,21 @@
       #error {
         color: #ff889c;
       }
+      .jobs {
+        max-height: 420px;
+        overflow-y: auto;
+        padding-right: 6px;
+      }
       .jobs button {
         font-size: 12px;
       }
       .job {
-        padding: 14px 0;
+        padding: 12px 8px;
         border-bottom: 1px solid var(--line);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
       }
       .job strong {
         font-size: 13px;
@@ -324,6 +333,21 @@
       <div class="grid">
         <section>
           <h2>Create a task</h2>
+          <div class="explainer" style="background: color-mix(in srgb, #7c5cff 12%, var(--panel)); border-color: color-mix(in srgb, #7c5cff 35%, var(--line)); margin-bottom: 14px;">
+            <h3 style="color: #a48eff;">⚡ Autonomous Multi-Model Delegation</h3>
+            <p>Write your goal below. ElevEden's Manager AI plans the steps and routes work across authorized engines automatically in the background.</p>
+            <div style="display: flex; gap: 14px; margin-top: 10px; font-size: 12px; color: var(--ink); flex-wrap: wrap;">
+              <label style="margin: 0; display: flex; align-items: center; gap: 5px; cursor: pointer;">
+                <input type="checkbox" id="authOpenAI" checked /> OpenAI (GPT-4o / Voice)
+              </label>
+              <label style="margin: 0; display: flex; align-items: center; gap: 5px; cursor: pointer;">
+                <input type="checkbox" id="authGemini" checked /> Google Gemini (Flash / Vision)
+              </label>
+              <label style="margin: 0; display: flex; align-items: center; gap: 5px; cursor: pointer;">
+                <input type="checkbox" id="authOpenRouter" checked /> OpenRouter (Llama / DeepSeek)
+              </label>
+            </div>
+          </div>
           <form id="task">
             <label>Bot<select id="bot"></select></label
             ><label>Capability<select id="capability"></select></label
