@@ -91,5 +91,5 @@ const root=path.resolve(__dirname,'..');
   }
   assert.deepEqual(variantErrors,[]);
   console.log('PASS: all three bot screens, distinct themed graphics, clean voice/effects playback, independent session identities, owner asset permissions, protected APIs, desktop/mobile layout, gesture-started sound, timed intro, replay, per-tab completion, keyboard skip, silent mode, reduced motion and audio-failure fallback.');
- }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true});}
+ }finally{if(browser)await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -4,98 +4,25 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   /><title>Business desk · Eleveden</title
-  ><style>
-    body {
-      background: #0b1220;
-      color: #eef4ff;
-      font: 15px system-ui;
-      margin: 0;
-      padding: 20px;
-    }
-    main {
-      max-width: 1050px;
-      margin: auto;
-    }
-    a {
-      color: #9ccfff;
-    }
-    input,
-    select,
-    textarea,
-    button {
-      box-sizing: border-box;
-      background: #152137;
-      color: inherit;
-      border: 1px solid #456;
-      border-radius: 7px;
-      padding: 10px;
-      max-width: 100%;
-    }
-    button {
-      cursor: pointer;
-    }
-    textarea {
-      width: 100%;
-      min-height: 90px;
-    }
-    section,
-    details {
-      background: #101c30;
-      padding: 16px;
-      border: 1px solid #33445e;
-      border-radius: 10px;
-      margin: 14px 0;
-    }
-    pre {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      max-height: 350px;
-      overflow: auto;
-    }
-    .row {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-    #error {
-      color: #ffaaaa;
-    }
-    .overdue {
-      color: #ff9d9d;
-    }
-    small {
-      color: #afbdd2;
-    }
-  </style>
+  ><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono&display=swap" rel="stylesheet"><script>try{document.documentElement.dataset.theme=localStorage.getItem("eleveden-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch{document.documentElement.dataset.theme="dark"}</script><style>
+:root{color-scheme:light;--bg:#eef1fb;--panel:rgba(255,255,255,.76);--solid:#fff;--field:#f1f4fc;--line:rgba(40,55,110,.14);--ink:#101a3a;--muted:#5b6788;--blue:#2f7cf6;--violet:#7c5cff;--good:#128b61;--shadow:0 18px 60px rgba(38,50,95,.08)}
+:root[data-theme=dark]{color-scheme:dark;--bg:#060a18;--panel:rgba(17,23,52,.72);--solid:#111838;--field:#0e1630;--line:rgba(140,160,255,.18);--ink:#e9eeff;--muted:#95a2cf;--blue:#4d9bff;--violet:#9b7bff;--good:#2fd394;--shadow:0 18px 60px rgba(0,0,0,.22)}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:15px 'Manrope',system-ui,sans-serif;line-height:1.6}body:before{content:'';position:fixed;inset:0;z-index:-1;background:radial-gradient(ellipse at 12% 5%,#7c5cff20,transparent 50%),radial-gradient(ellipse at 90% 20%,#12bfe020,transparent 45%),radial-gradient(ellipse at 60% 100%,#ff7a2f10,transparent 50%);pointer-events:none}main{max-width:1320px;margin:auto;padding:26px 32px 60px}h1,h2,p{margin-top:0}h1{font-size:27px;letter-spacing:-1px;margin:0}h1 span{background:linear-gradient(110deg,var(--blue),var(--violet),#ff7a2f);background-clip:text;color:transparent}h2{font-size:19px;letter-spacing:-.4px}a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}button,input,select,textarea{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:11px 14px;background:var(--field);max-width:100%}button{cursor:pointer;transition:transform .18s,background .18s}button:hover{background:var(--solid);transform:translateY(-1px)}button:disabled{opacity:.55;cursor:wait}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:3px}textarea{width:100%;min-height:95px;resize:vertical}section,#passwordPanel{background:var(--panel);backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:22px;padding:24px;box-shadow:var(--shadow);margin:0 0 20px}section>p{color:var(--muted)}.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.topbar{justify-content:space-between;margin-bottom:22px}.brand-block{display:flex;align-items:center;gap:14px}.brandmark{width:48px;height:48px;display:grid;place-items:center;border-radius:16px;background:linear-gradient(135deg,var(--blue),var(--violet));color:#fff;font-size:26px;box-shadow:0 5px 25px #7c5cff40}.eyebrow{font:11px 'JetBrains Mono',monospace;letter-spacing:2px;color:var(--muted);text-transform:uppercase}.account{font-size:13px;color:var(--muted)}nav{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:26px}nav a{padding:8px 14px;border-radius:10px;color:var(--muted)}nav .active{color:var(--blue);background:#4d9bff16;font-weight:700}.hero{display:flex;justify-content:space-between;align-items:center;gap:24px;margin-bottom:22px}.hero h2{font-size:32px;margin-bottom:5px}.hero p{color:var(--muted);margin:0}.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:24px 0}.stat{padding:19px 22px;background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}.stat strong{display:block;font-size:30px;letter-spacing:-1px}.stat span{color:var(--muted);font-size:12px}.stat:first-child strong{color:var(--blue)}.stat:nth-child(2) strong{color:#ff8a45}.stat:nth-child(3) strong{color:var(--violet)}.stat:nth-child(4) strong{color:var(--good)}.desk-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:22px;align-items:start}.note{padding:14px 18px;border:1px solid var(--line);border-radius:14px;color:var(--muted);font-size:12px;background:var(--field);margin-bottom:20px}.section-heading{justify-content:space-between;margin-bottom:18px}.section-heading h2{margin:0}.badge{font:11px 'JetBrains Mono',monospace;color:var(--good);padding:5px 9px;background:#12a36a12;border:1px solid #12a36a35;border-radius:8px}#chats>details{border:1px solid var(--line);border-radius:14px;background:var(--field);margin:12px 0;padding:16px}summary{cursor:pointer;font-size:13px;font-weight:600;overflow-wrap:anywhere}details[open]>summary{padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:16px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:380px;overflow:auto;font:12px/1.8 'JetBrains Mono',monospace;padding:14px;border-radius:12px;background:var(--bg)}form button{margin-top:10px;background:linear-gradient(110deg,var(--blue),var(--violet));color:#fff;border:0}#chats details>button{margin:10px 6px 0 0;font-size:12px}#chats details>button:last-child{color:var(--muted)}#error{color:#e15b6b}.overdue{color:#e15b6b}small{color:var(--muted)}[hidden]{display:none!important}#passwordForm input{width:100%;margin-top:12px}.search{width:240px}.empty{padding:24px;color:var(--muted);text-align:center}.theme-toggle{min-width:110px}#backup{font-size:12px}.connection{color:var(--muted);font-size:12px}.conversation-meta{display:flex;justify-content:space-between;gap:10px;margin-bottom:16px;color:var(--muted);font-size:12px}
+.transcript{display:flex;flex-direction:column;gap:12px;padding:6px 0 20px;max-height:400px;overflow:auto}.message{width:fit-content;max-width:88%;padding:12px 16px;border:1px solid var(--line);border-radius:16px;background:var(--solid);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}.message small{display:block;margin-bottom:5px;font-size:10px;text-transform:uppercase;letter-spacing:1px}.message.outgoing{align-self:flex-end;background:#4d9bff16;border-color:#4d9bff35;border-bottom-right-radius:4px}.message.incoming{border-bottom-left-radius:4px}@media(max-width:1000px){.desk-grid{grid-template-columns:1fr}.hero{align-items:flex-start;flex-direction:column}.topbar .row{gap:8px}.stats{gap:10px}.stat{padding:14px}}
+@media(max-width:600px){main{padding:20px 16px 40px}.topbar{align-items:flex-start;gap:16px}.stats{grid-template-columns:repeat(2,1fr)}.hero h2{font-size:27px}section{padding:18px}h1{font-size:22px}.brandmark{width:40px;height:40px}.search{width:100%}.section-heading{align-items:flex-start}.toolbar{width:100%}.toolbar select{width:100%}nav a{padding:7px 9px}.eden-replay{font-size:11px}}
+</style>
 <link rel="stylesheet" href="/eden/boot.css"><script src="/eden/boot.js" defer></script>
+<link rel="stylesheet" href="/eden/workspace.css"><script src="/eden/workspace.js" defer></script>
   <main>
-    <div class="row">
-      <h1>Business desk · 1.2.0</h1>
-      <button type="button" class="eden-replay" data-eden-replay>Replay Eden intro</button>
-      <span id="user"></span><button id="logout">Sign out</button>
-    </div>
-    <nav>
-      <a id="dashboard" href="/login?view=dashboard">Full dashboard</a> ·
-      <a href="/customers">Find customers</a> ·
-      <a href="/instances/">Phone instances</a> ·
-      <a id="access" href="/access" hidden>Manage access</a>
-    </nav>
+    <header class="row topbar">
+      <div class="brand-block"><div class="brandmark" aria-hidden="true">E</div><div><div class="eyebrow">ElevEden / workspace</div><h1>Business <span>desk</span></h1></div></div>
+      <div class="row"><button id="theme" class="theme-toggle" type="button">Light mode</button><button type="button" class="eden-replay" data-eden-replay>Replay Eden intro</button><span class="account" id="user"></span><button id="logout">Sign out</button></div>
+    </header>
+    <nav aria-label="Workspace"><a class="active" href="/business">Overview</a><a href="/customers">Customers</a><a href="/instances/">Phone instances</a><a id="dashboard" href="/login?view=dashboard">Full dashboard ↗</a><a id="access" href="/access" hidden>Manage access</a></nav>
     <p id="error" role="alert"></p>
-    <div class="row">
-      <select id="business" aria-label="Business"></select
-      ><button id="refresh">Refresh conversations</button
-      ><a id="backup" href="#">Download business data backup</a>
-    </div>
-    <p>
-      Handoffs stay paused until someone resolves them. Red waiting times
-      indicate more than eight minutes without a confirmed staff reply. Sending
-      a reply does not automatically resume the AI.
-    </p>
-    <section>
-      <h2>Conversations</h2>
-      <div id="chats"></div>
-    </section>
+    <div class="hero"><div><div class="eyebrow">Your business, in focus</div><h2>Good to have you here.</h2><p>Keep conversations moving. Give your team the context they need.</p></div><div class="toolbar"><select id="business" aria-label="Business"></select><button id="refresh">↻ Refresh</button><a id="backup" href="#">Export business data ↗</a></div></div>
+    <div class="stats" aria-label="Business overview"><div class="stat"><strong id="statChats">—</strong><span>Conversations</span></div><div class="stat"><strong id="statWaiting">—</strong><span>Needs your team</span></div><div class="stat"><strong id="statMessages">—</strong><span>Saved messages</span></div><div class="stat"><strong id="statResolved">—</strong><span>Resolved handoffs</span></div></div>
+    <div class="desk-grid"><section><div class="row section-heading"><h2>Conversation hub</h2><input class="search" id="search" placeholder="Search conversation IDs…" aria-label="Search conversations"></div><div class="conversation-meta"><span>Customer history & team replies</span><span id="updated">Waiting for data</span></div><p class="note">Handoffs remain paused until resolved. Red waiting times flag more than eight minutes without a confirmed staff reply.</p><div id="chats"></div></section><aside>
     <section id="adminNumbersPanel" hidden>
       <h2>WhatsApp admin numbers</h2>
       <p>Only these sender numbers can run CMD commands for the selected business. Enter one number per line, including country code. Leave empty to block all WhatsApp commands. Changes apply immediately.</p>
@@ -138,9 +65,13 @@
         /><button>Change password and sign out</button>
       </form>
     </details>
+    </aside></div>
   </main>
   <script>
     const $ = (id) => document.getElementById(id);
+    function themeLabel(){ $('theme').textContent = document.documentElement.dataset.theme === 'dark' ? '☀ Light mode' : '☾ Dark mode'; }
+    $('theme').onclick = () => { document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; try {localStorage.setItem('eleveden-theme',document.documentElement.dataset.theme);}catch{} themeLabel(); }; themeLabel();
+    $('search').oninput = render;
     let actor,
       rows,
       staff = [];
@@ -190,6 +121,7 @@
         rows = d;
         staff = s.users;
         render();
+        $("updated").textContent = "Updated " + new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
         $("backup").href = endpoint("backup");
         $('adminNumbersPanel').hidden = actor.role !== 'admin';
         if(actor.role === 'admin') {
@@ -208,6 +140,12 @@
       return b;
     }
     function render() {
+      if (!rows) return;
+      const ids = [...new Set([...Object.keys(rows.attention),...Object.keys(rows.chats)])];
+      $('statChats').textContent = ids.length;
+      $('statWaiting').textContent = Object.keys(rows.attention).length;
+      $('statMessages').textContent = Object.values(rows.chats).reduce((n,m)=>n+m.length,0);
+      $('statResolved').textContent = rows.closed.length;
       $("chats").replaceChildren();
       for (const chat of [
         ...new Set([
@@ -215,6 +153,7 @@
           ...Object.keys(rows.chats),
         ]),
       ]) {
+        if(!chat.toLowerCase().includes($('search').value.toLowerCase())) continue;
         const h = rows.attention[chat],
           details = document.createElement("details"),
           title = document.createElement("summary");
@@ -257,18 +196,20 @@
             }),
           );
         }
-        const pre = document.createElement("pre");
-        pre.textContent = (rows.chats[chat] || [])
-          .map(
-            (m) =>
-              (m.staff ? "Staff " + m.staff : m.role) +
-              ": " +
-              (m.text ||
-                m.parts?.map((p) => p.text || "").join(" ") ||
-                "[media]"),
-          )
-          .join("\n\n");
-        details.append(pre);
+        const transcript = document.createElement('div');
+        transcript.className = 'transcript';
+        transcript.setAttribute('aria-label','Conversation history');
+        for(const message of rows.chats[chat] || []) {
+          const bubble = document.createElement('div');
+          bubble.className = 'message ' + (message.role === 'user' ? 'incoming' : 'outgoing');
+          const label = document.createElement('small');
+          label.textContent = message.staff ? 'Team · ' + message.staff : message.role === 'user' ? 'Customer' : 'AI assistant';
+          const body = document.createElement('div');
+          body.textContent = message.text || message.parts?.map(p=>p.text || '').join(' ') || '[media]';
+          bubble.append(label,body);transcript.append(bubble);
+        }
+        if(!transcript.childElementCount) transcript.textContent='No saved messages yet.';
+        details.append(transcript);
         const form = document.createElement("form"),
           text = document.createElement("textarea"),
           send = document.createElement("button");
@@ -383,6 +324,8 @@
           o.textContent = b.label + " · " + b.status;
           $("business").append(o);
         }
+        const requested = new URLSearchParams(location.search).get('business');
+        if (d.businesses.some(b=>b.id===requested)) $('business').value=requested;
         if (d.businesses.length) load();
         else
           $("chats").textContent =

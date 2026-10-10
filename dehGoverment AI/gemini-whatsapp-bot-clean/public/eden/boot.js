@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  const loginMode = document.currentScript?.dataset.login === 'true';
   const bot = document.currentScript?.dataset.bot || 'eden';
   const variants = {
     eden: {name:'Eden',title:'EDEN',tagline:'Your AI orchestrator',eyebrow:'INTELLIGENCE, IN HARMONY',greeting:'Hi, I’m Eden, your AI orchestrator.',duration:7.2,voiceAt:2.7,closingAt:5.8,initial:'Eden is coming into focus.',stages:['Bringing the interface to life.','Hi, I’m Eden, your AI orchestrator.','Your workspace awaits.'],footer:'Designed to bring it all together.'},
@@ -55,6 +56,11 @@
   volume.value = String(Number.isFinite(savedVolume) ? Math.max(0, Math.min(100, savedVolume)) : 75);
   audio.volume = Number(volume.value) / 100;
   volume.addEventListener('input', () => { audio.volume = Number(volume.value) / 100; write(preferences, volumeKey, volume.value); });
+  if(loginMode) {
+    const film = document.createElement('label'); film.className='eden-film-option';
+    film.innerHTML='<input type="checkbox" id="filmDelay" checked> 10-second black screen before the intro';
+    find('.eden-actions').append(film);
+  }
   const startButton = find('.eden-start');
   const silentButton = find('.eden-silent');
   const status = find('.eden-status');
@@ -64,7 +70,7 @@
   const bars = [...dialog.querySelectorAll('.eden-wave i')];
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let playing = false, closing = false, frame = 0, watchdog = 0, closeTimer = 0;
-  let context, analyser, frequencies, returnFocus;
+  let context, analyser, frequencies, returnFocus, filmTimer;
   function reset() {
     audio.pause(); audio.currentTime = 0;
     playing = false; closing = false;
@@ -86,7 +92,7 @@
   function finish() {
     if (!dialog.open || closing) return;
     closing = true; playing = false;
-    clearTimeout(watchdog); cancelAnimationFrame(frame);
+    clearTimeout(watchdog); clearTimeout(filmTimer); dialog.querySelector(".eden-film-screen")?.remove(); cancelAnimationFrame(frame);
     audio.pause();
     if (context?.state === 'running') context.suspend().catch(() => {});
     status.textContent = 'Welcome to your workspace.';
@@ -160,11 +166,23 @@
   }
   audio.addEventListener('ended',finish);
   audio.addEventListener('error',() => { if(playing) status.textContent='Sound unavailable. Continuing visually.'; });
-  startButton.addEventListener('click',()=>start(true));
-  silentButton.addEventListener('click',()=>start(false));
+  function begin(withSound) {
+    if(!loginMode || !find('#filmDelay')?.checked) return start(withSound);
+    if(dialog.querySelector('.eden-film-screen')) return;
+    if(withSound) connectVisualizer(); // Resume audio from the user's starting gesture.
+    const screen = document.createElement('div'); screen.className='eden-film-screen';
+    screen.innerHTML='<div class="eden-film-spinner" aria-hidden="true"></div><p role="status">Preparing your interface…</p><button type="button">Start intro now</button>';
+    dialog.append(screen);
+    const launch=()=> {clearTimeout(filmTimer); screen.remove(); if(dialog.open && !closing) start(withSound);};
+    screen.querySelector('button').onclick=launch;
+    filmTimer=setTimeout(launch,10000);
+  }
+  startButton.addEventListener('click',()=>begin(true));
+  silentButton.addEventListener('click',()=>begin(false));
   find('.eden-skip').addEventListener('click',finish);
   dialog.addEventListener('cancel',event => {event.preventDefault();finish();});
-  window.addEventListener('pagehide',()=> { clearTimeout(watchdog);clearTimeout(closeTimer);cancelAnimationFrame(frame);audio.pause(); });
+  window.addEventListener('pagehide',()=> { clearTimeout(watchdog);clearTimeout(filmTimer);clearTimeout(closeTimer);cancelAnimationFrame(frame);audio.pause(); });
   document.querySelectorAll('[data-eden-replay]').forEach(button => button.addEventListener('click',open));
-  // The workspace opens directly. Intros run only from their Replay button.
+  // Presentation precedes credentials; authenticated workspaces retain Replay.
+  if(loginMode) open();
 })();

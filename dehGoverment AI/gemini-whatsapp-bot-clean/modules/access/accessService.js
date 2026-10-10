@@ -146,8 +146,8 @@ class AccessService {
           !req.path.startsWith("/api/") &&
           !req.path.startsWith("/socket.io")
         )
-          return res.redirect("/login");
-        res.set("WWW-Authenticate", 'Basic realm="Eleveden"');
+          return res.redirect(req.path.startsWith("/chappa") ? "/login?bot=chappa" : req.path.startsWith("/quantgent") ? "/login?bot=quantgent" : "/login");
+        if (req.headers.authorization) res.set("WWW-Authenticate", 'Basic realm="Eleveden"');
         return res.status(401).json({ error: "Login required" });
       }
       req.actor = actor;
@@ -165,6 +165,9 @@ class AccessService {
       if (
         [
           "/business",
+          "/hub",
+          "/eden/workspace.js",
+          "/eden/workspace.css",
           "/eden/boot.css",
           "/eden/boot.js",
           "/eden/eden-boot.mp3",
@@ -200,6 +203,9 @@ class AccessService {
   }
   install(app) {
     const express = require("express");
+    const presentationFiles = ['boot.css', 'boot.js', 'eden-boot.mp3', 'chappa-boot.mp3', 'quantgent-boot.mp3'];
+    for (const file of presentationFiles) app.get('/eden/' + file, (req, res) =>
+      res.sendFile(path.join(__dirname, '../../public/eden', file)));
     app.get("/login", (req, res) =>
       res.sendFile(path.join(__dirname, "public/login.html")),
     );
@@ -240,7 +246,7 @@ class AccessService {
         maxAge: 8 * 60 * 60 * 1000,
         path: "/",
       });
-      res.json({ actor, next: actor.role === "admin" ? "/" : "/business" });
+      res.json({ actor, next: "/hub" });
     });
     app.use(this.middleware());
     app.get("/api/auth/me", (req, res) => res.json(this.public(req.actor)));
@@ -293,6 +299,7 @@ class AccessService {
     app.get("/access", (req, res) =>
       res.sendFile(path.join(__dirname, "public/users.html")),
     );
+    app.get("/hub", (req, res) => res.sendFile(path.join(__dirname, "public/hub.html")));
     app.get("/business", (req, res) =>
       res.sendFile(path.join(__dirname, "public/business.html")),
     );
