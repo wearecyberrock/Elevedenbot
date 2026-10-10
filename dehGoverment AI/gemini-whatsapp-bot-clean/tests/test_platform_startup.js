@@ -140,10 +140,18 @@ const fs = require("fs"),
     );
   } finally {
     try {
-      process.kill(-child.pid, "SIGTERM");
+      if (process.platform === 'win32') {
+        require('child_process').execSync(`taskkill /pid ${child.pid} /T /F`, { stdio: 'ignore' });
+      } else {
+        process.kill(-child.pid, "SIGTERM");
+      }
     } catch {}
+    try { child.kill('SIGKILL'); } catch {}
     if (child.exitCode === null && child.signalCode === null)
-      await new Promise((r) => child.once("exit", r));
+      await Promise.race([
+        new Promise((r) => child.once("exit", r)),
+        new Promise((r) => setTimeout(r, 1500))
+      ]);
     fs.rmSync(copy, { recursive: true, force: true });
   }
 })().catch((e) => {
