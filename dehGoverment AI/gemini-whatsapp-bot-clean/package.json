@@ -1,7 +1,7 @@
 {
-  "name": "gemini-whatsapp-bot",
+  "name": "eleveden-platform",
   "version": "2.0.0",
-  "description": "",
+  "description": "ElevEden Modular Autonomous Multi-Agent Platform",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
