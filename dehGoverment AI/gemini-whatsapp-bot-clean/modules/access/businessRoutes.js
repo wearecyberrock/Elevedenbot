@@ -43,6 +43,15 @@ function setupBusinessRoutes(app, { access, instances, primary }) {
       return res.status(403).json({ error: "Business access denied" });
     next();
   });
+  router.get('/:id/admin-numbers', wrap((req,res) => {
+    if(req.actor.role !== 'admin') return res.status(403).json({error:'Administrator access required'});
+    res.json({adminNumbers:req.params.id === 'primary' ? primary.adminNumbers() : instances.entry(req.params.id).config.adminNumbers});
+  }));
+  router.put('/:id/admin-numbers', wrap((req,res) => {
+    if(req.actor.role !== 'admin') return res.status(403).json({error:'Administrator access required'});
+    const adminNumbers = req.params.id === 'primary' ? primary.setAdminNumbers(req.body.adminNumbers) : instances.setAdminNumbers(req.params.id,req.body.adminNumbers);
+    res.json({adminNumbers});
+  }));
   function store(id) {
     if (id === "primary") return primary.store();
     const entry = instances.entry(id);

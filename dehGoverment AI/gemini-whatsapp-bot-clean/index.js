@@ -1942,12 +1942,14 @@ app.get('/customers', (req, res) => res.sendFile(path.join(__dirname,'public','c
 
 
 async function primaryOwnerCommand(command) {
-  if(command.name==='help')return{reply:'cmd: learn <instruction> · cmd: status · cmd: test (reset your test chat) · cmd: selfcheck (uses API credit) · cmd: provider openai|gemini|auto|bermonte · cmd: guardrails on|off. WhatsApp commands require ADMIN_PHONE.'};
+  if(command.name==='help')return{reply:'cmd: learn <instruction> · cmd: status · cmd: test (reset your test chat) · cmd: selfcheck (uses API credit) · cmd: provider openai|gemini|auto|bermonte · cmd: guardrails on|off. WhatsApp commands require a selected admin number in the Business desk.'};
   if(command.name==='status')return{reply:'BURMONTE: '+(isBotReady?'connected':'not connected')+' · '+legacyReplyGateway.getStatus().waiting+' queued · '+Object.keys(humanHandoffs).length+' awaiting staff'};
   if(command.name==='learn'){const result=require('./modules/access/ownerCommands').appendOwnerLesson(path.join(__dirname,'knowledge','playbook.md'),command.argument);playbookText=result.content;return{reply:'Owner instruction saved to the playbook: '+result.rule};}
   throw new Error('Use cmd: help. Test reset, provider changes and selfcheck are available through the configured WhatsApp owner.');
 }
 require('./modules/access/businessRoutes').setupBusinessRoutes(app,{access,instances:businessInstances,primary:{
+ adminNumbers:()=>require('./modules/access/adminNumbers').primaryNumbers(__dirname),
+ setAdminNumbers:numbers=>require('./modules/access/adminNumbers').savePrimaryNumbers(__dirname,numbers),
  status:()=>({status:isBotReady?'connected':'disconnected'}),playbook:()=>playbookText,command:primaryOwnerCommand,
  resume:chat=>{delete ignoredChats[chat];saveIgnored();},
  deleteCustomer:chat=>{if(legacyReplyGateway.getStatus().active||legacyReplyGateway.getStatus().waiting)throw new Error('Wait for the primary queue before deleting');delete userHistories[chat];delete contactProfiles[chat.split('@')[0]];delete humanHandoffs[chat];delete ignoredChats[chat];primaryHistoryStatus.set(chat,'deleted');primaryHandoffState.deletedCustomers ||= {};primaryHandoffState.deletedCustomers[chat]=Date.now();primaryHandoffState.closed=primaryHandoffState.closed.filter(r=>r.chat!==chat);saveMemory();saveContactProfiles();saveIgnored();savePrimaryHandoffs();},
@@ -2076,9 +2078,9 @@ async function handleIncomingMessage(msg) {
     const { parseCommand } = require('./modules/access/ownerCommands');
     const ownerCommand = parseCommand(msg.body);
     if (ownerCommand) {
-      const owner = String(process.env.ADMIN_PHONE || '').replace(/\D/g, '');
-      if (!owner || msg.from.split('@')[0] !== owner) {
-        await msg.reply('This command is available only to the configured business owner.');
+      const { primaryNumbers, isAdminSender } = require('./modules/access/adminNumbers');
+      if (!await isAdminSender(msg.from, primaryNumbers(__dirname, process.env), () => msg.getContact())) {
+        await msg.reply('This command is available only to the configured business owner or selected admin numbers.');
         return;
       }
     }
@@ -2279,9 +2281,9 @@ Provide a short 3-4 bullet point self-audit report detailing your performance in
 
     // Transfer / Relink Command: cmd:relink, cmd:transfer, cmd:switch
     if (text.startsWith('cmd:relink') || text.startsWith('cmd:transfer') || text.startsWith('cmd:switch')) {
-      const adminPhone = process.env.ADMIN_PHONE;
       const senderPhone = msg.from.split('@')[0];
-      if (adminPhone && adminPhone === senderPhone) {
+      const { primaryNumbers, isAdminSender } = require('./modules/access/adminNumbers');
+      if (await isAdminSender(msg.from, primaryNumbers(__dirname, process.env), () => msg.getContact())) {
         guiLog(`ðŸ”„ Transfer command received from ${senderPhone}. Logging out...`, '#ffcc00');
         await msg.reply('ðŸ”„ Resetting session to transfer device number! Generating a new QR code on the Web Dashboard (http://localhost:3000)...');
         setTimeout(() => {

@@ -68,9 +68,11 @@
       color: #afbdd2;
     }
   </style>
+<link rel="stylesheet" href="/eden/boot.css"><script src="/eden/boot.js" defer></script>
   <main>
     <div class="row">
       <h1>Business desk · 1.2.0</h1>
+      <button type="button" class="eden-replay" data-eden-replay>Replay Eden intro</button>
       <span id="user"></span><button id="logout">Sign out</button>
     </div>
     <nav>
@@ -92,6 +94,12 @@
     <section>
       <h2>Conversations</h2>
       <div id="chats"></div>
+    </section>
+    <section id="adminNumbersPanel" hidden>
+      <h2>WhatsApp admin numbers</h2>
+      <p>Only these sender numbers can run CMD commands for the selected business. Enter one number per line, including country code. Leave empty to block all WhatsApp commands. Changes apply immediately.</p>
+      <form id="adminNumbersForm"><label for="adminNumbers">Allowed numbers</label><textarea id="adminNumbers" placeholder="+18765551234"></textarea><button>Save admin numbers</button></form>
+      <p id="adminNumbersResult" role="status"></p>
     </section>
     <section id="commands">
       <h2>Owner instructions</h2>
@@ -163,6 +171,14 @@
         action
       );
     }
+    $('adminNumbersForm').onsubmit = async e => {
+      e.preventDefault();
+      try {
+        const result = await api(endpoint('admin-numbers'),'PUT',{adminNumbers:$('adminNumbers').value.split('\n').map(n=>n.trim()).filter(Boolean)});
+        $('adminNumbers').value = result.adminNumbers.join('\n');
+        $('adminNumbersResult').textContent = 'Saved. Only these numbers can run WhatsApp CMD commands.';
+      } catch(e) {error(e);}
+    };
     async function load() {
       try {
         $("error").textContent = "";
@@ -174,6 +190,12 @@
         staff = s.users;
         render();
         $("backup").href = endpoint("backup");
+        $('adminNumbersPanel').hidden = actor.role !== 'admin';
+        if(actor.role === 'admin') {
+          const permissions = await api(endpoint('admin-numbers'));
+          $('adminNumbers').value = permissions.adminNumbers.join('\n');
+          $('adminNumbersResult').textContent = '';
+        }
       } catch (e) {
         error(e);
       }

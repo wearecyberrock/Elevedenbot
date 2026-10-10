@@ -16,7 +16,7 @@ function setupInstances(app, options = {}) {
     if(actor.role==='staff'&&req.method!=='GET')return res.status(403).json({error:'Owner access required'});
     if(req.method==='PUT'){
       const config=service.entry(id).config;
-      for(const field of ['credentials','ownerPhone','phone'])if(field in req.body&&JSON.stringify(req.body[field])!==JSON.stringify(config[field]||''))return res.status(403).json({error:'Administrator manages phone and API bindings'});
+      for(const field of ['credentials','ownerPhone','adminNumbers','phone'])if(field in req.body&&JSON.stringify(req.body[field])!==JSON.stringify(config[field]||(field==='adminNumbers'?[]:'')))return res.status(403).json({error:'Administrator manages phone and API bindings'});
     }
     next();
   });

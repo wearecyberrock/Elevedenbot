@@ -1,0 +1,57 @@
+.eden-boot{--eden-accent:#76ffe0;position:fixed;inset:0;width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;border:0;color:#e9fff9;background:#030c12;font:14px/1.5 system-ui,sans-serif;overflow:auto;isolation:isolate;color-scheme:dark}
+.eden-boot::backdrop{background:#030c12}
+.eden-boot *{box-sizing:border-box}
+.eden-boot button,.eden-boot input{font:inherit}
+.eden-boot button{cursor:pointer}
+.eden-boot :focus-visible{outline:2px solid var(--eden-accent);outline-offset:5px}
+.eden-boot::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 40%,#0b323b70,transparent 55%),linear-gradient(#6affe008 1px,transparent 1px),linear-gradient(90deg,#6affe008 1px,transparent 1px);background-size:auto,64px 64px,64px 64px;mask-image:linear-gradient(#000, #0009)}
+.eden-layout{min-height:100%;display:flex;flex-direction:column;padding:28px 4vw 24px;gap:20px;max-width:1600px;margin:auto}
+.eden-top,.eden-bottom{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.eden-wordmark{display:flex;align-items:center;gap:12px;font-weight:700;letter-spacing:.27em;font-size:13px}
+.eden-symbol{width:30px;height:30px;border:1px solid #76ffe06b;display:grid;place-items:center;transform:rotate(45deg);background:#76ffe00b;box-shadow:0 0 25px #76ffe010}
+.eden-symbol span{transform:rotate(-45deg);color:var(--eden-accent);font-size:17px;letter-spacing:0}
+.eden-caption,.eden-coordinate{font:10px/1.6 ui-monospace,monospace;letter-spacing:.17em;color:#6b8f94;text-transform:uppercase}
+.eden-caption b{color:#9bbfbe;font-weight:400}
+.eden-top-right{display:flex;align-items:center;gap:20px}
+.eden-skip{border:1px solid #20434b;border-radius:5px;background:transparent;color:#a4c4c8;padding:8px 13px;font-size:11px!important;letter-spacing:.08em}
+.eden-skip:hover{border-color:#76ffe0;color:#e9fff9}
+.eden-center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:15px 0 25px}
+.eden-eyebrow{font:10px ui-monospace,monospace;letter-spacing:.33em;color:var(--eden-accent);margin:0 0 14px}
+.eden-reactor{position:relative;width:clamp(200px,33vh,320px);aspect-ratio:1;display:grid;place-items:center;margin:14px 0 22px;--eden-energy:0}
+.eden-reactor::before{content:"";position:absolute;inset:23%;border-radius:50%;background:#48ffd51a;filter:blur(38px);transform:scale(calc(1 + var(--eden-energy)*.6));transition:transform .12s}
+.eden-ring{position:absolute;border-radius:50%;pointer-events:none}
+.eden-ring.outer{inset:0;border:1px solid #76ffe024;background:repeating-conic-gradient(from 0deg,#76ffe04d 0deg 1deg,transparent 1deg 7deg);mask-image:radial-gradient(transparent 68%,#000 69% 70%,transparent 71%);animation:eden-spin 45s linear infinite}
+.eden-ring.middle{inset:8%;border:1px solid #76ffe017;border-top:2px solid #76ffe0;border-bottom:2px solid #4ec7e7;box-shadow:0 0 24px #76ffe00a;animation:eden-spin 14s linear infinite reverse}
+.eden-ring.inner{inset:16%;border:1px dashed #76ffe03b;animation:eden-spin 32s linear infinite}
+.eden-orbit{position:absolute;inset:3%;border-radius:50%;animation:eden-spin 10s linear infinite}
+.eden-orbit::before{content:"";position:absolute;top:50%;left:0;width:5px;height:5px;border-radius:50%;background:#b8fff0;box-shadow:0 0 16px #76ffe0}
+.eden-core{position:relative;width:44%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 38% 30%,#235866,#08242f 62%,#071922);border:1px solid #71ffe082;box-shadow:inset 0 0 32px #76ffe019,0 0 35px #76ffe01b;transform:scale(calc(1 + var(--eden-energy)*.13));transition:transform .1s}
+.eden-core::after{content:"";position:absolute;inset:8px;border:1px solid #76ffe028;border-radius:50%}
+.eden-core svg{width:42%;fill:none;stroke:#b6fff0;stroke-width:1.5;filter:drop-shadow(0 0 9px #76ffe0)}
+.eden-reactor-label{position:absolute;top:47%;font:9px ui-monospace,monospace;color:#547c84;letter-spacing:.08em}
+.eden-reactor-label.left{right:calc(100% + 24px)}
+.eden-reactor-label.right{left:calc(100% + 24px)}
+.eden-title{font-size:clamp(40px,7vw,66px);font-weight:300;letter-spacing:.34em;margin:0 0 7px;padding-left:.34em;line-height:1.2;color:#edfff9;text-shadow:0 0 35px #76ffe017}
+.eden-subtitle{font:11px ui-monospace,monospace;letter-spacing:.28em;text-transform:uppercase;color:#77a4ac;margin:0}
+.eden-greeting{font-size:15px;font-weight:300;color:#bdd3d8;margin:24px 0 10px;min-height:23px}
+.eden-wave{height:30px;display:flex;align-items:center;justify-content:center;gap:4px;margin:4px 0 17px}
+.eden-wave i{display:block;width:2px;height:3px;background:#66d8c8;border-radius:2px;transition:height .08s}
+.eden-actions{min-height:95px;display:flex;align-items:center;flex-direction:column;gap:13px}
+.eden-start{padding:13px 30px;border:1px solid #7cffe09c;background:linear-gradient(120deg,#123c3c,#0c282e);color:#dffff5;letter-spacing:.14em;font-size:11px!important;text-transform:uppercase;border-radius:5px;box-shadow:0 0 30px #76ffe00e;transition:background .2s,box-shadow .2s}
+.eden-start:hover{background:#174642;box-shadow:0 0 30px #76ffe024}
+.eden-options{display:flex;gap:12px;align-items:center;font-size:11px;color:#6b9399}
+.eden-silent{color:#96b9be;background:transparent;border:0;padding:5px;text-decoration:underline;text-underline-offset:4px;font-size:11px!important}
+.eden-volume{display:flex;align-items:center;gap:8px;font-size:10px;color:#81a9af;letter-spacing:.04em}
+.eden-volume input{width:70px;accent-color:#76ffe0}
+.eden-status{font:11px ui-monospace,monospace;color:#9fcec9;letter-spacing:.1em;margin:13px 0 0}
+.eden-progress{width:min(340px,80vw);height:2px;background:#16313b;margin:13px auto 0;overflow:hidden}
+.eden-progress span{display:block;height:100%;width:0;background:#76ffe0;box-shadow:0 0 10px #76ffe0}
+.eden-bottom{border-top:1px solid #17303a;padding-top:15px;flex-wrap:wrap}
+.eden-indicator{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--eden-accent);margin-right:9px;box-shadow:0 0 9px #76ffe05c}
+.eden-bottom .eden-caption:last-child{color:#4b7079}
+.eden-boot.eden-leaving{animation:eden-out .45s ease forwards}
+.eden-replay{border:1px solid #315158;background:#0d242a;color:#b4fff0;padding:7px 12px;border-radius:7px;font:12px system-ui,sans-serif;cursor:pointer}
+@keyframes eden-spin{to{transform:rotate(360deg)}}
+@keyframes eden-out{to{opacity:0;transform:scale(1.025)}}
+@media(max-width:600px){.eden-layout{padding:20px;gap:12px}.eden-coordinate,.eden-reactor-label,.eden-top-right .eden-caption{display:none}.eden-center{padding:8px 0 16px}.eden-greeting{font-size:13px}.eden-bottom .eden-caption{font-size:8px;letter-spacing:.08em}.eden-subtitle{font-size:9px}.eden-wordmark{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.eden-boot *,.eden-boot.eden-leaving{animation:none!important;transition:none!important}}

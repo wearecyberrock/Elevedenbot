@@ -40,7 +40,7 @@ Audits must complete with valid structured results; provider outages or invalid 
 
 The requested red/black theme is implemented. Interactive PTY, structured catalog commands and saved command chains work natively on Linux; Windows retains its WSL adapter. Command history, audit records, presets and chains persist even when the optional SQLite driver is unavailable, using JSON under `data/`. The 19 loaded tool definitions are a catalog, not proof every external binary is installed. Missing binaries must be installed separately for their relevant use; optional God's Eye tooling still needs its own installation.
 
-HTTP routes, Socket.IO polling and WebSocket upgrades share dashboard authentication. Configure a strong `DASHBOARD_USER`/`DASHBOARD_PASS`, use HTTPS and keep `ADMIN_PASSWORD_OVERRIDE=false` before exposing the app. Existing defaults are `admin/admin`. WhatsApp administrative commands now require a matching configured `ADMIN_PHONE`; an ordinary customer cannot wipe global memory or turn off authentication/guardrails. The terminal is an administrator tool, not an isolated shell for each business.
+HTTP routes, Socket.IO polling and WebSocket upgrades share dashboard authentication. Configure a strong `DASHBOARD_USER`/`DASHBOARD_PASS`, use HTTPS and keep `ADMIN_PASSWORD_OVERRIDE=false` before exposing the app. Existing defaults are `admin/admin`. WhatsApp administrative commands require a matching selected admin number (managed per business in the Business desk); an ordinary customer cannot wipe global memory or turn off authentication/guardrails. The terminal is an administrator tool, not an isolated shell for each business.
 
 ## Quantgent
 

@@ -4,6 +4,7 @@ const { EventEmitter } = require('events');
 const { GatewayEngine } = require('../gateway/gatewayEngine');
 const { openHandoff, updateHandoff } = require('../handoff/handoff');
 const { parseCommand, normalizeLesson } = require('../access/ownerCommands');
+const { normalizeNumbers, isAdminSender } = require('../access/adminNumbers');
 const { ProviderPool } = require('./providerPool');
 const { getCustomerContext } = require('../../customerService');
 const { fetchPreviousContext, mergeHistory } = require('../whatsapp/historyContext');
@@ -43,7 +44,7 @@ function validateConfig(input) {
   const verifiedEvidence = input.verifiedEvidence || [];
   if (!Array.isArray(verifiedEvidence) || verifiedEvidence.length > 20 || verifiedEvidence.some(e => typeof e !== 'string' || !e.trim() || e.length > 1000)) throw new Error('Use at most 20 verified, consented case summaries of up to 1,000 characters');
   return { id, label, playbook, provider, credentials: credentials.map(b => ({ provider: b.provider, variable: b.variable })),
-    phone, ownerPhone:String(input.ownerPhone||'').replace(/\D/g,''), promptId, verifiedEvidence, dailyBudgetUsd, models: { openai: String(input.models?.openai || 'gpt-4o-mini'), gemini: String(input.models?.gemini || 'gemini-3.8-flash') } };
+    phone, ownerPhone:String(input.ownerPhone||'').replace(/\D/g,''), adminNumbers:normalizeNumbers(input.adminNumbers ?? (input.ownerPhone ? [String(input.ownerPhone)] : [])), promptId, verifiedEvidence, dailyBudgetUsd, models: { openai: String(input.models?.openai || 'gpt-4o-mini'), gemini: String(input.models?.gemini || 'gemini-3.8-flash') } };
 }
 
 class InstanceService extends EventEmitter {
@@ -91,6 +92,12 @@ class InstanceService extends EventEmitter {
     entry.providers = this.providerFactory();
     atomicWrite(path.join(this.dir(id), 'config.json'), entry.config);
     return this.public(entry);
+  }
+  setAdminNumbers(id, numbers) {
+    const entry = this.entry(id);
+    entry.config.adminNumbers = normalizeNumbers(numbers);
+    atomicWrite(path.join(this.dir(id), 'config.json'), entry.config);
+    return entry.config.adminNumbers;
   }
   public(entry) {
     return { ...entry.config, status: entry.status, simulating: !!entry.simulating, error: entry.error, hasQr: !!entry.qr, providers: entry.providers.status(entry.config),
@@ -144,7 +151,7 @@ class InstanceService extends EventEmitter {
     if (!message.id || !message.chat || ['__proto__', 'constructor', 'prototype'].includes(message.id) || ['__proto__', 'constructor', 'prototype'].includes(message.chat)) throw new Error('A stable message ID and chat are required');
     const command = parseCommand(message.text);
     if (command) {
-      if (!entry.config.ownerPhone || message.chat.split('@')[0] !== entry.config.ownerPhone) { await entry.client?.sendMessage(message.chat, 'This command is available only to the configured business owner.'); return {commandDenied:true}; }
+      if (!await isAdminSender(message.chat, entry.config.adminNumbers, message.contact)) { await entry.client?.sendMessage(message.chat, 'This command is available only to the configured business owner or selected admin numbers.'); return {commandDenied:true}; }
       if (command.name === 'help') { await entry.client.sendMessage(message.chat, 'cmd: status · cmd: learn <instruction>. Stop the phone and use Business instances to edit the playbook or approve lessons.'); return {command:true}; }
       if (command.name === 'learn') { try { this.addOwnerLesson(id,command.argument);await entry.client.sendMessage(message.chat,'Owner instruction saved to this business playbook.'); } catch(e){await entry.client.sendMessage(message.chat,e.message);}return {command:true}; }
       if (command.name === 'status') { await entry.client.sendMessage(message.chat, entry.status+' · '+Object.keys(entry.state.attention).length+' need staff review'); return {command:true}; }

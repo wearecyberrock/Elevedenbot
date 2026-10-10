@@ -294,7 +294,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 .scores h3{font-size:14px;font-weight:800;color:var(--ink)}
 .swrap{overflow-x:auto}
 </style>
-<script src="/session.js"></script></head>
+<script src="/session.js"></script><link rel="stylesheet" href="/eden/boot.css"><script src="/eden/boot.js" defer></script></head>
 <body><div style="padding:10px"><a href="/business">Staff handoffs</a> · <a href="/access">Manage access</a> · <a href="/login">Login</a></div>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 
@@ -309,6 +309,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
     <div class="chip" id="memRow"><i></i>Memory <small id="memCheck">checking</small></div>
     <div class="chip" id="coreRow"><i></i>Browser <small id="coreCheck">checking</small></div>
   </div>
+  <button type="button" class="eden-replay" data-eden-replay>Replay Eden intro</button>
   <button class="theme" id="themeToggle" aria-label="Switch between day and night mode" title="Day / night"><span class="knob"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></span></button>
   <button id="powerSaveBtn" style="height:36px;padding:0 12px;border-radius:18px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);cursor:pointer;color:var(--ink);margin-left:8px" title="Toggle SuperPowerSave Mode for overnight running"><span>⚡</span><span id="powerSaveLabel">SuperPowerSave</span></button>
 </div>

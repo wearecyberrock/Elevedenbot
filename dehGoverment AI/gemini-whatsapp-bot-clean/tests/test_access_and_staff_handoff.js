@@ -79,6 +79,8 @@ async function main() {
       access,
       instances,
       primary: {
+        adminNumbers: () => require('../modules/access/adminNumbers').primaryNumbers(dir,{}),
+        setAdminNumbers: numbers => require('../modules/access/adminNumbers').savePrimaryNumbers(dir,numbers),
         status: () => ({ status: "disconnected" }),
         store: () => ({
           chats: {},
@@ -117,6 +119,30 @@ async function main() {
         body: body ? JSON.stringify(body) : undefined,
       });
     }
+    const administrator = await login('test-admin','test-admin-pass');
+    for (const cookie of [owner,staff]) {
+      assert.equal((await request('/api/business/alpha/admin-numbers',{cookie})).status,403);
+      assert.equal((await request('/api/business/alpha/admin-numbers',{method:'PUT',cookie,body:{adminNumbers:['18765550222']}})).status,403);
+    }
+    assert.equal((await request('/api/instances/alpha',{method:'PUT',body:{adminNumbers:['18765550222']}})).status,403);
+    assert.equal((await request('/api/business/alpha/admin-numbers',{method:'PUT',cookie:administrator,csrf:false,body:{adminNumbers:[]}})).status,403);
+    assert.equal((await request('/api/business/alpha/admin-numbers',{method:'PUT',cookie:administrator,body:{adminNumbers:['bad']}})).status,400);
+    let permissions = await request('/api/business/alpha/admin-numbers',{method:'PUT',cookie:administrator,body:{adminNumbers:['+1 (876) 555-0001','18765550002']}});
+    assert.equal(permissions.status,200);
+    assert.deepEqual((await permissions.json()).adminNumbers,['18765550001','18765550002']);
+    await instances.handle('alpha',{id:'second-admin',chat:'18765550002@c.us',text:'CMD: status'});
+    assert.match(sent.at(-1).text,/connected/);
+    instances.setAdminNumbers('alpha',[]);
+    assert((await instances.handle('alpha',{id:'revoked-owner',chat:'18765550001@c.us',text:'cmd: status'})).commandDenied);
+    instances.setAdminNumbers('alpha',['18765550001']);
+    assert.deepEqual(new InstanceService({root:path.join(dir,'instances')}).entry('alpha').config.adminNumbers,['18765550001']);
+    sent.length = 0;
+    assert.equal((await request('/api/business/primary/admin-numbers',{cookie:owner})).status,403);
+    const primaryPermission = await request('/api/business/primary/admin-numbers',{method:'PUT',cookie:administrator,body:{adminNumbers:['18765550003']}});
+    assert.equal(primaryPermission.status,200);
+    assert.deepEqual((await (await request('/api/business/primary/admin-numbers',{cookie:administrator})).json()).adminNumbers,['18765550003']);
+    assert.deepEqual(alpha.config.adminNumbers,['18765550001']);
+    require('../modules/access/adminNumbers').savePrimaryNumbers(dir,['18765550001']);
     assert.equal((await fetch(base + "/api/instances")).status, 401);
     assert.deepEqual(
       (await (await request("/api/business")).json()).businesses.map(
@@ -359,6 +385,16 @@ async function main() {
     );
     await commandFrom("18765550001@c.us", "cmd: status");
     assert.match(replies.at(-1), /connected/);
+    const {savePrimaryNumbers} = require('../modules/access/adminNumbers');
+    savePrimaryNumbers(dir,['18765550002']);
+    await commandFrom('18765550002@c.us','CMD: status');
+    assert.match(replies.at(-1),/connected/);
+    await commandFrom('18765550001@c.us','cmd: status');
+    assert.match(replies.at(-1),/selected admin/);
+    savePrimaryNumbers(dir,[]);
+    await commandFrom('18765550002@c.us','cmd: status');
+    assert.match(replies.at(-1),/selected admin/);
+    savePrimaryNumbers(dir,['18765550001']);
     await commandFrom("18765550001@c.us", "cmd: test");
     assert.equal(ctx.userHistories["18765550001@c.us"], undefined);
     assert(ctx.userHistories["18765550999@c.us"]);

@@ -25,7 +25,7 @@ Owners can download their business's **data backup** (chats, profiles, handoffs 
 
 ## Owner commands
 
-Set `ADMIN_PHONE` to the full country-code number of the person issuing commands to the primary phone. This is the sender's phone, not automatically the bot's linked number. Leave it unset to deny WhatsApp administrative commands. New instances use the administrator-set **Owner command phone**. Business-dashboard command access uses the authenticated owner role.
+Select allowed sender numbers under **WhatsApp admin numbers** in the Business desk. For an unconfigured primary phone, `ADMIN_PHONE` or comma-separated `ADMIN_PHONES` supplies the initial list. Existing instances initially use their legacy owner number. Business-dashboard commands use the authenticated owner role.
 
 - `cmd: help`: lists available commands.
 - `cmd: status`: phone state and staff attention count; no paid API call.
@@ -37,3 +37,11 @@ Set `ADMIN_PHONE` to the full country-code number of the person issuing commands
 `cmdlearn:` and uppercase/spaced variants of the supported commands are normalized. Customer attempts cannot change rules. A direct instruction from the authenticated owner is deliberately saved immediately; model-generated simulation lessons still require review and approval. Per-instance WhatsApp supports help/status/learn; other changes use its authenticated controls rather than global commands.
 
 This release adds access boundaries inside the app. All businesses still share one Node server and its administrator; separate hosts/containers are needed if customers require stronger operating-system isolation. A real multi-phone, paid-model and end-to-end WhatsApp pilot remains necessary.
+
+### Select WhatsApp command administrators
+
+Sign in as a dashboard administrator, open **Business desk**, select the business, and save **WhatsApp admin numbers** (one sender number per line, including country code). Changes apply immediately, including while connected. An empty list denies all WhatsApp CMD commands. Dashboard owners and staff cannot change this list. The list is scoped to the selected business and persists across restarts.
+
+For the primary phone, the saved list replaces `ADMIN_PHONE` / `ADMIN_PHONES`; those environment variables seed the list only before the first save. Existing instances migrate their owner number into the list. The instance editor also exposes the list when the phone is stopped. WhatsApp LID senders are checked using the phone number resolved by WhatsApp, never by treating the LID as a phone number.
+
+Earlier conversation context is imported automatically on the customer's first new message after enabling the AI (up to 40 messages available through WhatsApp). The bot saves explicit customer details and is instructed to continue the conversation without restarting introductions. This does not send replies to old messages, nor guarantee that WhatsApp exposes the entire chat archive. If history cannot be read, the AI is instructed to ask only for the context it needs.

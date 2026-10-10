@@ -165,6 +165,11 @@ class AccessService {
       if (
         [
           "/business",
+          "/eden/boot.css",
+          "/eden/boot.js",
+          "/eden/eden-boot.mp3",
+          "/eden/eden-voice.mp3",
+          "/eden/eden-effects.mp3",
           "/customers",
           "/customers.html",
           "/api/auth/me",
