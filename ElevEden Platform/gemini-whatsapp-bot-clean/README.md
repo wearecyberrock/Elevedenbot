@@ -2,6 +2,8 @@
 
 ElevEden organises independent bots and businesses through a shared task runtime, provider registry and cost controls. Burmonte remains a business bot with its own customer context and console. Chappa and Quantgent retain their existing workspaces.
 
+For a plain-language walkthrough and startup steps, read [the Burmonte → Island Kitchen scenario and testing guide](docs/USER-SCENARIO-AND-TESTING.md).
+
 Start with [the architecture and understanding sheet](docs/PLATFORM-ARCHITECTURE.md), [the extension guide](docs/PLATFORM-EXTENSIONS.md), and [the local release report](RELEASE-2.1.0.md).
 
 ## Run
