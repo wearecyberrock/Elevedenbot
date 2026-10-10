@@ -13,7 +13,8 @@
     "test:gateway": "node tests/test_gateway_and_manager.js && node tests/test_quant_engine.js",
     "test:chappa": "node tests/test_chappa_deploy_and_catalog.js",
     "test:load": "node tests/test_stage1_5_load_simulation.js",
-    "test:boot": "node tests/test_eden_boot.js"
+    "test:boot": "node tests/test_eden_boot.js",
+    "test:dashboard": "node tests/test_dashboard_entry.js"
   },
   "keywords": [],
   "author": "",

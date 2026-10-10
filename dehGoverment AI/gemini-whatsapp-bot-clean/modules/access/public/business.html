@@ -76,6 +76,7 @@
       <span id="user"></span><button id="logout">Sign out</button>
     </div>
     <nav>
+      <a id="dashboard" href="/login?view=dashboard">Full dashboard</a> ·
       <a href="/customers">Find customers</a> ·
       <a href="/instances/">Phone instances</a> ·
       <a id="access" href="/access" hidden>Manage access</a>
@@ -374,6 +375,7 @@
         $("commands").hidden = actor.role === "staff";
         $("backup").hidden = actor.role === "staff";
         $("access").hidden = actor.role !== "admin";
+        $("dashboard").href = actor.role === "admin" ? "/" : "/login?view=dashboard";
         $("passwordPanel").hidden = actor.role === "admin";
         for (const b of d.businesses) {
           const o = document.createElement("option");

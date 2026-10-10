@@ -1,6 +1,6 @@
 # Eden welcome sequence
 
-The dashboard, Business desk and phone-instance manager load `boot.css` and `boot.js`. The first visit in each browser tab shows a seven-second welcome experience. **Initialize Eden** plays the bundled voice and sound effects; **Continue silently**, **Skip intro**, Escape and **Replay Eden intro** are available. Volume is saved in browser preferences. Completed intros stay dismissed for the tab's session.
+The dashboard, Business desk and phone-instance manager load `boot.css` and `boot.js`. The dashboard opens directly. The welcome experience is optional: use **Replay Eden intro**, **Replay Chappa intro** or **Replay Quantgent intro** to open it. **Initialize Eden** plays the bundled voice and sound effects; **Continue silently**, **Skip intro**, Escape and **Replay Eden intro** are available. Volume is saved in browser preferences. Intros never open automatically on initial visits, navigation or reloads.
 
 This is a welcome animation, not a claim that WhatsApp or an AI provider has connected. Normal dashboard connection indicators remain the source of connection status. Browser audio starts only after a user gesture. An unavailable audio file falls back to a timed visual sequence; a stalled download is bounded by a twelve-second timeout. Reduced-motion preferences disable decorative motion.
 
@@ -16,7 +16,7 @@ Run `npm run test:boot` for Chromium browser checks. Set `PUPPETEER_EXECUTABLE_P
 
 ## Chappa and Quantgent
 
-Chappa (`/chappa/`) has a red operations intro, decorative hexadecimal streams and a terminal core. Its line is **“Wah gwaan, bro. Chappa deh yah. Mek wi get to work.”** Quantgent (`/quantgent/`) has an illustrative candlestick chart and a scanning sweep. Its line is **“Quantgent online. Let's read the market. Find the edge.”** The chart is decorative and does not fetch a market feed or submit orders. Each bot remembers intro completion separately; seeing Eden does not skip Chappa or Quantgent.
+Chappa (`/chappa/`) has a red operations intro, decorative hexadecimal streams and a terminal core. Its line is **“Wah gwaan, bro. Chappa deh yah. Mek wi get to work.”** Quantgent (`/quantgent/`) has an illustrative candlestick chart and a scanning sweep. Its line is **“Quantgent online. Let's read the market. Find the edge.”** The chart is decorative and does not fetch a market feed or submit orders. Each bot has its own Replay button; navigating between bots opens their original GUI directly.
 
 Each bot has `<bot>-voice.mp3`, `<bot>-effects.mp3` and `<bot>-boot.mp3`. **`voice-profiles.json` is the voice identity reference for all three bots.** It stores the stock provider and exact voice ID, transcript, delivery direction, separate sample paths, sample checksums and mix timing. Use the same `activeVoice.voiceId` with `vidiq_voiceover_generate` when generating additional lines. Listen to the stored clean sample before changing voices. Do not regenerate or overwrite samples merely to play the intro.
 

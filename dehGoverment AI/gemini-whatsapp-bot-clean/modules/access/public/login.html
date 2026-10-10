@@ -40,8 +40,9 @@
     }
   </style>
   <main>
-    <h1>Eleveden</h1>
-    <p>Sign in to your business.</p>
+    <h1 id="loginHeading">Eleveden</h1>
+    <p id="loginHint">Sign in to your business.</p>
+    <p id="deskLink" hidden><a href="/business" style="color:#9ccfff">Return to Business desk</a></p>
     <form id="login">
       <label
         >Username<input id="username" autocomplete="username" required /></label
@@ -56,6 +57,12 @@
     <p id="error" role="alert"></p>
   </main>
   <script>
+    const wantsDashboard = new URLSearchParams(location.search).get('view') === 'dashboard';
+    if(wantsDashboard) {
+      document.getElementById('loginHeading').textContent = 'ElevEden dashboard';
+      document.getElementById('loginHint').textContent = 'Sign in with your dashboard administrator account to open the full console.';
+      document.getElementById('deskLink').hidden = false;
+    }
     document.getElementById("login").onsubmit = async (e) => {
       e.preventDefault();
       try {
@@ -69,6 +76,10 @@
         });
         const d = await r.json();
         if (!r.ok) throw new Error(d.error);
+        if(wantsDashboard && d.actor.role !== 'admin') {
+          document.getElementById('error').textContent = 'This is a business-only account. Use a dashboard administrator account for the full console, or return to the Business desk.';
+          return;
+        }
         location.href = d.next;
       } catch (e) {
         document.getElementById("error").textContent = e.message;

@@ -166,5 +166,5 @@
   dialog.addEventListener('cancel',event => {event.preventDefault();finish();});
   window.addEventListener('pagehide',()=> { clearTimeout(watchdog);clearTimeout(closeTimer);cancelAnimationFrame(frame);audio.pause(); });
   document.querySelectorAll('[data-eden-replay]').forEach(button => button.addEventListener('click',open));
-  if(read(session,completedKey) !== '1' && typeof dialog.showModal === 'function') open();
+  // The workspace opens directly. Intros run only from their Replay button.
 })();
