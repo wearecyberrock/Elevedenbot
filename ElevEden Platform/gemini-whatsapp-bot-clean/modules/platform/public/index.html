@@ -177,6 +177,104 @@
       [hidden] {
         display: none !important;
       }
+      .explainer {
+        background: color-mix(in srgb, #2f7cf6 10%, var(--panel));
+        border: 1px solid color-mix(in srgb, #2f7cf6 30%, var(--line));
+        border-radius: 16px;
+        padding: 16px 20px;
+        margin: 18px 0;
+      }
+      .explainer h3 {
+        margin: 0 0 6px;
+        font-size: 15px;
+        color: #7e9eff;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .explainer p {
+        margin: 0;
+        font-size: 13px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+      .preset-chips {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 10px 0;
+      }
+      .preset-chip {
+        font-size: 11px;
+        padding: 6px 12px;
+        border-radius: 20px;
+        background: var(--field);
+        border: 1px solid var(--line);
+        cursor: pointer;
+        transition: all 0.2s;
+        color: var(--ink);
+      }
+      .preset-chip:hover {
+        border-color: #7e9eff;
+        color: #7e9eff;
+      }
+      .flow-diagram {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px;
+        background: var(--field);
+        border: 1px dashed var(--line);
+        border-radius: 12px;
+        margin: 10px 0;
+        overflow-x: auto;
+      }
+      .flow-step {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 8px 12px;
+        min-width: 120px;
+        text-align: center;
+      }
+      .flow-step .step-badge {
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #7e9eff;
+      }
+      .flow-step .step-bot {
+        font-weight: 600;
+        font-size: 12px;
+        margin-top: 2px;
+      }
+      .flow-step .step-cap {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .flow-arrow {
+        color: #7e9eff;
+        font-size: 16px;
+        font-weight: bold;
+      }
+      .output-toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .output-toolbar button {
+        padding: 4px 10px;
+        font-size: 11px;
+      }
+      .collapsed-output {
+        max-height: 110px !important;
+        overflow: hidden !important;
+        opacity: 0.85;
+      }
       @media (max-width: 760px) {
         .grid {
           grid-template-columns: 1fr;
@@ -205,6 +303,10 @@
         collaboration only when the task benefits from it.
       </p>
       <p id="error" role="alert"></p>
+      <div class="explainer">
+        <h3>💡 What are "Jobs" in ElevEden?</h3>
+        <p>A <strong>Job</strong> is an autonomous background AI mission (such as generating content, market trend analysis, code audits, or multi-bot teamwork). Instead of freezing your browser, jobs queue and run safely in the background on the server with exact cost and step tracking.</p>
+      </div>
       <div class="stats">
         <div class="stat">
           <strong id="spent">—</strong><span>Estimated daily spend</span>
@@ -263,18 +365,36 @@
               ><input id="planning" type="checkbox" /> Ask an AI to plan this
               task (adds a paid call)</label
             >
-            <details>
-              <summary>Explicit workflow / collaboration</summary>
+            <details id="collabDetails">
+              <summary>🤝 Multi-AI Collaboration & Team Workflows</summary>
               <p>
-                Optional JSON array of steps. Each step declares id, botId,
-                capability, input and dependsOn. Delegates must be enabled and
-                assigned. Cross-business work also requires a sharing and
-                billing grant.
+                Assign 2 or more AI bots to work together. Click a quick preset flow or inspect the step sequence:
               </p>
-              <textarea
-                id="steps"
-                placeholder='[{"id":"calculate","botId":"eden","capability":"math","input":{"text":"(12+8)*3"}}]'
-              ></textarea>
+              <div class="preset-chips">
+                <button type="button" class="preset-chip" id="presetDraftReview">🤝 Research & Polish (Eden ➔ Burmonte)</button>
+                <button type="button" class="preset-chip" id="presetAudit">🛡️ Build & Security Audit (Eden ➔ Chappa)</button>
+                <button type="button" class="preset-chip" id="presetMarket">📊 Market Intel & Brief (Quantgent ➔ Eden)</button>
+                <button type="button" class="preset-chip" id="presetClearWorkflow">↺ Clear to Single Bot</button>
+              </div>
+              <div class="flow-diagram" id="flowDiagram" style="display:none">
+                <div class="flow-step">
+                  <span class="step-badge">Stage 1</span>
+                  <span class="step-bot" id="flowStep1Bot">Eden</span>
+                  <span class="step-cap" id="flowStep1Cap">Research & Draft</span>
+                </div>
+                <div class="flow-arrow">➔</div>
+                <div class="flow-step">
+                  <span class="step-badge">Stage 2</span>
+                  <span class="step-bot" id="flowStep2Bot">Burmonte</span>
+                  <span class="step-cap" id="flowStep2Cap">Review & Polish</span>
+                </div>
+              </div>
+              <label>Workflow Step Sequence (JSON)
+                <textarea
+                  id="steps"
+                  placeholder='[{"id":"calculate","botId":"eden","capability":"math","input":{"text":"(12+8)*3"}}]'
+                ></textarea>
+              </label>
               <label
                 >Run independent steps together<select id="parallel">
                   <option value="1">One at a time · default</option>
@@ -288,12 +408,18 @@
           <p id="taskStatus" role="status"></p>
         </section>
         <section>
-          <h2>Task result</h2>
+          <div class="output-toolbar">
+            <h2 style="margin: 0">Task result</h2>
+            <div class="row">
+              <button type="button" id="copyOutput">📋 Copy Result</button>
+              <button type="button" id="toggleCollapse">▲ Collapse View</button>
+            </div>
+          </div>
           <pre id="output">Select a job to view its results.</pre>
           <p id="resultMeta"></p>
           <div id="files"></div>
           <details>
-            <summary>Job details</summary>
+            <summary>🔍 Technical JSON & Step Audit</summary>
             <pre id="jobDetails">No job selected.</pre>
           </details>
           <h2>Recent jobs</h2>
@@ -791,6 +917,55 @@
         )
           document.documentElement.dataset.theme = e.newValue;
       });
+      // Collapsible output and copy button
+      let outputCollapsed = false;
+      $("toggleCollapse").onclick = () => {
+        outputCollapsed = !outputCollapsed;
+        $("output").classList.toggle("collapsed-output", outputCollapsed);
+        $("toggleCollapse").textContent = outputCollapsed ? "▼ Expand View" : "▲ Collapse View";
+      };
+      $("copyOutput").onclick = async () => {
+        const text = $("output").textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+          $("copyOutput").textContent = "✓ Copied!";
+          setTimeout(() => { $("copyOutput").textContent = "📋 Copy Result"; }, 2000);
+        } catch {
+          $("copyOutput").textContent = "Selected!";
+        }
+      };
+
+      // Multi-AI Collaboration Presets
+      function setTeamFlow(step1Bot, step1Cap, step1Prompt, step2Bot, step2Cap, step2Prompt) {
+        $("collabDetails").open = true;
+        $("flowDiagram").style.display = "flex";
+        $("flowStep1Bot").textContent = step1Bot;
+        $("flowStep1Cap").textContent = step1Cap;
+        $("flowStep2Bot").textContent = step2Bot;
+        $("flowStep2Cap").textContent = step2Cap;
+        const steps = [
+          { id: "stage1", botId: step1Bot, capability: step1Cap, input: { text: step1Prompt } },
+          { id: "stage2", botId: step2Bot, capability: step2Cap, dependsOn: ["stage1"], input: { text: step2Prompt } }
+        ];
+        $("steps").value = JSON.stringify(steps, null, 2);
+      }
+      $("presetDraftReview").onclick = () => {
+        const prompt = $("input").value.trim() || "Research key business points and draft an initial customer proposal.";
+        setTeamFlow("eden", "text", prompt, "eden", "text", "Review the previous draft for clarity, tone, and persuasiveness.");
+      };
+      $("presetAudit").onclick = () => {
+        const prompt = $("input").value.trim() || "Create system architecture and implementation logic.";
+        setTeamFlow("eden", "text", prompt, "chappa", "text", "Audit this solution for security risks, injection flaws, and robustness.");
+      };
+      $("presetMarket").onclick = () => {
+        const prompt = $("input").value.trim() || "Analyze market trends, momentum, and risk volatility.";
+        setTeamFlow("quantgent", "text", prompt, "eden", "text", "Synthesize quantitative metrics into a clear executive summary.");
+      };
+      $("presetClearWorkflow").onclick = () => {
+        $("steps").value = "";
+        $("flowDiagram").style.display = "none";
+      };
+
       refresh();
     </script>
     <script src="/eden/workspace.js" defer></script>

@@ -137,19 +137,35 @@ class WhatsAppSessionManager {
       if (!client || this.status !== 'connected') return;
 
       try {
-        if (typeof client.sendPresenceAvailable === 'function') {
+        let isAlive = false;
+        if (client.pupPage && !client.pupPage.isClosed()) {
+          // Fast local browser page responsiveness check
+          isAlive = await Promise.race([
+            client.pupPage.evaluate(() => typeof window.Store !== 'undefined').catch(() => false),
+            new Promise(resolve => setTimeout(() => resolve(false), 8000))
+          ]);
+        }
+        if (!isAlive && typeof client.sendPresenceAvailable === 'function') {
           await Promise.race([
             client.sendPresenceAvailable(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Heartbeat timeout')), 10000))
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Heartbeat timeout')), 12000))
           ]);
+          isAlive = true;
+        }
+        if (isAlive) {
           this.missedHeartbeats = 0;
+        } else {
+          throw new Error('Page or Store not responding');
         }
       } catch (err) {
         this.missedHeartbeats++;
-        this.logger(`[Watchdog] Heartbeat ping failed (${this.missedHeartbeats}/2): ${err.message}`);
+        this.logger(`[Watchdog] Heartbeat ping failed (${this.missedHeartbeats}/3): ${err.message}`);
 
-        if (this.missedHeartbeats >= 2) {
-          this.guiLog('⚠️ WhatsApp socket unresponsive for 90s. Forcing clean reconnection...', '#ffcc00');
+        if (this.missedHeartbeats >= 3) {
+          this.guiLog('⚠️ WhatsApp socket unresponsive for 135s. Forcing clean reconnection...', '#ffcc00');
+          this.stopWatchdog();
+          this.missedHeartbeats = 0;
+          this.status = 'reconnecting';
           if (typeof onStaleConnection === 'function') {
             onStaleConnection();
           }

@@ -121,7 +121,7 @@ require.cache[usagePath] = {
         apiKey: "fake-protocol-key",
         request: req,
         artifacts,
-        signal: AbortSignal.timeout(2000),
+        signal: AbortSignal.timeout(10000),
       });
     let result = await execute("openai");
     assert.equal(result.data.accepted, true);

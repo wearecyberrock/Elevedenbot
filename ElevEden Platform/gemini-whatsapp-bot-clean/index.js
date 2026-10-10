@@ -1725,7 +1725,29 @@ function safeCopyDir(src, dest) {
   }
 }
 
-function initWhatsAppClient(sessionFolder) {
+function clearSessionLocks(targetDir) {
+  if (!targetDir) return;
+  const resolved = path.resolve(targetDir);
+  const sessionSub = path.join(resolved, 'session');
+  for (const dir of [resolved, sessionSub]) {
+    if (fs.existsSync(dir)) {
+      for (const lock of ['lockfile', 'DevToolsActivePort', 'SingletonLock', 'SingletonCookie', 'SingletonSocket', 'parent.lock']) {
+        try { fs.unlinkSync(path.join(dir, lock)); } catch (e) {}
+      }
+    }
+  }
+}
+
+let isInitializingClient = false;
+let clientInitRetryCount = 0;
+
+async function initWhatsAppClient(sessionFolder) {
+  if (isInitializingClient) {
+    console.log('⚠️ WhatsApp client initialization already in progress. Skipping duplicate concurrent request.');
+    return;
+  }
+  isInitializingClient = true;
+
   // Determine folder if not supplied
   if (!sessionFolder) {
     if (process.env.STAY_LOGGED_IN === 'true') {
@@ -1745,6 +1767,20 @@ function initWhatsAppClient(sessionFolder) {
     }
   }
   currentSessionFolder = sessionFolder;
+
+  // Destroy previous client safely before spawning a new browser instance
+  if (client) {
+    try {
+      if (sessionManager) sessionManager.stopWatchdog();
+      await client.destroy();
+    } catch (e) {}
+    client = null;
+    await new Promise(r => setTimeout(r, 1000));
+  }
+
+  // Ensure session lockfiles are thoroughly cleared
+  clearSessionLocks(sessionFolder);
+
   if (!sessionManager || sessionManager.sessionFolder !== sessionFolder) {
     sessionManager = new WhatsAppSessionManager({
       sessionFolder,
@@ -1754,13 +1790,6 @@ function initWhatsAppClient(sessionFolder) {
       guiLog: (msg, color) => guiLog(msg, color),
       io
     });
-  }
-
-  // Ensure session lockfiles are cleared if an old process aborted
-  if (fs.existsSync(sessionFolder) && fs.existsSync(path.join(sessionFolder, 'session'))) {
-    for (const lock of ['lockfile', 'DevToolsActivePort', 'SingletonLock', 'SingletonCookie', 'SingletonSocket']) {
-      try { fs.unlinkSync(path.join(sessionFolder, 'session', lock)); } catch (e) {}
-    }
   }
 
   const userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -1822,6 +1851,8 @@ function initWhatsAppClient(sessionFolder) {
   });
 
   client.on('qr', (qr) => {
+    isInitializingClient = false;
+    clientInitRetryCount = 0;
     latestQrString = qr;
     guiLog('📱 New QR Code Generated! Scan on the Dashboard (http://localhost:3000) or open /qr', '#ffcc00');
     qrcodeTerminal.generate(qr, { small: true });
@@ -1843,11 +1874,14 @@ function initWhatsAppClient(sessionFolder) {
     latestQrUrl = null;
     latestQrString = null;
     latestPairingCode = null;
+    isInitializingClient = false;
+    clientInitRetryCount = 0;
 
     // Resilient Session Manager Hooks
     sessionManager.resetBackoff();
     sessionManager.startWatchdog(client, () => {
       guiLog('⚠️ Watchdog detected unresponsive socket. Forcing clean reconnect...', '#ffcc00');
+      isInitializingClient = false;
       initWhatsAppClient(sessionFolder);
     });
     sessionManager.startBackupDaemon();
@@ -1896,6 +1930,7 @@ function initWhatsAppClient(sessionFolder) {
   client.on('disconnected', (reason) => {
     isBotReady = false;
     latestQrUrl = null;
+    isInitializingClient = false;
     sessionManager.stopWatchdog();
     errorTracker.logErrorEvent('WHATSAPP_DISCONNECTED', String(reason));
 
@@ -1918,6 +1953,9 @@ function initWhatsAppClient(sessionFolder) {
       guiLog(`⏳ Auto-reconnecting in ${Math.round(delayMs / 1000)}s (attempt ${sessionManager.reconnectAttempts})...`, '#ffcc00');
       setTimeout(async () => {
         try { if (client) await client.destroy(); } catch (e) {}
+        client = null;
+        clearSessionLocks(sessionFolder);
+        isInitializingClient = false;
         initWhatsAppClient(sessionFolder);
       }, delayMs);
     }
@@ -1925,6 +1963,7 @@ function initWhatsAppClient(sessionFolder) {
 
   client.on('auth_failure', msg => {
     switchingDevice = false;
+    isInitializingClient = false;
     io.emit('switch_result', { ok: false, msg: 'That saved login has expired. Scan the new QR code to link it again.' });
     errorTracker.logErrorEvent('WHATSAPP_AUTH_FAILURE', String(msg));
     guiLog(`âš ï¸ Auth failure: ${msg}`, '#ff4444');
@@ -1948,21 +1987,37 @@ function initWhatsAppClient(sessionFolder) {
     }
   });
 
-  client.initialize().catch(err => {
+  client.initialize().catch(async (err) => {
+    isInitializingClient = false;
     errorTracker.logErrorEvent('CLIENT_INIT_FAILURE', err.message);
-    guiLog(`âŒ Failed to initialize WhatsApp client: ${err.message}`, '#ff4444');
-    setTimeout(async () => {
-      try { await client.destroy(); } catch (e) {}
-      initWhatsAppClient(sessionFolder);
-    }, 4000);
+    guiLog(`❌ Failed to initialize WhatsApp client: ${err.message}`, '#ff4444');
+    clearSessionLocks(sessionFolder);
+
+    if (clientInitRetryCount < 3) {
+      clientInitRetryCount++;
+      const delayMs = Math.min(10000 * clientInitRetryCount, 30000);
+      guiLog(`⏳ Browser lock/init error: Retrying clean launch in ${Math.round(delayMs / 1000)}s (attempt ${clientInitRetryCount} of 3)...`, '#ffcc00');
+      setTimeout(async () => {
+        try { if (client) await client.destroy(); } catch (e) {}
+        client = null;
+        clearSessionLocks(sessionFolder);
+        initWhatsAppClient(sessionFolder);
+      }, delayMs);
+    } else {
+      guiLog('🛑 WhatsApp client could not start after 3 attempts. Please stop running browser processes or restart the server.', '#ff4444');
+      clientInitRetryCount = 0;
+    }
   });
   clearTimeout(bootWatchdog);
   bootWatchdog = setTimeout(async () => {
     if (isBotReady || latestQrUrl) { bootRetries = 0; return; }
-    if (bootRetries >= 3) { guiLog('âŒ WhatsApp still not connecting after 3 restarts. Restart the server or relink.', '#ff4444'); return; }
+    if (bootRetries >= 3) { guiLog('❌ WhatsApp still not connecting after 3 restarts. Restart the server or relink.', '#ff4444'); return; }
     bootRetries++;
-    guiLog('â±ï¸ WhatsApp did not connect within 90s. Restarting the browser (try ' + bootRetries + ' of 3)...', '#ffcc00');
-    try { await client.destroy(); } catch (e) {}
+    guiLog('⏱️ WhatsApp did not connect within 90s. Restarting the browser (try ' + bootRetries + ' of 3)...', '#ffcc00');
+    try { if (client) await client.destroy(); } catch (e) {}
+    client = null;
+    clearSessionLocks(sessionFolder);
+    isInitializingClient = false;
     initWhatsAppClient(sessionFolder);
   }, 90000);
 }
