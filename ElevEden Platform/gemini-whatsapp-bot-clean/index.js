@@ -1766,15 +1766,36 @@ async function initWhatsAppClient(sessionFolder) {
   // Determine folder if not supplied
   if (!sessionFolder) {
     if (process.env.STAY_LOGGED_IN === 'true') {
-      if (fs.existsSync(path.join(__dirname, 'sessions', 'default'))) {
-        sessionFolder = './sessions/default';
-      } else {
-        const savedDevices = Object.values(devicesMap || {});
-        const existingDevice = savedDevices.find(dev => fs.existsSync(path.join(__dirname, 'sessions', dev)));
-        if (existingDevice) {
-          sessionFolder = `./sessions/${existingDevice}`;
-        } else {
+      let candidate = '';
+      if (process.env.ACTIVE_PHONE) {
+        candidate = process.env.ACTIVE_PHONE.replace(/[^0-9]/g, '');
+      } else if (fs.existsSync(path.join(__dirname, '.active_device'))) {
+        try { candidate = fs.readFileSync(path.join(__dirname, '.active_device'), 'utf8').trim().replace(/[^0-9]/g, ''); } catch (e) {}
+      }
+      if (!candidate && (process.env.ADMIN_PHONE || process.env.CREATOR_PHONE)) {
+        candidate = (process.env.ADMIN_PHONE || process.env.CREATOR_PHONE || '').replace(/[^0-9]/g, '');
+      }
+
+      if (candidate && fs.existsSync(path.join(__dirname, 'sessions', candidate))) {
+        sessionFolder = `./sessions/${candidate}`;
+      } else if (candidate && fs.existsSync(path.join(__dirname, 'sessions_backup', candidate))) {
+        try {
+          safeCopyDir(path.join(__dirname, 'sessions_backup', candidate), path.join(__dirname, 'sessions', candidate));
+          sessionFolder = `./sessions/${candidate}`;
+        } catch (e) {}
+      }
+
+      if (!sessionFolder) {
+        if (fs.existsSync(path.join(__dirname, 'sessions', 'default'))) {
           sessionFolder = './sessions/default';
+        } else {
+          const savedDevices = Object.values(devicesMap || {});
+          const existingDevice = savedDevices.find(dev => fs.existsSync(path.join(__dirname, 'sessions', dev)));
+          if (existingDevice) {
+            sessionFolder = `./sessions/${existingDevice}`;
+          } else {
+            sessionFolder = './sessions/default';
+          }
         }
       }
     } else {
@@ -1916,6 +1937,7 @@ async function initWhatsAppClient(sessionFolder) {
           devicesMap[folderName] = phone;
         }
         saveDevicesMap();
+        try { fs.writeFileSync(path.join(__dirname, '.active_device'), phone, 'utf8'); } catch (e) {}
 
         // Persist dedicated copy in sessions/<phone> and sessions_backup/<phone>
         const permanentSessionPath = path.join(__dirname, 'sessions', phone);
@@ -2443,6 +2465,7 @@ io.on('connection', (socket) => {
     }
 
     guiLog(`🔄 Switching to device +${targetPhone}`, '#ffcc00');
+    try { fs.writeFileSync(path.join(__dirname, '.active_device'), targetPhone, 'utf8'); } catch (e) {}
     switchingDevice = true;
     if (client) {
       try { await client.destroy(); } catch (e) { console.error(e); }
