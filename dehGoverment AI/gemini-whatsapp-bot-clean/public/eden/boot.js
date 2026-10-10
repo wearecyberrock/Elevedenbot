@@ -1,44 +1,54 @@
 (() => {
   'use strict';
-  const completedKey = 'eden-boot-completed-v1';
+  const bot = document.currentScript?.dataset.bot || 'eden';
+  const variants = {
+    eden: {name:'Eden',title:'EDEN',tagline:'Your AI orchestrator',eyebrow:'INTELLIGENCE, IN HARMONY',greeting:'Hi, I’m Eden, your AI orchestrator.',duration:7.2,voiceAt:2.7,closingAt:5.8,initial:'Eden is coming into focus.',stages:['Bringing the interface to life.','Hi, I’m Eden, your AI orchestrator.','Your workspace awaits.'],footer:'Designed to bring it all together.'},
+    chappa: {name:'Chappa',title:'CHAPPA',tagline:'Security · Systems · Operations',eyebrow:'RED CHANNEL / CHAPPA INTERFACE',greeting:'Wah gwaan, bro. Chappa deh yah. Mek wi get to work.',duration:7.2,voiceAt:1.8,closingAt:5.8,initial:'Opening the red channel.',stages:['Drawing the command interface.','Chappa deh yah. Mek wi get to work.','Your command workspace awaits.'],footer:'Visual intro · No commands executed.'},
+    quantgent: {name:'Quantgent',title:'QUANTGENT',tagline:'Market intelligence · Risk first',eyebrow:'STRUCTURE / MOMENTUM / OPPORTUNITY',greeting:'Quantgent online. Let’s read the market. Find the edge.',duration:7.8,voiceAt:1.8,closingAt:6.6,initial:'Bringing the market workspace into focus.',stages:['Drawing the market interface.','Let’s read the market. Find the edge.','Your analysis workspace awaits.'],footer:'Welcome visualization · Not live market data.'}
+  };
+  const profile = variants[bot] || variants.eden;
+  const identity = variants[bot] ? bot : 'eden';
+  const completedKey = `${identity}-boot-completed-v1`;
   const volumeKey = 'eden-boot-volume';
   const read = (storage, key) => { try { return storage.getItem(key); } catch { return null; } };
   const write = (storage, key, value) => { try { storage.setItem(key, value); } catch {} };
   let session, preferences;
   try { session = window.sessionStorage; preferences = window.localStorage; } catch {}
   const dialog = document.createElement('dialog');
-  dialog.className = 'eden-boot';
+  dialog.className = `eden-boot eden-${identity}`;
   dialog.setAttribute('aria-labelledby', 'eden-title');
   dialog.setAttribute('aria-describedby', 'eden-greeting');
   dialog.innerHTML = `
     <div class="eden-layout">
       <header class="eden-top">
-        <div class="eden-wordmark"><span class="eden-symbol"><span>E</span></span> ELEV EDEN</div>
-        <div class="eden-top-right"><span class="eden-caption">Your workspace. <b>Orchestrated.</b></span><button class="eden-skip" type="button">Skip intro</button></div>
+        <div class="eden-wordmark"><span class="eden-symbol"><span>${profile.title[0]}</span></span> ${identity === 'eden' ? 'ELEV EDEN' : profile.title+' / INTERFACE'}</div>
+        <div class="eden-top-right"><span class="eden-caption">${identity === 'chappa' ? 'Your tools. <b>You’re in control.</b>' : identity === 'quantgent' ? 'Observe. <b>Then decide.</b>' : 'Your workspace. <b>Orchestrated.</b>'}</span><button class="eden-skip" type="button">Skip intro</button></div>
       </header>
       <div class="eden-center">
-        <p class="eden-eyebrow">INTELLIGENCE, IN HARMONY</p>
+        <p class="eden-eyebrow">${profile.eyebrow}</p>
+        ${identity === 'chappa' ? '<div class="eden-codefield" aria-hidden="true">'+Array.from({length:14},(_,i)=>'<span>'+Array.from({length:16},(_,j)=>((i*379+j*127+2907)%65535).toString(16).padStart(4,'0').toUpperCase()).join('<br>')+'</span>').join('')+'</div>' : ''}
         <div class="eden-reactor" aria-hidden="true">
           <span class="eden-ring outer"></span><span class="eden-ring middle"></span><span class="eden-ring inner"></span><span class="eden-orbit"></span>
-          <span class="eden-reactor-label left">EDN<br>01 / CORE</span><span class="eden-reactor-label right">AI<br>INTERFACE</span>
-          <div class="eden-core"><svg viewBox="0 0 40 48"><path d="M30 7H10v34h20M10 24h16M18 7v34"/></svg></div>
+          <span class="eden-reactor-label left">${profile.title.slice(0,3)}<br>01 / CORE</span><span class="eden-reactor-label right">AI<br>INTERFACE</span>
+          <div class="eden-core">${identity === 'chappa' ? '<svg viewBox="0 0 40 48"><path d="M7 10h26v28H7zM13 18l6 6-6 6M22 30h6"/></svg>' : '<svg viewBox="0 0 40 48"><path d="M30 7H10v34h20M10 24h16M18 7v34"/></svg>'}</div>
         </div>
-        <h1 class="eden-title" id="eden-title">EDEN</h1>
-        <p class="eden-subtitle">Your AI orchestrator</p>
-        <p class="eden-greeting" id="eden-greeting">Hi, I’m Eden, your AI orchestrator.</p>
+        ${identity === 'quantgent' ? '<div class="eden-market" aria-hidden="true"><div class="eden-market-top"><span>MARKET STRUCTURE</span><span>WELCOME VISUALIZATION</span></div><svg viewBox="0 0 600 200" preserveAspectRatio="none"><path class="eden-chart-area" d="M0 162L30 151L60 161L90 120L120 132L150 92L180 106L210 83L240 115L270 82L300 99L330 70L360 87L390 52L420 68L450 41L480 63L510 30L540 50L570 21L600 33V200H0Z"/><path class="eden-chart-line" d="M0 162L30 151L60 161L90 120L120 132L150 92L180 106L210 83L240 115L270 82L300 99L330 70L360 87L390 52L420 68L450 41L480 63L510 30L540 50L570 21L600 33"/>'+Array.from({length:30},(_,i)=>{const x=12+i*20,y=153-i*4+(i%3)*11,up=i%3!==1;return '<g class="'+(up?'eden-candle-up':'eden-candle-down')+'"><path d="M'+x+' '+(y-22)+'V'+(y+26)+'"/><rect x="'+(x-4)+'" y="'+(y-9)+'" width="8" height="'+(15+i%4*3)+'"/></g>';}).join('')+'</svg><div class="eden-market-scan"></div><div class="eden-market-tags"><span>PRICE ACTION</span><span>VOLATILITY</span><span>RISK FIRST</span></div></div>' : ''}
+        <h1 class="eden-title" id="eden-title">${profile.title}</h1>
+        <p class="eden-subtitle">${profile.tagline}</p>
+        <p class="eden-greeting" id="eden-greeting">${profile.greeting}</p>
         <div class="eden-wave" aria-hidden="true">${'<i></i>'.repeat(39)}</div>
         <div class="eden-actions">
-          <button class="eden-start" type="button">Initialize Eden <span aria-hidden="true">→</span></button>
+          <button class="eden-start" type="button">Initialize ${profile.name} <span aria-hidden="true">→</span></button>
           <div class="eden-options"><label class="eden-volume">Sound <input type="range" min="0" max="100" value="75" aria-label="Boot sound volume"></label><button class="eden-silent" type="button">Continue silently</button></div>
         </div>
         <p class="eden-status" role="status" aria-live="polite">Ready when you are.</p>
         <div class="eden-progress" role="progressbar" aria-label="Intro playback" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
       </div>
-      <footer class="eden-bottom"><span class="eden-caption"><i class="eden-indicator"></i>EDEN / WELCOME SEQUENCE</span><span class="eden-coordinate">VOICE + SOUND / 07 SEC</span><span class="eden-caption">Designed to bring it all together.</span></footer>
+      <footer class="eden-bottom"><span class="eden-caption"><i class="eden-indicator"></i>${profile.title} / WELCOME SEQUENCE</span><span class="eden-coordinate">VOICE + SOUND / ${Math.round(profile.duration).toString().padStart(2,'0')} SEC</span><span class="eden-caption">${profile.footer}</span></footer>
     </div>`;
   document.body.append(dialog);
   const find = selector => dialog.querySelector(selector);
-  const audio = new Audio('/eden/eden-boot.mp3');
+  const audio = new Audio(`/eden/${identity}-boot.mp3`);
   audio.preload = 'none';
   const volume = find('input');
   const savedVolume = Number(read(preferences, volumeKey) ?? 75);
@@ -71,6 +81,7 @@
     clearTimeout(closeTimer); reset();
     returnFocus = document.activeElement;
     dialog.showModal(); startButton.focus();
+    window.dispatchEvent(new CustomEvent('bot-intro-start',{detail:{bot:identity}}));
   }
   function finish() {
     if (!dialog.open || closing) return;
@@ -84,6 +95,7 @@
     dialog.classList.add('eden-leaving');
     closeTimer = setTimeout(() => {
       dialog.close();
+      window.dispatchEvent(new CustomEvent('bot-intro-end',{detail:{bot:identity}}));
       if (returnFocus && returnFocus !== document.body && returnFocus.isConnected) returnFocus.focus();
       else {
         const target = document.querySelector('main, .top, nav');
@@ -109,7 +121,7 @@
     playing = true;
     startButton.disabled = true; silentButton.disabled = true;
     find('.eden-actions').style.visibility = 'hidden';
-    status.textContent = withSound ? 'Eden is coming into focus.' : 'Opening your workspace, quietly.';
+    status.textContent = withSound ? profile.initial : 'Opening your workspace, quietly.';
     let soundStarted = false;
     const began = performance.now();
     if(withSound) {
@@ -122,13 +134,13 @@
     function tick(now) {
       if(!playing) return;
       const elapsed = soundStarted ? audio.currentTime : (now - began) / 1000;
-      const duration = soundStarted && Number.isFinite(audio.duration) ? audio.duration : 7.2;
+      const duration = soundStarted && Number.isFinite(audio.duration) ? audio.duration : profile.duration;
       const ratio = Math.min(1,elapsed / duration);
       progressBar.style.width = `${ratio * 100}%`;
       progress.setAttribute('aria-valuenow',String(Math.round(ratio*100)));
-      const stage = elapsed >= 5.8 ? 2 : elapsed >= 2.7 ? 1 : 0;
+      const stage = elapsed >= profile.closingAt ? 2 : elapsed >= profile.voiceAt ? 1 : 0;
       if(stage !== lastStage && (soundStarted || !withSound)) {
-        status.textContent = ['Bringing the interface to life.','Hi, I’m Eden, your AI orchestrator.','Your workspace awaits.'][stage]; lastStage=stage;
+        status.textContent = profile.stages[stage]; lastStage=stage;
       }
       if (!reducedMotion) {
         let energy = 0;

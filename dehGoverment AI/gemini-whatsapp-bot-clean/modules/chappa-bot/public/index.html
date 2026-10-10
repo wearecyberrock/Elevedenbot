@@ -13,7 +13,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="./vendor/xterm.js"></script>
   <script src="./vendor/addon-fit.js"></script>
-<script src="/session.js"></script></head>
+<script src="/session.js"></script><link rel="stylesheet" href="/eden/boot.css"><script src="/eden/boot.js" data-bot="chappa" defer></script></head>
 <body>
   <div class="app-layout">
     <!-- Sidebar / Tool Navigator -->
@@ -84,7 +84,7 @@
           <button id="open-win-explorer-btn" class="btn btn-sm btn-secondary" title="Open Active Directory in Windows Explorer"><i class="fa-regular fa-folder" style="color:#f59e0b"></i> PC Folder</button>
         </div>
 
-        <div class="quick-status">
+        <div class="quick-status"><button type="button" class="eden-replay" data-eden-replay>Replay Chappa intro</button>
           <div class="env-badge" id="env-badge" title="Active Host Environment">
             <i class="fa-brands fa-ubuntu" style="color: #e95420; font-size: 1rem;"></i>
             <span id="env-text">Operations shell</span>

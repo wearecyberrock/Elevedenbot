@@ -55,3 +55,50 @@
 @keyframes eden-out{to{opacity:0;transform:scale(1.025)}}
 @media(max-width:600px){.eden-layout{padding:20px;gap:12px}.eden-coordinate,.eden-reactor-label,.eden-top-right .eden-caption{display:none}.eden-center{padding:8px 0 16px}.eden-greeting{font-size:13px}.eden-bottom .eden-caption{font-size:8px;letter-spacing:.08em}.eden-subtitle{font-size:9px}.eden-wordmark{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.eden-boot *,.eden-boot.eden-leaving{animation:none!important;transition:none!important}}
+/* Chappa: red operations console with decorative hexadecimal streams. */
+.eden-chappa{--eden-accent:#ff5267;background:#0c0309;color:#ffe8ed}
+.eden-chappa::before{background:radial-gradient(ellipse at 50% 40%,#4b0c2670,transparent 58%),linear-gradient(#ff52670a 1px,transparent 1px),linear-gradient(90deg,#ff526709 1px,transparent 1px);background-size:auto,50px 50px,50px 50px}
+.eden-chappa .eden-layout{position:relative;z-index:1}
+.eden-codefield{position:absolute;inset:13% 2% 20%;overflow:hidden;display:flex;justify-content:space-between;z-index:-1;pointer-events:none;mask-image:linear-gradient(transparent,#0004 15%,#0003 75%,transparent)}
+.eden-codefield span{font:11px/2.3 ui-monospace,monospace;color:#ff244a;animation:eden-code-scroll 22s linear infinite;opacity:.3;letter-spacing:.18em}
+.eden-codefield span:nth-child(3n){animation-delay:-9s;opacity:.5}
+.eden-codefield span:nth-child(4n){animation-delay:-16s;color:#ff8b6e}
+.eden-chappa .eden-reactor{width:clamp(190px,30vh,280px)}
+.eden-chappa .eden-reactor::before{background:#ff244a25}
+.eden-chappa .eden-ring.outer{background:repeating-conic-gradient(from 0deg,#ff526799 0deg 1deg,transparent 1deg 5deg)}
+.eden-chappa .eden-ring.middle{border-color:#ff526733;border-top-color:#ff5267;border-bottom-color:#f49163}
+.eden-chappa .eden-ring.inner{border-color:#ff526755}
+.eden-chappa .eden-orbit::before{background:#ff5267;box-shadow:0 0 16px #ff5267}
+.eden-chappa .eden-core{border-color:#ff526790;border-radius:18%;background:radial-gradient(circle at 30% 20%,#682538,#210c19 70%);box-shadow:inset 0 0 35px #ff526718,0 0 35px #ff244a28}
+.eden-chappa .eden-core::after{border-color:#ff52674d;border-radius:14%}
+.eden-chappa .eden-core svg{stroke:#ffadb7;filter:drop-shadow(0 0 9px #ff5267)}
+.eden-chappa .eden-title{font-weight:650;font-size:clamp(36px,7vw,62px);letter-spacing:.23em;color:#fff0f4}
+.eden-chappa .eden-symbol{border-color:#ff526780;background:#ff52670b}
+.eden-chappa .eden-start{border-color:#ff526799;background:linear-gradient(110deg,#4a1525,#231220);color:#ffe0e9;box-shadow:0 0 25px #ff526714}
+.eden-chappa .eden-start:hover{background:#541d2e}
+.eden-chappa .eden-subtitle,.eden-chappa .eden-caption,.eden-chappa .eden-status{color:#bd8293}
+.eden-chappa .eden-greeting{color:#e4bfc8}
+.eden-chappa .eden-progress{background:#361420}.eden-chappa .eden-progress span{background:#ff5267;box-shadow:0 0 10px #ff5267}
+.eden-chappa .eden-wave i{background:#ff5267}.eden-chappa .eden-volume input{accent-color:#ff5267}
+.eden-chappa .eden-bottom{border-color:#381525}.eden-chappa .eden-skip{border-color:#542536;color:#efbac8}
+/* Quantgent: an illustrative chart, candles and scanning sweep. */
+.eden-quantgent{--eden-accent:#58d5ff;background:#030c17}
+.eden-quantgent::before{background:radial-gradient(ellipse at 50% 35%,#1239526b,transparent 60%),linear-gradient(#58d5ff09 1px,transparent 1px),linear-gradient(90deg,#58d5ff09 1px,transparent 1px);background-size:auto,60px 60px,60px 60px}
+.eden-quantgent .eden-reactor{display:none}
+.eden-quantgent .eden-title{font-size:clamp(26px,5vw,48px);letter-spacing:.17em;font-weight:500;padding-left:.17em}
+.eden-market{position:relative;overflow:hidden;width:min(600px,85vw);border:1px solid #29485a;border-radius:9px;padding:14px 16px 10px;margin:18px 0 32px;background:linear-gradient(180deg,#102331aa,#071723aa);box-shadow:0 0 60px #49c8ff0b}
+.eden-market-top{display:flex;justify-content:space-between;font:8px ui-monospace,monospace;letter-spacing:.16em;color:#7e9fae;margin-bottom:20px}
+.eden-market svg{display:block;width:100%;height:clamp(130px,24vh,200px);background:linear-gradient(#8dcfff0b 1px,transparent 1px),linear-gradient(90deg,#8dcfff0b 1px,transparent 1px);background-size:40px 40px}
+.eden-chart-area{fill:#48d5e411}.eden-chart-line{fill:none;stroke:#57d5ff;stroke-width:1.5;stroke-dasharray:8 4;opacity:.5}
+.eden-candle-up{stroke:#65f2bd;fill:#65f2bd;stroke-width:1}.eden-candle-down{stroke:#ff738c;fill:#ff738c;stroke-width:1}
+.eden-market-scan{position:absolute;top:38px;bottom:42px;width:35%;background:linear-gradient(90deg,transparent,#58d5ff12);border-right:1px solid #83eaff99;animation:eden-market-scan 5s ease-in-out infinite;pointer-events:none}
+.eden-market-tags{display:flex;justify-content:space-between;margin:17px 0 0;font:8px ui-monospace,monospace;letter-spacing:.16em;color:#93c6d5}
+.eden-quantgent .eden-symbol{border-color:#58d5ff70}.eden-quantgent .eden-wave i{background:#58d5ff}
+.eden-quantgent .eden-start{background:linear-gradient(120deg,#163a4d,#101f39);border-color:#58d5ff99}.eden-quantgent .eden-start:hover{background:#19394b}
+.eden-quantgent .eden-progress span{background:#58d5ff;box-shadow:0 0 10px #58d5ff}.eden-quantgent .eden-volume input{accent-color:#58d5ff}
+@keyframes eden-code-scroll{from{transform:translateY(-25%)}to{transform:translateY(5%)}}
+@keyframes eden-market-scan{from{left:-35%}to{left:100%}}
+@media(max-width:600px){.eden-codefield span{font-size:8px;opacity:.25}.eden-codefield span:nth-child(even){display:none}.eden-market{padding:12px;margin-bottom:26px}.eden-market-top{font-size:6px;letter-spacing:.06em}.eden-market-tags{font-size:7px}.eden-quantgent .eden-greeting,.eden-chappa .eden-greeting{max-width:290px;line-height:1.8}.eden-chappa .eden-title{font-size:35px}.eden-boot .eden-bottom .eden-caption:last-child{max-width:55%;text-align:right}}
+/* Keep workspace-wide header rules from changing the full-screen intro. */
+.eden-boot .eden-top{padding:0;border:0;flex-wrap:nowrap;align-items:center}
+@media(max-width:600px){.eden-boot .eden-wordmark{font-size:10px;letter-spacing:.15em;gap:9px}.eden-boot .eden-symbol{width:26px;height:26px}.eden-boot .eden-top{gap:10px}.eden-quantgent .eden-market svg{height:145px}.eden-quantgent .eden-center{padding-top:0}}

@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "usage": "Synthetic stock voices; preserve activeVoice IDs for future synthesis. Reference samples are not cloning consent or training recordings. Boot playback uses local files and does not call a speech API.",
+  "profiles": {
+    "eden": {
+      "displayName": "Eden",
+      "role": "AI orchestrator",
+      "dialectRequested": "en",
+      "script": "Hi, I'm Eden, your AI orchestrator.",
+      "activeVoice": {
+        "provider": "vidiq",
+        "tool": "vidiq_voiceover_generate",
+        "voiceId": "JBFqnCBsd6RMkjVDRZzb",
+        "voiceName": "George - Warm, Captivating Storyteller"
+      },
+      "delivery": "Warm, calm, composed AI orchestrator. Use the same stock voice ID for future speech.",
+      "introDurationSeconds": 7.2,
+      "voiceOffsetSeconds": 2.7,
+      "assets": {
+        "voiceSample": "/eden/eden-voice.mp3",
+        "soundEffects": "/eden/eden-effects.mp3",
+        "bootMix": "/eden/eden-boot.mp3"
+      },
+      "sampleSha256": "3409c2df45a513d08d2b3f241f1e867f9bf9cde3878c53503668797ed9a795c2",
+      "sampleDurationSeconds": 2.586122
+    },
+    "chappa": {
+      "displayName": "Chappa",
+      "role": "Security and systems assistant",
+      "dialectRequested": "en-JM",
+      "script": "Wah gwaan, bro. Chappa deh yah. Mek wi get to work.",
+      "activeVoice": {
+        "provider": "vidiq",
+        "tool": "vidiq_voiceover_generate",
+        "voiceId": "CwhRBWXzGAHq8TQ4Fs17",
+        "voiceName": "Roger - Laid-Back, Casual, Resonant",
+        "accentVerified": false,
+        "accentNote": "Stock voice with Patois wording. A native Jamaican accent has not been verified. The accent-directed generation service was unavailable due to exhausted credits."
+      },
+      "delivery": "Conversational Jamaican Patois wording. Warm, streetwise, relaxed. Avoid exaggerated caricature.",
+      "accentUpgrade": {
+        "provider": "openai",
+        "model": "gpt-4o-mini-tts",
+        "voice": "onyx",
+        "response_format": "mp3",
+        "speed": 1,
+        "input": "Wah gwaan, bro. Chappa deh yah. Mek wi get to work.",
+        "instructions": "Speak as an original Jamaican male AI assistant, using an authentic Jamaican Patois accent and natural Kingston conversational rhythm. Warm, confident, relaxed streetwise greeting with crisp diction, not theatrical or exaggerated. Pronounce Wah gwaan naturally as the Jamaican greeting, deh yah as here, and Mek wi as make we. Brief natural pauses between sentences. Slightly husky medium-low register. Do not imitate a real person."
+      },
+      "introDurationSeconds": 7.2,
+      "voiceOffsetSeconds": 1.8,
+      "assets": {
+        "voiceSample": "/eden/chappa-voice.mp3",
+        "soundEffects": "/eden/chappa-effects.mp3",
+        "bootMix": "/eden/chappa-boot.mp3"
+      },
+      "sampleSha256": "bcaae3f05862cfcce835be3fd958f178214d460a4b09d01db1fdd1af4036de4e",
+      "sampleDurationSeconds": 2.925714
+    },
+    "quantgent": {
+      "displayName": "Quantgent",
+      "role": "Market analysis assistant",
+      "dialectRequested": "en",
+      "script": "Quantgent online. Let's read the market. Find the edge.",
+      "activeVoice": {
+        "provider": "vidiq",
+        "tool": "vidiq_voiceover_generate",
+        "voiceId": "onwK4e9ZLuTAKqWW03F9",
+        "voiceName": "Daniel - Steady Broadcaster"
+      },
+      "delivery": "Composed, precise market analyst. Quiet confidence, clear articulation and short pauses. No hype or profit guarantees.",
+      "introDurationSeconds": 7.8,
+      "voiceOffsetSeconds": 1.8,
+      "assets": {
+        "voiceSample": "/eden/quantgent-voice.mp3",
+        "soundEffects": "/eden/quantgent-effects.mp3",
+        "bootMix": "/eden/quantgent-boot.mp3"
+      },
+      "sampleSha256": "245e408b2d214926db5cd47e261f4d3929cbe97593d7d322c7c2f0147e5dc2fb",
+      "sampleDurationSeconds": 4.284082
+    }
+  }
+}
