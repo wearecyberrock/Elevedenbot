@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EdenPulse Brand Showcase | ElevEden Collective Workflows</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #131b2e;
+      --accent: #00e5ff;
+      --gold: #d4af37;
+      --text: #f0f4f8;
+      --subtext: #94a3b8;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 24px;
+      box-sizing: border-box;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid rgba(0, 229, 255, 0.2);
+      border-radius: 20px;
+      max-width: 580px;
+      width: 100%;
+      padding: 32px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 40px rgba(0, 229, 255, 0.1);
+      text-align: center;
+    }
+    .badge {
+      display: inline-block;
+      padding: 6px 14px;
+      background: rgba(0, 229, 255, 0.15);
+      color: var(--accent);
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+    h1 {
+      font-size: 28px;
+      margin: 0 0 8px;
+      color: #fff;
+    }
+    p.tagline {
+      color: var(--subtext);
+      font-size: 15px;
+      margin-bottom: 24px;
+    }
+    .logo-frame {
+      border-radius: 16px;
+      overflow: hidden;
+      margin-bottom: 24px;
+      border: 1px solid rgba(212, 175, 55, 0.3);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+    }
+    .logo-frame img {
+      width: 100%;
+      display: block;
+    }
+    .audio-section {
+      background: rgba(255, 255, 255, 0.03);
+      padding: 20px;
+      border-radius: 12px;
+      margin-bottom: 24px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .audio-label {
+      font-size: 13px;
+      color: var(--gold);
+      font-weight: 600;
+      margin-bottom: 10px;
+      text-align: left;
+    }
+    audio {
+      width: 100%;
+      border-radius: 8px;
+    }
+    .buttons {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-weight: 600;
+      text-decoration: none;
+      font-size: 14px;
+      transition: all 0.2s ease;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #0b0f19;
+    }
+    .btn-primary:hover {
+      background: #33ebff;
+      transform: translateY(-2px);
+    }
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.15);
+      transform: translateY(-2px);
+    }
+    .meta {
+      margin-top: 20px;
+      font-size: 12px;
+      color: var(--subtext);
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">AI Collaborative Workflow Result</div>
+    <h1>EdenPulse</h1>
+    <p class="tagline">"Precision trading intelligence, powered by ElevEden, tailored for the Caribbean."</p>
+
+    <div class="logo-frame">
+      <img src="/downloads/edenpulse_logo.png" alt="EdenPulse Logo">
+    </div>
+
+    <div class="audio-section">
+      <div class="audio-label">🎙️ Brand Voice Narration (Nova Voice):</div>
+      <audio controls autoplay>
+        <source src="/downloads/edenpulse_intro.mp3" type="audio/mpeg">
+        Your browser does not support audio playback.
+      </audio>
+    </div>
+
+    <div class="buttons">
+      <a href="/downloads/edenpulse_logo.png" download="EdenPulse_Logo.png" class="btn btn-primary">⬇️ Download Logo</a>
+      <a href="/downloads/edenpulse_intro.mp3" download="EdenPulse_Voiceover.mp3" class="btn btn-secondary">⬇️ Download Audio</a>
+    </div>
+
+    <div class="meta">
+      Desktop File Pack: <code>Desktop/EdenPulse_Brand_Pack/</code>
+    </div>
+  </div>
+</body>
+</html>
