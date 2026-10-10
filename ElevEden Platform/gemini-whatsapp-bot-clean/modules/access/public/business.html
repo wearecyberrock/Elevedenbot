@@ -16,13 +16,25 @@
   <main>
     <header class="row topbar">
       <div class="brand-block"><div class="brandmark" aria-hidden="true">E</div><div><div class="eyebrow">ElevEden / workspace</div><h1>Business <span>desk</span></h1></div></div>
-      <div class="row"><button id="theme" class="theme-toggle" type="button">Light mode</button><button type="button" class="eden-replay" data-eden-replay>Replay Eden intro</button><span class="account" id="user"></span><button id="logout">Sign out</button></div>
+      <div class="row">
+        <button id="theme" class="theme-toggle" type="button" title="Switch light or dark appearance">Light mode</button>
+        <button type="button" class="eden-replay" data-eden-replay title="Replay Eden AI audio/visual guide">Replay Eden intro</button>
+        <button id="helpBtn" type="button" style="border-radius:12px;padding:9px 14px;background:var(--field)" title="Open Business Desk user guide">❓ Help & Guide</button>
+        <span class="account" id="user"></span>
+        <button id="logout" title="Sign out of current account">Sign out</button>
+      </div>
     </header>
-    <nav aria-label="Workspace"><a class="active" href="/business">Overview</a><a href="/customers">Customers</a><a href="/instances/">Phone instances</a><a id="dashboard" href="/login?view=dashboard">Full dashboard ↗</a><a id="access" href="/access" hidden>Manage access</a></nav>
+    <nav aria-label="Workspace">
+      <a class="active" href="/business" title="Overview of customer conversations and active handoff tickets">Overview</a>
+      <a href="/customers" title="Customer database and extracted contact profiles">Customers</a>
+      <a href="/instances/" title="Manage and duplicate multi-tenant WhatsApp bots">Phone instances</a>
+      <a id="dashboard" href="/login?view=dashboard" title="Open master AI console">Full dashboard ↗</a>
+      <a id="access" href="/access" hidden title="Admin user management and role assignment">Manage access</a>
+    </nav>
     <p id="error" role="alert"></p>
-    <div class="hero"><div><div class="eyebrow">Your business, in focus</div><h2>Good to have you here.</h2><p>Keep conversations moving. Give your team the context they need.</p></div><div class="toolbar"><select id="business" aria-label="Business"></select><button id="refresh">↻ Refresh</button><a id="backup" href="#">Export business data ↗</a></div></div>
+    <div class="hero"><div><div class="eyebrow">Your business, in focus</div><h2>Good to have you here.</h2><p>Keep conversations moving. Give your team the context they need.</p></div><div class="toolbar"><select id="business" aria-label="Business" title="Select which business bot to view"></select><button id="refresh" title="Refresh live chats and ticket queue">↻ Refresh</button><a id="backup" href="#" title="Export full conversation and audit history">Export business data ↗</a></div></div>
     <div class="stats" aria-label="Business overview"><div class="stat"><strong id="statChats">—</strong><span>Conversations</span></div><div class="stat"><strong id="statWaiting">—</strong><span>Needs your team</span></div><div class="stat"><strong id="statMessages">—</strong><span>Saved messages</span></div><div class="stat"><strong id="statResolved">—</strong><span>Resolved handoffs</span></div></div>
-    <div class="desk-grid"><section><div class="row section-heading"><h2>Conversation hub</h2><input class="search" id="search" placeholder="Search conversation IDs…" aria-label="Search conversations"></div><div class="conversation-meta"><span>Customer history & team replies</span><span id="updated">Waiting for data</span></div><p class="note">Handoffs remain paused until resolved. Red waiting times flag more than eight minutes without a confirmed staff reply.</p><div id="chats"></div></section><aside>
+    <div class="desk-grid"><section><div class="row section-heading"><h2>Conversation hub</h2><input class="search" id="search" placeholder="Search conversation IDs…" aria-label="Search conversations" title="Search by customer phone number or chat ID"></div><div class="conversation-meta"><span>Customer history & team replies</span><span id="updated">Waiting for data</span></div><p class="note">Handoffs remain paused until resolved. Red waiting times flag more than eight minutes without a confirmed staff reply.</p><div id="chats"></div></section><aside>
     <section id="adminNumbersPanel" hidden>
       <h2>WhatsApp admin numbers</h2>
       <p>Only these sender numbers can run CMD commands for the selected business. Enter one number per line, including country code. Leave empty to block all WhatsApp commands. Changes apply immediately.</p>
@@ -64,8 +76,36 @@
           required
         /><button>Change password and sign out</button>
       </form>
-    </details>
     </aside></div>
+    <!-- Help & Guide Modal Dialog -->
+    <dialog id="helpModal" style="text-align:left;max-width:620px;padding:26px">
+      <h2 style="font-size:21px;margin-top:0">❓ Business Support Desk Guide</h2>
+      <div style="max-height:65vh;overflow-y:auto;padding-right:6px">
+        <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)">
+          <h3 style="font-size:15px;color:var(--blue);margin-top:0;margin-bottom:6px">🎟️ Claiming and Assigning Customer Tickets</h3>
+          <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">When a customer mentions payments, requests a human representative, or requires manual assistance, automated AI responses are temporarily paused. Choose your name from the staff dropdown and click <strong>Assign / claim</strong> to take ownership of the ticket.</p>
+        </div>
+        <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)">
+          <h3 style="font-size:15px;color:var(--good);margin-top:0;margin-bottom:6px">💬 Sending WhatsApp Replies</h3>
+          <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">Type your response into the <em>Reply as the business team</em> text area and click <strong>Send WhatsApp reply</strong>. Your message is immediately delivered to the customer's phone over WhatsApp, labeled as an official team reply.</p>
+        </div>
+        <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)">
+          <h3 style="font-size:15px;color:var(--violet);margin-top:0;margin-bottom:6px">🔄 Resolving Issues and Resuming AI</h3>
+          <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">After resolving the customer's inquiry or confirming payment, click <strong>Resolve and resume AI</strong>. This clears the waiting flag and permits the AI assistant to handle future routine questions automatically.</p>
+        </div>
+        <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)">
+          <h3 style="font-size:15px;color:var(--orange);margin-top:0;margin-bottom:6px">👑 Owner Commands & Instant Learning</h3>
+          <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">Business owners can enter commands like <code>cmd: learn [new policy or price]</code>. This instantly teaches the bot new facts without editing source code or spending API tokens.</p>
+        </div>
+        <div>
+          <h3 style="font-size:15px;color:var(--blue);margin-top:0;margin-bottom:6px">📱 Authorized Admin Numbers</h3>
+          <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">Admins can specify phone numbers allowed to issue maintenance commands via WhatsApp. Leave blank to prevent external command execution.</p>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:18px">
+        <button id="helpClose" type="button" style="padding:9px 20px;border-radius:10px">Close guide</button>
+      </div>
+    </dialog>
   </main>
   <script>
     const $ = (id) => document.getElementById(id);
@@ -133,9 +173,10 @@
         error(e);
       }
     }
-    function button(text, fn) {
+    function button(text, fn, title) {
       const b = document.createElement("button");
       b.textContent = text;
+      if (title) b.title = title;
       b.onclick = () => Promise.resolve().then(fn).catch(error);
       return b;
     }
@@ -176,6 +217,7 @@
           details.append(reason);
           const select = document.createElement("select");
           select.setAttribute("aria-label", "Assigned staff");
+          select.title = "Select team member to take this ticket";
           for (const u of staff.filter(
             (u) => actor.role !== "staff" || u.username === actor.username,
           )) {
@@ -193,7 +235,7 @@
                 assignee: select.value,
               });
               await load();
-            }),
+            }, "Take ownership of this ticket or reassign it"),
           );
         }
         const transcript = document.createElement('div');
@@ -215,7 +257,9 @@
           send = document.createElement("button");
         text.placeholder = "Reply as the business team";
         text.required = true;
+        text.title = "Type message to send directly to customer on WhatsApp";
         send.textContent = "Send WhatsApp reply";
+        send.title = "Deliver this reply to the customer's phone";
         form.append(text, send);
         form.onsubmit = async (e) => {
           e.preventDefault();
@@ -235,7 +279,7 @@
             button("Resolve and resume AI", async () => {
               await api(endpoint("resolve"), "POST", { chat });
               await load();
-            }),
+            }, "Mark issue resolved and resume automated AI responses"),
           );
         if (actor.role !== "staff")
           details.append(
@@ -250,7 +294,7 @@
                 confirm: chat,
               });
               await load();
-            }),
+            }, "Permanently remove local cached history for this chat"),
           );
         $("chats").append(details);
       }
@@ -309,10 +353,13 @@
         error(e);
       }
     };
+    $('helpBtn').onclick = () => $('helpModal').showModal();
+    $('helpClose').onclick = () => $('helpModal').close();
     api("/api/business")
       .then((d) => {
         actor = d.actor;
-        $("user").textContent = actor.username + " · " + actor.role;
+        const roleIcons = { admin: '👑 Creator / Admin', owner: '🏢 Business Owner', staff: '🎧 Support Staff' };
+        $("user").textContent = (actor.name || actor.username) + " · " + (roleIcons[actor.role] || actor.role);
         $("commands").hidden = actor.role === "staff";
         $("backup").hidden = actor.role === "staff";
         $("access").hidden = actor.role !== "admin";

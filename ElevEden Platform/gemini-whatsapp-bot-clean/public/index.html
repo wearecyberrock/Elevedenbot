@@ -313,6 +313,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
   <button type="button" class="eden-replay" data-eden-replay>Replay Eden intro</button>
   <button class="theme" id="themeToggle" aria-label="Switch between day and night mode" title="Day / night"><span class="knob"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></span></button>
   <button id="powerSaveBtn" style="height:36px;padding:0 12px;border-radius:18px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);cursor:pointer;color:var(--ink);margin-left:8px" title="Toggle SuperPowerSave Mode for overnight running"><span>⚡</span><span id="powerSaveLabel">SuperPowerSave</span></button>
+  <button id="masterHelpBtn" style="height:36px;padding:0 14px;border-radius:18px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);cursor:pointer;color:var(--ink);margin-left:8px" title="Open Master Platform guide & FAQs">❓ Help & Guide</button>
 </div>
 
 <div class="kpis" aria-label="Today at a glance">
@@ -3148,5 +3149,39 @@ document.getElementById('runDiagnosticsBtn').onclick=async()=>{
     el.textContent = 'Diagnostic error: ' + e.message;
   }
 };
-</script></body>
+
+document.getElementById('masterHelpBtn').onclick = () => document.getElementById('masterHelpModal').showModal();
+document.getElementById('masterHelpClose').onclick = () => document.getElementById('masterHelpModal').close();
+</script>
+
+<!-- Master Help & Guide Modal Dialog -->
+<dialog id="masterHelpModal" style="text-align:left;max-width:640px;padding:26px">
+  <h2 style="font-size:20px;font-weight:800;margin-top:0;margin-bottom:12px">❓ ElevEden Master Platform Guide</h2>
+  <div style="max-height:65vh;overflow-y:auto;padding-right:6px">
+    <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)">
+      <h3 style="font-size:15px;color:var(--blue);margin-top:0;margin-bottom:6px">🤖 Bot Startup: Burmonte vs Instance Phones</h3>
+      <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">• <strong>Burmonte Bot:</strong> Auto-reconnects on platform startup in 3–5 seconds without needing a QR code if previously paired.<br>• <strong>Instance Bots:</strong> Multi-tenant business bots boot in <em>stopped</em> status. Clicking <strong>Start</strong> in Phone Instances launches only that specific phone in an isolated browser session.</p>
+    </div>
+    <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)">
+      <h3 style="font-size:15px;color:var(--good);margin-top:0;margin-bottom:6px">🛡️ Canary Test Modes & Safe Rollout</h3>
+      <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">To prevent accidental bulk messaging, set Canary Test Mode (1–10 contacts). The bot sends only up to your target batch before pausing automatically, allowing you to review performance and conversation logs before resuming full operation.</p>
+    </div>
+    <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)">
+      <h3 style="font-size:15px;color:var(--violet);margin-top:0;margin-bottom:6px">⚡ 1-Click Bot Duplication (Dry Copy)</h3>
+      <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">To onboard a new business client, navigate to <strong>Phone Instances</strong>, select an existing bot, and click <strong>⚡ Duplicate as New Bot</strong>. Fill in the business name and slug to instantly generate an isolated bot with fresh chat history, private session storage, and preserved SOP rules.</p>
+    </div>
+    <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)">
+      <h3 style="font-size:15px;color:var(--orange);margin-top:0;margin-bottom:6px">🎧 Staff Handoffs & Human Escalation</h3>
+      <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">When a customer mentions payments, requests human assistance, or sends unsupported media, AI automation pauses. Support staff can claim tickets, respond directly to WhatsApp, and click <em>Resolve and resume AI</em> in the <strong>Business Desk</strong> (<code>/business</code>).</p>
+    </div>
+    <div>
+      <h3 style="font-size:15px;color:var(--blue);margin-top:0;margin-bottom:6px">🔑 Default Credentials & Role Hierarchy</h3>
+      <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">• <strong>Admin / Creator:</strong> <code>admin</code> / <code>123</code> (or <code>creator</code> / <code>123</code>)<br>• <strong>Business Owner:</strong> <code>owner</code> / <code>123</code> (or <code>burmonte</code> / <code>123</code>)<br>• <strong>Support Staff:</strong> <code>staff</code> / <code>123</code></p>
+    </div>
+  </div>
+  <div style="display:flex;justify-content:flex-end;margin-top:16px">
+    <button id="masterHelpClose" type="button" style="padding:9px 20px;border-radius:10px;font-weight:700">Close Guide</button>
+  </div>
+</dialog>
+</body>
 </html>

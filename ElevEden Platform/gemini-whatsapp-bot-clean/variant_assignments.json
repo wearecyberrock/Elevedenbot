@@ -145,5 +145,19 @@
       "id": "v1_low",
       "at": 1791610296894
     }
+  },
+  "43620392517647@lid": {
+    "price_pitch": {
+      "cohort": "low_budget",
+      "id": "v1_low",
+      "at": 1791628866456
+    }
+  },
+  "195326656966857@lid": {
+    "price_pitch": {
+      "cohort": "low_budget",
+      "id": "v1_low",
+      "at": 1791631816284
+    }
   }
 }

@@ -1,17 +1,227 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Eleveden · Business instances</title>
-<style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0c1520;color:#e5edf5;font:15px/1.5 system-ui}header,main{max-width:1250px;margin:auto;padding:24px}header{border-bottom:1px solid #253747}h1{margin:0;font-size:26px}p{color:#aab9c9}.grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px}.card{padding:20px;border:1px solid #2a3c4d;background:#142232;border-radius:12px;margin-bottom:16px}label{display:block;margin:12px 0 5px}input,select,textarea,button{font:inherit}input,select,textarea{width:100%;padding:9px;background:#0c1520;border:1px solid #3a4e60;color:inherit;border-radius:6px}textarea{min-height:175px}button{cursor:pointer;color:inherit;background:#253747;border:1px solid #42596b;padding:8px 12px;border-radius:6px}button:hover{border-color:#40d5b1}.primary{background:#15755e}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.item{display:block;width:100%;text-align:left;margin-top:8px}.selected{border-color:#40d5b1}.muted{color:#aab9c9;font-size:13px}#error{color:#ffaeae;white-space:pre-wrap}#health,#chatData{white-space:pre-wrap;overflow-wrap:anywhere}#qr{width:280px;max-width:100%;background:white;padding:0}.badge{color:#62e1ba}#code{font:28px monospace;letter-spacing:4px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}summary{cursor:pointer}pre{white-space:pre-wrap;word-break:break-word}button:disabled{opacity:.5;cursor:wait}@media(max-width:760px){.grid,.cols{grid-template-columns:1fr}header,main{padding:14px}}</style>
-<link rel="stylesheet" href="/eden/boot.css"><script src="/eden/boot.js" defer></script><header><a href='/business'>Business desk</a> · <a href='/access'>Manage access (administrator)</a><h1>Business instances</h1><button type="button" class="eden-replay" data-eden-replay>Replay Eden intro</button><p>Each phone has its own playbook, conversation history and API bindings.</p><div id="queue" class="muted"></div></header>
-<link rel="stylesheet" href="/eden/workspace.css"><script src="/eden/workspace.js" defer></script><main><div id="error" role="alert"></div><div class="grid"><aside><div class="card"><button id="new">+ Add business</button><div id="list"></div></div><div class="card muted">Pairing is per phone. Saved sessions reconnect when you press Start. The active-phone limit is configured on the server; each phone starts a separate browser.<p>Store keys in environment settings. Enter only their variable names here. A local cost estimate cannot replace provider billing limits.</p></div></aside><section>
-<form id="config" class="card"><h2 id="heading">Add a business</h2><div class="cols"><div><label for="id">Unique instance ID</label><input id="id" pattern="[a-z0-9][a-z0-9_-]{0,47}" required placeholder="kingston-shop"></div><div><label for="label">Business name</label><input id="label" required maxlength="100"></div></div>
-<label for="ownerPhone">Legacy owner number</label><input id="ownerPhone" placeholder="1876…"><label for="adminNumbers">WhatsApp admin numbers (one per line, with country code)</label><textarea id="adminNumbers" style="min-height:80px"></textarea><p class="muted">Only selected numbers can run CMD commands. Empty blocks all WhatsApp commands. You can also change these immediately in the Business desk.</p><label for="phone">Phone with country code</label><input id="phone" inputmode="tel" placeholder="1876…"><label for="playbook">Business playbook</label><textarea id="playbook" required maxlength="40000" placeholder="Business name, verified services and prices, opening hours, contact details, customer support process. Never invent facts."></textarea>
-<label for="evidence">Verified, consented case summaries (one per line; leave blank if none)</label><textarea id="evidence" style="min-height:80px"></textarea><div class="cols"><div><label for="provider">Preferred provider</label><select id="provider"><option value="auto">Rotate available providers</option value="openai">OpenAI first</option><option value="gemini">Gemini first</option></select></div><div><label for="budget">Daily cost estimate limit (USD)</label><input id="budget" type="number" min="0.01" max="1000" step=".01" value="5" required></div></div>
-<label for="promptId">OpenAI stored prompt ID (optional)</label><input id="promptId" placeholder="pmpt_…"><label for="bindings">API bindings, one per line: provider:VARIABLE_NAME</label><textarea id="bindings" style="min-height:70px" placeholder="openai:CLIENT_A_OPENAI_KEY&#10;gemini:CLIENT_A_GEMINI_KEY"></textarea>
-<div class="cols"><div><label for="openaiModel">OpenAI model</label><input id="openaiModel" value="gpt-4o-mini"></div><div><label for="geminiModel">Gemini model</label><input id="geminiModel" value="gemini-3.8-flash"></div></div>
-<p class="muted">Stop the phone and drain its queue before editing. Backups must belong to this business; no global key is added automatically.</p><div class="row"><button class="primary" type="submit">Save business</button><button id="duplicateBtn" type="button" style="background:#2f7cf6;color:#fff;border:0" hidden>⚡ Duplicate as New Bot (Dry Copy)</button></div></form>
-<div id="connection" class="card" hidden><h2>Phone connection · <span id="status" class="badge"></span></h2><div class="row"><button id="start">Start / reconnect saved phone</button><button id="stop">Stop</button><button id="pair">Get phone pairing code</button><button id="refreshQr">Refresh QR</button></div><p class="muted">WhatsApp → Linked devices → Link a device. Scan this QR, or select “Link with phone number instead” and enter the pairing code.</p><img id="qr" alt="WhatsApp pairing QR" hidden><div id="code"></div><h3>Provider health</h3><div id="health"></div></div>
-<div id="conversations" class="card" hidden><h2>History & conversations needing attention</h2><p class="muted">Human requests, payments, media and failed replies pause automation. Check delivery before resending; interrupted messages are never automatically replayed.</p><button id="loadChats">Refresh conversations</button><div id="chatData"></div></div>
-<div id="profiles" class="card" hidden><h2>Customer profiles</h2><p class="muted">Explicit customer facts, with their sources. A WhatsApp name is a display name, not verified identity. Correct a fact after checking with the customer. Unknown fields are never guessed.</p><input id="profileSearch" type="search" placeholder="Find name, phone, address or account" aria-label="Search customer profiles"><div class="row"><button id="loadProfiles">Refresh profiles</button><a href="/customers" target="_top" style="color:#80caff">Search all businesses</a></div><div id="profileRows"></div></div><div id="learning" class="card" hidden><h2>Test and review this business</h2><p class="muted">Simulations use only this business’s API bindings and budget. No WhatsApp messages are sent. These scenarios focus on sales and service; review whether they fit the business. Lessons stay separate until you approve them while the phone is stopped.</p><label for="scenario">Scenario</label><select id="scenario"></select><div class="row"><button id="simulate">Run 2-turn simulation (uses API credit)</button><button id="loadLearning">Refresh reviews</button></div><div id="learningResults"></div></div>
-</section></div></main><script>
+<style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0c1520;color:#e5edf5;font:15px/1.5 system-ui}header,main{max-width:1250px;margin:auto;padding:24px}header{border-bottom:1px solid #253747}h1{margin:0;font-size:26px}p{color:#aab9c9}.grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px}.card{padding:20px;border:1px solid #2a3c4d;background:#142232;border-radius:12px;margin-bottom:16px}label{display:block;margin:12px 0 5px}input,select,textarea,button{font:inherit}input,select,textarea{width:100%;padding:9px;background:#0c1520;border:1px solid #3a4e60;color:inherit;border-radius:6px}textarea{min-height:175px}button{cursor:pointer;color:inherit;background:#253747;border:1px solid #42596b;padding:8px 12px;border-radius:6px}button:hover{border-color:#40d5b1}.primary{background:#15755e}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.item{display:block;width:100%;text-align:left;margin-top:8px}.selected{border-color:#40d5b1}.muted{color:#aab9c9;font-size:13px}#error{color:#ffaeae;white-space:pre-wrap}#health,#chatData{white-space:pre-wrap;overflow-wrap:anywhere}#qr{width:280px;max-width:100%;background:white;padding:0}.badge{color:#62e1ba}#code{font:28px monospace;letter-spacing:4px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}summary{cursor:pointer}pre{white-space:pre-wrap;word-break:break-word}button:disabled{opacity:.5;cursor:wait}@media(max-width:760px){.grid,.cols{grid-template-columns:1fr}header,main{padding:14px}}
+dialog{background:#142232;color:#e5edf5;border:1px solid #3a4e60;border-radius:14px;padding:24px;max-width:600px;width:92%;box-shadow:0 24px 70px rgba(0,0,0,0.7)}
+dialog::backdrop{background:rgba(5,10,18,0.8);backdrop-filter:blur(5px)}
+dialog h2{margin-top:0;font-size:21px;color:#fff}
+.help-section{margin-bottom:16px;border-bottom:1px solid #253747;padding-bottom:12px}
+.help-section:last-child{border-bottom:none;margin-bottom:0}
+.help-section h3{margin:0 0 6px 0;font-size:15px;color:#62e1ba}
+.help-section p{margin:0 0 6px 0;font-size:13px;line-height:1.5;color:#c1d0e0}
+</style>
+<link rel="stylesheet" href="/eden/boot.css"><script src="/eden/boot.js" defer></script>
+<header>
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+    <div>
+      <a href='/business' title="Navigate to Business Support Desk">Business desk</a> · 
+      <a href='/access' id="accessLink" title="Manage user credentials and role assignments">Manage access (administrator)</a> · 
+      <a href='/login?view=dashboard' title="Open Burmonte Master AI Console">Master console ↗</a>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span id="roleBadge" class="badge" style="background:#253747;padding:5px 10px;border-radius:6px;font-size:12px" title="Your authenticated platform role">Checking role...</span>
+      <button id="helpBtn" type="button" style="background:#20354a;border-color:#3e5b77" title="Open user guide and help documentation">❓ Help & Guide</button>
+      <a href="/logout" style="color:#ff8a45;font-size:13px;text-decoration:none" title="Sign out of current account">Sign out</a>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:14px;margin-top:10px">
+    <h1>Business instances</h1>
+    <button type="button" class="eden-replay" data-eden-replay title="Replay Eden AI audio/visual guide">Replay Eden intro</button>
+  </div>
+  <p>Each phone has its own playbook, conversation history and API bindings.</p>
+  <div id="queue" class="muted"></div>
+</header>
+<link rel="stylesheet" href="/eden/workspace.css"><script src="/eden/workspace.js" defer></script>
+<main>
+  <div id="error" role="alert"></div>
+  <div class="grid">
+    <aside>
+      <div class="card">
+        <button id="new" title="Add a brand new business bot from scratch">+ Add business</button>
+        <div id="list"></div>
+      </div>
+      <div class="card muted">
+        Pairing is per phone. Saved sessions reconnect when you press Start. The active-phone limit is configured on the server; each phone starts a separate browser.
+        <p>Store keys in environment settings. Enter only their variable names here. A local cost estimate cannot replace provider billing limits.</p>
+      </div>
+    </aside>
+    <section>
+      <form id="config" class="card">
+        <h2 id="heading">Add a business</h2>
+        <div class="cols">
+          <div>
+            <label for="id">Unique instance ID</label>
+            <input id="id" pattern="[a-z0-9][a-z0-9_-]{0,47}" required placeholder="kingston-shop" title="Unique lowercase identifier without spaces (e.g. kingston-shop)">
+          </div>
+          <div>
+            <label for="label">Business name</label>
+            <input id="label" required maxlength="100" placeholder="Kingston Auto Repair" title="Display name for this business bot">
+          </div>
+        </div>
+        <label for="ownerPhone">Legacy owner number</label>
+        <input id="ownerPhone" placeholder="1876…" title="Phone number to receive urgent escalation alerts">
+        <label for="adminNumbers">WhatsApp admin numbers (one per line, with country code)</label>
+        <textarea id="adminNumbers" style="min-height:80px" placeholder="18765551234" title="Numbers authorized to send WhatsApp CMD maintenance commands"></textarea>
+        <p class="muted">Only selected numbers can run CMD commands. Empty blocks all WhatsApp commands. You can also change these immediately in the Business desk.</p>
+        <label for="phone">Phone with country code</label>
+        <input id="phone" inputmode="tel" placeholder="1876…" title="The dedicated WhatsApp phone number for this instance">
+        <label for="playbook">Business playbook</label>
+        <textarea id="playbook" required maxlength="40000" placeholder="Business name, verified services and prices, opening hours, contact details, customer support process. Never invent facts." title="Official SOP knowledge base and rules the AI bot must strictly adhere to"></textarea>
+        <label for="evidence">Verified, consented case summaries (one per line; leave blank if none)</label>
+        <textarea id="evidence" style="min-height:80px" title="Consented case studies and verified evidence to support customer queries"></textarea>
+        <div class="cols">
+          <div>
+            <label for="provider">Preferred provider</label>
+            <select id="provider" title="Choose whether to route queries to OpenAI, Gemini, or rotate dynamically">
+              <option value="auto">Rotate available providers</option>
+              <option value="openai">OpenAI first</option>
+              <option value="gemini">Gemini first</option>
+            </select>
+          </div>
+          <div>
+            <label for="budget">Daily cost estimate limit (USD)</label>
+            <input id="budget" type="number" min="0.01" max="1000" step=".01" value="5" required title="Daily spending cap in USD before automatic safeguard triggers">
+          </div>
+        </div>
+        <label for="promptId">OpenAI stored prompt ID (optional)</label>
+        <input id="promptId" placeholder="pmpt_…" title="Optional OpenAI prompt ID for custom agent instructions">
+        <label for="bindings">API bindings, one per line: provider:VARIABLE_NAME</label>
+        <textarea id="bindings" style="min-height:70px" placeholder="openai:CLIENT_A_OPENAI_KEY&#10;gemini:CLIENT_A_GEMINI_KEY" title="Mapping of AI provider to the environment variable holding the API key"></textarea>
+        <div class="cols">
+          <div>
+            <label for="openaiModel">OpenAI model</label>
+            <input id="openaiModel" value="gpt-4o-mini" title="OpenAI model identifier to use">
+          </div>
+          <div>
+            <label for="geminiModel">Gemini model</label>
+            <input id="geminiModel" value="gemini-3.8-flash" title="Gemini model identifier to use">
+          </div>
+        </div>
+        <p class="muted">Stop the phone and drain its queue before editing. Backups must belong to this business; no global key is added automatically.</p>
+        <div class="row">
+          <button class="primary" type="submit" title="Save changes or create instance">Save business</button>
+          <button id="duplicateBtn" type="button" style="background:#2f7cf6;color:#fff;border:0" hidden title="Clone this bot's configuration, playbook, and settings into a new business bot">⚡ Duplicate as New Bot (Dry Copy)</button>
+        </div>
+      </form>
+
+      <div id="connection" class="card" hidden>
+        <h2>Phone connection · <span id="status" class="badge"></span></h2>
+        <div class="row">
+          <button id="start" title="Launch headless browser and connect this phone to WhatsApp">Start / reconnect saved phone</button>
+          <button id="stop" title="Gracefully stop this bot and close its WhatsApp browser session">Stop</button>
+          <button id="pair" title="Request an 8-digit linking code to enter directly in WhatsApp on phone">Get phone pairing code</button>
+          <button id="refreshQr" title="Generate a fresh QR code to scan with WhatsApp Linked Devices">Refresh QR</button>
+        </div>
+        <p class="muted">WhatsApp → Linked devices → Link a device. Scan this QR, or select “Link with phone number instead” and enter the pairing code.</p>
+        <img id="qr" alt="WhatsApp pairing QR" hidden>
+        <div id="code"></div>
+        <h3>Provider health</h3>
+        <div id="health"></div>
+      </div>
+
+      <div id="conversations" class="card" hidden>
+        <h2>History & conversations needing attention</h2>
+        <p class="muted">Human requests, payments, media and failed replies pause automation. Check delivery before resending; interrupted messages are never automatically replayed.</p>
+        <button id="loadChats" title="Fetch live conversation records and flag tickets">Refresh conversations</button>
+        <div id="chatData"></div>
+      </div>
+
+      <div id="profiles" class="card" hidden>
+        <h2>Customer profiles</h2>
+        <p class="muted">Explicit customer facts, with their sources. A WhatsApp name is a display name, not verified identity. Correct a fact after checking with the customer. Unknown fields are never guessed.</p>
+        <input id="profileSearch" type="search" placeholder="Find name, phone, address or account" aria-label="Search customer profiles" title="Filter profiles by customer details">
+        <div class="row">
+          <button id="loadProfiles" title="Refresh extracted customer profiles">Refresh profiles</button>
+          <a href="/customers" target="_top" style="color:#80caff" title="Search profiles across all businesses">Search all businesses</a>
+        </div>
+        <div id="profileRows"></div>
+      </div>
+
+      <div id="learning" class="card" hidden>
+        <h2>Test and review this business</h2>
+        <p class="muted">Simulations use only this business’s API bindings and budget. No WhatsApp messages are sent. These scenarios focus on sales and service; review whether they fit the business. Lessons stay separate until you approve them while the phone is stopped.</p>
+        <label for="scenario">Scenario</label>
+        <select id="scenario" title="Select test scenario for simulation"></select>
+        <div class="row">
+          <button id="simulate" title="Run two simulated conversational turns using API credentials">Run 2-turn simulation (uses API credit)</button>
+          <button id="loadLearning" title="Load past simulations and proposed lessons">Refresh reviews</button>
+        </div>
+        <div id="learningResults"></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- Duplication Wizard Modal Dialog -->
+<dialog id="duplicateModal">
+  <form id="duplicateForm" method="dialog">
+    <h2>⚡ Duplicate Bot as New Business (Dry Copy)</h2>
+    <p class="muted">Creates an isolated clone with fresh session storage and independent conversation history, inheriting the configured playbook and provider settings.</p>
+    <label for="dupLabel">New Business Name</label>
+    <input id="dupLabel" required placeholder="e.g. Montego Bay Auto" title="Enter the name of the new business">
+    <label for="dupId">New Instance ID (Slug)</label>
+    <input id="dupId" required pattern="[a-z0-9][a-z0-9_-]{0,47}" placeholder="e.g. montego-bay-auto" title="Unique lowercase identifier without spaces">
+    <div class="cols">
+      <div>
+        <label for="dupPhone">Phone Number (optional)</label>
+        <input id="dupPhone" placeholder="1876…" title="WhatsApp phone number with country code">
+      </div>
+      <div>
+        <label for="dupOwnerPhone">Owner Escalation Number (optional)</label>
+        <input id="dupOwnerPhone" placeholder="1876…" title="Phone number to receive urgent escalation alerts">
+      </div>
+    </div>
+    <div class="cols">
+      <div>
+        <label for="dupBudget">Daily Budget Limit (USD)</label>
+        <input id="dupBudget" type="number" min="0.01" max="1000" step="0.01" value="5" title="Daily API spending cap">
+      </div>
+      <div style="display:flex;align-items:center;padding-top:28px">
+        <label style="cursor:pointer;display:inline-flex;align-items:center;gap:8px;margin:0" title="Copy SOP guidelines and rules from source bot">
+          <input id="dupKeepPlaybook" type="checkbox" checked style="width:auto"> Keep verified playbook & SOP
+        </label>
+      </div>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-top:20px">
+      <button id="dupCancel" type="button" title="Cancel duplication">Cancel</button>
+      <button class="primary" type="submit" title="Create new duplicated bot instance">⚡ Create Bot Duplicate</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Help & Guide Modal Dialog -->
+<dialog id="helpModal">
+  <h2>❓ ElevEden Platform Guide & Help</h2>
+  <div style="max-height:65vh;overflow-y:auto;padding-right:6px">
+    <div class="help-section">
+      <h3>📱 Connecting a WhatsApp Phone</h3>
+      <p>1. Select the business bot from the left sidebar.</p>
+      <p>2. Click <strong>"Start / reconnect saved phone"</strong>. If already paired before, it restores the session within seconds without needing a QR scan.</p>
+      <p>3. If pairing for the first time: Click <strong>"Refresh QR"</strong> to scan with WhatsApp on your phone (<em>Linked devices → Link a device</em>), OR click <strong>"Get phone pairing code"</strong> to enter an 8-digit code directly into WhatsApp.</p>
+    </div>
+    <div class="help-section">
+      <h3>⚡ Cloning & Duplicating Bots</h3>
+      <p>Need to onboard a new client or department without coding? Select an existing bot (e.g. <code>BURMONTE</code>) and click <strong>"⚡ Duplicate as New Bot"</strong>. Enter the new business name, and an isolated clone is generated instantly with clean chats and separate browser sessions.</p>
+    </div>
+    <div class="help-section">
+      <h3>🛡️ Canary Test Modes</h3>
+      <p>When launching or updating outreach scripts, test mode restricts automated messaging to a small batch (e.g., 3 clients) before automatically pausing. This ensures you can review transcripts and verify responses before broad distribution.</p>
+    </div>
+    <div class="help-section">
+      <h3>🎧 Staff Support Desk & Handoffs</h3>
+      <p>When customers ask for human support, send payments, or have complex inquiries, automation automatically pauses for that customer. Support staff can log in with role <code>staff</code> at the <strong>Business Desk</strong> to claim tickets, respond directly, and resolve issues.</p>
+    </div>
+    <div class="help-section">
+      <h3>🔑 Role Permissions & Credentials</h3>
+      <p>• <strong>Creator / Admin (admin / 123):</strong> Full access to all bots, system diagnostics, API bindings, and user access management.</p>
+      <p>• <strong>Business Owner (owner / 123):</strong> Access to own business dashboard, playbook editing, customer profiles, and owner commands.</p>
+      <p>• <strong>Support Staff (staff / 123):</strong> Claim customer conversations, send human replies, and view CRM facts.</p>
+    </div>
+  </div>
+  <div class="row" style="justify-content:flex-end;margin-top:16px">
+    <button id="helpClose" type="button" class="primary" title="Close help guide">Got it, close guide</button>
+  </div>
+</dialog>
+
+<script>
 const $=id=>document.getElementById(id);let selected=null,instances=[],profiles={},historyStatus={};let autoSelect=new URLSearchParams(location.search).get('instance');
 async function api(url,method='GET',body){const r=await fetch('/api/instances'+url,{method,headers:{'Content-Type':'application/json','X-Eleveden-Request':'1'},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d}
 function error(e){$('error').textContent=e.message||String(e)}
@@ -19,7 +229,52 @@ function choose(i){selected=i?.id||null;$('error').textContent='';$('id').disabl
 function render(){const box=$('list');box.replaceChildren();for(const i of instances){const b=document.createElement('button');b.className='item'+(selected===i.id?' selected':'');b.textContent=i.label+' · '+i.status+(i.attentionCount?' · '+i.attentionCount+' need review':'');b.onclick=()=>choose(i);box.append(b)}const i=instances.find(i=>i.id===selected);if(!i)return;$('status').textContent=i.status;$('health').textContent=(i.providers.map(p=>p.provider+' / '+p.variable+': '+(!p.configured?'missing environment binding':p.state)+(p.retryAt>Date.now()?' · retry after '+new Date(p.retryAt).toLocaleTimeString():''))).join('\n')+'\nEstimated spend: $'+Number(i.usage.cost).toFixed(4)+' · Tokens: '+i.usage.tokens+(i.error?'\n'+i.error:'');if(i.status==='connected'){$('qr').hidden=true;$('code').textContent=''}$('start').disabled=i.status!=='stopped';$('pair').disabled=!i.hasQr;$('refreshQr').disabled=!i.hasQr;$('simulate').disabled=i.simulating}
 async function refresh(){try{const d=await api('');instances=d.instances;if(autoSelect){const i=instances.find(i=>i.id===autoSelect);if(i){autoSelect=null;choose(i)}}$('queue').textContent=`Queue: ${d.queue.active} active / ${d.queue.waiting} waiting · ${d.queue.maxConcurrent} parallel conversations · ${d.queue.completed} completed · ${d.queue.failed} failed`;render()}catch(e){error(e)}}
 $('new').onclick=()=>choose(null);
-$('duplicateBtn').onclick=async()=>{if(!selected)return;const newName=prompt('Enter new business label:');if(!newName)return;const newId=prompt('Enter new unique ID (lowercase, hyphens):', newName.toLowerCase().replace(/[^a-z0-9_-]/g,'-').slice(0,30));if(!newId)return;try{const copy=await api('/'+selected+'/duplicate','POST',{id:newId,label:newName});await refresh();choose(copy);}catch(e){error(e)}};
+
+// Duplication Wizard Modal Logic
+$('duplicateBtn').onclick=()=>{
+  if(!selected)return;
+  const curr=instances.find(i=>i.id===selected);
+  $('dupLabel').value=curr?(curr.label+' (Copy)'):'';
+  $('dupId').value=curr?(curr.id+'-copy'):'';
+  $('dupPhone').value='';
+  $('dupOwnerPhone').value=curr?.ownerPhone||'';
+  $('dupBudget').value=curr?.dailyBudgetUsd||5;
+  $('dupKeepPlaybook').checked=true;
+  $('duplicateModal').showModal();
+};
+
+$('dupCancel').onclick=()=>$('duplicateModal').close();
+
+$('dupLabel').oninput=()=>{
+  const slug=$('dupLabel').value.toLowerCase().replace(/[^a-z0-9_-]/g,'-').replace(/-+/g,'-').slice(0,30);
+  $('dupId').value=slug;
+};
+
+$('duplicateForm').onsubmit=async e=>{
+  e.preventDefault();
+  if(!selected)return;
+  try{
+    const payload={
+      id:$('dupId').value.trim(),
+      label:$('dupLabel').value.trim(),
+      phone:$('dupPhone').value.trim(),
+      ownerPhone:$('dupOwnerPhone').value.trim(),
+      dailyBudgetUsd:Number($('dupBudget').value)||5
+    };
+    if(!$('dupKeepPlaybook').checked){
+      payload.playbook='Standard customer service playbook.';
+    }
+    const copy=await api('/'+selected+'/duplicate','POST',payload);
+    $('duplicateModal').close();
+    await refresh();
+    choose(copy);
+  }catch(err){error(err)}
+};
+
+// Help Modal Logic
+$('helpBtn').onclick=()=>$('helpModal').showModal();
+$('helpClose').onclick=()=>$('helpModal').close();
+
 $('config').onsubmit=async e=>{e.preventDefault();try{const credentials=$('bindings').value.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{const parts=s.split(':');if(parts.length!==2)throw new Error('Use provider:VARIABLE_NAME for each binding');return{provider:parts[0],variable:parts[1]}});const body={id:$('id').value,label:$('label').value,phone:$('phone').value,ownerPhone:$('ownerPhone').value,adminNumbers:$('adminNumbers').value.split('\n').map(n=>n.trim()).filter(Boolean),playbook:$('playbook').value,verifiedEvidence:$('evidence').value.split('\n').map(s=>s.trim()).filter(Boolean),provider:$('provider').value,dailyBudgetUsd:Number($('budget').value),credentials,promptId:$('promptId').value,models:{openai:$('openaiModel').value,gemini:$('geminiModel').value}};const i=await api(selected?'/'+selected:'',selected?'PUT':'POST',body);await refresh();choose(i)}catch(e){error(e)}};
 for(const action of ['start','stop'])$(action).onclick=async()=>{try{await api('/'+selected+'/'+action,'POST',{});await refresh()}catch(e){error(e)}};
 $('pair').onclick=async()=>{try{$('pair').disabled=true;const d=await api('/'+selected+'/pair','POST',{phone:$('phone').value});$('code').textContent=d.code}catch(e){error(e)}finally{await refresh()}};
@@ -32,6 +287,6 @@ async function showLearning(){const d=await api('/'+selected+'/simulations');con
 $('loadLearning').onclick=()=>showLearning().catch(error);
 $('simulate').onclick=async()=>{try{$('simulate').disabled=true;$('learningResults').textContent='Simulation running; active playbook stays unchanged.';await api('/'+selected+'/simulations','POST',{scenarioId:$('scenario').value,turns:2});await showLearning();await refresh()}catch(e){error(e)}finally{$('simulate').disabled=false}};
 api('/scenarios').then(d=>{for(const s of d.scenarios){const o=document.createElement('option');o.value=s.id;o.textContent=s.name;$('scenario').append(o)}}).catch(error);
-apiAuth();function apiAuth(){fetch('/api/auth/me').then(r=>r.json()).then(a=>{if(a.role!=='admin'){for(const id of ['bindings','phone','ownerPhone','adminNumbers'])$(id).disabled=true;$('new').hidden=true;}if(a.role==='staff')$('config').hidden=true;}).catch(error)}
+apiAuth();function apiAuth(){fetch('/api/auth/me').then(r=>r.json()).then(a=>{const roleIcons={admin:'👑 Creator / Admin',owner:'🏢 Business Owner',staff:'🎧 Support Staff'};$('roleBadge').textContent=roleIcons[a.role]||a.role;if(a.role!=='admin'){for(const id of ['bindings','phone','ownerPhone','adminNumbers'])$(id).disabled=true;$('new').hidden=true;if($('accessLink'))$('accessLink').hidden=true;}if(a.role==='staff')$('config').hidden=true;}).catch(error)}
 refresh();setInterval(refresh,5000);
 </script></html>
