@@ -2005,6 +2005,22 @@ require('./modules/access/businessRoutes').setupBusinessRoutes(app,{access,insta
  deleteCustomer:chat=>{if(legacyReplyGateway.getStatus().active||legacyReplyGateway.getStatus().waiting)throw new Error('Wait for the primary queue before deleting');delete userHistories[chat];delete contactProfiles[chat.split('@')[0]];delete humanHandoffs[chat];delete ignoredChats[chat];primaryHistoryStatus.set(chat,'deleted');primaryHandoffState.deletedCustomers ||= {};primaryHandoffState.deletedCustomers[chat]=Date.now();primaryHandoffState.closed=primaryHandoffState.closed.filter(r=>r.chat!==chat);saveMemory();saveContactProfiles();saveIgnored();savePrimaryHandoffs();},
  store:()=>({chats:userHistories,profiles:contactProfiles,attention:humanHandoffs,closed:primaryHandoffState.closed,persist:()=>{saveMemory();savePrimaryHandoffs();},send:async(chat,text)=>{if(legacyReplyGateway.getStatus().active||legacyReplyGateway.getStatus().waiting)throw new Error('Wait for pending AI work');if(!isBotReady||!client)throw new Error('Connect the primary phone first');await client.sendMessage(chat,text);}})
 }});
+app.post('/api/primary/start', express.json(), (req, res) => {
+  if (isBotReady || client) return res.json({ success: true, message: 'Primary phone is already running.' });
+  const folder = req.body?.deviceId ? path.join(__dirname, 'sessions', path.basename(req.body.deviceId)) : undefined;
+  initWhatsAppClient(folder);
+  res.json({ success: true, message: 'Primary phone starting...' });
+});
+app.post('/api/primary/stop', async (req, res) => {
+  if (client) {
+    try { await client.destroy(); } catch (e) {}
+    client = null;
+    isBotReady = false;
+    io.emit('disconnected');
+    guiLog('🛑 Primary WhatsApp bot stopped cleanly.', '#ffcc00');
+  }
+  res.json({ success: true, message: 'Primary phone stopped.' });
+});
 
 // --- TEAM MEMBER ALERT & MEDIA HANDLERS ---
 async function alertTeamMember(reason, senderId, details = '') {
@@ -2417,8 +2433,12 @@ server.listen(PORT, () => {
   console.log(`\nðŸŒ ElevEden Dashboard is live on http://localhost:${PORT}`);
 });
 
-// Start WhatsApp client
-if (process.env.SKIP_PRIMARY_WHATSAPP !== 'true') initWhatsAppClient();
+// Start WhatsApp client (respects SKIP_PRIMARY_WHATSAPP and AUTO_START_PRIMARY)
+if (process.env.SKIP_PRIMARY_WHATSAPP !== 'true' && process.env.AUTO_START_PRIMARY !== 'false') {
+  initWhatsAppClient();
+} else {
+  console.log('ℹ️ Primary WhatsApp bot in manual start mode. Use Start or Device Switcher to connect.');
+}
 
 
 // Text-only, capped transcript for admin audits (drops base64 images to save tokens)
