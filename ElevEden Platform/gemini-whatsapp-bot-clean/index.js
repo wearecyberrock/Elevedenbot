@@ -408,7 +408,7 @@ let keyHasError = false;
 let keyStatuses = apiKeys.map(() => 'ok');
 
 let openaiKey = (process.env.BOT_OPENAI_API_KEY || process.env.BOT_OPENAI_API_KE || process.env.OPENAI_API_KEY || '').trim() || null;
-let promptId = process.env.OPENAI_PROMPT_ID ? process.env.OPENAI_PROMPT_ID.trim() : 'pmpt_6ac2d07b857481939144beb96efb91a00cc166c4582972a6';
+let promptId = process.env.OPENAI_PROMPT_ID ? process.env.OPENAI_PROMPT_ID.trim() : null;
 
 // activeProvider options: 'auto', 'bermonte', 'openai', 'gemini'
 let activeProvider = process.env.AI_PROVIDER || 'bermonte';

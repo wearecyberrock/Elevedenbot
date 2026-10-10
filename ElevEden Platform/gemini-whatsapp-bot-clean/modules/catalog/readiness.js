@@ -4,9 +4,12 @@ function toolReadiness(tool) {
   if (!tool) return {state:'not_implemented',reason:'Implementation is not registered.'};
   if (tool.enabled === false) return {state:'disabled', reason:'Disabled by the administrator.'};
   if (tool.implemented === false || typeof tool.execute !== 'function') return {state:'not_implemented',reason:'No implementation is registered yet.'};
+  const exts = process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : [''];
   for (const binary of tool.requiredBinaries || (tool.binary ? [tool.binary] : [])) {
     const found = (process.env.PATH || '').split(path.delimiter).some(dir => {
-      try {fs.accessSync(path.join(dir, binary), fs.constants.X_OK); return true;} catch {return false;}
+      return exts.some(ext => {
+        try { fs.accessSync(path.join(dir, binary.endsWith(ext) ? binary : binary + ext), fs.constants.X_OK); return true; } catch { return false; }
+      });
     });
     if (!found) return {state:'needs_setup',reason:'Required executable is not installed in this runtime.'};
   }

@@ -33,7 +33,14 @@ try{
  const media=await runtime.run(actor,compileSkill(runtime,actor,'creative-pack',request));assert.equal(media.status,'completed',JSON.stringify(media.error));assert.equal(media.output.artifacts.length,3);assert(calls.some(c=>c.capability==='speech'&&c.text==='Island Kitchen lunch is ready.'));const pack=deliverables(runtime,actor,media.id);assert.equal(pack.mediaReviewRequired,true);assert(pack.files.every(f=>f.preview));
  const output=media.output.steps.video;assert(output.data.durationSeconds>0&&output.data.durationSeconds<=15);assert(output.data.streams.some(s=>s.codec_type==='video'&&s.width===640));
  const zipFile=path.join(dir,'package.zip');const chunks=[];for await(const chunk of packageZip(runtime,actor,media.id))chunks.push(chunk);fs.writeFileSync(zipFile,Buffer.concat(chunks));
- const entries=JSON.parse(execFileSync('python3',['-c','import zipfile,json,sys; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print(json.dumps(z.namelist()))',zipFile],{encoding:'utf8'}));assert(entries.includes('manifest.json'));assert(entries.some(n=>n.endsWith('video.mp4')));assert(entries.every(n=>!n.startsWith('/')&&!n.includes('..')));
+ const pythonCandidate = () => {
+   for (const [bin, args] of [['python3', []], ['py', ['-3']], ['python', []]]) {
+     try { execFileSync(bin, [...args, '--version']); return { bin, args }; } catch {}
+   }
+   return { bin: 'python3', args: [] };
+ };
+ const py = pythonCandidate();
+ const entries=JSON.parse(execFileSync(py.bin,[...py.args,'-c','import zipfile,json,sys; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print(json.dumps(z.namelist()))',zipFile],{encoding:'utf8'}));assert(entries.includes('manifest.json'));assert(entries.some(n=>n.endsWith('video.mp4')));assert(entries.every(n=>!n.startsWith('/')&&!n.includes('..')));
  const videoId=media.output.artifacts.find(a=>a.mime==='video/mp4').id;const trimmed=await runtime.registry.tools.get('media-compose').execute({input:{operation:'trim',durationSeconds:1,attachments:[{artifactId:videoId}]},tenant:'alpha'});assert(trimmed.artifacts[0].data.length>0);
  await assert.rejects(()=>runtime.registry.tools.get('media-compose').execute({input:{durationSeconds:'1; echo attack',attachments:[{artifactId:videoId}]},tenant:'alpha'}));
  await assert.rejects(()=>runtime.registry.tools.get('media-compose').execute({input:{attachments:[{artifactId:videoId}]},tenant:'foreign'}),/another business/);
