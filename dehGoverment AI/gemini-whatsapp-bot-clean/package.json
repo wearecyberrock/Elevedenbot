@@ -1,6 +1,6 @@
 {
   "name": "gemini-whatsapp-bot",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -14,7 +14,9 @@
     "test:chappa": "node tests/test_chappa_deploy_and_catalog.js",
     "test:load": "node tests/test_stage1_5_load_simulation.js",
     "test:boot": "node tests/test_eden_boot.js",
-    "test:dashboard": "node tests/test_dashboard_entry.js"
+    "test:dashboard": "node tests/test_dashboard_entry.js",
+    "test:platform": "node tests/test_platform.js",
+    "test:platform-ui": "node tests/test_platform_ui.js"
   },
   "keywords": [],
   "author": "",

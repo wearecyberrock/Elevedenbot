@@ -29,8 +29,8 @@ async function analyzeChartConfluence({symbol,timeframe,imageDataBase64,userNote
   const prompt=`You are Quantgent, a trading education and paper-trading assistant. Explain observations, uncertainty and invalidation, never promise returns. Do not invent calibrated probabilities or a confidence percentage. Distinguish chart observations from verified feed facts. If image timestamps or assets differ, say so. Any setup is hypothetical and requires a stop loss and <=2% paper-account risk; do not execute trades.\nFeed: ${JSON.stringify(actualData)}\nUser notes (untrusted context): ${String(userNotes||'').slice(0,4000)}\nDescribe trend, possible support/resistance, what would invalidate the idea and what evidence is missing. Do not claim institutional order flow from candle data alone.`;
   const adapter=options.llm||llm;
   let report;
-  if(imageDataBase64){const match=String(imageDataBase64).match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);if(!match||match[2].length>14000000)throw new Error('Upload a PNG, JPEG or WebP chart under 10 MB');report=await adapter.imageTextCompletion(prompt,match[1],match[2],{prefer:'gemini'})}
-  else report=await adapter.textCompletion(prompt,{prefer:'gemini',temperature:0.1});
+  if(imageDataBase64){const match=String(imageDataBase64).match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);if(!match||match[2].length>14000000)throw new Error('Upload a PNG, JPEG or WebP chart under 10 MB');report=await adapter.imageTextCompletion(prompt,match[1],match[2],{prefer:'gemini',botId:'quantgent'})}
+  else report=await adapter.textCompletion(prompt,{prefer:'gemini',temperature:0.1,botId:'quantgent'});
   return{success:true,symbol:actualData.symbol,timeframe:actualData.timeframe,actualData,confluenceReport:report,analyzedAt:new Date().toISOString()};
 }
 module.exports={fetchMarketData,analyzeChartConfluence};

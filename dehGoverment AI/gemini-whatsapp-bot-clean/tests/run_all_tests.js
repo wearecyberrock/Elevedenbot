@@ -15,6 +15,9 @@ for (const name of ['OPENAI_API_KEY', 'BOT_OPENAI_API_KEY', 'BOT_OPENAI_API_KE',
 for (const name of Object.keys(testEnv)) if (/API_KEY|API_KE|API_TOKEN/.test(name)) delete testEnv[name];
 
 const TEST_SCRIPTS = [
+  { name:'Platform Native Adapter Protocols',file:'test_platform_adapters.js' },
+  { name:'Complete Application Cold Start',file:'test_platform_startup.js' },
+  { name:'Modular Platform & Cost Controls',file:'test_platform.js' },
   { name: 'Persistent Bot Voice Profiles', file: 'test_voice_profiles.js' },
   { name: 'WhatsApp Admin Numbers', file: 'test_admin_numbers.js' },
   { name: 'Business Access & Staff Handoff', file: 'test_access_and_staff_handoff.js' },

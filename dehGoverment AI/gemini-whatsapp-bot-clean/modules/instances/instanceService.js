@@ -28,7 +28,7 @@ function validateConfig(input) {
   const provider = input.provider || 'auto';
   if (!['openai', 'gemini', 'auto'].includes(provider)) throw new Error('Unknown provider');
   const credentials = input.credentials || [];
-  if (!Array.isArray(credentials) || credentials.length > 8) throw new Error('Use at most eight credential bindings');
+  if (!Array.isArray(credentials) || credentials.length > 128) throw new Error('Use at most 128 credential bindings');
   const seen = new Set();
   for (const b of credentials) {
     if (!['openai', 'gemini'].includes(b.provider) || !/^[A-Za-z_][A-Za-z0-9_]{0,99}$/.test(b.variable)) throw new Error('Use an environment variable name, never a key value');
@@ -51,6 +51,7 @@ class InstanceService extends EventEmitter {
   constructor({ root, clientFactory, providerFactory, formatter = text => text, maxActive = 3 } = {}) {
     super();
     this.root = root || path.join(__dirname, '..', '..', 'data', 'instances');
+    if(!Number.isInteger(maxActive)||maxActive<1||maxActive>32)throw new Error("Configure 1–32 active business phones.");
     this.maxActive = maxActive;
     this.clientFactory = clientFactory || this.createWhatsAppClient.bind(this);
     this.providerFactory = providerFactory || (() => new ProviderPool());

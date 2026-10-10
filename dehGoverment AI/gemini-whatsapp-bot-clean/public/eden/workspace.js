@@ -1,5 +1,6 @@
 (() => {
  'use strict';
+ if(window.top!==window.self)return;
  const normal=s=>String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
  const widget=document.createElement('div');widget.className='eden-switch';widget.innerHTML='<button type="button" class="eden-switch-open" aria-expanded="false" aria-controls="eden-switch-panel">◈ Workspaces</button><button type="button" class="eden-switch-mic" aria-pressed="false">◉ Voice</button>';
  const panel=document.createElement('section');panel.id='eden-switch-panel';panel.className='eden-switch-panel';panel.hidden=true;panel.innerHTML='<button type="button" class="eden-close" aria-label="Close workspaces">×</button><h2>Your workspaces</h2><div class="eden-switch-links"></div><p>Enable Voice, then say “open Chappa”, “open Quantgent” or “open” followed by your business name.</p>';
@@ -14,9 +15,12 @@
  async function load(){
   if(loaded)return;
   const r=await fetch('/api/business');if(!r.ok)throw new Error('Could not load assigned workspaces.');const d=await r.json();
-  registry=[{name:'Workspace hub',url:'/hub',aliases:['hub','workspace hub','all bots','dashboard','eden','eden bot']}];
-  if(d.actor.role==='admin')registry.push({name:'Eden · Full console',url:'/',aliases:['full dashboard','full console','eden dashboard']},{name:'Chappa',url:'/chappa/',aliases:['chappa','chappa bot','chopper','chopper bot','chapa']},{name:'Quantgent',url:'/quantgent/',aliases:['quantgent','quantgent bot','quantum','quantum bot','quant gent','quant agent']});
+  registry=[{name:'Workspace hub',url:'/hub',aliases:['hub','workspace hub','all bots','dashboard']}];
+  if(d.actor.role==='admin')registry.push({name:'Eden · Platform console',url:'/',aliases:['full dashboard','full console','eden dashboard','eden','eden bot']},{name:'Chappa',url:'/chappa/',aliases:['chappa','chappa bot','chopper','chopper bot','chapa']},{name:'Quantgent',url:'/quantgent/',aliases:['quantgent','quantgent bot','quantum','quantum bot','quant gent','quant agent']});
   for(const b of d.businesses){const aliases=[b.label,b.label+' bot',b.id];if(normal(b.label)==='burmonte')aliases.push('bermo','bermonte','burmo','bur monte','burmonte bot');registry.push({name:b.label,url:'/business?business='+encodeURIComponent(b.id),aliases:aliases.map(normal),business:b});}
+  registry.push({name:'Platform · Jobs & budgets',url:'/platform',aliases:['platform','jobs','cost controls']});
+  if(d.actor.role==='admin')registry.push({name:'Burmonte · Business console',url:'/burmonte',aliases:['burmonte console','business console']});
+  try{const response=await fetch('/api/platform/catalogue');if(response.ok){const catalogue=await response.json();for(const b of catalogue.bots){if(!b.enabled||['eden','chappa','quantgent'].includes(b.id)||b.id.startsWith('business:'))continue;registry.push({name:b.name,url:b.workspace||'/platform?botId='+encodeURIComponent(b.id),aliases:[b.id,b.name,b.name+' bot'].map(normal),platformBot:true,capabilities:b.capabilities});}}}catch{}
   const links=panel.querySelector('.eden-switch-links');links.replaceChildren();
   for(const item of registry){const a=document.createElement('a');a.href=item.url;a.textContent=item.name;links.append(a);}
   loaded=true;

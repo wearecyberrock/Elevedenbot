@@ -160,6 +160,8 @@ class ManagerEngine {
    * Route task through configured fallback chain
    */
   async routeAndExecute(taskType, prompt, options = {}) {
+    if(this.platform){const botId=taskType==='tech_tools_research'?'chappa':taskType==='quant_market_analysis'?'quantgent':'business:primary';try{const result=await this.platform.complete(botId,{text:prompt,...(options.attachments?{attachments:options.attachments}:{})},{capability:options.attachments?'vision':'text',...options});return {success:true,...result,cost:result.estimatedCostUsd,taskType};}catch(error){return {success:false,text:'The configured providers could not complete this task. Review provider health and budget.',provider:'canned_fallback',errors:[error.code||'unavailable'],taskType};}}
+
     const fallbackChains = {
       sales_inquiry: ['openrouter-free-llama', 'openrouter-free-gemini', 'gemini-native-flash', 'openai-native-mini', 'ollama-local-tiny'],
       receipt_verification: ['openai-native-mini', 'gemini-native-flash', 'openrouter-free-gemini'],

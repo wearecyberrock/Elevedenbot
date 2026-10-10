@@ -293,15 +293,16 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 .sactions button.alt{background:var(--field);color:var(--ink);border:1px solid var(--line)}
 .scores h3{font-size:14px;font-weight:800;color:var(--ink)}
 .swrap{overflow-x:auto}
+.workspace-nav{max-width:1280px;margin:auto;padding:14px 24px;display:flex;gap:10px;flex-wrap:wrap}.workspace-nav a{color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 13px;text-decoration:none;font-size:12px;font-weight:700}.workspace-nav a:hover{color:var(--blue)}body[data-workspace=platform] .kpis{display:none}body[data-workspace=platform] .tabs button:not([data-tab=platform]):not([data-tab=health]):not([data-tab=instances]):not([data-tab=customers]){display:none}body[data-workspace=burmonte] .tabs button[data-tab=platform],body[data-workspace=burmonte] .tabs button[data-tab=instances]{display:none}
 </style>
 <script src="/session.js"></script><link rel="stylesheet" href="/eden/boot.css"><script src="/eden/boot.js" defer></script><link rel="stylesheet" href="/eden/workspace.css"><script src="/eden/workspace.js" defer></script></head>
-<body><div style="padding:10px"><a href="/business">Staff handoffs</a> · <a href="/access">Manage access</a> · <a href="/login">Login</a></div>
+<body><script>document.body.dataset.workspace=location.pathname==="/burmonte"?"burmonte":"platform";</script><nav class="workspace-nav" aria-label="Workspace"><a href="/">Eden platform</a><a href="/burmonte">Burmonte business console</a><a href="/hub">All workspaces</a><a href="/business">Staff handoffs</a><a href="/access">Manage access</a></nav>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 
 <div class="top">
   <div class="brand">
     <div class="mark"><img src="/logo.png" alt="ElevEden logo" onerror="this.style.display='none'"></div>
-    <div><h1>ElevEden <em>Bot</em></h1><p>AI-powered WhatsApp command center · v1.3.0</p></div>
+    <div><h1>ElevEden <em>Platform</em></h1><p>Modular AI command centre · v2.0.0</p></div>
   </div>
   <span class="badge">Powered by AI</span>
   <div class="health" aria-label="System health">
@@ -324,6 +325,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 </div>
 
 <nav class="tabs" role="tablist" aria-label="Dashboard sections">
+  <button role="tab" data-tab="platform" aria-selected="false">Eden · Jobs & cost controls</button>
   <button role="tab" data-tab="live" aria-selected="true">Live <span class="count" id="tabCount" hidden>0</span></button>
   <button role="tab" data-tab="chats" aria-selected="false">Chats</button>
   <button role="tab" data-tab="health" aria-selected="false">System health</button>
@@ -332,14 +334,15 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
   <button role="tab" data-tab="shutdown" aria-selected="false" style="color:#f87171; font-weight:700;">🛑 Shutdown Responses <span class="count" id="shutdownTabCount" hidden style="background:#ef4444; color:#fff; font-size:10px; padding:1px 6px; border-radius:10px; margin-left:4px;">0</span></button>
   <button role="tab" data-tab="knowledge" aria-selected="false">Knowledge</button>
   <button role="tab" data-tab="learning" aria-selected="false">Learning</button>
-  <button role="tab" data-tab="nexus" aria-selected="false">?? AI Nexus Hub</button>
+  <button role="tab" data-tab="nexus" aria-selected="false">Legacy connections</button>
   <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
 </nav>
 
 <main>
-<section class="panel tab-off" data-tab="health" style="grid-column:span 12;padding:20px"><h2>System health · 1.3.0</h2><p>Actual queues, phone state, provider checks, tool binaries and the practice account.</p><button id="refreshHealth" type="button">Refresh system health</button><pre id="systemHealth" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
-<section class="panel tab-off" data-tab="customers" style="grid-column:span 12;padding:0"><iframe src="/customers" title="Customer directory" style="width:100%;height:85vh;border:0;border-radius:12px"></iframe></section>
-<section class="panel tab-off" data-tab="instances" style="grid-column:span 12;padding:0"><iframe src="/instances/" title="Business instances" style="width:100%;height:85vh;border:0;border-radius:12px"></iframe></section>
+<section class="panel tab-off" data-tab="platform" style="grid-column:span 12;padding:0;overflow:hidden"><iframe data-src="/platform" title="Eden platform jobs and resources" style="width:100%;height:1150px;border:0"></iframe></section>
+<section class="panel tab-off" data-tab="health" style="grid-column:span 12;padding:20px"><h2>System health · 2.0.0</h2><p>Actual queues, phone state, provider checks, tool binaries and the practice account.</p><button id="refreshHealth" type="button">Refresh system health</button><pre id="systemHealth" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
+<section class="panel tab-off" data-tab="customers" style="grid-column:span 12;padding:0"><iframe data-src="/customers" title="Customer directory" style="width:100%;height:85vh;border:0;border-radius:12px"></iframe></section>
+<section class="panel tab-off" data-tab="instances" style="grid-column:span 12;padding:0"><iframe data-src="/instances/" title="Business instances" style="width:100%;height:85vh;border:0;border-radius:12px"></iframe></section>
   <section class="panel queue" data-tab="live">
     <header><h2>Needs attention</h2><span style="display:flex;gap:10px;align-items:center"><span id="queueSub">0 waiting</span><button class="sound" id="soundToggle" title="Play a sound when someone new needs you">Sound: off</button></span></header>
     <div class="qlist" id="queueList"></div>
@@ -634,7 +637,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
     <header style="padding: 0 0 16px; border-bottom: 1px solid var(--line); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
       <div>
         <h2 style="font-size: 19px; font-weight: 800; color: var(--ink); margin: 0 0 4px; display:flex; align-items:center; gap:8px;">
-          ?? AI Nexus Hub <span style="font-size: 11px; background: rgba(0, 172, 193, 0.2); color: var(--blue, #00acc1); padding: 3px 8px; border-radius: 8px;">Multi-Bot Orchestrator</span>
+          Legacy connections <span style="font-size: 11px; background: rgba(0, 172, 193, 0.2); color: var(--blue, #00acc1); padding: 3px 8px; border-radius: 8px;">Multi-Bot Orchestrator</span>
         </h2>
         <span style="font-size: 13px; color: var(--muted);">Central nervous system: manage isolated client bots, shared AI tools, access passwords, and live sub-agents.</span>
       </div>
@@ -1616,7 +1619,8 @@ socket.emit('get_usage');
 function showTab(name){
   document.querySelectorAll('.tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   document.querySelectorAll('main > .panel[data-tab]').forEach(p => p.classList.toggle('tab-off', p.dataset.tab !== name));
-  try { localStorage.setItem('ee_tab', name); } catch (e) {}
+  document.querySelectorAll('main > .panel[data-tab]').forEach(p=>{if(p.dataset.tab===name)p.querySelectorAll('iframe[data-src]').forEach(frame=>{if(!frame.hasAttribute('src'))frame.src=frame.dataset.src;});});
+  try { localStorage.setItem(document.body.dataset.workspace==='burmonte'?'burmonte_tab':'eden_tab', name); } catch (e) {}
   if (name === 'chats') renderThread(true);
 }
 document.querySelectorAll('.tabs [data-tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
@@ -1846,8 +1850,11 @@ $('btnPromote').addEventListener('click', () => socket.emit('run_promotion'));
 $('btnJudgeSelected').addEventListener('click', () => { if (!selected) return alert('Open a chat in the Chats tab first.'); socket.emit('judge_chat', selected); });
 socket.emit('get_scores');
 let startTab = 'live';
-try { startTab = localStorage.getItem('ee_tab') || 'live'; } catch (e) {}
+try { startTab = localStorage.getItem(document.body.dataset.workspace==='burmonte'?'burmonte_tab':'eden_tab') || (document.body.dataset.workspace==='burmonte'?'live':'platform'); } catch (e) {}
+if(document.body.dataset.workspace==='platform'&&!['platform','health','instances','customers'].includes(startTab))startTab='platform';
+if(document.body.dataset.workspace==='burmonte'&&['platform','instances'].includes(startTab))startTab='live';
 showTab(startTab);
+if(document.body.dataset.workspace==='burmonte'){document.querySelector('.brand h1').innerHTML='Burmonte <em>Bot</em>';document.querySelector('.brand p').textContent='Business WhatsApp console · v2.0.0';}
 renderQueue();
 
 renderPeople(); renderThread(); setQr('wait', 'Waiting for a QR code…');
@@ -1899,6 +1906,7 @@ renderPeople(); renderThread(); setQr('wait', 'Waiting for a QR code…');
 <script>
 (function(){
   var root=document.documentElement,btn=document.getElementById('themeToggle'),KEY='eleveden-theme';
+  window.addEventListener('storage',e=>{if(e.key===KEY&&['light','dark'].includes(e.newValue))root.dataset.theme=e.newValue;});
   var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
   function apply(t){root.dataset.theme=t;try{localStorage.setItem(KEY,t)}catch(e){}}
   btn.addEventListener('click',function(){

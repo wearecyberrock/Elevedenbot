@@ -49,11 +49,12 @@ async function main(){
   const audit=await learning.simulate('learn-a',{scenarioId,turns:2});assert.equal(audit.learningStatus,'proposed');assert.equal(audit.auditResult.autoImplement,false);assert.equal(learning.entry('learn-a').config.playbook,'Approved business learn-a');assert.equal(learning.learnings('learn-b').length,0);
   learning.approveLesson('learn-a',audit.simId);learning.approveLesson('learn-a',audit.simId);assert.equal(learning.entry('learn-a').config.playbook.split('DECISION:').length,2);assert.equal(learning.learnings('learn-a')[0].learningStatus,'approved');assert.equal(learning.entry('learn-b').config.playbook,'Approved business learn-b');
   await assert.rejects(learning.simulate('learn-a',{scenarioId,turns:0}));assert.throws(()=>learning.approveLesson('learn-b',audit.simId));
-  const vmCredit=require('vm');const creditSource=fs.readFileSync(path.join(__dirname,'..','index.js'),'utf8');let primaryPaidAttempts=0;
-  const credit={require,openaiClient:{},apiKeys:['fake-backup'],activeProvider:'openai',currentKeyIndex:0,callOpenAI:async()=>{primaryPaidAttempts++;throw Object.assign(new Error('credit_balance_exhausted'),{status:429})},callGemini:async()=> 'backup reply',guiLog:()=>{},app:{get:()=>{},post:()=>{}},express:{json:()=>{}}};
-  credit.require=name=>name==='./modules/instances/providerPool'?require('../modules/instances/providerPool'):require(name);
-  vmCredit.createContext(credit);vmCredit.runInContext(creditSource.slice(creditSource.indexOf('const legacyProviderHealth ='),creditSource.indexOf("app.get('/api/manager/status'")),credit);
-  await credit.generateAIResponse('hello',[],'customer');await credit.generateAIResponse('again',[],'customer');assert.equal(primaryPaidAttempts,1);
+  const {createPlatform}=require('../modules/platform/createPlatform');const {PrimaryBusinessBot}=require('../modules/business/primaryBot');
+  const platform=createPlatform({root:path.join(root,'platform'),initialize:false});let primaryPaidAttempts=0;
+  platform.registry.registerAdapter('openai',{execute:async()=>{primaryPaidAttempts++;throw Object.assign(new Error('credit_balance_exhausted'),{status:429});}});
+  platform.registry.registerAdapter('gemini',{execute:async()=>({text:'configured backup',costUsd:0})});
+  const business=new PrimaryBusinessBot({platform,getConfig:()=>({id:'primary',provider:'openai',credentials:[{provider:'openai',variable:'SIM_CLIENT_A_KEY'},{provider:'gemini',variable:'SIM_BACKUP_KEY'}]}),getInstructions:()=> 'Approved business context'});
+  await business.reply('hello',[],'customer');await business.reply('again',[],'customer');assert.equal(primaryPaidAttempts,1);
   // Exercise the primary phone's real queue and send path with an injected provider.
   const vm=require('vm'),source=fs.readFileSync(path.join(__dirname,'..','index.js'),'utf8');let primaryActive=0,primaryPeak=0;const sent=[];
   const primary={ GatewayEngine, messageQueue:[], legacyReplyGateway:new GatewayEngine({maxConcurrent:4,maxPerMinute:20}),isHandoffActive:()=>false,userHistories:{},humanHandoffs:{},

@@ -1,6 +1,22 @@
 const { jsonCompletion } = require('./llm');
 
+function localContext(chatHistory,botReplyText,currentProfile={}) {
+  const profile={experience_level:'unknown',budget_tier:'unknown',communication_style:'unknown',...currentProfile};
+  const messages=(chatHistory||[]).filter(m=>m.role==='user').slice(-16).map(m=>m.text||m.parts?.map(p=>p.text||'').join(' ')||'');
+  for(const message of messages){const text=String(message).toLowerCase();
+    if(/\b(?:i(?: am|'m)|mi) (?:a )?(?:beginner|new to trading)\b/.test(text))profile.experience_level='beginner';
+    else if(/\b(?:i(?: am|'m)|mi) (?:an? )?intermediate(?: trader)?\b/.test(text))profile.experience_level='intermediate';
+    else if(/\b(?:i(?: am|'m)|mi) (?:an? )?advanced trader\b/.test(text))profile.experience_level='advanced';
+    const budget=text.match(/\b(?:my|mi) (?:course |learning )budget (?:is|a) (low|medium|high)\b/);if(budget)profile.budget_tier=budget[1];
+    if(/\b(?:keep (?:your |the )?(?:replies|answers) brief|short answers please)\b/.test(text))profile.communication_style='brief';
+  }
+  const reply=String(botReplyText||'').toLowerCase();
+  const move=/staff|business team|human teammate/.test(reply)?'handoff':/https?:\/\//.test(reply)?'send_link':/\b(?:experience|traded before|new to trading)\b.*\?/.test(reply)?'ask_experience':/\bbudget\b.*\?/.test(reply)?'ask_budget':'other';
+  return {bot_move:move,persona_profile:profile};
+}
 async function extractPersonaAndMove(_unusedApiKey, chatHistory, botReplyText, currentProfile = {}) {
+  if(process.env.CONTEXT_TAGGING_MODE!=='ai')return localContext(chatHistory,botReplyText,currentProfile);
+
   const recent = (chatHistory || []).slice(-16).map(m => {
     const who = m.role === 'model' ? 'BOT' : 'CLIENT';
     const text = (m.parts && m.parts[0] && m.parts[0].text) || '';
@@ -40,4 +56,4 @@ Return strictly valid JSON in this format:
   }
 }
 
-module.exports = { extractPersonaAndMove };
+module.exports = { extractPersonaAndMove, localContext };

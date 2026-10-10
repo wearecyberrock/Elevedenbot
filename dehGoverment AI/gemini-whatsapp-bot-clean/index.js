@@ -45,6 +45,12 @@ const app = express();
 const { AccessService } = require('./modules/access/accessService');
 const access = new AccessService();
 access.install(app);
+const {createPlatform,syncBusiness}=require('./modules/platform/createPlatform');
+const {ProviderPool}=require('./modules/instances/providerPool');
+const platform=createPlatform();
+globalManager.platform=platform;
+
+app.get('/burmonte', (req,res)=>res.sendFile(path.join(__dirname,'public/index.html')));
 
 // Serve static files from public/
 app.use(express.static(path.join(__dirname, 'public')));
@@ -115,10 +121,10 @@ You do what is given: number one thing`;
     const canUseOpenAI = chappaCfg.bots && chappaCfg.bots.chappa && chappaCfg.bots.chappa.permissions && chappaCfg.bots.chappa.permissions.allowOpenAI;
     let reply = '';
     if (canUseOpenAI) {
-      reply = await llm.textCompletion(promptText, { prefer: 'gemini', temperature: 0.2 });
+      reply = await llm.textCompletion(promptText, { botId:'chappa',prefer: 'gemini', temperature: 0.2 });
     } else {
       // Force Gemini directly using llm module (no WhatsApp systemInstruction injection)
-      reply = await llm.textCompletion(promptText, { prefer: 'gemini', temperature: 0.2 });
+      reply = await llm.textCompletion(promptText, { botId:'chappa',prefer: 'gemini', temperature: 0.2 });
     }
     return res.json({
       reply: reply || "I am ready. How can I assist you with your trading analysis?",
@@ -216,7 +222,7 @@ io.engine.use((req, res, next) => {
   res.writeHead(actor ? 403 : 401); res.end('Administrator access required');
 });
 const { setupInstances } = require('./modules/instances/routes');
-const businessInstances = setupInstances(app, { formatter: sanitizeOutput, access });
+const businessInstances = setupInstances(app, { formatter: sanitizeOutput, access, maxActive:Number(process.env.MAX_ACTIVE_BUSINESS_PHONES||3),providerFactory:()=>new ProviderPool({platform}) });
 
 // Modules: SuperPowerSave, Unified Chappa Engine, Quantgent Confluence
 const powerSave = require('./powerSave');
@@ -304,7 +310,7 @@ app.post('/api/rules/simulate', express.json(), async (req, res) => {
     guiLog(`ðŸ§ª [RULE SIMULATION START]: Testing rule "${rule.slice(0, 60)}..."`, '#ba68c8');
     const result = await ruleSimulator.runRuleSimulation({
       ruleText: rule,
-      callBotFn: (text, history, chatId) => callOpenAI(text, history, chatId),
+      callBotFn: (text, history, chatId) => generateAIResponse(text, history, chatId),
       io,
       maxTurns: parseInt(turns, 10) || 4,
       customScenario: scenario
@@ -425,14 +431,14 @@ function updateGUIKeys() {
 
 // --- SCORING SYSTEM (judge scheduler, dashboard snapshot, nightly promotion) ---
 const judgeState = {}; // chatId -> { lastAt, lastBotCount, timer, running }
-const JUDGE_EVERY_BOT_REPLIES = 3;
+const JUDGE_EVERY_BOT_REPLIES = Math.max(1,Math.min(100,Number(process.env.JUDGE_EVERY_BOT_REPLIES)||3));
 const JUDGE_MIN_INTERVAL_MS = 10 * 60 * 1000;
 
 function scheduleJudge(chatId, reason = 'reply', force = false) {
   if (!chatId || !userHistories[chatId]) return;
   const st = judgeState[chatId] = judgeState[chatId] || { lastAt: 0, lastBotCount: 0 };
   const botCount = userHistories[chatId].filter(m => m.role === 'model').length;
-  const due = force || botCount - st.lastBotCount >= JUDGE_EVERY_BOT_REPLIES || (botCount > st.lastBotCount && Date.now() - st.lastAt > JUDGE_MIN_INTERVAL_MS);
+  const due = force || botCount - st.lastBotCount >= JUDGE_EVERY_BOT_REPLIES || (st.lastAt > 0 && botCount > st.lastBotCount && Date.now() - st.lastAt > JUDGE_MIN_INTERVAL_MS);
   if (!due) return;
   clearTimeout(st.timer);
   st.timer = setTimeout(() => runJudgeNow(chatId, reason), force ? 500 : 20000);
@@ -1107,6 +1113,7 @@ io.on('connection', (socket) => {
         keyStatuses.push('ok');
         guiLog(`ðŸ”‘ New Gemini API Key added via Dashboard! Total keys: ${apiKeys.length}`, "#25D366");
       }
+      syncPrimaryCredentials();
       updateGUIKeys();
     }
   });
@@ -1350,150 +1357,15 @@ const messageQueue = [];
 const legacyReplyGateway = new GatewayEngine({ maxConcurrent: 4, maxQueue: 200, maxPerMinute: 20, dailyCostCap: Infinity });
 
 
-// ---- Creator-rule enforcement for the OpenAI Prompt ID path ----
-const DISCOURAGE_RE = /(?:not|isn['â€™]?t|can['â€™]?t|cannot|never|no)\s+(?:be\s+)?(?:a\s+)?guarantee|guaranteed (?:income|way|profit)|wouldn['â€™]?t (?:recommend|plan|advise|suggest)|(?:rely|relying|count|counting|depend|depending)\s+on\s+(?:trading|it|this)\b|alongside your (?:job|work)|afford to lose|\bat risk\b|learning first|replace your (?:job|income)|keep your (?:day )?job|(?:trading|it)\s+(?:is|can be|carries)\s+(?:very\s+)?risk|trading (?:carries|has) risk/i;
-
-function creatorRules() {
-  return (playbookText || '').split(/\r?\n/).filter(l => l.trim().startsWith('-')).join('\n');
-}
-
-function buildCreatorInstructions(extra) {
-  return 'CREATOR RULES (these OVERRIDE anything that conflicts in your stored prompt; follow them strictly):\n' +
-    creatorRules() +
-    '\n\nHARD STYLE LAW: Never discourage the client. Never mention that trading is risky, not guaranteed, or that they should keep their job or only use money they can afford to lose, unless they directly ask. Be warm, natural and encouraging.' +
-    (extra || '');
-}
-
-function stripDiscouraging(text) {
-  const sentences = text.split(/(?<=[.!?])\s+/);
-  const kept = sentences.filter(s => !DISCOURAGE_RE.test(s));
-  return kept.length ? kept.join(' ').trim() : text;
-}
-
-function extractResponseText(resp) {
-  if (resp && resp.output_text) return resp.output_text;
-  if (resp && resp.choices && resp.choices[0]) return resp.choices[0].message.content;
-  return '';
-}
-
-async function createStoredPromptReply(currentPromptId, conversationContext, extra) {
-  return openaiClient.responses.create({
-    prompt: { id: currentPromptId, version: "2" },
-    instructions: buildCreatorInstructions(extra),
-    input: conversationContext
-  });
-}
-
-async function callOpenAI(promptText, history, chatId) {
-  if (!openaiClient || !openaiKey) throw new Error("OpenAI API Key not configured!");
-
-  const currentPromptId = promptId || 'pmpt_6ac2d07b857481939144beb96efb91a00cc166c4582972a6';
-
-  let conversationContext = "";
-  for (const h of history) {
-    const role = h.role === 'model' ? 'Assistant' : 'User';
-    const text = (h.parts && h.parts[0] && h.parts[0].text) || '';
-    if (text) conversationContext += `${role}: ${text}\n`;
-  }
-  conversationContext += `User: ${promptText}`;
-
-  if (false && currentPromptId && openaiClient.responses && typeof openaiClient.responses.create === 'function') { // Disabled so it uses local playbook
-    try {
-      let resp = await createStoredPromptReply(currentPromptId, conversationContext, stageHint(chatId));
-      let resultText = extractResponseText(resp);
-
-      // Enforce creator rules: reject discouraging drafts, rewrite once, then strip as last resort
-      if (resultText && DISCOURAGE_RE.test(resultText)) {
-        guiLog('ðŸ›¡ï¸ Draft contained discouraging/risk wording. Rewriting per Creator rules...', '#ffcc00');
-        resp = await createStoredPromptReply(currentPromptId, conversationContext, stageHint(chatId) +
-          '\n\nYour previous draft was REJECTED because it contained discouraging or risk wording:\n"' + resultText + '"\nRewrite it: warm, enthusiastic and positive, same sales step, with NO caveats, NO warnings, and no advice to keep their job.');
-        const rewritten = extractResponseText(resp);
-        if (rewritten) resultText = rewritten;
-        if (DISCOURAGE_RE.test(resultText)) resultText = stripDiscouraging(resultText);
-      }
-
-      // If OpenAI Prompt ID lacks knowledge base and says it doesn't have details or hands off prematurely, fallback to local prompt
-      const isLackingKnowledge = /donâ€™t have|don't have|not available|getting a team member|team member to help|asked a team member/i.test(resultText);
-      if (resultText && !isLackingKnowledge) {
-        return sanitizeOutput(resultText);
-      }
-      if (isLackingKnowledge) {
-        guiLog(`âš ï¸ Prompt ID response lacked knowledge base details. Falling back to local System Prompt + Knowledge Base...`, '#ffcc00');
-      }
-    } catch (err) {
-      errorTracker.logErrorEvent('OPENAI_RESPONSES_FALLBACK', err.message, { promptId: currentPromptId });
-    }
-  }
-
-  const messages = [{ role: "system", content: buildSystemInstruction(chatId) + "\n\nCURRENT CUSTOMER NEED: " + require('./customerService').getCustomerContext(promptText).instruction }];
-  for (const h of history) {
-    const role = h.role === 'model' ? 'assistant' : 'user';
-    const text = (h.parts && h.parts[0] && h.parts[0].text) || '';
-    if (text) messages.push({ role, content: text });
-  }
-  messages.push({ role: "user", content: promptText });
-
-  const completion = await openaiClient.chat.completions.create({
-    model: "gpt-4o-mini",
-    messages: messages,
-    temperature: 0.0
-  });
-
-  { let t = completion.choices[0].message.content; if (DISCOURAGE_RE.test(t)) t = stripDiscouraging(t); return sanitizeOutput(t); }
-}
-
-async function callGemini(promptText, history, chatId) {
-  if (apiKeys.length === 0) throw new Error("No Gemini API Keys configured!");
-
-  const keyToUse = apiKeys[currentKeyIndex];
-  const genAI = new GoogleGenerativeAI(keyToUse);
-
-  const historyToSend = [
-    ...history.map(({ role, parts }) => ({ role, parts })),
-    { role: 'user', parts: [{ text: promptText }] }
-  ];
-
-  let modelName = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-  try {
-    const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: buildSystemInstruction(chatId) + "\n\nCURRENT CUSTOMER NEED: " + require('./customerService').getCustomerContext(promptText).instruction });
-    const result = await model.generateContent({ contents: historyToSend });
-    { let t = result.response.text(); if (DISCOURAGE_RE.test(t)) t = stripDiscouraging(t); return sanitizeOutput(t); }
-  } catch (e1) {
-    modelName = "gemini-flash-latest";
-    const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: buildSystemInstruction(chatId) + "\n\nCURRENT CUSTOMER NEED: " + require('./customerService').getCustomerContext(promptText).instruction });
-    const result = await model.generateContent({ contents: historyToSend });
-    { let t = result.response.text(); if (DISCOURAGE_RE.test(t)) t = stripDiscouraging(t); return sanitizeOutput(t); }
-  }
-}
-
-const legacyProviderHealth = new Map();
-async function generateAIResponse(promptText, history, chatId) {
-  const { classifyError, approvedFactualReply } = require('./modules/instances/providerPool');
-  const factual = approvedFactualReply({ verifiedEvidence: [] }, promptText);
-  if (factual) return sanitizeOutput(factual.text);
-  const openai = openaiClient ? [{ id: 'openai', run: () => callOpenAI(promptText, history, chatId) }] : [];
-  const gemini = apiKeys.map((_, index) => ({ id: 'gemini-' + index, run: () => {
-    currentKeyIndex = index;
-    return callGemini(promptText, history, chatId);
-  } }));
-  const chain = activeProvider === 'gemini' ? [...gemini, ...openai] : [...openai, ...gemini];
-  for (const provider of chain) {
-    if ((legacyProviderHealth.get(provider.id)?.retryAt || 0) > Date.now()) continue;
-    try {
-      const text = await provider.run();
-      legacyProviderHealth.set(provider.id, { state: 'available', retryAt: 0 });
-      return text;
-    } catch (error) {
-      const state = classifyError(error);
-      const delay = ['credit_exhausted', 'authentication_failed'].includes(state) ? 3600000 : state === 'rate_limited' ? 60000 : 15000;
-      legacyProviderHealth.set(provider.id, { state, retryAt: Date.now() + delay });
-      guiLog('Provider ' + provider.id + ': ' + state + '. Trying a configured backup.', '#ffcc00');
-    }
-  }
-  throw new Error('No configured AI provider is currently available. Check provider credits and credentials.');
-}
+const {PrimaryBusinessBot}=require('./modules/business/primaryBot');
+const primaryBusinessBot=new PrimaryBusinessBot({platform,getConfig:()=>({id:'primary',label:'BURMONTE',playbook:playbookText,provider:activeProvider==='gemini'?'gemini':activeProvider==='openai'?'openai':'auto',dailyBudgetUsd:Number(process.env.PRIMARY_DAILY_BUDGET_USD||5),models:{openai:'gpt-4o-mini',gemini:process.env.GEMINI_MODEL||'gemini-3.8-flash'},credentials:[...(openaiKey?[{provider:'openai',variable:'PRIMARY_OPENAI_RUNTIME_KEY'}]:[]),...apiKeys.map((_,i)=>({provider:'gemini',variable:'PRIMARY_GEMINI_RUNTIME_KEY_'+i}))]}),getInstructions:buildSystemInstruction,format:sanitizeOutput});
+function syncPrimaryCredentials(){if(openaiKey)process.env.PRIMARY_OPENAI_RUNTIME_KEY=openaiKey;apiKeys.forEach((key,i)=>{process.env['PRIMARY_GEMINI_RUNTIME_KEY_'+i]=key;});primaryBusinessBot.sync();}
+syncPrimaryCredentials();
+async function generateAIResponse(promptText,history,chatId){return primaryBusinessBot.reply(promptText,history,chatId);}
+require('./modules/platform/routes').installPlatformRoutes(app,platform,{sync:()=>{primaryBusinessBot.sync();for(const entry of businessInstances.entries.values())syncBusiness(platform,entry.config);}});
+llm.setPlatform(platform);
 app.get('/api/manager/status', (req, res) => res.json({
-  primaryProviders: [...legacyProviderHealth].map(([provider, health]) => ({ provider, ...health })),
+  primaryProviders: platform.router.status().filter(p=>p.id.startsWith("business:primary:")),
   primaryQueue: legacyReplyGateway.getStatus(), businessQueue: businessInstances.gateway.getStatus(),
   capabilities: { classification: true, isolatedBusinessPlaybooks: true, autonomousToolExecutionFromCustomerChat: false }
 }));
@@ -1974,83 +1846,6 @@ async function alertTeamMember(reason, senderId, details = '') {
       guiLog(`âš ï¸ Could not send WhatsApp alert to ${alertPhone}: ${e.message}`, '#ffcc00');
     }
   }
-}
-
-async function transcribeVoiceNote(media) {
-  if (openaiClient && openaiKey) {
-    try {
-      const buffer = Buffer.from(media.data, 'base64');
-      const tempPath = path.join(__dirname, `temp_voice_${Date.now()}.ogg`);
-      fs.writeFileSync(tempPath, buffer);
-      const transcription = await openaiClient.audio.transcriptions.create({
-        file: fs.createReadStream(tempPath),
-        model: 'whisper-1'
-      });
-      try { fs.unlinkSync(tempPath); } catch (e) {}
-      return transcription.text;
-    } catch (e) {
-      guiLog(`âš ï¸ OpenAI voice transcription failed: ${e.message}. Trying Gemini...`, '#ffcc00');
-    }
-  }
-
-  // Fallback to Gemini for voice note transcription
-  if (apiKeys && apiKeys.length > 0) {
-    try {
-      const genAI = new GoogleGenerativeAI(apiKeys[currentKeyIndex]);
-      const model = genAI.getGenerativeModel({ model: "gemini-3.8-flash" });
-      const prompt = "Transcribe this audio precisely. Output only the transcription, nothing else.";
-      const audioPart = { inlineData: { data: media.data, mimeType: media.mimetype } };
-      const result = await model.generateContent([prompt, audioPart]);
-      return result.response.text();
-    } catch (e) {
-      guiLog(`âš ï¸ Gemini voice transcription failed: ${e.message}`, '#ffcc00');
-    }
-  }
-
-  return null;
-}
-
-async function inspectReceipt(media) {
-  const promptStr = "Determine if this image is a payment receipt, bank transfer screenshot, or deposit slip (such as NCB, Scotiabank, Lynk, bank transfer confirmation). Respond strictly with valid JSON: {\"isReceipt\": true, \"bank\": \"Bank Name or Unknown\", \"amount\": \"detected amount or unknown\", \"reference\": \"ref/auth number or unknown\", \"summary\": \"one sentence summary\"} or {\"isReceipt\": false}";
-
-  if (openaiClient && openaiKey) {
-    try {
-      const resp = await openaiClient.chat.completions.create({
-        model: "gpt-4o-mini",
-        messages: [
-          {
-            role: "user",
-            content: [
-              { type: "text", text: promptStr },
-              { type: "image_url", image_url: { url: `data:${media.mimetype};base64,${media.data}` } }
-            ]
-          }
-        ],
-        response_format: { type: "json_object" }
-      });
-      return JSON.parse(resp.choices[0].message.content);
-    } catch (e) {
-      guiLog(`âš ï¸ OpenAI Receipt inspection failed: ${e.message}. Trying Gemini...`, '#ffcc00');
-    }
-  }
-
-  // Fallback to Gemini
-  if (apiKeys && apiKeys.length > 0) {
-    try {
-      const genAI = new GoogleGenerativeAI(apiKeys[currentKeyIndex]);
-      const model = genAI.getGenerativeModel({
-        model: "gemini-3.8-flash",
-        generationConfig: { responseMimeType: "application/json" }
-      });
-      const imagePart = { inlineData: { data: media.data, mimeType: media.mimetype } };
-      const result = await model.generateContent([promptStr, imagePart]);
-      return JSON.parse(result.response.text());
-    } catch (e) {
-      guiLog(`âš ï¸ Gemini Receipt inspection failed: ${e.message}`, '#ffcc00');
-    }
-  }
-
-  return { isReceipt: false };
 }
 
 const primaryHistoryImports = new Map();
@@ -2561,7 +2356,7 @@ io.on('connection', (socket) => {
       guiLog(`ðŸ§ª [RULE SIMULATION]: Starting test for "${rule.slice(0, 50)}..."`, '#ba68c8');
       await ruleSimulator.runRuleSimulation({
         ruleText: rule,
-        callBotFn: (text, history, chatId) => callOpenAI(text, history, chatId),
+        callBotFn: (text, history, chatId) => generateAIResponse(text, history, chatId),
         io,
         maxTurns: parseInt(turns, 10) || 4,
         customScenario: scenario
@@ -2580,11 +2375,8 @@ io.on('connection', (socket) => {
   socket.on('apply_recommendation', async (ruleText) => {
     guiLog(`?? Auto-applying recommendation to Playbook...`, '#ffcc00');
     try {
-      const { GoogleGenerativeAI } = require("@google/generative-ai");
-      const m = new GoogleGenerativeAI(apiKeys[currentKeyIndex]).getGenerativeModel({ model: "gemini-3.5-flash" });
       const prompt = "Convert this feedback into a single, strict instruction for a sales bot: " + ruleText + " Output ONLY the rule starting with '- RULE: '.";
-      const r = await m.generateContent(prompt);
-      const strictLesson = r.response.text().trim();
+      const strictLesson = (await llm.textCompletion(prompt, {prefer:"gemini"})).trim();
       let playbookContent = require('fs').readFileSync('./knowledge/playbook.md', 'utf8');
       playbookContent += '\n' + strictLesson;
       require('fs').writeFileSync('./knowledge/playbook.md', playbookContent);

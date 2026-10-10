@@ -166,6 +166,7 @@ class AccessService {
         [
           "/business",
           "/hub",
+          "/platform",
           "/eden/workspace.js",
           "/eden/workspace.css",
           "/eden/boot.css",
@@ -188,7 +189,7 @@ class AccessService {
           "/api/customer-profiles",
           "/api/business",
         ].includes(req.path) ||
-        req.path.startsWith("/api/business/")
+        req.path.startsWith("/api/business/") || req.path === "/api/platform" || req.path.startsWith("/api/platform/")
       )
         return next();
       if (req.path === "/instances" || req.path.startsWith("/instances/"))

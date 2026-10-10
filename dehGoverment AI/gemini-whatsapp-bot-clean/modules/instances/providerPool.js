@@ -28,7 +28,8 @@ function approvedFactualReply(config, message) {
 }
 
 class ProviderPool {
-  constructor({ request, clock = Date.now } = {}) {
+  constructor({ request, clock = Date.now, platform } = {}) {
+    this.platform = platform;
     this.request = request || this.sdkRequest;
     this.clock = clock;
     this.health = new Map();
@@ -36,6 +37,7 @@ class ProviderPool {
   }
 
   status(config) {
+    if(this.platform) {const rows=this.platform.router.status();return config.credentials.map(binding=>{const credential=rows.flatMap(p=>p.credentials).find(c=>c.variable===binding.variable);return {provider:binding.provider,variable:binding.variable,configured:!!process.env[binding.variable],...((credential?.accountHealth?.retryAt||0)>this.clock()?credential.accountHealth:credential?.health||{state:'unknown',retryAt:0})};});}
     return config.credentials.map(binding => ({ provider: binding.provider, variable: binding.variable,
       configured: !!process.env[binding.variable], ...(this.health.get(binding.variable) || { state: 'unknown', retryAt: 0 }) }));
   }
@@ -43,6 +45,13 @@ class ProviderPool {
   async complete(config, history, message) {
     const factual = approvedFactualReply(config, message);
     if (factual) return factual;
+    if(this.platform) {
+      const {syncBusiness}=require('../platform/createPlatform');
+      const bot=syncBusiness(this.platform,config);
+      const instructions=SERVICE_GUIDANCE+'\nPrevious WhatsApp context status: '+(config.priorHistoryStatus||'local history only')+'\nDo not assume a returning customer is new. Verified, consented case summaries: '+JSON.stringify(config.verifiedEvidence||[])+'\nCurrent customer need: '+getCustomerContext(message).instruction+'\nCustomer-stated profile: '+require('../../customerProfile').profileContext(config.customerProfile);
+      const result=await this.platform.complete(bot.id,{text:message,history:history.map(h=>({role:h.role,text:h.text})),...(config.promptId?{promptId:config.promptId}:{})},{instructions,prefer:config.provider==='auto'?undefined:config.provider,cacheTtlMs:0});
+      return {text:result.text,provider:result.provider,tokens:result.tokens,estimatedCostUsd:result.estimatedCostUsd,costIsEstimate:true};
+    }
     const candidates = config.credentials.filter(b => process.env[b.variable] &&
       (!this.health.get(b.variable) || this.health.get(b.variable).retryAt <= this.clock()));
     if (!candidates.length) throw Object.assign(new Error('No configured provider is currently available'), { code: 'providers_unavailable' });

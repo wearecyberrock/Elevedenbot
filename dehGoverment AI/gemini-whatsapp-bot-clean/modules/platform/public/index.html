@@ -1,0 +1,798 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ElevEden · Platform</title>
+    <script>
+      try {
+        document.documentElement.dataset.theme =
+          localStorage.getItem("eleveden-theme") ||
+          (matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light");
+      } catch {}
+    </script>
+    <link rel="stylesheet" href="/eden/workspace.css" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #060a18;
+        --ink: #e9eeff;
+        --muted: #95a2cf;
+        --panel: #111734;
+        --field: #0d152c;
+        --line: #8ca0ff2c;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --bg: #eef1fb;
+        --ink: #101a3a;
+        --muted: #5b6788;
+        --panel: #fff;
+        --field: #f1f4fc;
+        --line: #35467b22;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font: 14px/1.6 system-ui;
+        background: var(--bg);
+        color: var(--ink);
+        margin: 0;
+      }
+      main {
+        max-width: 1260px;
+        margin: auto;
+        padding: 28px 24px 100px;
+      }
+      header,
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      header {
+        justify-content: space-between;
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 20px;
+      }
+      h1 {
+        font-size: 30px;
+        letter-spacing: -1px;
+      }
+      h2 {
+        font-size: 18px;
+      }
+      a {
+        color: #6e9fff;
+      }
+      p,
+      small {
+        color: var(--muted);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+        margin-top: 24px;
+      }
+      section,
+      .stat {
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        background: var(--panel);
+        padding: 22px;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        margin: 24px 0;
+      }
+      .stat strong {
+        font-size: 25px;
+        display: block;
+        color: #7e9eff;
+      }
+      .stat span {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      input,
+      select,
+      textarea,
+      button {
+        font: inherit;
+        background: var(--field);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        color: var(--ink);
+        padding: 10px;
+      }
+      input,
+      select,
+      textarea {
+        width: 100%;
+      }
+      button {
+        cursor: pointer;
+      }
+      button.primary {
+        background: linear-gradient(110deg, #2f7cf6, #7c5cff);
+        color: white;
+        border: 0;
+      }
+      label {
+        display: block;
+        margin: 12px 0 5px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      label input[type="checkbox"] {
+        width: auto;
+      }
+      textarea {
+        min-height: 110px;
+        resize: vertical;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        max-height: 380px;
+        overflow: auto;
+        font: 12px/1.7 monospace;
+        background: var(--field);
+        padding: 14px;
+        border-radius: 12px;
+      }
+      details {
+        margin: 15px 0;
+      }
+      summary {
+        cursor: pointer;
+      }
+      #error {
+        color: #ff889c;
+      }
+      .jobs button {
+        font-size: 12px;
+      }
+      .job {
+        padding: 14px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .job strong {
+        font-size: 13px;
+      }
+      .job small {
+        display: block;
+      }
+      #files a {
+        display: block;
+        margin: 8px 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 760px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .stats {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <small>ElevEden Platform · 2.0.0</small>
+          <h1>Work, organised.</h1>
+        </div>
+        <div class="row">
+          <a href="/hub">Workspace hub</a
+          ><button id="theme">Switch theme</button
+          ><button id="refresh">Refresh</button>
+        </div>
+      </header>
+      <p>
+        One worker by default. Use local tools when possible. Enable planning or
+        collaboration only when the task benefits from it.
+      </p>
+      <p id="error" role="alert"></p>
+      <div class="stats">
+        <div class="stat">
+          <strong id="spent">—</strong><span>Estimated daily spend</span>
+        </div>
+        <div class="stat">
+          <strong id="active">—</strong><span>Active / queued jobs</span>
+        </div>
+        <div class="stat">
+          <strong id="cached">—</strong><span>Cached calls avoided</span>
+        </div>
+        <div class="stat">
+          <strong id="limit">—</strong><span>Daily budget</span>
+        </div>
+      </div>
+      <div class="grid">
+        <section>
+          <h2>Create a task</h2>
+          <form id="task">
+            <label>Bot<select id="bot"></select></label
+            ><label>Capability<select id="capability"></select></label
+            ><label
+              >Request<textarea
+                id="input"
+                required
+                placeholder="Ask for text, code, analysis, or enter an arithmetic expression…"
+              ></textarea>
+            </label>
+            <div class="row">
+              <label style="flex: 1"
+                >Maximum estimated cost (USD)<input
+                  id="budget"
+                  type="number"
+                  min="0"
+                  step="0.001"
+                  value="0.05" /></label
+              ><label style="flex: 1"
+                >Output tokens<input
+                  id="tokens"
+                  type="number"
+                  min="16"
+                  max="8192"
+                  value="1024"
+              /></label>
+            </div>
+            <label
+              >Optional image, audio or document<input
+                id="attachment"
+                type="file"
+                accept="image/png,image/jpeg,image/webp,audio/*,application/pdf" /></label
+            ><label
+              >Audio duration in seconds (required for transcription)<input
+                id="duration"
+                type="number"
+                min="1" /></label
+            ><label
+              ><input id="planning" type="checkbox" /> Ask an AI to plan this
+              task (adds a paid call)</label
+            >
+            <details>
+              <summary>Explicit workflow / collaboration</summary>
+              <p>
+                Optional JSON array of steps. Each step declares id, botId,
+                capability, input and dependsOn. Delegates must be enabled and
+                assigned. Cross-business work also requires a sharing and
+                billing grant.
+              </p>
+              <textarea
+                id="steps"
+                placeholder='[{"id":"calculate","botId":"eden","capability":"math","input":{"text":"(12+8)*3"}}]'
+              ></textarea>
+              <label
+                >Run independent steps together<select id="parallel">
+                  <option value="1">One at a time · default</option>
+                  <option value="2">Up to two</option>
+                  <option value="4">Up to four</option>
+                </select></label
+              >
+            </details>
+            <button class="primary">Run task</button>
+          </form>
+          <p id="taskStatus" role="status"></p>
+        </section>
+        <section>
+          <h2>Task result</h2>
+          <pre id="output">Select a job to view its results.</pre>
+          <p id="resultMeta"></p>
+          <div id="files"></div>
+          <details>
+            <summary>Job details</summary>
+            <pre id="jobDetails">No job selected.</pre>
+          </details>
+          <h2>Recent jobs</h2>
+          <div id="jobs" class="jobs"></div>
+        </section>
+      </div>
+      <section id="admin" hidden style="margin-top: 22px">
+        <h2>Platform controls</h2>
+        <p>
+          Prices are estimates. Configure provider billing limits separately.
+          Provider credentials reference environment variables; never paste API
+          keys into these JSON editors.
+        </p>
+        <form id="settings" class="row">
+          <label style="flex: 1"
+            >Global daily budget<input
+              id="globalBudget"
+              type="number"
+              min="0"
+              step=".01" /></label
+          ><label style="flex: 1"
+            >Per-business daily budget<input
+              id="tenantBudget"
+              type="number"
+              min="0"
+              step=".01" /></label
+          ><label style="flex: 1"
+            >Concurrent jobs<input
+              id="concurrency"
+              type="number"
+              min="1"
+              max="32" /></label
+          ><button>Save limits</button
+          ><button id="pause" type="button">Pause new work</button>
+        </form>
+        <details>
+          <summary>Bots and teams</summary>
+          <p>
+            Bot definitions declare tenant, capabilities, provider IDs, tools,
+            budgets and delegates. Collaboration defaults to disabled. Business
+            identities, facts and daily budgets come from business settings; add
+            capabilities, tools, providers and delegates here.
+          </p>
+          <select id="botEdit"></select
+          ><textarea id="botJson" style="min-height: 220px"></textarea
+          ><button id="saveBot">Save bot</button
+          ><button id="newBot">New bot template</button>
+        </details>
+        <details>
+          <summary>Providers and credential pools</summary>
+          <p>
+            Available adapters and declared prices determine eligible routes.
+            Add more keys to credentials; use a common account ID for keys that
+            share quotas. OpenAI-compatible APIs use the openai adapter and a
+            baseURL.
+          </p>
+          <pre id="providers"></pre>
+          <select id="providerEdit"></select
+          ><textarea
+            id="providerJson"
+            style="min-height: 220px"
+            placeholder="Provider definition JSON"
+          ></textarea
+          ><button id="saveProvider">Save provider</button
+          ><button id="newProvider">New provider template</button>
+        </details>
+        <details>
+          <summary>Cross-business delegation grants</summary>
+          <p>
+            A grant allows only selected fields and capabilities. Assign the
+            target in the source bot’s delegates and enable collaboration as
+            well.
+          </p>
+          <textarea
+            id="grantJson"
+            placeholder='{"from":"eden","to":"business:primary","capabilities":["text"],"fields":["text"],"enabled":false,"allowBilling":false}'
+          ></textarea
+          ><button id="saveGrant">Save grant</button>
+        </details>
+        <details>
+          <summary>Check a bot and restore configuration</summary>
+          <p>
+            Test the bot selected above with up to eight cases. Matching
+            expected text adds no judge call. AI cases use that bot’s providers
+            and one shared job budget.
+          </p>
+          <textarea id="evaluationJson">
+[{"capability":"math","input":{"text":"(12+8)*3"},"equals":"60"}]</textarea
+          >
+          <button id="evaluate">Run checks for selected bot</button>
+          <pre id="evaluationResult">No checks run.</pre>
+          <label>Previous configurations<select id="revision"></select></label>
+          <p>
+            Restore a saved bot or provider definition. Business playbooks and
+            generated business pools are managed in the business settings.
+          </p>
+          <button id="restoreRevision">Restore selected configuration</button>
+        </details>
+      </section>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      let bots = [],
+        providerDefinitions = [],
+        paused = false,
+        timer,
+        submitting = false;
+      async function api(path, method = "GET", body) {
+        const r = await fetch("/api/platform/" + path, {
+          method,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Eleveden-Request": "1",
+          },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        if (r.status === 401) {
+          location.href = "/login";
+          throw Error("Sign in again.");
+        }
+        const d = await r.json();
+        if (!r.ok) throw Error(d.error);
+        return d;
+      }
+      function error(e) {
+        $("error").textContent = e.message;
+      }
+      function pick() {
+        const previous = $("capability").value;
+        const b = bots.find((b) => b.id === $("bot").value);
+        $("capability").replaceChildren();
+        for (const c of b?.capabilities || []) {
+          const o = document.createElement("option");
+          o.value = c;
+          o.textContent = c;
+          $("capability").append(o);
+        }
+        if (b?.capabilities.includes(previous))
+          $("capability").value = previous;
+        $("budget").value = b?.jobBudgetUsd ?? 0.05;
+      }
+      function edit() {
+        const b = bots.find((b) => b.id === $("botEdit").value);
+        $("botJson").value = JSON.stringify(b, null, 2);
+      }
+      async function refresh() {
+        try {
+          const [catalogue, status, list] = await Promise.all([
+            api("catalogue"),
+            api("status"),
+            api("jobs"),
+          ]);
+          bots = catalogue.bots;
+          for (const select of [$("bot"), $("botEdit")]) {
+            const value = select.value;
+            select.replaceChildren();
+            for (const b of bots) {
+              const o = document.createElement("option");
+              o.value = b.id;
+              o.textContent = b.name + " · " + b.tenant;
+              if (select.id === "bot") o.disabled = !b.enabled;
+              select.append(o);
+            }
+            if (bots.some((b) => b.id === value)) select.value = value;
+          }
+          pick();
+          edit();
+          $("spent").textContent =
+            "$" +
+            Number(
+              status.budget.estimatedSpentUsd ?? status.budget.spent ?? 0,
+            ).toFixed(4);
+          $("active").textContent = status.active + " / " + status.queued;
+          $("cached").textContent = status.budget.cacheHits ?? "—";
+          $("limit").textContent =
+            "$" +
+            (status.budget.globalDailyLimitUsd ?? status.budget.dailyLimitUsd);
+          paused = status.paused;
+          $("pause").textContent = paused ? "Resume work" : "Pause new work";
+          $("admin").hidden = !catalogue.adapters.length;
+          if (catalogue.adapters.length) {
+            const history = await api("revisions");
+            $("revision").replaceChildren();
+            for (const revision of history.revisions
+              .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+              .slice(0, 100)) {
+              const option = document.createElement("option");
+              option.value = revision.id;
+              option.textContent =
+                revision.type +
+                " · " +
+                revision.target +
+                " · " +
+                new Date(revision.createdAt).toLocaleString();
+              $("revision").append(option);
+            }
+            $("restoreRevision").disabled = !history.revisions.length;
+          }
+          $("providers").textContent = JSON.stringify(
+            catalogue.providers,
+            null,
+            2,
+          );
+          providerDefinitions = catalogue.providerDefinitions || [];
+          const selectedProvider = $("providerEdit").value;
+          $("providerEdit").replaceChildren();
+          for (const p of providerDefinitions) {
+            const o = document.createElement("option");
+            o.value = p.id;
+            o.textContent = p.id;
+            $("providerEdit").append(o);
+          }
+          if (providerDefinitions.some((p) => p.id === selectedProvider))
+            $("providerEdit").value = selectedProvider;
+          providerEdit();
+          $("globalBudget").value = status.budget.globalDailyLimitUsd ?? 10;
+          $("tenantBudget").value = status.budget.tenantDailyLimitUsd ?? 5;
+          $("concurrency").value = status.maxConcurrent;
+          $("jobs").replaceChildren();
+          for (const job of list.jobs) {
+            const row = document.createElement("div");
+            row.className = "job";
+            const strong = document.createElement("strong");
+            strong.textContent = job.botId + " · " + job.status;
+            const small = document.createElement("small");
+            small.textContent =
+              job.id + " · " + new Date(job.createdAt).toLocaleString();
+            const view = document.createElement("button");
+            view.textContent = "View";
+            view.onclick = () => show(job.id).catch(error);
+            row.append(strong, small, view);
+            if (["running", "queued"].includes(job.status)) {
+              const cancel = document.createElement("button");
+              cancel.textContent = "Cancel";
+              cancel.onclick = async () => {
+                try {
+                  await api("jobs/" + job.id + "/cancel", "POST");
+                  await refresh();
+                } catch (e) {
+                  error(e);
+                }
+              };
+              row.append(cancel);
+            }
+            $("jobs").append(row);
+          }
+        } catch (e) {
+          error(e);
+        }
+      }
+      async function show(id) {
+        clearTimeout(timer);
+        const j = await api("jobs/" + id);
+        $("output").textContent = j.output
+          ? j.output.text || "Files are ready below."
+          : j.error?.message ||
+            (j.status === "queued" ? "Waiting for a worker…" : "Working…");
+        $("resultMeta").textContent =
+          j.botId +
+          " · " +
+          j.status +
+          " · Estimated cost $" +
+          Number(j.estimatedCostUsd || 0).toFixed(6);
+        $("jobDetails").textContent = JSON.stringify(
+          {
+            id: j.id,
+            status: j.status,
+            data: j.output?.data,
+            steps: j.output?.steps,
+            error: j.error,
+            events: j.events,
+          },
+          null,
+          2,
+        );
+        $("files").replaceChildren();
+        for (const a of j.output?.artifacts || []) {
+          const link = document.createElement("a");
+          link.href = "/api/platform/artifacts/" + a.id;
+          link.textContent = a.name + " · " + a.mime;
+          link.download = a.name;
+          $("files").append(link);
+        }
+        if (["queued", "running"].includes(j.status))
+          timer = setTimeout(() => show(id).catch(error), 1500);
+        else await refresh();
+      }
+      $("task").onsubmit = async (e) => {
+        e.preventDefault();
+        if (submitting) return;
+        submitting = true;
+        const submitButton = $("task").querySelector("button.primary");
+        submitButton.disabled = true;
+        $("error").textContent = "";
+        try {
+          const input = { text: $("input").value };
+          const file = $("attachment").files[0];
+          if (file) {
+            if (file.size > 8 * 1024 * 1024)
+              throw Error("Use files under 8 MB.");
+            const data = await new Promise((resolve, reject) => {
+              const r = new FileReader();
+              r.onload = () => resolve(String(r.result).split(",")[1]);
+              r.onerror = reject;
+              r.readAsDataURL(file);
+            });
+            input.attachments = [
+              {
+                base64: data,
+                mime: file.type || "application/octet-stream",
+                name: file.name,
+              },
+            ];
+          }
+          if ($("duration").value)
+            input.durationSeconds = Number($("duration").value);
+          const body = {
+            botId: $("bot").value,
+            capability: $("capability").value,
+            input,
+            idempotencyKey: crypto.randomUUID(),
+            options: {
+              budgetUsd: Number($("budget").value),
+              maxOutputTokens: Number($("tokens").value),
+              planning: $("planning").checked ? "ai" : undefined,
+              parallelSteps: Number($("parallel").value),
+            },
+          };
+          if ($("steps").value.trim())
+            body.steps = JSON.parse($("steps").value);
+          const job = await api("jobs", "POST", body);
+          $("taskStatus").textContent = "Job created: " + job.id;
+          await show(job.id);
+        } catch (e) {
+          error(e);
+        } finally {
+          submitting = false;
+          submitButton.disabled = false;
+        }
+      };
+      $("settings").onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api("settings", "PUT", {
+            dailyBudgetUsd: Number($("globalBudget").value),
+            tenantBudgetUsd: Number($("tenantBudget").value),
+            maxConcurrent: Number($("concurrency").value),
+          });
+          await refresh();
+        } catch (e) {
+          error(e);
+        }
+      };
+      $("pause").onclick = async () => {
+        try {
+          await api("pause", "PUT", { paused: !paused });
+          await refresh();
+        } catch (e) {
+          error(e);
+        }
+      };
+      $("saveBot").onclick = async () => {
+        try {
+          const b = JSON.parse($("botJson").value);
+          await api("bots/" + encodeURIComponent(b.id), "PUT", b);
+          await refresh();
+        } catch (e) {
+          error(e);
+        }
+      };
+      $("newBot").onclick = () => {
+        $("botJson").value = JSON.stringify(
+          {
+            id: "new-bot",
+            name: "New bot",
+            tenant: "system",
+            capabilities: ["text", "math"],
+            providers: ["shared-gemini"],
+            tools: ["calculator"],
+            delegates: [],
+            collaboration: false,
+            jobBudgetUsd: 0.05,
+            dailyBudgetUsd: 5,
+            cacheTtlMs: 0,
+          },
+          null,
+          2,
+        );
+      };
+      function providerEdit() {
+        const p = providerDefinitions.find(
+          (p) => p.id === $("providerEdit").value,
+        );
+        if (p) {
+          const { configured, ...definition } = p;
+          $("providerJson").value = JSON.stringify(definition, null, 2);
+          $("saveProvider").disabled = /^business:[^:]+:/.test(p.id);
+        }
+      }
+      $("providerEdit").onchange = providerEdit;
+      $("newProvider").onclick = () => {
+        $("saveProvider").disabled = false;
+        $("providerJson").value = JSON.stringify(
+          {
+            id: "new-provider",
+            adapter: "openai",
+            model: "gpt-4o-mini",
+            capabilities: ["text", "code"],
+            credentials: [
+              {
+                id: "new-account",
+                variable: "MY_PROVIDER_API_KEY",
+                account: "my-provider-account",
+                tenants: ["system"],
+              },
+            ],
+            pricing: {
+              text: { inputPerMillion: 0.15, outputPerMillion: 0.6 },
+              code: { inputPerMillion: 0.15, outputPerMillion: 0.6 },
+            },
+          },
+          null,
+          2,
+        );
+      };
+      $("saveProvider").onclick = async () => {
+        try {
+          const p = JSON.parse($("providerJson").value);
+          await api("providers/" + encodeURIComponent(p.id), "PUT", p);
+          await refresh();
+        } catch (e) {
+          error(e);
+        }
+      };
+      $("saveGrant").onclick = async () => {
+        try {
+          await api("grants", "PUT", JSON.parse($("grantJson").value));
+          $("error").textContent = "Grant saved.";
+        } catch (e) {
+          error(e);
+        }
+      };
+      $("evaluate").onclick = async () => {
+        try {
+          const result = await api("evaluations", "POST", {
+            botId: $("bot").value,
+            cases: JSON.parse($("evaluationJson").value),
+            budgetUsd: Number($("budget").value),
+          });
+          $("evaluationResult").textContent = JSON.stringify(result, null, 2);
+          await refresh();
+        } catch (e) {
+          error(e);
+        }
+      };
+      $("restoreRevision").onclick = async () => {
+        try {
+          await api(
+            "revisions/" + encodeURIComponent($("revision").value) + "/restore",
+            "POST",
+          );
+          await refresh();
+        } catch (e) {
+          error(e);
+        }
+      };
+      const requestedBot = new URLSearchParams(location.search).get("botId");
+      let requestedPicked = false;
+      const originalPick = pick;
+      pick = function () {
+        if (!requestedPicked && bots.some((b) => b.id === requestedBot)) {
+          $("bot").value = requestedBot;
+          requestedPicked = true;
+        }
+        originalPick();
+      };
+      $("bot").onchange = pick;
+      $("botEdit").onchange = edit;
+      $("refresh").onclick = refresh;
+      $("theme").onclick = () => {
+        document.documentElement.dataset.theme =
+          document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        try {
+          localStorage.setItem(
+            "eleveden-theme",
+            document.documentElement.dataset.theme,
+          );
+        } catch {}
+      };
+      window.addEventListener("pagehide", () => clearTimeout(timer));
+      window.addEventListener("storage", (e) => {
+        if (
+          e.key === "eleveden-theme" &&
+          ["light", "dark"].includes(e.newValue)
+        )
+          document.documentElement.dataset.theme = e.newValue;
+      });
+      refresh();
+    </script>
+    <script src="/eden/workspace.js" defer></script>
+  </body>
+</html>

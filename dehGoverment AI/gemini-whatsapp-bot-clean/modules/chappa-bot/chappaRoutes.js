@@ -164,7 +164,7 @@ Provide a direct, technical breakdown:
 2. Key security findings or vulnerabilities identified
 3. Immediate remediation or hardening actions`;
 
-      const analysis = await llm.textCompletion(prompt, { prefer: 'gemini', temperature: 0.2 });
+      const analysis = await llm.textCompletion(prompt, { prefer: 'gemini', temperature: 0.2, botId:'chappa' });
       res.json({ analysis });
     } catch (err) {
       res.status(500).json({ error: err.message });

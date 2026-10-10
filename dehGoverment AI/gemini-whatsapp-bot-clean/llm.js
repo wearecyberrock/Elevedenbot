@@ -8,6 +8,9 @@ const OPENAI_VISION_MODEL = process.env.VISION_MODEL || 'gpt-4o-mini';
 const OPENAI_TRANSCRIBE_MODEL = process.env.TRANSCRIBE_MODEL || 'gpt-4o-mini-transcribe';
 const GEMINI_MODELS = [...new Set([process.env.GEMINI_MODEL || 'gemini-3.8-flash', 'gemini-flash-latest'])];
 
+let platform = null;
+function setPlatform(runtime) { platform=runtime; }
+async function platformCompletion(botId,input,options){try{const result=await platform.complete(botId,input,options);const name=platform.registry.providers.get(result.provider)?.adapter;if(!result.cacheHit&&Object.hasOwn(stats,name))stats[name]++;return result;}catch(error){stats.failures++;stats.lastError=error.message;throw error;}}
 let openaiClient = null;
 let geminiKeys = [];
 const stats = { openai: 0, gemini: 0, fallbacks: 0, failures: 0, lastError: null, lastFallback: null };
@@ -84,14 +87,16 @@ async function runOrdered(label, prefer, attempts) {
 }
 
 /* ---------- public API ---------- */
-async function jsonCompletion(prompt, { temperature = 0, prefer = 'gemini' } = {}) {
+async function jsonCompletion(prompt, { temperature = 0, prefer = 'gemini', botId='business:primary' } = {}) {
+  if(platform){const result=await platformCompletion(botId,{text:prompt},{json:true,prefer,temperature});return result.data;}
   return runOrdered('json', prefer, {
     openai: () => openaiChat(prompt, { json: true, temperature }),
     gemini: () => geminiGenerate(prompt, { json: true, temperature, maxModels: prefer === 'gemini' ? 2 : GEMINI_MODELS.length })
   });
 }
 
-async function textCompletion(prompt, { temperature = 0, prefer = 'gemini' } = {}) {
+async function textCompletion(prompt, { temperature = 0, prefer = 'gemini', botId='business:primary' } = {}) {
+  if(platform)return (await platformCompletion(botId,{text:prompt},{prefer,temperature})).text;
   return runOrdered('text', prefer, {
     openai: () => openaiChat(prompt, { json: false, temperature }),
     gemini: () => geminiGenerate(prompt, { json: false, temperature, maxModels: prefer === 'gemini' ? 2 : GEMINI_MODELS.length })
@@ -99,7 +104,8 @@ async function textCompletion(prompt, { temperature = 0, prefer = 'gemini' } = {
 }
 
 // Image or PDF -> JSON. OpenAI vision first (more reliable than Gemini free tier), Gemini backup.
-async function imageJson(prompt, mime, b64, { prefer = 'openai' } = {}) {
+async function imageJson(prompt, mime, b64, { prefer = 'openai', botId='business:primary' } = {}) {
+  if(platform)return (await platformCompletion(botId,{text:prompt,attachments:[{mime,name:mime==='application/pdf'?'document.pdf':'image',base64:b64}]},{capability:'vision',prefer,json:true,cacheTtlMs:0,ephemeralInputs:true})).data;
   const isPdf = mime === 'application/pdf';
   return runOrdered('image', prefer, {
     gemini: () => geminiGenerate([prompt, { inlineData: { mimeType: mime, data: b64 } }], { json: true, temperature: 0, maxModels: 2 }),
@@ -120,7 +126,8 @@ async function imageJson(prompt, mime, b64, { prefer = 'openai' } = {}) {
 }
 
 // Image -> Text/Markdown analysis. Gemini first (free & fast), OpenAI backup.
-async function imageTextCompletion(prompt, mime = 'image/jpeg', b64, { prefer = 'gemini' } = {}) {
+async function imageTextCompletion(prompt, mime = 'image/jpeg', b64, { prefer = 'gemini', botId='business:primary' } = {}) {
+  if(platform)return (await platformCompletion(botId,{text:prompt,attachments:[{mime,name:'image',base64:b64}]},{capability:'vision',prefer,cacheTtlMs:0,ephemeralInputs:true})).text;
   return runOrdered('imageText', prefer, {
     gemini: () => geminiGenerate([prompt, { inlineData: { mimeType: mime, data: b64 } }], { json: false, temperature: 0.1, maxModels: 2 }),
     openai: async () => {
@@ -142,7 +149,9 @@ async function imageTextCompletion(prompt, mime = 'image/jpeg', b64, { prefer = 
 }
 
 // Voice note -> { transcript, model }. OpenAI first: gpt-4o-mini-transcribe (better with accents), whisper-1 backup, then Gemini.
-async function audioTranscript(prompt, mime, b64, { prefer = 'openai', vocab = '' } = {}) {
+async function audioTranscript(prompt, mime, b64, { prefer = 'openai', vocab = '', durationSeconds, botId='business:primary' } = {}) {
+  if(platform){const duration=durationSeconds||await require('./modules/platform/audio').audioDuration(b64,mime);const result=await platformCompletion(botId,{text:prompt+(vocab?'\nContext: '+vocab:''),durationSeconds:duration,attachments:[{mime,name:'voice.'+(mime.split('/')[1]||'ogg'),base64:b64}]},{capability:'transcription',prefer,cacheTtlMs:0,ephemeralInputs:true});return {transcript:result.data?.transcript||result.text,model:result.model};}
+
   return runOrdered('audio', prefer, {
     gemini: async () => {
       const out = await geminiGenerate([prompt + (vocab ? '\nContext: ' + vocab : ''), { inlineData: { mimeType: mime, data: b64 } }], { json: true, temperature: 0, maxModels: 2 });
@@ -168,4 +177,4 @@ async function audioTranscript(prompt, mime, b64, { prefer = 'openai', vocab = '
 
 function getOpenAI() { return openaiClient; }
 
-module.exports = { configure, hasOpenAI, getOpenAI, jsonCompletion, textCompletion, imageJson, imageTextCompletion, audioTranscript, stats, OPENAI_MODEL };
+module.exports = { setPlatform, configure, hasOpenAI, getOpenAI, jsonCompletion, textCompletion, imageJson, imageTextCompletion, audioTranscript, stats, OPENAI_MODEL };
