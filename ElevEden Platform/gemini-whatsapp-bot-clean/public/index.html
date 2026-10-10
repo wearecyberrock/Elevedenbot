@@ -644,7 +644,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       </div>
       <div style="display:flex; gap:10px;">
         <button id="nexusSubTabGrid" style="padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-solid); color: var(--ink); font-weight: 700; cursor: pointer;">Bots & Tools Matrix</button>
-        <button id="nexusSubTabChappa" style="padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-weight: 700; cursor: pointer;">? Open Chappa Dashboard ?</button>
+        <a href="/chappa" target="_blank" style="padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">⚡ Open Chappa Workspace ↗</a>
         <button id="saveHubConfigBtn" style="padding: 7px 16px; border-radius: 8px; border: 0; background: var(--good, #25D366); color: #fff; font-weight: 700; cursor: pointer;">Save Permissions</button>
       </div>
     </header>
@@ -718,7 +718,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
             </label>
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <span>Launch Live Interface</span>
-              <button id="openChappaCardBtn" style="padding: 6px 12px; font-size: 12px; border-radius: 6px; border:none; background: linear-gradient(135deg, var(--blue, #00acc1), var(--violet, #7c4dff)); color: #fff; font-weight: 700; cursor:pointer;">Open Chappa Dashboard ↗</button>
+              <a href="/chappa" target="_blank" style="padding: 6px 12px; font-size: 12px; border-radius: 6px; border:none; background: linear-gradient(135deg, var(--blue, #00acc1), var(--violet, #7c4dff)); color: #fff; font-weight: 700; text-decoration: none; cursor:pointer;">Open Chappa ↗</a>
             </div>
           </div>
         </div>
@@ -790,30 +790,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       </div>
     </div>
 
-<!-- Sub-View 2: Chappa Security Gate & Live Frame -->
-    <div id="nexusChappaView" style="margin-top: 20px; display: none;">
-      <!-- Password Gate -->
-      <div id="chappaAuthPanel" style="max-width: 420px; margin: 40px auto; background: var(--panel-solid, #182232); padding: 30px 25px; border-radius: 20px; border: 1px solid var(--line); text-align: center; box-shadow: var(--shadow);">
-        <div style="font-size: 40px; margin-bottom: 12px;">??</div>
-        <h2 style="font-size: 20px; font-weight: 800; margin-bottom: 8px; color: var(--ink);">Chappa Bot Security Gateway</h2>
-        <p style="font-size: 13px; color: var(--muted); margin-bottom: 20px; line-height: 1.5;">Enter the authorization password to launch the live HUD and tools.</p>
-        <input type="password" id="chappaPassInput" placeholder="Enter password (123)" style="width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); color: var(--ink); font-size: 14px; margin-bottom: 14px; text-align: center;">
-        <button id="unlockChappaBtn" style="width: 100%; padding: 12px; border-radius: 10px; border: 0; background: linear-gradient(135deg, var(--blue, #00acc1), var(--violet, #7c4dff)); color: #fff; font-weight: 700; font-size: 14px; cursor: pointer;">Unlock Chappa</button>
-        <p id="chappaAuthError" style="font-size: 12px; color: #ff5252; margin-top: 10px; display: none;">Invalid password. Access denied.</p>
-      </div>
 
-      <!-- Live Chappa Application (Revealed after password) -->
-      <div id="chappaAppPanel" style="display: none; height: 750px; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: #000;">
-        <div style="padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size: 13px; font-weight: 800; color: var(--ink);">? Chappa AI Companion & Radar Session</span>
-          <div style="display:flex; gap:10px;">
-            <a href="/chappa" target="_blank" style="font-size: 12px; color: var(--blue, #00acc1); text-decoration: none; font-weight: 600;">Full Window ?</a>
-            <button id="lockChappaBtn" style="padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 11px; cursor: pointer;">Lock</button>
-          </div>
-        </div>
-        <iframe id="chappaFrame" src="" style="width: 100%; height: calc(100% - 42px); border: none;"></iframe>
-      </div>
-    </div>
   </section>
   
 
@@ -842,15 +819,6 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
         <button id="btnQuantKill" style="margin-top:10px; padding:6px 12px; background:#ff4444; border:none; border-radius:6px; color:#fff; cursor:pointer; font-weight:bold;">EMERGENCY STOP (LIQUIDATE)</button>
       </div>
 
-      <!-- Chappa Deployments -->
-      <div style="background: rgba(0,0,0,0.2); padding: 16px; border-radius: 12px; border: 1px solid var(--line);">
-        <h3 style="margin:0 0 12px 0; color:#ffb300;">?? Chappa Operations</h3>
-        <p style="margin:4px 0; font-size:14px; color:#fff;">Active Tools: <strong style="color:#ffb300;">God's Eye View, Nmap, Sublist3r</strong></p>
-        <div style="display:flex; gap:8px; margin-top:10px;">
-          <button style="padding:6px 12px; background:#ffb300; border:none; border-radius:6px; color:#000; cursor:pointer; font-weight:bold;">VIEW CATALOG</button>
-          <a href="http://localhost:4173" target="_blank" style="padding:6px 14px; background:linear-gradient(135deg, #00acc1, #7c4dff); border-radius:6px; color:#fff; text-decoration:none; font-weight:bold; font-size:13px; display:inline-flex; align-items:center; gap:6px;">🚀 Open God's Eye View ↗</a>
-        </div>
-      </div>
 
       <!-- Live Simulation & Autonomous Learning Lab -->
       <div style="background: rgba(0,0,0,0.25); padding: 20px; border-radius: 14px; border: 1px solid rgba(186,104,200,0.3); grid-column: 1 / -1;">
@@ -2036,86 +2004,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-  let chappaUnlocked = false;
-
   const btnGrid = document.getElementById('nexusSubTabGrid');
-  const btnChappa = document.getElementById('nexusSubTabChappa');
   const viewMatrix = document.getElementById('nexusMatrixView');
-  const viewChappa = document.getElementById('nexusChappaView');
 
-  function showMatrix() {
-    if (viewMatrix) viewMatrix.style.display = 'block';
-    if (viewChappa) viewChappa.style.display = 'none';
-    if (btnGrid) { btnGrid.style.background = 'var(--panel-solid)'; btnGrid.style.color = 'var(--ink)'; }
-    if (btnChappa) { btnChappa.style.background = 'transparent'; btnChappa.style.color = 'var(--muted)'; }
-  }
-
-  function showChappa() {
-    if (viewMatrix) viewMatrix.style.display = 'none';
-    if (viewChappa) viewChappa.style.display = 'block';
-    if (btnChappa) { btnChappa.style.background = 'var(--panel-solid)'; btnChappa.style.color = 'var(--ink)'; }
-    if (btnGrid) { btnGrid.style.background = 'transparent'; btnGrid.style.color = 'var(--muted)'; }
-  }
-
-  if (btnGrid) btnGrid.onclick = showMatrix;
-  if (btnChappa) btnChappa.onclick = showChappa;
-  const openInsideBtn = document.getElementById('openChappaInsideNexus');
-  if (openInsideBtn) openInsideBtn.onclick = showChappa;
-  const openCardBtn = document.getElementById('openChappaCardBtn');
-  if (openCardBtn) openCardBtn.onclick = showChappa;
-
-  const unlockBtn = document.getElementById('unlockChappaBtn');
-  const passInput = document.getElementById('chappaPassInput');
-  const authPanel = document.getElementById('chappaAuthPanel');
-  const appPanel = document.getElementById('chappaAppPanel');
-  const authErr = document.getElementById('chappaAuthError');
-  const lockBtn = document.getElementById('lockChappaBtn');
-  const frame = document.getElementById('chappaFrame');
-
-  function tryUnlock() {
-    const pass = passInput ? passInput.value.trim() : '';
-    if (typeof socket !== 'undefined') {
-      socket.emit('verify_chappa_auth', pass);
-    } else if (pass === '123') {
-      onUnlocked();
-    }
-  }
-
-  function onUnlocked() {
-    chappaUnlocked = true;
-    window.open('/chappa', '_blank');
-    if (authPanel) authPanel.style.display = 'none';
-    if (appPanel) {
-      appPanel.style.display = 'block';
-      if (frame && !frame.src) frame.src = '/chappa';
-    }
-  }
-
-  if (unlockBtn) unlockBtn.onclick = tryUnlock;
-  if (passInput) passInput.onkeydown = (e) => { if (e.key === 'Enter') tryUnlock(); };
-
-  if (lockBtn) {
-    lockBtn.onclick = () => {
-      chappaUnlocked = false;
-      if (passInput) passInput.value = '';
-      if (authPanel) authPanel.style.display = 'block';
-      if (appPanel) {
-        appPanel.style.display = 'none';
-        if (frame) frame.src = '';
-      }
+  if (btnGrid && viewMatrix) {
+    btnGrid.onclick = () => {
+      viewMatrix.style.display = 'block';
+      btnGrid.style.background = 'var(--panel-solid)';
+      btnGrid.style.color = 'var(--ink)';
     };
   }
-
-  if (typeof socket !== 'undefined') {
-    socket.on('chappa_auth_result', (res) => {
-      if (res.success) {
-        if (authErr) authErr.style.display = 'none';
-        onUnlocked();
-      } else {
-        if (authErr) authErr.style.display = 'block';
-        if (passInput) passInput.select();
-      }
-    });
 
     
     socket.on('plugin_list', (plugins) => {
