@@ -1776,13 +1776,13 @@ async function initWhatsAppClient(sessionFolder) {
         candidate = (process.env.ADMIN_PHONE || process.env.CREATOR_PHONE || '').replace(/[^0-9]/g, '');
       }
 
-      if (candidate && fs.existsSync(path.join(__dirname, 'sessions', candidate))) {
+      if (candidate) {
+        if (!fs.existsSync(path.join(__dirname, 'sessions', candidate)) && fs.existsSync(path.join(__dirname, 'sessions_backup', candidate))) {
+          try {
+            safeCopyDir(path.join(__dirname, 'sessions_backup', candidate), path.join(__dirname, 'sessions', candidate));
+          } catch (e) {}
+        }
         sessionFolder = `./sessions/${candidate}`;
-      } else if (candidate && fs.existsSync(path.join(__dirname, 'sessions_backup', candidate))) {
-        try {
-          safeCopyDir(path.join(__dirname, 'sessions_backup', candidate), path.join(__dirname, 'sessions', candidate));
-          sessionFolder = `./sessions/${candidate}`;
-        } catch (e) {}
       }
 
       if (!sessionFolder) {
