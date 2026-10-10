@@ -1471,10 +1471,19 @@ function sanitizeOutput(rawText) {
     clean = parts.slice(0, 2).join('?') + '.';
   }
 
-  // Enforce short message length (<60 words)
+  // Ensure clean termination if message exceeds length
   const words = clean.split(/\s+/);
-  if (words.length > 60) {
-    clean = words.slice(0, 55).join(' ') + '.';
+  if (words.length > 80) {
+    // Truncate cleanly at the nearest sentence boundary rather than cutting mid-sentence
+    const sentences = clean.match(/[^.!?]+[.!?]+/g);
+    if (sentences && sentences.length > 0) {
+      let reconstructed = '';
+      for (const s of sentences) {
+        if ((reconstructed + s).split(/\s+/).length > 80 && reconstructed) break;
+        reconstructed += s;
+      }
+      clean = reconstructed.trim() || clean;
+    }
   }
 
   return clean.trim();
@@ -2549,10 +2558,19 @@ const LINK_AFTER_REPLIES = Number(process.env.LINK_AFTER_REPLIES || 0);   // 0 =
 const OFFER_AFTER_REPLIES = Number(process.env.OFFER_AFTER_REPLIES || 3); // tiers from the 4th reply
 function stageHint(chatId) {
   if (!chatId) return '';
-  const n = ((userHistories[chatId] || []).filter(m => m.role === 'model').length) + 1;
-  return '\n\nCONVERSATION STAGE: You are writing reply #' + n + '. ' +
-    'Follow the playbook intent, using natural customer-appropriate wording. Answer the customer’s current question before advancing. Do not repeat information already supplied. ' +
-    'Choose the next stage from what the customer has already answered, not the number of replies. A direct question, complaint or request for a person takes priority over collecting a name or advancing the funnel.';
+  const history = userHistories[chatId] || [];
+  const n = (history.filter(m => m.role === 'model').length) + 1;
+  const rawNum = chatId.split('@')[0];
+  const profile = contactProfiles[rawNum];
+  const hasName = !!(profile?.name || profile?.fields?.name?.value);
+  const isDeveloper = rawNum === '109053598531679' || rawNum === '18768090451';
+
+  let hint = '\n\nCONVERSATION STAGE: You are writing reply #' + n + '. ';
+  if (!hasName && !isDeveloper && n <= 3) {
+    hint += 'IMPORTANT: You do not have this new client’s name yet. While answering their question, warmly ask: "Before we get started, may I have your name, please?" to address them properly as per Stage 1 of the Playbook SOP. ';
+  }
+  hint += 'Always follow the playbook step-by-step: get the name and qualify their trading experience before presenting packages. Always finish your thoughts completely; never leave sentences hanging.';
+  return hint;
 }
 // ---------- AI credit use ----------
 usage.onChange(s => io.emit('usage', s));
