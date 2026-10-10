@@ -340,7 +340,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 
 <main>
 <section class="panel tab-off" data-tab="platform" style="grid-column:span 12;padding:0;overflow:hidden"><iframe data-src="/platform" title="Eden platform jobs and resources" style="width:100%;height:1150px;border:0"></iframe></section>
-<section class="panel tab-off" data-tab="health" style="grid-column:span 12;padding:20px"><h2>System health · 2.0.0</h2><p>Actual queues, phone state, provider checks, tool binaries and the practice account.</p><button id="refreshHealth" type="button">Refresh system health</button><pre id="systemHealth" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
+<section class="panel tab-off" data-tab="health" style="grid-column:span 12;padding:20px"><h2>System health · 2.0.0</h2><p>Actual queues, phone state, provider checks, tool binaries and the practice account.</p><div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap"><button id="refreshHealth" type="button">Refresh system health</button><button id="runDiagnosticsBtn" type="button" style="background:#2f7cf6;color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;font-weight:600">⚡ Run Full Diagnostic Check & Auto-Evolution</button></div><pre id="systemHealth" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
 <section class="panel tab-off" data-tab="customers" style="grid-column:span 12;padding:0"><iframe data-src="/customers" title="Customer directory" style="width:100%;height:85vh;border:0;border-radius:12px"></iframe></section>
 <section class="panel tab-off" data-tab="instances" style="grid-column:span 12;padding:0"><iframe data-src="/instances/" title="Business instances" style="width:100%;height:85vh;border:0;border-radius:12px"></iframe></section>
   <section class="panel queue" data-tab="live">
@@ -3119,5 +3119,34 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 </script>
-<script>document.getElementById('refreshHealth').onclick=async()=>{try{const r=await fetch('/api/system/health');if(!r.ok)throw new Error('Health check failed');const d=await r.json();const tools=d.chappa.tools;document.getElementById('systemHealth').textContent='Version '+d.version+' · uptime '+d.uptimeSeconds+' seconds\n\nPRIMARY PHONE: '+(d.primary.connected?'connected':'not connected')+'\nQueue: '+d.primary.queue.active+' active / '+d.primary.queue.waiting+' waiting\n\nBUSINESS PHONES (maximum '+d.businesses.maxPhones+'):\n'+d.businesses.instances.map(i=>i.label+': '+i.status+' · '+i.attentionCount+' need review\n'+i.providers.map(p=>'  '+p.provider+' / '+p.variable+': '+(p.configured?p.state:'missing binding')).join('\n')).join('\n')+'\nQueue: '+d.businesses.queue.active+' active / '+d.businesses.queue.waiting+' waiting\n\nCHAPPA BINARIES:\n'+tools.map(t=>t.binary+': '+t.state).join('\n')+'\n\nQUANTGENT: paper only · practice balance $'+d.quantgent.paper.balance.toFixed(2)+' · '+d.quantgent.paper.openPositions.length+' open practice positions\n'+d.quantgent.feed}catch(e){document.getElementById('systemHealth').textContent=e.message}};</script></body>
+<script>
+document.getElementById('refreshHealth').onclick=async()=>{try{const r=await fetch('/api/system/health');if(!r.ok)throw new Error('Health check failed');const d=await r.json();const tools=d.chappa.tools;document.getElementById('systemHealth').textContent='Version '+d.version+' · uptime '+d.uptimeSeconds+' seconds\n\nPRIMARY PHONE: '+(d.primary.connected?'connected':'not connected')+'\nQueue: '+d.primary.queue.active+' active / '+d.primary.queue.waiting+' waiting\n\nBUSINESS PHONES (maximum '+d.businesses.maxPhones+'):\n'+d.businesses.instances.map(i=>i.label+': '+i.status+' · '+i.attentionCount+' need review\n'+i.providers.map(p=>'  '+p.provider+' / '+p.variable+': '+(p.configured?p.state:'missing binding')).join('\n')).join('\n')+'\nQueue: '+d.businesses.queue.active+' active / '+d.businesses.queue.waiting+' waiting\n\nCHAPPA BINARIES:\n'+tools.map(t=>t.binary+': '+t.state).join('\n')+'\n\nQUANTGENT: paper only · practice balance $'+d.quantgent.paper.balance.toFixed(2)+' · '+d.quantgent.paper.openPositions.length+' open practice positions\n'+d.quantgent.feed}catch(e){document.getElementById('systemHealth').textContent=e.message}};
+
+document.getElementById('runDiagnosticsBtn').onclick=async()=>{
+  const el = document.getElementById('systemHealth');
+  el.textContent = '⏳ Running full multi-subsystem diagnostics, storage verification, and self-learning evolution analysis... Please wait...';
+  try {
+    const res = await fetch('/api/system/run-diagnostics', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+    if (!res.ok) throw new Error('Diagnostics failed with status ' + res.status);
+    const data = await res.json();
+    el.textContent = '=== SYSTEM DIAGNOSTIC & SELF-HEALING REPORT ===\n' +
+      'Status: ' + data.status.toUpperCase() + ' (' + data.timestamp + ')\n\n' +
+      '[SUBSYSTEMS]\n' +
+      '• Providers: Gemini=' + data.subsystems.providers.gemini + ', OpenAI=' + data.subsystems.providers.openai + ', Active=' + data.subsystems.providers.activeProvider + '\n' +
+      '• Primary Bot: ' + data.subsystems.primaryBot.status + ' | Queue: ' + data.subsystems.primaryBot.queueDepth + ' | Active Calls: ' + data.subsystems.primaryBot.activeCalls + '\n' +
+      '• Businesses: ' + data.subsystems.instances.total + ' instances (' + data.subsystems.instances.maxActive + ' max active)\n' +
+      '• Storage: ' + data.subsystems.storage.status + ' (Verified memory & pending lessons files)\n' +
+      '• Chappa Tools: ' + data.subsystems.chappa.installed + '/' + data.subsystems.chappa.totalTools + ' tools ready\n' +
+      '• Quant Engine: Risk Enforced=' + data.subsystems.quantgent.riskEnforced + ' | Balance=$' + Number(data.subsystems.quantgent.balance).toFixed(2) + '\n\n' +
+      '[SELF-HEALING FIXES APPLIED]\n' +
+      (data.fixes.length ? data.fixes.map(f => '  ✓ ' + f).join('\n') : '  None needed; all subsystems aligned.') + '\n\n' +
+      '[EVOLUTION & LEARNING AUDIT]\n' +
+      '• Transcripts Analyzed: ' + (data.evolution ? data.evolution.analyzedChats : 0) + '\n' +
+      '• Last Evolved: ' + (data.evolution ? data.evolution.lastEvolvedAt : 'Just now') + '\n' +
+      '• Pending Lessons: ' + (data.evolution ? data.evolution.pendingLessons : 0);
+  } catch (e) {
+    el.textContent = 'Diagnostic error: ' + e.message;
+  }
+};
+</script></body>
 </html>

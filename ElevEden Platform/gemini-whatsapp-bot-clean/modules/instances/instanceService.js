@@ -86,6 +86,52 @@ class InstanceService extends EventEmitter {
     atomicWrite(path.join(this.dir(config.id), 'config.json'), config);
     return this.public(this.load(config));
   }
+  duplicate(sourceId, overrides = {}) {
+    let sourceConfig;
+    if (sourceId === 'primary') {
+      let playbook = '';
+      try {
+        playbook = fs.readFileSync(path.join(__dirname, '..', '..', 'knowledge', 'playbook.md'), 'utf8');
+      } catch (e) {
+        playbook = 'Business Playbook & Standard Operating Procedures';
+      }
+      sourceConfig = {
+        id: 'primary',
+        label: 'BURMONTE',
+        playbook,
+        provider: 'auto',
+        dailyBudgetUsd: 5,
+        models: { openai: 'gpt-4o-mini', gemini: 'gemini-3.8-flash' },
+        credentials: []
+      };
+    } else {
+      sourceConfig = this.entry(sourceId).config;
+    }
+    const newId = validId(overrides.id || `${sourceId}-copy-${Date.now().toString().slice(-4)}`);
+    if (this.entries.has(newId)) throw new Error('Instance ID already exists');
+    const newConfig = validateConfig({
+      ...sourceConfig,
+      ...overrides,
+      id: newId,
+      label: overrides.label || `${sourceConfig.label} (Copy)`,
+      phone: overrides.phone || '',
+      ownerPhone: overrides.ownerPhone || '',
+      adminNumbers: overrides.adminNumbers || []
+    });
+    // Create new folder with clean state (dry copy: no chats, no lockfiles)
+    atomicWrite(path.join(this.dir(newId), 'config.json'), newConfig);
+    atomicWrite(path.join(this.dir(newId), 'state.json'), {
+      chats: {},
+      attention: {},
+      profiles: {},
+      processed: {},
+      historyStatus: {},
+      deletedCustomers: {},
+      closedHandoffs: [],
+      usage: { tokens: 0, cost: 0, day: new Date().toISOString().slice(0, 10) }
+    });
+    return this.public(this.load(newConfig));
+  }
   update(id, input) {
     const entry = this.entry(id);
     if (entry.simulating || entry.client || Object.values(entry.state.processed).some(r => ['pending', 'sending'].includes(r.status))) throw new Error('Stop the instance and wait for its queue before editing');

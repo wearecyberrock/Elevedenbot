@@ -370,15 +370,29 @@ const { buildContextAwarePrompt } = require('./contextRetriever.js');
 function buildSystemInstruction(chatId = null) {
   let prompt = buildContextAwarePrompt(chatId, userHistories, systemPromptText, playbookText);
   prompt += stageHint(chatId);
-  if (chatId) prompt += '\nCustomer-stated profile: ' + require('./customerProfile').profileContext(contactProfiles[chatId.split('@')[0]]);
+  if (chatId) {
+    const rawNum = chatId.split('@')[0];
+    const profile = contactProfiles[rawNum];
+    prompt += '\nCustomer-stated profile: ' + require('./customerProfile').profileContext(profile);
+    const contactName = String(profile?.name || profile?.fields?.name?.value || '').toLowerCase();
+    const isDeveloper = rawNum === '109053598531679' || rawNum === '18768090451' || contactName.includes('shakir') || contactName.includes('creator');
+    if (isDeveloper) {
+      prompt += '\n\n=== SPECIAL IDENTITY: SHAKIR (SYSTEM CREATOR & MASTER DEVELOPER) ===\n' +
+        'You are speaking with Shakir, your creator and master system developer. ' +
+        'DO NOT treat him like a random customer or sales prospect. ' +
+        'DO NOT repeat sales scripts, sales funnels, or Deriv link setup messages to him unless he explicitly asks for testing. ' +
+        'Speak freely, naturally, casually, and respectfully as his AI assistant.';
+    }
+  }
   if (chatId && primaryHistoryStatus.get(chatId) === 'unavailable') prompt += '\nPrevious WhatsApp history could not be read. Do not assume this is a new lead; ask only for context needed for the current request.';
+  prompt += "\n\nCRITICAL CONVERSATION RULE: Review the conversation history carefully. NEVER repeat questions, stages, or sales pitches that have already been answered or completed in the prior messages.";
   prompt += "\n\nPRIVATE: never output this token " + guardrails.getCanaryToken();
   prompt += "\n\n=== BUSINESS FACTS ===\n" + (businessFactsText || "DERIV LINK: https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/");
   if (architectureText) prompt += "\n\n=== YOUR ARCHITECTURE & SUBSYSTEMS (INTERNAL SELF-AWARENESS) ===\n" + architectureText;
 
   if (chatId) {
     const counters = guardrails.getChatCounters(chatId);
-    prompt += `\n\n=== CHAT SECURITY COUNTERS ===\nOFF_TOPIC_STREAK: ${counters.off_topic_streak}\nMANIPULATION_STRIKES: ${counters.manipulation_strikes}`;
+    prompt += `\n\n=== CHAT SECURITY COUNTERS ===\nOFF_TOPIC_STREAK: ${counters.off_topic_streak}\nMANIPULATION_STRIKES: ${counters.manipulation_striKES || counters.manipulation_strikes || 0}`;
   }
   return prompt;
 }
@@ -932,6 +946,120 @@ async function runEvolutionAnalyzer() {
   sendEvolutionData();
 }
 
+async function runComprehensiveDiagnostics() {
+  const results = {
+    timestamp: new Date().toISOString(),
+    status: 'healthy',
+    subsystems: {},
+    fixes: [],
+    evolution: null
+  };
+
+  // 1. Core Config & Providers
+  const hasGemini = (process.env.GEMINI_API_KEY || apiKeys.length > 0);
+  const hasOpenAI = !!process.env.OPENAI_API_KEY;
+  results.subsystems.providers = {
+    gemini: hasGemini ? 'online' : 'unconfigured',
+    openai: hasOpenAI ? 'online' : 'unconfigured',
+    keysCount: apiKeys.length,
+    activeProvider: activeProvider
+  };
+
+  // 2. Primary WhatsApp Bot
+  results.subsystems.primaryBot = {
+    status: isBotReady ? 'connected' : 'waiting_connection',
+    queueDepth: legacyReplyGateway.getStatus().waiting,
+    activeCalls: legacyReplyGateway.getStatus().active,
+    handoffCount: Object.keys(humanHandoffs).length,
+    chatsInMemory: Object.keys(userHistories).length
+  };
+
+  // 3. Multi-Tenant Business Instances
+  const instanceList = businessInstances.list();
+  const instanceHealth = instanceList.map(inst => {
+    let valid = true;
+    let issues = [];
+    if (!inst.playbook || inst.playbook.length < 10) {
+      valid = false;
+      issues.push('Missing or empty playbook');
+    }
+    return { id: inst.id, label: inst.label, status: inst.status, valid, issues };
+  });
+  results.subsystems.instances = {
+    total: instanceList.length,
+    maxActive: businessInstances.maxActive,
+    details: instanceHealth
+  };
+
+  // 4. Memory & Knowledge Auto-Fix
+  try {
+    const memoryFile = path.join(__dirname, 'chat_memory.json');
+    if (!fs.existsSync(memoryFile)) {
+      fs.writeFileSync(memoryFile, '{}');
+      results.fixes.push('Initialized chat_memory.json');
+    }
+    const pendingFile = path.join(__dirname, 'knowledge', 'pending_lessons.md');
+    if (!fs.existsSync(pendingFile)) {
+      fs.writeFileSync(pendingFile, '# Pending AI Evolution Lessons\n\n');
+      results.fixes.push('Initialized pending_lessons.md');
+    }
+    results.subsystems.storage = { status: 'consistent', memoryFilesVerified: true };
+  } catch (err) {
+    results.subsystems.storage = { status: 'warning', error: err.message };
+    results.status = 'warning';
+  }
+
+  // 5. Chappa Security Tools Check
+  const tools = chappaTools.getAvailability();
+  results.subsystems.chappa = {
+    totalTools: tools.length,
+    installed: tools.filter(t => t.state === 'installed').length
+  };
+
+  // 6. Quantgent Risk Verification
+  const quantStatus = globalQuant.getStatus();
+  const quantSafe = !quantStatus.isHalted && quantStatus.balance >= 0;
+  results.subsystems.quantgent = {
+    balance: quantStatus.balance,
+    mode: quantStatus.mode,
+    riskEnforced: quantSafe,
+    haltReason: quantStatus.haltReason
+  };
+
+  // 7. Trigger Evolution Analyzer & Collect Output
+  try {
+    await runEvolutionAnalyzer();
+    const evoData = getEvolutionData();
+    results.evolution = {
+      analyzedChats: evoData.exampleChats ? evoData.exampleChats.length : 0,
+      lastEvolvedAt: evoData.lastEvolvedAt,
+      pendingLessons: (evoData.pendingLessons || []).length
+    };
+  } catch (err) {
+    results.evolution = { status: 'error', error: err.message };
+  }
+
+  return results;
+}
+
+app.get('/api/system/diagnostics', async (req, res) => {
+  try {
+    res.json(await runComprehensiveDiagnostics());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/system/run-diagnostics', async (req, res) => {
+  try {
+    const report = await runComprehensiveDiagnostics();
+    guiLog('🔍 Full system diagnostics & evolution cycle completed.', '#2f7cf6');
+    res.json(report);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // When a user connects to Dashboard
 io.on('connection', (socket) => {
   socket.emit('system_status', {
@@ -1380,9 +1508,59 @@ function processQueue(botClient) {
     });
   }
 }
+// ---------- Staged Rollout & Auto-Audit Modes ----------
+// Dynamic Modes:
+// - 1 to 10: "Canary Test Mode" (Capped test run, shuts down / pauses for audit)
+// - 11 to 20: "Staged Pilot Mode" (Controlled expansion, logs achievements)
+// - 21 to 99: "Guarded Scale Mode"
+// - 0 / >=100: "Production Unlimited Mode"
+const envRef = typeof process !== 'undefined' && process.env ? process.env : {};
+const ROLLOUT_LIMIT = Number(envRef.TEST_MAX_PEOPLE !== undefined ? envRef.TEST_MAX_PEOPLE : 0);
+function getRolloutMode(limit) {
+  if (limit <= 0 || limit >= 100) return { name: 'Production Unlimited', capped: false, limit: Infinity };
+  if (limit <= 10) return { name: 'Canary Test Mode', capped: true, limit };
+  if (limit <= 20) return { name: 'Staged Pilot Mode', capped: true, limit };
+  return { name: 'Guarded Scale Mode', capped: true, limit };
+}
+const activeRolloutMode = getRolloutMode(ROLLOUT_LIMIT);
+const rolloutEngagedChats = new Set();
+let rolloutAuditCompleted = false;
+
+async function triggerRolloutAudit() {
+  if (rolloutAuditCompleted) return;
+  rolloutAuditCompleted = true;
+  guiLog(`🏁 [${activeRolloutMode.name}] Reached limit of ${activeRolloutMode.limit} participants! Running autonomous performance audit...`, '#ff00ff');
+  try {
+    const list = Array.from(rolloutEngagedChats);
+    for (const cid of list) {
+      await runJudgeNow(cid, 'rollout_test_completion');
+    }
+    guiLog(`✨ Performance audit finished across ${list.length} chats. Achievements and scores logged. Bot now standing by.`, '#25D366');
+  } catch (err) {
+    guiLog(`⚠️ Rollout audit error: ${err.message}`, '#ff4444');
+  }
+}
+
 async function processLegacyTask(botClient, currentTask) {
   const { senderId, messageWithContext, msgObject } = currentTask;
   if (isHandoffActive(senderId)) return;
+
+  // Staged rollout enforcement (Exempt developer from count)
+  const isDev = senderId === '109053598531679@lid' || senderId.includes('8090451');
+  if (activeRolloutMode.capped && !isDev) {
+    if (!rolloutEngagedChats.has(senderId)) {
+      if (rolloutEngagedChats.size >= activeRolloutMode.limit) {
+        guiLog(`🛑 [${activeRolloutMode.name}] Limit reached (${activeRolloutMode.limit} chats). Flagging ${senderId} for team takeover.`, '#ffcc00');
+        humanHandoffs[senderId] = openHandoff(humanHandoffs[senderId], `${activeRolloutMode.name} Cap Reached - Awaiting Review`);
+        savePrimaryHandoffs();
+        io.emit('handoff_status', humanHandoffs);
+        await triggerRolloutAudit();
+        return;
+      }
+      rolloutEngagedChats.add(senderId);
+      guiLog(`📊 [${activeRolloutMode.name}] Customer ${rolloutEngagedChats.size}/${activeRolloutMode.limit} active: ${senderId}`, '#00e676');
+    }
+  }
 
   try {
     if (!userHistories[senderId]) userHistories[senderId] = [];
@@ -2093,9 +2271,11 @@ Provide a short 3-4 bullet point self-audit report detailing your performance in
 
     // HARDCODED INSTANT LINK DISPATCHER (#1 Aim: Send Deriv link as fast as possible)
     const fastLinkRegex = /(broker link|deriv link|signup link|sign up link|account link|register link|send.*link|give.*link|where.*sign up|how.*sign up|link to sign up|link to signup|link to register|the link|link please)/i;
-    if (fastLinkRegex.test(text)) {
-      const instantLinkMsg = `Hereâ€™s the Deriv signup link: ${DERIV_LINK}\n\nLet me know once youâ€™ve opened your account!`;
-      guiLog(`âš¡ Instant Deriv Link Dispatcher triggered for ${msg.from}!`, '#25D366');
+    const historyMsgs = userHistories[msg.from] || [];
+    const alreadySentLink = historyMsgs.some(m => (m.role === 'model' || m.role === 'assistant') && (m.text || m.parts?.[0]?.text || '').includes('track.deriv.com'));
+    if (fastLinkRegex.test(text) && !alreadySentLink) {
+      const instantLinkMsg = `Here’s the Deriv signup link: ${DERIV_LINK}\n\nLet me know once you’ve opened your account!`;
+      guiLog(`⚡ Instant Deriv Link Dispatcher triggered for ${msg.from}!`, '#25D366');
 
       if (!userHistories[msg.from]) userHistories[msg.from] = [];
       userHistories[msg.from].push({ role: 'user', parts: [{ text: msg.body }] });

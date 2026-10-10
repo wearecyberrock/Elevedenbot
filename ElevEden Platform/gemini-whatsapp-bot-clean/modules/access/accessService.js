@@ -199,6 +199,8 @@ class AccessService {
         req.path.startsWith("/api/instances/")
       )
         return next();
+      if (req.path === "/burmonte" && this.can(actor, "primary"))
+        return next();
       return res.status(403).json({ error: "Administrator access required" });
     };
   }

@@ -27,6 +27,7 @@ function setupInstances(app, options = {}) {
   router.get('/', route((req, res) => res.json({ instances: service.list().filter(i=>!options.access||options.access.can(req.actor,i.id)), queue: service.gateway.getStatus(), maxActive: service.maxActive })));
   router.get('/scenarios', route((req, res) => res.json({ scenarios: require('../simulation/liveSimulator').SCENARIOS.map(({ id, name, description }) => ({ id, name, description })) })));
   router.post('/', route((req, res) => res.status(201).json(service.create(req.body))));
+  router.post('/:id/duplicate', route((req, res) => res.status(201).json(service.duplicate(req.params.id, req.body))));
   router.put('/:id', route((req, res) => res.json(service.update(req.params.id, req.body))));
   router.post('/:id/start', route(async (req, res) => res.json(await service.start(req.params.id))));
   router.post('/:id/stop', route(async (req, res) => res.json(await service.stop(req.params.id))));
