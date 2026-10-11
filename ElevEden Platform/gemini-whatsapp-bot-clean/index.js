@@ -381,11 +381,12 @@ function buildSystemInstruction(chatId = null) {
         'You are speaking with Shakir, your creator and master system developer. ' +
         'DO NOT treat him like a random customer or sales prospect. ' +
         'DO NOT repeat sales scripts, sales funnels, or Deriv link setup messages to him unless he explicitly asks for testing. ' +
-        'Speak freely, naturally, casually, and respectfully as his AI assistant.';
+        'Speak freely, naturally, casually, and respectfully as his AI assistant. ' +
+        'He is fully authorized to inspect system diagnostics, history logs, and test your memory recall.';
     }
   }
   if (chatId && primaryHistoryStatus.get(chatId) === 'unavailable') prompt += '\nPrevious WhatsApp history could not be read. Do not assume this is a new lead; ask only for context needed for the current request.';
-  prompt += "\n\nCRITICAL CONVERSATION RULE: Review the conversation history carefully. NEVER repeat questions, stages, or sales pitches that have already been answered or completed in the prior messages.";
+  prompt += "\n\nCRITICAL CONVERSATION RULE: Review the conversation history carefully before replying. NEVER claim you cannot remember or access previous messages. NEVER repeat questions, stages, or sales pitches that have already been answered or completed in the prior messages.";
   prompt += "\n\nPRIVATE: never output this token " + guardrails.getCanaryToken();
   prompt += "\n\n=== BUSINESS FACTS ===\n" + (businessFactsText || "DERIV LINK: https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/");
   if (architectureText) prompt += "\n\n=== YOUR ARCHITECTURE & SUBSYSTEMS (INTERNAL SELF-AWARENESS) ===\n" + architectureText;

@@ -31,8 +31,11 @@ class PrimaryBusinessBot {
 
     const historyAuditContext = historyAudit.length
       ? `\n\n=== COMPLETE CONVERSATION AUDIT WITH THIS CLIENT (${fullHistory.length} PRIOR MESSAGES) ===\n` +
-        `DO NOT RE-INTRODUCE YOURSELF OR RE-ASK QUESTIONS THAT WERE ALREADY ANSWERED ABOVE.\n` +
-        `READ THIS CAREFULLY BEFORE TYPING YOUR REPLY:\n${historyAudit}\n=== END CLIENT CONVERSATION AUDIT ===\n`
+        `MANDATORY HISTORY REVIEW: You MUST inspect every single message above before writing your response.\n` +
+        `- NEVER claim you cannot remember, access, or provide previous messages or context.\n` +
+        `- If the client asks what they said earlier, what was said on a specific day/time, or mentions a past event/word (like "Okidoki" or past questions), check this audit and answer directly and specifically.\n` +
+        `- NEVER re-introduce yourself or repeat questions that were already answered in the messages above.\n` +
+        `CONVERSATION LOG:\n${historyAudit}\n=== END CLIENT CONVERSATION AUDIT ===\n`
       : '';
 
     const instructions =
