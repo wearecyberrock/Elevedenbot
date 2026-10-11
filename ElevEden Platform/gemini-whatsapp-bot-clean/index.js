@@ -2589,10 +2589,14 @@ function stageHint(chatId) {
   const rawNum = chatId.split('@')[0];
   const profile = contactProfiles[rawNum];
   const hasName = !!(profile?.name || profile?.fields?.name?.value);
-  const isDeveloper = rawNum === '109053598531679' || rawNum === '18768090451';
+  const isDeveloper = rawNum === '109053598531679' || rawNum === '18768090451' || String(profile?.name || '').toLowerCase().includes('shakir');
+
+  if (isDeveloper) {
+    return '\n\nCONVERSATION WITH SYSTEM CREATOR: Chat casually, directly, and assist him with development and system verification. Do not run sales qualification or pitch packages.';
+  }
 
   let hint = '\n\nCONVERSATION STAGE: You are writing reply #' + n + '. ';
-  if (!hasName && !isDeveloper && n <= 3) {
+  if (!hasName && n <= 3) {
     hint += 'IMPORTANT: You do not have this new client’s name yet. While answering their question, warmly ask: "Before we get started, may I have your name, please?" to address them properly as per Stage 1 of the Playbook SOP. ';
   }
   hint += 'Always follow the playbook step-by-step: get the name and qualify their trading experience before presenting packages. Always finish your thoughts completely; never leave sentences hanging.';
