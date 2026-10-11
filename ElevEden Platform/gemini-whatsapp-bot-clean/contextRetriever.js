@@ -35,10 +35,45 @@ function buildContextAwarePrompt(chatId, userHistories, systemPromptText, playbo
   // Fetch best examples
   const relevantExamples = getContextAwareExamples(currentPersona);
 
-  // Fetch active A/B testing variants for this cohort
-  const pricePitchVariant = getAssignedVariant(chatId, 'price_pitch', currentPersona);
+  // Scan history for key customer facts (name, experience, package interest, prior questions)
+  let knownCustomerName = "";
+  let alreadyOfferedLink = false;
+  let alreadyPitchedPrices = false;
+  let customerBackground = [];
+
+  for (const m of history) {
+    const raw = (m.parts?.map(p => p.text).join(' ') || m.text || '').trim();
+    if (m.role === 'model' || m.role === 'assistant') {
+      if (raw.includes('track.deriv.com')) alreadyOfferedLink = true;
+      if (raw.includes('40,000') || raw.includes('60,000') || raw.includes('Blueprint Starter')) alreadyPitchedPrices = true;
+      const nameMatch = raw.match(/(?:Nice|Great) to meet you, ([A-Za-z]+)/);
+      if (nameMatch && !knownCustomerName) knownCustomerName = nameMatch[1];
+    } else {
+      // Customer statements
+      if (raw.length > 2 && raw.length < 120 && !raw.includes('<customer_message>')) {
+        customerBackground.push(raw.replace(/\n/g, ' '));
+      }
+    }
+  }
 
   let fullPrompt = `${systemPromptText || ""}\n\n== PLAYBOOK ==\n${playbookText || ""}\n\n`;
+
+  if (knownCustomerName) {
+    fullPrompt += `== CUSTOMER IDENTITY ==\nCustomer's Name: ${knownCustomerName}. Always address them by their name and NEVER ask for their name again.\n\n`;
+  }
+
+  if (customerBackground.length) {
+    fullPrompt += `== CUSTOMER'S PREVIOUS STATEMENTS (MEMORY SCAN) ==\n${customerBackground.slice(-10).map((s, i) => `${i+1}. "${s}"`).join('\n')}\n` +
+      `CRITICAL: You ALREADY KNOW these facts. Do not ask questions they already answered above!\n\n`;
+  }
+
+  if (alreadyOfferedLink) {
+    fullPrompt += `== STAGE STATUS ==\nDeriv setup link has ALREADY been sent. Do NOT resend the link or say "first step is to create an account" unless the customer explicitly asks for the link again.\n\n`;
+  }
+
+  if (alreadyPitchedPrices) {
+    fullPrompt += `== PRICING STATUS ==\nPackage prices (Starter 40k, Pro 60k, Elite 100k) have ALREADY been explained. Answer their specific follow-up questions instead of dumping the package list again.\n\n`;
+  }
 
   if (pricePitchVariant) {
     fullPrompt += `== ACTIVE A/B TEST INSTRUCTION ==\nIf you are pitching the price right now, you may use this wording only after checking it against current approved business facts. Never copy unverified prices, currency conversions, availability or payment plans:\n"${pricePitchVariant}"\n\n`;

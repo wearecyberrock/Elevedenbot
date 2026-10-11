@@ -21,13 +21,28 @@ class PrimaryBusinessBot {
     const factual = approvedFactualReply(config, message);
     if (factual) return this.format(factual.text);
     const bot = this.sync();
+    const fullHistory = history || [];
+    // Extract key facts from the client's past conversation so the AI has 100% awareness
+    const historyAudit = fullHistory.map((h, i) => {
+      const sender = (h.role === 'model' || h.role === 'assistant') ? 'BURMONTE' : 'Customer';
+      const text = (h.text || h.parts?.map(p => p.text || '').join(' ') || '').replace(/\s+/g, ' ').trim();
+      return `[${i+1}] ${sender}: ${text}`;
+    }).slice(-60).join('\n');
+
+    const historyAuditContext = historyAudit.length
+      ? `\n\n=== COMPLETE CONVERSATION AUDIT WITH THIS CLIENT (${fullHistory.length} PRIOR MESSAGES) ===\n` +
+        `DO NOT RE-INTRODUCE YOURSELF OR RE-ASK QUESTIONS THAT WERE ALREADY ANSWERED ABOVE.\n` +
+        `READ THIS CAREFULLY BEFORE TYPING YOUR REPLY:\n${historyAudit}\n=== END CLIENT CONVERSATION AUDIT ===\n`
+      : '';
+
     const instructions =
       this.getInstructions(chatId) +
+      historyAuditContext +
       "\n\nCURRENT CUSTOMER NEED: " +
       getCustomerContext(message).instruction;
     const input = {
       text: message,
-      history: history.slice(-40).map((h) => ({
+      history: fullHistory.slice(-40).map((h) => ({
         role:
           h.role === "model" || h.role === "assistant" ? "assistant" : "user",
         text: h.text || h.parts?.map((p) => p.text || "").join(" ") || "",
