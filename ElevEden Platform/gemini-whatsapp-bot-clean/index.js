@@ -2143,11 +2143,12 @@ async function alertTeamMember(reason, senderId, details = '') {
 const primaryHistoryImports = new Map();
 const primaryHistoryStatus = new Map();
 async function hydratePrimaryHistory(msg) {
-  if (primaryHistoryStatus.has(msg.from) && primaryHistoryStatus.get(msg.from) !== 'unavailable') return;
+  const historyQuestion = /\b(?:oldest|earliest|history|remember|memory|said|say|sent|texted|what day|what time)\b/i.test(msg.body || '');
+  if (primaryHistoryStatus.has(msg.from) && primaryHistoryStatus.get(msg.from) !== 'unavailable' && !historyQuestion) return;
   if (primaryHistoryImports.has(msg.from)) return primaryHistoryImports.get(msg.from);
   const work = (async () => {
     const { fetchPreviousContext, mergeHistory } = require('./modules/whatsapp/historyContext');
-    const previous = await fetchPreviousContext(msg);
+    const previous = await fetchPreviousContext(msg, historyQuestion ? { limit: 1000 } : undefined);
     if(primaryHandoffState.deletedCustomers?.[msg.from])previous.history=previous.history.filter(h=>(h.time||h.at||0)>primaryHandoffState.deletedCustomers[msg.from]);
     primaryHistoryStatus.set(msg.from, previous.status);
     if (previous.history.length) {

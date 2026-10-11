@@ -32,7 +32,13 @@ async function fetchPreviousContext(message, { limit = 40, timeoutMs = 8000 } = 
 function mergeHistory(local, imported, limit = Infinity) {
   const merged = [...local];
   for (const message of imported) {
-    if (merged.some(m => m.whatsappId && m.whatsappId === message.whatsappId || !m.whatsappId && m.role === message.role && m.text === message.text && (!m.at || Math.abs(m.at - message.at) < 120000))) continue;
+    const existing = merged.findIndex(m => m.whatsappId && m.whatsappId === message.whatsappId || !m.whatsappId && m.role === message.role && m.text === message.text && (!m.at || Math.abs(m.at - message.at) < 120000));
+    if (existing !== -1) {
+      // Phone history can recover timestamps missing from legacy local records.
+      const old = merged[existing];
+      merged[existing] = { ...message, ...old, at: old.at || message.at, whatsappId: old.whatsappId || message.whatsappId };
+      continue;
+    }
     merged.push(message);
   }
   return merged.sort((a,b) => (a.at || 0) - (b.at || 0)).slice(-limit);

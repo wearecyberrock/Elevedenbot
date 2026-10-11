@@ -38,6 +38,9 @@ async function main(){
   await service.refreshHistory('shop',chat);const size=service.entry('shop').state.chats[chat].length;await service.refreshHistory('shop',chat);assert.equal(service.entry('shop').state.chats[chat].length,size);await assert.rejects(service.refreshHistory('shop','group@g.us'));await service.stop('shop');
   const restored=new InstanceService({root});assert.equal(restored.entry('shop').state.profiles[chat].fields.name.value,'Jamal Allen');assert.equal(restored.entry('shop').state.historyStatus[chat].status,'imported');
   const source=fs.readFileSync(path.join(__dirname,'..','index.js'),'utf8'),ctx={primaryHandoffState:{},userHistories:{},require:()=>({fetchPreviousContext,mergeHistory}),saveMemory:()=>{},io:{emit:()=>{}}};vm.createContext(ctx);vm.runInContext(source.slice(source.indexOf('const primaryHistoryImports ='),source.indexOf('async function handleIncomingMessage(')),ctx);await ctx.hydratePrimaryHistory(incoming);assert.equal(ctx.userHistories[chat].length,5);assert.equal(ctx.userHistories[chat][1].role,'model');await ctx.hydratePrimaryHistory(incoming);assert.equal(ctx.userHistories[chat].length,5);
+  let refreshLimit;
+  await ctx.hydratePrimaryHistory({...incoming,body:'when was Whats a cat said?',getChat:async()=>({isGroup:false,fetchMessages:async({limit})=>{refreshLimit=limit;return old}})});
+  assert.equal(refreshLimit,1000,'History questions must refresh beyond the initial 40-message import');
   console.log('PASS: old-client context imported chronologically without replay/future/cross-chat data; sensitive details omitted; explicit names/age/address/accounts saved with provenance; corrections survive historical imports and restart; isolated profiles and primary hydration.');
  }finally{fs.rmSync(root,{recursive:true,force:true})}
 }

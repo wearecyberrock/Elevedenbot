@@ -23,11 +23,11 @@ class PrimaryBusinessBot {
     if (factual) return this.format(factual.text);
     const bot = this.sync();
     const fullHistory = history || [];
-    const historyAuditContext = buildHistoryContext(fullHistory, message, config.timeZone || 'America/Jamaica');
+    const historyAuditContext = buildHistoryContext(fullHistory, message, config.timeZone || 'America/Jamaica', 24000);
 
     const instructions =
-      this.getInstructions(chatId) +
       historyAuditContext +
+      String(this.getInstructions(chatId) || "").slice(0, 14000) +
       "\n\nCURRENT CUSTOMER NEED: " +
       getCustomerContext(message).instruction;
     const input = {

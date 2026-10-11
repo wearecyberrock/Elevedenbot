@@ -15,6 +15,7 @@ for (const name of ['OPENAI_API_KEY', 'BOT_OPENAI_API_KEY', 'BOT_OPENAI_API_KE',
 for (const name of Object.keys(testEnv)) if (/API_KEY|API_KE|API_TOKEN/.test(name)) delete testEnv[name];
 
 const TEST_SCRIPTS = [
+  { name: 'Memory Through Production Platform', file: 'test_memory_production_path.js' },
   { name: 'Conversation Memory & Timestamp Recall', file: 'test_conversation_memory.js' },
   {name:"Collective Workflows, Review Gates & Media Delivery",file:"test_collective_workflows.js"},
   {name:"Local Catalog Lifecycle & Download Security",file:"test_catalog_lifecycle.js"},

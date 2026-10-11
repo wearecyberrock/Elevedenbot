@@ -34,6 +34,8 @@ async function main() {
  const missing=buildHistoryContext([{role:'user',text:'Legacy message'}],'what day?');
  assert.match(missing,/timestamp unavailable/); assert(!missing.includes('Invalid Date'));
  assert.equal(messageTime({time:'nonsense'}),null);
+ const restored = mergeHistory([{role:'user',text:'Whats a cat',whatsappId:'cat'}],[{role:'user',text:'Whats a cat',whatsappId:'cat',at}]);
+ assert.equal(restored.length,1);assert.equal(restored[0].at,at);
  const large=Array.from({length:1000},(_,i)=>({role:'user',at:at+i,text:('Long unrelated text '+i+' ').repeat(25)}));
  large[50]={role:'assistant',at:at+50,staff:'alex',text:'Your appointment is Friday at 3 PM.'};
  const retrieved=buildHistoryContext(large,'What did staff say about my appointment?',undefined,5000);
