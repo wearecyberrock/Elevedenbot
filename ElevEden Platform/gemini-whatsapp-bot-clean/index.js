@@ -6,6 +6,8 @@ process.on('uncaughtException', (err) => {
   console.warn('âš ï¸ Process caught uncaught exception:', err.message);
 });
 require('dotenv').config();
+// Temporary checked-in fallback; explicit runtime/.env settings take precedence.
+require('dotenv').config({ path: require('path').join(__dirname, 'config/gemini-fallback.env'), quiet: true });
 require('./systemCA'); // trust Windows certificates (Avast HTTPS scanning) instead of disabling TLS checks
 
 const { Client, LocalAuth } = require('whatsapp-web.js');
