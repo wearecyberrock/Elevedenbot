@@ -75,6 +75,9 @@ function buildContextAwarePrompt(chatId, userHistories, systemPromptText, playbo
     fullPrompt += `== PRICING STATUS ==\nPackage prices (Starter 40k, Pro 60k, Elite 100k) have ALREADY been explained. Answer their specific follow-up questions instead of dumping the package list again.\n\n`;
   }
 
+  // Fetch active A/B testing variants for this cohort
+  const pricePitchVariant = getAssignedVariant(chatId, 'price_pitch', currentPersona);
+
   if (pricePitchVariant) {
     fullPrompt += `== ACTIVE A/B TEST INSTRUCTION ==\nIf you are pitching the price right now, you may use this wording only after checking it against current approved business facts. Never copy unverified prices, currency conversions, availability or payment plans:\n"${pricePitchVariant}"\n\n`;
   }
