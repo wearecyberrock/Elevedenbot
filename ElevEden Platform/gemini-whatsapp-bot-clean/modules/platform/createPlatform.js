@@ -409,7 +409,9 @@ function syncBusiness(runtime, config) {
         adapter: adapter === "openrouter" ? "openai" : adapter,
         ...(adapter === "openrouter"
           ? { baseURL: "https://openrouter.ai/api/v1" }
-          : {}),
+          : adapter === "openai" && config.openaiBaseURL
+            ? { baseURL: config.openaiBaseURL }
+            : {}),
         model,
         credentials,
         capabilities: [

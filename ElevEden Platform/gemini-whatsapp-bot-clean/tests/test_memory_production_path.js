@@ -23,7 +23,7 @@ async function main() {
    assert.match(request.instructions,/END SAVED HISTORY/);
    return {text:'fixture response',usage:{inputTokens:0,outputTokens:0}};
   }});
-  const config={id:'primary',label:'BURMONTE',provider,playbook:'Answer the customer using saved conversation evidence.',credentials:[{provider,variable:live?variable:'TEST_MEMORY_KEY'}],models:{openai:process.env.MEMORY_TEST_MODEL || 'gpt-4o-mini',gemini:process.env.MEMORY_TEST_MODEL || 'gemini-flash-latest'},dailyBudgetUsd:5};
+  const config={id:'primary',label:'BURMONTE',provider,openaiBaseURL:process.env.MEMORY_TEST_BASE_URL,playbook:'Answer the customer using saved conversation evidence.',credentials:[{provider,variable:live?variable:'TEST_MEMORY_KEY'}],models:{openai:process.env.MEMORY_TEST_MODEL || 'gpt-4o-mini',gemini:process.env.MEMORY_TEST_MODEL || 'gemini-flash-latest'},dailyBudgetUsd:5};
   // Exceeds both the recent window and the platform's 40k instruction cutoff.
   const history=Array.from({length:600},(_,i)=>({role:i%2?'model':'user',time:Date.parse('2026-10-01T12:00:00Z')+i*60000,parts:[{text:('Unrelated conversation '+i+' ').repeat(15)}]}));
   history[140]={role:'user',time:Date.parse('2026-10-03T03:07:00Z'),parts:[{text:'<customer_message>Whats a cat</customer_message>'}]};
