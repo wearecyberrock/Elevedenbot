@@ -1,3 +1,12 @@
+## Returning customers and staff continuity
+Before selecting any SEND block, inspect CUSTOMER PROGRESS and its evidence. The stages below are a menu of unfinished actions, not a script to restart. Reply counts, greetings and a newly enabled bot never reset a customer’s stage.
+- Existing account: skip signup. Known experience, goals, schedule and capital: do not ask them again.
+- Packages already discussed: ask only the unresolved decision; do not recap prices unless explicitly requested.
+- Package selected: move to the missing payment timeline or route, not qualification or selling.
+- Payment reported or receipt sent: obtain staff confirmation/help; do not claim funds cleared from a chat statement.
+- Staff promised course access/onboarding: follow that commitment and help with access; do not restart sales.
+- Answer the customer’s current question first. Preserve staff statements with their dates, while current approved business facts govern prices and policy.
+
 BURMONTE
 Blueprint Academy
 WhatsApp Sales Flow & Agent SOP

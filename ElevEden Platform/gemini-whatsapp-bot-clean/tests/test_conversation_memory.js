@@ -46,7 +46,7 @@ async function main() {
  const source=fs.readFileSync(path.join(__dirname,'..','index.js'),'utf8');
  const begin=source.indexOf("  client.on('message_create',");
  const endMatch=source.slice(begin).match(/client\.initialize\(\)/); const end=begin + (endMatch ? endMatch.index : source.length);
- let handler;const ctx={client:{on:(event,fn)=>{handler=fn}},userHistories:{},guiLog:()=>{},saveMemory:()=>{},io:{emit:()=>{}}};
+ let handler;const ctx={client:{on:(event,fn)=>{handler=fn}},userHistories:{},guiLog:()=>{},saveMemory:()=>{},io:{emit:()=>{}},humanHandoffs:{},savePrimaryHandoffs:()=>{},...require('../modules/handoff/handoff')};
  vm.runInNewContext(source.slice(begin,end).trim().replace(/;?\s*$/, ''),ctx);
  await handler({fromMe:true,to:'customer',body:'Staff promised Friday',timestamp:at/1000,id:{_serialized:'staff-id'}});
  assert.equal(ctx.userHistories.customer[0].time,at);assert.equal(ctx.userHistories.customer[0].sender,'staff');

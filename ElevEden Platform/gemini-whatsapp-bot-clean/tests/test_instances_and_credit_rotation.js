@@ -57,7 +57,7 @@ async function main(){
   await business.reply('hello',[],'customer');await business.reply('again',[],'customer');assert.equal(primaryPaidAttempts,1);
   // Exercise the primary phone's real queue and send path with an injected provider.
   const vm=require('vm'),source=fs.readFileSync(path.join(__dirname,'..','index.js'),'utf8');let primaryActive=0,primaryPeak=0;const sent=[];
-  const primary={ GatewayEngine, messageQueue:[], legacyReplyGateway:new GatewayEngine({maxConcurrent:4,maxPerMinute:20}),isHandoffActive:()=>false,userHistories:{},humanHandoffs:{},
+  const primary={ GatewayEngine, messageQueue:[], legacyReplyGateway:new GatewayEngine({maxConcurrent:4,maxPerMinute:20}),isHandoffActive:()=>false,userHistories:{},humanHandoffs:{},contactProfiles:{},
     generateAIResponse:async text=>{primaryActive++;primaryPeak=Math.max(primaryPeak,primaryActive);await sleep(5);primaryActive--;return 'Answer '+text},guardrailsEnabled:false,
     saveMemory:()=>{},extractPersonaAndMove:async()=>({bot_move:'reply',persona_profile:{experience_level:'unknown',budget_tier:'unknown'}}),apiKeys:[],currentKeyIndex:0,
     guiLog:()=>{},db:{logEvent:()=>{}},activeProvider:'openai',noteDailyStat:()=>{},scheduleJudge:()=>{},sessionManager:null,isBotReady:true,

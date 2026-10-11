@@ -9,9 +9,23 @@ function contextText(message) {
 }
 async function fetchPreviousContext(message, { limit = 40, timeoutMs = 8000 } = {}) {
   let timer;
+  const chatAliases=new Set([message.from]);
   try {
     const fetched = await Promise.race([
-      (async () => { const chat = await message.getChat(); if (chat.isGroup) throw new Error('Private chat context only'); return chat.fetchMessages({ limit }); })(),
+      (async () => {
+        const chat = await message.getChat(); if (chat.isGroup) throw new Error('Private chat context only');
+        const id=chat.id?._serialized;if(id && /^\d{5,20}@(c\.us|lid)$/.test(id))chatAliases.add(id);
+        // WhatsApp can expose one private contact under both phone and LID IDs.
+        // Only aliases returned by this chat's contact are allowed, never the business ID.
+        try {
+          const contact=chat.getContact ? await chat.getContact() : message.getContact ? await message.getContact() : null;
+          if(contact && !contact.isMe){
+            if(/^\d{5,20}@(c\.us|lid)$/.test(contact.id?._serialized || ''))chatAliases.add(contact.id._serialized);
+            if(/^\d{7,15}$/.test(contact.number || ''))chatAliases.add(contact.number+'@c.us');
+          }
+        }catch{}
+        return chat.fetchMessages({ limit });
+      })(),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('History read timed out')), timeoutMs); })
     ]);
     const incomingId = messageId(message), cutoff = Number(message.timestamp) || Date.now() / 1000;
@@ -21,7 +35,7 @@ async function fetchPreviousContext(message, { limit = 40, timeoutMs = 8000 } = 
       if (!id || id === incomingId || seen.has(id) || m.isStatus || m.from === 'status@broadcast' || m.type && !['chat','image','audio','ptt','document','video'].includes(m.type)) return false;
       // A queue burst may already be visible on the phone: do not import future inputs.
       if (!Number.isFinite(Number(m.timestamp)) || Number(m.timestamp) >= cutoff) return false;
-      if (m.from !== message.from && m.to !== message.from) return false;
+      if (!chatAliases.has(m.from) && !chatAliases.has(m.to)) return false;
       seen.add(id); return !!contextText(m) && !/^cmd\b/i.test(String(m.body || ''));
     }).map(m => ({ role: m.fromMe ? 'assistant' : 'user', text: contextText(m), at: Number(m.timestamp) * 1000, whatsappId: messageId(m), source: 'whatsapp_import', sender: m.fromMe ? 'business_unknown' : 'customer' }))
       .sort((a,b) => a.at - b.at).slice(-limit);

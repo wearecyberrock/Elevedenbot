@@ -1500,7 +1500,7 @@ const legacyReplyGateway = new GatewayEngine({ maxConcurrent: 4, maxQueue: 200, 
 
 
 const {PrimaryBusinessBot}=require('./modules/business/primaryBot');
-const primaryBusinessBot=new PrimaryBusinessBot({platform,getConfig:()=>({id:'primary',label:'BURMONTE',playbook:playbookText,provider:activeProvider==='gemini'?'gemini':activeProvider==='openai'?'openai':'auto',dailyBudgetUsd:Number(process.env.PRIMARY_DAILY_BUDGET_USD||5),models:{openai:'gpt-4o-mini',gemini:process.env.GEMINI_MODEL||'gemini-3.8-flash'},credentials:[...(openaiKey?[{provider:'openai',variable:'PRIMARY_OPENAI_RUNTIME_KEY'}]:[]),...apiKeys.map((_,i)=>({provider:'gemini',variable:'PRIMARY_GEMINI_RUNTIME_KEY_'+i}))]}),getInstructions:buildSystemInstruction,format:sanitizeOutput});
+const primaryBusinessBot=new PrimaryBusinessBot({platform,getConfig:(chat)=>({id:'primary',label:'BURMONTE',playbook:playbookText,businessFacts:businessFactsText,customerProfile:chat ? contactProfiles[chat.split('@')[0]] : undefined,provider:activeProvider==='gemini'?'gemini':activeProvider==='openai'?'openai':'auto',dailyBudgetUsd:Number(process.env.PRIMARY_DAILY_BUDGET_USD||5),models:{openai:'gpt-4o-mini',gemini:process.env.GEMINI_MODEL||'gemini-3.8-flash'},credentials:[...(openaiKey?[{provider:'openai',variable:'PRIMARY_OPENAI_RUNTIME_KEY'}]:[]),...apiKeys.map((_,i)=>({provider:'gemini',variable:'PRIMARY_GEMINI_RUNTIME_KEY_'+i}))]}),getInstructions:buildSystemInstruction,format:sanitizeOutput,getJourney:chat=>contactProfiles[chat?.split('@')[0]]?.journey||{},saveJourney:(chat,journey)=>{if(!chat)return;const number=chat.split('@')[0];contactProfiles[number]||={};contactProfiles[number].journey=journey;saveContactProfiles();}});
 function syncPrimaryCredentials(){if(openaiKey)process.env.PRIMARY_OPENAI_RUNTIME_KEY=openaiKey;apiKeys.forEach((key,i)=>{process.env['PRIMARY_GEMINI_RUNTIME_KEY_'+i]=key;});primaryBusinessBot.sync();}
 syncPrimaryCredentials();
 async function generateAIResponse(promptText,history,chatId){return primaryBusinessBot.reply(promptText,history,chatId);}
@@ -1587,6 +1587,13 @@ async function processLegacyTask(botClient, currentTask) {
 
     const rawResponse = await generateAIResponse(messageWithContext, userHistories[senderId], senderId);
 
+    // Staff may intervene while generation is in flight. Keep the customer input,
+    // but do not send a reply based on the pre-intervention history.
+    if (isHandoffActive(senderId)) {
+      if (!userHistories[senderId].some(h=>h.whatsappId && h.whatsappId===msgObject?.id?._serialized))
+        userHistories[senderId].push({role:'user',time:msgObject?.timestamp ? msgObject.timestamp*1000 : Date.now(),whatsappId:msgObject?.id?._serialized,parts:[{text:msgObject?.body || messageWithContext}]});
+      saveMemory(); return;
+    }
     let finalResponse = rawResponse;
 
     if (guardrailsEnabled) {
@@ -1644,6 +1651,11 @@ async function processLegacyTask(botClient, currentTask) {
     const botRepliesSoFar = history.filter(m => m.role === 'model').length;
     // Removed hardcoded Deriv link interceptor - now handled natively by the LLM via playbook.md Stage 2
 
+    const progressStage=contactProfiles[senderId.split('@')[0]]?.journey?.stage;
+    if (['payment_review','onboarding'].includes(progressStage) && require('./customerService').getCustomerContext(messageWithContext).intent !== 'history_recall') {
+      humanHandoffs[senderId]=openHandoff(humanHandoffs[senderId],progressStage==='payment_review'?'Payment verification needed':'Pending course access / staff commitment');
+      savePrimaryHandoffs();
+    }
     const nowTime = Date.now();
     userHistories[senderId].push({ role: 'user', time: (msgObject && msgObject.timestamp ? msgObject.timestamp * 1000 : nowTime), whatsappId: msgObject?.id?._serialized, sender: 'customer', parts: [{ text: msgObject?.body || messageWithContext }] });
     userHistories[senderId].push({ role: 'model', time: nowTime, sender: 'bot', parts: [{ text: finalResponse }] });
@@ -2020,9 +2032,12 @@ async function initWhatsAppClient(sessionFolder) {
       const chatId = msg.to;
       if (!userHistories[chatId]) userHistories[chatId] = [];
       const lastMsg = userHistories[chatId][userHistories[chatId].length - 1];
-      if (lastMsg && lastMsg.role === 'model' && lastMsg.parts[0].text === msg.body) {
+      if (msg.id?._serialized && userHistories[chatId].some(h=>h.whatsappId===msg.id._serialized)) return;
+      if (lastMsg && lastMsg.role === 'model' && !lastMsg.staff && lastMsg.sender !== 'staff' && lastMsg.parts?.[0]?.text === msg.body) {
         return; // Bot sent this
       }
+      humanHandoffs[chatId] = updateHandoff(openHandoff(humanHandoffs[chatId], 'Staff conversation'), 'reply', 'phone-staff');
+      savePrimaryHandoffs();
       guiLog(`ðŸ“± Human sent message from phone to ${chatId}. Syncing to AI memory.`, '#25D366');
       userHistories[chatId].push({ role: 'model', time: msg.timestamp ? msg.timestamp * 1000 : Date.now(), whatsappId: msg.id?._serialized, sender: 'staff', parts: [{ text: msg.body }] });
       saveMemory();
@@ -2150,7 +2165,7 @@ async function hydratePrimaryHistory(msg) {
   if (primaryHistoryImports.has(msg.from)) return primaryHistoryImports.get(msg.from);
   const work = (async () => {
     const { fetchPreviousContext, mergeHistory } = require('./modules/whatsapp/historyContext');
-    const previous = await fetchPreviousContext(msg, historyQuestion ? { limit: 1000 } : undefined);
+    const previous = await fetchPreviousContext(msg, { limit: 1000 });
     if(primaryHandoffState.deletedCustomers?.[msg.from])previous.history=previous.history.filter(h=>(h.time||h.at||0)>primaryHandoffState.deletedCustomers[msg.from]);
     primaryHistoryStatus.set(msg.from, previous.status);
     if (previous.history.length) {
@@ -2599,12 +2614,7 @@ function stageHint(chatId) {
     return '\n\nCONVERSATION WITH SYSTEM CREATOR: Chat casually, directly, and assist him with development and system verification. Do not run sales qualification or pitch packages.';
   }
 
-  let hint = '\n\nCONVERSATION STAGE: You are writing reply #' + n + '. ';
-  if (!hasName && n <= 3) {
-    hint += 'IMPORTANT: You do not have this new client’s name yet. While answering their question, warmly ask: "Before we get started, may I have your name, please?" to address them properly as per Stage 1 of the Playbook SOP. ';
-  }
-  hint += 'Always follow the playbook step-by-step: get the name and qualify their trading experience before presenting packages. Always finish your thoughts completely; never leave sentences hanging.';
-  return hint;
+  return '\nContinue from the evidence-backed CUSTOMER PROGRESS state. Reply count is not a sales stage. Skip completed steps and respect staff commitments.';
 }
 // ---------- AI credit use ----------
 usage.onChange(s => io.emit('usage', s));

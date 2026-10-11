@@ -10,6 +10,9 @@ These accuracy and customer-service rules take precedence over example sales scr
 
 function getCustomerContext(message) {
   const text = String(message || '').toLowerCase().replace(/\s+/g, ' ');
+  if (/\b(?:what|when|did|have|remember|history|memory|memmory)\b/.test(text) && /\b(?:said|sent|message|messages|first|oldest|discussed|gone over|sign up before|staff say|staff said)\b/.test(text)) {
+    return { intent: 'history_recall', instruction: 'Answer from recorded customer/staff evidence and progress. Do not invent dates or completed actions; do not restart sales or hand off just because the question mentions staff.' };
+  }
   if (/\b(refund|chargeback|money back|human|real person|someone real|talk to (?:a |the )?(?:person|owner|manager))\b/.test(text)) {
     return { intent: 'human_help', instruction: 'Acknowledge the request and hand off to a person. Do not advance the sales funnel or promise a refund has been approved.' };
   }

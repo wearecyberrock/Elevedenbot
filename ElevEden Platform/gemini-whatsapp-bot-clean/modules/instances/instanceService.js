@@ -5,6 +5,7 @@ const { GatewayEngine } = require('../gateway/gatewayEngine');
 const { openHandoff, updateHandoff } = require('../handoff/handoff');
 const { parseCommand, normalizeLesson } = require('../access/ownerCommands');
 const { normalizeNumbers, isAdminSender, creatorNumbers } = require('../access/adminNumbers');
+const { deriveJourney } = require('../business/customerJourney');
 const { ProviderPool } = require('./providerPool');
 const { getCustomerContext } = require('../../customerService');
 const { fetchPreviousContext, mergeHistory } = require('../whatsapp/historyContext');
@@ -186,7 +187,20 @@ class InstanceService extends EventEmitter {
     client.on('message', msg => {
       if (msg.fromMe || msg.from === 'status@broadcast' || msg.from?.endsWith('@g.us')) return;
       this.handle(id, { id: msg.id?._serialized, chat: msg.from, text: msg.body, timestamp: msg.timestamp, hasMedia: msg.hasMedia,
-        previousContext: () => fetchPreviousContext(msg), contact: () => msg.getContact() }).catch(() => {});
+        previousContext: () => fetchPreviousContext(msg, {limit:1000}), contact: () => msg.getContact() }).catch(() => {});
+    });
+    client.on('message_create', msg => {
+      if(entry.client!==client || !msg.fromMe || msg.isStatus || !msg.body || !/^\d{5,20}@(c\.us|lid)$/.test(msg.to || ''))return;
+      const chat=msg.to, history=entry.state.chats[chat] ||= [], messageId=msg.id?._serialized;
+      if(messageId && history.some(h=>h.whatsappId===messageId))return;
+      if(entry.pendingOutbound?.has(chat+'\0'+msg.body))return;
+      const last=history.at(-1);
+      if(last?.role==='assistant'&&!last.staff&&last.sender!=='staff'&&last.text===msg.body)return;
+      history.push({role:'assistant',text:msg.body,at:msg.timestamp ? msg.timestamp*1000 : Date.now(),whatsappId:messageId,sender:'staff'});
+      entry.state.profiles[chat] ||= {};
+      entry.state.profiles[chat].journey=deriveJourney(history,'',entry.state.profiles[chat].journey,entry.state.profiles[chat]);
+      entry.state.attention[chat]=updateHandoff(openHandoff(entry.state.attention[chat],'Staff conversation'),'reply','phone-staff');
+      this.persist(entry);
     });
     // Do not block an HTTP request while WhatsApp waits for pairing.
     Promise.resolve().then(() => { if (entry.client === client && entry.status !== 'stopping') return client.initialize(); }).catch(() => { if (entry.client !== client || entry.status === 'stopping') return; entry.status = 'startup_failed'; entry.error = 'Browser or WhatsApp startup failed. Check local server logs.'; this.emit('status', this.public(entry)); });
@@ -253,6 +267,7 @@ class InstanceService extends EventEmitter {
         }
         entry.state.profiles[message.chat] = updateCustomerProfile(profile, text, { messageId:message.id, number, displayName:contact.pushname || contact.name,
           returning:history.length>0, expectingName:/your name|name, please/i.test(history.at(-1)?.text || '') });
+        entry.state.profiles[message.chat].journey = deriveJourney(history,text,entry.state.profiles[message.chat].journey,entry.state.profiles[message.chat]);
         this.persist(entry);
         if (entry.state.usage.cost >= entry.config.dailyBudgetUsd) throw new Error('Local daily budget reached');
         if (entry.state.attention[message.chat]) {
@@ -266,12 +281,20 @@ class InstanceService extends EventEmitter {
           result = { text: 'I have flagged this conversation for the business team to review. Please do not send passwords, PINs or verification codes here.', estimatedCostUsd: 0 };
         } else result = await entry.providers.complete({ ...entry.config, priorHistoryStatus: entry.state.historyStatus[message.chat]?.status, customerProfile:entry.state.profiles[message.chat] }, history.slice(), text);
         if (entry.client !== phoneClient || entry.status !== 'connected') throw new Error('Phone changed before reply delivery');
+        if (entry.state.attention[message.chat] && !['human_help','payment_support'].includes(need.intent) && !message.hasMedia) {
+          history.push({role:'user',text,at:message.timestamp ? message.timestamp*1000 : Date.now(),whatsappId:message.id});
+          entry.state.processed[message.id].status='awaiting_staff';this.persist(entry);return {paused:true};
+        }
         const reply = this.formatter(result.text);
         if (!reply) throw new Error('Reply is empty after formatting');
         entry.state.processed[message.id].status = 'sending'; this.persist(entry);
-        await phoneClient.sendMessage(message.chat, reply);
+        entry.pendingOutbound ||= new Set();
+        const outboundKey=message.chat+'\0'+reply;entry.pendingOutbound.add(outboundKey);
+        try { await phoneClient.sendMessage(message.chat, reply); } finally { entry.pendingOutbound.delete(outboundKey); }
         history.push({ role: 'user', text, at: message.timestamp ? message.timestamp * 1000 : Date.now(), whatsappId: message.id }, { role: 'assistant', text: reply, at: Date.now() });
         entry.state.chats[message.chat] = history;
+        const stage=entry.state.profiles[message.chat]?.journey?.stage;
+        if (['payment_review','onboarding'].includes(stage) && need.intent !== 'history_recall') entry.state.attention[message.chat]=openHandoff(entry.state.attention[message.chat],stage==='payment_review'?'Payment verification needed':'Pending course access / staff commitment');
         entry.state.usage.cost += Math.max(0, Number(result.estimatedCostUsd) || 0);
         entry.state.usage.tokens += Number(result.tokens) || 0;
         entry.state.processed[message.id].status = 'sent';

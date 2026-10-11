@@ -14,8 +14,10 @@ async function main(){
  {id:{_serialized:'cross-chat'},timestamp:now-130,from:'other@c.us',to:'business@c.us',body:'Someone else private',type:'chat'},
  {id:{_serialized:'incoming'},timestamp:now,from:chat,body:'Continue please',type:'chat'},
  {id:{_serialized:'future'},timestamp:now+1,from:chat,body:'Later incoming message',type:'chat'}];
- const incoming={id:{_serialized:'incoming'},timestamp:now,from:chat,getChat:async()=>({isGroup:false,fetchMessages:async({limit})=>{assert.equal(limit,40);return [...old,old[0]].reverse()}})};
+ const incoming={id:{_serialized:'incoming'},timestamp:now,from:chat,getChat:async()=>({isGroup:false,fetchMessages:async({limit})=>{assert([40,1000].includes(limit));return [...old,old[0]].reverse()}})};
  const result=await fetchPreviousContext(incoming);assert.equal(result.status,'imported');assert.equal(result.history.length,5);assert.equal(result.history[0].whatsappId,'old-name');assert.equal(result.history[1].role,'assistant');assert(!JSON.stringify(result).includes('NEVER_STORE_THIS'));assert(!JSON.stringify(result).includes('Someone else'));assert(!result.history.some(h=>['incoming','future'].includes(h.whatsappId)));assert.match(result.history.find(h=>h.whatsappId==='receipt').text,/unverified/);
+ const alias=await fetchPreviousContext({...incoming,from:'109053598531679@lid',getChat:async()=>({id:{_serialized:'109053598531679@lid'},isGroup:false,getContact:async()=>({id:{_serialized:chat},number:'18765551234'}),fetchMessages:async()=>old})});
+ assert.equal(alias.history.length,5);assert(!JSON.stringify(alias.history).includes('Someone else'));
  assert.equal(mergeHistory(result.history,result.history).length,5);
  assert.equal((await fetchPreviousContext({...incoming,getChat:async()=>{throw new Error('offline')}})).status,'unavailable');
  assert.equal((await fetchPreviousContext({...incoming,getChat:()=>new Promise(()=>{})},{timeoutMs:5})).status,'unavailable');
