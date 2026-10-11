@@ -185,7 +185,7 @@ class InstanceService extends EventEmitter {
     client.on('disconnected', () => { if (entry.client !== client || entry.status === 'stopping') return; entry.status = 'disconnected'; this.emit('status', this.public(entry)); });
     client.on('message', msg => {
       if (msg.fromMe || msg.from === 'status@broadcast' || msg.from?.endsWith('@g.us')) return;
-      this.handle(id, { id: msg.id?._serialized, chat: msg.from, text: msg.body, hasMedia: msg.hasMedia,
+      this.handle(id, { id: msg.id?._serialized, chat: msg.from, text: msg.body, timestamp: msg.timestamp, hasMedia: msg.hasMedia,
         previousContext: () => fetchPreviousContext(msg), contact: () => msg.getContact() }).catch(() => {});
     });
     // Do not block an HTTP request while WhatsApp waits for pairing.
@@ -257,21 +257,21 @@ class InstanceService extends EventEmitter {
         if (entry.state.usage.cost >= entry.config.dailyBudgetUsd) throw new Error('Local daily budget reached');
         if (entry.state.attention[message.chat]) {
           entry.state.processed[message.id].status = 'awaiting_staff';
-          history.push({ role: 'user', text, at: Date.now() }); entry.state.chats[message.chat] = history.slice(-200); this.persist(entry); return { paused: true };
+          history.push({ role: 'user', text, at: message.timestamp ? message.timestamp * 1000 : Date.now(), whatsappId: message.id }); entry.state.chats[message.chat] = history; this.persist(entry); return { paused: true };
         }
         const need = getCustomerContext(text);
         let result;
         if (message.hasMedia || ['human_help', 'payment_support'].includes(need.intent)) {
           entry.state.attention[message.chat] = openHandoff(entry.state.attention[message.chat], message.hasMedia ? 'Media needs staff review' : need.intent);
           result = { text: 'I have flagged this conversation for the business team to review. Please do not send passwords, PINs or verification codes here.', estimatedCostUsd: 0 };
-        } else result = await entry.providers.complete({ ...entry.config, priorHistoryStatus: entry.state.historyStatus[message.chat]?.status, customerProfile:entry.state.profiles[message.chat] }, history.slice(-40), text);
+        } else result = await entry.providers.complete({ ...entry.config, priorHistoryStatus: entry.state.historyStatus[message.chat]?.status, customerProfile:entry.state.profiles[message.chat] }, history.slice(), text);
         if (entry.client !== phoneClient || entry.status !== 'connected') throw new Error('Phone changed before reply delivery');
         const reply = this.formatter(result.text);
         if (!reply) throw new Error('Reply is empty after formatting');
         entry.state.processed[message.id].status = 'sending'; this.persist(entry);
         await phoneClient.sendMessage(message.chat, reply);
-        history.push({ role: 'user', text, at: Date.now(), whatsappId: message.id }, { role: 'assistant', text: reply, at: Date.now() });
-        entry.state.chats[message.chat] = history.slice(-200);
+        history.push({ role: 'user', text, at: message.timestamp ? message.timestamp * 1000 : Date.now(), whatsappId: message.id }, { role: 'assistant', text: reply, at: Date.now() });
+        entry.state.chats[message.chat] = history;
         entry.state.usage.cost += Math.max(0, Number(result.estimatedCostUsd) || 0);
         entry.state.usage.tokens += Number(result.tokens) || 0;
         entry.state.processed[message.id].status = 'sent';

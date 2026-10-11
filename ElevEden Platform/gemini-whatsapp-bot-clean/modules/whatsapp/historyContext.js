@@ -23,13 +23,13 @@ async function fetchPreviousContext(message, { limit = 40, timeoutMs = 8000 } = 
       if (!Number.isFinite(Number(m.timestamp)) || Number(m.timestamp) >= cutoff) return false;
       if (m.from !== message.from && m.to !== message.from) return false;
       seen.add(id); return !!contextText(m) && !/^cmd\b/i.test(String(m.body || ''));
-    }).map(m => ({ role: m.fromMe ? 'assistant' : 'user', text: contextText(m), at: Number(m.timestamp) * 1000, whatsappId: messageId(m), source: 'whatsapp_import' }))
+    }).map(m => ({ role: m.fromMe ? 'assistant' : 'user', text: contextText(m), at: Number(m.timestamp) * 1000, whatsappId: messageId(m), source: 'whatsapp_import', sender: m.fromMe ? 'business_unknown' : 'customer' }))
       .sort((a,b) => a.at - b.at).slice(-limit);
     return { status: history.length ? 'imported' : 'empty', history, checkedAt: Date.now() };
   } catch { return { status: 'unavailable', history: [], checkedAt: Date.now() }; }
   finally { clearTimeout(timer); }
 }
-function mergeHistory(local, imported, limit = 200) {
+function mergeHistory(local, imported, limit = Infinity) {
   const merged = [...local];
   for (const message of imported) {
     if (merged.some(m => m.whatsappId && m.whatsappId === message.whatsappId || !m.whatsappId && m.role === message.role && m.text === message.text && (!m.at || Math.abs(m.at - message.at) < 120000))) continue;

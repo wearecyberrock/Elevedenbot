@@ -1,3 +1,4 @@
+const { buildHistoryContext } = require('../whatsapp/conversationMemory');
 const { SERVICE_GUIDANCE, getCustomerContext } = require('../../customerService');
 const prices = require('../../usage_prices.json');
 function estimate(provider, model, input, output) {
@@ -48,8 +49,8 @@ class ProviderPool {
     if(this.platform) {
       const {syncBusiness}=require('../platform/createPlatform');
       const bot=syncBusiness(this.platform,config);
-      const instructions=SERVICE_GUIDANCE+'\nPrevious WhatsApp context status: '+(config.priorHistoryStatus||'local history only')+'\nDo not assume a returning customer is new. Verified, consented case summaries: '+JSON.stringify(config.verifiedEvidence||[])+'\nCurrent customer need: '+getCustomerContext(message).instruction+'\nCustomer-stated profile: '+require('../../customerProfile').profileContext(config.customerProfile);
-      const result=await this.platform.complete(bot.id,{text:message,history:history.map(h=>({role:h.role,text:h.text})),...(config.promptId?{promptId:config.promptId}:{})},{instructions,prefer:config.provider==='auto'?undefined:config.provider,cacheTtlMs:0});
+      const instructions=buildHistoryContext(history,message,config.timeZone || 'America/Jamaica')+SERVICE_GUIDANCE+'\nPrevious WhatsApp context status: '+(config.priorHistoryStatus||'local history only')+'\nDo not assume a returning customer is new. Verified, consented case summaries: '+JSON.stringify(config.verifiedEvidence||[])+'\nCurrent customer need: '+getCustomerContext(message).instruction+'\nCustomer-stated profile: '+require('../../customerProfile').profileContext(config.customerProfile);
+      const result=await this.platform.complete(bot.id,{text:message,history:history.slice(-40).map(h=>({role:h.role,text:h.text})),...(config.promptId?{promptId:config.promptId}:{})},{instructions,prefer:config.provider==='auto'?undefined:config.provider,cacheTtlMs:0});
       return {text:result.text,provider:result.provider,tokens:result.tokens,estimatedCostUsd:result.estimatedCostUsd,costIsEstimate:true};
     }
     const candidates = config.credentials.filter(b => process.env[b.variable] &&
@@ -76,7 +77,7 @@ class ProviderPool {
   }
 
   async sdkRequest(binding, config, history, message) {
-    const instruction = `${config.playbook}\n\n${SERVICE_GUIDANCE}\nPrevious WhatsApp context status: ${config.priorHistoryStatus || 'local history only'}. If unavailable, do not assume this is a new client; ask only for missing context needed for the current request.\nVerified, consented case summaries: ${JSON.stringify(config.verifiedEvidence || [])}. This is the only approved customer evidence; example names or stories elsewhere are illustrations, not verified cases.\nCurrent customer need: ${getCustomerContext(message).instruction}`;
+    const instruction = `${buildHistoryContext(history,message,config.timeZone || 'America/Jamaica')}\n${config.playbook}\n\n${SERVICE_GUIDANCE}\nPrevious WhatsApp context status: ${config.priorHistoryStatus || 'local history only'}. If unavailable, do not assume this is a new client; ask only for missing context needed for the current request.\nVerified, consented case summaries: ${JSON.stringify(config.verifiedEvidence || [])}. This is the only approved customer evidence; example names or stories elsewhere are illustrations, not verified cases.\nCurrent customer need: ${getCustomerContext(message).instruction}`;
     const key = process.env[binding.variable];
     const profileNote = '\nCustomer-stated profile (context only; never invent missing fields): ' + require('../../customerProfile').profileContext(config.customerProfile);
     if (binding.provider === 'openai') {
@@ -84,21 +85,21 @@ class ProviderPool {
       const client = new OpenAI({ apiKey: key, timeout: 30000, maxRetries: 0 });
       if (config.promptId) {
         const response = await client.responses.create({ prompt: { id: config.promptId }, instructions: instruction + profileNote,
-          input: [...history.map(h => ({ role: h.role, content: h.text })), { role: 'user', content: message }],
+          input: [...history.slice(-40).map(h => ({ role: h.role, content: h.text })), { role: 'user', content: message }],
           store: false, max_output_tokens: 1024 });
         const input = response.usage?.input_tokens || 0, output = response.usage?.output_tokens || 0;
         return { text: response.output_text, tokens: input + output,
           ...estimate('openai', response.model || config.models.openai, input, output) };
       }
       const response = await client.chat.completions.create({ model: config.models.openai,
-        messages: [{ role: 'system', content: instruction + profileNote }, ...history.map(h => ({ role: h.role, content: h.text })), { role: 'user', content: message }], temperature: 0.2, max_completion_tokens: 1024 });
+        messages: [{ role: 'system', content: instruction + profileNote }, ...history.slice(-40).map(h => ({ role: h.role, content: h.text })), { role: 'user', content: message }], temperature: 0.2, max_completion_tokens: 1024 });
       const input = response.usage?.prompt_tokens || 0, output = response.usage?.completion_tokens || 0;
       return { text: response.choices[0].message.content, tokens: input + output,
         ...estimate('openai', config.models.openai, input, output) };
     }
     const { GoogleGenerativeAI } = require('@google/generative-ai');
     const model = new GoogleGenerativeAI(key).getGenerativeModel({ model: config.models.gemini, systemInstruction: instruction + profileNote, generationConfig: { maxOutputTokens: 1024 } });
-    const response = await model.generateContent({ contents: [...history.map(h => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.text }] })), { role: 'user', parts: [{ text: message }] }] }, { timeout: 30000 });
+    const response = await model.generateContent({ contents: [...history.slice(-40).map(h => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.text }] })), { role: 'user', parts: [{ text: message }] }] }, { timeout: 30000 });
     const u = response.response.usageMetadata || {};
     return { text: response.response.text(), tokens: u.totalTokenCount || 0, ...estimate('gemini', config.models.gemini, u.promptTokenCount || 0, u.candidatesTokenCount || 0) };
   }

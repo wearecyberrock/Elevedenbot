@@ -1339,7 +1339,7 @@ io.on('connection', (socket) => {
         const finalReport = '? *Self-Check Report:*\n\n' + result.response.text().trim();
         await client.sendMessage(recipient, finalReport);
         if (!userHistories[recipient]) userHistories[recipient] = [];
-        userHistories[recipient].push({ role: 'model', parts: [{ text: finalReport }] });
+        userHistories[recipient].push({ role: 'model', time: Date.now(), sender: 'bot', parts: [{ text: finalReport }] });
         saveMemory();
       } catch(e) {
         guiLog('? Self-check failed: ' + e.message, '#ff4444');
@@ -1352,7 +1352,7 @@ io.on('connection', (socket) => {
       await client.sendMessage(recipient, text);
       humanHandoffs[recipient]=updateHandoff(openHandoff(humanHandoffs[recipient],'Staff conversation'),'reply',socket.request.actor?.username||'admin');savePrimaryHandoffs();
       if (!userHistories[recipient]) userHistories[recipient] = [];
-      userHistories[recipient].push({ role: 'model', parts: [{ text }] });
+      userHistories[recipient].push({ role: 'model', time: Date.now(), sender: 'staff', staff: socket.request.actor?.username || 'admin', parts: [{ text }] });
       saveMemory();
       guiLog(`ðŸ’¬ Human (Dashboard): ${text}`, '#25D366');
     } catch (e) {
@@ -1643,8 +1643,8 @@ async function processLegacyTask(botClient, currentTask) {
     // Removed hardcoded Deriv link interceptor - now handled natively by the LLM via playbook.md Stage 2
 
     const nowTime = Date.now();
-    userHistories[senderId].push({ role: 'user', time: (msgObject && msgObject.timestamp ? msgObject.timestamp * 1000 : nowTime), parts: [{ text: messageWithContext }] });
-    userHistories[senderId].push({ role: 'model', time: nowTime, parts: [{ text: finalResponse }] });
+    userHistories[senderId].push({ role: 'user', time: (msgObject && msgObject.timestamp ? msgObject.timestamp * 1000 : nowTime), whatsappId: msgObject?.id?._serialized, sender: 'customer', parts: [{ text: msgObject?.body || messageWithContext }] });
+    userHistories[senderId].push({ role: 'model', time: nowTime, sender: 'bot', parts: [{ text: finalResponse }] });
     saveMemory();
 
     // Context Engine Tagging (Async)
@@ -2022,7 +2022,7 @@ async function initWhatsAppClient(sessionFolder) {
         return; // Bot sent this
       }
       guiLog(`ðŸ“± Human sent message from phone to ${chatId}. Syncing to AI memory.`, '#25D366');
-      userHistories[chatId].push({ role: 'model', parts: [{ text: `[SENT BY HUMAN ACCOUNT OWNER]: ${msg.body}` }] });
+      userHistories[chatId].push({ role: 'model', time: msg.timestamp ? msg.timestamp * 1000 : Date.now(), whatsappId: msg.id?._serialized, sender: 'staff', parts: [{ text: msg.body }] });
       saveMemory();
       io.emit('memory_data', userHistories);
     }
@@ -2143,7 +2143,7 @@ async function alertTeamMember(reason, senderId, details = '') {
 const primaryHistoryImports = new Map();
 const primaryHistoryStatus = new Map();
 async function hydratePrimaryHistory(msg) {
-  if (primaryHistoryStatus.has(msg.from)) return;
+  if (primaryHistoryStatus.has(msg.from) && primaryHistoryStatus.get(msg.from) !== 'unavailable') return;
   if (primaryHistoryImports.has(msg.from)) return primaryHistoryImports.get(msg.from);
   const work = (async () => {
     const { fetchPreviousContext, mergeHistory } = require('./modules/whatsapp/historyContext');
@@ -2234,7 +2234,7 @@ async function handleIncomingMessage(msg) {
       const waitMinutes = Math.round((Date.now() - (humanHandoffs[msg.from].time || Date.now())) / 60000);
       guiLog(`â¸ï¸ Chat with ${msg.from} is currently flagged for a human team member (${waitMinutes}m ago). AI standing by.`, '#ffcc00');
       if (!userHistories[msg.from]) userHistories[msg.from] = [];
-      userHistories[msg.from].push({ role: 'user', parts: [{ text: msg.body }] });
+      userHistories[msg.from].push({ role: 'user', time: msg.timestamp ? msg.timestamp * 1000 : Date.now(), whatsappId: msg.id?._serialized, sender: 'customer', parts: [{ text: msg.body }] });
       saveMemory();
       io.emit('memory_data', userHistories);
       return;
@@ -2397,8 +2397,8 @@ Provide a short 3-4 bullet point self-audit report detailing your performance in
       guiLog(`⚡ Instant Deriv Link Dispatcher triggered for ${msg.from}!`, '#25D366');
 
       if (!userHistories[msg.from]) userHistories[msg.from] = [];
-      userHistories[msg.from].push({ role: 'user', parts: [{ text: msg.body }] });
-      userHistories[msg.from].push({ role: 'model', parts: [{ text: instantLinkMsg }] });
+      userHistories[msg.from].push({ role: 'user', time: msg.timestamp ? msg.timestamp * 1000 : Date.now(), whatsappId: msg.id?._serialized, sender: 'customer', parts: [{ text: msg.body }] });
+      userHistories[msg.from].push({ role: 'model', time: Date.now(), sender: 'bot', parts: [{ text: instantLinkMsg }] });
       saveMemory();
 
       await msg.reply(instantLinkMsg);

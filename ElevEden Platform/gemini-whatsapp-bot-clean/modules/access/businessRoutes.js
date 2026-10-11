@@ -185,7 +185,6 @@ function setupBusinessRoutes(app, { access, instances, primary }) {
               staff: req.actor.username,
             },
       );
-      s.chats[chat] = s.chats[chat].slice(-200);
       s.attention[chat] = updateHandoff(
         s.attention[chat],
         "reply",
