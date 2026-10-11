@@ -26,7 +26,15 @@ class PrimaryBusinessBot {
     const historyAudit = fullHistory.map((h, i) => {
       const sender = (h.role === 'model' || h.role === 'assistant') ? 'BURMONTE' : 'Customer';
       const text = (h.text || h.parts?.map(p => p.text || '').join(' ') || '').replace(/\s+/g, ' ').trim();
-      return `[${i+1}] ${sender}: ${text}`;
+      const timeMs = h.time || h.at || (h.timestamp ? h.timestamp * 1000 : null);
+      let timeStr = '';
+      if (timeMs) {
+        try {
+          const d = new Date(timeMs);
+          timeStr = ` (${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} at ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })})`;
+        } catch (_) {}
+      }
+      return `[${i+1}] ${sender}${timeStr}: ${text}`;
     }).slice(-60).join('\n');
 
     const historyAuditContext = historyAudit.length

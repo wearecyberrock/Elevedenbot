@@ -1642,8 +1642,9 @@ async function processLegacyTask(botClient, currentTask) {
     const botRepliesSoFar = history.filter(m => m.role === 'model').length;
     // Removed hardcoded Deriv link interceptor - now handled natively by the LLM via playbook.md Stage 2
 
-    userHistories[senderId].push({ role: 'user', parts: [{ text: messageWithContext }] });
-    userHistories[senderId].push({ role: 'model', parts: [{ text: finalResponse }] });
+    const nowTime = Date.now();
+    userHistories[senderId].push({ role: 'user', time: (msgObject && msgObject.timestamp ? msgObject.timestamp * 1000 : nowTime), parts: [{ text: messageWithContext }] });
+    userHistories[senderId].push({ role: 'model', time: nowTime, parts: [{ text: finalResponse }] });
     saveMemory();
 
     // Context Engine Tagging (Async)
