@@ -4,14 +4,17 @@ const {createPlatform} = require('../modules/platform/createPlatform');
 const {PrimaryBusinessBot} = require('../modules/business/primaryBot');
 async function main() {
  const live = process.argv.includes('--live');
- const variable = ['BOT_OPENAI_API_KE','BOT_OPENAI_API_KEY','OPENAI_API_KEY'].find(n=>process.env[n]);
- if(live) assert(variable,'OpenAI credential binding required');
+ const provider = process.env.MEMORY_TEST_PROVIDER || 'openai';
+ assert(['openai','gemini'].includes(provider),'Choose openai or gemini');
+ const keyNames = provider === 'gemini' ? ['GEMINI_API_KEY'] : ['BOT_OPENAI_API_KE','BOT_OPENAI_API_KEY','OPENAI_API_KEY'];
+ const variable = process.env.MEMORY_TEST_KEY_NAME || keyNames.find(n=>process.env[n]);
+ if(live) assert(variable && process.env[variable],`${provider} credential binding required`);
  const root = fs.mkdtempSync(path.join(os.tmpdir(),'memory-production-'));
  try {
   const env = live ? process.env : {TEST_MEMORY_KEY:'synthetic-key'};
   const runtime = createPlatform({root,env,initialize:false});
   const calls=[];
-  if(!live) runtime.registry.registerAdapter('openai',{execute:async({request})=>{
+  if(!live) runtime.registry.registerAdapter(provider,{execute:async({request})=>{
    calls.push(request);
    assert.match(request.instructions,/Whats a cat/);
    assert.match(request.instructions,/Oct 2, 2026, 10:07:00 PM/);
@@ -20,7 +23,7 @@ async function main() {
    assert.match(request.instructions,/END SAVED HISTORY/);
    return {text:'fixture response',usage:{inputTokens:0,outputTokens:0}};
   }});
-  const config={id:'primary',label:'BURMONTE',provider:'openai',playbook:'Answer the customer using saved conversation evidence.',credentials:[{provider:'openai',variable:live?variable:'TEST_MEMORY_KEY'}],models:{openai:process.env.MEMORY_TEST_MODEL || 'gpt-4o-mini'},dailyBudgetUsd:5};
+  const config={id:'primary',label:'BURMONTE',provider,playbook:'Answer the customer using saved conversation evidence.',credentials:[{provider,variable:live?variable:'TEST_MEMORY_KEY'}],models:{openai:process.env.MEMORY_TEST_MODEL || 'gpt-4o-mini',gemini:process.env.MEMORY_TEST_MODEL || 'gemini-flash-latest'},dailyBudgetUsd:5};
   // Exceeds both the recent window and the platform's 40k instruction cutoff.
   const history=Array.from({length:600},(_,i)=>({role:i%2?'model':'user',time:Date.parse('2026-10-01T12:00:00Z')+i*60000,parts:[{text:('Unrelated conversation '+i+' ').repeat(15)}]}));
   history[140]={role:'user',time:Date.parse('2026-10-03T03:07:00Z'),parts:[{text:'<customer_message>Whats a cat</customer_message>'}]};
@@ -29,7 +32,12 @@ async function main() {
   const bot=new PrimaryBusinessBot({platform:runtime,getConfig:()=>config,getInstructions:()=> 'You are Alexander Vinci. '.repeat(2500)});
   const questions=['when was Whats a cat said? give the date and time', 'what day and time was that?', 'Have I said "yeh man" before? When?', 'What did human staff say after "Whats a cat"?'];
   for(const [i,q] of questions.entries()) {
-   const reply=await bot.reply(q,history,'synthetic-customer');
+   let reply;
+   try {reply=await bot.reply(q,history,'synthetic-customer');}
+   catch(error) {
+    const states=runtime.router.status().flatMap(p=>p.credentials || []).map(c=>c.accountHealth?.state || c.health?.state).filter(Boolean);
+    throw new Error(`Memory response failed: ${[...new Set(states)].join(', ') || error.message}`);
+   }
    if(live) {
     if(i<2){assert.match(reply,/Oct(?:ober)?\s+2(?:nd)?,?\s+2026/i);assert.match(reply,/10:07/);}
     if(i===2){assert.match(reply,/yeh man/i);assert.match(reply,/10:09/);assert(!/haven.t|have not|never said/i.test(reply));}
