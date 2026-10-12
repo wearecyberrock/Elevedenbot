@@ -1366,14 +1366,16 @@ io.on('connection', (socket) => {
   const registerCheckupAndBroadcast = require('./modules/broadcast/checkupService');
   registerCheckupAndBroadcast(socket, io, {
     userHistories,
-    client,
+    getClient: () => client,
     isBotReady: () => isBotReady,
     saveMemory,
     guiLog,
     llm,
     primaryBusinessBot,
     contactProfiles,
-    historyAsText
+    historyAsText,
+    humanHandoffs,
+    savePrimaryHandoffs
   });
 
   socket.emit('daily_stats', getDailyStats());

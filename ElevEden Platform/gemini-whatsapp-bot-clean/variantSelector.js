@@ -8,6 +8,10 @@ function readJson(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return fallback; }
 }
 
+function writeJson(file, obj) {
+  try { fs.writeFileSync(file, JSON.stringify(obj, null, 2)); } catch (e) { /* non-fatal */ }
+}
+
 function cohortFor(data, category, personaProfile = {}) {
   let cohort = personaProfile.budget_tier === 'high' ? 'high_budget' : 'low_budget';
   if (!data[category][cohort]) cohort = Object.keys(data[category])[0];
@@ -52,7 +56,7 @@ function getAssignedVariant(chatId, category, personaProfile = {}) {
   if (!pick) return null;
   all[chatId] = all[chatId] || {};
   all[chatId][category] = { cohort: pick.cohort, id: pick.id, at: Date.now() };
-  fs.writeFileSync(ASSIGN_FILE, JSON.stringify(all, null, 2));
+  writeJson(ASSIGN_FILE, all);
   updateVariantStats(category, pick.cohort, pick.id, { trial: true });
   return pick.text;
 }
@@ -63,7 +67,7 @@ function updateVariantStats(categoryId, cohortId, variantId, { trial = false, wi
   if (!v) return false;
   if (trial) v.trials += 1;
   if (win) v.wins += 1;
-  fs.writeFileSync(VARIANTS_FILE, JSON.stringify(data, null, 2));
+  writeJson(VARIANTS_FILE, data);
   return true;
 }
 
@@ -77,7 +81,7 @@ function creditWin(chatId) {
     if (a.won) continue;
     if (updateVariantStats(category, a.cohort, a.id, { win: true })) { a.won = true; credited.push(`${category}/${a.id}`); }
   }
-  fs.writeFileSync(ASSIGN_FILE, JSON.stringify(all, null, 2));
+  writeJson(ASSIGN_FILE, all);
   return credited;
 }
 

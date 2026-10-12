@@ -3,19 +3,27 @@ module.exports = function registerCheckupAndBroadcast(socket, io, context) {
   const {
     userHistories,
     client,
+    getClient,
     isBotReady,
     saveMemory,
     guiLog,
     llm,
     primaryBusinessBot,
     contactProfiles,
-    historyAsText
+    historyAsText,
+    humanHandoffs,
+    savePrimaryHandoffs
   } = context;
+
+  function resolveClient() {
+    return typeof getClient === 'function' ? getClient() : client;
+  }
 
   // 1. Single Bot Check-up (Audit or Check-in directly from UI)
   socket.on('bot_checkup', async ({ recipient }) => {
     if (!recipient) {
       guiLog('⚠️ Please select a conversation first for Bot Check-up.', '#ffcc00');
+      socket.emit('bot_checkup_result', { recipient: null, error: 'Please select a conversation first.' });
       return;
     }
     guiLog(`🔍 Running AI Check-up on conversation: ${recipient}...`, '#2f7cf6');
@@ -72,12 +80,16 @@ Guidelines:
 
   // 3. Auto-Send / Broadcast to multiple contacts (Manual text or Auto-Generated per contact)
   socket.on('broadcast_send', async ({ recipients, mode, manualText }) => {
+    const activeClient = resolveClient();
+
     if (!recipients || !recipients.length) {
       guiLog('⚠️ No recipients selected for broadcast.', '#ffcc00');
+      socket.emit('broadcast_complete', { sentCount: 0, failCount: 0, error: 'No recipients selected.' });
       return;
     }
-    if (!client || !isBotReady()) {
+    if (!activeClient || !isBotReady()) {
       guiLog('❌ WhatsApp phone is not connected. Link your phone first.', '#ff4444');
+      socket.emit('broadcast_complete', { sentCount: 0, failCount: 0, error: 'WhatsApp phone is not connected yet. Please connect your phone first.' });
       return;
     }
 
@@ -91,7 +103,6 @@ Guidelines:
         let textToSend = manualText;
 
         if (mode === 'auto') {
-          // Dynamically generate personalized check-up based on conversation memory
           const history = userHistories[recipient] || [];
           const number = recipient.split('@')[0];
           const profile = (contactProfiles && contactProfiles[number]) || {};
@@ -99,18 +110,22 @@ Guidelines:
           const transcript = historyAsText ? historyAsText(history, 12) : '';
 
           const prompt = `Draft a personalized 1-2 sentence follow-up WhatsApp message for ${name || 'this customer'} based on their conversation history:
-${transcript}
-Jamaican trading academy context. Keep it warm, casual, and focused on helping them. Output ONLY the message.`;
+${transcript || 'Customer inquired earlier.'}
+Jamaican trading academy context (BURMONTE Blueprint Academy). Keep it warm, natural, and focused on helping them. Output ONLY the message text.`;
 
-          textToSend = (await llm.textCompletion(prompt, { prefer: 'gemini' })).trim().replace(/^["']|["']$/g, '');
+          try {
+            textToSend = (await llm.textCompletion(prompt, { prefer: 'gemini' })).trim().replace(/^["']|["']$/g, '');
+          } catch (aiErr) {
+            textToSend = "Hey! Just checking in to see how everything is going and if you had any questions about what we discussed?";
+          }
         }
 
         if (!textToSend) {
           textToSend = "Hey! Just checking in to see if you had any questions about what we discussed?";
         }
 
-        // Send via WhatsApp
-        await client.sendMessage(recipient, textToSend);
+        // Send via active WhatsApp client
+        await activeClient.sendMessage(recipient, textToSend);
 
         // Record in chat memory
         if (!userHistories[recipient]) userHistories[recipient] = [];
@@ -120,19 +135,29 @@ Jamaican trading academy context. Keep it warm, casual, and focused on helping t
           sender: 'bot',
           parts: [{ text: textToSend }]
         });
+
+        // Clear any stuck human handoff so AI auto-replies when the customer answers back
+        if (humanHandoffs && humanHandoffs[recipient]) {
+          delete humanHandoffs[recipient];
+        }
+
         sentCount++;
         guiLog(`📤 Follow-up sent to ${recipient}: "${textToSend.slice(0, 50)}..."`, '#25D366');
 
         // Stagger sends by 2.5 seconds to avoid spam triggers
-        await new Promise(r => setTimeout(r, 2500));
+        if (recipients.length > 1) {
+          await new Promise(r => setTimeout(r, 2500));
+        }
       } catch(err) {
         failCount++;
         guiLog(`⚠️ Could not send to ${recipient}: ${err.message}`, '#ffcc00');
       }
     }
 
-    saveMemory();
+    try { saveMemory(); } catch(e) {}
+    try { if (savePrimaryHandoffs) savePrimaryHandoffs(); } catch(e) {}
     io.emit('memory_data', userHistories);
+    if (humanHandoffs) io.emit('handoff_list', humanHandoffs);
     guiLog(`🎉 Broadcast finished: ${sentCount} sent, ${failCount} failed.`, '#25D366');
     socket.emit('broadcast_complete', { sentCount, failCount });
   });

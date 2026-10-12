@@ -1703,13 +1703,31 @@ if (openBroadcastBtn && broadcastDialog) {
     });
   };
 
-  socket.on('broadcast_complete', ({ sentCount, failCount }) => {
+  socket.on('broadcast_complete', ({ sentCount, failCount, error }) => {
     startBroadcastBtn.disabled = false;
-    startBroadcastBtn.textContent = `Send to Selected (${broadcastSendCount.textContent})`;
+    startBroadcastBtn.innerHTML = `🚀 Send to Selected (<span id="broadcastSendCount">${document.querySelectorAll('.broadcast-item-chk:checked').length}</span>)`;
+    if (error) {
+      alert('⚠️ ' + error);
+      return;
+    }
     broadcastDialog.close();
-    alert(`Follow-up broadcast finished!\nSent: ${sentCount}\nFailed: ${failCount}`);
+    alert(`✅ Follow-up broadcast finished!\nSent: ${sentCount}\nFailed: ${failCount}`);
   });
 }
+
+socket.on('bot_checkup_result', ({ recipient, analysis, error }) => {
+  if (error) {
+    alert('⚠️ Bot Check-up Error: ' + error);
+    return;
+  }
+  if (confirm(`📋 AI Bot Check-up Audit for ${recipient}:\n\n${analysis}\n\nWould you like the AI to automatically generate and send a tailored follow-up check-in message to this lead right now?`)) {
+    socket.emit('broadcast_send', {
+      recipients: [recipient],
+      mode: 'auto',
+      manualText: ''
+    });
+  }
+});
 
 
 /* ---------- Evolution Engine ---------- */
