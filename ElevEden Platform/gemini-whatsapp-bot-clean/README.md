@@ -31,3 +31,7 @@ Owners operate their assigned businesses and manage staff from the bot owner das
 The file-backed platform runtime supports one application process. Multi-host workers need transactional shared storage and a shared queue before deployment. Provider prices and spend are estimates; live savings and answer quality require a representative production benchmark.
 
 See [RBAC refactor review](docs/EDEN-RBAC-REFACTOR.md) for the commit audit, permission model, migration behavior and verification.
+
+## Cloud desktop launcher
+
+On Windows, double-click `Start_Cloud_Dashboard.bat` to save your VPS connection settings and open the dashboard. Use `Manage_Cloud_Server.bat` for service controls and private admin-login recovery. See [Cloud launcher instructions](docs/CLOUD_LAUNCHER.md). No passwords or private keys are stored in the launcher configuration.

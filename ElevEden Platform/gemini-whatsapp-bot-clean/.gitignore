@@ -19,3 +19,7 @@ evolution.json
 latest_qr.png
 knowledge/rule_sim_history.json
 work/
+
+# Python tooling caches
+__pycache__/
+*.pyc
