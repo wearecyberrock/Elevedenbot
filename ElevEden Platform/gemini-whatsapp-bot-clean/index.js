@@ -1494,18 +1494,20 @@ function sanitizeOutput(rawText) {
 
   // Ensure clean termination if message exceeds length
   const words = clean.split(/\s+/);
-  if (words.length > 80) {
+  if (words.length > 180) {
     // Truncate cleanly at the nearest sentence boundary rather than cutting mid-sentence
-    const sentences = clean.match(/[^.!?]+[.!?]+/g);
+    const sentences = clean.match(/(?:\d+\.\s+[^.!?]+|[^.!?]+)[.!?]+/g);
     if (sentences && sentences.length > 0) {
       let reconstructed = '';
       for (const s of sentences) {
-        if ((reconstructed + s).split(/\s+/).length > 80 && reconstructed) break;
+        if ((reconstructed + s).split(/\s+/).length > 180 && reconstructed) break;
         reconstructed += s;
       }
       clean = reconstructed.trim() || clean;
     }
   }
+  // Strip any trailing orphaned list number (e.g. "\n\n3.")
+  clean = clean.replace(/(?:^|\n)\s*\d+\.\s*$/, '');
 
   return clean.trim();
 }

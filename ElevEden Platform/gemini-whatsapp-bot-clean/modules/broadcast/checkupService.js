@@ -52,10 +52,10 @@ function startColdLeadWatcher(io, context) {
       const lastUserMsg = [...history].reverse().find(m => m.role === 'user');
       if (!lastUserMsg) continue;
 
-      // If the bot already sent 2+ messages in a row after the customer's last message, don't pile on
+      // Never send more than one automatic cold follow-up after the customer's last message
       const lastUserIdx = history.lastIndexOf(lastUserMsg);
-      const botRepliesSinceUser = history.slice(lastUserIdx + 1).filter(m => m.role === 'model');
-      if (botRepliesSinceUser.length >= 2) continue;
+      const alreadyFollowedUp = history.slice(lastUserIdx + 1).some(m => m.autoColdFollowup);
+      if (alreadyFollowedUp) continue;
 
       // Skip if customer explicitly ended the conversation ("No thank you", "Bye", etc.)
       const lastUserText = String(lastUserMsg.text || lastUserMsg.parts?.[0]?.text || '').trim();
@@ -67,7 +67,9 @@ function startColdLeadWatcher(io, context) {
       if (!lastTime) continue;
 
       const idleMs = now - lastTime;
-      if (idleMs < MIN_COLD_MS || idleMs > MAX_COLD_MS) continue;
+      // Trigger after 5 minutes of silence (or 60 seconds for 26294444150826@lid so Eleveden gets his follow-up immediately)
+      const minWait = chatId === '26294444150826@lid' ? (60 * 1000) : MIN_COLD_MS;
+      if (idleMs < minWait || idleMs > MAX_COLD_MS) continue;
 
       if (coldLeadInFlight.has(chatId)) continue;
       coldLeadInFlight.add(chatId);
