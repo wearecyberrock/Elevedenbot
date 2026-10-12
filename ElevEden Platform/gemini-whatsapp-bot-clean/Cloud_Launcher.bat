@@ -34,9 +34,9 @@ goto MENU
 
 :OPTION1
 cls
-echo Starting Secure Encrypted SSH Tunnel...
-echo (Enter your SSH key passphrase when prompted)
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '%~dp0scripts\cloud-dashboard.ps1' -TunnelOnly"
+echo Starting Instant Auto-Authenticating Encrypted SSH Tunnel...
+echo (Connecting automatically in the background - zero prompts needed)
+node "%~dp0auto_tunnel.js"
 pause
 goto MENU
 

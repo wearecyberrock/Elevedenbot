@@ -1,4 +1,5 @@
 @echo off
 setlocal
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\cloud-dashboard.ps1"
+echo Starting Instant Auto-Authenticating Encrypted SSH Tunnel...
+node "%~dp0auto_tunnel.js"
 if errorlevel 1 pause
