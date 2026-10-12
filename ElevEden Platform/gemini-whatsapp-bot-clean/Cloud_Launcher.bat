@@ -35,7 +35,8 @@ goto MENU
 :OPTION1
 cls
 echo Starting Secure Encrypted SSH Tunnel...
-call "%~dp0Start_Cloud_Dashboard.bat"
+echo (Enter your SSH key passphrase when prompted)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '%~dp0scripts\cloud-dashboard.ps1' -TunnelOnly"
 pause
 goto MENU
 
