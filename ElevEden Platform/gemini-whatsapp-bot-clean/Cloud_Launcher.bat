@@ -15,8 +15,8 @@ echo.
 echo   [2] Manage Cloud Server & Diagnostics
 echo       - Service Status, Live Logs, Restart Bot, Recovery
 echo.
-echo   [3] Direct Web Dashboard (Public IP)
-echo       - Opens http://179.236.72.118 directly
+echo   [3] Direct Web Dashboard (HTTPS Domain)
+echo       - Opens https://elevedenbot.tech directly
 echo.
 echo   [4] Close Public Port 80 on VPS (Maximum Security Lockdown)
 echo.
@@ -49,8 +49,8 @@ goto MENU
 
 :OPTION3
 cls
-echo Opening Direct Public Dashboard in default browser...
-start http://179.236.72.118
+echo Opening Direct HTTPS Dashboard in default browser...
+start https://elevedenbot.tech
 goto MENU
 
 :OPTION4
