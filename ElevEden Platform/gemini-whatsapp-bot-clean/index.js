@@ -1375,7 +1375,8 @@ io.on('connection', (socket) => {
     contactProfiles,
     historyAsText,
     humanHandoffs,
-    savePrimaryHandoffs
+    savePrimaryHandoffs,
+    ignoredChats
   });
 
   socket.emit('daily_stats', getDailyStats());
@@ -2588,6 +2589,20 @@ function historyAsText(history, max = 40) {
     return who + ': ' + txt;
   }).join('\n');
 }
+
+// Start automatic 5-10 minute cold-lead re-engagement watcher
+require('./modules/broadcast/checkupService').startColdLeadWatcher(io, {
+  userHistories,
+  getClient: () => client,
+  isBotReady: () => isBotReady,
+  saveMemory,
+  guiLog,
+  llm,
+  contactProfiles,
+  historyAsText,
+  humanHandoffs,
+  ignoredChats
+});
 
 // Saved WhatsApp accounts, with the one in use marked active
 let switchingDevice = false;
