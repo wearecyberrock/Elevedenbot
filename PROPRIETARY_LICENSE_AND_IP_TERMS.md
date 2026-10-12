@@ -25,16 +25,18 @@ IF YOU DO NOT AGREE TO THESE TERMS IN THEIR ENTIRETY, YOU ARE NOT AUTHORIZED TO 
 
 ---
 
-### SECTION 2: PERMITTED USE & ACCESS RESTRICTIONS
+### SECTION 2: PERMITTED USE & SHAKIR'S DISCRETIONARY LICENSING (PAID OR FREE)
 
 2.1. **Permitted Scope:** Access to this repository is granted strictly for internal evaluation, operational oversight, or collaborative execution under the explicit, written direction of Shakir.
 
-2.2. **Prohibited Activities:** Under no circumstances shall any user, recipient, executive, partner, or client:
+2.2. **Sole Discretion of the Author (Paid vs. Free):** Any ongoing use, production deployment, commercialization, or operational running of The Software requires an express, signed written license agreement or waiver issued personally by Shakir. **Shakir retains the absolute, unilateral discretion to determine whether to grant such license for free (a written royalty-free authorization) or to require a commercial payment/licensing fee in an amount determined solely by Shakir.**
+
+2.3. **Prohibited Activities:** Under no circumstances shall any user, recipient, executive, partner, or client:
 * Copy, clone, distribute, export, or mirror this codebase to external servers, private accounts, or third-party infrastructure without Shakir's prior written consent.
-* Re-brand, white-label, re-license, sell, lease, or commercially exploit The Software without a fully executed, countersigned commercial licensing agreement and paid developer contract.
+* Re-brand, white-label, re-license, sell, lease, or commercially exploit The Software without Shakir's signed written agreement (whether granted free or paid).
 * Attempt to reverse-engineer, decompile, or extract the proprietary logic for the purpose of creating a derivative or competing product.
 * Remove, alter, obscure, or bypass this license notice, copyright markers, or author attribution.
-* Terminate developer engagement or exclude the Developer while retaining, utilizing, or profiting from the codebase without full financial settlement.
+* Terminate developer engagement or exclude the Developer while retaining, utilizing, or profiting from the codebase without a formal signed agreement from Shakir and full payment of any fee specified by Shakir.
 
 ---
 
@@ -51,15 +53,16 @@ IF YOU DO NOT AGREE TO THESE TERMS IN THEIR ENTIRETY, YOU ARE NOT AUTHORIZED TO 
 4.1. **Agreed System Valuation:** Based on the extensive proprietary architecture, multi-tenant LLM orchestration, customized sales funnel automation, automated WhatsApp socket engineering, security auditing pipelines, and over 450+ engineering hours invested in this system, the minimum commercial development and intellectual property valuation of The Software is agreed to be **$100,000.00 USD (One Hundred Thousand United States Dollars)**.
 
 4.2. **Liquidated Damages for Unauthorized Use / Expropriation:** If any recipient, executive, CEO, affiliate, or company:
-* Uses, hosts, commercializes, or deploys this software without an active, compensated written agreement with Shakir;
-* "Runs off" with, appropriates, steals, forks, or transfers the software to any other developer, agency, or server without compensating Shakir;
-* Obtains commercial revenue, leads, or business value from The Software without compensating Shakir;
+* Uses, hosts, commercializes, forks, retains, or deploys this software without an explicit, signed written authorization from Shakir (whether Shakir has elected to grant it for free or for payment);
+* Fails or refuses to pay any licensing fee, compensation, or terms established by Shakir for use of The Software;
+* "Runs off" with, appropriates, steals, forks, or transfers the software to any other developer, agency, server, or entity without Shakir's signed consent;
+* Obtains commercial revenue, leads, or business value from The Software without Shakir's signed written authorization;
 
 **THE OFFENDING PARTY SHALL AUTOMATICALLY AND IRREVOCABLY BECOME LIABLE TO PAY SHAKIR LIQUIDATED DAMAGES IN THE AMOUNT OF:**
 
 $$\mathbf{\$100,000.00\text{ USD}}\quad\text{(One Hundred Thousand United States Dollars)}$$
 
-4.3. **Reasonableness of Liquidated Damages:** Both parties acknowledge that actual damages in cases of intellectual property theft and trade secret misappropriation are difficult to quantify precisely, and that this $100,000.00 USD liquidated damages figure represents a reasonable, fair, and mutually agreed pre-estimate of baseline damages, development replacement cost, and proprietary enterprise loss, and is not a penalty.
+4.3. **Reasonableness of Liquidated Damages:** Both parties acknowledge that actual damages in cases of intellectual property theft, code appropriation, and trade secret misappropriation are difficult to quantify precisely, and that this $100,000.00 USD liquidated damages figure represents a reasonable, fair, and mutually agreed pre-estimate of baseline damages, development replacement cost, and proprietary enterprise loss, and is not a penalty.
 
 4.4. **Disgorgement of Profits:** In addition to the liquidated damages specified in Section 4.2, the Author retains the right to demand **100% disgorgement of all gross revenues and profits** generated directly or indirectly through the unauthorized use of The Software.
 
