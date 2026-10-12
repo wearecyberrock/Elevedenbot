@@ -67,9 +67,7 @@ function startColdLeadWatcher(io, context) {
       if (!lastTime) continue;
 
       const idleMs = now - lastTime;
-      // Trigger after 5 minutes of silence (or 60 seconds for 26294444150826@lid so Eleveden gets his follow-up immediately)
-      const minWait = chatId === '26294444150826@lid' ? (60 * 1000) : MIN_COLD_MS;
-      if (idleMs < minWait || idleMs > MAX_COLD_MS) continue;
+      if (idleMs < MIN_COLD_MS || idleMs > MAX_COLD_MS) continue;
 
       if (coldLeadInFlight.has(chatId)) continue;
       coldLeadInFlight.add(chatId);
@@ -101,9 +99,7 @@ Write a short, natural 1-to-2 sentence follow-up WhatsApp message:
 
         if (!followUpText) continue;
 
-        await activeClient.sendMessage(chatId, followUpText);
-
-        // Mark the previous message and record the new follow-up with autoColdFollowup: true
+        // Record in chat memory BEFORE sendMessage so message_create recognizes it as a bot message
         lastMsg.autoColdFollowup = true;
         userHistories[chatId].push({
           role: 'model',
@@ -114,6 +110,15 @@ Write a short, natural 1-to-2 sentence follow-up WhatsApp message:
           parts: [{ text: followUpText }],
           text: followUpText
         });
+
+        await activeClient.sendMessage(chatId, followUpText);
+
+        // Ensure chat is not flagged for human handoff after bot follow-up
+        if (humanHandoffs && humanHandoffs[chatId]) {
+          delete humanHandoffs[chatId];
+          try { if (context.savePrimaryHandoffs) context.savePrimaryHandoffs(); } catch (e) {}
+          io.emit('handoff_status', humanHandoffs);
+        }
 
         try { saveMemory(); } catch (e) {}
         io.emit('memory_data', userHistories);
@@ -259,10 +264,7 @@ Jamaican trading academy context (BURMONTE Blueprint Academy). Start warmly like
           textToSend = "Hey! Just checking in to see if you had any questions about what we discussed?";
         }
 
-        // Send via active WhatsApp client
-        await activeClient.sendMessage(recipient, textToSend);
-
-        // Record in chat memory
+        // Record in chat memory BEFORE sendMessage so message_create recognizes it as a bot message
         if (!userHistories[recipient]) userHistories[recipient] = [];
         userHistories[recipient].push({
           role: 'model',
@@ -273,6 +275,9 @@ Jamaican trading academy context (BURMONTE Blueprint Academy). Start warmly like
           parts: [{ text: textToSend }],
           text: textToSend
         });
+
+        // Send via active WhatsApp client
+        await activeClient.sendMessage(recipient, textToSend);
 
         // Clear any stuck human handoff so AI auto-replies when the customer answers back
         if (humanHandoffs && humanHandoffs[recipient]) {
