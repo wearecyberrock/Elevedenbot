@@ -172,6 +172,31 @@ dialog button{font:inherit;font-weight:700;padding:9px 22px;border:0;border-radi
 .msg{max-width:78%;padding:10px 14px;border-radius:18px;font-size:14px;white-space:pre-wrap;word-break:break-word;animation:pop .3s ease both}
 .msg.user{align-self:flex-start;background:var(--panel-solid);border:1px solid var(--line);border-bottom-left-radius:5px}
 .msg.bot{align-self:flex-end;background:linear-gradient(135deg,var(--blue),var(--violet));color:#fff;border-bottom-right-radius:5px;box-shadow:0 10px 24px -12px var(--violet)}
+.msg .mt{display:block;text-align:right;font-size:10.5px;line-height:1;margin-top:5px;opacity:.62;white-space:nowrap;font-variant-numeric:tabular-nums}
+.msg .who{font-size:10.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;opacity:.85;margin-bottom:3px}
+.daysep{align-self:center;font-size:11px;font-weight:700;color:var(--muted);background:var(--field);border:1px solid var(--line);padding:3px 12px;border-radius:999px;margin:8px 0 2px;position:sticky;top:4px;z-index:1}
+.newpill{position:sticky;bottom:4px;align-self:center;background:var(--violet);color:#fff;border:0;border-radius:999px;padding:7px 16px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 8px 24px -8px #0008;z-index:3;flex:none}
+.person.bump{animation:personBump 1.6s ease}
+@keyframes personBump{0%{background:var(--blue-soft)}100%{background:transparent}}
+.person.unread .lastline{font-weight:700;color:var(--ink)}
+.person .ubadge{font-style:normal;display:inline-block;min-width:18px;padding:1px 6px;border-radius:999px;background:var(--good);color:#fff;font-size:11px;font-weight:800;text-align:center;margin-left:6px}
+#chatDetail{position:fixed;z-index:9999;width:340px;max-height:85vh;overflow:auto;background:var(--panel-solid);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 30px 80px -20px #000a;padding:14px 16px;font-size:13px}
+#chatDetail .cd-title{display:flex;justify-content:space-between;align-items:center;font-size:16px}
+#chatDetail .cd-x{background:none;border:0;color:var(--muted);cursor:pointer;font-size:14px}
+#chatDetail .cd-sub{color:var(--muted);font-size:12px;margin:3px 0 4px}
+#chatDetail .cd-h{margin:12px 0 6px;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+#chatDetail .cd-bar{height:6px;border-radius:99px;background:var(--field);overflow:hidden;margin:6px 0}
+#chatDetail .cd-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--violet))}
+#chatDetail .cd-step{display:flex;gap:8px;padding:3px 0;align-items:flex-start}
+#chatDetail .cd-step .ic{width:14px;flex:none;text-align:center;font-weight:800}
+#chatDetail .cd-step.done .ic{color:var(--good)} .cd-step.now .ic{color:var(--violet)}
+#chatDetail .cd-step.todo{opacity:.5} #chatDetail .cd-step.now{font-weight:800}
+#chatDetail .cd-step small{display:block;font-weight:500;color:var(--muted);font-size:11px;line-height:1.35}
+#chatDetail .cd-next{margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--field);font-size:12px;line-height:1.45}
+#chatDetail .cd-row{display:flex;gap:10px;padding:3px 0;font-size:12.5px}
+#chatDetail .cd-row .k{flex:none;width:96px;color:var(--muted)} #chatDetail .cd-row .v{flex:1;min-width:0;word-break:break-word}
+#chatDetail .cd-act{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+#chatDetail .cd-act button{flex:1;font:inherit;font-weight:700;font-size:12.5px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer}
 .blank{margin:auto;text-align:center;color:var(--muted);max-width:32ch;padding:20px}
 .blank b{display:block;color:var(--ink);margin-bottom:4px}
 
@@ -1219,76 +1244,128 @@ socket.on('memory_data', data => {
   renderPeople();
   renderThread();
 });
+/* ---------- chat list + thread: recency order, WhatsApp-style timestamps, details popup ---------- */
+const CHAT_TZ = 'America/Jamaica';
+const msgAt = h => { const n = Number(h && (h.time ?? h.at)); return Number.isFinite(n) && n > 0 ? n : 0; };
+const fmtClock = ms => ms ? new Date(ms).toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit', timeZone:CHAT_TZ}) : '';
+const dayKey = ms => ms ? new Date(ms).toLocaleDateString('en-CA', {timeZone:CHAT_TZ}) : '';
+function dayLabel(ms){
+  if (!ms) return '';
+  const k = dayKey(ms);
+  if (k === dayKey(Date.now())) return 'Today';
+  if (k === dayKey(Date.now() - 86400000)) return 'Yesterday';
+  const sameYear = new Date(ms).getFullYear() === new Date().getFullYear();
+  return new Date(ms).toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric', year: sameYear ? undefined : 'numeric', timeZone:CHAT_TZ});
+}
+function fmtListTime(ms){
+  if (!ms) return '';
+  const k = dayKey(ms);
+  if (k === dayKey(Date.now())) return fmtClock(ms);
+  if (k === dayKey(Date.now() - 86400000)) return 'Yesterday';
+  return new Date(ms).toLocaleDateString('en-US', {month:'short', day:'numeric', timeZone:CHAT_TZ});
+}
+const fmtFull = ms => ms ? dayLabel(ms) + ' \u00b7 ' + fmtClock(ms) : 'unknown';
+function ago(ms){
+  if (!ms) return '';
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return 'just now';
+  const m = s / 60; if (m < 60) return Math.floor(m) + ' min';
+  const hr = m / 60; if (hr < 48) return Math.floor(hr) + ' h';
+  return Math.floor(hr / 24) + ' days';
+}
+function lastAt(id){
+  const h = histories[id] || [];
+  for (let i = h.length - 1; i >= 0; i--){ const t = msgAt(h[i]); if (t) return t; }
+  return 0;
+}
+
+/* unread tracking (per browser). First ever load treats existing chats as already seen. */
+let chatSeen = {};
+try { chatSeen = JSON.parse(localStorage.getItem('eden_chat_seen') || '{}') || {}; } catch (e) {}
+let seenBaseline = !Object.keys(chatSeen).length;
+const prevLast = {};
+function saveSeen(){ try { localStorage.setItem('eden_chat_seen', JSON.stringify(chatSeen)); } catch (e) {} }
+function unreadCount(id){
+  if (id === selected) return 0;
+  const seen = chatSeen[id] || 0;
+  return (histories[id] || []).filter(m => m.role !== 'model' && msgAt(m) > seen).length;
+}
+
 function renderPeople(){
   const all = Object.keys(histories);
-  const ids = all.filter(chatMatchesFilter);
+  if (seenBaseline && all.length){ all.forEach(id => { chatSeen[id] = lastAt(id); }); seenBaseline = false; saveSeen(); }
+  // Most recent activity first: a chat that just received a message jumps to the top.
+  const ids = all.filter(chatMatchesFilter).sort((a, b) => lastAt(b) - lastAt(a));
   const list = $('people');
   $('chatCount').textContent = (ids.length === all.length ? all.length : ids.length + ' of ' + all.length) + (all.length === 1 ? ' person' : ' people');
+  const keepScroll = list.scrollTop;
   list.innerHTML = '';
   if (!all.length){ list.appendChild(blank('No chats yet', 'Messages will show up here once someone texts the bot.')); return; }
   if (!ids.length){ list.appendChild(blank('No matches', 'No chats match this filter or search.')); return; }
   if (!selected || !histories[selected]) selected = ids[0];
+  if (chatSeen[selected] !== lastAt(selected)){ chatSeen[selected] = lastAt(selected); saveSeen(); }
   ids.forEach(id => {
     const h = histories[id];
     const w = whoIs(id);
-    const b = el('button', 'person');
+    const at = lastAt(id);
+    const unread = unreadCount(id);
+    const bumped = prevLast[id] !== undefined && at > prevLast[id];
+    prevLast[id] = at;
+    const b = el('button', 'person' + (unread ? ' unread' : '') + (bumped ? ' bump' : ''));
     b.setAttribute('aria-current', id === selected);
-    
+    b.title = 'Right-click for chat details';
+
     const top = el('b');
     const nameSpan = el('span', '', (w.hasRealName ? w.name : w.phone));
     nameSpan.style.cssText = 'font-weight:700;color:var(--ink);';
-    top.append(nameSpan, el('em', '', h.length + ' msgs'));
+    const when = el('em', '', fmtListTime(at));
+    if (unread) when.append(el('i', 'ubadge', String(unread)));
+    top.append(nameSpan, when);
 
     const meta = el('div');
     meta.style.cssText = 'font-size:12px;margin:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
     const isHandoff = !!humanHandoffs[id];
     const isMuted = !!ignoredChats[id];
-    meta.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;background:#e2e8f0;padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px;color:#1e293b">${w.flag} ${w.country}</span>${isHandoff ? '<span style="background:#fee2e2;color:#dc2626;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #f87171">HUMAN</span>' : ''}${isMuted ? '<span style="background:#fef3c7;color:#b45309;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #fbbf24">MUTED</span>' : ''}<span class="stage st-${chatStage(id).key}">${chatStage(id).label}</span><span style="color:var(--muted);font-size:12px">${w.phone}</span>`;
+    meta.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;background:#e2e8f0;padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px;color:#1e293b">${w.flag} ${w.country}</span>${isHandoff ? '<span style="background:#fee2e2;color:#dc2626;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #f87171">HUMAN</span>' : ''}${isMuted ? '<span style="background:#fef3c7;color:#b45309;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #fbbf24">MUTED</span>' : ''}<span class="stage st-${chatStage(id).key}">${chatStage(id).label}</span><span style="display:inline-block;color:var(--muted);font-size:12px">${w.phone}</span><span style="display:inline-block;color:var(--muted);font-size:11px">${h.length} msgs</span>`;
 
-    const last = h.length ? cleanText(h[h.length - 1]) : '';
-    const lastSpan = el('span', '', last);
+    const lastMsg = h.length ? h[h.length - 1] : null;
+    const prefix = !lastMsg ? '' : lastMsg.role !== 'model' ? '' : lastMsg.sender === 'staff' ? 'Staff: ' : 'Bot: ';
+    const lastSpan = el('span', 'lastline', prefix + (lastMsg ? cleanText(lastMsg) : ''));
     lastSpan.style.cssText = 'font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;';
 
     b.append(top, meta, lastSpan);
-    b.addEventListener('click', () => { selected = id; renderPeople(); renderThread(true); });
+    b.addEventListener('click', () => { selected = id; pendingNew[id] = 0; renderPeople(); renderThread(true); });
+    b.addEventListener('contextmenu', e => { e.preventDefault(); openDetail(id, e.clientX, e.clientY); });
+    let pressTimer = 0;
+    b.addEventListener('touchstart', e => { const t = e.touches[0]; pressTimer = setTimeout(() => openDetail(id, t.clientX, t.clientY), 550); }, {passive:true});
+    ['touchend', 'touchmove', 'touchcancel'].forEach(ev => b.addEventListener(ev, () => clearTimeout(pressTimer), {passive:true}));
     list.appendChild(b);
   });
+  list.scrollTop = keepScroll;
+  if (detailState) openDetail(detailState.id, detailState.x, detailState.y, true);
 }
+
+const lastCount = {}, pendingNew = {};
 function renderThread(jump){
   const box = $('thread');
   const stick = jump || box.scrollTop + box.clientHeight >= box.scrollHeight - 60;
+  const prevTop = box.scrollTop;
   box.innerHTML = '';
   if (!selected || !histories[selected]){
     box.appendChild(blank('Pick a conversation', 'Select a person on the left to read everything they have said to the bot.'));
     return;
   }
-  const w = whoIs(selected);
-  const isHandoff = !!humanHandoffs[selected];
-  const isMuted = !!ignoredChats[selected];
-  const head = el('div');
-  head.style.cssText = 'position:sticky;top:0;background:#f7f9fb;padding:10px 0;z-index:2;border-bottom:1px solid var(--line);margin-bottom:10px;';
-  head.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-      <div>
-        <div style="display:flex;align-items:center;gap:8px">
-          <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ink)">${w.hasRealName ? w.name : w.phone}</h3>
-          <span style="font-size:12px;font-weight:700;background:#e2e8f0;padding:3px 9px;border-radius:12px;color:#1e293b;display:inline-flex;align-items:center;gap:4px">
-            ${w.flag} ${w.country}
-          </span>
-          ${isHandoff ? '<span style="font-size:11px;font-weight:800;background:#fee2e2;color:#dc2626;padding:3px 8px;border-radius:10px;border:1px solid #f87171">HUMAN HANDOFF ACTIVE</span>' : ''}
-          ${isMuted ? '<span style="font-size:11px;font-weight:800;background:#fef3c7;color:#b45309;padding:3px 8px;border-radius:10px;border:1px solid #fbbf24">MUTED</span>' : ''}
-        </div>
-        <div style="font-size:12.5px;color:var(--muted);margin-top:2px">${w.phone}</div>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px">
-        ${isHandoff ? `<button onclick="socket.emit('resume_ai', '${selected}')" style="background:#16a34a;color:#fff;border:0;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px">Resume AI</button>` : ''}
-        <button onclick="socket.emit('toggle_ignore', '${selected}')" style="background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;">${isMuted ? 'Unmute' : 'Mute'}</button>
-        <button onclick="if(confirm('Delete this entire conversation?')) { socket.emit('delete_chat', '${selected}'); selected = null; }" style="background:#fee2e2;color:#dc2626;border:1px solid #f87171;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;">Delete</button>
-      </div>
-    </div>
-  `;
-  histories[selected].forEach((h, idx) => {
+  const hist = histories[selected];
+  if (lastCount[selected] !== undefined && hist.length > lastCount[selected]) pendingNew[selected] = (pendingNew[selected] || 0) + (hist.length - lastCount[selected]);
+  lastCount[selected] = hist.length;
+  let prevDay = '';
+  hist.forEach((h, idx) => {
+    const at = msgAt(h);
+    const dk = dayKey(at);
+    if (dk && dk !== prevDay){ box.appendChild(el('div', 'daysep', dayLabel(at))); prevDay = dk; }
     const d = el('div', 'msg ' + (h.role === 'model' ? 'bot' : 'user'));
+    if (at) d.title = fmtFull(at);
+    if (h.sender === 'staff') d.append(el('div', 'who', 'Staff' + (h.staff ? ' \u00b7 ' + h.staff : '')));
     const txt = cleanText(h);
     if (txt) d.append(document.createTextNode(txt));
     const imgData = (h.parts && h.parts[0] && h.parts[0].image) || h.image;
@@ -1305,10 +1382,122 @@ function renderThread(jump){
     }
     const rc = h.parts && h.parts[0] && h.parts[0].receipt;
     if (rc) d.append(receiptCard(rc, selected, idx));
+    if (at) d.append(el('span', 'mt', fmtClock(at)));
     box.appendChild(d);
   });
-  if (stick) box.scrollTop = box.scrollHeight;
+  if (stick){ pendingNew[selected] = 0; box.scrollTop = box.scrollHeight; }
+  else {
+    box.scrollTop = prevTop; // do not yank the reader away from older messages
+    if (pendingNew[selected] > 0){
+      const n = pendingNew[selected];
+      const pill = el('button', 'newpill', n + ' new message' + (n > 1 ? 's' : '') + ' \u2193');
+      pill.onclick = () => { pendingNew[selected] = 0; pill.remove(); box.scrollTop = box.scrollHeight; };
+      box.appendChild(pill);
+    }
+  }
 }
+$('thread').addEventListener('scroll', () => {
+  const box = $('thread');
+  if (selected && pendingNew[selected] && box.scrollTop + box.clientHeight >= box.scrollHeight - 60){
+    pendingNew[selected] = 0;
+    const p = box.querySelector('.newpill'); if (p) p.remove();
+  }
+});
+
+/* ---------- right-click chat details: where is this customer in the script? ---------- */
+const SCRIPT_STEPS = [
+  {k:'name',               label:'Name',                 stages:['name'],                  done:f => f.name},
+  {k:'account',            label:'Trading account',      stages:['account','verification'], done:f => f.account === 'existing'},
+  {k:'experience',         label:'Trading experience',   stages:['experience'],            done:f => f.experience},
+  {k:'motivation',         label:'Goal / motivation',    stages:['motivation'],            done:f => f.motivation},
+  {k:'learning',           label:'Learning source',      stages:['learning'],              done:f => f.learning},
+  {k:'schedule',           label:'Schedule',             stages:['schedule'],              done:f => f.schedule},
+  {k:'capital',            label:'Starting capital',     stages:['capital'],               done:f => f.capital},
+  {k:'packagesDiscussed',  label:'Packages explained',   stages:['offer'],                 done:f => f.packagesDiscussed},
+  {k:'selectedPackage',    label:'Package chosen',       stages:['decision'],              done:f => f.selectedPackage},
+  {k:'paymentTimeline',    label:'Payment timeline',     stages:['timeline'],              done:f => f.paymentTimeline},
+  {k:'paymentRoute',       label:'Payment route',        stages:['route'],                 done:f => f.paymentRoute},
+  {k:'paymentReported',    label:'Payment reported',     stages:['payment','payment_review'], done:f => f.paymentReported},
+  {k:'accessReceived',     label:'Onboarding / access',  stages:['onboarding','support'],  done:f => f.accessReceived}
+];
+let detailState = null;
+function closeDetail(){ detailState = null; const d = $('chatDetail'); if (d) d.remove(); }
+function openDetail(id, x, y, refresh){
+  const old = $('chatDetail'); if (old) old.remove();
+  if (!histories[id]){ detailState = null; return; }
+  detailState = {id, x, y};
+  const h = histories[id], w = whoIs(id), phone = id.split('@')[0];
+  const prof = contactProfiles[phone] || {};
+  const j = prof.journey || null;
+  const facts = (j && j.facts) || {};
+  const val = {}; Object.keys(facts).forEach(k => { val[k] = facts[k] && facts[k].value; });
+  const d = el('div'); d.id = 'chatDetail';
+  const sect = t => { const s = el('div', 'cd-h', t); d.appendChild(s); };
+  const row = (k, v) => { const r = el('div', 'cd-row'); r.append(el('span', 'k', k), el('span', 'v', v)); d.appendChild(r); };
+
+  const head = el('div', 'cd-title');
+  head.append(el('b', '', w.hasRealName ? w.name : w.phone));
+  const x1 = el('button', 'cd-x', '\u2715'); x1.onclick = closeDetail; head.append(x1);
+  d.appendChild(head);
+  d.appendChild(el('div', 'cd-sub', w.flag + ' ' + w.country + ' \u00b7 ' + w.phone));
+
+  // --- script progress
+  sect('Script progress');
+  const curStage = j && j.stage;
+  const doneFlags = SCRIPT_STEPS.map(s => !!s.done(val));
+  const curIdx = j ? SCRIPT_STEPS.findIndex(s => s.stages.includes(curStage)) : -1;
+  const doneCount = doneFlags.filter(Boolean).length;
+  const bar = el('div', 'cd-bar'); const fill = el('i'); fill.style.width = Math.round(doneCount / SCRIPT_STEPS.length * 100) + '%'; bar.appendChild(fill); d.appendChild(bar);
+  d.appendChild(el('div', 'cd-sub', j ? (doneCount + ' of ' + SCRIPT_STEPS.length + ' steps captured \u00b7 now at: ' + (curIdx >= 0 ? SCRIPT_STEPS[curIdx].label : curStage)) : 'Tracking starts after the bot\u2019s next reply. Current stage: ' + chatStage(id).label));
+  if (j) {
+    const ul = el('div', 'cd-steps');
+    SCRIPT_STEPS.forEach((s, i) => {
+      const st = doneFlags[i] ? 'done' : i === curIdx ? 'now' : 'todo';
+      const li = el('div', 'cd-step ' + st);
+      li.append(el('span', 'ic', st === 'done' ? '\u2713' : st === 'now' ? '\u25cf' : '\u25cb'));
+      const t = el('span', 'tx', s.label);
+      const f = facts[s.k];
+      if (doneFlags[i] && f) { const ev = (typeof f.value === 'string' && f.value.length < 40 ? f.value : (f.text || '')).replace(/\s+/g, ' ').slice(0, 70); if (ev) t.append(el('small', '', ev)); }
+      li.append(t); ul.appendChild(li);
+    });
+    d.appendChild(ul);
+    if (j.nextAction) { const nx = el('div', 'cd-next'); nx.append(el('b', '', 'Bot\u2019s next move: '), document.createTextNode(j.nextAction)); d.appendChild(nx); }
+  }
+
+  // --- conversation
+  sect('Conversation');
+  const cust = h.filter(m => m.role !== 'model').length;
+  const staffN = h.filter(m => m.sender === 'staff').length;
+  const botN = h.length - cust - staffN;
+  const times = h.map(msgAt).filter(Boolean);
+  row('Messages', h.length + '  (customer ' + cust + ' \u00b7 bot ' + botN + ' \u00b7 staff ' + staffN + ')');
+  if (times.length){ row('First contact', fmtFull(Math.min(...times))); row('Last activity', fmtFull(Math.max(...times)) + ' (' + ago(Math.max(...times)) + ' ago)'); }
+  const last = h[h.length - 1];
+  if (last){
+    const ho = humanHandoffs[id];
+    row('Waiting on', ho ? 'Staff (AI paused)' : last.role !== 'model' ? 'A reply \u2014 customer spoke last' : 'The customer \u2014 ' + (last.sender === 'staff' ? 'staff' : 'bot') + ' spoke last');
+    if (ho) row('Handoff reason', (ho.reason || 'Staff review') + (ho.at ? ' \u00b7 since ' + fmtFull(ho.at) : ''));
+  }
+  if (ignoredChats[id]) row('Status', 'Muted \u2014 the AI will not reply');
+  const pm = [...h].reverse().find(m => m.persona_profile);
+  if (pm){ const p = pm.persona_profile; const bits = [p.experience_level, p.budget_tier, p.communication_style].filter(v => v && v !== 'unknown'); if (bits.length) row('Profile', bits.join(' \u00b7 ')); }
+
+  // --- actions
+  const act = el('div', 'cd-act');
+  const mk = (txt, fn) => { const b = el('button', '', txt); b.onclick = () => { fn(); closeDetail(); }; act.appendChild(b); };
+  mk('Open chat', () => { selected = id; pendingNew[id] = 0; renderPeople(); renderThread(true); showTab('chats'); });
+  if (humanHandoffs[id]) mk('Resume AI', () => socket.emit('resume_ai', id));
+  mk(ignoredChats[id] ? 'Unmute' : 'Mute', () => socket.emit('toggle_ignore', id));
+  d.appendChild(act);
+
+  document.body.appendChild(d);
+  const r = d.getBoundingClientRect();
+  d.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
+  d.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
+}
+document.addEventListener('mousedown', e => { if (detailState && !e.target.closest('#chatDetail')) closeDetail(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && detailState) closeDetail(); });
+window.addEventListener('resize', closeDetail);
 
 /* ---------- Team Member Alert Banner ---------- */
 socket.on('team_alert', alertData => {
@@ -2148,7 +2337,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 600);
       };
     }
-  }
 });
 </script>
 
