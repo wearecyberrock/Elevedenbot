@@ -23,6 +23,7 @@ set -e
 git -c safe.directory=/opt/Elevedenbot \
   -c core.sshCommand='ssh -i /root/.ssh/eleveden_git -o IdentitiesOnly=yes' \
   -C /opt/Elevedenbot pull --ff-only origin main
+chown -R eleveden:eleveden /opt/Elevedenbot
 cd '/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean'
 python3 scripts/cloud-admin.py --reset --username shakiradmin --service eleveden
 )
