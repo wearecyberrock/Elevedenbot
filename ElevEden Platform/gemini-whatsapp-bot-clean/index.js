@@ -1363,6 +1363,19 @@ io.on('connection', (socket) => {
     }
   });
 
+  const registerCheckupAndBroadcast = require('./modules/broadcast/checkupService');
+  registerCheckupAndBroadcast(socket, io, {
+    userHistories,
+    client,
+    isBotReady: () => isBotReady,
+    saveMemory,
+    guiLog,
+    llm,
+    primaryBusinessBot,
+    contactProfiles,
+    historyAsText
+  });
+
   socket.emit('daily_stats', getDailyStats());
   emitScores(socket);
   socket.on('get_scores', () => emitScores(socket));
