@@ -2,7 +2,8 @@
 
 **EFFECTIVE DATE:** October 12, 2026  
 **AUTHOR & INTELLECTUAL PROPERTY OWNER:** Shakir ("Developer" / "Author" / "Licensor")  
-**SOFTWARE ASSET:** ElevEden AI Platform, Autonomous Bot Engine, Unified Multi-Agent Architecture, and all associated source code, algorithms, prompts, configurations, and documentation ("The Software").  
+**PRIMARY JURISDICTION:** Jamaica (Commonwealth of Jamaica & International WIPO/Berne Convention Frameworks)  
+**SOFTWARE ASSET:** ElevEden AI Platform, Autonomous WhatsApp Engine, Unified Multi-Agent Architecture, and all associated source code, algorithms, prompts, configurations, and documentation ("The Software").  
 **REPOSITORY:** https://github.com/wearecyberrock/Elevedenbot.git  
 
 ---
@@ -21,7 +22,7 @@ IF YOU DO NOT AGREE TO THESE TERMS IN THEIR ENTIRETY, YOU ARE NOT AUTHORIZED TO 
 
 1.2. **No Transfer of Rights:** No transfer of copyright, patent rights, trade secret ownership, or commercial exploitation rights is granted or implied by providing repository access, collaborator privileges, or deployment access to any party, including company founders, executives, CEOs, investors, or clients.
 
-1.3. **International Protection:** This work is protected under international copyright conventions, including the Berne Convention for the Protection of Literary and Artistic Works, the WIPO Copyright Treaty, and the intellectual property laws of relevant jurisdictions.
+1.3. **International & Domestic Protection:** This work is protected under the Copyright Act of Jamaica, international copyright conventions including the Berne Convention for the Protection of Literary and Artistic Works, the WIPO Copyright Treaty, and the intellectual property laws of relevant jurisdictions.
 
 ---
 
@@ -29,7 +30,7 @@ IF YOU DO NOT AGREE TO THESE TERMS IN THEIR ENTIRETY, YOU ARE NOT AUTHORIZED TO 
 
 2.1. **Permitted Scope:** Access to this repository is granted strictly for internal evaluation, operational oversight, or collaborative execution under the explicit, written direction of Shakir.
 
-2.2. **Sole Discretion of the Author (Paid vs. Free):** Any ongoing use, production deployment, commercialization, or operational running of The Software requires an express, signed written license agreement or waiver issued personally by Shakir. **Shakir retains the absolute, unilateral discretion to determine whether to grant such license for free (a written royalty-free authorization) or to require a commercial payment/licensing fee in an amount determined solely by Shakir.**
+2.2. **Sole Discretion of the Author (Paid vs. Free):** Any ongoing use, production deployment, commercialization, or operational running of The Software requires an express, signed written license agreement or waiver issued personally by Shakir. **Shakir retains the absolute, unilateral discretion to determine whether to grant such license for free (a written royalty-free authorization signed by Shakir) or to require a commercial payment/licensing fee in an amount determined solely by Shakir (standard baseline: $250,000.00 JMD / month or ~$1,600.00 USD / month).**
 
 2.3. **Prohibited Activities:** Under no circumstances shall any user, recipient, executive, partner, or client:
 * Copy, clone, distribute, export, or mirror this codebase to external servers, private accounts, or third-party infrastructure without Shakir's prior written consent.
@@ -48,9 +49,10 @@ IF YOU DO NOT AGREE TO THESE TERMS IN THEIR ENTIRETY, YOU ARE NOT AUTHORIZED TO 
 
 ---
 
-### SECTION 4: VALUATION, LIQUIDATED DAMAGES, AND UNAUTHORIZED APPROPRIATION
+### SECTION 4: TRUE VALUATION, LIQUIDATED DAMAGES, AND UNAUTHORIZED APPROPRIATION
 
-4.1. **Agreed System Valuation:** Based on the extensive proprietary architecture, multi-tenant LLM orchestration, customized sales funnel automation, automated WhatsApp socket engineering, security auditing pipelines, and over 450+ engineering hours invested in this system, the minimum commercial development and intellectual property valuation of The Software is agreed to be **$100,000.00 USD (One Hundred Thousand United States Dollars)**.
+4.1. **Agreed System Valuation:** Based on the extensive proprietary architecture, multi-tenant LLM orchestration, customized sales funnel automation, automated WhatsApp socket clustering, security auditing pipelines, and over 450+ engineering hours invested in this system, the minimum commercial development and intellectual property valuation of The Software is agreed to be:
+$$\mathbf{\$35,000.00\text{ USD}}\quad\text{or}\quad\mathbf{\$5,500,000.00\text{ JMD}}\quad\text{(Five Million Five Hundred Thousand Jamaican Dollars)}$$
 
 4.2. **Liquidated Damages for Unauthorized Use / Expropriation:** If any recipient, executive, CEO, affiliate, or company:
 * Uses, hosts, commercializes, forks, retains, or deploys this software without an explicit, signed written authorization from Shakir (whether Shakir has elected to grant it for free or for payment);
@@ -60,21 +62,23 @@ IF YOU DO NOT AGREE TO THESE TERMS IN THEIR ENTIRETY, YOU ARE NOT AUTHORIZED TO 
 
 **THE OFFENDING PARTY SHALL AUTOMATICALLY AND IRREVOCABLY BECOME LIABLE TO PAY SHAKIR LIQUIDATED DAMAGES IN THE AMOUNT OF:**
 
-$$\mathbf{\$100,000.00\text{ USD}}\quad\text{(One Hundred Thousand United States Dollars)}$$
+$$\mathbf{\$35,000.00\text{ USD}}\quad\text{or}\quad\mathbf{\$5,500,000.00\text{ JMD}}\quad\text{(Five Million Five Hundred Thousand Jamaican Dollars)}$$
 
-4.3. **Reasonableness of Liquidated Damages:** Both parties acknowledge that actual damages in cases of intellectual property theft, code appropriation, and trade secret misappropriation are difficult to quantify precisely, and that this $100,000.00 USD liquidated damages figure represents a reasonable, fair, and mutually agreed pre-estimate of baseline damages, development replacement cost, and proprietary enterprise loss, and is not a penalty.
+4.3. **Reasonableness of Liquidated Damages:** Both parties acknowledge that actual damages in cases of intellectual property theft, code appropriation, and trade secret misappropriation are difficult to quantify precisely, and that this $35,000.00 USD / $5,500,000.00 JMD liquidated damages figure represents a reasonable, fair, commercially realistic, and mutually agreed pre-estimate of baseline damages, development replacement cost, and proprietary enterprise loss, and is not a penalty.
 
 4.4. **Disgorgement of Profits:** In addition to the liquidated damages specified in Section 4.2, the Author retains the right to demand **100% disgorgement of all gross revenues and profits** generated directly or indirectly through the unauthorized use of The Software.
 
-4.5. **Legal Fees and Costs:** The offending party shall bear full liability for all attorney fees, forensic analysis fees, court filing costs, and international collection expenses incurred by Shakir in enforcing this agreement.
+4.5. **Legal Fees and Costs:** The offending party shall bear full liability for all attorney fees, forensic analysis fees, court filing costs, and international/domestic collection expenses incurred by Shakir in enforcing this agreement.
 
 ---
 
 ### SECTION 5: GOVERNING LAW & SEVERABILITY
 
-5.1. **Severability:** If any provision of this agreement is found to be invalid or unenforceable by a court of competent jurisdiction, the remaining provisions shall continue in full force and effect.
+5.1. **Governing Law:** This agreement is governed by the laws of Jamaica and applicable international intellectual property treaties. Any legal action or dispute arising out of unauthorized appropriation shall be submitted to the Commercial Division of the Supreme Court of Jamaica or competent international arbitral forums at the election of the Author.
 
-5.2. **Injunctive Relief:** The unauthorized use, disclosure, or distribution of this proprietary software will cause irreparable harm. Shakir is entitled to seek emergency injunctive relief, restraining orders, and asset freezes in addition to monetary damages.
+5.2. **Severability:** If any provision of this agreement is found to be invalid or unenforceable, the remaining provisions shall continue in full force and effect.
+
+5.3. **Injunctive Relief:** The unauthorized use, disclosure, or distribution of this proprietary software will cause irreparable harm. Shakir is entitled to seek emergency injunctive relief, restraining orders, and asset freezes in addition to monetary damages.
 
 ---
 
