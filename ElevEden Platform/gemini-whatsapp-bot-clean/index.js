@@ -1800,10 +1800,11 @@ async function initWhatsAppClient(sessionFolder) {
   if (!sessionFolder) {
     if (process.env.STAY_LOGGED_IN === 'true') {
       let candidate = '';
-      if (process.env.ACTIVE_PHONE) {
-        candidate = process.env.ACTIVE_PHONE.replace(/[^0-9]/g, '');
-      } else if (fs.existsSync(path.join(__dirname, '.active_device'))) {
+      if (fs.existsSync(path.join(__dirname, '.active_device'))) {
         try { candidate = fs.readFileSync(path.join(__dirname, '.active_device'), 'utf8').trim().replace(/[^0-9]/g, ''); } catch (e) {}
+      }
+      if (!candidate && process.env.ACTIVE_PHONE) {
+        candidate = process.env.ACTIVE_PHONE.replace(/[^0-9]/g, '');
       }
       if (!candidate && (process.env.ADMIN_PHONE || process.env.CREATOR_PHONE)) {
         candidate = (process.env.ADMIN_PHONE || process.env.CREATOR_PHONE || '').replace(/[^0-9]/g, '');
