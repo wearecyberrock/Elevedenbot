@@ -1,6 +1,6 @@
 # PROPRIETARY SOFTWARE LICENSE & INTELLECTUAL PROPERTY NOTICE
 
-Copyright (c) 2026 Shakir. All Rights Reserved.  
+Copyright (c) 2026 Shakir and Adriel. All Rights Reserved.  
 Jurisdiction: Jamaica & International Copyright Conventions (Berne/WIPO).
 
 ### STRICTLY PROPRIETARY AND CONFIDENTIAL
