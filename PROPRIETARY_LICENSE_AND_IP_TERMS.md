@@ -1,5 +1,5 @@
-dont pay much to this not set in stone # PROPRIETARY INTELLECTUAL PROPERTY, COMMERCIAL LICENSE, AND UNAUTHORIZED APPROPRIATION AGREEMENT
-
+ # PROPRIETARY INTELLECTUAL PROPERTY, COMMERCIAL LICENSE, AND UNAUTHORIZED APPROPRIATION AGREEMENT
+dont pay much to this not set in stone
 **EFFECTIVE DATE:** October 12, 2026  
 **AUTHOR & INTELLECTUAL PROPERTY OWNER:** Shakir ("Developer" / "Author" / "Licensor") and Adriel  
 **PRIMARY JURISDICTION:** Jamaica (Commonwealth of Jamaica & International WIPO/Berne Convention Frameworks)  
