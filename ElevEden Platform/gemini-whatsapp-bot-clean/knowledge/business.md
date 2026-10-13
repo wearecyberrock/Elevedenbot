@@ -2,9 +2,9 @@
 https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/
 
 ## Packages
-- STARTER: Blueprint Starter, ,000 JMD. Includes: Complete Blueprint trading course, weekly mentorship, live market breakdowns, trading psychology, risk management, and community support. Best for: Independent learners.
-- PRO: Blueprint Pro, ,000 JMD (or USD ). Includes: Full training, mentorship, community support, live trading sessions, execution walkthroughs, and account-growth reviews. Best for: Traders wanting guided execution without highest-touch coaching.
-- ELITE: Blueprint Elite, ,000 JMD (or USD ). Includes: Full training and community, plus 1-on-1 coaching, individual account reviews, performance analysis, trading-journal reviews, and personalized improvement plan. Best for: High-touch personalized development.
+- STARTER: Blueprint Starter, $25,000 JMD (or $165 USD). Includes: Complete Blueprint trading course, weekly mentorship, live market breakdowns, trading psychology, risk management, and community support. Best for: Independent learners.
+- PRO: Blueprint Pro, $50,000 JMD (or $330 USD). Includes: Full training, mentorship, community support, live trading sessions, execution walkthroughs, and account-growth reviews. Best for: Traders wanting guided execution without highest-touch coaching.
+- ELITE: Blueprint Elite, $100,000 JMD (or $650 USD). Includes: Full training and community, plus 1-on-1 coaching, individual account reviews, performance analysis, trading-journal reviews, and personalized improvement plan. Best for: High-touch personalized development.
 - Free options: Free community group, demo account setup guide, weekly public market breakdown video.
 
 ## REAL OFFERS

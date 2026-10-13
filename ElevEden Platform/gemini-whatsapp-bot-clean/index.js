@@ -334,6 +334,7 @@ function guiLog(msg, color = "#a9a9a9") {
 const SYSTEM_PROMPT_FILE = path.join(__dirname, 'prompts', 'system_prompt.txt');
 const BUSINESS_FILE = path.join(__dirname, 'knowledge', 'business.md');
 const PLAYBOOK_FILE = path.join(__dirname, 'knowledge', 'playbook.md');
+const HUNT_PLAYBOOK_FILE = path.join(__dirname, 'knowledge', 'hunt_mode_playbook.md');
 const EXAMPLES_FILE = path.join(__dirname, 'knowledge', 'examples.md');
 const ARCHITECTURE_FILE = path.join(__dirname, 'knowledge', 'system_architecture.md');
 let architectureText = "";
@@ -341,6 +342,7 @@ let architectureText = "";
 let systemPromptText = "";
 let businessFactsText = "";
 let playbookText = "";
+let huntPlaybookText = "";
 let examplesText = "";
 
 function loadKnowledgeFiles() {
@@ -348,9 +350,10 @@ function loadKnowledgeFiles() {
     if (fs.existsSync(SYSTEM_PROMPT_FILE)) systemPromptText = fs.readFileSync(SYSTEM_PROMPT_FILE, 'utf8');
     if (fs.existsSync(BUSINESS_FILE)) businessFactsText = fs.readFileSync(BUSINESS_FILE, 'utf8');
     if (fs.existsSync(PLAYBOOK_FILE)) playbookText = fs.readFileSync(PLAYBOOK_FILE, 'utf8');
+    if (fs.existsSync(HUNT_PLAYBOOK_FILE)) huntPlaybookText = fs.readFileSync(HUNT_PLAYBOOK_FILE, 'utf8');
     if (fs.existsSync(EXAMPLES_FILE)) examplesText = fs.readFileSync(EXAMPLES_FILE, 'utf8');
     if (fs.existsSync(ARCHITECTURE_FILE)) architectureText = fs.readFileSync(ARCHITECTURE_FILE, 'utf8');
-    console.log("ðŸ“œ All knowledge files (system prompt, business, playbook, examples) loaded!");
+    console.log("📜 All knowledge files (system prompt, business, playbook, hunt mode, examples) loaded!");
   } catch (e) {
     console.error("Error loading knowledge files:", e);
   }
@@ -361,7 +364,7 @@ loadKnowledgeFiles();
 const knowledgeDir = path.join(__dirname, 'knowledge');
 if (fs.existsSync(knowledgeDir)) {
   fs.watch(knowledgeDir, (eventType, filename) => {
-    console.log(`ðŸ”„ Knowledge file ${filename} modified! Hot-reloading...`);
+    console.log(`🔄 Knowledge file ${filename} modified! Hot-reloading...`);
     loadKnowledgeFiles();
     updateGUIKeys();
   });
@@ -372,12 +375,14 @@ const { buildContextAwarePrompt } = require('./contextRetriever.js');
 function buildSystemInstruction(chatId = null) {
   let prompt = buildContextAwarePrompt(chatId, userHistories, systemPromptText, playbookText);
   prompt += stageHint(chatId);
+  let isDevChat = false;
   if (chatId) {
     const rawNum = chatId.split('@')[0];
     const profile = contactProfiles[rawNum];
     prompt += '\nCustomer-stated profile: ' + require('./customerProfile').profileContext(profile);
     const contactName = String(profile?.name || profile?.fields?.name?.value || '').toLowerCase();
     const isDeveloper = rawNum === '109053598531679' || rawNum === '18768090451' || contactName.includes('shakir') || contactName.includes('creator');
+    isDevChat = isDeveloper;
     if (isDeveloper) {
       prompt += '\n\n=== SPECIAL IDENTITY: SHAKIR (SYSTEM CREATOR & MASTER DEVELOPER) ===\n' +
         'You are speaking with Shakir, your creator and master system developer. ' +
@@ -386,6 +391,11 @@ function buildSystemInstruction(chatId = null) {
         'Speak freely, naturally, casually, and respectfully as his AI assistant. ' +
         'He is fully authorized to inspect system diagnostics, history logs, and test your memory recall.';
     }
+  }
+  if (!isDevChat && require('./modules/broadcast/checkupService').isHuntModeActive(chatId)) {
+    prompt += '\n\n=== 🔥 HUNT MODE ACTIVE: ELITE PROACTIVE WHATSAPP CLOSER ===\n' +
+      (huntPlaybookText || '') +
+      '\nCRITICAL HUNT MODE OVERRIDE: You are in HUNT MODE for this lead. Answer their question concisely in 1-2 short sentences, bridge to a high-value BURMONTE outcome (live trading walkthroughs, 1-on-1 mentorship, risk management, or setting up their free Deriv account), and ALWAYS end your message with ONE clear, low-friction forward-moving question that pulls them to the next stage of the funnel. NEVER end with a passive statement like "Let me know if you have questions!".';
   }
   if (chatId && primaryHistoryStatus.get(chatId) === 'unavailable') prompt += '\nPrevious WhatsApp history could not be read. Do not assume this is a new lead; ask only for context needed for the current request.';
   prompt += "\n\nCRITICAL CONVERSATION RULE: Review the conversation history carefully before replying. NEVER claim you cannot remember or access previous messages. NEVER repeat questions, stages, or sales pitches that have already been answered or completed in the prior messages.";

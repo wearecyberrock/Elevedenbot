@@ -1,4 +1,44 @@
-// Backend socket handlers & Automatic Cold-Lead Re-Engagement Watcher
+const fs = require('fs');
+const path = require('path');
+
+// Persistent Hunt Mode state (Global & Per-Chat)
+const HUNT_MODE_FILE = path.join(__dirname, '..', '..', 'data', 'hunt_mode.json');
+let huntState = { global: false, chats: {} };
+
+function loadHuntState() {
+  try {
+    if (fs.existsSync(HUNT_MODE_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(HUNT_MODE_FILE, 'utf8'));
+      huntState = {
+        global: !!parsed.global,
+        chats: (parsed.chats && typeof parsed.chats === 'object') ? parsed.chats : {}
+      };
+    }
+  } catch (e) {
+    huntState = { global: false, chats: {} };
+  }
+}
+
+function saveHuntState() {
+  try {
+    fs.mkdirSync(path.dirname(HUNT_MODE_FILE), { recursive: true });
+    fs.writeFileSync(HUNT_MODE_FILE, JSON.stringify(huntState, null, 2));
+  } catch (e) {}
+}
+
+loadHuntState();
+
+function isHuntModeActive(chatId) {
+  if (huntState.global) return true;
+  if (!chatId) return false;
+  return !!huntState.chats[chatId];
+}
+
+function getHuntState() {
+  return huntState;
+}
+
+// Backend socket handlers & Automatic Cold-Lead / Hunt Re-Engagement Watcher
 let coldLeadWatcherInterval = null;
 const coldLeadInFlight = new Set();
 
@@ -28,11 +68,12 @@ function startColdLeadWatcher(io, context) {
     if (!activeClient || !isBotReady()) return;
 
     const now = Date.now();
-    const MIN_COLD_MS = 5 * 60 * 1000;   // 5 minutes quiet
-    const MAX_COLD_MS = 60 * 60 * 1000;  // Within the last 60 minutes (currently talking)
+    const STANDARD_COLD_MS = 5 * 60 * 1000; // 5 minutes quiet for standard chats
+    const HUNT_COLD_MS = 3 * 60 * 1000;     // 3 minutes quiet when Hunt Mode is ON
+    const MAX_COLD_MS = 90 * 60 * 1000;      // Active conversation window (90 mins)
 
     for (const [chatId, history] of Object.entries(userHistories || {})) {
-      if (!Array.isArray(history) || history.length < 2) continue;
+      if (!Array.isArray(history) || history.length < 1) continue;
       if (chatId.endsWith('@g.us') || chatId === 'status@broadcast') continue;
 
       // Skip developer/creator test chat
@@ -42,20 +83,20 @@ function startColdLeadWatcher(io, context) {
       // Skip chats paused for human handoff or ignored
       if ((humanHandoffs && humanHandoffs[chatId]) || (ignoredChats && ignoredChats[chatId])) continue;
 
+      const huntActive = isHuntModeActive(chatId);
       const lastMsg = history[history.length - 1];
       if (!lastMsg || lastMsg.role !== 'model') continue;
-
-      // Never send more than one automatic cold follow-up after the customer's last reply
-      if (lastMsg.autoColdFollowup) continue;
 
       // Find the customer's last message
       const lastUserMsg = [...history].reverse().find(m => m.role === 'user');
       if (!lastUserMsg) continue;
 
-      // Never send more than one automatic cold follow-up after the customer's last message
       const lastUserIdx = history.lastIndexOf(lastUserMsg);
-      const alreadyFollowedUp = history.slice(lastUserIdx + 1).some(m => m.autoColdFollowup);
-      if (alreadyFollowedUp) continue;
+      const followupsSinceUser = history.slice(lastUserIdx + 1).filter(m => m.autoColdFollowup).length;
+
+      // Standard mode: max 1 auto follow-up per customer reply. Hunt Mode: max 2 spaced follow-ups (3m, then 15m).
+      const maxFollowups = huntActive ? 2 : 1;
+      if (followupsSinceUser >= maxFollowups) continue;
 
       // Skip if customer explicitly ended the conversation ("No thank you", "Bye", etc.)
       const lastUserText = String(lastUserMsg.text || lastUserMsg.parts?.[0]?.text || '').trim();
@@ -67,7 +108,11 @@ function startColdLeadWatcher(io, context) {
       if (!lastTime) continue;
 
       const idleMs = now - lastTime;
-      if (idleMs < MIN_COLD_MS || idleMs > MAX_COLD_MS) continue;
+      const requiredWaitMs = !huntActive
+        ? STANDARD_COLD_MS
+        : (followupsSinceUser === 0 ? HUNT_COLD_MS : 15 * 60 * 1000);
+
+      if (idleMs < requiredWaitMs || idleMs > MAX_COLD_MS) continue;
 
       if (coldLeadInFlight.has(chatId)) continue;
       coldLeadInFlight.add(chatId);
@@ -76,9 +121,22 @@ function startColdLeadWatcher(io, context) {
         const idleMins = Math.round(idleMs / 60000);
         const profile = (contactProfiles && contactProfiles[rawNum]) || {};
         const name = profile.name || '';
-        const transcript = historyAsText ? historyAsText(history, 10) : '';
+        const transcript = historyAsText ? historyAsText(history, 12) : '';
+        const alreadySentLink = history.some(m => (m.role === 'model' || m.role === 'assistant') && String(m.text || m.parts?.[0]?.text || '').includes('track.deriv.com'));
 
-        const prompt = `You are the friendly sales assistant for BURMONTE Blueprint Academy (Jamaican trading education & mentorship academy).
+        const prompt = huntActive
+          ? `You are in 🔥 HUNT MODE as an Elite WhatsApp Sales Closer for BURMONTE Blueprint Academy (Jamaican trading education & mentorship academy).
+You were chatting with ${name || 'this prospect'} ${idleMins} minutes ago and they went quiet.
+
+Recent conversation:
+${transcript}
+
+Apply the NEPQ + CLOSER + Micro-Commitment framework to write a punchy 1-to-2 sentence WhatsApp message (under 35 words):
+- Drop their guard warmly ("Hey ${name ? name : 'there'}, quick question—" or "Hey, you still on board with me?")
+- Bridge to a high-value outcome we provide that matches their last message (e.g. live step-by-step trade walkthroughs, risk management blueprint, 1-on-1 mentorship, or ${alreadySentLink ? 'checking if they finished opening their free Deriv account' : 'getting their free Deriv practice & live account set up: https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/'}).
+- End with ONE easy micro-commitment question they can reply to in 5 seconds.
+- Output ONLY the message text, no quotes.`
+          : `You are the friendly sales assistant for BURMONTE Blueprint Academy (Jamaican trading education & mentorship academy).
 You were just actively chatting with ${name || 'this customer'} ${idleMins} minutes ago, and they suddenly went quiet after your last message.
 
 Recent conversation:
@@ -122,16 +180,15 @@ Write a short, natural 1-to-2 sentence follow-up WhatsApp message:
 
         try { saveMemory(); } catch (e) {}
         io.emit('memory_data', userHistories);
-        guiLog(`⏰ [Auto Cold-Lead Check-in] ${chatId} went cold (${idleMins}m) — sent: "${followUpText.slice(0, 70)}..."`, '#25D366');
+        guiLog(`${huntActive ? '🔥 [HUNT MODE Auto-Push]' : '⏰ [Auto Cold-Lead Check-in]'} ${chatId} (${idleMins}m quiet) — sent: "${followUpText.slice(0, 75)}..."`, '#25D366');
       } catch (err) {
-        guiLog(`⚠️ [Auto Cold-Lead Check-in] Failed for ${chatId}: ${err.message}`, '#ffcc00');
+        guiLog(`⚠️ [Auto Check-in] Failed for ${chatId}: ${err.message}`, '#ffcc00');
       } finally {
         coldLeadInFlight.delete(chatId);
       }
     }
   }
 
-  // Run an initial scan 12 seconds after startup (once WhatsApp finishes restoring session), then every 45 seconds
   setTimeout(scanColdLeads, 12000);
   coldLeadWatcherInterval = setInterval(scanColdLeads, 45000);
 }
@@ -152,12 +209,160 @@ module.exports = function registerCheckupAndBroadcast(socket, io, context) {
     savePrimaryHandoffs
   } = context;
 
-  // Ensure the background 5-10 min cold-lead watcher is running
+  // Ensure the background cold-lead & hunt watcher is running
   startColdLeadWatcher(io, context);
 
   function resolveClient() {
     return typeof getClient === 'function' ? getClient() : client;
   }
+
+  // Send current Hunt Mode state on connect
+  socket.emit('hunt_mode_state', huntState);
+
+  socket.on('get_hunt_mode', () => {
+    socket.emit('hunt_mode_state', huntState);
+  });
+
+  // Toggle Hunt Mode (Global or Per-Chat)
+  socket.on('toggle_hunt_mode', ({ scope, chatId, enabled }) => {
+    if (scope === 'global') {
+      huntState.global = typeof enabled === 'boolean' ? enabled : !huntState.global;
+      saveHuntState();
+      io.emit('hunt_mode_state', huntState);
+      guiLog(
+        huntState.global
+          ? '🔥 [HUNT MODE: GLOBAL ON] AI is now an aggressive NEPQ/CLOSER Sales Expert across ALL chats!'
+          : '🎯 [HUNT MODE: GLOBAL OFF] Returned to standard conversational mode (per-chat Hunt settings still apply).',
+        huntState.global ? '#ff6d00' : '#ffcc00'
+      );
+      return;
+    }
+
+    if (scope === 'chat' && chatId) {
+      const next = typeof enabled === 'boolean' ? enabled : !huntState.chats[chatId];
+      if (next) {
+        huntState.chats[chatId] = true;
+      } else {
+        delete huntState.chats[chatId];
+      }
+      saveHuntState();
+      io.emit('hunt_mode_state', huntState);
+      guiLog(
+        next
+          ? `🔥 [HUNT MODE ON] AI is now actively hunting & closing ${chatId}!`
+          : `🎯 [HUNT MODE OFF] Standard mode restored for ${chatId}.`,
+        next ? '#ff6d00' : '#ffcc00'
+      );
+    }
+  });
+
+  // Proactive Initiative: "Text First" (New Number or Cold Lead) or "Push Funnel Now" on Selected Chat
+  socket.on('hunt_initiate', async ({ chatId, phone, customGoal }) => {
+    const activeClient = resolveClient();
+    if (!activeClient || !isBotReady()) {
+      guiLog('❌ WhatsApp phone is not connected. Link your phone first.', '#ff4444');
+      socket.emit('hunt_initiate_result', { ok: false, error: 'WhatsApp phone is not connected yet.' });
+      return;
+    }
+
+    let targetId = chatId || '';
+    if (!targetId && phone) {
+      const cleanDigits = String(phone).replace(/[^0-9]/g, '');
+      if (!cleanDigits) {
+        socket.emit('hunt_initiate_result', { ok: false, error: 'Please enter a valid phone number.' });
+        return;
+      }
+      targetId = cleanDigits + '@c.us';
+    }
+
+    if (!targetId) {
+      socket.emit('hunt_initiate_result', { ok: false, error: 'Select a chat or enter a phone number first.' });
+      return;
+    }
+
+    // Automatically enable Hunt Mode for this target chat
+    huntState.chats[targetId] = true;
+    saveHuntState();
+    io.emit('hunt_mode_state', huntState);
+
+    guiLog(`🔥 [HUNT INITIATIVE] Crafting proactive closer message for ${targetId}...`, '#ff6d00');
+
+    try {
+      const history = userHistories[targetId] || [];
+      const rawNum = targetId.split('@')[0];
+      const profile = (contactProfiles && contactProfiles[rawNum]) || {};
+      const name = profile.name || '';
+      const transcript = historyAsText ? historyAsText(history, 15) : '';
+      const alreadySentLink = history.some(m => (m.role === 'model' || m.role === 'assistant') && String(m.text || m.parts?.[0]?.text || '').includes('track.deriv.com'));
+
+      const isBrandNew = history.length === 0;
+      const prompt = isBrandNew
+        ? `You are in 🔥 HUNT MODE as an Elite WhatsApp Sales Closer for BURMONTE Blueprint Academy (Jamaica's premier trading education & mentorship academy).
+You are TEXTING THIS PROSPECT FIRST to initiate a warm, high-converting sales conversation.
+Prospect Name: ${name || 'there'}
+${customGoal ? `Special Context/Note: ${customGoal}` : ''}
+
+Write a short, magnetic 2-sentence permission-based WhatsApp opener (NEPQ style, max 35 words):
+- Greet them warmly like a real Jamaican mentor reaching out ("Hey${name ? ' ' + name : ''}! Reaching out from BURMONTE Blueprint Academy.")
+- Ask ONE low-friction curiosity question to get them talking (e.g. asking if they're already trading the markets or looking to learn how to build a second income stream from scratch with our step-by-step blueprint).
+- Output ONLY the message text to send, no quotes.`
+        : `You are in 🔥 HUNT MODE as an Elite WhatsApp Sales Closer for BURMONTE Blueprint Academy (Jamaican trading education & mentorship academy).
+Review the conversation history below with ${name || 'this prospect'} and take the initiative to move them to the VERY NEXT stage of the sales funnel right now.
+${customGoal ? `Admin Directive: ${customGoal}` : ''}
+
+Recent conversation:
+${transcript}
+
+Our Funnel Stages & Offers:
+1. Uncover their goal (side income vs full-time) & experience level.
+2. Get them to open their free practice/live broker account via our official Deriv signup link: https://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/ (${alreadySentLink ? 'Link was ALREADY sent earlier—ask if they finished opening it or need help!' : 'Link has NOT been sent yet—if they showed interest in starting/learning, include the link now!'}).
+3. Recommend the right package:
+   - Blueprint Starter ($25,000 JMD): Full course, weekly mentorship, risk management, community.
+   - Blueprint Pro ($50,000 JMD): Adds live trading sessions, real-time execution walkthroughs, account reviews.
+   - Blueprint Elite ($100,000 JMD): Adds 1-on-1 coaching, personal journal review, custom plan.
+4. Close payment via NCB, Scotiabank, or international payment link.
+
+Write a punchy, confident 1-to-3 sentence WhatsApp message (max 45 words) that bridges from where the chat left off and ends with ONE clear micro-commitment question. Output ONLY the message text, no quotes.`;
+
+      let textToSend = '';
+      try {
+        textToSend = (await llm.textCompletion(prompt, { prefer: 'gemini' })).trim().replace(/^["']|["']$/g, '');
+      } catch (aiErr) {
+        textToSend = isBrandNew
+          ? "Hey! Reaching out from BURMONTE Blueprint Academy—quick question, are you currently trading the markets yet, or looking to learn how to build a consistent side income from scratch?"
+          : "Hey! Just following up on our chat—are you still looking to get your trading blueprint and free practice account set up with us this week?";
+      }
+
+      // Record in chat memory BEFORE sendMessage so message_create recognizes it as a bot message
+      if (!userHistories[targetId]) userHistories[targetId] = [];
+      userHistories[targetId].push({
+        role: 'model',
+        time: Date.now(),
+        at: Date.now(),
+        sender: 'bot',
+        autoColdFollowup: true,
+        parts: [{ text: textToSend }],
+        text: textToSend
+      });
+
+      await activeClient.sendMessage(targetId, textToSend);
+
+      // Clear any human handoff so the bot automatically replies when they respond
+      if (humanHandoffs && humanHandoffs[targetId]) {
+        delete humanHandoffs[targetId];
+        try { if (savePrimaryHandoffs) savePrimaryHandoffs(); } catch (e) {}
+        io.emit('handoff_status', humanHandoffs);
+      }
+
+      try { saveMemory(); } catch (e) {}
+      io.emit('memory_data', userHistories);
+      guiLog(`🔥 [HUNT SENT] Proactive message dispatched to ${targetId}: "${textToSend}"`, '#25D366');
+      socket.emit('hunt_initiate_result', { ok: true, chatId: targetId, text: textToSend });
+    } catch (err) {
+      guiLog(`❌ [HUNT ERROR] Could not send to ${targetId}: ${err.message}`, '#ff4444');
+      socket.emit('hunt_initiate_result', { ok: false, error: err.message });
+    }
+  });
 
   // 1. Single Bot Check-up (Audit or Check-in directly from UI)
   socket.on('bot_checkup', async ({ recipient }) => {
@@ -307,3 +512,5 @@ Jamaican trading academy context (BURMONTE Blueprint Academy). Start warmly like
 };
 
 module.exports.startColdLeadWatcher = startColdLeadWatcher;
+module.exports.isHuntModeActive = isHuntModeActive;
+module.exports.getHuntState = getHuntState;

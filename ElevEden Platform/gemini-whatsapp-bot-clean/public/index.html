@@ -533,11 +533,20 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       <button data-f="quiet" aria-pressed="false" title="Bot spoke last and the client has not replied">Quiet</button>
       <button data-f="won" aria-pressed="false">Won</button>
       <button id="openBroadcastBtn" type="button" style="background:linear-gradient(135deg,var(--blue),var(--violet));color:#fff;font-weight:700;border:0;border-radius:8px;padding:5px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;"><span>⚡</span> Auto-Send / Follow-up</button>
+      <button id="globalHuntBtn" type="button" title="Toggle Autonomous Closer Hunt Mode for ALL chats" style="background:#1e293b;color:#f8fafc;font-weight:700;border:1px solid #475569;border-radius:8px;padding:5px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">🎯 Hunt Mode (All): OFF</button>
+      <button id="huntNewLeadBtn" type="button" title="Have the AI text a new phone number first using the Hunt Mode opener" style="background:linear-gradient(135deg,#ea580c,#dc2626);color:#fff;font-weight:700;border:0;border-radius:8px;padding:5px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">🔥 Text First (New Lead)</button>
       <input id="chatSearch" type="search" placeholder="Search chats  ( / )" aria-label="Search chats">
     </div>
     <div class="split">
       <div class="people" id="people"></div>
       <div class="chat-main">
+        <div id="chatHuntBar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface2);flex-wrap:wrap">
+          <div style="font-size:13px;font-weight:700;color:var(--ink)" id="chatHuntTargetLabel">Select a chat</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <button id="chatHuntToggleBtn" type="button" style="font:inherit;font-size:12px;font-weight:700;padding:5px 10px;border-radius:7px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer">🎯 Hunt This Chat: OFF</button>
+            <button id="chatHuntPushBtn" type="button" title="Make the AI take the initiative and send the next closer message right now" style="font:inherit;font-size:12px;font-weight:700;padding:5px 11px;border-radius:7px;border:0;background:linear-gradient(135deg,#ea580c,#dc2626);color:#fff;cursor:pointer">🔥 AI Push / Text Now</button>
+          </div>
+        </div>
         <div class="thread" id="thread"></div>
         <div class="sendbox">
           <input id="adminMsgInput" type="text" placeholder="Type a message to send directly as WhatsApp bot..." style="flex:1;min-width:0;font:inherit;font-size:14px;padding:9px 12px;border:1px solid var(--line);border-radius:8px">
@@ -1376,7 +1385,8 @@ function renderPeople(){
     meta.style.cssText = 'font-size:12px;margin:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
     const isHandoff = !!humanHandoffs[id];
     const isMuted = !!ignoredChats[id];
-    meta.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;background:#e2e8f0;padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px;color:#1e293b">${w.flag} ${w.country}</span>${isHandoff ? '<span style="background:#fee2e2;color:#dc2626;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #f87171">HUMAN</span>' : ''}${isMuted ? '<span style="background:#fef3c7;color:#b45309;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #fbbf24">MUTED</span>' : ''}<span class="stage st-${chatStage(id).key}">${chatStage(id).label}</span><span style="display:inline-block;color:var(--muted);font-size:12px">${w.phone}</span><span style="display:inline-block;color:var(--muted);font-size:11px">${h.length} msgs</span>`;
+    const isHunting = typeof isChatHunting === 'function' && isChatHunting(id);
+    meta.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;background:#e2e8f0;padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px;color:#1e293b">${w.flag} ${w.country}</span>${isHunting ? '<span style="background:linear-gradient(135deg,#ea580c,#dc2626);color:#fff;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;">🔥 HUNT</span>' : ''}${isHandoff ? '<span style="background:#fee2e2;color:#dc2626;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #f87171">HUMAN</span>' : ''}${isMuted ? '<span style="background:#fef3c7;color:#b45309;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #fbbf24">MUTED</span>' : ''}<span class="stage st-${chatStage(id).key}">${chatStage(id).label}</span><span style="display:inline-block;color:var(--muted);font-size:12px">${w.phone}</span><span style="display:inline-block;color:var(--muted);font-size:11px">${h.length} msgs</span>`;
 
     const lastMsg = h.length ? h[h.length - 1] : null;
     const prefix = !lastMsg ? '' : lastMsg.role !== 'model' ? '' : lastMsg.sender === 'staff' ? 'Staff: ' : 'Bot: ';
@@ -1393,10 +1403,12 @@ function renderPeople(){
   });
   list.scrollTop = keepScroll;
   if (detailState) openDetail(detailState.id, detailState.x, detailState.y, true);
+  if (typeof updateHuntUI === 'function') updateHuntUI();
 }
 
 const lastCount = {}, pendingNew = {};
 function renderThread(jump){
+  if (typeof updateHuntUI === 'function') updateHuntUI();
   const box = $('thread');
   const stick = jump || box.scrollTop + box.clientHeight >= box.scrollHeight - 60;
   const prevTop = box.scrollTop;
@@ -1729,6 +1741,126 @@ socket.on('bot_checkup_result', ({ recipient, analysis, error }) => {
   }
 });
 
+/* ---------- 🔥 Hunt Mode (Proactive Closer & Text-First Engine) ---------- */
+let huntModeState = { global: false, chats: {} };
+
+function isChatHunting(id) {
+  if (!id) return false;
+  return !!(huntModeState.global || (huntModeState.chats && huntModeState.chats[id]));
+}
+
+function updateHuntUI() {
+  const globalBtn = $('globalHuntBtn');
+  const toggleBtn = $('chatHuntToggleBtn');
+  const pushBtn = $('chatHuntPushBtn');
+  const targetLabel = $('chatHuntTargetLabel');
+
+  if (globalBtn) {
+    if (huntModeState.global) {
+      globalBtn.textContent = '🔥 Hunt Mode (All): ON';
+      globalBtn.style.background = 'linear-gradient(135deg,#ea580c,#dc2626)';
+      globalBtn.style.borderColor = '#dc2626';
+      globalBtn.style.color = '#fff';
+    } else {
+      globalBtn.textContent = '🎯 Hunt Mode (All): OFF';
+      globalBtn.style.background = '#1e293b';
+      globalBtn.style.borderColor = '#475569';
+      globalBtn.style.color = '#f8fafc';
+    }
+  }
+
+  if (targetLabel) {
+    if (selected) {
+      const w = whoIs(selected);
+      const active = isChatHunting(selected);
+      targetLabel.innerHTML = `${w.hasRealName ? w.name : w.phone} <span style="font-weight:500;color:var(--muted)">(${chatStage(selected).label})</span> ${active ? '<span style="background:linear-gradient(135deg,#ea580c,#dc2626);color:#fff;font-size:11px;padding:2px 7px;border-radius:6px;margin-left:6px">🔥 HUNTING</span>' : ''}`;
+    } else {
+      targetLabel.textContent = 'Select a conversation';
+    }
+  }
+
+  if (toggleBtn) {
+    const chatActive = selected && isChatHunting(selected);
+    toggleBtn.disabled = !selected;
+    if (chatActive) {
+      toggleBtn.textContent = huntModeState.global ? '🔥 Hunt Active (Global)' : '🔥 Hunt This Chat: ON';
+      toggleBtn.style.background = 'linear-gradient(135deg,#ea580c,#dc2626)';
+      toggleBtn.style.color = '#fff';
+      toggleBtn.style.borderColor = '#dc2626';
+    } else {
+      toggleBtn.textContent = '🎯 Hunt This Chat: OFF';
+      toggleBtn.style.background = 'var(--surface)';
+      toggleBtn.style.color = 'var(--ink)';
+      toggleBtn.style.borderColor = 'var(--line)';
+    }
+  }
+
+  if (pushBtn) {
+    pushBtn.disabled = !selected;
+  }
+}
+
+socket.on('hunt_mode_state', (state) => {
+  huntModeState = state || { global: false, chats: {} };
+  updateHuntUI();
+  renderPeople();
+});
+
+socket.on('hunt_initiate_result', ({ ok, chatId, text, error }) => {
+  const pushBtn = $('chatHuntPushBtn');
+  if (pushBtn) {
+    pushBtn.disabled = !selected;
+    pushBtn.textContent = '🔥 AI Push / Text Now';
+  }
+  if (!ok) {
+    alert('⚠️ Hunt Mode Error: ' + (error || 'Could not send message.'));
+    return;
+  }
+  if (chatId) {
+    selected = chatId;
+    renderPeople();
+    renderThread(true);
+  }
+});
+
+if ($('globalHuntBtn')) {
+  $('globalHuntBtn').onclick = () => {
+    socket.emit('toggle_hunt_mode', { scope: 'global' });
+  };
+}
+
+if ($('chatHuntToggleBtn')) {
+  $('chatHuntToggleBtn').onclick = () => {
+    if (!selected) return alert('Select a chat on the left first!');
+    if (huntModeState.global) {
+      if (confirm('Global Hunt Mode is currently ON for all chats. Do you want to turn OFF Global Hunt Mode?')) {
+        socket.emit('toggle_hunt_mode', { scope: 'global', enabled: false });
+      }
+      return;
+    }
+    socket.emit('toggle_hunt_mode', { scope: 'chat', chatId: selected });
+  };
+}
+
+if ($('chatHuntPushBtn')) {
+  $('chatHuntPushBtn').onclick = () => {
+    if (!selected) return alert('Select a chat on the left first!');
+    const pushBtn = $('chatHuntPushBtn');
+    pushBtn.disabled = true;
+    pushBtn.textContent = '⏳ Hunting...';
+    socket.emit('hunt_initiate', { chatId: selected });
+  };
+}
+
+if ($('huntNewLeadBtn')) {
+  $('huntNewLeadBtn').onclick = () => {
+    const phone = prompt('Enter the prospect\'s WhatsApp phone number with country code (e.g. 18765551234):');
+    if (!phone || !phone.trim()) return;
+    const customGoal = prompt('Optional: Any context or specific offer to mention? (Leave blank for default BURMONTE NEPQ Opener):') || '';
+    socket.emit('hunt_initiate', { phone: phone.trim(), customGoal: customGoal.trim() });
+  };
+}
+
 
 /* ---------- Evolution Engine ---------- */
 socket.on('evolution_status', data => {
@@ -1775,6 +1907,10 @@ $('runEvoBtn').addEventListener('click', () => socket.emit('run_evolution'));
 /* ---------- command panel ---------- */
 const COMMANDS = [
   // ------------------------- SYSTEM COMMANDS -------------------------
+  {name:'🔥 Hunt Mode Push (Text First / Close Selected Lead)', cmd:'cmd:hunt', desc:'Activates Hunt Mode on the selected lead and immediately sends a proactive NEPQ/CLOSER sales message to pull them down the funnel.', run:() => {
+    if(!selected) return alert('Select a chat on the left first!');
+    socket.emit('hunt_initiate', { chatId: selected });
+  }},
   {name:'Bot Check-up (Audit Selected Chat)', cmd:'cmd:checkup', desc:'Runs an instant AI diagnostic on the selected lead, analyzing their objections, funnel progress, and the best next move.', run:() => {
     if(!selected) return alert('Select a chat on the left first!');
     socket.emit('bot_checkup', { recipient: selected });
