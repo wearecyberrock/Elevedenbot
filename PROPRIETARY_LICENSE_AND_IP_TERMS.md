@@ -1,7 +1,7 @@
 # PROPRIETARY INTELLECTUAL PROPERTY, COMMERCIAL LICENSE, AND UNAUTHORIZED APPROPRIATION AGREEMENT
 
 **EFFECTIVE DATE:** October 12, 2026  
-**AUTHOR & INTELLECTUAL PROPERTY OWNER:** Shakir ("Developer" / "Author" / "Licensor")  
+**AUTHOR & INTELLECTUAL PROPERTY OWNER:** Shakir ("Developer" / "Author" / "Licensor") and Adriel  
 **PRIMARY JURISDICTION:** Jamaica (Commonwealth of Jamaica & International WIPO/Berne Convention Frameworks)  
 **SOFTWARE ASSET:** ElevEden AI Platform, Autonomous WhatsApp Engine, Unified Multi-Agent Architecture, and all associated source code, algorithms, prompts, configurations, and documentation ("The Software").  
 **REPOSITORY:** https://github.com/wearecyberrock/Elevedenbot.git  
