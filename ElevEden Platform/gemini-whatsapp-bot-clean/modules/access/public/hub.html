@@ -1,11 +1,153 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ElevEden · Workspace hub</title><script>try{document.documentElement.dataset.theme=localStorage.getItem('eleveden-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{document.documentElement.dataset.theme='dark'}</script><link rel="stylesheet" href="/eden/workspace.css"><style>
-:root{color-scheme:light;--bg:#eef1fb;--ink:#101a3a;--muted:#5b6788;--panel:#ffffffbd;--line:#35467b22;--field:#f1f4fc}:root[data-theme=dark]{color-scheme:dark;--bg:#060a18;--ink:#e9eeff;--muted:#95a2cf;--panel:#111734bc;--line:#8ca0ff2c;--field:#0d152c}*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);font:15px system-ui;line-height:1.6;margin:0}body:before{content:'';position:fixed;inset:0;z-index:-1;background:radial-gradient(ellipse at 12% 5%,#7c5cff25,transparent 50%),radial-gradient(ellipse at 90% 70%,#12bfe022,transparent 45%)}main{max-width:1250px;margin:auto;padding:28px 32px 110px}header{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:24px}.brand{font-weight:800;font-size:23px;letter-spacing:-1px}.brand span{color:#7c7cff}.account{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px}button,input{font:inherit;border:1px solid var(--line);background:var(--field);color:var(--ink);padding:10px 14px;border-radius:12px}button{cursor:pointer}.hero{padding:48px 0 28px}.eyebrow{color:var(--muted);font:11px monospace;letter-spacing:2px;text-transform:uppercase}h1{font-size:clamp(32px,5vw,52px);line-height:1.15;letter-spacing:-2px;margin:16px 0}h1 span{background:linear-gradient(110deg,#2f7cf6,#9b7bff,#ff8a45);background-clip:text;color:transparent}.hero p{color:var(--muted);max-width:620px}.toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:20px 0}#search{width:min(350px,100%)}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}.card{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:24px;background:var(--panel);backdrop-filter:blur(20px);padding:26px;box-shadow:0 15px 50px #17223b0c;text-decoration:none;color:var(--ink);transition:transform .2s,border-color .2s;min-height:250px}.card:hover{transform:translateY(-4px);border-color:var(--accent)}.icon{height:48px;width:48px;border-radius:15px;background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent);display:grid;place-items:center;font:24px monospace}.card h2{margin:22px 0 8px;font-size:23px;letter-spacing:-.5px}.card p{font-size:13px;color:var(--muted);margin:0 0 22px}.card footer{margin-top:auto;display:flex;justify-content:space-between;gap:8px;font:11px monospace;color:var(--muted)}.card footer b{color:var(--accent)}#error{color:#e15b6b}#empty{color:var(--muted)}[hidden]{display:none!important}.tip{font-size:12px;color:var(--muted);margin:28px 0}@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){main{padding:24px 18px 110px}.grid{grid-template-columns:1fr}.hero{padding-top:30px}.toolbar{flex-direction:column;align-items:stretch}.card{min-height:220px}#search{width:100%}}@media(prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
-</style></head><body><main><header><div class="brand">Elev<span>Eden</span> <small style="font-size:11px;color:var(--muted);letter-spacing:0">2.1.0</small></div><div class="account"><span id="user">Connecting…</span><button id="theme">Light mode</button><button id="logout">Sign out</button></div></header><div class="hero"><div class="eyebrow">One identity. Every workspace.</div><h1>Your bots.<br><span>Your command centre.</span></h1><p>Choose a bot or business to get started. Each workspace has its own tools, identity and conversations.</p></div><div class="toolbar"><div class="eyebrow" id="count">Discovering your workspaces…</div><select id="category" aria-label="Category"><option value="">All categories</option><option value="business_bot">Business bots</option><option value="software_tool">Software tools</option><option value="download">Downloads</option></select><a href="/catalog">Catalog & downloads ↗</a><button id="refresh">Refresh</button><input id="search" placeholder="Find a bot or business…" aria-label="Find workspace"></div><p id="error" role="alert"></p><div class="grid" id="cards"></div><p id="empty" hidden>No matching workspaces.</p><p class="tip">Tip: click <b>Ask Eden</b> (bottom-right) or press <b>Ctrl/⌘ K</b>, then type a command like “open my whatsapp dashboard”, “make a new bot” or “open chappa”. New bots, tools and downloads appear automatically. Permissions are checked when you open them.</p></main><script>
-const $=id=>document.getElementById(id);let workspaces=[],actor=null;
-function pinnedCard(){if(!actor||actor.role!=='admin')return;const a=document.createElement('a');a.className='card';a.href='/instances/';a.style.setProperty('--accent','#00d4ff');const icon=document.createElement('div');icon.className='icon';icon.textContent='⊕';const h=document.createElement('h2');h.textContent='WhatsApp Bot Generator';const p=document.createElement('p');p.textContent='Create a new WhatsApp customer bot in minutes, or open and manage your existing bots — including Burmonte.';const footer=document.createElement('footer');const s=document.createElement('span');s.textContent='GENERATOR + MAKE NEW BOT';const b=document.createElement('b');b.textContent='Open generator ↗';footer.append(s,b);a.append(icon,h,p,footer);$('cards').append(a);}
-function label(){ $('theme').textContent=document.documentElement.dataset.theme==='dark'?'☀ Light mode':'☾ Dark mode';}label();$('theme').onclick=()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('eleveden-theme',document.documentElement.dataset.theme);}catch{}label();};
-function render(){const list=workspaces.filter(w=>w.name.toLowerCase().includes($('search').value.toLowerCase())&&(!$('category').value||w.category===$('category').value));$('cards').replaceChildren();pinnedCard();$('count').textContent=workspaces.length+' workspaces available';$('empty').hidden=list.length>0;for(const w of list){const a=document.createElement('a');a.className='card';a.href=w.url;const chappa=w.url.startsWith('/chappa'),quant=w.url.startsWith('/quantgent');a.style.setProperty('--accent',chappa?'#ee5467':quant?'#22b9cf':w.url==='/burmonte'?'#00d4ff':w.business?'#9b7bff':'#4d9bff');const icon=document.createElement('div');icon.className='icon';icon.textContent=chappa?'>_':quant?'↗':w.url==='/burmonte'?'⚙':w.business?'◈':'E';const h=document.createElement('h2');h.textContent=w.name;const p=document.createElement('p');p.textContent=w.readiness?w.readiness.reason:chappa?'Security, systems and operations. Open your red-channel command interface.':quant?'Market intelligence, analysis and risk. Open your trading workspace.':w.platformBot?'Capabilities: '+w.capabilities.join(', ')+'. Open this registered bot’s task workspace.':w.url==='/platform'?'Create tasks, organise workflows and manage estimated costs.':w.url==='/burmonte'?'Master AI engineering console with live logs, prompt testing, automated training, and system tools.':w.url.startsWith('/business?business=primary')?'Customer chats, human staff handoffs, active lead tickets, and WhatsApp messaging for Burmonte.':w.business?'Customer conversations, saved history and team handoffs for this business.':'Eden’s modular task organiser, API routing, budgets and system health.';const footer=document.createElement('footer');const status=document.createElement('span');status.textContent=w.accessible===false?'PERMISSION REQUIRED':w.readiness?w.readiness.state.replaceAll('_',' ').toUpperCase():w.tool?'REGISTERED TOOL':w.url==='/burmonte'?'MASTER AI CONSOLE':w.url.startsWith('/business?business=primary')?'STAFF & SUPPORT DESK':w.business?String(w.business.status||'Status unavailable').toUpperCase():'BOT WORKSPACE';const open=document.createElement('b');open.textContent=w.accessible===false?'Permission required 🔒':w.tool?'Open tool ↗':'Open dashboard ↗';footer.append(status,open);a.append(icon,h,p,footer);$('cards').append(a);}}
-$('search').oninput=render;$('category').onchange=render;$('refresh').onclick=()=>window.dispatchEvent(new Event('eden-refresh-workspaces'));
-window.addEventListener('eden-workspaces-ready',e=>{actor=e.detail.actor;$('user').textContent=e.detail.actor.username+' · '+e.detail.actor.role;workspaces=e.detail.workspaces.filter(w=>w.url!=='/hub'&&!w.url.startsWith('/tools/chappa%3A'));render();});
-$('logout').onclick=async()=>{const r=await fetch('/api/auth/logout',{method:'POST',headers:{'X-Eleveden-Request':'1'}});if(r.ok)location.href='/login';else $('error').textContent='Could not sign out. Try again.';};
-</script><script src="/eden/workspace.js" defer></script><script src="/eden/console.js" defer></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ElevEden · Home</title>
+<link rel="icon" href="/logo.png">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('eleveden-theme')||'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<link rel="stylesheet" href="/eden/app.css">
+<link rel="stylesheet" href="/eden/workspace.css">
+</head>
+<body>
+<main class="page">
+  <section class="hero">
+    <div class="eyebrow">ElevEden · AI operating system</div>
+    <h1 id="greet">Welcome back. <em>What should Eden do?</em></h1>
+    <p>Type what you want in plain words. Eden opens the right app, or answers you directly.</p>
+    <form class="prompt" id="prompt">
+      <div class="prompt-box">
+        <textarea id="ask" rows="1" placeholder="Tell Eden what to do…" aria-label="Ask Eden"></textarea>
+        <button class="prompt-send" type="submit" aria-label="Send">↑</button>
+      </div>
+      <div class="chips" id="chips"></div>
+      <p class="hint">Press <kbd>Ctrl</kbd> + <kbd>K</kbd> on any page to talk to Eden.</p>
+    </form>
+  </section>
+
+  <div class="section-title"><h2>Your apps</h2><span id="appsNote"></span></div>
+  <div class="grid grid-apps" id="apps"></div>
+  <p class="err" id="error" role="alert"></p>
+
+  <section id="moreWrap" hidden>
+    <div class="section-title"><h2>More in your workspace</h2><span id="moreNote"></span></div>
+    <div class="grid more" id="more"></div>
+  </section>
+</main>
+
+<script src="/eden/shell.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const ask = $('ask');
+
+  // ---- prompt -> Eden console ----
+  const CHIPS = [['Open my WhatsApp bots','open my whatsapp bots'],['Make a new bot','make a new bot'],['Open Chappa','open chappa'],['Open Quantgent','open quantgent'],['What can you do?','help']];
+  for (const [label, cmd] of CHIPS) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = label; b.onclick = () => send(cmd); $('chips').append(b); }
+  function send(text) {
+    text = (text || '').trim(); if (!text) return;
+    ask.value = ''; ask.style.height = 'auto';
+    if (window.EdenConsole) window.EdenConsole.ask(text);
+    else setTimeout(() => window.EdenConsole && window.EdenConsole.ask(text), 300);
+  }
+  $('prompt').addEventListener('submit', e => { e.preventDefault(); send(ask.value); });
+  ask.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(ask.value); } });
+  ask.addEventListener('input', () => { ask.style.height = 'auto'; ask.style.height = Math.min(ask.scrollHeight, 160) + 'px'; });
+
+  // ---- apps ----
+  const APPS = [
+    { id: 'whatsapp', name: 'WhatsApp Studio', href: '/studio', c: 'var(--wa)', icon: '◉', text: 'Every WhatsApp customer bot in one place — Burmonte and each bot you launch. Chats, customers and staff handoffs.' },
+    { id: 'chappa', name: 'Chappa', href: '/chappa/', c: 'var(--chappa)', icon: '>_', text: 'Security, systems and operations. Your red-channel command terminal.' },
+    { id: 'quantgent', name: 'Quantgent', href: '/quantgent/', c: 'var(--quant)', icon: '↗', text: 'Market intelligence and analysis, risk first. Paper trading desk.' },
+    { id: 'system', name: 'System', href: '/system', c: 'var(--sys)', icon: '⚙', text: 'Eden console, tasks & budgets, health, users and the catalog.', admin: true }
+  ];
+  const stat = {}, locked = {};
+  let actor = null;
+
+  function render() {
+    const grid = $('apps'); grid.replaceChildren();
+    for (const app of APPS) {
+      if (app.admin && actor && actor.role !== 'admin') continue;
+      if (app.admin && !actor) continue;
+      const a = document.createElement('a');
+      a.className = 'tile' + (locked[app.id] ? ' locked' : '');
+      a.href = locked[app.id] ? '#' : app.href;
+      a.style.setProperty('--c', app.c);
+      if (locked[app.id]) a.addEventListener('click', e => { e.preventDefault(); $('error').textContent = 'You don’t have access to ' + app.name + '. Ask an administrator.'; });
+      a.innerHTML = '<div class="tile-icon"></div><h3></h3><p></p><div class="tile-foot"><span class="stat"></span><b></b></div>';
+      a.querySelector('.tile-icon').textContent = app.icon;
+      a.querySelector('h3').textContent = app.name;
+      a.querySelector('p').textContent = app.text;
+      a.querySelector('.stat').textContent = stat[app.id] || '';
+      a.querySelector('b').textContent = locked[app.id] ? 'Locked 🔒' : 'Open →';
+      grid.append(a);
+    }
+  }
+  render();
+
+  AppShell.ready.then(me => {
+    actor = me;
+    if (me) {
+      const h = new Date().getHours();
+      const part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+      const g = $('greet'); g.textContent = part + ', ' + me.username + '. ';
+      const em = document.createElement('em'); em.textContent = 'What should Eden do?'; g.append(em);
+    }
+    stat.system = 'ADMIN';
+    render();
+  });
+
+  async function loadBots() {
+    try {
+      const r = await fetch('/api/business'); if (!r.ok) throw 0;
+      const d = await r.json(); const bots = d.businesses || [];
+      const live = bots.filter(b => b.status === 'connected').length;
+      stat.whatsapp = bots.length ? bots.length + (bots.length === 1 ? ' BOT' : ' BOTS') + ' · ' + live + ' LIVE' : 'NO BOTS YET';
+      render();
+    } catch { stat.whatsapp = ''; render(); }
+  }
+  loadBots(); setInterval(() => { if (!document.hidden) loadBots(); }, 15000);
+
+  // Extras registered later (task bots, tools, downloads) appear here automatically.
+  // WhatsApp business bots live in WhatsApp Studio; system pages live in System.
+  const CORE = new Set(['chappa', 'quantgent', 'eden']);
+  const KIND = w => w.download ? 'download' : w.tool ? 'tool' : 'app';
+  function renderMore(list) {
+    const box = $('more'); box.replaceChildren();
+    for (const w of list) {
+      const a = document.createElement('a');
+      const kind = KIND(w);
+      a.className = 'tile mini' + (w.accessible === false ? ' locked' : '');
+      a.dataset.category = kind === 'download' ? 'download' : (w.category || 'software_tool');
+      a.href = w.accessible === false ? '#' : w.url;
+      a.style.setProperty('--c', kind === 'download' ? 'var(--quant)' : kind === 'tool' ? 'var(--warn)' : 'var(--brand-2)');
+      if (w.accessible === false) a.addEventListener('click', e => e.preventDefault());
+      a.innerHTML = '<div class="tile-icon"></div><h3></h3><p></p><div class="tile-foot"><span class="stat"></span><b></b></div>';
+      a.querySelector('.tile-icon').textContent = kind === 'download' ? '⬇' : kind === 'tool' ? 'ƒ' : '◈';
+      a.querySelector('h3').textContent = w.name;
+      a.querySelector('p').textContent = w.readiness?.reason || (kind === 'download' ? 'Downloadable package.' : kind === 'tool' ? 'Registered tool.' : (w.capabilities?.length ? 'Capabilities: ' + w.capabilities.join(', ') : 'Registered app.'));
+      a.querySelector('.stat').textContent = w.accessible === false ? 'PERMISSION REQUIRED' : kind.toUpperCase();
+      a.querySelector('b').textContent = w.accessible === false ? 'Locked 🔒' : (kind === 'download' ? 'Get →' : 'Open →');
+      box.append(a);
+    }
+    $('moreWrap').hidden = !list.length;
+    $('moreNote').textContent = list.length ? list.length + ' item' + (list.length === 1 ? '' : 's') : '';
+  }
+
+  window.addEventListener('eden-workspaces-ready', e => {
+    const extras = [];
+    for (const w of e.detail.workspaces || []) {
+      const id = w.bot && w.bot.id;
+      // Permissions for Chappa / Quantgent come from the shared workspace registry.
+      if (id === 'chappa' || id === 'quantgent') { locked[id] = w.accessible === false; stat[id] = w.accessible === false ? 'PERMISSION REQUIRED' : (id === 'chappa' ? 'RED CHANNEL' : 'PAPER DESK'); continue; }
+      if (w.tool) continue;                 // tools/functions are system plumbing -> listed in System
+      if (w.download) { extras.push(w); continue; }
+      if (w.platformBot && !CORE.has(id) && w.category !== 'business_bot' && !String(id).startsWith('business:')) extras.push(w);
+    }
+    render(); renderMore(extras);
+  });
+})();
+</script>
+<script src="/eden/workspace.js" defer></script><script src="/eden/console.js" defer></script>
+</body>
+</html>

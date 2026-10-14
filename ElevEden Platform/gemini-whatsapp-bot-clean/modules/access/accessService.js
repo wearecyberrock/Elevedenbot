@@ -184,13 +184,16 @@ class AccessService {
           return res.status(403).json({ error: "Request verification failed" });
       }
       if (actor.role === "admin") return next();
-      if (req.path === "/") return res.redirect("/hub");
+      if (req.path === "/" || req.path === "/system") return res.redirect("/hub");
       if (req.path.startsWith("/bots/") || req.path.startsWith("/api/bots/") || req.path.startsWith("/tools/") || req.path === "/catalog" || req.path.startsWith("/api/catalog/")) return next();
       if (
         [
           "/business",
           "/hub",
+          "/studio",
           "/platform",
+          "/eden/app.css",
+          "/eden/shell.js",
           "/eden/workspace.js",
           "/eden/workspace.css",
           "/eden/boot.css",
@@ -331,6 +334,8 @@ class AccessService {
       res.sendFile(path.join(__dirname, "public/users.html")),
     );
     app.get("/hub", (req, res) => res.sendFile(path.join(__dirname, "public/hub.html")));
+    app.get("/studio", (req, res) => res.sendFile(path.join(__dirname, "public/studio.html")));
+    app.get("/system", (req, res) => res.sendFile(path.join(__dirname, "public/system.html")));
     app.get("/business", (req, res) =>
       res.sendFile(path.join(__dirname, "public/business.html")),
     );

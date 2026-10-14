@@ -52,12 +52,17 @@
   .edc-send{flex:0 0 auto;width:40px;height:40px;border:0;border-radius:12px;background:linear-gradient(120deg,#2f7cf6,#7c5cff);color:#fff;font-size:18px;cursor:pointer}
   .edc-send:hover{filter:brightness(1.08)}
   @media(prefers-reduced-motion:reduce){.edc-panel,.edc-launch{transition:none}}
+  .eden-switch,.eden-switch-panel{display:none!important}
+  .edc-home{position:fixed;right:20px;bottom:76px;z-index:2147483000;display:flex;align-items:center;gap:6px;padding:8px 13px;border-radius:30px;
+    text-decoration:none;color:#fff;font:600 13px system-ui,-apple-system,"Segoe UI",sans-serif;background:#0b1530e6;border:1px solid #ffffff22;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+  .edc-home:hover{background:#18244a}
   `;
   const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
 
   const norm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
   let registry = [], actor = null;
   window.addEventListener('eden-workspaces-ready', e => { registry = e.detail.workspaces || []; actor = e.detail.actor || actor; });
+  fetch('/api/auth/me', { headers: { 'X-Eleveden-Request': '1' } }).then(r => r.ok ? r.json() : null).then(a => { if (a && !actor) actor = a; }).catch(() => {});
 
   // ---------- UI ----------
   const launcher = document.createElement('button');
@@ -70,20 +75,27 @@
     '<header class="edc-head"><span class="edc-dot" aria-hidden="true"></span><b>Eden</b><small>your AI orchestrator</small><button type="button" class="edc-x" aria-label="Close">×</button></header>' +
     '<div class="edc-log" role="log" aria-live="polite"></div>' +
     '<div class="edc-chips"></div>' +
-    '<form class="edc-form"><textarea rows="1" class="edc-input" placeholder="Type a command or ask Eden…  e.g. open my whatsapp dashboard" autocomplete="off"></textarea><button type="submit" class="edc-send" aria-label="Send">↑</button></form>';
+    '<form class="edc-form"><textarea rows="1" class="edc-input" placeholder="Type a command or ask Eden…  e.g. open my whatsapp bots" autocomplete="off"></textarea><button type="submit" class="edc-send" aria-label="Send">↑</button></form>';
 
   document.body.append(launcher, panel);
+  // Pages outside the app shell (Chappa, Quantgent, bot consoles) get a way back home.
+  if (!document.querySelector('.app-top') && location.pathname !== '/hub' && !/^\/login/.test(location.pathname)) {
+    const home = document.createElement('a'); home.className = 'edc-home'; home.href = '/hub'; home.textContent = '\u2302 Home';
+    document.body.append(home);
+    launcher.addEventListener('click', () => { home.hidden = true; });
+    panel.querySelector('.edc-x').addEventListener('click', () => { home.hidden = false; });
+  }
   const log = panel.querySelector('.edc-log');
   const form = panel.querySelector('.edc-form');
   const input = panel.querySelector('.edc-input');
   const chipRow = panel.querySelector('.edc-chips');
 
   const CHIPS = [
-    ['Open my WhatsApp dashboard', 'open my whatsapp dashboard'],
+    ['WhatsApp Studio', 'open my whatsapp bots'],
     ['Make a new bot', 'make a new bot'],
     ['Open Chappa', 'open chappa'],
     ['Open Quantgent', 'open quantgent'],
-    ['Customers', 'open customers']
+    ['System', 'open system']
   ];
   for (const [label, cmd] of CHIPS) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'edc-chip'; b.textContent = label;
@@ -99,7 +111,7 @@
   function open() {
     panel.hidden = false; launcher.setAttribute('aria-expanded', 'true');
     requestAnimationFrame(() => panel.classList.add('in'));
-    if (!log.childElementCount) bubble('bot', 'Hi, I’m Eden. Tell me what to open or ask me anything. Try “open my whatsapp dashboard”.');
+    if (!log.childElementCount) bubble('bot', 'Hi, I’m Eden. Tell me what to open or ask me anything. Try “open my whatsapp bots”.');
     setTimeout(() => input.focus(), 60);
   }
   function close() { panel.classList.remove('in'); launcher.setAttribute('aria-expanded', 'false'); setTimeout(() => { panel.hidden = true; }, 180); }
@@ -128,7 +140,7 @@
     const t = norm(raw);
     if (!t) return true;
     if (/^(help|what can you do|commands|\?)$/.test(t)) {
-      bubble('bot', 'I can open your workspaces and answer questions. Try: “open my whatsapp dashboard”, “make a new bot”, “open chappa”, “open quantgent”, “open customers”, “go to the hub”, or “sign out”. You can also just ask me a question.');
+      bubble('bot', 'I can open your workspaces and answer questions. Try: “open my whatsapp bots”, “open burmonte”, “make a new bot”, “open chappa”, “open quantgent”, “open system”, “go home”, or “sign out”. You can also just ask me a question.');
       return true;
     }
     if (/\b(sign ?out|log ?out|logout)\b/.test(t)) { logout(); return true; }
@@ -137,13 +149,33 @@
     const wantsOpen = /\b(open|launch|show|go to|take me to|switch to|start)\b/.test(t) || /\b(dashboard|generator|console|desk|bot|page)\b/.test(t);
     const makeBot = /\b(make|create|build|new|add|generate)\b/.test(t) && /\b(bot|business|whats ?app|client|customer)\b/.test(t);
 
-    if (makeBot || /\b(bot generator|whats ?app generator)\b/.test(t)) { go('/instances/', 'the WhatsApp Bot Generator'); return true; }
-    if (/\bchappa|hacker|security|terminal|red channel\b/.test(t)) { go('/chappa', 'Chappa'); return true; }
-    if (/\bquantgent|market|trading|chart\b/.test(t)) { go('/quantgent', 'Quantgent'); return true; }
+    const admin = actor && actor.role === 'admin';
+    if (makeBot || /\b(bot generator|whats ?app generator|new bot)\b/.test(t)) {
+      if (actor && !admin) { bubble('bot', 'Only an administrator can launch new bots. Your bots are in WhatsApp Studio.'); return true; }
+      go('/instances/', 'the new-bot launcher'); return true;
+    }
+    if (/\bburmonte\b|\bbermonte\b/.test(t)) { go('/burmonte', 'Burmonte'); return true; }
+    const locked = id => registry.some(w => w.bot && w.bot.id === id && w.accessible === false);
+    if (/\bchappa|hacker|security|terminal|red channel\b/.test(t)) {
+      if (locked('chappa')) { bubble('bot', 'You don’t have permission for Chappa. Ask an administrator for access.'); return true; }
+      go('/chappa/', 'Chappa'); return true;
+    }
+    if (/\bquantgent|market|trading|chart\b/.test(t)) {
+      if (locked('quantgent')) { bubble('bot', 'You don’t have permission for Quantgent. Ask an administrator for access.'); return true; }
+      go('/quantgent/', 'Quantgent'); return true;
+    }
     if (/\b(customer|customers|leads|ledger)\b/.test(t)) { go('/customers', 'Customers'); return true; }
-    if (/\b(whats ?app|burmonte|my bot|my dashboard|whatsapp dashboard)\b/.test(t)) { go('/burmonte', 'your WhatsApp dashboard'); return true; }
-    if (/\b(platform|jobs|budget|budgets|cost)\b/.test(t)) { go('/platform', 'Tasks & budgets'); return true; }
-    if (/\b(hub|home|workspaces)\b/.test(t)) { go('/hub', 'the Workspace hub'); return true; }
+    if (/\b(handoff|handoffs|staff desk)\b/.test(t)) { go('/business', 'Staff handoffs'); return true; }
+    if (/\b(whats ?app|studio|my bots?|my dashboard|whatsapp dashboard)\b/.test(t)) { go('/studio', 'WhatsApp Studio'); return true; }
+    if (/\b(health|diagnostic|diagnostics)\b/.test(t) && admin) { try { localStorage.setItem('eden_tab', 'health'); } catch {} go('/', 'System health'); return true; }
+    if (/\b(users|access|permissions|accounts)\b/.test(t) && admin) { go('/access', 'Users & access'); return true; }
+    if (/\b(catalog|catalogue|downloads)\b/.test(t)) { go('/catalog', 'Catalog'); return true; }
+    if (/\b(platform|jobs|budget|budgets|cost|tasks)\b/.test(t)) { go('/platform', 'Tasks & budgets'); return true; }
+    if (/\b(system|settings|admin|eden console)\b/.test(t)) {
+      if (actor && !admin) { bubble('bot', 'System settings are for administrators.'); return true; }
+      go('/system', 'System'); return true;
+    }
+    if (/\b(hub|home|workspaces|apps)\b/.test(t)) { go('/hub', 'Home'); return true; }
 
     // Live registry: match a business/tool/download by its name or alias.
     if (wantsOpen && registry.length) {
@@ -168,7 +200,7 @@
       });
       const data = await r.json().catch(() => ({}));
       thinking.remove();
-      if (!r.ok || !data.reply) { bubble('bot', data.error || 'I couldn’t reach my brain just now. You can still use commands like “open my whatsapp dashboard”.'); return; }
+      if (!r.ok || !data.reply) { bubble('bot', data.error || 'I couldn’t reach my brain just now. You can still use commands like “open my whatsapp bots”.'); return; }
       bubble('bot', data.reply);
       history.push({ role: 'user', content: message }, { role: 'assistant', content: data.reply });
     } catch {

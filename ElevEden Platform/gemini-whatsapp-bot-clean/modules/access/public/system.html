@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ElevEden · System</title>
+<link rel="icon" href="/logo.png">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('eleveden-theme')||'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<link rel="stylesheet" href="/eden/app.css">
+<link rel="stylesheet" href="/eden/workspace.css">
+</head>
+<body>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Admin · System</div>
+      <h1>System</h1>
+      <p>Everything that runs the platform: Eden’s console, jobs and budgets, health checks, who has access, and what you ship.</p>
+    </div>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="grid grid-apps" id="tiles"></div>
+
+  <section id="toolsWrap" hidden>
+    <div class="section-title"><h2>Registered tools &amp; functions</h2><span id="toolsNote"></span></div>
+    <div class="grid" id="tools"></div>
+  </section>
+</main>
+
+<script src="/eden/shell.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const TILES = [
+    { name: 'Eden console', href: '/', icon: 'E', c: 'var(--brand-1)', text: 'The orchestrator’s full console: platform jobs, instances, customers and system tabs.' },
+    { name: 'Tasks & budgets', href: '/platform', icon: '▤', c: 'var(--brand-2)', text: 'Create tasks, organise workflows, route AI providers and cap estimated costs.' },
+    { name: 'System health', href: '/', tab: 'health', icon: '♥', c: 'var(--good)', text: 'Queues, phone state, provider checks, tool binaries and diagnostics.' },
+    { name: 'Users & access', href: '/access', icon: '⚿', c: 'var(--warn)', text: 'Add owners and staff, assign businesses, reset passwords.' },
+    { name: 'Catalog & downloads', href: '/catalog', icon: '⬇', c: 'var(--quant)', text: 'Publish bots, tools and downloadable packages to your users.' }
+  ];
+  const grid = $('tiles');
+  for (const t of TILES) {
+    const a = document.createElement('a'); a.className = 'tile'; a.href = t.href; a.style.setProperty('--c', t.c);
+    if (t.tab) a.addEventListener('click', () => { try { localStorage.setItem('eden_tab', t.tab); } catch {} });
+    a.innerHTML = '<div class="tile-icon"></div><h3></h3><p></p><div class="tile-foot"><span class="stat"></span><b>Open →</b></div>';
+    a.querySelector('.tile-icon').textContent = t.icon; a.querySelector('h3').textContent = t.name; a.querySelector('p').textContent = t.text;
+    grid.append(a);
+  }
+
+  async function snapshot() {
+    const box = $('stats'); box.replaceChildren();
+    const pill = (n, label) => { const d = document.createElement('div'); d.className = 'stat-pill'; d.innerHTML = '<b></b>'; d.querySelector('b').textContent = n; d.append(label); box.append(d); };
+    try {
+      const r = await fetch('/api/instances'); if (!r.ok) throw 0; const d = await r.json();
+      const list = d.instances || [];
+      pill(list.filter(i => i.status === 'connected').length + ' / ' + (d.maxActive || list.length), 'Phones live');
+      const providers = list.flatMap(i => i.providers || []);
+      const bad = providers.filter(p => !p.configured || ['credit_exhausted', 'authentication_failed'].includes(p.state)).length;
+      pill(bad ? bad + ' need attention' : 'Healthy', 'AI providers');
+    } catch { pill('—', 'Phones live'); }
+    try { const r = await fetch('/api/access/users'); if (r.ok) { const d = await r.json(); pill((d.users || d).length, 'User accounts'); } } catch {}
+  }
+  // Platform tools/functions the bots can call (Chappa's own CLI tools stay inside Chappa).
+  window.addEventListener('eden-workspaces-ready', e => {
+    const list = (e.detail.workspaces || []).filter(w => w.tool && !String(w.url).startsWith('/tools/chappa%3A'));
+    const box = $('tools'); box.replaceChildren();
+    for (const w of list) {
+      const a = document.createElement('a'); a.className = 'tile mini'; a.href = w.url; a.style.setProperty('--c', 'var(--warn)');
+      a.innerHTML = '<div class="tile-icon">ƒ</div><h3></h3><p></p><div class="tile-foot"><span class="stat"></span><b>Open →</b></div>';
+      a.querySelector('h3').textContent = w.name;
+      a.querySelector('p').textContent = w.readiness?.reason || (w.capabilities?.length ? 'Capabilities: ' + w.capabilities.join(', ') : 'Registered function.');
+      a.querySelector('.stat').textContent = w.readiness?.state ? String(w.readiness.state).replaceAll('_', ' ').toUpperCase() : 'TOOL';
+      box.append(a);
+    }
+    $('toolsWrap').hidden = !list.length;
+    $('toolsNote').textContent = list.length ? list.length + ' registered' : '';
+  });
+  AppShell.ready.then(me => { if (!me || me.role !== 'admin') { location.href = '/hub'; return; } snapshot(); });
+})();
+</script>
+<script src="/eden/workspace.js" defer></script><script src="/eden/console.js" defer></script>
+</body>
+</html>

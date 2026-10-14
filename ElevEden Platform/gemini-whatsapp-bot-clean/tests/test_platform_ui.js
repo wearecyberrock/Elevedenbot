@@ -54,7 +54,7 @@ const { installPlatformRoutes } = require("../modules/platform/routes");
     await new Promise((r) => server.once("listening", r));
     const base = "http://127.0.0.1:" + server.address().port;
     browser = await puppeteer.launch({
-      executablePath: "/usr/bin/chromium",
+      executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/usr/bin/chromium',
       headless: true,
       args: ["--no-sandbox"],
     });
@@ -78,8 +78,10 @@ const { installPlatformRoutes } = require("../modules/platform/routes");
             ),
       );
     };
+    // Start from light mode on every OS (a dark-mode desktop would otherwise flip the toggle checks).
     await page.emulateMediaFeatures([
       { name: "prefers-reduced-motion", value: "reduce" },
+      { name: "prefers-color-scheme", value: "light" },
     ]);
     page.on("pageerror", (e) => errors.push(e.message));
     await page.setRequestInterception(true);
@@ -99,6 +101,9 @@ const { installPlatformRoutes } = require("../modules/platform/routes");
     await page.setViewport({ width: 1440, height: 1100 });
     await page.goto(base + "/");
     await page.waitForSelector(".brand");
+    // Eden's start-up screen runs once per session and hands off to the console; let it finish.
+    await page.waitForFunction(() => !document.querySelector(".eden-sys[open]"), { timeout: 15000 });
+    await page.evaluate(() => window.EdenConsole && window.EdenConsole.close());
     assert.equal(
       await page.$eval("body", (e) => e.dataset.workspace),
       "platform",
@@ -237,11 +242,11 @@ const { installPlatformRoutes } = require("../modules/platform/routes");
     );
     await page.goto(base + "/hub");
     await page.waitForFunction(() =>
-      [...document.querySelectorAll(".card h2")].some(
+      [...document.querySelectorAll("#more h3")].some(
         (h) => h.textContent === "Math Team",
       ),
     );
-    assert.equal(await page.$$eval(".card", (e) => e.length), 6 + runtime.registry.tools.size);
+    assert.equal(await page.$$eval(".tile h3", (e) => e.filter((h) => h.textContent === "WhatsApp Studio").length), 1);
     await page.screenshot({
       path: path.join(root, "work/modular-workspace-hub.png"),
     });

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ElevEden · WhatsApp Studio</title>
+<link rel="icon" href="/logo.png">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('eleveden-theme')||'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<link rel="stylesheet" href="/eden/app.css">
+<link rel="stylesheet" href="/eden/workspace.css">
+</head>
+<body>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">App · WhatsApp</div>
+      <h1>WhatsApp Studio</h1>
+      <p>All your WhatsApp customer bots live here. Open a bot to see its chats, or launch a new one for another business.</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn" href="/customers">Customers</a>
+      <a class="btn" href="/business">Staff handoffs</a>
+      <a class="btn btn-wa" id="newBtn" href="/instances/" hidden>＋ New bot</a>
+    </div>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="section-title"><h2>Your bots</h2><span id="note">Loading…</span></div>
+  <div class="grid" id="bots"></div>
+  <p class="err" id="error" role="alert"></p>
+</main>
+
+<script src="/eden/shell.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let actor = null, bots = [];
+
+  const STATE = s => {
+    s = String(s || '').toLowerCase();
+    if (s === 'connected' || s === 'ready') return ['ok', 'Live'];
+    if (/disconnect|stop|offline|logged.?out|idle/.test(s) || !s) return ['', 'Offline'];
+    if (/qr|pair|start|auth|load|connecting/.test(s)) return ['warn', s === 'qr' ? 'Waiting for QR scan' : 'Connecting'];
+    if (/fail|error|ban/.test(s)) return ['bad', 'Needs attention'];
+    return ['', 'Offline'];
+  };
+  const isAdmin = () => actor && actor.role === 'admin';
+  const view = () => actor && actor.role === 'staff' ? 'staff' : 'owner';
+  // Business bots registered in the platform catalogue (tenant -> {url, name, accessible}).
+  let registered = new Map(), live = [];
+  const consoleUrl = b => (isAdmin() && b.id === 'primary') ? '/burmonte' : (registered.get(b.id)?.url || '/bots/' + encodeURIComponent('business:' + b.id) + '/' + view());
+  function merge() {
+    const seen = new Set(live.map(b => b.id));
+    bots = [...live];
+    for (const [tenant, w] of registered) if (!seen.has(tenant) && w.accessible !== false) bots.push({ id: tenant, label: w.name, status: '' });
+  }
+  window.addEventListener('eden-workspaces-ready', e => {
+    registered = new Map();
+    for (const w of e.detail.workspaces || []) {
+      const id = String(w.bot?.id || '');
+      if (w.platformBot && (w.category === 'business_bot' || id.startsWith('business:'))) registered.set(w.bot.tenant || id.replace(/^business:/, ''), { url: w.url, name: w.name, accessible: w.accessible });
+    }
+    merge(); render();
+  });
+
+  function stats() {
+    const live = bots.filter(b => STATE(b.status)[0] === 'ok').length;
+    const box = $('stats'); box.replaceChildren();
+    for (const [n, label] of [[bots.length, 'Bots'], [live, 'Live now'], [bots.length - live, 'Offline']]) {
+      const d = document.createElement('div'); d.className = 'stat-pill';
+      d.innerHTML = '<b></b>'; d.querySelector('b').textContent = n; d.append(label); box.append(d);
+    }
+  }
+
+  function render() {
+    const grid = $('bots'); grid.replaceChildren();
+    // Flagship (Burmonte) first, then alphabetical.
+    const list = [...bots].sort((a, b) => (a.id === 'primary' ? -1 : b.id === 'primary' ? 1 : String(a.label).localeCompare(String(b.label))));
+    for (const b of list) {
+      const [cls, text] = STATE(b.status);
+      const card = document.createElement('article'); card.className = 'bot';
+      card.innerHTML =
+        '<div class="bot-top"><div class="avatar"></div><div><div class="bot-name"><span class="n"></span></div><div class="bot-id"></div></div></div>' +
+        '<span class="status ' + cls + '"><i></i><span></span></span>' +
+        '<div class="bot-actions"></div>';
+      const name = b.label || b.id;
+      card.querySelector('.avatar').textContent = name.trim()[0]?.toUpperCase() || 'B';
+      card.querySelector('.n').textContent = name;
+      if (b.id === 'primary') { const f = document.createElement('span'); f.className = 'badge'; f.textContent = 'Flagship'; card.querySelector('.bot-name').append(f); }
+      card.querySelector('.bot-id').textContent = b.id === 'primary' ? 'primary phone' : b.id;
+      card.querySelector('.status span').textContent = text;
+      const act = card.querySelector('.bot-actions');
+      const link = (label, href, primary) => { const a = document.createElement('a'); a.className = 'btn btn-sm' + (primary ? ' btn-primary' : ''); a.href = href; a.textContent = label; act.append(a); };
+      link('Open', consoleUrl(b), true);
+      link('Handoffs', '/business?business=' + encodeURIComponent(b.id));
+      if (isAdmin() && b.id !== 'primary') link('Settings', '/instances/');
+      grid.append(card);
+    }
+    if (isAdmin()) {
+      const n = document.createElement('a'); n.className = 'bot-new'; n.href = '/instances/';
+      n.innerHTML = '<span>＋</span>New bot<small style="font-weight:500;color:var(--faint)">Name, logo and playbook — live in minutes</small>';
+      grid.append(n);
+    }
+    if (!list.length && !isAdmin()) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No bots are assigned to you yet. Ask an administrator for access.'; grid.append(e); }
+    $('note').textContent = list.length ? list.length + (list.length === 1 ? ' bot' : ' bots') : '';
+    stats();
+  }
+
+  async function load() {
+    try {
+      const r = await fetch('/api/business'); if (!r.ok) throw new Error();
+      const d = await r.json(); live = d.businesses || []; actor = actor || d.actor; $('error').textContent = '';
+    } catch { $('error').textContent = 'Could not load your bots. Refresh to try again.'; }
+    merge(); render();
+  }
+  AppShell.ready.then(me => { actor = me || actor; $('newBtn').hidden = !isAdmin(); load(); });
+  setInterval(() => { if (document.hidden) return; load(); window.dispatchEvent(new Event('eden-refresh-workspaces')); }, 5000);
+})();
+</script>
+<script src="/eden/workspace.js" defer></script><script src="/eden/console.js" defer></script>
+</body>
+</html>

@@ -36,7 +36,8 @@ const root=path.resolve(__dirname,'..');
   await page.waitForFunction(()=>document.querySelector('.eden-greeting').textContent.includes('Hi, I’m Eden'),{timeout:9000});
   await page.waitForFunction(()=>!document.querySelector('.eden-sys'),{timeout:14000});
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('eden-boot-completed-v1')),'1');
-  await page.waitForSelector('.eden-dock');
+  // Voice dock replaced by the typed Eden console, which opens after the first start-up.
+  await page.waitForSelector('.edc-panel:not([hidden])');
   await page.reload();await new Promise(r=>setTimeout(r,500));assert.equal(await page.$('.eden-sys[open]'),null);
   await page.click('[data-eden-replay]');await page.waitForSelector('.eden-sys[open]');
   await page.setViewport({width:390,height:844});
@@ -62,10 +63,11 @@ const root=path.resolve(__dirname,'..');
   const variantErrors=[];variants.on('pageerror',e=>variantErrors.push(e.message));
   for(const bot of ['chappa','quantgent']) {
     await variants.setViewport({width:1440,height:1000});
+    // First visit in a session: the silent boot opens and plays by itself.
     await variants.goto(base+'/'+bot+'/');
-    assert.equal(await variants.$eval('.eden-boot',e=>e.open),false);
     assert.equal(await variants.evaluate(bot=>sessionStorage.getItem(bot+'-boot-completed-v1'),bot),null);
-    await variants.click('[data-eden-replay]');await variants.waitForSelector('.eden-boot[open]');
+    await variants.waitForSelector('.eden-boot[open]');
+    assert.equal(await variants.$('.eden-options:not([hidden])'),null,'no sound controls');
     assert.equal(await variants.$eval('.eden-title',e=>e.textContent),bot.toUpperCase());
     assert(await variants.$('.eden-'+bot));
     assert(await variants.$(bot==='chappa'?'.eden-codefield':'.eden-market'));
@@ -75,7 +77,6 @@ const root=path.resolve(__dirname,'..');
     await variants.setViewport({width:390,height:844});
     assert.equal(await variants.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await variants.screenshot({path:path.join(root,'work/'+bot+'-boot-mobile.png')});
-    await variants.click('.eden-start');
     await variants.waitForFunction(()=>Number(document.querySelector('.eden-progress').getAttribute('aria-valuenow'))>10,{timeout:5000});
     await variants.waitForFunction(()=>document.querySelector('.eden-status').textContent.includes('Chappa deh yah')||document.querySelector('.eden-status').textContent.includes('Find the edge'),{timeout:6000});
     await variants.waitForFunction(()=>!document.querySelector('.eden-boot').open,{timeout:10000});
@@ -85,6 +86,6 @@ const root=path.resolve(__dirname,'..');
     await variants.click('.eden-skip');await variants.waitForFunction(()=>!document.querySelector('.eden-boot').open);
   }
   assert.deepEqual(variantErrors,[]);
-  console.log('PASS: all three bot screens, distinct themed graphics, clean voice/effects playback, independent session identities, owner asset permissions, protected APIs, desktop/mobile layout, gesture-started sound, timed intro, replay, per-tab completion, keyboard skip, silent mode, reduced motion and audio-failure fallback.');
+  console.log('PASS: all three bot screens, distinct themed graphics, silent auto-playing boot (no sound controls), Eden console hand-off, independent session identities, owner asset permissions, protected APIs, desktop/mobile layout, timed intro, replay, per-tab completion, keyboard skip, reduced motion and missing-audio fallback.');
  }finally{if(browser)await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1});
