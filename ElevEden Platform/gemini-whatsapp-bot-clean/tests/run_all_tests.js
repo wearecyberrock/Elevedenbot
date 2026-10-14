@@ -15,6 +15,8 @@ for (const name of ['OPENAI_API_KEY', 'BOT_OPENAI_API_KEY', 'BOT_OPENAI_API_KE',
 for (const name of Object.keys(testEnv)) if (/API_KEY|API_KE|API_TOKEN/.test(name)) delete testEnv[name];
 
 const TEST_SCRIPTS = [
+  { name: 'Instant Bots, Human Voice & Customer Ledger', file: 'test_instant_bot_voice_and_ledger.js' },
+  { name: 'Scores Database Persistence', file: 'test_database_persistence.js' },
   { name: 'Customer Journey and Staff Continuity', file: 'test_customer_journey.js' },
   { name: 'Memory Through Production Platform', file: 'test_memory_production_path.js' },
   { name: 'Conversation Memory & Timestamp Recall', file: 'test_conversation_memory.js' },

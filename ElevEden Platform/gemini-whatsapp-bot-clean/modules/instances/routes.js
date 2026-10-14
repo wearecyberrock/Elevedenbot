@@ -6,7 +6,9 @@ const { InstanceService } = require('./instanceService');
 function setupInstances(app, options = {}) {
   const service = options.service || new InstanceService(options);
   const router = express.Router();
-  router.use(express.json({ limit: '100kb' }));
+  // Logo uploads carry an image, so those two routes bring their own (bigger) body parser.
+  const bigBody = /^\/(quick|[^/]+\/logo)$/;
+  router.use((req, res, next) => bigBody.test(req.path) ? next() : express.json({ limit: '100kb' })(req, res, next));
   if (options.access) router.use((req,res,next)=>{
     const actor=req.actor,access=options.access;
     if(actor.role==='admin')return next();
@@ -28,6 +30,20 @@ function setupInstances(app, options = {}) {
   router.get('/', route((req, res) => res.json({ instances: service.list().filter(i=>!options.access||options.access.can(req.actor,i.id)), queue: service.gateway.getStatus(), maxActive: service.maxActive })));
   router.get('/scenarios', route((req, res) => res.json({ scenarios: require('../simulation/liveSimulator').SCENARIOS.map(({ id, name, description }) => ({ id, name, description })) })));
   router.post('/', route((req, res) => res.status(201).json(service.create(req.body))));
+  // Instant bot: company form (+ logo) -> configured instance, ready to pair.
+  router.post('/quick', express.json({ limit: '5mb' }), route(async (req, res) => {
+    if (options.access && req.actor.role !== 'admin') return res.status(403).json({ error: 'Administrator creates business instances' });
+    res.status(201).json(await service.quickCreate(req.body || {}));
+  }));
+  router.get('/quick/options', route((req, res) => { const t = require('./botTemplates'); res.json({ industries: Object.entries(t.INDUSTRIES).map(([id, v]) => ({ id, label: v.label })), tones: Object.keys(t.TONES) }); }));
+  router.put('/:id/logo', express.json({ limit: '5mb' }), route(async (req, res) => res.json(await service.setLogo(req.params.id, req.body.image))));
+  router.get('/:id/logo', route((req, res) => { const png = service.logo(req.params.id); if (!png) return res.status(404).json({ error: 'No logo yet' }); res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).type('jpeg').send(png); }));
+  router.post('/:id/brand/apply', route(async (req, res) => res.json(await service.applyBrand(req.params.id))));
+  router.get('/:id/customers', route((req, res) => { res.set('Cache-Control', 'no-store'); res.json({ customers: service.customers(req.params.id), sheet: service.sheetStatus(req.params.id) }); }));
+  router.get('/:id/customers.csv', route((req, res) => { res.set({ 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="${req.params.id}-customers.csv"`, 'X-Content-Type-Options': 'nosniff' }).type('text/csv').send(service.customersCsv(req.params.id)); }));
+  router.get('/:id/sheet', route((req, res) => res.json(service.sheetStatus(req.params.id))));
+  router.put('/:id/sheet', route(async (req, res) => res.json(await service.setSheet(req.params.id, req.body))));
+  router.post('/:id/sheet/sync', route(async (req, res) => res.json(await service.syncSheet(req.params.id))));
   router.post('/:id/duplicate', route((req, res) => res.status(201).json(service.duplicate(req.params.id, req.body))));
   router.put('/:id', route((req, res) => res.json(service.update(req.params.id, req.body))));
   router.post('/:id/start', route(async (req, res) => res.json(await service.start(req.params.id))));

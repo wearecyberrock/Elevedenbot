@@ -1,5 +1,6 @@
 const { deriveJourney, journeyContext, turnPlan, continuationViolation, continuationFallback } = require('../business/customerJourney');
 const { buildHistoryContext } = require('../whatsapp/conversationMemory');
+const { voiceContext, completeWithoutRepeating } = require('../whatsapp/humanVoice');
 const { SERVICE_GUIDANCE, getCustomerContext } = require('../../customerService');
 const prices = require('../../usage_prices.json');
 function estimate(provider, model, input, output) {
@@ -50,8 +51,8 @@ class ProviderPool {
     if(this.platform) {
       const {syncBusiness}=require('../platform/createPlatform');
       const bot=syncBusiness(this.platform,config);
-      const instructions=journeyContext(deriveJourney(history,message,config.customerProfile?.journey,config.customerProfile))+buildHistoryContext(history,message,config.timeZone || 'America/Jamaica',getCustomerContext(message).intent==='history_recall'?18000:6000)+SERVICE_GUIDANCE+'\nPrevious WhatsApp context status: '+(config.priorHistoryStatus||'local history only')+'\nDo not assume a returning customer is new. Verified, consented case summaries: '+JSON.stringify(config.verifiedEvidence||[])+'\nCurrent customer need: '+getCustomerContext(message).instruction+'\nCustomer-stated profile: '+require('../../customerProfile').profileContext(config.customerProfile)+turnPlan(deriveJourney(history,message,config.customerProfile?.journey,config.customerProfile));
-      const result=await this.platform.complete(bot.id,{text:message,history:history.slice(-40).map(h=>({role:h.role,text:h.text})),...(config.promptId?{promptId:config.promptId}:{})},{instructions,prefer:config.provider==='auto'?undefined:config.provider,cacheTtlMs:0});
+      const instructions=voiceContext(history,{company:config.brand?.company||config.label})+journeyContext(deriveJourney(history,message,config.customerProfile?.journey,config.customerProfile))+buildHistoryContext(history,message,config.timeZone || 'America/Jamaica',getCustomerContext(message).intent==='history_recall'?18000:6000)+SERVICE_GUIDANCE+'\nPrevious WhatsApp context status: '+(config.priorHistoryStatus||'local history only')+'\nDo not assume a returning customer is new. Verified, consented case summaries: '+JSON.stringify(config.verifiedEvidence||[])+'\nCurrent customer need: '+getCustomerContext(message).instruction+'\nCustomer-stated profile: '+require('../../customerProfile').profileContext(config.customerProfile)+turnPlan(deriveJourney(history,message,config.customerProfile?.journey,config.customerProfile));
+      const result=await completeWithoutRepeating(extra=>this.platform.complete(bot.id,{text:message,history:history.slice(-40).map(h=>({role:h.role,text:h.text})),...(config.promptId?{promptId:config.promptId}:{})},{instructions:instructions+extra,prefer:config.provider==='auto'?undefined:config.provider,cacheTtlMs:0,temperature:0.65}),history,message);
       return {text:continuationViolation(result.text,deriveJourney(history,message,config.customerProfile?.journey,config.customerProfile),message)?continuationFallback(deriveJourney(history,message,config.customerProfile?.journey,config.customerProfile),message):result.text,provider:result.provider,tokens:result.tokens,estimatedCostUsd:result.estimatedCostUsd,costIsEstimate:true};
     }
     const candidates = config.credentials.filter(b => process.env[b.variable] &&
@@ -63,7 +64,7 @@ class ProviderPool {
     const rotated = [...ordered.slice(offset, preferred.length), ...ordered.slice(0, offset), ...ordered.slice(preferred.length)];
     for (const binding of rotated) {
       try {
-        const result = await this.request(binding, config, history, message);
+        const result = await completeWithoutRepeating(extra => this.request(binding, { ...config, repeatNudge: extra }, history, message), history, message);
         if (!result || !String(result.text || '').trim()) throw new Error('Provider returned an empty reply');
         this.health.set(binding.variable, { state: 'available', retryAt: 0, checkedAt: this.clock() });
         const journey=deriveJourney(history,message,config.customerProfile?.journey,config.customerProfile);
@@ -79,7 +80,7 @@ class ProviderPool {
   }
 
   async sdkRequest(binding, config, history, message) {
-    const instruction = `${journeyContext(deriveJourney(history,message,config.customerProfile?.journey,config.customerProfile))}${buildHistoryContext(history,message,config.timeZone || 'America/Jamaica',getCustomerContext(message).intent==='history_recall'?18000:6000)}\n${config.playbook}\n\n${SERVICE_GUIDANCE}\nPrevious WhatsApp context status: ${config.priorHistoryStatus || 'local history only'}. If unavailable, do not assume this is a new client; ask only for missing context needed for the current request.\nVerified, consented case summaries: ${JSON.stringify(config.verifiedEvidence || [])}. This is the only approved customer evidence; example names or stories elsewhere are illustrations, not verified cases.\nCurrent customer need: ${getCustomerContext(message).instruction}`;
+    const instruction = `${voiceContext(history,{company:config.brand?.company||config.label})}${journeyContext(deriveJourney(history,message,config.customerProfile?.journey,config.customerProfile))}${buildHistoryContext(history,message,config.timeZone || 'America/Jamaica',getCustomerContext(message).intent==='history_recall'?18000:6000)}\n${config.playbook}\n\n${SERVICE_GUIDANCE}\nPrevious WhatsApp context status: ${config.priorHistoryStatus || 'local history only'}. If unavailable, do not assume this is a new client; ask only for missing context needed for the current request.\nVerified, consented case summaries: ${JSON.stringify(config.verifiedEvidence || [])}. This is the only approved customer evidence; example names or stories elsewhere are illustrations, not verified cases.\nCurrent customer need: ${getCustomerContext(message).instruction}${config.repeatNudge || ''}`;
     const key = process.env[binding.variable];
     const profileNote = '\nCustomer-stated profile (context only; never invent missing fields): ' + require('../../customerProfile').profileContext(config.customerProfile)+turnPlan(deriveJourney(history,message,config.customerProfile?.journey,config.customerProfile));
     if (binding.provider === 'openai') {
@@ -94,7 +95,7 @@ class ProviderPool {
           ...estimate('openai', response.model || config.models.openai, input, output) };
       }
       const response = await client.chat.completions.create({ model: config.models.openai,
-        messages: [{ role: 'system', content: instruction + profileNote }, ...history.slice(-40).map(h => ({ role: h.role, content: h.text })), { role: 'user', content: message }], temperature: 0.2, max_completion_tokens: 1024 });
+        messages: [{ role: 'system', content: instruction + profileNote }, ...history.slice(-40).map(h => ({ role: h.role, content: h.text })), { role: 'user', content: message }], temperature: 0.65, max_completion_tokens: 1024 });
       const input = response.usage?.prompt_tokens || 0, output = response.usage?.completion_tokens || 0;
       return { text: response.choices[0].message.content, tokens: input + output,
         ...estimate('openai', config.models.openai, input, output) };

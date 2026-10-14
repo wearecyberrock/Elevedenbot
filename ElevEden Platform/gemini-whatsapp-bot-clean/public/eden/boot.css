@@ -104,3 +104,22 @@
 @media(max-width:600px){.eden-boot .eden-wordmark{font-size:10px;letter-spacing:.15em;gap:9px}.eden-boot .eden-symbol{width:26px;height:26px}.eden-boot .eden-top{gap:10px}.eden-quantgent .eden-market svg{height:145px}.eden-quantgent .eden-center{padding-top:0}}
 
 .eden-film-option{display:block;flex-basis:100%;font:12px system-ui;color:#94a5b7;margin-top:12px}.eden-film-option input{accent-color:#40d7d2}.eden-film-screen{position:fixed;inset:0;background:#000;z-index:10;display:flex;align-items:center;justify-content:center;flex-direction:column;color:#9da5b0;font:12px system-ui;gap:18px}.eden-film-spinner{width:25px;height:25px;border:2px solid #242830;border-top-color:#b4c0d0;border-radius:50%;animation:eden-film-spin 1s linear infinite}.eden-film-screen p{margin:0}.eden-film-screen button{position:absolute;bottom:35px;border:1px solid #242830;background:#000;color:#aab3be;padding:9px 15px;border-radius:8px;cursor:pointer}@keyframes eden-film-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.eden-film-spinner{animation:none;border-top-color:#fff}}
+
+/* ---- Eden system start-up (real checks, no buttons) ---- */
+.eden-sys .eden-core img{width:46px;height:46px;object-fit:contain;filter:drop-shadow(0 0 14px #76ffe055)}
+.eden-checks{list-style:none;margin:22px auto 0;padding:0;width:min(380px,86vw);display:grid;gap:7px;text-align:left;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em}
+.eden-checks li{display:grid;grid-template-columns:14px 1fr auto;gap:10px;align-items:center;color:#4f7078;transition:color .3s}
+.eden-checks li i{width:8px;height:8px;border-radius:50%;background:#1d3a44;transition:background .3s,box-shadow .3s}
+.eden-checks li em{font-style:normal;color:#77a4ac;opacity:0;transition:opacity .4s}
+.eden-checks li.run{color:#bdd3d8}.eden-checks li.run i{background:#76ffe0;animation:edenPulse .8s ease-in-out infinite}
+.eden-checks li.ok{color:#d9fff6}.eden-checks li.ok i{background:#76ffe0;box-shadow:0 0 10px #76ffe0}.eden-checks li.ok em,.eden-checks li.warn em{opacity:1}
+.eden-checks li.warn{color:#ffe3b0}.eden-checks li.warn i{background:#ffbf47;box-shadow:0 0 10px #ffbf47}.eden-checks li.warn em{color:#ffbf47}
+@keyframes edenPulse{50%{opacity:.35;transform:scale(.7)}}
+.eden-sys .eden-progress{margin-top:20px}.eden-sys .eden-progress span{transition:width .45s cubic-bezier(.2,.8,.2,1)}
+.eden-sys .eden-greeting{margin-top:20px;transition:opacity .5s}
+@media(prefers-reduced-motion:reduce){.eden-checks li.run i{animation:none}}
+.eden-dock{position:fixed;left:18px;bottom:18px;z-index:60;display:flex;align-items:center;gap:12px;max-width:min(440px,calc(100vw - 36px));padding:10px 12px 10px 10px;border-radius:16px;background:rgba(7,22,28,.92);color:#e6fbf6;border:1px solid #1f4650;box-shadow:0 14px 40px rgba(0,0,0,.35);backdrop-filter:blur(10px);font:13px/1.4 system-ui,sans-serif;opacity:0;transform:translateY(14px);transition:opacity .5s,transform .5s}
+.eden-dock.in{opacity:1;transform:none}.eden-dock.quiet{opacity:.55}.eden-dock.quiet:hover,.eden-dock.quiet:focus-within{opacity:1}
+.eden-dock img{border-radius:50%;background:#0b2a33;padding:4px;flex:none}.eden-dock b{display:block;color:#76ffe0;font-size:11px;letter-spacing:.18em;text-transform:uppercase}.eden-dock span{color:#cfe6e9}
+.eden-dock button{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid #2a5a66;background:transparent;color:#cfe6e9;cursor:pointer;font-size:13px;padding:0}.eden-dock button:hover{border-color:#76ffe0}
+@media(max-width:600px){.eden-dock{left:10px;right:10px;bottom:10px;max-width:none}}

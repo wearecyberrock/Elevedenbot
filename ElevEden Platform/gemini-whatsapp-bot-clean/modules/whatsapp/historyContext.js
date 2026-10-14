@@ -43,17 +43,23 @@ async function fetchPreviousContext(message, { limit = 40, timeoutMs = 8000 } = 
   } catch { return { status: 'unavailable', history: [], checkedAt: Date.now() }; }
   finally { clearTimeout(timer); }
 }
-function mergeHistory(local, imported, limit = Infinity) {
+const squash = t => String(t || '').replace(/\s+/g, ' ').trim();
+// Merge phone history into local history without duplicating anything already stored.
+// A message the bot sent is stored locally with its WhatsApp ID (or, for old records, identical text),
+// so any business-side message that matches nothing local was typed by a person on the phone:
+// pass { unmatchedBusiness: 'staff' } to label those as human staff.
+function mergeHistory(local, imported, limit = Infinity, { unmatchedBusiness } = {}) {
   const merged = [...local];
   for (const message of imported) {
-    const existing = merged.findIndex(m => m.whatsappId && m.whatsappId === message.whatsappId || !m.whatsappId && m.role === message.role && m.text === message.text && (!m.at || Math.abs(m.at - message.at) < 120000));
+    const existing = merged.findIndex(m => m.whatsappId && m.whatsappId === message.whatsappId ||
+      !m.whatsappId && m.role === message.role && squash(m.text) === squash(message.text) && (!m.at || !message.at || Math.abs(m.at - message.at) < 3600000));
     if (existing !== -1) {
       // Phone history can recover timestamps missing from legacy local records.
       const old = merged[existing];
       merged[existing] = { ...message, ...old, at: old.at || message.at, whatsappId: old.whatsappId || message.whatsappId };
       continue;
     }
-    merged.push(message);
+    merged.push(unmatchedBusiness && message.sender === 'business_unknown' ? { ...message, sender: unmatchedBusiness } : message);
   }
   return merged.sort((a,b) => (a.at || 0) - (b.at || 0)).slice(-limit);
 }

@@ -1,6 +1,7 @@
 "use strict";
 const { deriveJourney, journeyContext, turnPlan, continuationViolation, continuationFallback } = require('./customerJourney');
 const { buildHistoryContext } = require('../whatsapp/conversationMemory');
+const { voiceContext, completeWithoutRepeating } = require('../whatsapp/humanVoice');
 const { syncBusiness } = require("../platform/createPlatform");
 const { approvedFactualReply } = require("../instances/providerPool");
 const { getCustomerContext, SERVICE_GUIDANCE } = require("../../customerService");
@@ -33,7 +34,7 @@ class PrimaryBusinessBot {
     const historyBudget=Math.max(8000,28000-progress.length-business.length-SERVICE_GUIDANCE.length);
     const historyAuditContext = buildHistoryContext(fullHistory, message, config.timeZone || 'America/Jamaica', getCustomerContext(message).intent==='history_recall'?historyBudget:Math.min(historyBudget,6000));
 
-    const priority = progress + SERVICE_GUIDANCE + business + historyAuditContext + "\nCURRENT CUSTOMER NEED: " + getCustomerContext(message).instruction + "\n";
+    const priority = voiceContext(fullHistory,{company:config.brand?.company||config.label}) + progress + SERVICE_GUIDANCE + business + historyAuditContext + "\nCURRENT CUSTOMER NEED: " + getCustomerContext(message).instruction + "\n";
     const finalPlan=turnPlan(journey);
     const instructions = priority + String(this.getInstructions(chatId) || "").slice(0, Math.max(0, 40000 - priority.length - finalPlan.length)) + finalPlan;
     const input = {
@@ -54,7 +55,7 @@ class PrimaryBusinessBot {
             : undefined,
       cacheTtlMs: 0,
     };
-    let result=await this.platform.complete(bot.id,input,options);
+    let result=await completeWithoutRepeating(extra=>this.platform.complete(bot.id,input,{...options,instructions:extra?instructions.slice(0,40000-extra.length)+extra:instructions,temperature:0.65}),fullHistory,message);
     const violation=continuationViolation(result.text,journey,message);
     if(violation){
       try {

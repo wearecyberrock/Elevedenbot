@@ -5,7 +5,13 @@ const { exec } = require('child_process');
 
 const LOCAL_PORT = 3001;
 const REMOTE_PORT = 3000;
-const REMOTE_HOST = '127.0.0.1';
+// The server address and login are NOT stored in this file. Set them in your own environment:
+//   ELEVEDEN_VPS_HOST   server address
+//   ELEVEDEN_VPS_USER   login name (default: root)
+//   ELEVEDEN_SSH_KEY    path to your private key file (recommended)   OR   ELEVEDEN_SSH_PASSWORD
+const REMOTE_HOST = '127.0.0.1';          // where the dashboard listens, as seen FROM the server
+const VPS_HOST = process.env.ELEVEDEN_VPS_HOST || '';
+if (!VPS_HOST) { console.error('Set ELEVEDEN_VPS_HOST (and ELEVEDEN_SSH_KEY) first. See docs/CLOUD_SECRETS.md'); process.exit(1); }
 
 console.log('====================================================');
 echo('   ELEVEDEN ONE-CLICK AUTO-AUTHENTICATING TUNNEL    ');
@@ -58,11 +64,12 @@ sshClient.on('ready', () => {
 
 }).on('error', (err) => {
   console.error('Authentication Error:', err.message);
-}).connect({
-  host: '179.236.72.118',
+})
+.connect({
+  host: VPS_HOST,
   port: 22,
-  username: 'root',
-  password: 'Shakirrussel21-'
+  username: process.env.ELEVEDEN_VPS_USER || 'root',
+  ...(process.env.ELEVEDEN_SSH_KEY ? { privateKey: require('fs').readFileSync(process.env.ELEVEDEN_SSH_KEY), passphrase: process.env.ELEVEDEN_SSH_KEY_PASSPHRASE } : { password: process.env.ELEVEDEN_SSH_PASSWORD })
 });
 
 function echo(msg) { console.log(msg); }

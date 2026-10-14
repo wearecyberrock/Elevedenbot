@@ -2,12 +2,105 @@ const fs = require('fs');
 const path = require('path');
 const initSqlJs = require('sql.js');
 
-const dbPath = path.join(__dirname, 'scores.sqlite');
+const dbPath = process.env.SCORES_DB_PATH || path.join(__dirname, 'scores.sqlite');
+let activePath = dbPath;   // normally dbPath; a side file if the original could not be read (never overwrite it)
 let db;
+
+// ---- Persistence -----------------------------------------------------------
+// The whole database lives in memory (sql.js) and is exported to a single file.
+// It used to be rewritten in place on every event. On Windows that failed with
+// "EPERM: operation not permitted" whenever antivirus, OneDrive sync or the
+// indexer touched the file between writes, and the error was thrown straight into
+// the callers (the judge never finished scoring, the dashboard never refreshed).
+// Now saves are batched, atomic (temp file + rename), retried, and a failed save
+// never throws: the data stays safe in memory and is retried.
+const SAVE_DELAY_MS = Number(process.env.SCORES_SAVE_DELAY_MS || 750);
+const RETRY_DELAYS_MS = (process.env.SCORES_RETRY_DELAYS_MS || '60,200,600,1500').split(',').map(Number);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let dirty = false, saveTimer = null, saving = false, failedSaves = 0, lastWarnAt = 0, exitHooked = false;
+
+function warnSave(e) {
+  if (Date.now() - lastWarnAt < 60000) return;
+  lastWarnAt = Date.now();
+  console.warn(`[scores.sqlite] save failed (${e.code || e.message}). Data is safe in memory and will be retried. ` +
+    `If this keeps happening, check antivirus, OneDrive/sync or Windows "Controlled folder access" for: ${activePath}`);
+}
+
+function writeAtomic(buf, direct = false) {
+  if (direct) { fs.writeFileSync(activePath, buf); return; }
+  const tmp = `${activePath}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, buf);
+    fs.renameSync(tmp, activePath);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (_) { /* nothing to clean */ }
+    throw e;
+  }
+}
+
+async function persist() {
+  if (!db || !dirty || saving) return;
+  saving = true;
+  try {
+    for (let i = 0; i <= RETRY_DELAYS_MS.length; i++) {
+      dirty = false;                       // anything logged from here on marks it dirty again
+      const buf = Buffer.from(db.export());
+      try {
+        // last attempt falls back to a direct write in case rename onto a locked file is what fails
+        writeAtomic(buf, i === RETRY_DELAYS_MS.length);
+        failedSaves = 0;
+        return;
+      } catch (e) {
+        dirty = true;
+        if (i === RETRY_DELAYS_MS.length) { failedSaves++; warnSave(e); break; }
+        await sleep(RETRY_DELAYS_MS[i]);
+      }
+    }
+  } finally {
+    saving = false;
+    if (dirty) scheduleSave();
+  }
+}
+
+function scheduleSave() {
+  dirty = true;
+  if (saveTimer || saving) return;
+  const delay = failedSaves ? Math.min(30000, 2000 * 2 ** Math.min(failedSaves, 4)) : SAVE_DELAY_MS;
+  saveTimer = setTimeout(() => { saveTimer = null; persist(); }, delay);
+  if (saveTimer.unref) saveTimer.unref();   // the exit hook below flushes anything still pending
+}
+
+// Synchronous flush for shutdown. Returns true when nothing is left unsaved.
+function flushSync() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  if (!db || !dirty) return true;
+  const buf = Buffer.from(db.export());
+  for (const direct of [false, true]) {
+    try { writeAtomic(buf, direct); dirty = false; return true; } catch (e) { if (direct) warnSave(e); }
+  }
+  return false;
+}
+
+function saveDB() { scheduleSave(); }
 
 async function initDB() {
   const SQL = await initSqlJs();
-  db = fs.existsSync(dbPath) ? new SQL.Database(fs.readFileSync(dbPath)) : new SQL.Database();
+  let bytes = null;
+  if (fs.existsSync(dbPath)) {
+    for (let i = 0; i < 5 && !bytes; i++) {
+      try { bytes = fs.readFileSync(dbPath); }
+      catch (e) { if (i < 4) await sleep(200); else console.warn(`[scores.sqlite] cannot read ${dbPath} (${e.code || e.message}); starting a fresh side file so the original is not overwritten.`); }
+    }
+    if (!bytes) activePath = `${dbPath}.session-${Date.now()}`;
+  }
+  try {
+    db = bytes ? new SQL.Database(bytes) : new SQL.Database();
+    db.exec('SELECT count(*) FROM sqlite_master');   // fails fast if the file is not a real database
+  } catch (e) {
+    const bad = `${dbPath}.corrupt-${Date.now()}`;
+    try { fs.renameSync(dbPath, bad); console.warn(`[scores.sqlite] file was corrupt; moved to ${bad} and started a new one.`); } catch (_) { /* keep going */ }
+    db = new SQL.Database();
+  }
   db.run(`CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     chat_id TEXT,
@@ -28,12 +121,8 @@ async function initDB() {
   for (const col of ['outcome TEXT', 'quality REAL', 'summary TEXT', 'updated_at TEXT', 'judged_msgs INTEGER']) {
     try { db.run(`ALTER TABLE chat_outcomes ADD COLUMN ${col}`); } catch (e) { /* already exists */ }
   }
+  if (!exitHooked) { exitHooked = true; process.on('exit', flushSync); }
   saveDB();
-}
-
-function saveDB() {
-  if (!db) return;
-  fs.writeFileSync(dbPath, Buffer.from(db.export()));
 }
 
 function logEvent(chatId, eventType, points, source = 'ai') {
@@ -101,4 +190,6 @@ function getEventSummary() {
 
 const ready = initDB().catch(e => console.error('Failed to init sql.js db:', e.message));
 
-module.exports = { ready, logEvent, setOutcome, recordAiScore, recordHumanVerdict, getAllOutcomes, getEventSummary };
+function saveStatus() { return { dirty, failedSaves, path: activePath }; }
+
+module.exports = { ready, logEvent, setOutcome, recordAiScore, recordHumanVerdict, getAllOutcomes, getEventSummary, flushSync, saveStatus };

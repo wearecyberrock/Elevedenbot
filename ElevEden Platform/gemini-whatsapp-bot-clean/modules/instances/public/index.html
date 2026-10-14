@@ -289,4 +289,5 @@ $('simulate').onclick=async()=>{try{$('simulate').disabled=true;$('learningResul
 api('/scenarios').then(d=>{for(const s of d.scenarios){const o=document.createElement('option');o.value=s.id;o.textContent=s.name;$('scenario').append(o)}}).catch(error);
 apiAuth();function apiAuth(){fetch('/api/auth/me').then(r=>r.json()).then(a=>{const roleIcons={admin:'👑 Creator / Admin',owner:'🏢 Business Owner',staff:'🎧 Support Staff'};$('roleBadge').textContent=roleIcons[a.role]||a.role;if(a.role!=='admin'){for(const id of ['bindings','phone','ownerPhone','adminNumbers'])$(id).disabled=true;$('new').hidden=true;if($('accessLink'))$('accessLink').hidden=true;}if(a.role==='staff')$('config').hidden=true;}).catch(error)}
 refresh();setInterval(refresh,5000);
-</script></html>
+</script>
+<script src="/instances/launch.js" defer></script></html>

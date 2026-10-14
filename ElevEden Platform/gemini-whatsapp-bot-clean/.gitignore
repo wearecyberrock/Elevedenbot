@@ -23,3 +23,14 @@ work/
 # Python tooling caches
 __pycache__/
 *.pyc
+
+# Customer data and secrets that must never be pushed
+ALL_CLIENT_CHAT_HISTORIES.*
+BURMONTE_*_CHATS.md
+BURMONTE_Bot_Export.zip
+.active_device
+*.corrupt-*
+scores.sqlite.session-*
+index.bak*.js
+index.js.bak
+*.bak_*

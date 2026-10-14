@@ -10,6 +10,9 @@ const { ProviderPool } = require('./providerPool');
 const { getCustomerContext } = require('../../customerService');
 const { fetchPreviousContext, mergeHistory } = require('../whatsapp/historyContext');
 const { updateCustomerProfile, editCustomerProfile } = require('../../customerProfile');
+const { buildRows, toCSV, SheetSync, validateWebhookUrl, writeCsvFile, APPS_SCRIPT } = require('../business/customerLedger');
+const { normalizeLogo, saveLogo, readLogo, applyBrand } = require('./branding');
+const { buildPlaybook, uniqueId } = require('./botTemplates');
 
 function atomicWrite(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -44,13 +47,18 @@ function validateConfig(input) {
   if (promptId && !/^pmpt_[a-zA-Z0-9]{8,100}$/.test(promptId)) throw new Error('Use a valid OpenAI stored prompt ID');
   const verifiedEvidence = input.verifiedEvidence || [];
   if (!Array.isArray(verifiedEvidence) || verifiedEvidence.length > 20 || verifiedEvidence.some(e => typeof e !== 'string' || !e.trim() || e.length > 1000)) throw new Error('Use at most 20 verified, consented case summaries of up to 1,000 characters');
-  return { id, label, playbook, provider, credentials: credentials.map(b => ({ provider: b.provider, variable: b.variable })),
+  const brandIn = input.brand || {};
+  const brand = { company: String(brandIn.company || '').trim().slice(0, 80), autoApply: brandIn.autoApply !== false, applied: brandIn.applied && typeof brandIn.applied === 'object' ? { at: Number(brandIn.applied.at) || 0, name: String(brandIn.applied.name || ''), photo: String(brandIn.applied.photo || ''), error: brandIn.applied.error ? String(brandIn.applied.error).slice(0, 200) : null } : null };
+  const sheetIn = input.sheet || {};
+  const sheet = { enabled: !!sheetIn.enabled, webhookUrl: String(sheetIn.webhookUrl || '').trim().slice(0, 500), secret: String(sheetIn.secret || '').slice(0, 100), includeMessages: sheetIn.includeMessages !== false };
+  return { id, label, brand, sheet, playbook, provider, credentials: credentials.map(b => ({ provider: b.provider, variable: b.variable })),
     phone, ownerPhone:String(input.ownerPhone||'').replace(/\D/g,''), adminNumbers:normalizeNumbers(input.adminNumbers ?? (input.ownerPhone ? [String(input.ownerPhone)] : [])), promptId, verifiedEvidence, dailyBudgetUsd, models: { openai: String(input.models?.openai || 'gpt-4o-mini'), gemini: String(input.models?.gemini || 'gemini-3.8-flash') } };
 }
 
 class InstanceService extends EventEmitter {
-  constructor({ root, clientFactory, providerFactory, formatter = text => text, maxActive = 3, platform } = {}) {
+  constructor({ root, clientFactory, providerFactory, formatter = text => text, maxActive = 3, platform, sheetSync } = {}) {
     super();
+    this.sheets = sheetSync || new SheetSync();
     this.root = root || path.join(__dirname, '..', '..', 'data', 'instances');
     if(!Number.isInteger(maxActive)||maxActive<1||maxActive>32)throw new Error("Configure 1–32 active business phones.");
     this.maxActive = maxActive;
@@ -180,14 +188,14 @@ class InstanceService extends EventEmitter {
     const client = this.clientFactory(entry.config);
     entry.client = client; entry.status = 'starting'; entry.error = null;
     client.on('qr', qr => { if (entry.client !== client || entry.status === 'stopping') return; entry.qr = qr; entry.status = 'awaiting_pairing'; this.emit('status', this.public(entry)); });
-    client.on('ready', () => { if (entry.client !== client || entry.status === 'stopping') return; entry.status = 'connected'; entry.qr = null; entry.pairingCode = null; this.emit('status', this.public(entry)); });
+    client.on('ready', () => { if (entry.client !== client || entry.status === 'stopping') return; entry.status = 'connected'; entry.qr = null; entry.pairingCode = null; this.emit('status', this.public(entry)); this.autoBrand(entry, client); });
     client.on('authenticated', () => { if (entry.client === client && entry.status !== 'stopping') entry.status = 'authenticating'; });
     client.on('auth_failure', () => { if (entry.client !== client || entry.status === 'stopping') return; entry.status = 'authentication_failed'; entry.error = 'WhatsApp authentication failed. Stop and pair again.'; });
     client.on('disconnected', () => { if (entry.client !== client || entry.status === 'stopping') return; entry.status = 'disconnected'; this.emit('status', this.public(entry)); });
     client.on('message', msg => {
       if (msg.fromMe || msg.from === 'status@broadcast' || msg.from?.endsWith('@g.us')) return;
       this.handle(id, { id: msg.id?._serialized, chat: msg.from, text: msg.body, timestamp: msg.timestamp, hasMedia: msg.hasMedia,
-        previousContext: () => fetchPreviousContext(msg, {limit:1000}), contact: () => msg.getContact() }).catch(() => {});
+        previousContext: () => fetchPreviousContext(msg, {limit:1000}), recentContext: () => fetchPreviousContext(msg, {limit:40, timeoutMs:6000}), contact: () => msg.getContact() }).catch(() => {});
     });
     client.on('message_create', msg => {
       if(entry.client!==client || !msg.fromMe || msg.isStatus || !msg.body || !/^\d{5,20}@(c\.us|lid)$/.test(msg.to || ''))return;
@@ -200,7 +208,7 @@ class InstanceService extends EventEmitter {
       entry.state.profiles[chat] ||= {};
       entry.state.profiles[chat].journey=deriveJourney(history,'',entry.state.profiles[chat].journey,entry.state.profiles[chat]);
       entry.state.attention[chat]=updateHandoff(openHandoff(entry.state.attention[chat],'Staff conversation'),'reply','phone-staff');
-      this.persist(entry);
+      this.persist(entry); this.ledgerTouch(entry, chat);
     });
     // Do not block an HTTP request while WhatsApp waits for pairing.
     Promise.resolve().then(() => { if (entry.client === client && entry.status !== 'stopping') return client.initialize(); }).catch(() => { if (entry.client !== client || entry.status === 'stopping') return; entry.status = 'startup_failed'; entry.error = 'Browser or WhatsApp startup failed. Check local server logs.'; this.emit('status', this.public(entry)); });
@@ -253,6 +261,18 @@ class InstanceService extends EventEmitter {
           entry.state.historyStatus[message.chat] = { status: previous.status, count: previous.history.length, checkedAt: previous.checkedAt };
           this.persist(entry);
         }
+        else if (message.recentContext) {
+          // Anything staff typed on the phone while this bot was offline (or whose live event was missed)
+          // is pulled in now, so the model never answers without seeing what a human already said.
+          try {
+            const recent = await message.recentContext();
+            if (recent.history.length) {
+              const cut = entry.state.deletedCustomers[message.chat] || 0;
+              entry.state.chats[message.chat] = mergeHistory(entry.state.chats[message.chat] || [], recent.history.filter(h => !cut || (h.at || 0) > cut), Infinity, { unmatchedBusiness: 'staff' });
+              this.persist(entry);
+            }
+          } catch { /* live message_create events still cover the normal case */ }
+        }
         const history = entry.state.chats[message.chat] || (entry.state.chats[message.chat] = []);
         let contact = {};
         if (message.contact) {
@@ -272,7 +292,7 @@ class InstanceService extends EventEmitter {
         if (entry.state.usage.cost >= entry.config.dailyBudgetUsd) throw new Error('Local daily budget reached');
         if (entry.state.attention[message.chat]) {
           entry.state.processed[message.id].status = 'awaiting_staff';
-          history.push({ role: 'user', text, at: message.timestamp ? message.timestamp * 1000 : Date.now(), whatsappId: message.id }); entry.state.chats[message.chat] = history; this.persist(entry); return { paused: true };
+          history.push({ role: 'user', text, at: message.timestamp ? message.timestamp * 1000 : Date.now(), whatsappId: message.id }); entry.state.chats[message.chat] = history; this.persist(entry); this.ledgerTouch(entry, message.chat); return { paused: true };
         }
         const need = getCustomerContext(text);
         let result;
@@ -290,8 +310,8 @@ class InstanceService extends EventEmitter {
         entry.state.processed[message.id].status = 'sending'; this.persist(entry);
         entry.pendingOutbound ||= new Set();
         const outboundKey=message.chat+'\0'+reply;entry.pendingOutbound.add(outboundKey);
-        try { await phoneClient.sendMessage(message.chat, reply); } finally { entry.pendingOutbound.delete(outboundKey); }
-        history.push({ role: 'user', text, at: message.timestamp ? message.timestamp * 1000 : Date.now(), whatsappId: message.id }, { role: 'assistant', text: reply, at: Date.now() });
+        let sentMessage; try { sentMessage = await phoneClient.sendMessage(message.chat, reply); } finally { entry.pendingOutbound.delete(outboundKey); }
+        history.push({ role: 'user', text, at: message.timestamp ? message.timestamp * 1000 : Date.now(), whatsappId: message.id }, { role: 'assistant', text: reply, at: Date.now(), sender: 'bot', ...(sentMessage?.id?._serialized ? { whatsappId: sentMessage.id._serialized } : {}) });
         entry.state.chats[message.chat] = history;
         const stage=entry.state.profiles[message.chat]?.journey?.stage;
         if (['payment_review','onboarding'].includes(stage) && need.intent !== 'history_recall') entry.state.attention[message.chat]=openHandoff(entry.state.attention[message.chat],stage==='payment_review'?'Payment verification needed':'Pending course access / staff commitment');
@@ -300,7 +320,7 @@ class InstanceService extends EventEmitter {
         entry.state.processed[message.id].status = 'sent';
         const records = Object.keys(entry.state.processed);
         for (const key of records.slice(0, Math.max(0, records.length - 5000))) if (!['pending', 'sending'].includes(entry.state.processed[key].status)) delete entry.state.processed[key];
-        this.persist(entry); this.emit('status', this.public(entry));
+        this.persist(entry); this.emit('status', this.public(entry)); this.ledgerTouch(entry, message.chat);
         return { sent: true, reply };
       }, 5, id + ':' + message.chat);
     } catch (error) {
@@ -313,6 +333,82 @@ class InstanceService extends EventEmitter {
     }
   }
   addOwnerLesson(id,lesson){const entry=this.entry(id);if(entry.simulating||Object.values(entry.state.processed).some(r=>['pending','sending'].includes(r.status)))throw new Error('Wait for pending conversations and simulations before changing instructions');const rule=normalizeLesson(lesson);const playbook=entry.config.playbook.split('\n').includes(rule)?entry.config.playbook:entry.config.playbook.trimEnd()+'\n'+rule+'\n';entry.config=validateConfig({...entry.config,playbook});atomicWrite(path.join(this.dir(id),'config.json'),entry.config);return rule;}
+
+  // ---- instant bot: company name + logo + generated playbook -> ready to pair --------------
+  defaultCredentials(env = process.env) {
+    const out = [];
+    if (env.OPENAI_API_KEY) out.push({ provider: 'openai', variable: 'OPENAI_API_KEY' });
+    if (env.OPENROUTER_API_KEY) out.push({ provider: 'openai', variable: 'OPENROUTER_API_KEY' });
+    for (const v of Object.keys(env).filter(k => /^GEMINI_API_KEY(_\d+)?$/.test(k) && env[k]).sort()) out.push({ provider: 'gemini', variable: v });
+    return out;
+  }
+  async quickCreate(form = {}, { env = process.env } = {}) {
+    const company = String(form.company || '').trim();
+    if (!company) throw new Error('Enter the company name');
+    const playbook = form.playbook ? String(form.playbook) : buildPlaybook(form);
+    const id = form.id ? validId(String(form.id)) : uniqueId(company, candidate => { try { this.ensureNewId(candidate); return false; } catch { return true; } });
+    let logo = null;
+    if (form.logoDataUrl || form.logo) logo = await normalizeLogo(form.logoDataUrl || form.logo);   // validate before anything is written
+    const ownerPhone = String(form.ownerPhone || '').replace(/\D/g, '');
+    const instance = this.create({
+      id, label: company, playbook, provider: 'auto', phone: form.phone || '', ownerPhone,
+      credentials: Array.isArray(form.credentials) ? form.credentials : this.defaultCredentials(env),
+      dailyBudgetUsd: form.dailyBudgetUsd ?? 5,
+      brand: { company, autoApply: form.autoApplyBrand !== false },
+      sheet: form.sheet || {}
+    });
+    if (logo) saveLogo(this.dir(id), logo);
+    if (form.start) { try { await this.start(id); } catch (e) { instance.startError = e.message; } }
+    return { ...this.public(this.entry(id)), hasLogo: !!logo, ...(instance.startError ? { startError: instance.startError } : {}) };
+  }
+  async setLogo(id, input) {
+    const entry = this.entry(id);
+    const jpeg = await normalizeLogo(input);
+    saveLogo(this.dir(id), jpeg);
+    entry.config = validateConfig({ ...entry.config, brand: { ...entry.config.brand, applied: null } });
+    atomicWrite(path.join(this.dir(id), 'config.json'), entry.config);
+    return { ok: true, bytes: jpeg.length };
+  }
+  logo(id) { this.entry(id); return readLogo(this.dir(id)); }
+  async applyBrand(id) {
+    const entry = this.entry(id);
+    if (!entry.client || entry.status !== 'connected') throw new Error('Connect this phone first, then apply the company name and photo');
+    const result = await applyBrand(entry.client, { ...entry.config.brand, company: entry.config.brand?.company || entry.config.label }, this.dir(id));
+    entry.config = validateConfig({ ...entry.config, brand: { ...entry.config.brand, applied: result } });
+    atomicWrite(path.join(this.dir(id), 'config.json'), entry.config);
+    return result;
+  }
+  autoBrand(entry, client) {
+    const brand = entry.config.brand || {};
+    if (!brand.autoApply || !brand.company || brand.applied?.photo === 'applied' && brand.applied?.name === 'applied') return;
+    const t = setTimeout(() => { if (entry.client === client && entry.status === 'connected') this.applyBrand(entry.config.id).catch(() => {}); }, 4000);
+    t.unref?.();
+  }
+  // ---- customer ledger / spreadsheet --------------------------------------------------------
+  customers(id) { const entry = this.entry(id); return buildRows(entry.state, { includeMessages: entry.config.sheet?.includeMessages !== false }); }
+  customersCsv(id) { return toCSV(this.customers(id)); }
+  ledgerTouch(entry, chat) {
+    try {
+      this.sheets.touch(entry, chat);
+      clearTimeout(entry.csvTimer);
+      entry.csvTimer = setTimeout(() => { try { writeCsvFile(this.dir(entry.config.id), buildRows(entry.state)); } catch { /* download endpoint still builds it live */ } }, 3000);
+      entry.csvTimer.unref?.();
+    } catch { /* the ledger must never break a customer reply */ }
+  }
+  async setSheet(id, input = {}) {
+    const entry = this.entry(id);
+    const enabled = !!input.enabled;
+    const webhookUrl = String(input.webhookUrl ?? entry.config.sheet?.webhookUrl ?? '').trim();
+    if (enabled) await validateWebhookUrl(webhookUrl, { allowPrivate: this.sheets.allowPrivate });
+    entry.config = validateConfig({ ...entry.config, sheet: { enabled, webhookUrl, secret: input.secret ?? entry.config.sheet?.secret ?? '', includeMessages: input.includeMessages !== false } });
+    atomicWrite(path.join(this.dir(id), 'config.json'), entry.config);
+    return this.sheetStatus(id);
+  }
+  sheetStatus(id) {
+    const entry = this.entry(id), s = entry.config.sheet || {};
+    return { enabled: !!s.enabled, webhookUrl: s.webhookUrl || '', hasSecret: !!s.secret, includeMessages: s.includeMessages !== false, ...(entry.state.sheetStatus || {}), script: APPS_SCRIPT };
+  }
+  async syncSheet(id) { const entry = this.entry(id); if (!this.sheets.enabled(entry)) throw new Error('Save and enable the sheet address first'); return this.sheets.syncAll(entry); }
   resume(id, chat) { const entry = this.entry(id); if(entry.state.attention[chat])entry.state.closedHandoffs.push({chat,...updateHandoff(entry.state.attention[chat],'resolve','dashboard')});entry.state.closedHandoffs=entry.state.closedHandoffs.slice(-500);delete entry.state.attention[chat]; this.persist(entry); }
   editProfile(id, chat, fields) {
     const entry = this.entry(id);
