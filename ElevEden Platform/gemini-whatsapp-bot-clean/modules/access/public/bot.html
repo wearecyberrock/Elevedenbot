@@ -15,4 +15,4 @@ $('settingsForm').onsubmit=async e=>{e.preventDefault();try{await api(endpoint+'
 $('teamForm').onsubmit=async e=>{e.preventDefault();try{await api(endpoint+'/team','PUT',{username:$('username').value,password:$('password').value});$('teamForm').reset();await team();}catch(e){error(e);}};
 for(const b of document.querySelectorAll('[data-phone]'))b.onclick=async()=>{try{const d=await api('/api/business/'+encodeURIComponent(bot.id.slice(9))+'/'+b.dataset.phone,'POST',{});$('phoneResult').textContent=' '+(d.status||'Phone updated');}catch(e){error(e);}};
 load().catch(error);
-</script><script src="/eden/workspace.js" defer></script></body></html>
+</script><script src="/eden/workspace.js" defer></script><script src="/eden/console.js" defer></script></body></html>

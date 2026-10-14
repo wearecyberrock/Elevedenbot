@@ -31,33 +31,18 @@
   }
   const TOOL_LINE = document.currentScript?.dataset.intro || TOOL_LINES[toolKey()] || TOOL_LINES.default;
   if (identity === 'eden') {
-    const SEEN = 'eden-system-boot-v2', MUTE = 'eden-muted';
+    const SEEN = 'eden-system-boot-v2';
     const store = (() => { try { return window.sessionStorage; } catch { return null; } })();
     const prefs = (() => { try { return window.localStorage; } catch { return null; } })();
     const get = (st, k) => { try { return st?.getItem(k); } catch { return null; } };
     const put = (st, k, v) => { try { st?.setItem(k, v); } catch {} };
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let voiceAudio, dock;
-    const muted = () => get(prefs, MUTE) === '1';
-    function speak(text) {
-      if (muted() || !('speechSynthesis' in window)) return false;
-      try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 0.98; u.pitch = 0.9; const v = speechSynthesis.getVoices().find(v => /en[-_](GB|US|JM)/i.test(v.lang) && /male|daniel|george|google uk english male|david|alex/i.test(v.name)) || speechSynthesis.getVoices().find(v => /^en/i.test(v.lang)); if (v) u.voice = v; speechSynthesis.speak(u); return true; } catch { return false; }
-    }
-    function showDock() {
-      if (dock) return;
-      dock = document.createElement('div'); dock.className = 'eden-dock'; dock.setAttribute('role', 'status');
-      dock.innerHTML = '<img src="/logo-mark.png" alt="" width="34" height="34"><div><b>' + ASSISTANT.name + '</b><span></span></div><button type="button" class="eden-dock-say" aria-label="Hear ' + ASSISTANT.name + '">▶</button><button type="button" class="eden-dock-mute" aria-label="Mute voice"></button><button type="button" class="eden-dock-x" aria-label="Dismiss">×</button>';
-      dock.querySelector('span').textContent = TOOL_LINE;
-      const mute = dock.querySelector('.eden-dock-mute'); const paint = () => { mute.textContent = muted() ? '🔇' : '🔊'; };
-      paint();
-      dock.querySelector('.eden-dock-say').onclick = () => { if (muted()) { put(prefs, MUTE, '0'); paint(); } speak(TOOL_LINE); };
-      mute.onclick = () => { put(prefs, MUTE, muted() ? '0' : '1'); if (muted()) try { speechSynthesis.cancel(); } catch {} paint(); };
-      dock.querySelector('.eden-dock-x').onclick = () => dock.remove();
-      document.body.append(dock);
-      requestAnimationFrame(() => dock.classList.add('in'));
-      speak(TOOL_LINE); // speaks when the browser allows it; the ▶ button always can
-      setTimeout(() => dock?.classList.add('quiet'), 14000);
+    // Voice removed. Eden's presence is the typed console (eden/console.js).
+    const speak = () => false;
+    function openConsole() {
+      if (window.EdenConsole) window.EdenConsole.open();
+      else window.addEventListener('eden-open-console', () => window.EdenConsole?.open(), { once: true }), window.dispatchEvent(new CustomEvent('eden-open-console'));
     }
     const dialog = document.createElement('dialog'); dialog.className = 'eden-boot eden-eden eden-sys';
     dialog.setAttribute('aria-label', ASSISTANT.company + ' is starting');
@@ -77,7 +62,7 @@
       { label: 'Secure session', run: async () => authed ? { ok: true, note: 'signed in' } : { ok: true, note: 'sign-in required' } },
       { label: 'Business bots', run: async () => { if (!authed) return { ok: true, note: 'standing by' }; const { r, good } = await probe('/api/instances'); if (!good || !r.ok) return { ok: true, note: 'standing by' }; try { instances = (await r.json()).instances || []; } catch { instances = []; } const live = instances.filter(i => i.status === 'connected').length; return { ok: true, note: instances.length ? live + ' of ' + instances.length + ' connected' : 'ready to launch' }; } },
       { label: 'AI providers', run: async () => { if (!instances) return { ok: true, note: 'standing by' }; const rows = instances.flatMap(i => i.providers || []); if (!rows.length) return { ok: true, note: 'standing by' }; const bad = rows.filter(p => !p.configured || ['credit_exhausted', 'authentication_failed'].includes(p.state)).length; return bad ? { ok: false, note: bad + ' need attention' } : { ok: true, note: 'healthy' }; } },
-      { label: ASSISTANT.name + ' voice', run: async () => new Promise(res => { voiceAudio = new Audio('/eden/eden-voice.mp3'); voiceAudio.preload = 'auto'; const done = ok => res(ok ? { ok: true, note: 'ready' } : { ok: true, note: 'text mode' }); voiceAudio.addEventListener('canplaythrough', () => done(true), { once: true }); voiceAudio.addEventListener('error', () => done(false), { once: true }); setTimeout(() => done(false), 2500); }) }
+      { label: 'Command console', run: async () => ({ ok: true, note: 'ready to type' }) }
     ];
     const rows = CHECKS.map(c => { const li = document.createElement('li'); li.innerHTML = '<i></i><span class="n"></span><em></em>'; li.querySelector('.n').textContent = c.label; list.append(li); return li; });
     async function sequence() {
@@ -91,31 +76,22 @@
       }
       eyebrow.textContent = 'ONLINE';
       hello.textContent = ASSISTANT.greeting;
-      const spoke = await greet();
-      await wait(reduced ? 200 : spoke ? 450 : 1300);
+      await wait(reduced ? 200 : 900);
       clearTimeout(hard); finish();
-    }
-    let greeted = false;
-    async function greet() {
-      if (greeted || muted()) return false; greeted = true;
-      try { if (voiceAudio && voiceAudio.readyState >= 3) { voiceAudio.volume = Number(get(prefs, 'eden-boot-volume') ?? 75) / 100; await voiceAudio.play(); await new Promise(r => { voiceAudio.addEventListener('ended', r, { once: true }); setTimeout(r, 4500); }); return true; } } catch { /* autoplay blocked: browsers need a click first */ }
-      return false;
     }
     let closing = false;
     function finish() {
       if (closing) return; closing = true;
       put(store, SEEN, '1'); put(store, 'eden-boot-completed-v1', '1');
       dialog.classList.add('eden-leaving');
-      setTimeout(() => { try { dialog.close(); } catch {} dialog.remove(); window.dispatchEvent(new CustomEvent('bot-intro-end', { detail: { bot: 'eden' } })); if (!loginMode) showDock(); }, reduced ? 0 : 500);
+      setTimeout(() => { try { dialog.close(); } catch {} dialog.remove(); window.dispatchEvent(new CustomEvent('bot-intro-end', { detail: { bot: 'eden' } })); if (!loginMode) openConsole(); }, reduced ? 0 : 500);
     }
-    // First click anywhere during start-up unlocks sound for the greeting (browsers block audio until then).
-    dialog.addEventListener('pointerdown', () => { if (voiceAudio && !greeted && eyebrow.textContent === 'STARTING UP') voiceAudio.play().then(() => voiceAudio.pause()).catch(() => {}); }, { once: true });
     dialog.addEventListener('cancel', e => e.preventDefault());
-    function run() { if (dialog.open) return; closing = false; greeted = false; rows.forEach(r => { r.className = ''; r.querySelector('em').textContent = ''; }); bar.style.width = '0%'; hello.innerHTML = '&nbsp;'; eyebrow.textContent = 'STARTING UP'; dialog.classList.remove('eden-leaving'); if (!dialog.isConnected) document.body.append(dialog); dialog.showModal(); window.dispatchEvent(new CustomEvent('bot-intro-start', { detail: { bot: 'eden' } })); sequence(); }
-    function replay() { document.querySelectorAll('.eden-dock').forEach(d => d.remove()); dock = null; run(); }
+    function run() { if (dialog.open) return; closing = false; rows.forEach(r => { r.className = ''; r.querySelector('em').textContent = ''; }); bar.style.width = '0%'; hello.innerHTML = '&nbsp;'; eyebrow.textContent = 'STARTING UP'; dialog.classList.remove('eden-leaving'); if (!dialog.isConnected) document.body.append(dialog); dialog.showModal(); window.dispatchEvent(new CustomEvent('bot-intro-start', { detail: { bot: 'eden' } })); sequence(); }
+    function replay() { run(); }
     document.querySelectorAll('[data-eden-replay]').forEach(b => b.addEventListener('click', replay));
-    window.Eden = { name: ASSISTANT.name, say: speak, replay, toolLine: TOOL_LINE };
-    if (loginMode || get(store, SEEN) !== '1') run(); else { dialog.remove(); showDock(); }
+    window.Eden = { name: ASSISTANT.name, say: speak, replay, openConsole };
+    if (loginMode || get(store, SEEN) !== '1') run(); else { dialog.remove(); }
     return;
   }
   const completedKey = `${identity}-boot-completed-v1`;

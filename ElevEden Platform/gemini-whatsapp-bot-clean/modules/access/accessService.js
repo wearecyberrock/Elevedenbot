@@ -195,6 +195,9 @@ class AccessService {
           "/eden/workspace.css",
           "/eden/boot.css",
           "/eden/boot.js",
+          "/eden/console.js",
+          "/eden/console.css",
+          "/logo-mark.png",
           "/eden/eden-boot.mp3",
           "/eden/eden-voice.mp3",
           "/eden/eden-effects.mp3",
@@ -213,7 +216,7 @@ class AccessService {
           "/api/customer-profiles",
           "/api/business",
         ].includes(req.path) ||
-        req.path.startsWith("/api/business/") || req.path === "/api/platform" || req.path.startsWith("/api/platform/")
+        req.path.startsWith("/api/business/") || req.path === "/api/platform" || req.path.startsWith("/api/platform/") || req.path === "/api/eden/chat"
       )
         return next();
       if (req.path === "/instances" || req.path.startsWith("/instances/"))

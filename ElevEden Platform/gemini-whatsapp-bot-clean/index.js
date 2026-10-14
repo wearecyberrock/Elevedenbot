@@ -146,6 +146,38 @@ You do what is given: number one thing`;
   }
 });
 
+// ---- EDEN CONSOLE API (typed prompt area; behind the dashboard login) ----
+// The console handles navigation commands in the browser. Anything that isn't a
+// command is sent here so Eden can answer it. Runs only for a signed-in actor
+// (the access middleware already gates every /api route).
+app.post('/api/eden/chat', express.json({ limit: '8kb' }), async (req, res) => {
+  try {
+    const actor = req.actor || {};
+    const message = String((req.body && req.body.message) || '').slice(0, 2000).trim();
+    if (!message) return res.status(400).json({ error: 'Empty message' });
+    const history = Array.isArray(req.body && req.body.history) ? req.body.history.slice(-8) : [];
+
+    const system = `You are Eden, the AI orchestrator for the ElevEden platform.
+You help the signed-in operator run their workspace. Keep answers short, warm and practical.
+The platform has: a WhatsApp Bot Generator (create and manage WhatsApp customer bots such as Burmonte),
+Chappa (a security/operations terminal), Quantgent (a market analysis desk), a Customers ledger,
+and Tasks & budgets. People navigate by typing commands into you like "open my whatsapp dashboard",
+"make a new bot", "open chappa" or "sign out" - those are handled by the interface, so when someone
+asks how to do something, tell them the exact phrase to type. Never invent prices, account balances,
+customer data or results. If you are unsure, say so. The operator's role is "${actor.role || 'user'}".`;
+
+    let prompt = system + '\n\nConversation so far:\n';
+    for (const h of history) prompt += (h && h.role === 'assistant' ? 'Eden: ' : 'Operator: ') + String((h && h.content) || '').slice(0, 1000) + '\n';
+    prompt += 'Operator: ' + message + '\nEden:';
+
+    const reply = await llm.textCompletion(prompt, { botId: 'business:primary', prefer: 'gemini', temperature: 0.4 });
+    return res.json({ reply: (reply || '').trim() || 'I’m here. Try a command like “open my whatsapp dashboard”.' });
+  } catch (err) {
+    console.error('Eden console error:', err && err.message);
+    return res.status(500).json({ error: 'Eden is unavailable right now. Commands like “open chappa” still work.' });
+  }
+});
+
 app.use('/quantgent', express.static(path.join(__dirname, 'modules', 'quantgent', 'public')));
 
 // ---- QUANTGENT & TRADINGVIEW WEBHOOK API ROUTES ----
