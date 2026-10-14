@@ -65,11 +65,44 @@ One sellable piece at a time, on the shared engine. Limits are data access, lega
 
 | Tool | What it does | Why it's ours |
 |---|---|---|
-| **Buy or borrow?** | "Should I buy X / take this loan / pay cash?" → total cost, monthly impact, break-even, best/worst case, a clear answer with the maths | Uses **current Jamaican bank and credit-union offers** (refreshed on a schedule, dated) |
+| **Buy or borrow?** | "Should I buy X / take this loan / pay cash?" → total cost, monthly impact, break-even, best/worst case, a clear answer with the maths | Built on a **knowledge base of every Jamaican bank and credit union**: products, rates, fees, requirements, documents (see below) |
 | **Portfolio & net worth** | One view of JSE shares (Barita statements), Deriv balance, savings, property and vehicles; allocation, gains, risk | Fed live by Trader; no other app combines JSE + Deriv |
 | **True delivered price** | Cheapest place to buy an item **plus** shipping, courier, customs duty and GCT to Jamaica; "buy now or wait" price watch | Jamaica-specific landed cost; **affiliate commission** on purchases (official store/affiliate feeds, no scraping) |
 
 Steward gives information and maths, not licensed financial advice; every answer shows its numbers and assumptions. Duty and GCT rates are settings confirmed with Jamaica Customs.
+
+### Buy or borrow? — the Jamaican banking knowledge base behind it
+*(working name; alternatives: "Afford It?", "Smart Spend")*
+
+The tool knows **every Jamaican bank, credit union and building society** — their products, rates, fees, rules and paperwork — so it can compare any of them for a real decision.
+
+**Coverage:** commercial banks (e.g. NCB, Scotiabank, JN Bank, Sagicor Bank, JMMB Bank, First Global Bank, CIBC Caribbean), building societies (e.g. Victoria Mutual), credit unions and licensed microfinance companies. Start with the biggest five, then expand.
+
+**What it stores for each institution:**
+| Area | Examples |
+|---|---|
+| Loans | Car, personal, mortgage, land, business, student, debt consolidation: rate, term, max amount, deposit/down payment, fees, insurance required |
+| Savings & accounts | Savings rates, fixed deposits, minimum balances, monthly fees |
+| Cards | Interest rate, annual fee, limits, rewards |
+| Requirements | Who qualifies: income, job length, credit history, collateral, age, residency |
+| Documents | Checklist for each product (ID, TRN, job letter, payslips, bank statements, proof of address) and the bank's own forms |
+| Process & systems | How to apply (branch, online, app), typical approval time, online banking and app features |
+| Offers | Current promotions, with start and end dates |
+
+**What you can ask:**
+- "NCB car loan vs JN car loan vs my credit union for JMD 3M?" → side-by-side monthly payment, total interest, fees and true total cost, then a recommendation.
+- "What do I need to apply for a Scotiabank mortgage?" → requirements + document checklist, with links to the bank's own pages and forms.
+- "Which bank pays the best on a 12-month fixed deposit right now?"
+- "Can I afford this?" → checks the payment against your income and savings from Steward.
+
+**How the knowledge is collected and kept honest:**
+- A collector tool gathers each institution's **public** product pages, rate sheets, fee schedules and PDF brochures/forms on a schedule — official feeds or permission where a site's terms require it.
+- Documents are stored and indexed so Eden answers **with the source and the date it was checked** ("NCB rate sheet, checked 14 Oct 2026").
+- When a rate or offer changes, the record updates and users watching it get an alert.
+- If something isn't published (e.g. a rate "based on your profile"), the tool says so instead of guessing, and tells you what to ask the bank.
+- It is information and comparison, not a loan offer or licensed financial advice; the final terms always come from the bank.
+
+**Later:** banks and credit unions can pay to keep their offers featured and up to date, or partner for referrals (paid per approved application) — clearly labelled as sponsored.
 
 ---
 
@@ -117,7 +150,7 @@ ElevEden running pardnas itself means **holding money** (deposit-taking) and **c
 | **2. Strategy lab + honest stats** | Backtests, Monte Carlo, stats page, Eden explanations, WhatsApp alerts | Every strategy has a backtest report |
 | **3. Trader live** | Real-account trading behind a confirmation gate, Deriv markup, paid plan | FSC question answered; first paying users |
 | **4. Pardna phase 1** (can run in parallel) | Groups, ledger with receipts + banker confirmation, reminders, draw day, reliability score | One real pardna completes a full cycle with no disputes |
-| **5. Steward** | Buy-or-borrow with Jamaican offers; portfolio & net worth; true delivered price | First affiliate commission; one user's full net worth in one view |
+| **5. Steward** | Banking knowledge base (top 5 banks first) + buy-or-borrow comparisons; portfolio & net worth; true delivered price | Compares the top 5 banks for a car loan with sources and dates; first affiliate commission |
 | **6. JSE + Barita, then MT5** | JSE end-of-day data, Barita statement import, MT5 bridge | JSE portfolio and Deriv trading in one view |
 | **7. Pardna phase 2** | Partnership with a credit union / microfinance company | Signed partner; pilot group at scale |
 
