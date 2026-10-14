@@ -37,13 +37,14 @@
     { name: 'Eden console', href: '/', icon: 'E', c: 'var(--brand-1)', text: 'The orchestrator’s full console: platform jobs, instances, customers and system tabs.' },
     { name: 'Tasks & budgets', href: '/platform', icon: '▤', c: 'var(--brand-2)', text: 'Create tasks, organise workflows, route AI providers and cap estimated costs.' },
     { name: 'System health', href: '/', tab: 'health', icon: '♥', c: 'var(--good)', text: 'Queues, phone state, provider checks, tool binaries and diagnostics.' },
-    { name: 'Users & access', href: '/access', icon: '⚿', c: 'var(--warn)', text: 'Add owners and staff, assign businesses, reset passwords.' },
+    { name: 'Learning & mistakes', href: '/burmonte', tab: 'learning', tabKey: 'burmonte_tab', icon: '✦', c: 'var(--brand-2)', text: 'Simulated customers, judge scores, the mistakes the bot made and the lessons waiting for your approval.' },
+    { name: 'Users & access', href: '/access', icon: '⚿', c: 'var(--warn)', text: 'Add admins, clients and staff, assign businesses, reset passwords.' },
     { name: 'Catalog & downloads', href: '/catalog', icon: '⬇', c: 'var(--quant)', text: 'Publish bots, tools and downloadable packages to your users.' }
   ];
   const grid = $('tiles');
   for (const t of TILES) {
     const a = document.createElement('a'); a.className = 'tile'; a.href = t.href; a.style.setProperty('--c', t.c);
-    if (t.tab) a.addEventListener('click', () => { try { localStorage.setItem('eden_tab', t.tab); } catch {} });
+    if (t.tab) a.addEventListener('click', () => { try { localStorage.setItem(t.tabKey || 'eden_tab', t.tab); } catch {} });
     a.innerHTML = '<div class="tile-icon"></div><h3></h3><p></p><div class="tile-foot"><span class="stat"></span><b>Open →</b></div>';
     a.querySelector('.tile-icon').textContent = t.icon; a.querySelector('h3').textContent = t.name; a.querySelector('p').textContent = t.text;
     grid.append(a);
