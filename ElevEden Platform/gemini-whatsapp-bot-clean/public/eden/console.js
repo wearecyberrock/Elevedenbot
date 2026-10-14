@@ -218,7 +218,41 @@
   }
 
   // handle(text) -> result (commands resolve instantly; questions go to Eden's AI).
-  async function handle(text) { return resolve(text) || askEden(text); }
+  // ---------- Tools before AI: answers we can compute ourselves cost no tokens ----------
+  const TOOL_NOTE = '\n\n⚡ Answered by a tool — no AI cost.';
+  function calc(expr) { // safe arithmetic: numbers, + - * / ^ ( ), "x% of y"
+    let s = String(expr).toLowerCase().replace(/,/g, '').replace(/\bjmd|usd|\$/g, '').replace(/\btimes\b|×/g, '*').replace(/÷/g, '/')
+      .replace(/(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)/g, '($1/100*$2)').replace(/(\d+(?:\.\d+)?)\s*%/g, '($1/100)').trim();
+    if (!/^[\d\s+\-*/^().]+$/.test(s) || !/\d/.test(s) || !/[+\-*/^]/.test(s)) return null;
+    const t = s.match(/\d+(?:\.\d+)?|[+\-*/^()]/g); let i = 0;
+    const peek = () => t[i], eat = () => t[i++];
+    const prim = () => { const x = eat(); if (x === '(') { const v = add(); if (eat() !== ')') throw 0; return v; } if (x === '-') return -prim(); if (x === '+') return prim(); const n = Number(x); if (!Number.isFinite(n)) throw 0; return n; };
+    const pow = () => { let v = prim(); while (peek() === '^') { eat(); v = v ** prim(); } return v; };
+    const mul = () => { let v = pow(); while (peek() === '*' || peek() === '/') { const o = eat(), r = pow(); v = o === '*' ? v * r : v / r; } return v; };
+    const add = () => { let v = mul(); while (peek() === '+' || peek() === '-') { const o = eat(), r = mul(); v = o === '+' ? v + r : v - r; } return v; };
+    try { const v = add(); if (i !== t.length || !Number.isFinite(v)) return null; return Math.round(v * 1e6) / 1e6; } catch { return null; }
+  }
+  async function tools(raw) {
+    const t = norm(raw), plain = String(raw).replace(/^(what(?:'s| is)|calculate|calc|work out|how much is)\s+/i, '').replace(/[?=]+\s*$/, '');
+    const n = calc(plain);
+    if (n !== null) return say(plain.trim() + ' = ' + n.toLocaleString('en-JM') + TOOL_NOTE, 'tool');
+    if (/\b(what time|time is it|what(?:'s| is) the date|today'?s date|what day is it)\b/.test(t))
+      return say(new Date().toLocaleString('en-JM', { timeZone: 'America/Jamaica', dateStyle: 'full', timeStyle: 'short' }) + ' (Jamaica time).' + TOOL_NOTE, 'tool');
+    if (/\b(bot|bots) (status|live|online|connected)\b|\b(status of|how are) (my )?bots\b|\bwhich bots\b|\bbot status\b/.test(t)) {
+      try { const r = await fetch('/api/business'); if (!r.ok) throw 0; const d = await r.json(); const b = d.businesses || [];
+        const live = b.filter(x => x.status === 'connected');
+        return say(b.length ? live.length + ' of ' + b.length + ' bots are live.\n' + b.map(x => (x.status === 'connected' ? '● ' : '○ ') + (x.label || x.id) + ' — ' + (x.status === 'connected' ? 'live' : 'offline') + (x.connection === 'cloud' ? ' (official API)' : '')).join('\n') + TOOL_NOTE : 'You have no bots yet.' + TOOL_NOTE, 'tool');
+      } catch { return null; }
+    }
+    if (/\b(who|which customers?|anyone) (needs?|waiting|wants) (a )?(human|person|staff|help)\b|\bhandoffs? waiting\b|\bwaiting for (a )?(human|staff)\b/.test(t)) {
+      try { const r = await fetch('/api/instances'); if (!r.ok) throw 0; const d = await r.json(); const rows = (d.instances || []).filter(i => i.attentionCount);
+        return say(rows.length ? rows.map(i => i.label + ': ' + i.attentionCount + ' waiting').join('\n') + '\nOpen Staff handoffs to reply.' + TOOL_NOTE : 'Nobody is waiting for a person right now.' + TOOL_NOTE, 'tool');
+      } catch { return null; }
+    }
+    return null;
+  }
+
+  async function handle(text) { return resolve(text) || await tools(text) || askEden(text); }
   // isQuestion(text) -> true when handle() will call the AI (lets the UI show "thinking").
   const isQuestion = text => !resolve(text);
 

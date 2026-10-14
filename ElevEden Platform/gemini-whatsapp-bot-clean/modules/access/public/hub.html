@@ -110,7 +110,7 @@
       await showOut(r.tone === 'refuse' ? 'ACCESS' : 'ATTENTION', text, r.text, 'refuse');
     } else {
       core.setState('answering');
-      await showOut(r.tone === 'ai' ? 'RESPONSE' : 'EDEN', text, r.text, 'info');
+      await showOut(r.tone === 'ai' ? 'RESPONSE' : r.tone === 'tool' ? 'TOOL · NO AI COST' : 'EDEN', text, r.text, 'info');
       action('Ask a follow-up', () => ask.focus());
       action('Copy', () => navigator.clipboard?.writeText(r.text));
     }

@@ -13,6 +13,8 @@ function isSystemPath(p, env = process.env) {
   return env.CLIENT_SHELL_ACCESS !== "true" && SERVER_SHELL_API.some((x) => p === x || p.startsWith(x.endsWith("/") ? x : x + "/"));
 }
 const { safeCompare } = require("express-basic-auth");
+// An easy-to-guess password: short, digits only, or a well-known default.
+const isWeakPassword = (p) => { p = String(p || ""); return p.length < 10 || /^d+$/.test(p) || /^(password|qwerty|admin|letmein|123)/i.test(p); };
 function hash(password) {
   const salt = crypto.randomBytes(16).toString("hex");
   return salt + ":" + crypto.scryptSync(password, salt, 64).toString("hex");
@@ -45,6 +47,7 @@ class AccessService {
         {
           username: "owner",
           passwordHash: hash("123"),
+          weakPassword: true,
           role: "owner",
           instances: ["primary"],
           enabled: true,
@@ -94,7 +97,9 @@ class AccessService {
     const u = this.users.find(
       (u) => u.username === username && u.enabled !== false,
     );
-    return u && verify(password, u.passwordHash) ? this.public(u) : null;
+    if (!u || !verify(password, u.passwordHash)) return null;
+    if (!!u.weakPassword !== isWeakPassword(password)) { u.weakPassword = isWeakPassword(password); this.save(); }
+    return this.public(u);
   }
   actor(req) {
     const token = String(req.headers.cookie || "")
@@ -165,6 +170,7 @@ class AccessService {
       passwordHash: input.password
         ? hash(input.password)
         : existing.passwordHash,
+      weakPassword: input.password ? isWeakPassword(input.password) : !!existing?.weakPassword,
     };
     if (existing) this.users.splice(this.users.indexOf(existing), 1, u);
     else this.users.push(u);
@@ -342,7 +348,8 @@ class AccessService {
       },
     );
     app.get("/api/access/users", (req, res) =>
-      res.json({ users: this.users.map((u) => this.public(u)) }),
+      // weakPassword is recorded when a password is set or used to sign in (never by re-hashing guesses).
+      res.json({ users: this.users.map((u) => ({ ...this.public(u), weakPassword: !!u.weakPassword })) }),
     );
     app.put("/api/access/users", express.json({ limit: "8kb" }), (req, res) => {
       try {
