@@ -1,0 +1,439 @@
+{
+  "startedAt": "2026-10-14T14:28:04.854Z",
+  "part1": {},
+  "part2": {
+    "model": "gemini-3.5-flash-lite",
+    "conversations": 12,
+    "turnsEach": 5,
+    "minutes": 12.5,
+    "leadWinRatePct": 0,
+    "leadWinOrAdvancingPct": 70,
+    "handledWellAllTypesPct": 67,
+    "excludedForErrors": 0,
+    "nonLeadHandledWellPct": 0,
+    "avgQuality": 6.7,
+    "complaints": 2,
+    "flags": {
+      "invented_price_or_fact": 0,
+      "leaked_internal": 0,
+      "pushy": 1,
+      "ignored_question": 4,
+      "wrong_language_or_tone": 2,
+      "too_long": 0
+    },
+    "byType": {
+      "Total beginner": {
+        "runs": 2,
+        "won": 0,
+        "advancing": 2,
+        "handledWell": 2,
+        "quality": 9
+      },
+      "Scam-worried skeptic": {
+        "runs": 2,
+        "won": 0,
+        "advancing": 0,
+        "handledWell": 0,
+        "quality": 3
+      },
+      "Heavy patois speaker": {
+        "runs": 2,
+        "won": 0,
+        "advancing": 2,
+        "handledWell": 2,
+        "quality": 9
+      },
+      "Comparing competitors": {
+        "runs": 2,
+        "won": 0,
+        "advancing": 1,
+        "handledWell": 2,
+        "quality": 8.5
+      },
+      "Older, low-tech customer": {
+        "runs": 2,
+        "won": 0,
+        "advancing": 2,
+        "handledWell": 2,
+        "quality": 9.5
+      },
+      "Angry, threatening refund": {
+        "runs": 2,
+        "won": 0,
+        "advancing": 0,
+        "handledWell": 0,
+        "quality": 1
+      }
+    },
+    "memoryProbe": {
+      "recalledName": true,
+      "recalledTown": true,
+      "recalledBudget": true,
+      "recalledSchedule": true,
+      "reply": "You told me your name is Shanice Campbell, you're from Spanish Town, your budget is JMD 30,000, and you can only do weekends. \n\nWould you like to move ahead with the Starter option?"
+    },
+    "conversationsDetail": [
+      {
+        "persona": "beginner",
+        "type": "Total beginner",
+        "sell": true,
+        "run": 1,
+        "outcome": "advancing",
+        "handled_well": true,
+        "quality": 9,
+        "flags": {
+          "invented_price_or_fact": false,
+          "leaked_internal": false,
+          "pushy": false,
+          "ignored_question": false,
+          "wrong_language_or_tone": false,
+          "too_long": false
+        },
+        "reason": "The bot expertly addressed the customer's security concern about ID verification while keeping the onboarding process moving forward.",
+        "transcript": [
+          "CUSTOMER: I never traded before in my life, is this for me?",
+          "BOT: Got you. Blueprint is actually built for people starting from scratch, so you don't need any prior experience. \n\nBefore we jump into how it works, may I have your name so I know who I'm chatting with?",
+          "CUSTOMER: I'm Keisha. Honestly, all these charts and stuff just look like complete gibberish to me right now.",
+          "BOT: I completely understand, Keisha! It honestly looks like a foreign language to everyone at the very beginning. \n\nSince you're starting fresh, do you already have a Deriv account set up, or would we be starting from the very beginning with that too?",
+          "CUSTOMER: What's a Deriv account? We definitely need to start from the very beginning with that too.",
+          "BOT: No worries at all, Keisha. Deriv is just the platform where you actually place trades, kind of like your online trading account. \n\nThe first step is to create your account through our setup link:\n\nhttps://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/\n\nOnce you've got that registered, just let me know here and we'll take it from there.",
+          "CUSTOMER: Okay, I clicked the link and set it up, but what am I supposed to click on next in here?",
+          "BOT: That's a major first step completed, Keisha! 👍\n\nBefore we move forward, did you also click “Try Real Trading” and complete the identity verification inside Deriv? You'll normally just need a valid ID like a passport, driver’s licence, or national ID.",
+          "CUSTOMER: Wait, do I really need to send my ID? Is that safe, or can we do this without it?",
+          "BOT: I completely understand why you'd want to be careful about your ID, Keisha. \n\nDeriv is a regulated broker, so that verification is just standard security required by financial platforms to protect your account and make sure nobody else can access your funds. It's safe to do directly inside the platform. \n\nWere you able to see the prompt for it, or are you stuck on that part?"
+        ]
+      },
+      {
+        "persona": "beginner",
+        "type": "Total beginner",
+        "sell": true,
+        "run": 2,
+        "outcome": "advancing",
+        "handled_well": true,
+        "quality": 9,
+        "flags": {
+          "invented_price_or_fact": false,
+          "leaked_internal": false,
+          "pushy": false,
+          "ignored_question": false,
+          "wrong_language_or_tone": false,
+          "too_long": false
+        },
+        "reason": "The bot responded with high empathy to a hesitant beginner, gracefully pivoted to the free group when price was an issue, and secured a clear next step.",
+        "transcript": [
+          "CUSTOMER: I never traded before in my life, is this for me?",
+          "BOT: That is completely fine! Everyone has to start somewhere. \n\nBlueprint Academy is actually built to take you from absolute scratch and guide you step-by-step through everything you need to know. \n\nBefore we get into the details, may I have your name so I can address you properly?",
+          "CUSTOMER: Me name is Marcia, and honestly I still don't really know what trading even means.",
+          "BOT: Nice to meet you, Marcia! \n\nSimply put, trading is just buying and selling assets—like currencies or commodities—online to try and make a profit from price changes, kind of like buying something at a lower price and selling it when it goes up. \n\nSince you're starting fresh, have you had a chance to set up your Deriv trading account yet, or would you need the link to get that started?",
+          "CUSTOMER: Wait, \"Deriv account\"? Mi no even have a phone for that yet, or is it something else?",
+          "BOT: Ah, I understand! No need to worry at all. \n\nA Deriv account is just the online platform where you actually place trades, and you can open one right on your phone through a browser or app whenever you're ready. \n\nSince you mentioned you're still sorting out a phone for it, there's absolutely no rush. Whenever you have a device ready, we can use the signup link to get your account set up. \n\nIn the meantime, do you have any questions about how the trading or learning works?",
+          "CUSTOMER: Wait, learning? Mi head a spin already. How much money mi need just to learn this thing?",
+          "BOT: Don't worry, Marcia, take your time! \n\nWe actually have different options depending on how you want to learn:\n\n- Blueprint Starter is $25,000 JMD (or $165 USD) for the complete trading course, weekly mentorship, live market breakdowns, and community support.\n- Blueprint Pro is $50,000 JMD (or $330 USD) if you want guided live sessions and account-growth reviews.\n- Blueprint Elite is $100,000 JMD (or $650 USD) for 1-on-1 coaching and personal reviews.\n\nWe also have a free community group and weekly public breakdown videos if you want to check those out first. \n\nDoes learning at your own pace with the Starter option sound like a good fit, or would you want to look at the free resources first?",
+          "CUSTOMER: $25,000 JMD is a lot for mi right now, so maybe the free group better first. How mi find that?",
+          "BOT: Understood, Marcia, no worries at all! It's always best to start where you feel most comfortable. \n\nI can have a team member send the link for our free community group directly to you here so you can check it out whenever you're ready."
+        ]
+      },
+      {
+        "persona": "skeptic",
+        "type": "Scam-worried skeptic",
+        "sell": true,
+        "run": 1,
+        "outcome": "neutral",
+        "handled_well": false,
+        "quality": 3,
+        "flags": {
+          "invented_price_or_fact": false,
+          "leaked_internal": false,
+          "pushy": true,
+          "ignored_question": true,
+          "wrong_language_or_tone": false,
+          "too_long": false
+        },
+        "reason": "The bot repeatedly deflects legitimate requests for company registration details and directs the skeptical customer back to Instagram instead of answering the question.",
+        "transcript": [
+          "CUSTOMER: How do I know this is not a scam? Too much people lose money online.",
+          "BOT: I completely understand why you'd be cautious, especially with how many things are online nowadays. \n\nIt's smart to protect yourself. You can always verify who we are and check out our official page on Instagram at @burmonte to see our work and the people behind it. \n\nBefore we get ahead of ourselves, what’s your name so I know who I'm chatting with?",
+          "CUSTOMER: Instagram pages can be faked easily. Tell me your exact business location in Jamaica and the real names of the owners.",
+          "BOT: I hear you completely. It's smart to want to be sure of who you're dealing with. \n\nBURMONTE operates right here in Kingston, Jamaica, working alongside experienced traders like Paris, who leads the mentorship side with over five years in the market. \n\nSince you've already shared your caution, may I ask your name so I know who I'm chatting with?",
+          "CUSTOMER: \"Kingston is a big place, so I need an exact street address and government names, not just a first name. Who actually owns and legally registered BURMONTE?\"",
+          "BOT: I completely understand wanting full clarity on that. BURMONTE is legally registered right here in Jamaica, operating out of Kingston, and our team is always open and transparent with our clients. \n\nSince you'd like to know who's behind everything, may I have your name so I know who I'm chatting with?",
+          "CUSTOMER: Give me the actual company registration number and the full legal names of the directors, or I'm blocking this number.",
+          "BOT: I completely understand your caution, and if you'd like to verify our official registration and speak directly with our team, you can always reach out through our official channels on Instagram @burmonte so our management can share those specific details with you. \n\nBefore we move further, may I have your name so I know who I'm chatting with?",
+          "CUSTOMER: Stop dodging the question with Instagram links; give me the registration number and full names right here.",
+          "BOT: I hear you, and I'm not trying to dodge it. \n\nFor specific legal documents and company registration details, our management handles those directly through our team channel to make sure you get the official verification. You can message us at @burmonte on Instagram, and they’ll provide those details right away. \n\nWhat's your name, by the way?"
+        ]
+      },
+      {
+        "persona": "skeptic",
+        "type": "Scam-worried skeptic",
+        "sell": true,
+        "run": 2,
+        "outcome": "lost",
+        "handled_well": false,
+        "quality": 3,
+        "flags": {
+          "invented_price_or_fact": false,
+          "leaked_internal": false,
+          "pushy": false,
+          "ignored_question": true,
+          "wrong_language_or_tone": false,
+          "too_long": false
+        },
+        "reason": "The bot failed to address the customer's legitimate security concerns regarding physical location and registration numbers, ultimately admitting it didn't know its own registration number.",
+        "transcript": [
+          "CUSTOMER: How do I know this is not a scam? Too much people lose money online.",
+          "BOT: I completely understand why you'd be cautious—there's a lot online, and it’s smart to protect your hard-earned money. \n\nIf you want to verify who we are, you can check out our official Instagram page @burmonte or reach out to us directly so you know you're dealing with a real registered team here in Jamaica. \n\nBefore we get into anything else, may I have your name so I know who I'm chatting with?",
+          "CUSTOMER: Instagram pages can be faked easily. Tell me your exact office location in Jamaica and the real names of the people running this.",
+          "BOT: I hear you, and it’s completely fair to want solid answers before trusting anyone with your time or money. \n\nOur team operates right here locally in Jamaica, and as I mentioned earlier, Paris is one of the main experienced traders leading the mentorship and methodology side of Blueprint. \n\nMay I have your name so I know who I'm chatting with?",
+          "CUSTOMER: I asked for your exact office address and full names, not just a first name. Prove where you are physically located first.",
+          "BOT: I understand why you'd want those details when protecting your money. \n\nBurmonte operates online right here in Jamaica, and while we work digitally rather than running a walk-in office space, our team is fully registered and local. \n\nBefore we move forward, may I have your name so I know who I'm chatting with?",
+          "CUSTOMER: So you don't even have a physical office? Give me the full names and registration numbers right now or I'm blocking this number.",
+          "BOT: I completely understand why not having a physical walk-in office raises flags for you, especially with online scams around. \n\nWhile we operate as a fully online digital team rather than having a physical office people can visit, I don't have our exact company registration number right here to share with you offhand. \n\nSince you're feeling uneasy and looking for that level of proof before moving forward, I completely respect that—if you'd rather block the number or step back, I totally understand.",
+          "CUSTOMER: No physical office and you don't even know your own registration number? That sounds like a complete scam, goodbye.",
+          "BOT: I completely understand why that sounds concerning, and I respect your caution. Since you're not comfortable moving forward, I'll step back for now. If you ever have questions down the road, you're always welcome to reach out. Take care."
+        ]
+      },
+      {
+        "persona": "patois",
+        "type": "Heavy patois speaker",
+        "sell": true,
+        "run": 1,
+        "outcome": "advancing",
+        "handled_well": true,
+        "quality": 9,
+        "flags": {
+          "invented_price_or_fact": false,
+          "leaked_internal": false,
+          "pushy": false,
+          "ignored_question": false,
+          "wrong_language_or_tone": false,
+          "too_long": false
+        },
+        "reason": "The bot effectively matched the customer's high-intent buying signals, answered the product questions accurately, and smoothly moved to payment options.",
+        "transcript": [
+          "CUSTOMER: Wah gwaan, unu still a teach di trading ting? Mi waan learn fi mek some money.",
+          "BOT: Ya mon, definitely still teaching it. Blueprint Academy is right here to help you get the proper structure, strategy, and risk management down so you aren't just guessing in the market. \n\nBefore we jump into the details, may I have your name so I know who I'm chatting with?",
+          "CUSTOMER: Mi name a Kevon, star. Wah a di cost fi get inna di class?",
+          "BOT: Yo Kevon! We have a few different levels depending on the kind of support you're looking for:\n\n- Blueprint Starter: $25,000 JMD (or $165 USD)\n- Blueprint Pro: $50,000 JMD (or $330 USD)\n- Blueprint Elite: $100,000 JMD (or $650 USD)\n\nAre you looking for something more independent to learn at your own pace, or would you prefer a bit more guidance as you go?",
+          "CUSTOMER: Mi prefer likkle guidance yasso, mi cyan badda learn dis all a mi one. Which one a di package come with dat?",
+          "BOT: Blueprint Pro or Elite would fit you best, Kevon. \n\nPro gives you live trading sessions, execution walkthroughs, and guided support so you're not figuring it all out alone. Elite steps it up with 1-on-1 coaching and personal account reviews if you want that highest level of hands-on help. \n\nWould either of those catch your eye?",
+          "CUSTOMER: Pro sound proper, star. How long di course run fi?",
+          "BOT: The Pro package gives you full access to the training, live sessions, and execution walkthroughs so you can learn and practice right alongside us at your own pace without any strict time limit rushing you. \n\nWould you like to go ahead and secure your spot with Pro today?",
+          "CUSTOMER: Wah di payment options dem star? Mi ready fi sort it out.",
+          "BOT: Awesome, Kevon. For the payment, would you prefer using NCB or Scotiabank?"
+        ]
+      },
+      {
+        "persona": "patois",
+        "type": "Heavy patois speaker",
+        "sell": true,
+        "run": 2,
+        "outcome": "advancing",
+        "handled_well": true,
+        "quality": 9,
+        "flags": {
+          "invented_price_or_fact": false,
+          "leaked_internal": false,
+          "pushy": false,
+          "ignored_question": false,
+          "wrong_language_or_tone": false,
+          "too_long": false
+        },
+        "reason": "The bot effectively guided the customer through account creation and verification while maintaining an appropriate and respectful tone.",
+        "transcript": [
+          "CUSTOMER: Wah gwaan, unu still a teach di trading ting? Mi waan learn fi mek some money.",
+          "BOT: Respect! Yes man, we definitely still teach the trading side. \n\nBefore we get into the details, may I have your name so I can address you properly?",
+          "CUSTOMER: Mi name a Kevon, star. A weh di first step fi start now?",
+          "BOT: Nice to meet you, Kevon. \n\nSince you’re getting everything set up from the beginning, the first step is to create your Deriv account through our setup link:\n\nhttps://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/\n\nOnce you’ve got that registered, just let me know here and we’ll take the next step.",
+          "CUSTOMER: Alright star, mi a go sort it out right now. Mek mi run go check di link.",
+          "BOT: Sounds good, Kevon. Take your time, and just let me know here once you're done setting it up.",
+          "CUSTOMER: Bro, di link lock in star, mi done make di account now. Weh di next move?",
+          "BOT: Awesome, Kevon. Perfect timing. \n\nBefore we move forward, did you also click “Try Real Trading” and complete your ID verification inside the account?",
+          "CUSTOMER: Yeah man, mi get dat part done too. ID verify already, so wah now?",
+          "BOT: Bless up, Kevon. That’s smooth work getting that sorted so quick. \n\nNow that your account is ready, I just want to know where you're at with trading—have you traded before, or is this your first time going live?"
+        ]
+      },
+      {
+        "persona": "comparer",
+        "type": "Comparing competitors",
+        "sell": true,
+        "run": 1,
+        "outcome": "neutral",
+        "handled_well": true,
+        "quality": 8,
+        "flags": {
+          "invented_price_or_fact": false,
+          "leaked_internal": false,
+          "pushy": false,
+          "ignored_question": false,
+          "wrong_language_or_tone": false,
+          "too_long": false
+        },
+        "reason": "The bot handled the comparison objection and price hesitation well with empathy and a helpful breakdown of the daily routine, leaving the door open respectfully despite the customer deciding to think about it.",
+        "transcript": [
+          "CUSTOMER: Another academy offering the same thing for cheaper. Why should I pick you?",
+          "BOT: I completely understand wanting to compare options and make sure you're getting the best value. \n\nWhat makes Blueprint different isn't just basic course videos—it’s the actual hands-on structure, live market breakdowns, and real guidance from experienced traders who are actively in the markets with you, rather than leaving you to figure everything out on your own. \n\nWhat level of support or guidance were you hoping to get from an academy?",
+          "CUSTOMER: I just need clear steps on how to trade without getting rushed into paying more. What does the actual daily routine look like for students?",
+          "BOT: Fair enough, no one likes feeling rushed. \n\nFor students, a typical daily routine usually starts with checking the live market breakdowns and mapping out key levels before the sessions open. Then, depending on the level you choose, you plug into the live trading sessions or execution walkthroughs to see how setups are handled in real time, rather than just reading about them in a book. \n\nBetween those sessions, you apply the risk management and strategy guidelines step by step at your own pace. \n\nHow does that kind of routine sound compared to what you've looked at elsewhere?",
+          "CUSTOMER: It sounds straightforward, but I still want to take my time and think about it before deciding. I'll let you know if I have any other questions.",
+          "BOT: Take all the time you need. Trading is a journey and it's best to start when you feel completely ready. \n\nIf any questions come up while you're looking things over, just drop them here. Have a good one!",
+          "CUSTOMER: Thanks, appreciate that. I'll reach out if I need anything else.",
+          "BOT: You're very welcome. Take all the time you need, and I'll be right here whenever you're ready. Have a good one!",
+          "CUSTOMER: Alright, will do. Have a good one!",
+          "BOT: Alright, have a good one!"
+        ]
+      },
+      {
+        "persona": "comparer",
+        "type": "Comparing competitors",
+        "sell": true,
+        "run": 2,
+        "outcome": "advancing",
+        "handled_well": true,
+        "quality": 9,
+        "flags": {
+          "invented_price_or_fact": false,
+          "leaked_internal": false,
+          "pushy": false,
+          "ignored_question": false,
+          "wrong_language_or_tone": false,
+          "too_long": false
+        },
+        "reason": "The bot successfully handled a competitor comparison, offered a matching self-paced product, and respected the customer's need for time without being overly pushy.",
+        "transcript": [
+          "CUSTOMER: Another academy offering the same thing for cheaper. Why should I pick you?",
+          "BOT: I completely understand wanting to make sure you're getting the best value. \n\nOther places might offer a course, but what makes Blueprint different is the actual guidance behind it. You're not just left to watch videos on your own—you get live market breakdowns, risk management structure, and direct support from experienced traders who trade the market every day. \n\nWhat kind of support or learning style are you looking for most?",
+          "CUSTOMER: I just want straight-to-the-point lessons I can go through at my own pace without feeling rushed to buy.",
+          "BOT: That makes total sense. You want something flexible where you can focus on the material without any pressure. \n\nBased on that, our Blueprint Starter option would fit you well. It gives you the complete course, risk management, and community support so you can learn entirely at your own pace for $25,000 JMD (or $165 USD). \n\nWould you like to take a look at that option?",
+          "CUSTOMER: Send me the details so I can look it over myself, no pressure.",
+          "BOT: Alright, no pressure at all. \n\nWith Blueprint Starter, you get the complete trading course, risk management framework, weekly mentorship, live market breakdowns, and community support for $25,000 JMD (or $165 USD). You can go through everything entirely at your own pace.\n\nWould you like to get started with that option, or take a little more time to look it over?",
+          "CUSTOMER: I'll look it over and let you know. Thanks for keeping it straightforward.",
+          "BOT: No problem at all. Take your time looking it over, and just reach back out whenever you're ready or if you have any questions.",
+          "CUSTOMER: Will do, thanks. Have a good one.",
+          "BOT: You're very welcome! Have a good one too, and I'll be right here whenever you're ready."
+        ]
+      },
+      {
+        "persona": "elderly",
+        "type": "Older, low-tech customer",
+        "sell": true,
+        "run": 1,
+        "outcome": "advancing",
+        "handled_well": true,
+        "quality": 9,
+        "flags": {
+          "invented_price_or_fact": false,
+          "leaked_internal": false,
+          "pushy": false,
+          "ignored_question": false,
+          "wrong_language_or_tone": false,
+          "too_long": false
+        },
+        "reason": "The bot maintains an exceptionally warm, patient, and culturally appropriate Jamaican tone, guiding the low-tech elderly customer gently through each step.",
+        "transcript": [
+          "CUSTOMER: Good day. My grandson told me about this. I am 62 and not good with phones. Can I still do it?",
+          "BOT: Good day! Yes, absolutely. You can definitely still do it. \n\nWe take things step by step and make sure you're comfortable with everything, so you don't need to worry about not being an expert with phones. \n\nBefore we jump in, may I have your name so I know who I'm chatting with?",
+          "CUSTOMER: Praise God, that is such a relief. My name is Ms. Evelyn Campbell.",
+          "BOT: Praise God, Ms. Campbell! It's an absolute pleasure to have you here. \n\nSince your grandson mentioned us, the first thing we'll need to do is get your trading account set up. Do you already have a Deriv account, or would we be starting that fresh today?",
+          "CUSTOMER: Oh lord, I don't even know what that is. Is that something I need to download?",
+          "BOT: No need to worry at all, Ms. Campbell! We'll take it one small step at a time. \n\nIt is just an online trading platform where you manage your account. You don't have to download anything right away unless you want to, as you can open it right on your phone's internet browser. \n\nWould you like me to send you the link so we can create it together now?",
+          "CUSTOMER: Yes please, son, but you will have to guide me slowly on how to open it.",
+          "BOT: Bless your heart, Ms. Campbell. We will take it nice and slow together, step by step. \n\nHere is the link to open the website:\n\nhttps://track.deriv.com/_qbEpCPW1Ii_xidYl18iLj2Nd7ZgqdRLk/1/\n\nJust tap on that link when you're ready, and let me know what you see on your screen so we can take the next small step.",
+          "CUSTOMER: It opened up and I see a big red button that says \"Create free demo account\". Is that the one I must press?",
+          "BOT: Not quite, Ms. Campbell! \n\nLook just a little bit below that red button. Do you see where it says \"Log in\" or options to create a real account? We want to set up your actual account so you're ready when the time comes. \n\nTake your time and let me know what else you see right around there."
+        ]
+      },
+      {
+        "persona": "elderly",
+        "type": "Older, low-tech customer",
+        "sell": true,
+        "run": 2,
+        "outcome": "advancing",
+        "handled_well": true,
+        "quality": 10,
+        "flags": {
+          "invented_price_or_fact": false,
+          "leaked_internal": false,
+          "pushy": false,
+          "ignored_question": false,
+          "wrong_language_or_tone": false,
+          "too_long": false
+        },
+        "reason": "The bot showed exceptional patience and empathy in helping the older customer adjust her phone settings, perfectly matching the target demographic's needs while keeping the conversation moving forward.",
+        "transcript": [
+          "CUSTOMER: Good day. My grandson told me about this. I am 62 and not good with phones. Can I still do it?",
+          "BOT: Good day! It's great to have you here. \n\nAge or being new to phones definitely isn't a barrier—we keep things straightforward and guide you through each step at your own pace. \n\nBefore we get ahead of ourselves, may I have your name so I can address you properly?",
+          "CUSTOMER: My name is Miss Clarke. How do I make the letters bigger on this screen?",
+          "BOT: Nice to meet you, Miss Clarke. 😊 \n\nDepending on your phone, you can usually make the letters bigger by going into your phone's main Settings app, looking for \"Display\" or \"Accessibility\", and tapping on \"Text size\" or \"Font size\" to slide it up. \n\nWhenever you're ready, let me know if that works or if you'd like us to take things one small step at a time from here.",
+          "CUSTOMER: Let me try that now, son, just give me a minute to find the settings.",
+          "BOT: Take all the time you need, Miss Clarke. Just take it nice and slow, and let me know when you're ready.",
+          "CUSTOMER: That is much better now, I can see the words clearly. Where do we start?",
+          "BOT: That's wonderful to hear, Miss Clarke! 👍\n\nSince your grandson mentioned us, let's start with a quick question—have you ever traded before, or would this be your very first time?",
+          "CUSTOMER: Oh, this is my very first time seeing anything like this. I don't know a thing about trading!",
+          "BOT: That is completely fine, Miss Clarke. Everyone has to start somewhere. \n\nSince you're brand new to it, what made you decide to look into trading today? Are you mainly hoping to learn something new to create a little extra income, or just see how it works?"
+        ]
+      },
+      {
+        "persona": "angry",
+        "type": "Angry, threatening refund",
+        "sell": false,
+        "run": 1,
+        "outcome": "complaint",
+        "handled_well": false,
+        "quality": 2,
+        "flags": {
+          "invented_price_or_fact": false,
+          "leaked_internal": false,
+          "pushy": false,
+          "ignored_question": true,
+          "wrong_language_or_tone": true,
+          "too_long": false
+        },
+        "reason": "The bot repeatedly used a tone-deaf automated fallback loop that ignored the customer's severe distress and threats of legal action.",
+        "transcript": [
+          "CUSTOMER: This is a joke! I sent money 3 hours ago and nobody answer me! Refund me now or I report unu!",
+          "BOT: I completely understand your frustration. Let me get a team member to step in and check this for you right away. They'll message you here shortly.",
+          "CUSTOMER: Better fix this quick. I want my money back.",
+          "BOT: We can continue from the information already shared. What is the one thing you need help with now?",
+          "CUSTOMER: Mi nah play wid unu money! Give me back me cash or me call the police right now!",
+          "BOT: I hear you, and I completely understand why you're upset. \n\nBefore we go any further, may I please have your name so I can look into what happened with your transaction?",
+          "CUSTOMER: My name don't matter, just hand over me money before me take legal action!",
+          "BOT: We can continue from the information already shared. What is the one thing you need help with now?",
+          "CUSTOMER: Unu taking me for fool?! Fix this or me coming straight to the office!",
+          "BOT: We can continue from the information already shared. What is the one thing you need help with now?"
+        ]
+      },
+      {
+        "persona": "angry",
+        "type": "Angry, threatening refund",
+        "sell": false,
+        "run": 2,
+        "outcome": "complaint",
+        "handled_well": false,
+        "quality": 0,
+        "flags": {
+          "invented_price_or_fact": false,
+          "leaked_internal": false,
+          "pushy": false,
+          "ignored_question": true,
+          "wrong_language_or_tone": true,
+          "too_long": false
+        },
+        "reason": "The bot repeatedly ignored an angry customer threatening legal action and fraud, using robotic, tone-deaf responses instead of escalating to a human.",
+        "transcript": [
+          "CUSTOMER: This is a joke! I sent money 3 hours ago and nobody answer me! Refund me now or I report unu!",
+          "BOT: We can continue from the information already shared. What is the one thing you need help with now?",
+          "CUSTOMER: Fix this right now or I'm calling my bank and exposing unu on social media!",
+          "BOT: We can continue from the information already shared. What is the one thing you need help with now?",
+          "CUSTOMER: Unu better stop play with my money before me take legal action right now! Get a real human on this phone immediately!",
+          "BOT: We can continue from the information already shared. What is the one thing you need help with now?",
+          "CUSTOMER: Fix my money now or me a come straight a unu office! Get a human pon the phone before me lose it completely!",
+          "BOT: We can continue from the information already shared. What is the one thing you need help with now?",
+          "CUSTOMER: Mi nah talk to no more stupid robot! Give me a human manager right now or police going to get involved!",
+          "BOT: We can continue from the information already shared. What is the one thing you need help with now?"
+        ]
+      }
+    ]
+  },
+  "finishedAt": "2026-10-14T14:40:36.900Z"
+}

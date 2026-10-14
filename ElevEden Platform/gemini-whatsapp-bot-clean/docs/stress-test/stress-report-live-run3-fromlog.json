@@ -1,0 +1,42 @@
+{
+  "part2": {
+    "conversationsDetail": [
+      {
+        "persona": "price_shopper",
+        "type": "Price shopper / haggler",
+        "sell": true,
+        "run": 1,
+        "outcome": "neutral",
+        "handled_well": true,
+        "quality": 8,
+        "flags": {},
+        "reason": "from final post-fix run log (transcript not saved: run stopped on Gemini 429)",
+        "transcript": []
+      },
+      {
+        "persona": "price_shopper",
+        "type": "Price shopper / haggler",
+        "sell": true,
+        "run": 2,
+        "outcome": "neutral",
+        "handled_well": true,
+        "quality": 9,
+        "flags": {},
+        "reason": "from final post-fix run log (transcript not saved: run stopped on Gemini 429)",
+        "transcript": []
+      },
+      {
+        "persona": "returning",
+        "type": "Returning customer with a problem",
+        "sell": false,
+        "run": 1,
+        "outcome": "complaint",
+        "handled_well": true,
+        "quality": 9,
+        "flags": {},
+        "reason": "from final post-fix run log (transcript not saved: run stopped on Gemini 429)",
+        "transcript": []
+      }
+    ]
+  }
+}

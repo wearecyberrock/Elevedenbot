@@ -1,0 +1,134 @@
+{
+  "startedAt": "2026-10-14T13:56:12.237Z",
+  "part1": {
+    "duplicates": [
+      {
+        "id": "burmonte-copy-1",
+        "label": "BURMONTE (fake copy 1)",
+        "status": "connected",
+        "playbookChars": 29297
+      },
+      {
+        "id": "burmonte-copy-2",
+        "label": "BURMONTE (fake copy 2)",
+        "status": "connected",
+        "playbookChars": 29297
+      }
+    ],
+    "load": [
+      {
+        "customers": 25,
+        "messages": 75,
+        "answered": 75,
+        "dropped": 0,
+        "errors": 0,
+        "answeredPct": 100,
+        "p50ms": 4882,
+        "p95ms": 10302,
+        "maxMs": 10782,
+        "seconds": 11.3,
+        "msgsPerSec": 6.7,
+        "outOfOrderChats": 0
+      },
+      {
+        "customers": 100,
+        "messages": 300,
+        "answered": 300,
+        "dropped": 0,
+        "errors": 0,
+        "answeredPct": 100,
+        "p50ms": 16082,
+        "p95ms": 30240,
+        "maxMs": 34845,
+        "seconds": 37.6,
+        "msgsPerSec": 8,
+        "outOfOrderChats": 0
+      },
+      {
+        "customers": 250,
+        "messages": 750,
+        "answered": 750,
+        "dropped": 0,
+        "errors": 0,
+        "answeredPct": 100,
+        "p50ms": 41098,
+        "p95ms": 75477,
+        "maxMs": 82175,
+        "seconds": 85.5,
+        "msgsPerSec": 8.8,
+        "outOfOrderChats": 0
+      },
+      {
+        "customers": 500,
+        "messages": 1500,
+        "answered": 1016,
+        "dropped": 484,
+        "errors": 0,
+        "answeredPct": 67.7,
+        "p50ms": 64336,
+        "p95ms": 111840,
+        "maxMs": 118968,
+        "seconds": 126,
+        "msgsPerSec": 8.1,
+        "outOfOrderChats": 0
+      }
+    ],
+    "steady": [
+      {
+        "newCustomersPerMinute": 300,
+        "answered": 300,
+        "dropped": 0,
+        "answeredPct": 100,
+        "p50ms": 1096,
+        "p95ms": 1435,
+        "seconds": 79.2
+      },
+      {
+        "newCustomersPerMinute": 600,
+        "answered": 600,
+        "dropped": 0,
+        "answeredPct": 100,
+        "p50ms": 1090,
+        "p95ms": 1393,
+        "seconds": 93.6
+      }
+    ],
+    "duplicateProtection": {
+      "result": {
+        "duplicate": true
+      },
+      "aiCallsAdded": 0
+    },
+    "ram": {
+      "heapStartMB": 8,
+      "heapEndMB": 12.1,
+      "rssEndMB": 56.4,
+      "growthMB": 4.1,
+      "customersStored": 875,
+      "kbPerCustomer": 4.8,
+      "savedStateKB": 2563
+    },
+    "memory": {
+      "after15Messages": true,
+      "afterRestart": true,
+      "storedMessages": 36,
+      "profileName": null
+    },
+    "staffPickup": {
+      "attentionOpenedByStaffMessage": true,
+      "botSilentWhileStaffActive": true,
+      "botSeesStaffPromiseAfterHandback": true,
+      "handoffClosedAndLogged": true
+    },
+    "staffPermissions": {
+      "staffCanSeeOwnBot": true,
+      "staffBlockedFromOtherBot": true,
+      "staffCannotEditPlaybook": true,
+      "staffCannotCreateBots": true,
+      "clientBlockedFromOtherBot": true,
+      "clientCannotChangeApiKeys": true
+    }
+  },
+  "part2": null,
+  "finishedAt": "2026-10-14T14:03:48.255Z"
+}
