@@ -78,7 +78,7 @@ Answers "where is my money, what is it doing, and what should I do next?" for a 
 
 ---
 
-## 3b. Finders (later, inside Steward)
+## 2b. Finders (later, inside Steward)
 
 | Finder | What it does | How we get the data | Earns |
 |---|---|---|---|
