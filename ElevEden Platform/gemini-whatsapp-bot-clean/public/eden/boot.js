@@ -124,13 +124,13 @@
         <p class="eden-greeting" id="eden-greeting">${profile.greeting}</p>
         <div class="eden-wave" aria-hidden="true">${'<i></i>'.repeat(39)}</div>
         <div class="eden-actions">
-          <button class="eden-start" type="button">Initialize ${profile.name} <span aria-hidden="true">→</span></button>
-          <div class="eden-options"><label class="eden-volume">Sound <input type="range" min="0" max="100" value="75" aria-label="Boot sound volume"></label><button class="eden-silent" type="button">Continue silently</button></div>
+          <button class="eden-start" type="button">Enter ${profile.name} <span aria-hidden="true">→</span></button>
+          <div class="eden-options" hidden><label class="eden-volume">Sound <input type="range" min="0" max="100" value="0" aria-label="Boot sound volume"></label><button class="eden-silent" type="button">Continue</button></div>
         </div>
         <p class="eden-status" role="status" aria-live="polite">Ready when you are.</p>
         <div class="eden-progress" role="progressbar" aria-label="Intro playback" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
       </div>
-      <footer class="eden-bottom"><span class="eden-caption"><i class="eden-indicator"></i>${profile.title} / WELCOME SEQUENCE</span><span class="eden-coordinate">VOICE + SOUND / ${Math.round(profile.duration).toString().padStart(2,'0')} SEC</span><span class="eden-caption">${profile.footer}</span></footer>
+      <footer class="eden-bottom"><span class="eden-caption"><i class="eden-indicator"></i>${profile.title} / BOOT SEQUENCE</span><span class="eden-coordinate">VISUAL / ${Math.round(profile.duration).toString().padStart(2,'0')} SEC</span><span class="eden-caption">${profile.footer}</span></footer>
     </div>`;
   document.body.append(dialog);
   const find = selector => dialog.querySelector(selector);
@@ -141,11 +141,7 @@
   volume.value = String(Number.isFinite(savedVolume) ? Math.max(0, Math.min(100, savedVolume)) : 75);
   audio.volume = Number(volume.value) / 100;
   volume.addEventListener('input', () => { audio.volume = Number(volume.value) / 100; write(preferences, volumeKey, volume.value); });
-  if(loginMode) {
-    const film = document.createElement('label'); film.className='eden-film-option';
-    film.innerHTML='<input type="checkbox" id="filmDelay" checked> 10-second black screen before the intro';
-    find('.eden-actions').append(film);
-  }
+  // Boot sequence is silent (the old voice track was dropped).
   const startButton = find('.eden-start');
   const silentButton = find('.eden-silent');
   const status = find('.eden-status');
@@ -212,7 +208,7 @@
     playing = true;
     startButton.disabled = true; silentButton.disabled = true;
     find('.eden-actions').style.visibility = 'hidden';
-    status.textContent = withSound ? profile.initial : 'Opening your workspace, quietly.';
+    status.textContent = profile.initial;
     let soundStarted = false;
     const began = performance.now();
     if(withSound) {
@@ -251,23 +247,16 @@
   }
   audio.addEventListener('ended',finish);
   audio.addEventListener('error',() => { if(playing) status.textContent='Sound unavailable. Continuing visually.'; });
-  function begin(withSound) {
-    if(!loginMode || !find('#filmDelay')?.checked) return start(withSound);
-    if(dialog.querySelector('.eden-film-screen')) return;
-    if(withSound) connectVisualizer(); // Resume audio from the user's starting gesture.
-    const screen = document.createElement('div'); screen.className='eden-film-screen';
-    screen.innerHTML='<div class="eden-film-spinner" aria-hidden="true"></div><p role="status">Preparing your interface…</p><button type="button">Start intro now</button>';
-    dialog.append(screen);
-    const launch=()=> {clearTimeout(filmTimer); screen.remove(); if(dialog.open && !closing) start(withSound);};
-    screen.querySelector('button').onclick=launch;
-    filmTimer=setTimeout(launch,10000);
-  }
-  startButton.addEventListener('click',()=>begin(true));
-  silentButton.addEventListener('click',()=>begin(false));
+  function begin() { return start(false); } // always silent
+  startButton.addEventListener('click',begin);
+  silentButton.addEventListener('click',begin);
   find('.eden-skip').addEventListener('click',finish);
   dialog.addEventListener('cancel',event => {event.preventDefault();finish();});
   window.addEventListener('pagehide',()=> { clearTimeout(watchdog);clearTimeout(filmTimer);clearTimeout(closeTimer);cancelAnimationFrame(frame);audio.pause(); });
-  document.querySelectorAll('[data-eden-replay]').forEach(button => button.addEventListener('click',open));
+  // Auto-play the (silent) boot animation as soon as it opens, like a real bootup.
+  const autostart = () => { if(dialog.open && !playing && !closing) begin(); };
+  document.querySelectorAll('[data-eden-replay]').forEach(button => button.addEventListener('click',()=>{open();setTimeout(autostart,reducedMotion?0:120);}));
   // Presentation precedes credentials; authenticated workspaces retain Replay.
-  if(loginMode) open();
+  if(loginMode){ open(); setTimeout(autostart, reducedMotion?0:120); }
+  else if(read(session, completedKey) !== '1'){ open(); setTimeout(autostart, reducedMotion?0:120); } // once per browser session per bot
 })();
