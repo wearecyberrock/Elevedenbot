@@ -40,7 +40,8 @@ const TEST_SCRIPTS = [
   { name: 'API Gateway & Fallback Router', file: 'test_gateway_and_manager.js' },
   { name: 'Quantbot Risk & Stop-Loss Engine', file: 'test_quant_engine.js' },
   { name: 'Chappa Deployer & Tool Catalog', file: 'test_chappa_deploy_and_catalog.js' },
-  { name: 'High-Concurrency Load Simulation', file: 'test_stage1_5_load_simulation.js' }
+  { name: 'High-Concurrency Load Simulation', file: 'test_stage1_5_load_simulation.js' },
+  { name: 'Official WhatsApp Business API', file: 'test_whatsapp_cloud_api.js' }
 ];
 
 console.log('==============================================================================');

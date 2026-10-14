@@ -13,6 +13,8 @@ const { updateCustomerProfile, editCustomerProfile } = require('../../customerPr
 const { buildRows, toCSV, SheetSync, validateWebhookUrl, writeCsvFile, APPS_SCRIPT } = require('../business/customerLedger');
 const { normalizeLogo, saveLogo, readLogo, applyBrand } = require('./branding');
 const { buildPlaybook, uniqueId } = require('./botTemplates');
+const { CloudApiClient } = require('../whatsapp/cloudApiClient');
+const crypto = require('crypto');
 
 function atomicWrite(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -49,10 +51,45 @@ function validateConfig(input) {
   if (!Array.isArray(verifiedEvidence) || verifiedEvidence.length > 20 || verifiedEvidence.some(e => typeof e !== 'string' || !e.trim() || e.length > 1000)) throw new Error('Use at most 20 verified, consented case summaries of up to 1,000 characters');
   const brandIn = input.brand || {};
   const brand = { company: String(brandIn.company || '').trim().slice(0, 80), autoApply: brandIn.autoApply !== false, applied: brandIn.applied && typeof brandIn.applied === 'object' ? { at: Number(brandIn.applied.at) || 0, name: String(brandIn.applied.name || ''), photo: String(brandIn.applied.photo || ''), error: brandIn.applied.error ? String(brandIn.applied.error).slice(0, 200) : null } : null };
+  // WhatsApp connection: 'qr' = WhatsApp Web linked device (unofficial, ban risk) · 'cloud' = official Business Platform API.
+  const connIn = input.connection || {};
+  const connection = { type: connIn.type === 'cloud' ? 'cloud' : 'qr', phoneNumberId: String(connIn.phoneNumberId || '').replace(/\D/g, '').slice(0, 30), wabaId: String(connIn.wabaId || '').replace(/\D/g, '').slice(0, 30), apiVersion: /^v\d{2}\.\d$/.test(String(connIn.apiVersion || '')) ? connIn.apiVersion : 'v21.0' };
   const sheetIn = input.sheet || {};
   const sheet = { enabled: !!sheetIn.enabled, webhookUrl: String(sheetIn.webhookUrl || '').trim().slice(0, 500), secret: String(sheetIn.secret || '').slice(0, 100), includeMessages: sheetIn.includeMessages !== false };
-  return { id, label, brand, sheet, playbook, provider, credentials: credentials.map(b => ({ provider: b.provider, variable: b.variable })),
+  return { id, label, brand, sheet, connection, playbook, provider, credentials: credentials.map(b => ({ provider: b.provider, variable: b.variable })),
     phone, ownerPhone:String(input.ownerPhone||'').replace(/\D/g,''), adminNumbers:normalizeNumbers(input.adminNumbers ?? (input.ownerPhone ? [String(input.ownerPhone)] : [])), promptId, verifiedEvidence, dailyBudgetUsd, models: { openai: String(input.models?.openai || 'gpt-4o-mini'), gemini: String(input.models?.gemini || 'gemini-3.8-flash') } };
+}
+
+// While a chat waits for staff, the customer gets one short, honest holding message (no AI cost) instead of
+// silence: at most once per HANDOFF_HOLD_MINUTES, never once a staff member is talking in that chat.
+// Live stress test: "paid but no access" customers judged the bot as a complaint when it went quiet or repeated itself.
+const HOLD_MS = Math.max(1, Number(process.env.HANDOFF_HOLD_MINUTES) || 10) * 60000;
+function handoffRef(chat, record) { const n = String(chat).split('@')[0].replace(/\D/g, '').slice(-4) || '0000'; return 'EV-' + n + '-' + Math.floor((record.time || record.at || Date.now()) / 60000).toString(36).slice(-3).toUpperCase(); }
+function holdingMessage(config, record, ref) {
+  const payment = /payment|receipt|paid|refund/i.test(record.reason || '');
+  return 'Thanks for your patience. Your request is with the ' + (config.brand?.company || config.label || 'team') + ' team (ref ' + ref + '). '
+    + 'A staff member will reply right here in this chat.' + (payment ? ' To speed things up, please send your payment receipt or transfer reference if you haven\u2019t already.' : '');
+}
+const positiveInt = (v, fallback) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : fallback; };
+
+// Per-bot queues behind the GatewayEngine interface the rest of the app already uses
+// (executeQueued, getStatus, setKillswitch, activeCalls, queue). Senders are "<botId>:<chat>".
+class BotLanes {
+  constructor(options) { this.options = options; this.lanes = new Map(); this.killed = false; this.maxConcurrent = options.maxConcurrent; this.maxQueue = options.maxQueue; }
+  lane(botId) {
+    let g = this.lanes.get(botId);
+    if (!g) { g = new GatewayEngine(this.options); g.setKillswitch(this.killed); this.lanes.set(botId, g); }
+    return g;
+  }
+  executeQueued(taskFn, priority, senderId = 'anonymous') { return this.lane(String(senderId).split(':')[0]).executeQueued(taskFn, priority, senderId); }
+  get activeCalls() { let n = 0; for (const g of this.lanes.values()) n += g.activeCalls; return n; }
+  get queue() { return [...this.lanes.values()].flatMap(g => g.queue); }
+  setKillswitch(engaged) { this.killed = !!engaged; for (const g of this.lanes.values()) g.setKillswitch(this.killed); }
+  getStatus() {
+    const s = { active: 0, waiting: 0, maxConcurrent: this.maxConcurrent, maxQueue: this.maxQueue, perBot: true, bots: this.lanes.size, completed: 0, failed: 0, estimatedCostUsd: 0, dailyCostCap: this.options.dailyCostCap, paused: this.killed };
+    for (const g of this.lanes.values()) { const x = g.getStatus(); s.active += x.active; s.waiting += x.waiting; s.completed += x.completed; s.failed += x.failed; s.estimatedCostUsd += x.estimatedCostUsd; }
+    return s;
+  }
 }
 
 class InstanceService extends EventEmitter {
@@ -67,7 +104,9 @@ class InstanceService extends EventEmitter {
     this.providerFactory = providerFactory || (() => new ProviderPool());
     this.formatter = formatter;
     this.entries = new Map();
-    this.gateway = new GatewayEngine({ maxConcurrent: 4, maxQueue: 200, maxPerMinute: 20, dailyCostCap: Infinity });
+    // Each business bot gets its own reply lanes, so one client's rush never slows another client.
+    // Stress test (tests/stress_ultimate.js): one shared 4-lane queue dropped 32% of messages at 100 customers.
+    this.gateway = new BotLanes({ maxConcurrent: positiveInt(process.env.BOT_MAX_CONCURRENT, 8), maxQueue: positiveInt(process.env.BOT_MAX_QUEUE, 500), maxPerMinute: 20, dailyCostCap: Infinity });
     fs.mkdirSync(this.root, { recursive: true, mode: 0o700 });
     for (const name of fs.readdirSync(this.root)) {
       if (!/^[a-z0-9][a-z0-9_-]{0,47}$/.test(name)) continue;
@@ -173,10 +212,42 @@ class InstanceService extends EventEmitter {
   }
   public(entry) {
     return { ...entry.config, status: entry.status, simulating: !!entry.simulating, error: entry.error, hasQr: !!entry.qr, providers: entry.providers.status(entry.config),
-      chatCount: Object.keys(entry.state.chats).length, attentionCount: Object.keys(entry.state.attention).length, usage: entry.state.usage };
+      chatCount: Object.keys(entry.state.chats).length, attentionCount: Object.keys(entry.state.attention).length, usage: entry.state.usage,
+      cloud: (() => { const x = this.secrets(entry.config.id); return { tokenSet: !!x.accessToken, appSecretSet: !!x.appSecret, verifyTokenSet: !!x.verifyToken, display: entry.client?.info?.display_phone_number || null, verifiedName: entry.client?.info?.verified_name || null }; })() };
   }
   list() { return [...this.entries.values()].map(e => this.public(e)); }
+  // ---- Official WhatsApp Business API (Cloud API) ----
+  // Secrets live in their own file (owner-only permissions) and are never returned by any API.
+  secrets(id) { try { return JSON.parse(fs.readFileSync(path.join(this.dir(id), 'secrets.json'), 'utf8')); } catch { return {}; } }
+  setCloudConnection(id, input = {}) {
+    const entry = this.entry(id);
+    const type = input.type === 'cloud' ? 'cloud' : 'qr';
+    const connection = { ...entry.config.connection, type, phoneNumberId: input.phoneNumberId ?? entry.config.connection?.phoneNumberId, wabaId: input.wabaId ?? entry.config.connection?.wabaId };
+    if (type === 'cloud' && !/^\d{5,30}$/.test(String(connection.phoneNumberId || '').replace(/\D/g, ''))) throw new Error('Enter the Phone number ID from Meta (WhatsApp Manager → API setup)');
+    const secrets = this.secrets(id);
+    if (input.accessToken) { if (!/^[A-Za-z0-9_\-.|]{20,1000}$/.test(String(input.accessToken).trim())) throw new Error('That access token does not look valid'); secrets.accessToken = String(input.accessToken).trim(); }
+    if (input.appSecret) { if (!/^[a-f0-9]{16,128}$/i.test(String(input.appSecret).trim())) throw new Error('The app secret is a hex string from Meta → App settings → Basic'); secrets.appSecret = String(input.appSecret).trim(); }
+    if (!secrets.verifyToken || input.regenerateVerifyToken) secrets.verifyToken = crypto.randomBytes(18).toString('hex');
+    if (type === 'cloud' && !secrets.accessToken) throw new Error('Add the permanent access token for the official API');
+    fs.writeFileSync(path.join(this.dir(id), 'secrets.json'), JSON.stringify(secrets, null, 2), { mode: 0o600 });
+    entry.config = validateConfig({ ...entry.config, connection });
+    atomicWrite(path.join(this.dir(id), 'config.json'), entry.config);
+    return this.cloudSetup(id);
+  }
+  cloudSetup(id) {
+    const entry = this.entry(id), x = this.secrets(id);
+    return { type: entry.config.connection?.type || 'qr', phoneNumberId: entry.config.connection?.phoneNumberId || '', wabaId: entry.config.connection?.wabaId || '',
+      tokenSet: !!x.accessToken, appSecretSet: !!x.appSecret, verifyToken: x.verifyToken || '', webhookPath: '/webhook/whatsapp/' + id };
+  }
+  cloudVerify(id, mode, token) { const x = this.secrets(id); return mode === 'subscribe' && !!x.verifyToken && typeof token === 'string' && token.length === x.verifyToken.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(x.verifyToken)); }
+  receiveCloudWebhook(id, rawBody, signature) {
+    const entry = this.entry(id), x = this.secrets(id);
+    if (!CloudApiClient.verifySignature(rawBody, signature, x.appSecret)) { const e = new Error('Invalid webhook signature'); e.status = 401; throw e; }
+    if (entry.config.connection?.type !== 'cloud' || !(entry.client instanceof CloudApiClient)) return 0;
+    return entry.client.receive(JSON.parse(String(rawBody)));
+  }
   createWhatsAppClient(config) {
+    if (config.connection?.type === 'cloud') return new CloudApiClient({ config, secrets: this.secrets(config.id) });
     const { Client, LocalAuth } = require('whatsapp-web.js');
     return new Client({ authStrategy: new LocalAuth({ clientId: config.id, dataPath: path.join(this.dir(config.id), 'session') }),
       puppeteer: { headless: true, ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : process.platform !== 'win32' ? { executablePath: '/usr/bin/chromium' } : {}), args: ['--no-sandbox', '--disable-dev-shm-usage'] } });
@@ -291,6 +362,18 @@ class InstanceService extends EventEmitter {
         this.persist(entry);
         if (entry.state.usage.cost >= entry.config.dailyBudgetUsd) throw new Error('Local daily budget reached');
         if (entry.state.attention[message.chat]) {
+          const waiting = entry.state.attention[message.chat];
+          const staffActive = waiting.status === 'responded' || !!waiting.firstReplyAt || waiting.reason === 'Staff conversation';
+          if (!staffActive && Date.now() - (waiting.lastHoldAt || 0) >= HOLD_MS) {
+            waiting.ref ||= handoffRef(message.chat, waiting);
+            const hold = holdingMessage(entry.config, waiting, waiting.ref);
+            waiting.lastHoldAt = Date.now(); waiting.holdCount = (waiting.holdCount || 0) + 1;
+            history.push({ role: 'user', text, at: message.timestamp ? message.timestamp * 1000 : Date.now(), whatsappId: message.id }, { role: 'assistant', text: hold, at: Date.now(), sender: 'bot', holding: true });
+            entry.state.chats[message.chat] = history; entry.state.processed[message.id].status = 'awaiting_staff'; this.persist(entry);
+            try { await phoneClient.sendMessage(message.chat, hold); } catch { /* staff still see the chat in their queue */ }
+            this.ledgerTouch(entry, message.chat);
+            return { paused: true, holding: true, ref: waiting.ref };
+          }
           entry.state.processed[message.id].status = 'awaiting_staff';
           history.push({ role: 'user', text, at: message.timestamp ? message.timestamp * 1000 : Date.now(), whatsappId: message.id }); entry.state.chats[message.chat] = history; this.persist(entry); this.ledgerTouch(entry, message.chat); return { paused: true };
         }

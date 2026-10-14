@@ -203,10 +203,18 @@ class ProviderRouter {
       this.budget.cacheHit(result.costUsd);
       return { ...result, cacheHit: true, costUsd: 0 };
     }
+    // Say why there is no provider: "cooling down after an error" reads very differently from "not configured".
+    const cooling = !candidates.length && bot.providers.some((id) => {
+      const p = this.registry.providers.get(id);
+      return p?.enabled && p.credentials.some((c) => c.tenants.includes(bot.tenant) && this.env[c.variable] &&
+        (!this.healthy("credential:" + c.id + ":" + p.id) || !this.healthy("account:" + c.account)));
+    });
     assert(
       candidates.length,
       "providers_unavailable",
-      "No permitted, priced provider supports this task.",
+      cooling
+        ? "AI provider is cooling down after an error (rate limit, credit or key problem) and will retry automatically. Add a backup key or provider so this bot never goes quiet."
+        : "No permitted, priced provider supports this task.",
       503,
     );
     const execute = async () => {

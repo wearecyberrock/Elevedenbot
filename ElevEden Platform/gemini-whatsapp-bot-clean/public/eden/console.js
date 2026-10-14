@@ -13,6 +13,11 @@
     background:linear-gradient(120deg,#2f7cf6,#7c5cff);box-shadow:0 10px 30px rgba(44,60,120,.35);transition:transform .15s,box-shadow .15s}
   .edc-launch:hover{transform:translateY(-2px);box-shadow:0 16px 40px rgba(44,60,120,.45)}
   .edc-launch img{border-radius:6px;background:#fff2;padding:1px}
+  .edc-orb{width:34px;height:34px;margin:-6px 0 -6px -8px;display:grid;place-items:center;flex:0 0 auto}
+  /* Eden morphs between pages (see EdenMorph below): the Home reactor flies into this corner orb and back. */
+  .edc-launch.edc-arrive{animation:edcArrive .55s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes edcArrive{from{opacity:0;transform:translate(var(--fx,-40vw),var(--fy,-40vh)) scale(3.2)}to{opacity:1;transform:none}}
+  @media(prefers-reduced-motion:reduce){.edc-launch.edc-arrive{animation:none}}
   .edc-launch kbd{font:600 10px/1 ui-monospace,monospace;background:#ffffff2e;padding:3px 6px;border-radius:5px;letter-spacing:.5px}
   .edc-launch[aria-expanded=true],.edc-launch[hidden],.edc-home[hidden]{display:none!important}
   @media(max-width:560px){.edc-launch span{display:none}.edc-launch kbd{display:none}}
@@ -67,7 +72,11 @@
   // ---------- UI ----------
   const launcher = document.createElement('button');
   launcher.type = 'button'; launcher.className = 'edc-launch'; launcher.setAttribute('aria-expanded', 'false');
-  launcher.innerHTML = '<img src="/logo-mark.png" alt="" width="22" height="22"><span>Ask&nbsp;Eden</span><kbd>Ctrl K</kbd>';
+  launcher.innerHTML = '<span class="edc-orb" aria-hidden="true"></span><span>Ask&nbsp;Eden</span><kbd>Ctrl K</kbd>';
+  // A live mini reactor in the launcher (falls back to nothing if core.js can't load).
+  let orb = null;
+  const startOrb = () => { try { orb = window.EdenCore.create(launcher.querySelector('.edc-orb')); } catch {} };
+  if (window.EdenCore) startOrb(); else { const sc = document.createElement('script'); sc.src = '/eden/core.js'; sc.onload = startOrb; document.head.append(sc); }
 
   const panel = document.createElement('section');
   panel.className = 'edc-panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Eden command console');
@@ -108,6 +117,7 @@
     d.textContent = text; log.append(d); log.scrollTop = log.scrollHeight; return d;
   }
   function open() {
+    orb?.pulse(0.6);
     panel.hidden = false; launcher.setAttribute('aria-expanded', 'true');
     requestAnimationFrame(() => panel.classList.add('in'));
     if (!log.childElementCount) bubble('bot', 'Hi, I’m Eden. Tell me what to open or ask me anything. Try “open my whatsapp bots”.');
@@ -125,7 +135,7 @@
     if (e.key === 'Escape' && !panel.hidden) close();
   });
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
-  input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 140) + 'px'; });
+  input.addEventListener('input', () => { orb?.pulse(0.2); input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 140) + 'px'; });
   form.addEventListener('submit', e => { e.preventDefault(); submit(); });
 
 
@@ -156,11 +166,12 @@
     const wantsOpen = nav;
     const makeBot = /\b(make|create|build|new|add|generate|launch)\b/.test(t) && /\b(bot|business|whats ?app|client|customer)\b/.test(t);
     const admin = actor && actor.role === 'admin';
+    const fullClient = actor && actor.role === 'owner' && (actor.instances || []).includes('*');
     const locked = id => registry.some(w => w.bot && w.bot.id === id && w.accessible === false);
 
     if (!nav && !makeBot) return null; // a longer sentence that isn't a command -> ask Eden
     if (makeBot || /\b(bot generator|whats ?app generator|new bot)\b/.test(t)) {
-      if (actor && !admin) return say('Only an administrator can launch new bots. Your bots are in WhatsApp Studio.', 'refuse');
+      if (actor && !admin && !fullClient) return say('Only an administrator can launch new bots. Your bots are in WhatsApp Studio.', 'refuse');
       return go('/instances/', 'the new-bot launcher');
     }
     if (/\bburmonte\b|\bbermonte\b/.test(t)) return go('/burmonte', 'Burmonte');
@@ -218,7 +229,7 @@
   // perform(result) carries out the side effect of a result (navigation, sign-out, replay).
   async function perform(r, delay = 250) {
     if (!r) return;
-    if (r.kind === 'go') setTimeout(() => { location.href = r.url; }, delay);
+    if (r.kind === 'go') EdenMorph.go(r.url, delay);
     else if (r.kind === 'logout') { if (!await logout()) return say('Could not sign out — try the Sign out button.', 'error'); }
     else if (r.kind === 'replay') { close(); window.Eden.replay(); }
   }
@@ -229,15 +240,62 @@
     const text = input.value.trim(); if (!text) return;
     bubble('user', text); input.value = ''; input.style.height = 'auto';
     let thinking = null;
-    if (isQuestion(text)) { thinking = bubble('bot', 'Eden is thinking…'); thinking.classList.add('edc-think'); }
+    if (isQuestion(text)) { thinking = bubble('bot', 'Eden is thinking…'); thinking.classList.add('edc-think'); orb?.setState('thinking'); }
     const r = await handle(text);
     thinking?.remove();
+    orb?.setState(r.kind === 'go' ? 'navigating' : r.tone === 'refuse' || r.tone === 'error' ? 'error' : 'answering'); setTimeout(() => orb?.setState('idle'), 1500);
     bubble('bot', describe(r));
     const failed = await perform(r);
     if (failed) bubble('bot', failed.text);
   }
 
+  // ---------- Eden morph: the Home reactor flies into the corner orb when you leave, and back ----------
+  const EdenMorph = (() => {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, KEY = 'eden-morph';
+    const put = v => { try { sessionStorage.setItem(KEY, JSON.stringify(v)); } catch {} };
+    const take = () => { try { const v = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); return v; } catch { return null; } };
+    const corner = () => ({ x: innerWidth - 20 - 23, y: innerHeight - 20 - 23, w: 46 }); // centre of the orb
+    const hubCore = () => document.querySelector('.jarvis-core');
+    function go(url, delay = 250) {
+      const core = hubCore();
+      if (core && !reduce) {
+        const r = core.getBoundingClientRect(), c = corner();
+        core.style.transition = 'transform .45s cubic-bezier(.5,0,.2,1), opacity .45s';
+        core.style.transform = 'translate(' + (c.x - (r.left + r.width / 2)) + 'px,' + (c.y - (r.top + r.height / 2)) + 'px) scale(' + (c.w / r.width) + ')';
+        put({ from: 'hub', x: r.left + r.width / 2, y: r.top + r.height / 2 });
+        setTimeout(() => { location.href = url; }, Math.max(delay, 430));
+      } else { put({ from: 'corner' }); setTimeout(() => { location.href = url; }, delay); }
+    }
+    // Arriving on a page
+    const arrived = take();
+    if (arrived && !reduce) {
+      const core = hubCore();
+      if (core) requestAnimationFrame(() => { // back on Home: grow out of the corner into the centre
+        const r = core.getBoundingClientRect(), c = corner();
+        core.style.transition = 'none'; core.style.opacity = '.35';
+        core.style.transform = 'translate(' + (c.x - (r.left + r.width / 2)) + 'px,' + (c.y - (r.top + r.height / 2)) + 'px) scale(' + (c.w / r.width) + ')';
+        requestAnimationFrame(() => requestAnimationFrame(() => { core.style.transition = 'transform .6s cubic-bezier(.2,.8,.2,1), opacity .6s'; core.style.transform = ''; core.style.opacity = ''; }));
+      });
+      else if (arrived.from === 'hub' && !launcher.hidden) { // left Home: the orb materialises from where the reactor was
+        const c = corner();
+        launcher.style.setProperty('--fx', (arrived.x - c.x) + 'px'); launcher.style.setProperty('--fy', (arrived.y - c.y) + 'px');
+        launcher.classList.add('edc-arrive'); launcher.addEventListener('animationend', () => launcher.classList.remove('edc-arrive'), { once: true });
+        setTimeout(() => orb?.pulse(0.9), 400);
+      }
+    }
+    // Plain links: on Home they trigger the fly-out; elsewhere they remember the orb was in the corner.
+    document.addEventListener('click', e => {
+      const a = e.target.closest && e.target.closest('a[href]');
+      if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank' || a.hasAttribute('download')) return;
+      const href = a.getAttribute('href'); if (!href || href.startsWith('#')) return;
+      let url; try { url = new URL(href, location.href); } catch { return; }
+      if (url.origin !== location.origin || url.pathname === location.pathname) return;
+      if (hubCore() && !reduce) { e.preventDefault(); go(url.href, 0); } else put({ from: 'corner' });
+    });
+    return { go };
+  })();
+
   // Public API: the boot opens the panel; Home drives its own core with handle/perform.
-  window.EdenConsole = { open, close, toggle, handle, perform, describe, isQuestion, ask: t => { open(); input.value = t; submit(); } };
+  window.EdenConsole = { open, close, toggle, handle, perform, describe, isQuestion, morph: EdenMorph, ask: t => { open(); input.value = t; submit(); } };
   window.addEventListener('eden-open-console', open);
 })();

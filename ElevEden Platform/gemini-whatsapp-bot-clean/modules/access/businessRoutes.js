@@ -28,10 +28,10 @@ function setupBusinessRoutes(app, { access, instances, primary }) {
     req.actor.role === "admin" || access.can(req.actor, req.params.id);
   router.get("/", (req, res) => {
     const rows = [
-      { id: "primary", label: "BURMONTE", ...primary.status() },
+      { id: "primary", label: "BURMONTE", connection: "qr", ...primary.status() },
       ...instances
         .list()
-        .map((i) => ({ id: i.id, label: i.label, status: i.status })),
+        .map((i) => ({ id: i.id, label: i.label, status: i.status, connection: i.connection?.type || "qr" })),
     ];
     res.json({
       businesses: rows.filter((i) => access.can(req.actor, i.id)),

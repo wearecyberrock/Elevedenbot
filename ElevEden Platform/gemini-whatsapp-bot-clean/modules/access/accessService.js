@@ -2,7 +2,16 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const basic = require("basic-auth");
-const { canAccessTenant } = require("./policy");
+const { canAccessTenant, isFullClient, ALL } = require("./policy");
+// What "System" means for a client who otherwise has everything ("*"): the admin area, server settings,
+// user management, diagnostics and anything that runs commands or reads files on the server itself.
+const SYSTEM_PAGES = new Set(["/", "/system", "/access", "/platform"]);
+const SYSTEM_API = ["/api/access/", "/api/system/", "/api/manager/", "/api/rules/"];
+const SERVER_SHELL_API = ["/api/run", "/api/pty/", "/api/tools/exec", "/api/godeye/", "/api/tree", "/api/directories"];
+function isSystemPath(p, env = process.env) {
+  if (SYSTEM_PAGES.has(p) || SYSTEM_API.some((x) => p.startsWith(x))) return true;
+  return env.CLIENT_SHELL_ACCESS !== "true" && SERVER_SHELL_API.some((x) => p === x || p.startsWith(x.endsWith("/") ? x : x + "/"));
+}
 const { safeCompare } = require("express-basic-auth");
 function hash(password) {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -122,16 +131,20 @@ class AccessService {
       throw new Error(
         "Configure the administrator through environment settings",
       );
-    if (!["owner", "staff"].includes(input.role))
-      throw new Error("Choose owner or staff");
+    const role = input.role === "client" ? "owner" : input.role; // "Client" in the UI = owner internally
+    if (!["admin", "owner", "staff"].includes(role))
+      throw new Error("Choose administrator, client or staff");
+    if (role === "admin") input = { ...input, instances: [ALL] };
     if (
       !Array.isArray(input.instances) ||
       !input.instances.length ||
       input.instances.some(
-        (id) => id === "system" || !/^[a-z0-9][a-z0-9_-]{0,47}$/.test(id),
+        (id) => id === "system" || (id !== ALL && !/^[a-z0-9][a-z0-9_-]{0,47}$/.test(id)),
       )
     )
-      throw new Error("Assign at least one valid business ID");
+      throw new Error("Assign at least one business, or all businesses");
+    if (role === "staff" && input.instances.includes(ALL))
+      throw new Error("Staff must be assigned to specific businesses");
     const existing = this.users.find((u) => u.username === username);
     if (!existing && !input.password) throw new Error("A password is required");
     if (
@@ -145,7 +158,7 @@ class AccessService {
       throw new Error("Tool permissions must be a list of tool IDs");
     const u = {
       username,
-      role: input.role,
+      role,
       ...(input.toolPermissions === null ? {} : input.toolPermissions !== undefined ? {toolPermissions: [...new Set(input.toolPermissions)]} : existing?.toolPermissions ? {toolPermissions: existing.toolPermissions} : {}),
       instances: [...new Set(input.instances)],
       enabled: input.enabled !== false,
@@ -162,6 +175,8 @@ class AccessService {
   }
   middleware() {
     return (req, res, next) => {
+      // Meta's WhatsApp webhook has no login; it is protected by the verify token and a signed body (instances/routes.js).
+      if (req.path.startsWith('/webhook/whatsapp/') && /^[a-z0-9][a-z0-9_-]{0,47}$/.test(req.path.slice(18))) return next();
       const actor = this.actor(req);
       if (!actor) {
         if (
@@ -184,6 +199,11 @@ class AccessService {
           return res.status(403).json({ error: "Request verification failed" });
       }
       if (actor.role === "admin") return next();
+      if (isFullClient(actor)) {
+        if (!isSystemPath(req.path, this.env)) return next();
+        if (req.method === "GET" && !req.path.startsWith("/api/")) return res.redirect("/hub");
+        return res.status(403).json({ error: "System access is for administrators" });
+      }
       if (req.path === "/" || req.path === "/system") return res.redirect("/hub");
       if (req.path.startsWith("/bots/") || req.path.startsWith("/api/bots/") || req.path.startsWith("/tools/") || req.path === "/catalog" || req.path.startsWith("/api/catalog/")) return next();
       if (
@@ -342,4 +362,4 @@ class AccessService {
     );
   }
 }
-module.exports = { AccessService, hash, verify };
+module.exports = { AccessService, hash, verify, isSystemPath };

@@ -46,10 +46,12 @@
     return ['', 'Offline'];
   };
   const isAdmin = () => actor && actor.role === 'admin';
+  // Admins and clients with every business manage all bots (launch, settings, full console).
+  const canManage = () => isAdmin() || (actor && actor.role === 'owner' && (actor.instances || []).includes('*'));
   const view = () => actor && actor.role === 'staff' ? 'staff' : 'owner';
   // Business bots registered in the platform catalogue (tenant -> {url, name, accessible}).
   let registered = new Map(), live = [];
-  const consoleUrl = b => (isAdmin() && b.id === 'primary') ? '/burmonte' : (registered.get(b.id)?.url || '/bots/' + encodeURIComponent('business:' + b.id) + '/' + view());
+  const consoleUrl = b => (canManage() && b.id === 'primary') ? '/burmonte' : (registered.get(b.id)?.url || '/bots/' + encodeURIComponent('business:' + b.id) + '/' + view());
   function merge() {
     const seen = new Set(live.map(b => b.id));
     bots = [...live];
@@ -89,20 +91,21 @@
       card.querySelector('.n').textContent = name;
       if (b.id === 'primary') { const f = document.createElement('span'); f.className = 'badge'; f.textContent = 'Flagship'; card.querySelector('.bot-name').append(f); }
       card.querySelector('.bot-id').textContent = b.id === 'primary' ? 'primary phone' : b.id;
+      if (b.connection) { const c = document.createElement('span'); c.className = 'badge'; const official = b.connection === 'cloud'; c.textContent = official ? 'Official API' : 'QR · ban risk'; c.title = official ? 'Official WhatsApp Business API' : 'WhatsApp Web linked device — unofficial; numbers can be banned'; if (!official) { c.style.color = 'var(--warn)'; c.style.background = 'color-mix(in srgb,var(--warn) 14%,transparent)'; } card.querySelector('.bot-name').append(c); }
       card.querySelector('.status span').textContent = text;
       const act = card.querySelector('.bot-actions');
       const link = (label, href, primary) => { const a = document.createElement('a'); a.className = 'btn btn-sm' + (primary ? ' btn-primary' : ''); a.href = href; a.textContent = label; act.append(a); };
       link('Open', consoleUrl(b), true);
       link('Handoffs', '/business?business=' + encodeURIComponent(b.id));
-      if (isAdmin() && b.id !== 'primary') link('Settings', '/instances/');
+      if (canManage() && b.id !== 'primary') link('Settings', '/instances/');
       grid.append(card);
     }
-    if (isAdmin()) {
+    if (canManage()) {
       const n = document.createElement('a'); n.className = 'bot-new'; n.href = '/instances/';
       n.innerHTML = '<span>＋</span>New bot<small style="font-weight:500;color:var(--faint)">Name, logo and playbook — live in minutes</small>';
       grid.append(n);
     }
-    if (!list.length && !isAdmin()) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No bots are assigned to you yet. Ask an administrator for access.'; grid.append(e); }
+    if (!list.length && !canManage()) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No bots are assigned to you yet. Ask an administrator for access.'; grid.append(e); }
     $('note').textContent = list.length ? list.length + (list.length === 1 ? ' bot' : ' bots') : '';
     stats();
   }
@@ -114,7 +117,7 @@
     } catch { $('error').textContent = 'Could not load your bots. Refresh to try again.'; }
     merge(); render();
   }
-  AppShell.ready.then(me => { actor = me || actor; $('newBtn').hidden = !isAdmin(); load(); });
+  AppShell.ready.then(me => { actor = me || actor; $('newBtn').hidden = !canManage(); load(); });
   setInterval(() => { if (document.hidden) return; load(); window.dispatchEvent(new Event('eden-refresh-workspaces')); }, 5000);
 })();
 </script>

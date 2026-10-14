@@ -45,6 +45,7 @@ const liveSimulator = new LiveSimulator();
 const app = express();
 
 const { AccessService } = require('./modules/access/accessService');
+const { isFullClient } = require('./modules/access/policy');
 const access = new AccessService();
 access.install(app);
 const {createPlatform,syncBusiness}=require('./modules/platform/createPlatform');
@@ -254,8 +255,24 @@ io.engine.use((req, res, next) => {
   const actor = access.actor(req);
   const origin=req.headers.origin;
   if(origin && !['http://'+req.headers.host,'https://'+req.headers.host].includes(origin)){res.writeHead(403);return res.end('Origin denied');}
-  if (actor?.role === 'admin') {req.actor=actor;return next();}
+  if (actor?.role === 'admin' || isFullClient(actor)) {req.actor=actor;return next();}
   res.writeHead(actor ? 403 : 401); res.end('Administrator access required');
+});
+// Clients with every business use the live consoles, but System actions stay administrator-only:
+// API keys/providers, guardrails, wiping memory, budgets, plugins, evolution approvals, kill switches
+// and the server shell (unless CLIENT_SHELL_ACCESS=true).
+const SYSTEM_SOCKET_EVENTS = new Set(['add_key','set_prompt_id','select_active_provider','toggle_guardrails','wipe_memory','set_balance','save_multi_bot_config','refresh_plugins','run_evolution','approve_lesson','reject_lesson','apply_recommendation','run_promotion','run_rule_simulation','toggle_gateway_killswitch','toggle_global_shutdown']);
+const SHELL_SOCKET_EVENTS = new Set(['pty_input','pty_restart']);
+io.on('connection', (socket) => {
+  socket.on('error', () => {}); // a refused event must never crash the server
+  socket.use(([event], next) => {
+    if (socket.request.actor?.role === 'admin') return next();
+    if (SYSTEM_SOCKET_EVENTS.has(event) || (SHELL_SOCKET_EVENTS.has(event) && process.env.CLIENT_SHELL_ACCESS !== 'true')) {
+      socket.emit('log', { msg: '🔒 ' + event + ' is a System action for administrators.', color: '#ff8a45', timestamp: new Date().toLocaleTimeString() });
+      return next(new Error('System access is for administrators'));
+    }
+    next();
+  });
 });
 const { setupInstances } = require('./modules/instances/routes');
 const businessInstances = setupInstances(app, { platform, formatter: sanitizeOutput, access, maxActive:Number(process.env.MAX_ACTIVE_BUSINESS_PHONES||3),providerFactory:()=>new ProviderPool({platform}) });
@@ -584,6 +601,7 @@ const MEMORY_FILE = path.join(__dirname, 'chat_memory.json');
 let userHistories = {};
 const PRIMARY_HANDOFF_FILE = path.join(__dirname, 'data', 'primary-handoffs.json');
 const { openHandoff, updateHandoff } = require('./modules/handoff/handoff');
+const customerService = require('./customerService');
 let primaryHandoffState = fs.existsSync(PRIMARY_HANDOFF_FILE) ? JSON.parse(fs.readFileSync(PRIMARY_HANDOFF_FILE, 'utf8')) : {attention:{},closed:[]};
 let humanHandoffs = primaryHandoffState.attention;
 function savePrimaryHandoffs(){primaryHandoffState.attention=humanHandoffs;fs.mkdirSync(path.dirname(PRIMARY_HANDOFF_FILE),{recursive:true,mode:0o700});fs.writeFileSync(PRIMARY_HANDOFF_FILE+'.tmp',JSON.stringify(primaryHandoffState),{mode:0o600});fs.renameSync(PRIMARY_HANDOFF_FILE+'.tmp',PRIMARY_HANDOFF_FILE);}
@@ -1714,8 +1732,9 @@ async function processLegacyTask(botClient, currentTask) {
     // Removed hardcoded Deriv link interceptor - now handled natively by the LLM via playbook.md Stage 2
 
     const progressStage=contactProfiles[senderId.split('@')[0]]?.journey?.stage;
-    if (['payment_review','onboarding'].includes(progressStage) && require('./customerService').getCustomerContext(messageWithContext).intent !== 'history_recall') {
-      humanHandoffs[senderId]=openHandoff(humanHandoffs[senderId],progressStage==='payment_review'?'Payment verification needed':'Pending course access / staff commitment');
+    const needNow=customerService.getCustomerContext(messageWithContext).intent;
+    if ((['payment_review','onboarding'].includes(progressStage) && needNow !== 'history_recall') || ['human_help','payment_support'].includes(needNow)) {
+      humanHandoffs[senderId]=openHandoff(humanHandoffs[senderId],progressStage==='payment_review'||needNow==='payment_support'?'Payment verification needed':needNow==='human_help'?'Customer asked for a person':'Pending course access / staff commitment');
       savePrimaryHandoffs();
     }
     const nowTime = Date.now();

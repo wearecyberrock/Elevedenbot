@@ -2,6 +2,8 @@
 const {messageText,messageTime,senderLabel}=require('../whatsapp/conversationMemory');
 const {updateCustomerProfile}=require('../../customerProfile');
 const VERSION=1;
+const ASK_NAME=/\b(?:what(?:'s| is) your name|may i (?:have|get|ask) your name|can i (?:get|have) your name|your name,? please)\b/i;
+const handoffIntent=q=>{try{return ['human_help','payment_support'].includes(require('../../customerService').getCustomerContext(String(q)).intent);}catch{return false;}};
 const STEPS={
  name:'Ask the name only if needed to address this customer.',
  account:'Help with Deriv account setup only if no account exists.',
@@ -82,13 +84,16 @@ function deriveJourney(history=[],current='',previous={},profile={}) {
  }
  state.staffContext=state.staffContext.slice(-5);
  const f=state.facts,v=key=>f[key]?.value;
+ // Asked for the name once and the customer carried on without giving it: don't ask again.
+ const firstNameAsk=rows.findIndex(r=>r.h.role!=='user'&&ASK_NAME.test(messageText(r.h)));
+ state.nameSkipped=!v('name')&&firstNameAsk!==-1&&rows.slice(firstNameAsk+1).some(r=>r.h.role==='user');
  let stage;
  if(v('accessReceived'))stage='support';
  else if(v('onboardingCommitment'))stage='onboarding';
  else if(v('paymentReported'))stage='payment_review';
  else if(v('selectedPackage'))stage=!v('paymentTimeline')?'timeline':!v('paymentRoute')?'route':'payment';
  else if(v('packagesDiscussed'))stage='decision';
- else stage=!v('name')?'name':v('account')!=='existing'?'account':v('newAccountSetup')&&!v('verification')&&!v('experience')?'verification':!v('experience')?'experience':!v('motivation')?'motivation':!v('learning')?'learning':!v('schedule')?'schedule':!v('capital')?'capital':'offer';
+ else stage=!v('name')&&!state.nameSkipped?'name':v('account')!=='existing'?'account':v('newAccountSetup')&&!v('verification')&&!v('experience')?'verification':!v('experience')?'experience':!v('motivation')?'motivation':!v('learning')?'learning':!v('schedule')?'schedule':!v('capital')?'capital':'offer';
  state.stage=stage;state.nextAction=v('purchasePaused')?'Respect their pause. Answer the present question without pressing for payment.':STEPS[stage];
  state.completed=Object.keys(f).filter(k=>f[k].value!=null&&f[k].value!==false&&f[k].value!=='not_created');
  state.updatedAt=Date.now();return state;
@@ -103,7 +108,10 @@ function turnPlan(state) {
 }
 function continuationViolation(reply,state,question='') {
  const r=String(reply),q=String(question),f=state.facts;
- const operationalText=r.replace(/["“][^"”]*["”]/g,'');
+ let operationalText=r.replace(/["“][^"”]*["”]/g,'');
+ // A payment problem or a request for a person really does open a staff handoff, so saying a team member will reply here is true.
+ if(handoffIntent(q))operationalText=operationalText.replace(/\b(?:let me get|i(?:'ll| will) (?:get|have)|getting)\s+(?:a |our )?(?:team member|staff member|team|someone)[^.!?]*[.!?]?/gi,'').replace(/\b(?:a |our )?(?:team member|staff member|team|staff) (?:will|is going to|can) (?:step in|message|reply|contact|be in touch|get back|look into)[^.!?]*[.!?]?/gi,'');
+ if(!f.name&&state.nameSkipped&&ASK_NAME.test(r))return 'The customer skipped giving their name; do not ask for it again.';
  if(/\b(?:(?:our )?(?:team|staff) (?:is |are )?(?:currently )?(?:checking|verifying)|access is being finalized)\b/i.test(operationalText))return 'Do not invent an active staff verification or fulfillment status.';
  if(/\b(?:I(?:'m| am|’m) (?:checking|getting a team|contacting)|I(?:'ve| have) (?:flagged|checked|sent|notified|passed|forwarded|contacted|arranged)|I(?:'ll| will) (?:check|have (?:a |our )?team|send|make sure))\b/i.test(operationalText))return 'Do not claim an unexecuted staff notification or external action; state the remaining action without claiming to perform it.';
  if(f.account?.value==='existing'&&!/\b(?:new|another|different) account|signup link|sign.up link/i.test(q)&&/\b(?:first step is|need to|must|please|go ahead and)\s+(?:create|register|sign up)\b/i.test(r))return 'Account already exists; do not restart signup.';
@@ -133,7 +141,9 @@ function continuationFallback(state,question='',timeZone='America/Jamaica') {
  onboarding:state.facts.accessReceived?.value===false?'Staff committed to arranging your course access, and you said it has not arrived. The remaining step is for staff to resolve that access delay.':'Staff already committed to arranging your course access. The next step is receiving that access or resolving the delay, rather than repeating signup or package selection. Have you received your login details?',
  support:'You already have course access. What do you need help with now?'
  };
- return replies[state.stage]||'We can continue from the information already shared. What is the one thing you need help with now?';
+ if(handoffIntent(question))return 'I\u2019m sorry about this. Your message is with our team now, and a staff member will reply right here. If you have a payment receipt or transfer reference, please send it so they can check it faster.';
+ if(state.stage==='name'||(state.nameSkipped&&!state.facts.name))return 'Sorry, I want to get this right for you. What\u2019s the main thing you need help with right now?';
+ return replies[state.stage]||'Sorry, I want to get this right for you. What\u2019s the main thing you need help with right now?';
 }
 module.exports.turnPlan=turnPlan;
 module.exports.continuationViolation=continuationViolation;

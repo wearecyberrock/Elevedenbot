@@ -1,7 +1,11 @@
 "use strict";
+// Roles: admin (everything) · owner = "Client" in the UI (their businesses and apps) · staff (chats only).
+// A client assigned "*" has every business and app, but never System (see accessService SYSTEM routes).
+const ALL = "*";
+const isFullClient = (actor) => !!actor && actor.enabled !== false && actor.role === "owner" && (actor.instances || []).includes(ALL);
 function canAccessTenant(actor, tenant) {
   return !!actor && actor.enabled !== false && (actor.role === "admin" ||
-    (tenant !== "system" && ["owner", "staff"].includes(actor.role) && (actor.instances || []).includes(tenant)));
+    (tenant !== "system" && ["owner", "staff"].includes(actor.role) && ((actor.instances || []).includes(tenant) || (actor.instances || []).includes(ALL))));
 }
 function canOwnBot(actor, bot) {
   return canAccessTenant(actor, bot.tenant) && ["admin", "owner"].includes(actor.role);
@@ -21,4 +25,4 @@ function publicBot(bot, actor) {
     jobBudgetUsd: bot.jobBudgetUsd,
   };
 }
-module.exports = { canAccessTenant, canOwnBot, canExecuteTool, publicBot };
+module.exports = { canAccessTenant, canOwnBot, canExecuteTool, publicBot, isFullClient, ALL };

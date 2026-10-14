@@ -104,6 +104,27 @@ dialog h2{margin-top:0;font-size:21px;color:#fff}
 
       <div id="connection" class="card" hidden>
         <h2>Phone connection · <span id="status" class="badge"></span></h2>
+        <!-- Connection type: both work; each bot chooses one. -->
+        <div id="connType" style="display:grid;gap:8px;margin:6px 0 14px">
+          <label style="display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid #2f7cf655;border-radius:12px;cursor:pointer">
+            <input type="radio" name="conn" value="qr" style="margin-top:3px">
+            <span><b>WhatsApp Web (scan QR)</b> — quick to start, uses a normal WhatsApp number as a linked device.<br>
+            <span style="color:#f2a33a;font-size:13px">⚠ Unofficial: WhatsApp can restrict or ban numbers that run automated replies this way. Fine for testing and low volume. For paying clients, use the official API.</span></span>
+          </label>
+          <label style="display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid #25d36655;border-radius:12px;cursor:pointer">
+            <input type="radio" name="conn" value="cloud" style="margin-top:3px">
+            <span><b>Official WhatsApp Business API (recommended)</b> — Meta's certified connection. No ban risk from automation, no phone to keep online, verified business name.</span>
+          </label>
+        </div>
+        <div id="cloudBox" hidden style="border:1px solid #25d36644;border-radius:12px;padding:14px;margin-bottom:14px">
+          <p class="muted" style="margin-top:0">From <b>Meta Business → WhatsApp Manager → API setup</b>. Tokens are saved privately on this server and are never shown again.</p>
+          <label>Phone number ID<input id="cloudPhoneId" inputmode="numeric" placeholder="e.g. 123456789012345"></label>
+          <label>WhatsApp Business Account ID (optional)<input id="cloudWabaId" inputmode="numeric" placeholder="e.g. 102938475610293"></label>
+          <label>Permanent access token<input id="cloudToken" type="password" autocomplete="off" placeholder="Paste to set or replace · leave blank to keep"></label>
+          <label>App secret (signs incoming messages)<input id="cloudSecret" type="password" autocomplete="off" placeholder="Meta → App settings → Basic → App secret"></label>
+          <div id="cloudInfo" class="muted" style="font-size:13px;line-height:1.6"></div>
+        </div>
+        <div class="row"><button id="saveConn" type="button" class="primary">Save connection</button></div>
         <div class="row">
           <button id="start" title="Launch headless browser and connect this phone to WhatsApp">Start / reconnect saved phone</button>
           <button id="stop" title="Gracefully stop this bot and close its WhatsApp browser session">Stop</button>
@@ -289,5 +310,52 @@ $('simulate').onclick=async()=>{try{$('simulate').disabled=true;$('learningResul
 api('/scenarios').then(d=>{for(const s of d.scenarios){const o=document.createElement('option');o.value=s.id;o.textContent=s.name;$('scenario').append(o)}}).catch(error);
 apiAuth();function apiAuth(){fetch('/api/auth/me').then(r=>r.json()).then(a=>{const roleIcons={admin:'👑 Creator / Admin',owner:'🏢 Business Owner',staff:'🎧 Support Staff'};$('roleBadge').textContent=roleIcons[a.role]||a.role;if(a.role!=='admin'){for(const id of ['bindings','phone','ownerPhone','adminNumbers'])$(id).disabled=true;$('new').hidden=true;if($('accessLink'))$('accessLink').hidden=true;}if(a.role==='staff')$('config').hidden=true;}).catch(error)}
 refresh();setInterval(refresh,5000);
+</script>
+<script>
+// Connection type per bot: WhatsApp Web (QR) or the official WhatsApp Business API. Both stay supported.
+(() => {
+  const $ = id => document.getElementById(id);
+  const radios = () => [...document.querySelectorAll('input[name=conn]')];
+  const picked = () => radios().find(r => r.checked)?.value || 'qr';
+  function paint() {
+    const cloud = picked() === 'cloud';
+    $('cloudBox').hidden = !cloud;
+    for (const id of ['pair', 'refreshQr']) if ($(id)) $(id).hidden = cloud;
+    const qrHelp = document.querySelector('#connection > p.muted'); if (qrHelp) qrHelp.hidden = cloud;
+  }
+  radios().forEach(r => r.addEventListener('change', paint));
+  async function loadConn(id) {
+    if (!id) return;
+    const r = await fetch('/api/instances/' + id + '/whatsapp-cloud', { headers: { 'X-Eleveden-Request': '1' } });
+    if (!r.ok) { $('connType').hidden = true; $('cloudBox').hidden = true; $('saveConn').hidden = true; return; } // staff / scoped clients
+    const d = await r.json();
+    $('connType').hidden = false; $('saveConn').hidden = false;
+    radios().forEach(x => { x.checked = x.value === d.type; });
+    $('cloudPhoneId').value = d.phoneNumberId; $('cloudWabaId').value = d.wabaId; $('cloudToken').value = ''; $('cloudSecret').value = '';
+    const url = location.origin + d.webhookPath;
+    $('cloudInfo').innerHTML = '';
+    const line = (label, value) => { const p = document.createElement('div'); const b = document.createElement('b'); b.textContent = label + ': '; p.append(b, document.createTextNode(value)); $('cloudInfo').append(p); };
+    line('Access token', d.tokenSet ? 'saved ✓' : 'not set');
+    line('App secret', d.appSecretSet ? 'saved ✓' : 'not set (incoming messages will be rejected until set)');
+    line('Webhook callback URL (paste in Meta → WhatsApp → Configuration)', url.startsWith('http://127') || url.startsWith('http://localhost') ? url + '  — needs your public HTTPS address (e.g. the cloud tunnel) instead of localhost' : url);
+    line('Verify token (paste in Meta)', d.verifyToken);
+    line('Subscribe to', 'messages');
+    paint();
+  }
+  $('saveConn').onclick = async () => {
+    const id = window.selected || (typeof selected !== 'undefined' ? selected : null); if (!id) return;
+    const body = { type: picked(), phoneNumberId: $('cloudPhoneId').value.trim(), wabaId: $('cloudWabaId').value.trim() };
+    if ($('cloudToken').value.trim()) body.accessToken = $('cloudToken').value.trim();
+    if ($('cloudSecret').value.trim()) body.appSecret = $('cloudSecret').value.trim();
+    try {
+      const r = await fetch('/api/instances/' + id + '/whatsapp-cloud', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Eleveden-Request': '1' }, body: JSON.stringify(body) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error);
+      $('error').textContent = body.type === 'cloud' ? 'Official API saved. Press Start to connect, then add the webhook in Meta.' : 'Switched to WhatsApp Web (QR). Press Start and scan the QR.';
+      await loadConn(id);
+    } catch (e) { $('error').textContent = e.message; }
+  };
+  const original = choose;
+  choose = function (i) { original(i); loadConn(i && i.id).catch(() => {}); };
+})();
 </script>
 <script src="/instances/launch.js" defer></script></html>

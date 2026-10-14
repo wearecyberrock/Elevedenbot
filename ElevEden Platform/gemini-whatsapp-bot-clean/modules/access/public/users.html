@@ -1,178 +1,162 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1"
-  /><title>Manage business access</title
-  ><style>
-    body {
-      background: #0b1220;
-      color: #eef4ff;
-      font: 16px system-ui;
-      margin: 20px;
-    }
-    main {
-      max-width: 850px;
-      margin: auto;
-    }
-    a {
-      color: #9ccfff;
-    }
-    input,
-    select,
-    button {
-      box-sizing: border-box;
-      background: #152137;
-      color: inherit;
-      padding: 12px;
-      border: 1px solid #456;
-      border-radius: 8px;
-      max-width: 100%;
-    }
-    label {
-      display: block;
-      margin: 15px 0;
-    }
-    input {
-      width: 100%;
-    }
-    pre {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-    }
-    #error {
-      color: #ffaaaa;
-    }
-  </style>
-<link rel="stylesheet" href="/eden/workspace.css"><script src="/eden/workspace.js" defer></script><script src="/eden/console.js" defer></script>
-  <main>
-    <h1>Manage access · 2.1.0</h1>
-    <a href="/">Dashboard</a> · <a href="/business">Staff handoffs</a>
-    <p>
-      Owners manage their assigned business. Staff review conversations, claim
-      handoffs and reply. Assign Chappa and Quantgent independently below.
-      API bindings, prompt editing, shell tools and server settings require administrator access.
-    </p>
-    <p>
-      The initial local BURMONTE account uses the requested test password.
-      Change it here or in the Business desk before exposing the service.
-    </p>
-    <form id="form">
-      <label
-        >Username<input
-          id="username"
-          required
-          pattern="[a-zA-Z0-9_-]{2,48}" /></label
-      ><label
-        >Password<input
-          id="password"
-          type="password"
-          placeholder="Required for a new user; blank keeps current password"
-          autocomplete="new-password" /></label
-      ><label
-        >Role<select id="role">
-          <option value="owner">Business owner</option>
-          <option value="staff">Staff member</option>
-        </select></label
-      ><label
-        >Assigned bots
-        <div id="businesses"></div></label
-      ><label
-        >Enabled<select id="enabled">
-          <option value="true">Yes</option>
-          <option value="false">No</option>
-        </select></label
-      ><label>Tool access<select id="toolMode"><option value="assigned">Tools assigned to the bot</option><option value="restricted">Selected tools only</option></select></label>
-      <label>Selected tool IDs<input id="toolPermissions" placeholder="calculator, market-data"></label>
-      <p>Selected tools also require bot access. Leave the list empty to deny all tools.</p><button>Save user</button>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ElevEden · Users & access</title>
+<link rel="icon" href="/logo.png">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('eleveden-theme')||'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<link rel="stylesheet" href="/eden/app.css">
+<link rel="stylesheet" href="/eden/workspace.css">
+<style>
+  .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:22px;align-items:start}
+  @media(max-width:900px){.cols{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px}
+  .card h2{font-size:18px;margin-bottom:14px}
+  label.f{display:block;margin:0 0 14px;font-weight:600;font-size:13px;color:var(--muted)}
+  label.f input,label.f select{display:block;width:100%;margin-top:6px;padding:11px 12px;border-radius:11px;border:1px solid var(--line-2);background:var(--field);color:var(--ink);font-size:15px}
+  .roles{display:grid;gap:8px;margin:6px 0 14px}
+  .role{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line-2);border-radius:12px;cursor:pointer}
+  .role:has(input:checked){border-color:var(--brand-1);background:color-mix(in srgb,var(--brand-1) 8%,transparent)}
+  .role input{margin-top:3px}
+  .role b{display:block;color:var(--ink)}
+  .role span{font-size:13px;color:var(--muted)}
+  .biz{display:grid;gap:6px;max-height:180px;overflow:auto;padding:4px 2px}
+  .biz label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)}
+  .warn{color:var(--warn);font-size:13px;margin:-6px 0 12px}
+  .msg{font-size:14px;margin-top:10px}
+  .msg.ok{color:var(--good)}.msg.bad{color:var(--bad)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{text-align:left;color:var(--faint);font:600 11px var(--mono);letter-spacing:1.5px;text-transform:uppercase;padding:8px 6px;border-bottom:1px solid var(--line)}
+  td{padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+  .pill{font:700 11px var(--mono);letter-spacing:.5px;padding:3px 8px;border-radius:7px}
+  .pill.admin{color:var(--sys);background:color-mix(in srgb,var(--sys) 15%,transparent)}
+  .pill.client{color:var(--brand-1);background:color-mix(in srgb,var(--brand-1) 15%,transparent)}
+  .pill.staff{color:var(--wa);background:color-mix(in srgb,var(--wa) 15%,transparent)}
+  .muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Admin · System</div>
+      <h1>Users &amp; access</h1>
+      <p>Add the people who use ElevEden and decide what each one can open. Saving signs that person out so new rights apply straight away.</p>
+    </div>
+  </div>
+
+  <div class="cols">
+    <form class="card" id="form" autocomplete="off">
+      <h2 id="formTitle">Add a user</h2>
+      <label class="f">Username<input id="username" required pattern="[a-zA-Z0-9_-]{2,48}" placeholder="e.g. jordon"></label>
+      <label class="f">Password<input id="password" type="password" autocomplete="new-password" placeholder="Required for a new user · blank keeps the current one"></label>
+      <p class="warn" id="pwWarn" hidden>This password is easy to guess. Fine for testing — use a longer one before going online.</p>
+
+      <div class="f" style="font-weight:600;font-size:13px;color:var(--muted)">Role</div>
+      <div class="roles">
+        <label class="role"><input type="radio" name="role" value="admin"><div><b>Administrator</b><span>Everything, including System: settings, API keys, users, health, learning.</span></div></label>
+        <label class="role"><input type="radio" name="role" value="client" checked><div><b>Client</b><span>Their WhatsApp bots and apps. Never System.</span></div></label>
+        <label class="role"><input type="radio" name="role" value="staff"><div><b>Staff</b><span>Reply to customer chats and take handoffs for their business only.</span></div></label>
+      </div>
+
+      <div id="scopeBox">
+        <div class="f" style="font-weight:600;font-size:13px;color:var(--muted)">Access</div>
+        <div class="roles" id="scopeAll">
+          <label class="role"><input type="radio" name="scope" value="all"><div><b>All businesses &amp; apps</b><span>Every WhatsApp bot, Chappa and Quantgent — everything except System.</span></div></label>
+          <label class="role"><input type="radio" name="scope" value="some" checked><div><b>Selected businesses</b><span>Only the bots ticked below.</span></div></label>
+        </div>
+        <div class="biz" id="businesses"></div>
+      </div>
+
+      <label class="f">Status<select id="enabled"><option value="true">Active</option><option value="false">Disabled</option></select></label>
+      <button class="btn btn-primary" type="submit">Save user</button>
+      <button class="btn btn-ghost" type="button" id="clearBtn">Clear</button>
+      <p class="msg" id="msg" role="alert"></p>
     </form>
-    <p id="error" role="alert"></p>
-    <h2>Existing users</h2>
-    <div id="users"></div>
-  </main>
-  <script>
-    const $ = (id) => document.getElementById(id);
-    async function api(url, method = "GET", body) {
-      const r = await fetch(url, {
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          "X-Eleveden-Request": "1",
-        },
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error);
-      return d;
+
+    <section class="card">
+      <h2>People</h2>
+      <table><thead><tr><th>User</th><th>Role</th><th>Access</th><th>Status</th><th></th></tr></thead><tbody id="users"></tbody></table>
+      <p class="muted" style="font-size:13px;margin-top:12px">The main administrator login is set in the server settings and isn't listed here.</p>
+    </section>
+  </div>
+</main>
+
+<script src="/eden/shell.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const api = async (url, method = 'GET', body) => {
+    const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json', 'X-Eleveden-Request': '1' }, body: body ? JSON.stringify(body) : undefined });
+    const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Request failed'); return d;
+  };
+  const roleOf = u => u.role === 'owner' ? 'client' : u.role;
+  const LABEL = { admin: 'Administrator', client: 'Client', staff: 'Staff' };
+  const radio = name => document.querySelector(`input[name=${name}]:checked`)?.value;
+  const setRadio = (name, v) => { const el = document.querySelector(`input[name=${name}][value=${v}]`); if (el) el.checked = true; };
+  let names = {};
+
+  function syncForm() {
+    const role = radio('role'), scope = radio('scope');
+    $('scopeBox').hidden = role === 'admin';
+    $('scopeAll').hidden = role !== 'client';
+    if (role === 'staff') setRadio('scope', 'some');
+    $('businesses').style.opacity = (role === 'client' && radio('scope') === 'all') ? .4 : 1;
+    for (const c of document.querySelectorAll('[name=instance]')) c.disabled = role === 'client' && radio('scope') === 'all';
+  }
+  document.querySelectorAll('input[name=role],input[name=scope]').forEach(r => r.addEventListener('change', syncForm));
+  $('password').addEventListener('input', () => { const p = $('password').value; $('pwWarn').hidden = !p || (p.length >= 10 && !/^\d+$/.test(p) && !/^(password|qwerty|123)/i.test(p)); });
+
+  function reset() { $('form').reset(); $('formTitle').textContent = 'Add a user'; $('username').readOnly = false; setRadio('role', 'client'); setRadio('scope', 'some'); $('pwWarn').hidden = true; syncForm(); }
+  $('clearBtn').onclick = reset;
+
+  function edit(u) {
+    $('formTitle').textContent = 'Edit ' + u.username; $('username').value = u.username; $('username').readOnly = true; $('password').value = '';
+    setRadio('role', roleOf(u)); setRadio('scope', u.instances.includes('*') ? 'all' : 'some'); $('enabled').value = String(u.enabled);
+    for (const c of document.querySelectorAll('[name=instance]')) c.checked = u.instances.includes(c.value);
+    syncForm(); $('username').scrollIntoView({ block: 'center' });
+  }
+
+  async function load() {
+    const d = await api('/api/access/users');
+    const body = $('users'); body.replaceChildren();
+    for (const u of d.users) {
+      const tr = document.createElement('tr'), r = roleOf(u);
+      tr.innerHTML = '<td><b></b></td><td><span class="pill"></span></td><td class="muted"></td><td></td><td><button class="btn btn-sm" type="button">Edit</button></td>';
+      tr.querySelector('b').textContent = u.username;
+      const pill = tr.querySelector('.pill'); pill.className = 'pill ' + r; pill.textContent = LABEL[r];
+      tr.children[2].textContent = r === 'admin' ? 'Everything' : u.instances.includes('*') ? 'All businesses & apps (no System)' : u.instances.map(i => names[i] || i).join(', ');
+      tr.children[3].textContent = u.enabled ? 'Active' : 'Disabled';
+      tr.querySelector('button').onclick = () => edit(u);
+      body.append(tr);
     }
-    async function load() {
-      const d = await api("/api/access/users");
-      $("users").replaceChildren();
-      for (const u of d.users) {
-        const p = document.createElement("p"),
-          b = document.createElement("button");
-        b.textContent =
-          u.username +
-          " · " +
-          u.role +
-          " · " +
-          u.instances.join(", ") +
-          " · " +
-          (u.enabled ? "enabled" : "disabled");
-        b.onclick = () => {
-          $("username").value = u.username;
-          $("password").value = "";
-          $("role").value = u.role;
-          $("enabled").value = String(u.enabled);
-          $("toolMode").value = u.toolPermissions ? "restricted" : "assigned";
-          $("toolPermissions").value = (u.toolPermissions || []).join(", ");
-          for (const c of document.querySelectorAll("[name=instance]"))
-            c.checked = u.instances.includes(c.value);
-        };
-        p.append(b);
-        $("users").append(p);
-      }
+  }
+
+  $('form').onsubmit = async e => {
+    e.preventDefault();
+    const role = radio('role');
+    const instances = role === 'admin' ? ['*'] : role === 'client' && radio('scope') === 'all' ? ['*'] : [...document.querySelectorAll('[name=instance]:checked')].map(c => c.value);
+    try {
+      await api('/api/access/users', 'PUT', { username: $('username').value.trim(), password: $('password').value || undefined, role, instances, enabled: $('enabled').value === 'true', toolPermissions: null });
+      $('msg').className = 'msg ok'; $('msg').textContent = 'Saved ' + $('username').value + ' as ' + LABEL[role] + '. Their old sessions were signed out.';
+      reset(); await load();
+    } catch (err) { $('msg').className = 'msg bad'; $('msg').textContent = err.message; }
+  };
+
+  api('/api/platform/catalogue').then(d => {
+    const seen = new Set();
+    for (const b of d.bots.filter(b => b.tenant && b.tenant !== 'system')) {
+      if (seen.has(b.tenant)) continue; seen.add(b.tenant); names[b.tenant] = b.name;
+      const l = document.createElement('label'), c = document.createElement('input');
+      c.type = 'checkbox'; c.name = 'instance'; c.value = b.tenant;
+      l.append(c, document.createTextNode(' ' + b.name + ' (' + b.tenant + ')'));
+      $('businesses').append(l);
     }
-    $("form").onsubmit = async (e) => {
-      e.preventDefault();
-      try {
-        await api("/api/access/users", "PUT", {
-          username: $("username").value,
-          password: $("password").value || undefined,
-          role: $("role").value,
-          toolPermissions: $("toolMode").value === "restricted" ? $("toolPermissions").value.split(",").map(s => s.trim()).filter(Boolean) : null,
-          enabled: $("enabled").value === "true",
-          instances: Array.from(
-            document.querySelectorAll("[name=instance]:checked"),
-          ).map((e) => e.value),
-        });
-        $("password").value = "";
-        $("error").textContent =
-          "Saved. Existing sessions for this user were signed out.";
-        await load();
-      } catch (e) {
-        $("error").textContent = e.message;
-      }
-    };
-    api("/api/platform/catalogue")
-      .then((d) => {
-        for (const business of d.bots.filter(b => b.tenant !== "system").map(b => ({id:b.tenant,label:b.name}))) {
-          const label = document.createElement("label"),
-            c = document.createElement("input");
-          c.type = "checkbox";
-          c.style.width = "auto";
-          c.name = "instance";
-          c.value = business.id;
-          label.append(
-            c,
-            document.createTextNode(
-              " " + business.label + " (" + business.id + ")",
-            ),
-          );
-          $("businesses").append(label);
-        }
-        return load();
-      })
-      .catch((e) => ($("error").textContent = e.message));
-  </script>
+    syncForm(); return load();
+  }).catch(err => { $('msg').className = 'msg bad'; $('msg').textContent = err.message; });
+})();
+</script>
+<script src="/eden/workspace.js" defer></script><script src="/eden/console.js" defer></script>
+</body>
 </html>

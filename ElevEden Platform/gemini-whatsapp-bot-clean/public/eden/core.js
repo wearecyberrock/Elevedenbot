@@ -33,7 +33,7 @@
 
     function resize() {
       const r = host.getBoundingClientRect();
-      size = Math.max(120, Math.min(r.width, r.height || r.width));
+      size = Math.max(24, Math.min(r.width, r.height || r.width));
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(size * dpr); canvas.height = Math.round(size * dpr);
       canvas.style.width = canvas.style.height = size + 'px';
@@ -64,7 +64,7 @@
 
       // 1. outer tick ring
       ctx.save(); ctx.rotate(rot[0]);
-      for (let i = 0; i < 120; i++) {
+      for (let i = 0; i < (size < 100 ? 0 : 120); i++) {
         const a = i / 120 * TAU, major = i % 10 === 0;
         const r1 = R * 0.95, r2 = R * (major ? 0.885 : 0.92);
         ctx.globalAlpha = major ? 0.9 : 0.4; ctx.strokeStyle = major ? C.cyan : C.blue; ctx.lineWidth = major ? 2 : 1;
@@ -127,7 +127,7 @@
       ring(cr, 0, TAU, 2.2, brand(cr), 1); ctx.restore();
 
       // voice-style bars inside the core react to energy / sound
-      const bars = 23, bw = cr * 1.35 / bars;
+      const bars = size < 100 ? 0 : 23, bw = cr * 1.35 / 23;
       for (let i = 0; i < bars; i++) {
         const x = (i - (bars - 1) / 2) * bw;
         const centre = 1 - Math.abs(i - (bars - 1) / 2) / ((bars - 1) / 2);
@@ -136,6 +136,12 @@
         ctx.fillRect(x - 1, cr * 0.42 - h / 2, 2, h);
       }
 
+      if (size < 100) { // corner orb: no words, just a glowing "E"
+        ctx.globalAlpha = 1; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = `800 ${Math.round(cr * 0.9)}px "Bricolage Grotesque Variable", system-ui, sans-serif`;
+        ctx.save(); ctx.shadowColor = C.cyan; ctx.shadowBlur = 8; ctx.fillStyle = C.ink; ctx.fillText('E', 0, cr * 0.05); ctx.restore();
+        ctx.restore(); return;
+      }
       // wordmark + status
       ctx.globalAlpha = 1; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = `700 ${Math.round(cr * 0.3)}px "Bricolage Grotesque Variable", system-ui, sans-serif`;
