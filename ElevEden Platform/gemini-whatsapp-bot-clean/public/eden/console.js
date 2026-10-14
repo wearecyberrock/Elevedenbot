@@ -14,7 +14,7 @@
   .edc-launch:hover{transform:translateY(-2px);box-shadow:0 16px 40px rgba(44,60,120,.45)}
   .edc-launch img{border-radius:6px;background:#fff2;padding:1px}
   .edc-launch kbd{font:600 10px/1 ui-monospace,monospace;background:#ffffff2e;padding:3px 6px;border-radius:5px;letter-spacing:.5px}
-  .edc-launch[aria-expanded=true]{display:none}
+  .edc-launch[aria-expanded=true],.edc-launch[hidden],.edc-home[hidden]{display:none!important}
   @media(max-width:560px){.edc-launch span{display:none}.edc-launch kbd{display:none}}
 
   .edc-panel{position:fixed;right:20px;bottom:20px;z-index:2147483000;width:min(420px,calc(100vw - 32px));height:min(560px,calc(100vh - 40px));
@@ -103,7 +103,6 @@
     chipRow.append(b);
   }
 
-  let history = [];
   function bubble(role, text) {
     const d = document.createElement('div'); d.className = 'edc-msg edc-' + role;
     d.textContent = text; log.append(d); log.scrollTop = log.scrollHeight; return d;
@@ -118,80 +117,80 @@
   function toggle() { panel.hidden ? open() : close(); }
   launcher.onclick = toggle;
   panel.querySelector('.edc-x').onclick = close;
+  // A page with its own Eden prompt (Home) owns Ctrl+K and doesn't need the floating launcher.
+  const homePrompt = () => document.querySelector('[data-eden-prompt]');
+  if (homePrompt()) launcher.hidden = true;
   window.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); panel.hidden ? open() : input.focus(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); const hp = homePrompt(); if (hp && panel.hidden) { hp.focus(); return; } panel.hidden ? open() : input.focus(); }
     if (e.key === 'Escape' && !panel.hidden) close();
   });
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
   input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 140) + 'px'; });
   form.addEventListener('submit', e => { e.preventDefault(); submit(); });
 
-  // ---------- Command routing ----------
-  function go(url, name) { bubble('bot', 'Opening ' + (name || url) + '…'); setTimeout(() => { location.href = url; }, 250); }
 
-  async function logout() {
-    bubble('bot', 'Signing you out…');
-    try { const r = await fetch('/api/auth/logout', { method: 'POST', headers: { 'X-Eleveden-Request': '1' } }); if (r.ok) return location.href = '/login'; } catch {}
-    bubble('bot', 'Could not sign out — try the Sign out button.');
-  }
+  // ---------- Command resolution (no UI) ----------
+  // Every input becomes one result:
+  //   { kind:'go', url, name }            open a page
+  //   { kind:'say', text, tone }          tone: 'info' | 'ai' | 'refuse' | 'error'
+  //   { kind:'logout' } | { kind:'replay' }
+  // The side panel and the Home core both render these.
+  const say = (text, tone = 'info') => ({ kind: 'say', text, tone });
+  const go = (url, name) => ({ kind: 'go', url, name: name || url });
 
-  // Fixed intents first, then the live workspace registry (business names, tools, downloads).
-  function route(raw) {
+  function resolve(raw) {
     const t = norm(raw);
-    if (!t) return true;
-    if (/^(help|what can you do|commands|\?)$/.test(t)) {
-      bubble('bot', 'I can open your workspaces and answer questions. Try: “open my whatsapp bots”, “open burmonte”, “make a new bot”, “open chappa”, “open quantgent”, “open system”, “go home”, or “sign out”. You can also just ask me a question.');
-      return true;
-    }
-    if (/\b(sign ?out|log ?out|logout)\b/.test(t)) { logout(); return true; }
-    if (/\breplay( the)? intro\b/.test(t)) { if (window.Eden?.replay) { close(); window.Eden.replay(); } else bubble('bot', 'No intro to replay here.'); return true; }
+    if (!t) return say('Type a command or a question.');
+    if (/^(help|what can you do|commands|\?)$/.test(t))
+      return say('I can open your workspaces and answer questions. Try: “open my whatsapp bots”, “open burmonte”, “make a new bot”, “open chappa”, “open quantgent”, “open system”, “go home”, or “sign out”. You can also just ask me a question.');
+    // Questions go to Eden's AI even when they mention an app ("what is WhatsApp Studio for?").
+    // Navigation needs an explicit verb ("open chappa") or a short command ("chappa", "my bots").
+    const question = /\?\s*$/.test(String(raw).trim()) || /^(what|whats|how|why|who|when|where|which|can|could|should|would|will|is|are|does|do|did|explain|tell me|describe|summari[sz]e|compare|in (one|two|three|\d+) sentences?)\b/.test(t);
+    const explicit = /\b(open|launch|show me|go to|goto|take me to|switch to|bring up|navigate to|start)\b/.test(t);
+    const nav = explicit || (!question && t.split(' ').length <= 4);
+    if (!nav && question) return null;
 
-    const wantsOpen = /\b(open|launch|show|go to|take me to|switch to|start)\b/.test(t) || /\b(dashboard|generator|console|desk|bot|page)\b/.test(t);
-    const makeBot = /\b(make|create|build|new|add|generate)\b/.test(t) && /\b(bot|business|whats ?app|client|customer)\b/.test(t);
+    if (/\b(sign ?out|log ?out|logout)\b/.test(t)) return { kind: 'logout' };
+    if (/\breplay( the)? intro\b/.test(t)) return window.Eden?.replay ? { kind: 'replay' } : say('No intro to replay here.');
 
+    const wantsOpen = nav;
+    const makeBot = /\b(make|create|build|new|add|generate|launch)\b/.test(t) && /\b(bot|business|whats ?app|client|customer)\b/.test(t);
     const admin = actor && actor.role === 'admin';
-    if (makeBot || /\b(bot generator|whats ?app generator|new bot)\b/.test(t)) {
-      if (actor && !admin) { bubble('bot', 'Only an administrator can launch new bots. Your bots are in WhatsApp Studio.'); return true; }
-      go('/instances/', 'the new-bot launcher'); return true;
-    }
-    if (/\bburmonte\b|\bbermonte\b/.test(t)) { go('/burmonte', 'Burmonte'); return true; }
     const locked = id => registry.some(w => w.bot && w.bot.id === id && w.accessible === false);
-    if (/\bchappa|hacker|security|terminal|red channel\b/.test(t)) {
-      if (locked('chappa')) { bubble('bot', 'You don’t have permission for Chappa. Ask an administrator for access.'); return true; }
-      go('/chappa/', 'Chappa'); return true;
+
+    if (!nav && !makeBot) return null; // a longer sentence that isn't a command -> ask Eden
+    if (makeBot || /\b(bot generator|whats ?app generator|new bot)\b/.test(t)) {
+      if (actor && !admin) return say('Only an administrator can launch new bots. Your bots are in WhatsApp Studio.', 'refuse');
+      return go('/instances/', 'the new-bot launcher');
     }
-    if (/\bquantgent|market|trading|chart\b/.test(t)) {
-      if (locked('quantgent')) { bubble('bot', 'You don’t have permission for Quantgent. Ask an administrator for access.'); return true; }
-      go('/quantgent/', 'Quantgent'); return true;
-    }
-    if (/\b(customer|customers|leads|ledger)\b/.test(t)) { go('/customers', 'Customers'); return true; }
-    if (/\b(handoff|handoffs|staff desk)\b/.test(t)) { go('/business', 'Staff handoffs'); return true; }
-    if (/\b(whats ?app|studio|my bots?|my dashboard|whatsapp dashboard)\b/.test(t)) { go('/studio', 'WhatsApp Studio'); return true; }
-    if (/\b(health|diagnostic|diagnostics)\b/.test(t) && admin) { try { localStorage.setItem('eden_tab', 'health'); } catch {} go('/', 'System health'); return true; }
-    if (/\b(users|access|permissions|accounts)\b/.test(t) && admin) { go('/access', 'Users & access'); return true; }
-    if (/\b(catalog|catalogue|downloads)\b/.test(t)) { go('/catalog', 'Catalog'); return true; }
-    if (/\b(platform|jobs|budget|budgets|cost|tasks)\b/.test(t)) { go('/platform', 'Tasks & budgets'); return true; }
-    if (/\b(system|settings|admin|eden console)\b/.test(t)) {
-      if (actor && !admin) { bubble('bot', 'System settings are for administrators.'); return true; }
-      go('/system', 'System'); return true;
-    }
-    if (/\b(hub|home|workspaces|apps)\b/.test(t)) { go('/hub', 'Home'); return true; }
+    if (/\bburmonte\b|\bbermonte\b/.test(t)) return go('/burmonte', 'Burmonte');
+    if (/\bchappa|hacker|security|terminal|red channel\b/.test(t))
+      return locked('chappa') ? say('You don’t have permission for Chappa. Ask an administrator for access.', 'refuse') : go('/chappa/', 'Chappa');
+    if (/\bquantgent|market|trading|chart\b/.test(t))
+      return locked('quantgent') ? say('You don’t have permission for Quantgent. Ask an administrator for access.', 'refuse') : go('/quantgent/', 'Quantgent');
+    if (/\b(customer|customers|leads|ledger)\b/.test(t)) return go('/customers', 'Customers');
+    if (/\b(handoff|handoffs|staff desk)\b/.test(t)) return go('/business', 'Staff handoffs');
+    if (/\b(whats ?app|studio|my bots?|my dashboard|whatsapp dashboard)\b/.test(t)) return go('/studio', 'WhatsApp Studio');
+    if (/\b(health|diagnostic|diagnostics)\b/.test(t) && admin) { try { localStorage.setItem('eden_tab', 'health'); } catch {} return go('/', 'System health'); }
+    if (/\b(users|access|permissions|accounts)\b/.test(t) && admin) return go('/access', 'Users & access');
+    if (/\b(catalog|catalogue|downloads)\b/.test(t)) return go('/catalog', 'Catalog');
+    if (/\b(platform|jobs|budget|budgets|cost|tasks)\b/.test(t)) return go('/platform', 'Tasks & budgets');
+    if (/\b(system|settings|admin|eden console)\b/.test(t))
+      return actor && !admin ? say('System settings are for administrators.', 'refuse') : go('/system', 'System');
+    if (/\b(hub|home|workspaces|apps)\b/.test(t)) return go('/hub', 'Home');
 
     // Live registry: match a business/tool/download by its name or alias.
     if (wantsOpen && registry.length) {
       const target = t.replace(/^(please )?(open|launch|show|go to|take me to|switch to|start)( the| my)? /, '').replace(/ (bot|workspace|dashboard|please)$/g, '').trim();
       const hit = registry.filter(w => (w.aliases || []).some(a => norm(a).replace(/ (bot|workspace)$/, '') === target) || norm(w.name) === target);
-      if (hit.length === 1) {
-        if (hit[0].accessible === false) { bubble('bot', 'You don’t have permission for ' + hit[0].name + '. Ask an administrator for access.'); return true; }
-        go(hit[0].url, hit[0].name); return true;
-      }
-      if (hit.length > 1) { bubble('bot', 'I found a few: ' + hit.map(h => h.name).join(', ') + '. Which one?'); return true; }
+      if (hit.length === 1) return hit[0].accessible === false ? say('You don’t have permission for ' + hit[0].name + '. Ask an administrator for access.', 'refuse') : go(hit[0].url, hit[0].name);
+      if (hit.length > 1) return say('I found a few: ' + hit.map(h => h.name).join(', ') + '. Which one?');
     }
-    return false; // not a command -> ask Eden
+    return null; // not a command -> ask Eden
   }
 
-  async function ask(message) {
-    const thinking = bubble('bot', 'Eden is thinking…'); thinking.classList.add('edc-think');
+  let history = [];
+  async function askEden(message) {
     try {
       const r = await fetch('/api/eden/chat', {
         method: 'POST',
@@ -199,23 +198,46 @@
         body: JSON.stringify({ message, history: history.slice(-8) })
       });
       const data = await r.json().catch(() => ({}));
-      thinking.remove();
-      if (!r.ok || !data.reply) { bubble('bot', data.error || 'I couldn’t reach my brain just now. You can still use commands like “open my whatsapp bots”.'); return; }
-      bubble('bot', data.reply);
+      if (!r.ok || !data.reply) return say(data.error || 'I couldn’t reach my brain just now. You can still use commands like “open my whatsapp bots”.', 'error');
       history.push({ role: 'user', content: message }, { role: 'assistant', content: data.reply });
+      return say(data.reply, 'ai');
     } catch {
-      thinking.remove();
-      bubble('bot', 'I’m offline right now, but commands still work — try “open chappa” or “make a new bot”.');
+      return say('I’m offline right now, but commands still work — try “open chappa” or “make a new bot”.', 'error');
     }
   }
 
-  function submit() {
+  // handle(text) -> result (commands resolve instantly; questions go to Eden's AI).
+  async function handle(text) { return resolve(text) || askEden(text); }
+  // isQuestion(text) -> true when handle() will call the AI (lets the UI show "thinking").
+  const isQuestion = text => !resolve(text);
+
+  async function logout() {
+    try { const r = await fetch('/api/auth/logout', { method: 'POST', headers: { 'X-Eleveden-Request': '1' } }); if (r.ok) { location.href = '/login'; return true; } } catch {}
+    return false;
+  }
+  // perform(result) carries out the side effect of a result (navigation, sign-out, replay).
+  async function perform(r, delay = 250) {
+    if (!r) return;
+    if (r.kind === 'go') setTimeout(() => { location.href = r.url; }, delay);
+    else if (r.kind === 'logout') { if (!await logout()) return say('Could not sign out — try the Sign out button.', 'error'); }
+    else if (r.kind === 'replay') { close(); window.Eden.replay(); }
+  }
+  const describe = r => r.kind === 'go' ? 'Opening ' + r.name + '…' : r.kind === 'logout' ? 'Signing you out…' : r.kind === 'replay' ? 'Replaying the intro…' : r.text;
+
+  // ---------- Side panel rendering ----------
+  async function submit() {
     const text = input.value.trim(); if (!text) return;
     bubble('user', text); input.value = ''; input.style.height = 'auto';
-    if (!route(text)) ask(text);
+    let thinking = null;
+    if (isQuestion(text)) { thinking = bubble('bot', 'Eden is thinking…'); thinking.classList.add('edc-think'); }
+    const r = await handle(text);
+    thinking?.remove();
+    bubble('bot', describe(r));
+    const failed = await perform(r);
+    if (failed) bubble('bot', failed.text);
   }
 
-  // Let other scripts (the silent boot) open the console.
-  window.EdenConsole = { open, close, toggle, ask: t => { open(); input.value = t; submit(); } };
+  // Public API: the boot opens the panel; Home drives its own core with handle/perform.
+  window.EdenConsole = { open, close, toggle, handle, perform, describe, isQuestion, ask: t => { open(); input.value = t; submit(); } };
   window.addEventListener('eden-open-console', open);
 })();

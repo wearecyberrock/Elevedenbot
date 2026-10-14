@@ -89,6 +89,52 @@ h1,h2,h3{font-family:var(--display);letter-spacing:-.8px;margin:0}
 .hint{color:var(--faint);font-size:12px;text-align:center;margin-top:12px}
 .hint kbd{font:600 11px var(--mono);border:1px solid var(--line-2);border-radius:5px;padding:1px 5px}
 
+/* ---------- Eden core (JARVIS-style reactor) + output panel ---------- */
+.hero .greet{font-size:clamp(26px,3.6vw,40px);letter-spacing:-1.2px;margin:12px 0 0}
+.jarvis{display:flex;justify-content:center;align-items:center;gap:0;margin:10px auto 4px;max-width:1040px;transition:gap .6s cubic-bezier(.2,.8,.2,1)}
+.jarvis-core{width:min(360px,78vw);aspect-ratio:1;flex:0 0 auto;display:grid;place-items:center;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.eden-core-canvas{display:block}
+.jarvis-out{position:relative;flex:0 1 0;max-width:0;opacity:0;visibility:hidden;overflow:hidden;text-align:left;border:0 solid color-mix(in srgb,var(--brand-1) 45%,transparent);border-radius:18px;
+  background:linear-gradient(180deg,#2f7cf614,transparent 40%),repeating-linear-gradient(0deg,#ffffff05 0 1px,transparent 1px 4px),var(--panel);
+  box-shadow:0 0 0 1px #2f7cf61a,0 24px 70px #0008,inset 0 0 40px #2f7cf60d;
+  transition:max-width .6s cubic-bezier(.2,.8,.2,1),flex-basis .6s cubic-bezier(.2,.8,.2,1),opacity .35s .15s,padding .6s}
+.jarvis-out::before,.jarvis-out::after{content:"";position:absolute;width:18px;height:18px;border:2px solid var(--brand-1);pointer-events:none}
+.jarvis-out::before{top:8px;left:8px;border-right:0;border-bottom:0;border-radius:6px 0 0 0}
+.jarvis-out::after{bottom:8px;right:8px;border-left:0;border-top:0;border-radius:0 0 6px 0;border-color:#ff8a45}
+.jarvis.has-out{gap:30px}
+.jarvis.has-out .jarvis-core{width:min(260px,36vw)}
+.jarvis.has-out .jarvis-out{flex:1 1 600px;max-width:620px;opacity:1;visibility:visible;padding:22px 24px 20px;border-width:1px}
+.jarvis[data-tone=refuse] .jarvis-out{border-color:#ff8a4588;box-shadow:0 0 0 1px #ff8a4522,0 24px 70px #0008,inset 0 0 40px #ff8a450f}
+.jarvis[data-tone=refuse] .jarvis-out::before{border-color:#ff8a45}
+.out-head{display:flex;align-items:center;gap:9px;font:600 11px var(--mono);letter-spacing:2px;color:var(--faint)}
+.out-head b{color:var(--ink);letter-spacing:3px}
+.out-head span{color:#33c3f0}
+.jarvis[data-tone=refuse] .out-head span{color:#ff8a45}
+.out-dot{width:8px;height:8px;border-radius:50%;background:#33c3f0;box-shadow:0 0 0 4px #33c3f026;animation:edenBlink 1.4s ease-in-out infinite}
+.jarvis[data-tone=refuse] .out-dot{background:#ff8a45;box-shadow:0 0 0 4px #ff8a4526}
+.out-x{margin-left:auto;border:1px solid var(--line-2);background:transparent;color:var(--muted);width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:12px}
+.out-x:hover{color:var(--ink);border-color:var(--brand-1)}
+.out-q{margin:12px 0 8px;color:var(--faint);font:13px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.out-q:empty{display:none}
+.out-body{font-size:16px;line-height:1.65;color:var(--ink);white-space:pre-wrap;word-break:break-word;max-height:300px;overflow-y:auto;min-height:26px}
+.out-body.typing::after{content:"▍";color:#33c3f0;margin-left:2px;animation:edenBlink 1s steps(2) infinite}
+.out-bar{height:3px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:14px}
+.out-bar span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--brand-1),var(--brand-2),#ff8a45);animation:edenRoute .9s ease-out forwards}
+.out-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.out-actions:empty{display:none}
+@keyframes edenBlink{50%{opacity:.25}}
+@keyframes edenRoute{to{width:100%}}
+.prompt-mic{width:40px;height:40px;flex:0 0 auto;align-self:center;border:1px solid var(--line-2);border-radius:12px;background:transparent;color:var(--faint);cursor:pointer;font-size:15px;transition:color .15s,border-color .15s,box-shadow .15s}
+.prompt-mic:hover{color:var(--ink);border-color:var(--brand-1)}
+.prompt-mic.on{color:#33c3f0;border-color:#33c3f0;box-shadow:0 0 0 4px #33c3f022;animation:edenBlink 1.6s ease-in-out infinite}
+.prompt-box:has(.prompt-mic){padding-left:10px}
+@media(max-width:760px){
+  .jarvis{flex-direction:column}
+  .jarvis.has-out{gap:14px}
+  .jarvis.has-out .jarvis-core{width:190px}
+  .jarvis.has-out .jarvis-out{max-width:100%;width:100%;flex-basis:auto}
+}
+
 /* ---------- Cards / tiles ---------- */
 .grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
 .grid-apps{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}

@@ -194,6 +194,7 @@ class AccessService {
           "/platform",
           "/eden/app.css",
           "/eden/shell.js",
+          "/eden/core.js",
           "/eden/workspace.js",
           "/eden/workspace.css",
           "/eden/boot.css",
