@@ -9,13 +9,15 @@ Quantgent becomes a hub, built like the main ElevEden dashboard, with two tools 
 
 Both share one data engine, one risk engine, one AI analyst (Eden) and one reports system. **Tools before AI**: anything a script can compute (prices, P&L, loan maths, landed cost) is computed by a tool for free; the AI only explains, compares and advises.
 
-> **Name for the finance manager: Steward.** A steward looks after someone's money and household and advises them — exactly the job. Alternatives: **Treasury** (formal), **Compass** (decisions), **Pardna** (Jamaican savings-club tradition; great local branding, check trademark first).
+> **Name for the finance manager: Steward.** A steward looks after someone's money and household and advises them — exactly the job. Alternatives: **Treasury** (formal), **Compass** (decisions). ("Pardna" is now its own product — see section 3.)
 
 ```
 Quantgent  (hub · Eden prompt on top · same look as the main dashboard)
 ├── Trader      trading bot · strategy lab · live engine · honest stats
 ├── Steward     money · accounting · assets · decisions · buying · legal · tracking
 └── Shared      data engine · risk engine · AI analyst · reports · alerts (WhatsApp/Eden)
+
+Pardna  (separate installable phone app for everyday members · Eden + WhatsApp behind it)
 ```
 
 ---
@@ -75,7 +77,36 @@ Answers "where is my money, what is it doing, and what should I do next?" for a 
 
 ---
 
-## 3. Shared engine
+## 3. Pardna (savings-circle app)
+
+### How pardna works
+A group agrees a fixed **hand** (e.g. JMD 5,000) and a schedule (e.g. every Friday). A trusted **banker** collects every hand each round, and each round **one member draws the whole pot** (10 members × 5,000 = 50,000). The draw order is agreed up front; the pardna ends when everyone has drawn once. Everyone pays the same total and receives it once — no interest; drawing early works like an interest-free loan, drawing late like forced savings. Members can hold more than one hand; bankers sometimes get a small thank-you.
+
+**What goes wrong today:** members stop paying after they've drawn, the banker loses track, disputes over who paid, or the banker disappears with the money. The app exists to fix exactly that.
+
+### Product decision
+- **Members get an installable phone app** (a web app with its own home-screen icon; Google Play later from the same code). Members are everyday people and never need an ElevEden login or dashboard.
+- **Eden and WhatsApp work behind it:** the banker asks Eden "who hasn't paid this week?"; the WhatsApp bot sends reminders ("Your hand of $5,000 is due Friday"); Eden flags risky members.
+- Listed in the catalog under **Downloads**; feeds into **Steward** (your pardna shows in savings and the cash-flow forecast).
+
+### The app never holds the money
+Holding other people's money can count as deposit-taking or money transmission, which needs Bank of Jamaica / FSC approval and makes us liable for losses. So money keeps moving the way it does today (bank transfer, mobile wallet, cash), and the app is the **trust layer**:
+
+| Feature | What it does |
+|---|---|
+| Groups & schedule | Hand amount, frequency, number of hands, draw order (fixed, random draw on camera, or bid) |
+| Payments ledger | Member marks "paid" + uploads receipt; banker confirms "received ✓"; both see the same record |
+| Reminders | WhatsApp + in-app before each due date; late notices to member and banker |
+| Draw day | Shows who draws, the pot total, and confirms payout received |
+| Reliability score | On-time history across all pardnas, so members can trust new groups and bankers can screen people |
+| Group history | A shared, tamper-evident log every member can see; printable statement |
+| Banker tools | Several groups in one place, who's late, totals, export |
+
+**How it earns:** free for members; a small monthly plan for bankers running several groups; premium reliability checks and statements. **Check with the FSC / Bank of Jamaica before charging** (same question as Trader).
+
+---
+
+## 4. Shared engine
 
 - **Data store** — prices, trades, statements, assets; per-user and encrypted where sensitive.
 - **Quant worker (Python)** — backtests, statistics, forecasting and statement parsing run in a small Python service the Node app calls (Python has the best open-source tools for this).
@@ -88,7 +119,7 @@ Answers "where is my money, what is it doing, and what should I do next?" for a 
 
 ---
 
-## 4. Build order
+## 5. Build order
 
 | Phase | Deliverable | Done when |
 |---|---|---|
@@ -98,10 +129,12 @@ Answers "where is my money, what is it doing, and what should I do next?" for a 
 | **4. Steward MVP** | Statement import, budget, net worth, Decisions calculator, landed-cost calculator | A user imports 3 months of statements and gets a correct budget + one "should I buy" answer |
 | **5. More markets** | TradingView signals, MT5 bridge, crypto (`ccxt`), JSE end-of-day data + Barita portfolio import | One portfolio view across Deriv, JSE and crypto |
 | **6. Steward full** | Accounting reports, bank-offer comparison, bill/deadline tracking, legal templates, forecasts | A small business closes a month's books in Steward |
+| **Pardna (can run in parallel)** | Installable app: groups, schedule, payments ledger with receipts + banker confirmation, WhatsApp reminders, draw day, reliability score | One real pardna runs a full cycle in the app with no payment disputes |
 
 ## Questions for the CEO
 - Does selling Trader need FSC approval in Jamaica?
-- Name: **Steward**, Treasury, Compass or Pardna?
+- Name: **Steward**, Treasury or Compass?
+- Pardna: confirm with FSC / Bank of Jamaica that a record-keeping app (no money held) needs no licence; first pilot group?
 - Budget for JSE real-time data (US$2k–4k/yr) now, or start with end-of-day?
 - Will Barita share an API or regular data export for clients?
 
