@@ -69,11 +69,24 @@ Answers "where is my money, what is it doing, and what should I do next?" for a 
 | **Decisions** ("should I buy X?") | Total cost of ownership, cash vs loan, monthly impact, break-even, best/worst case, a clear recommendation with the numbers | Calculators (tools) + Eden explains; always shows the maths |
 | **Bank & offers** | Compare loan rates, savings rates, fees, cards across Jamaican banks; "which offer is best for me?" | A tool that refreshes published rates on a schedule, with the date checked |
 | **Smart buying** | Price tracking of items you want, **landed-cost calculator** (price + shipping + courier + customs duty + GCT), "buy now or wait" | Price-watch tool + duty/GCT tables you confirm with Jamaica Customs |
-| **Tracking** | Bills, subscriptions, warranties, renewals, deadlines, packages | Reminders through Eden and WhatsApp |
+| **Bills & subscriptions** | Bills calculator (split bills, utilities estimate, "what's left after bills"), subscriptions spotted from statements, renewal alerts, "you spend $X a month" | Pure calculation tools; reminders through Eden and WhatsApp |
+| **Tracking** | Warranties, renewals, deadlines, packages | Reminders through Eden and WhatsApp |
 | **Legal paperwork** | Receipts, simple agreements, letters, document checklist (business registration, tax filings), plain-English explanations | Templates + Eden; **not legal advice** — flags when to see an attorney |
 | **Predictions & data analysis** | Cash-flow forecast, spending trends, unusual-transaction alerts, price forecasts with confidence ranges | Open-source forecasting (`statsforecast`/Prophet), anomaly detection |
 
 **Safety:** Steward gives information and maths, not licensed financial or legal advice; every recommendation shows its numbers and assumptions. Bank logins are never stored — statements are uploaded by the user.
+
+---
+
+## 3b. Finders (later, inside Steward)
+
+| Finder | What it does | How we get the data | Earns |
+|---|---|---|---|
+| **Cheap items** | Compares prices for an item and shows the **true landed cost** in Jamaica (shipping + courier + duty + GCT) | Store affiliate programs / official product APIs, not scraping | Affiliate commission |
+| **Coupons & deals** | Coupons for online stores; local deals posted directly by Jamaican businesses | Coupon/affiliate feeds; businesses submit their own deals | Affiliate + paid listings for businesses |
+| **Find a home** | Rentals and homes by area, budget and commute; alerts for new listings | Partnerships or permission from property sites; agents and owners post listings | Paid featured listings |
+
+Rule: no scraping of sites that forbid it — it breaks their terms and breaks whenever they change their pages. Use official feeds, partnerships or user-posted listings.
 
 ---
 
@@ -106,6 +119,12 @@ Holding other people's money can count as deposit-taking or money transmission, 
 
 ---
 
+### Money rule for all of Quantgent
+We **never hold customers' money and never issue our own virtual money**. Holding money or issuing e-money needs a Bank of Jamaica licence, ID checks and anti-money-laundering reporting, and makes us liable for any loss or hack. Money keeps moving through banks, wallets and brokers that are already licensed; later, payments inside Pardna or Steward go through a **licensed wallet or payment partner** who holds the money and the licence. Jamaican banks don't offer open connections for apps yet, so Steward reads uploaded statements instead of logging into bank accounts.
+
+### Scope: one sellable piece at a time
+Everything here is buildable, but not all at once. Each piece ships on its own, on the shared engine, before the next starts. The limits are data access, legal checks and real-user testing — not the coding.
+
 ## 4. Shared engine
 
 - **Data store** — prices, trades, statements, assets; per-user and encrypted where sensitive.
@@ -126,9 +145,10 @@ Holding other people's money can count as deposit-taking or money transmission, 
 | **1. Hub + Trader on Deriv demo** | Quantgent hub page; Deriv OAuth login; live tick stream; 3 strategies; risk engine; kill switch | A strategy runs 24h on a demo account with limits enforced and every trade logged |
 | **2. Strategy lab + honest stats** | Backtests on real history, Monte Carlo, stats page, AI trade explanations, WhatsApp alerts | Every strategy has a backtest report; stats show profit, expectancy, drawdown |
 | **3. Go live (Deriv real)** | Real-account trading behind a confirmation gate, Deriv markup, paid plan | FSC question answered; first paying users on live |
-| **4. Steward MVP** | Statement import, budget, net worth, Decisions calculator, landed-cost calculator | A user imports 3 months of statements and gets a correct budget + one "should I buy" answer |
+| **4. Steward MVP** | Statement import, budget, **bills calculator, subscriptions**, net worth, Decisions calculator, landed-cost calculator | A user imports 3 months of statements and gets a correct budget + one "should I buy" answer |
 | **5. More markets** | TradingView signals, MT5 bridge, crypto (`ccxt`), JSE end-of-day data + Barita portfolio import | One portfolio view across Deriv, JSE and crypto |
 | **6. Steward full** | Accounting reports, bank-offer comparison, bill/deadline tracking, legal templates, forecasts | A small business closes a month's books in Steward |
+| **7. Finders** | Cheap items + landed cost, then coupons/local deals, then homes — via affiliate programs and partnerships | First affiliate commission earned |
 | **Pardna (can run in parallel)** | Installable app: groups, schedule, payments ledger with receipts + banker confirmation, WhatsApp reminders, draw day, reliability score | One real pardna runs a full cycle in the app with no payment disputes |
 
 ## Questions for the CEO
