@@ -24,7 +24,7 @@ for (let i = 0; i < argv.length; i++) {
 }
 const [cmd, who, a2, a3, a4] = pos;
 const CLI = 'node angel/angel.js';
-const line = (t) => '  ' + t.id + ' [' + (t.status === 'open' && t.handoffTo ? 'for ' + t.handoffTo : t.status) + (t.priority === 'high' ? ', HIGH' : '') + '] ' + t.title + (t.roleNeeded ? ' (needs: ' + t.roleNeeded + ')' : '') + (t.files && t.files.length ? '  files: ' + t.files.join(', ') : '');
+const line = (t) => '  ' + t.id + ' [' + (t.status === 'open' && t.handoffTo ? 'for ' + t.handoffTo : t.status) + (t.kind === 'goal' ? ', GOAL FROM USER' : '') + (t.priority === 'high' ? ', HIGH' : '') + '] ' + t.title + (t.roleNeeded ? ' (needs: ' + t.roleNeeded + ')' : '') + (t.files && t.files.length ? '  files: ' + t.files.join(', ') : '');
 const need = (v, what) => { if (!v) throw new Error('Missing ' + what + '. Run: ' + CLI + ' help'); return v; };
 
 function printCheck(r, me) {
@@ -40,6 +40,7 @@ function printCheck(r, me) {
   out.push('', 'Other agents:'); for (const o of r.others) out.push('  ' + o.name + ' - ' + o.role + (o.task ? ' (on ' + o.task + ')' : ' (free)'));
   out.push('', 'Next:');
   if (r.mine.some((t) => t.status === 'claimed')) out.push('  Keep working your claimed task. When done: ' + CLI + ' review ' + me + ' <task> "what you did"');
+  else if (r.open[0] && r.open[0].kind === 'goal') out.push('  The user sent a goal. Claim it (' + CLI + ' claim ' + me + ' ' + r.open[0].id + '), write a better plan, then run: ' + CLI + ' plan ' + me + ' plan.json');
   else if (r.open[0]) out.push('  ' + CLI + ' claim ' + me + ' ' + r.open[0].id);
   else out.push('  Nothing to claim. Tell the user, or ask the manager agent for work.');
   return out.join('\n');

@@ -30,6 +30,13 @@ When the user tells you to **"make a plan and delegate"**, **"act as the manager
 4. **Review:** run `check`. For each task waiting for review, inspect the real work (read the diff, run the tests), then `approve` or `reject` with specific fixes: `node angel/angel.js approve <you> T-001 "ok"` / `node angel/angel.js reject <you> T-001 "fix X"`.
 5. Tell the user when every task is done, with a short summary.
 
+## Goals from the user (the send box on the dashboard)
+The user can type a goal in the dashboard's send box. It appears on the board as a task marked **GOAL FROM USER**, assigned to the manager agent. If `check` shows one for you:
+1. `claim` it, then read it carefully. Work out what is unclear, missing or risky. If you need an answer from the user, `note` the question on the goal and say so in your reply.
+2. Write a **better plan** than the user's wording: small tasks, each with a clear `detail` (goal, files, how to verify), the right agent in `for` (by role), and `after` where order matters.
+3. Run `node angel/angel.js plan <you> plan.json`, then mark the goal done with a short summary of the plan. Do not start building before the plan is on the board.
+4. If you are not the manager, do not plan it yourself; leave it for the manager.
+
 ## Memory: do not start from scratch
 The board remembers for you. **Your first command in every session is `check`**: it prints your tasks with their notes, the latest shared memory, and who is doing what, so you never need to re-read the whole repo to find out where things stand.
 - **Save lasting facts for everyone:** `node angel/angel.js remember <you> "decision, gotcha or convention other agents must know"` (e.g. "tests need Chrome via PUPPETEER_EXECUTABLE_PATH"). Keep each one short and true; never put secrets in it.

@@ -113,6 +113,20 @@ async function main() {
   assert(lib.view().memory.length <= 100, 'memory is capped');
   console.log('  6b. file-overlap warnings, repo-only paths, shared memory ✓');
 
+  // ---- 6c. a goal typed by the user goes to the manager ----
+  lib.apply('setAgent', { id: 'claude', role: 'Builder & reviewer' }, 'you'); // earlier in this test Claude was made Manager
+  lib.apply('setAgent', { id: 'gptpro', role: 'Manager' }, 'you');
+  const goal = lib.apply('goal', { text: 'Build the OSINT dashboard\nWith severity colours and a PDF report.' }, 'you');
+  assert.equal(goal.kind, 'goal'); assert.equal(goal.handoffTo, 'gptpro', 'goes to the agent whose role is Manager'); assert.equal(goal.priority, 'high');
+  assert.match(goal.title, /^Goal: Build the OSINT dashboard$/); assert.match(goal.detail, /BETTER plan/); assert.match(goal.detail, /PDF report/);
+  assert.equal(lib.apply('check', {}, 'gptpro').open[0].id, goal.id, 'the manager sees the goal first');
+  const picked = lib.apply('goal', { text: 'Fix the login page', manager: 'claude' }, 'you'); assert.equal(picked.handoffTo, 'claude', 'the user can pick the manager');
+  throws(() => lib.apply('goal', { text: 'sneaky' }, 'codex'), /Goals come from you/, 'agents cannot post goals as the user');
+  throws(() => lib.apply('goal', { text: '   ' }, 'you'), /Goal is required/);
+  throws(() => lib.apply('goal', { text: 'x'.repeat(3500) }, 'you'), /too long/);
+  assert.match(lib.exportMarkdown(), /Goal: Build the OSINT dashboard/);
+  console.log('  6c. goals from the user: routed to the manager, with a plan-better instruction ✓');
+
   // ---- 7. many agents writing at the same moment ----
   const startCount = lib.view().tasks.length;
   const runs = Array.from({ length: 24 }, (_, i) => new Promise((resolve) => {
@@ -143,6 +157,7 @@ async function main() {
   r = cli('remember', 'codex', 'CLI memory works'); assert.equal(r.status, 0);
   r = cli('check', 'claude'); assert.match(r.stdout, /Shared memory/); assert.match(r.stdout, /CLI memory works/);
   r = cli('memory'); assert.equal(r.status, 0); assert.match(r.stdout, /CLI memory works/);
+  r = cli('check', 'gptpro'); assert.match(r.stdout, /GOAL FROM USER/); assert.match(r.stdout, /The user sent a goal/);
   r = cli('claim', 'codex', 'T-999'); assert.equal(r.status, 1); assert.match(r.stderr, /No task T-999/);
   const planFile = path.join(dir, 'plan.json');
   fs.writeFileSync(planFile, JSON.stringify([{ title: 'From a file', for: 'claude' }, { title: 'Then this', after: [0] }]));
@@ -180,6 +195,9 @@ async function main() {
   assert.equal(ok.status, 200); assert.equal(JSON.parse(ok.body).result.createdBy, 'you');
   const bad = await call('POST', '/api/op', { headers: { ...post, 'x-angel': '1' }, body: JSON.stringify({ op: 'add', args: { title: '' } }) });
   assert.equal(bad.status, 400); assert.match(JSON.parse(bad.body).error, /required/);
+  const sent = await call('POST', '/api/op', { headers: { ...post, 'x-angel': '1', origin: 'http://127.0.0.1:' + port }, body: JSON.stringify({ op: 'goal', args: { text: 'Send box works', manager: 'claude' } }) });
+  assert.equal(sent.status, 200); assert.equal(JSON.parse(sent.body).result.kind, 'goal');
+  assert.equal((await call('POST', '/api/op', { headers: { ...post, 'x-angel': '1' }, body: JSON.stringify({ op: 'goal', args: { text: '' } }) })).status, 400);
   assert.equal((await call('GET', '/nothing')).status, 404);
   server.closeAllConnections(); await new Promise((res) => server.close(res));
   console.log('  10. dashboard: local-only host/origin checks, write header, size limit, working add ✓');

@@ -32,6 +32,19 @@ async function repoInfo() {
   return data;
 }
 
+// Open the dashboard in its own app-style window (no tabs or address bar) using Edge or Chrome; fall back to the default browser.
+function openAppWindow(url) {
+  const { spawn } = require('child_process');
+  const candidates = process.platform === 'win32' ? [
+    path.join(process.env['ProgramFiles(x86)'] || '', 'Microsoft/Edge/Application/msedge.exe'), path.join(process.env.ProgramFiles || '', 'Microsoft/Edge/Application/msedge.exe'),
+    path.join(process.env.ProgramFiles || '', 'Google/Chrome/Application/chrome.exe'), path.join(process.env.LOCALAPPDATA || '', 'Google/Chrome/Application/chrome.exe')] : [];
+  const exe = candidates.find((p) => p && fs.existsSync(p));
+  try {
+    if (exe) spawn(exe, ['--app=' + url, '--window-size=1280,860'], { detached: true, stdio: 'ignore' }).unref();
+    else if (process.platform === 'win32') spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore' }).unref();
+  } catch { /* the address is printed in the console either way */ }
+}
+
 function start({ port = Number(process.env.ANGEL_PORT ?? 4777) } = {}) {
   let actualPort = port;
   const hostOk = (h) => { const m = String(h || '').match(/^(127\.0\.0\.1|localhost|\[::1\]):(\d+)$/); return !!m && Number(m[2]) === actualPort; };
@@ -58,7 +71,9 @@ function start({ port = Number(process.env.ANGEL_PORT ?? 4777) } = {}) {
   });
   server.listen(port, '127.0.0.1', () => {
     actualPort = server.address().port;
-    if (require.main === module || process.env.ANGEL_ANNOUNCE) console.log('Angel dashboard: http://127.0.0.1:' + actualPort + '   (board: ' + lib.boardFile() + ')');
+    const url = 'http://127.0.0.1:' + actualPort;
+    if (require.main === module || process.env.ANGEL_ANNOUNCE) console.log('Angel dashboard: ' + url + '   (board: ' + lib.boardFile() + ')');
+    if (process.env.ANGEL_OPEN === '1') openAppWindow(url);
   });
   return server;
 }

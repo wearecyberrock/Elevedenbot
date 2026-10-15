@@ -59,7 +59,8 @@ function lock() {
   for (;;) {
     try { fs.closeSync(fs.openSync(f, 'wx')); return f; }
     catch (e) {
-      if (e.code !== 'EEXIST') throw e;
+      // Windows reports EPERM/EACCES/EBUSY (not EEXIST) while another process is deleting the lock file: wait and retry.
+      if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
       try { if (now() - fs.statSync(f).mtimeMs > 10000) fs.unlinkSync(f); } catch { /* another process already cleared it */ }
       if (now() > end) throw new Error('The board is busy. Try again in a moment.');
       sleep(25);
@@ -157,6 +158,18 @@ function apply(op, a = {}, byRaw = 'you') {
           toReview: b.tasks.filter((t) => t.status === 'review' && t.owner !== by).slice(0, 10), memory: b.memory.slice(-8), others: Object.values(b.agents).filter((x) => x.id !== by).map((x) => ({ id: x.id, name: x.name, role: x.role, task: x.task })) };
       }
       case 'heartbeat': { const me = ensureAgent(b, by); if (a.note !== undefined) me.note = text(a.note, 200, 'Note', false); return { ok: true }; }
+      case 'goal': { // the user types what they want; a manager agent turns it into a better plan and delegates
+        if (by !== 'you') throw new Error('Goals come from you. Agents add tasks or plans.');
+        const body = text(a.text, LIMITS.detail - 600, 'Goal');
+        let mgr = a.manager ? agentId(a.manager) : Object.values(b.agents).find((x) => /manager/i.test(x.role))?.id || 'claude';
+        ensureAgent(b, mgr);
+        const instructions = 'GOAL FROM THE USER. Read it, work out what is unclear or missing, and write a BETTER plan than the one below. '
+          + 'Then claim this task, create the plan with "node angel/angel.js plan <you> plan.json" (assign each task to the right agent by role, '
+          + 'with clear detail and the files it touches), and mark this task done with a short summary. Do not start building before the plan is on the board.';
+        const t = newTask(b, { title: 'Goal: ' + body.split('\n')[0].slice(0, 120), priority: 'high', role: 'Manager', for: mgr,
+          detail: instructions + '\n\nWHAT THE USER ASKED FOR:\n' + body }, by, { kind: 'goal' });
+        return t;
+      }
       case 'remember': { const m = { at: now(), by, text: text(a.text, LIMITS.memory, 'Memory') }; b.memory.push(m); if (b.memory.length > MAX_MEMORY) b.memory.shift(); b.log.unshift({ at: m.at, by, task: '', title: '', action: 'remembered', text: m.text }); return m; }
       case 'add': return newTask(b, a, by);
       case 'plan': {

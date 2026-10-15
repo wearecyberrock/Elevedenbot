@@ -49,7 +49,10 @@
   dialog::backdrop{background:#000a}
   .err{color:var(--bad);font-size:13px;margin-top:8px;min-height:18px}.acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
   .hist{max-height:220px;overflow:auto;margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
-  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--bad);color:var(--bad);padding:9px 16px;border-radius:12px;display:none}
+  .send{background:linear-gradient(135deg,#2f7cf614,#7c5cff14);border:1px solid var(--line2);border-radius:18px;padding:14px;margin-bottom:6px}
+  .send textarea{resize:vertical;min-height:70px;font-size:15px}
+  .sendrow{display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap}.sendrow label{margin:0;display:flex;gap:8px;align-items:center}.sendrow select{width:auto}
+  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--cyan);color:var(--ink);padding:9px 16px;border-radius:12px;display:none}
 </style>
 </head>
 <body>
@@ -62,6 +65,11 @@
   <button class="btn p" id="newBtn">+ New task</button>
 </header>
 <main>
+  <section class="send">
+    <textarea id="goalText" maxlength="3400" placeholder="Tell the team what you want, in your own words. The manager agent reads it, makes a better plan, and splits it between the others.   (Ctrl+Enter to send)"></textarea>
+    <div class="sendrow"><label>Manager <select id="goalMgr"></select></label><button class="btn p" id="goalGo">Send to team</button><span class="err" id="goalErr"></span></div>
+  </section>
+
   <h2>Agents — who is doing what</h2>
   <div class="agents" id="agents"></div>
 
@@ -122,6 +130,7 @@
 
   function render() {
     const { board: b, repo } = state;
+    fillManagers();
     $('repoBranch').replaceChildren('repo ', h('b', {}, repo ? repo.root + ' · ' + repo.branch : 'not a git repo'));
     $('repoChanged').textContent = repo ? repo.changed + ' uncommitted file' + (repo.changed === 1 ? '' : 's') : '';
     $('synced').textContent = 'live · ' + new Date().toLocaleTimeString();
@@ -153,7 +162,7 @@
     const waiting = (t.dependsOn || []).filter((d) => state.board.tasks.find((x) => x.id === d)?.status !== 'done');
     return h('div', { class: 'task', onclick: () => showTask(t.id) },
       h('div', { class: 'id' }, t.id), h('div', { class: 'ti' }, t.title),
-      h('div', { class: 'badges' }, t.priority === 'high' && h('span', { class: 'bd high' }, 'HIGH'), t.owner && h('span', { class: 'bd own' }, t.owner),
+      h('div', { class: 'badges' }, t.kind === 'goal' && h('span', { class: 'bd for' }, 'GOAL'), t.priority === 'high' && h('span', { class: 'bd high' }, 'HIGH'), t.owner && h('span', { class: 'bd own' }, t.owner),
         t.handoffTo && h('span', { class: 'bd for' }, '→ ' + t.handoffTo), t.roleNeeded && h('span', { class: 'bd' }, t.roleNeeded), waiting.length > 0 && h('span', { class: 'bd dep' }, 'after ' + waiting.join(', '))));
   }
 
@@ -174,6 +183,22 @@
     acts.push(h('button', { class: 'btn r', onclick: run(async () => { if (!confirm('Delete ' + t.id + '?')) return; await api('remove', { task: t.id }); $('taskDlg').close(); }) }, 'Delete'), h('button', { class: 'btn', 'data-x': 1, onclick: () => $('taskDlg').close() }, 'Close'));
     $('tActs').replaceChildren(...acts);
   }
+
+  // ---- send a goal to the team ----
+  function fillManagers() {
+    const agents = Object.values(state.board.agents), sel = $('goalMgr');
+    if (sel.options.length === agents.length) return;
+    const keep = sel.value;
+    sel.replaceChildren(...agents.map((a) => h('option', { value: a.id }, a.name + ' (' + a.role + ')')));
+    sel.value = keep || (agents.find((a) => /manager/i.test(a.role)) || agents.find((a) => a.id === 'claude') || agents[0]).id;
+  }
+  async function sendGoal() {
+    $('goalErr').textContent = '';
+    try { await api('goal', { text: $('goalText').value, manager: $('goalMgr').value }); $('goalText').value = ''; toast('Sent. The manager picks it up on its next “angel check”.'); await refresh(); }
+    catch (e) { $('goalErr').textContent = e.message; }
+  }
+  $('goalGo').addEventListener('click', sendGoal);
+  $('goalText').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendGoal(); } });
 
   // ---- new task ----
   $('newBtn').addEventListener('click', () => { $('nErr').textContent = ''; for (const id of ['nTitle', 'nDetail', 'nRole']) $(id).value = ''; $('nFor').replaceChildren(h('option', { value: '' }, 'Anyone'), ...Object.values(state.board.agents).map((a) => h('option', { value: a.id }, a.name))); $('newDlg').showModal(); });
