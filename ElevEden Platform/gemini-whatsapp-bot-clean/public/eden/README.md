@@ -1,18 +1,14 @@
-# Eden welcome sequence
+# Eden welcome, voice and interface sounds
 
-The dashboard, Business desk and phone-instance manager load `boot.css` and `boot.js`. **Update:** Eden now starts by itself with real checks (no Skip/Initialize buttons) once per browser session; see docs/INSTANT_BOTS_AND_CUSTOMER_SHEET.md. The notes below describe the Chappa/Quantgent replay intros. The welcome experience is optional: use **Replay Eden intro**, **Replay Chappa intro** or **Replay Quantgent intro** to open it. **Initialize Eden** plays the bundled voice and sound effects; **Continue silently**, **Skip intro**, Escape and **Replay Eden intro** are available. Volume is saved in browser preferences. Intros never open automatically on initial visits, navigation or reloads.
+Version 2.5 adds a shared local sound controller (`audio.js` / `audio.css`). Pages with an Eden core or boot sequence load it once. Choose **Enable sound** to hear the existing recorded line: “Hi, I'm Eden, your AI orchestrator.” The Home screen and specialist Eden panels have **Say hello** buttons. The reactor responds to measured audio energy during playback. Navigation uses original, quiet Web Audio tones.
 
-This is a welcome animation, not a claim that WhatsApp or an AI provider has connected. Normal dashboard connection indicators remain the source of connection status. Browser audio starts only after a user gesture. An unavailable audio file falls back to a timed visual sequence; a stalled download is bounded by a twelve-second timeout. Reduced-motion preferences disable decorative motion.
+The sound menu provides master mute, a separate Spoken welcome switch, volume and greeting replay. These preferences are saved per browser origin; the welcome normally plays once per browser tab/session and mode. First-time playback needs a user gesture. A browser can require another click on a new page even when preferences are remembered. Autoplay rejection or missing audio never blocks navigation, login or the guide. Mute, hiding the page and leaving the page stop playback. No microphone, new voice service or API key is needed for these sounds. The existing optional microphone button on Home remains a separate control.
 
-Assets are served locally behind the existing login:
+The main login/dashboard boot runs its existing server checks and hands off automatically. Legacy Chappa/study intros retain their visual animations and replay/skip controls; the Quantgent trading workstation uses its inline Eden panel. The shared sound menu is available inside an open boot dialog and survives the handoff. This welcome is not proof that WhatsApp, an AI provider or a broker has connected; their actual connection indicators remain authoritative. Existing customer-queue alert sounds retain their own setting.
 
-- `eden-boot.mp3`: final stereo mix, approximately 7.2 seconds.
-- `eden-voice.mp3`: generated stock voice greeting: “Hi, I'm Eden, your AI orchestrator.”
-- `eden-effects.mp3`: original synthesized reactor hum, scan sweep, interface beeps and glass activation chord.
+Local assets include `eden-voice.mp3` (the unchanged recorded welcome), `eden-effects.mp3` (original synthesized effects) and `eden-boot.mp3` (legacy combined mix). `voice-profiles.json` preserves the original stock voice identities, sample checksums and provenance. These samples were already in the repository; this release does not regenerate them or imitate a film actor. Browser navigation tones are synthesized locally rather than sampled from a movie.
 
-No external voice service, API key or generated download URL is required at playback time. The voice uses the stock George voice through vidIQ; it does not clone a performer. Sound effects were synthesized locally.
-
-Run `npm run test:boot` for Chromium browser checks. Set `PUPPETEER_EXECUTABLE_PATH` to your Chromium/Chrome executable if it is not `/usr/bin/chromium`. The test starts an isolated local server and temporary test users; it does not connect a WhatsApp phone or call an AI provider.
+Run `node tests/test_eden_audio.js` for Chromium checks of actual local media playback, audio-driven core energy, navigation tones, mute, saved settings, gesture-required autoplay recovery, unavailable media and modal boot controls. `npm run test:boot` checks the legacy boot flows. Set `PUPPETEER_EXECUTABLE_PATH` if your Chromium/Chrome executable differs from `/usr/bin/chromium`. Tests use isolated fixture accounts and no WhatsApp phones or funded broker orders.
 
 ## Chappa and Quantgent
 

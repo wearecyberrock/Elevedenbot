@@ -120,6 +120,7 @@
 
   const CHIPS = [['Open my WhatsApp bots','open my whatsapp bots'],['Make a new bot','make a new bot'],['Open Chappa','open chappa'],['Open Quantgent','open quantgent'],['What can you do?','help']];
   for (const [label, cmd] of CHIPS) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = label; b.onclick = () => send(cmd); b.onmouseenter = () => { if (!busy) { core.setState('listening', label); core.pulse(0.2); } }; b.onmouseleave = idle; $('chips').append(b); }
+  const hello = document.createElement('button'); hello.type = 'button'; hello.className = 'chip'; hello.dataset.edenGreet = ''; hello.textContent = 'Say hello, Eden'; $('chips').append(hello);
   $('prompt').addEventListener('submit', e => { e.preventDefault(); send(ask.value); });
   ask.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(ask.value); } else if (e.key === 'Escape') clearOut(); });
   ask.addEventListener('input', () => { ask.style.height = 'auto'; ask.style.height = Math.min(ask.scrollHeight, 160) + 'px'; core.pulse(0.22); idle(); });

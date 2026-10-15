@@ -63,11 +63,11 @@ const root=path.resolve(__dirname,'..');
   const variantErrors=[];variants.on('pageerror',e=>variantErrors.push(e.message));
   for(const bot of ['chappa','quantgent']) {
     await variants.setViewport({width:1440,height:1000});
-    // First visit in a session: the silent boot opens and plays by itself.
+    // First visit in a session: the visual boot opens and plays by itself.
     await variants.goto(base+'/'+bot+'/');
     assert.equal(await variants.evaluate(bot=>sessionStorage.getItem(bot+'-boot-completed-v1'),bot),null);
     await variants.waitForSelector('.eden-boot[open]');
-    assert.equal(await variants.$('.eden-options:not([hidden])'),null,'no sound controls');
+    assert.equal(await variants.$('.eden-options:not([hidden])'),null,'legacy track controls remain hidden; shared Eden audio provides sound settings');
     assert.equal(await variants.$eval('.eden-title',e=>e.textContent),bot.toUpperCase());
     assert(await variants.$('.eden-'+bot));
     assert(await variants.$(bot==='chappa'?'.eden-codefield':'.eden-market'));
@@ -86,6 +86,6 @@ const root=path.resolve(__dirname,'..');
     await variants.click('.eden-skip');await variants.waitForFunction(()=>!document.querySelector('.eden-boot').open);
   }
   assert.deepEqual(variantErrors,[]);
-  console.log('PASS: all three bot screens, distinct themed graphics, silent auto-playing boot (no sound controls), Eden console hand-off, independent session identities, owner asset permissions, protected APIs, desktop/mobile layout, timed intro, replay, per-tab completion, keyboard skip, reduced motion and missing-audio fallback.');
+  console.log('PASS: all three bot screens, distinct themed graphics, auto-playing visual boot with optional shared sound, Eden console hand-off, independent session identities, owner asset permissions, protected APIs, desktop/mobile layout, timed intro, replay, per-tab completion, keyboard skip, reduced motion and missing-audio fallback.');
  }finally{if(browser)await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1});

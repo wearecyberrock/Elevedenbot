@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  if (!window.EdenAudio && !document.querySelector('script[data-eden-audio]')) { const script=document.createElement('script');script.src='/eden/audio.js';script.dataset.edenAudio='';document.head.append(script); }
   const loginMode = document.currentScript?.dataset.login === 'true';
   const bot = document.currentScript?.dataset.bot || 'eden';
   const variants = {
@@ -38,8 +39,7 @@
     const put = (st, k, v) => { try { st?.setItem(k, v); } catch {} };
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // Voice removed. Eden's presence is the typed console (eden/console.js).
-    const speak = () => false;
+    const speak = () => window.EdenAudio?.welcome({force:true}) || false;
     function openConsole() {
       if (window.EdenConsole) window.EdenConsole.open();
       else window.addEventListener('eden-open-console', () => window.EdenConsole?.open(), { once: true }), window.dispatchEvent(new CustomEvent('eden-open-console'));
@@ -76,6 +76,7 @@
       }
       eyebrow.textContent = 'ONLINE';
       hello.textContent = ASSISTANT.greeting;
+      window.EdenAudio?.welcome();
       await wait(reduced ? 200 : 900);
       clearTimeout(hard); finish();
     }
@@ -141,7 +142,7 @@
   volume.value = String(Number.isFinite(savedVolume) ? Math.max(0, Math.min(100, savedVolume)) : 75);
   audio.volume = Number(volume.value) / 100;
   volume.addEventListener('input', () => { audio.volume = Number(volume.value) / 100; write(preferences, volumeKey, volume.value); });
-  // Boot sequence is silent (the old voice track was dropped).
+  // Legacy visuals keep their own timeline; EdenAudio supplies the shared welcome and interface sounds.
   const startButton = find('.eden-start');
   const silentButton = find('.eden-silent');
   const status = find('.eden-status');
@@ -247,13 +248,13 @@
   }
   audio.addEventListener('ended',finish);
   audio.addEventListener('error',() => { if(playing) status.textContent='Sound unavailable. Continuing visually.'; });
-  function begin() { return start(false); } // always silent
+  function begin() { return start(false); } // visual timeline; audio is managed by EdenAudio
   startButton.addEventListener('click',begin);
   silentButton.addEventListener('click',begin);
   find('.eden-skip').addEventListener('click',finish);
   dialog.addEventListener('cancel',event => {event.preventDefault();finish();});
   window.addEventListener('pagehide',()=> { clearTimeout(watchdog);clearTimeout(filmTimer);clearTimeout(closeTimer);cancelAnimationFrame(frame);audio.pause(); });
-  // Auto-play the (silent) boot animation as soon as it opens, like a real bootup.
+  // Auto-play the visual boot; sound preferences and browser activation are handled separately.
   const autostart = () => { if(dialog.open && !playing && !closing) begin(); };
   document.querySelectorAll('[data-eden-replay]').forEach(button => button.addEventListener('click',()=>{open();setTimeout(autostart,reducedMotion?0:120);}));
   // Presentation precedes credentials; authenticated workspaces retain Replay.

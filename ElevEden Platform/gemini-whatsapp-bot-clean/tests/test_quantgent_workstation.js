@@ -136,6 +136,9 @@ async function main() {
   assert.equal(compare.results.length, 6);
   assert(compare.results.filter((r) => r.legacy).length === 2);
   assert(compare.results.every((r) => r.windows.length === 3));
+  assert.equal(compare.dataset.kind,'unverified');
+  assert.equal(compareStrategies({prices:Array(100).fill(100),datasetKind:'generated-practice'}).dataset.kind,'generated-practice');
+  assert.throws(()=>compareStrategies({prices:Array(100).fill(100),datasetKind:'verified-live-data'}));
   console.log(
     "PASS chart mathematics: ATR, flat RSI, missing volume, confirmed-pivot delay and six-strategy comparison.",
   );

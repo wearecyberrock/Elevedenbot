@@ -47,6 +47,75 @@ const { startFixture, candles } = require(
     await page.type("#password", "fixture-password123");
     await page.click("#authGo");
     await page.waitForSelector("#desk:not([hidden])");
+    await page.click(".top-right [data-quant-guide]");
+    await page.waitForSelector("#quantGuide[open]");
+    if (
+      !(await page.$eval("#qgAccount", (e) =>
+        e.textContent.includes("not connected"),
+      ))
+    )
+      throw new Error("Guide lost disconnected-account context");
+    await page.click("#qgRead");
+    await page.click("#qgNext");
+    await page.click("#qgReference");
+    await page.type("#qgSearch", "RSI");
+    if (
+      (await page.$$eval(
+        "#qgTermList details:not([hidden])",
+        (e) => e.length,
+      )) !== 1
+    )
+      throw new Error("Guide search did not filter the glossary");
+    await page.click("#qgQuick");
+    await page.click("#qgShow");
+    await page.waitForSelector("#view-connections:not([hidden])");
+    if (f.log.length) throw new Error("Guide navigation placed an order");
+    await page.click(".top-right [data-quant-guide]");
+    if (!(await page.$eval("#qgCount", (e) => e.textContent.includes("2 / 7"))))
+      throw new Error("Guide did not retain the current step");
+    await page.click("#qgNext");
+    await page.click("#qgNext");
+    await page.screenshot({
+      path: path.join(artifactDir, "quantgent-guide-desktop.png"),
+      fullPage: true,
+    });
+    await page.click("#qgPractice");
+    await page.waitForSelector("#view-research:not([hidden])");
+    if (
+      !(await page.$eval("#datasetLabel", (e) =>
+        e.textContent.includes("GENERATED PRACTICE DATA"),
+      ))
+    )
+      throw new Error("Practice dataset was not clearly labelled");
+    if (f.log.length) throw new Error("Practice dataset placed an order");
+    // A response for an older dataset must not replace the newly loaded one.
+    await page.setRequestInterception(true);
+    let releaseComparison;
+    const intercepted = new Promise((resolve) => {
+      releaseComparison = (req) => {
+        if (req.url().endsWith("/research/compare")) resolve(req);
+        else req.continue();
+      };
+    });
+    page.on("request", releaseComparison);
+    await page.click("#compareGo");
+    const pendingComparison = await intercepted;
+    await page.click(".top-right [data-quant-guide]");
+    await page.click("#qgPractice");
+    await pendingComparison.continue();
+    await page.waitForFunction(
+      () => !document.getElementById("compareGo").disabled,
+    );
+    if (!(await page.$eval("#exportReport", (e) => e.disabled)))
+      throw new Error("Old dataset response became exportable");
+    if (
+      !(await page.$eval("#comparisonRows", (e) =>
+        e.textContent.includes("Dataset changed"),
+      ))
+    )
+      throw new Error("Old dataset response replaced the current dataset");
+    page.off("request", releaseComparison);
+    await page.setRequestInterception(false);
     await page.click('[data-view="connections"]');
     await page.type("#appId", "12345");
     await page.click("#saveAppId");
@@ -155,7 +224,7 @@ const { startFixture, candles } = require(
       throw new Error("Missing settled-outcome risk diagnostics");
     if (
       !(await page.$eval("#datasetIdentity", (e) =>
-        e.textContent.includes("engine 2.4.0"),
+        e.textContent.includes("engine 2.5.0"),
       ))
     )
       throw new Error("Missing dataset identity/version");
@@ -169,6 +238,12 @@ const { startFixture, candles } = require(
       path: path.join(artifactDir, "quantgent-research.png"),
       fullPage: true,
     });
+    await page.click(".top-right [data-quant-guide]");
+    await page.click("#qgPractice");
+    if (!(await page.$eval("#exportReport", (e) => e.disabled)))
+      throw new Error("New dataset retained an old exported report");
+    if ((await page.$$eval("#researchEquity svg", (e) => e.length)) !== 0)
+      throw new Error("New dataset retained stale equity paths");
     await page.click('[data-view="connections"]');
     await page.type("#jseSymbol", "NCBFG");
     await page.type("#jseSource", "Browser fixture broker export");
@@ -237,9 +312,31 @@ const { startFixture, candles } = require(
       () => document.documentElement.scrollWidth > innerWidth,
     );
     if (overflow) throw new Error("Mobile horizontal overflow");
+    await page.click(".rail-tab[data-quant-guide]");
+    await page.waitForSelector("#quantGuide[open]");
+    if (
+      !(await page.$eval("#qgAccount", (e) =>
+        e.textContent.includes("DEMO ACCOUNT"),
+      ))
+    )
+      throw new Error("Guide lost demo-account context");
+    await page.screenshot({
+      path: path.join(artifactDir, "quantgent-guide-mobile.png"),
+      fullPage: true,
+    });
+    if (
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      )
+    )
+      throw new Error("Mobile guide horizontal overflow");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(
+      () => !document.getElementById("quantGuide").open,
+    );
     if (errors.length) throw new Error(errors.join("\n"));
     console.log(
-      "PASS browser: signup, app ID/token connection, candle rendering, automation opt-in, persistent drawings, six-strategy equity paths, risk drilldown/empty results, payout sensitivity, dataset identity, JSE/U.S. imports and mobile layout.",
+      "PASS browser: guided demo setup, glossary search, saved guide progress, passive navigation, labelled practice data, stale comparison rejection, candle rendering, automation opt-in, persistent drawings, research diagnostics, JSE/U.S. imports and mobile guide/layout.",
     );
   } finally {
     if (browser) await browser.close();

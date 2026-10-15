@@ -62,6 +62,10 @@
       };
       panel.querySelector(".eden-specialist-actions").append(button);
     }
+    const hello = document.createElement('button');
+    hello.type = 'button'; hello.textContent = 'Say hello'; hello.dataset.edenGreet = '';
+    hello.setAttribute('aria-label', 'Hear Eden’s welcome');
+    panel.querySelector('.eden-specialist-actions').append(hello);
     panel.querySelector(".eden-specialist-toggle").onclick = () => {
       const compact = panel.classList.toggle("compact");
       const b = panel.querySelector(".eden-specialist-toggle");

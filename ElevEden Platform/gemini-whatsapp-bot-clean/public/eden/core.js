@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  if (!window.EdenAudio && !document.querySelector('script[data-eden-audio]')) { const script=document.createElement('script');script.src='/eden/audio.js';script.dataset.edenAudio='';document.head.append(script); }
   // Eden core: a JARVIS-style reactor in ElevEden colours, drawn on a canvas.
   //   const core = EdenCore.create(hostElement)
   //   core.setState('idle'|'listening'|'thinking'|'answering'|'navigating'|'error', optionalLabel)
@@ -32,6 +33,8 @@
     let size = 0, raf = 0, last = performance.now();
     let state = 'idle', label = STATES.idle.label;
     let level = 0, levelTarget = 0, burst = 0, sound = 0, speed = 1, speedTarget = 1, flash = 0;
+    const audioReaction = e => { sound = Math.max(0, Math.min(1, e.detail?.energy || 0)); if(e.detail?.speaking) burst = Math.max(burst,.08); };
+    window.addEventListener('eden:audio', audioReaction);
     const rot = [0, 0, 0, 0, 0];
 
     function resize() {
@@ -187,7 +190,7 @@
       pulse(amount = 0.35) { burst = Math.min(1, burst + amount); },
       level(v) { levelTarget = Math.max(0, Math.min(1, v || 0)); },
       sound(v) { sound = Math.max(0, Math.min(1, v || 0)); },
-      destroy() { stop(); ro.disconnect(); canvas.remove(); }
+      destroy() { stop(); window.removeEventListener('eden:audio', audioReaction); ro.disconnect(); canvas.remove(); }
     };
   }
 

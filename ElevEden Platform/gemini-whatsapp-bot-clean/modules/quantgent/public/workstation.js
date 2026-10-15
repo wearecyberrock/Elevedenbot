@@ -22,9 +22,12 @@
     journal: "M5 3h14v18H5Z M8 8h8 M8 12h8 M8 16h5",
     connections: "M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6",
     logout: "M10 3H4v18h6 M9 12h12 M17 8l4 4-4 4",
+    guide: "M4 4h6l2 2 2-2h6v16h-6l-2 2-2-2H4Z M12 6v16",
   };
   for (const button of document.querySelectorAll(".rail-tab")) {
-    const kind = button.dataset.view || "logout";
+    const kind = button.hasAttribute("data-quant-guide")
+      ? "guide"
+      : button.dataset.view || "logout";
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"),
       path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     svg.setAttribute("viewBox", "0 0 24 24");
@@ -59,6 +62,7 @@
     socket = null,
     lastState = null,
     toastTimer = null,
+    datasetRevision = 0,
     marketRequest = 0;
   const names = {
     R_10: "Volatility 10",
@@ -1000,6 +1004,32 @@
     )
       throw new Error("Need 100–10,000 numeric chronological tick prices.");
     dataset = Array.isArray(data) ? { prices } : data;
+    datasetRevision++;
+    report = null;
+    $("exportReport").disabled = true;
+    $("comparisonRows").innerHTML =
+      '<tr><td colspan="7" class="muted">Dataset changed. Run a new comparison.</td></tr>';
+    text("researchEquity", "Run a comparison to see the six equity paths.");
+    $("equityLegend").replaceChildren();
+    text("evidenceData", "New dataset loaded");
+    text('researchNotes','New dataset loaded. Run a comparison to see results for these ticks.');
+    text('researchError','');
+    text("datasetIdentity", "");
+    text(
+      "evidenceQuality",
+      dataset.practiceOnly ? "Practice data only" : "Awaiting comparison",
+    );
+    text(
+      "evidenceDetail",
+      dataset.practiceOnly
+        ? "Generated practice ticks teach the interface; their returns are not market evidence."
+        : "Run a fresh comparison for this dataset.",
+    );
+    $("diagnosticStrategy").replaceChildren(
+      new Option("Run a comparison first", ""),
+    );
+    $("diagnosticStrategy").disabled = true;
+    riskDrilldown();
     text(
       "datasetLabel",
       label +
@@ -1109,11 +1139,18 @@
     const small = report.results.filter((r) => r.holdout.trades < 100).length;
     text(
       "evidenceQuality",
-      small ? "Limited sample size" : "Inspect uncertainty and stability",
+      report.dataset.kind === "generated-practice"
+        ? "Practice data only"
+        : small
+          ? "Limited sample size"
+          : "Inspect uncertainty and stability",
     );
     text(
       "evidenceDetail",
-      small +
+      (report.dataset.kind === "generated-practice"
+        ? "Generated practice ticks teach the interface; their returns are not market evidence. "
+        : "") +
+        small +
         " of " +
         report.results.length +
         " strategies have fewer than 100 held-out trades. Positive P&L alone does not establish a repeatable edge.",
@@ -1242,9 +1279,12 @@
     $("compareGo").disabled = true;
     try {
       if (!dataset) throw new Error("Load a recorded tick dataset first.");
-      report = await api("research/compare", {
+      const revision = datasetRevision;
+      const comparison = await api("research/compare", {
         prices: dataset.prices,
         times: dataset.times,
+        datasetKind:
+          dataset.practiceOnly === true ? "generated-practice" : "unverified",
         startingBalance: +$("researchBalance").value,
         netPayout: +$("researchPayout").value / 100,
         pipSize: +$("researchPips").value,
@@ -1252,6 +1292,8 @@
         tickIntervalMs: +$("researchInterval").value,
         risk: risk(),
       });
+      if (revision !== datasetRevision) return;
+      report = comparison;
       renderTable(
         "comparisonRows",
         report.results.map((r) => [
@@ -1368,7 +1410,41 @@
     if (user.deriv) await account();
     initChart();
     if (user.deriv || user.appId) await loadMarket();
+    window.dispatchEvent(new CustomEvent("quantgent-ready"));
   }
+  window.QuantgentWorkspace = {
+    navigate: (next) => {
+      if (
+        user &&
+        ["trade", "research", "connections", "journal"].includes(next)
+      )
+        setView(next);
+    },
+    summary: () => ({
+      signedIn: !!user,
+      email: user?.email,
+      connected: !!user?.deriv,
+      isVirtual: user?.deriv?.isVirtual,
+      account: user?.deriv?.loginid,
+      hasDataset: !!dataset,
+    }),
+    practice: () => {
+      if (!user) return false;
+      let seed = 24681,
+        price = 100;
+      const prices = Array.from({ length: 2000 }, () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        price = Math.max(1, price + (seed / 4294967296 - 0.5) * 0.24);
+        return Number(price.toFixed(3));
+      });
+      loaded(
+        { prices, pipSize: 3, practiceOnly: true },
+        "GENERATED PRACTICE DATA · not broker history",
+      );
+      setView("research");
+      return true;
+    },
+  };
   boot().catch(() => {
     setAuth("login");
   });

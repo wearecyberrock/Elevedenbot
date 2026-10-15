@@ -27,6 +27,7 @@ const TEST_SCRIPTS = [
   { name:'Complete Application Cold Start',file:'test_platform_startup.js' },
   { name:'Modular Platform & Cost Controls',file:'test_platform.js' },
   { name: 'Persistent Bot Voice Profiles', file: 'test_voice_profiles.js' },
+  { name: 'Eden Local Voice, Navigation Sound and Autoplay Recovery', file: 'test_eden_audio.js' },
   { name: 'WhatsApp Admin Numbers', file: 'test_admin_numbers.js' },
   { name: 'Business Access & Staff Handoff', file: 'test_access_and_staff_handoff.js' },
   { name: 'Existing Customer History & Profiles', file: 'test_existing_history_and_profiles.js' },

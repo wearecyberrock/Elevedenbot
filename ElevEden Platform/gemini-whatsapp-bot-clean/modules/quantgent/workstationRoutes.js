@@ -63,7 +63,7 @@ function registerWorkstation(app, ctx) {
       ),
     ),
   );
-  for (const asset of ["workstation.js", "workstation.css"])
+  for (const asset of ["workstation.js", "workstation.css", "guide.js"])
     app.get("/api/quant/assets/" + asset, (req, res) =>
       res.sendFile(path.join(__dirname, "public", asset)),
     );

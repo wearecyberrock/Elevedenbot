@@ -82,8 +82,11 @@ function compareStrategies({
   tickIntervalMs = 1000,
   risk = {},
   times,
+  datasetKind = "unverified",
 } = {}) {
   validatePrices(prices);
+  if (!["unverified", "generated-practice"].includes(datasetKind))
+    throw new Error("Invalid dataset kind.");
   const opts = {
     netPayout,
     startingBalance,
@@ -135,6 +138,7 @@ function compareStrategies({
     simulationOnly: true,
     engineVersion: version,
     dataset: {
+      kind: datasetKind,
       sha256: createHash("sha256")
         .update(JSON.stringify({ prices, times: times || null }))
         .digest("hex"),
