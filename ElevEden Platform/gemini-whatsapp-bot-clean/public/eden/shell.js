@@ -1,34 +1,35 @@
 (() => {
   'use strict';
-  // Shared top bar: Home · Toolkit (the apps) · Skills (one-click jobs for Eden). Admin tools live in the gear menu.
+  // Eden's top bar: the only global navigation (docs/NAVIGATION.md).
+  //   Home · Toolkit (the apps) · Skills (one-click jobs) ...... gear (System, admins) · name · theme · Sign out
   // Exposes window.AppShell.ready -> Promise<actor>.
+  const VERSION_TAG = 'Beta';
   const NAV = [
-    { href: '/hub', label: 'Home', c: 'var(--brand-1)', match: p => p === '/hub' || p === '/' }
+    { href: '/hub', label: 'Home', c: 'var(--brand-1)', match: p => p === '/hub' }
   ];
   const TOOLS = [
-    { href: '/studio', label: 'Wahgwan Bot', sub: 'Customer bots, chats and staff', c: 'var(--wa)', match: p => /^\/(studio|bots|business|burmonte)/.test(p) },
-    { href: '/chappa/', label: 'Chappa', sub: 'Cyber defence, Super OSINT, God’s Eye', c: 'var(--chappa)', match: p => p.startsWith('/chappa') },
-    { href: '/quantgent/', label: 'Quantgent', sub: 'Trading desk and market research', c: 'var(--quant)', match: p => p.startsWith('/quantgent') }
+    { href: '/studio', label: 'Wahgwan Bot', sub: 'WhatsApp bots, chats and staff handoffs', c: 'var(--wa)', match: p => /^\/(studio|bots|business|burmonte|customers|instances)/.test(p) },
+    { href: '/chappa/', label: 'Chappa', tag: 'Alpha', sub: 'Cyber defence, Super OSINT, God’s Eye', c: 'var(--chappa)', match: p => p.startsWith('/chappa') },
+    { href: '/quantgent/', label: 'Quantgent', tag: 'Alpha', sub: 'Trading desk and market research', c: 'var(--quant)', match: p => p.startsWith('/quantgent') }
   ];
-  // Skills run through Eden's console, the same as typing the command.
+  // Skills are jobs Eden does (sent through its console). Opening an app is the Toolkit's job, not a skill.
   const SKILLS = [
     { label: 'Make a new WhatsApp bot', cmd: 'make a new bot' },
-    { label: 'Open my WhatsApp bots', cmd: 'open my whatsapp bots' },
     { label: 'Which bots are live?', cmd: 'which bots are live?' },
-    { label: 'Open Chappa (OSINT scan)', cmd: 'open chappa' },
-    { label: 'Open the trading desk', cmd: 'open quantgent' },
     { label: 'What can Eden do?', cmd: 'help' }
   ];
+  const ROLE = { admin: 'Admin', owner: 'Client', staff: 'Staff' };
   const root = document.documentElement;
   const theme = () => root.dataset.theme === 'light' ? 'light' : 'dark';
 
   const top = document.createElement('header');
   top.className = 'app-top';
-  top.innerHTML = '<div class="app-top-in"><a class="app-brand" href="/hub"><img src="/logo-mark.png" alt=""><b>Elev<span>Eden</span></b></a>' +
+  top.innerHTML = '<div class="app-top-in"><a class="app-brand" href="/hub"><img src="/logo-mark.png" alt=""><b>Elev<span>Eden</span></b><span class="app-tag"></span></a>' +
     '<nav class="app-nav" aria-label="Main"></nav>' +
-    '<div class="app-user"><details class="app-admin" hidden><summary aria-label="Administration"></summary><nav class="app-admin-links" aria-label="Administration"><a href="/system">System</a><a href="/?tab=settings">Settings</a><a href="/access">Users &amp; access</a><a href="/angel">Angel</a></nav></details><span class="app-who"></span><button type="button" class="btn btn-sm btn-ghost app-theme" aria-label="Toggle theme"></button><button type="button" class="btn btn-sm app-out">Sign out</button></div></div>';
+    '<div class="app-user"><a class="app-admin" href="/system" hidden aria-label="System" title="System"></a><span class="app-who"></span><button type="button" class="btn btn-sm btn-ghost app-theme" aria-label="Toggle theme"></button><button type="button" class="btn btn-sm app-out">Sign out</button></div></div>';
   document.body.prepend(top);
-  const gear = top.querySelector('.app-admin summary'); if (window.EdenIcon) gear.append(window.EdenIcon('gear', 18)); else gear.textContent = 'Admin';
+  top.querySelector('.app-tag').textContent = VERSION_TAG;
+  const gear = top.querySelector('.app-admin'); if (window.EdenIcon) gear.append(window.EdenIcon('gear', 18)); else gear.textContent = 'System';
   const nav = top.querySelector('.app-nav');
   const themeBtn = top.querySelector('.app-theme');
 
@@ -39,13 +40,10 @@
   themeBtn.onclick = () => { root.dataset.theme = theme() === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('eleveden-theme', root.dataset.theme); } catch {} paintTheme(); };
 
   function renderNav(actor) {
-    const admin = top.querySelector('.app-admin');
-    admin.hidden = actor?.role !== 'admin';
-    if (admin.hidden) admin.open = false;
+    gear.hidden = actor?.role !== 'admin';
     nav.replaceChildren();
     const path = location.pathname;
     for (const item of NAV) {
-      if (item.admin && actor?.role !== 'admin') continue;
       const a = document.createElement('a');
       a.href = item.href; a.style.setProperty('--c', item.c);
       a.innerHTML = '<i></i>';
@@ -64,6 +62,7 @@
       const a = document.createElement('a'); a.href = t.href; a.style.setProperty('--c', t.c);
       a.innerHTML = '<i></i><span><b></b><small></small></span>';
       a.querySelector('b').textContent = t.label; a.querySelector('small').textContent = t.sub;
+      if (t.tag) { const tag = document.createElement('em'); tag.className = 'app-tag'; tag.textContent = t.tag; a.querySelector('b').append(tag); }
       if (t.match(path)) { a.setAttribute('aria-current', 'page'); toolkit.dataset.current = ''; }
       tools.append(a);
     }
@@ -82,19 +81,6 @@
   document.addEventListener('click', e => { if (!top.contains(e.target)) closeMenus(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && top.querySelector('.app-menu[open]')) closeMenus(); });
   renderNav(null);
-  const adminMenu = top.querySelector('.app-admin');
-  document.addEventListener('click', event => {
-    if (!adminMenu.contains(event.target)) adminMenu.open = false;
-  });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && adminMenu.open) {
-      adminMenu.open = false;
-      adminMenu.querySelector('summary').focus();
-    }
-  });
-  top.addEventListener('focusout', event => {
-    if (!adminMenu.contains(event.relatedTarget)) adminMenu.open = false;
-  });
 
   top.querySelector('.app-out').onclick = async () => {
     try { const r = await fetch('/api/auth/logout', { method: 'POST', headers: { 'X-Eleveden-Request': '1' } }); if (r.ok) return location.href = '/login'; } catch {}
@@ -108,7 +94,7 @@
         const who = top.querySelector('.app-who');
         who.innerHTML = '<b></b> · ';
         who.querySelector('b').textContent = actor.username;
-        who.append(actor.role);
+        who.append(ROLE[actor.role] || actor.role);
       }
       renderNav(actor);
       return actor;

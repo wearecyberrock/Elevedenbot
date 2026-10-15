@@ -167,7 +167,7 @@ async function main() {
   r = cli('status'); assert.equal(r.status, 0); assert.match(r.stdout, /AGENTS/);
   r = cli('export'); assert.equal(r.status, 0);
   const md = lib.exportMarkdown(); assert.match(md, /# Angel task board/); assert.match(md, /\| T-001 \| done/);
-  fs.rmSync(path.join(ROOT, 'angel', 'TASKS.md'), { force: true });
+  assert(fs.existsSync(path.join(path.dirname(process.env.ANGEL_BOARD), 'TASKS.md')), 'export writes next to the board in use, never into the real angel/ folder');
   console.log('  9. CLI: check output, errors, plan from file, status, export ✓');
 
   // ---- 10. dashboard server: local only, writes need the header ----

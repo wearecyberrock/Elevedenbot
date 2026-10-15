@@ -78,20 +78,47 @@ const root = path.resolve(__dirname, '..');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.equal(await page.$eval('.hud-surface',e=>e.getAnimations().every(a=>a.effect.getTiming().duration<=450)),true);
   await appFrame().click('a[href="/studio"]');await page.waitForFunction(()=>location.pathname==='/studio');await appFrame().waitForSelector('#newBtn');await stable();
-  await page.click('.hud-home');await page.waitForFunction(()=>location.pathname==='/hub');await page.evaluate(()=>window.EdenWorkspace.navigate('/chappa/'));await appFrame().waitForSelector('#command');
+  await page.click('.hud-presence');await page.waitForFunction(()=>location.pathname==='/hub');await page.evaluate(()=>window.EdenWorkspace.navigate('/chappa/'));await appFrame().waitForSelector('#command');
   await page.click('.hud-power');assert.equal(await page.$eval('#core canvas',e=>e.hidden),false);
   await page.evaluate(()=>window.EdenWorkspace.navigate('/studio'));await appFrame().waitForSelector('#newBtn');
   fs.mkdirSync(path.join(root,'work'),{recursive:true});await page.screenshot({path:path.join(root,'work/eden-hud-mobile.png')});
   await page.setViewport({width:1440,height:1000});await page.screenshot({path:path.join(root,'work/eden-hud-desktop.png')});
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);
-  await page.click('.hud-home');
+  await page.click('.hud-presence');
+  // Navigation system (docs/NAVIGATION.md): one way to each place.
+  await page.waitForFunction(()=>location.pathname==='/hub');
+  await page.evaluate(()=>window.EdenWorkspace.navigate('/studio'));await appFrame().waitForSelector('#newBtn');
+  assert.equal(await page.$('.hud-home'),null,'no extra Home button in the tool header');
+  assert.equal(await appFrame().evaluate(()=>document.documentElement.classList.contains('in-eden')),true,'pages know they are inside Eden');
+  // Focus: the app fills the whole window, the top bar steps away and the core sits small in the top-right corner.
+  await page.click('.hud-wide');
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.app-top')).display==='none');
+  await page.waitForFunction(()=>document.getAnimations().every(a=>a.playState!=='running'||a.effect.getTiming().iterations===Infinity));
+  const geo=await page.evaluate(()=>{const s=document.querySelector('.hud-surface').getBoundingClientRect(),p=document.querySelector('.hud-presence').getBoundingClientRect();return {top:Math.round(s.top),h:Math.round(s.height),vh:innerHeight,w:Math.round(s.width),vw:innerWidth,px:Math.round(p.right),py:Math.round(p.top),pw:Math.round(p.width)};});
+  assert(geo.top<=1&&Math.abs(geo.h-geo.vh)<=2&&geo.w>=geo.vw-20,'focus fills the window '+JSON.stringify(geo));
+  assert(geo.px>geo.vw-80&&geo.py<20&&geo.pw<=60,'core sits small in the top-right corner '+JSON.stringify(geo));
+  await page.keyboard.press('Escape'); // Esc leaves focus first; the app stays open
+  await page.waitForFunction(()=>document.body.dataset.hudWide==='false'&&location.pathname==='/studio');
+  // One theme switch: the open app follows it immediately.
+  const themeBefore=await appFrame().evaluate(()=>document.documentElement.dataset.theme);
+  await page.click('.app-theme');
+  await page.waitForFunction(b=>document.querySelector('iframe[data-eden-app]').contentDocument.documentElement.dataset.theme!==b,{},themeBefore);
+  await page.click('.app-theme');
+  // A reload or direct link comes back as /hub?open=<path> and reopens the app inside Eden.
+  await page.goto(fixture.base+'/hub?open='+encodeURIComponent('/studio'));
+  await page.waitForFunction(()=>location.pathname==='/studio'&&!!document.querySelector('.hud-surface:not([hidden])'),{timeout:15000});await appFrame().waitForSelector('#newBtn');
+  // Opening an app page directly goes through Home (browser automation normally stays standalone; pretend to be a person).
+  await page.evaluateOnNewDocument(()=>Object.defineProperty(navigator,'webdriver',{get:()=>false}));
+  await page.goto(fixture.base+'/studio');
+  await page.waitForFunction(()=>location.pathname==='/studio'&&!!window.EdenWorkspace&&!!document.querySelector('.hud-surface:not([hidden])'),{timeout:15000});await appFrame().waitForSelector('#newBtn');
+  await page.click('.hud-presence');await page.waitForFunction(()=>location.pathname==='/hub');
   // A missing 2D renderer must leave every app control usable.
   await page.evaluateOnNewDocument(()=>{HTMLCanvasElement.prototype.getContext=()=>null;});
   await page.reload();await page.waitForFunction(()=>!!window.EdenWorkspace);
   await page.evaluate(()=>window.EdenWorkspace.navigate('/studio'));await appFrame().waitForSelector('#newBtn');
   assert.equal(await page.$eval('#core',e=>e.dataset.coreUnavailable),'true');
   assert.deepEqual(errors,[]);
-  console.log('PASS: single persistent HUD canvas, Quantgent sign-in without reload, working app controls, history, Home/Esc/Ctrl K, typing pause, mobile, reduced motion and low power.');
+  console.log('PASS: single persistent HUD canvas, Quantgent sign-in without reload, working app controls, history, Home/Esc/Ctrl K, typing pause, mobile, reduced motion, low power, full-window focus, theme follow-through and reopen-after-reload.');
  } finally {
   await browser.close();fixture.server.closeAllConnections();await new Promise(r=>fixture.server.close(r));fs.rmSync(fixture.root,{recursive:true,force:true});
  }

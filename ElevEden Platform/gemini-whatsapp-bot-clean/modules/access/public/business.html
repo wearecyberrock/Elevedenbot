@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en" class="wa">
-  <meta charset="utf-8" /><meta
+  <meta charset="utf-8" /><script src="/eden/route.js"></script><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
-  /><title>Business desk · Eleveden</title
+  /><title>Staff handoffs · Wahgwan Bot</title
   ><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono&display=swap" rel="stylesheet"><script>try{document.documentElement.dataset.theme=localStorage.getItem("eleveden-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch{document.documentElement.dataset.theme="dark"}</script><style>
 :root{color-scheme:light;--bg:#eef1fb;--panel:rgba(255,255,255,.76);--solid:#fff;--field:#f1f4fc;--line:rgba(40,55,110,.14);--ink:#101a3a;--muted:#5b6788;--blue:#2f7cf6;--violet:#7c5cff;--good:#128b61;--shadow:0 18px 60px rgba(38,50,95,.08)}
 :root[data-theme=dark]{color-scheme:dark;--bg:#060a18;--panel:rgba(17,23,52,.72);--solid:#111838;--field:#0e1630;--line:rgba(140,160,255,.18);--ink:#e9eeff;--muted:#95a2cf;--blue:#4d9bff;--violet:#9b7bff;--good:#2fd394;--shadow:0 18px 60px rgba(0,0,0,.22)}
@@ -15,16 +15,16 @@
 <link rel="stylesheet" href="/eden/workspace.css"><link rel="stylesheet" href="/eden/wa-theme.css"><script src="/eden/wa-theme.js" defer></script><script src="/eden/workspace.js" defer></script><script src="/eden/console.js" defer></script>
   <main>
     <header class="row topbar">
-      <div class="brand-block"><div class="brandmark" aria-hidden="true">E</div><div><div class="eyebrow">ElevEden / workspace</div><h1>Business <span>desk</span></h1></div></div>
+      <div class="brand-block"><div class="brandmark" aria-hidden="true">E</div><div><div class="eyebrow">Wahgwan Bot</div><h1>Staff <span>handoffs</span></h1></div></div>
       <div class="row">
-        <button id="theme" class="theme-toggle" type="button" title="Switch light or dark appearance">Light mode</button>
-        <button type="button" class="eden-replay" data-eden-replay title="Replay Eden AI audio/visual guide">Replay Eden intro</button>
-        <button id="helpBtn" type="button" style="border-radius:12px;padding:9px 14px;background:var(--field)" title="Open Business Desk user guide">❓ Help & Guide</button>
-        <span class="account" id="user"></span>
-        <button id="logout" title="Sign out of current account">Sign out</button>
+        <button id="theme" class="theme-toggle" type="button" data-eden-global title="Switch light or dark appearance">Light mode</button>
+        <button type="button" class="eden-replay" data-eden-replay data-eden-global title="Replay Eden AI audio/visual guide">Replay Eden intro</button>
+        <button id="helpBtn" type="button" style="border-radius:12px;padding:9px 14px;background:var(--field)" title="Open Business Desk user guide">Help & Guide</button>
+        <span class="account" id="user" data-eden-global></span>
+        <button id="logout" data-eden-global title="Sign out of current account">Sign out</button>
       </div>
     </header>
-    <nav aria-label="Workspace">
+    <nav aria-label="Workspace" data-eden-global>
       <a class="active" href="/business" title="Overview of customer conversations and active handoff tickets">Overview</a>
       <a href="/customers" title="Customer database and extracted contact profiles">Customers</a>
       <a id="phoneInstances" href="/instances/" title="Manage and duplicate multi-tenant WhatsApp bots">Phone instances</a>
@@ -79,7 +79,7 @@
     </aside></div>
     <!-- Help & Guide Modal Dialog -->
     <dialog id="helpModal" style="text-align:left;max-width:620px;padding:26px">
-      <h2 style="font-size:21px;margin-top:0">❓ Business Support Desk Guide</h2>
+      <h2 style="font-size:21px;margin-top:0">Business Support Desk Guide</h2>
       <div style="max-height:65vh;overflow-y:auto;padding-right:6px">
         <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)">
           <h3 style="font-size:15px;color:var(--blue);margin-top:0;margin-bottom:6px">Claiming and Assigning Customer Tickets</h3>

@@ -73,7 +73,7 @@ function run() {
       console.log('AGENTS'); for (const a of Object.values(b.agents)) console.log('  ' + a.name.padEnd(14) + a.role.padEnd(24) + (a.task || '-').padEnd(8) + a.presence);
       console.log('\nTASKS'); if (!b.tasks.length) console.log('  none'); for (const t of b.tasks) console.log(line(t) + (t.owner ? '  - ' + t.owner : '')); return;
     }
-    case 'export': { const f = path.join(__dirname, 'TASKS.md'); fs.writeFileSync(f, lib.exportMarkdown()); console.log('Wrote ' + f); return; }
+    case 'export': { const f = path.join(path.dirname(lib.boardFile()), 'TASKS.md'); /* next to the board in use (tests use a temp board) */ fs.writeFileSync(f, lib.exportMarkdown()); console.log('Wrote ' + f); return; }
     case 'dashboard': { require('./server').start(); return; }
     default: console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 14).map((l) => l.replace(/^ \* ?/, '')).join('\n'));
   }

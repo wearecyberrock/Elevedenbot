@@ -35,7 +35,7 @@
         <button class="prompt-send" type="submit" aria-label="Send">↑</button>
       </div>
       <div class="chips" id="chips"></div>
-      <p class="hint" id="hint">Press <kbd>Ctrl</kbd> + <kbd>K</kbd> on any page to talk to Eden. The mic button makes the core react to sound (nothing is recorded).</p>
+      <p class="hint" id="hint">Type what you need, or pick a job from <b>Skills</b>. Apps are in <b>Toolkit</b>. <kbd>Ctrl</kbd> + <kbd>K</kbd> talks to Eden from any page.</p>
     </form>
   </section>
 
@@ -121,7 +121,8 @@
     setTimeout(idle, 1200);
   }
 
-  const CHIPS = [['Open my WhatsApp bots','open my whatsapp bots'],['Make a new bot','make a new bot'],['Open Chappa','open chappa'],['Open Quantgent','open quantgent'],['What can you do?','help']];
+  // No shortcut chips here: apps are in the Toolkit menu and jobs in Skills (one place each). Only the greeting stays.
+  const CHIPS = [];
   for (const [label, cmd] of CHIPS) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = label; b.onclick = () => send(cmd); b.onmouseenter = () => { if (!busy) { core.setState('listening', label); core.pulse(0.2); } }; b.onmouseleave = idle; $('chips').append(b); }
   const hello = document.createElement('button'); hello.type = 'button'; hello.className = 'chip'; hello.dataset.edenGreet = ''; hello.textContent = 'Say hello, Eden'; $('chips').append(hello);
   $('prompt').addEventListener('submit', e => { e.preventDefault(); send(ask.value); });

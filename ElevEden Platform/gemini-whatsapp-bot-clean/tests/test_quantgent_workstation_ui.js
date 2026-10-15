@@ -55,7 +55,7 @@ const { startFixture, candles } = require(
       path: path.join(artifactDir, "quantgent-eden-center.png"),
       fullPage: true,
     });
-    await page.click(".top-right [data-quant-guide]");
+    await page.click(".rail [data-quant-guide]");
     await page.waitForSelector("#quantGuide[open]");
     if (
       !(await page.$eval("#qgAccount", (e) =>
@@ -78,7 +78,7 @@ const { startFixture, candles } = require(
     await page.click("#qgShow");
     await page.waitForSelector("#view-connections:not([hidden])");
     if (f.log.length) throw new Error("Guide navigation placed an order");
-    await page.click(".top-right [data-quant-guide]");
+    await page.click(".rail [data-quant-guide]");
     if (!(await page.$eval("#qgCount", (e) => e.textContent.includes("2 / 7"))))
       throw new Error("Guide did not retain the current step");
     await page.click("#qgNext");
@@ -108,7 +108,7 @@ const { startFixture, candles } = require(
     page.on("request", releaseComparison);
     await page.click("#compareGo");
     const pendingComparison = await intercepted;
-    await page.click(".top-right [data-quant-guide]");
+    await page.click(".rail [data-quant-guide]");
     await page.click("#qgPractice");
     await pendingComparison.continue();
     await page.waitForFunction(
@@ -255,7 +255,7 @@ const { startFixture, candles } = require(
       path: path.join(artifactDir, "quantgent-research.png"),
       fullPage: true,
     });
-    await page.click(".top-right [data-quant-guide]");
+    await page.click(".rail [data-quant-guide]");
     await page.click("#qgPractice");
     if (!(await page.$eval("#exportReport", (e) => e.disabled)))
       throw new Error("New dataset retained an old exported report");

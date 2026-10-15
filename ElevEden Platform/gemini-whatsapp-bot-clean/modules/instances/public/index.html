@@ -1,4 +1,4 @@
-<!doctype html><html lang="en" class="wa"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Eleveden · Business instances</title>
+<!doctype html><html lang="en" class="wa"><meta charset="utf-8"><script src="/eden/route.js"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>Eleveden · Business instances</title>
 <style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0c1520;color:#e5edf5;font:15px/1.5 system-ui}header,main{max-width:1250px;margin:auto;padding:24px}header{border-bottom:1px solid #253747}h1{margin:0;font-size:26px}p{color:#aab9c9}.grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px}.card{padding:20px;border:1px solid #2a3c4d;background:#142232;border-radius:12px;margin-bottom:16px}label{display:block;margin:12px 0 5px}input,select,textarea,button{font:inherit}input,select,textarea{width:100%;padding:9px;background:#0c1520;border:1px solid #3a4e60;color:inherit;border-radius:6px}textarea{min-height:175px}button{cursor:pointer;color:inherit;background:#253747;border:1px solid #42596b;padding:8px 12px;border-radius:6px}button:hover{border-color:#40d5b1}.primary{background:#15755e}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.item{display:block;width:100%;text-align:left;margin-top:8px}.selected{border-color:#40d5b1}.muted{color:#aab9c9;font-size:13px}#error{color:#ffaeae;white-space:pre-wrap}#health,#chatData{white-space:pre-wrap;overflow-wrap:anywhere}#qr{width:280px;max-width:100%;background:white;padding:0}.badge{color:#62e1ba}#code{font:28px monospace;letter-spacing:4px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}summary{cursor:pointer}pre{white-space:pre-wrap;word-break:break-word}button:disabled{opacity:.5;cursor:wait}@media(max-width:760px){.grid,.cols{grid-template-columns:1fr}header,main{padding:14px}}
 dialog{background:#142232;color:#e5edf5;border:1px solid #3a4e60;border-radius:14px;padding:24px;max-width:600px;width:92%;box-shadow:0 24px 70px rgba(0,0,0,0.7)}
 dialog::backdrop{background:rgba(5,10,18,0.8);backdrop-filter:blur(5px)}
@@ -18,13 +18,13 @@ dialog h2{margin-top:0;font-size:21px;color:#fff}
     </div>
     <div style="display:flex;align-items:center;gap:10px">
       <span id="roleBadge" class="badge" style="background:#253747;padding:5px 10px;border-radius:6px;font-size:12px" title="Your authenticated platform role">Checking role...</span>
-      <button id="helpBtn" type="button" style="background:#20354a;border-color:#3e5b77" title="Open user guide and help documentation">❓ Help & Guide</button>
-      <a href="/logout" style="color:#ff8a45;font-size:13px;text-decoration:none" title="Sign out of current account">Sign out</a>
+      <button id="helpBtn" type="button" style="background:#20354a;border-color:#3e5b77" title="Open user guide and help documentation">Help &amp; guide</button>
+      <a href="/logout" data-eden-global style="color:#ff8a45;font-size:13px;text-decoration:none" title="Sign out of current account">Sign out</a>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:14px;margin-top:10px">
     <h1>Business instances</h1>
-    <button type="button" class="eden-replay" data-eden-replay title="Replay Eden AI audio/visual guide">Replay Eden intro</button>
+    <button type="button" class="eden-replay" data-eden-replay data-eden-global title="Replay Eden AI audio/visual guide">Replay Eden intro</button>
   </div>
   <p>Each phone has its own playbook, conversation history and API bindings.</p>
   <div id="queue" class="muted"></div>
@@ -210,7 +210,7 @@ dialog h2{margin-top:0;font-size:21px;color:#fff}
 
 <!-- Help & Guide Modal Dialog -->
 <dialog id="helpModal">
-  <h2>❓ ElevEden Platform Guide & Help</h2>
+  <h2>ElevEden Platform Guide & Help</h2>
   <div style="max-height:65vh;overflow-y:auto;padding-right:6px">
     <div class="help-section">
       <h3>Connecting a WhatsApp Phone</h3>

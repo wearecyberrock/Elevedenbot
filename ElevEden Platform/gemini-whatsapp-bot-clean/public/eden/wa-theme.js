@@ -20,7 +20,9 @@
     if (document.body.dataset.workspace === 'burmonte') {
       const old = document.querySelector('.brand > .mark');
       if (old && !old.querySelector('.wa-avatar')) { old.replaceChildren(avatar('primary', 'Burmonte', 34)); }
-      const sub = document.querySelector('.brand p'); if (sub) sub.textContent = 'Wahgwan Bot · bot console';
+      // One way up a level: back to the Wahgwan Bot list of bots.
+      const sub = document.querySelector('.brand p');
+      if (sub) { const up = document.createElement('a'); up.className = 'wa-up'; up.href = '/studio'; up.textContent = '‹ Wahgwan Bot'; sub.replaceChildren(up); }
       return;
     }
     // Wahgwan Bot pages: the Wahgwan mark.
@@ -42,6 +44,27 @@
     if (window.EdenCore) start();
     else { const s = document.createElement('script'); s.src = '/eden/core.js'; s.onload = start; s.onerror = () => host.remove(); document.head.append(s); }
   }
-  const go = () => { mark(); eden(); };
+  // Wahgwan Bot's sections: one tab strip shared by its pages (docs/NAVIGATION.md). Phones is for admins.
+  const TABS = [['/studio', 'Bots'], ['/business', 'Handoffs'], ['/customers', 'Customers'], ['/instances/', 'Phones', 'admin']];
+  function tabs() {
+    const here = TABS.find(([p]) => location.pathname === p || (p === '/instances/' && location.pathname === '/instances'));
+    if (!here || document.querySelector('.wa-tabs')) return;
+    const nav = document.createElement('nav'); nav.className = 'wa-tabs'; nav.setAttribute('aria-label', 'Wahgwan Bot');
+    for (const [href, label, need] of TABS) {
+      const a = document.createElement('a'); a.href = href; a.textContent = label;
+      if (need) { a.hidden = true; a.dataset.need = need; }
+      if (here[0] === href) a.setAttribute('aria-current', 'page');
+      nav.append(a);
+    }
+    // Under the page title: after the page header block when there is one, otherwise at the top of the content.
+    const main = document.querySelector('main') || document.body;
+    const head = main.querySelector(':scope > .page-head, :scope > header');
+    if (head) head.after(nav); else main.prepend(nav);
+    fetch('/api/auth/me', { headers: { 'X-Eleveden-Request': '1' } }).then((r) => r.ok ? r.json() : null).then((me) => {
+      const manager = me && (me.role === 'admin' || (me.role === 'owner' && (me.instances || []).includes('*')));
+      nav.querySelectorAll('[data-need=admin]').forEach((a) => { a.hidden = !manager; });
+    }).catch(() => {});
+  }
+  const go = () => { mark(); tabs(); eden(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
 })();

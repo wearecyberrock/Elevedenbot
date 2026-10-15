@@ -101,11 +101,10 @@
   const chipRow = panel.querySelector('.edc-chips');
 
   const CHIPS = [
-    ['Wahgwan Bot', 'open my whatsapp bots'],
-    ['Make a new bot', 'make a new bot'],
-    ['Open Chappa', 'open chappa'],
-    ['Open Quantgent', 'open quantgent'],
-    ['System', 'open system']
+    // Starter jobs (same as the top bar's Skills). Opening apps is the Toolkit's job.
+    ['Make a new WhatsApp bot', 'make a new bot'],
+    ['Which bots are live?', 'which bots are live?'],
+    ['What can Eden do?', 'help']
   ];
   for (const [label, cmd] of CHIPS) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'edc-chip'; b.textContent = label;

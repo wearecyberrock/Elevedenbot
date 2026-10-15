@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" class="wa">
 <head>
-<meta charset="utf-8">
+<meta charset="utf-8"><script src="/eden/route.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ElevEden · Wahgwan Bot</title>
 <link rel="icon" href="/logo.png">
@@ -18,8 +18,8 @@
       <p>All your WhatsApp customer bots live here. Open a bot to see its chats, or launch a new one for another business.</p>
     </div>
     <div class="page-actions">
-      <a class="btn" href="/customers">Customers</a>
-      <a class="btn" href="/business">Staff handoffs</a>
+
+
       <a class="btn btn-wa" id="newBtn" href="/instances/" hidden>＋ New bot</a>
     </div>
   </div>
@@ -101,11 +101,8 @@
       if (canManage() && b.id !== 'primary') link('Settings', '/instances/');
       grid.append(card);
     }
-    if (canManage()) {
-      const n = document.createElement('a'); n.className = 'bot-new'; n.href = '/instances/';
-      n.innerHTML = '<span>＋</span>New bot<small style="font-weight:500;color:var(--faint)">Name, logo and playbook — live in minutes</small>';
-      grid.append(n);
-    }
+    // One way to add a bot: the '+ New bot' button in the page header (no second card in the grid).
+    if (!list.length && canManage()) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No bots yet. Use + New bot to launch your first one.'; grid.append(e); }
     if (!list.length && !canManage()) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No bots are assigned to you yet. Ask an administrator for access.'; grid.append(e); }
     $('note').textContent = list.length ? list.length + (list.length === 1 ? ' bot' : ' bots') : '';
     stats();
