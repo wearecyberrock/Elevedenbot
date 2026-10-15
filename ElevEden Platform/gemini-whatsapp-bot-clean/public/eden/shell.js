@@ -1,13 +1,12 @@
 (() => {
   'use strict';
-  // Shared top bar: Home · WhatsApp Studio · Chappa · Quantgent · System (admin).
+  // Shared top bar: Home · WhatsApp Studio · Chappa · Quantgent. Admin tools live in the gear menu.
   // Exposes window.AppShell.ready -> Promise<actor>.
   const NAV = [
     { href: '/hub', label: 'Home', c: 'var(--brand-1)', match: p => p === '/hub' || p === '/' },
     { href: '/studio', label: 'WhatsApp Studio', c: 'var(--wa)', match: p => p.startsWith('/studio') },
     { href: '/chappa/', label: 'Chappa', c: 'var(--chappa)', match: p => p.startsWith('/chappa') },
-    { href: '/quantgent/', label: 'Quantgent', c: 'var(--quant)', match: p => p.startsWith('/quantgent') },
-    { href: '/system', label: 'System', c: 'var(--sys)', match: p => p.startsWith('/system'), admin: true }
+    { href: '/quantgent/', label: 'Quantgent', c: 'var(--quant)', match: p => p.startsWith('/quantgent') }
   ];
   const root = document.documentElement;
   const theme = () => root.dataset.theme === 'light' ? 'light' : 'dark';
@@ -16,7 +15,7 @@
   top.className = 'app-top';
   top.innerHTML = '<div class="app-top-in"><a class="app-brand" href="/hub"><img src="/logo-mark.png" alt=""><b>Elev<span>Eden</span></b></a>' +
     '<nav class="app-nav" aria-label="Main"></nav>' +
-    '<div class="app-user"><span class="app-who"></span><button type="button" class="btn btn-sm btn-ghost app-theme" aria-label="Toggle theme"></button><button type="button" class="btn btn-sm app-out">Sign out</button></div></div>';
+    '<div class="app-user"><details class="app-admin" hidden><summary aria-label="Administration">⚙</summary><nav class="app-admin-links" aria-label="Administration"><a href="/system">System</a><a href="/?tab=settings">Settings</a><a href="/access">Users &amp; access</a><a href="/angel">Angel</a></nav></details><span class="app-who"></span><button type="button" class="btn btn-sm btn-ghost app-theme" aria-label="Toggle theme"></button><button type="button" class="btn btn-sm app-out">Sign out</button></div></div>';
   document.body.prepend(top);
   const nav = top.querySelector('.app-nav');
   const themeBtn = top.querySelector('.app-theme');
@@ -26,6 +25,9 @@
   themeBtn.onclick = () => { root.dataset.theme = theme() === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('eleveden-theme', root.dataset.theme); } catch {} paintTheme(); };
 
   function renderNav(actor) {
+    const admin = top.querySelector('.app-admin');
+    admin.hidden = actor?.role !== 'admin';
+    if (admin.hidden) admin.open = false;
     nav.replaceChildren();
     const path = location.pathname;
     for (const item of NAV) {
@@ -39,6 +41,19 @@
     }
   }
   renderNav(null);
+  const adminMenu = top.querySelector('.app-admin');
+  document.addEventListener('click', event => {
+    if (!adminMenu.contains(event.target)) adminMenu.open = false;
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && adminMenu.open) {
+      adminMenu.open = false;
+      adminMenu.querySelector('summary').focus();
+    }
+  });
+  top.addEventListener('focusout', event => {
+    if (!adminMenu.contains(event.relatedTarget)) adminMenu.open = false;
+  });
 
   top.querySelector('.app-out').onclick = async () => {
     try { const r = await fetch('/api/auth/logout', { method: 'POST', headers: { 'X-Eleveden-Request': '1' } }); if (r.ok) return location.href = '/login'; } catch {}
