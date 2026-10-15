@@ -76,7 +76,7 @@
   launcher.innerHTML = '<span class="edc-orb" aria-hidden="true"></span><span>Ask&nbsp;Eden</span><kbd>Ctrl K</kbd>';
   // A live mini reactor in the launcher (falls back to nothing if core.js can't load).
   let orb = null;
-  const startOrb = () => { try { orb = window.EdenCore.create(launcher.querySelector('.edc-orb')); } catch {} };
+  const startOrb = () => { if (window.EdenWorkspace?.core) { orb = window.EdenWorkspace.core; return; } try { orb = window.EdenCore.create(launcher.querySelector('.edc-orb')); } catch {} };
   if (window.EdenCore) startOrb(); else { const sc = document.createElement('script'); sc.src = '/eden/core.js'; sc.onload = startOrb; document.head.append(sc); }
 
   const panel = document.createElement('section');
@@ -117,14 +117,16 @@
     const d = document.createElement('div'); d.className = 'edc-msg edc-' + role;
     d.textContent = text; log.append(d); log.scrollTop = log.scrollHeight; return d;
   }
+  let panelRaf = 0, panelFocus = 0, panelClose = 0;
   function open() {
+    clearTimeout(panelClose);cancelAnimationFrame(panelRaf);clearTimeout(panelFocus);
     orb?.pulse(0.6);
     panel.hidden = false; launcher.setAttribute('aria-expanded', 'true');
-    requestAnimationFrame(() => panel.classList.add('in'));
+    panelRaf = requestAnimationFrame(() => panel.classList.add('in'));
     if (!log.childElementCount) bubble('bot', 'Hi, I’m Eden. Tell me what to open or ask me anything. Try “open my whatsapp bots”.');
-    setTimeout(() => input.focus(), 60);
+    panelFocus = setTimeout(() => { if (!panel.hidden) input.focus(); }, 60);
   }
-  function close() { panel.classList.remove('in'); launcher.setAttribute('aria-expanded', 'false'); setTimeout(() => { panel.hidden = true; }, 180); }
+  function close() { cancelAnimationFrame(panelRaf);clearTimeout(panelFocus);clearTimeout(panelClose);panel.classList.remove('in'); launcher.setAttribute('aria-expanded', 'false'); panelClose=setTimeout(() => { panel.hidden = true; }, 180); }
   function toggle() { panel.hidden ? open() : close(); }
   launcher.onclick = toggle;
   panel.querySelector('.edc-x').onclick = close;
@@ -292,6 +294,7 @@
     const corner = () => ({ x: innerWidth - 20 - 23, y: innerHeight - 20 - 23, w: 46 }); // centre of the orb
     const hubCore = () => document.querySelector('.jarvis-core');
     function go(url, delay = 250) {
+      if (window.EdenWorkspace?.navigate(url)) return;
       const core = hubCore();
       if (core && !reduce) {
         const r = core.getBoundingClientRect(), c = corner();

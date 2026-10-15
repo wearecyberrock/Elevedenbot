@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  if (!window.EdenAudio && !document.querySelector('script[data-eden-audio]')) { const script=document.createElement('script');script.src='/eden/audio.js';script.dataset.edenAudio='';document.head.append(script); }
+  if (!(window.parent !== window && window.frameElement?.hasAttribute('data-eden-app')) && !window.EdenAudio && !document.querySelector('script[data-eden-audio]')) { const script=document.createElement('script');script.src='/eden/audio.js';script.dataset.edenAudio='';document.head.append(script); }
   // Eden core: a JARVIS-style reactor in ElevEden colours, drawn on a canvas.
   //   const core = EdenCore.create(hostElement)
   //   core.setState('idle'|'listening'|'thinking'|'answering'|'navigating'|'error', optionalLabel)
@@ -18,7 +18,17 @@
     error:      { speed: 0.6, label: 'ATTENTION' }
   };
 
+  const instances = new WeakMap();
   function create(host, options = {}) {
+    if (instances.has(host)) return instances.get(host);
+    // Embedded apps report activity to the shell instead of drawing another core.
+    if (window.parent !== window && window.frameElement?.hasAttribute('data-eden-app')) {
+      host.hidden = true;
+      const shared = window.parent.EdenWorkspace?.core;
+      return { setState: (...args) => shared?.setState(...args), pulse: v => shared?.pulse(v),
+        level: v => shared?.level(v), sound: v => shared?.sound(v), destroy() {},
+        get state() { return shared?.state || 'idle'; } };
+    }
     const C = { ...DEFAULT_COLORS, ...(options.colors || {}) };
     const rgba = (hex, alpha) => { const n=parseInt(hex.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${alpha})`; };
     const modeLabel = options.label || '';
@@ -28,7 +38,16 @@
     canvas.setAttribute('aria-label', 'Eden core');
     host.append(canvas);
     const ctx = canvas.getContext('2d');
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!ctx) {
+      canvas.hidden = true; host.dataset.coreUnavailable = 'true';
+      const fallback = { setState(state) { host.dataset.state = state; }, get state() { return host.dataset.state || 'idle'; },
+        pulse() {}, level() {}, sound() {}, setColors() {}, pause() {}, disable() {},
+        destroy() { canvas.remove(); instances.delete(host); } };
+      instances.set(host, fallback); return fallback;
+    }
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    let reduced = motion.matches, paused = false, disabled = false, destroyed = false;
+    let editing = false;
 
     let size = 0, raf = 0, last = performance.now();
     let state = 'idle', label = STATES.idle.label;
@@ -172,12 +191,27 @@
       draw(now / 1000);
       raf = requestAnimationFrame(frame);
     }
-    const start = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+    const start = () => { if (!destroyed && !document.hidden && !paused && !disabled && !editing && !reduced && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
     const stop = () => { cancelAnimationFrame(raf); raf = 0; };
-    document.addEventListener('visibilitychange', () => document.hidden ? stop() : start());
-    start();
+    function sync() {
+      stop();
+      host.dataset.paused = String(document.hidden || paused || disabled || editing || reduced);
+      canvas.hidden = disabled;
+      if (!disabled && !document.hidden) draw(0);
+      start();
+    }
+    const focusChanged = event => {
+      editing = event.type === 'focusin' && !!event.target.closest('input,textarea,select,[contenteditable=true]');
+      sync();
+    };
+    const motionChanged = () => { reduced = motion.matches; sync(); };
+    document.addEventListener('visibilitychange', sync);
+    document.addEventListener('focusin', focusChanged);
+    document.addEventListener('focusout', focusChanged);
+    motion.addEventListener('change', motionChanged);
+    sync();
 
-    return {
+    const api = {
       setState(next, text) {
         state = STATES[next] ? next : 'idle';
         label = String(text || (state==='idle'&&modeLabel) || STATES[state].label).toUpperCase().slice(0, 22);
@@ -185,13 +219,26 @@
         host.dataset.state = state;
         if (state === 'error') flash = 1;
         if (state === 'navigating' || state === 'thinking') burst = Math.max(burst, 0.5);
+        if (!raf && !disabled && !document.hidden) draw(0);
       },
       get state() { return state; },
+      setColors(colors) { Object.assign(C, DEFAULT_COLORS, colors); draw(0); },
+      pause(value) { paused = !!value; sync(); },
+      disable(value) { disabled = !!value; sync(); },
       pulse(amount = 0.35) { burst = Math.min(1, burst + amount); },
       level(v) { levelTarget = Math.max(0, Math.min(1, v || 0)); },
       sound(v) { sound = Math.max(0, Math.min(1, v || 0)); },
-      destroy() { stop(); window.removeEventListener('eden:audio', audioReaction); ro.disconnect(); canvas.remove(); }
+      destroy() {
+        destroyed = true; stop(); window.removeEventListener('eden:audio', audioReaction);
+        document.removeEventListener('visibilitychange', sync);
+        document.removeEventListener('focusin', focusChanged);
+        document.removeEventListener('focusout', focusChanged);
+        motion.removeEventListener('change', motionChanged);
+        ro.disconnect(); canvas.remove(); instances.delete(host);
+      }
     };
+    instances.set(host, api);
+    return api;
   }
 
   window.EdenCore = { create };

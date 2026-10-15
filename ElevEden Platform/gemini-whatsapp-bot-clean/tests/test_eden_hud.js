@@ -1,0 +1,88 @@
+'use strict';
+// Real shell, Quantgent sign-up and app controls; local fixtures, no broker or AI calls.
+const assert = require('assert/strict');
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const puppeteer = require('puppeteer');
+const { startFixture } = require('./test_quantgent_workstation');
+const { AccessService } = require('../modules/access/accessService');
+const root = path.resolve(__dirname, '..');
+(async () => {
+ const fixture = await startFixture();
+ const access = new AccessService({file:path.join(fixture.root,'users.json'),env:{DASHBOARD_USER:'hud-admin',DASHBOARD_PASS:'fixture-password'}});
+ access.install(fixture.app);
+ fixture.app.get('/api/business',(req,res)=>res.json({actor:access.public(req.actor),businesses:[]}));
+ fixture.app.get('/api/platform/catalogue',(req,res)=>res.json({bots:[{id:'quantgent',name:'Quantgent',tenant:'quantgent',owner_view:'/quantgent/trader',enabled:true,accessible:true}],tools:[]}));
+ fixture.app.get('/chappa/',(req,res)=>res.send('<!doctype html><title>Chappa</title><main><h1>Chappa test workspace</h1><label>Command<input id="command"></label><a href="/studio">Studio</a><a href="/hub">Home</a><a href="/downloads/test.zip" download>Download</a></main><script src="/eden/core.js"></script><script>const host=document.createElement("div");document.body.append(host);EdenCore.create(host);</script>'));
+ fixture.app.use(express.static(path.join(root,'public')));
+ const browser = await puppeteer.launch({executablePath:process.env.PUPPETEER_EXECUTABLE_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ try {
+  const page = await browser.newPage(), errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.setRequestInterception(true);
+  page.on('request',r=>r.url().startsWith(fixture.base)?r.continue():r.respond({status:200,body:''}));
+  await page.goto(fixture.base+'/login');
+  await page.evaluate(async()=>fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'hud-admin',password:'fixture-password'})}));
+  await page.goto(fixture.base+'/hub');
+  await page.waitForFunction(()=>!!window.EdenWorkspace&&!!window.EdenConsole);
+  await page.evaluate(()=>{window.savedCanvas=document.querySelector('#core canvas');window.savedDocument=document;});
+  const stable=async()=>assert.equal(await page.evaluate(()=>document===window.savedDocument&&document.querySelector('#core canvas')===window.savedCanvas&&document.querySelectorAll('canvas.eden-core-canvas').length===1),true);
+  const appFrame=()=>page.frames().find(f=>f.parentFrame()===page.mainFrame());
+  await page.click('.app-nav a[href="/studio"]');
+  await page.waitForFunction(()=>location.pathname==='/studio');
+  await appFrame().waitForSelector('#newBtn');await stable();
+  assert.equal(await page.$eval('.hud-presence .jarvis-core',e=>getComputedStyle(e).opacity),'0.25');
+  await page.click('.app-nav a[href="/quantgent/"]');
+  await page.waitForFunction(()=>location.pathname.startsWith('/quantgent'));
+  // Workstation uses its own sign-in, not the platform identity.
+  await page.evaluate(()=>window.EdenWorkspace.navigate('/quantgent/trader'));
+  await appFrame().waitForSelector('#authForm');
+  await page.waitForFunction(()=>document.body.dataset.hudState==='signin');
+  await stable();
+  const quantDoc=await appFrame().evaluate(()=>{window.savedAppDocument=document;return document.querySelectorAll('canvas.eden-core-canvas').length;});assert.equal(quantDoc,0);
+  await appFrame().click('#tabSignup');await appFrame().type('#email','hud@test.com');await appFrame().type('#password','fixture-password123');await appFrame().click('#authGo');
+  await appFrame().waitForSelector('#desk:not([hidden])');
+  await page.waitForFunction(()=>document.body.dataset.hudState==='app');
+  assert.equal(await appFrame().evaluate(()=>document===window.savedAppDocument),true);await stable();
+  // App controls stay functional without a second Eden core.
+  await appFrame().click('[data-view=connections]');await appFrame().waitForSelector('#view-connections:not([hidden])');
+  await page.evaluate(()=>window.EdenWorkspace.navigate('/chappa/'));
+  await appFrame().waitForSelector('#command');await stable();
+  assert.equal(await appFrame().$$('canvas.eden-core-canvas').then(x=>x.length),0);
+  await appFrame().focus('#command');await page.waitForFunction(()=>document.querySelector('#core').dataset.paused==='true');
+  await appFrame().click('h1');await page.waitForFunction(()=>document.querySelector('#core').dataset.paused==='false');
+  await appFrame().focus('#command');await page.keyboard.down('Control');await page.keyboard.press('k');await page.keyboard.up('Control');await page.waitForSelector('.edc-panel:not([hidden])');
+  await page.keyboard.press('Escape');await page.waitForSelector('.edc-panel[hidden]');await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>location.pathname==='/hub');await stable();
+  // Browser history moves between panels without replacing the parent document.
+  await page.evaluate(()=>window.EdenWorkspace.navigate('/studio'));await appFrame().waitForSelector('#newBtn');
+  await page.evaluate(()=>window.EdenWorkspace.navigate('/chappa/'));await appFrame().waitForSelector('#command');
+  await page.goBack();await page.waitForFunction(()=>location.pathname==='/studio');await appFrame().waitForSelector('#newBtn');await stable();
+  await page.click('.hud-presence');await page.waitForFunction(()=>location.pathname==='/hub');
+  assert.equal(await page.$eval('.page',e=>e.hidden),false);
+  // Reduced motion, disabled core, and mobile panels retain all navigation controls.
+  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
+  await page.setViewport({width:390,height:844});await page.evaluate(()=>window.EdenWorkspace.navigate('/chappa/'));await appFrame().waitForSelector('#command');
+  await page.click('.hud-power');assert.equal(await page.$eval('#core canvas',e=>e.hidden),true);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(await page.$eval('.hud-surface',e=>e.getAnimations().every(a=>a.effect.getTiming().duration<=450)),true);
+  await appFrame().click('a[href="/studio"]');await page.waitForFunction(()=>location.pathname==='/studio');await appFrame().waitForSelector('#newBtn');await stable();
+  await page.click('.hud-home');await page.waitForFunction(()=>location.pathname==='/hub');await page.evaluate(()=>window.EdenWorkspace.navigate('/chappa/'));await appFrame().waitForSelector('#command');
+  await page.click('.hud-power');assert.equal(await page.$eval('#core canvas',e=>e.hidden),false);
+  await page.evaluate(()=>window.EdenWorkspace.navigate('/studio'));await appFrame().waitForSelector('#newBtn');
+  fs.mkdirSync(path.join(root,'work'),{recursive:true});await page.screenshot({path:path.join(root,'work/eden-hud-mobile.png')});
+  await page.setViewport({width:1440,height:1000});await page.screenshot({path:path.join(root,'work/eden-hud-desktop.png')});
+  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);
+  await page.click('.hud-home');
+  // A missing 2D renderer must leave every app control usable.
+  await page.evaluateOnNewDocument(()=>{HTMLCanvasElement.prototype.getContext=()=>null;});
+  await page.reload();await page.waitForFunction(()=>!!window.EdenWorkspace);
+  await page.evaluate(()=>window.EdenWorkspace.navigate('/studio'));await appFrame().waitForSelector('#newBtn');
+  assert.equal(await page.$eval('#core',e=>e.dataset.coreUnavailable),'true');
+  assert.deepEqual(errors,[]);
+  console.log('PASS: single persistent HUD canvas, Quantgent sign-in without reload, working app controls, history, Home/Esc/Ctrl K, typing pause, mobile, reduced motion and low power.');
+ } finally {
+  await browser.close();fixture.server.closeAllConnections();await new Promise(r=>fixture.server.close(r));fs.rmSync(fixture.root,{recursive:true,force:true});
+ }
+})().catch(e=>{console.error(e);process.exitCode=1;});

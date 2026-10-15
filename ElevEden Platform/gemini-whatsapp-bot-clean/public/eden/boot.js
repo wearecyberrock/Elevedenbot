@@ -1,5 +1,11 @@
 (() => {
   'use strict';
+  // The parent HUD already supplies presence; sign-in must accept input immediately.
+  if (window.parent !== window && window.frameElement?.hasAttribute('data-eden-app')) {
+    window.Eden = { replay() {} };
+    queueMicrotask(() => window.dispatchEvent(new CustomEvent('bot-intro-end')));
+    return;
+  }
   if (!window.EdenAudio && !document.querySelector('script[data-eden-audio]')) { const script=document.createElement('script');script.src='/eden/audio.js';script.dataset.edenAudio='';document.head.append(script); }
   const loginMode = document.currentScript?.dataset.login === 'true';
   const bot = document.currentScript?.dataset.bot || 'eden';
