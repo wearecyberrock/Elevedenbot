@@ -6,7 +6,6 @@
 Quantgent  (hub · Eden prompt on top · same look as the main dashboard)
 ├── Trader       trading bot: Deriv → TradingView signals → JSE + Barita → MT5
 └── Smart Spend  True Delivered Price (small affiliate earner)
-Pardna           separate phone app for savings circles (small, viral)
 ```
 
 **How we make money without partnerships:** subscriptions, Deriv's app markup, and **free affiliate programs anyone can join online** (no deals, no contracts to negotiate). We never hold customers' money, never lend, never issue virtual money.
@@ -16,7 +15,7 @@ Pardna           separate phone app for savings circles (small, viral)
 **The test every tool must pass — does it do something a normal chatbot can't?**
 1. **Acts** (places trades, sends WhatsApp messages, runs 24/7)
 2. **Holds live data** a chatbot doesn't have (live prices, quotes, your portfolio)
-3. **Remembers your stuff** (your trades, your pardna records)
+3. **Remembers your stuff** (your trades, your portfolio)
 4. **Earns money while it works** (markup, affiliates, subscriptions)
 
 If a tool only gives information, a chatbot already does it for free, so we don't build it. That cut bank/loan comparison, the loan application pack, bills and subscription calculators, budgets, accounting, legal templates, coupons and the home finder.
@@ -65,23 +64,11 @@ Not a flagship: a cheap tool that earns affiliate money in the background, insid
 
 **Data:** official store/affiliate product feeds (no scraping); every price shows its source and time. Duty and GCT rates are settings confirmed with Jamaica Customs.
 
-*Dropped: Send Money Home (remittance comparison) — not a big enough problem to be worth building.*
+*Dropped: Send Money Home (not a big enough problem) and Pardna (too easy for anyone to copy).*
 
 ---
 
-## 3. Pardna (savings-circle app)
-
-**How pardna works:** a group agrees a fixed **hand** (e.g. JMD 5,000) and schedule; a trusted **banker** (a person, not a bank) collects every hand each round; each round one member draws the whole pot; it ends when everyone has drawn once.
-
-**The app is the trust record, never the money:** groups and draw order, a payments ledger (member marks paid + receipt photo, banker confirms ✓), WhatsApp reminders, draw day, a **reliability score** across pardnas, and banker tools. Money moves the usual way (transfer, wallet, cash).
-
-**Money:** free for members (built to spread); small monthly plan for bankers running several groups. Its job is audience growth and TikTok reach more than revenue.
-
-*"Pardna with ElevEden" at scale (us as banker) needs a licence because it means holding money and lending to early drawers — parked unless a licensed partner comes to us.*
-
----
-
-## 4. The few legal items left (all simple)
+## 3. The few legal items left (all simple)
 1. **Affiliate disclosure:** one line on every link: "We may earn a commission."
 2. **Not financial advice:** every comparison and trade explanation says it is information.
 3. **Trader:** CEO asks the **FSC** whether selling a trading tool needs approval. The only real legal question.
@@ -90,21 +77,20 @@ Not a flagship: a cheap tool that earns affiliate money in the background, insid
 
 ---
 
-## 5. Shared engine
+## 4. Shared engine
 - **Data store** (prices, rates, trades, holdings; sensitive data encrypted) · **Python quant worker** (backtests, statistics, statement parsing) · **Risk engine** · **Reports** · **Eden** (tool first, AI to explain) · **Affiliate link manager** (tracks clicks and earnings per tool).
 - **Open-source blocks** (avoid AGPL inside the paid service): TradingView `lightweight-charts` · `technicalindicators` / TA-Lib · `vectorbt` or `backtrader` · `pdfplumber` + Tesseract.
 
 ---
 
-## 6. Build order
+## 5. Build order
 | Phase | Deliverable | Done when |
 |---|---|---|
 | **1. Hub + Trader on Deriv demo** | Hub; Deriv OAuth; live ticks; 3 strategies; risk engine; kill switch; Deriv affiliate link | A strategy runs 24h on demo with limits enforced and every trade logged |
 | **2. Strategy lab + honest stats** | Backtests, Monte Carlo, stats page, Eden explanations, WhatsApp alerts | Every strategy has a backtest report |
 | **3. Trader live** | Real-account trading behind a confirmation gate, markup, paid plan | FSC question answered; first paying users |
 | **4. True Delivered Price** | Price search + landed cost + shopping affiliates + price alerts | First shopping commission |
-| **5. Pardna** (can run in parallel any time) | Groups, ledger + banker confirmation, reminders, draw day, reliability score | One real pardna completes a full cycle with no disputes |
-| **6. JSE + Barita, then MT5** | JSE end-of-day data, Barita statement import, MT5 bridge | JSE portfolio and Deriv trading in one view |
+| **5. JSE + Barita, then MT5** | JSE end-of-day data, Barita statement import, MT5 bridge | JSE portfolio and Deriv trading in one view |
 
 ## Questions for the CEO
 - Does selling Trader need FSC approval in Jamaica?
