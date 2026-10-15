@@ -11,7 +11,7 @@
   const presence=document.createElement('button');presence.type='button';presence.className='hud-presence';presence.hidden=true;presence.setAttribute('aria-label','Return to Home');
   const surface=document.createElement('section');surface.className='hud-surface';surface.hidden=true;surface.setAttribute('aria-label','App workspace');
   // Layout: Eden's column on the left (dimmed core, status, Ask Eden); the open tool fills the panel on the right.
-  surface.innerHTML='<header class="hud-head"><div><span class="eyebrow">TOOL</span><h1 class="hud-title"></h1></div><button type="button" class="btn btn-sm hud-wide" aria-pressed="false" title="Give the tool the whole screen">⤢ Focus</button><a class="btn btn-sm hud-standalone" target="_blank" rel="noopener">New tab ↗</a><button type="button" class="btn btn-sm hud-home">Home</button><i class="hud-progress" aria-hidden="true"></i></header><div class="hud-content"><iframe data-eden-app title="App workspace"></iframe><div class="hud-loading" role="status" hidden><div class="hud-spinner"></div><b class="hud-loading-title">Loading…</b><p class="hud-loading-note"></p><div class="hud-loading-actions" hidden><button type="button" class="btn btn-sm hud-retry">Try again</button><a class="btn btn-sm hud-loading-tab" target="_blank" rel="noopener">Open in a new tab</a></div></div></div>';
+  surface.innerHTML='<header class="hud-head"><div><span class="eyebrow">TOOL</span><h1 class="hud-title"></h1></div><button type="button" class="btn btn-sm hud-wide" aria-pressed="false" title="Give the tool the whole screen">⤢ Focus</button><button type="button" class="btn btn-sm hud-home">Home</button><i class="hud-progress" aria-hidden="true"></i></header><div class="hud-content"><iframe data-eden-app title="App workspace"></iframe><div class="hud-loading" role="status" hidden><div class="hud-spinner"></div><b class="hud-loading-title">Loading…</b><p class="hud-loading-note"></p><div class="hud-loading-actions" hidden><button type="button" class="btn btn-sm hud-retry">Try again</button></div></div></div>';
   const side=document.createElement('aside');side.className='hud-side';side.hidden=true;side.setAttribute('aria-label','Eden');
   side.innerHTML='<div class="hud-context"><h2>Eden</h2><p class="hud-status" role="status">Ready</p><button type="button" class="btn hud-command">Ask Eden · Ctrl K</button><button type="button" class="btn hud-power" aria-pressed="false">Low power</button><p class="hud-hint">Esc or the core takes you Home.</p></div>';
   side.prepend(presence);
@@ -23,7 +23,7 @@
   function showLoading(title){
    loadStarted=Date.now();document.body.dataset.hudLoading='true';loader.hidden=false;loader.querySelector('.hud-spinner').hidden=false;
    loader.querySelector('.hud-loading-title').textContent='Opening '+title+'…';
-   loader.querySelector('.hud-loading-actions').hidden=true;loader.querySelector('.hud-loading-tab').href=frame.src||current||'/hub';
+   loader.querySelector('.hud-loading-actions').hidden=true;
    clearInterval(loadTick);
    const note=loader.querySelector('.hud-loading-note');note.textContent='';
    loadTick=setInterval(()=>{const s=Math.round((Date.now()-loadStarted)/1000);
@@ -59,7 +59,7 @@
    document.body.dataset.hudMode=mode;document.body.dataset.hudState=u.pathname==='/login'?'signin':'app';
    document.body.style.setProperty('--accent',accent);document.body.style.setProperty('--edge',accent+'66');
    core.setColors({blue:accent,cyan:accent,violet:secondary,orange:secondary});
-   surface.querySelector('.hud-title').textContent=title;frame.title=title+' workspace';surface.querySelector('.hud-standalone').href=u.href;
+   surface.querySelector('.hud-title').textContent=title;frame.title=title+' workspace';
    document.querySelectorAll('.app-nav a').forEach(a=>{const p=new URL(a.href).pathname;const active=p!=='/hub'&&u.pathname.startsWith(p);a.toggleAttribute('data-hud-current',active);if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
    document.title=title+' · ElevEden';
   }
@@ -100,7 +100,7 @@
    if(push)history.pushState({edenHud:true,url},'',url);
    const loading=()=>{try{frame.contentWindow.location.replace(u.href);}catch{frame.src=u.href;}};
    if(frame.hasAttribute('src'))loading();else frame.src=u.href;
-   clearTimeout(loadTimer);loadTimer=setTimeout(()=>{status.textContent='Still loading. The server is slow; you can wait, try again or open a new tab.';},10000);
+   clearTimeout(loadTimer);loadTimer=setTimeout(()=>{status.textContent='Still loading. The server is slow; you can wait or try again.';},10000);
    return true;
   }
   function intercept(e){
@@ -151,7 +151,7 @@
     };
     appObserver=new MutationObserver(syncSignIn);appObserver.observe(doc.body,{subtree:true,attributes:true,attributeFilter:['hidden','class','style']});syncSignIn();
     frame.focus();
-   }catch{status.textContent='This page cannot open inside Eden. Use New tab.';core.setState('error');loader.hidden=false;loader.querySelector('.hud-spinner').hidden=true;loader.querySelector('.hud-loading-title').textContent='This page could not load here.';loader.querySelector('.hud-loading-note').textContent='The server may be down or slow, or the page blocks embedding.';loader.querySelector('.hud-loading-actions').hidden=false;}
+   }catch{status.textContent='This page could not open. Try again.';core.setState('error');loader.hidden=false;loader.querySelector('.hud-spinner').hidden=true;loader.querySelector('.hud-loading-title').textContent='This page could not load here.';loader.querySelector('.hud-loading-note').textContent='The server may be down or slow, or the page blocks embedding.';loader.querySelector('.hud-loading-actions').hidden=false;}
   });
   window.addEventListener('popstate',()=>{
    const u=location.pathname+location.search+location.hash;

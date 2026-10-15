@@ -80,3 +80,15 @@ html.wa .edc-launch{display:none!important}
 .wa-eden{border-radius:50%!important}
 html.wa .eden-audio-dock>summary{background:var(--wa-panel-2);border-color:var(--wa-line-2);color:var(--wa-muted)}
 html.wa .edc-panel{background:var(--wa-panel)!important;border-color:var(--wa-line-2)!important}
+
+/* Burmonte console (public/index.html) uses its own token names; map them to the WhatsApp palette. */
+html.wa{
+  --panel-solid:var(--wa-panel);--blue:var(--wa-green);--violet:var(--wa-green);--cyan:var(--wa-green-ink);--orange:#53bdeb;
+  --blue-soft:#00a8841f;--orange-soft:#53bdeb1f;--term:#0b141a;--term-ink:#d1d7db;--aur:0;--stars:0;
+}
+html.wa[data-theme=light]{--term:#111b21}
+/* No animated aurora blobs or stars: they cost GPU and look generic. The doodle wallpaper replaces them. */
+html.wa .aurora{display:none!important}
+html.wa .brand-mark,html.wa .logo-orb{background:var(--wa-green)!important}
+.wa-avatar{--s:40px;width:var(--s);height:var(--s);flex:none;display:inline-grid;place-items:center;border-radius:50%;overflow:hidden;background:var(--wa-out,#005c4b);color:#fff;font:600 calc(var(--s)*.42)/1 inherit}
+.wa-avatar img{width:100%;height:100%;object-fit:cover}

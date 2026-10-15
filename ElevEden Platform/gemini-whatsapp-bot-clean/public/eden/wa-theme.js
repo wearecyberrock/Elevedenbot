@@ -4,11 +4,29 @@
   'use strict';
   document.documentElement.classList.add('wa');
   const embedded = window.top !== window.self;
+  // A bot's profile picture: its uploaded logo when it has one, otherwise a WhatsApp-style circle with its initial.
+  // Fetched once per page and kept as a blob URL (the list re-renders every few seconds).
+  const logos = new Map();
+  const logoUrl = (id) => { if (!logos.has(id)) logos.set(id, fetch('/api/instances/' + encodeURIComponent(id) + '/logo').then((r) => r.ok ? r.blob() : null).then((b) => b ? URL.createObjectURL(b) : null).catch(() => null)); return logos.get(id); };
+  function avatar(id, name, size = 40) {
+    const el = document.createElement('span'); el.className = 'wa-avatar'; el.style.setProperty('--s', size + 'px');
+    el.textContent = (String(name || id || 'B').trim()[0] || 'B').toUpperCase();
+    if (id) logoUrl(id).then((url) => { if (!url) return; const img = new Image(); img.alt = ''; img.src = url; el.replaceChildren(img); });
+    return el;
+  }
+  window.WaAvatar = avatar;
   function mark() {
+    // Bot console (Burmonte today, every new bot later): the bot's own picture; Wahgwan Bot is the app it lives in.
+    if (document.body.dataset.workspace === 'burmonte') {
+      const old = document.querySelector('.brand > .mark');
+      if (old && !old.querySelector('.wa-avatar')) { old.replaceChildren(avatar('primary', 'Burmonte', 34)); }
+      const sub = document.querySelector('.brand p'); if (sub) sub.textContent = 'Wahgwan Bot · bot console';
+      return;
+    }
+    // Wahgwan Bot pages: the Wahgwan mark.
     const h1 = document.querySelector('main h1, .page h1, header h1, h1');
     if (!h1 || h1.closest('.wa-title')) return;
     const img = document.createElement('img'); img.className = 'wa-mark'; img.src = '/eden/wa-logo.svg'; img.alt = '';
-    // Replace the old single-letter brand square if the page has one; otherwise sit beside the title.
     const old = document.querySelector('.brandmark');
     if (old) { old.replaceWith(img); return; }
     const wrap = document.createElement('div'); wrap.className = 'wa-title';

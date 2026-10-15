@@ -68,6 +68,8 @@ const root = path.resolve(__dirname, '..');
   await page.evaluate(()=>window.EdenWorkspace.navigate('/chappa/'));await appFrame().waitForSelector('#command');
   await page.goBack();await page.waitForFunction(()=>location.pathname==='/studio');await appFrame().waitForSelector('#newBtn');await stable();
   await page.click('.hud-presence');await page.waitForFunction(()=>location.pathname==='/hub');
+  // Back Home the core is drawn at its full home size, not the small size it had during the slide back (needed a reload before).
+  await page.waitForFunction(()=>{const h=document.querySelector('#core'),c=h.querySelector('canvas');return h.clientWidth>200&&Math.abs(parseFloat(c.style.width)-Math.min(h.clientWidth,h.clientHeight||h.clientWidth))<2;},{timeout:5000});
   assert.equal(await page.$eval('.page',e=>e.hidden),false);
   // Reduced motion, disabled core, and mobile panels retain all navigation controls.
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);

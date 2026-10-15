@@ -87,7 +87,8 @@
         '<span class="status ' + cls + '"><i></i><span></span></span>' +
         '<div class="bot-actions"></div>';
       const name = b.label || b.id;
-      card.querySelector('.avatar').textContent = name.trim()[0]?.toUpperCase() || 'B';
+      // Each bot shows its own profile picture (uploaded logo), falling back to its initial.
+      if (window.WaAvatar) card.querySelector('.avatar').replaceWith(window.WaAvatar(b.id === 'primary' ? 'primary' : b.id, name, 44)); else card.querySelector('.avatar').textContent = name.trim()[0]?.toUpperCase() || 'B';
       card.querySelector('.n').textContent = name;
       if (b.id === 'primary') { const f = document.createElement('span'); f.className = 'badge'; f.textContent = 'Flagship'; card.querySelector('.bot-name').append(f); }
       card.querySelector('.bot-id').textContent = b.id === 'primary' ? 'primary phone' : b.id;

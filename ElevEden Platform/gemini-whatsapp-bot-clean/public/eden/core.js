@@ -57,8 +57,11 @@
     const rot = [0, 0, 0, 0, 0];
 
     function resize() {
-      const r = host.getBoundingClientRect();
-      size = Math.max(24, Math.min(r.width, r.height || r.width));
+      // Layout size, not getBoundingClientRect: that includes the transform of a running morph animation,
+      // so coming back Home mid-animation used to lock the core at its small (scaled-down) size.
+      const w = host.clientWidth, h = host.clientHeight;
+      if (!w) return; // hidden: keep the last size until it is visible again (the observer fires then)
+      size = Math.max(24, Math.min(w, h || w));
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(size * dpr); canvas.height = Math.round(size * dpr);
       canvas.style.width = canvas.style.height = size + 'px';
