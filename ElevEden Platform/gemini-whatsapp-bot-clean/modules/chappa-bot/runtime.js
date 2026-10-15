@@ -86,15 +86,23 @@ function resolveWorkspace(input = "~") {
 }
 function toolState(tool) {
   const binary = availability(tool.binary);
-  if (
-    tool.id === "gods_eye_view" &&
-    (!process.env.CHAPPA_GODEYE_DIR || !process.env.CHAPPA_GODEYE_URL)
-  )
+  if (tool.id === "gods_eye_view") {
+    const hasDir = !!process.env.CHAPPA_GODEYE_DIR ||
+      (process.platform === "win32"
+        ? (fs.existsSync("\\\\wsl$\\Ubuntu\\home\\code\\gods-eye-view") || fs.existsSync("\\\\wsl.localhost\\Ubuntu\\home\\code\\gods-eye-view"))
+        : fs.existsSync("/home/code/gods-eye-view"));
+    if (!hasDir && !process.env.CHAPPA_GODEYE_URL) {
+      return {
+        state: "not_configured",
+        reason:
+          "Set CHAPPA_GODEYE_DIR and a reachable CHAPPA_GODEYE_URL for the optional viewer.",
+      };
+    }
     return {
-      state: "not_configured",
-      reason:
-        "Set CHAPPA_GODEYE_DIR and a reachable CHAPPA_GODEYE_URL for the optional viewer.",
+      state: "installed",
+      reason: "3D Geospatial intelligence console ready.",
     };
+  }
   return {
     state: binary,
     reason:

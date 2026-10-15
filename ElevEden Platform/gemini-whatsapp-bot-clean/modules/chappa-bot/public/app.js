@@ -331,6 +331,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupEventListeners();
   initChainBuilder();
   initEmbeddedUbuntuTerminal();
+  initGodEyeViewer();
   await fetchTools();
   await refreshDirectories();
   await loadSavedActions();
@@ -454,7 +455,7 @@ function selectTool(tool) {
   const customCmdTabBtn = document.getElementById('custom-command-tab-btn');
   if (customCmdTabBtn) customCmdTabBtn.classList.remove('active');
   const stdForm = document.getElementById('standard-form-container');
-  if (stdForm) stdForm.classList.remove('hidden');
+  const godeyeViewer = document.getElementById('godeye-viewer-container');
   const chainBuilder = document.getElementById('chain-builder-container');
   if (chainBuilder) chainBuilder.classList.add('hidden');
 
@@ -462,6 +463,15 @@ function selectTool(tool) {
 
   activeCategoryEl.textContent = tool.category || 'General';
   activeToolTitleEl.textContent = tool.name;
+
+  if (tool.id === 'gods_eye_view') {
+    if (stdForm) stdForm.classList.add('hidden');
+    if (godeyeViewer) godeyeViewer.classList.remove('hidden');
+    syncGodEyeViewerState();
+  } else {
+    if (godeyeViewer) godeyeViewer.classList.add('hidden');
+    if (stdForm) stdForm.classList.remove('hidden');
+  }
 
   // Add 1-Click Launch button for web tools (God's Eye View)
   if (tool.id === 'gods_eye_view' || tool.is_web_tool || tool.web_url) {
@@ -476,6 +486,7 @@ function selectTool(tool) {
         const response=await fetch('/api/godeye/boot',{method:'POST'});const data=await response.json();
         if(!response.ok||!data.running||!data.url)throw new Error(data.error||'The viewer needs a reachable server URL.');
         window.open(data.url,'_blank','noopener');
+        syncGodEyeViewerState();
       }catch(e){if(window.showToast)showToast(e.message,'error');else alert(e.message);}
       launchBtn.disabled = false;
       launchBtn.innerHTML = '🚀 Boot Up & Open in New Tab ↗';
@@ -536,6 +547,20 @@ function selectCommand(cmd, tabBtnEl) {
   if (tabBtnEl) {
     document.querySelectorAll('.cmd-tab').forEach(b => b.classList.remove('active'));
     tabBtnEl.classList.add('active');
+  }
+
+  const stdForm = document.getElementById('standard-form-container');
+  const godeyeViewer = document.getElementById('godeye-viewer-container');
+  if (activeTool && activeTool.id === 'gods_eye_view') {
+    if (cmd.id === 'embedded_view') {
+      if (stdForm) stdForm.classList.add('hidden');
+      if (godeyeViewer) godeyeViewer.classList.remove('hidden');
+      syncGodEyeViewerState();
+      return;
+    } else {
+      if (godeyeViewer) godeyeViewer.classList.add('hidden');
+      if (stdForm) stdForm.classList.remove('hidden');
+    }
   }
 
   commandDescEl.textContent = (cmd.description || 'Fill in form fields to execute this command.') + (activeTool?.availability?.reason ? ' · '+activeTool.availability.reason : '');
@@ -2536,4 +2561,153 @@ function initChainBuilder() {
     };
   }
 }
+
+// ==============================================================================
+// GOD'S EYE VIEW 3D RECON CONSOLE INTEGRATION (Embedded in Chappa)
+// ==============================================================================
+async function syncGodEyeViewerState() {
+  const statusBadge = document.getElementById('godeye-status-badge');
+  const bootBtn = document.getElementById('godeye-boot-btn');
+  const placeholder = document.getElementById('godeye-offline-placeholder');
+  const iframe = document.getElementById('godeye-iframe');
+  const placeholderBtn = document.getElementById('godeye-placeholder-boot-btn');
+
+  if (!statusBadge || !bootBtn || !placeholder || !iframe) return;
+
+  try {
+    const res = await fetch('/api/godeye/status');
+    const data = await res.json();
+    const url = data.url || 'http://localhost:4173';
+
+    if (data.running) {
+      statusBadge.className = 'danger-badge low';
+      statusBadge.style.background = 'rgba(16,185,129,0.2)';
+      statusBadge.style.color = '#10b981';
+      statusBadge.style.border = '1px solid rgba(16,185,129,0.4)';
+      statusBadge.innerHTML = '🟢 PORT 4173 LIVE';
+
+      bootBtn.innerHTML = '<i class="fa-solid fa-stop"></i> Stop Engine';
+      bootBtn.style.background = 'linear-gradient(135deg, #ef4444, #b91c1c)';
+
+      placeholder.style.display = 'none';
+      iframe.style.display = 'block';
+      if (!iframe.src || iframe.src === 'about:blank' || !iframe.src.includes('4173')) {
+        iframe.src = url;
+      }
+    } else {
+      statusBadge.className = 'danger-badge high';
+      statusBadge.style.background = 'rgba(239,68,68,0.2)';
+      statusBadge.style.color = '#ef4444';
+      statusBadge.style.border = '1px solid rgba(239,68,68,0.4)';
+      statusBadge.innerHTML = '🔴 OFFLINE';
+
+      bootBtn.innerHTML = '<i class="fa-solid fa-rocket"></i> Boot Engine';
+      bootBtn.style.background = 'linear-gradient(135deg, #00acc1, #7c4dff)';
+
+      placeholder.style.display = 'flex';
+      iframe.style.display = 'none';
+    }
+  } catch (e) {
+    statusBadge.textContent = 'Server status unknown';
+  }
+}
+
+function initGodEyeViewer() {
+  const bootBtn = document.getElementById('godeye-boot-btn');
+  const placeholderBtn = document.getElementById('godeye-placeholder-boot-btn');
+  const reloadBtn = document.getElementById('godeye-reload-btn');
+  const newTabBtn = document.getElementById('godeye-newtab-btn');
+  const expandBtn = document.getElementById('godeye-expand-btn');
+  const iframe = document.getElementById('godeye-iframe');
+  const container = document.getElementById('godeye-viewer-container');
+
+  const handleBootOrStop = async () => {
+    const isRunning = bootBtn.innerHTML.includes('Stop');
+    if (isRunning) {
+      bootBtn.disabled = true;
+      bootBtn.innerHTML = '⏳ Stopping...';
+      try {
+        await fetch('/api/godeye/stop', { method: 'POST' });
+        if (window.showToast) showToast("God's Eye View stopped.", 'info');
+      } catch (e) {}
+      bootBtn.disabled = false;
+      await syncGodEyeViewerState();
+    } else {
+      bootBtn.disabled = true;
+      if (placeholderBtn) placeholderBtn.disabled = true;
+      bootBtn.innerHTML = '⏳ Booting Engine...';
+      if (placeholderBtn) placeholderBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Initializing 3D Recon Server...';
+      try {
+        const res = await fetch('/api/godeye/boot', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || !data.running) throw new Error(data.error || 'Viewer server failed to start');
+        if (window.showToast) showToast("God's Eye View 3D Globe is Live!", 'success');
+      } catch (e) {
+        if (window.showToast) showToast(e.message, 'error');
+        else alert(e.message);
+      }
+      bootBtn.disabled = false;
+      if (placeholderBtn) {
+        placeholderBtn.disabled = false;
+        placeholderBtn.innerHTML = '<i class="fa-solid fa-rocket"></i> Launch 3D Recon Engine';
+      }
+      await syncGodEyeViewerState();
+    }
+  };
+
+  if (bootBtn) bootBtn.onclick = handleBootOrStop;
+  if (placeholderBtn) placeholderBtn.onclick = handleBootOrStop;
+
+  if (reloadBtn) {
+    reloadBtn.onclick = () => {
+      if (iframe && iframe.src && iframe.style.display !== 'none') {
+        const curr = iframe.src;
+        iframe.src = 'about:blank';
+        setTimeout(() => { iframe.src = curr; }, 100);
+        if (window.showToast) showToast('Reloading 3D Globe frame...', 'info');
+      } else {
+        syncGodEyeViewerState();
+      }
+    };
+  }
+
+  if (newTabBtn) {
+    newTabBtn.onclick = async () => {
+      try {
+        const res = await fetch('/api/godeye/status');
+        const data = await res.json();
+        window.open(data.url || 'http://localhost:4173', '_blank', 'noopener');
+      } catch (e) {
+        window.open('http://localhost:4173', '_blank', 'noopener');
+      }
+    };
+  }
+
+  if (expandBtn && container) {
+    let isMaximized = false;
+    expandBtn.onclick = () => {
+      isMaximized = !isMaximized;
+      if (isMaximized) {
+        container.style.position = 'fixed';
+        container.style.top = '0';
+        container.style.left = '0';
+        container.style.width = '100vw';
+        container.style.height = '100vh';
+        container.style.zIndex = '9999';
+        container.style.background = '#070a13';
+        expandBtn.innerHTML = '<i class="fa-solid fa-compress"></i> Minimize';
+      } else {
+        container.style.position = '';
+        container.style.top = '';
+        container.style.left = '';
+        container.style.width = '';
+        container.style.height = 'calc(100vh - 140px)';
+        container.style.zIndex = '';
+        container.style.background = '';
+        expandBtn.innerHTML = '<i class="fa-solid fa-expand"></i> Maximize';
+      }
+    };
+  }
+}
+
 

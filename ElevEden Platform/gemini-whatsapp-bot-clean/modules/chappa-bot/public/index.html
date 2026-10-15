@@ -150,6 +150,32 @@
           </div>
         </div>
 
+        <!-- Dedicated God's Eye View 3D Recon Console (Embedded in Chappa) -->
+        <div id="godeye-viewer-container" class="godeye-viewer-container hidden" style="padding:16px; display:flex; flex-direction:column; gap:12px; height:calc(100vh - 140px); box-sizing:border-box;">
+          <div class="godeye-viewer-header" style="display:flex; justify-content:space-between; align-items:center; background:#1b1016; padding:12px 18px; border-radius:10px; border:1px solid #43202a;">
+            <div style="display:flex; align-items:center; gap:12px;">
+              <span class="category-pill" style="background:rgba(0,172,193,0.15); color:#00e5ff; border:1px solid rgba(0,229,255,0.3);"><i class="fa-solid fa-earth-americas"></i> 3D RECON</span>
+              <h3 style="margin:0; font-size:16px; font-weight:700; color:#fff;">God's Eye View · 3D Geospatial Intelligence</h3>
+              <span id="godeye-status-badge" class="danger-badge low" style="margin-left:6px;">Checking port 4173...</span>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <button type="button" id="godeye-boot-btn" class="btn btn-sm btn-primary" style="background:linear-gradient(135deg, #00acc1, #7c4dff); border:none; font-weight:700;"><i class="fa-solid fa-power-off"></i> Boot Engine</button>
+              <button type="button" id="godeye-reload-btn" class="btn btn-sm btn-secondary" title="Reload Globe Frame"><i class="fa-solid fa-rotate-right"></i> Reload</button>
+              <button type="button" id="godeye-newtab-btn" class="btn btn-sm btn-secondary" title="Open in New Browser Tab"><i class="fa-solid fa-arrow-up-right-from-square"></i> New Tab</button>
+              <button type="button" id="godeye-expand-btn" class="btn btn-sm btn-secondary" title="Maximize Frame"><i class="fa-solid fa-expand"></i> Maximize</button>
+            </div>
+          </div>
+          <div id="godeye-frame-wrap" style="flex:1; position:relative; width:100%; min-height:480px; border-radius:10px; overflow:hidden; background:#070a13; border:1px solid rgba(0,172,193,0.25); box-shadow:0 8px 32px rgba(0,0,0,0.6);">
+            <div id="godeye-offline-placeholder" style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; text-align:center; padding:24px;">
+              <div style="font-size:54px; margin-bottom:14px; color:#00e5ff;"><i class="fa-solid fa-globe"></i></div>
+              <h3 style="color:#fff; margin-bottom:8px; font-size:18px;">God's Eye View Engine is Offline</h3>
+              <p style="color:#94a3b8; max-width:480px; margin-bottom:22px; font-size:13.5px; line-height:1.5;">The photorealistic Cesium 3D globe, satellite reconnaissance, live aircraft and vessel intelligence server is ready to boot on port 4173.</p>
+              <button type="button" id="godeye-placeholder-boot-btn" class="btn btn-primary" style="background:linear-gradient(135deg, #00acc1, #7c4dff); border:none; padding:12px 28px; font-weight:700; font-size:14px; border-radius:8px; box-shadow:0 4px 16px rgba(0,172,193,0.3);"><i class="fa-solid fa-rocket"></i> Launch 3D Recon Engine</button>
+            </div>
+            <iframe id="godeye-iframe" style="display:none; width:100%; height:100%; border:none;" allow="geolocation; microphone; camera; fullscreen"></iframe>
+          </div>
+        </div>
+
         <!-- Dedicated Custom Command Chain Builder Panel -->
         <div id="chain-builder-container" class="chain-builder-container hidden">
           <div class="chain-builder-header">

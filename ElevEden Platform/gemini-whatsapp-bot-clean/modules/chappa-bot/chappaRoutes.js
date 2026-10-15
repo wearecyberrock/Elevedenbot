@@ -189,39 +189,104 @@ Provide a direct, technical breakdown:
     });
   }
 
+  function getGodEyeConfig(req) {
+    let directory = process.env.CHAPPA_GODEYE_DIR;
+    let url = process.env.CHAPPA_GODEYE_URL;
+
+    if (!directory) {
+      const candidates = [];
+      if (process.platform === 'win32') {
+        candidates.push('\\\\wsl$\\Ubuntu\\home\\code\\gods-eye-view');
+        candidates.push('\\\\wsl.localhost\\Ubuntu\\home\\code\\gods-eye-view');
+      }
+      candidates.push('/home/code/gods-eye-view');
+      if (process.env.HOME) candidates.push(path.join(process.env.HOME, 'gods-eye-view'));
+      candidates.push(path.resolve(process.cwd(), 'gods-eye-view'));
+      candidates.push(path.resolve(__dirname, '../../../gods-eye-view'));
+      for (const cand of candidates) {
+        try {
+          if (fs.existsSync(cand)) {
+            directory = cand;
+            break;
+          }
+        } catch (e) {}
+      }
+    }
+
+    if (!url) {
+      if (req && req.headers && req.headers.host) {
+        const hostOnly = req.headers.host.split(':')[0];
+        url = `http://${hostOnly}:4173`;
+      } else {
+        url = 'http://localhost:4173';
+      }
+    }
+
+    const isConfigured = !!directory || process.platform === 'win32' || fs.existsSync('/home/code/gods-eye-view');
+    return { directory: directory || '/home/code/gods-eye-view', url, configured: isConfigured };
+  }
+
   app.get('/api/godeye/status', async (req, res) => {
     const isRunning = await checkPort4173();
-    res.json({ running:isRunning,url:process.env.CHAPPA_GODEYE_URL||null,configured:!!process.env.CHAPPA_GODEYE_DIR });
+    const cfg = getGodEyeConfig(req);
+    res.json({ running: isRunning, url: cfg.url, configured: cfg.configured, directory: cfg.directory });
   });
 
   app.post('/api/godeye/boot', async (req, res) => {
+    const cfg = getGodEyeConfig(req);
     const alreadyRunning = await checkPort4173();
     if (alreadyRunning) {
-      return res.json({success:true,running:true,url:process.env.CHAPPA_GODEYE_URL||null});
+      return res.json({ success: true, running: true, url: cfg.url });
     }
 
     try {
-      const directory=process.env.CHAPPA_GODEYE_DIR;
-      if(!directory||!process.env.CHAPPA_GODEYE_URL)return res.status(409).json({error:'Optional viewer is not configured. Set its installed project directory and a reachable HTTPS URL; laptop localhost is not the cloud server.'});
-      const vite=path.join(directory,'node_modules','vite','bin','vite.js');
-      if(!fs.existsSync(vite))return res.status(409).json({error:'The viewer project or its dependencies are missing on this server.'});
-      godEyeProcess=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','4173'],{cwd:directory,windowsHide:true,stdio:['ignore','pipe','pipe']});
-      godEyeProcess.on('error',e=>{console.warn('[GodsEye] '+e.message);godEyeProcess=null;});
+      if (process.platform === 'win32') {
+        const distro = runtime.wsl()?.distro || 'Ubuntu';
+        godEyeProcess = spawn('wsl', [
+          '--distribution', distro,
+          '--cd', '/home/code/gods-eye-view',
+          '-e', './node_modules/.bin/vite',
+          '--host', '127.0.0.1',
+          '--port', '4173'
+        ], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      } else {
+        const directory = cfg.directory;
+        const viteBin = path.join(directory, 'node_modules', '.bin', 'vite');
+        const viteJs = path.join(directory, 'node_modules', 'vite', 'bin', 'vite.js');
+        if (fs.existsSync(viteBin)) {
+          godEyeProcess = spawn(viteBin, ['--host', '127.0.0.1', '--port', '4173'], { cwd: directory, stdio: ['ignore', 'pipe', 'pipe'] });
+        } else if (fs.existsSync(viteJs)) {
+          godEyeProcess = spawn(process.execPath, [viteJs, '--host', '127.0.0.1', '--port', '4173'], { cwd: directory, stdio: ['ignore', 'pipe', 'pipe'] });
+        } else {
+          godEyeProcess = spawn('npx', ['vite', '--host', '127.0.0.1', '--port', '4173'], { cwd: directory, stdio: ['ignore', 'pipe', 'pipe'] });
+        }
+      }
 
-      godEyeProcess.stdout.on('data', (d) => console.log('[GodsEye]', d.toString('utf8').trim()));
-      godEyeProcess.stderr.on('data', (d) => console.warn('[GodsEye Err]', d.toString('utf8').trim()));
+      godEyeProcess.on('error', e => {
+        console.warn('[GodsEye] ' + e.message);
+        godEyeProcess = null;
+      });
+
+      godEyeProcess.stdout?.on('data', (d) => console.log('[GodsEye]', d.toString('utf8').trim()));
+      godEyeProcess.stderr?.on('data', (d) => console.warn('[GodsEye Err]', d.toString('utf8').trim()));
       godEyeProcess.on('close', (code) => {
         console.log(`[GodsEye] Exited with code ${code}`);
         godEyeProcess = null;
       });
 
       // Poll until port 4173 is open
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; i < 25; i++) {
         await new Promise(r => setTimeout(r, 500));
         if (await checkPort4173()) break;
       }
 
-      const running=await checkPort4173();res.status(running?200:503).json({success:running,running,url:running?process.env.CHAPPA_GODEYE_URL:null,error:running?undefined:'Viewer did not become ready.'});
+      const running = await checkPort4173();
+      res.status(running ? 200 : 503).json({
+        success: running,
+        running,
+        url: running ? cfg.url : null,
+        error: running ? undefined : 'Viewer did not become ready in time.'
+      });
     } catch (e) {
       res.status(500).json({ error: e.message });
     }
@@ -231,6 +296,12 @@ Provide a direct, technical breakdown:
     if (godEyeProcess) {
       try { godEyeProcess.kill('SIGTERM'); } catch (e) {}
       godEyeProcess = null;
+    }
+    if (process.platform === 'win32') {
+      try {
+        const { execFile } = require('child_process');
+        execFile('wsl', ['--cd', '~', '-e', 'pkill', '-f', 'vite.*4173'], { windowsHide: true }, () => {});
+      } catch (e) {}
     }
     res.json({ success: true, running: false });
   });
