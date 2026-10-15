@@ -30,3 +30,12 @@ Left: core orb (click = Home) and breadcrumb. Right: search/command (Ctrl+K), no
 - Heavy effects (particles) pause when the tab is hidden or the user is typing in a form.
 - Every panel must work with the core disabled (low-power mode) and by keyboard.
 - Test: existing dashboard entry tests plus a puppeteer check that the core element persists across navigation.
+
+## Update (2026-10-15): Claude-style layout (built)
+- **Top bar:** Home · **Toolkit ▾** (WhatsApp Studio, Chappa, Quantgent; each with a one-line description) · **Skills ▾** (one-click jobs sent to Eden, e.g. "Make a new WhatsApp bot"). Admin pages stay in the gear menu.
+- **Home:** the core is big and centred with the prompt under it. When Eden answers, the core moves aside and the answer opens next to it. Answers render tables, lists, headings and code (`public/eden/render.js`, DOM only, never innerHTML).
+- **Tool open:** Eden moves into a left column (dimmed core, status, Ask Eden, Low power). The tool fills the panel on the right. **Focus** shrinks Eden to a slim rail so the tool gets the full width. On phones Eden becomes a strip under the top bar.
+- **Loading:** progress line on the panel header plus a spinner with elapsed seconds. After 10 s it says the server is slow and offers Try again / New tab. A page that fails shows a clear message instead of a blank or broken frame.
+- **Sign-in:** the core stays big in the centre and the sign-in is a glass card with a lock that sits over it.
+- **Colours:** graphite surfaces (easy on the eyes, like most AI tools), Jarvis glow kept for the core, accents and live states.
+- **Apps inside the panel** (Chappa, Quantgent) must not show their own Eden core when embedded, and should use tabs/dropdowns instead of rows of big cards. Tasks T-007 (Chappa) and T-008 (Quantgent).

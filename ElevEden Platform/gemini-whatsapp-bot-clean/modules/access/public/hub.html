@@ -51,6 +51,7 @@
 
 <script src="/eden/shell.js"></script>
 <script src="/eden/core.js"></script>
+<script src="/eden/render.js"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -72,7 +73,7 @@
     $('outQ').textContent = question ? '› ' + question : '';
     $('outActions').replaceChildren();
     $('outBar').hidden = true;
-    const body = $('outBody'); body.textContent = ''; body.classList.add('typing');
+    const body = $('outBody'); body.textContent = ''; body.classList.remove('rendered'); body.classList.add('typing');
     return new Promise(done => {
       if (!text) { body.classList.remove('typing'); return done(); }
       let i = 0;
@@ -81,7 +82,7 @@
         i = Math.min(text.length, i + step);
         body.textContent = text.slice(0, i);
         core.level(0.45 + Math.random() * 0.45);
-        if (i >= text.length) { clearInterval(typer); body.classList.remove('typing'); core.level(0); done(); }
+        if (i >= text.length) { clearInterval(typer); body.classList.remove('typing'); if (window.EdenRender) { body.replaceChildren(window.EdenRender(text)); body.classList.add('rendered'); } core.level(0); done(); }
       }, 18);
     });
   }

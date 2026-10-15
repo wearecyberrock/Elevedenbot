@@ -43,6 +43,11 @@ const globalClients = new ClientRegistry();
 const liveSimulator = new LiveSimulator();
 
 const app = express();
+// nginx terminates HTTPS on the VPS. Trust only the local proxy so req.protocol is https there
+// (the write check compares it with the browser's Origin).
+app.set('trust proxy', 'loopback');
+// Compress text responses (HTML, JS, CSS, JSON). Optional so a missing install never stops the server.
+try { app.use(require('compression')()); } catch { console.warn('compression not installed; responses are sent uncompressed'); }
 
 const { AccessService } = require('./modules/access/accessService');
 const { isFullClient } = require('./modules/access/policy');
@@ -53,10 +58,15 @@ const {ProviderPool}=require('./modules/instances/providerPool');
 const platform=createPlatform();
 globalManager.platform=platform;
 
+// Logged-in responses default to no-store. Scripts, styles, images and fonts are the same for everyone,
+// so let the browser keep them and check back with a cheap 304 instead of downloading them on every page.
+function cacheStatic(res, file) {
+  if (/\.(js|css|png|jpe?g|svg|webp|gif|ico|woff2?|ttf|mp3|wav)$/i.test(file)) res.set('Cache-Control', /[\\/]vendor[\\/]/.test(file) ? 'private, max-age=86400' : 'private, no-cache');
+}
 app.get('/burmonte', (req,res)=>res.sendFile(path.join(__dirname,'public/index.html')));
 
 // Serve static files from public/
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'public'), { setHeaders: cacheStatic }));
 
 const MULTI_BOT_CONFIG_FILE = path.join(__dirname, 'knowledge', 'multi_bot_config.json');
 function getMultiBotConfig() {
@@ -183,7 +193,7 @@ customer data or results. If you are unsure, say so. The operator's role is "${a
 
 app.get(['/quantgent','/quantgent/'], (req,res) => res.redirect('/quantgent/trader'));
 app.get('/quantgent/study', (req,res) => res.sendFile(path.join(__dirname,'modules','quantgent','public','index.html')));
-app.use('/quantgent', express.static(path.join(__dirname, 'modules', 'quantgent', 'public')));
+app.use('/quantgent', express.static(path.join(__dirname, 'modules', 'quantgent', 'public'), { setHeaders: cacheStatic }));
 
 // ---- QUANTGENT & TRADINGVIEW WEBHOOK API ROUTES ----
 const tvAlerts = [];
@@ -234,7 +244,7 @@ app.post('/api/tools/exec', express.json(), async (req, res) => {
   }
 });
 
-app.use('/chappa', express.static(path.join(__dirname, 'modules', 'chappa-bot', 'public')));
+app.use('/chappa', express.static(path.join(__dirname, 'modules', 'chappa-bot', 'public'), { setHeaders: cacheStatic }));
 app.use('/media', express.static(path.join(__dirname, 'media_store')));
 
 // One-click tester report: failures + recent chats + usage (for sending to the developer)

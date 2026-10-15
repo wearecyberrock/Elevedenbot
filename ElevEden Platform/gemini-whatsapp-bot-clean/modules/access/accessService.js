@@ -203,7 +203,8 @@ class AccessService {
         const origin = req.headers.origin;
         if (
           (actor.cookie && req.headers["x-eleveden-request"] !== "1") ||
-          (origin && origin !== `${req.protocol}://${req.get("host")}`)
+          // Same host is what matters. Behind nginx the app may see http while the browser sends an https Origin.
+          (origin && ![`http://${req.get("host")}`, `https://${req.get("host")}`].includes(origin))
         )
           return res.status(403).json({ error: "Request verification failed" });
       }

@@ -197,28 +197,103 @@ h1,h2,h3{font-family:var(--display);letter-spacing:-.8px;margin:0}
 .prompt-box,.jarvis-out,.edc-panel,.hud-surface,.hud-context{backdrop-filter:blur(18px)}
 .jarvis,.jarvis-core,.jarvis-out{transition-duration:var(--hud-motion);transition-delay:0s}
 .jarvis-out,.prompt-box,.tile{background:var(--glass);border-color:var(--edge)}
-.hud-presence{position:fixed;left:24px;top:84px;width:160px;height:160px;padding:0;border:0;background:transparent;cursor:pointer;z-index:51;color:var(--ink)}
-.hud-presence .jarvis-core{width:100%;height:100%;opacity:.25;transition:opacity 200ms}
-.hud-presence:hover .jarvis-core,.hud-presence:focus-visible .jarvis-core{opacity:.65}
-.hud-presence .jarvis-core[data-state=thinking],.hud-presence .jarvis-core[data-state=answering]{opacity:.6}
-.hud-surface{margin:24px 24px 100px 208px;min-height:calc(100dvh - 190px);border:1px solid var(--edge);border-radius:20px;background:var(--glass);box-shadow:var(--shadow);overflow:hidden}
-.hud-head{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--edge)}
-.hud-head>div{flex:1;min-width:0}.hud-title{font-size:22px;overflow-wrap:anywhere}
-.hud-content{display:grid;grid-template-columns:minmax(0,1fr) 200px;min-height:calc(100dvh - 280px)}
-.hud-content iframe{width:100%;height:calc(100dvh - 280px);min-height:460px;border:0;background:transparent}
-.hud-context{padding:20px 16px;border-left:1px solid var(--edge);font-size:13px;color:var(--muted);background:color-mix(in srgb,var(--accent) 8%,var(--glass))}
-.hud-context h2{font-size:17px;color:var(--ink)}.hud-context .btn{margin-bottom:10px;width:100%;font-size:12px}
-.hud-power[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
-.app-nav a[data-hud-current]{background:var(--panel-2);color:var(--ink)}
-body[data-hud-state=signin] .hud-presence{left:calc(50% - 110px);top:76px;width:220px;height:220px;z-index:0}
-body[data-hud-state=signin] .hud-surface{position:relative;z-index:1;margin:150px auto 100px;width:min(760px,calc(100% - 32px))}
-body[data-hud-state=signin] .hud-content{grid-template-columns:minmax(0,1fr)}
-body[data-hud-state=signin] .hud-context{border-left:0;border-top:1px solid var(--edge)}
-body[data-low-power=true] .hud-presence::after{content:'Eden · Home';display:grid;place-items:center;position:absolute;inset:0;border:1px solid var(--edge);border-radius:50%;font-weight:700;background:var(--glass)}
-body[data-low-power=true] #core::before{content:'E.D.E.N.';font:700 28px var(--display);color:var(--accent)}
-body[data-low-power=true] .out-dot,body[data-low-power=true] .out-bar span{animation:none}
-@media(max-width:1000px){.hud-content{grid-template-columns:minmax(0,1fr)}.hud-context{border-left:0;border-top:1px solid var(--edge);display:flex;align-items:center;gap:12px;flex-wrap:wrap}.hud-context .btn{width:auto;margin:0}.hud-context p{margin:0}.hud-context p:last-child{display:none}}
-@media(max-width:700px){.hud-presence{left:12px;top:72px;width:48px;height:48px}.hud-surface{margin:70px 10px 90px;border-radius:14px}.hud-head{padding:12px;flex-wrap:wrap}.hud-head .hud-standalone{font-size:11px}.hud-content iframe{height:calc(100dvh - 310px);min-height:400px}.hud-context{padding:12px}.hud-context h2{display:none}body[data-hud-state=signin] .hud-surface{margin-top:140px}.hud-presence::after{font-size:10px}}
 @media(prefers-reduced-motion:reduce){:root{--hud-motion:120ms}.jarvis,.jarvis-core{transition:none}.out-dot,.out-bar span,.out-body.typing::after,.prompt-mic.on{animation:none!important}}
 
 #core[data-core-unavailable=true]::before{content:'E.D.E.N.';font:700 28px var(--display);color:var(--accent)}
+
+/* ---------- Eden layout (Claude-style): Home = core in the centre. A tool opens on the right,
+   Eden moves into a column on the left (dimmed core, status, Ask Eden). Focus gives the tool the whole width. ---------- */
+:root,:root[data-theme=dark]{
+  /* Graphite surfaces are easy on the eyes for long sessions; the Jarvis glow stays on the core and live accents. */
+  --bg:#090c12;--panel:#11151d;--panel-2:#171c26;--field:#0d1118;--line:#ffffff12;--line-2:#ffffff22;
+  --bg-glow-1:#2f7cf614;--bg-glow-2:#33c3f00f;--muted:#97a1b8;--faint:#6c7690;
+}
+:root{--top:62px;--side:288px}
+.app-nav{overflow:visible}
+.app-menu{position:relative}
+.app-menu summary{display:flex;align-items:center;gap:6px;padding:8px 13px;border-radius:10px;color:var(--muted);font-weight:600;font-size:14px;cursor:pointer;list-style:none;white-space:nowrap}
+.app-menu summary::-webkit-details-marker{display:none}
+.app-menu summary::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px);opacity:.7}
+.app-menu summary:hover,.app-menu[open] summary,.app-menu[data-current] summary{color:var(--ink);background:var(--panel-2)}
+.app-menu-list{position:absolute;left:0;top:calc(100% + 8px);z-index:60;width:300px;max-width:calc(100vw - 24px);padding:6px;background:var(--panel);border:1px solid var(--line-2);border-radius:14px;box-shadow:var(--shadow);display:grid;gap:2px}
+.app-menu-list a,.app-menu-list button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:0;border-radius:10px;background:none;text-align:left;text-decoration:none;color:var(--ink);font-weight:600;font-size:14px;cursor:pointer}
+.app-menu-list a:hover,.app-menu-list button:hover,.app-menu-list a:focus-visible,.app-menu-list button:focus-visible,.app-menu-list a[aria-current]{background:var(--panel-2)}
+.app-menu-list i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--c)}
+.app-menu-list span{display:grid}.app-menu-list small{color:var(--muted);font-weight:500;font-size:12px}
+.app-nav a[data-hud-current]{background:var(--panel-2);color:var(--ink)}
+
+.hud-side{position:fixed;left:0;top:var(--top);bottom:0;width:var(--side);z-index:40;display:flex;flex-direction:column;align-items:center;gap:8px;padding:18px 16px;border-right:1px solid var(--line);background:color-mix(in srgb,var(--bg) 70%,transparent);transition:width var(--hud-motion)}
+.hud-presence{position:relative;width:240px;height:240px;flex:none;padding:0;border:0;background:transparent;cursor:pointer;color:var(--ink);transition:width var(--hud-motion),height var(--hud-motion)}
+.hud-presence .jarvis-core{width:100%;height:100%;opacity:.25;transition:opacity 200ms}
+.hud-presence:hover .jarvis-core,.hud-presence:focus-visible .jarvis-core{opacity:.65}
+.hud-presence .jarvis-core[data-state=thinking],.hud-presence .jarvis-core[data-state=answering],.hud-presence .jarvis-core[data-state=navigating]{opacity:.6}
+.hud-context{width:100%;font-size:13px;color:var(--muted)}
+.hud-context h2{font-size:15px;letter-spacing:.2em;color:var(--accent);margin:0 0 4px}
+.hud-status{margin:0 0 12px;color:var(--ink)}
+.hud-context .btn{width:100%;margin-bottom:8px;font-size:13px}
+.hud-hint{font-size:12px;color:var(--faint)}
+.hud-power[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+
+.hud-surface{position:relative;margin:14px 14px 14px calc(var(--side) + 14px);height:calc(100dvh - var(--top) - 28px);display:flex;flex-direction:column;border:1px solid var(--edge);border-radius:18px;background:var(--glass);box-shadow:var(--shadow);overflow:hidden;transition:margin var(--hud-motion)}
+.hud-head{position:relative;display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.hud-head>div{flex:1;min-width:0}.hud-head .eyebrow{font-size:10px}
+.hud-title{font-size:18px;margin:0;overflow-wrap:anywhere}
+.hud-wide[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.hud-progress{position:absolute;left:0;right:0;bottom:-1px;height:2px;overflow:hidden;opacity:0;transition:opacity .2s}
+.hud-progress::before{content:'';position:absolute;inset:0;width:35%;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:hud-slide 1.1s linear infinite}
+body[data-hud-loading=true] .hud-progress{opacity:1}
+@keyframes hud-slide{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+.hud-content{position:relative;flex:1;min-height:0}
+.hud-content iframe{display:block;width:100%;height:100%;border:0;background:transparent}
+.hud-loading{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;padding:24px;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(6px)}
+.hud-loading b{font:600 18px var(--display)}.hud-loading p{margin:0;color:var(--muted);max-width:360px}
+.hud-loading-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.hud-spinner{width:46px;height:46px;border-radius:50%;border:3px solid var(--line-2);border-top-color:var(--accent);animation:hud-spin .9s linear infinite}
+@keyframes hud-spin{to{transform:rotate(360deg)}}
+
+/* Focus: Eden shrinks to a slim rail with a small core. */
+body[data-hud-wide=true]{--side:76px}
+body[data-hud-wide=true] .hud-side{padding:14px 8px}
+body[data-hud-wide=true] .hud-presence{width:56px;height:56px}
+body[data-hud-wide=true] .hud-context{display:none}
+
+/* Sign-in: the core stays big in the centre and a glass lock card sits over it. */
+body[data-hud-state=signin] .hud-side{left:0;right:0;width:auto;border:0;background:none;pointer-events:none;padding-top:40px}
+body[data-hud-state=signin] .hud-presence{width:360px;height:360px;pointer-events:auto}
+body[data-hud-state=signin] .hud-presence .jarvis-core{opacity:.55}
+body[data-hud-state=signin] .hud-context{display:none}
+body[data-hud-state=signin] .hud-surface{z-index:45;width:min(500px,calc(100% - 24px));height:auto;min-height:440px;margin:250px auto 40px;border-radius:22px;background:color-mix(in srgb,var(--panel) 62%,transparent);backdrop-filter:blur(22px);overflow:visible}
+body[data-hud-state=signin] .hud-surface::before{content:'\1F512';position:absolute;top:0;left:50%;transform:translate(-50%,-50%);z-index:2;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--edge);background:var(--panel);font-size:18px}
+body[data-hud-state=signin] .hud-content iframe{height:470px;border-radius:0 0 22px 22px}
+body[data-hud-state=signin] .hud-wide{display:none}
+
+body[data-low-power=true] .hud-presence::after{content:'E';display:grid;place-items:center;position:absolute;inset:0;border:1px solid var(--edge);border-radius:50%;font:700 22px var(--display);background:var(--glass)}
+body[data-low-power=true] #core::before{content:'E.D.E.N.';font:700 28px var(--display);color:var(--accent)}
+body[data-low-power=true] .out-dot,body[data-low-power=true] .out-bar span{animation:none}
+
+/* Phones and small tablets: Eden becomes a strip under the top bar. */
+@media(max-width:860px){
+  :root{--side:0px}
+  .hud-side,body[data-hud-wide=true] .hud-side{right:0;bottom:auto;width:auto;height:60px;flex-direction:row;padding:6px 12px;border-right:0;border-bottom:1px solid var(--line)}
+  .hud-presence,body[data-hud-wide=true] .hud-presence{width:46px;height:46px}
+  .hud-context,body[data-hud-wide=true] .hud-context{display:flex;align-items:center;gap:8px;min-width:0}
+  .hud-context h2,.hud-hint,.hud-command{display:none}
+  .hud-status{margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hud-context .btn{width:auto;margin:0;font-size:12px}
+  .hud-surface,body[data-hud-wide=true] .hud-surface{margin:68px 8px 8px;height:calc(100dvh - var(--top) - 76px);border-radius:14px}
+  .hud-wide{display:none}
+  .hud-head{padding:8px 10px;flex-wrap:wrap}
+  body[data-hud-state=signin] .hud-side{height:auto}
+  body[data-hud-state=signin] .hud-presence{width:220px;height:220px}
+  body[data-hud-state=signin] .hud-surface{margin-top:190px}
+}
+@media(prefers-reduced-motion:reduce){.hud-progress::before,.hud-spinner{animation-duration:3s}}
+body[data-hud-state=app] .app-top-in,body[data-hud-state=signin] .app-top-in{max-width:none}
+@media(max-width:600px){.app-top-in{gap:6px;padding:0 10px}.app-nav{gap:0}.app-nav>a{display:none}.app-menu summary{padding:8px 9px}.app-theme{display:none}.app-menu{position:static}.app-menu-list{position:fixed;left:10px;right:10px;top:calc(var(--top) - 4px);width:auto}}
+/* Eden output: rendered answers (tables, lists, code) */
+.out-body.rendered{white-space:normal;max-height:min(52vh,460px)}
+.out-body.rendered .eo-p{margin:0 0 10px}.out-body.rendered .eo-h{margin:12px 0 6px;font:700 16px var(--display);color:var(--accent,var(--brand-1))}
+.out-body.rendered .eo-list{margin:0 0 10px;padding-left:22px}.out-body.rendered li{margin:3px 0}
+.out-body.rendered code{font:13px var(--mono);background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:1px 5px}
+.out-body.rendered .eo-code{margin:0 0 10px;padding:12px;overflow:auto;background:var(--field);border:1px solid var(--line);border-radius:10px}.out-body.rendered .eo-code code{border:0;padding:0;background:none;white-space:pre}
+.out-body.rendered .eo-table{overflow:auto;margin:0 0 12px;border:1px solid var(--line-2);border-radius:10px}.out-body.rendered table{border-collapse:collapse;width:100%;font-size:14px}.out-body.rendered th,.out-body.rendered td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line)}.out-body.rendered th{background:var(--panel-2);font-weight:700}.out-body.rendered tr:last-child td{border-bottom:0}

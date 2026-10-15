@@ -33,11 +33,11 @@ const root = path.resolve(__dirname, '..');
   const appFrame=()=>page.frames().find(f=>f.parentFrame()===page.mainFrame());
   // The app frame can finish a second load right after its first selector appears; retry the action on the fresh frame.
   const inFrame=async(method,...args)=>{for(let i=0;;i++){try{return await appFrame()[method](...args);}catch(e){if(i>=4||!/context|document|detached|navigation/i.test(e.message))throw e;await new Promise(r=>setTimeout(r,250));}}};
-  await page.click('.app-nav a[href="/studio"]');
+  await page.click('.app-toolkit summary');await page.click('.app-nav a[href="/studio"]');
   await page.waitForFunction(()=>location.pathname==='/studio');
   await appFrame().waitForSelector('#newBtn');await stable();
-  assert.equal(await page.$eval('.hud-presence .jarvis-core',e=>getComputedStyle(e).opacity),'0.25');
-  await page.click('.app-nav a[href="/quantgent/"]');
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.hud-presence .jarvis-core')).opacity==='0.25'); // dimmed once the tool has loaded
+  await page.click('.app-toolkit summary');await page.click('.app-nav a[href="/quantgent/"]');
   await page.waitForFunction(()=>location.pathname.startsWith('/quantgent'));
   // Workstation uses its own sign-in, not the platform identity.
   await page.evaluate(()=>window.EdenWorkspace.navigate('/quantgent/trader'));
