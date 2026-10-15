@@ -107,7 +107,7 @@ socket.on('run_started', (data) => {
   parsedOutputView.innerHTML = `<div class="empty-output"><i class="fa-solid fa-terminal fa-fade"></i> [Executing on the connected host] <code>${escapeHtml(data.fullCommandStr)}</code></div>`;
 
   // Auto switch to Raw Terminal view for raw/interactive programs so live output is visible immediately
-  if (data.outputParser === 'raw' || data.toolId === 'hackingtool') {
+  if (data.outputParser === 'raw' || data.toolId === 'super_osint' || data.toolId === 'defense_guard') {
     if (toggleRawBtn) toggleRawBtn.click();
   }
 });
@@ -496,8 +496,7 @@ function selectTool(tool) {
 
   // Auto-sync directory to tool if mapping exists
   const TOOL_DIR_MAPPINGS = {
-    'theharvester': 'theHarvester',
-    'hackingtool': 'my_osint_env/hackingtool',
+    'gods_eye_view': 'gods-eye-view',
     'osint-toolkit': 'osint-toolkit',
     'redhawk': 'RED_HAWK'
   };
@@ -1964,14 +1963,7 @@ function renderFilteredTree(query) {
         bootBtn.onclick = async (e) => {
           e.stopPropagation();
           explorerModal.classList.add('hidden');
-          if (item.name === 'hackingtool') {
-            const htTool = allTools.find(t => t.id === 'hackingtool');
-            if (htTool) {
-              selectTool(htTool);
-              if (toggleRawBtn) toggleRawBtn.click();
-              await executeCommandDirect('hackingtool', 'launch_interactive', {});
-            }
-          } else if (item.name.endsWith('.py')) {
+          if (item.name.endsWith('.py')) {
             const pyTool = allTools.find(t => t.id === 'python3');
             if (pyTool) {
               selectTool(pyTool);

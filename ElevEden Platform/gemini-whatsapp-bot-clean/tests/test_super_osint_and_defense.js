@@ -30,6 +30,13 @@ assert.ok(nmapTool, "nmap tool must be loaded");
 const exifTool = loader.get("exiftool");
 assert.ok(exifTool, "exiftool tool must be loaded");
 
+// Assert redundant tools are removed
+const removedTools = ['sherlock', 'maigret', 'holehe', 'theharvester', 'hackingtool', 'httpx'];
+for (const id of removedTools) {
+  assert.equal(loader.get(id), undefined, `Redundant tool "${id}" must be removed`);
+}
+assert.equal(tools.length, 17, "Total tools must be exactly 17 after cleanup");
+
 console.log("   ✅ Tool loader specifications verified! (Total tools: " + tools.length + ")\n");
 
 // 2. Python Engine Script Execution Test
