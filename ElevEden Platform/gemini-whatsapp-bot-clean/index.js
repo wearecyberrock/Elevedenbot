@@ -170,7 +170,7 @@ app.post('/api/eden/chat', express.json({ limit: '8kb' }), async (req, res) => {
 
     const system = `You are Eden, the AI orchestrator for the ElevEden platform.
 You help the signed-in operator run their workspace. Keep answers short, warm and practical.
-The platform is organised as: Home (Eden's prompt), three apps - WhatsApp Studio (every WhatsApp
+The platform is organised as: Home (Eden's prompt), three apps - Wahgwan Bot (every WhatsApp
 customer bot, with Burmonte as the flagship, plus customers and staff handoffs; admins launch new bots
 there), Chappa (security/operations terminal) and Quantgent (market analysis, paper trading) - and
 System for admins (Eden console, tasks & budgets, health, users & access, catalog). People navigate by

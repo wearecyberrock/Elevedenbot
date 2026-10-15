@@ -51,7 +51,7 @@
    if(/chappa/.test(p)||bot==='chappa')return ['chappa','Chappa'];
    if(/quantgent/.test(p)||bot==='quantgent')return ['quantgent','Quantgent'];
    if(/^\/angel/.test(p))return ['angel','Angel'];
-   if(/^\/(studio|bots|business|burmonte)/.test(p))return ['whatsapp','WhatsApp Studio'];
+   if(/^\/(studio|bots|business|burmonte)/.test(p))return ['whatsapp','Wahgwan Bot'];
    return ['eden',p==='/system'?'System':p==='/access'?'Users & access':p==='/login'?'Sign in':'Eden'];
   }
   function paint(u){
@@ -163,7 +163,7 @@
  window.EdenWorkspace=createHUD();
 
  const normal=s=>String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
- const widget=document.createElement('div');widget.className='eden-switch';widget.innerHTML='<button type="button" class="eden-switch-open" aria-expanded="false" aria-controls="eden-switch-panel">◈ Workspaces</button><button type="button" class="eden-switch-mic" aria-pressed="false">◉ Voice</button>';
+ const widget=document.createElement('div');widget.className='eden-switch';widget.innerHTML='<button type="button" class="eden-switch-open" aria-expanded="false" aria-controls="eden-switch-panel">Workspaces</button><button type="button" class="eden-switch-mic" aria-pressed="false">Voice</button>';
  const panel=document.createElement('section');panel.id='eden-switch-panel';panel.className='eden-switch-panel';panel.hidden=true;panel.innerHTML='<button type="button" class="eden-close" aria-label="Close workspaces">×</button><h2>Your workspaces</h2><div class="eden-switch-links"></div><p>Enable Voice, then say “open Chappa”, “open Quantgent” or “open” followed by your business name.</p>';
  const status=document.createElement('div');status.className='eden-switch-status';status.setAttribute('role','status');
  document.body.append(widget,panel,status);
@@ -205,7 +205,7 @@
  if(location.pathname==='/hub'){setInterval(()=>{if(!document.hidden&&!window.EdenWorkspace?.current?.())load(true).catch(()=>{});},30000);window.addEventListener('focus',()=>load(true).catch(()=>{}));}
  window.addEventListener('eden-refresh-workspaces',()=>load(true).catch(()=>{}));
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
- function stop(){enabled=false;clearTimeout(restart);recognition?.abort();mic.setAttribute('aria-pressed','false');mic.textContent='◉ Voice';}
+ function stop(){enabled=false;clearTimeout(restart);recognition?.abort();mic.setAttribute('aria-pressed','false');mic.textContent='Voice';}
  function listen(){
   if(!enabled)return;recognition=new Recognition();recognition.lang='en-US';recognition.continuous=true;recognition.interimResults=false;
   recognition.onresult=async e=>{for(let i=e.resultIndex;i<e.results.length;i++){if(!e.results[i].isFinal)continue;const spoken=normal(e.results[i][0].transcript);const match=spoken.match(/^(?:please )?(?:open|launch|switch to|go to|show)(?: the)? (.+?)(?: please)?$/);if(!match)continue;await load().catch(()=>{});const target=match[1].replace(/ (?:bot|workspace)$/,'');const matches=registry.filter(w=>w.aliases.some(a=>normal(a).replace(/ (?:bot|workspace)$/,'')===target));const found=matches.length===1?matches[0]:null;if(found?.accessible===false){say('Permission required for '+found.name+'.');return;}if(found){stop();say('Opening '+found.name+'…');if(!window.EdenWorkspace?.navigate(found.url))location.href=found.url;return;}say('No matching workspace. Say “open” and a name from Workspaces.');}};
@@ -213,6 +213,6 @@
   recognition.onend=()=>{if(enabled)restart=setTimeout(listen,400);};
   try{recognition.start();}catch{stop();say('Could not start voice. Try again.');}
  }
- mic.onclick=async()=>{if(enabled){stop();say('Voice navigation off.');return;}if(!Recognition){say('Voice navigation needs a supported browser, such as Chrome. Use Workspaces instead.');return;}try{await load();enabled=true;mic.setAttribute('aria-pressed','true');mic.textContent='◉ Listening';say('Listening. Say “open” and your bot or business name.');listen();}catch{say('Could not load workspaces. Try refreshing.');}};
+ mic.onclick=async()=>{if(enabled){stop();say('Voice navigation off.');return;}if(!Recognition){say('Voice navigation needs a supported browser, such as Chrome. Use Workspaces instead.');return;}try{await load();enabled=true;mic.setAttribute('aria-pressed','true');mic.textContent='Listening';say('Listening. Say “open” and your bot or business name.');listen();}catch{say('Could not load workspaces. Try refreshing.');}};
  window.addEventListener('pagehide',stop);
 })();

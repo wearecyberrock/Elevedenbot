@@ -31,7 +31,7 @@
   @media(prefers-color-scheme:dark){.edc-panel{background:#0B2239;color:#E7F0F7;border-color:#1D3B58}}
   html[data-theme=dark] .edc-panel,[data-theme=dark] .edc-panel{background:#0B2239;color:#E7F0F7;border-color:#1D3B58}
 
-  .edc-head{display:flex;align-items:center;gap:8px;padding:13px 15px;background:linear-gradient(120deg,#2f7cf6,#7c5cff);color:#fff}
+  .edc-head{display:flex;align-items:center;gap:8px;padding:13px 15px;background:var(--panel-2,#171c26);border-bottom:1px solid var(--line,#ffffff14);color:var(--ink,#e9edef)}
   .edc-head b{font:700 15px system-ui}.edc-head small{opacity:.85;font-size:12px;margin-right:auto}
   .edc-dot{width:9px;height:9px;border-radius:50%;background:#58f0a8;box-shadow:0 0 0 3px #58f0a833}
   .edc-x{margin-left:auto;background:#ffffff26;border:0;color:#fff;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:18px;line-height:1}
@@ -55,7 +55,7 @@
   .edc-input{flex:1;resize:none;border:1px solid #d9e1e7;border-radius:12px;padding:10px 12px;font:14px system-ui;color:inherit;background:#f4f7f9;max-height:140px}
   .edc-input:focus{outline:2px solid #2f7cf6;border-color:#2f7cf6}
   html[data-theme=dark] .edc-input,[data-theme=dark] .edc-input{background:#0F2B47;border-color:#1D3B58}
-  .edc-send{flex:0 0 auto;width:40px;height:40px;border:0;border-radius:12px;background:linear-gradient(120deg,#2f7cf6,#7c5cff);color:#fff;font-size:18px;cursor:pointer}
+  .edc-send{flex:0 0 auto;width:40px;height:40px;border:0;border-radius:12px;background:var(--accent,#2f7cf6);color:#fff;font-size:18px;cursor:pointer}
   .edc-send:hover{filter:brightness(1.08)}
   @media(prefers-reduced-motion:reduce){.edc-panel,.edc-launch{transition:none}}
   .eden-switch,.eden-switch-panel{display:none!important}
@@ -101,7 +101,7 @@
   const chipRow = panel.querySelector('.edc-chips');
 
   const CHIPS = [
-    ['WhatsApp Studio', 'open my whatsapp bots'],
+    ['Wahgwan Bot', 'open my whatsapp bots'],
     ['Make a new bot', 'make a new bot'],
     ['Open Chappa', 'open chappa'],
     ['Open Quantgent', 'open quantgent'],
@@ -156,7 +156,7 @@
     if (!t) return say('Type a command or a question.');
     if (/^(help|what can you do|commands|\?)$/.test(t))
       return say('I can open your workspaces and answer questions. Try: “open my whatsapp bots”, “open burmonte”, “make a new bot”, “open chappa”, “open quantgent”, “open system”, “go home”, or “sign out”. You can also just ask me a question.');
-    // Questions go to Eden's AI even when they mention an app ("what is WhatsApp Studio for?").
+    // Questions go to Eden's AI even when they mention an app ("what is Wahgwan Bot for?").
     // Navigation needs an explicit verb ("open chappa") or a short command ("chappa", "my bots").
     const question = /\?\s*$/.test(String(raw).trim()) || /^(what|whats|how|why|who|when|where|which|can|could|should|would|will|is|are|does|do|did|explain|tell me|describe|summari[sz]e|compare|in (one|two|three|\d+) sentences?)\b/.test(t);
     const explicit = /\b(open|launch|show me|go to|goto|take me to|switch to|bring up|navigate to|start)\b/.test(t);
@@ -174,7 +174,7 @@
 
     if (!nav && !makeBot) return null; // a longer sentence that isn't a command -> ask Eden
     if (makeBot || /\b(bot generator|whats ?app generator|new bot)\b/.test(t)) {
-      if (actor && !admin && !fullClient) return say('Only an administrator can launch new bots. Your bots are in WhatsApp Studio.', 'refuse');
+      if (actor && !admin && !fullClient) return say('Only an administrator can launch new bots. Your bots are in Wahgwan Bot.', 'refuse');
       return go('/instances/', 'the new-bot launcher');
     }
     if (/\bburmonte\b|\bbermonte\b/.test(t)) return go('/burmonte', 'Burmonte');
@@ -184,7 +184,7 @@
       return locked('quantgent') ? say('You don’t have permission for Quantgent. Ask an administrator for access.', 'refuse') : go('/quantgent/', 'Quantgent');
     if (/\b(customer|customers|leads|ledger)\b/.test(t)) return go('/customers', 'Customers');
     if (/\b(handoff|handoffs|staff desk)\b/.test(t)) return go('/business', 'Staff handoffs');
-    if (/\b(whats ?app|studio|my bots?|my dashboard|whatsapp dashboard)\b/.test(t)) return go('/studio', 'WhatsApp Studio');
+    if (/\b(whats ?app|wah ?gw?aa?n(?: ?bot)?|studio|my bots?|my dashboard|whatsapp dashboard)\b/.test(t)) return go('/studio', 'Wahgwan Bot');
     if (/\b(health|diagnostic|diagnostics)\b/.test(t) && admin) { try { localStorage.setItem('eden_tab', 'health'); } catch {} return go('/', 'System health'); }
     if (/\b(users|access|permissions|accounts)\b/.test(t) && admin) return go('/access', 'Users & access');
     if (/\b(catalog|catalogue|downloads)\b/.test(t)) return go('/catalog', 'Catalog');
@@ -222,7 +222,7 @@
 
   // handle(text) -> result (commands resolve instantly; questions go to Eden's AI).
   // ---------- Tools before AI: answers we can compute ourselves cost no tokens ----------
-  const TOOL_NOTE = '\n\n⚡ Answered by a tool — no AI cost.';
+  const TOOL_NOTE = '\n\nAnswered by a tool, so no AI cost.';
   function calc(expr) { // safe arithmetic: numbers, + - * / ^ ( ), "x% of y"
     let s = String(expr).toLowerCase().replace(/,/g, '').replace(/\bjmd|usd|\$/g, '').replace(/\btimes\b|×/g, '*').replace(/÷/g, '/')
       .replace(/(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)/g, '($1/100*$2)').replace(/(\d+(?:\.\d+)?)\s*%/g, '($1/100)').trim();
@@ -244,7 +244,7 @@
     if (/\b(bot|bots) (status|live|online|connected)\b|\b(status of|how are) (my )?bots\b|\bwhich bots\b|\bbot status\b/.test(t)) {
       try { const r = await fetch('/api/business'); if (!r.ok) throw 0; const d = await r.json(); const b = d.businesses || [];
         const live = b.filter(x => x.status === 'connected');
-        return say(b.length ? live.length + ' of ' + b.length + ' bots are live.\n' + b.map(x => (x.status === 'connected' ? '● ' : '○ ') + (x.label || x.id) + ' — ' + (x.status === 'connected' ? 'live' : 'offline') + (x.connection === 'cloud' ? ' (official API)' : '')).join('\n') + TOOL_NOTE : 'You have no bots yet.' + TOOL_NOTE, 'tool');
+        return say(b.length ? live.length + ' of ' + b.length + ' bots are live.\n' + b.map(x => '- ' + (x.label || x.id) + ' — ' + (x.status === 'connected' ? 'live' : 'offline') + (x.connection === 'cloud' ? ' (official API)' : '')).join('\n') + TOOL_NOTE : 'You have no bots yet.' + TOOL_NOTE, 'tool');
       } catch { return null; }
     }
     if (/\b(who|which customers?|anyone) (needs?|waiting|wants) (a )?(human|person|staff|help)\b|\bhandoffs? waiting\b|\bwaiting for (a )?(human|staff)\b/.test(t)) {

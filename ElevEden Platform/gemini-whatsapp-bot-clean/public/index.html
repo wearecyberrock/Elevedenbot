@@ -344,7 +344,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       <button role="tab" data-tab="nexus" aria-selected="false">Legacy connections</button>
     </div>
   </nav>
-  <nav class="workspace-nav" aria-label="Workspace"><span class="grp" aria-hidden="true">Go to</span><a href="/hub">⌂ Home</a><a href="/studio">WhatsApp Studio</a><a href="/burmonte">Burmonte console</a><a href="/business">Staff handoffs</a><a href="/system">System</a></nav>
+  <nav class="workspace-nav" aria-label="Workspace"><span class="grp" aria-hidden="true">Go to</span><a href="/hub">⌂ Home</a><a href="/studio">Wahgwan Bot</a><a href="/burmonte">Burmonte console</a><a href="/business">Staff handoffs</a><a href="/system">System</a></nav>
   <div class="rail-foot">
     <button type="button" class="rail-btn" id="themeToggle" aria-label="Switch between day and night mode" title="Day / night"><span class="ico"><svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span><span><span class="to-dark">Dark mode</span><span class="to-light">Light mode</span></span></button>
     <button type="button" class="rail-btn" id="powerSaveBtn" title="Toggle SuperPowerSave Mode for overnight running"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span><span id="powerSaveLabel">SuperPowerSave</span></button>
@@ -373,7 +373,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 
 <main>
 <section class="panel tab-off" data-tab="platform" style="grid-column:span 12;padding:0;overflow:hidden"><iframe data-src="/platform" title="Eden platform jobs and resources" style="width:100%;height:1150px;border:0"></iframe></section>
-<section class="panel tab-off" data-tab="health" style="grid-column:span 12;padding:20px"><h2>System health · 2.1.0</h2><p>Actual queues, phone state, provider checks, tool binaries and the practice account.</p><div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap"><button id="refreshHealth" type="button">Refresh system health</button><button id="runDiagnosticsBtn" type="button" style="background:#2f7cf6;color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;font-weight:600">⚡ Run Full Diagnostic Check & Auto-Evolution</button></div><pre id="systemHealth" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
+<section class="panel tab-off" data-tab="health" style="grid-column:span 12;padding:20px"><h2>System health · 2.1.0</h2><p>Actual queues, phone state, provider checks, tool binaries and the practice account.</p><div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap"><button id="refreshHealth" type="button">Refresh system health</button><button id="runDiagnosticsBtn" type="button" style="background:#2f7cf6;color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;font-weight:600">Run Full Diagnostic Check & Auto-Evolution</button></div><pre id="systemHealth" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
 <section class="panel tab-off" data-tab="customers" style="grid-column:span 12;padding:0"><iframe data-src="/customers" title="Customer directory" style="width:100%;height:85vh;border:0;border-radius:12px"></iframe></section>
 <section class="panel tab-off" data-tab="instances" style="grid-column:span 12;padding:0"><iframe data-src="/instances/" title="Business instances" style="width:100%;height:85vh;border:0;border-radius:12px"></iframe></section>
   <section class="panel queue" data-tab="live">
@@ -405,7 +405,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
         <li>Point the camera at the code above.</li>
       </ol>
       <div style="margin-top:16px;border-top:1px dashed var(--line);padding-top:14px;text-align:left">
-        <h4 style="font-size:13px;font-weight:700;margin-bottom:6px;color:#25D366">📱 Or Link with Phone Number (No Camera Needed)</h4>
+        <h4 style="font-size:13px;font-weight:700;margin-bottom:6px;color:#25D366">Or Link with Phone Number (No Camera Needed)</h4>
         <p style="font-size:12px;color:var(--muted);margin-bottom:8px">Generate an 8-digit code to link via WhatsApp &gt; Linked Devices &gt; Link with phone number instead.</p>
         <div style="display:flex;gap:6px;margin-bottom:10px">
           <input id="pairPhoneInput" type="tel" placeholder="e.g. 18768090451" style="flex:1;padding:8px 10px;font-size:13px;border:1px solid var(--line);border-radius:6px;background:#f8fafc" />
@@ -539,9 +539,9 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       <button data-f="human" aria-pressed="false">Needs human</button>
       <button data-f="quiet" aria-pressed="false" title="Bot spoke last and the client has not replied">Quiet</button>
       <button data-f="won" aria-pressed="false">Won</button>
-      <button id="openBroadcastBtn" type="button" style="background:linear-gradient(135deg,var(--blue),var(--violet));color:#fff;font-weight:700;border:0;border-radius:8px;padding:5px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;"><span>⚡</span> Auto-Send / Follow-up</button>
-      <button id="globalHuntBtn" type="button" title="Toggle Autonomous Closer Hunt Mode for ALL chats" style="background:#1e293b;color:#f8fafc;font-weight:700;border:1px solid #475569;border-radius:8px;padding:5px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">🎯 Hunt Mode (All): OFF</button>
-      <button id="huntNewLeadBtn" type="button" title="Have the AI text a new phone number first using the Hunt Mode opener" style="background:linear-gradient(135deg,#ea580c,#dc2626);color:#fff;font-weight:700;border:0;border-radius:8px;padding:5px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">🔥 Text First (New Lead)</button>
+      <button id="openBroadcastBtn" type="button" style="background:linear-gradient(135deg,var(--blue),var(--violet));color:#fff;font-weight:700;border:0;border-radius:8px;padding:5px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;"><span></span> Auto-Send / Follow-up</button>
+      <button id="globalHuntBtn" type="button" title="Toggle Autonomous Closer Hunt Mode for ALL chats" style="background:#1e293b;color:#f8fafc;font-weight:700;border:1px solid #475569;border-radius:8px;padding:5px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">Hunt Mode (All): OFF</button>
+      <button id="huntNewLeadBtn" type="button" title="Have the AI text a new phone number first using the Hunt Mode opener" style="background:linear-gradient(135deg,#ea580c,#dc2626);color:#fff;font-weight:700;border:0;border-radius:8px;padding:5px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">Text First (New Lead)</button>
       <input id="chatSearch" type="search" placeholder="Search chats  ( / )" aria-label="Search chats">
     </div>
     <div class="split">
@@ -550,8 +550,8 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
         <div id="chatHuntBar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface2);flex-wrap:wrap">
           <div style="font-size:13px;font-weight:700;color:var(--ink)" id="chatHuntTargetLabel">Select a chat</div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            <button id="chatHuntToggleBtn" type="button" style="font:inherit;font-size:12px;font-weight:700;padding:5px 10px;border-radius:7px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer">🎯 Hunt This Chat: OFF</button>
-            <button id="chatHuntPushBtn" type="button" title="Make the AI take the initiative and send the next closer message right now" style="font:inherit;font-size:12px;font-weight:700;padding:5px 11px;border-radius:7px;border:0;background:linear-gradient(135deg,#ea580c,#dc2626);color:#fff;cursor:pointer">🔥 AI Push / Text Now</button>
+            <button id="chatHuntToggleBtn" type="button" style="font:inherit;font-size:12px;font-weight:700;padding:5px 10px;border-radius:7px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer">Hunt This Chat: OFF</button>
+            <button id="chatHuntPushBtn" type="button" title="Make the AI take the initiative and send the next closer message right now" style="font:inherit;font-size:12px;font-weight:700;padding:5px 11px;border-radius:7px;border:0;background:linear-gradient(135deg,#ea580c,#dc2626);color:#fff;cursor:pointer">AI Push / Text Now</button>
           </div>
         </div>
         <div class="thread" id="thread"></div>
@@ -573,7 +573,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
     <header style="padding-bottom: 20px; border-bottom: 1px solid var(--line, rgba(255,255,255,0.1)); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
       <div>
         <h2 style="font-size: 20px; font-weight: 800; color: #fff; margin: 0 0 6px; display: flex; align-items: center; gap: 10px;">
-          🛑 Chat Response Killswitch
+          Chat Response Killswitch
           <span style="font-size: 11px; background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); padding: 2px 8px; border-radius: 10px; font-weight: 700;">LIVE INTERVENTION</span>
         </h2>
         <span style="font-size: 13px; color: var(--muted, #94a3b8);">
@@ -584,7 +584,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       <!-- Master Freeze Control -->
       <div style="background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 12px; padding: 10px 16px; display: flex; align-items: center; gap: 14px;">
         <div>
-          <div style="font-size: 12px; font-weight: 800; color: #fca5a5;">🚨 Emergency Master Freeze</div>
+          <div style="font-size: 12px; font-weight: 800; color: #fca5a5;">Emergency Master Freeze</div>
           <div id="globalFreezeLabel" style="font-size: 11px; color: #94a3b8;">Normal: AI replying to leads</div>
         </div>
         <button id="globalFreezeBtn" style="background: #334155; color: #f1f5f9; border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 7px 14px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.2s;">
@@ -599,7 +599,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       <!-- Card 1: Instant Single-Chat Shutdown Action -->
       <div style="background: var(--field, rgba(255,255,255,0.03)); border: 1px solid var(--line, rgba(255,255,255,0.1)); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px;">
         <div style="display: flex; align-items: center; gap: 8px;">
-          <span style="font-size: 18px;">🎯</span>
+          <span style="font-size: 18px;"></span>
           <h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #fff;">Shut Down Responses to a Chat</h3>
         </div>
         <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 1.4;">
@@ -627,7 +627,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
         </div>
 
         <button id="executeShutdownBtn" style="margin-top: 4px; background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; border: none; border-radius: 8px; padding: 11px 18px; font-size: 13px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.35); transition: opacity 0.15s;">
-          🛑 SHUT DOWN RESPONSES TO THIS CHAT
+          SHUT DOWN RESPONSES TO THIS CHAT
         </button>
 
         <div id="shutdownFeedback" style="display:none; font-size:12px; padding:8px 12px; border-radius:8px;"></div>
@@ -637,7 +637,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       <div style="background: var(--field, rgba(255,255,255,0.03)); border: 1px solid var(--line, rgba(255,255,255,0.1)); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 12px;">
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <div style="display: flex; align-items: center; gap: 8px;">
-            <span style="font-size: 18px;">🔕</span>
+            <span style="font-size: 18px;"></span>
             <h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #fff;">Currently Silenced Chats</h3>
           </div>
           <span id="silencedCountBadge" style="font-size: 11px; background: #ef4444; color: #fff; font-weight: 800; padding: 2px 8px; border-radius: 10px;">0 Silenced</span>
@@ -659,7 +659,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
         <div>
           <h3 style="margin: 0 0 4px; font-size: 15px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 8px;">
-            📋 All Conversations Response Directory
+            All Conversations Response Directory
             <span id="directoryTotalCount" style="font-size: 11px; color: #94a3b8; font-weight: 600;">(0 chats)</span>
           </h3>
           <span style="font-size: 12px; color: #94a3b8;">Quickly toggle AI responses on or off with 1 click across any conversation.</span>
@@ -686,7 +686,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       </div>
       <div style="display:flex; gap:10px;">
         <button id="nexusSubTabGrid" style="padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-solid); color: var(--ink); font-weight: 700; cursor: pointer;">Bots & Tools Matrix</button>
-        <a href="/chappa" target="_blank" style="padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">⚡ Open Chappa Workspace ↗</a>
+        <a href="/chappa" target="_blank" style="padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">Open Chappa Workspace ↗</a>
         <button id="saveHubConfigBtn" style="padding: 7px 16px; border-radius: 8px; border: 0; background: var(--good, #25D366); color: #fff; font-weight: 700; cursor: pointer;">Save Permissions</button>
       </div>
     </header>
@@ -770,7 +770,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <div>
               <h3 style="font-size: 16px; font-weight: 800; color: #00e676; margin: 0; display:flex; align-items:center; gap:6px;">
-                📈 Quantgent <span style="font-size: 10px; background: rgba(0, 230, 118, 0.15); color: #00e676; padding: 2px 6px; border-radius: 6px;">QUANT & RADAR</span>
+                Quantgent <span style="font-size: 10px; background: rgba(0, 230, 118, 0.15); color: #00e676; padding: 2px 6px; border-radius: 6px;">QUANT & RADAR</span>
               </h3>
               <span style="font-size: 11.5px; color: var(--muted);">Algorithmic Financial & Trading Intelligence</span>
             </div>
@@ -779,7 +779,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 
           <!-- Market Ticker simulation line -->
           <div style="background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(0, 230, 118, 0.2); border-radius: 10px; padding: 10px 12px; font-family: monospace; font-size: 12px; display:flex; justify-content:space-between; align-items:center;">
-            <span style="color: #00e676;">⚡ V75 / VOLATILITY RADAR</span>
+            <span style="color: #00e676;">V75 / VOLATILITY RADAR</span>
             <span style="color: #69f0ae; font-weight:700;">+3.42% ↗ BULLISH</span>
           </div>
 
@@ -803,7 +803,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
             <div style="display:flex; justify-content:space-between; align-items:center; margin-top: 4px;">
               <span style="font-size:12px; color: #69f0ae;">Live Radar Vision</span>
               <div style="display:flex; gap:6px;">
-                <button id="triggerQuantRadarBtn" style="padding: 5px 10px; font-size: 11.5px; border-radius: 6px; border: 0; background: #00e676; color: #000; cursor: pointer; font-weight: 800;">Scan 📡</button>
+                <button id="triggerQuantRadarBtn" style="padding: 5px 10px; font-size: 11.5px; border-radius: 6px; border: 0; background: #00e676; color: #000; cursor: pointer; font-weight: 800;">Scan </button>
                 <a href="/quantgent" target="_blank" style="padding: 5px 10px; font-size: 11.5px; border-radius: 6px; border: 1px solid rgba(0,230,118,0.4); background: rgba(0,230,118,0.1); color: #00e676; text-decoration: none; font-weight: 800; display:inline-block;">Open GUI ↗</a>
               </div>
             </div>
@@ -819,11 +819,11 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom: 16px; border-bottom: 1px solid var(--line); padding-bottom: 14px;">
           <div>
             <h3 style="font-size: 16px; font-weight: 800; color: var(--ink); margin: 0 0 4px; display:flex; align-items:center; gap:8px;">
-              🔌 Plug-and-Play Tool & Software "Pot" <span style="font-size: 11px; background: rgba(0, 172, 193, 0.2); color: var(--blue, #00acc1); padding: 2px 8px; border-radius: 8px;">Auto-Discovering</span>
+              Plug-and-Play Tool & Software "Pot" <span style="font-size: 11px; background: rgba(0, 172, 193, 0.2); color: var(--blue, #00acc1); padding: 2px 8px; border-radius: 8px;">Auto-Discovering</span>
             </h3>
             <span style="font-size: 12.5px; color: var(--muted);">Drop any script, open-source tool, or scraper into <code>/plugins</code> folder. Toggle resource-sharing across bots below.</span>
           </div>
-          <button id="rescanPluginsBtn" style="padding: 6px 14px; font-size: 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); font-weight: 700; cursor: pointer;">🔍 Scan /plugins Folder</button>
+          <button id="rescanPluginsBtn" style="padding: 6px 14px; font-size: 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); font-weight: 700; cursor: pointer;">Scan /plugins Folder</button>
         </div>
 
         <div id="pluginPotList" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px;">
@@ -866,7 +866,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       <div style="background: rgba(0,0,0,0.25); padding: 20px; border-radius: 14px; border: 1px solid rgba(186,104,200,0.3); grid-column: 1 / -1;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <div>
-            <h3 style="margin:0 0 4px 0; color:#ba68c8; font-size:16px;">🎮 Live Adversarial Simulation & Auto-Learning Lab</h3>
+            <h3 style="margin:0 0 4px 0; color:#ba68c8; font-size:16px;">Live Adversarial Simulation & Auto-Learning Lab</h3>
             <span style="font-size:12px; color:var(--muted);">Stress-test the Sales Bot with tough real-world personas, stream live color-coded messages into Live Activity, audit failure modes, and auto-implement learned rules directly to the Playbook.</span>
           </div>
           <span style="font-size:11px; background:rgba(186,104,200,0.2); color:#ba68c8; border:1px solid rgba(186,104,200,0.4); padding:3px 8px; border-radius:8px; font-weight:700;">SANDBOX LIVE SIMULATOR</span>
@@ -895,7 +895,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 
           <div style="display:flex; align-items:flex-end; gap:10px; margin-top:18px;">
             <button id="btnLaunchLiveSim" style="padding:9px 18px; background:linear-gradient(135deg, #ba68c8, #7c4dff); border:none; border-radius:8px; color:#fff; cursor:pointer; font-weight:700; font-size:13px; box-shadow:0 2px 10px rgba(186,104,200,0.3);">▶ Run Live Simulation & Learn</button>
-            <button id="btnViewLiveActivity" style="padding:9px 14px; background:var(--panel-solid); border:1px solid var(--line); border-radius:8px; color:var(--ink); cursor:pointer; font-weight:600; font-size:12px;">Go to Live Log 👁</button>
+            <button id="btnViewLiveActivity" style="padding:9px 14px; background:var(--panel-solid); border:1px solid var(--line); border-radius:8px; color:var(--ink); cursor:pointer; font-weight:600; font-size:12px;">Go to Live Log </button>
           </div>
         </div>
 
@@ -921,7 +921,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 <dialog id="broadcastDialog" style="border:1px solid var(--line); border-radius:18px; padding:22px; width:min(580px, 92vw); max-height:88vh; background:var(--panel-solid); color:var(--ink); box-shadow:0 30px 90px -20px #000c;">
   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
     <div>
-      <h3 style="margin:0; font-size:18px; font-weight:800; display:flex; align-items:center; gap:8px;"><span>⚡</span> Auto-Send / Follow-up Manager</h3>
+      <h3 style="margin:0; font-size:18px; font-weight:800; display:flex; align-items:center; gap:8px;"><span></span> Auto-Send / Follow-up Manager</h3>
       <p style="margin:4px 0 0; font-size:12px; color:var(--muted);">Send personalized check-ins to quiet leads or reach multiple contacts at once.</p>
     </div>
     <button id="closeBroadcastBtn" type="button" style="background:none; border:0; color:var(--muted); font-size:18px; cursor:pointer;">✕</button>
@@ -957,7 +957,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
   </div>
 
   <div style="background:rgba(47, 124, 246, 0.08); border:1px solid rgba(47, 124, 246, 0.25); border-radius:10px; padding:10px 14px; margin-bottom:16px; font-size:12px; color:var(--muted); line-height:1.45;">
-    💡 <strong>Anti-Spam Protection:</strong> The bot automatically spaces out outgoing messages by 2.5 seconds per lead. All follow-ups are recorded directly in memory and visible in your live chat.
+    <strong>Anti-Spam Protection:</strong> The bot automatically spaces out outgoing messages by 2.5 seconds per lead. All follow-ups are recorded directly in memory and visible in your live chat.
   </div>
 
   <div style="display:flex; justify-content:flex-end; gap:10px;">
@@ -1395,7 +1395,7 @@ function renderPeople(){
     const isHandoff = !!humanHandoffs[id];
     const isMuted = !!ignoredChats[id];
     const isHunting = typeof isChatHunting === 'function' && isChatHunting(id);
-    meta.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;background:#e2e8f0;padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px;color:#1e293b">${w.flag} ${w.country}</span>${isHunting ? '<span style="background:linear-gradient(135deg,#ea580c,#dc2626);color:#fff;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;">🔥 HUNT</span>' : ''}${isHandoff ? '<span style="background:#fee2e2;color:#dc2626;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #f87171">HUMAN</span>' : ''}${isMuted ? '<span style="background:#fef3c7;color:#b45309;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #fbbf24">MUTED</span>' : ''}<span class="stage st-${chatStage(id).key}">${chatStage(id).label}</span><span style="display:inline-block;color:var(--muted);font-size:12px">${w.phone}</span><span style="display:inline-block;color:var(--muted);font-size:11px">${h.length} msgs</span>`;
+    meta.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;background:#e2e8f0;padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px;color:#1e293b">${w.flag} ${w.country}</span>${isHunting ? '<span style="background:linear-gradient(135deg,#ea580c,#dc2626);color:#fff;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;">HUNT</span>' : ''}${isHandoff ? '<span style="background:#fee2e2;color:#dc2626;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #f87171">HUMAN</span>' : ''}${isMuted ? '<span style="background:#fef3c7;color:#b45309;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;border:1px solid #fbbf24">MUTED</span>' : ''}<span class="stage st-${chatStage(id).key}">${chatStage(id).label}</span><span style="display:inline-block;color:var(--muted);font-size:12px">${w.phone}</span><span style="display:inline-block;color:var(--muted);font-size:11px">${h.length} msgs</span>`;
 
     const lastMsg = h.length ? h[h.length - 1] : null;
     const prefix = !lastMsg ? '' : lastMsg.role !== 'model' ? '' : lastMsg.sender === 'staff' ? 'Staff: ' : 'Bot: ';
@@ -1726,9 +1726,9 @@ if (openBroadcastBtn && broadcastDialog) {
 
   socket.on('broadcast_complete', ({ sentCount, failCount, error }) => {
     startBroadcastBtn.disabled = false;
-    startBroadcastBtn.innerHTML = `🚀 Send to Selected (<span id="broadcastSendCount">${document.querySelectorAll('.broadcast-item-chk:checked').length}</span>)`;
+    startBroadcastBtn.innerHTML = `Send to Selected (<span id="broadcastSendCount">${document.querySelectorAll('.broadcast-item-chk:checked').length}</span>)`;
     if (error) {
-      alert('⚠️ ' + error);
+      alert('' + error);
       return;
     }
     broadcastDialog.close();
@@ -1738,10 +1738,10 @@ if (openBroadcastBtn && broadcastDialog) {
 
 socket.on('bot_checkup_result', ({ recipient, analysis, error }) => {
   if (error) {
-    alert('⚠️ Bot Check-up Error: ' + error);
+    alert('Bot Check-up Error: ' + error);
     return;
   }
-  if (confirm(`📋 AI Bot Check-up Audit for ${recipient}:\n\n${analysis}\n\nWould you like the AI to automatically generate and send a tailored follow-up check-in message to this lead right now?`)) {
+  if (confirm(`AI Bot Check-up Audit for ${recipient}:\n\n${analysis}\n\nWould you like the AI to automatically generate and send a tailored follow-up check-in message to this lead right now?`)) {
     socket.emit('broadcast_send', {
       recipients: [recipient],
       mode: 'auto',
@@ -1750,7 +1750,7 @@ socket.on('bot_checkup_result', ({ recipient, analysis, error }) => {
   }
 });
 
-/* ---------- 🔥 Hunt Mode (Proactive Closer & Text-First Engine) ---------- */
+/* ---------- Hunt Mode (Proactive Closer & Text-First Engine) ---------- */
 let huntModeState = { global: false, chats: {} };
 
 function isChatHunting(id) {
@@ -1766,12 +1766,12 @@ function updateHuntUI() {
 
   if (globalBtn) {
     if (huntModeState.global) {
-      globalBtn.textContent = '🔥 Hunt Mode (All): ON';
+      globalBtn.textContent = 'Hunt Mode (All): ON';
       globalBtn.style.background = 'linear-gradient(135deg,#ea580c,#dc2626)';
       globalBtn.style.borderColor = '#dc2626';
       globalBtn.style.color = '#fff';
     } else {
-      globalBtn.textContent = '🎯 Hunt Mode (All): OFF';
+      globalBtn.textContent = 'Hunt Mode (All): OFF';
       globalBtn.style.background = '#1e293b';
       globalBtn.style.borderColor = '#475569';
       globalBtn.style.color = '#f8fafc';
@@ -1782,7 +1782,7 @@ function updateHuntUI() {
     if (selected) {
       const w = whoIs(selected);
       const active = isChatHunting(selected);
-      targetLabel.innerHTML = `${w.hasRealName ? w.name : w.phone} <span style="font-weight:500;color:var(--muted)">(${chatStage(selected).label})</span> ${active ? '<span style="background:linear-gradient(135deg,#ea580c,#dc2626);color:#fff;font-size:11px;padding:2px 7px;border-radius:6px;margin-left:6px">🔥 HUNTING</span>' : ''}`;
+      targetLabel.innerHTML = `${w.hasRealName ? w.name : w.phone} <span style="font-weight:500;color:var(--muted)">(${chatStage(selected).label})</span> ${active ? '<span style="background:linear-gradient(135deg,#ea580c,#dc2626);color:#fff;font-size:11px;padding:2px 7px;border-radius:6px;margin-left:6px">HUNTING</span>' : ''}`;
     } else {
       targetLabel.textContent = 'Select a conversation';
     }
@@ -1792,12 +1792,12 @@ function updateHuntUI() {
     const chatActive = selected && isChatHunting(selected);
     toggleBtn.disabled = !selected;
     if (chatActive) {
-      toggleBtn.textContent = huntModeState.global ? '🔥 Hunt Active (Global)' : '🔥 Hunt This Chat: ON';
+      toggleBtn.textContent = huntModeState.global ? 'Hunt Active (Global)' : 'Hunt This Chat: ON';
       toggleBtn.style.background = 'linear-gradient(135deg,#ea580c,#dc2626)';
       toggleBtn.style.color = '#fff';
       toggleBtn.style.borderColor = '#dc2626';
     } else {
-      toggleBtn.textContent = '🎯 Hunt This Chat: OFF';
+      toggleBtn.textContent = 'Hunt This Chat: OFF';
       toggleBtn.style.background = 'var(--surface)';
       toggleBtn.style.color = 'var(--ink)';
       toggleBtn.style.borderColor = 'var(--line)';
@@ -1819,10 +1819,10 @@ socket.on('hunt_initiate_result', ({ ok, chatId, text, error }) => {
   const pushBtn = $('chatHuntPushBtn');
   if (pushBtn) {
     pushBtn.disabled = !selected;
-    pushBtn.textContent = '🔥 AI Push / Text Now';
+    pushBtn.textContent = 'AI Push / Text Now';
   }
   if (!ok) {
-    alert('⚠️ Hunt Mode Error: ' + (error || 'Could not send message.'));
+    alert('Hunt Mode Error: ' + (error || 'Could not send message.'));
     return;
   }
   if (chatId) {
@@ -1916,7 +1916,7 @@ $('runEvoBtn').addEventListener('click', () => socket.emit('run_evolution'));
 /* ---------- command panel ---------- */
 const COMMANDS = [
   // ------------------------- SYSTEM COMMANDS -------------------------
-  {name:'🔥 Hunt Mode Push (Text First / Close Selected Lead)', cmd:'cmd:hunt', desc:'Activates Hunt Mode on the selected lead and immediately sends a proactive NEPQ/CLOSER sales message to pull them down the funnel.', run:() => {
+  {name:'Hunt Mode Push (Text First / Close Selected Lead)', cmd:'cmd:hunt', desc:'Activates Hunt Mode on the selected lead and immediately sends a proactive NEPQ/CLOSER sales message to pull them down the funnel.', run:() => {
     if(!selected) return alert('Select a chat on the left first!');
     socket.emit('hunt_initiate', { chatId: selected });
   }},
@@ -2418,7 +2418,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <span style="font-size: 11px; background:#00acc1; color:#fff; padding:2px 8px; border-radius:10px;">Editable</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
-                    <button id="runRuleSimBtn" style="font-size: 11px; padding: 5px 12px; background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; display:flex; align-items:center; gap:5px; box-shadow: 0 2px 8px rgba(245,158,11,0.3); transition: all 0.15s ease;">⚡ Run Rule Simulation</button>
+                    <button id="runRuleSimBtn" style="font-size: 11px; padding: 5px 12px; background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; display:flex; align-items:center; gap:5px; box-shadow: 0 2px 8px rgba(245,158,11,0.3); transition: all 0.15s ease;">Run Rule Simulation</button>
                     <button id="addManualRecBtn" style="font-size: 11px; padding: 5px 10px; background: #00838f; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">+ Add Custom Rule</button>
                 </div>
             </header>
@@ -2672,7 +2672,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <!-- Header -->
     <div style="padding:16px 22px; background:linear-gradient(90deg, #1f2937, #111827); border-bottom:1px solid rgba(255,255,255,0.1); display:flex; justify-content:space-between; align-items:center;">
       <div style="display:flex; align-items:center; gap:10px;">
-        <span style="font-size:22px; filter:drop-shadow(0 2px 4px rgba(245,158,11,0.5));">⚡</span>
+        <span style="font-size:22px; filter:drop-shadow(0 2px 4px rgba(245,158,11,0.5));"></span>
         <div>
           <h2 style="margin:0; font-size:16px; font-weight:800; color:#fff; display:flex; align-items:center; gap:8px;">
             Playbook Rule Stress-Tester
@@ -2686,8 +2686,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     <!-- Modal Navigation Tabs -->
     <div style="display:flex; border-bottom:1px solid rgba(255,255,255,0.08); background:#151e2e; padding:0 16px;">
-      <button id="ruleSimTabRun" style="padding:10px 16px; font-size:12px; font-weight:700; color:#38bdf8; border:none; background:transparent; border-bottom:2px solid #38bdf8; cursor:pointer;">🎯 Run Simulation</button>
-      <button id="ruleSimTabHistory" style="padding:10px 16px; font-size:12px; font-weight:600; color:#9ca3af; border:none; background:transparent; border-bottom:2px solid transparent; cursor:pointer;">📜 Simulation History</button>
+      <button id="ruleSimTabRun" style="padding:10px 16px; font-size:12px; font-weight:700; color:#38bdf8; border:none; background:transparent; border-bottom:2px solid #38bdf8; cursor:pointer;">Run Simulation</button>
+      <button id="ruleSimTabHistory" style="padding:10px 16px; font-size:12px; font-weight:600; color:#9ca3af; border:none; background:transparent; border-bottom:2px solid transparent; cursor:pointer;">Simulation History</button>
     </div>
 
     <!-- Modal Content Area -->
@@ -2703,7 +2703,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <select id="ruleSimSelect" style="flex:1; background:#1e293b; color:#fff; border:1px solid rgba(255,255,255,0.15); border-radius:8px; padding:8px 12px; font-size:12px; outline:none; cursor:pointer;">
               <option value="">Loading playbook rules...</option>
             </select>
-            <button id="ruleSimReloadRulesBtn" style="background:#334155; color:#cbd5e1; border:none; border-radius:8px; padding:0 12px; font-size:12px; cursor:pointer; font-weight:600;" title="Reload Rules from Playbook">🔄 Reload</button>
+            <button id="ruleSimReloadRulesBtn" style="background:#334155; color:#cbd5e1; border:none; border-radius:8px; padding:0 12px; font-size:12px; cursor:pointer; font-weight:600;" title="Reload Rules from Playbook">Reload</button>
           </div>
         </div>
 
@@ -2732,7 +2732,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <!-- Action Row -->
         <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
           <button id="ruleSimLaunchBtn" style="background:linear-gradient(135deg, #f59e0b, #d97706); color:#fff; border:none; border-radius:8px; padding:10px 22px; font-size:13px; font-weight:800; cursor:pointer; display:flex; align-items:center; gap:8px; box-shadow:0 4px 14px rgba(245,158,11,0.35);">
-            <span>🚀</span> Run Simulation
+            <span></span> Run Simulation
           </button>
           <div id="ruleSimStatus" style="font-size:12px; color:#9ca3af; font-style:italic;">Ready to simulate</div>
         </div>
@@ -2945,7 +2945,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       launchBtn.disabled = true;
       launchBtn.style.opacity = '0.6';
-      statusEl.textContent = '🚀 Spawning AI Challenger & Scenario...';
+      statusEl.textContent = 'Spawning AI Challenger & Scenario...';
       dialogueBox.style.display = 'flex';
       messagesBox.innerHTML = '';
       verdictBox.style.display = 'none';
@@ -2979,7 +2979,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (typeof socket !== 'undefined') {
     socket.on('rule_sim_start', (data) => {
       activeSimId = data.simId;
-      statusEl.textContent = '⚡ ' + data.status;
+      statusEl.textContent = '' + data.status;
     });
 
     socket.on('rule_sim_scenario', (data) => {
@@ -3017,7 +3017,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const msgDiv = document.createElement('div');
     msgDiv.style = `display:flex; flex-direction:column; align-self:${isCustomer ? 'flex-start' : 'flex-end'}; max-width:85%; margin-bottom:4px;`;
     
-    const senderTag = isCustomer ? '👤 AI Customer (Challenger)' : '⚡ BURMONTE Live Bot';
+    const senderTag = isCustomer ? 'AI Customer (Challenger)' : 'BURMONTE Live Bot';
     const bgCol = isCustomer ? 'rgba(30,58,138,0.4)' : 'rgba(6,78,59,0.4)';
     const borderCol = isCustomer ? 'rgba(59,130,246,0.3)' : 'rgba(16,185,129,0.3)';
     const textColor = isCustomer ? '#93c5fd' : '#6ee7b7';
@@ -3053,7 +3053,7 @@ document.addEventListener('DOMContentLoaded', () => {
       verdictBadge.style.background = passed ? '#10b981' : (ev.verdict === 'BORDERLINE' ? '#f59e0b' : '#ef4444');
       scoreText.textContent = `Compliance Score: ${ev.score || 0}/100`;
       verdictReason.innerHTML = `<strong>Audit Finding:</strong> ${ev.reason || 'No critique provided.'}`;
-      verdictRec.innerHTML = ev.recommendation ? `💡 <strong>Recommendation:</strong> ${ev.recommendation}` : '';
+      verdictRec.innerHTML = ev.recommendation ? `<strong>Recommendation:</strong> ${ev.recommendation}` : '';
     }
   }
 
@@ -3204,7 +3204,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ▶️ Resume AI
           </button>
           <button class="openInChatBtn" data-id="${id}" style="background:#334155; color:#f1f5f9; border:1px solid rgba(255,255,255,0.1); border-radius:6px; padding:4px 10px; font-size:11px; font-weight:600; cursor:pointer;">
-            💬 Text as Human
+            Text as Human
           </button>
         </div>
       `;
@@ -3263,17 +3263,17 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
           <div style="margin-top:3px; display:flex; align-items:center; gap:8px;">
             <span style="font-size:11px; font-weight:700; color:${isMuted ? '#ef4444' : '#22c55e'};">
-              ${isMuted ? '🛑 AI MUTED / SHUT DOWN' : (isHandoff ? '👤 HUMAN OVERRIDE' : '🟢 AI RESPONDING')}
+              ${isMuted ? 'AI MUTED / SHUT DOWN' : (isHandoff ? 'HUMAN OVERRIDE' : 'AI RESPONDING')}
             </span>
           </div>
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
           ${isMuted 
             ? `<button class="toggleBtn" style="background:#ef4444; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:11px; font-weight:700; cursor:pointer;">▶️ Resume AI (Shutdown)</button>`
-            : `<button class="toggleBtn" style="background:#16a34a; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:11px; font-weight:700; cursor:pointer;">🛑 Shut Down AI (Active)</button>`
+            : `<button class="toggleBtn" style="background:#16a34a; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:11px; font-weight:700; cursor:pointer;">Shut Down AI (Active)</button>`
           }
           <button class="openBtn" style="background:#334155; color:#cbd5e1; border:1px solid rgba(255,255,255,0.1); border-radius:6px; padding:5px 10px; font-size:11px; font-weight:600; cursor:pointer;">
-            💬 Open
+            Open
           </button>
         </div>
       `;
@@ -3307,7 +3307,7 @@ document.addEventListener('DOMContentLoaded', () => {
       globalFreezeBtn.style.borderColor = '#dc2626';
     } else {
       globalFreezeLabel.innerHTML = '<span style="color:#94a3b8;">Normal: AI replying automatically</span>';
-      globalFreezeBtn.textContent = '🛑 Freeze All AI Responses (Active)';
+      globalFreezeBtn.textContent = 'Freeze All AI Responses (Active)';
       globalFreezeBtn.style.background = '#16a34a';
       globalFreezeBtn.style.borderColor = '#22c55e';
     }
@@ -3345,7 +3345,7 @@ document.addEventListener('DOMContentLoaded', () => {
       feedback.style.background = 'rgba(239, 68, 68, 0.2)';
       feedback.style.border = '1px solid #ef4444';
       feedback.style.color = '#fca5a5';
-      feedback.textContent = `🛑 Successfully shut down AI responses for ${targetId}.`;
+      feedback.textContent = `Successfully shut down AI responses for ${targetId}.`;
       setTimeout(() => { feedback.style.display = 'none'; }, 4000);
     }
   }
@@ -3570,23 +3570,23 @@ document.addEventListener('DOMContentLoaded', () => {
   <h2 style="font-size:20px;font-weight:800;margin-top:0;margin-bottom:12px">❓ ElevEden Master Platform Guide</h2>
   <div style="max-height:65vh;overflow-y:auto;padding-right:6px">
     <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)">
-      <h3 style="font-size:15px;color:var(--blue);margin-top:0;margin-bottom:6px">🤖 Bot Startup: Burmonte vs Instance Phones</h3>
+      <h3 style="font-size:15px;color:var(--blue);margin-top:0;margin-bottom:6px">Bot Startup: Burmonte vs Instance Phones</h3>
       <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">• <strong>Burmonte Bot:</strong> Auto-reconnects on platform startup in 3–5 seconds without needing a QR code if previously paired.<br>• <strong>Instance Bots:</strong> Multi-tenant business bots boot in <em>stopped</em> status. Clicking <strong>Start</strong> in Phone Instances launches only that specific phone in an isolated browser session.</p>
     </div>
     <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)">
-      <h3 style="font-size:15px;color:var(--good);margin-top:0;margin-bottom:6px">🛡️ Canary Test Modes & Safe Rollout</h3>
+      <h3 style="font-size:15px;color:var(--good);margin-top:0;margin-bottom:6px">Canary Test Modes & Safe Rollout</h3>
       <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">To prevent accidental bulk messaging, set Canary Test Mode (1–10 contacts). The bot sends only up to your target batch before pausing automatically, allowing you to review performance and conversation logs before resuming full operation.</p>
     </div>
     <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)">
-      <h3 style="font-size:15px;color:var(--violet);margin-top:0;margin-bottom:6px">⚡ 1-Click Bot Duplication (Dry Copy)</h3>
-      <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">To onboard a new business client, navigate to <strong>Phone Instances</strong>, select an existing bot, and click <strong>⚡ Duplicate as New Bot</strong>. Fill in the business name and slug to instantly generate an isolated bot with fresh chat history, private session storage, and preserved SOP rules.</p>
+      <h3 style="font-size:15px;color:var(--violet);margin-top:0;margin-bottom:6px">1-Click Bot Duplication (Dry Copy)</h3>
+      <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">To onboard a new business client, navigate to <strong>Phone Instances</strong>, select an existing bot, and click <strong>Duplicate as New Bot</strong>. Fill in the business name and slug to instantly generate an isolated bot with fresh chat history, private session storage, and preserved SOP rules.</p>
     </div>
     <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)">
-      <h3 style="font-size:15px;color:var(--orange);margin-top:0;margin-bottom:6px">🎧 Staff Handoffs & Human Escalation</h3>
+      <h3 style="font-size:15px;color:var(--orange);margin-top:0;margin-bottom:6px">Staff Handoffs & Human Escalation</h3>
       <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">When a customer mentions payments, requests human assistance, or sends unsupported media, AI automation pauses. Support staff can claim tickets, respond directly to WhatsApp, and click <em>Resolve and resume AI</em> in the <strong>Business Desk</strong> (<code>/business</code>).</p>
     </div>
     <div>
-      <h3 style="font-size:15px;color:var(--blue);margin-top:0;margin-bottom:6px">🔑 Default Credentials & Role Hierarchy</h3>
+      <h3 style="font-size:15px;color:var(--blue);margin-top:0;margin-bottom:6px">Default Credentials & Role Hierarchy</h3>
       <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">• <strong>Admin / Creator:</strong> <code>admin</code> / <code>123</code> (or <code>creator</code> / <code>123</code>)<br>• <strong>Business Owner:</strong> <code>owner</code> / <code>123</code> (or <code>burmonte</code> / <code>123</code>)<br>• <strong>Support Staff:</strong> <code>staff</code> / <code>123</code></p>
     </div>
   </div>

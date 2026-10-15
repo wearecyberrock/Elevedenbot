@@ -1,0 +1,82 @@
+/* WhatsApp-native look for every customer-facing WhatsApp page (Studio, Business desk, Customers, New bot, Bot page).
+   Loaded after each page's own styles; html.wa switches it on. Colours follow the app customers already use every day. */
+html.wa,html.wa[data-theme=dark]{
+  color-scheme:dark;
+  --wa-bg:#0b141a;--wa-panel:#111b21;--wa-panel-2:#202c33;--wa-field:#2a3942;--wa-line:#ffffff14;--wa-line-2:#ffffff24;
+  --wa-ink:#e9edef;--wa-muted:#8696a0;--wa-green:#00a884;--wa-green-ink:#06cf9c;--wa-out:#005c4b;--wa-doodle:.05;
+  /* app.css names (Studio) */
+  --bg:var(--wa-bg);--panel:var(--wa-panel);--panel-2:var(--wa-panel-2);--field:var(--wa-field);--line:var(--wa-line);--line-2:var(--wa-line-2);
+  --ink:var(--wa-ink);--muted:var(--wa-muted);--faint:#667781;--brand-1:var(--wa-green);--brand-2:var(--wa-green);--wa:var(--wa-green);
+  --accent:var(--wa-green);--edge:#00a88455;--glass:var(--wa-panel);--bg-glow-1:transparent;--bg-glow-2:transparent;--shadow:0 1px 3px #0006;
+  /* Business desk names */
+  --solid:var(--wa-panel-2);--blue:var(--wa-green);--violet:var(--wa-green);--good:var(--wa-green-ink);
+}
+html.wa[data-theme=light]{
+  color-scheme:light;
+  --wa-bg:#efeae2;--wa-panel:#ffffff;--wa-panel-2:#f0f2f5;--wa-field:#f0f2f5;--wa-line:#0000000f;--wa-line-2:#0000001f;
+  --wa-ink:#111b21;--wa-muted:#667781;--wa-green:#008069;--wa-green-ink:#008069;--wa-out:#d9fdd3;--wa-doodle:.09;
+  --faint:#8696a0;--shadow:0 1px 2px #0b141a1a;
+}
+html.wa body{background:var(--wa-bg)!important;color:var(--wa-ink)!important;font-family:"Segoe UI","Helvetica Neue",Helvetica,"Lucida Grande",Arial,system-ui,sans-serif}
+/* Chat wallpaper: faint doodles, fixed behind everything. */
+html.wa body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(/eden/wa-doodles.svg) 0 0/260px 260px repeat;opacity:var(--wa-doodle)}
+html.wa[data-theme=light] body::before{filter:brightness(.55)}
+
+/* Flat, quiet surfaces: no glow, no gradients, small radii, hairline borders. */
+html.wa .tile,html.wa .bot,html.wa section,html.wa .stat,html.wa .stat-pill,html.wa .card,html.wa dialog,html.wa .table,html.wa table{background:var(--wa-panel)!important;border-color:var(--wa-line)!important;box-shadow:var(--shadow)!important;backdrop-filter:none!important}
+html.wa .tile,html.wa .bot,html.wa section,html.wa .card,html.wa .table{border-radius:12px!important}
+html.wa th{background:var(--wa-panel-2)!important;color:var(--wa-muted)!important;font-weight:600;letter-spacing:0;text-transform:none}
+html.wa td,html.wa th{border-color:var(--wa-line)!important}
+html.wa tr:hover td{background:var(--wa-panel-2)}
+html.wa input,html.wa select,html.wa textarea{background:var(--wa-field)!important;border:1px solid transparent!important;border-radius:8px!important;color:var(--wa-ink)!important}
+html.wa input:focus,html.wa select:focus,html.wa textarea:focus{border-color:var(--wa-green)!important;outline:none}
+html.wa button,html.wa .btn{border-radius:20px!important;box-shadow:none!important}
+html.wa .btn-primary,html.wa .btn-wa,html.wa button[type=submit],html.wa .primary{background:var(--wa-green)!important;border-color:var(--wa-green)!important;color:#fff!important}
+html.wa[data-theme=dark] .btn-primary,html.wa[data-theme=dark] .btn-wa,html.wa[data-theme=dark] button[type=submit]{color:#111b21!important}
+html.wa a{color:var(--wa-green-ink)}
+html.wa .btn,html.wa .app-top a,html.wa nav a{color:inherit}
+html.wa h1,html.wa h2,html.wa h3{font-family:inherit;letter-spacing:-.01em}
+html.wa .eyebrow{color:var(--wa-green-ink)!important;letter-spacing:.06em}
+html.wa .avatar{background:var(--wa-out)!important;color:#fff!important;border-radius:50%!important}
+html.wa .status.ok i,html.wa .dot.ok{background:var(--wa-green-ink)!important}
+
+/* Chat transcript bubbles (Business desk) look like the real thing. */
+html.wa .message{border:0!important;border-radius:8px!important;box-shadow:0 1px .5px #0b141a26!important;background:var(--wa-panel-2)!important;color:var(--wa-ink)!important}
+html.wa .message.assistant,html.wa .message.bot,html.wa .message.out,html.wa .message.me{background:var(--wa-out)!important;margin-left:auto}
+html.wa[data-theme=light] .message{background:#fff!important}
+html.wa[data-theme=light] .message.assistant,html.wa[data-theme=light] .message.bot,html.wa[data-theme=light] .message.out,html.wa[data-theme=light] .message.me{background:var(--wa-out)!important}
+
+/* Top bar: WhatsApp's header strip. */
+html.wa .app-top{background:var(--wa-panel-2)!important;border-bottom:1px solid var(--wa-line)!important;backdrop-filter:none!important}
+
+/* Brand mark (inserted by wa-theme.js). */
+.wa-mark{width:44px;height:44px;flex:none;display:block}
+.wa-title{display:flex;align-items:center;gap:14px}
+@media(max-width:600px){.wa-mark{width:36px;height:36px}}
+
+/* Eden, small and floating in the corner. Click to ask Eden. */
+.wa-eden{position:fixed;right:18px;bottom:18px;z-index:1400;width:62px;height:62px;padding:0;border:1px solid var(--wa-line-2);border-radius:50%;background:var(--wa-panel);box-shadow:0 4px 18px #0005;cursor:pointer;display:grid;place-items:center;overflow:hidden}
+.wa-eden:hover,.wa-eden:focus-visible{border-color:var(--wa-green)}
+.wa-eden .jarvis-core{position:static!important;width:100%!important;height:100%!important;min-width:0!important;max-width:none!important;margin:0!important;opacity:.95}
+.wa-eden-label{position:absolute;inset:auto auto -100% 0;opacity:0}
+.wa-eden:not(:has(canvas))::after{content:"E";font:700 22px/1 inherit;color:var(--wa-green-ink)}
+
+/* Phones: one column, tap-sized controls, nothing wider than the screen. */
+@media(max-width:700px){
+  html.wa main,html.wa .page{padding-left:12px!important;padding-right:12px!important}
+  html.wa .page-head,html.wa .topbar,html.wa header{flex-wrap:wrap;gap:12px}
+  html.wa .page-actions,html.wa .toolbar{width:100%;display:flex;flex-wrap:wrap;gap:8px}
+  html.wa .page-actions .btn,html.wa .toolbar>*{flex:1 1 auto;min-height:42px}
+  html.wa .grid,html.wa .desk-grid{grid-template-columns:minmax(0,1fr)!important}
+  html.wa .stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  html.wa nav{overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+  html.wa input,html.wa select,html.wa textarea{font-size:16px!important} /* stops iOS zooming into fields */
+  html.wa .table{overflow-x:auto}
+  .wa-eden{width:52px;height:52px;right:12px;bottom:12px}
+}
+
+/* One Eden entry point on these pages: the floating core replaces the "Ask Eden" pill. */
+html.wa .edc-launch{display:none!important}
+.wa-eden{border-radius:50%!important}
+html.wa .eden-audio-dock>summary{background:var(--wa-panel-2);border-color:var(--wa-line-2);color:var(--wa-muted)}
+html.wa .edc-panel{background:var(--wa-panel)!important;border-color:var(--wa-line-2)!important}

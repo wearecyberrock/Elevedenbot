@@ -128,7 +128,7 @@
       const pill = tr.querySelector('.pill'); pill.className = 'pill ' + r; pill.textContent = LABEL[r];
       tr.children[2].textContent = r === 'admin' ? 'Everything' : u.instances.includes('*') ? 'All businesses & apps (no System)' : u.instances.map(i => names[i] || i).join(', ');
       tr.children[3].textContent = u.enabled ? 'Active' : 'Disabled';
-      if (u.weakPassword) { const w = document.createElement('div'); w.style.cssText = 'color:var(--warn);font-size:12px'; w.textContent = '⚠ easy password'; tr.children[3].append(w); }
+      if (u.weakPassword) { const w = document.createElement('div'); w.style.cssText = 'color:var(--warn);font-size:12px'; w.textContent = 'easy password'; tr.children[3].append(w); }
       tr.querySelector('button').onclick = () => edit(u);
       body.append(tr);
     }

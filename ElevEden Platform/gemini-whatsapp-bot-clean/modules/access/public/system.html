@@ -29,25 +29,25 @@
   </section>
 </main>
 
-<script src="/eden/shell.js"></script>
+<script src="/eden/icons.js"></script><script src="/eden/shell.js"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
   const TILES = [
-    { name: 'Eden console', href: '/', icon: 'E', c: 'var(--brand-1)', text: 'The orchestrator’s full console: platform jobs, instances, customers and system tabs.' },
-    { name: 'Tasks & budgets', href: '/platform', icon: '▤', c: 'var(--brand-2)', text: 'Create tasks, organise workflows, route AI providers and cap estimated costs.' },
-    { name: 'System health', href: '/', tab: 'health', icon: '♥', c: 'var(--good)', text: 'Queues, phone state, provider checks, tool binaries and diagnostics.' },
-    { name: 'Learning & mistakes', href: '/burmonte', tab: 'learning', tabKey: 'burmonte_tab', icon: '✦', c: 'var(--brand-2)', text: 'Simulated customers, judge scores, the mistakes the bot made and the lessons waiting for your approval.' },
-    { name: 'Angel · agent board', href: '/angel', icon: '☍', c: 'var(--cyan)', text: 'See what every AI agent is doing, send them a goal, and approve their work. Claude Code, Antigravity and Codex coordinate here.' },
-    { name: 'Users & access', href: '/access', icon: '⚿', c: 'var(--warn)', text: 'Add admins, clients and staff, assign businesses, reset passwords.' },
-    { name: 'Catalog & downloads', href: '/catalog', icon: '⬇', c: 'var(--quant)', text: 'Publish bots, tools and downloadable packages to your users.' }
+    { name: 'Eden console', href: '/', icon: 'console', c: 'var(--brand-1)', text: 'The orchestrator’s full console: platform jobs, instances, customers and system tabs.' },
+    { name: 'Tasks & budgets', href: '/platform', icon: 'list', c: 'var(--brand-2)', text: 'Create tasks, organise workflows, route AI providers and cap estimated costs.' },
+    { name: 'System health', href: '/', tab: 'health', icon: 'pulse', c: 'var(--good)', text: 'Queues, phone state, provider checks, tool binaries and diagnostics.' },
+    { name: 'Learning & mistakes', href: '/burmonte', tab: 'learning', tabKey: 'burmonte_tab', icon: 'spark', c: 'var(--brand-2)', text: 'Simulated customers, judge scores, the mistakes the bot made and the lessons waiting for your approval.' },
+    { name: 'Angel · agent board', href: '/angel', icon: 'link', c: 'var(--cyan)', text: 'See what every AI agent is doing, send them a goal, and approve their work. Claude Code, Antigravity and Codex coordinate here.' },
+    { name: 'Users & access', href: '/access', icon: 'users', c: 'var(--warn)', text: 'Add admins, clients and staff, assign businesses, reset passwords.' },
+    { name: 'Catalog & downloads', href: '/catalog', icon: 'download', c: 'var(--quant)', text: 'Publish bots, tools and downloadable packages to your users.' }
   ];
   const grid = $('tiles');
   for (const t of TILES) {
     const a = document.createElement('a'); a.className = 'tile'; a.href = t.href; a.style.setProperty('--c', t.c);
     if (t.tab) a.addEventListener('click', () => { try { localStorage.setItem(t.tabKey || 'eden_tab', t.tab); } catch {} });
     a.innerHTML = '<div class="tile-icon"></div><h3></h3><p></p><div class="tile-foot"><span class="stat"></span><b>Open →</b></div>';
-    a.querySelector('.tile-icon').textContent = t.icon; a.querySelector('h3').textContent = t.name; a.querySelector('p').textContent = t.text;
+    a.querySelector('.tile-icon').append(window.EdenIcon ? window.EdenIcon(t.icon, 22) : document.createTextNode(t.name[0])); a.querySelector('h3').textContent = t.name; a.querySelector('p').textContent = t.text;
     grid.append(a);
   }
 
@@ -70,8 +70,8 @@
     const box = $('tools'); box.replaceChildren();
     for (const w of list) {
       const a = document.createElement('a'); a.className = 'tile mini'; a.href = w.url; a.style.setProperty('--c', 'var(--warn)');
-      a.innerHTML = '<div class="tile-icon">ƒ</div><h3></h3><p></p><div class="tile-foot"><span class="stat"></span><b>Open →</b></div>';
-      a.querySelector('h3').textContent = w.name;
+      a.innerHTML = '<div class="tile-icon" data-icon="console" data-icon-size="22"></div><h3></h3><p></p><div class="tile-foot"><span class="stat"></span><b>Open →</b></div>';
+      window.EdenIcon?.fill(a); a.querySelector('h3').textContent = w.name;
       a.querySelector('p').textContent = w.readiness?.reason || (w.capabilities?.length ? 'Capabilities: ' + w.capabilities.join(', ') : 'Registered function.');
       a.querySelector('.stat').textContent = w.readiness?.state ? String(w.readiness.state).replaceAll('_', ' ').toUpperCase() : 'TOOL';
       box.append(a);

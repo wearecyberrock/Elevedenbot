@@ -1,12 +1,12 @@
 (() => {
   'use strict';
-  // Shared top bar: Home · Toolkit ▾ (the apps) · Skills ▾ (one-click jobs for Eden). Admin tools live in the gear menu.
+  // Shared top bar: Home · Toolkit (the apps) · Skills (one-click jobs for Eden). Admin tools live in the gear menu.
   // Exposes window.AppShell.ready -> Promise<actor>.
   const NAV = [
     { href: '/hub', label: 'Home', c: 'var(--brand-1)', match: p => p === '/hub' || p === '/' }
   ];
   const TOOLS = [
-    { href: '/studio', label: 'WhatsApp Studio', sub: 'Customer bots, chats and staff', c: 'var(--wa)', match: p => /^\/(studio|bots|business|burmonte)/.test(p) },
+    { href: '/studio', label: 'Wahgwan Bot', sub: 'Customer bots, chats and staff', c: 'var(--wa)', match: p => /^\/(studio|bots|business|burmonte)/.test(p) },
     { href: '/chappa/', label: 'Chappa', sub: 'Cyber defence, Super OSINT, God’s Eye', c: 'var(--chappa)', match: p => p.startsWith('/chappa') },
     { href: '/quantgent/', label: 'Quantgent', sub: 'Trading desk and market research', c: 'var(--quant)', match: p => p.startsWith('/quantgent') }
   ];
@@ -26,12 +26,15 @@
   top.className = 'app-top';
   top.innerHTML = '<div class="app-top-in"><a class="app-brand" href="/hub"><img src="/logo-mark.png" alt=""><b>Elev<span>Eden</span></b></a>' +
     '<nav class="app-nav" aria-label="Main"></nav>' +
-    '<div class="app-user"><details class="app-admin" hidden><summary aria-label="Administration">⚙</summary><nav class="app-admin-links" aria-label="Administration"><a href="/system">System</a><a href="/?tab=settings">Settings</a><a href="/access">Users &amp; access</a><a href="/angel">Angel</a></nav></details><span class="app-who"></span><button type="button" class="btn btn-sm btn-ghost app-theme" aria-label="Toggle theme"></button><button type="button" class="btn btn-sm app-out">Sign out</button></div></div>';
+    '<div class="app-user"><details class="app-admin" hidden><summary aria-label="Administration"></summary><nav class="app-admin-links" aria-label="Administration"><a href="/system">System</a><a href="/?tab=settings">Settings</a><a href="/access">Users &amp; access</a><a href="/angel">Angel</a></nav></details><span class="app-who"></span><button type="button" class="btn btn-sm btn-ghost app-theme" aria-label="Toggle theme"></button><button type="button" class="btn btn-sm app-out">Sign out</button></div></div>';
   document.body.prepend(top);
+  const gear = top.querySelector('.app-admin summary'); if (window.EdenIcon) gear.append(window.EdenIcon('gear', 18)); else gear.textContent = 'Admin';
   const nav = top.querySelector('.app-nav');
   const themeBtn = top.querySelector('.app-theme');
 
-  function paintTheme() { themeBtn.textContent = theme() === 'dark' ? '☀' : '☾'; }
+  // Icons come from /eden/icons.js; plain words if it has not loaded.
+  const glyph = (name, word) => window.EdenIcon ? window.EdenIcon(name, 17) : document.createTextNode(word);
+  function paintTheme() { const dark = theme() === 'dark'; themeBtn.replaceChildren(glyph(dark ? 'sun' : 'moon', dark ? 'Light' : 'Dark')); themeBtn.title = dark ? 'Light mode' : 'Dark mode'; }
   paintTheme();
   themeBtn.onclick = () => { root.dataset.theme = theme() === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('eleveden-theme', root.dataset.theme); } catch {} paintTheme(); };
 

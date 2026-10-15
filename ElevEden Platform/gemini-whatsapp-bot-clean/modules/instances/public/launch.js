@@ -40,9 +40,9 @@
   };
   const logoRef = { img: logoImg };
   const launchErr = el('div', { class: 'lx-err', role: 'alert' });
-  const go = el('button', { class: 'primary', type: 'submit', text: '⚡ Create bot' });
+  const go = el('button', { class: 'primary', type: 'submit', text: 'Create bot' });
   const form = el('form', { class: 'lx' },
-    el('h2', { text: '⚡ Launch a new WhatsApp bot' }),
+    el('h2', { text: 'Launch a new WhatsApp bot' }),
     el('p', { class: 'lx-note', text: 'Fill in the basics. The bot is created, branded with the company name and logo, and ready to link to its phone in seconds. You can fine-tune everything afterwards.' }),
     field('company', 'Company name *', el('input', { required: '', maxlength: '80', placeholder: 'Eleveden Media Marketing' })),
     el('div', { class: 'lx-logo' }, logoImg, el('div', {}, el('label', { text: 'Company logo (becomes the WhatsApp profile photo)' }), logoPick)),
@@ -73,13 +73,13 @@
       if (created.startError) error(new Error('Bot created, but the phone did not start: ' + created.startError));
       else if (f.start.checked) waitForQr(created.id);
     } catch (e) { launchErr.textContent = e.message; }
-    finally { go.disabled = false; go.textContent = '⚡ Create bot'; }
+    finally { go.disabled = false; go.textContent = 'Create bot'; }
   };
   function waitForQr(id, tries = 0) {
     if (selected !== id || tries > 25) return;
     refresh().then(() => { const i = instances.find(x => x.id === id); if (i?.hasQr) $('refreshQr').click(); else if (i?.status !== 'connected') setTimeout(() => waitForQr(id, tries + 1), 1500); });
   }
-  const launchBtn = el('button', { id: 'launchBtn', type: 'button', text: '⚡ Launch new bot', title: 'Create a new business bot from the company name and logo in seconds' });
+  const launchBtn = el('button', { id: 'launchBtn', type: 'button', text: 'Launch new bot', title: 'Create a new business bot from the company name and logo in seconds' });
   launchBtn.onclick = () => modal.showModal();
   $('new').before(launchBtn);
 

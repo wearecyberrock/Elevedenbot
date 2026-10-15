@@ -246,7 +246,7 @@ const { installPlatformRoutes } = require("../modules/platform/routes");
         (h) => h.textContent === "Math Team",
       ),
     );
-    assert.equal(await page.$$eval(".tile h3", (e) => e.filter((h) => h.textContent === "WhatsApp Studio").length), 1);
+    assert.equal(await page.$$eval(".tile h3", (e) => e.filter((h) => h.textContent === "Wahgwan Bot").length), 1);
     await page.screenshot({
       path: path.join(root, "work/modular-workspace-hub.png"),
     });

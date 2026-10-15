@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Eleveden · Business instances</title>
+<!doctype html><html lang="en" class="wa"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Eleveden · Business instances</title>
 <style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0c1520;color:#e5edf5;font:15px/1.5 system-ui}header,main{max-width:1250px;margin:auto;padding:24px}header{border-bottom:1px solid #253747}h1{margin:0;font-size:26px}p{color:#aab9c9}.grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px}.card{padding:20px;border:1px solid #2a3c4d;background:#142232;border-radius:12px;margin-bottom:16px}label{display:block;margin:12px 0 5px}input,select,textarea,button{font:inherit}input,select,textarea{width:100%;padding:9px;background:#0c1520;border:1px solid #3a4e60;color:inherit;border-radius:6px}textarea{min-height:175px}button{cursor:pointer;color:inherit;background:#253747;border:1px solid #42596b;padding:8px 12px;border-radius:6px}button:hover{border-color:#40d5b1}.primary{background:#15755e}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.item{display:block;width:100%;text-align:left;margin-top:8px}.selected{border-color:#40d5b1}.muted{color:#aab9c9;font-size:13px}#error{color:#ffaeae;white-space:pre-wrap}#health,#chatData{white-space:pre-wrap;overflow-wrap:anywhere}#qr{width:280px;max-width:100%;background:white;padding:0}.badge{color:#62e1ba}#code{font:28px monospace;letter-spacing:4px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}summary{cursor:pointer}pre{white-space:pre-wrap;word-break:break-word}button:disabled{opacity:.5;cursor:wait}@media(max-width:760px){.grid,.cols{grid-template-columns:1fr}header,main{padding:14px}}
 dialog{background:#142232;color:#e5edf5;border:1px solid #3a4e60;border-radius:14px;padding:24px;max-width:600px;width:92%;box-shadow:0 24px 70px rgba(0,0,0,0.7)}
 dialog::backdrop{background:rgba(5,10,18,0.8);backdrop-filter:blur(5px)}
@@ -29,7 +29,7 @@ dialog h2{margin-top:0;font-size:21px;color:#fff}
   <p>Each phone has its own playbook, conversation history and API bindings.</p>
   <div id="queue" class="muted"></div>
 </header>
-<link rel="stylesheet" href="/eden/workspace.css"><script src="/eden/workspace.js" defer></script><script src="/eden/console.js" defer></script>
+<link rel="stylesheet" href="/eden/workspace.css"><link rel="stylesheet" href="/eden/wa-theme.css"><script src="/eden/wa-theme.js" defer></script><script src="/eden/workspace.js" defer></script><script src="/eden/console.js" defer></script>
 <main>
   <div id="error" role="alert"></div>
   <div class="grid">
@@ -98,7 +98,7 @@ dialog h2{margin-top:0;font-size:21px;color:#fff}
         <p class="muted">Stop the phone and drain its queue before editing. Backups must belong to this business; no global key is added automatically.</p>
         <div class="row">
           <button class="primary" type="submit" title="Save changes or create instance">Save business</button>
-          <button id="duplicateBtn" type="button" style="background:#2f7cf6;color:#fff;border:0" hidden title="Clone this bot's configuration, playbook, and settings into a new business bot">⚡ Duplicate as New Bot (Dry Copy)</button>
+          <button id="duplicateBtn" type="button" style="background:#2f7cf6;color:#fff;border:0" hidden title="Clone this bot's configuration, playbook, and settings into a new business bot">Duplicate as New Bot (Dry Copy)</button>
         </div>
       </form>
 
@@ -109,7 +109,7 @@ dialog h2{margin-top:0;font-size:21px;color:#fff}
           <label style="display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid #2f7cf655;border-radius:12px;cursor:pointer">
             <input type="radio" name="conn" value="qr" style="margin-top:3px">
             <span><b>WhatsApp Web (scan QR)</b> — quick to start, uses a normal WhatsApp number as a linked device.<br>
-            <span style="color:#f2a33a;font-size:13px">⚠ Unofficial: WhatsApp can restrict or ban numbers that run automated replies this way. Fine for testing and low volume. For paying clients, use the official API.</span></span>
+            <span style="color:#f2a33a;font-size:13px">Unofficial: WhatsApp can restrict or ban numbers that run automated replies this way. Fine for testing and low volume. For paying clients, use the official API.</span></span>
           </label>
           <label style="display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid #25d36655;border-radius:12px;cursor:pointer">
             <input type="radio" name="conn" value="cloud" style="margin-top:3px">
@@ -174,7 +174,7 @@ dialog h2{margin-top:0;font-size:21px;color:#fff}
 <!-- Duplication Wizard Modal Dialog -->
 <dialog id="duplicateModal">
   <form id="duplicateForm" method="dialog">
-    <h2>⚡ Duplicate Bot as New Business (Dry Copy)</h2>
+    <h2>Duplicate Bot as New Business (Dry Copy)</h2>
     <p class="muted">Creates an isolated clone with fresh session storage and independent conversation history, reusing the playbook and tool assignments. API bindings and customer data start empty.</p>
     <p>Copies the playbook, tool assignments and workflow limits. Credentials, stored prompts, verified customer evidence, teams, chats and phone sessions start empty. Configure the new bot before starting it.</p><label for="dupLabel">New Business Name</label>
     <input id="dupLabel" required placeholder="e.g. Montego Bay Auto" title="Enter the name of the new business">
@@ -203,7 +203,7 @@ dialog h2{margin-top:0;font-size:21px;color:#fff}
     </div>
     <div class="row" style="justify-content:flex-end;margin-top:20px">
       <button id="dupCancel" type="button" title="Cancel duplication">Cancel</button>
-      <button class="primary" type="submit" title="Create new duplicated bot instance">⚡ Create Bot Duplicate</button>
+      <button class="primary" type="submit" title="Create new duplicated bot instance">Create Bot Duplicate</button>
     </div>
   </form>
 </dialog>
@@ -213,25 +213,25 @@ dialog h2{margin-top:0;font-size:21px;color:#fff}
   <h2>❓ ElevEden Platform Guide & Help</h2>
   <div style="max-height:65vh;overflow-y:auto;padding-right:6px">
     <div class="help-section">
-      <h3>📱 Connecting a WhatsApp Phone</h3>
+      <h3>Connecting a WhatsApp Phone</h3>
       <p>1. Select the business bot from the left sidebar.</p>
       <p>2. Click <strong>"Start / reconnect saved phone"</strong>. If already paired before, it restores the session within seconds without needing a QR scan.</p>
       <p>3. If pairing for the first time: Click <strong>"Refresh QR"</strong> to scan with WhatsApp on your phone (<em>Linked devices → Link a device</em>), OR click <strong>"Get phone pairing code"</strong> to enter an 8-digit code directly into WhatsApp.</p>
     </div>
     <div class="help-section">
-      <h3>⚡ Cloning & Duplicating Bots</h3>
-      <p>Need to onboard a new client or department without coding? Select an existing bot (e.g. <code>BURMONTE</code>) and click <strong>"⚡ Duplicate as New Bot"</strong>. Enter the new business name, and an isolated clone is generated instantly with clean chats and separate browser sessions.</p>
+      <h3>Cloning & Duplicating Bots</h3>
+      <p>Need to onboard a new client or department without coding? Select an existing bot (e.g. <code>BURMONTE</code>) and click <strong>"Duplicate as New Bot"</strong>. Enter the new business name, and an isolated clone is generated instantly with clean chats and separate browser sessions.</p>
     </div>
     <div class="help-section">
-      <h3>🛡️ Canary Test Modes</h3>
+      <h3>Canary Test Modes</h3>
       <p>When launching or updating outreach scripts, test mode restricts automated messaging to a small batch (e.g., 3 clients) before automatically pausing. This ensures you can review transcripts and verify responses before broad distribution.</p>
     </div>
     <div class="help-section">
-      <h3>🎧 Staff Support Desk & Handoffs</h3>
+      <h3>Staff Support Desk & Handoffs</h3>
       <p>When customers ask for human support, send payments, or have complex inquiries, automation automatically pauses for that customer. Support staff can log in with role <code>staff</code> at the <strong>Business Desk</strong> to claim tickets, respond directly, and resolve issues.</p>
     </div>
     <div class="help-section">
-      <h3>🔑 Role Permissions & Credentials</h3>
+      <h3>Role Permissions & Credentials</h3>
       <p>• <strong>Creator / Admin (admin / 123):</strong> Full access to all bots, system diagnostics, API bindings, and user access management.</p>
       <p>• <strong>Business Owner (owner / 123):</strong> Access to the assigned bot owner dashboard, operational settings, staff assignments and customer profiles. Playbook editing requires Creator / Admin.</p>
       <p>• <strong>Support Staff (staff / 123):</strong> Claim customer conversations, send human replies, and view CRM facts.</p>
@@ -308,7 +308,7 @@ async function showLearning(){const d=await api('/'+selected+'/simulations');con
 $('loadLearning').onclick=()=>showLearning().catch(error);
 $('simulate').onclick=async()=>{try{$('simulate').disabled=true;$('learningResults').textContent='Simulation running; active playbook stays unchanged.';await api('/'+selected+'/simulations','POST',{scenarioId:$('scenario').value,turns:2});await showLearning();await refresh()}catch(e){error(e)}finally{$('simulate').disabled=false}};
 api('/scenarios').then(d=>{for(const s of d.scenarios){const o=document.createElement('option');o.value=s.id;o.textContent=s.name;$('scenario').append(o)}}).catch(error);
-apiAuth();function apiAuth(){fetch('/api/auth/me').then(r=>r.json()).then(a=>{const roleIcons={admin:'👑 Creator / Admin',owner:'🏢 Business Owner',staff:'🎧 Support Staff'};$('roleBadge').textContent=roleIcons[a.role]||a.role;if(a.role!=='admin'){for(const id of ['bindings','phone','ownerPhone','adminNumbers'])$(id).disabled=true;$('new').hidden=true;if($('accessLink'))$('accessLink').hidden=true;}if(a.role==='staff')$('config').hidden=true;}).catch(error)}
+apiAuth();function apiAuth(){fetch('/api/auth/me').then(r=>r.json()).then(a=>{const roleIcons={admin:'Creator / Admin',owner:'Business Owner',staff:'Support Staff'};$('roleBadge').textContent=roleIcons[a.role]||a.role;if(a.role!=='admin'){for(const id of ['bindings','phone','ownerPhone','adminNumbers'])$(id).disabled=true;$('new').hidden=true;if($('accessLink'))$('accessLink').hidden=true;}if(a.role==='staff')$('config').hidden=true;}).catch(error)}
 refresh();setInterval(refresh,5000);
 </script>
 <script>
