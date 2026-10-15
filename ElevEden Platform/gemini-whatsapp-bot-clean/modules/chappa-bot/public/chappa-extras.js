@@ -3,23 +3,7 @@
 const $ = s => document.querySelector(s), el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.innerHTML = h; return e; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-/* 1. Wordmark: hand-built 5x7 glyphs so the H is square and even */
-const G = { C: ['.XXX.', 'X...X', 'X....', 'X....', 'X....', 'X...X', '.XXX.'], H: ['X...X', 'X...X', 'X...X', 'XXXXX', 'X...X', 'X...X', 'X...X'],
-  A: ['.XXX.', 'X...X', 'X...X', 'XXXXX', 'X...X', 'X...X', 'X...X'], P: ['XXXX.', 'X...X', 'X...X', 'XXXX.', 'X....', 'X....', 'X....'] };
-const word = 'CHAPPA', CW = 8, CH = 9, cols = word.length * 6 - 1;
-const title = $('.brand-title');
-if (title) {
-  const cv = el('canvas'); cv.width = cols * CW; cv.height = 7 * CH; cv.style.cssText = 'width:100%;max-width:230px;display:block';
-  cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'CHAPPA'); title.replaceWith(cv);
-  const x = cv.getContext('2d'), cells = [];
-  [...word].forEach((l, i) => G[l].forEach((row, r) => [...row].forEach((v, c) => { if (v === 'X') cells.push({ x: (i * 6 + c) * CW + CW / 2, y: r * CH + CH / 2, ch: Math.random() < .5 ? '1' : '0' }); })));
-  x.font = 'bold 11px ui-monospace,Consolas,monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  (function f() { x.clearRect(0, 0, cv.width, cv.height);
-    cells.forEach(c => { if (!calm && Math.random() < .02) c.ch = c.ch === '1' ? '0' : '1'; x.fillStyle = Math.random() < .03 ? '#fff' : '#ff2a4d'; x.fillText(c.ch, c.x, c.y); });
-    requestAnimationFrame(f); })();
-}
-
+/* 1. Wordmark: plain text title (the animated binary canvas was removed: it redrew every frame forever). */
 /* 2. Navigator */
 const sel = $('#global-cwd-select'), host = sel && sel.parentElement;
 if (!host) return;

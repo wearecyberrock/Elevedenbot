@@ -263,7 +263,7 @@ body[data-hud-state=signin] .hud-presence{width:360px;height:360px;pointer-event
 body[data-hud-state=signin] .hud-presence .jarvis-core{opacity:.55}
 body[data-hud-state=signin] .hud-context{display:none}
 body[data-hud-state=signin] .hud-surface{z-index:45;width:min(500px,calc(100% - 24px));height:auto;min-height:440px;margin:250px auto 40px;border-radius:22px;background:color-mix(in srgb,var(--panel) 62%,transparent);backdrop-filter:blur(22px);overflow:visible}
-body[data-hud-state=signin] .hud-surface::before{content:'\1F512';position:absolute;top:0;left:50%;transform:translate(-50%,-50%);z-index:2;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--edge);background:var(--panel);font-size:18px}
+body[data-hud-state=signin] .hud-surface::before{content:'';position:absolute;top:0;left:50%;transform:translate(-50%,-50%);z-index:2;width:44px;height:44px;border-radius:50%;border:1px solid var(--edge);background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b8c0cc' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='2'/%3E%3Cpath d='M8.5 11V8a3.5 3.5 0 0 1 7 0v3'/%3E%3C/svg%3E") center/20px no-repeat}
 body[data-hud-state=signin] .hud-content iframe{height:470px;border-radius:0 0 22px 22px}
 body[data-hud-state=signin] .hud-wide{display:none}
 

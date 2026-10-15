@@ -70,7 +70,6 @@ const { fixture } = require("./test_chappa_runtime");
           .catch((e) => errors.push(e.message));
       });
     await page.goto(f.base + "/chappa/");
-    await page.waitForSelector(".eden-specialist-core canvas");
     const intro = await page.$(".eden-boot[open] .eden-skip");
     if (intro) await intro.click();
     await page.waitForFunction(
@@ -91,87 +90,57 @@ const { fixture } = require("./test_chappa_runtime");
         "VPS",
       ),
     );
-    const centered = await page.$eval(".es-face", (e) => {
-      const r = e.getBoundingClientRect();
-      return { width: r.width, x: r.x + r.width / 2 };
-    });
-    assert(centered.width >= 300, "Eden is a large central presence");
+    // Chappa opens straight into its workspace: tool list beside the command desk.
+    // Eden's core lives in the Eden shell, so Chappa draws none of its own.
+    assert.equal(await page.$(".eden-stage"), null, "Chappa draws no Eden core of its own");
     assert(
-      Math.abs(centered.x - 750) < 5,
-      "Eden starts in the horizontal centre",
+      await page.$eval(".sidebar", (e) => e.getBoundingClientRect().width > 200),
+      "tool list visible on desktop",
     );
-    await page.screenshot({
-      path: path.join(out, "chappa-eden-center.png"),
-      fullPage: true,
-    });
+    assert(
+      await page.$eval(".main-content", (e) => e.getBoundingClientRect().width > 600),
+      "command desk visible beside the tool list",
+    );
+    await page.screenshot({ path: path.join(out, "chappa-workspace.png"), fullPage: true });
     await page.setViewport({ width: 1366, height: 768 });
-    await page.waitForFunction(() => {
-      const f = document.querySelector(".es-face"),
-        c = f.querySelector("canvas");
-      return c.getBoundingClientRect().width <= f.clientWidth + 1;
-    });
     assert.equal(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth > innerWidth,
-      ),
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
       false,
       "laptop width overflow",
     );
-    assert(
-      await page.$eval(
-        ".es-face",
-        (e) => e.getBoundingClientRect().width >= 240,
-      ),
-      "laptop core stays prominent",
-    );
-    await page.screenshot({
-      path: path.join(out, "chappa-eden-laptop.png"),
-      fullPage: true,
-    });
+    await page.screenshot({ path: path.join(out, "chappa-laptop.png"), fullPage: true });
     await page.setViewport({ width: 1500, height: 1060 });
-    await page.click('[data-eden-action="tools"]');
-    await page.waitForSelector('.eden-stage[data-surface="tools"]');
-    await page.waitForSelector(
-      ".es-panel:not([hidden]) .sidebar:not([hidden])",
-    );
     assert.equal(
-      (
-        await page.evaluate(
-          async () => await (await fetch("/api/history")).json(),
-        )
-      ).runs.length,
+      (await page.evaluate(async () => await (await fetch("/api/history")).json())).runs.length,
       0,
-      "opening panels does not execute a command",
+      "opening the workspace does not execute a command",
     );
-    await page.click(".es-close");
-    await page.waitForSelector('.eden-stage[data-surface="eden"]');
-    await page.click('[data-eden-action="files"]');
-    await page.waitForSelector("#explorer-modal:not(.hidden)", {
-      visible: true,
-    });
-    assert.equal(
-      await page.$eval("#explorer-modal", (e) => getComputedStyle(e).position),
-      "static",
+    // Tool groups collapse and reopen (the group holding the selected tool always stays open).
+    const groupLabel = await page.evaluateHandle(() =>
+      [...document.querySelectorAll("#tool-list .tool-group")]
+        .find((g) => !g.querySelector(".tool-item.active"))
+        ?.querySelector(".tool-group-label"),
     );
+    if (groupLabel.asElement()) {
+      await groupLabel.asElement().click();
+      await page.waitForSelector("#tool-list .tool-group.c2-collapsed");
+      await page.click("#tool-list .tool-group.c2-collapsed .tool-group-label");
+      await page.waitForFunction(() => !document.querySelector("#tool-list .tool-group.c2-collapsed"));
+    }
+    await page.click("#open-explorer-btn");
+    await page.waitForSelector("#explorer-modal:not(.hidden)", { visible: true });
     await page.click("#explorer-close-btn");
-    await page.click('[data-eden-action="ask"]');
+    await page.click(".edc-launch");
     await page.waitForSelector(".edc-panel:not([hidden])");
     await page.click(".edc-x");
-    await page.click('[data-eden-action="history"]');
+    await page.click("#view-history-btn");
     await page.waitForSelector("#history-modal:not(.hidden)");
-    assert.equal(
-      await page.$eval("#history-modal", (e) => getComputedStyle(e).position),
-      "static",
-      "history opens beside Eden rather than covering the core",
-    );
     await page.click("#history-close-btn");
-    await page.click('[data-eden-action="tools"]');
     await page.type("#tool-search", "List Directory");
     await page.waitForFunction(
       () => document.querySelectorAll("#tool-list .tool-item").length === 1,
     );
     await page.click("#tool-list .tool-item");
-    await page.waitForSelector('.eden-stage[data-surface="workspace"]');
     assert(
       (await page.$eval("#active-tool-title", (e) => e.textContent)).includes(
         "List Directory",
@@ -184,12 +153,13 @@ const { fixture } = require("./test_chappa_runtime");
       e.value = "staged-folder";
       e.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    await page.click(".es-close");
-    await page.click('[data-eden-action="workspace"]');
+    await page.click("#view-history-btn");
+    await page.waitForSelector("#history-modal:not(.hidden)");
+    await page.click("#history-close-btn");
     assert.equal(
       await page.$eval(field, (e) => e.value),
       "staged-folder",
-      "closing a panel preserves configured fields",
+      "opening and closing a dialog preserves configured fields",
     );
     await page.$eval(
       field,
@@ -199,9 +169,6 @@ const { fixture } = require("./test_chappa_runtime");
       },
       original,
     );
-    await page.click(".es-focus");
-    await page.waitForSelector(".eden-stage.is-focused");
-    await page.click(".es-focus");
     await page.click("#run-btn");
     await page.waitForFunction(async () => {
       const r = await (await fetch("/api/history")).json();
@@ -224,16 +191,6 @@ const { fixture } = require("./test_chappa_runtime");
     await page.waitForFunction(
       () => !document.getElementById("run-btn").disabled,
     );
-    await page.waitForFunction(() => {
-      const c = document.querySelector(".eden-specialist-core canvas");
-      return (
-        c &&
-        c
-          .getContext("2d")
-          .getImageData(0, 0, c.width, c.height)
-          .data.some((v, i) => i % 4 === 3 && v > 0)
-      );
-    });
     await page.click("#queue-btn");
     await page.click("#queue-btn");
     await page.$eval("#run-queue-btn", (b) =>
@@ -262,7 +219,7 @@ const { fixture } = require("./test_chappa_runtime");
       },
       { timeout: 10000 },
     );
-    await page.$eval(".es-panel-body", (e) => {
+    await page.$eval(".main-content", (e) => {
       e.scrollTop = 0;
     });
     await page.screenshot({
@@ -301,17 +258,16 @@ const { fixture } = require("./test_chappa_runtime");
         "locally in WSL",
       ),
     );
+    // Phone: the tool list is a drawer opened from the header.
     await page.setViewport({ width: 390, height: 844 });
-    await page.waitForFunction(
-      () =>
-        document.querySelector(".es-face").getBoundingClientRect().width > 230,
-    );
-    await page.screenshot({
-      path: path.join(out, "chappa-eden-center-mobile.png"),
-      fullPage: true,
-    });
-    await page.click('[data-eden-action="workspace"]');
-    await page.waitForSelector(".eden-stage.has-panel");
+    await page.waitForSelector(".c2-tools-toggle", { visible: true });
+    // The drawer slides away when the window narrows; wait for it to settle closed.
+    await page.waitForFunction(() => document.querySelector(".sidebar").getBoundingClientRect().right <= 0);
+    await page.click(".c2-tools-toggle");
+    await page.waitForFunction(() => document.querySelector(".sidebar").getBoundingClientRect().left >= 0);
+    await page.screenshot({ path: path.join(out, "chappa-mobile-tools.png") });
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.body.classList.contains("c2-drawer"));
     await page.screenshot({
       path: path.join(out, "chappa-mobile.png"),
       fullPage: true,
@@ -352,7 +308,7 @@ const { fixture } = require("./test_chappa_runtime");
     );
     if (errors.length) throw new Error(errors.join("\n"));
     console.log(
-      "PASS specialist browser checks: large centred Eden core, side panels, inline history, expand/restore, single execution and fast queue, cloud/local desktop controls, mobile layout and WhatsApp-only Burmonte tabs.",
+      "PASS Chappa browser checks: workspace opens directly with tool list and command desk, collapsible tool groups, dialogs keep staged fields, single execution and fast queue, cloud/local desktop controls, phone tool drawer and WhatsApp-only Burmonte tabs.",
     );
   } finally {
     if (browser) await browser.close();

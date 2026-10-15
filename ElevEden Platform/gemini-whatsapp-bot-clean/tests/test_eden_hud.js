@@ -45,6 +45,8 @@ const root = path.resolve(__dirname, '..');
   await page.waitForFunction(()=>document.body.dataset.hudState==='signin');
   await stable();
   const quantDoc=await appFrame().evaluate(()=>{window.savedAppDocument=document;return document.querySelectorAll('canvas.eden-core-canvas').length;});assert.equal(quantDoc,0);
+  // The sign-in card slides in over the core; type only once it has settled.
+  await page.waitForFunction(()=>document.getAnimations().every(a=>a.playState!=='running'||a.effect.getTiming().iterations===Infinity));
   await appFrame().click('#tabSignup');await appFrame().type('#email','hud@test.com');await appFrame().type('#password','fixture-password123');await appFrame().click('#authGo');
   await appFrame().waitForSelector('#desk:not([hidden])');
   await page.waitForFunction(()=>document.body.dataset.hudState==='app');

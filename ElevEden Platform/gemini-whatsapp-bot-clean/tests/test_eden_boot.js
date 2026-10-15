@@ -82,7 +82,7 @@ const root=path.resolve(__dirname,'..');
     await variants.waitForFunction(()=>!document.querySelector('.eden-boot').open,{timeout:10000});
     assert.equal(await variants.evaluate(bot=>sessionStorage.getItem(bot+'-boot-completed-v1'),bot),'1');
     await variants.reload();assert.equal(await variants.$eval('.eden-boot',e=>e.open),false);
-    if(bot==='chappa') { await variants.click('[data-eden-action="workspace"]'); await variants.waitForSelector('.es-panel:not([hidden])'); await variants.waitForFunction(()=>document.querySelector('.es-face').getAnimations().every(a=>a.playState!=='running')); }
+    if(bot==='chappa') { await variants.waitForSelector('.main-content #run-btn',{visible:true}); } // Chappa opens straight into its workspace
     await variants.click('[data-eden-replay]');await variants.waitForSelector('.eden-boot[open]');
     await variants.click('.eden-skip');await variants.waitForFunction(()=>!document.querySelector('.eden-boot').open);
   }

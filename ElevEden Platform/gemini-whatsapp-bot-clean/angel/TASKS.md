@@ -1,6 +1,6 @@
 # Angel task board
 
-_Snapshot 2026-10-15T20:15:17.575Z. The live board is angel/board.json (local)._
+_Snapshot 2026-10-15T20:27:10.249Z. The live board is angel/board.json (local)._
 
 ## Agents
 

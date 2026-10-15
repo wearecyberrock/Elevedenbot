@@ -90,7 +90,7 @@
   document.body.append(launcher, panel);
   // Pages outside the app shell (Chappa, Quantgent, bot consoles) get a way back home.
   if (!document.querySelector('.app-top') && location.pathname !== '/hub' && !/^\/login/.test(location.pathname)) {
-    const home = document.createElement('a'); home.className = 'edc-home'; home.href = '/hub'; home.textContent = '\u2302 Home';
+    const home = document.createElement('a'); home.className = 'edc-home'; home.href = '/hub'; home.textContent = 'Home';
     document.body.append(home);
     launcher.addEventListener('click', () => { home.hidden = true; });
     panel.querySelector('.edc-x').addEventListener('click', () => { home.hidden = false; });
