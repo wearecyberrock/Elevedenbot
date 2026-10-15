@@ -28,5 +28,23 @@
     "task": "T-008",
     "action": "claim",
     "text": "User requested a GUI redesign across apps: whole-page scrolling, top-right Eden morphing to central conversation, app themes and all role levels. Revised docs/EDEN_HUD_DESIGN.md and docs/GUI_IMPLEMENTATION_PLAN.md before implementation. Working from latest main with separate shell/WhatsApp/specialist file ownership."
+  },
+  {
+    "id": "955c65ab-f16f-4f73-9c81-a2a8dbff7e07",
+    "task": "T-004",
+    "action": "note",
+    "text": "Implemented revised GUI plan: document-sized recursive frames, full-page conversation above composer, shared corner/center core, nested shortcuts/theme/focus, preserved app drafts and scroll, compact WhatsApp tabs, hacker/trader layouts, natural admin lists. Browser checks pass for HUD, dashboard, Chappa, Quantgent, catalog, role gates and safe rich output. Finishing platform regression after updating its obsolete duplicate-theme and AI-planning fixture assumptions."
+  },
+  {
+    "id": "46f42e36-bde5-4a66-a4e3-6236d806cd00",
+    "task": "T-004",
+    "action": "review",
+    "text": "Ready for review: revised GUI design/implementation/navigation plans followed. Shared document scrolling replaces fixed app panels and side rail; one top-right core morphs into a full-page shared conversation with safe rich output above the composer. Closing restores app document, drafts, deepest nested focus and scroll. Includes recursive sizing, nested shortcuts/theme, light/dark app accents, natural WhatsApp/admin/Angel lists and compact hacker/trader layouts. Passed HUD integration (wheel, grow/shrink, nested frames, context/history, 800x600 and 390px, reduced motion, low power, missing canvas), dashboard, Chappa UI, Quantgent UI, platform UI, catalog UI, bot RBAC, Eden system boot and safe-output/proxy checks. Independent browser review found no blocker. Branch codex/t-004-gui-refinement."
+  },
+  {
+    "id": "bb61284c-fab8-448a-a9dc-d046bd786a14",
+    "task": "T-008",
+    "action": "review",
+    "text": "Ready for review: Quantgent compact wrapping navigation, full-width trading/research surfaces, compact sign-in, visible mobile risk/activity data and natural document scrolling. Trading logic untouched. Integrated into the shared page-flow shell and central Eden conversation. tests/test_quantgent_workstation_ui.js and real Quantgent sign-in in test_eden_hud.js pass. Review includes WhatsApp/hacker/admin GUI refinements requested by user."
   }
 ]

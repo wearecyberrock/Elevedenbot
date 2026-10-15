@@ -108,6 +108,21 @@ const { fixture } = require("./test_chappa_runtime");
       false,
       "laptop width overflow",
     );
+    assert(
+      await page.evaluate(() => document.documentElement.scrollHeight > innerHeight),
+      "long workspaces grow the browser document",
+    );
+    assert.deepEqual(
+      await page.evaluate(() =>
+        [".main-content", ".sidebar .tool-nav", ".workspace-body", ".queue-items-list"]
+          .filter((selector) => {
+            const el = document.querySelector(selector);
+            return el && /auto|scroll/.test(getComputedStyle(el).overflowY);
+          }),
+      ),
+      [],
+      "workspace, library and queue use the page scroll",
+    );
     await page.screenshot({ path: path.join(out, "chappa-laptop.png"), fullPage: true });
     await page.setViewport({ width: 1500, height: 1060 });
     assert.equal(
@@ -258,13 +273,24 @@ const { fixture } = require("./test_chappa_runtime");
         "locally in WSL",
       ),
     );
-    // Phone: the tool list is a drawer opened from the header.
+    // Phone: Tools expands an in-page library, so its full contents use page scrolling.
     await page.setViewport({ width: 390, height: 844 });
     await page.waitForSelector(".c2-tools-toggle", { visible: true });
-    // The drawer slides away when the window narrows; wait for it to settle closed.
-    await page.waitForFunction(() => document.querySelector(".sidebar").getBoundingClientRect().right <= 0);
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".sidebar")).display === "none");
     await page.click(".c2-tools-toggle");
-    await page.waitForFunction(() => document.querySelector(".sidebar").getBoundingClientRect().left >= 0);
+    await page.waitForSelector(".sidebar", { visible: true });
+    assert(
+      await page.evaluate(() => {
+        const sidebar = document.querySelector(".sidebar"),
+          bar = document.querySelector(".top-bar"),
+          library = document.querySelector(".sidebar .tool-nav");
+        return getComputedStyle(sidebar).position === "static" &&
+          sidebar.getBoundingClientRect().top >= bar.getBoundingClientRect().bottom - 1 &&
+          getComputedStyle(library).overflowY === "visible" &&
+          library.scrollHeight <= library.clientHeight + 1;
+      }),
+      "phone library opens beneath the header and grows the page",
+    );
     await page.screenshot({ path: path.join(out, "chappa-mobile-tools.png") });
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.body.classList.contains("c2-drawer"));
@@ -308,7 +334,7 @@ const { fixture } = require("./test_chappa_runtime");
     );
     if (errors.length) throw new Error(errors.join("\n"));
     console.log(
-      "PASS Chappa browser checks: workspace opens directly with tool list and command desk, collapsible tool groups, dialogs keep staged fields, single execution and fast queue, cloud/local desktop controls, phone tool drawer and WhatsApp-only Burmonte tabs.",
+      "PASS Chappa browser checks: document scrolling, inline phone tool library, collapsible tool groups, dialogs keep staged fields, single execution and fast queue, cloud/local desktop controls and WhatsApp-only Burmonte tabs.",
     );
   } finally {
     if (browser) await browser.close();

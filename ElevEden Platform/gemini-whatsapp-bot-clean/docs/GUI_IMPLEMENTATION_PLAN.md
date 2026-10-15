@@ -9,3 +9,9 @@ User-directed follow-up to T-004 and T-008, based on the current main branch and
 5. **Verification and handoff — Codex.** Browser-test long and short pages, frame growth/shrink, desktop/phone/short-height layouts, same-core center/corner morph, conversation ordering/context restoration, browser history, safe answer rendering, role restrictions and reduced motion. Run the relevant existing dashboard, WhatsApp, Chappa and Quantgent checks. Record progress and review in angel/cloud/codex.json; push a reviewable PR with the task IDs.
 
 Parallel workers own separate file groups; the shared shell is integrated centrally. No changes to live messaging, broker accounts, external credentials or deployment are part of this GUI work.
+
+## Implemented result
+
+The shell now uses a recursive same-origin frame sizing bridge and explicit embedded-page styles, with observer cleanup and stable hidden app sizes. Eden uses one conversation and one canvas across Home and apps; nested views inherit shortcuts and appearance. App-to-conversation transitions retain drafts, deeply focused controls and page position. Top-level app navigation remains distinct from dismissing the assistant.
+
+WhatsApp uses grouped page-flow tabs and natural transcripts, Chappa uses a page-flow tool library and findings, Quantgent uses compact navigation and visible mobile risk/activity data, and admin lists expand naturally. Light/dark appearance retains each app's semantic accents. The updated tests exercise wheel scrolling, frame growth/shrink, nested views, safe output ordering, context restoration, mobile/short-height screens and role gates.

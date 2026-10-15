@@ -6,15 +6,15 @@
   --c2-line:#ffffff12;--c2-line-2:#ffffff20;--c2-hover:#ffffff08;--c2-sel:#ffffff0d;
   --radius-sm:6px;--radius-md:8px;--radius-lg:10px;
 }
-html,body{background:var(--bg-dark)!important;color:var(--text-main);font-family:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+html,body{height:auto;min-height:100%;overflow:visible;background:var(--bg-dark)!important;color:var(--text-main);font-family:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
 #chappa-matrix,canvas#chappa-matrix{display:none!important}
 body::before,body::after{display:none!important}
 *{box-shadow:none}
 
 /* Layout */
-.app-layout{display:grid!important;grid-template-columns:268px minmax(0,1fr)!important;height:100dvh!important;min-height:0}
-.sidebar{background:var(--bg-sidebar)!important;border-right:1px solid var(--c2-line)!important;display:flex;flex-direction:column;min-height:0}
-.main-content{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:auto;background:var(--bg-dark)}
+.app-layout{display:grid!important;grid-template-columns:248px minmax(0,1fr)!important;align-items:start;height:auto!important;min-height:100%;width:100%}
+.sidebar{background:var(--bg-sidebar)!important;border-right:1px solid var(--c2-line)!important;display:flex;flex-direction:column;min-height:0;height:auto;align-self:stretch}
+.main-content{min-width:0;min-height:0;height:auto;display:flex;flex-direction:column;overflow:visible;background:var(--bg-dark)}
 
 /* Brand: a plain wordmark, no binary block. */
 .sidebar .brand{display:flex;align-items:center;gap:10px;padding:16px 16px 12px!important;border-bottom:0!important;background:none!important}
@@ -35,7 +35,7 @@ body::before,body::after{display:none!important}
 .custom-cmd-badge{background:none!important;border:1px solid var(--c2-line-2);color:var(--text-muted)!important;font-size:10px!important;padding:1px 6px!important;border-radius:4px!important}
 
 /* Tool list: grouped, collapsible (chappa-ui.js), no repeated placeholder icons. */
-.tool-nav{flex:1;min-height:0;overflow:auto;padding:4px 8px 12px!important}
+.sidebar .tool-nav{flex:none;min-height:0;max-height:none;overflow:visible;padding:4px 8px 12px!important}
 .nav-section-title{display:none!important}
 .tool-group{margin:2px 0 6px!important}
 .tool-group-label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px 4px!important;font-size:11px!important;letter-spacing:.04em!important;color:var(--text-muted)!important;text-transform:none!important;font-weight:600;cursor:pointer;user-select:none;border-radius:6px}
@@ -56,7 +56,7 @@ body::before,body::after{display:none!important}
 .footer-btn:hover{color:var(--text-main)!important;background:var(--c2-hover)!important}
 
 /* Header: one tidy row; directory controls wrap under it on narrow screens. */
-.top-bar{display:flex!important;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 20px!important;border-bottom:1px solid var(--c2-line)!important;background:var(--bg-dark)!important;position:sticky;top:0;z-index:20}
+.top-bar{display:flex!important;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 20px!important;border-bottom:1px solid var(--c2-line)!important;background:var(--bg-dark)!important;position:static;z-index:auto}
 .tool-header-info{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 320px}
 #active-tool-title{font-size:16px!important;font-weight:600!important;margin:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .category-pill{background:none!important;border:1px solid var(--c2-line-2)!important;color:var(--text-muted)!important;font-size:11px!important;padding:2px 8px!important;border-radius:999px!important}
@@ -96,8 +96,22 @@ html.c2-embedded .eden-replay{display:none!important}
 .preview-code-wrap,.preview-code-wrap code{font:13px/1.5 "JetBrains Mono","Cascadia Mono",Consolas,monospace!important;color:#f0b4b6!important}
 .file-chip,.dir-file-chip,[class*=file-chip]{background:none!important;border:1px solid var(--c2-line-2)!important;color:var(--text-muted)!important;border-radius:6px!important}
 
-/* Output viewer: docked panel. */
-.output-panel{margin:0 20px 20px!important;background:var(--bg-card)!important;border:1px solid var(--c2-line)!important;border-radius:var(--radius-lg)!important;overflow:hidden}
+/* Results grow with the document. Only the interactive emulator owns a viewport. */
+.output-panel{margin:0!important;background:var(--bg-card)!important;border:1px solid var(--c2-line)!important;border-radius:var(--radius-lg)!important;overflow:visible;resize:none}
+.output-panel:not(.expanded){height:auto!important;max-height:none;flex:none}
+.workspace-body,.form-container,.queue-items-list,.ai-review-content{overflow:visible;max-height:none}
+.output-panel:not(.expanded) .output-terminals-wrapper{height:auto;overflow:visible;flex-wrap:wrap;gap:12px;align-items:start}
+.output-panel:not(.expanded) .terminal-pane{min-width:min(320px,100%);max-width:100%;height:auto;flex:1 1 320px}
+.output-panel:not(.expanded) .output-content-area{height:auto;max-height:none;overflow:visible!important;flex:none}
+.output-panel:not(.expanded) .terminal-container,.output-panel:not(.expanded) .parsed-container{height:auto;min-height:0}
+.output-panel:not(.expanded) #raw-terminal-view{height:380px!important;min-height:280px}
+.output-panel:not(.expanded) #xterm-container{height:100%}
+.preview-code-wrap,.code-block{max-height:none;overflow-x:auto;overflow-y:hidden}
+.terminal-pane pre,.ai-review-content{overflow-wrap:anywhere}
+.terminal-pane pre{white-space:pre-wrap}
+.pane-tab-bar,.terminal-staged-pill,.ai-header-bar,.ai-header-title{flex-wrap:wrap;min-width:0}
+.terminal-staged-pill{max-width:100%}
+.staged-pill-cmd{min-width:0;overflow-wrap:anywhere}
 .output-header{background:none!important;border-bottom:1px solid var(--c2-line)!important;padding:8px 12px!important;font-size:13px!important}
 .output-controls button,.output-controls .btn{background:none!important;border:1px solid transparent!important;color:var(--text-muted)!important;font-size:12px!important;padding:5px 9px!important;border-radius:6px!important}
 .output-controls button:hover,.output-controls .active{color:var(--text-main)!important;border-color:var(--c2-line-2)!important}
@@ -110,22 +124,34 @@ html.c2-embedded .eden-replay{display:none!important}
 .modal-card{background:var(--bg-card)!important;border:1px solid var(--c2-line-2)!important;border-radius:12px!important}
 .modal-header{border-bottom:1px solid var(--c2-line)!important;background:none!important}
 
-/* Mobile: tool list becomes a drawer opened from the header. */
+/* Mobile: Tools expands a library in the page, beneath its toggle. */
 .c2-tools-toggle{display:none}
 @media(max-width:860px){
-  .app-layout{grid-template-columns:minmax(0,1fr)!important}
-  .sidebar{position:fixed!important;inset:0 auto 0 0;width:min(300px,86vw);z-index:200;transform:translateX(-102%);transition:transform .2s}
-  body.c2-drawer .sidebar{transform:none}
-  body.c2-drawer::after{content:"";display:block!important;position:fixed;inset:0;z-index:150;background:#0008}
+  .app-layout{display:flex!important;flex-direction:column;min-width:0}
+  .main-content{display:contents}
+  .app-layout>.sidebar{display:none;position:static!important;inset:auto;width:100%!important;transform:none;border-right:0!important;border-bottom:1px solid var(--c2-line)!important;order:2}
+  body.c2-drawer .app-layout>.sidebar{display:flex}
+  .top-bar{order:1;width:100%;position:static}
+  .chappa-host-strip{order:3;width:100%}
+  .tabs-container{order:4;width:100%;min-width:0}
+  .workspace-body{order:5;width:100%;min-width:0}
+  .sidebar .tool-nav{max-height:none;overflow:visible}
+  body.c2-drawer::after{display:none!important}
   .c2-tools-toggle{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--c2-line-2);border-radius:var(--radius-md);background:var(--bg-card);color:var(--text-main);font:500 13px inherit}
   .top-bar{padding:10px 12px!important}
   .tool-header-info{flex:1 1 100%}
   .global-env-wrapper{flex:1 1 100%}
   .global-cwd-select{min-width:0;flex:1 1 100%;max-width:none}
   .workspace-body{padding:12px!important}
-  .output-panel{margin:0 12px 12px!important}
+  .output-panel{margin:0!important}
   .tabs-container{padding:0 12px!important}
   .fields-grid{grid-template-columns:minmax(0,1fr)!important}
+  .output-panel{width:auto!important;min-width:0;min-height:0!important}
+  .output-panel:not(.expanded) #raw-terminal-view{height:320px!important}
+  .workspace-body .output-header{align-items:flex-start!important;flex-wrap:wrap!important}
+  .workspace-body .output-controls{width:100%;margin-left:0!important;flex-wrap:wrap!important;overflow:visible!important}
+  .terminal-input-bar{flex-wrap:wrap}
+  #terminal-cli-input{min-width:0;flex:1 1 180px}
   input,select,textarea{font-size:16px!important}
 }
 
@@ -153,3 +179,12 @@ html.c2-embedded .eden-replay{display:none!important}
 .output-controls{display:flex!important;flex-wrap:nowrap!important;gap:2px;overflow-x:auto;scrollbar-width:none;min-width:0;margin-left:auto}
 .output-controls>*{white-space:nowrap;flex:none}
 @media(max-width:860px){.eden-audio-dock,.edc-home{display:none!important}.edc-launch{right:12px!important;bottom:12px!important;padding:8px 12px!important}.edc-launch kbd{display:none}}
+
+/* The map is a drawable viewport; it must not inherit the auto-height app frame's vh. */
+.godeye-viewer-container:not([style*="position: fixed"]){height:auto!important}
+.godeye-viewer-container:not([style*="position: fixed"]) #godeye-frame-wrap{height:560px;flex:none}
+.in-eden .godeye-viewer-container[style*="position: fixed"]{height:var(--eden-viewport-height,720px)!important;top:var(--eden-view-top,0px)!important}
+
+/* Keep the hacker palette readable in Eden's light appearance as well. */
+:root[data-theme=light]{color-scheme:light;--bg-dark:#f3f5f6;--bg-sidebar:#e9edf0;--bg-card:#fff;--bg-input:#f8fafb;--bg-surface:#e7ecef;--border-color:#d5dde2;--text-main:#172932;--text-muted:#596b76;--primary:#bd3042;--primary-hover:#a52234;--accent:#bd3042;--c2-line:#d5dde2;--c2-line-2:#bccad1;--c2-hover:#0d4c5110;--c2-sel:#0d4c511a;--success:#0b825d}
+.terminal-input-bar .prompt,.code-block .success{color:var(--success)}

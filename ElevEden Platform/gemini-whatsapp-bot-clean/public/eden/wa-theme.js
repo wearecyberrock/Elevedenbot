@@ -1,9 +1,8 @@
 // WhatsApp look for the customer-facing WhatsApp pages: switches the theme on, puts the chat-bot mark next to the
-// page title, and floats a small Eden in the corner (skipped inside Eden's own tool panel, which already shows Eden).
+// page title. EdenConsole supplies the single corner core and conversation.
 (() => {
   'use strict';
   document.documentElement.classList.add('wa');
-  const embedded = window.top !== window.self;
   // A bot's profile picture: its uploaded logo when it has one, otherwise a WhatsApp-style circle with its initial.
   // Fetched once per page and kept as a blob URL (the list re-renders every few seconds).
   const logos = new Map();
@@ -34,16 +33,6 @@
     const wrap = document.createElement('div'); wrap.className = 'wa-title';
     h1.before(wrap); wrap.append(img, h1);
   }
-  function eden() {
-    if (embedded || document.querySelector('.wa-eden')) return;
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'wa-eden'; b.title = 'Ask Eden (Ctrl K)'; b.setAttribute('aria-label', 'Ask Eden');
-    const host = document.createElement('div'); host.className = 'jarvis-core'; b.append(host);
-    b.onclick = () => { if (window.EdenConsole) window.EdenConsole.open(); else location.href = '/hub'; };
-    document.body.append(b);
-    const start = () => { try { const core = window.EdenCore.create(host); core.setColors({ blue: '#00a884', cyan: '#25d366', violet: '#128c7e', orange: '#53bdeb' }); } catch { host.remove(); } };
-    if (window.EdenCore) start();
-    else { const s = document.createElement('script'); s.src = '/eden/core.js'; s.onload = start; s.onerror = () => host.remove(); document.head.append(s); }
-  }
   // Wahgwan Bot's sections: one tab strip shared by its pages (docs/NAVIGATION.md). Phones is for admins.
   const TABS = [['/studio', 'Bots'], ['/business', 'Handoffs'], ['/customers', 'Customers'], ['/instances/', 'Phones', 'admin']];
   function tabs() {
@@ -65,6 +54,6 @@
       nav.querySelectorAll('[data-need=admin]').forEach((a) => { a.hidden = !manager; });
     }).catch(() => {});
   }
-  const go = () => { mark(); tabs(); eden(); };
+  const go = () => { mark(); tabs(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
 })();

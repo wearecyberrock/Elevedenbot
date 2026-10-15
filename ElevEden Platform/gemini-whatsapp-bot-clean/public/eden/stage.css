@@ -1,4 +1,4 @@
-/* Eden owns the centre; workspaces unfold beside the same live core. */
+/* Legacy specialist shell follows the shared document-scroll layout. */
 .eden-stage {
   --es-accent: #65d7e5;
   --es-dim: #9eb1c8;
@@ -8,9 +8,9 @@
   isolation: isolate;
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 184px);
+  height: auto;
   min-height: 620px;
-  overflow: hidden;
+  overflow: visible;
   color: #e7f0fa;
   background:
     radial-gradient(ellipse at 50% 42%, #163a4f40, transparent 55%),
@@ -37,7 +37,7 @@
     52px 52px,
     52px 52px,
     auto;
-  height: 100dvh;
+  height: auto;
   min-height: 650px;
 }
 .eden-stage [hidden] {
@@ -347,7 +347,7 @@
   flex-direction: column;
   border: 1px solid var(--es-line);
   border-radius: 14px;
-  overflow: hidden;
+  overflow: visible;
   background: color-mix(in srgb, var(--es-panel) 96%, transparent);
   box-shadow: 0 16px 60px #0004;
 }
@@ -394,8 +394,8 @@
   flex: 1;
   min-height: 0;
   min-width: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: visible;
+  overscroll-behavior: auto;
   scrollbar-color: var(--es-line) var(--es-panel);
 }
 .is-focused .es-grid {
@@ -425,15 +425,15 @@
 }
 body.eden-centered[data-eden-mode="chappa"] {
   height: auto;
-  overflow: auto;
+  overflow: visible;
 }
 body.eden-centered[data-eden-mode="chappa"] #chappa-matrix {
   opacity: 0.18;
 }
 .es-panel-body > .sidebar {
   width: 100%;
-  height: 100%;
-  min-height: 480px;
+  height: auto;
+  min-height: 0;
   border: 0;
   background: transparent;
 }
@@ -442,7 +442,7 @@ body.eden-centered[data-eden-mode="chappa"] #chappa-matrix {
 }
 .es-panel-body > .sidebar .tool-nav {
   flex: 1;
-  overflow: auto;
+  overflow: visible;
 }
 .es-panel-body > .main-content {
   display: flex;
@@ -483,8 +483,8 @@ body.eden-centered[data-eden-mode="chappa"] #chappa-matrix {
 }
 .es-panel-body > .main-content .output-panel {
   width: 100%;
-  height: 440px;
-  min-height: 360px;
+  height: auto;
+  min-height: 0;
   flex: none;
 }
 .es-panel-body > main {
@@ -547,8 +547,8 @@ body.eden-centered[data-eden-mode="chappa"] #chappa-matrix {
   margin: 14px 16px;
 }
 .es-panel-body .activity-panel {
-  max-height: 280px;
-  overflow: auto;
+  max-height: none;
+  overflow: visible;
 }
 .eden-centered #desk .rail-tab[data-view="eden"] {
   color: #7de6e5;
@@ -829,7 +829,7 @@ body.eden-centered[data-eden-mode="chappa"] #chappa-matrix {
     min-height: 360px;
   }
   .es-panel-body > .sidebar .tool-nav {
-    max-height: 380px;
+    max-height: none;
   }
   .es-panel-body > .main-content .workspace-body {
     padding: 10px;
@@ -920,7 +920,7 @@ body.eden-centered[data-eden-mode="chappa"] #chappa-matrix {
 }
 .es-panel-body > .modal[data-eden-surface] .modal-body {
   min-width: 0;
-  overflow: auto;
+  overflow: visible;
 }
 .eden-stage:not(.has-panel) {
   height: auto;
@@ -972,3 +972,24 @@ body.eden-centered[data-eden-mode="chappa"] .eden-boot .eden-audio-dock {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Workspaces occupy the page; the legacy core rests in a small top-right slot. */
+.eden-stage.has-panel{height:auto;min-height:0;overflow:visible}
+.eden-stage.has-panel .es-grid{display:flex;flex-direction:column;gap:0;padding:0 20px 20px;min-height:0}
+.eden-stage.has-panel .es-presence{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;padding:0 0 14px;min-height:0;width:100%}
+.eden-stage.has-panel .es-orbit{order:2;flex:none;margin-left:auto;width:58px;height:58px;grid-row:auto}
+.eden-stage.has-panel .es-face{width:50px;height:50px}
+.eden-stage.has-panel .es-identity,.eden-stage.has-panel .es-coordinate,.eden-stage.has-panel .es-presence-footer{display:none}
+.eden-stage.has-panel .es-actions{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px;max-width:none;width:auto;margin:0!important;grid-column:auto;order:1}
+.eden-stage.has-panel .es-actions button{flex:none;min-width:0;min-height:38px;padding:9px 11px;font-size:11px}
+.eden-stage.has-panel .es-actions button[aria-expanded=true]{border-color:var(--es-accent)}
+.eden-stage.has-panel .es-actions svg{width:15px;height:15px}
+.eden-stage .es-panel{height:auto;min-height:0;max-height:none;border:0;border-radius:0;box-shadow:none;background:transparent;overflow:visible}
+.eden-stage .es-panel-body{flex:none;min-height:0;height:auto;max-height:none;overflow:visible}
+.eden-stage .es-panel-head{padding:12px 0;margin-bottom:8px;background:transparent}
+.eden-stage .es-panel-body>.sidebar,.eden-stage .es-panel-body>.sidebar .tool-nav{height:auto;min-height:0;max-height:none;overflow:visible}
+.eden-stage .es-panel-body>.main-content{height:auto;min-height:0;overflow:visible}
+.eden-stage .es-panel-body>.main-content .output-panel:not(.expanded){height:auto;min-height:0;overflow:visible}
+.eden-stage .es-panel-body .activity-panel,.eden-stage .es-panel-body .activity{height:auto;max-height:none;overflow:visible}
+.eden-stage .es-panel-body>.modal[data-eden-surface],.eden-stage .es-panel-body>.modal[data-eden-surface] .modal-body{min-height:0;max-height:none;overflow:visible}
+@media(max-width:900px){.eden-stage.has-panel .es-grid{padding:0 12px 16px}.eden-stage.has-panel .es-presence{gap:8px}.eden-stage.has-panel .es-orbit{width:48px;height:48px}.eden-stage.has-panel .es-face{width:42px;height:42px}.eden-stage.has-panel .es-actions{flex:1}.eden-stage.has-panel .es-actions button{font-size:10px;padding:8px}.es-panel-body>.main-content .workspace-body{width:100%;min-width:0}.es-panel-body .chart-wrap{height:330px}}

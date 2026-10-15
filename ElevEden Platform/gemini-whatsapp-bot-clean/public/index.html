@@ -137,14 +137,14 @@ dialog button{font:inherit;font-weight:700;padding:9px 22px;border:0;border-radi
 
 /* Live log */
 .log>header span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--good);margin-right:8px;animation:halo 1.8s ease-out infinite;box-shadow:0 0 0 0 var(--good)}
-.logbox{background:var(--term);color:var(--term-ink);font-family:var(--mono);font-size:12.5px;line-height:1.7;padding:14px 20px;height:420px;overflow-y:auto;flex:1;background-image:repeating-linear-gradient(transparent 0 2px,rgba(120,140,255,.035) 2px 3px)}
+.logbox{background:var(--term);color:var(--term-ink);font-family:var(--mono);font-size:12.5px;line-height:1.7;padding:14px 20px;min-height:140px;overflow:visible;flex:none;background-image:repeating-linear-gradient(transparent 0 2px,rgba(120,140,255,.035) 2px 3px)}
 .logbox div{white-space:pre-wrap;word-break:break-word;animation:pop .25s ease both}
 .logbox time{color:#6c7bb8;margin-right:10px}
 .logbox .empty{color:#6c7bb8}
 
 /* Commands */
 .cmd{min-height:0}
-.cmd .cmdlist{padding:14px 16px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;max-height:420px;flex:1}
+.cmd .cmdlist{padding:14px 16px;display:flex;flex-direction:column;gap:10px;overflow:visible;flex:none}
 .cmd .cmdlist>div,.cmd .cmdlist button{display:grid;gap:3px;text-align:left;font:inherit;width:100%;padding:11px 13px;border:1px solid var(--line);border-radius:14px;background:var(--field);font-size:13px;color:var(--muted);cursor:pointer;transition:transform .2s,background .2s,border-color .2s}
 .cmd .cmdlist>div:hover,.cmd .cmdlist button:hover{transform:translateX(5px);background:var(--blue-soft);border-color:var(--blue)}
 .cmd .cmdlist button.danger:hover{background:color-mix(in srgb,var(--bad) 14%,transparent);border-color:var(--bad)}
@@ -153,16 +153,16 @@ dialog button{font:inherit;font-weight:700;padding:9px 22px;border:0;border-radi
 .cmd .cmdlist code{font-family:var(--mono);background:var(--blue-soft);padding:1px 6px;border-radius:6px;color:var(--ink)}
 
 /* Conversations */
-.split{display:grid;grid-template-columns:290px 1fr;height:540px}
-.people{border-right:1px solid var(--line);overflow-y:auto;height:100%}
+.split{display:grid;grid-template-columns:minmax(210px,280px) minmax(0,1fr);align-items:start}
+.people{border-right:1px solid var(--line)}
 .person{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:13px 18px;cursor:pointer;font:inherit;color:inherit;transition:background .2s}
 .person:hover{background:var(--field)}
 .person[aria-current=true]{background:linear-gradient(90deg,var(--blue-soft),transparent);box-shadow:inset 3px 0 0 var(--violet)}
 .person b{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:700}
 .person b em{font-style:normal;font-weight:600;font-size:11.5px;color:var(--muted);flex:none}
 .person span{display:block;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chat-main{display:flex;flex-direction:column;height:100%;min-width:0;overflow:hidden;background:var(--field)}
-.thread{flex:1;min-height:0;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:9px}
+.chat-main{display:flex;flex-direction:column;min-width:0;background:var(--field)}
+.thread{min-height:240px;overflow-anchor:none;padding:20px;display:flex;flex-direction:column;gap:9px}
 .thread h4{font-size:14px;font-weight:800;margin-bottom:6px;position:sticky;top:0;background:var(--panel-solid);backdrop-filter:blur(8px);padding:6px 10px;border-radius:12px;z-index:2;border:1px solid var(--line)}
 .thread h4 small{font-weight:500;color:var(--muted);margin-left:6px}
 .sendbox{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);background:var(--panel);flex-shrink:0}
@@ -219,7 +219,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 
 @media (max-width:960px){
   .conn,.qr,.log,.chats,.keys,.cmd,.kf,.evolution{grid-column:span 12}
-  .split{grid-template-columns:1fr;grid-template-rows:180px 1fr;height:560px}
+  .split{grid-template-columns:1fr;grid-template-rows:auto}
   .people{border-right:0;border-bottom:1px solid var(--line)}
   .top,main{padding-left:16px;padding-right:16px}
   .badge{display:none}
@@ -325,12 +325,12 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
     <div class="mark"><img src="/logo-mark.png" alt="ElevEden logo" onerror="this.onerror=null;this.src='/logo.png'"></div>
     <div><h1>ElevEden <em>Platform</em></h1><p>AI command centre, v2.1.0</p></div>
   </div>
-  <nav class="tabs" role="tablist" aria-label="Dashboard sections" aria-orientation="vertical">
+  <nav class="tabs" role="tablist" aria-label="Dashboard sections" aria-orientation="horizontal">
     <div class="grp-wrap" role="presentation"><span class="grp" aria-hidden="true">Conversations</span>
       <button role="tab" data-tab="live" aria-selected="true">Live <span class="count" id="tabCount" hidden>0</span></button>
       <button role="tab" data-tab="chats" aria-selected="false">Chats</button>
       <button role="tab" data-tab="customers" aria-selected="false">Customers</button>
-      <button role="tab" data-tab="shutdown" aria-selected="false">Shutdown responses <span class="count" id="shutdownTabCount" hidden>0</span></button>
+      <button role="tab" data-tab="shutdown" aria-selected="false">Response controls <span class="count" id="shutdownTabCount" hidden>0</span></button>
     </div>
     <div class="grp-wrap" role="presentation"><span class="grp" aria-hidden="true">The bot</span>
       <button role="tab" data-tab="platform" aria-selected="false">Jobs &amp; cost controls</button>
@@ -372,10 +372,10 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 </div>
 
 <main>
-<section class="panel tab-off" data-tab="platform" style="grid-column:span 12;padding:0;overflow:hidden"><iframe data-src="/platform" title="Eden platform jobs and resources" style="width:100%;height:1150px;border:0"></iframe></section>
+<section class="panel tab-off" data-tab="platform" style="grid-column:span 12;padding:0"><iframe data-eden-autoheight data-src="/platform" title="Eden platform jobs and resources" style="width:100%;border:0"></iframe></section>
 <section class="panel tab-off" data-tab="health" style="grid-column:span 12;padding:20px"><h2>System health · 2.1.0</h2><p>Actual queues, phone state, provider checks, tool binaries and the practice account.</p><div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap"><button id="refreshHealth" type="button">Refresh system health</button><button id="runDiagnosticsBtn" type="button" style="background:#2f7cf6;color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;font-weight:600">Run Full Diagnostic Check & Auto-Evolution</button></div><pre id="systemHealth" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
-<section class="panel tab-off" data-tab="customers" style="grid-column:span 12;padding:0"><iframe data-src="/customers" title="Customer directory" style="width:100%;height:85vh;border:0;border-radius:12px"></iframe></section>
-<section class="panel tab-off" data-tab="instances" style="grid-column:span 12;padding:0"><iframe data-src="/instances/" title="Business instances" style="width:100%;height:85vh;border:0;border-radius:12px"></iframe></section>
+<section class="panel tab-off" data-tab="customers" style="grid-column:span 12;padding:0"><iframe data-eden-autoheight data-src="/customers" title="Customer directory" style="width:100%;border:0"></iframe></section>
+<section class="panel tab-off" data-tab="instances" style="grid-column:span 12;padding:0"><iframe data-eden-autoheight data-src="/instances/" title="Business instances" style="width:100%;border:0"></iframe></section>
   <section class="panel queue" data-tab="live">
     <header><h2>Needs attention</h2><span style="display:flex;gap:10px;align-items:center"><span id="queueSub">0 waiting</span><button class="sound" id="soundToggle" title="Play a sound when someone new needs you">Sound: off</button></span></header>
     <div class="qlist" id="queueList"></div>
@@ -573,22 +573,22 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
     <header style="padding-bottom: 20px; border-bottom: 1px solid var(--line, rgba(255,255,255,0.1)); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
       <div>
         <h2 style="font-size: 20px; font-weight: 800; color: #fff; margin: 0 0 6px; display: flex; align-items: center; gap: 10px;">
-          Chat Response Killswitch
+          AI response controls
           <span style="font-size: 11px; background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); padding: 2px 8px; border-radius: 10px; font-weight: 700;">LIVE INTERVENTION</span>
         </h2>
         <span style="font-size: 13px; color: var(--muted, #94a3b8);">
-          Instantly silence the AI for specific customers, takeover heated or escalated chats, or freeze all bot replies.
+          Pause AI replies for a customer while your team takes over, or pause replies across the whole bot.
         </span>
       </div>
 
       <!-- Master Freeze Control -->
       <div style="background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 12px; padding: 10px 16px; display: flex; align-items: center; gap: 14px;">
         <div>
-          <div style="font-size: 12px; font-weight: 800; color: #fca5a5;">Emergency Master Freeze</div>
-          <div id="globalFreezeLabel" style="font-size: 11px; color: #94a3b8;">Normal: AI replying to leads</div>
+          <div style="font-size: 12px; font-weight: 800; color: #fca5a5;">All conversations</div>
+          <div id="globalFreezeLabel" style="font-size: 11px; color: #94a3b8;">AI replies are running normally.</div>
         </div>
         <button id="globalFreezeBtn" style="background: #334155; color: #f1f5f9; border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 7px 14px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.2s;">
-          Freeze All AI Responses
+          Pause all AI replies
         </button>
       </div>
     </header>
@@ -600,7 +600,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       <div style="background: var(--field, rgba(255,255,255,0.03)); border: 1px solid var(--line, rgba(255,255,255,0.1)); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px;">
         <div style="display: flex; align-items: center; gap: 8px;">
           <span style="font-size: 18px;"></span>
-          <h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #fff;">Shut Down Responses to a Chat</h3>
+          <h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #fff;">Pause a conversation</h3>
         </div>
         <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 1.4;">
           Target an active contact or enter any WhatsApp phone number. The bot will immediately stop auto-replying to that person.
@@ -627,27 +627,27 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
         </div>
 
         <button id="executeShutdownBtn" style="margin-top: 4px; background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; border: none; border-radius: 8px; padding: 11px 18px; font-size: 13px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.35); transition: opacity 0.15s;">
-          SHUT DOWN RESPONSES TO THIS CHAT
+          Pause AI replies for this chat
         </button>
 
         <div id="shutdownFeedback" style="display:none; font-size:12px; padding:8px 12px; border-radius:8px;"></div>
       </div>
 
-      <!-- Card 2: Currently Silenced Chats List -->
+      <!-- Card 2: Paused conversations List -->
       <div style="background: var(--field, rgba(255,255,255,0.03)); border: 1px solid var(--line, rgba(255,255,255,0.1)); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 12px;">
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <div style="display: flex; align-items: center; gap: 8px;">
             <span style="font-size: 18px;"></span>
-            <h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #fff;">Currently Silenced Chats</h3>
+            <h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #fff;">Paused conversations</h3>
           </div>
-          <span id="silencedCountBadge" style="font-size: 11px; background: #ef4444; color: #fff; font-weight: 800; padding: 2px 8px; border-radius: 10px;">0 Silenced</span>
+          <span id="silencedCountBadge" style="font-size: 11px; background: #ef4444; color: #fff; font-weight: 800; padding: 2px 8px; border-radius: 10px;">0 paused</span>
         </div>
         <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 1.4;">
           The AI will NOT answer these users. You can text them manually in the Chats tab or resume AI replies anytime.
         </p>
 
         <!-- Silenced Items Box -->
-        <div id="silencedChatsList" style="flex: 1; max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px;">
+        <div id="silencedChatsList" style="flex: 1; display: flex; flex-direction: column; gap: 8px; padding-right: 4px;">
           <div style="color: #64748b; font-size: 12px; font-style: italic; padding: 20px 0; text-align: center;">No chats are currently shut down. All active chats have AI enabled.</div>
         </div>
       </div>
@@ -659,7 +659,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
         <div>
           <h3 style="margin: 0 0 4px; font-size: 15px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 8px;">
-            All Conversations Response Directory
+            Conversation response directory
             <span id="directoryTotalCount" style="font-size: 11px; color: #94a3b8; font-weight: 600;">(0 chats)</span>
           </h3>
           <span style="font-size: 12px; color: #94a3b8;">Quickly toggle AI responses on or off with 1 click across any conversation.</span>
@@ -668,7 +668,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       </div>
 
       <!-- Directory List -->
-      <div id="directoryTableList" style="max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;">
+      <div id="directoryTableList" style="display: flex; flex-direction: column; gap: 8px;">
         <div style="color: #64748b; font-size: 12px; font-style: italic; padding: 14px 0; text-align: center;">Loading conversation directory...</div>
       </div>
     </div>
@@ -934,7 +934,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
     <button id="broadcastFilterQuiet" type="button" style="margin-left:auto; background:var(--panel); border:1px solid var(--line); font-size:11.5px; padding:3px 9px; border-radius:6px; cursor:pointer;">Select Quiet Only (Bot Spoke Last)</button>
   </div>
 
-  <div id="broadcastRecipientsList" style="max-height:160px; overflow-y:auto; border:1px solid var(--line); border-radius:10px; padding:8px 12px; margin-bottom:14px; display:flex; flex-direction:column; gap:6px; background:var(--field);">
+  <div id="broadcastRecipientsList" style="border:1px solid var(--line); border-radius:10px; padding:8px 12px; margin-bottom:14px; display:flex; flex-direction:column; gap:6px; background:var(--field);">
     <!-- Populated by JS -->
   </div>
 
@@ -1416,11 +1416,17 @@ function renderPeople(){
 }
 
 const lastCount = {}, pendingNew = {};
+function threadAtLatest(box){
+  let bottom=box.getBoundingClientRect().bottom, view=window;
+  try {
+    while(view!==view.top&&view.frameElement){bottom+=view.frameElement.getBoundingClientRect().top;view=view.parent;}
+  } catch(e) { /* A standalone workspace still has its own viewport. */ }
+  return bottom>=0&&bottom<=view.innerHeight+60;
+}
 function renderThread(jump){
   if (typeof updateHuntUI === 'function') updateHuntUI();
   const box = $('thread');
-  const stick = jump || box.scrollTop + box.clientHeight >= box.scrollHeight - 60;
-  const prevTop = box.scrollTop;
+  const stick = jump || threadAtLatest(box);
   box.innerHTML = '';
   if (!selected || !histories[selected]){
     box.appendChild(blank('Pick a conversation', 'Select a person on the left to read everything they have said to the bot.'));
@@ -1456,24 +1462,31 @@ function renderThread(jump){
     if (at) d.append(el('span', 'mt', fmtClock(at)));
     box.appendChild(d);
   });
-  if (stick){ pendingNew[selected] = 0; box.scrollTop = box.scrollHeight; }
+  if (stick){ pendingNew[selected] = 0; }
   else {
-    box.scrollTop = prevTop; // do not yank the reader away from older messages
+    // Live updates never move the document away from the message being read.
     if (pendingNew[selected] > 0){
       const n = pendingNew[selected];
       const pill = el('button', 'newpill', n + ' new message' + (n > 1 ? 's' : '') + ' \u2193');
-      pill.onclick = () => { pendingNew[selected] = 0; pill.remove(); box.scrollTop = box.scrollHeight; };
-      box.appendChild(pill);
+      pill.onclick = () => { pendingNew[selected] = 0; pill.remove(); box.lastElementChild?.scrollIntoView({block:'end',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}); };
+      box.prepend(pill);
     }
   }
 }
-$('thread').addEventListener('scroll', () => {
+function clearReadMessages(){
   const box = $('thread');
-  if (selected && pendingNew[selected] && box.scrollTop + box.clientHeight >= box.scrollHeight - 60){
+  if (selected && pendingNew[selected] && threadAtLatest(box)){
     pendingNew[selected] = 0;
     const p = box.querySelector('.newpill'); if (p) p.remove();
   }
-});
+}
+window.addEventListener('scroll',clearReadMessages,{passive:true});
+try {
+  if(window.top!==window){
+    window.top.addEventListener('scroll',clearReadMessages,{passive:true});
+    window.addEventListener('pagehide',()=>window.top.removeEventListener('scroll',clearReadMessages),{once:true});
+  }
+} catch(e) {}
 
 /* ---------- right-click chat details: where is this customer in the script? ---------- */
 const SCRIPT_STEPS = [
@@ -2097,13 +2110,29 @@ socket.emit('get_usage');
 /* ================= TABS ================= */
 function showTab(name){
   if(document.body.dataset.workspace==='burmonte'&&!['live','chats','customers','shutdown','knowledge','learning','settings'].includes(name))name='live';
-  document.querySelectorAll('.tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
-  document.querySelectorAll('main > .panel[data-tab]').forEach(p => p.classList.toggle('tab-off', p.dataset.tab !== name));
+  document.body.dataset.activeTab=name;
+  document.querySelectorAll('.tabs [data-tab]').forEach(b => {
+    b.id='console-tab-'+b.dataset.tab;
+    b.setAttribute('aria-selected', String(b.dataset.tab === name));
+    b.tabIndex=b.dataset.tab===name?0:-1;
+  });
+  document.querySelectorAll('main > .panel[data-tab]').forEach((p,i) => {
+    p.classList.toggle('tab-off', p.dataset.tab !== name);
+    if(!p.id)p.id='console-panel-'+i;
+    p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby','console-tab-'+p.dataset.tab);
+  });
   document.querySelectorAll('main > .panel[data-tab]').forEach(p=>{if(p.dataset.tab===name)p.querySelectorAll('iframe[data-src]').forEach(frame=>{if(!frame.hasAttribute('src'))frame.src=frame.dataset.src;});});
   try { localStorage.setItem(document.body.dataset.workspace==='burmonte'?'burmonte_tab':'eden_tab', name); } catch (e) {}
   if (name === 'chats') renderThread(true);
 }
 document.querySelectorAll('.tabs [data-tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+document.querySelector('.tabs').addEventListener('keydown',e=>{
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)||!e.target.matches('[role=tab]'))return;
+  const tabs=[...document.querySelectorAll('.tabs [role=tab]')].filter(b=>b.getClientRects().length);
+  const index=tabs.indexOf(e.target);
+  const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(index+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+  e.preventDefault();tabs[next].focus();showTab(tabs[next].dataset.tab);
+});
 
 /* ================= STAGES ================= */
 const RE_LOST = /\b(not interested|no thanks|no thank you|stop messaging|unsubscribe|leave me alone|don'?t contact|not for me)\b/i;
@@ -2408,7 +2437,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const recSection = document.createElement('section');
         recSection.id = 'recSection';
         recSection.className = 'panel rec-panel';
+        recSection.classList.toggle('tab-off',document.body.dataset.activeTab!=='live');
         recSection.setAttribute('data-tab', 'live');
+        recSection.setAttribute('role','tabpanel');recSection.setAttribute('aria-labelledby','console-tab-live');
         recSection.style = 'grid-column: span 12; width: 100%; box-sizing: border-box; margin-top: 15px; background: var(--panel, #182232); border: 1px solid var(--line, rgba(255,255,255,0.12)); border-radius: 20px; padding-bottom: 12px;';
         
         recSection.innerHTML = `
@@ -2422,7 +2453,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <button id="addManualRecBtn" style="font-size: 11px; padding: 5px 10px; background: #00838f; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">+ Add Custom Rule</button>
                 </div>
             </header>
-            <div id="recBox" style="padding: 12px 16px; max-height: 260px; overflow-y: auto;">
+            <div id="recBox" style="padding: 12px 16px;">
                 <div id="recEmpty" style="color: var(--muted, #8fa0b5); font-size: 13px; font-style: italic; padding: 10px 0;">No recommendations yet. Run a simulation, evolution check, or click "+ Add Custom Rule" to add one!</div>
             </div>
         `;
@@ -2738,7 +2769,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
 
         <!-- Real-Time Dialogue Container -->
-        <div id="ruleSimDialogueBox" style="display:none; background:#0b1120; border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:14px; max-height:280px; overflow-y:auto; flex-direction:column; gap:10px;">
+        <div id="ruleSimDialogueBox" style="display:none; background:#0b1120; border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:14px; flex-direction:column; gap:10px;">
           <!-- Scenario Info Banner -->
           <div id="ruleSimScenarioBanner" style="font-size:11px; color:#93c5fd; background:rgba(30,58,138,0.3); border-left:3px solid #3b82f6; padding:8px 12px; border-radius:4px; margin-bottom:6px;">
             Scenario initializing...
@@ -2768,7 +2799,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <span style="font-size:12px; color:#94a3b8; font-weight:600;">Recent Playbook Rule Simulations:</span>
           <button id="ruleSimRefreshHistoryBtn" style="background:#1e293b; color:#cbd5e1; border:1px solid rgba(255,255,255,0.1); border-radius:6px; padding:4px 10px; font-size:11px; cursor:pointer;">Refresh</button>
         </div>
-        <div id="ruleSimHistoryList" style="display:flex; flex-direction:column; gap:8px; max-height:360px; overflow-y:auto;">
+        <div id="ruleSimHistoryList" style="display:flex; flex-direction:column; gap:8px;">
           <div style="color:#64748b; font-size:12px; font-style:italic; padding:10px 0;">No past simulations recorded yet.</div>
         </div>
       </div>
@@ -3157,7 +3188,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ]);
 
     const count = silencedIds.size;
-    if (silencedBadge) silencedBadge.textContent = count + (count === 1 ? ' Silenced' : ' Silenced');
+    if (silencedBadge) silencedBadge.textContent = count + ' paused';
     if (tabCount) {
       if (count > 0) {
         tabCount.hidden = false;
@@ -3263,14 +3294,14 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
           <div style="margin-top:3px; display:flex; align-items:center; gap:8px;">
             <span style="font-size:11px; font-weight:700; color:${isMuted ? '#ef4444' : '#22c55e'};">
-              ${isMuted ? 'AI MUTED / SHUT DOWN' : (isHandoff ? 'HUMAN OVERRIDE' : 'AI RESPONDING')}
+              ${isMuted ? 'AI PAUSED' : (isHandoff ? 'HUMAN OVERRIDE' : 'AI RESPONDING')}
             </span>
           </div>
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
           ${isMuted 
-            ? `<button class="toggleBtn" style="background:#ef4444; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:11px; font-weight:700; cursor:pointer;">▶️ Resume AI (Shutdown)</button>`
-            : `<button class="toggleBtn" style="background:#16a34a; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:11px; font-weight:700; cursor:pointer;">Shut Down AI (Active)</button>`
+            ? `<button class="toggleBtn" style="background:#ef4444; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:11px; font-weight:700; cursor:pointer;">Resume AI replies</button>`
+            : `<button class="toggleBtn" style="background:#16a34a; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:11px; font-weight:700; cursor:pointer;">Pause AI replies</button>`
           }
           <button class="openBtn" style="background:#334155; color:#cbd5e1; border:1px solid rgba(255,255,255,0.1); border-radius:6px; padding:5px 10px; font-size:11px; font-weight:600; cursor:pointer;">
             Open
@@ -3301,13 +3332,13 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderGlobalFreeze() {
     if (!globalFreezeBtn || !globalFreezeLabel) return;
     if (shutdownData.globalPaused) {
-      globalFreezeLabel.innerHTML = '<strong style="color:#ef4444;">FROZEN: All AI replies stopped across entire bot!</strong>';
-      globalFreezeBtn.textContent = '▶️ Unfreeze All AI Responses (Shutdown)';
+      globalFreezeLabel.innerHTML = '<strong style="color:#ef4444;">Paused: AI replies are stopped across this bot.</strong>';
+      globalFreezeBtn.textContent = 'Resume all AI replies';
       globalFreezeBtn.style.background = '#ef4444';
       globalFreezeBtn.style.borderColor = '#dc2626';
     } else {
-      globalFreezeLabel.innerHTML = '<span style="color:#94a3b8;">Normal: AI replying automatically</span>';
-      globalFreezeBtn.textContent = 'Freeze All AI Responses (Active)';
+      globalFreezeLabel.innerHTML = '<span style="color:#94a3b8;">AI replies are running normally.</span>';
+      globalFreezeBtn.textContent = 'Pause all AI replies';
       globalFreezeBtn.style.background = '#16a34a';
       globalFreezeBtn.style.borderColor = '#22c55e';
     }
@@ -3568,7 +3599,7 @@ document.addEventListener('DOMContentLoaded', () => {
 <!-- Master Help & Guide Modal Dialog -->
 <dialog id="masterHelpModal" style="text-align:left;max-width:640px;padding:26px">
   <h2 style="font-size:20px;font-weight:800;margin-top:0;margin-bottom:12px">ElevEden Master Platform Guide</h2>
-  <div style="max-height:65vh;overflow-y:auto;padding-right:6px">
+  <div>
     <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)">
       <h3 style="font-size:15px;color:var(--blue);margin-top:0;margin-bottom:6px">Bot Startup: Burmonte vs Instance Phones</h3>
       <p style="font-size:13px;line-height:1.5;color:var(--muted);margin:0">• <strong>Burmonte Bot:</strong> Auto-reconnects on platform startup in 3–5 seconds without needing a QR code if previously paired.<br>• <strong>Instance Bots:</strong> Multi-tenant business bots boot in <em>stopped</em> status. Clicking <strong>Start</strong> in Phone Instances launches only that specific phone in an isolated browser session.</p>

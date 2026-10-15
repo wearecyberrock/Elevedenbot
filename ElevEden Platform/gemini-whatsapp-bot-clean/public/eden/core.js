@@ -1,6 +1,11 @@
 (() => {
   'use strict';
-  if (!(window.parent !== window && window.frameElement?.hasAttribute('data-eden-app')) && !window.EdenAudio && !document.querySelector('script[data-eden-audio]')) { const script=document.createElement('script');script.src='/eden/audio.js';script.dataset.edenAudio='';document.head.append(script); }
+  // Walk through nested admin views as well as the first app frame.
+  const sharedCore = (() => {
+    try { let view=window; while(view.parent!==view){if(view.frameElement?.hasAttribute('data-eden-app'))return view.parent.EdenWorkspace?.core;view=view.parent;} } catch {}
+    return null;
+  })();
+  if (!sharedCore && !window.EdenAudio && !document.querySelector('script[data-eden-audio]')) { const script=document.createElement('script');script.src='/eden/audio.js';script.dataset.edenAudio='';document.head.append(script); }
   // Eden core: a JARVIS-style reactor in ElevEden colours, drawn on a canvas.
   //   const core = EdenCore.create(hostElement)
   //   core.setState('idle'|'listening'|'thinking'|'answering'|'navigating'|'error', optionalLabel)
@@ -22,9 +27,9 @@
   function create(host, options = {}) {
     if (instances.has(host)) return instances.get(host);
     // Embedded apps report activity to the shell instead of drawing another core.
-    if (window.parent !== window && window.frameElement?.hasAttribute('data-eden-app')) {
+    if (sharedCore) {
       host.hidden = true;
-      const shared = window.parent.EdenWorkspace?.core;
+      const shared = sharedCore;
       return { setState: (...args) => shared?.setState(...args), pulse: v => shared?.pulse(v),
         level: v => shared?.level(v), sound: v => shared?.sound(v), destroy() {},
         get state() { return shared?.state || 'idle'; } };

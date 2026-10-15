@@ -26,7 +26,7 @@
   top.className = 'app-top';
   top.innerHTML = '<div class="app-top-in"><a class="app-brand" href="/hub"><img src="/logo-mark.png" alt=""><b>Elev<span>Eden</span></b><span class="app-tag"></span></a>' +
     '<nav class="app-nav" aria-label="Main"></nav>' +
-    '<div class="app-user"><a class="app-admin" href="/system" hidden aria-label="System" title="System"></a><span class="app-who"></span><button type="button" class="btn btn-sm btn-ghost app-theme" aria-label="Toggle theme"></button><button type="button" class="btn btn-sm app-out">Sign out</button></div></div>';
+    '<div class="app-user"><a class="app-admin" href="/system" hidden aria-label="System" title="System"></a><span class="app-who"></span><button type="button" class="btn btn-sm btn-ghost app-theme" aria-label="Toggle theme"></button><button type="button" class="btn btn-sm app-out" aria-label="Sign out" title="Sign out">Sign out</button></div></div>';
   document.body.prepend(top);
   top.querySelector('.app-tag').textContent = VERSION_TAG;
   const gear = top.querySelector('.app-admin'); if (window.EdenIcon) gear.append(window.EdenIcon('gear', 18)); else gear.textContent = 'System';
@@ -79,7 +79,7 @@
   // Capture on document, registered before Eden's workspace (which stops link clicks once it takes over navigation).
   document.addEventListener('click', e => { if (e.target.closest?.('.app-menu-list a')) closeMenus(); }, true);
   document.addEventListener('click', e => { if (!top.contains(e.target)) closeMenus(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && top.querySelector('.app-menu[open]')) closeMenus(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && top.querySelector('.app-menu[open]')) { closeMenus(); e.preventDefault(); } });
   renderNav(null);
 
   top.querySelector('.app-out').onclick = async () => {
