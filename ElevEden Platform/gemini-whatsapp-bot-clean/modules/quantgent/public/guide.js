@@ -221,13 +221,19 @@
     $("qgTerms").hidden = !reference;
     $("qgQuick").setAttribute("aria-selected", String(!reference));
     $("qgReference").setAttribute("aria-selected", String(reference));
-    $('qgQuick').tabIndex = reference ? -1 : 0;
-    $('qgReference').tabIndex = reference ? 0 : -1;
+    $("qgQuick").tabIndex = reference ? -1 : 0;
+    $("qgReference").tabIndex = reference ? 0 : -1;
   }
   function open() {
     if (dialog.open) return;
     returnFocus = document.activeElement;
     restore();
+    if (ui.summary().signedIn) {
+      try {
+        localStorage.setItem(storageKey + ":dismissed", "1");
+      } catch {}
+      $("guideWelcome").hidden = true;
+    }
     render();
     tab(false);
     dialog.showModal();

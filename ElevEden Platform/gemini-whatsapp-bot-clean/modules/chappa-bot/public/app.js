@@ -294,11 +294,11 @@ function initEmbeddedUbuntuTerminal() {
   term.open(container);
 
   setTimeout(() => {
-    if (fitAddon) {
+    if (fitAddon && container.clientWidth > 0 && container.clientHeight > 0) {
       fitAddon.fit();
       socket.emit('pty_resize', { cols: term.cols, rows: term.rows });
     }
-    term.focus();
+    if(container.getClientRects().length)term.focus();
   }, 100);
 
   // Send interactive typing directly to bash in WSL
@@ -308,7 +308,7 @@ function initEmbeddedUbuntuTerminal() {
 
   // Handle window resizing
   window.addEventListener('resize', () => {
-    if (fitAddon && !rawTerminalView.classList.contains('hidden')) {
+    if (fitAddon && container.clientWidth > 0 && container.clientHeight > 0 && !rawTerminalView.classList.contains('hidden')) {
       try {
         fitAddon.fit();
         socket.emit('pty_resize', { cols: term.cols, rows: term.rows });

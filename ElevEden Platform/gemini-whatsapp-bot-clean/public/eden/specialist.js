@@ -38,6 +38,7 @@
     const mode = mount.dataset.edenSpecialist,
       config = modes[mode];
     if (!config || !window.EdenCore) continue;
+    if (mount.dataset.edenLayout === 'center' && window.EdenStage) { window.EdenStage.create(mount,{mode,config}); continue; }
     const panel = document.createElement("section");
     panel.className = "eden-specialist";
     panel.dataset.mode = mode;

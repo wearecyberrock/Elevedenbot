@@ -137,6 +137,7 @@
       $("terminal-cli-input")?.focus();
     }
     if (e.detail === "history") $("view-history-btn")?.click();
+    if (e.detail === 'files') $('open-explorer-btn')?.click();
   });
   const socket = window.ChappaSocket;
   if (socket) {

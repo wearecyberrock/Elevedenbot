@@ -47,6 +47,21 @@ const { startFixture, candles } = require(
     await page.type("#password", "fixture-password123");
     await page.click("#authGo");
     await page.waitForSelector("#desk:not([hidden])");
+    await page.waitForSelector('.eden-stage[data-surface="eden"]');
+    const center = await page.$eval(".es-face", (e) => {
+      const r = e.getBoundingClientRect(),
+        s = e.closest(".eden-stage").getBoundingClientRect();
+      return {
+        width: r.width,
+        delta: Math.abs(r.x + r.width / 2 - s.x - s.width / 2),
+      };
+    });
+    if (center.width < 300 || center.delta > 5)
+      throw new Error("Quantgent did not open on the large central Eden core");
+    await page.screenshot({
+      path: path.join(artifactDir, "quantgent-eden-center.png"),
+      fullPage: true,
+    });
     await page.click(".top-right [data-quant-guide]");
     await page.waitForSelector("#quantGuide[open]");
     if (
@@ -134,9 +149,9 @@ const { startFixture, candles } = require(
       () => document.querySelectorAll("#chart canvas").length > 0,
     );
     await page.waitForSelector(".eden-specialist-core canvas");
-    await page.click(".eden-specialist-toggle");
-    await page.waitForSelector(".eden-specialist.compact");
-    await page.click(".eden-specialist-toggle");
+    await page.click(".es-focus");
+    await page.waitForSelector(".eden-stage.is-focused");
+    await page.click(".es-focus");
     await page.click("#autoTab");
     await page.click("#adaptiveRisk");
     await page.click("#autoStart");
@@ -152,6 +167,18 @@ const { startFixture, candles } = require(
     );
     if (!adaptive)
       throw new Error("Adaptive opt-in was not passed to the engine");
+    await page.click(".es-close");
+    await page.waitForSelector('.eden-stage[data-surface="eden"]');
+    if (
+      !(await page.evaluate(
+        async () =>
+          (await (await fetch("/api/quant/status")).json()).status.running,
+      ))
+    )
+      throw new Error("Returning to Eden stopped the trading session");
+    await page.click('[data-eden-action="trade"]');
+    if (!(await page.$eval("#adaptiveRisk", (e) => e.checked)))
+      throw new Error("Returning to the trading panel lost its settings");
     await page.click("#stopSession");
     await page.waitForFunction(
       () =>
@@ -159,6 +186,9 @@ const { startFixture, candles } = require(
         "Session paused",
     );
     await page.waitForSelector("#toast[hidden]");
+    await page.$eval(".es-panel-body", (e) => {
+      e.scrollTop = 0;
+    });
     await page.screenshot({
       path: path.join(artifactDir, "quantgent-desktop.png"),
       fullPage: true,
@@ -224,7 +254,7 @@ const { startFixture, candles } = require(
       throw new Error("Missing settled-outcome risk diagnostics");
     if (
       !(await page.$eval("#datasetIdentity", (e) =>
-        e.textContent.includes("engine 2.5.0"),
+        e.textContent.includes("engine 2.6.0"),
       ))
     )
       throw new Error("Missing dataset identity/version");
@@ -334,6 +364,24 @@ const { startFixture, candles } = require(
     await page.waitForFunction(
       () => !document.getElementById("quantGuide").open,
     );
+    await page.click(".es-close");
+    await page.waitForSelector('.eden-stage[data-surface="eden"]');
+    await page.waitForFunction(() =>
+      document
+        .querySelector(".es-face")
+        .getAnimations()
+        .every((a) => a.playState !== "running"),
+    );
+    await page.screenshot({
+      path: path.join(artifactDir, "quantgent-eden-center-mobile.png"),
+      fullPage: true,
+    });
+    if (
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      )
+    )
+      throw new Error("Central mobile stage overflow");
     if (errors.length) throw new Error(errors.join("\n"));
     console.log(
       "PASS browser: guided demo setup, glossary search, saved guide progress, passive navigation, labelled practice data, stale comparison rejection, candle rendering, automation opt-in, persistent drawings, research diagnostics, JSE/U.S. imports and mobile guide/layout.",

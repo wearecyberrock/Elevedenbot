@@ -1,4 +1,4 @@
-# Eden welcome, voice and interface sounds
+# Eden presence, welcome and interface sounds
 
 Version 2.5 adds a shared local sound controller (`audio.js` / `audio.css`). Pages with an Eden core or boot sequence load it once. Choose **Enable sound** to hear the existing recorded line: “Hi, I'm Eden, your AI orchestrator.” The Home screen and specialist Eden panels have **Say hello** buttons. The reactor responds to measured audio energy during playback. Navigation uses original, quiet Web Audio tones.
 
@@ -9,6 +9,12 @@ The main login/dashboard boot runs its existing server checks and hands off auto
 Local assets include `eden-voice.mp3` (the unchanged recorded welcome), `eden-effects.mp3` (original synthesized effects) and `eden-boot.mp3` (legacy combined mix). `voice-profiles.json` preserves the original stock voice identities, sample checksums and provenance. These samples were already in the repository; this release does not regenerate them or imitate a film actor. Browser navigation tones are synthesized locally rather than sampled from a movie.
 
 Run `node tests/test_eden_audio.js` for Chromium checks of actual local media playback, audio-driven core energy, navigation tones, mute, saved settings, gesture-required autoplay recovery, unavailable media and modal boot controls. `npm run test:boot` checks the legacy boot flows. Set `PUPPETEER_EXECUTABLE_PATH` if your Chromium/Chrome executable differs from `/usr/bin/chromium`. Tests use isolated fixture accounts and no WhatsApp phones or funded broker orders.
+
+## Central workspace in 2.6
+
+Chappa and the Quantgent trading workstation open on a large central Eden core. `stage.js` / `stage.css` provide a shared shell: workspace buttons open panels beside the core, Expand panel gives the content more space, and Return to Eden brings the core back to the centre. On phones, panels unfold below a smaller companion core. Motion follows the reduced-motion preference. The existing voice and audio meter continue to drive this core.
+
+The stage moves existing controls rather than cloning them, preserving inputs, listeners and chart/terminal instances. Closing a presentation panel never calls a command cancellation or a trading stop. Chappa keeps explicit Run/queue controls, file browsing, history, presets and desktop capability checks; security confirmation dialogs remain modal. Quantgent keeps its own account/session checks, quotes and order confirmations. See [the layout and validation notes](../../docs/EDEN_CENTRAL_WORKSPACE.md).
 
 ## Chappa and Quantgent
 

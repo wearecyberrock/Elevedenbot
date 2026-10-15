@@ -1,6 +1,6 @@
-# Quantgent Workstation 2.5.0
+# Quantgent Workstation 2.6.0
 
-Version 2.5 adds the interactive beginner guide, labelled practice data, Eden’s spoken welcome and interface sounds. See [the 2.5 guide and audio notes](EDEN_AUDIO_AND_QUANTGENT_GUIDE.md). Version 2.4 added imported Vibe-Trading algorithms, broker availability guards, optional volatility stake reduction, equity-path research, QuantMind-informed risk diagnostics and U.S. equity imports. See [the evidence and source notes](QUANTGENT_2_4_EVIDENCE.md).
+Version 2.6 opens on the large central Eden core. Trading, research, journal and connections unfold beside it; use Expand panel for more room and Return to Eden to close the panel. See [the central workspace notes](EDEN_CENTRAL_WORKSPACE.md). Version 2.5 added the interactive beginner guide, labelled practice data, Eden’s spoken welcome and interface sounds. See [the 2.5 guide and audio notes](EDEN_AUDIO_AND_QUANTGENT_GUIDE.md). Version 2.4 added imported Vibe-Trading algorithms, broker availability guards, optional volatility stake reduction, equity-path research, QuantMind-informed risk diagnostics and U.S. equity imports. See [the evidence and source notes](QUANTGENT_2_4_EVIDENCE.md).
 
 This release implements a Deriv synthetic-index workstation and a separate research workspace for imported Jamaican and U.S. equity data. It includes broker credential setup, TradingView Lightweight Charts, mathematical chart annotations, manual quote/confirm execution, automated tick strategies, historical comparison, an account journal and broker-verified settlement reconciliation.
 
@@ -20,6 +20,8 @@ With the existing systemd deployment, install dependencies with the same service
 Open the existing Quantgent tile or the dashboard host with the path `/quantgent/trader`. `/quantgent/` now redirects there. The original platform-protected study/paper screen remains at `/quantgent/study`. For the existing SSH tunnel, use that path on the forwarded dashboard address. This product has its own trader email/password signup; it is separate from the platform administrator's username/password. Account signup, connection, chart loading and historical research do not place orders.
 
 ## Learn the screens
+
+Start at Eden. Choose a workspace below the core, or use the sidebar. The core moves and resizes as the panel opens. Closing or switching panels preserves their input fields and does not stop an active trading session; the account strip and Stop new entries control remain outside the panels.
 
 Choose **Guide** in the header or sidebar, or **Start the guide** in the welcome banner. The guide is also available before signing in. Quick start covers the workspace, demo account connection, candles, Strategy lab, manual quote/confirm, automation/loss limits and Journal/recovery. **Explain the screen** searches definitions and troubleshooting topics.
 

@@ -17,6 +17,7 @@
       return data;
     };
   const navIcons = {
+    eden: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M8 8h8 M8 12h6 M8 16h8 M8 8v8",
     trade: "M3 17l5-7 5 3 8-10 M3 21h18",
     research: "M12 3l9 9-9 9-9-9Z M12 8v8 M8 12h8",
     journal: "M5 3h14v18H5Z M8 8h8 M8 12h8 M8 16h5",
@@ -43,7 +44,7 @@
   let user = null,
     workspace = null,
     symbol = "R_100",
-    view = "trade",
+    view = "eden",
     authMode = "login",
     manual = true,
     quote = null,
@@ -87,6 +88,8 @@
     toastTimer = setTimeout(() => ($("toast").hidden = true), 6500);
   }
   function setView(next) {
+    if (!["eden", "trade", "research", "journal", "connections"].includes(next))
+      return;
     view = next;
     document
       .querySelectorAll(".view")
@@ -96,7 +99,22 @@
       .forEach((b) => b.classList.toggle("selected", b.dataset.view === next));
     window.dispatchEvent(
       new CustomEvent("eden:status", {
-        detail: { phase: "idle", label: next.toUpperCase() + " MODE" },
+        detail: {
+          phase: "idle",
+          label: next.toUpperCase() + " MODE",
+          ...(next === "eden"
+            ? {
+                message: lastState?.running
+                  ? "Session active · check the account strip"
+                  : "Choose a workspace. I’m right here.",
+              }
+            : {}),
+        },
+      }),
+    );
+    window.dispatchEvent(
+      new CustomEvent("eden:surface", {
+        detail: { mode: "quantgent", panel: next },
       }),
     );
     if (next === "trade")
@@ -1012,8 +1030,11 @@
     text("researchEquity", "Run a comparison to see the six equity paths.");
     $("equityLegend").replaceChildren();
     text("evidenceData", "New dataset loaded");
-    text('researchNotes','New dataset loaded. Run a comparison to see results for these ticks.');
-    text('researchError','');
+    text(
+      "researchNotes",
+      "New dataset loaded. Run a comparison to see results for these ticks.",
+    );
+    text("researchError", "");
     text("datasetIdentity", "");
     text(
       "evidenceQuality",
@@ -1410,13 +1431,14 @@
     if (user.deriv) await account();
     initChart();
     if (user.deriv || user.appId) await loadMarket();
+    setView(view);
     window.dispatchEvent(new CustomEvent("quantgent-ready"));
   }
   window.QuantgentWorkspace = {
     navigate: (next) => {
       if (
         user &&
-        ["trade", "research", "connections", "journal"].includes(next)
+        ["eden", "trade", "research", "connections", "journal"].includes(next)
       )
         setView(next);
     },
@@ -1449,8 +1471,11 @@
     setAuth("login");
   });
   window.addEventListener("eden-mode-action", (e) => {
-    if (["trade", "research", "journal", "connections"].includes(e.detail))
+    if (
+      ["eden", "trade", "research", "journal", "connections"].includes(e.detail)
+    )
       setView(e.detail);
+    if (e.detail === "guide") window.QuantgentGuide?.open();
   });
   setInterval(() => {
     if (

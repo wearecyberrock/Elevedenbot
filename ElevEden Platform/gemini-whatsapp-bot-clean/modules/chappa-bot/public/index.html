@@ -13,8 +13,9 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="./vendor/xterm.js"></script>
   <script src="./vendor/addon-fit.js"></script>
-<script src="/session.js"></script><link rel="stylesheet" href="/eden/boot.css"><script src="/eden/boot.js" data-bot="chappa" defer></script><link rel="stylesheet" href="/eden/workspace.css"><script src="/eden/workspace.js" defer></script><script src="./chappa-matrix.js" defer></script><link rel="stylesheet" href="/eden/specialist.css"><link rel="stylesheet" href="./operations.css"><script src="/eden/core.js" defer></script><script src="/eden/console.js" defer></script><script src="/eden/specialist.js" defer></script><script src="./operations.js" defer></script></head>
+<script src="/session.js"></script><link rel="stylesheet" href="/eden/boot.css"><script src="/eden/boot.js" data-bot="chappa" defer></script><link rel="stylesheet" href="/eden/workspace.css"><script src="/eden/workspace.js" defer></script><script src="./chappa-matrix.js" defer></script><link rel="stylesheet" href="/eden/specialist.css"><link rel="stylesheet" href="./operations.css"><script src="/eden/core.js" defer></script><script src="/eden/console.js" defer></script><link rel="stylesheet" href="/eden/stage.css"><script src="/eden/stage.js" defer></script><script src="/eden/specialist.js" defer></script><script src="./operations.js" defer></script></head>
 <body data-eden-mode="chappa">
+  <div class="eden-stage-mount" data-eden-specialist="chappa" data-eden-layout="center"></div>
   <div class="app-layout">
     <!-- Sidebar / Tool Navigator -->
     <aside class="sidebar">
@@ -22,11 +23,10 @@
         <div class="logo-icon"><i class="fa-solid fa-terminal"></i></div>
         <div>
           <h1 class="brand-title">CHAPPA</h1>
-          <span class="brand-subtitle">EDEN OPERATIONS · v2.3</span>
+          <span class="brand-subtitle">EDEN OPERATIONS · v2.6</span>
         </div>
       </div>
 
-      <div class="eden-specialist-mount" data-eden-specialist="chappa"></div>
       <div class="search-box">
         <i class="fa-solid fa-magnifying-glass search-icon"></i>
         <input type="text" id="tool-search" placeholder="Search CLI tools..." autocomplete="off">
