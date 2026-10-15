@@ -33,12 +33,6 @@ Every scan is attached to a **target the user owns or has written permission to 
 4. **Module 3**, brand and impersonation watch.
 5. **Module 5**, report builder, which ties everything together.
 
-## Collecting and fusing tools (Antigravity)
-The build plan for collecting free OSINT tools and fusing them into one product is in the next session with Antigravity. Each tool is added through a wrapper that:
-- declares its licence (only permissive licences such as MIT, Apache-2.0 or BSD are bundled; GPL or AGPL tools are run as external programs, never copied in);
-- runs with timeouts, no shell access, and only the arguments we define;
-- writes its output into the same finding format, so the report reads the same whatever tool produced it.
-
 ## Open questions for you
 - Breach checks need an API key from a provider. Which one do you want to use, and is there a budget?
 - Should reports be a PDF, a dashboard page, or both?
