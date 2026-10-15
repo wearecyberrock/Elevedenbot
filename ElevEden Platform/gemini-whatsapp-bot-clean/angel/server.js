@@ -18,6 +18,8 @@ const HTML = path.join(__dirname, 'public', 'index.html');
 let repoCache = { at: 0, data: null };
 let runner = null;
 const getRunner = () => (runner ||= runnerLib.create());
+let syncTimer = null;
+function startCloudSync() { if (syncTimer || process.env.ANGEL_CLOUD_SYNC === '0') return; const go = () => require('./cloudsync').sync().catch(() => {}); go(); syncTimer = setInterval(go, 60000); syncTimer.unref(); }
 
 function git(args, cwd) {
   return new Promise((resolve) => execFile('git', args, { cwd, timeout: 4000, windowsHide: true }, (err, out) => resolve(err ? null : String(out).trim())));
@@ -101,6 +103,7 @@ function start({ port = Number(process.env.ANGEL_PORT ?? 3000) } = {}) {
     if (require.main === module || process.env.ANGEL_ANNOUNCE) console.log('Angel dashboard: ' + url + '   (board: ' + lib.boardFile() + ')');
     if (process.env.ANGEL_OPEN === '1') openAppWindow(url);
     if (require.main === module && process.env.ANGEL_RUNNER !== '0') getRunner().start();
+    if (require.main === module) startCloudSync();
   });
   return server;
 }
@@ -109,6 +112,7 @@ function start({ port = Number(process.env.ANGEL_PORT ?? 3000) } = {}) {
 function mount(app) {
   const h = makeHandler({ local: false, port: () => 0 });
   app.use(['/angel', '/api/angel'], (req, res) => { h(req, res); });
+  startCloudSync();
   if (process.env.ANGEL_RUNNER === '1') getRunner().start(); // auto-launch only when you turn it on for Eden too
   return { runner: getRunner() };
 }

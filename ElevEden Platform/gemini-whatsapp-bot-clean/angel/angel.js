@@ -16,6 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const lib = require('./lib');
 
+if (process.argv[2] === "sync") { require("./cloudsync").sync().then((r) => console.log("Cloud sync: " + (r.error || r.applied + " update(s) applied from GitHub"))); return; }
 const argv = process.argv.slice(2);
 const flags = {}, pos = [];
 for (let i = 0; i < argv.length; i++) {

@@ -43,3 +43,4 @@ angel/board.json.*.tmp
 angel/runners.json
 angel/runners.json.lock
 angel/runs/
+angel/cloud-applied.json

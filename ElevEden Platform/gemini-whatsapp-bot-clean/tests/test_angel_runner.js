@@ -6,6 +6,7 @@ const express = require('express');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'angel-run-'));
 process.env.ANGEL_BOARD = path.join(dir, 'board.json');
+process.env.ANGEL_CLOUD_SYNC = '0';
 process.env.ANGEL_RUNNERS_FILE = path.join(dir, 'runners.json');
 const ROOT = path.join(__dirname, '..'), CLI = path.join(ROOT, 'angel', 'angel.js');
 const lib = require('../angel/lib');

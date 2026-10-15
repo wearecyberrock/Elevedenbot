@@ -63,3 +63,7 @@ Codex runs in a ChatGPT cloud sandbox on a clone of this repo. It cannot see the
 ## Automatic runs
 
 When the Angel runner launches you automatically, do the assigned task and update the board, but **do not commit or push**. The owner reviews and commits.
+
+### Reporting progress from the cloud (Codex)
+Angel cannot be reached from the cloud, so report on the board through git: edit `angel/cloud/codex.json` in your branch/PR (see `angel/cloud/README.md`).
+Add `claim` when you start a task, `note` for progress, and `review` when it is ready, each with a new unique `id`. Push early (a branch is enough). Angel reads every branch about once a minute.

@@ -1,6 +1,6 @@
 # Angel task board
 
-_Snapshot 2026-10-15T16:37:30.956Z. The live board is angel/board.json (local)._
+_Snapshot 2026-10-15T16:57:34.653Z. The live board is angel/board.json (local)._
 
 ## Agents
 
@@ -8,14 +8,14 @@ _Snapshot 2026-10-15T16:37:30.956Z. The live board is angel/board.json (local)._
 | --- | --- | --- | --- |
 | Claude Code | Builder & reviewer | this computer | - |
 | Antigravity | Builder | this computer | - |
-| Codex (GPT Pro) | Builder & researcher | cloud | - |
+| Codex (GPT Pro) | Builder & researcher | cloud | T-002 |
 
 ## Tasks
 
 | ID | Status | Priority | Owner | Title |
 | --- | --- | --- | --- | --- |
-| T-001 | open | high | antigravity | Chappa cleanup: remove redundant OSINT tools |
-| T-002 | open | high | codex | Eden: move System and Settings into a top-bar menu/icon |
+| T-001 | review | high | antigravity | Chappa cleanup: remove redundant OSINT tools |
+| T-002 | claimed | high | codex | Eden: move System and Settings into a top-bar menu/icon |
 | T-003 | review | high | claude | Write docs/EDEN_HUD_DESIGN.md (Jarvis-style but usable) |
 | T-004 | open | normal | codex | Implement the Eden HUD shell from the design spec |
 | T-005 | review | normal | claude | Write docs/GODS_RED_EYE_FUSION_PLAN.md |
@@ -25,14 +25,14 @@ _Snapshot 2026-10-15T16:37:30.956Z. The live board is angel/board.json (local)._
 
 ### T-001 — Chappa cleanup: remove redundant OSINT tools
 
-- Status: open · Priority: high · For: antigravity · Role: Builder
+- Status: review · Priority: high · For: antigravity · Role: Builder
 - Files: modules/chappa-bot/tools/, tests/test_super_osint_and_defense.js
 
 Super OSINT (scan_auto/person/domain/email/ip/darkweb) replaces the standalone sherlock, maigret, holehe, theharvester, hackingtool and httpx tool commands. Remove those tool JSONs and any menu/catalog entries and docs that reference them. Keep defense_guard, nmap, exiftool and God's Eye. Update tests and any tool-count assertions. Make it clean.
 
 ### T-002 — Eden: move System and Settings into a top-bar menu/icon
 
-- Status: open · Priority: high · For: codex · Role: Builder
+- Status: claimed · Priority: high · For: codex · Role: Builder
 - Files: public/eden/shell.js, public/eden/app.css, modules/access/public/
 
 Remove System and Settings from the main nav. Add a gear/menu icon in the top bar (admin only) that opens System, Settings, Users & access, Angel. Keep tests green (tests/test_dashboard_entry.js).
