@@ -20,6 +20,8 @@ const root = path.resolve(__dirname, '..');
  try {
   const page = await browser.newPage(), errors=[];
   page.on('pageerror',e=>errors.push(e.message));
+  // Desktop size. At the 800x600 default the HUD is taller than the window, so focusing a field scrolls the page and the fixed top bar can cover the next click.
+  await page.setViewport({width:1280,height:900});
   await page.setRequestInterception(true);
   page.on('request',r=>r.url().startsWith(fixture.base)?r.continue():r.respond({status:200,body:''}));
   await page.goto(fixture.base+'/login');
@@ -29,6 +31,8 @@ const root = path.resolve(__dirname, '..');
   await page.evaluate(()=>{window.savedCanvas=document.querySelector('#core canvas');window.savedDocument=document;});
   const stable=async()=>assert.equal(await page.evaluate(()=>document===window.savedDocument&&document.querySelector('#core canvas')===window.savedCanvas&&document.querySelectorAll('canvas.eden-core-canvas').length===1),true);
   const appFrame=()=>page.frames().find(f=>f.parentFrame()===page.mainFrame());
+  // The app frame can finish a second load right after its first selector appears; retry the action on the fresh frame.
+  const inFrame=async(method,...args)=>{for(let i=0;;i++){try{return await appFrame()[method](...args);}catch(e){if(i>=4||!/context|document|detached|navigation/i.test(e.message))throw e;await new Promise(r=>setTimeout(r,250));}}};
   await page.click('.app-nav a[href="/studio"]');
   await page.waitForFunction(()=>location.pathname==='/studio');
   await appFrame().waitForSelector('#newBtn');await stable();
@@ -50,9 +54,11 @@ const root = path.resolve(__dirname, '..');
   await page.evaluate(()=>window.EdenWorkspace.navigate('/chappa/'));
   await appFrame().waitForSelector('#command');await stable();
   assert.equal(await appFrame().$$('canvas.eden-core-canvas').then(x=>x.length),0);
-  await appFrame().focus('#command');await page.waitForFunction(()=>document.querySelector('#core').dataset.paused==='true');
-  await appFrame().click('h1');await page.waitForFunction(()=>document.querySelector('#core').dataset.paused==='false');
-  await appFrame().focus('#command');await page.keyboard.down('Control');await page.keyboard.press('k');await page.keyboard.up('Control');await page.waitForSelector('.edc-panel:not([hidden])');
+  // Let the panel finish sliding in, otherwise a click can land on the HUD link that is passing over the page.
+  await page.waitForFunction(()=>document.getAnimations().every(a=>a.playState!=='running'||a.effect.getTiming().iterations===Infinity));
+  await inFrame('focus','#command');await page.waitForFunction(()=>document.querySelector('#core').dataset.paused==='true');
+  await inFrame('click','h1');await page.waitForFunction(()=>document.querySelector('#core').dataset.paused==='false');
+  await inFrame('focus','#command');await page.keyboard.down('Control');await page.keyboard.press('k');await page.keyboard.up('Control');await page.waitForSelector('.edc-panel:not([hidden])');
   await page.keyboard.press('Escape');await page.waitForSelector('.edc-panel[hidden]');await page.keyboard.press('Escape');
   await page.waitForFunction(()=>location.pathname==='/hub');await stable();
   // Browser history moves between panels without replacing the parent document.
