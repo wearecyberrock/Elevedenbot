@@ -5,7 +5,7 @@ CHAPPA BOT Backend Server (Antigravity Engine + Ubuntu my_osint_env)
 - Speaks OSINT environment contents and command outputs aloud
 - Connected directly to Ubuntu WSL (/home/code/my_osint_env)
 - Intercepts <antigravity>[COMMAND]</antigravity> tags from LLM
-- Executes OSINT tools (sherlock, maigret, holehe, theHarvester, python, bash)
+- Executes OSINT & defense tools (super_osint, defense_guard, nmap, exiftool, python, bash)
 - Logs actions to action_logs.jsonl
 """
 
@@ -54,10 +54,10 @@ Rules: Diss the user in authentic Jamaican Patois for being lazy or incompetent,
 Environment & Tools (Ubuntu WSL // my_osint_env):
 You are connected directly to the user's Ubuntu Linux environment running inside WSL under the user 'code', with the active virtual environment at `/home/code/my_osint_env`.
 Your working directory has pre-installed OSINT and security reconnaissance tools:
-- sherlock (e.g. `sherlock <username> --timeout 8`)
-- maigret (e.g. `maigret <username> --tags photo,dating --timeout 10`)
-- holehe (e.g. `holehe <email> --no-color --no-clear --timeout 8`)
-- theHarvester (e.g. `theHarvester -d <domain> -b google`)
+- super_osint (e.g. `python3 modules/chappa-bot/scripts/super_osint.py <target> --type auto`)
+- defense_guard (e.g. `python3 modules/chappa-bot/scripts/defense_guard.py`)
+- nmap (e.g. `nmap -F -Pn <target>`)
+- exiftool (e.g. `exiftool <file>`)
 - python3, pip, curl, git, and standard Linux bash utilities in `/home/code`
 
 Command Execution (Antigravity Protocol):
@@ -78,7 +78,7 @@ Example: User asks "analyze this tradingview chart" -> Output: "Trade Radar init
 CRITICAL SPEECH RULES:
 1. When asked what is in the OSINT environment or when running checks, state or summarize the key tools, directory contents, or findings in your spoken words so the user hears what was found aloud through text-to-speech!
 2. Keep spoken words punchy and clear (1 to 3 sentences maximum) for optimal text-to-speech.
-3. Output precise, valid terminal commands inside the tags (e.g. `ls -la /home/code`, `sherlock user --timeout 8`, `holehe email@test.com --no-color --no-clear`, `search quantum computing`, `tradehelper BTCUSDT`).
+3. Output precise, valid terminal commands inside the tags (e.g. `ls -la /home/code`, `python3 modules/chappa-bot/scripts/super_osint.py user --type person`, `python3 modules/chappa-bot/scripts/defense_guard.py`, `search quantum computing`, `tradehelper BTCUSDT`).
 """
 
 def generate_builtin_reply(user_message, disrespect=True, patois=True):
@@ -363,23 +363,11 @@ def execute_antigravity_command(command, user_message):
         recon_cmd = command.strip()
         cmd_lower_check = recon_cmd.lower()
 
-        # Auto-optimize holehe for non-interactive execution (prevents curses hang, broken pipe, and strips --only-used so user sees full output)
-        if "holehe" in cmd_lower_check:
-            recon_cmd = re.sub(r'--only-used\b', '', recon_cmd).strip()
-            if "--no-color" not in recon_cmd:
-                recon_cmd += " --no-color"
-            if "--no-clear" not in recon_cmd:
-                recon_cmd += " --no-clear"
-            if "--timeout" not in recon_cmd:
-                recon_cmd += " --timeout 8"
-        elif "sherlock" in cmd_lower_check and "--timeout" not in cmd_lower_check:
-            recon_cmd += " --timeout 8"
-
-        is_recon = any(tool in cmd_lower_check for tool in ["holehe", "sherlock", "maigret", "theharvester"])
+        is_recon = any(tool in cmd_lower_check for tool in ["super_osint", "defense_guard", "nmap", "exiftool"])
         timeout_limit = 120 if is_recon else 45
 
         escaped_cmd = recon_cmd.replace('"', '\\"')
-        wsl_script = f"source /home/code/my_osint_env/bin/activate && cd /home/code && {escaped_cmd}"
+        wsl_script = f"source /home/code/my_osint_env/bin/activate 2>/dev/null || true && cd /home/code && {escaped_cmd}"
         
         proc = subprocess.run(
             ["wsl", "-d", "Ubuntu", "-u", "code", "bash", "-c", wsl_script],
@@ -389,15 +377,6 @@ def execute_antigravity_command(command, user_message):
         )
         out = proc.stdout.strip()
         err = proc.stderr.strip()
-
-        # Clean up donation / progress spam from holehe for clean full website list
-        if "holehe" in cmd_lower_check and out:
-            cleaned_lines = []
-            for line in out.splitlines():
-                if "Donations" in line or "Twitter :" in line or "Github :" in line or "%|" in line:
-                    continue
-                cleaned_lines.append(line)
-            out = "\n".join(cleaned_lines).strip()
 
         if proc.returncode == 0:
             return out if out else "[Ubuntu / my_osint_env executed successfully with exit code 0]"
@@ -438,7 +417,7 @@ def format_spoken_output(output, max_items=5, patois=True):
         else:
             return f" I searched the web. The top result reports: {brief}"
 
-    # 1. Recon Positive Hits Check (e.g. holehe or sherlock)
+    # 1. Recon Positive Hits Check (e.g. super_osint)
     positive_hits = [
         l.replace("[+]", "").strip() for l in lines 
         if l.startswith("[+]") and not any(w in l.lower() for w in ["email used", "legend", "syntax", "rate limit"])
