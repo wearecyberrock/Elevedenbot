@@ -41,6 +41,13 @@ If a tool only gives information, a chatbot already does it for free, so we don'
 5. **Honest stats:** net profit after payouts, expectancy, drawdown; public read-only track record.
 6. **Eden explains** every trade; **WhatsApp alerts** for closes, limits, disconnects.
 
+### Add-on tools (chosen 14 Oct 2026)
+| Tool | What it does | Why a chatbot can't | Money | Trades for others? |
+|---|---|---|---|---|
+| **Signal copier** | Reads signals from Telegram groups or TradingView alerts and places the trade on Deriv/MT5 instantly, with the user's risk limits applied (skips signals that break them) | Executes 24/7 in seconds | Subscription | **Yes — depends on the FSC answer** |
+| **Market scanner + WhatsApp alerts** | Watches Deriv markets, forex and the JSE nonstop for the user's setups; WhatsApp message the moment one appears | Live data, never sleeps, messages first | Free plan with a few alerts; paid for more | No — safe to sell first |
+| **JSE investor desk** | JSE **IPO alerts**, dividend calendar and payout alerts, Barita portfolio with projected dividend income | Holds live JSE data and the user's holdings; alerts on time | Subscription | No — safe to sell first |
+
 ### Money
 | Source | How |
 |---|---|
@@ -79,7 +86,10 @@ Smart Spend (True Delivered Price), Send Money Home, Pardna, bank/loan compariso
 | **1. Hub + Trader on Deriv demo** | Hub; Deriv OAuth; live ticks; 3 strategies; risk engine; kill switch; Deriv affiliate link | A strategy runs 24h on demo with limits enforced and every trade logged |
 | **2. Strategy lab + honest stats** | Backtests, Monte Carlo, stats page, Eden explanations, WhatsApp alerts | Every strategy has a backtest report |
 | **3. Trader live** | Real-account trading behind a confirmation gate, markup, paid plan | FSC question answered; first paying users |
-| **4. JSE + Barita, then MT5** | JSE end-of-day data, Barita statement import, MT5 bridge | JSE portfolio and Deriv trading in one view |
+| **4. Scanner + WhatsApp alerts** | Setup scanner on Deriv/forex, alert rules, WhatsApp delivery, free/paid tiers | First paid alert subscriber |
+| **5. JSE investor desk** | JSE end-of-day data, IPO alerts, dividend calendar, Barita statement import | IPO alert sent before an IPO opens; portfolio with dividend projection |
+| **6. Signal copier** | Telegram/TradingView signal reader → Deriv/MT5 execution with risk limits | FSC answer; copier runs 1 week on demo with no missed or duplicate trades |
+| **7. MT5 bridge** | MetaTrader 5 connector for forex brokers | One account trading on Deriv and MT5 |
 
 ## Questions for the CEO
 - Does selling Trader need FSC approval in Jamaica?
