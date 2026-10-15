@@ -1,0 +1,36 @@
+{
+  "repository": "https://github.com/qusong0627/QuantMind",
+  "revision": "6da144f6ef19759d9cef114451356e1b97dd91ef",
+  "license": "AGPL-3.0",
+  "sourceCopied": false,
+  "reviewed": [
+    {
+      "path": "LICENSE",
+      "sha256": "6f1e622c82a380075843bb084a7ec3b1f1d12a4a02526d75e78b0924a860aa75"
+    },
+    {
+      "path": "backend/services/trade/runner/risk_gate.py",
+      "sha256": "ab1728bac166abfec4b72685fec206cc746468c34773b68a93db08263fc92199"
+    },
+    {
+      "path": "backend/services/trade/routers/trading_orders.py",
+      "sha256": "fa53a02c01c80a146a3e43b671e128d88ce000e43c89198c268382d0758a7af3"
+    },
+    {
+      "path": "backend/services/engine/qlib_app/services/risk_analyzer.py",
+      "sha256": "4b91d80017097f8b6d3a01087bb985604fcb50ddfdd237fb4eec270d051a7310"
+    },
+    {
+      "path": "backend/services/engine/qlib_app/services/basic_risk_service.py",
+      "sha256": "7c11bf50cdbd85f0715bed6e96f71fda90143f213c67395926caeadc6fa0b8b3"
+    },
+    {
+      "path": "backend/services/engine/qlib_app/services/backtest_service_runtime.py",
+      "sha256": "2c553357bcb267d3f6b0fc1811ac9911962345e394b646c905af630ae9a6a0b4"
+    },
+    {
+      "path": "backend/services/engine/qlib_app/services/backtest_persistence.py",
+      "sha256": "2158eb6f7b8474e15300026657688cdff8296c4a96179f05f5c4c6708a4c0b13"
+    }
+  ]
+}

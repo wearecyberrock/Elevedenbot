@@ -68,6 +68,28 @@ const { startFixture, candles } = require(
     await page.click(".eden-specialist-toggle");
     await page.waitForSelector(".eden-specialist.compact");
     await page.click(".eden-specialist-toggle");
+    await page.click("#autoTab");
+    await page.click("#adaptiveRisk");
+    await page.click("#autoStart");
+    await page.waitForFunction(() =>
+      document.getElementById("adaptiveState").textContent.includes("warming"),
+    );
+    if (f.log.length)
+      throw new Error("Starting automation without a signal placed an order");
+    const adaptive = await page.evaluate(
+      async () =>
+        (await (await fetch("/api/quant/status")).json()).status.marketContext
+          .adaptive.enabled,
+    );
+    if (!adaptive)
+      throw new Error("Adaptive opt-in was not passed to the engine");
+    await page.click("#stopSession");
+    await page.waitForFunction(
+      () =>
+        document.getElementById("sessionState").textContent ===
+        "Session paused",
+    );
+    await page.waitForSelector("#toast[hidden]");
     await page.screenshot({
       path: path.join(artifactDir, "quantgent-desktop.png"),
       fullPage: true,
@@ -103,6 +125,46 @@ const { startFixture, candles } = require(
     await page.waitForFunction(
       () => document.querySelectorAll("#comparisonRows tr").length === 6,
     );
+    await page.waitForSelector("#researchEquity svg");
+    if ((await page.$$eval("#researchEquity polyline", (e) => e.length)) !== 6)
+      throw new Error("Missing comparison equity paths");
+    if (
+      (await page.$$eval("#diagnosticStrategy option", (e) => e.length)) !== 6
+    )
+      throw new Error("Missing strategy risk drilldown choices");
+    await page.select("#diagnosticStrategy", "mean_reversion");
+    await page.waitForFunction(
+      () =>
+        document.getElementById("diagnosticStreak").textContent ===
+        "No settled trades",
+    );
+    await page.select("#diagnosticStrategy", "digit_differ");
+    await page.waitForFunction(
+      () => document.querySelectorAll("#payoutRows tr").length === 3,
+    );
+    if (
+      (await page.$eval("#diagnosticStrategy", (e) => e.value)) !==
+      "digit_differ"
+    )
+      throw new Error("Strategy diagnostic selection failed");
+    if (
+      !(await page.$eval("#diagnosticStreak", (e) =>
+        e.textContent.includes("consecutive losses"),
+      ))
+    )
+      throw new Error("Missing settled-outcome risk diagnostics");
+    if (
+      !(await page.$eval("#datasetIdentity", (e) =>
+        e.textContent.includes("engine 2.4.0"),
+      ))
+    )
+      throw new Error("Missing dataset identity/version");
+    if (
+      !(await page.$eval("#evidenceData", (e) =>
+        e.textContent.includes("held-out ticks"),
+      ))
+    )
+      throw new Error("Missing evidence summary");
     await page.screenshot({
       path: path.join(artifactDir, "quantgent-research.png"),
       fullPage: true,
@@ -134,7 +196,39 @@ const { startFixture, candles } = require(
     );
     await page.waitForSelector("#chartEmpty[hidden]");
     await page.waitForSelector("#jseNotice:not([hidden])");
+    await page.click('[data-view="connections"]');
+    await page.select("#equityVenue", "US");
+    await page.$eval("#jseSymbol", (e) => (e.value = "AAPL"));
+    await page.click("#importJse");
+    await page.waitForFunction(
+      () => document.getElementById("marketTitle").textContent === "US:AAPL",
+    );
+    await page.waitForSelector("#derivTicket[hidden]");
+    await page.click('[data-view="trade"]');
+    await page.evaluate(() =>
+      document.getElementById("watchlist").querySelector("button")?.click(),
+    );
+    await page.waitForFunction(
+      () =>
+        document.getElementById("marketTitle").textContent ===
+          "Volatility 10" &&
+        document.getElementById("marketMeta").textContent.includes("Deriv"),
+    );
     await page.setViewport({ width: 390, height: 844 });
+    await page.waitForFunction(
+      () =>
+        document.documentElement.scrollWidth <= innerWidth &&
+        [...document.querySelectorAll("#chart canvas")].every(
+          (c) => c.getBoundingClientRect().width <= innerWidth,
+        ),
+    );
+    await page.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(r)),
+        ),
+    );
+    await page.waitForSelector("#toast[hidden]");
     await page.screenshot({
       path: path.join(artifactDir, "quantgent-mobile.png"),
       fullPage: true,
@@ -145,7 +239,7 @@ const { startFixture, candles } = require(
     if (overflow) throw new Error("Mobile horizontal overflow");
     if (errors.length) throw new Error(errors.join("\n"));
     console.log(
-      "PASS browser: signup, app ID/token connection, real chart-library rendering, persistent drawing, six-strategy research, CSV/JSE import and mobile layout.",
+      "PASS browser: signup, app ID/token connection, candle rendering, automation opt-in, persistent drawings, six-strategy equity paths, risk drilldown/empty results, payout sensitivity, dataset identity, JSE/U.S. imports and mobile layout.",
     );
   } finally {
     if (browser) await browser.close();

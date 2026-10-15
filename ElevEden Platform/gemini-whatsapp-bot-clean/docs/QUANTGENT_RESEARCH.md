@@ -1,12 +1,12 @@
 # Quantgent quantitative research and execution controls
 
-For the current UI, broker setup, execution flow and reconciliation, use [Quantgent Workstation 2.3](QUANTGENT_WORKSTATION.md). The sections below document the original research-module release.
+For the current UI, broker setup, execution flow and reconciliation, use [Quantgent Workstation 2.4](QUANTGENT_WORKSTATION.md). The sections below document the original research-module release; see [2.4 evidence](QUANTGENT_2_4_EVIDENCE.md) for the latest additions.
 
 Quantgent now has shared quantitative indicators, four explicit trading hypotheses, a recorded-tick research workflow, durable account risk state, and execution cancellation checks. This is an engineering improvement; profitability has not been established on real market data.
 
 ## Reference projects reviewed
 
-Research was pinned to these revisions. No source code, XML strategies, dependencies, credentials, or model prompts were imported from them. Standard formulas and architectural ideas were implemented independently in JavaScript.
+Research was pinned to these revisions. The original 2.3 release used independently implemented formulas and architectural ideas. **Version 2.4 imports Vibe-Trading code with its MIT licence:** two original Python function excerpts, their production JavaScript ports and numerical parity fixtures. See [the import manifest and evidence](QUANTGENT_2_4_EVIDENCE.md). No Freqtrade/NOFX implementation, Free-Dbots XML, credentials or model prompts are imported.
 
 | Project and revision | Relevant material | Quantgent application |
 | --- | --- | --- |
@@ -15,6 +15,8 @@ Research was pinned to these revisions. No source code, XML strategies, dependen
 | [Vibe-Trading, `d7f1b9e`](https://github.com/HKUDS/Vibe-Trading/tree/d7f1b9e22b42c10197497a8e2cac4f0e2cc9ca1e) | `agent/backtest/metrics.py`, `validation.py`, `factor_costs.py`, `regime.py`; MIT | Chronological evaluation, explicit payout and execution assumptions, drawdown/expectancy reporting and uncertainty. No annualized Sharpe is fabricated from un-timestamped ticks. |
 | [Free-Dbots, `93cc4f0`](https://github.com/DerivBots/Free-Dbots/tree/93cc4f0f0f9dc5b2a604bc2351e9d91b75712c50) | XML files `1 tick DIgit Over 2.xml`, `24-MKZ RF PREMIUM BOT.xml`, `420-High-Digits.xml.xml`, `7-UP-DIGIT-BOT.XML.xml`; no declared repository license found | Reviewed stake/profit/loss controls and contract configuration. No XML imported. Loss-based stake escalation was excluded. |
 | [Official Deriv DBot, `7a0bdd7`](https://github.com/deriv-com/bot/tree/7a0bdd777874cc74031f029d4a7f6d8b6b61075c) | RSI/Bollinger indicators and money-management examples; MIT | Cross-checked standard indicator definitions and tick precision. No bot XML is executed. |
+
+| [QuantMind, `6da144f`](https://github.com/qusong0627/QuantMind/tree/6da144f6ef19759d9cef114451356e1b97dd91ef) | Qlib risk analysis, order risk gate, signal-quality checks and report persistence; AGPL-3.0 | Reviewed research/risk separation and downside reporting. Independently written Deriv-specific tail, streak, recovery and payout diagnostics, with dataset fingerprints. No QuantMind code, models, stock execution adapter or deployments are bundled. [Detailed review](QUANTMIND_REVIEW.md). |
 
 ## Methods
 

@@ -1,6 +1,10 @@
 "use strict";
 const { STRATEGIES } = require("./strategies"),
   { sma, bollinger } = require("./indicators");
+const { sequenceStress } = require("./sequenceStress");
+const { riskDiagnostics } = require("./riskDiagnostics");
+const { createHash } = require("crypto");
+const { version } = require("../../package.json");
 const { simulate, validatePrices } = require("./backtest");
 // Frozen original Quantgent hypotheses for an honest before/after comparison.
 const LEGACY = {
@@ -114,10 +118,30 @@ function compareStrategies({
       holdout,
       windows,
       returnPerStake95: bootstrap(tradesDetail),
+      sequenceStress: sequenceStress(tradesDetail, startingBalance),
+      riskDiagnostics: riskDiagnostics(
+        tradesDetail,
+        startingBalance,
+        netPayout,
+      ),
+      equityPath: [
+        { tick: split, balance: startingBalance },
+        ...tradesDetail.map((t) => ({ tick: t.exitIndex, balance: t.balance })),
+        { tick: prices.length - 1, balance: holdout.finalBalance },
+      ],
     });
   }
   return {
     simulationOnly: true,
+    engineVersion: version,
+    dataset: {
+      sha256: createHash("sha256")
+        .update(JSON.stringify({ prices, times: times || null }))
+        .digest("hex"),
+      timestamped: !!times,
+      identityMethod:
+        "SHA-256 of canonical JSON {prices,times}; times is null when absent. Same bytes identify the input, not its quality or origin.",
+    },
     splitIndex: split,
     ticks: prices.length,
     assumptions: {
@@ -135,6 +159,8 @@ function compareStrategies({
       "Three later chronological windows restart simulated capital independently; results are not added to the full holdout.",
       "Repeated tuning on these results contaminates holdout. Collect new untouched data.",
       "No annualized Sharpe or future winning probability is inferred from tick sequences.",
+      "Shuffled-order drawdown uses fixed recorded P&L amounts; it does not replay strategy decisions or enforce risk limits on shuffled paths.",
+      "Downside tails and losing streaks describe settled outcomes only. Payout sensitivity holds those outcomes fixed; it does not rerun strategy or risk decisions.",
     ],
   };
 }

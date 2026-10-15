@@ -35,6 +35,7 @@ function stubClient({ outcomes = [], balance = 100, isVirtual = true } = {}) {
   return {
     authorized: { loginid: 'VRTC1', currency: 'USD', balance, isVirtual, name: 'Stub' },
     connect: async () => ({ loginid: 'VRTC1', currency: 'USD', balance, isVirtual, name: 'Stub' }),
+    marketStatus: async()=>({siteStatus:'up',available:true,checkedAt:Date.now()}),
     balance: async () => ({ balance, currency: 'USD', loginid: 'VRTC1' }),
     subscribeTicks: async (sym, cb) => { onTick = cb; return async () => { onTick = null; }; },
     proposal: async ({ amount }) => ({ id: 'p', ask: amount, payout: amount * 1.95, spot: 100 }),

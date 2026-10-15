@@ -3,9 +3,10 @@ const { EventEmitter } = require('events');
 const { STRATEGIES } = require('./strategies');
 const { RiskEngine } = require('./riskEngine');
 const { wilson, payoutMath } = require('./statistics');
+const { MarketContext } = require('./marketContext');
 
 class TraderEngine extends EventEmitter {
-  constructor({ client, strategyId, symbol = 'R_100', risk = {}, maxHistory = 200, state = null, persist = () => {}, mode = 'auto' } = {}) {
+  constructor({ client, strategyId, symbol = 'R_100', risk = {}, maxHistory = 200, state = null, persist = () => {}, mode = 'auto', adaptiveRisk = false } = {}) {
     super();
     this.client = client; this.strategy = Object.hasOwn(STRATEGIES, strategyId) ? STRATEGIES[strategyId] : null;
     if (!this.strategy) throw new Error('Unknown strategy: ' + strategyId);
@@ -21,6 +22,7 @@ class TraderEngine extends EventEmitter {
     this.stats.refunds ||= 0;
     this.trades = Array.isArray(state?.recentTrades) ? state.recentTrades.slice(-500) : [];
     this.lastProposal = null; this.pipSize = 2;
+    this.context = new MarketContext({client,symbol,adaptiveEnabled:mode!=='manual'&&adaptiveRisk});
     this.onDisconnect = () => { this.log('halt', 'Broker connection lost. Entries stopped; verify any unsettled contract.'); void this.stop(); };
     this.onSocketError = e => { this.log('error', 'Broker connection error: ' + e.message); void this.stop(); };
     this.onBought = bought => { if(this.pendingTrade){this.pendingTrade.contractId=String(bought.contractId);this.pendingTrade.transactionId=bought.transactionId;this.save();} };
@@ -29,10 +31,13 @@ class TraderEngine extends EventEmitter {
   save() { this.persistState(this.exportState()); }
   exportState() { return { version: 1, risk: this.risk.exportState(), stats: this.stats, recentTrades: this.trades, pendingTrade: this.pendingTrade }; }
   async availableBudget() {
-    const [balance,open]=await Promise.all([this.client.balance(),typeof this.client.portfolio==='function'?this.client.portfolio():[]]);
+    const [balance,open]=await Promise.all([this.client.balance(),typeof this.client.portfolio==='function'?this.client.portfolio():[],this.context.verifyBroker()]);
+    this.context.assertBroker();
     if(!Number.isFinite(balance?.balance)||balance.balance<=0)throw new Error('Broker available balance is invalid or empty.');
     if(open.length)throw new Error('Broker reports another open contract. No new exposure is allowed.');
-    return this.risk.allows(Math.min(this.stats.balance,balance.balance));
+    const gate=this.risk.allows(Math.min(this.stats.balance,balance.balance));
+    if(gate.allowed){gate.stake=this.context.cap(gate.stake);if(gate.stake<.01)return{allowed:false,reason:'Adaptive stake cap is below one cent.'};}
+    return gate;
   }
 
   async start() {
@@ -43,7 +48,7 @@ class TraderEngine extends EventEmitter {
     const generation = ++this.generation;
     this.running = true;
     try {
-      const bal = await this.client.balance();
+      const [bal] = await Promise.all([this.client.balance(),this.context.verifyBroker()]);
       if (![bal?.balance].every(Number.isFinite) || bal.balance <= 0) throw new Error('Broker returned an invalid balance.');
       if (!this.running || generation !== this.generation) return;
       this.account = { ...(this.account || {}), balance: bal.balance, currency: bal.currency, loginid: bal.loginid };
@@ -57,13 +62,18 @@ class TraderEngine extends EventEmitter {
       this.log('start', (this.mode==='manual'?'Manual order session ready':('Started ' + this.strategy.name)) + ' on ' + this.symbol + (this.account?.isVirtual ? ' (demo)' : '') + '.');
       if(this.mode!=='manual') {
         const stop = await this.client.subscribeTicks(this.symbol, t => this.onTick(t.quote, t));
-        if (!this.running || generation !== this.generation) await stop(); else this.stopTicks = stop;
+        if (!this.running || generation !== this.generation) await stop(); else {
+          this.stopTicks = stop;this.context.startedAt=Date.now();
+          this.feedWatchdog=setInterval(()=>{if(this.running&&!this.context.fresh()){this.log('halt','No fresh broker ticks for 30 seconds. Entries stopped.');void this.stop();}},2000);
+          this.feedWatchdog.unref?.();
+        }
       }
       this.emit('state', this.status());
     } catch (e) { this.running = false; ++this.generation; throw e; }
   }
   async stop() {
     this.running = false; ++this.generation;
+    clearInterval(this.feedWatchdog);this.feedWatchdog=null;
     const stop = this.stopTicks; this.stopTicks = null;
     if (stop) { try { await stop(); } catch {} }
     this.log('stop', this.inTrade ? 'Stopped new entries; awaiting any submitted contract.' : 'Stopped.');
@@ -79,6 +89,8 @@ class TraderEngine extends EventEmitter {
     }
     if (Number.isInteger(tick.pip_size) && tick.pip_size >= 0 && tick.pip_size <= 8) this.pipSize = tick.pip_size;
     this.prices.push(price); if (this.prices.length > this.maxHistory) this.prices.shift();
+    const wasStressed=this.context.adaptive.stressed,wasWarm=this.context.adaptive.warmed;this.context.observe(this.prices);
+    if(wasStressed!==this.context.adaptive.stressed||wasWarm!==this.context.adaptive.warmed)this.emit('state',this.status());
     this.emit('tick', { price, at: Date.now() });
     if (this.inTrade || this.prices.length < this.strategy.warmup) return;
     const signal = this.strategy.signal(this.prices, { pipSize: this.pipSize });
@@ -153,7 +165,7 @@ class TraderEngine extends EventEmitter {
     return { running: this.running, mode:this.mode, inTrade: this.inTrade, pendingReconciliation: !!this.pendingTrade && !this.inTrade,
       strategy: { id: this.strategyId, name: this.strategy.name }, symbol: this.symbol,
       account: this.account ? { loginid: this.account.loginid, currency: this.account.currency, isVirtual: this.account.isVirtual, balance: round2(this.stats.balance) } : null,
-      stats: this.honestStats(), risk: this.risk.snapshot(), lastProposal: this.lastProposal, recentTrades: this.trades.slice(-15).reverse() };
+      marketContext:this.context.snapshot(), stats: this.honestStats(), risk: this.risk.snapshot(), lastProposal: this.lastProposal, recentTrades: this.trades.slice(-15).reverse() };
   }
   setKillSwitch(on) { this.risk.killSwitch = !!on; this.save(); if (on) void this.stop(); this.log('kill', on ? 'KILL SWITCH ON — no new entries; submitted contracts still settle.' : 'Kill switch off.'); this.emit('state', this.status()); }
   log(kind, msg) { this.emit('log', { kind, msg, at: Date.now() }); }

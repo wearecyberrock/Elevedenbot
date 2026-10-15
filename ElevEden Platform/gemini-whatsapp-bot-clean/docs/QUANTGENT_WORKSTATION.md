@@ -1,8 +1,10 @@
-# Quantgent Workstation 2.3.0
+# Quantgent Workstation 2.4.0
 
-This release implements a Deriv synthetic-index workstation and a separate research workspace for imported Jamaican equity data. It includes broker credential setup, TradingView Lightweight Charts, mathematical chart annotations, manual quote/confirm execution, automated tick strategies, historical comparison, an account journal and broker-verified settlement reconciliation.
+Version 2.4 adds imported Vibe-Trading algorithms, broker availability guards, optional volatility stake reduction, equity-path research, QuantMind-informed risk diagnostics and U.S. equity imports. See [the evidence and source notes](QUANTGENT_2_4_EVIDENCE.md).
 
-**Live profitability and a real Deriv-account execution cycle are not verified.** Automated and manual execution were tested against local broker fixtures. A public Deriv historical WebSocket attempt from this managed cloud environment failed during the handshake (HTTP 520), so no real Deriv results are claimed. The workstation is a release candidate for demo validation, not a claim of production readiness or outperformance of Freqtrade, NOFX, Vibe-Trading or DBot.
+This release implements a Deriv synthetic-index workstation and a separate research workspace for imported Jamaican and U.S. equity data. It includes broker credential setup, TradingView Lightweight Charts, mathematical chart annotations, manual quote/confirm execution, automated tick strategies, historical comparison, an account journal and broker-verified settlement reconciliation.
+
+**Live profitability and a real Deriv-account execution cycle are not verified.** Automated and manual execution were tested against local broker fixtures. A public Deriv historical WebSocket attempt from this managed cloud environment failed during the handshake (HTTP 520), so no real Deriv results are claimed. The workstation is a release candidate for demo validation, not a claim of production readiness or outperformance of Freqtrade, NOFX, Vibe-Trading, DBot or QuantMind.
 
 ## Open your workspace
 
@@ -83,6 +85,8 @@ The comparison evaluates the previous SMA-crossover and 2-SD reversion strategie
 Inspect net P&L, expectancy, trade count, drawdown and variability across windows. Export reports include a circular block-bootstrap interval on returns per stake where there are enough trades. This interval describes the sample; it is not a calibrated promise about future markets. Fixed assumed payouts, execution latency, missing tick data and repeatedly reusing holdout can distort results. Broker contract outcomes may depend on precise entry rules not fully reproduced by the simulator. Under 100 holdout trades is weak evidence.
 
 ## Jamaican equities
+
+JSE and U.S. share prices are separate asset classes. The import market selector supports `JSE:NCBFG` in JMD/USD and `US:AAPL` in USD. Both are analysis-only. Deriv contracts are the only connected execution route.
 
 JSE prices are a separate asset class. The workstation accepts CSV/JSON OHLCV data for symbols such as `JSE:NCBFG`, with a stated source and JMD/USD currency. It validates OHLC ranges, chronological timestamps and volume, preserves source/as-of information, charts the data and applies the mathematical tools. Candle closes cannot be substituted for Deriv ticks in the binary-contract comparison. Equity order submission is not implemented.
 

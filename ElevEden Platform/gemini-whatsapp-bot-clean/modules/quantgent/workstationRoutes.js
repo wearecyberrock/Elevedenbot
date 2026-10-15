@@ -2,7 +2,11 @@
 const express = require("express"),
   path = require("path"),
   { randomBytes } = require("crypto");
-const { WorkspaceStore, validSymbol } = require("./workspaceStore");
+const {
+  WorkspaceStore,
+  validSymbol,
+  isEquitySymbol,
+} = require("./workspaceStore");
 const { analyzeCandles, validateCandles } = require("./chartAnalysis");
 const { reconcile } = require("./reconciliation");
 const { compareStrategies } = require("./strategyComparison");
@@ -90,9 +94,9 @@ function registerWorkstation(app, ctx) {
       const u = need(req),
         symbol = String(req.query.symbol || "R_100");
       if (!validSymbol(symbol)) throw new Error("Unsupported market.");
-      if (symbol.startsWith("JSE:")) {
+      if (isEquitySymbol(symbol)) {
         const item = workspace.get(u.email).imports[symbol];
-        if (!item) throw new Error("Import JSE OHLCV data first.");
+        if (!item) throw new Error("Import OHLCV data for this equity first.");
         res.json({
           symbol,
           source: item.source,
@@ -145,7 +149,7 @@ function registerWorkstation(app, ctx) {
     }),
   );
   app.post(
-    "/api/quant/jse/import",
+    ["/api/quant/jse/import", "/api/quant/equities/import"],
     json,
     wrap((req, res) => {
       const u = need(req);

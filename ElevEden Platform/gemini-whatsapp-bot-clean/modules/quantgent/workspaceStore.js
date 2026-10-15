@@ -89,12 +89,13 @@ class WorkspaceStore {
     return this.save(email, w);
   }
   import(email, { symbol, candles, source, currency = "JMD" }) {
-    if (!/^JSE:[A-Z0-9._-]{1,20}$/.test(symbol || ""))
-      throw new Error("Use a JSE symbol such as JSE:NCBFG.");
+    if (!isEquitySymbol(symbol))
+      throw new Error("Use an equity symbol such as JSE:NCBFG or US:AAPL.");
     if (
       !String(source || "").trim() ||
       String(source).length > 150 ||
-      !["JMD", "USD"].includes(currency)
+      !["JMD", "USD"].includes(currency) ||
+      (symbol.startsWith("US:") && currency !== "USD")
     )
       throw new Error("Supply the data source and JMD or USD currency.");
     const w = this.get(email);
@@ -113,5 +114,7 @@ class WorkspaceStore {
 }
 const validSymbol = (s) =>
   typeof s === "string" &&
-  /^(?:R_(?:10|25|50|75|100)|JSE:[A-Z0-9._-]{1,20})$/.test(s);
-module.exports = { WorkspaceStore, validSymbol };
+  /^(?:R_(?:10|25|50|75|100)|(?:JSE|US):[A-Z0-9._-]{1,20})$/.test(s);
+const isEquitySymbol = (s) =>
+  typeof s === "string" && /^(?:JSE|US):[A-Z0-9._-]{1,20}$/.test(s);
+module.exports = { WorkspaceStore, validSymbol, isEquitySymbol };

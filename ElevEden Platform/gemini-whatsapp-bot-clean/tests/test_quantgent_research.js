@@ -45,6 +45,7 @@ function stub() {
       currency: "USD",
       loginid: "VRTC_TEST",
     }),
+    marketStatus: async()=>({siteStatus:"up",available:true,checkedAt:Date.now()}),
     subscribeTicks: async () => async () => {},
     proposal: async ({ amount }) => ({
       id: "test",

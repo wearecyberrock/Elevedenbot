@@ -47,6 +47,7 @@ function fixtureFactory(log, chartSource = candles) {
       currency: "USD",
       loginid: c.authorized.loginid,
     });
+    c.marketStatus=async()=>({siteStatus:"up",available:true,checkedAt:Date.now()});
     c.subscribeTicks = async () => async () => {};
     c.history = async (symbol, o) =>
       o.style === "candles"
@@ -237,6 +238,9 @@ async function main() {
       (await call("workspace")).data.drawings["JSE:NCBFG"].length,
       1,
     );
+    assert.equal((await call('equities/import',{symbol:'US:AAPL',candles:candles(),source:'Fixture US export',currency:'USD'})).code,200);
+    assert.equal((await call('market?symbol=US:AAPL')).data.execution,false);
+    assert.equal((await call('equities/import',{symbol:'US:AAPL',candles:candles(),source:'Fixture US export',currency:'JMD'})).code,400);
     const connected = await call("connect-deriv", {
       appId: "12345",
       token: "demo-token-for-fixture",

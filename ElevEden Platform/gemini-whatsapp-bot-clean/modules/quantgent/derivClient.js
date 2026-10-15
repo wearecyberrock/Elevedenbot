@@ -79,6 +79,7 @@ class DerivClient extends EventEmitter {
     }
     const subId = msg.subscription?.id;
     if (subId && this.subs.has(subId)) this.subs.get(subId)(msg);
+    if (msg.website_status) { this.emit('broker-status',{siteStatus:msg.website_status.site_status,checkedAt:Date.now()}); }
     if (msg.tick) this.emit('tick', { symbol: msg.tick.symbol, quote: Number(msg.tick.quote), epoch: msg.tick.epoch, pip_size: msg.tick.pip_size });
     if (msg.proposal_open_contract) this.emit('contract', msg.proposal_open_contract);
     if (msg.balance) this.emit('balance', { balance: Number(msg.balance.balance), currency: msg.balance.currency });
@@ -126,6 +127,19 @@ class DerivClient extends EventEmitter {
     const prices = r.history?.prices?.map(Number), times = r.history?.times?.map(Number);
     if (!prices || !times || prices.length !== times.length || prices.some(p => !Number.isFinite(p) || p <= 0) || times.some((t,i) => !Number.isFinite(t) || i && t < times[i-1])) throw new Error('Broker returned invalid tick history.');
     return { prices, times, pipSize:Number.isInteger(r.pip_size)?r.pip_size:null };
+  }
+  async marketStatus(symbol) {
+    if(!/^R_(10|25|50|75|100)$/.test(symbol))throw new Error('Unsupported market status request.');
+    const previous=this.marketStatusCache;
+    if(previous&&previous.symbol===symbol&&Date.now()-previous.at<15000)return previous.promise;
+    const promise=(async()=>{
+      const[site,active]=await Promise.all([this.send({website_status:1},{timeoutMs:5000}),this.send({active_symbols:'brief',product_type:'basic'},{timeoutMs:5000})]);
+      const status=site.website_status?.site_status,market=active.active_symbols?.find(s=>s.symbol===symbol);
+      const available=!!market&&(market.exchange_is_open===1||market.exchange_is_open===true)&&(market.is_trading_suspended===0||market.is_trading_suspended===false);
+      return {siteStatus:['up','down'].includes(status)?status:'unknown',available,checkedAt:Date.now(),symbol,source:'Deriv website_status + active_symbols',reason:status!=='up'?'Deriv service status is not up.':!available?'This market is closed, suspended or unavailable to this account.':null};
+    })();
+    this.marketStatusCache={symbol,at:Date.now(),promise};
+    try{return await promise;}catch(e){if(this.marketStatusCache?.promise===promise)this.marketStatusCache=null;throw e;}
   }
   async contract(contractId) { const r=await this.send({proposal_open_contract:1,contract_id:Number(contractId)}); return r.proposal_open_contract; }
   async statement(limit=100) { const r=await this.send({statement:1,limit,description:1}); return r.statement?.transactions || []; }

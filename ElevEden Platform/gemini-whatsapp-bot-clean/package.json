@@ -1,6 +1,6 @@
 {
   "name": "eleveden-platform",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "ElevEden Modular Autonomous Multi-Agent Platform",
   "main": "index.js",
   "scripts": {
@@ -31,6 +31,7 @@
     "quant:access": "node scripts/quantgent-access.js",
     "test:quant-workstation": "node tests/test_quantgent_workstation.js",
     "test:quant-ui": "node tests/test_quantgent_workstation_ui.js",
+    "test:quant-context": "node tests/test_quantgent_imports_and_context.js",
     "test:chappa-runtime": "node tests/test_chappa_runtime.js",
     "test:chappa-ui": "node tests/test_chappa_ui.js"
   },

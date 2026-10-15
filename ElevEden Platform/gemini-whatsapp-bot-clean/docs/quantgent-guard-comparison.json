@@ -1,0 +1,41 @@
+{
+  "baselineCommit": "1ff7805",
+  "simulationOnly": true,
+  "broker": "local deterministic fixture, not Deriv",
+  "rows": [
+    {
+      "scenario": "broker_down",
+      "v2_3": {
+        "purchaseRequests": 1,
+        "stake": 2
+      },
+      "v2_4": {
+        "purchaseRequests": 0,
+        "stake": null
+      }
+    },
+    {
+      "scenario": "down_after_quote",
+      "v2_3": {
+        "purchaseRequests": 1,
+        "stake": 2
+      },
+      "v2_4": {
+        "purchaseRequests": 0,
+        "stake": null
+      }
+    },
+    {
+      "scenario": "volatility_spike",
+      "v2_3": {
+        "purchaseRequests": 1,
+        "stake": 2
+      },
+      "v2_4": {
+        "purchaseRequests": 1,
+        "stake": 0.01
+      }
+    }
+  ],
+  "interpretation": "Compares order requests and bounded exposure under identical fixture conditions. It does not establish superior real-market returns."
+}

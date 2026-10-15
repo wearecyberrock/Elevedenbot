@@ -102,7 +102,8 @@ function setupQuantgent(app, io, options = {}) {
       if (!info.isVirtual && STRATEGIES[strategyId].demoOnly) throw new Error('This baseline strategy is demo-only.');
       const risk = sanitizeRisk(config.risk);
       const state = stateStore.load(u.email, info.loginid);
-      const engine = new TraderEngine({ client, strategyId, symbol, risk, state, mode:config.mode || 'auto',
+      if(config.adaptiveRisk!==undefined&&typeof config.adaptiveRisk!=='boolean')throw new Error('Adaptive risk must be true or false.');
+      const engine = new TraderEngine({ client, strategyId, symbol, risk, state, mode:config.mode || 'auto', adaptiveRisk:config.adaptiveRisk===true,
         persist: value => stateStore.save(u.email, info.loginid, value) });
       entry.engine = engine;
       for (const ev of ['log', 'trade', 'tick', 'state']) engine.on(ev, (data) => io.of('/quant').to(u.email).emit(ev, data));

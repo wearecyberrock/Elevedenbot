@@ -196,8 +196,8 @@
       b.className = "watch-item" + (id === symbol ? " selected" : "");
       const a = document.createElement("span"),
         tag = document.createElement("small");
-      a.textContent = id.startsWith("JSE:") ? id.slice(4) : names[id];
-      tag.textContent = id.startsWith("JSE:") ? "JSE" : "DERIV";
+      a.textContent = /^(JSE|US):/.test(id) ? id.split(":")[1] : names[id];
+      tag.textContent = /^(JSE|US):/.test(id) ? id.split(":")[0] : "DERIV";
       b.append(a, tag);
       b.onclick = () => selectMarket(id);
       target.append(b);
@@ -209,7 +209,7 @@
     $("quotePreview").hidden = true;
     watchlist();
     text("marketTitle", names[id] || id);
-    const jse = id.startsWith("JSE:");
+    const jse = /^(JSE|US):/.test(id);
     $("jseNotice").hidden = !jse;
     $("derivTicket").hidden = jse;
     $("timeframe").disabled = jse;
@@ -536,6 +536,40 @@
       "riskCooling",
     ])
       $(id).disabled = !!st.running && st.mode !== "manual";
+    const context = st.marketContext;
+    if (context) {
+      const broker = context.broker;
+      text(
+        "brokerGuard",
+        broker?.siteStatus === "up" && broker.available
+          ? "Broker reports this market available"
+          : "Broker availability needs attention",
+      );
+      text(
+        "guardDetails",
+        broker
+          ? "Deriv website_status + active_symbols · last verified " +
+              new Date(broker.checkedAt).toLocaleTimeString() +
+              ". Rechecked before entries. " +
+              (broker.reason || "")
+          : "Waiting for broker verification.",
+      );
+      const a = context.adaptive;
+      text(
+        "adaptiveState",
+        !a.enabled
+          ? "Adaptive reduction off. Your configured stake cap still applies."
+          : !a.warmed
+            ? "Adaptive reduction enabled · warming up 81 broker ticks."
+            : (a.stressed
+                ? "Volatility pressure detected"
+                : "Volatility pressure below trigger") +
+              " · latest stake cap " +
+              fmt(a.stakeMultiplier * 100) +
+              "% of your normal budget.",
+      );
+    }
+    $("adaptiveRisk").disabled = !!st.running;
     renderStats(st.stats);
     text(
       "sessionState",
@@ -652,6 +686,7 @@
     return {
       symbol,
       risk: risk(),
+      adaptiveRisk: $("adaptiveRisk").checked,
       liveConfirmation: $("liveConfirmation").value.trim(),
     };
   }
@@ -761,9 +796,25 @@
       $("autoStart").disabled = false;
     }
   };
+  async function stoppedState(killed = false) {
+    const current = await api("status");
+    if (current.status) state(current.status);
+    else if (lastState)
+      state({
+        ...lastState,
+        running: false,
+        inTrade: false,
+        risk: {
+          ...lastState.risk,
+          killSwitch: killed || lastState.risk.killSwitch,
+        },
+      });
+  }
   $("stopSession").onclick = async () => {
     try {
       await api("stop", {});
+      await stoppedState();
+      $("adaptiveRisk").disabled = false;
       for (const id of [
         "riskStake",
         "riskLoss",
@@ -786,6 +837,8 @@
     try {
       await api("kill", { on: true });
       await api("stop", {});
+      await stoppedState(true);
+      $("adaptiveRisk").disabled = false;
       for (const id of [
         "riskStake",
         "riskLoss",
@@ -902,6 +955,12 @@
       return c;
     });
   }
+  $("equityVenue").onchange = () => {
+    const us = $("equityVenue").value === "US";
+    $("jseCurrency").value = us ? "USD" : "JMD";
+    $("jseCurrency").disabled = us;
+    $("jseSymbol").placeholder = us ? "AAPL" : "NCBFG";
+  };
   $("importJse").onclick = async () => {
     try {
       const file = $("jseFile").files[0];
@@ -911,8 +970,11 @@
         candles = file.name.toLowerCase().endsWith(".json")
           ? JSON.parse(raw)
           : parseCsv(raw);
-      const id = "JSE:" + $("jseSymbol").value.trim().toUpperCase();
-      await api("jse/import", {
+      const id =
+        $("equityVenue").value +
+        ":" +
+        $("jseSymbol").value.trim().toUpperCase();
+      await api("equities/import", {
         symbol: id,
         candles,
         source: $("jseSource").value.trim(),
@@ -968,7 +1030,7 @@
   $("downloadHistory").onclick = async () => {
     $("downloadHistory").disabled = true;
     try {
-      if (symbol.startsWith("JSE:"))
+      if (/^(JSE|US):/.test(symbol))
         throw new Error("Deriv tick research needs a Deriv market.");
       const end = $("historyEnd").value
         ? Math.floor(new Date($("historyEnd").value).getTime() / 1000)
@@ -998,6 +1060,183 @@
     dataset && download("quantgent-ticks.json", dataset);
   $("exportReport").onclick = () =>
     report && download("quantgent-comparison.json", report);
+  function riskDrilldown() {
+    const r = report?.results.find(
+        (r) => r.id === $("diagnosticStrategy").value,
+      ),
+      d = r?.riskDiagnostics;
+    text(
+      "diagnosticStreak",
+      d ? d.longestLosingStreak + " consecutive losses" : "No settled trades",
+    );
+    text(
+      "diagnosticRecovery",
+      !d
+        ? "—"
+        : d.recoveryUnbounded
+          ? "No finite recovery after total loss"
+          : fmt(d.recoveryFromMaxDrawdownPct) +
+            "% gain to recover worst drawdown",
+    );
+    text(
+      "diagnosticUnderwater",
+      d ? d.longestUnderwaterTrades + " trades below the prior peak" : "—",
+    );
+    text(
+      "diagnosticTail",
+      d?.tail
+        ? fmt(d.tail.expectedShortfall95LossPerStake, 4) +
+            " loss per unit staked"
+        : "Needs at least 20 settled trades",
+    );
+    renderTable(
+      "payoutRows",
+      d
+        ? d.payoutSensitivity.map((s) => [
+            fmt(s.netWinPerStake * 100) + "%",
+            fmt(s.breakEvenWinRatePct) + "%",
+            fmt(s.outcomeReplayPerStake, 4),
+          ])
+        : [["—", "—", "No settled trades"]],
+    );
+  }
+  $("diagnosticStrategy").onchange = riskDrilldown;
+  function researchEvidence(report) {
+    text(
+      "evidenceData",
+      (report.ticks - report.splitIndex).toLocaleString() + " held-out ticks",
+    );
+    const small = report.results.filter((r) => r.holdout.trades < 100).length;
+    text(
+      "evidenceQuality",
+      small ? "Limited sample size" : "Inspect uncertainty and stability",
+    );
+    text(
+      "evidenceDetail",
+      small +
+        " of " +
+        report.results.length +
+        " strategies have fewer than 100 held-out trades. Positive P&L alone does not establish a repeatable edge.",
+    );
+    text(
+      "datasetIdentity",
+      "Input " +
+        report.dataset.sha256.slice(0, 16) +
+        "… · engine " +
+        report.engineVersion +
+        " · full fingerprint in exported report",
+    );
+    const pick = $("diagnosticStrategy"),
+      previous = pick.value;
+    pick.replaceChildren();
+    for (const r of report.results) {
+      const option = document.createElement("option");
+      option.value = r.id;
+      option.textContent = r.name;
+      pick.append(option);
+    }
+    if (report.results.some((r) => r.id === previous)) pick.value = previous;
+    pick.disabled = false;
+    riskDrilldown();
+    const target = $("researchEquity"),
+      legend = $("equityLegend");
+    target.replaceChildren();
+    legend.replaceChildren();
+    const ns = "http://www.w3.org/2000/svg",
+      svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 900 285");
+    svg.setAttribute("role", "img");
+    svg.setAttribute(
+      "aria-label",
+      "Held-out simulated equity paths for previous and current strategies",
+    );
+    const values = report.results.flatMap((r) =>
+      r.equityPath.map((p) => p.balance),
+    );
+    let lo = Math.min(...values),
+      hi = Math.max(...values);
+    if (hi === lo) {
+      lo -= 1;
+      hi += 1;
+    }
+    const pad = (hi - lo) * 0.08;
+    lo -= pad;
+    hi += pad;
+    const X = (t) =>
+        65 +
+        ((t - report.splitIndex) /
+          Math.max(1, report.ticks - report.splitIndex)) *
+          810,
+      Y = (v) => 245 - ((v - lo) / (hi - lo)) * 215;
+    const add = (tag, attrs, textValue) => {
+      const e = document.createElementNS(ns, tag);
+      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+      if (textValue !== undefined) e.textContent = textValue;
+      svg.append(e);
+      return e;
+    };
+    for (let i = 0; i <= 4; i++) {
+      const value = lo + ((hi - lo) * i) / 4,
+        y = Y(value);
+      add("line", { x1: 65, x2: 875, y1: y, y2: y, stroke: "#253040" });
+      add(
+        "text",
+        {
+          x: 55,
+          y: y + 4,
+          "text-anchor": "end",
+          fill: "#91a2b6",
+          "font-size": 11,
+        },
+        fmt(value, 0),
+      );
+    }
+    add(
+      "text",
+      { x: 65, y: 275, fill: "#91a2b6", "font-size": 11 },
+      "Holdout begins",
+    );
+    add(
+      "text",
+      {
+        x: 875,
+        y: 275,
+        "text-anchor": "end",
+        fill: "#91a2b6",
+        "font-size": 11,
+      },
+      "Last observed decision",
+    );
+    const colors = [
+      "#77839a",
+      "#ba8ba1",
+      "#f6a64f",
+      "#60c7b6",
+      "#7b9ef0",
+      "#d5bc70",
+    ];
+    report.results.forEach((r, i) => {
+      const points = r.equityPath
+        .map((p) => X(p.tick) + "," + Y(p.balance))
+        .join(" ");
+      add("polyline", {
+        points,
+        fill: "none",
+        stroke: colors[i],
+        "stroke-width": r.legacy ? 1.5 : 2,
+        "stroke-dasharray": r.legacy ? "5 5" : "none",
+      });
+      const entry = document.createElement("span"),
+        dot = document.createElement("i");
+      dot.style.backgroundColor = colors[i];
+      entry.append(
+        dot,
+        document.createTextNode(r.name + (r.legacy ? " · previous" : "")),
+      );
+      legend.append(entry);
+    });
+    target.append(svg);
+  }
   $("compareGo").onclick = async () => {
     text("researchError", "");
     $("compareGo").disabled = true;
@@ -1023,9 +1262,13 @@
           r.holdout.expectancyPerTrade === null
             ? "—"
             : fmt(r.holdout.expectancyPerTrade, 4),
+          r.sequenceStress
+            ? fmt(r.sequenceStress.shuffledDrawdownP95Pct) + "%"
+            : "Insufficient trades",
           r.windows.map((w) => fmt(w.netProfit)).join(" / "),
         ]),
       );
+      researchEvidence(report);
       text(
         "researchNotes",
         report.notes.join(" ") +
@@ -1140,7 +1383,7 @@
       view === "trade" &&
       !document.hidden &&
       !drawMode &&
-      !symbol.startsWith("JSE:")
+      !/^(JSE|US):/.test(symbol)
     )
       loadMarket({ fit: false });
   }, 30000);
