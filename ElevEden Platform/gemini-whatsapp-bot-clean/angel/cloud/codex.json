@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "id": "a486cfc8-4489-4364-be29-3e95a7df8bad",
+    "task": "T-004",
+    "action": "claim",
+    "text": "Starting T-004 on latest main, explicitly requested by user. Implementing the committed HUD design: persistent core, glass app surfaces, history and keyboard navigation, motion and low-power controls."
+  }
+]
