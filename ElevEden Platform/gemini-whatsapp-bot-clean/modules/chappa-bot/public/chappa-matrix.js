@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  if (window.parent !== window && window.frameElement?.hasAttribute('data-eden-app')) return;
   // Chappa "red channel" matrix: falling 1s and 0s behind the interface.
   if (window.__chappaMatrix) return; window.__chappaMatrix = true;
 

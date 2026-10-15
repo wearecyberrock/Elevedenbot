@@ -1,6 +1,144 @@
 (() => {
  'use strict';
  if(window.top!==window.self)return;
+ // Home owns the browsing surface; embedded apps keep their own runtime and forms.
+ // Only same-origin HTML links enter the HUD. Downloads, APIs, and new tabs stay native.
+ function createHUD() {
+  const host=document.querySelector('#core.jarvis-core');
+  if(!host||!window.EdenCore)return null;
+  const core=window.EdenCore.create(host), homePage=document.querySelector('main.page');
+  const homeSlot=document.createComment('Eden core home slot');host.before(homeSlot);
+  const presence=document.createElement('button');presence.type='button';presence.className='hud-presence';presence.hidden=true;presence.setAttribute('aria-label','Return to Home');
+  const surface=document.createElement('section');surface.className='hud-surface';surface.hidden=true;surface.setAttribute('aria-label','App workspace');
+  surface.innerHTML='<header class="hud-head"><div><span class="eyebrow">WORKSPACE</span><h1 class="hud-title"></h1></div><a class="btn btn-sm hud-standalone" target="_blank" rel="noopener">Open in new tab ↗</a><button type="button" class="btn btn-sm hud-home">Home</button></header><div class="hud-content"><iframe data-eden-app title="App workspace"></iframe><aside class="hud-context" aria-label="Workspace context"><h2>Eden is here</h2><p class="hud-status" role="status">Ready</p><button type="button" class="btn hud-command">Ask Eden · Ctrl K</button><button type="button" class="btn hud-power" aria-pressed="false">Low power</button><p>Esc or the core returns Home. Your app runs in this panel.</p></aside></div>';
+  document.body.append(presence,surface);
+  const frame=surface.querySelector('iframe'),status=surface.querySelector('.hud-status'),power=surface.querySelector('.hud-power');
+  const accents={eden:['#33c3f0','#7c5cff'],whatsapp:['#25d366','#138f64'],chappa:['#ff475c','#24cb87'],quantgent:['#e9b958','#be822d'],angel:['#559bff','#335fd0']};
+  let current=null,previousFocus=null,lowPower=false,loadTimer,appObserver;
+  try{lowPower=localStorage.getItem('eden-low-power')==='true';}catch{}
+  function applyPower(){core.disable(lowPower);power.setAttribute('aria-pressed',String(lowPower));document.body.dataset.lowPower=String(lowPower);}
+  applyPower();
+  function allowed(value){
+   let u;try{u=new URL(value,location.href);}catch{return null;}
+   if(u.origin!==location.origin||!/^https?:$/.test(u.protocol)||/^\/(?:api|downloads|socket\.io)(?:\/|$)/.test(u.pathname)||/\.[a-z0-9]+$/i.test(u.pathname))return null;
+   return u;
+  }
+  function identity(u){
+   const p=u.pathname,bot=u.searchParams.get('bot');
+   if(/chappa/.test(p)||bot==='chappa')return ['chappa','Chappa'];
+   if(/quantgent/.test(p)||bot==='quantgent')return ['quantgent','Quantgent'];
+   if(/^\/angel/.test(p))return ['angel','Angel'];
+   if(/^\/(studio|bots|business|burmonte)/.test(p))return ['whatsapp','WhatsApp Studio'];
+   return ['eden',p==='/system'?'System':p==='/access'?'Users & access':p==='/login'?'Sign in':'Eden'];
+  }
+  function paint(u){
+   const [mode,title]=identity(u),[accent,secondary]=accents[mode];
+   document.body.dataset.hudMode=mode;document.body.dataset.hudState=u.pathname==='/login'?'signin':'app';
+   document.body.style.setProperty('--accent',accent);document.body.style.setProperty('--edge',accent+'66');
+   core.setColors({blue:accent,cyan:accent,violet:secondary,orange:secondary});
+   surface.querySelector('.hud-title').textContent=title;frame.title=title+' workspace';surface.querySelector('.hud-standalone').href=u.href;
+   document.querySelectorAll('.app-nav a').forEach(a=>{const p=new URL(a.href).pathname;const active=p!=='/hub'&&u.pathname.startsWith(p);a.toggleAttribute('data-hud-current',active);if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+   document.title=title+' · ElevEden';
+  }
+  function morph(from){
+   const to=host.getBoundingClientRect(),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+   host.getAnimations().forEach(a=>a.cancel());
+   if(from.width&&to.width)host.animate(reduce?[{opacity:.25},{opacity:1}]:[
+    {transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(${from.width/to.width})`},
+    {transform:'translate(0,0) scale(1)'}],{duration:reduce?120:400,easing:'cubic-bezier(.2,.8,.2,1)'});
+  }
+  function home(push=true){
+   if(!current)return;
+   const from=host.getBoundingClientRect();
+   window.EdenConsole?.close();
+   current=null;appObserver?.disconnect();clearTimeout(loadTimer);frame.removeAttribute('src');surface.hidden=true;presence.hidden=true;
+   homePage.hidden=false;homeSlot.after(host);document.body.dataset.hudState='home';
+   document.body.dataset.hudMode='eden';document.body.style.removeProperty('--accent');document.body.style.removeProperty('--edge');
+   morph(from);core.pause(false);core.setColors({});core.setState('idle');document.title='ElevEden · Home';
+   document.querySelectorAll('.app-nav a').forEach(a=>{a.removeAttribute('data-hud-current');if(new URL(a.href).pathname==='/hub')a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+   if(push)history.pushState({edenHud:true,url:'/hub'},'', '/hub');
+   (previousFocus?.isConnected?previousFocus:document.querySelector('#ask'))?.focus();
+   window.dispatchEvent(new CustomEvent('eden-hud-home'));
+  }
+  function navigate(value,{push=true}={}){
+   const u=allowed(value);if(!u)return false;
+   if(u.pathname==='/hub'&&!u.search){home(push);return true;}
+   const url=u.pathname+u.search+u.hash;
+   if(current===url)return true;
+   if(!current)previousFocus=document.activeElement;
+   document.querySelectorAll('.app-admin[open]').forEach(menu=>menu.open=false);
+   const from=host.getBoundingClientRect();
+   current=url;homePage.hidden=true;presence.hidden=false;presence.append(host);surface.hidden=false;
+   paint(u);morph(from);core.setState('navigating');status.textContent='Opening '+frame.title+'…';
+   // Panels accept input immediately; their entrance never delays navigation.
+   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+   surface.getAnimations().forEach(a=>a.cancel());
+   surface.animate(reduce?[{opacity:.65},{opacity:1}]:[{opacity:.65,transform:'translateX(18px)'},{opacity:1,transform:'translateX(0)'}],{duration:reduce?120:400});
+   if(push)history.pushState({edenHud:true,url},'',url);
+   const loading=()=>{try{frame.contentWindow.location.replace(u.href);}catch{frame.src=u.href;}};
+   if(frame.hasAttribute('src'))loading();else frame.src=u.href;
+   clearTimeout(loadTimer);loadTimer=setTimeout(()=>{status.textContent='Still loading. You can open this app in a new tab or return Home.';core.setState('error');},15000);
+   return true;
+  }
+  function intercept(e){
+   const a=e.target.closest?.('a[href]');
+   if(!a||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.hasAttribute('download')||(a.target&&a.target!=='_self')||a.getAttribute('href').startsWith('#')||a.classList.contains('locked'))return;
+   const url=new URL(a.href,location.href);
+   if(url.pathname===location.pathname&&url.search===location.search&&url.hash)return;
+   if(navigate(url.href)){e.preventDefault();e.stopPropagation();}
+  }
+  // Capture before the legacy fly-away morph so the original canvas stays mounted.
+  document.addEventListener('click',intercept,true);
+  presence.onclick=()=>home();surface.querySelector('.hud-home').onclick=()=>home();
+  surface.querySelector('.hud-command').onclick=()=>window.EdenConsole?.open();
+  power.onclick=()=>{lowPower=!lowPower;applyPower();try{localStorage.setItem('eden-low-power',String(lowPower));}catch{}};
+  function keyboard(e){
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&current){e.preventDefault();e.stopImmediatePropagation();window.EdenConsole?.open();}
+   if(e.key==='Escape'&&current&&!e.defaultPrevented){
+    if(document.querySelector('.edc-launch')?.getAttribute('aria-expanded')==='true'){e.preventDefault();e.stopImmediatePropagation();window.EdenConsole?.close();return;}
+    e.preventDefault();home();
+   }
+  }
+  document.addEventListener('keydown',keyboard);
+  frame.addEventListener('load',()=>{
+   if(!current)return;
+   clearTimeout(loadTimer);
+   try{
+    appObserver?.disconnect();
+    const doc=frame.contentDocument,u=new URL(frame.contentWindow.location.href);
+    if(u.origin!==location.origin)throw new Error('External page');
+    if(u.pathname==='/hub'){home();return;}
+    current=u.pathname+u.search+u.hash;paint(u);history.replaceState({edenHud:true,url:current},'',current);
+    // Same-origin app controls remain untouched; only duplicate shell chrome is hidden.
+    const style=doc.createElement('style');style.textContent='html,body{background:transparent!important}body::before,.app-top,.edc-launch,.edc-panel,.eden-switch,.eden-switch-panel{display:none!important}.page{padding-top:20px}.eden-specialist-core,.es-orbit,.es-identity,.es-presence-footer{display:none!important}.es-grid{grid-template-columns:minmax(0,1fr)!important}.es-presence{padding:12px!important}.auth-story{display:none!important}.auth-shell{display:block!important;width:min(480px,100%);min-height:0!important;margin:auto}.auth-form{background:#121b2bea;border:1px solid #e9b95866;border-radius:18px;padding:28px!important}body{min-height:100vh}';doc.head.append(style);
+    const theme=document.documentElement.dataset.theme;if(theme)doc.documentElement.dataset.theme=theme;
+    doc.addEventListener('click',intercept);
+    doc.addEventListener('keydown',keyboard);
+    doc.addEventListener('focusin',e=>core.pause(!!e.target.closest('input,textarea,select,[contenteditable=true]')));
+    doc.addEventListener('focusout',()=>core.pause(false));
+    core.pause(false);core.setState('idle');status.textContent=u.pathname==='/login'?'Sign in to continue.':'Workspace ready';
+    const syncSignIn=()=>{
+     const auth=doc.querySelector('#auth, #credentials, [data-signin]');
+     const signin=!!auth&&!auth.hidden&&frame.contentWindow.getComputedStyle(auth).display!=='none';
+     const next=signin?'signin':'app';
+     if(document.body.dataset.hudState!==next){
+      const from=host.getBoundingClientRect();document.body.dataset.hudState=next;morph(from);core.pulse(.3);
+      surface.animate([{opacity:.65},{opacity:1}],{duration:matchMedia('(prefers-reduced-motion: reduce)').matches?120:400});
+     }
+    };
+    appObserver=new MutationObserver(syncSignIn);appObserver.observe(doc.body,{subtree:true,attributes:true,attributeFilter:['hidden','class','style']});syncSignIn();
+    frame.focus();
+   }catch{status.textContent='This page cannot be embedded. Open it in a new tab.';core.setState('error');}
+  });
+  window.addEventListener('popstate',()=>{
+   const u=location.pathname+location.search+location.hash;
+   if(u==='/hub')home(false);else navigate(u,{push:false});
+  });
+  history.replaceState({edenHud:true,url:'/hub'},'');document.body.dataset.hudState='home';
+  return {navigate,home,core};
+ }
+ window.EdenWorkspace=createHUD();
+
  const normal=s=>String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
  const widget=document.createElement('div');widget.className='eden-switch';widget.innerHTML='<button type="button" class="eden-switch-open" aria-expanded="false" aria-controls="eden-switch-panel">◈ Workspaces</button><button type="button" class="eden-switch-mic" aria-pressed="false">◉ Voice</button>';
  const panel=document.createElement('section');panel.id='eden-switch-panel';panel.className='eden-switch-panel';panel.hidden=true;panel.innerHTML='<button type="button" class="eden-close" aria-label="Close workspaces">×</button><h2>Your workspaces</h2><div class="eden-switch-links"></div><p>Enable Voice, then say “open Chappa”, “open Quantgent” or “open” followed by your business name.</p>';
@@ -47,7 +185,7 @@
  function stop(){enabled=false;clearTimeout(restart);recognition?.abort();mic.setAttribute('aria-pressed','false');mic.textContent='◉ Voice';}
  function listen(){
   if(!enabled)return;recognition=new Recognition();recognition.lang='en-US';recognition.continuous=true;recognition.interimResults=false;
-  recognition.onresult=async e=>{for(let i=e.resultIndex;i<e.results.length;i++){if(!e.results[i].isFinal)continue;const spoken=normal(e.results[i][0].transcript);const match=spoken.match(/^(?:please )?(?:open|launch|switch to|go to|show)(?: the)? (.+?)(?: please)?$/);if(!match)continue;await load().catch(()=>{});const target=match[1].replace(/ (?:bot|workspace)$/,'');const matches=registry.filter(w=>w.aliases.some(a=>normal(a).replace(/ (?:bot|workspace)$/,'')===target));const found=matches.length===1?matches[0]:null;if(found?.accessible===false){say('Permission required for '+found.name+'.');return;}if(found){stop();say('Opening '+found.name+'…');location.href=found.url;return;}say('No matching workspace. Say “open” and a name from Workspaces.');}};
+  recognition.onresult=async e=>{for(let i=e.resultIndex;i<e.results.length;i++){if(!e.results[i].isFinal)continue;const spoken=normal(e.results[i][0].transcript);const match=spoken.match(/^(?:please )?(?:open|launch|switch to|go to|show)(?: the)? (.+?)(?: please)?$/);if(!match)continue;await load().catch(()=>{});const target=match[1].replace(/ (?:bot|workspace)$/,'');const matches=registry.filter(w=>w.aliases.some(a=>normal(a).replace(/ (?:bot|workspace)$/,'')===target));const found=matches.length===1?matches[0]:null;if(found?.accessible===false){say('Permission required for '+found.name+'.');return;}if(found){stop();say('Opening '+found.name+'…');if(!window.EdenWorkspace?.navigate(found.url))location.href=found.url;return;}say('No matching workspace. Say “open” and a name from Workspaces.');}};
   recognition.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){stop();say('Microphone unavailable. Use the Workspaces menu.');}else if(e.error!=='no-speech'&&e.error!=='aborted'){stop();say('Voice unavailable. Use the Workspaces menu.');}};
   recognition.onend=()=>{if(enabled)restart=setTimeout(listen,400);};
   try{recognition.start();}catch{stop();say('Could not start voice. Try again.');}

@@ -4,5 +4,17 @@
     "task": "T-004",
     "action": "claim",
     "text": "Starting T-004 on latest main, explicitly requested by user. Implementing the committed HUD design: persistent core, glass app surfaces, history and keyboard navigation, motion and low-power controls."
+  },
+  {
+    "id": "cff2d16f-2ad3-411d-96d6-b92bf75775fb",
+    "task": "T-004",
+    "action": "note",
+    "text": "HUD implementation ready for final verification: one shared core and reusable app iframe; glass surfaces, per-app accents, history, Home/Esc/Ctrl K, sign-in detection, typing/visibility pause, low-power and no-canvas fallback. Dashboard and standalone boot regressions pass. Quantgent sign-up and canvas persistence verified; extending mobile/history checks."
+  },
+  {
+    "id": "3ce5472c-eca3-4ff9-a580-60e3b0b4c33c",
+    "task": "T-004",
+    "action": "review",
+    "text": "Ready for review on codex/t-004-eden-hud. Home now owns one persistent core and a reusable glass app surface, with sign-in/app morphs, app accents, history, Home/Esc/Ctrl K, mobile, reduced motion and low power. Embedded apps share the core and skip duplicate boot/matrix effects; standalone pages remain usable. Added tests/test_eden_hud.js and npm run test:eden-hud. Passed HUD browser integration (real Quantgent sign-up, same-document sign-in, same canvas, app controls, Back, typing pause, reduced motion, mobile, disabled/unavailable canvas), test_dashboard_entry.js, test_eden_boot.js, test_eden_system_boot.js, syntax and whitespace checks. Main files: public/eden/{core,workspace,console,boot}.js, public/eden/app.css, modules/access/public/hub.html, modules/chappa-bot/public/chappa-matrix.js."
   }
 ]

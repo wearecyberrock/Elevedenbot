@@ -86,6 +86,7 @@
     });
   }
   function clearOut() { clearInterval(typer); jarvis.classList.remove('has-out'); core.level(0); idle(); }
+  window.addEventListener('eden-hud-home', () => { busy = false; clearOut(); });
   $('outClose').onclick = () => { clearOut(); ask.focus(); };
 
   function action(label, fn) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = label; b.onclick = fn; $('outActions').append(b); }
@@ -103,7 +104,8 @@
       $('outBar').hidden = false;
       const failed = await EC.perform(r, 900);
       if (failed) { core.setState('error'); await showOut('ATTENTION', text, failed.text, 'refuse'); busy = false; }
-      return; // navigation leaves the page
+      if (window.EdenWorkspace) { busy = false; core.level(0); }
+      return;
     }
     if (r.tone === 'refuse' || r.tone === 'error') {
       core.setState('error', r.tone === 'refuse' ? 'ACCESS DENIED' : 'OFFLINE');
