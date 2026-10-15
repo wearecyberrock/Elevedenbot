@@ -183,6 +183,8 @@ class AccessService {
     return (req, res, next) => {
       // Meta's WhatsApp webhook has no login; it is protected by the verify token and a signed body (instances/routes.js).
       if (req.path.startsWith('/webhook/whatsapp/') && /^[a-z0-9][a-z0-9_-]{0,47}$/.test(req.path.slice(18))) return next();
+      // Quantgent Trader is a public, self-service product with its own login (quantRoutes.js), not the admin login.
+      if (req.path === '/quantgent/trader' || req.path.startsWith('/api/quant/')) return next();
       const actor = this.actor(req);
       if (!actor) {
         if (

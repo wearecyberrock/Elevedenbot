@@ -277,6 +277,13 @@ io.on('connection', (socket) => {
 const { setupInstances } = require('./modules/instances/routes');
 const businessInstances = setupInstances(app, { platform, formatter: sanitizeOutput, access, maxActive:Number(process.env.MAX_ACTIVE_BUSINESS_PHONES||3),providerFactory:()=>new ProviderPool({platform}) });
 
+// Quantgent Trader: self-service trader accounts, Deriv connection, strategies, risk engine, honest stats.
+// Public (its own login, not the ElevEden admin login). It uses its own Socket.IO path so it is
+// never touched by the admin socket gate above; its namespace authorises with the trader session.
+const { setupQuantgent } = require('./modules/quantgent/quantRoutes');
+const quantIo = new Server(server, { path: '/quant-io' });
+const quantgent = setupQuantgent(app, quantIo);
+
 // Modules: SuperPowerSave, Unified Chappa Engine, Quantgent Confluence
 const powerSave = require('./powerSave');
 const { setupChappa } = require('./modules/chappa-bot/chappaRoutes');

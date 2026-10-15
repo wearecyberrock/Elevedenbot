@@ -41,7 +41,8 @@ const TEST_SCRIPTS = [
   { name: 'Quantbot Risk & Stop-Loss Engine', file: 'test_quant_engine.js' },
   { name: 'Chappa Deployer & Tool Catalog', file: 'test_chappa_deploy_and_catalog.js' },
   { name: 'High-Concurrency Load Simulation', file: 'test_stage1_5_load_simulation.js' },
-  { name: 'Official WhatsApp Business API', file: 'test_whatsapp_cloud_api.js' }
+  { name: 'Official WhatsApp Business API', file: 'test_whatsapp_cloud_api.js' },
+  { name: 'Quantgent Trader', file: 'test_quantgent_trader.js' }
 ];
 
 console.log('==============================================================================');
