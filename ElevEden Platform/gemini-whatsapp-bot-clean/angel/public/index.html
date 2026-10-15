@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Angel · agent control</title>
+<style>
+  :root{color-scheme:dark;--bg:#070b18;--panel:#0e1430;--panel2:#121a3b;--line:#ffffff16;--line2:#ffffff2c;--ink:#eaf0ff;--muted:#93a0c8;--faint:#66739b;
+    --brand:#2f7cf6;--violet:#7c5cff;--cyan:#33c3f0;--good:#2fcb92;--warn:#f2a33a;--bad:#ff6b5b;--mono:ui-monospace,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",sans-serif}
+  *{box-sizing:border-box;margin:0}
+  body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans);min-height:100vh}
+  body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(800px 500px at 8% -5%,#2f7cf61f,transparent 60%),radial-gradient(700px 500px at 100% 100%,#7c5cff1a,transparent 60%)}
+  header{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#070b18d9;backdrop-filter:blur(10px);z-index:5;flex-wrap:wrap}
+  .brand{font:800 20px var(--sans);letter-spacing:-.4px}.brand b{background:linear-gradient(110deg,var(--cyan),var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .chip{font:600 12px var(--mono);color:var(--muted);border:1px solid var(--line2);border-radius:999px;padding:4px 10px}.chip b{color:var(--ink)}
+  .sp{flex:1}
+  main{max-width:1500px;margin:auto;padding:20px 22px 60px}
+  h2{font:700 12px var(--mono);letter-spacing:2px;text-transform:uppercase;color:var(--faint);margin:22px 0 10px}
+  button,input,select,textarea{font:inherit;color:inherit}
+  .btn{border:1px solid var(--line2);background:var(--panel2);padding:7px 12px;border-radius:10px;cursor:pointer;font-weight:600;font-size:13px}
+  .btn:hover{border-color:var(--brand)}.btn.p{border:0;background:linear-gradient(110deg,var(--brand),var(--violet));color:#fff}.btn.sm{padding:4px 9px;font-size:12px;border-radius:8px}
+  .btn.g{border-color:#2fcb9255;color:var(--good)}.btn.r{border-color:#ff6b5b55;color:var(--bad)}
+  input,select,textarea{width:100%;padding:9px 10px;border-radius:10px;border:1px solid var(--line2);background:var(--panel2)}
+  label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+  /* agents */
+  .agents{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .agent{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+  .agent .top{display:flex;align-items:center;gap:9px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--faint);flex:0 0 auto}
+  .dot.working{background:var(--good);box-shadow:0 0 0 4px #2fcb9226;animation:pulse 1.6s infinite}.dot.active{background:var(--cyan)}.dot.idle{background:var(--warn)}.dot.offline,.dot.never{background:var(--faint)}
+  @keyframes pulse{50%{box-shadow:0 0 0 7px #2fcb9210}}
+  .agent b{font-size:15px}.role{display:inline-block;margin-top:6px;font:600 11px var(--mono);color:var(--violet);background:#7c5cff1c;border-radius:6px;padding:2px 8px}
+  .meta{color:var(--muted);font-size:12px;margin-top:8px}.meta .t{color:var(--ink)}
+  /* board */
+  .board{display:grid;grid-template-columns:repeat(5,minmax(210px,1fr));gap:12px;align-items:start;overflow-x:auto}
+  .col{background:#0b1128;border:1px solid var(--line);border-radius:16px;padding:10px;min-height:120px}
+  .col h3{font:700 12px var(--mono);letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin:2px 4px 10px;display:flex;justify-content:space-between}
+  .task{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;cursor:pointer}
+  .task:hover{border-color:var(--brand)}.task .id{font:600 11px var(--mono);color:var(--faint)}.task .ti{font-weight:600;margin:2px 0 6px}
+  .badges{display:flex;gap:6px;flex-wrap:wrap}.bd{font:600 10px var(--mono);border-radius:6px;padding:2px 7px;background:#ffffff10;color:var(--muted)}
+  .bd.high{background:#ff6b5b22;color:var(--bad)}.bd.own{background:#2f7cf622;color:var(--brand)}.bd.for{background:#33c3f022;color:var(--cyan)}.bd.dep{background:#f2a33a22;color:var(--warn)}
+  /* lower panels */
+  .two{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}@media(max-width:1000px){.two{grid-template-columns:1fr}.board{grid-template-columns:repeat(5,230px)}}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:6px 14px;max-height:340px;overflow:auto}
+  .row{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}.row:last-child{border:0}
+  .row .w{color:var(--faint);font:11px var(--mono);flex:0 0 78px}.row .a{color:var(--cyan);font-weight:600}.row .h{color:var(--violet);font:11px var(--mono);flex:0 0 58px}
+  .empty{color:var(--faint);padding:14px 4px;font-size:13px}
+  dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line2);border-radius:18px;padding:20px;width:min(520px,92vw);margin:auto;max-height:90vh;overflow:auto}
+  dialog::backdrop{background:#000a}
+  .err{color:var(--bad);font-size:13px;margin-top:8px;min-height:18px}.acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+  .hist{max-height:220px;overflow:auto;margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
+  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--bad);color:var(--bad);padding:9px 16px;border-radius:12px;display:none}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Angel <b>· agent control</b></div>
+  <span class="chip" id="repoBranch">repo …</span>
+  <span class="chip" id="repoChanged"></span>
+  <span class="sp"></span>
+  <span class="chip" id="synced">connecting…</span>
+  <button class="btn p" id="newBtn">+ New task</button>
+</header>
+<main>
+  <h2>Agents — who is doing what</h2>
+  <div class="agents" id="agents"></div>
+
+  <h2>Task board</h2>
+  <div class="board" id="board"></div>
+
+  <h2>Shared memory — what every agent remembers between sessions</h2>
+  <div class="box" id="memory" style="max-height:200px"></div>
+
+  <div class="two">
+    <div><h2>Activity</h2><div class="box" id="log"></div></div>
+    <div><h2>Repo — recent commits</h2><div class="box" id="commits"></div></div>
+  </div>
+</main>
+
+<dialog id="newDlg">
+  <h3 style="margin-bottom:4px">New task</h3>
+  <label>Title<input id="nTitle" maxlength="140"></label>
+  <label>Details<textarea id="nDetail" rows="4" maxlength="4000"></textarea></label>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+    <div><label>Priority<select id="nPrio"><option>normal</option><option>high</option><option>low</option></select></label></div>
+    <div><label>Role needed<input id="nRole" placeholder="e.g. Builder"></label></div>
+    <div><label>Assign to<select id="nFor"></select></label></div>
+  </div>
+  <p class="err" id="nErr"></p>
+  <div class="acts"><button class="btn p" id="nGo">Add task</button><button class="btn" data-close>Cancel</button></div>
+</dialog>
+
+<dialog id="agentDlg">
+  <h3 style="margin-bottom:4px">Edit agent</h3>
+  <label>Name<input id="aName" maxlength="40"></label>
+  <label>Role (what this AI is responsible for)<input id="aRole" maxlength="60"></label>
+  <label>Device<input id="aDevice" maxlength="40"></label>
+  <p class="err" id="aErr"></p>
+  <div class="acts"><button class="btn p" id="aGo">Save</button><button class="btn" data-close>Cancel</button></div>
+</dialog>
+
+<dialog id="taskDlg">
+  <div id="tHead"></div>
+  <div id="tDetail" style="white-space:pre-wrap;margin:8px 0;color:var(--muted)"></div>
+  <div class="hist" id="tHist"></div>
+  <label>Add a note as you<input id="tNote" maxlength="2000" placeholder="Visible to every agent on their next check"></label>
+  <p class="err" id="tErr"></p>
+  <div class="acts" id="tActs"></div>
+</dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); } for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c))); return e; };
+  const ago = (t) => { if (!t) return 'never'; const s = Math.max(0, (Date.now() - t) / 1000); return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago'; };
+  const api = async (op, args, by) => { const r = await fetch('/api/op', { method: 'POST', headers: { 'content-type': 'application/json', 'x-angel': '1' }, body: JSON.stringify({ op, args, by }) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Failed'); return d.result; };
+  const toast = (m) => { $('toast').textContent = m; $('toast').style.display = 'block'; setTimeout(() => { $('toast').style.display = 'none'; }, 3500); };
+  let state = null, last = '', openTask = null, editAgent = null, tick = 0;
+
+  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
+
+  function render() {
+    const { board: b, repo } = state;
+    $('repoBranch').replaceChildren('repo ', h('b', {}, repo ? repo.root + ' · ' + repo.branch : 'not a git repo'));
+    $('repoChanged').textContent = repo ? repo.changed + ' uncommitted file' + (repo.changed === 1 ? '' : 's') : '';
+    $('synced').textContent = 'live · ' + new Date().toLocaleTimeString();
+
+    $('agents').replaceChildren(...Object.values(b.agents).map((a) => {
+      const t = b.tasks.find((x) => x.id === a.task);
+      const dot = a.status === 'working' ? 'working' : a.presence;
+      return h('div', { class: 'agent' },
+        h('div', { class: 'top' }, h('span', { class: 'dot ' + dot }), h('b', {}, a.name), h('span', { class: 'sp', style: 'flex:1' }), h('button', { class: 'btn sm', onclick: () => openAgent(a) }, 'Edit')),
+        h('span', { class: 'role' }, a.role),
+        h('div', { class: 'meta' }, a.device, ' · seen ', h('span', { class: 't' }, ago(a.lastSeen))),
+        h('div', { class: 'meta' }, a.status === 'working' && t ? ['Working on ', h('span', { class: 't' }, t.id + ' ' + t.title)] : 'Free — nothing claimed'));
+    }));
+
+    const cols = [['open', 'Open'], ['claimed', 'In progress'], ['review', 'Review'], ['blocked', 'Blocked'], ['done', 'Done']];
+    $('board').replaceChildren(...cols.map(([key, title]) => {
+      let list = b.tasks.filter((t) => t.status === key); if (key === 'done') list = list.slice(-12).reverse();
+      return h('div', { class: 'col' }, h('h3', {}, h('span', {}, title), h('span', {}, b.tasks.filter((t) => t.status === key).length)),
+        list.length ? list.map(card) : h('div', { class: 'empty' }, 'Nothing here'));
+    }));
+
+    $('log').replaceChildren(...(b.log.length ? b.log.slice(0, 40).map((e) => h('div', { class: 'row' }, h('span', { class: 'w' }, ago(e.at)), h('span', {}, h('span', { class: 'a' }, e.by), ' ', e.action, ' ', h('b', {}, e.task || ''), e.title ? ' · ' + e.title : '', e.text ? ' — ' + e.text : ''))) : [h('div', { class: 'empty' }, 'No activity yet. Agents appear here once they run “angel check”.')]));
+    $('memory').replaceChildren(...(b.memory && b.memory.length ? b.memory.slice().reverse().map((m) => h('div', { class: 'row' }, h('span', { class: 'w' }, ago(m.at)), h('span', {}, h('span', { class: 'a' }, m.by), ' — ', m.text))) : [h('div', { class: 'empty' }, 'Empty. Agents save lasting facts with “angel remember”, and every agent reads them on their next check.')]));
+    $('commits').replaceChildren(...(repo && repo.commits.length ? repo.commits.map((c) => h('div', { class: 'row' }, h('span', { class: 'h' }, c.hash), h('span', {}, c.subject, h('span', { style: 'color:var(--faint)' }, ' — ' + c.author + ', ' + c.when)))) : [h('div', { class: 'empty' }, 'No repo found.')]));
+    if (openTask) fillTask(b.tasks.find((t) => t.id === openTask));
+  }
+
+  function card(t) {
+    const waiting = (t.dependsOn || []).filter((d) => state.board.tasks.find((x) => x.id === d)?.status !== 'done');
+    return h('div', { class: 'task', onclick: () => showTask(t.id) },
+      h('div', { class: 'id' }, t.id), h('div', { class: 'ti' }, t.title),
+      h('div', { class: 'badges' }, t.priority === 'high' && h('span', { class: 'bd high' }, 'HIGH'), t.owner && h('span', { class: 'bd own' }, t.owner),
+        t.handoffTo && h('span', { class: 'bd for' }, '→ ' + t.handoffTo), t.roleNeeded && h('span', { class: 'bd' }, t.roleNeeded), waiting.length > 0 && h('span', { class: 'bd dep' }, 'after ' + waiting.join(', '))));
+  }
+
+  // ---- task dialog ----
+  function showTask(id) { openTask = id; $('tErr').textContent = ''; $('tNote').value = ''; fillTask(state.board.tasks.find((t) => t.id === id)); $('taskDlg').showModal(); }
+  $('taskDlg').addEventListener('close', () => { openTask = null; });
+  function fillTask(t) {
+    if (!t) { $('taskDlg').close(); return; }
+    $('tHead').replaceChildren(h('div', { class: 'id', style: 'font:600 11px var(--mono);color:var(--faint)' }, t.id + ' · ' + t.status + ' · ' + t.priority + (t.owner ? ' · ' + t.owner : '') + (t.handoffTo ? ' · for ' + t.handoffTo : '')), h('h3', {}, t.title));
+    $('tDetail').textContent = (t.detail || 'No details.') + (t.files && t.files.length ? '\n\nFiles: ' + t.files.join(', ') : '');
+    $('tHist').replaceChildren(...(t.history || []).slice().reverse().map((e) => h('div', { class: 'row' }, h('span', { class: 'w' }, ago(e.at)), h('span', {}, h('span', { class: 'a' }, e.by), ' ', e.action, e.text ? ' — ' + e.text : ''))));
+    const acts = [];
+    const run = (fn) => async () => { try { await fn(); await refresh(); } catch (e) { $('tErr').textContent = e.message; } };
+    acts.push(h('button', { class: 'btn', onclick: run(async () => { if (!$('tNote').value.trim()) throw new Error('Type a note first.'); await api('note', { task: t.id, text: $('tNote').value }); $('tNote').value = ''; }) }, 'Add note'));
+    if (t.status === 'review') { acts.push(h('button', { class: 'btn g', onclick: run(async () => { await api('approve', { task: t.id, text: $('tNote').value }); $('taskDlg').close(); }) }, 'Approve'), h('button', { class: 'btn r', onclick: run(async () => { await api('reject', { task: t.id, text: $('tNote').value }); $('taskDlg').close(); }) }, 'Send back')); }
+    if (t.status === 'open') { const s = h('select', { style: 'width:auto' }, h('option', { value: '' }, 'Anyone'), ...Object.values(state.board.agents).map((a) => h('option', { value: a.id }, a.name))); s.value = t.handoffTo || ''; s.addEventListener('change', run(() => api('assign', { task: t.id, to: s.value }))); acts.push(h('span', { style: 'display:flex;gap:6px;align-items:center;color:var(--muted)' }, 'Assign to', s)); }
+    if (t.status !== 'open') acts.push(h('button', { class: 'btn', onclick: run(async () => { await api('reopen', { task: t.id }); }) }, 'Reopen'));
+    acts.push(h('button', { class: 'btn r', onclick: run(async () => { if (!confirm('Delete ' + t.id + '?')) return; await api('remove', { task: t.id }); $('taskDlg').close(); }) }, 'Delete'), h('button', { class: 'btn', 'data-x': 1, onclick: () => $('taskDlg').close() }, 'Close'));
+    $('tActs').replaceChildren(...acts);
+  }
+
+  // ---- new task ----
+  $('newBtn').addEventListener('click', () => { $('nErr').textContent = ''; for (const id of ['nTitle', 'nDetail', 'nRole']) $(id).value = ''; $('nFor').replaceChildren(h('option', { value: '' }, 'Anyone'), ...Object.values(state.board.agents).map((a) => h('option', { value: a.id }, a.name))); $('newDlg').showModal(); });
+  $('nGo').addEventListener('click', async () => { try { await api('add', { title: $('nTitle').value, detail: $('nDetail').value, priority: $('nPrio').value, role: $('nRole').value, for: $('nFor').value || undefined }); $('newDlg').close(); await refresh(); } catch (e) { $('nErr').textContent = e.message; } });
+
+  // ---- agent edit ----
+  function openAgent(a) { editAgent = a.id; $('aErr').textContent = ''; $('aName').value = a.name; $('aRole').value = a.role; $('aDevice').value = a.device; $('agentDlg').showModal(); }
+  $('aGo').addEventListener('click', async () => { try { await api('setAgent', { id: editAgent, name: $('aName').value, role: $('aRole').value, device: $('aDevice').value }); $('agentDlg').close(); await refresh(); } catch (e) { $('aErr').textContent = e.message; } });
+
+  async function refresh() {
+    try {
+      const r = await fetch('/api/board', { cache: 'no-store' }); if (!r.ok) throw new Error('Board unavailable');
+      const s = await r.json(); const key = JSON.stringify(s.board.updatedAt) + JSON.stringify(s.repo) + Object.values(s.board.agents).map((a) => a.presence).join();
+      state = s; tick++; if (key !== last || tick % 15 === 0) { last = key; render(); } // redraw on change, or every 30s to refresh the 'ago' times
+    } catch (e) { $('synced').textContent = 'offline — ' + e.message; }
+  }
+  refresh(); setInterval(refresh, 2000);
+})();
+</script>
+</body>
+</html>

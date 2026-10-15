@@ -1,0 +1,50 @@
+---
+title: Angel task board — delegation rules
+description: Check the shared Angel task board at the start of every session and after each task; follow manager mode when asked to plan and delegate.
+---
+
+# Instructions for every AI agent working in this repo
+
+Several AI agents work on this project at the same time (Claude Code, Antigravity, Codex, GPT Pro). They coordinate through **Angel**, a shared task board on the user's computer. Run all commands below from this folder (`gemini-whatsapp-bot-clean`).
+
+## Your agent id
+Use the id that matches you: `claude`, `antigravity`, `codex` or `gptpro`. Below, `<you>` means your id.
+
+## Every session
+1. **At the start, and again after every finished task, run:**
+   `node angel/angel.js check <you>`
+   It shows your tasks, open tasks, work waiting for review, and a "Next" line. Follow it.
+2. **Claim before you work:** `node angel/angel.js claim <you> T-001`. Never work on a task someone else holds. You can hold at most 3.
+3. **Leave notes as you go:** `node angel/angel.js note <you> T-001 "what you found or changed"`.
+4. **When finished:** `node angel/angel.js review <you> T-001 "what you did, which files, how you tested it"`. Do not mark your own work approved.
+5. **Stuck?** `node angel/angel.js block <you> T-001 "why"`. **Need another agent?** `node angel/angel.js handoff <you> T-001 <their-id> "what they need to know"`.
+6. **See everyone:** `node angel/angel.js status`.
+
+## Manager mode
+When the user tells you to **"make a plan and delegate"**, **"act as the manager"**, or similar:
+1. Write the plan as JSON and create it in one command. Each task needs a clear, self-contained `title` and `detail` (goal, which files, how to check it works), plus `for` (agent id, chosen by role), `role`, `priority` (low/normal/high) and optionally `after` (positions of earlier tasks in the list that must finish first, starting at 0):
+   `node angel/angel.js plan <you> plan.json`
+   Example: `[{"title":"Build the API","detail":"...","for":"codex","role":"Builder","priority":"high"},{"title":"Review the API","detail":"...","for":"claude","role":"Reviewer","after":[0]}]`
+2. **Do not do the workers' tasks yourself** unless a task is assigned to you.
+3. Tell the user the plan is on the board. The other agents pick their tasks up when they run `check` (the user can say "check Angel" to any agent).
+4. **Review:** run `check`. For each task waiting for review, inspect the real work (read the diff, run the tests), then `approve` or `reject` with specific fixes: `node angel/angel.js approve <you> T-001 "ok"` / `node angel/angel.js reject <you> T-001 "fix X"`.
+5. Tell the user when every task is done, with a short summary.
+
+## Memory: do not start from scratch
+The board remembers for you. **Your first command in every session is `check`**: it prints your tasks with their notes, the latest shared memory, and who is doing what, so you never need to re-read the whole repo to find out where things stand.
+- **Save lasting facts for everyone:** `node angel/angel.js remember <you> "decision, gotcha or convention other agents must know"` (e.g. "tests need Chrome via PUPPETEER_EXECUTABLE_PATH"). Keep each one short and true; never put secrets in it.
+- **Task notes are your own progress log.** If your session ends mid-task, the next session (yours or another agent's) continues from the notes. Write them as you go, not at the end.
+- **List the files a task touches** when you add one: `--files src/api.js,tests/api.test.js`. `claim` warns when another agent's claimed task touches the same files.
+
+## Working at the same time (commits and pushes)
+Angel stops agents doing the same task. Git still decides whose commit lands first, so:
+- **Commit only the files for your own task:** `git add <those paths>` (never `git add -A`), then commit.
+- **Before every push:** `git fetch` then `git rebase origin/main`. If the push is rejected, fetch and rebase again. **Never force-push.**
+- If a rebase conflicts in a file another agent owns, stop, `block` your task, and `note` what conflicted instead of picking a side.
+- Do not wait or poll in a loop for other agents: it wastes time and money. Finish your task, run `check`, and the board tells you what is next. The dashboard shows the user live progress.
+
+## Rules
+- **Never put passwords, API keys or tokens on the board** (notes, details or plans). Each agent signs in with its own account only.
+- Do not commit `angel/board.json` (it is local state and git-ignored). `node angel/angel.js export` writes a readable `angel/TASKS.md` snapshot if another agent needs to read it from the repo.
+- If a command prints an error, read it; it says what to do. Do not edit `board.json` by hand.
+- The dashboard the user watches is `node angel/server.js` (http://127.0.0.1:4777). It shows what each agent is doing, so keep your claims and notes accurate.

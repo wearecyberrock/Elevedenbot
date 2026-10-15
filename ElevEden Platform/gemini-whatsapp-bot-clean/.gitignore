@@ -34,3 +34,8 @@ scores.sqlite.session-*
 index.bak*.js
 index.js.bak
 *.bak_*
+
+# Angel: local task-board state (not shared through git)
+angel/board.json
+angel/board.json.lock
+angel/board.json.*.tmp

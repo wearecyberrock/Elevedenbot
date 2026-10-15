@@ -45,6 +45,7 @@ const TEST_SCRIPTS = [
   { name: 'High-Concurrency Load Simulation', file: 'test_stage1_5_load_simulation.js' },
   { name: 'Official WhatsApp Business API', file: 'test_whatsapp_cloud_api.js' },
   { name: 'Quantgent Trader', file: 'test_quantgent_trader.js' },
+  { name: 'Angel Agent Task Board', file: 'test_angel.js' },
   { name: 'Imported Quant Algorithms and Market Guards', file: 'test_quantgent_imports_and_context.js' },
   { name: 'Quantgent Quantitative Research & Execution Safety', file: 'test_quantgent_research.js' },
   { name: 'Quantgent Trading Workstation', file: 'test_quantgent_workstation.js' },
