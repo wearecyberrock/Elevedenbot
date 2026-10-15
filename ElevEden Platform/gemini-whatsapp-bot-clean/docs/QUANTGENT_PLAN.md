@@ -4,11 +4,10 @@
 
 ```
 Quantgent  (hub · Eden prompt on top · same look as the main dashboard)
-├── Trader       trading bot: Deriv → TradingView signals → JSE + Barita → MT5
-└── Smart Spend  True Delivered Price (small affiliate earner)
+└── Trader   trading bot: Deriv → TradingView signals → JSE + Barita → MT5
 ```
 
-**How we make money without partnerships:** subscriptions, Deriv's app markup, and **free affiliate programs anyone can join online** (no deals, no contracts to negotiate). We never hold customers' money, never lend, never issue virtual money.
+**How we make money without partnerships:** subscriptions, Deriv's app markup, and the free Deriv and TradingView affiliate programs (no deals, no contracts to negotiate). We never hold customers' money, never lend, never issue virtual money.
 
 **Tools before AI:** anything a script can compute is computed for free; Eden only explains.
 
@@ -54,21 +53,12 @@ If a tool only gives information, a chatbot already does it for free, so we don'
 
 ---
 
-## 2. Smart Spend (one small affiliate earner)
-
-Not a flagship: a cheap tool that earns affiliate money in the background, inside Eden and on WhatsApp.
-
-| Tool | What it does that a chatbot can't | Money |
-|---|---|---|
-| **True Delivered Price** | Live prices for an item **plus** shipping, courier, customs duty and GCT to Jamaica, so you see the real cost delivered; price-drop alerts | Shopping affiliates (e.g. Amazon Associates, eBay Partner Network, AliExpress) |
-
-**Data:** official store/affiliate product feeds (no scraping); every price shows its source and time. Duty and GCT rates are settings confirmed with Jamaica Customs.
-
-*Dropped: Send Money Home (not a big enough problem) and Pardna (too easy for anyone to copy).*
+## Dropped ideas
+Smart Spend (True Delivered Price), Send Money Home, Pardna, bank/loan comparison, bills and subscription calculators, budgets, accounting, legal templates, coupons, home finder and crypto trading were all cut: a normal AI already answers them, they're too easy to copy, or the problem isn't big enough. Quantgent focuses on one product that acts, holds live data and earns while it works: **Trader**.
 
 ---
 
-## 3. The few legal items left (all simple)
+## 2. The few legal items left (all simple)
 1. **Affiliate disclosure:** one line on every link: "We may earn a commission."
 2. **Not financial advice:** every comparison and trade explanation says it is information.
 3. **Trader:** CEO asks the **FSC** whether selling a trading tool needs approval. The only real legal question.
@@ -77,20 +67,19 @@ Not a flagship: a cheap tool that earns affiliate money in the background, insid
 
 ---
 
-## 4. Shared engine
+## 3. Shared engine
 - **Data store** (prices, rates, trades, holdings; sensitive data encrypted) · **Python quant worker** (backtests, statistics, statement parsing) · **Risk engine** · **Reports** · **Eden** (tool first, AI to explain) · **Affiliate link manager** (tracks clicks and earnings per tool).
 - **Open-source blocks** (avoid AGPL inside the paid service): TradingView `lightweight-charts` · `technicalindicators` / TA-Lib · `vectorbt` or `backtrader` · `pdfplumber` + Tesseract.
 
 ---
 
-## 5. Build order
+## 4. Build order
 | Phase | Deliverable | Done when |
 |---|---|---|
 | **1. Hub + Trader on Deriv demo** | Hub; Deriv OAuth; live ticks; 3 strategies; risk engine; kill switch; Deriv affiliate link | A strategy runs 24h on demo with limits enforced and every trade logged |
 | **2. Strategy lab + honest stats** | Backtests, Monte Carlo, stats page, Eden explanations, WhatsApp alerts | Every strategy has a backtest report |
 | **3. Trader live** | Real-account trading behind a confirmation gate, markup, paid plan | FSC question answered; first paying users |
-| **4. True Delivered Price** | Price search + landed cost + shopping affiliates + price alerts | First shopping commission |
-| **5. JSE + Barita, then MT5** | JSE end-of-day data, Barita statement import, MT5 bridge | JSE portfolio and Deriv trading in one view |
+| **4. JSE + Barita, then MT5** | JSE end-of-day data, Barita statement import, MT5 bridge | JSE portfolio and Deriv trading in one view |
 
 ## Questions for the CEO
 - Does selling Trader need FSC approval in Jamaica?
