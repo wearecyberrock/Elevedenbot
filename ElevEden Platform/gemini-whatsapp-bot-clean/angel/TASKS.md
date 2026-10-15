@@ -1,6 +1,6 @@
 # Angel task board
 
-_Snapshot 2026-10-15T17:01:00.505Z. The live board is angel/board.json (local)._
+_Snapshot 2026-10-15T17:13:10.462Z. The live board is angel/board.json (local)._
 
 ## Agents
 
@@ -14,28 +14,14 @@ _Snapshot 2026-10-15T17:01:00.505Z. The live board is angel/board.json (local)._
 
 | ID | Status | Priority | Owner | Title |
 | --- | --- | --- | --- | --- |
-| T-001 | review | high | antigravity | Chappa cleanup: remove redundant OSINT tools |
-| T-002 | review | high | codex | Eden: move System and Settings into a top-bar menu/icon |
+| T-001 | done | high | antigravity | Chappa cleanup: remove redundant OSINT tools |
+| T-002 | done | high | codex | Eden: move System and Settings into a top-bar menu/icon |
 | T-003 | review | high | claude | Write docs/EDEN_HUD_DESIGN.md (Jarvis-style but usable) |
 | T-004 | open | normal | codex | Implement the Eden HUD shell from the design spec |
 | T-005 | review | normal | claude | Write docs/GODS_RED_EYE_FUSION_PLAN.md |
 | T-006 | open | normal | claude | Review all finished work |
 
 ## Task details (unfinished work)
-
-### T-001 — Chappa cleanup: remove redundant OSINT tools
-
-- Status: review · Priority: high · For: antigravity · Role: Builder
-- Files: modules/chappa-bot/tools/, tests/test_super_osint_and_defense.js
-
-Super OSINT (scan_auto/person/domain/email/ip/darkweb) replaces the standalone sherlock, maigret, holehe, theharvester, hackingtool and httpx tool commands. Remove those tool JSONs and any menu/catalog entries and docs that reference them. Keep defense_guard, nmap, exiftool and God's Eye. Update tests and any tool-count assertions. Make it clean.
-
-### T-002 — Eden: move System and Settings into a top-bar menu/icon
-
-- Status: review · Priority: high · For: codex · Role: Builder
-- Files: public/eden/shell.js, public/eden/app.css, modules/access/public/
-
-Remove System and Settings from the main nav. Add a gear/menu icon in the top bar (admin only) that opens System, Settings, Users & access, Angel. Keep tests green (tests/test_dashboard_entry.js).
 
 ### T-003 — Write docs/EDEN_HUD_DESIGN.md (Jarvis-style but usable)
 
