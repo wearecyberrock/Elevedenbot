@@ -16,5 +16,17 @@
     "task": "T-004",
     "action": "review",
     "text": "Ready for review on codex/t-004-eden-hud. Home now owns one persistent core and a reusable glass app surface, with sign-in/app morphs, app accents, history, Home/Esc/Ctrl K, mobile, reduced motion and low power. Embedded apps share the core and skip duplicate boot/matrix effects; standalone pages remain usable. Added tests/test_eden_hud.js and npm run test:eden-hud. Passed HUD browser integration (real Quantgent sign-up, same-document sign-in, same canvas, app controls, Back, typing pause, reduced motion, mobile, disabled/unavailable canvas), test_dashboard_entry.js, test_eden_boot.js, test_eden_system_boot.js, syntax and whitespace checks. Main files: public/eden/{core,workspace,console,boot}.js, public/eden/app.css, modules/access/public/hub.html, modules/chappa-bot/public/chappa-matrix.js."
+  },
+  {
+    "id": "c2848e80-07d5-4f10-bc47-f83867605a6c",
+    "task": "T-004",
+    "action": "claim",
+    "text": "User requested a GUI redesign across apps: whole-page scrolling, top-right Eden morphing to central conversation, app themes and all role levels. Revised docs/EDEN_HUD_DESIGN.md and docs/GUI_IMPLEMENTATION_PLAN.md before implementation. Working from latest main with separate shell/WhatsApp/specialist file ownership."
+  },
+  {
+    "id": "d170c50a-285c-4646-b959-e716bae4ec8d",
+    "task": "T-008",
+    "action": "claim",
+    "text": "User requested a GUI redesign across apps: whole-page scrolling, top-right Eden morphing to central conversation, app themes and all role levels. Revised docs/EDEN_HUD_DESIGN.md and docs/GUI_IMPLEMENTATION_PLAN.md before implementation. Working from latest main with separate shell/WhatsApp/specialist file ownership."
   }
 ]

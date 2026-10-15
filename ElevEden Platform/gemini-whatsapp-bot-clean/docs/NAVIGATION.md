@@ -35,12 +35,11 @@ Removed as duplicates: the old Workspaces/Voice widget, Home suggestion chips th
 "Go to" sections in app sidebars, "Full dashboard" / "Manage access" links in apps, per-app theme switches,
 per-app "Replay intro", per-app sign-out, the tool header's Home button, and "New tab".
 
-## 3. Eden's panel (an open app)
+## 3. Eden's workspace and conversation
 
-- **Normal**: Eden's column on the left (dimmed core, status, Ask Eden, Low power); the app fills the right.
-- **Focus**: the app takes the **whole window** (top bar and Eden's column hidden). Eden's core sits small in the
-  top-right corner; click it to go Home. "Exit focus" (or Esc) brings the layout back.
-- **Ways back**: the top bar's Home, the core, or Esc. One concept, no extra buttons.
+Apps use the whole available page width and the browser's vertical scroll. The small reactor in the top-right opens a central Eden conversation; Ctrl/Cmd K does the same. Output appears above the composer and grows with the page. Escape or Back to workspace returns to the same app, retaining form values, focus and scroll. Home remains the explicit global destination. There is no separate Focus mode and no permanent Eden side column.
+
+See EDEN_HUD_DESIGN.md for the scrolling, morph, accessibility and app-theme contract.
 
 ## 4. Apps
 
