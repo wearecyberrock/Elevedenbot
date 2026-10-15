@@ -1,17 +1,25 @@
 # Quantgent build plan
 
-*Final version · 14 Oct 2026 · every tool earns money or brings users, with no partnerships and no licences beyond one FSC question*
+*Final version · 14 Oct 2026 · only tools a chatbot can't replace; no partnerships; one FSC question*
 
 ```
 Quantgent  (hub · Eden prompt on top · same look as the main dashboard)
 ├── Trader       trading bot: Deriv → TradingView signals → JSE + Barita → MT5
-└── Smart Spend  Send Money Home · True Delivered Price · Best USD/JMD Rate · Bank & Loan Compare
+└── Smart Spend  two small affiliate earners: Send Money Home (incl. USD/JMD rates) · True Delivered Price
 Pardna           separate phone app for savings circles (small, viral)
 ```
 
 **How we make money without partnerships:** subscriptions, Deriv's app markup, and **free affiliate programs anyone can join online** (no deals, no contracts to negotiate). We never hold customers' money, never lend, never issue virtual money.
 
 **Tools before AI:** anything a script can compute is computed for free; Eden only explains.
+
+**The test every tool must pass — does it do something a normal chatbot can't?**
+1. **Acts** (places trades, sends WhatsApp messages, runs 24/7)
+2. **Holds live data** a chatbot doesn't have (live prices, quotes, your portfolio)
+3. **Remembers your stuff** (your trades, your pardna records)
+4. **Earns money while it works** (markup, affiliates, subscriptions)
+
+If a tool only gives information, a chatbot already does it for free, so we don't build it. That cut bank/loan comparison, the loan application pack, bills and subscription calculators, budgets, accounting, legal templates, coupons and the home finder.
 
 ---
 
@@ -47,18 +55,18 @@ Pardna           separate phone app for savings circles (small, viral)
 
 ---
 
-## 2. Smart Spend (money tools that pay for themselves)
+## 2. Smart Spend (two small affiliate earners)
 
-| Tool | What it does | Money |
+Not a flagship. Two cheap tools that earn affiliate money in the background, inside Eden and on WhatsApp.
+
+| Tool | What it does that a chatbot can't | Money |
 |---|---|---|
-| **Send Money Home** *(new — nobody in Jamaica does this)* | Family abroad types "send US$200 to Kingston" → compares remittance services and shows **how many JMD actually arrive** after fees and exchange rate | Affiliate commission from remittance services with free programs (e.g. Wise, Remitly) |
-| **True Delivered Price** | Cheapest place to buy an item **plus** shipping, courier, customs duty and GCT to Jamaica; price-drop alerts | Shopping affiliates (e.g. Amazon Associates, eBay Partner Network, AliExpress) |
-| **Best USD/JMD Rate** *(new)* | Today's buy/sell rates at cambios and banks, best place to change money, rate alerts | Free hook that brings daily users to the paid tools |
-| **Bank & Loan Compare** | Knowledge base of Jamaican banks and credit unions: products, rates, fees, requirements, document checklists. "NCB car loan vs JN vs credit union for JMD 3M" → monthly payment, total interest, true cost, recommendation, with source and date | Free traffic magnet + paid **Loan Application Pack**: your document checklist, budget sheet and cover letter prepared for the bank you chose |
+| **Send Money Home** | Live quotes for the exact amount: family abroad types "send US$200 to Kingston" and sees **how many JMD actually arrive** with each remittance service today, after fees and the exchange rate. Includes today's USD/JMD buy/sell rates and rate alerts. | Affiliate commission from remittance services with free programs (e.g. Wise, Remitly; confirm which serve Jamaica) |
+| **True Delivered Price** | Live prices for an item **plus** shipping, courier, customs duty and GCT to Jamaica; price-drop alerts | Shopping affiliates (e.g. Amazon Associates, eBay Partner Network, AliExpress) |
 
-**How the data stays honest:** collector tools read **public** rate sheets, fee pages and published rates on a schedule (respecting each site's terms; official feeds where they exist); every answer shows its source and the date checked; if a rate isn't published, the tool says so instead of guessing.
+**Honest note:** global remittance comparison sites already exist and some cover Jamaica, so Send Money Home isn't unique on its own; our edge is Jamaican marketing (TikTok, WhatsApp) and having it in Eden. Keep it cheap to build and run.
 
-**Later, only if it's easy:** sponsored listings from banks or cambios that come to us, always labelled "sponsored". Not needed to earn.
+**Data:** collectors read live public quotes and rates on a schedule (official feeds where they exist, respecting each site's terms); every number shows its source and time.
 
 ---
 
@@ -94,12 +102,11 @@ Pardna           separate phone app for savings circles (small, viral)
 |---|---|---|
 | **1. Hub + Trader on Deriv demo** | Hub; Deriv OAuth; live ticks; 3 strategies; risk engine; kill switch; Deriv affiliate link | A strategy runs 24h on demo with limits enforced and every trade logged |
 | **2. Strategy lab + honest stats** | Backtests, Monte Carlo, stats page, Eden explanations, WhatsApp alerts | Every strategy has a backtest report |
-| **3. Send Money Home + Best USD/JMD Rate** | Remittance comparison with affiliate links; daily cambio/bank rates | First affiliate sign-up |
+| **3. Send Money Home** | Live remittance quotes with affiliate links; USD/JMD rates and alerts | First affiliate sign-up |
 | **4. Trader live** | Real-account trading behind a confirmation gate, markup, paid plan | FSC question answered; first paying users |
 | **5. True Delivered Price** | Price search + landed cost + shopping affiliates + price alerts | First shopping commission |
-| **6. Bank & Loan Compare** | Top 5 banks first, comparisons with sources, paid Loan Application Pack | First paid pack sold |
-| **7. Pardna** (can run in parallel any time) | Groups, ledger + banker confirmation, reminders, draw day, reliability score | One real pardna completes a full cycle with no disputes |
-| **8. JSE + Barita, then MT5** | JSE end-of-day data, Barita statement import, MT5 bridge | JSE portfolio and Deriv trading in one view |
+| **6. Pardna** (can run in parallel any time) | Groups, ledger + banker confirmation, reminders, draw day, reliability score | One real pardna completes a full cycle with no disputes |
+| **7. JSE + Barita, then MT5** | JSE end-of-day data, Barita statement import, MT5 bridge | JSE portfolio and Deriv trading in one view |
 
 ## Questions for the CEO
 - Does selling Trader need FSC approval in Jamaica?
