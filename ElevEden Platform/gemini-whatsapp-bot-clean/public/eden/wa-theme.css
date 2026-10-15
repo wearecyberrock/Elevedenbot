@@ -92,3 +92,23 @@ html.wa .aurora{display:none!important}
 html.wa .brand-mark,html.wa .logo-orb{background:var(--wa-green)!important}
 .wa-avatar{--s:40px;width:var(--s);height:var(--s);flex:none;display:inline-grid;place-items:center;border-radius:50%;overflow:hidden;background:var(--wa-out,#005c4b);color:#fff;font:600 calc(var(--s)*.42)/1 inherit}
 .wa-avatar img{width:100%;height:100%;object-fit:cover}
+
+/* Burmonte console chat area: WhatsApp's chat wallpaper and bubbles. */
+html.wa{--wa-veil:#0b141af0}
+html.wa[data-theme=light]{--wa-veil:#efeae2e6}
+html.wa .chat-main,html.wa .thread{background:linear-gradient(var(--wa-veil),var(--wa-veil)),url(/eden/wa-doodles.svg) 0 0/260px 260px repeat!important}
+html.wa .msg{border-radius:8px!important;box-shadow:0 1px .5px #0b141a26!important;border:0!important;animation:none}
+html.wa .msg.user{background:var(--wa-panel-2)!important;color:var(--wa-ink)!important;border-top-left-radius:0!important}
+html.wa .msg.bot{background:var(--wa-out)!important;color:#e9edef!important;border-top-right-radius:0!important}
+html.wa[data-theme=light] .msg.user{background:#fff!important}
+html.wa[data-theme=light] .msg.bot{color:#111b21!important}
+html.wa .msg .who{text-transform:none;letter-spacing:0;color:var(--wa-green-ink);opacity:1}
+/* Sticky date pill and chat header are solid, so messages never show through them while scrolling. */
+html.wa .daysep{background:var(--wa-panel-2)!important;color:var(--wa-muted)!important;border:0!important;box-shadow:0 1px .5px #0b141a40;font-weight:600;text-transform:uppercase;font-size:11px}
+html.wa .thread h4{background:var(--wa-panel-2)!important;backdrop-filter:none!important;border-color:var(--wa-line)!important}
+html.wa .newpill{background:var(--wa-green)!important}
+/* Quiet panels: no blur, no mouse-follow glow. */
+html.wa .panel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--wa-panel)!important;border-radius:12px!important}
+html.wa .panel::after{display:none!important}
+html.wa .person[aria-current=true]{background:var(--wa-panel-2)!important;box-shadow:inset 3px 0 0 var(--wa-green)!important}
+html.wa .sendbox{background:var(--wa-panel-2)!important}
