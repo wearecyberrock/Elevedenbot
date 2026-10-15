@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Angel — the shared task board every AI agent (Claude Code, Antigravity, Codex, GPT Pro) checks.
+ * Angel — the shared task board every AI agent (Claude Code, Antigravity, Codex — the same agent as GPT Pro) checks.
  * State lives in one local file (board.json) next to this module. Every write takes a lock and
  * saves atomically, so several agents on the same computer can update it at the same time safely.
  * No network, no secrets: nothing here should ever contain a password or API key.
@@ -17,8 +17,7 @@ const MAX_AGENTS = 20, MAX_CLAIMED = 3, MAX_PLAN = 50, MAX_FILES = 20, MAX_MEMOR
 const SEED = {
   claude: { name: 'Claude Code', role: 'Builder & reviewer', device: 'this computer' },
   antigravity: { name: 'Antigravity', role: 'Builder', device: 'this computer' },
-  codex: { name: 'Codex', role: 'Builder', device: 'cloud' },
-  gptpro: { name: 'GPT Pro', role: 'Researcher & planner', device: 'cloud' }
+  codex: { name: 'Codex (GPT Pro)', role: 'Builder & researcher', device: 'cloud' }
 };
 
 const now = () => Date.now();
@@ -145,9 +144,10 @@ const prio = (t) => PRIORITY.indexOf(t.priority);
 
 // ---------- the operations (used by the CLI and the dashboard) ----------
 function apply(op, a = {}, byRaw = 'you') {
-  const by = byRaw === 'you' ? 'you' : agentId(byRaw);
+  const by = byRaw === 'you' || byRaw === 'runner' ? byRaw : agentId(byRaw);
+  if (by === 'runner' && !['note', 'runlog'].includes(op)) throw new Error('The runner can only write notes and run logs.');
   return mutate((b) => {
-    if (by !== 'you') { const me = ensureAgent(b, by); me.lastSeen = now(); }
+    if (by !== 'you' && by !== 'runner') { const me = ensureAgent(b, by); me.lastSeen = now(); }
     switch (op) {
       case 'check': {
         const me = ensureAgent(b, by);
@@ -170,6 +170,7 @@ function apply(op, a = {}, byRaw = 'you') {
           detail: instructions + '\n\nWHAT THE USER ASKED FOR:\n' + body }, by, { kind: 'goal' });
         return t;
       }
+      case 'runlog': { b.log.unshift({ at: now(), by: 'runner', task: '', title: '', action: 'ran', text: text(a.text, LIMITS.note, 'Text') }); if (b.log.length > 300) b.log.length = 300; return { ok: true }; }
       case 'remember': { const m = { at: now(), by, text: text(a.text, LIMITS.memory, 'Memory') }; b.memory.push(m); if (b.memory.length > MAX_MEMORY) b.memory.shift(); b.log.unshift({ at: m.at, by, task: '', title: '', action: 'remembered', text: m.text }); return m; }
       case 'add': return newTask(b, a, by);
       case 'plan': {
@@ -247,6 +248,18 @@ function exportMarkdown() {
   for (const a of Object.values(b.agents)) L.push('| ' + a.name + ' | ' + a.role + ' | ' + a.device + ' | ' + (a.task || '-') + ' |');
   L.push('', '## Tasks', '', '| ID | Status | Priority | Owner | Title |', '| --- | --- | --- | --- | --- |');
   for (const t of b.tasks) L.push('| ' + t.id + ' | ' + t.status + ' | ' + t.priority + ' | ' + (t.owner || t.handoffTo || '-') + ' | ' + t.title.replace(/\|/g, '/') + ' |');
+  // Full details for unfinished work, so an agent that cannot reach the live board (Codex in ChatGPT) can still do the job.
+  const live = b.tasks.filter((t) => t.status !== 'done');
+  if (live.length) {
+    L.push('', '## Task details (unfinished work)');
+    for (const t of live) {
+      L.push('', '### ' + t.id + ' — ' + t.title, '', '- Status: ' + t.status + ' · Priority: ' + t.priority + ' · For: ' + (t.owner || t.handoffTo || 'anyone') + (t.roleNeeded ? ' · Role: ' + t.roleNeeded : ''));
+      if (t.dependsOn && t.dependsOn.length) L.push('- Wait for: ' + t.dependsOn.join(', '));
+      if (t.files && t.files.length) L.push('- Files: ' + t.files.join(', '));
+      L.push('', t.detail || '(no details)');
+    }
+  }
+  if (b.memory && b.memory.length) { L.push('', '## Shared memory', ''); for (const m of b.memory.slice(-15)) L.push('- ' + m.text + ' (' + m.by + ')'); }
   return L.join('\n') + '\n';
 }
 

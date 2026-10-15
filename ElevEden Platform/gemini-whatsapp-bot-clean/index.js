@@ -282,6 +282,8 @@ const businessInstances = setupInstances(app, { platform, formatter: sanitizeOut
 // Quantgent Trader: self-service trader accounts, Deriv connection, strategies, risk engine, honest stats.
 // Public (its own login, not the ElevEden admin login). It uses its own Socket.IO path so it is
 // never touched by the admin socket gate above; its namespace authorises with the trader session.
+// Angel (agent task board) lives inside Eden at /angel. It sits after the access middleware, so only logged-in administrators reach it.
+require('./angel/server').mount(app);
 const { setupQuantgent } = require('./modules/quantgent/quantRoutes');
 const quantIo = new Server(server, { path: '/quant-io' });
 const quantgent = setupQuantgent(app, quantIo);

@@ -6,7 +6,7 @@ const { canAccessTenant, isFullClient, ALL } = require("./policy");
 // What "System" means for a client who otherwise has everything ("*"): the admin area, server settings,
 // user management, diagnostics and anything that runs commands or reads files on the server itself.
 const SYSTEM_PAGES = new Set(["/", "/system", "/access", "/platform"]);
-const SYSTEM_API = ["/api/access/", "/api/system/", "/api/manager/", "/api/rules/"];
+const SYSTEM_API = ["/api/access/", "/api/system/", "/api/manager/", "/api/rules/", "/angel", "/api/angel"];
 const SERVER_SHELL_API = ["/api/run", "/api/pty/", "/api/tools/exec", "/api/godeye/", "/api/tree", "/api/directories", "/api/ls", "/api/inspect", "/api/open-external", "/api/chappa/runtime", "/api/chains/", "/api/saved-actions", "/api/custom-tools", "/api/antigravity-inbox", "/api/dir-files", "/api/cancel"];
 function isSystemPath(p, env = process.env) {
   if (SYSTEM_PAGES.has(p) || SYSTEM_API.some((x) => p.startsWith(x))) return true;

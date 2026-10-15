@@ -62,6 +62,7 @@
   <span class="chip" id="repoChanged"></span>
   <span class="sp"></span>
   <span class="chip" id="synced">connecting…</span>
+  <button class="btn r" id="stopAll" title="Stop every agent Angel started">■ Stop all agents</button>
   <button class="btn p" id="newBtn">+ New task</button>
 </header>
 <main>
@@ -122,11 +123,24 @@
   const $ = (id) => document.getElementById(id);
   const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); } for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c))); return e; };
   const ago = (t) => { if (!t) return 'never'; const s = Math.max(0, (Date.now() - t) / 1000); return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago'; };
-  const api = async (op, args, by) => { const r = await fetch('/api/op', { method: 'POST', headers: { 'content-type': 'application/json', 'x-angel': '1' }, body: JSON.stringify({ op, args, by }) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Failed'); return d.result; };
+  const API = location.pathname.startsWith('/angel') ? '/api/angel' : '/api'; // same page works standalone and inside Eden
+  const api = async (op, args, by) => { const r = await fetch(API + '/op', { method: 'POST', headers: { 'content-type': 'application/json', 'x-angel': '1', 'x-eleveden-request': '1' }, body: JSON.stringify({ op, args, by }) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Failed'); return d.result; };
   const toast = (m) => { $('toast').textContent = m; $('toast').style.display = 'block'; setTimeout(() => { $('toast').style.display = 'none'; }, 3500); };
   let state = null, last = '', openTask = null, editAgent = null, tick = 0;
 
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
+
+  // Auto-run: an agent that has a launch command can be started by Angel whenever work is waiting for it.
+  function runnerRow(a) {
+    const r = state.runners && state.runners.agents && state.runners.agents[a.id];
+    if (!r) return h('div', { class: 'meta' }, 'Start it yourself: tell it “check Angel”.');
+    if (!r.command) return h('div', { class: 'meta' }, 'Runs in the cloud. Give it tasks from angel/TASKS.md in the repo.');
+    const box = h('input', { type: 'checkbox', style: 'width:auto;margin-right:6px' }); box.checked = r.enabled;
+    box.addEventListener('change', async () => { try { await api('runner.toggle', { id: a.id, enabled: box.checked }); await refresh(); } catch (e) { box.checked = !box.checked; toast(e.message); } });
+    const info = r.running ? 'running now' : r.lastRunAt ? 'last run ' + ago(r.lastRunAt) + (r.lastExit === null || r.lastExit === 0 ? '' : ' · exit ' + r.lastExit) : 'not run yet';
+    return h('div', { class: 'meta' }, h('label', { style: 'display:flex;align-items:center;margin:0;color:var(--ink);cursor:pointer' }, box, 'Auto-run'), ' ', info, r.enabled ? ' · ' + r.runsLastHour + '/' + r.maxRunsPerHour + ' runs this hour' : '', r.lastError ? h('div', { style: 'color:var(--warn);font-size:12px;margin-top:4px' }, r.lastError) : null);
+  }
+  $('stopAll').addEventListener('click', async () => { try { await api('runner.stopAll', {}); toast('All running agents stopped.'); await refresh(); } catch (e) { toast(e.message); } });
 
   function render() {
     const { board: b, repo } = state;
@@ -142,7 +156,8 @@
         h('div', { class: 'top' }, h('span', { class: 'dot ' + dot }), h('b', {}, a.name), h('span', { class: 'sp', style: 'flex:1' }), h('button', { class: 'btn sm', onclick: () => openAgent(a) }, 'Edit')),
         h('span', { class: 'role' }, a.role),
         h('div', { class: 'meta' }, a.device, ' · seen ', h('span', { class: 't' }, ago(a.lastSeen))),
-        h('div', { class: 'meta' }, a.status === 'working' && t ? ['Working on ', h('span', { class: 't' }, t.id + ' ' + t.title)] : 'Free — nothing claimed'));
+        h('div', { class: 'meta' }, a.status === 'working' && t ? ['Working on ', h('span', { class: 't' }, t.id + ' ' + t.title)] : 'Free — nothing claimed'),
+        runnerRow(a));
     }));
 
     const cols = [['open', 'Open'], ['claimed', 'In progress'], ['review', 'Review'], ['blocked', 'Blocked'], ['done', 'Done']];
@@ -210,7 +225,7 @@
 
   async function refresh() {
     try {
-      const r = await fetch('/api/board', { cache: 'no-store' }); if (!r.ok) throw new Error('Board unavailable');
+      const r = await fetch(API + '/board', { cache: 'no-store' }); if (!r.ok) throw new Error('Board unavailable');
       const s = await r.json(); const key = JSON.stringify(s.board.updatedAt) + JSON.stringify(s.repo) + Object.values(s.board.agents).map((a) => a.presence).join();
       state = s; tick++; if (key !== last || tick % 15 === 0) { last = key; render(); } // redraw on change, or every 30s to refresh the 'ago' times
     } catch (e) { $('synced').textContent = 'offline — ' + e.message; }

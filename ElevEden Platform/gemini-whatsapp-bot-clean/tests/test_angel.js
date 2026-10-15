@@ -15,7 +15,7 @@ const throws = (fn, re, msg) => assert.throws(fn, re, msg);
 async function main() {
   // ---- 1. a fresh board knows the four agents; a new one registers itself on first check ----
   let b = lib.view();
-  assert.deepEqual(Object.keys(b.agents).sort(), ['antigravity', 'claude', 'codex', 'gptpro']);
+  assert.deepEqual(Object.keys(b.agents).sort(), ['antigravity', 'claude', 'codex']);
   const first = lib.apply('check', {}, 'newbot');
   assert.equal(first.agent.id, 'newbot'); assert.equal(first.agent.role, 'Agent');
   console.log('  1. fresh board, seeded agents, auto-register ✓');
@@ -55,8 +55,8 @@ async function main() {
 
   // ---- 4. handoff and blocking ----
   lib.apply('release', { task: 'T-003', text: 'not mine after all' }, 'antigravity');
-  lib.apply('handoff', { task: 'T-004', to: 'gptpro', text: 'needs research first' }, 'antigravity');
-  const gp = lib.apply('check', {}, 'gptpro');
+  lib.apply('handoff', { task: 'T-004', to: 'scout', text: 'needs research first' }, 'antigravity');
+  const gp = lib.apply('check', {}, 'scout');
   assert.equal(gp.open[0].id, 'T-004', 'a handed-over task comes first for its new agent');
   throws(() => lib.apply('handoff', { task: 'T-005', to: 'codex', text: '' }, 'antigravity'), /Handoff note is required/);
   lib.apply('block', { task: 'T-005', text: 'waiting for credentials from the user' }, 'antigravity');
@@ -65,7 +65,7 @@ async function main() {
 
   // ---- 5. manager plans ----
   const made = lib.apply('plan', { tasks: [
-    { title: 'Design schema', detail: 'tables for orders', for: 'gptpro', role: 'Researcher' },
+    { title: 'Design schema', detail: 'tables for orders', for: 'scout', role: 'Researcher' },
     { title: 'Build endpoints', for: 'codex', role: 'Builder', after: [0] },
     { title: 'Write tests', for: 'antigravity', after: [1], priority: 'high' }] }, 'claude');
   assert.equal(made.length, 3); assert.deepEqual(made[2].dependsOn, [made[1].id]);
@@ -106,7 +106,7 @@ async function main() {
   throws(() => lib.apply('add', { title: 'bad', files: '/etc/passwd' }, 'claude'), /inside the repo/);
   throws(() => lib.apply('add', { title: 'bad', files: Array.from({ length: 21 }, (_, i) => 'f' + i + '.js') }, 'claude'), /At most 20/);
   lib.apply('remember', { text: 'Tests need Chrome via PUPPETEER_EXECUTABLE_PATH' }, 'antigravity');
-  assert(lib.apply('check', {}, 'gptpro').memory.some((m) => /PUPPETEER/.test(m.text) && m.by === 'antigravity'), 'another agent sees the shared memory');
+  assert(lib.apply('check', {}, 'scout').memory.some((m) => /PUPPETEER/.test(m.text) && m.by === 'antigravity'), 'another agent sees the shared memory');
   throws(() => lib.apply('remember', { text: '' }, 'claude'), /required/);
   throws(() => lib.apply('remember', { text: 'x'.repeat(501) }, 'claude'), /too long/);
   for (let i = 0; i < 105; i++) lib.apply('remember', { text: 'fact ' + i }, 'claude');
@@ -115,11 +115,11 @@ async function main() {
 
   // ---- 6c. a goal typed by the user goes to the manager ----
   lib.apply('setAgent', { id: 'claude', role: 'Builder & reviewer' }, 'you'); // earlier in this test Claude was made Manager
-  lib.apply('setAgent', { id: 'gptpro', role: 'Manager' }, 'you');
+  lib.apply('setAgent', { id: 'scout', role: 'Manager' }, 'you');
   const goal = lib.apply('goal', { text: 'Build the OSINT dashboard\nWith severity colours and a PDF report.' }, 'you');
-  assert.equal(goal.kind, 'goal'); assert.equal(goal.handoffTo, 'gptpro', 'goes to the agent whose role is Manager'); assert.equal(goal.priority, 'high');
+  assert.equal(goal.kind, 'goal'); assert.equal(goal.handoffTo, 'scout', 'goes to the agent whose role is Manager'); assert.equal(goal.priority, 'high');
   assert.match(goal.title, /^Goal: Build the OSINT dashboard$/); assert.match(goal.detail, /BETTER plan/); assert.match(goal.detail, /PDF report/);
-  assert.equal(lib.apply('check', {}, 'gptpro').open[0].id, goal.id, 'the manager sees the goal first');
+  assert.equal(lib.apply('check', {}, 'scout').open[0].id, goal.id, 'the manager sees the goal first');
   const picked = lib.apply('goal', { text: 'Fix the login page', manager: 'claude' }, 'you'); assert.equal(picked.handoffTo, 'claude', 'the user can pick the manager');
   throws(() => lib.apply('goal', { text: 'sneaky' }, 'codex'), /Goals come from you/, 'agents cannot post goals as the user');
   throws(() => lib.apply('goal', { text: '   ' }, 'you'), /Goal is required/);
@@ -153,17 +153,17 @@ async function main() {
   // ---- 9. the CLI agents actually use ----
   const cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { env: { ...process.env, ANGEL_BOARD: board }, encoding: 'utf8' });
   let r = cli('check', 'codex');
-  assert.equal(r.status, 0); assert.match(r.stdout, /ANGEL · Codex \(codex\)/); assert.match(r.stdout, /Next:/); assert.match(r.stdout, /Other agents:/);
+  assert.equal(r.status, 0); assert.match(r.stdout, /ANGEL · Codex \(GPT Pro\) \(codex\)/); assert.match(r.stdout, /Next:/); assert.match(r.stdout, /Other agents:/);
   r = cli('remember', 'codex', 'CLI memory works'); assert.equal(r.status, 0);
   r = cli('check', 'claude'); assert.match(r.stdout, /Shared memory/); assert.match(r.stdout, /CLI memory works/);
   r = cli('memory'); assert.equal(r.status, 0); assert.match(r.stdout, /CLI memory works/);
-  r = cli('check', 'gptpro'); assert.match(r.stdout, /GOAL FROM USER/); assert.match(r.stdout, /The user sent a goal/);
+  r = cli('check', 'scout'); assert.match(r.stdout, /GOAL FROM USER/); assert.match(r.stdout, /The user sent a goal/);
   r = cli('claim', 'codex', 'T-999'); assert.equal(r.status, 1); assert.match(r.stderr, /No task T-999/);
   const planFile = path.join(dir, 'plan.json');
   fs.writeFileSync(planFile, JSON.stringify([{ title: 'From a file', for: 'claude' }, { title: 'Then this', after: [0] }]));
-  r = cli('plan', 'gptpro', planFile); assert.equal(r.status, 0); assert.match(r.stdout, /Plan created: 2 tasks/);
-  r = cli('plan', 'gptpro', path.join(dir, 'nope.json')); assert.equal(r.status, 1);
-  fs.writeFileSync(planFile, 'not json'); r = cli('plan', 'gptpro', planFile); assert.equal(r.status, 1); assert.match(r.stderr, /must be JSON/);
+  r = cli('plan', 'scout', planFile); assert.equal(r.status, 0); assert.match(r.stdout, /Plan created: 2 tasks/);
+  r = cli('plan', 'scout', path.join(dir, 'nope.json')); assert.equal(r.status, 1);
+  fs.writeFileSync(planFile, 'not json'); r = cli('plan', 'scout', planFile); assert.equal(r.status, 1); assert.match(r.stderr, /must be JSON/);
   r = cli('status'); assert.equal(r.status, 0); assert.match(r.stdout, /AGENTS/);
   r = cli('export'); assert.equal(r.status, 0);
   const md = lib.exportMarkdown(); assert.match(md, /# Angel task board/); assert.match(md, /\| T-001 \| done/);

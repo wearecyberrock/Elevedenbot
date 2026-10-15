@@ -1,9 +1,9 @@
 # Instructions for every AI agent working in this repo
 
-Several AI agents work on this project at the same time (Claude Code, Antigravity, Codex, GPT Pro). They coordinate through **Angel**, a shared task board on the user's computer. Run all commands below from this folder (`gemini-whatsapp-bot-clean`).
+Several AI agents work on this project at the same time (Claude Code, Antigravity, Codex — the same agent as GPT Pro). They coordinate through **Angel**, a shared task board on the user's computer. Run all commands below from this folder (`gemini-whatsapp-bot-clean`).
 
 ## Your agent id
-Use the id that matches you: `claude`, `antigravity`, `codex` or `gptpro`. Below, `<you>` means your id.
+Use the id that matches you: `claude`, `antigravity` or `codex` (Codex and GPT Pro are one agent). Below, `<you>` means your id.
 
 ## Every session
 1. **At the start, and again after every finished task, run:**
@@ -49,4 +49,17 @@ Angel stops agents doing the same task. Git still decides whose commit lands fir
 - **Never put passwords, API keys or tokens on the board** (notes, details or plans). Each agent signs in with its own account only.
 - Do not commit `angel/board.json` (it is local state and git-ignored). `node angel/angel.js export` writes a readable `angel/TASKS.md` snapshot if another agent needs to read it from the repo.
 - If a command prints an error, read it; it says what to do. Do not edit `board.json` by hand.
-- The dashboard the user watches is `node angel/server.js` (http://127.0.0.1:4777). It shows what each agent is doing, so keep your claims and notes accurate.
+- The dashboard the user watches is `node angel/server.js` (http://localhost:3000/angel). It shows what each agent is doing, so keep your claims and notes accurate.
+
+## Cloud agents (Codex / GPT Pro in ChatGPT)
+
+Codex runs in a ChatGPT cloud sandbox on a clone of this repo. It cannot see the local board, so:
+
+1. Read `angel/TASKS.md` (a snapshot of the board, committed to the repo) and do the tasks where `for` is `codex` (or unassigned and matching your role).
+2. Work on a branch and open a pull request. Put the task IDs in the PR title or description so the board can be updated.
+3. Do not touch files listed by another unfinished task. If a task says "wait for" another, do not start it.
+4. Never include secrets, `.env`, or `angel/board.json` in a PR.
+
+## Automatic runs
+
+When the Angel runner launches you automatically, do the assigned task and update the board, but **do not commit or push**. The owner reviews and commits.

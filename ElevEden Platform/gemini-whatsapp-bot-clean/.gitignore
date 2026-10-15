@@ -39,3 +39,7 @@ index.js.bak
 angel/board.json
 angel/board.json.lock
 angel/board.json.*.tmp
+
+angel/runners.json
+angel/runners.json.lock
+angel/runs/
