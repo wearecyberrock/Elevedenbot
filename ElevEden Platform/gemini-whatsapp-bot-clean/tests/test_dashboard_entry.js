@@ -20,7 +20,7 @@ await page.goto(base+'/login');await page.waitForSelector('.eden-sys[open]');ass
 await page.click('#voice');await page.evaluate(()=>window.testRecognition.onresult({results:[[{transcript:'login as creator'}]]}));assert.equal(await page.$eval('[data-role=admin]',e=>e.getAttribute('aria-pressed')),'true');await page.click('[data-role=owner]');
 await page.$eval('#username',e=>e.value='');await page.type('#username','burmonte');await page.type('#password','123');await Promise.all([page.waitForNavigation(),page.click('#login button')]);assert(page.url().endsWith('/hub'));
 // Home: owners see the three apps (no System); Chappa is locked for this owner.
-await page.waitForFunction(()=>document.querySelector('#apps .tile.locked h3')?.textContent==='Chappa');assert.deepEqual(await page.$$eval('#apps .tile h3',e=>e.map(x=>x.textContent)),['WhatsApp Studio','Chappa','Quantgent']);assert.equal(await page.$('.app-nav a[href="/system"]'),null);
+await page.waitForFunction(()=>document.querySelector('#apps .tile.locked h3')?.textContent==='Chappa');assert.deepEqual(await page.$$eval('#apps .tile h3',e=>e.map(x=>x.textContent)),['WhatsApp Studio','Chappa','Quantgent']);assert.equal(await page.$('.app-nav a[href="/system"]'),null);assert.equal(await page.$eval('.app-admin',e=>e.hidden),true);
 // Eden console refuses an app the owner can't open, without leaving Home.
 await page.waitForFunction(()=>!!window.EdenConsole);await page.evaluate(()=>window.EdenConsole.ask('open chappa'));await page.waitForFunction(()=>[...document.querySelectorAll('.edc-bot')].some(b=>b.textContent.includes('permission for Chappa')));assert(page.url().endsWith('/hub'));
 // WhatsApp Studio lists Burmonte as the flagship bot; owners get no New bot button.
@@ -29,8 +29,18 @@ await Promise.all([page.waitForNavigation(),page.click('.bot .btn-primary')]);as
 await page.click('#theme');const theme=await page.$eval('html',e=>e.dataset.theme);await page.reload();assert.equal(await page.$eval('html',e=>e.dataset.theme),theme);if(theme!=='light')await page.click('#theme');await page.waitForFunction(()=>document.querySelector('#statMessages').textContent==='2');await page.screenshot({path:path.join(root,'work/business-desk-light.png')});await page.setViewport({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:path.join(root,'work/business-desk-mobile.png')});
 await Promise.all([page.waitForNavigation(),page.click('#dashboard')]);assert(new URL(page.url()).pathname==='/hub');
 await page.evaluate(async()=>fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'test-admin',password:'test-pass'})}));await page.reload();
-// Admin Home adds the System app; Studio gets the New bot launcher.
-await page.waitForFunction(()=>document.querySelectorAll('#apps .tile').length===4);
+// Admin tools live in the gear menu; Studio gets the New bot launcher.
+await page.waitForFunction(()=>!document.querySelector('.app-admin').hidden);
+assert.equal(await page.$$('.app-nav a').then(a=>a.length),4);
+assert.deepEqual(await page.$$eval('#apps .tile h3',e=>e.map(x=>x.textContent)),['WhatsApp Studio','Chappa','Quantgent']);
+await page.click('.app-admin summary');
+assert.deepEqual(await page.$$eval('.app-admin-links a',e=>e.map(x=>[x.textContent,x.getAttribute('href')])),[['System','/system'],['Settings','/?tab=settings'],['Users & access','/access'],['Angel','/angel']]);
+await page.keyboard.press('Escape');assert.equal(await page.$eval('.app-admin',e=>e.open),false);
+await page.click('.app-admin summary');await page.click('.hero');assert.equal(await page.$eval('.app-admin',e=>e.open),false);
+await page.setViewport({width:390,height:844});await page.click('.app-admin summary');
+assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+assert.equal(await page.$eval('.app-admin-links',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;}),true);
+await page.keyboard.press('Escape');await page.setViewport({width:1440,height:1000});
 // Eden core: reactor renders, questions vs commands are told apart, and a reply transforms the core into the output panel.
 assert(await page.$('#core canvas.eden-core-canvas'));await page.waitForFunction(()=>!!window.EdenConsole&&!!window.EdenCore);
 assert.deepEqual(await page.evaluate(()=>['what is chappa for?','open chappa','chappa','make a new bot'].map(t=>window.EdenConsole.isQuestion(t))),[true,false,false,false]);
@@ -38,8 +48,11 @@ await page.type('#ask','x');assert.equal(await page.$eval('#core',e=>e.dataset.s
 await page.$eval('#ask',e=>e.value='help');await page.$eval('#prompt',f=>f.requestSubmit());await page.waitForFunction(()=>document.getElementById('jarvis').classList.contains('has-out')&&document.getElementById('outBody').textContent.startsWith('I can open'));
 await page.click('#outClose');assert.equal(await page.$eval('#jarvis',e=>e.classList.contains('has-out')),false);
 // Tools before AI: these never reach the AI.
-const toolAnswers=await page.evaluate(async()=>{const h=window.EdenConsole.handle;return [(await h('15% of 30000')).text,(await h('what is (250*12)+500?')).text,(await h('which bots are live?')).text,(await h('15% of 30000')).tone];});assert.match(toolAnswers[0],/^15% of 30000 = 4,500/);assert.match(toolAnswers[1],/= 3,500/);assert.match(toolAnswers[2],/of 1 bots are live[^]*BURMONTE/);assert.equal(toolAnswers[3],'tool');assert.equal(await page.$eval('#apps .tile:last-child h3',e=>e.textContent),'System');await page.setViewport({width:1440,height:1000});await page.screenshot({path:path.join(root,'work/workspace-hub.png')});await page.click('.app-theme');await page.screenshot({path:path.join(root,'work/workspace-hub-alt-theme.png')});
+const toolAnswers=await page.evaluate(async()=>{const h=window.EdenConsole.handle;return [(await h('15% of 30000')).text,(await h('what is (250*12)+500?')).text,(await h('which bots are live?')).text,(await h('15% of 30000')).tone];});assert.match(toolAnswers[0],/^15% of 30000 = 4,500/);assert.match(toolAnswers[1],/= 3,500/);assert.match(toolAnswers[2],/of 1 bots are live[^]*BURMONTE/);assert.equal(toolAnswers[3],'tool');assert.equal(await page.$('.app-nav a[href="/system"]'),null);await page.setViewport({width:1440,height:1000});await page.screenshot({path:path.join(root,'work/workspace-hub.png')});await page.click('.app-theme');await page.screenshot({path:path.join(root,'work/workspace-hub-alt-theme.png')});
 await page.goto(base+'/studio');await page.waitForSelector('.bot-new');assert.equal(await page.$eval('#newBtn',e=>e.hidden),false);assert.equal(await page.$eval('.bot-new',e=>e.getAttribute('href')),'/instances/');
+await Promise.all([page.waitForNavigation(),page.click('.app-admin summary').then(()=>page.click('.app-admin-links a[href="/?tab=settings"]'))]);
+await page.waitForFunction(()=>document.querySelector('.tabs [data-tab=settings]').getAttribute('aria-selected')==='true');
+assert.equal(await page.$eval('.panel.keys',e=>getComputedStyle(e).display!=='none'),true);
 await page.goto(base+'/system');await page.waitForSelector('#tiles .tile');assert.deepEqual(await page.$$eval('#tiles .tile h3',e=>e.map(x=>x.textContent)),['Eden console','Tasks & budgets','System health','Learning & mistakes','Angel · agent board','Users & access','Catalog & downloads']);await page.waitForFunction(()=>document.querySelectorAll('#tools .tile').length>0&&!document.getElementById('toolsWrap').hidden);
 await Promise.all([page.waitForNavigation(),page.click('#tiles .tile')]);assert.equal(new URL(page.url()).pathname,'/');await page.waitForSelector('.brand');assert.equal(await page.$('.eden-sys[open]'),null);
 for(const variant of ['eden','chappa','quantgent']){await page.goto(base+'/login?bot='+variant);await page.waitForSelector('.eden-'+variant+'[open]');await page.setViewport({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:path.join(root,'work/login-'+variant+'-mobile.png')});if(variant==='eden')await page.waitForSelector('#credentials:not([hidden])',{timeout:14000});else await skip();}assert.deepEqual(errors,[]);console.log('PASS: boot before credentials, automatic Eden start-up with live checks, voice role selection, Home apps scoped by role, Eden console routing and permission refusal, WhatsApp Studio with flagship Burmonte, admin System page, theme persistence and mobile layout.');

@@ -41,7 +41,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .app-brand{display:flex;align-items:center;gap:10px;text-decoration:none;font:700 18px var(--display);letter-spacing:-.4px;white-space:nowrap}
 .app-brand img{width:28px;height:28px;border-radius:8px}
 .app-brand span{background:linear-gradient(110deg,var(--brand-1),var(--brand-2));-webkit-background-clip:text;background-clip:text;color:transparent}
-.app-nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1}
+.app-nav{min-width:0;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1}
 .app-nav::-webkit-scrollbar{display:none}
 .app-nav a{display:flex;align-items:center;gap:7px;padding:8px 13px;border-radius:10px;text-decoration:none;color:var(--muted);font-weight:600;font-size:14px;white-space:nowrap;transition:background .15s,color .15s}
 .app-nav a:hover{color:var(--ink);background:var(--panel-2)}
@@ -181,3 +181,12 @@ h1,h2,h3{font-family:var(--display);letter-spacing:-.8px;margin:0}
 
 @media(max-width:600px){.page{padding:24px 16px 110px}.hero{padding-top:20px}.prompt-box textarea{font-size:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Administration stays separate from the everyday app launchers. */
+.app-admin{position:relative}
+.app-admin summary{display:grid;place-items:center;width:36px;height:36px;list-style:none;cursor:pointer;border:1px solid var(--line-2);border-radius:9px;font-size:20px}
+.app-admin summary::-webkit-details-marker{display:none}
+.app-admin[open] summary{background:var(--panel-2);border-color:var(--brand-1)}
+.app-admin-links{position:absolute;right:0;top:calc(100% + 10px);width:200px;max-width:calc(100vw - 28px);padding:6px;background:var(--panel);border:1px solid var(--line-2);border-radius:12px;box-shadow:var(--shadow)}
+.app-admin-links a{display:block;padding:10px 12px;border-radius:8px;text-decoration:none;font-weight:600}
+.app-admin-links a:hover,.app-admin-links a:focus-visible{background:var(--panel-2)}

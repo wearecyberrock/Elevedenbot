@@ -147,8 +147,7 @@
   const APPS = [
     { id: 'whatsapp', name: 'WhatsApp Studio', href: '/studio', c: 'var(--wa)', icon: '◉', text: 'Every WhatsApp customer bot in one place — Burmonte and each bot you launch. Chats, customers and staff handoffs.' },
     { id: 'chappa', name: 'Chappa', href: '/chappa/', c: 'var(--chappa)', icon: '>_', text: 'Security, systems and operations. Your red-channel command terminal.' },
-    { id: 'quantgent', name: 'Quantgent', href: '/quantgent/', c: 'var(--quant)', icon: '↗', text: 'Market intelligence and analysis, risk first. Paper trading desk.' },
-    { id: 'system', name: 'System', href: '/system', c: 'var(--sys)', icon: '⚙', text: 'Eden console, tasks & budgets, health, users and the catalog.', admin: true }
+    { id: 'quantgent', name: 'Quantgent', href: '/quantgent/', c: 'var(--quant)', icon: '↗', text: 'Market intelligence and analysis, risk first. Paper trading desk.' }
   ];
   const stat = {}, locked = {};
   let actor = null;
@@ -185,7 +184,6 @@
       const g = $('greet'); g.textContent = part + ', ' + me.username + '. ';
       const em = document.createElement('em'); em.textContent = 'What should Eden do?'; g.append(em);
     }
-    stat.system = 'ADMIN';
     render();
   });
 
