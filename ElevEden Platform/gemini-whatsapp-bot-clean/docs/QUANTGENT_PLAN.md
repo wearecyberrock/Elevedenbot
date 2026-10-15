@@ -5,7 +5,7 @@
 ```
 Quantgent  (hub · Eden prompt on top · same look as the main dashboard)
 ├── Trader       trading bot: Deriv → TradingView signals → JSE + Barita → MT5
-└── Smart Spend  two small affiliate earners: Send Money Home (incl. USD/JMD rates) · True Delivered Price
+└── Smart Spend  True Delivered Price (small affiliate earner)
 Pardna           separate phone app for savings circles (small, viral)
 ```
 
@@ -55,18 +55,17 @@ If a tool only gives information, a chatbot already does it for free, so we don'
 
 ---
 
-## 2. Smart Spend (two small affiliate earners)
+## 2. Smart Spend (one small affiliate earner)
 
-Not a flagship. Two cheap tools that earn affiliate money in the background, inside Eden and on WhatsApp.
+Not a flagship: a cheap tool that earns affiliate money in the background, inside Eden and on WhatsApp.
 
 | Tool | What it does that a chatbot can't | Money |
 |---|---|---|
-| **Send Money Home** | Live quotes for the exact amount: family abroad types "send US$200 to Kingston" and sees **how many JMD actually arrive** with each remittance service today, after fees and the exchange rate. Includes today's USD/JMD buy/sell rates and rate alerts. | Affiliate commission from remittance services with free programs (e.g. Wise, Remitly; confirm which serve Jamaica) |
-| **True Delivered Price** | Live prices for an item **plus** shipping, courier, customs duty and GCT to Jamaica; price-drop alerts | Shopping affiliates (e.g. Amazon Associates, eBay Partner Network, AliExpress) |
+| **True Delivered Price** | Live prices for an item **plus** shipping, courier, customs duty and GCT to Jamaica, so you see the real cost delivered; price-drop alerts | Shopping affiliates (e.g. Amazon Associates, eBay Partner Network, AliExpress) |
 
-**Honest note:** global remittance comparison sites already exist and some cover Jamaica, so Send Money Home isn't unique on its own; our edge is Jamaican marketing (TikTok, WhatsApp) and having it in Eden. Keep it cheap to build and run.
+**Data:** official store/affiliate product feeds (no scraping); every price shows its source and time. Duty and GCT rates are settings confirmed with Jamaica Customs.
 
-**Data:** collectors read live public quotes and rates on a schedule (official feeds where they exist, respecting each site's terms); every number shows its source and time.
+*Dropped: Send Money Home (remittance comparison) — not a big enough problem to be worth building.*
 
 ---
 
@@ -102,11 +101,10 @@ Not a flagship. Two cheap tools that earn affiliate money in the background, ins
 |---|---|---|
 | **1. Hub + Trader on Deriv demo** | Hub; Deriv OAuth; live ticks; 3 strategies; risk engine; kill switch; Deriv affiliate link | A strategy runs 24h on demo with limits enforced and every trade logged |
 | **2. Strategy lab + honest stats** | Backtests, Monte Carlo, stats page, Eden explanations, WhatsApp alerts | Every strategy has a backtest report |
-| **3. Send Money Home** | Live remittance quotes with affiliate links; USD/JMD rates and alerts | First affiliate sign-up |
-| **4. Trader live** | Real-account trading behind a confirmation gate, markup, paid plan | FSC question answered; first paying users |
-| **5. True Delivered Price** | Price search + landed cost + shopping affiliates + price alerts | First shopping commission |
-| **6. Pardna** (can run in parallel any time) | Groups, ledger + banker confirmation, reminders, draw day, reliability score | One real pardna completes a full cycle with no disputes |
-| **7. JSE + Barita, then MT5** | JSE end-of-day data, Barita statement import, MT5 bridge | JSE portfolio and Deriv trading in one view |
+| **3. Trader live** | Real-account trading behind a confirmation gate, markup, paid plan | FSC question answered; first paying users |
+| **4. True Delivered Price** | Price search + landed cost + shopping affiliates + price alerts | First shopping commission |
+| **5. Pardna** (can run in parallel any time) | Groups, ledger + banker confirmation, reminders, draw day, reliability score | One real pardna completes a full cycle with no disputes |
+| **6. JSE + Barita, then MT5** | JSE end-of-day data, Barita statement import, MT5 bridge | JSE portfolio and Deriv trading in one view |
 
 ## Questions for the CEO
 - Does selling Trader need FSC approval in Jamaica?
