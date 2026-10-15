@@ -14,12 +14,18 @@ const { EventEmitter } = require('events');
 const DEFAULT_URL = 'wss://ws.derivws.com/websockets/v3';
 
 class DerivClient extends EventEmitter {
-  constructor({ token, appId, url, wsFactory } = {}) {
+  constructor({ token, appId, url, wsFactory, autoReconnect = false } = {}) {
     super();
     this.token = token;
     this.appId = appId || process.env.DERIV_APP_ID || '';
     this.url = (url || DEFAULT_URL) + '?app_id=' + encodeURIComponent(this.appId);
-    this.wsFactory = wsFactory || ((u) => new (require('ws'))(u));
+    this.wsFactory = wsFactory || ((u) => {
+      const local = ['localhost','127.0.0.1','[::1]'].includes(new URL(u).hostname);
+      const proxy = local ? null : process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
+      const agent = proxy ? new (require('https-proxy-agent').HttpsProxyAgent)(proxy) : undefined;
+      return new (require('ws'))(u, { agent, handshakeTimeout: 15000 });
+    });
+    this.autoReconnect = autoReconnect;
     this.ws = null;
     this.nextReq = 1;
     this.pending = new Map();      // req_id -> {resolve, reject, timer}
@@ -43,12 +49,17 @@ class DerivClient extends EventEmitter {
         } catch (e) { if (!settled) { settled = true; reject(e); } }
       };
       ws.onmessage = (ev) => this._onMessage(ev.data);
-      ws.onerror = (err) => { this.emit('error', err?.message || 'socket error'); if (!settled) { settled = true; reject(new Error(err?.message || 'socket error')); } };
+      ws.onerror = (err) => {
+        const error = new Error(err?.message || 'socket error');
+        if (!settled) { settled = true; reject(error); }
+        if (this.listenerCount('error')) this.emit('error', error);
+      };
       ws.onclose = () => {
+        if (!settled) { settled = true; reject(new Error('Connection closed before authorization')); }
         this.emit('close');
         for (const { reject: rj, timer } of this.pending.values()) { clearTimeout(timer); rj(new Error('Connection closed')); }
         this.pending.clear();
-        if (!this.closed) setTimeout(() => this._reconnect(), this.reconnectMs = Math.min(this.reconnectMs * 2, 30000));
+        if (!this.closed && this.autoReconnect) setTimeout(() => this._reconnect(), this.reconnectMs = Math.min(this.reconnectMs * 2, 30000));
       };
     });
   }
@@ -61,9 +72,9 @@ class DerivClient extends EventEmitter {
   _onMessage(raw) {
     let msg; try { msg = JSON.parse(raw); } catch { return; }
     if (msg.req_id && this.pending.has(msg.req_id)) {
-      const { resolve, reject, timer } = this.pending.get(msg.req_id);
+      const { resolve, reject, timer, isBuy } = this.pending.get(msg.req_id);
       this.pending.delete(msg.req_id); clearTimeout(timer);
-      if (msg.error) reject(Object.assign(new Error(msg.error.message), { code: msg.error.code }));
+      if (msg.error) reject(Object.assign(new Error(msg.error.message), { code: msg.error.code, orderRejected: !!isBuy && !msg.buy }));
       else resolve(msg);
     }
     const subId = msg.subscription?.id;
@@ -78,8 +89,9 @@ class DerivClient extends EventEmitter {
       if (!this.ws || this.ws.readyState !== 1) return reject(new Error('Not connected'));
       const req_id = this.nextReq++;
       const timer = setTimeout(() => { this.pending.delete(req_id); reject(new Error('Deriv request timed out')); }, timeoutMs);
-      this.pending.set(req_id, { resolve, reject, timer });
-      this.ws.send(JSON.stringify({ ...payload, req_id }));
+      this.pending.set(req_id, { resolve, reject, timer, isBuy:!!payload.buy });
+      try { this.ws.send(JSON.stringify({ ...payload, req_id })); }
+      catch (e) { clearTimeout(timer); this.pending.delete(req_id); reject(e); }
     });
   }
 
@@ -95,7 +107,7 @@ class DerivClient extends EventEmitter {
     const id = r.subscription?.id;
     const handler = (m) => { if (m.tick) onTick({ quote: Number(m.tick.quote), epoch: m.tick.epoch, pip_size: m.tick.pip_size }); };
     if (id) this.subs.set(id, handler);
-    if (r.tick) onTick({ quote: Number(r.tick.quote), epoch: r.tick.epoch });
+    if (r.tick) onTick({ quote: Number(r.tick.quote), epoch: r.tick.epoch, pip_size: r.tick.pip_size });
     return async () => { if (id) { this.subs.delete(id); try { await this.send({ forget: id }); } catch {} } };
   }
 
@@ -103,6 +115,21 @@ class DerivClient extends EventEmitter {
     const r = await this.send({ balance: 1 });
     return { balance: Number(r.balance.balance), currency: r.balance.currency, loginid: r.balance.loginid };
   }
+
+  async history(symbol, { count = 1000, end = 'latest', start, style = 'ticks', granularity = 60 } = {}) {
+    if (!/^R_(10|25|50|75|100)$/.test(symbol) || !Number.isInteger(count) || count < 2 || count > 5000 || !['ticks','candles'].includes(style)) throw new Error('Invalid historical data request.');
+    const payload = { ticks_history:symbol, count, end, style, adjust_start_time:1 };
+    if (start !== undefined) payload.start = start;
+    if (style === 'candles') { if (![60,120,180,300,600,900,1800,3600,7200,14400,28800,86400].includes(granularity)) throw new Error('Unsupported candle timeframe.'); payload.granularity = granularity; }
+    const r = await this.send(payload);
+    if (style === 'candles') return (r.candles || []).map(c => ({time:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),volume:0}));
+    const prices = r.history?.prices?.map(Number), times = r.history?.times?.map(Number);
+    if (!prices || !times || prices.length !== times.length || prices.some(p => !Number.isFinite(p) || p <= 0) || times.some((t,i) => !Number.isFinite(t) || i && t < times[i-1])) throw new Error('Broker returned invalid tick history.');
+    return { prices, times, pipSize:Number.isInteger(r.pip_size)?r.pip_size:null };
+  }
+  async contract(contractId) { const r=await this.send({proposal_open_contract:1,contract_id:Number(contractId)}); return r.proposal_open_contract; }
+  async statement(limit=100) { const r=await this.send({statement:1,limit,description:1}); return r.statement?.transactions || []; }
+  async portfolio() { const r=await this.send({portfolio:1}); return r.portfolio?.contracts || []; }
 
   // Price a contract. type: CALL | PUT | DIGITEVEN | DIGITODD | DIGITOVER | DIGITUNDER
   async proposal({ type, amount, symbol, duration = 5, durationUnit = 't', barrier, currency = 'USD' }) {
@@ -132,7 +159,7 @@ class DerivClient extends EventEmitter {
         };
         if (subId) this.subs.set(subId, handler);
         if (resp.proposal_open_contract) handler(resp);
-      }).catch(reject);
+      }).catch(e => { clearTimeout(timer); if (subId) this.subs.delete(subId); reject(e); });
     });
     this.emit('settled', settled);
     return { ...bought, ...settled };

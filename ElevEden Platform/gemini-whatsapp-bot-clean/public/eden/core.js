@@ -7,7 +7,7 @@
   //   core.level(0..1)   sustained energy (text being written out)
   //   core.sound(0..1)   live sound level (optional microphone)
   const TAU = Math.PI * 2;
-  const C = { blue: '#2f7cf6', violet: '#7c5cff', cyan: '#33c3f0', orange: '#ff8a45', ink: '#eaf0ff', soft: '#8fb6ff' };
+  const DEFAULT_COLORS = { blue: '#2f7cf6', violet: '#7c5cff', cyan: '#33c3f0', orange: '#ff8a45', ink: '#eaf0ff', soft: '#8fb6ff' };
   const STATES = {
     idle:       { speed: 1,   label: 'ONLINE' },
     listening:  { speed: 1.8, label: 'LISTENING' },
@@ -17,7 +17,10 @@
     error:      { speed: 0.6, label: 'ATTENTION' }
   };
 
-  function create(host) {
+  function create(host, options = {}) {
+    const C = { ...DEFAULT_COLORS, ...(options.colors || {}) };
+    const rgba = (hex, alpha) => { const n=parseInt(hex.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${alpha})`; };
+    const modeLabel = options.label || '';
     const canvas = document.createElement('canvas');
     canvas.className = 'eden-core-canvas';
     canvas.setAttribute('role', 'img');
@@ -38,8 +41,8 @@
       canvas.width = Math.round(size * dpr); canvas.height = Math.round(size * dpr);
       canvas.style.width = canvas.style.height = size + 'px';
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw(performance.now()/1000);
     }
-    const ro = new ResizeObserver(resize); ro.observe(host); resize();
 
     const ring = (r, a0, a1, w, color, alpha = 1) => { ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(0, 0, r, a0, a1); ctx.stroke(); };
     const brand = r => { const g = ctx.createLinearGradient(-r, -r, r, r); g.addColorStop(0, C.blue); g.addColorStop(0.6, C.violet); g.addColorStop(1, C.orange); return g; };
@@ -57,8 +60,8 @@
 
       // ambient glow (orange tint when something needs attention)
       const glow = ctx.createRadialGradient(0, 0, R * 0.05, 0, 0, R);
-      glow.addColorStop(0, flash > 0.05 ? `rgba(255,138,69,${0.25 + flash * 0.3})` : `rgba(47,124,246,${0.2 + energy * 0.28})`);
-      glow.addColorStop(0.55, 'rgba(124,92,255,0.07)');
+      glow.addColorStop(0, flash > 0.05 ? `rgba(255,138,69,${0.25 + flash * 0.3})` : rgba(C.blue,0.2 + energy * 0.28));
+      glow.addColorStop(0.55, rgba(C.violet,0.07));
       glow.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.globalAlpha = 1; ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
 
@@ -149,9 +152,11 @@
       ctx.fillText('E.D.E.N.', 0, -cr * 0.1); ctx.restore();
       ctx.font = `600 ${Math.max(9, Math.round(cr * 0.095))}px ui-monospace, Consolas, monospace`;
       ctx.fillStyle = state === 'error' ? C.orange : C.soft;
-      ctx.fillText(label.split('').join(' '), 0, cr * 0.16);
+      ctx.fillText(label.split('').join(' '), 0, cr * 0.16, cr * 1.8);
       ctx.restore();
     }
+
+    const ro = new ResizeObserver(resize); ro.observe(host); resize();
 
     function frame(now) {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -172,7 +177,7 @@
     return {
       setState(next, text) {
         state = STATES[next] ? next : 'idle';
-        label = String(text || STATES[state].label).toUpperCase().slice(0, 22);
+        label = String(text || (state==='idle'&&modeLabel) || STATES[state].label).toUpperCase().slice(0, 22);
         speedTarget = STATES[state].speed;
         host.dataset.state = state;
         if (state === 'error') flash = 1;

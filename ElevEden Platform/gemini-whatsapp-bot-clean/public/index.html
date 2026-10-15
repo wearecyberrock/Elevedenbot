@@ -318,7 +318,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 .workspace-nav{max-width:1280px;margin:auto;padding:14px 24px;display:flex;gap:10px;flex-wrap:wrap}.workspace-nav a{color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 13px;text-decoration:none;font-size:12px;font-weight:700}.workspace-nav a:hover{color:var(--blue)}body[data-workspace=platform] .kpis{display:none}body[data-workspace=platform] .tabs button:not([data-tab=platform]):not([data-tab=health]):not([data-tab=instances]):not([data-tab=customers]){display:none}body[data-workspace=burmonte] .tabs button[data-tab=platform],body[data-workspace=burmonte] .tabs button[data-tab=instances]{display:none}
 </style>
 <script src="/session.js"></script><link rel="stylesheet" href="/eden/boot.css"><script src="/eden/boot.js" defer></script><link rel="stylesheet" href="/eden/workspace.css"><script src="/eden/workspace.js" defer></script><script src="/eden/console.js" defer></script><link rel="stylesheet" href="/eden/console.css"><style>.client-view .panel.keys,.client-view .tabs [data-tab=nexus],.client-view .tabs [data-tab=platform],.client-view .tabs [data-tab=health],.client-view .workspace-nav a[href="/system"]{display:none!important}</style>
-<script>fetch("/api/auth/me").then(r=>r.ok?r.json():null).then(a=>{if(a&&a.role!=="admin")document.documentElement.classList.add("client-view")}).catch(()=>{});</script></head>
+<script>fetch("/api/auth/me").then(r=>r.ok?r.json():null).then(a=>{if(a&&a.role!=="admin")document.documentElement.classList.add("client-view")}).catch(()=>{});</script><style>body[data-workspace=burmonte] [data-tab=nexus],body[data-workspace=burmonte] [data-tab=health],body[data-workspace=burmonte] [data-tab=controlhub],body[data-workspace=burmonte] [data-tab=platform],body[data-workspace=burmonte] [data-specialist]{display:none!important}</style></head>
 <body><script>document.body.dataset.workspace=location.pathname==="/burmonte"?"burmonte":"platform";</script><div class="shell">
 <aside class="rail">
   <div class="brand">
@@ -727,7 +727,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
         </div>
 
         <!-- Bot 2: CHAPPA BOT (Master Tool / AI Companion) -->
-        <div style="background: var(--field); border: 1px solid var(--line); border-radius: 18px; padding: 20px; display:flex; flex-direction:column; gap:14px;">
+        <div data-specialist="chappa" style="background: var(--field); border: 1px solid var(--line); border-radius: 18px; padding: 20px; display:flex; flex-direction:column; gap:14px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <div>
               <h3 style="font-size: 16px; font-weight: 800; color: var(--ink); margin: 0;">Chappa Bot</h3>
@@ -766,7 +766,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
         </div>
 
         <!-- Bot 3: QUANTGENT (Specialized Financial & Trading Bot) -->
-        <div style="background: linear-gradient(145deg, rgba(16, 28, 24, 0.9), rgba(12, 19, 28, 0.95)); border: 1px solid rgba(0, 230, 118, 0.3); border-radius: 18px; padding: 20px; display:flex; flex-direction:column; gap:14px; box-shadow: 0 4px 20px rgba(0, 230, 118, 0.08);">
+        <div data-specialist="quantgent" style="background: linear-gradient(145deg, rgba(16, 28, 24, 0.9), rgba(12, 19, 28, 0.95)); border: 1px solid rgba(0, 230, 118, 0.3); border-radius: 18px; padding: 20px; display:flex; flex-direction:column; gap:14px; box-shadow: 0 4px 20px rgba(0, 230, 118, 0.08);">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <div>
               <h3 style="font-size: 16px; font-weight: 800; color: #00e676; margin: 0; display:flex; align-items:center; gap:6px;">
@@ -790,7 +790,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
           <div style="border-top: 1px solid rgba(0, 230, 118, 0.2); padding-top: 12px; display:flex; flex-direction:column; gap:10px; font-size: 13px; color: var(--ink);">
             <label style="display:flex; justify-content:space-between; align-items:center;">
               <span>Share Technical Bias with BURMONTE Bot</span>
-              <input type="checkbox" id="quantgentShareBurmonte" checked>
+              <input type="checkbox" id="quantgentShareBurmonte">
             </label>
             <label style="display:flex; justify-content:space-between; align-items:center;">
               <span>Proprietary Trade Signals (Air-gapped)</span>
@@ -2096,6 +2096,7 @@ socket.emit('get_usage');
 
 /* ================= TABS ================= */
 function showTab(name){
+  if(document.body.dataset.workspace==='burmonte'&&!['live','chats','customers','shutdown','knowledge','learning','settings'].includes(name))name='live';
   document.querySelectorAll('.tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   document.querySelectorAll('main > .panel[data-tab]').forEach(p => p.classList.toggle('tab-off', p.dataset.tab !== name));
   document.querySelectorAll('main > .panel[data-tab]').forEach(p=>{if(p.dataset.tab===name)p.querySelectorAll('iframe[data-src]').forEach(frame=>{if(!frame.hasAttribute('src'))frame.src=frame.dataset.src;});});
@@ -2331,9 +2332,9 @@ socket.emit('get_scores');
 let startTab = 'live';
 try { startTab = localStorage.getItem(document.body.dataset.workspace==='burmonte'?'burmonte_tab':'eden_tab') || (document.body.dataset.workspace==='burmonte'?'live':'platform'); } catch (e) {}
 if(document.body.dataset.workspace==='platform'&&!['platform','health','instances','customers'].includes(startTab))startTab='platform';
-if(document.body.dataset.workspace==='burmonte'&&['platform','instances'].includes(startTab))startTab='live';
+if(document.body.dataset.workspace==='burmonte'&&!['live','chats','customers','shutdown','knowledge','learning','settings'].includes(startTab))startTab='live';
 showTab(startTab);
-if(document.body.dataset.workspace==='burmonte'){document.querySelector('.brand h1').innerHTML='Burmonte <em>Bot</em>';document.querySelector('.brand p').textContent='Business WhatsApp console, v2.1.0';}
+if(document.body.dataset.workspace==='burmonte'){document.querySelector('.brand h1').innerHTML='Burmonte <em>Bot</em>';document.querySelector('.brand p').textContent='Business WhatsApp console, v2.3.0';}
 renderQueue();
 
 renderPeople(); renderThread(); setQr('wait', 'Waiting for a QR code…');
@@ -2642,7 +2643,7 @@ document.addEventListener('DOMContentLoaded', () => {
               name: "Quantgent (Trading & Quant Radar)",
               clientFacing: true,
               permissions: {
-                shareWithBurmonte: qShare ? qShare.checked : true,
+                shareWithBurmonte: qShare ? qShare.checked : false,
                 isolatedSignals: qIso ? qIso.checked : true,
                 useClientOpenAI: qOpenAI ? qOpenAI.checked : false
               }
@@ -3606,5 +3607,5 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.workspace-nav a').forEach(function(a){if(a.getAttribute('href')===p)a.setAttribute('aria-current','page')});
 })();
 </script>
-</body>
+<script>if(document.body.dataset.workspace==='burmonte'){document.querySelectorAll('[data-specialist]').forEach(e=>e.remove());}</script></body>
 </html>

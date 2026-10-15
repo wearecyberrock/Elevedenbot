@@ -1,12 +1,14 @@
 // Chappa Frontend Controller
 
 const socket = io();
+window.ChappaSocket=socket;
 
 // State
 let allTools = [];
 let activeTool = null;
 let activeCommand = null;
 let currentRunId = null;
+const completedRuns = new Map();
 let rawOutputBuffer = '';
 let lastRunDetails = null; // Stored for inspect / re-run context
 let activeTargetPaneId = 'main'; // Target split terminal pane
@@ -96,13 +98,13 @@ socket.on('run_started', (data) => {
   }
 
   const targetPane = document.getElementById(activeTargetPaneId === 'main' ? 'main-terminal-pane' : `terminal-pane-${activeTargetPaneId.replace('pane-', '')}`);
-  const targetCodeEl = targetPane ? (targetPane.querySelector('code') || rawTerminalCode) : rawTerminalCode;
+  const targetCodeEl = targetPane ? (targetPane.querySelector('.output-content-area code') || rawTerminalCode) : rawTerminalCode;
   
   if (!isQueueRunning) {
     if (targetCodeEl) targetCodeEl.innerHTML = formatUbuntuTerminal('', true);
   }
 
-  parsedOutputView.innerHTML = `<div class="empty-output"><i class="fa-solid fa-terminal fa-fade"></i> [Executing in local shell] <code>${escapeHtml(data.fullCommandStr)}</code></div>`;
+  parsedOutputView.innerHTML = `<div class="empty-output"><i class="fa-solid fa-terminal fa-fade"></i> [Executing on the connected host] <code>${escapeHtml(data.fullCommandStr)}</code></div>`;
 
   // Auto switch to Raw Terminal view for raw/interactive programs so live output is visible immediately
   if (data.outputParser === 'raw' || data.toolId === 'hackingtool') {
@@ -113,10 +115,11 @@ socket.on('run_started', (data) => {
 socket.on('run_output', (data) => {
   if (!currentRunId || data.runId === currentRunId) {
     rawOutputBuffer += data.chunk;
+    if(term && activeTargetPaneId==='main')term.write(data.chunk.replace(/\r?\n/g,'\r\n'));
 
     // Send formatted chunk to targeted split pane or main terminal
     const targetPane = document.getElementById(activeTargetPaneId === 'main' ? 'main-terminal-pane' : `terminal-pane-${activeTargetPaneId.replace('pane-', '')}`);
-    const targetCodeEl = targetPane ? (targetPane.querySelector('code') || rawTerminalCode) : rawTerminalCode;
+    const targetCodeEl = targetPane ? (targetPane.querySelector('.output-content-area code') || rawTerminalCode) : rawTerminalCode;
     
     if (targetCodeEl) {
       targetCodeEl.innerHTML = formatUbuntuTerminal(rawOutputBuffer, true);
@@ -137,6 +140,7 @@ socket.on('run_output', (data) => {
 });
 
 socket.on('run_completed', (data) => {
+  completedRuns.set(data.runId,data);if(completedRuns.size>200)completedRuns.delete(completedRuns.keys().next().value);
   if (!currentRunId || data.runId === currentRunId) {
     setRunningState(false);
     lastExitCode = data.exitCode;
@@ -150,7 +154,7 @@ socket.on('run_completed', (data) => {
 
     // Render completed terminal view (no blinking cursor)
     const targetPane = document.getElementById(activeTargetPaneId === 'main' ? 'main-terminal-pane' : `terminal-pane-${activeTargetPaneId.replace('pane-', '')}`);
-    const targetCodeEl = targetPane ? (targetPane.querySelector('code') || rawTerminalCode) : rawTerminalCode;
+    const targetCodeEl = targetPane ? (targetPane.querySelector('.output-content-area code') || rawTerminalCode) : rawTerminalCode;
     if (targetCodeEl) {
       targetCodeEl.innerHTML = formatUbuntuTerminal(rawOutputBuffer, false);
     }
@@ -161,6 +165,7 @@ socket.on('run_completed', (data) => {
     if (!isQueueRunning) {
       renderParsedOutput(data.stdout || rawOutputBuffer, activeCommand ? activeCommand.output_parser : 'raw');
     }
+    currentRunId=null;
   }
 });
 const toolListEl = document.getElementById('tool-list');
@@ -433,7 +438,7 @@ function renderToolList(tools) {
         itemEl.onclick = () => selectTool(tool);
         itemEl.innerHTML = `
           <div class="tool-item-icon"><i class="fa-solid fa-terminal"></i></div>
-          <div class="tool-item-name">${escapeHtml(tool.name)}</div>
+          <div class="tool-item-name">${escapeHtml(tool.name)}${['missing','not_configured'].includes(tool.binaryAvailability)?'<small class="cloud-tool-missing">Not available on this server</small>':''}</div>
         `;
       }
       groupEl.appendChild(itemEl);
@@ -468,9 +473,10 @@ function selectTool(tool) {
       launchBtn.disabled = true;
       launchBtn.innerText = '⏳ Booting God\'s Eye View...';
       try {
-        await fetch('/api/godeye/boot', { method: 'POST' });
-      } catch (e) {}
-      window.open(tool.web_url || 'http://localhost:4173', '_blank');
+        const response=await fetch('/api/godeye/boot',{method:'POST'});const data=await response.json();
+        if(!response.ok||!data.running||!data.url)throw new Error(data.error||'The viewer needs a reachable server URL.');
+        window.open(data.url,'_blank','noopener');
+      }catch(e){if(window.showToast)showToast(e.message,'error');else alert(e.message);}
       launchBtn.disabled = false;
       launchBtn.innerHTML = '🚀 Boot Up & Open in New Tab ↗';
     };
@@ -533,7 +539,7 @@ function selectCommand(cmd, tabBtnEl) {
     tabBtnEl.classList.add('active');
   }
 
-  commandDescEl.textContent = cmd.description || 'Fill in form fields to execute this command.';
+  commandDescEl.textContent = (cmd.description || 'Fill in form fields to execute this command.') + (activeTool?.availability?.reason ? ' · '+activeTool.availability.reason : '');
   renderFormFields(cmd.fields || []);
   updateCommandPreview(true);
 }
@@ -696,7 +702,7 @@ function checkFormValidity() {
     if (inp.classList.contains('invalid')) allValid = false;
   });
 
-  runBtn.disabled = !allValid;
+  runBtn.disabled = !allValid || (activeTool && ['missing','not_configured'].includes(activeTool.binaryAvailability));
 }
 
 // Gather Current Form Values
@@ -795,14 +801,6 @@ async function handleRunClick() {
     return;
   }
 
-  // Send command to embedded Ubuntu terminal with clean line replacement and Enter
-  const fullCmd = previewTextEl.textContent.trim();
-  if (fullCmd) {
-    socket.emit('pty_input', '\x15' + fullCmd + '\r');
-    if (toggleRawBtn) toggleRawBtn.click();
-    if (term) term.focus();
-  }
-
   await executeCommandDirect(activeTool.id, activeCommand.id, vals);
 }
 
@@ -833,12 +831,6 @@ function showDangerConfirmation(tool, cmd, fieldVals) {
 
   modalProceedBtn.onclick = async () => {
     confirmModal.classList.add('hidden');
-    const fullCmd = previewTextEl.textContent.trim();
-    if (fullCmd) {
-      socket.emit('pty_input', '\x15' + fullCmd + '\r');
-      if (toggleRawBtn) toggleRawBtn.click();
-      if (term) term.focus();
-    }
     await executeCommandDirect(tool.id, cmd.id, fieldVals);
   };
 }
@@ -847,6 +839,7 @@ function showDangerConfirmation(tool, cmd, fieldVals) {
 async function executeCommandDirect(toolId, commandId, fieldValues, customCwd) {
   try {
     setRunningState(true);
+    if(socket?.connected)socket.emit('pty_input','\x15');
     const cwd = customCwd || (globalCwdSelect ? globalCwdSelect.value : '~');
     const res = await fetch('/api/run', {
       method: 'POST',
@@ -861,7 +854,8 @@ async function executeCommandDirect(toolId, commandId, fieldValues, customCwd) {
       return;
     }
 
-    currentRunId = data.runId;
+    currentRunId = completedRuns.has(data.runId)?null:data.runId;
+    if(!currentRunId)setRunningState(false);
     lastRunDetails = {
       tool: activeTool,
       command: activeCommand,
@@ -890,7 +884,7 @@ async function executeCommandDirect(toolId, commandId, fieldValues, customCwd) {
     // Smoothly scroll output viewer into view so it is never clipped
     const outPanel = document.getElementById('output-panel');
     if (outPanel) {
-      outPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      outPanel.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth', block: 'nearest' });
     }
 
     return data;
@@ -909,6 +903,7 @@ function setRunningState(running) {
     cancelBtn.classList.remove('hidden');
   } else {
     runBtn.disabled = false;
+    checkFormValidity();
     runBtnText.textContent = 'Run Command';
     cancelBtn.classList.add('hidden');
   }
@@ -1542,7 +1537,7 @@ function setupEventListeners() {
         updateQueueUI();
         const runRes = await executeCommandDirect(next.tool.id, next.command.id, next.fieldValues);
         if (runRes && runRes.runId) {
-          await new Promise((resolve) => {
+          if(!completedRuns.has(runRes.runId))await new Promise((resolve) => {
             const onDone = (d) => {
               if (d.runId === runRes.runId) {
                 socket.off('run_completed', onDone);
@@ -1565,6 +1560,7 @@ function setupEventListeners() {
 
   clearOutputBtn.addEventListener('click', () => {
     rawOutputBuffer = '';
+    if(term)term.clear();
     rawTerminalCode.textContent = '';
     parsedOutputView.innerHTML = `<div class="empty-output">Console cleared.</div>`;
     outputMetaStatus.className = 'output-status idle';
@@ -1600,6 +1596,7 @@ function setupEventListeners() {
           })
         });
         const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Request failed');
         if (data.success) {
           saveActionBtn.innerHTML = '<i class="fa-solid fa-check"></i> Saved!';
           setTimeout(() => saveActionBtn.innerHTML = '<i class="fa-regular fa-bookmark"></i> Save Preset', 2000);
@@ -1701,13 +1698,14 @@ function setupEventListeners() {
           body: JSON.stringify({ path: dir, target: 'vscode' })
         });
         const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Request failed');
         if (data.success) {
           rawOutputBuffer += `\n[VS Code] Opening ${dir} in VS Code (${data.path})...\n`;
           if (rawTerminalCode) rawTerminalCode.innerHTML = formatUbuntuTerminal(rawOutputBuffer, false);
           if (toggleRawBtn) toggleRawBtn.click();
         }
       } catch (e) {
-        console.error('Failed to open VS Code:', e);
+        showToast(e.message, 'error');
       }
     };
   }
@@ -1723,13 +1721,14 @@ function setupEventListeners() {
           body: JSON.stringify({ path: dir, target: 'explorer' })
         });
         const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Request failed');
         if (data.success) {
           rawOutputBuffer += `\n[Explorer] Opening folder ${dir} in Windows File Explorer...\n`;
           if (rawTerminalCode) rawTerminalCode.innerHTML = formatUbuntuTerminal(rawOutputBuffer, false);
           if (toggleRawBtn) toggleRawBtn.click();
         }
       } catch (e) {
-        console.error('Failed to open Explorer:', e);
+        showToast(e.message, 'error');
       }
     };
   }
@@ -1740,7 +1739,7 @@ function setupEventListeners() {
       loadFolderFilesForFields(globalCwdSelect.value);
       const dir = globalCwdSelect.value;
       if (!currentRunId && socket && socket.connected) {
-        socket.emit('pty_input', `\x15cd ${dir === '~' ? '~' : '"' + dir + '"'}\r`);
+        socket.emit('pty_input', `\x15cd -- ${dir === '~' ? '~' : "'" + dir.replace(/'/g, "'\\''") + "'"}\r`);
         setTimeout(() => {
           updateCommandPreview(true);
         }, 300);
@@ -1801,8 +1800,8 @@ async function refreshDirectories() {
       globalCwdSelect.innerHTML = '';
       data.directories.forEach(d => {
         const opt = document.createElement('option');
-        opt.value = d.value;
-        opt.textContent = d.label;
+        opt.value = typeof d==='string'?d:d.value;
+        opt.textContent = typeof d==='string'?d:d.label;
         if (d.value === currentVal) opt.selected = true;
         globalCwdSelect.appendChild(opt);
       });
@@ -2199,6 +2198,7 @@ let compiledChainString = '';
 async function executeCustomChainDirect(compiledCommand, chainName, chainId, customCwd) {
   try {
     setRunningState(true);
+    if(socket?.connected)socket.emit('pty_input','\x15');
     const cwd = customCwd || (globalCwdSelect ? globalCwdSelect.value : '~');
 
     // Switch to raw terminal view so operator sees live output stream
@@ -2206,12 +2206,6 @@ async function executeCustomChainDirect(compiledCommand, chainName, chainId, cus
 
     // Populate terminal input bar and staged header badge for operator visibility
     syncCommandToUbuntuTerminal(compiledCommand, true, true);
-
-    // Execute directly in real Ubuntu bash PTY session
-    if (compiledCommand) {
-      socket.emit('pty_input', '\x15' + compiledCommand + '\r');
-      if (term) term.focus();
-    }
 
     const res = await fetch('/api/chains/run', {
       method: 'POST',
@@ -2229,7 +2223,8 @@ async function executeCustomChainDirect(compiledCommand, chainName, chainId, cus
       throw new Error(data.error || 'Execution failed');
     }
 
-    currentRunId = data.runId;
+    currentRunId = completedRuns.has(data.runId)?null:data.runId;
+    if(!currentRunId)setRunningState(false);
   } catch (err) {
     setRunningState(false);
     outputMetaStatus.className = 'output-status error';

@@ -7,7 +7,7 @@ const { canAccessTenant, isFullClient, ALL } = require("./policy");
 // user management, diagnostics and anything that runs commands or reads files on the server itself.
 const SYSTEM_PAGES = new Set(["/", "/system", "/access", "/platform"]);
 const SYSTEM_API = ["/api/access/", "/api/system/", "/api/manager/", "/api/rules/"];
-const SERVER_SHELL_API = ["/api/run", "/api/pty/", "/api/tools/exec", "/api/godeye/", "/api/tree", "/api/directories"];
+const SERVER_SHELL_API = ["/api/run", "/api/pty/", "/api/tools/exec", "/api/godeye/", "/api/tree", "/api/directories", "/api/ls", "/api/inspect", "/api/open-external", "/api/chappa/runtime", "/api/chains/", "/api/saved-actions", "/api/custom-tools", "/api/antigravity-inbox", "/api/dir-files", "/api/cancel"];
 function isSystemPath(p, env = process.env) {
   if (SYSTEM_PAGES.has(p) || SYSTEM_API.some((x) => p.startsWith(x))) return true;
   return env.CLIENT_SHELL_ACCESS !== "true" && SERVER_SHELL_API.some((x) => p === x || p.startsWith(x.endsWith("/") ? x : x + "/"));
@@ -184,7 +184,8 @@ class AccessService {
       // Meta's WhatsApp webhook has no login; it is protected by the verify token and a signed body (instances/routes.js).
       if (req.path.startsWith('/webhook/whatsapp/') && /^[a-z0-9][a-z0-9_-]{0,47}$/.test(req.path.slice(18))) return next();
       // Quantgent Trader is a public, self-service product with its own login (quantRoutes.js), not the admin login.
-      if (req.path === '/quantgent/trader' || req.path.startsWith('/api/quant/')) return next();
+      if (['/eden/core.js','/eden/specialist.js','/eden/specialist.css'].includes(req.path)) return next();
+      if (['/quantgent','/quantgent/','/quantgent/trader'].includes(req.path) || req.path.startsWith('/api/quant/')) return next();
       const actor = this.actor(req);
       if (!actor) {
         if (

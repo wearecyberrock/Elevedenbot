@@ -27,6 +27,7 @@
     background:#ffffff;border:1px solid #d9e1e7;box-shadow:0 30px 80px rgba(20,34,59,.35);
     opacity:0;transform:translateY(14px) scale(.98);transition:opacity .18s,transform .18s}
   .edc-panel.in{opacity:1;transform:none}
+  .edc-panel[hidden]{display:none!important}
   @media(prefers-color-scheme:dark){.edc-panel{background:#0B2239;color:#E7F0F7;border-color:#1D3B58}}
   html[data-theme=dark] .edc-panel,[data-theme=dark] .edc-panel{background:#0B2239;color:#E7F0F7;border-color:#1D3B58}
 

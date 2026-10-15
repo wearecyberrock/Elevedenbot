@@ -131,4 +131,5 @@ async function main() {
   console.log('ALL ACCEPTANCE TESTS PASSED!');
 }
 
-main().then(() => process.exit(0)).catch(e => { restoreFs(); console.error('FAILED:', e); process.exit(1); });
+// Let pending persistence work drain before Node shuts down its WASM runtime.
+main().then(() => { process.exitCode = 0; }).catch(e => { restoreFs(); console.error('FAILED:', e); process.exitCode = 1; });

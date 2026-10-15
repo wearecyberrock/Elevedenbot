@@ -39,10 +39,13 @@ const TEST_SCRIPTS = [
   { name: 'Multi-Tenant Client Registry', file: 'test_client_registry.js' },
   { name: 'API Gateway & Fallback Router', file: 'test_gateway_and_manager.js' },
   { name: 'Quantbot Risk & Stop-Loss Engine', file: 'test_quant_engine.js' },
+  { name: 'Chappa Local Windows and Cloud Host Compatibility', file:'test_chappa_runtime.js' },
   { name: 'Chappa Deployer & Tool Catalog', file: 'test_chappa_deploy_and_catalog.js' },
   { name: 'High-Concurrency Load Simulation', file: 'test_stage1_5_load_simulation.js' },
   { name: 'Official WhatsApp Business API', file: 'test_whatsapp_cloud_api.js' },
-  { name: 'Quantgent Trader', file: 'test_quantgent_trader.js' }
+  { name: 'Quantgent Trader', file: 'test_quantgent_trader.js' },
+  { name: 'Quantgent Quantitative Research & Execution Safety', file: 'test_quantgent_research.js' },
+  { name: 'Quantgent Trading Workstation', file: 'test_quantgent_workstation.js' }
 ];
 
 console.log('==============================================================================');

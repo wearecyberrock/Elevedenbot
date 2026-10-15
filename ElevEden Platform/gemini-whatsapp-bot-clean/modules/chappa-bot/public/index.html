@@ -3,18 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CHAPPA — GUI Command Builder for CLI Tools</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Ubuntu+Mono:ital,wght@0,400;0,700;1,400&family=Ubuntu:wght@400;500;700&display=swap" rel="stylesheet">
+  <title>Eden · Chappa Operations</title>
+
+
+
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./vendor/xterm.css">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
   <script src="/socket.io/socket.io.js"></script>
   <script src="./vendor/xterm.js"></script>
   <script src="./vendor/addon-fit.js"></script>
-<script src="/session.js"></script><link rel="stylesheet" href="/eden/boot.css"><script src="/eden/boot.js" data-bot="chappa" defer></script><link rel="stylesheet" href="/eden/workspace.css"><script src="/eden/workspace.js" defer></script><script src="/eden/console.js" defer></script><script src="./chappa-matrix.js" defer></script></head>
-<body>
+<script src="/session.js"></script><link rel="stylesheet" href="/eden/boot.css"><script src="/eden/boot.js" data-bot="chappa" defer></script><link rel="stylesheet" href="/eden/workspace.css"><script src="/eden/workspace.js" defer></script><script src="./chappa-matrix.js" defer></script><link rel="stylesheet" href="/eden/specialist.css"><link rel="stylesheet" href="./operations.css"><script src="/eden/core.js" defer></script><script src="/eden/console.js" defer></script><script src="/eden/specialist.js" defer></script><script src="./operations.js" defer></script></head>
+<body data-eden-mode="chappa">
   <div class="app-layout">
     <!-- Sidebar / Tool Navigator -->
     <aside class="sidebar">
@@ -22,10 +22,11 @@
         <div class="logo-icon"><i class="fa-solid fa-terminal"></i></div>
         <div>
           <h1 class="brand-title">CHAPPA</h1>
-          <span class="brand-subtitle">CLI GUI Engine v1.0</span>
+          <span class="brand-subtitle">EDEN OPERATIONS · v2.3</span>
         </div>
       </div>
 
+      <div class="eden-specialist-mount" data-eden-specialist="chappa"></div>
       <div class="search-box">
         <i class="fa-solid fa-magnifying-glass search-icon"></i>
         <input type="text" id="tool-search" placeholder="Search CLI tools..." autocomplete="off">
@@ -65,19 +66,12 @@
           <span id="active-danger-badge" class="danger-badge low">low danger</span>
           <span id="active-sudo-badge" class="sudo-badge hidden"><i class="fa-solid fa-lock"></i> sudo</span>
         </div>
-        
+
         <!-- Global Environment Directory Selector -->
         <div class="global-env-wrapper">
           <label class="env-label" for="global-cwd-select"><i class="fa-solid fa-folder-tree"></i> Active Directory:</label>
           <select id="global-cwd-select" class="global-cwd-select" title="Change Ubuntu Environment Directory">
-            <option value="~">Entire Home (~ / /home/code)</option>
-            <option value="theHarvester">theHarvester (~/theHarvester)</option>
-            <option value="my_osint_env">my_osint_env (~/my_osint_env)</option>
-            <option value="osint-toolkit">osint-toolkit (~/osint-toolkit)</option>
-            <option value="RED_HAWK">RED_HAWK (~/RED_HAWK)</option>
-            <option value="Blackeye">Blackeye (~/Blackeye)</option>
-            <option value="yuhtooredeye">yuhtooredeye (~/yuhtooredeye)</option>
-            <option value="Desktop">Desktop (/mnt/c/Users/shaki/Desktop)</option>
+            <option value="~">Loading host directories…</option>
           </select>
           <button id="open-explorer-btn" class="btn btn-sm btn-secondary" title="Open Ubuntu File Explorer & Search"><i class="fa-solid fa-folder-open"></i> Browse</button>
           <button id="open-vscode-btn" class="btn btn-sm btn-secondary" title="Open Active Directory in VS Code"><i class="fa-solid fa-code" style="color:#ff475c"></i> VS Code</button>
@@ -174,7 +168,7 @@
               <i class="fa-solid fa-terminal"></i> Paste Single Command Step:
             </label>
             <div class="chain-input-row">
-              <input type="text" id="chain-step-input" class="field-input chain-step-input" placeholder="e.g. pushd \\wsl.localhost\Ubuntu\home\code\placeholder" autocomplete="off">
+              <input type="text" id="chain-step-input" class="field-input chain-step-input" placeholder="Enter a command for this host" autocomplete="off">
               <button type="button" id="add-chain-btn" class="btn btn-purple">
                 <i class="fa-solid fa-link"></i> Add a Chain
               </button>
@@ -255,7 +249,7 @@
               </div>
               <div class="output-content-area">
                 <div id="raw-terminal-view" class="terminal-container" style="padding:6px; height:100%; box-sizing:border-box;">
-                  <div id="xterm-container" style="width:100%; height:100%;"></div>
+                  <div id="xterm-container" style="width:100%; height:100%;"></div><pre hidden aria-hidden="true"><code id="raw-terminal-code"></code></pre>
                 </div>
                 <div id="parsed-output-view" class="parsed-container hidden">
                   <div class="empty-output">Select a tool and click "Run Command" to view structured results.</div>
@@ -264,8 +258,8 @@
                   <div class="ai-header-bar">
                     <div class="ai-header-title">
                       <i class="fa-solid fa-brain" style="color:var(--primary)"></i>
-                      <strong>Gemini AI Intelligence Review</strong>
-                      <span class="ai-model-tag"><i class="fa-solid fa-bolt"></i> gemini-3.8-flash</span>
+                      <strong>Eden · AI Output Review</strong>
+                      <span class="ai-model-tag"><i class="fa-solid fa-bolt"></i> Assigned AI provider</span>
                     </div>
                     <button class="btn btn-sm btn-primary" id="trigger-ai-review-btn">
                       <i class="fa-solid fa-wand-magic-sparkles"></i> Review Output

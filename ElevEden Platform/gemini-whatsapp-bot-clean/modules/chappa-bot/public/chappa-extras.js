@@ -39,7 +39,7 @@ document.head.append(st);
 const btn = el('button', 'btn btn-sm btn-secondary', '<i class="fa-solid fa-sitemap"></i> Files'); btn.type = 'button'; btn.title = 'Navigate Ubuntu and PC folders';
 sel.before(btn);
 const P = el('div', 'hidden'); P.id = 'nav-panel';
-P.innerHTML = `<header><button data-go="~">Home</button><button data-go="/mnt/c/Users/shaki/Desktop">Desktop</button><button data-go="/home/code/yuhtooredeye">yuhtooredeye</button><button data-go="/mnt/c">PC (C:)</button><button data-go="/home/code/my_osint_env">my_osint_env</button><button id="nav-up">Up ..</button><input id="nav-q" placeholder="Filter this folder" style="flex:1;min-width:120px"><button id="nav-use" class="go">Use this folder</button></header>
+P.innerHTML = `<header><button data-go="~">Home</button><button id="nav-up">Up ..</button><input id="nav-q" placeholder="Filter this folder" style="flex:1;min-width:120px"><button id="nav-use" class="go">Use this folder</button></header>
 <div id="nav-path"></div><div id="nav-list"></div>
 <div id="nav-detail"><b id="nav-file"></b><textarea id="nav-text" rows="6" readonly></textarea>
 <b>Custom commands <small style="color:var(--text-muted)">use {name} for inputs, e.g. -d {domain} -b all</small></b><div id="nav-cmds"></div>

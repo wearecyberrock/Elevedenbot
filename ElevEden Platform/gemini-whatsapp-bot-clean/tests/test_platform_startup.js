@@ -82,6 +82,12 @@ const fs = require("fs"),
       await new Promise((r) => setTimeout(r, 100));
     }
     assert(ready, "Application did not become ready: " + output.slice(-1800));
+    const tradingEntry = await fetch(base + '/quantgent/', {redirect:'manual'});
+    assert.equal(tradingEntry.status,302);
+    assert.equal(tradingEntry.headers.get('location'),'/quantgent/trader');
+    assert.equal((await fetch(base + '/quantgent/trader')).status,200);
+    assert.equal((await fetch(base + '/api/quant/workspace')).status,401,'trader data needs its own login');
+    assert.equal((await fetch(base + '/quantgent/study',{redirect:'manual'})).status,302,'legacy study stays behind the platform login');
     const auth = await fetch(base + "/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

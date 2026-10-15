@@ -181,6 +181,8 @@ customer data or results. If you are unsure, say so. The operator's role is "${a
   }
 });
 
+app.get(['/quantgent','/quantgent/'], (req,res) => res.redirect('/quantgent/trader'));
+app.get('/quantgent/study', (req,res) => res.sendFile(path.join(__dirname,'modules','quantgent','public','index.html')));
 app.use('/quantgent', express.static(path.join(__dirname, 'modules', 'quantgent', 'public')));
 
 // ---- QUANTGENT & TRADINGVIEW WEBHOOK API ROUTES ----

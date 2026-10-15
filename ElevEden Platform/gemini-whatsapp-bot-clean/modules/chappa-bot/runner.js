@@ -1,6 +1,8 @@
 const { spawn } = require('child_process');
 const { validateField } = require('./validators');
 const crypto = require('crypto');
+const runtime = require('./runtime');
+const fs = require('fs');
 
 /**
  * Builds an argument array safely by substituting placeholder values.
@@ -61,7 +63,7 @@ class CommandRunner {
     this.toolLoader = toolLoader;
     this.historyDb = historyDb;
     this.io = io;
-    this.homeDir = process.platform === 'win32' ? '/home/code' : process.cwd();
+    this.homeDir = process.platform === 'win32' ? runtime.wsl().home : runtime.root();
     this.activeProcesses = new Map(); // runId -> childProcess
   }
 
@@ -79,6 +81,8 @@ class CommandRunner {
     if (!this.toolLoader.isBinaryAllowed(tool.binary)) {
       throw new Error(`Binary "${tool.binary}" is not in the system allowlist.`);
     }
+
+    if(process.platform!=='win32'&&runtime.toolState(tool).state!=='installed')throw new Error(runtime.toolState(tool).reason);
 
     // 3. Verify Command exists
     const cmd = tool.commands.find(c => c.id === commandId);
@@ -117,6 +121,7 @@ class CommandRunner {
       }
     }
 
+    if(process.platform==='win32')for(const field of fields){const v=sanitizedFieldValues[field.name];if(typeof v==='string'&&/^[a-z]:[\\/]|^\\\\wsl/i.test(v)&&(field.type==='path'||/path|folder|directory/i.test(field.name)))sanitizedFieldValues[field.name]=require('./desktop').toWsl(v,runtime.wsl());}
     const argArray = buildArgArray(cmd.args_template, fields, sanitizedFieldValues);
 
     // Normalize execution working directory (cwd)
@@ -124,11 +129,14 @@ class CommandRunner {
     if (executionCwd === '~' || executionCwd.startsWith('~/')) {
       executionCwd = executionCwd.replace(/^~/, this.homeDir);
     } else if (!executionCwd.startsWith('/') && !executionCwd.startsWith('\\')) {
-      // Relative path: anchor to /home/code/
+      // Relative paths belong to the configured execution workspace.
       executionCwd = `${this.homeDir}/${executionCwd}`;
     }
 
+    if(process.platform!=='win32'&&(!fs.existsSync(executionCwd)||!fs.statSync(executionCwd).isDirectory()))throw new Error('The selected server directory does not exist. Choose an existing workspace directory.');
+
     // Full terminal representation for display/logging
+    if(process.platform==='win32')executionCwd=require('./desktop').toWsl(cwd,runtime.wsl());
     const promptDisplay = executionCwd.startsWith(this.homeDir) ? executionCwd.replace(this.homeDir, '~') : executionCwd;
     const fullCmdStr = `${tool.requires_sudo ? 'sudo ' : ''}${tool.binary} ${argArray.map(a => a.includes(' ') ? `"${a}"` : a).join(' ')}`.trim();
 
@@ -165,10 +173,10 @@ class CommandRunner {
 
     // 7. Execute using WSL directly in the selected working directory
     const spawnBinary = process.platform === 'win32' ? 'wsl' : (tool.requires_sudo ? 'sudo' : tool.binary);
-    const wslPathEnv = 'PATH=/home/code/my_osint_env/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+    const wslPathEnv = 'PATH='+(process.env.CHAPPA_WSL_PATH||`${this.homeDir}/my_osint_env/bin:${this.homeDir}/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`);
     const spawnArgs = process.platform !== 'win32' ? (tool.requires_sudo ? ['-n', tool.binary, ...argArray] : argArray) : tool.requires_sudo
-      ? ['--cd', executionCwd, '-e', 'sudo', 'env', wslPathEnv, tool.binary, ...argArray]
-      : ['--cd', executionCwd, '-e', 'env', wslPathEnv, tool.binary, ...argArray];
+      ? ['--distribution',runtime.wsl().distro,'--cd', executionCwd, '-e', 'sudo', 'env', wslPathEnv, tool.binary, ...argArray]
+      : ['--distribution',runtime.wsl().distro,'--cd', executionCwd, '-e', 'env', wslPathEnv, tool.binary, ...argArray];
 
     let stdoutAcc = '';
     let stderrAcc = '';
@@ -268,6 +276,7 @@ class CommandRunner {
       const started = this.startCommand(options);
       const handler = (data) => {
         if (data.runId === started.runId) {
+          this.io.removeListener('run_completed',handler);
           resolve(data);
         }
       };
@@ -294,6 +303,7 @@ class CommandRunner {
       executionCwd = `${this.homeDir}/${executionCwd}`;
     }
 
+    if(process.platform==='win32')executionCwd=require('./desktop').toWsl(cwd,runtime.wsl());
     const promptDisplay = executionCwd.startsWith(this.homeDir) ? executionCwd.replace(this.homeDir, '~') : executionCwd;
     const fullCmdStr = compiledCommand.trim();
 
@@ -340,9 +350,9 @@ class CommandRunner {
       return `${op} ${targetPath.replace(/\\/g, '/')}`;
     });
 
-    const wslPathEnv = 'PATH=/home/code/my_osint_env/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+    const wslPathEnv = 'PATH='+(process.env.CHAPPA_WSL_PATH||`${this.homeDir}/my_osint_env/bin:${this.homeDir}/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`);
     const spawnBinary = process.platform === 'win32' ? 'wsl' : 'bash';
-    const spawnArgs = process.platform === 'win32' ? ['--cd', executionCwd, '-e', 'env', wslPathEnv, 'bash', '-c', normalizedCmd] : ['-c', normalizedCmd];
+    const spawnArgs = process.platform === 'win32' ? ['--distribution',runtime.wsl().distro,'--cd', executionCwd, '-e', 'env', wslPathEnv, 'bash', '-c', normalizedCmd] : ['-c', normalizedCmd];
 
     let stdoutAcc = '';
     let stderrAcc = '';

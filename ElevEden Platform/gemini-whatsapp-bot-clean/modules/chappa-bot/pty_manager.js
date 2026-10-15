@@ -16,7 +16,7 @@ class PtyManager {
     }
     this.bridgePath = wslBridge;
 
-    this.currentCwd = '~';
+    this.currentCwd = process.platform==='win32'?'~':require('./runtime').root();
     this.cols = 100;
     this.rows = 28;
     this.isStarting = false;
@@ -26,7 +26,8 @@ class PtyManager {
   }
 
   start(cwd = null) {
-    if (this.isStarting) return;
+    if (this.isStarting || this.closed) return;
+    clearTimeout(this.restartTimer);
     this.isStarting = true;
 
     if (this.process) {
@@ -40,21 +41,23 @@ class PtyManager {
 
     // Resolve WSL path if needed
     let wslCwd = this.currentCwd;
-    if (wslCwd.startsWith('C:\\') || wslCwd.startsWith('c:\\')) {
-      wslCwd = '/mnt/c/' + wslCwd.slice(3).replace(/\\/g, '/');
+    if (/^[a-z]:[\\/]/i.test(wslCwd)) {
+      wslCwd = '/mnt/' + wslCwd[0].toLowerCase() + '/' + wslCwd.slice(3).replace(/\\/g, '/');
     }
 
     const bridgeArgs = [this.bridgePath, wslCwd, String(this.cols), String(this.rows)];
     const command = process.platform === 'win32' ? 'wsl' : 'python3';
-    const args = process.platform === 'win32' ? ['--', 'python3', ...bridgeArgs] : bridgeArgs;
+    if(process.platform==='win32')bridgeArgs[1]=require('./desktop').toWsl(wslCwd,require('./runtime').wsl());
+    const args = process.platform === 'win32' ? ['--distribution',require('./runtime').wsl().distro,'--', 'python3', ...bridgeArgs] : bridgeArgs;
 
     try {
-      this.process = spawn(command, args, {
+      const child = spawn(command, args, {
         windowsHide: true,
         stdio: ['pipe', 'pipe', 'pipe']
       });
 
-      this.process.stdout.on('data', (chunk) => {
+      this.process = child;
+      child.stdout.on('data', (chunk) => {
         const str = chunk.toString('utf8');
         this.historyBuffer += str;
         if (this.historyBuffer.length > this.maxHistoryLength) {
@@ -63,13 +66,14 @@ class PtyManager {
         this.io.emit('pty_output', str);
       });
 
-      this.process.stderr.on('data', (chunk) => {
+      child.stderr.on('data', (chunk) => {
         const str = chunk.toString('utf8');
         this.historyBuffer += str;
         this.io.emit('pty_output', str);
       });
 
-      this.process.on('close', (code) => {
+      child.on('close', (code) => {
+        if(this.process!==child||this.closed)return;
         this.process = null;
         this.isStarting = false;
         this.crashCount = (this.crashCount || 0) + 1;
@@ -78,10 +82,11 @@ class PtyManager {
           return;
         }
         console.log(`[PtyManager] Ubuntu shell session ended (code ${code}). Retrying in 10s...`);
-        setTimeout(() => this.start(), 10000);
+        this.restartTimer=setTimeout(() => this.start(), 10000);
       });
 
-      this.process.on('error', (err) => {
+      child.on('error', (err) => {
+        if(this.process!==child)return;
         console.error('[PtyManager] Failed to spawn WSL PTY:', err);
         this.process = null;
         this.isStarting = false;
@@ -93,6 +98,11 @@ class PtyManager {
     } finally {
       this.isStarting = false;
     }
+  }
+
+  close() {
+    this.closed=true;clearTimeout(this.restartTimer);
+    const child=this.process;this.process=null;if(child)try{child.kill('SIGTERM');}catch{}
   }
 
   write(data) {

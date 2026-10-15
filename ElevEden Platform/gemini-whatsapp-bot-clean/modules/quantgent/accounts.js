@@ -38,7 +38,8 @@ class QuantAccounts {
   signup(email, password) {
     email = String(email || '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid email');
-    if (String(password || '').length < 8) throw new Error('Password must be at least 8 characters');
+    if (email.length > 254) throw new Error('Email is too long');
+    if (String(password || '').length < 8 || String(password).length > 256) throw new Error('Password must be 8 characters or more, at most 256');
     if (this.users[email]) throw new Error('That email already has an account');
     this.users[email] = { email, passwordHash: hash(password), plan: 'free', createdAt: Date.now(), deriv: null };
     this._save();
@@ -46,6 +47,7 @@ class QuantAccounts {
   }
   login(email, password) {
     email = String(email || '').trim().toLowerCase();
+    if (String(password || '').length > 256) throw new Error('Wrong email or password');
     const u = this.users[email];
     if (!u || !verify(password, u.passwordHash)) throw new Error('Wrong email or password');
     const token = crypto.randomBytes(32).toString('hex');
@@ -56,17 +58,21 @@ class QuantAccounts {
   actor(token) { const s = this.sessions.get(token); if (!s || s.expires < Date.now()) { if (s) this.sessions.delete(token); return null; } return this.users[s.email] || null; }
 
   // Store a Deriv OAuth token (demo or real) for a user. Encrypted; never sent back to the browser.
-  connectDeriv(email, { token, loginid, currency, isVirtual }) {
+  connectDeriv(email, { token, loginid, currency, isVirtual, appId }) {
     const u = this.users[email]; if (!u) throw new Error('Unknown account');
     if (!/^[A-Za-z0-9_\-]{8,128}$/.test(String(token || ''))) throw new Error('That Deriv token looks invalid');
-    u.deriv = { token: this._encrypt(token), loginid: String(loginid || ''), currency: String(currency || ''), isVirtual: isVirtual !== false, connectedAt: Date.now() };
+    if (appId !== undefined && !/^\d{1,12}$/.test(String(appId))) throw new Error('Use your numeric Deriv application ID');
+    if (Object.values(this.users).some(other => other.email !== email && (other.deriv?.loginid === String(loginid) || other.brokerLogins?.includes(String(loginid))))) throw new Error('This broker account is already assigned to another Quantgent login. Use that login to preserve its risk history.');
+    u.brokerLogins = [...new Set([...(u.brokerLogins || []),String(loginid)])];
+    u.deriv = { token: this._encrypt(token), appId: appId === undefined ? null : String(appId), loginid: String(loginid || ''), currency: String(currency || ''), isVirtual: isVirtual !== false, connectedAt: Date.now() };
     this._save();
     return this.public(u);
   }
   disconnectDeriv(email) { const u = this.users[email]; if (u) { u.deriv = null; this._save(); } }
   derivToken(email) { const u = this.users[email]; return u?.deriv ? this._decrypt(u.deriv.token) : null; }
   setPlan(email, plan) { const u = this.users[email]; if (u && ['free', 'pro'].includes(plan)) { u.plan = plan; this._save(); } return u ? this.public(u) : null; }
+  approveLive(email, on) { const u=this.users[email]; if(!u)throw new Error('Create the trader account first.');u.liveApproved=!!on;this._save();return this.public(u); }
 
-  public(u) { return { email: u.email, plan: u.plan, createdAt: u.createdAt, deriv: u.deriv ? { loginid: u.deriv.loginid, currency: u.deriv.currency, isVirtual: u.deriv.isVirtual, connectedAt: u.deriv.connectedAt } : null }; }
+  public(u) { return { email: u.email, plan: u.plan, liveApproved:!!u.liveApproved, appId:u.appId||null, createdAt: u.createdAt, deriv: u.deriv ? { appId:u.deriv.appId||null, loginid: u.deriv.loginid, currency: u.deriv.currency, isVirtual: u.deriv.isVirtual, connectedAt: u.deriv.connectedAt } : null }; }
 }
 module.exports = { QuantAccounts, hash, verify };

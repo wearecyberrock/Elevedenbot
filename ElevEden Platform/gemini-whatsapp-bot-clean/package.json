@@ -1,6 +1,6 @@
 {
   "name": "eleveden-platform",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "description": "ElevEden Modular Autonomous Multi-Agent Platform",
   "main": "index.js",
   "scripts": {
@@ -24,7 +24,15 @@
     "test:catalog": "node tests/test_catalog_lifecycle.js",
     "test:catalog-ui": "node tests/test_catalog_ui.js",
     "test:collective": "node tests/test_collective_workflows.js",
-    "test:collective-ui": "node tests/test_collective_ui.js"
+    "test:collective-ui": "node tests/test_collective_ui.js",
+    "quant:backtest": "node scripts/quantgent-backtest.js",
+    "test:quant-research": "node tests/test_quantgent_research.js",
+    "quant:simulate": "node scripts/quantgent-simulations.js",
+    "quant:access": "node scripts/quantgent-access.js",
+    "test:quant-workstation": "node tests/test_quantgent_workstation.js",
+    "test:quant-ui": "node tests/test_quantgent_workstation_ui.js",
+    "test:chappa-runtime": "node tests/test_chappa_runtime.js",
+    "test:chappa-ui": "node tests/test_chappa_ui.js"
   },
   "keywords": [],
   "author": "",
@@ -35,12 +43,15 @@
     "dotenv": "^18.0.4",
     "express": "^5.2.1",
     "express-basic-auth": "^1.2.0",
+    "https-proxy-agent": "7.0.6",
+    "lightweight-charts": "5.2.1",
     "openai": "^7.28.0",
     "qrcode": "^1.5.4",
     "qrcode-terminal": "^0.12.0",
     "sharp": "^0.35.5",
     "socket.io": "^4.8.4",
     "sql.js": "^1.14.2",
-    "whatsapp-web.js": "github:wwebjs/whatsapp-web.js#064a3d5a5a3dce1281a6a12740b5a7051339d154"
+    "whatsapp-web.js": "github:wwebjs/whatsapp-web.js#064a3d5a5a3dce1281a6a12740b5a7051339d154",
+    "ws": "8.21.3"
   }
 }

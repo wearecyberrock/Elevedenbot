@@ -45,7 +45,7 @@
         "shareChatData": false,
         "shareLlmKeys": false,
         "useClientOpenAI": false,
-        "shareWithBurmonte": true
+        "shareWithBurmonte": false
       }
     }
   },
