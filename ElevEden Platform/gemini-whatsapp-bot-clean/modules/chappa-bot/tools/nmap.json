@@ -1,0 +1,48 @@
+{
+  "id": "nmap",
+  "name": "Nmap Network Port Scanner",
+  "binary": "nmap",
+  "category": "Cyber Defense & Auditing",
+  "description": "Industry-standard network exploration tool and security/port scanner.",
+  "requires_sudo": false,
+  "danger_level": "medium",
+  "timeout_seconds": 300,
+  "commands": [
+    {
+      "id": "quick_scan",
+      "label": "Quick Common Ports Scan (-F)",
+      "description": "Rapidly scans top 100 most common ports on target host.",
+      "args_template": ["-F", "-Pn", "{target}"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "target",
+          "label": "Target Host / IP",
+          "type": "text",
+          "default": "127.0.0.1",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. 127.0.0.1 or example.com"
+        }
+      ]
+    },
+    {
+      "id": "service_detect",
+      "label": "Service & Version Detection (-sV)",
+      "description": "Probes open ports to determine service and software version.",
+      "args_template": ["-sV", "-Pn", "{target}"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "target",
+          "label": "Target Host / IP",
+          "type": "text",
+          "default": "127.0.0.1",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. 127.0.0.1 or example.com"
+        }
+      ]
+    }
+  ]
+}

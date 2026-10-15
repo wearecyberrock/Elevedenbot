@@ -235,6 +235,56 @@ Provide a direct, technical breakdown:
     res.json({ success: true, running: false });
   });
 
+  // Super OSINT & Defense Endpoints
+  app.post('/api/osint/scan', express.json(), (req, res) => {
+    try {
+      const target = String(req.body?.target || '').trim();
+      const type = String(req.body?.type || 'auto').trim();
+      if (!target) return res.status(400).json({ error: 'Target is required' });
+      const scriptPath = path.join(__dirname, 'scripts', 'super_osint.py');
+      const pyBin = process.platform === 'win32' ? 'py' : 'python3';
+      const pyArgs = process.platform === 'win32' ? ['-3', scriptPath, target, '--type', type, '--json'] : [scriptPath, target, '--type', type, '--json'];
+      const child = spawn(pyBin, pyArgs, { windowsHide: true });
+      let stdout = '', stderr = '';
+      child.stdout.on('data', d => stdout += d.toString('utf8'));
+      child.stderr.on('data', d => stderr += d.toString('utf8'));
+      child.on('close', code => {
+        try {
+          const parsed = JSON.parse(stdout);
+          res.json({ success: true, data: parsed });
+        } catch (e) {
+          res.json({ success: code === 0, raw: stdout || stderr });
+        }
+      });
+      child.on('error', err => res.status(500).json({ error: err.message }));
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get('/api/defense/audit', (req, res) => {
+    try {
+      const scriptPath = path.join(__dirname, 'scripts', 'defense_guard.py');
+      const pyBin = process.platform === 'win32' ? 'py' : 'python3';
+      const pyArgs = process.platform === 'win32' ? ['-3', scriptPath, '--json'] : [scriptPath, '--json'];
+      const child = spawn(pyBin, pyArgs, { windowsHide: true });
+      let stdout = '', stderr = '';
+      child.stdout.on('data', d => stdout += d.toString('utf8'));
+      child.stderr.on('data', d => stderr += d.toString('utf8'));
+      child.on('close', code => {
+        try {
+          const parsed = JSON.parse(stdout);
+          res.json({ success: true, report: parsed });
+        } catch (e) {
+          res.json({ success: code === 0, raw: stdout || stderr });
+        }
+      });
+      child.on('error', err => res.status(500).json({ error: err.message }));
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
   // Mount to app under /chappa
   app.use('/chappa', router);
   return { getAvailability:()=>toolLoader.getAll().map(t=>({id:t.id,binary:t.binary,...runtime.toolState(t)})),close:()=>{ptyManager.close?.();if(godEyeProcess)godEyeProcess.kill('SIGTERM');} };

@@ -1,0 +1,120 @@
+{
+  "id": "super_osint",
+  "name": "Super OSINT Universal Scanner",
+  "binary": "python3",
+  "category": "OSINT & Intelligence",
+  "description": "Multi-vector intelligence scanner for identity, domains, subdomains, IPs, phone, crypto, files, and darknet leaks.",
+  "requires_sudo": false,
+  "danger_level": "low",
+  "timeout_seconds": 300,
+  "commands": [
+    {
+      "id": "scan_auto",
+      "label": "Omni-Scan (Auto-Detect Type)",
+      "description": "Automatically analyzes input target (email, username, domain, IP, phone, crypto) and runs the corresponding intelligence chain.",
+      "args_template": ["modules/chappa-bot/scripts/super_osint.py", "{target}", "--type", "auto"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "target",
+          "label": "Target (Email / Username / Domain / IP / Crypto / Phone)",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. target@gmail.com, example.com, 185.220.101.5, or username"
+        }
+      ]
+    },
+    {
+      "id": "scan_person",
+      "label": "Identity & Username Footprint",
+      "description": "Scans 30+ top social platforms, code forges, and communities to map a target's online presence.",
+      "args_template": ["modules/chappa-bot/scripts/super_osint.py", "{username}", "--type", "person"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "username",
+          "label": "Target Username / Handle",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. j_doe, darkhacker"
+        }
+      ]
+    },
+    {
+      "id": "scan_domain",
+      "label": "Domain & Infrastructure Recon",
+      "description": "Extracts Certificate Transparency subdomains, DNS records, HTTP security headers, and common web ports.",
+      "args_template": ["modules/chappa-bot/scripts/super_osint.py", "{domain}", "--type", "domain"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "domain",
+          "label": "Target Domain",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. example.com"
+        }
+      ]
+    },
+    {
+      "id": "scan_email",
+      "label": "Email & Gravatar Intelligence",
+      "description": "Performs MX inspection, Gravatar profile extraction, and Google dork footprinting.",
+      "args_template": ["modules/chappa-bot/scripts/super_osint.py", "{email}", "--type", "email"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "email",
+          "label": "Target Email Address",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. target@company.com"
+        }
+      ]
+    },
+    {
+      "id": "scan_ip",
+      "label": "IP Telemetry & Geolocation",
+      "description": "Resolves PTR reverse DNS, ISP, ASN, Geolocation, and generates God's Eye 3D coordinates link.",
+      "args_template": ["modules/chappa-bot/scripts/super_osint.py", "{ip}", "--type", "ip"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "ip",
+          "label": "Target IP Address",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. 8.8.8.8"
+        }
+      ]
+    },
+    {
+      "id": "scan_darkweb",
+      "label": "Dark Web & Ransomware Intel",
+      "description": "Searches Ahmia Tor index and checks ransomware gang victim feeds.",
+      "args_template": ["modules/chappa-bot/scripts/super_osint.py", "{keyword}", "--type", "darkweb"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "keyword",
+          "label": "Search Keyword / Company / Domain",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. companyname.com or brand"
+        }
+      ]
+    }
+  ]
+}

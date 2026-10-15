@@ -47,7 +47,8 @@ const TEST_SCRIPTS = [
   { name: 'Quantgent Trader', file: 'test_quantgent_trader.js' },
   { name: 'Imported Quant Algorithms and Market Guards', file: 'test_quantgent_imports_and_context.js' },
   { name: 'Quantgent Quantitative Research & Execution Safety', file: 'test_quantgent_research.js' },
-  { name: 'Quantgent Trading Workstation', file: 'test_quantgent_workstation.js' }
+  { name: 'Quantgent Trading Workstation', file: 'test_quantgent_workstation.js' },
+  { name: 'Chappa Super OSINT & Defense Engine', file: 'test_super_osint_and_defense.js' }
 ];
 
 console.log('==============================================================================');

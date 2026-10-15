@@ -1,0 +1,48 @@
+{
+  "id": "exiftool",
+  "name": "ExifTool Media Forensics",
+  "binary": "exiftool",
+  "category": "Forensics & Metadata",
+  "description": "Read, write, and extract EXIF metadata, camera tags, author info, and GPS coordinates from files.",
+  "requires_sudo": false,
+  "danger_level": "low",
+  "timeout_seconds": 120,
+  "commands": [
+    {
+      "id": "extract_all",
+      "label": "Full Metadata Extraction",
+      "description": "Extracts all embedded metadata tags from an image, PDF, or document.",
+      "args_template": ["{file}"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "file",
+          "label": "Target File Path",
+          "type": "path",
+          "default": "",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. photo.jpg or document.pdf"
+        }
+      ]
+    },
+    {
+      "id": "extract_gps",
+      "label": "Extract GPS Location Tags (-gps*)",
+      "description": "Extracts only latitude, longitude, and altitude tags for mapping in God's Eye View.",
+      "args_template": ["-gps*", "{file}"],
+      "output_parser": "raw",
+      "fields": [
+        {
+          "name": "file",
+          "label": "Target Image Path",
+          "type": "path",
+          "default": "",
+          "required": true,
+          "validate": "safe_pattern",
+          "placeholder": "e.g. photo.jpg"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "id": "defense_guard",
+  "name": "Defense Guard (Host & Perimeter Auditor)",
+  "binary": "python3",
+  "category": "Cyber Defense & Auditing",
+  "description": "Monitors host security score, open network sockets, exposed databases, and SSH brute-force attackers.",
+  "requires_sudo": false,
+  "danger_level": "low",
+  "timeout_seconds": 120,
+  "commands": [
+    {
+      "id": "audit_host",
+      "label": "Full Host Defense Audit",
+      "description": "Performs system security posture check: listening ports, firewall state, and calculates a 0-100 hardening score.",
+      "args_template": ["modules/chappa-bot/scripts/defense_guard.py"],
+      "output_parser": "raw",
+      "fields": []
+    },
+    {
+      "id": "bruteforce_monitor",
+      "label": "SSH Intrusion & Ban Candidates",
+      "description": "Analyzes auth logs for brute-force attacks and lists top offending attacker IPs.",
+      "args_template": ["modules/chappa-bot/scripts/defense_guard.py"],
+      "output_parser": "raw",
+      "fields": []
+    }
+  ]
+}
