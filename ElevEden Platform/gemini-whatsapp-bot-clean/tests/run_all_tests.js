@@ -18,6 +18,7 @@ const TEST_SCRIPTS = [
   { name: 'Instant Bots, Human Voice & Customer Ledger', file: 'test_instant_bot_voice_and_ledger.js' },
   { name: 'Scores Database Persistence', file: 'test_database_persistence.js' },
   { name: 'Customer Journey and Staff Continuity', file: 'test_customer_journey.js' },
+  { name: 'Burmonte Sales Playbook', file: 'test_burmonte_sales.js' },
   { name: 'Memory Through Production Platform', file: 'test_memory_production_path.js' },
   { name: 'Conversation Memory & Timestamp Recall', file: 'test_conversation_memory.js' },
   {name:"Collective Workflows, Review Gates & Media Delivery",file:"test_collective_workflows.js"},
