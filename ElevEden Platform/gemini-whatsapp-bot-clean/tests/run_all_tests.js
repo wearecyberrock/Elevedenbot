@@ -13,6 +13,10 @@ const testEnv = { ...process.env };
 for (const name of ['OPENAI_API_KEY', 'BOT_OPENAI_API_KEY', 'BOT_OPENAI_API_KE', 'OPENROUTER_API_KEY', 'GEMINI_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID']) delete testEnv[name];
 
 for (const name of Object.keys(testEnv)) if (/API_KEY|API_KE|API_TOKEN/.test(name)) delete testEnv[name];
+if (process.platform === 'win32' && !testEnv.PUPPETEER_EXECUTABLE_PATH) {
+  const defaultChrome = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+  if (fs.existsSync(defaultChrome)) testEnv.PUPPETEER_EXECUTABLE_PATH = defaultChrome;
+}
 
 const requestedTimeout = Number(process.env.ELEVEDEN_TEST_TIMEOUT_MS);
 const suiteTimeoutMs = Number.isInteger(requestedTimeout) && requestedTimeout >= 1000 && requestedTimeout <= 900000
