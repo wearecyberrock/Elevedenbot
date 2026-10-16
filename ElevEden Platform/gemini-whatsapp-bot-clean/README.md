@@ -51,7 +51,7 @@ Built into ElevEden: `modules/chappa-bot/viewer/gods-eye-build/` holds the built
 
 ### REA (reverse engineering)
 
-`rea/` is a git submodule of `morluto/rea`, pinned to release `rea-agents-6.5.0` (MIT, Node 22.19+ or 24.11+). Fetch it with `git submodule update --init rea`. It is not wired into Eden yet; see `PROTOTYPE_STATUS.md`.
+`rea/` at the repository root holds the source of REA by morluto (release `rea-agents-6.5.0`, MIT, Node 22.19+ or 24.11+); credits and update steps in `rea/VENDORED.md`. It is not wired into Eden yet; see `PROTOTYPE_STATUS.md`.
 
 ## Checks
 
