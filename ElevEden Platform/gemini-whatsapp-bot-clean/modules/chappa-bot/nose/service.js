@@ -349,6 +349,15 @@ class NoseService {
         );
       }
       if (result) {
+        try {
+          const redeye = require("../../redeye");
+          const fusion = redeye.fuse(result);
+          job.fusion = fusion;
+          result.fusion = fusion;
+          if (Array.isArray(fusion.findings) && fusion.findings.length) {
+            result.findings.push(...fusion.findings);
+          }
+        } catch (_) {}
         job.result = result;
         job.modules = result.modules;
         job.warnings = result.warnings;

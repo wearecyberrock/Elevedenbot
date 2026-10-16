@@ -60,7 +60,9 @@ const model = (text, t = 0) => ({ role: 'model', time: Date.now() - t, parts: [{
   assert(ins.indexOf('Stage 2') < ins.indexOf('STYLE NOTES'), 'style notes come after the playbook');
   assert(!/over any rigid script wording/.test(ins), 'the old "style beats the script" rule is gone');
   assert(calls[0].options.temperature <= 0.25, 'low temperature: follow the script, do not improvise');
-  console.log('  2. AI turns: playbook first and whole, off-topic rule, style notes last, temperature 0.2 ✓');
+  assert(/enrollment closer/.test(ins) && /Every message ends with one clear question or one clear action/.test(ins) && /assume the sale/.test(ins), 'closer character: leads, assumes the sale, always asks for the next step');
+  assert(/Never promise profits/.test(ins) && /Never invent prices, discounts, deadlines, spots left, testimonials/.test(ins), 'and closes honestly (client non-negotiables)');
+  console.log('  2. AI turns: closer character, playbook first and whole, off-topic rule, style notes last, temperature 0.2 ✓');
 
   // ---- 3. a very long chat cannot push the playbook out any more ----
   calls = []; nextText = 'Got it.';
@@ -97,6 +99,28 @@ const model = (text, t = 0) => ({ role: 'model', time: Date.now() - t, parts: [{
   assert(calls.length === 1 && !reply.includes(LINK), 'with LINK_AFTER_REPLIES=2 the first reply has no link');
   delete process.env.LINK_AFTER_REPLIES;
   console.log('  6. LINK_AFTER_REPLIES delay respected ✓');
+
+  // ---- 7a. the funnel after the link runs on the script too: name, "done", verification, experience ----
+  const walk = [];
+  const say = async (text) => { calls = []; const r = await bot.reply(text, walk.slice(), 'walk'); walk.push(user(text), model(r)); return r; };
+  nextText = 'Got you. What made you decide to start trading in the first place?';
+  assert((await say('Hiiii how are you')).includes(LINK));
+  reply = await say('Zel');
+  assert(/^Nice to meet you, Zel\./.test(reply) && /completed the registration/.test(reply) && calls.length === 0, 'name reply: greeted by name and pushed to finish registration, no AI');
+  reply = await say('done');
+  assert(/Try Real Trading/.test(reply) && /identity verification/.test(reply) && calls.length === 0, '"done" -> the playbook verification step, no AI');
+  reply = await say('no not yet');
+  assert(/complete that step first/.test(reply) && calls.length === 0, '"not yet" -> finish verification first, no AI');
+  reply = await say('ok done');
+  assert(/Have you traded before/.test(reply) && calls.length === 0, 'verified -> the experience question, no AI');
+  reply = await say('first time');
+  assert.equal(calls.length, 1, 'qualification branches go to the AI with the script');
+  assert(!/Try Real Trading|setup link/.test(reply), 'no step repeated');
+  for (const notName of ['ok', 'sign up', 'hi there', 'not yet']) {
+    const j = require('../modules/business/customerJourney').deriveJourney([user('hi'), model('May I have your name so I can address you properly?')], notName, {}, {});
+    assert(!j.facts.name, 'not a name: ' + notName);
+  }
+  console.log('  7a. after the link: name, "done", verification and experience all in the playbook’s words, zero tokens ✓');
 
   // ---- 7. automatic follow-ups: playbook wording, no AI, and no chasing someone who went to sleep ----
   checkup.getHuntState().global = false; checkup.getHuntState().chats = {};

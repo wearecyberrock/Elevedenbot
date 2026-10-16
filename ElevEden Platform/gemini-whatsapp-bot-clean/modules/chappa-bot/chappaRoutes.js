@@ -176,6 +176,17 @@ Provide a direct, technical breakdown:
     root: options.operationsRoot ? path.join(options.operationsRoot, 'nose') : undefined,
     ...options.nose,
   });
+  try {
+    const redeyeRouter = require('../redeye/router').createRouter({
+      loadResult: (req, id) => {
+        const scan = nose.service.getScan(req.actor, id);
+        return scan?.result;
+      }
+    });
+    app.use('/api/chappa/fusion', redeyeRouter);
+  } catch (e) {
+    console.error("Could not mount Red Eye fusion router:", e);
+  }
   app.post('/api/osint/scan', express.json({limit:'8kb'}), (req,res)=>{
     try { const scan=nose.service.start(req.actor,req.body||{});res.status(202).json({scan,scanId:scan.id}); }
     catch(error){res.status(error.status||400).json({error:error.message});}

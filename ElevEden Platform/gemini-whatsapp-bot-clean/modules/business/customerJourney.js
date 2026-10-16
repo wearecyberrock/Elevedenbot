@@ -3,6 +3,9 @@ const {messageText,messageTime,senderLabel}=require('../whatsapp/conversationMem
 const {updateCustomerProfile}=require('../../customerProfile');
 const VERSION=1;
 const ASK_NAME=/\b(?:what(?:'s| is) your name|may i (?:have|get|ask) your name|can i (?:get|have) your name|your name,? please)\b/i;
+// A short reply right after the name question is the name: "Zel", "its Kevin", "Zel Brown".
+const NAME_REPLY=/^(?:(?:my name is|name is|names|name's|i'?m|im|i am|it'?s|its|this is|call me)\s+)?([a-z][a-z'’-]{1,20}(?:\s+[a-z][a-z'’-]{1,20})?)[.!\s]*$/i;
+const NOT_NAME=/^(?:hi+|hey+|hello+|ok(?:ay)?|yes|yeah|yeh|yep|ya|yah|no|nah|nope|done|thanks?|thank|sure|cool|alright|good|fine|great|later|soon|now|yet|wait|what|why|how|who|where|when|sorry|please|pls|lol|hmm+|um+|nothing|ready|completed|finished|interested|morning|evening|afternoon|night|sign|send|link|deriv|account|trading|trade|help|need|want|i|me|mi|my|busy|sleeping|working|today|tomorrow|man|bro|sis|boss|sir|miss|up|in|on|too|so)$/i;
 const handoffIntent=q=>{try{return ['human_help','payment_support'].includes(require('../../customerService').getCustomerContext(String(q)).intent);}catch{return false;}};
 const STEPS={
  name:'Ask the name only if needed to address this customer.',
@@ -39,18 +42,20 @@ function deriveJourney(history=[],current='',previous={},profile={}) {
   const customer=h.role==='user';
   const staff=senderLabel(h)==='Human staff'||senderLabel(h)==='Business account (staff or bot unknown)';
   const question=/\?\s*$|^(?:what|whats|what's|when|why|how|have we|have i|did i|did we|do i|can you)\b/i.test(t);
-  const yes=/^(?:yes|yeah|yeh|yep|done|completed|yes man|yeh man|yes i did)[.!\s]*$/i.test(t);
+  const yes=/^(?:(?:ok(?:ay)?|alright|aight|yes|yeah|yeh|yep|yup|sure)[,.!\s]*)?(?:yes|yeah|yeh|yep|yup|done|all done|it'?s done|its done|completed|finished|did it|i did|yes man|yeh man|yes i did|mi done)[.!\s👍✅]*$/iu.test(t);
   if(staff)state.staffContext.push({at:r.at,text:t.slice(0,800),sender:senderLabel(h)});
   // Offered/discussed does not mean accepted. A bot's assertions never prove customer actions.
   if(!customer&&/\b(?:blueprint\s+)?(?:starter|pro|elite)\b/i.test(t)&&/\b(?:package|blueprint|JMD|USD|recommend|cost|price)\b/i.test(t))put('packagesDiscussed',true,r);
   if(customer&&!question){
    const p=updateCustomerProfile({},t,{at:r.at||Date.now()});
    for(const [field,target] of [['name','name'],['tradingExperience','experience'],['accountStatus','account']])if(p.fields?.[field])put(target,p.fields[field].value,r);
+   const named=ASK_NAME.test(lastBusiness)&&!p.fields?.name&&t.match(NAME_REPLY);
+   if(named&&!named[1].split(/\s+/).some(w=>NOT_NAME.test(w)))put('name',named[1].replace(/(^|\s)\S/g,c=>c.toUpperCase()),r);
    if(/\b(?:i|mi)\b.{0,40}\b(?:registered|signed up|created|opened|completed|finished)\b.{0,35}\b(?:deriv|account|registration|setup)\b|\b(?:deriv|account)\b.{0,30}\b(?:set up|setup done|created|registered|ready)\b/i.test(t)){put('account','existing',r);put('newAccountSetup',true,r);}
    if(/\b(?:not|haven't|have not|didn't|did not|never)\b.{0,25}\b(?:registered|signed up|created|opened|completed)\b/i.test(t))put('account','not_created',r);
    if(yes&&/\b(?:create|sign up|registration|account setup)\b/i.test(lastBusiness)){put('account','existing',r);put('newAccountSetup',true,r);}
    if(/\b(?:i|mi)\b.{0,30}\b(?:verified|verification is done|verification done|completed identity verification|finished identity verification)\b/i.test(t)&&!/\b(?:not|haven't|failed|pending)\b/i.test(t))put('verification','customer_reported_complete',r);
-   if(yes&&/\b(?:identity verification|verified|try real trading)\b/i.test(lastBusiness))put('verification','customer_reported_complete',r);
+   if(yes&&/\b(?:identity verification|verification|verified|try real trading)\b/i.test(lastBusiness))put('verification','customer_reported_complete',r);
    if(/\b(?:i|mi)\b.{0,25}\b(?:never traded|first time|beginner|new to trading|no experience)\b/i.test(t))put('experience','beginner',r);
    if(/\b(?:i|mi)\b.{0,30}\b(?:trade|traded|trading)\b.{0,25}\b(?:years?|months?|profit|experience)\b/i.test(t))put('experience','experienced',r);
    const selecting=t.match(/\b(?:i (?:choose|chose|pick|picked|want|prefer|selected|will take|would like)|i'll take|mi want|go with|switch (?:me )?to|changed my mind.{0,20})\s+(?:the\s+)?(?:blueprint\s+)?(starter|pro|elite)\b/i);

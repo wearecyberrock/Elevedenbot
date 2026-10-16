@@ -3,7 +3,8 @@
 // The client's #1 goal: a new lead gets the setup link on the first reply. These rules run in code, use the
 // playbook's own SEND wording, cost zero AI tokens, and cannot be talked out of the script by a chatty lead.
 //
-//   fastReply()   answers greetings / sign-up requests / "send the link" without calling the AI.
+//   fastReply()   answers greetings / sign-up requests / "send the link" without calling the AI, and after the
+//                 link carries the lead through name, "done", verification and the experience question the same way.
 //   ensureLink()  if an AI reply on an early turn forgot the link, adds the playbook's link step to it.
 //   LINK_AFTER_REPLIES (env, default 0) delays the guarantee by that many bot replies.
 
@@ -49,6 +50,40 @@ function scriptFrom(rawPlaybook) {
 const linkAlreadySent = (history, link) => (history || []).some((h) => isOutgoing(h) && (textOf(h).includes(link) || LINK.test(textOf(h))));
 const repliesSoFar = (history) => (history || []).filter(isOutgoing).length;
 const linkDue = (history, env = process.env) => repliesSoFar(history) >= Math.max(0, Number(env.LINK_AFTER_REPLIES || 0) || 0);
+const lastOutgoing = (history) => textOf([...(history || [])].reverse().find(isOutgoing));
+const VERIFY_ASK = /try real trading|identity verification/i;
+const NOT_YET = /^\s*(?:no+|nah|nope|not yet|no,? not yet|not done|i haven'?t|haven'?t|not really|nuh|mi nuh)\b(?!.*\b(?:but|already)\b)/i;
+const scripted = (text, reason) => ({ text, provider: 'playbook', reason, tokens: 0, estimatedCostUsd: 0 });
+
+/**
+ * After the link: the funnel steps that need no thinking, sent in the playbook's words with no AI call.
+ * "Zel" -> name + finish registration; "done" -> Stage 3 verification; "not yet" -> finish verification;
+ * "yes" (verified) -> Stage 4 experience. Questions and anything else go to the AI.
+ */
+function nextStep({ message, history, journey, playbook, s }) {
+  if (QUESTION.test(message)) return null;
+  const f = journey.facts || {};
+  const now = String(message).replace(/<\/?customer_message>/g, '').trim().slice(0, 600);
+  const saidNow = (key) => f[key]?.value != null && f[key].text === now; // this fact came from this message
+  const last = lastOutgoing(history);
+  const pb = String(playbook || '').replace(/\r\n?/g, '\n');
+  if (saidNow('newAccountSetup') && !f.verification && journey.stage === 'verification') {
+    const stage3 = stageText(pb, 3);
+    if (stage3) return scripted(stage3, 'stage3_verification');
+  }
+  if (VERIFY_ASK.test(last) && NOT_YET.test(message) && !f.verification?.value) {
+    const notVerified = (pb.match(/If they have NOT verified\s*\n\s*SEND\s*\n([\s\S]*?)\n\s*STOP/i) || [])[1];
+    if (notVerified) return scripted(notVerified.trim(), 'stage3_not_verified');
+  }
+  if (saidNow('verification') && journey.stage === 'experience') {
+    const stage4 = stageText(pb, 4);
+    if (stage4) return scripted(stage4, 'stage4_experience');
+  }
+  if (saidNow('name') && f.account?.value !== 'existing' && journey.stage === 'account') {
+    return scripted(`Nice to meet you, ${String(f.name.value).split(/\s+/)[0]}.\n\n${s.closing}`, 'name_then_registration');
+  }
+  return null;
+}
 
 /**
  * A scripted reply for this turn, or null to let the AI answer.
@@ -58,13 +93,15 @@ function fastReply({ message = '', history = [], journey = {}, playbook = '', en
   const s = scriptFrom(playbook);
   if (!s) return null;
   const facts = journey.facts || {};
-  if (facts.account?.value === 'existing' || HAS_ACCOUNT.test(message)) return null; // existing account: playbook says skip signup
   const sent = linkAlreadySent(history, s.link);
+  const step = sent ? nextStep({ message, history, journey, playbook, s }) : null;
+  if (step) return step;
+  if (facts.account?.value === 'existing' || HAS_ACCOUNT.test(message)) return null; // existing account: playbook says skip signup
   const name = facts.name?.value ? String(facts.name.value).trim().split(/\s+/)[0] : '';
 
   if (sent) {
     // Asked for the link again before registering: resend it, short, in the playbook's words.
-    if (ASKS_FOR_LINK.test(message) && facts.account?.value !== 'created') return { text: `Here’s the setup link again:\n\n${s.link}\n\n${s.closing}`, provider: 'playbook', reason: 'link_resend', tokens: 0, estimatedCostUsd: 0 };
+    if (ASKS_FOR_LINK.test(message)) return scripted(`Here’s the setup link again:\n\n${s.link}\n\n${s.closing}`, 'link_resend');
     return null;
   }
   if (!linkDue(history, env)) return null;
@@ -79,7 +116,7 @@ function fastReply({ message = '', history = [], journey = {}, playbook = '', en
   const text = name
     ? fine + s.stage2.replace(/\[NAME\]/g, name)
     : [s.greeting ? greetWith(s.greeting, fine) : fine.trim() || null, s.body, s.nameAsk ? s.nameAsk.replace(/^before we get started,\s*/i, 'Also, ').replace(/^\w/, (c) => c.toUpperCase()) : null].filter(Boolean).join('\n\n');
-  return { text, provider: 'playbook', reason: name ? 'stage2_link' : 'first_contact_link', tokens: 0, estimatedCostUsd: 0 };
+  return scripted(text, name ? 'stage2_link' : 'first_contact_link');
 }
 
 /** If an AI reply on an early turn left out the link the playbook requires now, add the link step. */
