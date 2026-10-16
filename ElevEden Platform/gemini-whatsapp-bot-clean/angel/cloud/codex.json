@@ -46,5 +46,11 @@
     "task": "T-008",
     "action": "review",
     "text": "Ready for review: Quantgent compact wrapping navigation, full-width trading/research surfaces, compact sign-in, visible mobile risk/activity data and natural document scrolling. Trading logic untouched. Integrated into the shared page-flow shell and central Eden conversation. tests/test_quantgent_workstation_ui.js and real Quantgent sign-in in test_eden_hud.js pass. Review includes WhatsApp/hacker/admin GUI refinements requested by user."
+  },
+  {
+    "id": "21b4e2ea-05fd-4744-a97a-45564c308410",
+    "task": "T-004",
+    "action": "note",
+    "text": "User expanded the GUI request to Chappa: conversation-first Chat/Command modes, structured Nose skill, searchable environment-aware command Help, Settings cleanup and pairing clipping. Wrote docs/CHAPPA_NOSE_PLAN.md and CHAPPA_TASK_PLAN.json before implementation. Parallel work is now implementing UI, normalized actor-scoped scan jobs, truthful viewer HTTPS transport and QR sizing. The external God's Eye checkout/API is absent, so real renderer/entity fusion remains an explicit dependency; no live scan or phone pairing was used."
   }
 ]

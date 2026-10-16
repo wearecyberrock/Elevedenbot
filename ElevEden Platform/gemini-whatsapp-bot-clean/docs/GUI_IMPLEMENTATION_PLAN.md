@@ -15,3 +15,9 @@ Parallel workers own separate file groups; the shared shell is integrated centra
 The shell now uses a recursive same-origin frame sizing bridge and explicit embedded-page styles, with observer cleanup and stable hidden app sizes. Eden uses one conversation and one canvas across Home and apps; nested views inherit shortcuts and appearance. App-to-conversation transitions retain drafts, deeply focused controls and page position. Top-level app navigation remains distinct from dismissing the assistant.
 
 WhatsApp uses grouped page-flow tabs and natural transcripts, Chappa uses a page-flow tool library and findings, Quantgent uses compact navigation and visible mobile risk/activity data, and admin lists expand naturally. Light/dark appearance retains each app's semantic accents. The updated tests exercise wheel scrolling, frame growth/shrink, nested views, safe output ordering, context restoration, mobile/short-height screens and role gates.
+
+## Implemented follow-up: Chappa / Nose
+
+The next user review requests a conversation-first red Chappa identity, two explicit Chat/Command composer modes, a structured **Nose** OSINT skill fused with God's Eye, and searchable shell-specific command Help. Configuration and advanced job controls move into Settings. The pairing-card intrinsic sizing issue is the first small fix.
+
+The review branch now implements this follow-up, including a local evidence map, structured private investigations, command reference, explicit execution and responsive pairing. External God's Eye 3D fusion remains gated on the absent upstream build/API. See [CHAPPA_NOSE_PLAN.md](CHAPPA_NOSE_PLAN.md), the revised [fusion plan](GODS_RED_EYE_FUSION_PLAN.md), and the staged [Angel task checklist](CHAPPA_TASK_PLAN.json). They supersede the earlier T-007 layout-only brief; reconcile completed stages with its live assignment before creating remaining work.
