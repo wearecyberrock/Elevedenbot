@@ -97,7 +97,8 @@ const reachable = () => new Promise((resolve) => {
     // The camera flight needs a working WebGL render loop; headless Chrome without a GPU may never finish it.
     const applied = await page.waitForFunction(() => window.__gev.some((t) => t.startsWith('gev:view-applied')), { timeout: 60000, polling: 500 }).then(() => true).catch(() => false);
     if (applied) {
-      assert(await page.evaluate(() => window.__gev.includes('gev:view-applied:true')), 'God\'s Eye applied the view (style, layers, pins, camera)');
+      const appliedState = await page.evaluate(() => window.__nose.bridgeState());
+      assert(await page.evaluate(() => window.__gev.some((t) => t.startsWith('gev:view-applied:true'))), 'God\'s Eye applied the view (style, layers, pins, camera): ' + JSON.stringify(appliedState));
       await page.waitForFunction(() => /shown on God’s Eye View as pins/.test(document.querySelector('.nose-map-panel')?.textContent || ''), { timeout: 10000 });
       console.log('  God\'s Eye confirmed the view (gev:view-applied ok).');
     } else {

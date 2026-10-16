@@ -47,10 +47,13 @@ Keep the existing runtime data (`data/`, `sessions/`, `sessions_backup/`) during
 
 ### God's Eye View (Chappa's 3D map)
 
+ElevEden starts it automatically when it boots, once its packages are installed (the VPS deploy script installs them):
+
 ```bash
-cd ../gods-eye-view && npm install        # once; Node 24.14+
-cd ../gemini-whatsapp-bot-clean && scripts/start_gods_eye.sh
+cd ../gods-eye-view && npm ci        # once per machine; Node 24.14+ recommended
 ```
+
+To run it by hand instead (`CHAPPA_GODEYE_AUTOSTART=false`), use `scripts/start_gods_eye.sh`.
 
 The script serves the viewer on 127.0.0.1:4173 under `/chappa/viewer/`, framable only by this origin. ElevEden proxies it behind its own login and checks the page title before embedding. For a production build run `npx vite build --base /chappa/viewer/` inside `gods-eye-view` first; the script then uses `vite preview`.
 

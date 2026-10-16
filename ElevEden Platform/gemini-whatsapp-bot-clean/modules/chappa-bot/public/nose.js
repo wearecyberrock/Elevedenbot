@@ -449,7 +449,7 @@
       const win=viewerWindow();if(!win||event.source!==win||event.origin!==global.location.origin)return;
       const type=event.data&&event.data.type;
       if(type==='gev:ready'){state.viewerReady=true;state.bridge=null;sendFusedView();}
-      else if(type==='gev:view-applied'&&state.bridge&&event.data.id===state.bridge.id){state.bridge={...state.bridge,state:event.data.ok?'applied':'partial'};if(state.tab==='Map')renderMap();}
+      else if(type==='gev:view-applied'&&state.bridge&&event.data.id===state.bridge.id){state.bridge={...state.bridge,state:event.data.ok?'applied':'partial',failed:(Array.isArray(event.data.steps)?event.data.steps:[]).filter(step=>step&&step.ok===false).map(step=>String(step.step)+(step.error?': '+String(step.error).slice(0,120):''))};if(state.tab==='Map')renderMap();}
     }
     global.addEventListener('message',onViewerMessage);
     function bridgeStatus() {
@@ -460,7 +460,7 @@
       if(bridge.state==='empty')return 'No located findings to place on the globe.';
       if(bridge.state==='failed')return 'Findings could not be sent to the globe: '+bridge.error;
       const count=bridge.pins+' located '+(bridge.pins===1?'finding':'findings')+(bridge.views>1?' (the first 24)':'');
-      return bridge.state==='sent'?'Placing '+count+' on the globe…':count+' shown on God’s Eye View as pins'+(bridge.state==='partial'?'; some viewer steps did not complete':'')+'.';
+      return bridge.state==='sent'?'Placing '+count+' on the globe…':count+' shown on God’s Eye View as pins'+(bridge.state==='partial'?'; not completed by the viewer: '+((bridge.failed||[]).join(', ')||'unknown step'):'')+'.';
     }
     function renderMap() {
       mapInfo.replaceChildren(); mapLocations.replaceChildren();renderLocalMap();renderMapCredits();
