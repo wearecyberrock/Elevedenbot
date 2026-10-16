@@ -221,7 +221,12 @@ async function main() {
         (d) => typeof d.value === "string" && typeof d.label === "string",
       ),
     );
-    assert(dirs.data.directories.some((d) => d.value.endsWith("project")));
+    // On Windows, Chappa runs commands inside WSL, so the folder list is WSL paths (or "~" when WSL is unavailable),
+    // not the Windows workspace; elsewhere it lists the workspace itself.
+    if (process.platform === "win32") assert(dirs.data.directories[0].value === "~");
+    else assert(dirs.data.directories.some((d) => d.value.endsWith("project")));
+    // dir-files lists WSL folders on Windows (see above), so the workspace file is checked elsewhere only.
+    if (process.platform !== "win32")
     assert.equal(
       (await call("/api/dir-files?dir=project")).data.files[0],
       "readme.txt",

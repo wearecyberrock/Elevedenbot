@@ -82,8 +82,8 @@ const root=path.resolve(__dirname,'..');
     await variants.waitForFunction(()=>!document.querySelector('.eden-boot').open,{timeout:10000});
     assert.equal(await variants.evaluate(bot=>sessionStorage.getItem(bot+'-boot-completed-v1'),bot),'1');
     await variants.reload();assert.equal(await variants.$eval('.eden-boot',e=>e.open),false);
-    if(bot==='chappa') { await variants.waitForSelector('.main-content #run-btn',{visible:true}); } // Chappa opens straight into its workspace
-    await variants.click('[data-eden-replay]');await variants.waitForSelector('.eden-boot[open]');
+    if(bot==='chappa') { await variants.waitForSelector('#chappa-view-conversation:not([hidden])',{visible:true}); } // Chappa opens straight into its conversation workspace (the command runner lives in Settings since the 2026-10-15 redesign)
+    await variants.$eval('[data-eden-replay]',e=>e.click()); // the replay link sits in a collapsed status strip since the redesign; trigger it directlyawait variants.waitForSelector('.eden-boot[open]');
     await variants.click('.eden-skip');await variants.waitForFunction(()=>!document.querySelector('.eden-boot').open);
   }
   assert.deepEqual(variantErrors,[]);
