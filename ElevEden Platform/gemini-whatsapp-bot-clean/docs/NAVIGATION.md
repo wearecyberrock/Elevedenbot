@@ -39,6 +39,8 @@ per-app "Replay intro", per-app sign-out, the tool header's Home button, and "Ne
 
 Apps use the whole available page width and the browser's vertical scroll. The small reactor in the top-right opens a central Eden conversation; Ctrl/Cmd K does the same. Output appears above the composer and grows with the page. Escape or Back to workspace returns to the same app, retaining form values, focus and scroll. Home remains the explicit global destination. There is no separate Focus mode and no permanent Eden side column.
 
+The workspace header also has **Back** (labelled **Back to Home** for the initial app). It returns to the previous app destination, skipping Eden conversation open/close states; the browser's own Back/Forward retains the full history. Chappa's Conversation view keeps the same face centred above messages/results with the red binary backdrop. Its other tabs have a local **Back** button that restores the previous Chappa view and preserves drafts, cases and running jobs.
+
 See EDEN_HUD_DESIGN.md for the scrolling, morph, accessibility and app-theme contract.
 
 ## 4. Apps

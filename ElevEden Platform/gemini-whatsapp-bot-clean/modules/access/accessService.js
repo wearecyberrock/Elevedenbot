@@ -277,7 +277,7 @@ class AccessService {
   }
   install(app) {
     const express = require("express");
-    const presentationFiles = ['boot.css', 'boot.js', 'audio.js', 'audio.css', 'stage.js', 'stage.css', 'eden-voice.mp3', 'eden-boot.mp3', 'chappa-boot.mp3', 'quantgent-boot.mp3'];
+    const presentationFiles = ['boot.css', 'boot.js', 'audio.js', 'audio.css', 'binary.js', 'stage.js', 'stage.css', 'eden-voice.mp3', 'eden-boot.mp3', 'chappa-boot.mp3', 'quantgent-boot.mp3'];
     for (const file of presentationFiles) app.get('/eden/' + file, (req, res) =>
       res.sendFile(path.join(__dirname, '../../public/eden', file)));
     app.get("/login", (req, res) =>

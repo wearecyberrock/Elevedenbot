@@ -26,10 +26,10 @@ const root=path.resolve(__dirname,'..');
   await open('/chappa/','#command');await stable();
   await page.waitForFunction(()=>parseFloat(document.querySelector('iframe[data-eden-app]').style.height)>1800);
   const corner=await page.$eval('.hud-presence',e=>{const r=e.getBoundingClientRect();return [r.right,r.top,r.width];});assert(corner[0]>1200&&corner[1]<20&&corner[2]<=52);
-  assert.equal(await frame().evaluate(()=>parent.EdenWorkspace.setPresentation({workspace:'chappa',mode:'hero',identity:{eyebrow:'EDEN',label:'CHAPPA'}})),true);
+  assert.equal(await frame().evaluate(()=>parent.EdenWorkspace.setPresentation({workspace:'chappa',mode:'hero',identity:{eyebrow:'CHAPPA MODE',label:'E.D.E.N.'}})),true);
   await page.waitForFunction(()=>document.querySelector('.hud-app-hero #core')?.clientWidth>160);await stable();
   assert.equal(await frame().$$('canvas.eden-core-canvas').then(x=>x.length),0,'the hero stays parent-owned');
-  assert.equal(await page.$eval('#core',e=>e.dataset.coreIdentity),'CHAPPA');
+  assert.equal(await page.$eval('#core',e=>e.dataset.coreIdentity),'E.D.E.N.');
   await page.evaluate(()=>EdenConsole.open());await page.waitForFunction(()=>EdenWorkspace.conversation());
   await page.evaluate(()=>EdenConsole.close());await page.waitForFunction(()=>!!document.querySelector('.hud-app-hero #core'));await stable();
   await frame().evaluate(()=>parent.EdenWorkspace.setPresentation({workspace:'chappa',mode:'compact'}));
@@ -90,6 +90,15 @@ const root=path.resolve(__dirname,'..');
   await page.waitForFunction(t=>document.querySelector('iframe[data-eden-app]').contentDocument.documentElement.dataset.theme!==t,{},theme);
   fs.mkdirSync(path.join(root,'work'),{recursive:true});await page.screenshot({path:path.join(root,'work/gui-phone.png'),fullPage:true});
   await page.setViewport({width:1280,height:720});await page.screenshot({path:path.join(root,'work/gui-desktop.png'),fullPage:true});
+  // The visible Back control returns through workspace destinations, skipping
+  // assistant-only history states; the ordinary browser history remains intact.
+  await page.evaluate(()=>EdenWorkspace.home());
+  await open('/studio','#newBtn');await open('/chappa/','#command');
+  await page.evaluate(()=>EdenConsole.open());await page.evaluate(()=>EdenConsole.close());
+  await page.click('.hud-back');
+  await page.waitForFunction(()=>EdenWorkspace.current()==='/studio');await frame().waitForSelector('#newBtn');
+  assert.equal(await page.$eval('#eden-binary',e=>e.hidden),true,'returning to another app hides the Chappa effect');
+  await page.click('.hud-back');await page.waitForFunction(()=>EdenWorkspace.current()===null);await stable();
   await page.goto(f.base+'/hub?open='+encodeURIComponent('/studio'));await page.waitForFunction(()=>location.pathname==='/studio'&&!!window.EdenWorkspace);await frame().waitForSelector('#newBtn');
   await page.evaluateOnNewDocument(()=>{HTMLCanvasElement.prototype.getContext=()=>null;});await page.goto(f.base+'/hub');await page.waitForFunction(()=>!!window.EdenWorkspace);await open('/studio','#newBtn');await page.click('.hud-presence');assert.equal(await page.$eval('#core',e=>e.dataset.coreUnavailable),'true');
   assert.deepEqual(errors,[]);console.log('PASS: one page scroll, frame growth/shrink and nested frames, core morph, shared conversation and app draft/scroll restoration, history, real Quantgent sign-in, short-height/mobile, themes, low power and unavailable canvas.');

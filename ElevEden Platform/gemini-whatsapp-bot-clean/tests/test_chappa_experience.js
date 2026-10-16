@@ -59,7 +59,7 @@ const artifactDir = process.env.CHAPPA_EXPERIENCE_ARTIFACT_DIR || path.join(root
       assert.equal(await page.evaluate(() => document === window.__experienceDocument && document.querySelector('#core canvas') === window.__experienceCanvas && document.querySelectorAll('canvas.eden-core-canvas').length === 1), true, 'one parent document and core persist');
       assert.equal(await app().$$('canvas.eden-core-canvas').then(nodes => nodes.length), 0, 'Chappa does not create another core');
     };
-    const view = async name => { await page.evaluate(() => scrollTo(0, 0));await app().click('[data-chappa-view="' + name + '"]');await app().waitForSelector('#chappa-view-' + name + ':not([hidden])'); };
+    const view = async name => { await page.evaluate(() => scrollTo(0, 0));await app().click('[data-chappa-view="' + name + '"]');await app().waitForSelector('#chappa-view-' + name + ':not([hidden])');await settle(); };
     const tab = async name => { await app().evaluate(value => window.ChappaUI.__noseDashboard.showTab(value), name); };
     const settle = async () => page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running' || animation.effect.getTiming().iterations === Infinity));
     const shot = async name => { await page.evaluate(() => scrollTo(0, 0));await page.screenshot({ path: path.join(artifactDir, name + '.png'), fullPage: true }); };
@@ -72,7 +72,13 @@ const artifactDir = process.env.CHAPPA_EXPERIENCE_ARTIFACT_DIR || path.join(root
     assert(landing.sendBottom <= landing.height + 1, 'initial 1280×720 composer action is visible: ' + JSON.stringify(landing));
     await shot('conversation-empty-1280');
     assert.equal(executions.length, 0, 'opening Chappa and Nose starts no scan');
-    assert.equal(await page.$eval('#core', core => core.dataset.coreIdentity), 'CHAPPA');
+    assert.equal(await page.$eval('#core', core => core.dataset.coreIdentity), 'E.D.E.N.');
+    assert.equal(await page.$eval('#eden-binary', node => !node.hidden && getComputedStyle(node).pointerEvents === 'none'), true);
+    const centred = async () => {
+      await settle();
+      assert.equal(await page.evaluate(() => { const r = document.querySelector('.hud-app-hero #core')?.getBoundingClientRect();return !!r && r.width >= 180 && Math.abs(r.x + r.width / 2 - innerWidth / 2) < 2; }), true, 'Eden remains large and horizontally centred');
+    };
+    await centred();
 
     // A real scan starts only from Run. Its asynchronous result may arrive while
     // the global Eden conversation owns the shared canvas.
@@ -91,12 +97,13 @@ const artifactDir = process.env.CHAPPA_EXPERIENCE_ARTIFACT_DIR || path.join(root
     await app().waitForFunction(() => ChappaUI.__noseDashboard.getScan()?.status === 'completed');
     await app().waitForSelector('#chappa-conversation .chappa-result');
     assert.equal(await page.evaluate(() => EdenWorkspace.conversation() && !!document.querySelector('.edc-core-slot #core')), true, 'arriving app result cannot steal the global conversation core');
-    assert.equal(await page.$eval('.hud-surface', surface => surface.dataset.presentation), 'compact', 'the latest app layout is remembered while hidden');
+    assert.equal(await page.$eval('.hud-surface', surface => surface.dataset.presentation), 'hero', 'results retain the centred app core while the global conversation is open');
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => !EdenWorkspace.conversation() && !!document.querySelector('.hud-presence #core'));
+    await page.waitForFunction(() => !EdenWorkspace.conversation() && !!document.querySelector('.hud-app-hero #core'));
     await settle();await stable();
     assert.equal(await app().evaluate(() => document === window.__experienceAppDocument), true, 'the app was never reloaded');
-    assert.equal(await page.$eval('.hud-app-hero', hero => hero.hidden), true, 'result mode removes the large empty core slot');
+    assert.equal(await page.$eval('.hud-app-hero', hero => hero.hidden), false, 'Eden stays centred after results arrive');
+    await centred();
     assert.equal(await app().evaluate(() => !!(document.querySelector('#chappa-conversation').compareDocumentPosition(document.querySelector('#chappa-composer')) & Node.DOCUMENT_POSITION_FOLLOWING)), true, 'results precede composer');
     assert.match(await app().$eval('#chappa-conversation', log => log.textContent), /Nose/);
     await shot('conversation-domain-result-1280');
@@ -131,6 +138,13 @@ const artifactDir = process.env.CHAPPA_EXPERIENCE_ARTIFACT_DIR || path.join(root
 
     // Help inserts a command draft while retaining the separate Chat draft.
     await view('conversation');await app().type('#chappa-input', 'Keep this chat draft');
+    await view('skills');await view('help');
+    await app().click('#chappa-back');
+    await app().waitForSelector('#chappa-view-skills:not([hidden])');
+    assert.equal(await app().$eval('#chappa-view-skills', node => node.hidden), false, 'Back restores the previous local view');
+    await app().click('#chappa-back');
+    await app().waitForSelector('#chappa-view-conversation:not([hidden])');
+    assert.equal(await app().$eval('#chappa-input', node => node.value), 'Keep this chat draft', 'Back retains the chat draft');
     await view('help');await app().waitForSelector('.chappa-command-card');
     await app().type('[aria-label="Search commands by intent"]', 'clear screen');
     await app().waitForFunction(() => document.querySelectorAll('.chappa-command-card').length > 0);
@@ -151,7 +165,7 @@ const artifactDir = process.env.CHAPPA_EXPERIENCE_ARTIFACT_DIR || path.join(root
         await page.waitForFunction(() => { const frame = document.querySelector('iframe[data-eden-app]');return Math.abs(parseFloat(frame.style.height) - frame.contentDocument.body.getBoundingClientRect().height) <= 3; });
         const geometry = await app().evaluate(() => ({
           width: innerWidth, scrollWidth: document.documentElement.scrollWidth,
-          nav: [...document.querySelectorAll('.chappa-nav button')].map(node => { const r = node.getBoundingClientRect();return { label: node.textContent, left: r.left, right: r.right, width: r.width }; }),
+          nav: [...document.querySelectorAll('.chappa-nav button:not([hidden])')].map(node => { const r = node.getBoundingClientRect();return { label: node.textContent, left: r.left, right: r.right, width: r.width }; }),
           nestedScroll: [...document.querySelectorAll('.chappa-view:not([hidden]) *')].filter(node => node.getClientRects().length && /^(auto|scroll)$/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 2).map(node => node.className),
         }));
         assert(geometry.scrollWidth <= geometry.width + 1, name + ' overflow at ' + width + ': ' + JSON.stringify(geometry));
@@ -161,7 +175,7 @@ const artifactDir = process.env.CHAPPA_EXPERIENCE_ARTIFACT_DIR || path.join(root
         await stable();
       }
       await view('skills');await tab('Map');await shot('nose-map-' + width);
-      await view('conversation');await shot('conversation-result-' + width);
+      await view('conversation');await centred();await shot('conversation-result-' + width);
       await view('help');await shot('help-' + width);
       await view('skills');await tab('Findings');await page.evaluate(() => scrollTo(0, 0));
       if (await page.evaluate(() => document.documentElement.scrollHeight > innerHeight + 100)) {
@@ -171,6 +185,23 @@ const artifactDir = process.env.CHAPPA_EXPERIENCE_ARTIFACT_DIR || path.join(root
       }
     }
     assert.equal(executions.length, 2);
+    await view('conversation');
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    await page.waitForFunction(() => document.querySelector('#eden-binary').dataset.animated === 'false');
+    assert.equal(await page.$eval('#eden-binary', node => node.hidden), false, 'reduced motion retains a static binary backdrop');
+    await page.evaluate(() => EdenWorkspace.power(true));
+    await page.waitForFunction(() => document.querySelector('#eden-binary').hidden);
+    await page.evaluate(() => EdenWorkspace.power(false));
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+    await page.evaluate(() => document.activeElement.blur());
+    await page.waitForFunction(() => document.querySelector('#eden-binary').dataset.animated === 'true');
+    const pixels = () => page.$eval('#eden-binary', node => { const bytes=node.getContext('2d').getImageData(0,0,node.width,node.height).data;let sum=0;for(let i=0;i<bytes.length;i+=4)sum+=bytes[i]+bytes[i+3];return sum; });
+    const before = await pixels();assert(before > 0, 'binary canvas contains visible glyphs');
+    await page.waitForFunction(() => new Promise(resolve => setTimeout(() => resolve(true), 250)));
+    assert.notEqual(await pixels(), before, 'binary backdrop animates');
+    await page.evaluate(() => scrollTo(0,0));await page.click('.hud-back');
+    await page.waitForFunction(() => EdenWorkspace.current() === null);
+    assert.equal(await page.$eval('#eden-binary', node => node.hidden), true, 'leaving Chappa hides the binary effect');
     assert.deepEqual(blocked, [], 'no live commands, AI, viewer lifecycle or scanner bypass was requested');
     assert.equal(mutations.filter(request => request.path === '/api/chappa/nose/scans').length, 2);
     assert.deepEqual(await app().evaluate(() => (window.__socketWrites || []).filter(write => /pty_input|terminal_input|run_command|execute/i.test(write.name))), [], 'drafts and navigation emit no PTY writes');

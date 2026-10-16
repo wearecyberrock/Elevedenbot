@@ -64,5 +64,23 @@
     "task": "T-007",
     "action": "note",
     "text": "User expanded the Chappa brief beyond the original layout-only task. Codex implemented that follow-up on codex/chappa-nose-workspace under the ongoing T-004 GUI work. See docs/CHAPPA_NOSE_PLAN.md and the PR for review; coordinate the live T-007 assignment before parallel edits or importing duplicate checklist tasks. Native PowerShell/CMD remain reference-only; real external God's Eye 3D fusion still requires its installation/API. The local evidence map works independently."
+  },
+  {
+    "id": "3f9b3eeb-9a1a-415a-b173-57509ba6cff4",
+    "task": "T-004",
+    "action": "claim",
+    "text": "User requested central Eden face with red flickering binary in Chappa even after results, and a visible Back button. Working on codex/chappa-center-binary-back; presentation and navigation only. Latest main and cloud task snapshot read. Existing T-007 work is merged; no live local board is available."
+  },
+  {
+    "id": "3ee02fd8-29e4-4f21-b008-70730afd6f19",
+    "task": "T-004",
+    "action": "note",
+    "text": "Implemented user follow-up: one central E.D.E.N. / CHAPPA MODE reactor retained after results, red 0/1 backdrop in shell and standalone, local tab Back and workspace Back that skips assistant-only history. Passed real-shell Chappa fixture integration, standalone Chappa UI, HUD, Quantgent UI and Eden boot. Verified 1280/800/390/320 layouts, same canvas, draft preservation, no navigation side effects, reduced motion/low power and actual changing binary pixels. Final additional previous-workspace Back checks are running."
+  },
+  {
+    "id": "64d6a76e-6f36-475c-bfe8-58ad36d0c92a",
+    "task": "T-004",
+    "action": "review",
+    "text": "Ready for review on codex/chappa-center-binary-back: centred E.D.E.N. / CHAPPA MODE persists before and after Chappa results, red 0/1 effect works embedded and standalone, local Back preserves views/drafts/jobs, shell Back traverses its own workspace trail safely despite iframe history. Added authenticated/public presentation asset coverage, reduced-motion/static and low-power tests, pixel animation check, shared canvas assertions and screenshots in docs/previews/chappa-centered-binary*. Passed test_chappa_experience, test_chappa_ui, test_eden_hud (including repeated Back across apps after opening/closing Eden), test_quantgent_workstation_ui, test_eden_system_boot, test_dashboard_entry and test_eden_audio. Syntax/diff checks passed. No backend execution changes, live scans, broker calls, client messages or VPS deployment."
   }
 ]

@@ -13,10 +13,14 @@ Tables and long code may scroll horizontally. Actual terminal emulators keep the
 | State | Eden | Content |
 | --- | --- | --- |
 | Home | Centered reactor with a short introduction | Recent conversation above the composer; compact app launchers below |
-| App | One small, accessible reactor button at top-right | Full-width workspace in normal document flow, with a compact app header and app-local navigation |
+| App | One small, accessible reactor button at top-right; Chappa Conversation keeps it centred | Full-width workspace in normal document flow, with a compact app header and app-local navigation |
 | Conversation | The same reactor morphs from its corner to the center | One readable conversation column: questions and rich answers above a composer; return control restores the current app |
 
 Clicking Eden or Ctrl/Cmd K opens conversation mode from any app. Escape or “Back to workspace” closes the conversation and restores the same app, form values, focus and scroll position. Closing Eden does not navigate Home. Home remains an explicit global destination. Browser Back/Forward follows destinations and conversation state without reloading the shared core.
+
+The user's Chappa follow-up keeps the red **E.D.E.N. / CHAPPA MODE** face centred in the Conversation view even after messages, command output or Nose results arrive. Other Chappa tabs use the compact core; returning to Conversation restores the same central canvas. A viewport-sized red binary backdrop carries flickering 0/1 streams behind Chappa, including its embedded shell. Embedded documents never create a duplicate effect. Reduced motion shows a static backdrop; low power hides it; typing and hidden pages pause animation. The effect never captures pointer input.
+
+Keep the workspace header visible with a labelled Back button. It returns to the previous workspace (or Home) and skips assistant open/close history entries at the same destination. Chappa's own Back button returns through its visited tabs without recreating views, clearing drafts, stopping jobs or starting actions.
 
 ## Conversation, not a floating chat widget
 
@@ -41,7 +45,8 @@ Keep one reactor canvas in the shell. Physically move the same host between the 
 
 1. Tall content scrolls the outer document on desktop, mobile and short-height screens; iframe viewport height follows content and can shrink after a tab change.
 2. No active work panel/sidebar/transcript owns an accidental vertical scrollbar.
-3. The same core canvas survives navigation and app/conversation toggles; its resting position is top-right in every app.
+3. The same core canvas survives navigation and app/conversation toggles; Chappa Conversation remains centred before and after results, while other app views use the top-right position.
 4. A long answer grows the page, stays above the composer, and does not scroll inside an answer card.
 5. Conversation close restores the same iframe, typed values, focus and page scroll.
 6. WhatsApp, Chappa and Quantgent retain their themes; admin/client/staff visibility, browser history, sign-in, low-power and reduced motion continue to work.
+7. Back works in the shell and Chappa tabs, drafts and ongoing jobs survive tab changes, and the red binary effect remains decorative and respects power/motion preferences.

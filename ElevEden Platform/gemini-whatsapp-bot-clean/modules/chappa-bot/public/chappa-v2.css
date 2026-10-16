@@ -1,5 +1,5 @@
 /* Chappa v2: a calm operations workspace. Loaded after style.css/operations.css and only re-skins them.
-   Rules: graphite surfaces, one red accent for actions and danger, hairline borders, no glow, no neon, no matrix rain. */
+   Graphite surfaces and a restrained red binary backdrop around Eden. */
 :root{
   --bg-dark:#0c0d10;--bg-sidebar:#101216;--bg-card:#14161b;--bg-input:#0f1114;--bg-surface:#1b1e24;--border-color:#ffffff12;
   --text-main:#e7e9ee;--text-muted:#8b919c;--primary:#e5484d;--primary-hover:#d63b40;--accent:#e5484d;
@@ -7,7 +7,6 @@
   --radius-sm:6px;--radius-md:8px;--radius-lg:10px;
 }
 html,body{height:auto;min-height:100%;overflow:visible;background:var(--bg-dark)!important;color:var(--text-main);font-family:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
-#chappa-matrix,canvas#chappa-matrix{display:none!important}
 body::before,body::after{display:none!important}
 *{box-shadow:none}
 
@@ -219,10 +218,17 @@ body[data-chappa-core-shared=true] .chappa-core-slot{display:none}
 .chappa-suggestions button span{color:var(--primary)}
 .chappa-suggestions button:hover{border-color:#ff344e70;color:var(--text-main);background:#ff344e0a}
 .chappa-hero.has-conversation{padding:25px 0 8px;flex-direction:row;justify-content:center;gap:16px}
-.chappa-hero.has-conversation .chappa-core-slot{width:76px;height:76px}
+.chappa-hero.has-conversation .chappa-core-slot{width:clamp(190px,24vw,270px);height:clamp(190px,24vw,270px)}
 .chappa-hero.has-conversation .chappa-identity h1{font-size:22px;margin:3px 0 0}
 .chappa-hero.has-conversation .chappa-identity>span{font-size:8px}
 .chappa-hero.has-conversation .chappa-identity p,.chappa-hero.has-conversation .chappa-suggestions{display:none}
+.chappa-hero.has-conversation{flex-direction:column}
+body[data-chappa-core-shared=true] .chappa-identity{display:none}
+body[data-chappa-core-shared=true] .chappa-hero{padding:0}
+body[data-chappa-core-shared=true] .chappa-hero.has-conversation{display:none}
+body[data-chappa-core-shared=true] .chappa-suggestions{margin:12px 0}
+.chappa-shell{position:relative;z-index:1}
+#chappa-back{border-color:var(--c2-line-2);color:var(--text-main)}
 .chappa-conversation{display:flex;flex-direction:column;gap:28px;padding:26px 0 10px;overflow:visible;min-width:0}
 .chappa-conversation:empty{display:none}
 .chappa-message{padding:0 4px;min-width:0}

@@ -283,4 +283,9 @@ body[data-hud-state=app] .eden-audio-dock,body[data-eden-conversation=true] .ede
 .hud-app-hero .jarvis-core{width:clamp(160px,18vw,200px);height:auto;aspect-ratio:1}
 .hud-app-hero #core[data-core-unavailable=true]::before{content:attr(data-core-identity);letter-spacing:.12em}
 body[data-low-power=true] .hud-app-hero #core::before{content:attr(data-core-identity);font:800 clamp(25px,5vw,40px) var(--display);color:var(--accent)}
-body[data-hud-mode=chappa] .hud-surface[data-presentation=hero] .hud-head{display:none}
+/* Chappa keeps Eden centred above conversation results, with navigation visible. */
+.hud-back{flex:none;white-space:nowrap;min-height:36px}
+body[data-hud-mode=chappa] .hud-surface{background:transparent;backdrop-filter:none;z-index:1}
+body[data-hud-mode=chappa] .hud-app-hero .jarvis-core{width:clamp(200px,20vw,238px)}
+body[data-hud-mode=chappa] .hud-app-hero{padding:6px 16px 0}
+@media(max-width:600px){.hud-head{gap:10px}.hud-back{font-size:12px;padding:7px 10px}body[data-hud-mode=chappa] .hud-app-hero .jarvis-core{width:190px}}

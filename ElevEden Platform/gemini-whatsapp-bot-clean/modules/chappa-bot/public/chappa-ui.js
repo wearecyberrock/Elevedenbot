@@ -9,6 +9,7 @@
   const input = $('chappa-input'), send = $('chappa-send'), log = $('chappa-conversation');
   const drafts = { chat: '', command: '' }, transcript = [], listeners = new Map(), views = new Map();
   const runCards = new Map();
+  const viewHistory = [];
   let mode = 'chat', currentView = 'conversation', runtime = null, busy = false, core = null, pendingCommand = null;
   const emit = (name, detail) => {
     for (const fn of listeners.get(name) || []) { try { fn(detail); } catch (error) { console.error(error); } }
@@ -26,26 +27,32 @@
     } catch { return null; }
   }
   function presentation() {
-    const hero = currentView === 'conversation' && !log.children.length;
-    const handled = parentWorkspace()?.setPresentation?.({ workspace: 'chappa', mode: hero ? 'hero' : 'compact', identity: { eyebrow: 'EDEN', label: 'CHAPPA' } });
+    const hero = currentView === 'conversation';
+    const handled = parentWorkspace()?.setPresentation?.({ workspace: 'chappa', mode: hero ? 'hero' : 'compact', identity: { eyebrow: 'CHAPPA MODE', label: 'E.D.E.N.' } });
     document.body.dataset.chappaCoreShared = String(!!handled);
     // Standalone Chappa reuses its existing workspace core. It never creates a
     // second renderer when the shared shell already owns one.
     if (!embedded && !handled && !core && window.EdenCore && !parentWorkspace()?.core) {
       core = window.EdenCore.create($('chappa-core-slot'), { colors: { blue: '#ff344e', violet: '#b51d45', cyan: '#ff8794', orange: '#ffb07a', soft: '#ffadb8', ink: '#fff2f4' }, label: 'CHAPPA' });
-      core.setIdentity?.({ eyebrow: 'EDEN', label: 'CHAPPA' });
+      core.setIdentity?.({ eyebrow: 'CHAPPA MODE', label: 'E.D.E.N.' });
     }
     $('chappa-hero').classList.toggle('has-conversation', !!log.children.length);
   }
   function coreState(state) { (core || parentWorkspace()?.core)?.setState?.(state, 'CHAPPA'); }
-  function showView(id) {
+  function showView(id, { remember = true } = {}) {
     if (!views.has(id)) return false;
+    if (remember && id !== currentView) {
+      viewHistory.push(currentView);
+      if (viewHistory.length > 50) viewHistory.shift();
+    }
     currentView = id;
     for (const [key, view] of views) view.element.hidden = key !== id;
     for (const button of shell.querySelectorAll('[data-chappa-view]')) {
       if (button.dataset.chappaView === id) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current');
     }
     document.body.dataset.chappaView = id;
+    $('chappa-back').hidden = id === 'conversation';
+    $('chappa-back').title = 'Back to ' + (viewHistory.at(-1) || 'conversation');
     presentation(); views.get(id).onShow?.(); emit('view', id);
     return true;
   }
@@ -184,7 +191,7 @@
     getCommandContext: () => ({ host: runtime?.hostname || null, shell: runtime?.platform === 'win32' ? 'WSL / Bash' : runtime?.platform === 'linux' ? 'Linux / Bash' : null, cwd: $('chappa-command-cwd').value.trim() || runtime?.commandWorkspace || runtime?.workspace || null }), openAdvanced,
     on(name, fn) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name)?.delete(fn); } };
   shell.addEventListener('click', e => {
-    const nav = e.target.closest('[data-chappa-view]'); if (nav) showView(nav.dataset.chappaView);
+    const nav = e.target.closest('button[data-chappa-view]'); if (nav) showView(nav.dataset.chappaView);
     const m = e.target.closest('[data-chappa-mode]'); if (m) setMode(m.dataset.chappaMode);
     const intent = e.target.closest('[data-chappa-intent]')?.dataset.chappaIntent;
     if (intent === 'nose') showView('skills');
@@ -195,6 +202,10 @@
   input.addEventListener('input', () => { drafts[mode] = input.value; coreState('listening'); });
   input.addEventListener('keydown', e => { if (mode === 'chat' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
   $('chappa-attach-skill').onclick = () => showView('skills');
+  $('chappa-back').onclick = () => {
+    showView(viewHistory.pop() || 'conversation', { remember: false });
+    shell.querySelector('[data-chappa-view="' + currentView + '"]')?.focus({ preventScroll: true });
+  };
   $('chappa-open-advanced').onclick = () => openAdvanced();
   $('chappa-save-job').onclick = () => {
     openAdvanced('jobs');

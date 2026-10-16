@@ -32,6 +32,7 @@ const { AccessService } = require("../modules/access/accessService");
   let browser;
   try {
     assert.equal((await fetch(base + "/eden/audio.js")).status, 200);
+    assert.equal((await fetch(base + "/eden/binary.js")).status, 200);
     assert.equal(
       (await fetch(base + "/eden/eden-voice.mp3")).status,
       200,

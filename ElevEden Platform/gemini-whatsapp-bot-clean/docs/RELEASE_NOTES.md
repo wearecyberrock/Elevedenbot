@@ -1,5 +1,12 @@
 # ElevEden release notes
 
+## Chappa centre and Back navigation follow-up
+
+- Eden remains centred in Chappa Conversation after results, with **E.D.E.N. / CHAPPA MODE** inside the face. The shared shell owns one reactor; standalone Chappa retains its own single reactor.
+- Restored a red flickering 0/1 background for embedded and standalone Chappa. It pauses while typing or hidden, becomes static with reduced motion, hides in low-power mode and never blocks controls.
+- Added a visible workspace Back button and a local Chappa Back button. App Back skips assistant-only history states; local Back preserves chat/command drafts and case/job state.
+- Browser verification uses offline fixtures; no real scans, terminal commands, messages, broker orders or VPS deployment are part of this interface change.
+
 ## v3.1.0-beta.1 (2026-10-15): Beta
 
 **Why Beta, not stable:** the platform is feature-complete enough for real customers (Wahgwan Bot is live with
