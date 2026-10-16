@@ -286,6 +286,7 @@ body[data-low-power=true] .hud-app-hero #core::before{content:attr(data-core-ide
 /* Chappa keeps Eden centred above conversation results, with navigation visible. */
 .hud-back{flex:none;white-space:nowrap;min-height:36px}
 body[data-hud-mode=chappa] .hud-surface{background:transparent;backdrop-filter:none;z-index:1}
-body[data-hud-mode=chappa] .hud-app-hero .jarvis-core{width:clamp(200px,20vw,238px)}
-body[data-hud-mode=chappa] .hud-app-hero{padding:6px 16px 0}
-@media(max-width:600px){.hud-head{gap:10px}.hud-back{font-size:12px;padding:7px 10px}body[data-hud-mode=chappa] .hud-app-hero .jarvis-core{width:190px}}
+body[data-hud-mode=chappa] .hud-app-hero{padding:2px 16px 0;position:sticky;top:0;z-index:1;pointer-events:none}
+body[data-hud-mode=chappa] .hud-app-hero .jarvis-core{width:clamp(235px,36vmin,440px);height:clamp(235px,36vmin,440px);pointer-events:auto;opacity:calc(1 - var(--face-dim, 0) * 0.82);filter:brightness(calc(1 - var(--face-dim, 0) * 0.45)) blur(calc(var(--face-dim, 0) * 4px));transform:scale(calc(1 - var(--face-dim, 0) * 0.08));transition:opacity .12s ease-out,filter .12s ease-out,transform .12s ease-out;}
+body[data-hud-mode=chappa] .hud-content{position:relative;z-index:2}
+@media(max-width:600px){.hud-head{gap:10px}.hud-back{font-size:12px;padding:7px 10px}body[data-hud-mode=chappa] .hud-app-hero .jarvis-core{width:clamp(220px,78vw,320px);height:clamp(220px,78vw,320px)}}

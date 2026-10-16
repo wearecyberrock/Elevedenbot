@@ -41,7 +41,7 @@
         <form id="chappa-composer" class="chappa-composer">
           <div class="chappa-composer-top"><div class="chappa-modes" role="group" aria-label="Input mode"><button type="button" data-chappa-mode="chat" aria-pressed="true">Chat</button><button type="button" data-chappa-mode="command" aria-pressed="false">Command</button></div><span id="chappa-runtime-label" class="chappa-runtime-label">Detecting execution host…</span></div>
           <label for="chappa-input" class="chappa-sr-only">Message Chappa</label>
-          <textarea id="chappa-input" rows="3" maxlength="20000" placeholder="Ask Chappa anything about your systems…"></textarea>
+          <textarea id="chappa-input" rows="1" maxlength="20000" placeholder="Ask Chappa anything about your systems…"></textarea>
           <div class="chappa-command-context" id="chappa-command-context" hidden><label>Working folder <input id="chappa-command-cwd" type="text" placeholder="Server workspace" autocomplete="off"></label><span>Runs on the connected server.</span></div>
           <div class="chappa-composer-bottom"><button type="button" class="chappa-quiet" id="chappa-attach-skill">+ Skill</button><span id="chappa-mode-note">Messages do not run commands.</span><button type="button" class="chappa-quiet" id="chappa-save-job" hidden>Save as job</button><button type="submit" class="chappa-send" id="chappa-send">Send <span aria-hidden="true">↑</span></button></div>
           <p id="chappa-composer-status" class="chappa-composer-status" role="status"></p>

@@ -7,6 +7,19 @@
   const embedded = window.top !== window.self;
   if (embedded) document.documentElement.classList.add('c2-embedded');
   const input = $('chappa-input'), send = $('chappa-send'), log = $('chappa-conversation');
+  const adjustInputHeight = () => {
+    input.style.height = 'auto';
+    const next = Math.min(Math.max(40, input.scrollHeight), 180);
+    input.style.height = next + 'px';
+  };
+  const updateFaceDim = () => {
+    const scroll = window.scrollY || document.documentElement.scrollTop || 0;
+    const dim = Math.min(1, Math.max(0, scroll / 220));
+    document.body.style.setProperty('--face-dim', dim.toFixed(3));
+  };
+  window.addEventListener('scroll', updateFaceDim, { passive: true });
+  updateFaceDim();
+
   const drafts = { chat: '', command: '' }, transcript = [], listeners = new Map(), views = new Map();
   const runCards = new Map();
   const viewHistory = [];
@@ -98,7 +111,7 @@
   function refreshMode() {
     input.maxLength = mode === 'chat' ? 8000 : 4000;
     input.value = drafts[mode]; input.setAttribute('aria-label', mode === 'chat' ? 'Message Chappa' : 'Command to run on the connected host');
-    input.placeholder = mode === 'chat' ? 'Ask Chappa anything about your systems…' : 'Draft a command. Press Run when you are ready.';
+    input.placeholder = mode === 'chat' ? 'Ask Chappa anything about your systems…' : 'Draft a command. Press Run when you are ready.'; adjustInputHeight();
     $('chappa-command-context').hidden = mode !== 'command'; $('chappa-save-job').hidden = mode !== 'command';
     $('chappa-mode-note').textContent = mode === 'chat' ? 'Messages do not run commands.' : 'Only Run executes this draft.';
     for (const b of shell.querySelectorAll('[data-chappa-mode]')) b.setAttribute('aria-pressed', String(b.dataset.chappaMode === mode));
@@ -142,7 +155,7 @@
     if (mode === 'command' && !canExecute()) { $('chappa-composer-status').textContent = 'Execution host is unavailable. Your draft is preserved.'; return; }
     drafts[mode] = input.value; busy = true; refreshMode(); $('chappa-composer-status').textContent = ''; coreState('thinking');
     if (mode === 'chat') {
-      appendMessage('user', text); drafts.chat = ''; input.value = '';
+      appendMessage('user', text); drafts.chat = ''; input.value = ''; input.style.height = '40px';
       try {
         const data = await jsonRequest('/api/eden/chat', { method: 'POST', body: JSON.stringify({ message: text, history: transcript.slice(-8).map(h=>({...h,content:String(h.content||'').slice(0,1000)})), context: 'chappa' }) });
         if (!data.reply) throw new Error('Chappa received an empty response.');
@@ -199,7 +212,7 @@
     if (intent === 'chat') { input.focus(); input.placeholder = 'Paste a result or log and ask Chappa to explain it…'; }
   });
   $('chappa-composer').addEventListener('submit', e => { e.preventDefault(); submit(); });
-  input.addEventListener('input', () => { drafts[mode] = input.value; coreState('listening');(core || parentWorkspace()?.core)?.pulse?.(.16); });
+  input.addEventListener('input', () => { adjustInputHeight(); drafts[mode] = input.value; coreState('listening');(core || parentWorkspace()?.core)?.pulse?.(.16); });
   input.addEventListener('keydown', e => { if (mode === 'chat' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
   $('chappa-attach-skill').onclick = () => showView('skills');
   $('chappa-back').onclick = () => {

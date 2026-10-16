@@ -178,16 +178,34 @@
       }
       // wordmark + status
       ctx.globalAlpha = 1; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = `700 ${Math.round(cr * 0.3)}px "Bricolage Grotesque Variable", system-ui, sans-serif`;
-      ctx.save(); ctx.shadowColor = C.cyan; ctx.shadowBlur = 16; ctx.fillStyle = C.ink;
-      ctx.fillText(identity.label, 0, -cr * 0.1, cr * 1.8); ctx.restore();
       if (identity.eyebrow) {
-        ctx.font = `600 ${Math.max(8, Math.round(cr * .12))}px ui-monospace, monospace`;
-        ctx.fillStyle = C.soft; ctx.fillText(identity.eyebrow, 0, -cr * .38, cr * 1.7);
+        // CHAPPA MODE is the primary, largest, boldest glowing title
+        ctx.save();
+        ctx.font = `900 ${Math.round(cr * 0.33)}px "Bricolage Grotesque Variable", "Rajdhani", system-ui, sans-serif`;
+        ctx.shadowColor = C.cyan;
+        ctx.shadowBlur = 24;
+        ctx.fillStyle = C.ink;
+        ctx.fillText(identity.eyebrow, 0, -cr * 0.04, cr * 1.84);
+        ctx.restore();
+
+        // E.D.E.N. as sleek high-tech cyber subtitle badge above
+        ctx.font = `700 ${Math.max(10, Math.round(cr * 0.125))}px ui-monospace, Consolas, monospace`;
+        ctx.fillStyle = C.soft;
+        const sub = identity.label.includes('.') ? identity.label : identity.label.split('').join(' · ');
+        ctx.fillText(sub, 0, -cr * 0.35, cr * 1.75);
+
+        // Status below
+        ctx.font = `600 ${Math.max(9, Math.round(cr * 0.095))}px ui-monospace, Consolas, monospace`;
+        ctx.fillStyle = state === 'error' ? C.orange : C.soft;
+        ctx.fillText(label.split('').join(' '), 0, cr * 0.18, cr * 1.8);
+      } else {
+        ctx.font = `700 ${Math.round(cr * 0.3)}px "Bricolage Grotesque Variable", system-ui, sans-serif`;
+        ctx.save(); ctx.shadowColor = C.cyan; ctx.shadowBlur = 16; ctx.fillStyle = C.ink;
+        ctx.fillText(identity.label, 0, -cr * 0.1, cr * 1.8); ctx.restore();
+        ctx.font = `600 ${Math.max(9, Math.round(cr * 0.095))}px ui-monospace, Consolas, monospace`;
+        ctx.fillStyle = state === 'error' ? C.orange : C.soft;
+        ctx.fillText(label.split('').join(' '), 0, cr * 0.16, cr * 1.8);
       }
-      ctx.font = `600 ${Math.max(9, Math.round(cr * 0.095))}px ui-monospace, Consolas, monospace`;
-      ctx.fillStyle = state === 'error' ? C.orange : C.soft;
-      ctx.fillText(label.split('').join(' '), 0, cr * 0.16, cr * 1.8);
       ctx.restore();
     }
 

@@ -227,6 +227,15 @@
   new MutationObserver(()=>{for(const doc of appDocuments)doc.documentElement.dataset.theme=document.documentElement.dataset.theme;}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
   const reopen=new URLSearchParams(location.search).get('open');history.replaceState({edenHud:true,url:'/hub',destinations:['/hub']},'','/hub');document.body.dataset.hudState='home';
   if(reopen&&allowed(reopen))navigate(reopen);
+  
+  function updateFaceDim(){
+    if(document.body.dataset.hudMode!=='chappa')return;
+    const scroll=window.scrollY||document.documentElement.scrollTop||0;
+    const dim=Math.min(1,Math.max(0,scroll/220));
+    document.body.style.setProperty('--face-dim',dim.toFixed(3));
+  }
+  window.addEventListener('scroll',updateFaceDim,{passive:true});
+  updateFaceDim();
   return {navigate,home,core,power,setPresentation,attachConversation,openConversation,closeConversation,current:()=>current,conversation:()=>chatOpen};
  }
  window.EdenWorkspace=window.top===window.self?createHUD():null;
