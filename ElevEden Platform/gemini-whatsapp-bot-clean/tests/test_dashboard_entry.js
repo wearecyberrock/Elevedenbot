@@ -1,7 +1,7 @@
 const fs=require('fs'),os=require('os'),path=require('path'),assert=require('assert/strict'),express=require('express'),puppeteer=require('puppeteer');
 const {AccessService}=require('../modules/access/accessService');const root=path.resolve(__dirname,'..');fs.mkdirSync(path.join(root,'work'),{recursive:true});
 (async()=>{
-const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dashboard-entry-'));const app=express();const access=new AccessService({file:path.join(dir,'users.json'),env:{DASHBOARD_USER:'test-admin',DASHBOARD_PASS:'test-pass'}});access.install(app);
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dashboard-entry-'));const app=express();const access=new AccessService({file:path.join(dir,'users.json'),env:{ SEED_DEMO_USERS: "true", DASHBOARD_USER:'test-admin',DASHBOARD_PASS:'test-pass'}});access.install(app);
 const runtime=require('../modules/platform/createPlatform').createPlatform({root:path.join(dir,'platform'),env:{}});
 require('../modules/platform/createPlatform').syncBusiness(runtime,{id:'primary',label:'BURMONTE',playbook:'Business SOP',credentials:[]});
 require('../modules/platform/routes').installPlatformRoutes(app,runtime);

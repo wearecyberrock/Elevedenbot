@@ -9,7 +9,7 @@ const {setupInstances} = require("../modules/instances/routes");
 (async()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"eden-bot-rbac-")); let server;
   try {
-    const access=new AccessService({file:path.join(dir,"users.json"),env:{DASHBOARD_USER:"root",DASHBOARD_PASS:"configured-password"}});
+    const access=new AccessService({file:path.join(dir,"users.json"),env:{ SEED_DEMO_USERS: "true", DASHBOARD_USER:"root",DASHBOARD_PASS:"configured-password"}});
     assert.equal(access.authenticate("root","123"),null);
     assert.equal(access.authenticate("creator","admin"),null);
     assert.equal(access.authenticate("creator","configured-password").role,"admin");

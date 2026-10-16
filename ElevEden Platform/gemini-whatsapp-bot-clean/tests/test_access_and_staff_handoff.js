@@ -18,7 +18,7 @@ async function main() {
   try {
     const access = new AccessService({
       file: path.join(dir, "users.json"),
-      env: { DASHBOARD_USER: "test-admin", DASHBOARD_PASS: "test-admin-pass" },
+      env: { SEED_DEMO_USERS: "true",  DASHBOARD_USER: "test-admin", DASHBOARD_PASS: "test-admin-pass" },
     });
     assert.equal(access.authenticate("burmonte", "123").role, "owner");
     assert(!fs.readFileSync(access.file, "utf8").includes('"password"'));
@@ -333,6 +333,8 @@ async function main() {
       },
       humanHandoffs: {},
       playbookText: "",
+      PLAYBOOK_FILE: path.join(dir, "knowledge", "playbook.md"),
+      configVersions: { snapshot() { return null; } },
       isBotReady: true,
       legacyReplyGateway: { getStatus: () => ({ waiting: 0 }) },
       client: null,

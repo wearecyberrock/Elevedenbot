@@ -14,7 +14,7 @@ const { AccessService } = require("../modules/access/accessService");
   const app = express(),
     access = new AccessService({
       file: path.join(dir, "users.json"),
-      env: {
+      env: { SEED_DEMO_USERS: "true", 
         DASHBOARD_USER: "audio-admin",
         DASHBOARD_PASS: "audio-fixture-password123",
       },

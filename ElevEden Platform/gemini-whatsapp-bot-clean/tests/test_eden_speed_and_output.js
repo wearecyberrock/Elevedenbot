@@ -8,7 +8,7 @@ const ROOT = path.join(__dirname, '..');
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eden-speed-'));
-  const access = new AccessService({ file: path.join(dir, 'users.json'), env: { DASHBOARD_USER: 'boss', DASHBOARD_PASS: 'boss-pass-123' } });
+  const access = new AccessService({ file: path.join(dir, 'users.json'), env: { SEED_DEMO_USERS: "true",  DASHBOARD_USER: 'boss', DASHBOARD_PASS: 'boss-pass-123' } });
   const app = express();
   app.set('trust proxy', 'loopback');
   app.use(require('compression')());

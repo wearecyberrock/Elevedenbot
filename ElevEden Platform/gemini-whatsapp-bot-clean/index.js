@@ -277,6 +277,7 @@ io.engine.use((req, res, next) => {
 // API keys/providers, guardrails, wiping memory, budgets, plugins, evolution approvals, kill switches
 // and the server shell (unless CLIENT_SHELL_ACCESS=true).
 const SYSTEM_SOCKET_EVENTS = new Set(['add_key','set_prompt_id','select_active_provider','toggle_guardrails','wipe_memory','set_balance','save_multi_bot_config','refresh_plugins','run_evolution','approve_lesson','reject_lesson','apply_recommendation','run_promotion','run_rule_simulation','toggle_gateway_killswitch','toggle_global_shutdown']);
+SYSTEM_SOCKET_EVENTS.add('kf_restore'); // restoring a configuration version is a System action
 const SHELL_SOCKET_EVENTS = new Set(['pty_input','pty_restart']);
 io.on('connection', (socket) => {
   socket.on('error', () => {}); // a refused event must never crash the server
@@ -434,6 +435,40 @@ function loadKnowledgeFiles() {
   }
 }
 loadKnowledgeFiles();
+
+// Burmonte's approved configuration is versioned: the first run records a baseline that is never overwritten, every
+// edit below records a version first, and an administrator can restore any version from the dashboard editor.
+// Snapshots live under data/ (outside git) with hashes and an audit log. See modules/business/configSnapshots.js.
+const { createConfigSnapshots } = require('./modules/business/configSnapshots');
+const configVersions = createConfigSnapshots({
+  root: path.join(__dirname, 'data', 'config-snapshots'),
+  tenant: 'primary',
+  files: { playbook: PLAYBOOK_FILE, system_prompt: SYSTEM_PROMPT_FILE, business: BUSINESS_FILE, hunt_playbook: HUNT_PLAYBOOK_FILE },
+});
+try { const b = configVersions.captureBaseline({ actor: 'system', reason: 'first start with configuration versioning' }); console.log('🗂️ Burmonte configuration baseline: ' + b.id); }
+catch (e) { console.error('Could not record the configuration baseline:', e.message); }
+// Known-good configuration kept in the repository (knowledge/baselines/<label>/...) is offered as a restorable
+// version too, so the client-approved script is one click away even on a server whose first baseline came later.
+try {
+  const baselinesDir = path.join(__dirname, 'knowledge', 'baselines');
+  const names = { playbook: 'playbook.md', system_prompt: 'system_prompt.txt', business: 'business.md', hunt_playbook: 'hunt_mode_playbook.md' };
+  if (fs.existsSync(baselinesDir)) for (const label of fs.readdirSync(baselinesDir)) {
+    const dir = path.join(baselinesDir, label);
+    if (!fs.statSync(dir).isDirectory()) continue;
+    const contents = {};
+    for (const [name, file] of Object.entries(names)) if (fs.existsSync(path.join(dir, file))) contents[name] = fs.readFileSync(path.join(dir, file), 'utf8');
+    if (Object.keys(contents).length) configVersions.importVersion(contents, { actor: 'repository', reason: 'approved configuration kept in knowledge/baselines', label });
+  }
+} catch (e) { console.error('Could not register the approved configuration baselines:', e.message); }
+/** Writes one of Burmonte's configuration files after recording the current version; then reloads the knowledge. */
+function writeConfigFile(file, text, { actor = 'system', reason = 'edit' } = {}) {
+  const tracked = [PLAYBOOK_FILE, SYSTEM_PROMPT_FILE, BUSINESS_FILE, HUNT_PLAYBOOK_FILE].includes(file);
+  if (tracked) configVersions.snapshot({ actor, reason });
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file + '.tmp', text, 'utf8');
+  fs.renameSync(file + '.tmp', file);
+  loadKnowledgeFiles();
+}
 
 // Watch knowledge folder for live hot-reloading without restarts
 const knowledgeDir = path.join(__dirname, 'knowledge');
@@ -1256,13 +1291,32 @@ io.on('connection', (socket) => {
     }
     try {
       if (fs.existsSync(f.file)) fs.copyFileSync(f.file, f.file + '.bak');
-      fs.writeFileSync(f.file, text, 'utf8');
-      loadKnowledgeFiles();
+      writeConfigFile(f.file, text, { actor: socket.request.actor?.username || 'dashboard', reason: 'dashboard edit: ' + id });
       sendEvolutionData();
       guiLog('ðŸ“ ' + f.label + ' edited from Dashboard and reloaded live.', '#25D366');
       socket.emit('kf_saved', { id, ok: true });
+      socket.emit('kf_versions', configVersions.list());
     } catch (e) {
       socket.emit('kf_saved', { id, ok: false, error: e.message });
+    }
+  });
+
+  // Configuration versions (Burmonte): list them, and restore one. Restoring is a System action (administrators).
+  socket.on('kf_versions', () => {
+    try { socket.emit('kf_versions', configVersions.list()); } catch (e) { socket.emit('kf_saved', { ok: false, error: e.message }); }
+  });
+  socket.on('kf_restore', (payload) => {
+    const id = typeof payload === 'string' ? payload : payload?.id;
+    try {
+      const actor = socket.request.actor?.username || 'admin';
+      const result = configVersions.restore(String(id || ''), { actor, reason: 'restore from dashboard' });
+      loadKnowledgeFiles();
+      sendEvolutionData();
+      guiLog('⏪ Configuration restored to ' + result.restored + ' by ' + actor + ' (' + (result.changed.join(', ') || 'no file differed') + '). The state before was kept as ' + result.before + '.', '#25D366');
+      socket.emit('kf_saved', { ok: true, restored: result.restored, changed: result.changed });
+      socket.emit('kf_versions', configVersions.list());
+    } catch (e) {
+      socket.emit('kf_saved', { ok: false, error: 'Not restored: ' + e.message });
     }
   });
 
@@ -1289,8 +1343,7 @@ io.on('connection', (socket) => {
     let playbookContent = fs.existsSync(PLAYBOOK_FILE) ? fs.readFileSync(PLAYBOOK_FILE, 'utf8') : '';
     if (!playbookContent.includes(lessonText)) {
       playbookContent += `\n- ${lessonText}`;
-      fs.writeFileSync(PLAYBOOK_FILE, playbookContent);
-      loadKnowledgeFiles();
+      writeConfigFile(PLAYBOOK_FILE, playbookContent, { actor: socket.request.actor?.username || 'dashboard', reason: 'approved lesson' });
       guiLog(`âœ… Approved lesson added to active Playbook: "${lessonText}"`, '#25D366');
     }
     let pendingContent = fs.existsSync(PENDING_LESSONS_FILE) ? fs.readFileSync(PENDING_LESSONS_FILE, 'utf8') : '';
@@ -2213,7 +2266,7 @@ app.get('/customers', (req, res) => res.sendFile(path.join(__dirname,'public','c
 async function primaryOwnerCommand(command) {
   if(command.name==='help')return{reply:'cmd: learn <instruction> · cmd: status · cmd: test (reset your test chat) · cmd: selfcheck (uses API credit) · cmd: provider openai|gemini|auto|bermonte · cmd: guardrails on|off. WhatsApp commands require a selected admin number in the Business desk.'};
   if(command.name==='status')return{reply:'BURMONTE: '+(isBotReady?'connected':'not connected')+' · '+legacyReplyGateway.getStatus().waiting+' queued · '+Object.keys(humanHandoffs).length+' awaiting staff'};
-  if(command.name==='learn'){const result=require('./modules/access/ownerCommands').appendOwnerLesson(path.join(__dirname,'knowledge','playbook.md'),command.argument);playbookText=result.content;return{reply:'Owner instruction saved to the playbook: '+result.rule};}
+  if(command.name==='learn'){configVersions.snapshot({actor:'owner (WhatsApp command)',reason:'before owner lesson'});const result=require('./modules/access/ownerCommands').appendOwnerLesson(PLAYBOOK_FILE,command.argument);playbookText=result.content;return{reply:'Owner instruction saved to the playbook: '+result.rule};}
   throw new Error('Use cmd: help. Test reset, provider changes and selfcheck are available through the configured WhatsApp owner.');
 }
 require('./modules/access/businessRoutes').setupBusinessRoutes(app,{access,instances:businessInstances,primary:{
@@ -2828,10 +2881,9 @@ io.on('connection', (socket) => {
     try {
       const prompt = "Convert this feedback into a single, strict instruction for a sales bot: " + ruleText + " Output ONLY the rule starting with '- RULE: '.";
       const strictLesson = (await llm.textCompletion(prompt, {prefer:"gemini"})).trim();
-      let playbookContent = require('fs').readFileSync('./knowledge/playbook.md', 'utf8');
+      let playbookContent = fs.readFileSync(PLAYBOOK_FILE, 'utf8');
       playbookContent += '\n' + strictLesson;
-      require('fs').writeFileSync('./knowledge/playbook.md', playbookContent);
-      playbookText = playbookContent;
+      writeConfigFile(PLAYBOOK_FILE, playbookContent, { actor: socket.request.actor?.username || 'dashboard', reason: 'applied recommendation (AI-worded, approved in dashboard)' });
       guiLog(`? Rule applied directly to Playbook: ${strictLesson}`, '#25D366');
     } catch(e) {
       guiLog(`? Failed to apply recommendation: ${e.message}`, '#ff4444');
@@ -2881,8 +2933,14 @@ io.on('connection', (socket) => {
 
   socket.on('verify_chappa_auth', (password) => {
     const cfg = getMultiBotConfig();
-    const targetPass = (cfg.bots && cfg.bots.chappa && cfg.bots.chappa.passwordHash) || '123';
-    if (String(password).trim() === targetPass) {
+    // No default unlock password. Until one is configured in multi_bot_config (bots.chappa.passwordHash: a value or
+    // its sha256 hex), only administrators pass this gate, and they already hold full access.
+    const targetPass = String((cfg.bots && cfg.bots.chappa && cfg.bots.chappa.passwordHash) || '');
+    const typed = String(password || '').trim();
+    const matches = targetPass.length > 0 && (typed === targetPass || require('crypto').createHash('sha256').update(typed).digest('hex') === targetPass);
+    const adminWithoutPassword = targetPass.length === 0 && socket.request.actor?.role === 'admin';
+    if (adminWithoutPassword) guiLog('⚠️ Chappa has no unlock password configured; opened for an administrator. Set bots.chappa.passwordHash in multi_bot_config to require one.', '#ffcc00');
+    if (matches || adminWithoutPassword) {
       socket.emit('chappa_auth_result', { success: true });
       guiLog('?? Chappa Bot unlocked successfully via password verification.', '#25D366');
     } else {

@@ -42,7 +42,10 @@ class AccessService {
     this.users = fs.existsSync(file)
       ? JSON.parse(fs.readFileSync(file, "utf8"))
       : [];
-    if (!fs.existsSync(file) || !this.users.length) {
+    // Demo accounts (owner/burmonte/staff, password "123") are created only when SEED_DEMO_USERS=true is set, for
+    // local demos and tests. A real installation starts with the configured administrator alone and creates its
+    // owner and staff accounts from the Access panel, so no account ever has a password that is written in code.
+    if ((!fs.existsSync(file) || !this.users.length) && String(this.env.SEED_DEMO_USERS) === "true") {
       this.users = [
         {
           username: "owner",
@@ -55,6 +58,7 @@ class AccessService {
         {
           username: "burmonte",
           passwordHash: hash("123"),
+          weakPassword: true,
           role: "owner",
           instances: ["primary"],
           enabled: true,
@@ -62,6 +66,7 @@ class AccessService {
         {
           username: "staff",
           passwordHash: hash("123"),
+          weakPassword: true,
           role: "staff",
           instances: ["primary"],
           enabled: true,
@@ -88,10 +93,12 @@ class AccessService {
   }
   authenticate(username, password) {
     if (password.length > 128 || username.length > 48) return null;
+    // The built-in administrator has no default password: with neither DASHBOARD_PASS nor ADMIN_PASSWORD set, that
+    // login is disabled (accounts from the users file still work) instead of accepting a value anyone can read here.
     const admin = this.env.DASHBOARD_USER || this.env.ADMIN_USER || "admin",
-      pass = this.env.DASHBOARD_PASS || this.env.ADMIN_PASSWORD || "123";
+      pass = String(this.env.DASHBOARD_PASS || this.env.ADMIN_PASSWORD || "");
     const isAdminUser = safeCompare(username, admin) || safeCompare(username, "creator");
-    const isAdminPass = safeCompare(password, pass);
+    const isAdminPass = pass.length > 0 && safeCompare(password, pass);
     if (isAdminUser)
       return isAdminPass ? { username: admin, role: "admin", instances: [], enabled: true } : null;
     const u = this.users.find(

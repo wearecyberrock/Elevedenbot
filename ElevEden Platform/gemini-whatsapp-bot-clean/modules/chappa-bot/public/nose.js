@@ -410,10 +410,10 @@
           if(url.origin===global.location.origin && url.pathname.startsWith('/chappa/viewer/')) {
             url.searchParams.set('embed', '1');
             if(!state.viewerElement) {
-              const frame=el('iframe'); frame.title="Nose 3D geospatial intelligence viewer"; frame.loading='lazy'; frame.referrerPolicy='same-origin'; frame.setAttribute('allow',"camera 'none'; microphone 'none'; geolocation 'none'");
+              const frame=el('iframe'); frame.title="God’s Eye View 3D globe"; frame.loading='lazy'; frame.referrerPolicy='same-origin'; frame.setAttribute('allow',"camera 'none'; microphone 'none'; geolocation 'none'");
               state.viewerElement=frame;state.ownedViewer=true;viewerSlot.append(frame);
             }
-            if(state.ownedViewer && state.viewerElement.src!==url.href)state.viewerElement.src=url.href;
+            if(state.ownedViewer && state.viewerElement.src!==url.href){state.viewerReady=false;state.bridge=null;state.viewerElement.src=url.href;}
           }
         }catch(_) { /* The status description remains useful if no safe viewer URL exists. */ }
       }
@@ -428,14 +428,50 @@
         if(!state.destroyed)applyViewer(value);
       }catch(error){if(!state.destroyed)applyViewer({state:'unavailable',reason:error.message,rendererReady:false,bridgeAvailable:false});}
     }
+    // Evidence bridge: God's Red Eye fuses this investigation's findings into a God's Eye View "view" (camera + pins),
+    // which is posted into the embedded globe through God's Eye's own embed API (gev:ready / gev:view / gev:view-applied).
+    const viewerWindow=()=>state.ownedViewer&&state.viewerElement?state.viewerElement.contentWindow:null;
+    async function sendFusedView() {
+      const win=viewerWindow(),scan=state.scan;
+      if(!win||!state.viewerReady||!scan||!scan.result||(state.bridge&&state.bridge.scanId===scan.id))return;
+      state.bridge={scanId:scan.id,state:'sending'};
+      try {
+        const response=await fetcher('/api/chappa/fusion/'+encodeURIComponent(scan.id)+'/view',{credentials:'same-origin',headers:{Accept:'application/json'}});
+        const data=await response.json();if(!response.ok)throw new Error(data.error||'The fusion for this investigation is unavailable.');
+        const views=data.views||[],first=views[0];
+        if(!state.scan||state.scan.id!==scan.id||viewerWindow()!==win){state.bridge=null;return;}
+        if(!first)state.bridge={scanId:scan.id,state:'empty'};
+        else{state.bridge={scanId:scan.id,state:'sent',id:first.message.id,pins:first.view.annotations.length,views:views.length};win.postMessage(first.message,global.location.origin);}
+      }catch(error){if(state.bridge&&state.bridge.scanId===scan.id)state.bridge={scanId:scan.id,state:'failed',error:error.message};}
+      if(state.tab==='Map'&&!state.destroyed)renderMap();
+    }
+    function onViewerMessage(event) {
+      const win=viewerWindow();if(!win||event.source!==win||event.origin!==global.location.origin)return;
+      const type=event.data&&event.data.type;
+      if(type==='gev:ready'){state.viewerReady=true;state.bridge=null;sendFusedView();}
+      else if(type==='gev:view-applied'&&state.bridge&&event.data.id===state.bridge.id){state.bridge={...state.bridge,state:event.data.ok?'applied':'partial'};if(state.tab==='Map')renderMap();}
+    }
+    global.addEventListener('message',onViewerMessage);
+    function bridgeStatus() {
+      const bridge=state.bridge&&state.scan&&state.bridge.scanId===state.scan.id?state.bridge:null;
+      if(!state.scan||!state.scan.result)return 'Findings appear on the globe once this investigation has results.';
+      if(!state.viewerReady)return 'Loading God’s Eye View…';
+      if(!bridge||bridge.state==='sending')return 'Sending findings to God’s Eye View…';
+      if(bridge.state==='empty')return 'No located findings to place on the globe.';
+      if(bridge.state==='failed')return 'Findings could not be sent to the globe: '+bridge.error;
+      const count=bridge.pins+' located '+(bridge.pins===1?'finding':'findings')+(bridge.views>1?' (the first 24)':'');
+      return bridge.state==='sent'?'Placing '+count+' on the globe…':count+' shown on God’s Eye View as pins'+(bridge.state==='partial'?'; some viewer steps did not complete':'')+'.';
+    }
     function renderMap() {
       mapInfo.replaceChildren(); mapLocations.replaceChildren();renderLocalMap();renderMapCredits();
-      const map=section("Nose · 3D Geospatial Intelligence Viewer",'Interactive 3D recon globe and evidence mapping console.');
-      const viewer=state.viewer||{};const rawStatus=viewer.state||viewer.status||(viewer.configured===false?'not_configured':'unknown');const ready=viewer.rendererReady===true||rawStatus==='renderer_ready';const canEmbed=!!state.viewerElement&&(ready||viewer.serviceReachable===true);
+      const map=section("God’s Eye View · 3D globe",'This investigation’s fused findings on God’s Eye View, by Bilawal Sidhu (MIT).');
+      const viewer=state.viewer||{};const rawStatus=state.viewerReady&&state.ownedViewer?'renderer_ready':viewer.state||viewer.status||(viewer.configured===false?'not_configured':'unknown');const ready=viewer.rendererReady===true||rawStatus==='renderer_ready';const canEmbed=!!state.viewerElement&&(ready||viewer.serviceReachable===true);
       map.append(badge(rawStatus,ready?'good':'neutral'));
       viewerSlot.hidden = !canEmbed;
       if(canEmbed&&!ready)map.append(el('p','nose-muted',viewer.reason||'Viewer service is reachable. Renderer, tiles and evidence bridge readiness are not verified.'));
-      if(canEmbed&&viewer.bridgeAvailable!==true)map.append(el('p','nose-muted','Evidence bridge unavailable. Findings have not been sent to the viewer as pins.'));
+      if(canEmbed&&state.ownedViewer)map.append(el('p','nose-muted',bridgeStatus()));
+      else if(canEmbed&&viewer.bridgeAvailable!==true)map.append(el('p','nose-muted','Evidence bridge unavailable. Findings have not been sent to the viewer as pins.'));
+      if(state.ownedViewer)sendFusedView();
       if(!canEmbed) {
         const fallback=el('div','nose-map-fallback');fallback.append(el('span','nose-map-symbol','⌖'),el('h3','',ready?'3D viewer connection available':'Optional 3D viewer is not ready'),el('p','nose-muted',viewer.error||viewer.message||viewer.reason||'The installed viewer and its evidence bridge must be configured and verified. Your findings remain available here.'));
         if(ready&&!state.viewerElement)fallback.append(el('p','nose-muted','No verified renderer bridge is attached. No evidence pins have been sent.'));
@@ -466,7 +502,7 @@
       const pre=el('pre','nose-raw',JSON.stringify({scanId:state.scan.id,caseId:state.scan.caseId,status:state.scan.status,createdAt:state.scan.createdAt,finishedAt:state.scan.finishedAt,result:getResult(),warnings:state.scan.warnings,errors:state.scan.errors},null,2));details.append(note,pre);panel.append(details);
       const raw=el('details','nose-details');raw.append(el('summary','','Raw scanner artifacts'));const artifact=el('pre','nose-raw');raw.append(artifact);let requested=false;const scanId=state.scan.id;raw.addEventListener('toggle',async()=>{if(!raw.open||requested)return;requested=true;artifact.textContent='Loading recorded artifacts…';try{const data=await request('/scans/'+encodeURIComponent(scanId)+'/technical');artifact.textContent=JSON.stringify(data.artifact||{},null,2);}catch(error){artifact.textContent=error.message;requested=false;}});panel.append(raw);
     }
-    const api={refresh,loadScan,showTab,setViewerStatus:applyViewer,refreshViewer,mountViewer(element){if(state.viewerElement===element)return;state.viewerElement=element;state.ownedViewer=false;viewerSlot.replaceChildren();if(element)viewerSlot.append(element);if(state.tab==='Map')renderPanel();},getScan(){return state.scan;},destroy(){state.destroyed=true;++state.generation;global.clearTimeout(state.timer);host.remove();delete root.__chappaNose;}};
+    const api={refresh,loadScan,showTab,setViewerStatus:applyViewer,refreshViewer,bridgeState(){return {...(state.bridge||{}),ready:!!state.viewerReady};},mountViewer(element){if(state.viewerElement===element)return;state.viewerElement=element;state.ownedViewer=false;viewerSlot.replaceChildren();if(element)viewerSlot.append(element);if(state.tab==='Map')renderPanel();},getScan(){return state.scan;},destroy(){state.destroyed=true;++state.generation;global.removeEventListener('message',onViewerMessage);global.clearTimeout(state.timer);host.remove();delete root.__chappaNose;}};
     root.__chappaNose=api;render();
     request('/capabilities').then(data=>{if(!state.destroyed){state.capabilities=data.capabilities; if(!state.scan)renderPanel();}}).catch(()=>{});
     refresh();

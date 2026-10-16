@@ -26,7 +26,7 @@ async function fixture(options={}) {
     io = new EventEmitter(),
     access = new AccessService({
       file: path.join(dir, "users.json"),
-      env: {
+      env: { SEED_DEMO_USERS: "true", 
         DASHBOARD_USER: "test-admin",
         DASHBOARD_PASS: "fixture-password123",
       },

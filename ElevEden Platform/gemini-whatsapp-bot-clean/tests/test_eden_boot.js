@@ -5,7 +5,7 @@ const root=path.resolve(__dirname,'..');
 (async()=> {
  fs.mkdirSync(path.join(root,'work'),{recursive:true});
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'eden-boot-browser-'));
- const app=express();const access=new AccessService({file:path.join(dir,'users.json'),env:{DASHBOARD_USER:'boot-admin',DASHBOARD_PASS:'boot-test-pass'}});access.install(app);
+ const app=express();const access=new AccessService({file:path.join(dir,'users.json'),env:{ SEED_DEMO_USERS: "true", DASHBOARD_USER:'boot-admin',DASHBOARD_PASS:'boot-test-pass'}});access.install(app);
  app.get(['/chappa/app.js','/chappa/chappa-extras.js'],(req,res)=>res.type('js').send('// Workspace operations are isolated from intro tests.'));
  app.get('/socket.io/socket.io.js',(req,res)=>res.type('js').send('window.io=()=>({on(){},emit(){}});'));
  app.use('/chappa',express.static(path.join(root,'modules/chappa-bot/public')));

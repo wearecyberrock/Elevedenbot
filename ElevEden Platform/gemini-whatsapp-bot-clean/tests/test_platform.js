@@ -987,7 +987,7 @@ const admin = { role: "admin", username: "admin" },
     const app = express();
     const access = new AccessService({
       file: path.join(root, "http-users.json"),
-      env: { DASHBOARD_USER: "http-admin", DASHBOARD_PASS: "test" },
+      env: { SEED_DEMO_USERS: "true",  DASHBOARD_USER: "http-admin", DASHBOARD_PASS: "test" },
     });
     access.upsert({
       username: "alpha-owner",

@@ -8,7 +8,7 @@ const root=path.resolve(__dirname,'..');
  const f=await startFixture();
  let browser;
  try{
- const access=new AccessService({file:path.join(f.root,'users.json'),env:{DASHBOARD_USER:'hud-admin',DASHBOARD_PASS:'fixture-password'}});access.install(f.app);
+ const access=new AccessService({file:path.join(f.root,'users.json'),env:{ SEED_DEMO_USERS: "true", DASHBOARD_USER:'hud-admin',DASHBOARD_PASS:'fixture-password'}});access.install(f.app);
  f.app.get('/api/business',(q,r)=>r.json({actor:access.public(q.actor),businesses:[]}));
  f.app.get('/api/platform/catalogue',(q,r)=>r.json({bots:[{id:'chappa',name:'Chappa',tenant:'chappa',enabled:true,accessible:true},{id:'quantgent',name:'Quantgent',tenant:'quantgent',owner_view:'/quantgent/trader',enabled:true,accessible:true}],tools:[]}));
  f.app.get('/chappa/',(q,r)=>r.send('<!doctype html><style>body{margin:0;padding:24px;background:#100c12;color:#efe6eb;font:16px system-ui}input{padding:12px}#long p{padding:24px;border-bottom:1px solid #433}iframe{width:100%;border:0}</style><h1>Command desk</h1><label>Command <input id="command"></label><div id="long">'+Array.from({length:24},(_,i)=>'<p>Finding '+i+'</p>').join('')+'</div><div id="nested"></div><script src="/eden/core.js"></script><script>let h=document.createElement("div");document.body.append(h);EdenCore.create(h);</script>'));

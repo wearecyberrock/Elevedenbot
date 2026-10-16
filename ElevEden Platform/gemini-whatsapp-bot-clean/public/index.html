@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><script src="/eden/route.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ElevEden Bot Console</title>
+<title>EDEN AI PLATFORM — PROTOTYPE</title>
 <link rel="icon" href="/logo.png">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("eleveden-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){document.documentElement.dataset.theme="light"}</script>
 <style>
@@ -323,7 +323,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 <aside class="rail">
   <div class="brand">
     <div class="mark"><img src="/logo-mark.png" alt="ElevEden logo" onerror="this.onerror=null;this.src='/logo.png'"></div>
-    <div><h1>ElevEden <em>Platform</em></h1><p>AI command centre, v2.1.0</p></div>
+    <div><h1>EDEN AI PLATFORM <em>— PROTOTYPE</em></h1><p>Powered by Eden’s Angel</p></div>
   </div>
   <nav class="tabs" role="tablist" aria-label="Dashboard sections" aria-orientation="horizontal">
     <div class="grp-wrap" role="presentation"><span class="grp" aria-hidden="true">Conversations</span>
@@ -523,6 +523,12 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       <span id="kfStatus" style="font-size:13px;color:var(--muted)"></span>
     </header>
     <div id="kfButtons" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"></div>
+    <div id="kfVersionsRow" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:13px">
+      <label for="kfVersions" style="color:var(--muted)">Configuration versions (Burmonte):</label>
+      <select id="kfVersions" style="max-width:440px;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--field, var(--panel));color:var(--ink)"><option value="">Loading…</option></select>
+      <button id="kfRestore" style="background:#b45309;color:#fff;font-weight:700;padding:6px 12px;border:0;border-radius:6px;cursor:pointer">Restore selected version</button>
+      <button id="kfRestoreBaseline" style="background:#fff;color:var(--ink);font-weight:600;padding:6px 12px;border:1px solid var(--line);border-radius:6px;cursor:pointer">Restore first baseline</button>
+    </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
       <button id="kfOpenChat" style="background:#0f766e;color:#fff;font-weight:700;padding:6px 12px;border:0;border-radius:6px;cursor:pointer">Open selected chat transcript</button>
     </div>
@@ -2247,7 +2253,7 @@ function renderQueue(){
   const n = ids.length;
   $('queueSub').textContent = n + ' waiting';
   $('tabCount').textContent = n; $('tabCount').hidden = !n;
-  document.title = (n ? '(' + n + ') ' : '') + 'ElevEden Bot Console';
+  document.title = (n ? '(' + n + ') ' : '') + 'EDEN AI PLATFORM — PROTOTYPE';
   $('kWait').textContent = n;
   $('kpiWait').className = 'kpi' + (n ? ' alert' : ' ok');
   $('kWaitSub').textContent = n ? 'chats paused for a person' : 'all clear';
@@ -2379,6 +2385,23 @@ renderPeople(); renderThread(); setQr('wait', 'Waiting for a QR code…');
     const enable = on => { area.disabled = !on; $('kfSave').disabled = !on; $('kfReload').disabled = !on; };
 
     socket.emit('kf_list');
+    // Configuration versions: every save records the previous version; administrators can restore one (kf_restore
+    // is a System action on the server, so the buttons only work for administrators).
+    const versions = $('kfVersions'); let versionList = [];
+    const describe = v => (v.kind === 'baseline' ? 'FIRST BASELINE · ' : v.kind === 'reference' ? 'APPROVED · ' : '') + new Date(v.createdAt).toLocaleString() + ' · ' + (v.label || v.reason || v.kind) + ' · ' + v.actor + (v.current ? ' · (matches the current files)' : '');
+    socket.emit('kf_versions');
+    socket.on('kf_versions', list => {
+      versionList = Array.isArray(list) ? list : [];
+      versions.innerHTML = versionList.length ? versionList.map(v => '<option value="' + v.id + '">' + describe(v).replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;') + '</option>').join('') : '<option value="">No versions recorded yet</option>';
+    });
+    const restoreVersion = id => {
+      const v = versionList.find(x => x.id === id);
+      if (!v) return setStatus('Pick a version first', true);
+      if (!confirm('Restore Burmonte\u2019s playbook, system prompt, business facts and hunt-mode playbook to the version from ' + new Date(v.createdAt).toLocaleString() + '? The current files are saved as a version first.')) return;
+      setStatus('Restoring\u2026'); socket.emit('kf_restore', { id });
+    };
+    $('kfRestore').onclick = () => restoreVersion(versions.value);
+    $('kfRestoreBaseline').onclick = () => { const b = versionList.find(v => v.kind === 'baseline'); if (b) restoreVersion(b.id); else setStatus('No baseline recorded yet', true); };
     socket.on('kf_list', files => {
       btnBox.innerHTML = '';
       files.forEach(f => {

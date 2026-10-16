@@ -53,7 +53,8 @@ function config(env) {
     // opt-in document mode used by the iframe, without weakening its headers or
     // accepting operator-supplied query credentials in the configured URL.
     health.searchParams.set('embed', '1');
-    return { configured: true, base, marker, health };
+    // The page the iframe opens is the probed page: God's Eye under a sub-path only allows framing of index.html?embed=1.
+    return { configured: true, base, marker, health, page: healthPath };
   } catch (e) { return { configured: false, state: 'configuration_error', code: 'invalid_configuration', reason: e.message }; }
 }
 
@@ -118,13 +119,20 @@ function createViewerService(options = {}) {
     const ownership = (reachable = false) => ({ canStart: launch.valid && !owned && !booting && !reachable, canStop: !!owned, managed: !!owned });
     if (!cfg.configured) return { ...base, ...ownership(), state: cfg.state, code: cfg.code, reason: cfg.reason };
     const key = cfg.health.href + '\n' + cfg.marker;
-    if (checking && checking.key === key) await checking.promise;
-    if (force || !cache || cache.key !== key || Date.now() - cache.at >= cacheMs) {
+    const usable = cache && cache.key === key && cache.result.reachable;
+    if (checking && checking.key === key && !usable) await checking.promise;
+    const expired = !cache || cache.key !== key || Date.now() - cache.at >= cacheMs;
+    if (force || (expired && !usable)) {
       const promise = probe(cfg).then(result => { cache = { key, at: Date.now(), result }; });
       checking = { key, promise }; await promise; if (checking?.promise === promise) checking = null;
+    } else if (expired && !checking) {
+      // Last answer was good but is due for a re-check: refresh in the background and keep serving meanwhile. A globe
+      // loading hundreds of files must not become 503s because the busy server answered the re-check slowly.
+      const promise = probe(cfg).then(result => { cache = { key, at: Date.now(), result }; }).finally(() => { if (checking?.promise === promise) checking = null; });
+      checking = { key, promise };
     }
     const result = cache.result;
-    return { ...base, ...ownership(result.reachable), state: result.reachable ? 'reachable' : booting ? 'starting' : 'unavailable', code: result.code, reason: result.reachable ? result.reason : lastProcessError || result.reason, running: result.reachable, serviceReachable: result.reachable, url: result.reachable ? PUBLIC_PATH : null, ...(launch.valid ? {} : { startReason: launch.reason }) };
+    return { ...base, ...ownership(result.reachable), state: result.reachable ? 'reachable' : booting ? 'starting' : 'unavailable', code: result.code, reason: result.reachable ? result.reason : lastProcessError || result.reason, running: result.reachable, serviceReachable: result.reachable, url: result.reachable ? PUBLIC_PATH + (/.html?$/i.test(cfg.page) ? cfg.page : '') : null, ...(launch.valid ? {} : { startReason: launch.reason }) };
   }
 
   async function boot() {

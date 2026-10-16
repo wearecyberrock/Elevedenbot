@@ -12,7 +12,7 @@ const {botReadiness}=require('../modules/catalog/readiness');
 try {
   const runtime=createPlatform({root:path.join(dir,'platform'),env:{}}),instances=new InstanceService({root:path.join(dir,'instances'),platform:runtime});
   const sync=()=>{syncBusiness(runtime,{id:'primary',label:'BURMONTE',playbook:'Current primary playbook'});for(const entry of instances.entries.values())syncBusiness(runtime,entry.config);};sync();
-  const access=new AccessService({file:path.join(dir,'users.json'),env:{DASHBOARD_USER:'root',DASHBOARD_PASS:'test-pass'}});
+  const access=new AccessService({file:path.join(dir,'users.json'),env:{ SEED_DEMO_USERS: "true", DASHBOARD_USER:'root',DASHBOARD_PASS:'test-pass'}});
   for(const [username,role,scopes] of [['owner','owner',['source']],['staff','staff',['source']],['foreign','owner',['elsewhere']]])access.upsert({username,role,instances:scopes,password:'test-pass'});
   const app=express();access.install(app);installPlatformRoutes(app,runtime,{sync});installBotRoutes(app,{runtime,access,sync});installCatalogRoutes(app,{runtime,instances,sync});
   server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base='http://127.0.0.1:'+server.address().port;

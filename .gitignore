@@ -1,0 +1,3 @@
+# Secrets that live on this Desktop but must never enter the repository
+/openai_key_for_vps.txt
+/.env

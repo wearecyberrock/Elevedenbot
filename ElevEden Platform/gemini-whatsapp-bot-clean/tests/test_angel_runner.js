@@ -128,7 +128,7 @@ async function main() {
   // ---- 7. Angel inside Eden: admin only ----
   const { AccessService } = require('../modules/access/accessService');
   const { mount } = require('../angel/server');
-  const access = new AccessService({ file: path.join(dir, 'users.json'), env: { DASHBOARD_USER: 'boss', DASHBOARD_PASS: 'boss-pass-123' } });
+  const access = new AccessService({ file: path.join(dir, 'users.json'), env: { SEED_DEMO_USERS: "true",  DASHBOARD_USER: 'boss', DASHBOARD_PASS: 'boss-pass-123' } });
   access.upsert({ username: 'shopstaff', password: 'staff-pass-123', role: 'staff', instances: ['primary'] });
   access.upsert({ username: 'bigclient', password: 'client-pass-123', role: 'client', instances: ['*'] });
   access.upsert({ username: 'smallclient', password: 'small-pass-123', role: 'client', instances: ['primary'] });

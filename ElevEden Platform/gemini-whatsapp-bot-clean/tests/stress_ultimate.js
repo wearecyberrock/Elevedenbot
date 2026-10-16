@@ -148,7 +148,7 @@ async function part1() {
   log('  Staff pickup:', JSON.stringify(staff));
 
   // ---------- D. staff permissions (HTTP, real access rules) ----------
-  const access = new AccessService({ file: path.join(root, 'users.json'), env: { DASHBOARD_USER: 'sim-admin', DASHBOARD_PASS: 'sim-admin-pass' } });
+  const access = new AccessService({ file: path.join(root, 'users.json'), env: { SEED_DEMO_USERS: "true",  DASHBOARD_USER: 'sim-admin', DASHBOARD_PASS: 'sim-admin-pass' } });
   access.upsert({ username: 'copy1-staff', password: 'staff-pass', role: 'staff', instances: [bots[0]] });
   access.upsert({ username: 'copy1-client', password: 'client-pass', role: 'owner', instances: [bots[0]] });
   const app = express(); access.install(app); setupInstances(app, { service, access });

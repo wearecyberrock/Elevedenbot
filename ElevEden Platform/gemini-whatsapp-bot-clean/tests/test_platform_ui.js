@@ -30,7 +30,7 @@ const { installPlatformRoutes } = require("../modules/platform/routes");
     const app = express(),
       access = new AccessService({
         file: path.join(dir, "users.json"),
-        env: { DASHBOARD_USER: "test-admin", DASHBOARD_PASS: "test" },
+        env: { SEED_DEMO_USERS: "true",  DASHBOARD_USER: "test-admin", DASHBOARD_PASS: "test" },
       });
     access.install(app);
     installPlatformRoutes(app, runtime);
@@ -110,7 +110,7 @@ const { installPlatformRoutes } = require("../modules/platform/routes");
     );
     assert.match(
       await page.$eval(".brand h1", (e) => e.textContent),
-      /Platform/,
+      /PLATFORM|Platform/,
     );
     assert.equal(
       await page.$eval(".tabs [data-tab=platform]", (e) =>

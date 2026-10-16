@@ -48,7 +48,7 @@ async function main() {
     await assert.rejects(() => service.pair('glow', '18765550100'), /pairing|Start/i);
 
     // HTTP with the real login middleware in front: the webhook must still be reachable without a login.
-    const access = new AccessService({ file: path.join(root, 'users.json'), env: { DASHBOARD_USER: 'adm', DASHBOARD_PASS: 'adm-pass' } });
+    const access = new AccessService({ file: path.join(root, 'users.json'), env: { SEED_DEMO_USERS: "true",  DASHBOARD_USER: 'adm', DASHBOARD_PASS: 'adm-pass' } });
     const app = express(); access.install(app); setupInstances(app, { service, access });
     server = http.createServer(app); await new Promise(r => server.listen(0, '127.0.0.1', r));
     const base = 'http://127.0.0.1:' + server.address().port;

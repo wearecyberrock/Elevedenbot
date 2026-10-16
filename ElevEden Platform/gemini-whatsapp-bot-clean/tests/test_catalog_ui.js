@@ -8,7 +8,7 @@ const {installBotRoutes}=require('../modules/access/botRoutes');
 const {installCatalogRoutes}=require('../modules/catalog/routes');
 (async()=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'eden-catalog-ui-'));let server,browser;
 try {
- const runtime=createPlatform({root:path.join(dir,'platform'),env:{}}),instances=new InstanceService({root:path.join(dir,'instances'),platform:runtime}),access=new AccessService({file:path.join(dir,'users.json'),env:{DASHBOARD_USER:'root',DASHBOARD_PASS:'test'}});
+ const runtime=createPlatform({root:path.join(dir,'platform'),env:{}}),instances=new InstanceService({root:path.join(dir,'instances'),platform:runtime}),access=new AccessService({file:path.join(dir,'users.json'),env:{ SEED_DEMO_USERS: "true", DASHBOARD_USER:'root',DASHBOARD_PASS:'test'}});
  const sync=()=>{syncBusiness(runtime,{id:'primary',label:'BURMONTE',playbook:'Primary SOP'});for(const entry of instances.entries.values())syncBusiness(runtime,entry.config);};sync();
  const app=express();access.install(app);installPlatformRoutes(app,runtime,{sync});installBotRoutes(app,{runtime,access,sync});installCatalogRoutes(app,{runtime,instances,sync});app.get('/api/business',(req,res)=>res.json({actor:access.public(req.actor),businesses:[]}));app.use(express.static(path.join(__dirname,'../public')));
  server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base='http://127.0.0.1:'+server.address().port;
