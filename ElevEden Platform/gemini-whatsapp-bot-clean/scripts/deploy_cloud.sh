@@ -23,16 +23,8 @@ if echo "$changed" | grep -qE '^package(-lock)?\.json$'; then
   npm ci --omit=dev --no-audit --no-fund
 fi
 
-# Chappa's 3D map: God's Eye View (vendored next to this app). ElevEden starts it with the server; it needs its own
-# packages, installed when missing or when its lock file changed. Its dev tools are needed to serve it (vite), and
-# Puppeteer's browser download is skipped (the viewer does not need it). A failed install only disables the 3D map.
-GEV="$ROOT/${PREFIX%/}/../gods-eye-view"
-if [ -f "$GEV/package.json" ]; then
-  if [ ! -d "$GEV/node_modules" ] || git -C "$ROOT" diff --name-only "$before" "$after" | grep -q 'gods-eye-view/package-lock.json'; then
-    echo "Installing God's Eye View packages."
-    (cd "$GEV" && PUPPETEER_SKIP_DOWNLOAD=1 npm ci --no-audit --no-fund) && FORCE_RESTART=1 || echo "God's Eye View install failed; Chappa falls back to its evidence map."
-  fi
-fi
+# Chappa's 3D map (God's Eye View) ships as built files in modules/chappa-bot/viewer/gods-eye-build and is served
+# by ElevEden itself: nothing to install here.
 
 # Anything outside these paths is server code and needs a restart.
 needs_restart="$(echo "$changed" | grep -vE '^(public/|modules/[^/]+/public/|docs/|tests/|angel/TASKS\.md$|angel/cloud/|[^/]+\.md$|\.agents/)' | grep -v '^$' || true)"

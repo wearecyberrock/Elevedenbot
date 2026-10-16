@@ -168,10 +168,14 @@ Provide a direct, technical breakdown:
     }
   });
 
-  // Authenticated production viewer transport. The viewer is God's Eye View (by Bilawal Sidhu, MIT), run as its own
-  // local service under /chappa/viewer/ (scripts/start_gods_eye.sh). Unless the operator configured another viewer,
-  // Chappa expects it there.
+  // The viewer is God's Eye View (by Bilawal Sidhu, MIT). By default ElevEden serves its built files from
+  // viewer/gods-eye-build at /chappa/viewer/ behind the login: nothing else runs, so it works on any server that runs
+  // ElevEden. CHAPPA_GODEYE_STATIC=false (or a test passing its own viewer.env) uses the process/proxy mode below.
   const viewerOptions = options.viewer || {};
+  const godsEyeBuild = path.join(__dirname, 'viewer', 'gods-eye-build');
+  if (!viewerOptions.env && !viewerOptions.staticDir && process.env.CHAPPA_GODEYE_STATIC !== 'false' && fs.existsSync(path.join(godsEyeBuild, 'index.html'))) {
+    viewerOptions.staticDir = godsEyeBuild;
+  }
   // The vendored God's Eye View, started as a managed child process: node runs vite's own JS entry, so the same
   // launcher works on the Linux server and on Windows. It is used only when the operator configured no other start file.
   const godsEyeDir = path.resolve(__dirname, '..', '..', '..', 'gods-eye-view');
@@ -195,7 +199,9 @@ Provide a direct, technical breakdown:
   // 2 min total) and keep a verified health result for 30 s instead of re-probing a busy server on every request.
   const viewerService = require('./viewer/routes').registerViewer(app, { timeoutMs: 30000, assetTimeoutMs: 120000, cacheMs: 30000, bootTimeoutMs: 60000, ...viewerOptions, env: viewerEnv });
   // Start the globe with the server (index.js passes viewer.autoStart). Already running, or not installed: nothing happens.
-  if (viewerOptions.autoStart && viewerEnv.CHAPPA_GODEYE_START_FILE && process.env.CHAPPA_GODEYE_AUTOSTART !== 'false') {
+  if (viewerOptions.staticDir) {
+    if (viewerOptions.autoStart) console.log("🌍 God's Eye View is served for Chappa at /chappa/viewer/ (built files, no separate process).");
+  } else if (viewerOptions.autoStart && viewerEnv.CHAPPA_GODEYE_START_FILE && process.env.CHAPPA_GODEYE_AUTOSTART !== 'false') {
     process.once('exit', () => { try { viewerService.close(); } catch { /* already stopped */ } }); // never leave an orphan viewer
     setTimeout(() => viewerService.boot().then((r) => console.log(r.success ? "🌍 God's Eye View is running for Chappa at /chappa/viewer/" : "🌍 God's Eye View did not start: " + (r.reason || r.code || 'unknown'))).catch((e) => console.error("🌍 God's Eye View start failed:", e.message)), 3000);
   } else if (viewerOptions.autoStart && !viewerEnv.CHAPPA_GODEYE_START_FILE) {

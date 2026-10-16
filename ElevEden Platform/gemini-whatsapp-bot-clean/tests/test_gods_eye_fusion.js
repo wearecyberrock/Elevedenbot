@@ -12,6 +12,9 @@ const { fixture } = require('./test_chappa_runtime');
 const { fixtures } = require('../modules/chappa-bot/nose/fixtures');
 
 const VIEWER = process.env.GODS_EYE_TEST_URL || 'http://127.0.0.1:4173/chappa/viewer/';
+// Default: the built God's Eye that ElevEden serves itself (modules/chappa-bot/viewer/gods-eye-build). GODS_EYE_TEST_URL tests a running viewer service instead.
+const BUILD = path.join(__dirname, '..', 'modules', 'chappa-bot', 'viewer', 'gods-eye-build');
+const USE_BUILD = !process.env.GODS_EYE_TEST_URL && fs.existsSync(path.join(BUILD, 'index.html'));
 const CHROME = process.env.PUPPETEER_EXECUTABLE_PATH || ['/usr/bin/chromium', '/usr/bin/google-chrome', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'].find((p) => fs.existsSync(p));
 const KINGSTON = { lat: 17.9714, lon: -76.7931 };
 
@@ -22,7 +25,7 @@ const reachable = () => new Promise((resolve) => {
 });
 
 (async () => {
-  if (!CHROME || !(await reachable())) {
+  if (!CHROME || (!USE_BUILD && !(await reachable()))) {
     console.log('SKIP: God\'s Eye View is not running at ' + VIEWER + ' or Chrome is missing (start it with scripts/start_gods_eye.sh).');
     process.exit(0);
   }
@@ -32,7 +35,7 @@ const reachable = () => new Promise((resolve) => {
   let browser, f;
   try {
     f = await fixture({
-      viewer: { env: { CHAPPA_GODEYE_URL: VIEWER, CHAPPA_GODEYE_HEALTH_MARKER: "<title>God's Eye View</title>", CHAPPA_GODEYE_HEALTH_PATH: 'index.html' } },
+      viewer: USE_BUILD ? { staticDir: BUILD } : { env: { CHAPPA_GODEYE_URL: VIEWER, CHAPPA_GODEYE_HEALTH_MARKER: "<title>God's Eye View</title>", CHAPPA_GODEYE_HEALTH_PATH: 'index.html' } },
       nose: { root: path.join(storage, 'nose'), executor: async () => ({ exitCode: 0, stdout: JSON.stringify(result), stderr: '' }) },
     });
     f.app.get('/nose-test', (req, res) => res.type('html').send('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/chappa/nose.css"></head><body><main id="app"></main><script src="/chappa/nose.js"></script><script>window.__nose=ChappaNose.mount(document.getElementById("app"),{pollInterval:200});</script></body></html>'));
@@ -43,7 +46,7 @@ const reachable = () => new Promise((resolve) => {
     assert.equal(status.serviceReachable, true, 'God\'s Eye View answers through the authenticated transport: ' + status.reason);
     assert.equal(status.url, '/chappa/viewer/index.html', 'the iframe opens the framable embed page');
 
-    browser = await puppeteer.launch({ headless: true, executablePath: CHROME, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+    browser = await puppeteer.launch({ headless: true, executablePath: CHROME, args: process.env.GODS_EYE_GPU === '1' ? ['--no-sandbox', '--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : [])] : ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); // GODS_EYE_GPU=1 renders the globe on the real GPU
     const page = await browser.newPage();
     const errors = [];
     const consoleLines = [];
