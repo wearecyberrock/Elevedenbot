@@ -54,12 +54,10 @@ html.wa .app-top{background:var(--wa-panel-2)!important;border-bottom:1px solid 
 .wa-title{display:flex;align-items:center;gap:14px}
 @media(max-width:600px){.wa-mark{width:36px;height:36px}}
 
-/* Eden, small and floating in the corner. Click to ask Eden. */
-.wa-eden{position:fixed;right:18px;bottom:18px;z-index:1400;width:62px;height:62px;padding:0;border:1px solid var(--wa-line-2);border-radius:50%;background:var(--wa-panel);box-shadow:0 4px 18px #0005;cursor:pointer;display:grid;place-items:center;overflow:hidden}
-.wa-eden:hover,.wa-eden:focus-visible{border-color:var(--wa-green)}
-.wa-eden .jarvis-core{position:static!important;width:100%!important;height:100%!important;min-width:0!important;max-width:none!important;margin:0!important;opacity:.95}
-.wa-eden-label{position:absolute;inset:auto auto -100% 0;opacity:0}
-.wa-eden:not(:has(canvas))::after{content:"E";font:700 22px/1 inherit;color:var(--wa-green-ink)}
+/* Standalone pages reuse EdenConsole's reactor; embedded pages use the shell's. */
+html.wa .edc-launch{right:18px;top:18px;bottom:auto;width:54px;height:54px;padding:0;border:1px solid var(--wa-line-2);border-radius:50%!important;background:var(--wa-panel);box-shadow:0 4px 18px #0005;display:grid!important;place-items:center;overflow:hidden}
+html.wa .edc-launch:hover,html.wa .edc-launch:focus-visible{border-color:var(--wa-green)}
+html.wa .edc-launch[hidden],html.wa body[data-eden-conversation=true] .edc-launch{display:none!important}
 
 /* Phones: one column, tap-sized controls, nothing wider than the screen. */
 @media(max-width:700px){
@@ -72,14 +70,11 @@ html.wa .app-top{background:var(--wa-panel-2)!important;border-bottom:1px solid 
   html.wa nav{overflow-x:auto;white-space:nowrap;scrollbar-width:none}
   html.wa input,html.wa select,html.wa textarea{font-size:16px!important} /* stops iOS zooming into fields */
   html.wa .table{overflow-x:auto}
-  .wa-eden{width:52px;height:52px;right:12px;bottom:12px}
+  html.wa .edc-launch{width:46px;height:46px;right:12px;top:12px}
 }
 
-/* One Eden entry point on these pages: the floating core replaces the "Ask Eden" pill. */
-html.wa .edc-launch{display:none!important}
-.wa-eden{border-radius:50%!important}
 html.wa .eden-audio-dock>summary{background:var(--wa-panel-2);border-color:var(--wa-line-2);color:var(--wa-muted)}
-html.wa .edc-panel{background:var(--wa-panel)!important;border-color:var(--wa-line-2)!important}
+html.wa .edc-panel{background:transparent!important;border-color:var(--wa-line-2)!important}
 
 /* Burmonte console (public/index.html) uses its own token names; map them to the WhatsApp palette. */
 html.wa{
@@ -122,3 +117,124 @@ html.wa .sendbox{background:var(--wa-panel-2)!important}
 .wa-tabs a[hidden]{display:none}
 .wa-up{color:var(--wa-muted)!important;text-decoration:none;font-size:12px}.wa-up:hover{color:var(--wa-green-ink)!important}
 html.wa .brand h1 em{background:none!important;color:var(--wa-green-ink)!important;-webkit-text-fill-color:var(--wa-green-ink)!important}
+
+/* The legacy admin console shares this layout, while keeping System's blue identity. */
+html.wa:has(body[data-workspace=platform]){--wa-bg:#0e131c;--wa-panel:#151c27;--wa-panel-2:#1d2837;--wa-field:#202d3e;--wa-ink:#e9eef7;--wa-muted:#96a6bc;--wa-green:#528fdc;--wa-green-ink:#9cc6ff;--wa-out:#24436a;--wa-doodle:0}
+html.wa[data-theme=light]:has(body[data-workspace=platform]){--wa-bg:#f2f5fa;--wa-panel:#fff;--wa-panel-2:#eaf0f8;--wa-field:#edf2f9;--wa-ink:#172841;--wa-muted:#5a6f88;--wa-green:#356ec0;--wa-green-ink:#285ca6;--wa-out:#dfebff}
+
+/* A WhatsApp workspace is a document, not a second window inside Eden. */
+html.wa{--rail:var(--wa-panel);--rail-ink:var(--wa-ink);--rail-muted:var(--wa-muted);--rail-line:var(--wa-line);--rail-hover:var(--wa-panel-2);--rail-good:var(--wa-green-ink)}
+html.wa :is(main,.page,.shell,.col,.desk-grid>*,.stats>*,.grid>*,.page-head>*,.brand-block>*){min-width:0}
+html.wa :is(main,.page){width:100%;max-width:1440px}
+html.wa body{margin:0;overflow-wrap:anywhere}
+html.wa :is(button,.btn,.link){min-height:36px;font:inherit}
+html.wa :is(button,a,input,select,textarea,summary):focus-visible{outline:2px solid var(--wa-green-ink);outline-offset:3px}
+html.wa :is(.btn,.link){display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+html.wa :is(.table,.swrap){max-width:100%;overflow-x:auto}
+html.wa table{width:100%}
+html.wa pre{white-space:pre-wrap;overflow-wrap:anywhere}
+html.wa:not(.in-eden) :is(.page-head,main>header,.rail .brand){padding-right:64px}
+
+/* Compact grouped navigation replaces the old scrolling sidebar. All controls
+   remain in the document on small screens instead of being clipped in a rail. */
+html.wa .shell{display:block;min-height:0}
+html.wa .rail{position:static;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;height:auto;min-height:0;overflow:visible;padding:20px clamp(16px,3vw,40px);background:var(--wa-panel);color:var(--wa-ink);border-bottom:1px solid var(--wa-line)}
+html.wa .rail .brand{margin:0;padding-left:0;gap:12px}
+html.wa .rail .brand h1{color:var(--wa-ink);font-size:19px}
+html.wa .rail .brand p{color:var(--wa-muted)}
+html.wa .rail .mark{width:36px;height:36px}
+html.wa .rail .tabs{grid-column:1/-1;display:flex;flex-direction:row;flex-wrap:wrap;gap:8px 16px;max-width:none;margin:0;padding:0;overflow:visible;border:0}
+html.wa .tabs .grp-wrap{display:flex;flex-direction:row;flex-wrap:wrap;gap:4px;min-width:0}
+html.wa .tabs .grp{display:none}
+html.wa .tabs button{width:auto;min-height:38px;max-width:100%;padding:8px 13px;border:1px solid transparent;border-radius:8px!important;background:transparent;color:var(--wa-muted);font-size:13px;white-space:normal}
+html.wa .tabs button::before{display:none}
+html.wa .tabs button:hover{background:var(--wa-panel-2);color:var(--wa-ink)}
+html.wa .tabs button[aria-selected=true]{background:color-mix(in srgb,var(--wa-green) 17%,transparent);border-color:color-mix(in srgb,var(--wa-green) 35%,transparent);color:var(--wa-green-ink);font-weight:600}
+html.wa .tabs .count{margin-left:0}
+html.wa .rail-foot{grid-column:2;grid-row:1;display:flex;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;gap:4px;max-width:100%;padding:0;border:0;overflow:visible}
+html.wa .rail-foot .rail-btn{width:auto;min-height:36px;padding:7px 10px!important;color:var(--wa-muted)!important}
+html.wa .rail-foot .rail-btn:hover{background:var(--wa-panel-2)!important;color:var(--wa-ink)!important}
+html.wa .workspace-nav{grid-column:1/-1;display:flex;flex-direction:row;flex-wrap:wrap;gap:4px;margin:0;padding:10px 0 0;border-top:1px solid var(--wa-line);overflow:visible}
+html.wa .workspace-nav .grp{display:none}
+html.wa .workspace-nav a{color:var(--wa-muted);white-space:normal}
+html.wa .workspace-nav a:hover,html.wa .workspace-nav a[aria-current=page]{background:var(--wa-panel-2);color:var(--wa-ink)}
+html.wa .col>.top{height:auto;min-height:72px;padding:20px clamp(16px,3vw,40px);gap:12px 20px;border:0}
+html.wa .viewtitle{font-size:25px;font-weight:600}
+html.wa .health{gap:8px 18px}
+html.wa .chip{font-size:12px}
+html.wa .chip small{font-size:12px}
+html.wa .kpis{grid-template-columns:repeat(6,minmax(0,1fr));margin:0 clamp(16px,3vw,40px) 20px;background:var(--wa-line);border-color:var(--wa-line)}
+html.wa body[data-active-tab]:not([data-active-tab=live]) .kpis{display:none}
+html.wa .kpi{padding:14px;background:var(--wa-panel)}
+html.wa .kpi small{font-size:12px}
+html.wa .kpi b{font-size:27px}
+html.wa .col>main{padding:0 clamp(16px,3vw,40px) 40px}
+html.wa body[data-workspace=platform] .col>main{padding-top:0}
+html.wa .panel{overflow:visible}
+html.wa .panel>header{gap:12px;flex-wrap:wrap}
+html.wa .panel>header>span{flex-wrap:wrap}
+/* Pairing fields share the card width; the action never sacrifices its label. */
+html.wa .qrwrap{min-width:0;align-items:stretch}
+html.wa .qrframe{align-self:center;width:min(240px,100%);height:auto;aspect-ratio:1;flex-shrink:0}
+html.wa .qrframe img{min-width:0;max-width:100%;object-fit:contain}
+html.wa .qrmsg{max-width:100%}
+html.wa .pairing-block{width:100%;min-width:0}
+html.wa .pairing-row{display:flex;flex-wrap:wrap;align-items:start;gap:8px;margin-bottom:10px}
+html.wa .pairing-row .pairing-phone{flex:1 1 160px;width:100%;min-width:0}
+html.wa .pairing-row #getPairCodeBtn{flex:0 0 auto;max-width:100%;white-space:nowrap}
+html.wa .pairing-links{overflow-wrap:anywhere}
+html.wa .split{height:auto;min-height:0;grid-template-columns:minmax(210px,280px) minmax(0,1fr);grid-template-rows:auto;align-items:start}
+html.wa .people{height:auto;max-height:none;overflow:visible}
+html.wa .chat-main{height:auto;min-height:320px;overflow:visible;border-left:1px solid var(--wa-line)}
+html.wa .thread{height:auto;min-height:240px;overflow:visible;flex:none}
+html.wa .newpill{position:sticky;top:16px;bottom:auto;z-index:3}
+html.wa .thread h4,html.wa .daysep{position:static}
+html.wa .sendbox{flex-wrap:wrap}
+html.wa .sendbox input{flex:1;min-width:140px}
+html.wa .msg{max-width:88%}
+html.wa .logbox{height:auto;min-height:140px;max-height:none;overflow:visible;flex:none;background-image:none}
+html.wa .cmd .cmdlist{height:auto;max-height:none;overflow:visible;flex:none}
+html.wa :is(#silencedChatsList,#directoryTableList,#recBox){height:auto!important;max-height:none!important;overflow:visible!important}
+html.wa .panel iframe{display:block;min-width:0;width:100%;height:320px;border:0}
+html.wa #shutdownPanel>div[style*="grid-template-columns"]{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))!important;align-items:start}
+html.wa :is(.qitem,.ucard,.key,.person,.note){min-width:0}
+html.wa .qitem .acts{flex-wrap:wrap}
+html.wa .cfilters input{min-width:0;max-width:100%}
+html.wa .transcript{max-height:none;overflow:visible;padding:18px 0;gap:10px}
+html.wa .transcript .message.outgoing{background:var(--wa-out)!important}
+html.wa :is(.desk-grid pre,#jobs){max-height:none;overflow:visible}
+html.wa :is(#helpModal,#masterHelpModal){max-height:calc(100dvh - 32px);overflow-y:auto}
+html.wa :is(#helpModal,#masterHelpModal)>div{max-height:none!important;overflow:visible!important}
+html.wa :is(#ruleSimDialogueBox,#ruleSimHistoryList){max-height:none!important;overflow:visible!important}
+html.wa #broadcastRecipientsList{max-height:none!important;overflow:visible!important}
+
+@media(max-width:1000px){
+  html.wa .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+  html.wa .rail{grid-template-columns:1fr;gap:14px}
+  html.wa .rail-foot{grid-row:auto;grid-column:1;justify-content:flex-start}
+  html.wa .rail .tabs{grid-row:2}
+  html.wa .rail .workspace-nav{grid-row:4}
+}
+@media(max-width:700px){
+  html.wa .rail{padding:16px 12px;gap:12px}
+  html.wa .rail .tabs{gap:6px}
+  html.wa .tabs .grp-wrap{display:contents}
+  html.wa .tabs button{padding:8px 10px;font-size:12px}
+  html.wa .rail-foot .rail-btn{font-size:12px!important}
+  html.wa .rail-foot .ico{display:none}
+  html.wa .col>.top{padding:18px 12px}
+  html.wa .health{width:100%;gap:8px 12px}
+  html.wa .kpis{grid-template-columns:repeat(2,minmax(0,1fr));margin:0 12px 16px}
+  html.wa .kpi{padding:12px}
+  html.wa .kpi b{font-size:24px}
+  html.wa .split{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}
+  html.wa .people{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));border-right:0;border-bottom:1px solid var(--wa-line)}
+  html.wa .chat-main{border-left:0}
+  html.wa .panel>header{padding:14px}
+  html.wa :is(#shutdownPanel,#nexusPanel,#controlhubPanel){padding:16px!important}
+  html.wa .cfilters{padding:12px;gap:8px}
+  html.wa .cfilters input{width:100%;flex-basis:100%;margin:0}
+  html.wa .thread{padding:14px}
+  html.wa :is(.message,.msg){max-width:94%}
+  html.wa .conversation-meta{flex-wrap:wrap}
+}

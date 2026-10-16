@@ -34,11 +34,11 @@
     stage.dataset.surface = "eden";
     stage.setAttribute("aria-label", "Eden " + mode + " workspace");
     stage.innerHTML =
-      '<header class="es-chrome"><a class="es-brand" href="/hub"><span>E</span> ELEV EDEN</a><span class="es-mode"></span><button type="button" class="es-home">Return to Eden</button></header><div class="es-grid"><section class="es-presence"><div class="es-orbit"><span class="es-orbit-line es-orbit-line-a" aria-hidden="true"></span><span class="es-orbit-line es-orbit-line-b" aria-hidden="true"></span><span class="es-coordinate es-coordinate-a" aria-hidden="true">EDEN / CORE</span><span class="es-coordinate es-coordinate-b" aria-hidden="true">INTERFACE / ACTIVE</span><button type="button" class="es-face" data-eden-greet aria-label="Hear Eden’s welcome"><span class="eden-specialist-core"></span></button></div><div class="es-identity"><span class="es-eyebrow"></span><h1>E.D.E.N.</h1><p class="es-status" role="status">Choose a workspace. I’m right here.</p><p class="es-hint"></p></div><nav class="es-actions eden-specialist-actions" aria-label="Eden workspace panels"></nav><div class="es-presence-footer"><button type="button" class="es-hello" data-eden-greet>Say hello, Eden <span aria-hidden="true">◖))</span></button><span class="es-footnote">Your workspace. In focus.</span></div></section><section class="es-panel" hidden aria-labelledby="es-panel-title-' +
+      '<header class="es-chrome"><a class="es-brand" href="/hub"><span>E</span> ELEV EDEN</a><span class="es-mode"></span><button type="button" class="es-home">Workspace home</button></header><div class="es-grid"><section class="es-presence"><div class="es-orbit"><span class="es-orbit-line es-orbit-line-a" aria-hidden="true"></span><span class="es-orbit-line es-orbit-line-b" aria-hidden="true"></span><span class="es-coordinate es-coordinate-a" aria-hidden="true">EDEN / CORE</span><span class="es-coordinate es-coordinate-b" aria-hidden="true">INTERFACE / ACTIVE</span><button type="button" class="es-face" aria-label="Open Eden conversation"><span class="eden-specialist-core"></span></button></div><div class="es-identity"><span class="es-eyebrow"></span><h1>E.D.E.N.</h1><p class="es-status" role="status">Choose a workspace. I’m right here.</p><p class="es-hint"></p></div><nav class="es-actions eden-specialist-actions" aria-label="Eden workspace panels"></nav><div class="es-presence-footer"><button type="button" class="es-hello" data-eden-greet>Say hello, Eden <span aria-hidden="true">◖))</span></button><span class="es-footnote">Your workspace. Within reach.</span></div></section><section class="es-panel" hidden aria-labelledby="es-panel-title-' +
       mode +
       '"><header class="es-panel-head"><div><span class="es-eyebrow">WORKSPACE</span><h2 id="es-panel-title-' +
       mode +
-      '"></h2></div><div><button type="button" class="es-focus" aria-pressed="false" title="Give this panel more room">Expand panel</button><button type="button" class="es-close" aria-label="Close workspace panel">×</button></div></header><div class="es-panel-body"></div></section></div><footer class="es-footer"><span class="es-footer-mode"></span><span class="es-task-note"></span></footer>';
+      '"></h2></div><div><button type="button" class="es-close" aria-label="Close workspace panel">×</button></div></header><div class="es-panel-body"></div></section></div><footer class="es-footer"><span class="es-footer-mode"></span><span class="es-task-note"></span></footer>';
     mount.append(stage);
     document.body.classList.add("eden-centered");
     const $ = (s) => stage.querySelector(s),
@@ -133,7 +133,7 @@
         morph(() => {
           active = "eden";
           stage.dataset.surface = "eden";
-          stage.classList.remove("has-panel", "is-focused");
+          stage.classList.remove("has-panel");
           panel.hidden = true;
           $(".es-home").hidden = true;
           for (const node of Object.values(surfaces))
@@ -143,8 +143,6 @@
                 node.classList.add("hidden");
             }
         });
-        $(".es-focus").setAttribute("aria-pressed", "false");
-        $(".es-focus").textContent = "Expand panel";
         $(".es-actions")
           .querySelectorAll("button")
           .forEach((b) => b.setAttribute("aria-expanded", "false"));
@@ -168,7 +166,6 @@
         for (const n of Object.values(surfaces)) if (n) n.hidden = n !== node;
       });
       const found = actions[mode].find((a) => a[0] === key);
-      body.scrollTop = 0;
       $("#es-panel-title-" + mode).textContent =
         found?.[1] ||
         (key === "presets"
@@ -221,11 +218,9 @@
     panel.id = mode + "-eden-surface";
     $(".es-close").onclick = home;
     $(".es-home").onclick = home;
-    $(".es-focus").onclick = () => {
-      morph(() => stage.classList.toggle("is-focused"));
-      const focused = stage.classList.contains("is-focused");
-      $(".es-focus").setAttribute("aria-pressed", String(focused));
-      $(".es-focus").textContent = focused ? "Restore layout" : "Expand panel";
+    face.onclick = () => {
+      if (window.EdenConsole?.open) window.EdenConsole.open();
+      else home();
     };
     window.addEventListener("eden:surface", (e) => {
       if (e.detail?.mode === mode) setSurface(e.detail.panel);

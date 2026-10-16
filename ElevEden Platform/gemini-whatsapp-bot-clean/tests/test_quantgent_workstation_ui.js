@@ -4,7 +4,8 @@ const fs = require("fs"),
   path = require("path"),
   os = require("os");
 const appRoot = path.join(__dirname, ".."),
-  puppeteer = require("puppeteer");
+  puppeteer = require("puppeteer"),
+  { version } = require("../package.json");
 const artifactDir =
   process.env.QUANT_UI_ARTIFACT_DIR ||
   path.join(os.tmpdir(), "quantgent-ui-artifacts");
@@ -240,8 +241,9 @@ const { startFixture, candles } = require(
     )
       throw new Error("Missing settled-outcome risk diagnostics");
     if (
-      !(await page.$eval("#datasetIdentity", (e) =>
-        e.textContent.includes("engine 2.6.0"),
+      !(await page.$eval("#datasetIdentity", (e, expected) =>
+        e.textContent.includes("engine " + expected),
+        version,
       ))
     )
       throw new Error("Missing dataset identity/version");
@@ -306,6 +308,20 @@ const { startFixture, candles } = require(
           "Volatility 10" &&
         document.getElementById("marketMeta").textContent.includes("Deriv"),
     );
+    await page.setViewport({ width: 1280, height: 720 });
+    if (
+      !(await page.evaluate(() => {
+        const nav = document.querySelector(".rail"),
+          desk = document.querySelector(".trading-layout");
+        return nav.getBoundingClientRect().width >= innerWidth - 1 &&
+          nav.getBoundingClientRect().height < 100 &&
+          desk.getBoundingClientRect().width >= innerWidth - 1 &&
+          document.documentElement.scrollHeight > innerHeight &&
+          document.documentElement.scrollWidth <= innerWidth &&
+          getComputedStyle(document.querySelector(".activity")).overflowY === "visible";
+      }))
+    )
+      throw new Error("Laptop desk must fill the width and use document scrolling");
     await page.setViewport({ width: 390, height: 844 });
     await page.waitForFunction(
       () =>
@@ -329,6 +345,21 @@ const { startFixture, candles } = require(
       () => document.documentElement.scrollWidth > innerWidth,
     );
     if (overflow) throw new Error("Mobile horizontal overflow");
+    if (
+      !(await page.evaluate(() => {
+        const activity = document.querySelector(".activity"),
+          risk = document.querySelector(".analysis-card:last-child");
+        return document.querySelector(".activity-panel").getBoundingClientRect().height > 0 &&
+          risk.getBoundingClientRect().height > 0 &&
+          getComputedStyle(activity).overflowY === "visible" &&
+          activity.scrollHeight <= activity.clientHeight + 1 &&
+          [...document.querySelectorAll(".rail-tab")].every((el) => {
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.left >= 0 && r.right <= innerWidth;
+          });
+      }))
+    )
+      throw new Error("Phone navigation, activity and risk data must remain visible in page flow");
     await page.click(".rail-tab[data-quant-guide]");
     await page.waitForSelector("#quantGuide[open]");
     if (

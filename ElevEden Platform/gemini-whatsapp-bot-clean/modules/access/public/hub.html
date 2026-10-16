@@ -19,18 +19,12 @@
          and transforms into an output panel when Eden replies. -->
     <div class="jarvis" id="jarvis">
       <div class="jarvis-core" id="core"></div>
-      <section class="jarvis-out" id="out" aria-live="polite" aria-label="Eden's response">
-        <header class="out-head"><i class="out-dot"></i><b>EDEN</b><span id="outKind">RESPONSE</span><button type="button" class="out-x" id="outClose" aria-label="Clear response">✕</button></header>
-        <p class="out-q" id="outQ"></p>
-        <div class="out-body" id="outBody"></div>
-        <div class="out-bar" id="outBar" hidden><span></span></div>
-        <div class="out-actions" id="outActions"></div>
-      </section>
+
     </div>
 
     <form class="prompt" id="prompt">
       <div class="prompt-box">
-        <button class="prompt-mic" id="mic" type="button" aria-pressed="false" title="Let the core react to sound (nothing is recorded)" aria-label="React to sound"><i data-icon="mic"></i></button>
+
         <textarea id="ask" data-eden-prompt rows="1" placeholder="Tell Eden what to do…" aria-label="Ask Eden"></textarea>
         <button class="prompt-send" type="submit" aria-label="Send">↑</button>
       </div>
@@ -59,99 +53,17 @@
 
   // ---- Eden core (reactor) ----
   const core = window.EdenCore.create($('core'));
-  const jarvis = $('jarvis');
-  let busy = false, typer = 0;
-
-  const idle = () => { if (!busy) core.setState(document.activeElement === ask && ask.value ? 'listening' : 'idle'); };
-
-  // Show the output panel: the core shrinks aside and the panel types out Eden's answer.
-  function showOut(kind, question, text, tone) {
-    clearInterval(typer);
-    jarvis.classList.add('has-out');
-    jarvis.dataset.tone = tone || 'info';
-    $('outKind').textContent = kind;
-    $('outQ').textContent = question ? '› ' + question : '';
-    $('outActions').replaceChildren();
-    $('outBar').hidden = true;
-    const body = $('outBody'); body.textContent = ''; body.classList.remove('rendered'); body.classList.add('typing');
-    return new Promise(done => {
-      if (!text) { body.classList.remove('typing'); return done(); }
-      let i = 0;
-      const step = Math.max(1, Math.round(text.length / 160)); // long answers type faster
-      typer = setInterval(() => {
-        i = Math.min(text.length, i + step);
-        body.textContent = text.slice(0, i);
-        core.level(0.45 + Math.random() * 0.45);
-        if (i >= text.length) { clearInterval(typer); body.classList.remove('typing'); if (window.EdenRender) { body.replaceChildren(window.EdenRender(text)); body.classList.add('rendered'); } core.level(0); done(); }
-      }, 18);
-    });
-  }
-  function clearOut() { clearInterval(typer); jarvis.classList.remove('has-out'); core.level(0); idle(); }
-  window.addEventListener('eden-hud-home', () => { busy = false; clearOut(); });
-  $('outClose').onclick = () => { clearOut(); ask.focus(); };
-
-  function action(label, fn) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = label; b.onclick = fn; $('outActions').append(b); }
-
-  async function send(text) {
-    text = (text || '').trim(); if (!text || busy) return;
-    const EC = window.EdenConsole; if (!EC) return setTimeout(() => send(text), 200);
-    ask.value = ''; ask.style.height = 'auto';
-    busy = true; core.pulse(0.6);
-    if (EC.isQuestion(text)) { core.setState('thinking'); await showOut('THINKING', text, ''); $('outBody').textContent = 'Working on it…'; $('outBody').classList.add('typing'); }
-    const r = await EC.handle(text);
-    if (r.kind === 'go' || r.kind === 'logout' || r.kind === 'replay') {
-      core.setState('navigating', r.kind === 'go' ? r.name.replace(/^the /, '') : 'SIGNING OUT');
-      await showOut('ROUTING', text, EC.describe(r), 'route');
-      $('outBar').hidden = false;
-      const failed = await EC.perform(r, 900);
-      if (failed) { core.setState('error'); await showOut('ATTENTION', text, failed.text, 'refuse'); busy = false; }
-      if (window.EdenWorkspace) { busy = false; core.level(0); }
-      return;
-    }
-    if (r.tone === 'refuse' || r.tone === 'error') {
-      core.setState('error', r.tone === 'refuse' ? 'ACCESS DENIED' : 'OFFLINE');
-      await showOut(r.tone === 'refuse' ? 'ACCESS' : 'ATTENTION', text, r.text, 'refuse');
-    } else {
-      core.setState('answering');
-      await showOut(r.tone === 'ai' ? 'RESPONSE' : r.tone === 'tool' ? 'TOOL · NO AI COST' : 'EDEN', text, r.text, 'info');
-      action('Ask a follow-up', () => ask.focus());
-      action('Copy', () => navigator.clipboard?.writeText(r.text));
-    }
-    busy = false;
-    setTimeout(idle, 1200);
-  }
-
-  // No shortcut chips here: apps are in the Toolkit menu and jobs in Skills (one place each). Only the greeting stays.
-  const CHIPS = [];
-  for (const [label, cmd] of CHIPS) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = label; b.onclick = () => send(cmd); b.onmouseenter = () => { if (!busy) { core.setState('listening', label); core.pulse(0.2); } }; b.onmouseleave = idle; $('chips').append(b); }
-  const hello = document.createElement('button'); hello.type = 'button'; hello.className = 'chip'; hello.dataset.edenGreet = ''; hello.textContent = 'Say hello, Eden'; $('chips').append(hello);
-  $('prompt').addEventListener('submit', e => { e.preventDefault(); send(ask.value); });
-  ask.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(ask.value); } else if (e.key === 'Escape') clearOut(); });
-  ask.addEventListener('input', () => { ask.style.height = 'auto'; ask.style.height = Math.min(ask.scrollHeight, 160) + 'px'; core.pulse(0.22); idle(); });
-  ask.addEventListener('focus', idle); ask.addEventListener('blur', () => setTimeout(idle, 50));
-
-  // ---- optional: react to sound (microphone level only; nothing is recorded or sent) ----
-  let micStream = null, micCtx = null, micRaf = 0;
-  async function micOn() {
-    try {
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      micCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const an = micCtx.createAnalyser(); an.fftSize = 512; micCtx.createMediaStreamSource(micStream).connect(an);
-      const data = new Uint8Array(an.fftSize);
-      const tick = () => { an.getByteTimeDomainData(data); let sum = 0; for (const v of data) { const x = (v - 128) / 128; sum += x * x; } core.sound(Math.min(1, Math.sqrt(sum / data.length) * 5)); micRaf = requestAnimationFrame(tick); };
-      tick();
-      $('mic').setAttribute('aria-pressed', 'true'); $('mic').classList.add('on'); core.pulse(0.5);
-    } catch { $('hint').textContent = 'Microphone unavailable — the core still reacts to typing and answers.'; micOff(); }
-  }
-  function micOff() { cancelAnimationFrame(micRaf); micStream?.getTracks().forEach(t => t.stop()); micCtx?.close().catch(() => {}); micStream = micCtx = null; core.sound(0); $('mic').setAttribute('aria-pressed', 'false'); $('mic').classList.remove('on'); }
-  $('mic').onclick = () => micStream ? micOff() : micOn();
-  window.addEventListener('pagehide', micOff);
+  const idle = () => core.setState(document.activeElement === ask && ask.value ? 'listening' : 'idle');
+  const busy = false;
+  ask.addEventListener('input', () => { core.pulse(.2); idle(); });
+  ask.addEventListener('focus', idle);
+  ask.addEventListener('blur', () => core.setState('idle'));
 
   // ---- apps ----
   const APPS = [
-    { id: 'whatsapp', name: 'Wahgwan Bot', href: '/studio', c: 'var(--wa)', icon: 'logo', text: 'Every WhatsApp customer bot in one place — Burmonte and each bot you launch. Chats, customers and staff handoffs.' },
-    { id: 'chappa', name: 'Chappa', href: '/chappa/', c: 'var(--chappa)', icon: 'shield', text: 'Security, systems and operations. Your red-channel command terminal.' },
-    { id: 'quantgent', name: 'Quantgent', href: '/quantgent/', c: 'var(--quant)', icon: 'chart', text: 'Market intelligence and analysis, risk first. Paper trading desk.' }
+    { id: 'whatsapp', name: 'Wahgwan Bot', href: '/studio', c: 'var(--wa)', icon: 'logo', text: 'Your bots, conversations and customer handoffs.' },
+    { id: 'chappa', name: 'Chappa', href: '/chappa/', c: 'var(--chappa)', icon: 'shield', text: 'Investigate, inspect and defend from one command desk.' },
+    { id: 'quantgent', name: 'Quantgent', href: '/quantgent/', c: 'var(--quant)', icon: 'chart', text: 'Charts, research and risk controls for your trading desk.' }
   ];
   const stat = {}, locked = {};
   let actor = null;
@@ -174,7 +86,7 @@
       a.querySelector('b').textContent = locked[app.id] ? 'Locked' : 'Open →';
       a.addEventListener('mouseenter', () => { if (!busy) { core.setState(locked[app.id] ? 'error' : 'listening', locked[app.id] ? 'LOCKED' : app.name); core.pulse(0.25); } });
       a.addEventListener('mouseleave', idle);
-      a.addEventListener('click', () => { if (!locked[app.id]) { busy = true; core.setState('navigating', app.name); } });
+      a.addEventListener('click', () => { if (!locked[app.id]) { core.setState('navigating', app.name); } });
       grid.append(a);
     }
   }
@@ -244,6 +156,6 @@
   });
 })();
 </script>
-<script src="/eden/workspace.js" defer></script><script src="/eden/console.js" defer></script>
+<script src="/eden/frame.js"></script><script src="/eden/workspace.js" defer></script><script src="/eden/console.js" defer></script>
 </body>
 </html>

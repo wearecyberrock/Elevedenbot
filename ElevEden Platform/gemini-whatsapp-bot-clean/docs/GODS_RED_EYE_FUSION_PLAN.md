@@ -64,6 +64,8 @@ The input is never mutated.
 2. Mount the router: `app.use('/api/chappa/fusion', require('../redeye/router').createRouter({ loadResult: (req, id) => nose.getResult(req.actor, id) }))`. The callback keeps the existing actor/case permission rules; the router adds `GET /:id/view`, `/:id/geojson`, `/:id/scene.json`, `/:id/report.md`.
 3. In the viewer bridge, send `redeye.godseye.embedMessage(view, id)` as the `gev:view` message and use `redeye.godseye.viewUrl()` for any "open" link. Replace the hardcoded `localhost:4173 ... zoom=14` link in `super_osint.py` with it.
 
+Codex's record of what the Nose branch already implements, and the full table of `CHAPPA_GODEYE_*` viewer settings, is in [NOSE_GODS_EYE_STATUS.md](NOSE_GODS_EYE_STATUS.md). Its note that the viewer build was missing is now out of date: the viewer is vendored (see section 1).
+
 Viewer deployment (also Codex, T-010): build the vendored viewer with `--base=/chappa/viewer/`, run it on `127.0.0.1:4173` with `GEV_EMBED_FRAME_ANCESTORS` and `GEV_ALLOWED_HOSTS` set, and use a distinctive string from its page as `CHAPPA_GODEYE_HEALTH_MARKER`. Check the VPS Node version first.
 
 ## 7. Credit and licence rules

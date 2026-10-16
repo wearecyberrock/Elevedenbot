@@ -7,139 +7,75 @@
   if (window.top !== window.self) return;            // don't render inside embedded iframes
   if (window.__edenConsole) return; window.__edenConsole = true;
 
-  const CSS = `
-  .edc-launch{position:fixed;right:20px;bottom:20px;z-index:2147483000;display:flex;align-items:center;gap:9px;
-    padding:11px 16px;border:0;border-radius:40px;cursor:pointer;color:#fff;font:600 14px/1 system-ui,-apple-system,"Segoe UI",sans-serif;
-    background:linear-gradient(120deg,#2f7cf6,#7c5cff);box-shadow:0 10px 30px rgba(44,60,120,.35);transition:transform .15s,box-shadow .15s}
-  .edc-launch:hover{transform:translateY(-2px);box-shadow:0 16px 40px rgba(44,60,120,.45)}
-  .edc-launch img{border-radius:6px;background:#fff2;padding:1px}
-  .edc-orb{width:34px;height:34px;margin:-6px 0 -6px -8px;display:grid;place-items:center;flex:0 0 auto}
-  /* Eden morphs between pages (see EdenMorph below): the Home reactor flies into this corner orb and back. */
-  .edc-launch.edc-arrive{animation:edcArrive .55s cubic-bezier(.2,.8,.2,1) both}
-  @keyframes edcArrive{from{opacity:0;transform:translate(var(--fx,-40vw),var(--fy,-40vh)) scale(3.2)}to{opacity:1;transform:none}}
-  @media(prefers-reduced-motion:reduce){.edc-launch.edc-arrive{animation:none}}
-  .edc-launch kbd{font:600 10px/1 ui-monospace,monospace;background:#ffffff2e;padding:3px 6px;border-radius:5px;letter-spacing:.5px}
-  .edc-launch[aria-expanded=true],.edc-launch[hidden],.edc-home[hidden]{display:none!important}
-  @media(max-width:560px){.edc-launch span{display:none}.edc-launch kbd{display:none}}
-
-  .edc-panel{position:fixed;right:20px;bottom:20px;z-index:2147483000;width:min(420px,calc(100vw - 32px));height:min(560px,calc(100vh - 40px));
-    display:flex;flex-direction:column;overflow:hidden;border-radius:20px;color:#0A2540;
-    background:#ffffff;border:1px solid #d9e1e7;box-shadow:0 30px 80px rgba(20,34,59,.35);
-    opacity:0;transform:translateY(14px) scale(.98);transition:opacity .18s,transform .18s}
-  .edc-panel.in{opacity:1;transform:none}
-  .edc-panel[hidden]{display:none!important}
-  @media(prefers-color-scheme:dark){.edc-panel{background:#0B2239;color:#E7F0F7;border-color:#1D3B58}}
-  html[data-theme=dark] .edc-panel,[data-theme=dark] .edc-panel{background:#0B2239;color:#E7F0F7;border-color:#1D3B58}
-
-  .edc-head{display:flex;align-items:center;gap:8px;padding:13px 15px;background:var(--panel-2,#171c26);border-bottom:1px solid var(--line,#ffffff14);color:var(--ink,#e9edef)}
-  .edc-head b{font:700 15px system-ui}.edc-head small{opacity:.85;font-size:12px;margin-right:auto}
-  .edc-dot{width:9px;height:9px;border-radius:50%;background:#58f0a8;box-shadow:0 0 0 3px #58f0a833}
-  .edc-x{margin-left:auto;background:#ffffff26;border:0;color:#fff;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:18px;line-height:1}
-  .edc-x:hover{background:#ffffff44}
-
-  .edc-log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-  .edc-msg{max-width:85%;padding:10px 13px;border-radius:14px;white-space:pre-wrap;word-break:break-word}
-  .edc-user{align-self:flex-end;background:#2f7cf6;color:#fff;border-bottom-right-radius:4px}
-  .edc-bot{align-self:flex-start;background:#eef2f7;color:#0A2540;border-bottom-left-radius:4px}
-  [data-theme=dark] .edc-bot,@media(prefers-color-scheme:dark){}
-  html[data-theme=dark] .edc-bot,[data-theme=dark] .edc-bot{background:#0F2B47;color:#E7F0F7}
-  .edc-think{opacity:.7;font-style:italic}
-
-  .edc-chips{display:flex;gap:7px;flex-wrap:wrap;padding:0 14px 10px}
-  .edc-chip{border:1px solid #d9e1e7;background:transparent;color:inherit;padding:6px 11px;border-radius:20px;font:600 12px system-ui;cursor:pointer;opacity:.9}
-  .edc-chip:hover{border-color:#2f7cf6;color:#2f7cf6}
-  html[data-theme=dark] .edc-chip,[data-theme=dark] .edc-chip{border-color:#1D3B58}
-
-  .edc-form{display:flex;align-items:flex-end;gap:8px;padding:12px 14px;border-top:1px solid #d9e1e7}
-  html[data-theme=dark] .edc-form,[data-theme=dark] .edc-form{border-color:#1D3B58}
-  .edc-input{flex:1;resize:none;border:1px solid #d9e1e7;border-radius:12px;padding:10px 12px;font:14px system-ui;color:inherit;background:#f4f7f9;max-height:140px}
-  .edc-input:focus{outline:2px solid #2f7cf6;border-color:#2f7cf6}
-  html[data-theme=dark] .edc-input,[data-theme=dark] .edc-input{background:#0F2B47;border-color:#1D3B58}
-  .edc-send{flex:0 0 auto;width:40px;height:40px;border:0;border-radius:12px;background:var(--accent,#2f7cf6);color:#fff;font-size:18px;cursor:pointer}
-  .edc-send:hover{filter:brightness(1.08)}
-  @media(prefers-reduced-motion:reduce){.edc-panel,.edc-launch{transition:none}}
-  .eden-switch,.eden-switch-panel{display:none!important}
-  .edc-home{position:fixed;right:20px;bottom:76px;z-index:2147483000;display:flex;align-items:center;gap:6px;padding:8px 13px;border-radius:30px;
-    text-decoration:none;color:#fff;font:600 13px system-ui,-apple-system,"Segoe UI",sans-serif;background:#0b1530e6;border:1px solid #ffffff22;box-shadow:0 8px 24px rgba(0,0,0,.3)}
-  .edc-home:hover{background:#18244a}
-  `;
-  const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
-
   const norm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
   let registry = [], actor = null;
   window.addEventListener('eden-workspaces-ready', e => { registry = e.detail.workspaces || []; actor = e.detail.actor || actor; });
   fetch('/api/auth/me', { headers: { 'X-Eleveden-Request': '1' } }).then(r => r.ok ? r.json() : null).then(a => { if (a && !actor) actor = a; }).catch(() => {});
 
-  // ---------- UI ----------
-  const launcher = document.createElement('button');
-  launcher.type = 'button'; launcher.className = 'edc-launch'; launcher.setAttribute('aria-expanded', 'false');
-  launcher.innerHTML = '<span class="edc-orb" aria-hidden="true"></span><span>Ask&nbsp;Eden</span><kbd>Ctrl K</kbd>';
-  // A live mini reactor in the launcher (falls back to nothing if core.js can't load).
-  let orb = null;
-  const startOrb = () => { if (window.EdenWorkspace?.core) { orb = window.EdenWorkspace.core; return; } try { orb = window.EdenCore.create(launcher.querySelector('.edc-orb')); } catch {} };
-  if (window.EdenCore) startOrb(); else { const sc = document.createElement('script'); sc.src = '/eden/core.js'; sc.onload = startOrb; document.head.append(sc); }
-
-  const panel = document.createElement('section');
-  panel.className = 'edc-panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Eden command console');
-  panel.innerHTML =
-    '<header class="edc-head"><span class="edc-dot" aria-hidden="true"></span><b>Eden</b><small>your AI orchestrator</small><button type="button" class="edc-x" aria-label="Close">×</button></header>' +
-    '<div class="edc-log" role="log" aria-live="polite"></div>' +
-    '<div class="edc-chips"></div>' +
-    '<form class="edc-form"><textarea rows="1" class="edc-input" placeholder="Type a command or ask Eden…  e.g. open my whatsapp bots" autocomplete="off"></textarea><button type="submit" class="edc-send" aria-label="Send">↑</button></form>';
-
-  document.body.append(launcher, panel);
-  // Pages outside the app shell (Chappa, Quantgent, bot consoles) get a way back home.
-  if (!document.querySelector('.app-top') && location.pathname !== '/hub' && !/^\/login/.test(location.pathname)) {
-    const home = document.createElement('a'); home.className = 'edc-home'; home.href = '/hub'; home.textContent = 'Home';
-    document.body.append(home);
-    launcher.addEventListener('click', () => { home.hidden = true; });
-    panel.querySelector('.edc-x').addEventListener('click', () => { home.hidden = false; });
+  const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/eden/conversation.css';document.head.append(sheet);
+  const launcher=document.createElement('button');launcher.type='button';launcher.className='edc-launch';launcher.setAttribute('aria-expanded','false');launcher.setAttribute('aria-label','Ask Eden');
+  launcher.innerHTML='<span class="edc-orb" aria-hidden="true"></span><span class="edc-launch-label">Eden</span>';
+  let orb=window.EdenWorkspace?.core||null;
+  if(!orb){const start=()=>{orb=window.EdenCore.create(launcher.querySelector('.edc-orb'));};if(window.EdenCore)start();else{const sc=document.createElement('script');sc.src='/eden/core.js';sc.onload=start;document.head.append(sc);}}
+  const panel=document.createElement('section');panel.className='edc-panel';panel.setAttribute('aria-label','Eden conversation');
+  panel.innerHTML='<header class="edc-head"><div><span class="eyebrow">YOUR WORKSPACE ASSISTANT</span><h2>Eden</h2></div><button type="button" class="btn btn-sm hud-power" aria-pressed="false">Low power</button><button type="button" class="btn btn-sm edc-x">Back to workspace</button></header><div class="edc-core-slot"></div><div class="edc-log" role="log" aria-live="polite" aria-label="Conversation"></div>';
+  const existingForm=document.querySelector('#prompt');
+  const form=existingForm||document.createElement('form');
+  if(!existingForm)form.innerHTML='<div class="prompt-box"><textarea rows="2" class="edc-input" aria-label="Ask Eden" placeholder="What would you like to do?"></textarea><button type="submit" class="prompt-send" aria-label="Send">↑</button></div>';
+  form.classList.add('edc-form');
+  const input=form.querySelector('textarea');input.classList.add('edc-input');
+  const sendButton=form.querySelector('[type=submit]');
+  if(existingForm)existingForm.before(panel);else document.body.append(panel);
+  const slot=document.createComment('Eden conversation home');panel.before(slot);panel.append(form);document.body.append(launcher);
+  const log=panel.querySelector('.edc-log'),power=panel.querySelector('.hud-power');
+  const homeMode=!!existingForm;
+  panel.hidden=!!window.EdenWorkspace?.current()||!homeMode;
+  panel.classList.add('in');launcher.hidden=homeMode;
+  window.EdenWorkspace?.attachConversation(panel,slot);
+  let pending=false,standaloneChildren=[],standaloneFocus=null,standaloneScroll=0;
+  const transcript=[];
+  function bubble(role,text){
+    const item=document.createElement('article');item.className='edc-msg edc-'+role;
+    const label=document.createElement('h3');label.textContent=role==='user'?'You':'Eden';
+    const content=document.createElement('div');content.className='edc-content out-body rendered';
+    if(role==='bot'&&window.EdenRender)content.append(window.EdenRender(text));else content.textContent=text;
+    item.append(label,content);log.append(item);return item;
   }
-  const log = panel.querySelector('.edc-log');
-  const form = panel.querySelector('.edc-form');
-  const input = panel.querySelector('.edc-input');
-  const chipRow = panel.querySelector('.edc-chips');
-
-  const CHIPS = [
-    // Starter jobs (same as the top bar's Skills). Opening apps is the Toolkit's job.
-    ['Make a new WhatsApp bot', 'make a new bot'],
-    ['Which bots are live?', 'which bots are live?'],
-    ['What can Eden do?', 'help']
-  ];
-  for (const [label, cmd] of CHIPS) {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'edc-chip'; b.textContent = label;
-    b.onclick = () => { input.value = cmd; submit(); };
-    chipRow.append(b);
+  function setContent(item,text){const content=item.querySelector('.edc-content');content.replaceChildren(window.EdenRender?window.EdenRender(text):document.createTextNode(text));}
+  function paintPower(){power.setAttribute('aria-pressed',String(document.body.dataset.lowPower==='true'));}
+  paintPower();power.onclick=()=>{const on=power.getAttribute('aria-pressed')!=='true';if(window.EdenWorkspace)window.EdenWorkspace.power(on);else{orb?.disable(on);document.body.dataset.lowPower=String(on);}paintPower();};
+  function open(push=true){
+    launcher.setAttribute('aria-expanded','true');
+    if(window.EdenWorkspace){window.EdenWorkspace.openConversation(push);}
+    else if(panel.hidden){
+      standaloneFocus=document.activeElement;standaloneScroll=scrollY;standaloneChildren=[];
+      for(const child of document.body.children)if(child!==panel&&child!==launcher&&!['SCRIPT','STYLE','LINK'].includes(child.tagName)){standaloneChildren.push([child,child.hidden]);child.hidden=true;}
+      const local=launcher.querySelector('.edc-orb');if(local)panel.querySelector('.edc-core-slot').append(local);
+      document.body.dataset.edenConversation='true';panel.hidden=false;scrollTo(0,0);
+    }
+    panel.hidden=false;panel.querySelector('.edc-x').hidden=homeMode&&!window.EdenWorkspace?.current();
+    input.focus({preventScroll:true});input.scrollIntoView({block:'nearest',behavior:'instant'});orb?.pulse(.4);
   }
-
-  function bubble(role, text) {
-    const d = document.createElement('div'); d.className = 'edc-msg edc-' + role;
-    d.textContent = text; log.append(d); log.scrollTop = log.scrollHeight; return d;
+  function close(push=true){
+    launcher.setAttribute('aria-expanded','false');
+    if(window.EdenWorkspace){window.EdenWorkspace.closeConversation(push);return;}
+    if(homeMode)return;
+    panel.hidden=true;delete document.body.dataset.edenConversation;
+    const local=panel.querySelector('.edc-orb');if(local)launcher.prepend(local);
+    for(const [child,hidden]of standaloneChildren)child.hidden=hidden;
+    standaloneFocus?.focus?.({preventScroll:true});scrollTo(0,standaloneScroll);
   }
-  let panelRaf = 0, panelFocus = 0, panelClose = 0;
-  function open() {
-    clearTimeout(panelClose);cancelAnimationFrame(panelRaf);clearTimeout(panelFocus);
-    orb?.pulse(0.6);
-    panel.hidden = false; launcher.setAttribute('aria-expanded', 'true');
-    panelRaf = requestAnimationFrame(() => panel.classList.add('in'));
-    if (!log.childElementCount) bubble('bot', 'Hi, I’m Eden. Tell me what to open or ask me anything. Try “open my whatsapp bots”.');
-    panelFocus = setTimeout(() => { if (!panel.hidden) input.focus(); }, 60);
-  }
-  function close() { cancelAnimationFrame(panelRaf);clearTimeout(panelFocus);clearTimeout(panelClose);panel.classList.remove('in'); launcher.setAttribute('aria-expanded', 'false'); panelClose=setTimeout(() => { panel.hidden = true; }, 180); }
-  function toggle() { panel.hidden ? open() : close(); }
-  launcher.onclick = toggle;
-  panel.querySelector('.edc-x').onclick = close;
-  // A page with its own Eden prompt (Home) owns Ctrl+K and doesn't need the floating launcher.
-  const homePrompt = () => document.querySelector('[data-eden-prompt]');
-  if (homePrompt()) launcher.hidden = true;
-  window.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); const hp = homePrompt(); if (hp && panel.hidden) { hp.focus(); return; } panel.hidden ? open() : input.focus(); }
-    if (e.key === 'Escape' && !panel.hidden) close();
+  function toggle(){window.EdenWorkspace?.conversation()||(!homeMode&&!panel.hidden)?close():open();}
+  launcher.onclick=toggle;panel.querySelector('.edc-x').onclick=()=>close();
+  if(homeMode)panel.querySelector('.edc-x').hidden=true;
+  input.addEventListener('input',()=>{input.style.height='auto';input.style.height=input.scrollHeight+'px';orb?.setState('listening');orb?.pulse(.15);});
+  input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit();}});
+  form.addEventListener('submit',e=>{e.preventDefault();submit();});
+  window.addEventListener('keydown',e=>{
+    if(e.defaultPrevented||e.target.closest?.('dialog[open]')||document.querySelector('.app-menu[open]'))return;
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();open();}
+    if(e.key==='Escape'&&!panel.hidden){e.preventDefault();close();}
   });
-  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
-  input.addEventListener('input', () => { orb?.pulse(0.2); input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 140) + 'px'; });
-  form.addEventListener('submit', e => { e.preventDefault(); submit(); });
-
 
   // ---------- Command resolution (no UI) ----------
   // Every input becomes one result:
@@ -271,68 +207,21 @@
   }
   const describe = r => r.kind === 'go' ? 'Opening ' + r.name + '…' : r.kind === 'logout' ? 'Signing you out…' : r.kind === 'replay' ? 'Replaying the intro…' : r.text;
 
-  // ---------- Side panel rendering ----------
-  async function submit() {
-    const text = input.value.trim(); if (!text) return;
-    bubble('user', text); input.value = ''; input.style.height = 'auto';
-    let thinking = null;
-    if (isQuestion(text)) { thinking = bubble('bot', 'Eden is thinking…'); thinking.classList.add('edc-think'); orb?.setState('thinking'); }
-    const r = await handle(text);
-    thinking?.remove();
-    orb?.setState(r.kind === 'go' ? 'navigating' : r.tone === 'refuse' || r.tone === 'error' ? 'error' : 'answering'); setTimeout(() => orb?.setState('idle'), 1500);
-    bubble('bot', describe(r));
-    const failed = await perform(r);
-    if (failed) bubble('bot', failed.text);
+
+  async function submit(text=input.value){
+    text=String(text||'').trim();if(!text||pending)return;
+    pending=true;sendButton.disabled=true;input.value='';input.style.height='auto';
+    transcript.push({role:'user',text});bubble('user',text);
+    const reply=bubble('bot','Working on it…');reply.classList.add('edc-think');orb?.setState('thinking');
+    try{
+      const r=await handle(text);const answer=describe(r);reply.classList.remove('edc-think');setContent(reply,answer);transcript.push({role:'assistant',text:answer});
+      orb?.setState(r.kind==='go'?'navigating':r.tone==='error'||r.tone==='refuse'?'error':'answering');
+      const failed=await perform(r,0);if(failed){bubble('bot',failed.text);transcript.push({role:'assistant',text:failed.text});}
+    }catch{reply.classList.remove('edc-think');setContent(reply,'Eden could not finish that request. Your workspace is still open. Try again.');orb?.setState('error');}
+    finally{pending=false;sendButton.disabled=false;setTimeout(()=>orb?.setState('idle'),600);}
   }
+  const EdenMorph={go(url){if(!window.EdenWorkspace?.navigate(url))location.href=url;}};
+  window.EdenConsole={open,close,toggle,handle,perform,describe,isQuestion,morph:EdenMorph,core:orb,transcript,ask:text=>{open();return submit(text);},send:submit};
+  window.addEventListener('eden-open-console',()=>open());
 
-  // ---------- Eden morph: the Home reactor flies into the corner orb when you leave, and back ----------
-  const EdenMorph = (() => {
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, KEY = 'eden-morph';
-    const put = v => { try { sessionStorage.setItem(KEY, JSON.stringify(v)); } catch {} };
-    const take = () => { try { const v = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); return v; } catch { return null; } };
-    const corner = () => ({ x: innerWidth - 20 - 23, y: innerHeight - 20 - 23, w: 46 }); // centre of the orb
-    const hubCore = () => document.querySelector('.jarvis-core');
-    function go(url, delay = 250) {
-      if (window.EdenWorkspace?.navigate(url)) return;
-      const core = hubCore();
-      if (core && !reduce) {
-        const r = core.getBoundingClientRect(), c = corner();
-        core.style.transition = 'transform .45s cubic-bezier(.5,0,.2,1), opacity .45s';
-        core.style.transform = 'translate(' + (c.x - (r.left + r.width / 2)) + 'px,' + (c.y - (r.top + r.height / 2)) + 'px) scale(' + (c.w / r.width) + ')';
-        put({ from: 'hub', x: r.left + r.width / 2, y: r.top + r.height / 2 });
-        setTimeout(() => { location.href = url; }, Math.max(delay, 430));
-      } else { put({ from: 'corner' }); setTimeout(() => { location.href = url; }, delay); }
-    }
-    // Arriving on a page
-    const arrived = take();
-    if (arrived && !reduce) {
-      const core = hubCore();
-      if (core) requestAnimationFrame(() => { // back on Home: grow out of the corner into the centre
-        const r = core.getBoundingClientRect(), c = corner();
-        core.style.transition = 'none'; core.style.opacity = '.35';
-        core.style.transform = 'translate(' + (c.x - (r.left + r.width / 2)) + 'px,' + (c.y - (r.top + r.height / 2)) + 'px) scale(' + (c.w / r.width) + ')';
-        requestAnimationFrame(() => requestAnimationFrame(() => { core.style.transition = 'transform .6s cubic-bezier(.2,.8,.2,1), opacity .6s'; core.style.transform = ''; core.style.opacity = ''; }));
-      });
-      else if (arrived.from === 'hub' && !launcher.hidden) { // left Home: the orb materialises from where the reactor was
-        const c = corner();
-        launcher.style.setProperty('--fx', (arrived.x - c.x) + 'px'); launcher.style.setProperty('--fy', (arrived.y - c.y) + 'px');
-        launcher.classList.add('edc-arrive'); launcher.addEventListener('animationend', () => launcher.classList.remove('edc-arrive'), { once: true });
-        setTimeout(() => orb?.pulse(0.9), 400);
-      }
-    }
-    // Plain links: on Home they trigger the fly-out; elsewhere they remember the orb was in the corner.
-    document.addEventListener('click', e => {
-      const a = e.target.closest && e.target.closest('a[href]');
-      if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank' || a.hasAttribute('download')) return;
-      const href = a.getAttribute('href'); if (!href || href.startsWith('#')) return;
-      let url; try { url = new URL(href, location.href); } catch { return; }
-      if (url.origin !== location.origin || url.pathname === location.pathname) return;
-      if (hubCore() && !reduce) { e.preventDefault(); go(url.href, 0); } else put({ from: 'corner' });
-    });
-    return { go };
-  })();
-
-  // Public API: the boot opens the panel; Home drives its own core with handle/perform.
-  window.EdenConsole = { open, close, toggle, handle, perform, describe, isQuestion, morph: EdenMorph, ask: t => { open(); input.value = t; submit(); } };
-  window.addEventListener('eden-open-console', open);
 })();

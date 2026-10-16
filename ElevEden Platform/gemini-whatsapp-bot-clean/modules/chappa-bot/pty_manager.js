@@ -21,7 +21,7 @@ class PtyManager {
     this.rows = 28;
     this.isStarting = false;
 
-    this.start();
+    // Constructing the UI/server is read-only; start a shell only on explicit input/restart.
     this.bindSocketEvents();
   }
 
@@ -106,6 +106,8 @@ class PtyManager {
   }
 
   write(data) {
+    if (typeof data !== 'string' || !data || this.closed) return;
+    if (!this.process) this.start();
     if (this.process && this.process.stdin && !this.process.stdin.destroyed) {
       try {
         this.process.stdin.write(data);

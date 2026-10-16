@@ -1,320 +1,117 @@
-"use strict";
-const assert = require("assert/strict"),
-  path = require("path"),
-  fs = require("fs"),
-  os = require("os"),
-  express = require("express"),
-  puppeteer = require("puppeteer");
-const { fixture } = require("./test_chappa_runtime");
+'use strict';
+/* Offline browser contract: opening, chatting and drafting cannot execute a job. */
+const assert = require('assert/strict'), path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
+const express = require('express'), puppeteer = require('puppeteer');
 (async () => {
-  const f = await fixture();
+  const app = express(), root = path.join(__dirname, '..'), posts = [], runtime = { platform: 'linux', label: 'Linux VPS', hostname: 'fixture-cloud', commandWorkspace: '/fixture/project', workspace: '/fixture/project', desktopActions: false, tools: [], note: 'Commands execute on this server.' };
+  let viewer = { configured: false, state: 'not_configured', reason: 'Fixture viewer is not installed', running: false, rendererReady: false, url: null, canStart: false, canStop: false };
+  app.use(express.json());
+  const tools = [{ id: 'ls', name: 'List Directory', category: 'Files', binary: 'ls', danger_level: 'low', description: 'List files', commands: [{ id: 'list', name: 'List', label: 'List', args_template: ['-la', '{path}'], fields: [{ name: 'path', label: 'Folder', default: '.', required: true }] }] }, { id: 'fixture-chain', name: 'Saved fixture', category: 'Custom', isCustomChain: true, compiledCommand: 'printf fixture', chainId: 'fixture' }];
+  app.get('/socket.io/socket.io.js', (q, r) => r.type('js').send('window.__socketEvents={};window.__socketWrites=[];window.io=()=>({connected:true,on:(n,f)=>(window.__socketEvents[n]||=[]).push(f),once(){},off(){},emit:(n,d)=>window.__socketWrites.push({n,d})});'));
+  app.get('/api/chappa/runtime', (q, r) => r.json(runtime));
+  app.get('/api/tools', (q, r) => r.json({ tools }));
+  app.get('/api/directories', (q, r) => r.json({ directories: [{ value: '/fixture/project', label: 'Project' }, { value: '/fixture/other', label: 'Other' }] }));
+  app.get('/api/dir-files', (q, r) => r.json({ files: [] }));
+  app.get('/api/saved-actions', (q, r) => r.json({ actions: [] }));
+  app.get('/api/godeye/status', (q, r) => r.json(viewer));
+  app.get('/chappa/viewer/', (q, r) => r.type('html').send('<!doctype html><title>Mock viewer</title><p>Fixture renderer</p>'));
+  app.get('/api/chappa/commands', (q, r) => r.json({ runtime, environments: [{ id: 'linux', label: 'Linux / Bash' }, { id: 'wsl', label: 'WSL / Bash' }, { id: 'powershell', label: 'Windows PowerShell' }, { id: 'cmd', label: 'Windows CMD' }], entries: [{ id: 'clear', title: 'Clear screen', summary: 'Clear the terminal display.', intents: ['clear screen'], effects: 'Clears the display.', privilege: 'standard', examples: { linux: 'clear', wsl: 'clear', powershell: 'Clear-Host', cmd: 'cls' } }, { id: 'processes', title: 'Background processes', summary: 'List running background processes.', intents: ['see background processes'], effects: 'Reads process information.', privilege: 'standard', examples: { linux: 'ps aux', wsl: 'ps aux', powershell: 'Get-Process', cmd: 'tasklist' } }] }));
+  app.get('/api/chappa/nose/scans', (q, r) => r.json({ scans: [] }));
+  app.get('/api/chappa/nose/capabilities', (q, r) => r.json({ capabilities: [] }));
+  app.get('/api/auth/me', (q, r) => r.json({ username: 'fixture-admin', role: 'admin', instances: [] }));
+  app.get('/api/business', (q, r) => r.json({ actor: { role: 'admin', instances: [] }, businesses: [] }));
+  app.get('/api/platform/catalogue', (q, r) => r.json({ bots: [], tools: [] }));
+  app.get('/api/catalog/downloads', (q, r) => r.json({ downloads: [] }));
+  app.post('/api/eden/chat', (q, r) => { posts.push({ url: q.path, body: q.body }); r.json({ reply: 'A readable answer.\n\n| Signal | Status |\n| --- | --- |\n| Fixture | Observed |\n\n<script>window.__unsafe=true</script>\n\n```bash\nprintf do-not-run\n```', command: 'do-not-run' }); });
+  app.post('/api/chains/run', (q, r) => { posts.push({ url: q.path, body: q.body }); r.json({ runId: 'fixture-run', fullCommandStr: q.body.compiledCommand }); });
+  app.post('/api/chains/compile', (q, r) => { posts.push({ url: q.path, body: q.body }); r.json({ compiled: (q.body.commands || []).join(' && ') }); });
+  app.post('/api/cancel', (q, r) => { posts.push({ url: q.path, body: q.body }); r.json({ success: true }); });
+  app.post(/^\/api\//, (q, r) => { posts.push({ url: q.path, body: q.body }); r.status(400).json({ error: 'Unexpected write in offline UI test' }); });
+  app.use('/eden', express.static(path.join(root, 'public/eden')));
+  app.get('/session.js', (q, r) => r.sendFile(path.join(root, 'public/session.js')));
+  app.use('/chappa', express.static(path.join(root, 'modules/chappa-bot/public')));
+  const server = http.createServer(app); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = 'http://127.0.0.1:' + server.address().port, artifacts = process.env.CHAPPA_UI_ARTIFACT_DIR || path.join(os.tmpdir(), 'chappa-ui-artifacts'); fs.mkdirSync(artifacts, { recursive: true });
   let browser;
   try {
-    const root = path.join(__dirname, ".."),
-      out =
-        process.env.CHAPPA_UI_ARTIFACT_DIR ||
-        path.join(os.tmpdir(), "chappa-ui-artifacts");
-    fs.mkdirSync(out, { recursive: true });
-    f.app.use("/eden", express.static(path.join(root, "public/eden")));
-    f.app.get("/session.js", (q, r) =>
-      r.sendFile(path.join(root, "public/session.js")),
-    );
-    f.app.get("/api/auth/me", (q, r) =>
-      r.json({ username: "test-admin", role: "admin", instances: [] }),
-    );
-    f.app.get("/api/business", (q, r) =>
-      r.json({ actor: { role: "admin", instances: [] }, businesses: [] }),
-    );
-    f.app.get("/api/platform/catalogue", (q, r) =>
-      r.json({ bots: [], tools: [] }),
-    );
-    f.app.get("/api/catalog/downloads", (q, r) => r.json({ downloads: [] }));
-    f.app.get("/socket.io/socket.io.js", (q, r) =>
-      r
-        .type("js")
-        .send(
-          "window.__socketEvents={};window.__socketWrites=[];window.io=()=>({connected:true,on:(n,f)=>(window.__socketEvents[n]||=[]).push(f),once(){},off(){},emit:(n,d)=>window.__socketWrites.push({n,d})});",
-        ),
-    );
-    f.app.get("/burmonte", (q, r) =>
-      r.sendFile(path.join(root, "public/index.html")),
-    );
-    browser = await puppeteer.launch({
-      headless: true,
-      executablePath:
-        process.env.PUPPETEER_EXECUTABLE_PATH || "/usr/bin/chromium",
-      args: ["--no-sandbox"],
-    });
-    const page = await browser.newPage(),
-      errors = [];
-    page.on("pageerror", (e) => errors.push(e.message));
-    await page.emulateMediaFeatures([
-      { name: "prefers-reduced-motion", value: "reduce" },
-    ]);
-    await page.setExtraHTTPHeaders({
-      authorization:
-        "Basic " +
-        Buffer.from("test-admin:fixture-password123").toString("base64"),
-    });
-    await page.setViewport({ width: 1500, height: 1060 });
-    for (const name of ["run_started", "run_output", "run_completed"])
-      f.io.on(name, (data) => {
-        page
-          .evaluate(
-            (n, d) => {
-              for (const fn of window.__socketEvents?.[n] || []) fn(d);
-            },
-            name,
-            data,
-          )
-          .catch((e) => errors.push(e.message));
-      });
-    await page.goto(f.base + "/chappa/");
-    const intro = await page.$(".eden-boot[open] .eden-skip");
-    if (intro) await intro.click();
-    await page.waitForFunction(
-      () => !document.querySelector(".eden-boot[open]"),
-    );
-    await page.waitForFunction(
-      () => document.body.dataset.chappaHost === "linux",
-    );
-    await page.waitForFunction(
-      () => document.getElementById("global-cwd-select").options.length > 1,
-    );
-    await page.waitForFunction(
-      () => !document.getElementById("run-btn").disabled,
-    );
-    assert(await page.$eval("#open-vscode-btn", (b) => b.disabled));
-    assert(
-      (await page.$eval(".chappa-host-strip", (e) => e.textContent)).includes(
-        "VPS",
-      ),
-    );
-    // Chappa opens straight into its workspace: tool list beside the command desk.
-    // Eden's core lives in the Eden shell, so Chappa draws none of its own.
-    assert.equal(await page.$(".eden-stage"), null, "Chappa draws no Eden core of its own");
-    assert(
-      await page.$eval(".sidebar", (e) => e.getBoundingClientRect().width > 200),
-      "tool list visible on desktop",
-    );
-    assert(
-      await page.$eval(".main-content", (e) => e.getBoundingClientRect().width > 600),
-      "command desk visible beside the tool list",
-    );
-    await page.screenshot({ path: path.join(out, "chappa-workspace.png"), fullPage: true });
-    await page.setViewport({ width: 1366, height: 768 });
-    assert.equal(
-      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
-      false,
-      "laptop width overflow",
-    );
-    await page.screenshot({ path: path.join(out, "chappa-laptop.png"), fullPage: true });
-    await page.setViewport({ width: 1500, height: 1060 });
-    assert.equal(
-      (await page.evaluate(async () => await (await fetch("/api/history")).json())).runs.length,
-      0,
-      "opening the workspace does not execute a command",
-    );
-    // Tool groups collapse and reopen (the group holding the selected tool always stays open).
-    const groupLabel = await page.evaluateHandle(() =>
-      [...document.querySelectorAll("#tool-list .tool-group")]
-        .find((g) => !g.querySelector(".tool-item.active"))
-        ?.querySelector(".tool-group-label"),
-    );
-    if (groupLabel.asElement()) {
-      await groupLabel.asElement().click();
-      await page.waitForSelector("#tool-list .tool-group.c2-collapsed");
-      await page.click("#tool-list .tool-group.c2-collapsed .tool-group-label");
-      await page.waitForFunction(() => !document.querySelector("#tool-list .tool-group.c2-collapsed"));
+    browser = await puppeteer.launch({ headless: true, executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/usr/bin/chromium', args: ['--no-sandbox'] });
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    await page.setViewport({ width: 1280, height: 720 });
+    await page.goto(base + '/chappa/');
+    const skip = await page.$('.eden-boot[open] .eden-skip'); if (skip) await skip.click();
+    await page.waitForFunction(() => window.ChappaUI?.getRuntime()?.hostname === 'fixture-cloud');
+    assert.equal(posts.length, 0, 'Opening the workspace creates no write requests');
+    assert.equal(await page.$eval('#chappa-advanced-tools', e => e.hidden), true, 'Legacy CLI catalog is hidden by default');
+    assert.equal(await page.$$eval('.eden-core-canvas', e => e.length), 1, 'Standalone Chappa owns exactly one core');
+    assert.equal(await page.$('.xterm'), null, 'Opening does not construct an interactive terminal');
+    assert.equal(await page.$eval('[data-chappa-mode=chat]', e => e.getAttribute('aria-pressed')), 'true');
+    await page.type('#chappa-input', 'Explain this fixture');
+    await page.click('[data-chappa-mode=command]');
+    await page.type('#chappa-input', 'printf staged');
+    await page.click('[data-chappa-mode=chat]');
+    assert.equal(await page.$eval('#chappa-input', e => e.value), 'Explain this fixture', 'Chat draft survives switching modes');
+    await page.click('[data-chappa-mode=command]');
+    assert.equal(await page.$eval('#chappa-input', e => e.value), 'printf staged', 'Command draft survives switching modes');
+    await page.evaluate(() => ChappaUI.draftCommand('printf example', { source: 'fixture' }));
+    await page.click('[data-chappa-view=skills]'); await page.click('[data-chappa-view=help]'); await page.click('[data-chappa-view=settings]'); await page.click('[data-chappa-view=conversation]');
+    assert.equal(posts.length, 0, 'Modes, views and draft insertion never execute');
+    assert.deepEqual(await page.evaluate(() => window.__socketWrites), [], 'Drafts write no PTY data or resize messages');
+    await page.click('[data-chappa-mode=chat]'); await page.click('#chappa-send');
+    await page.waitForSelector('.chappa-message-assistant table');
+    assert.equal(posts.length, 1); assert.equal(posts[0].url, '/api/eden/chat'); assert.equal(posts[0].body.context, 'chappa');
+    assert.equal(await page.evaluate(() => window.__unsafe), undefined, 'AI HTML remains inert');
+    assert.equal(await page.$$eval('#chappa-conversation script', e => e.length), 0, 'No executable elements from AI output');
+    assert(await page.evaluate(() => document.querySelector('#chappa-conversation').getBoundingClientRect().bottom <= document.querySelector('#chappa-composer').getBoundingClientRect().top), 'Output sits above the composer');
+    await page.click('[data-chappa-mode=command]');
+    assert.equal(await page.$eval('#chappa-input', e => e.value), 'printf example');
+    await page.click('#chappa-send');
+    await page.waitForFunction(() => document.querySelector('.chappa-result-state')?.textContent === 'Running');
+    assert.equal(posts.filter(p => p.url === '/api/chains/run').length, 1, 'Explicit Run submits exactly one job');
+    const executed = posts.find(p => p.url === '/api/chains/run'); assert.equal(executed.body.cwd, '/fixture/project'); assert.equal(executed.body.compiledCommand, 'printf example');
+    await page.evaluate(() => { const data = { runId: 'fixture-run', exitCode: 0, durationMs: 25, stdout: 'Fixture <img src=x onerror=alert(1)>' }; for (const fn of window.__socketEvents.run_completed || []) fn(data); });
+    await page.waitForFunction(() => document.querySelector('.chappa-command-output')?.textContent.includes('Fixture <img'));
+    assert.equal(await page.$('#chappa-conversation img'), null, 'Command output renders as text');
+    await page.click('[data-chappa-view=help]');
+    await page.waitForSelector('.chappa-command-card');
+    await page.type('.chappa-help-controls input', 'i want to see background processes');
+    assert.equal(await page.$$eval('.chappa-command-card', e => e.length), 1, 'Intent search finds the process command');
+    await page.select('.chappa-help-controls select', 'powershell');
+    assert.equal(await page.$eval('.chappa-command-card code', e => e.textContent), 'Get-Process');
+    assert.equal(await page.$eval('.chappa-command-card .chappa-help-actions button:nth-child(2)', e => e.disabled), true, 'Unsupported shells are reference-only');
+    await page.select('.chappa-help-controls select', 'linux');
+    await page.click('.chappa-command-card .chappa-help-actions button:nth-child(2)');
+    assert.equal(await page.$eval('#chappa-input', e => e.value), 'ps aux');
+    assert.equal(posts.filter(p => p.url === '/api/chains/run').length, 1, 'Help insertion never runs');
+    // Saved jobs also stage commands instead of executing them.
+    await page.evaluate(() => ChappaUI.openAdvanced('tools'));
+    await page.$eval('.custom-chain-item', e => e.click());
+    assert.equal(await page.$eval('#chappa-input', e => e.value), 'printf fixture');
+    assert.equal(posts.filter(p => p.url === '/api/chains/run').length, 1, 'Saved-job selection never runs');
+    await page.evaluate(() => { const select = document.getElementById('global-cwd-select'); select.value = '/fixture/other'; select.dispatchEvent(new Event('change')); });
+    assert.deepEqual(await page.evaluate(() => window.__socketWrites), [], 'Changing draft cwd does not send an implicit cd');
+    await page.evaluate(() => syncGodEyeViewerState());
+    assert.equal(await page.$eval('#godeye-boot-btn', e => e.disabled), true, 'Missing viewer cannot be booted by the legacy UI');
+    viewer = { configured: true, state: 'service_reachable', running: true, rendererReady: false, url: '/chappa/viewer/', canStart: false, canStop: false };
+    await page.evaluate(() => syncGodEyeViewerState());
+    assert.deepEqual(await page.evaluate(async () => {
+      const iframe = document.getElementById('godeye-iframe'), mutations = [];
+      const observer = new MutationObserver(records => mutations.push(...records)); observer.observe(iframe, { attributes: true, attributeFilter: ['src'] });
+      await syncGodEyeViewerState(); await Promise.resolve(); observer.disconnect();
+      return { reloads: mutations.length, path: new URL(iframe.src).pathname, status: document.getElementById('godeye-status-badge').textContent };
+    }), { reloads: 0, path: '/chappa/viewer/', status: 'Service reachable · renderer unverified' }, 'Configured viewer without port 4173 stays stable and does not claim renderer readiness');
+    for (const [width, height] of [[1280, 720], [800, 600], [390, 844], [320, 720]]) {
+      await page.setViewport({ width, height });
+      for (const view of ['conversation', 'skills', 'help', 'settings']) {
+        await page.evaluate(id => ChappaUI.showView(id), view);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, width + 'px ' + view + ' has no horizontal clipping');
+        assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.chappa-view:not([hidden]), .chappa-conversation, .nose-workspace, .chappa-help-results')].filter(e => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).map(e => e.className)), [], 'Work content uses document scrolling');
+      }
+      await page.evaluate(() => ChappaUI.showView('conversation'));
+      await page.screenshot({ path: path.join(artifacts, 'chappa-conversation-' + width + '.png'), fullPage: true });
     }
-    await page.click("#open-explorer-btn");
-    await page.waitForSelector("#explorer-modal:not(.hidden)", { visible: true });
-    await page.click("#explorer-close-btn");
-    await page.click(".edc-launch");
-    await page.waitForSelector(".edc-panel:not([hidden])");
-    await page.click(".edc-x");
-    await page.click("#view-history-btn");
-    await page.waitForSelector("#history-modal:not(.hidden)");
-    await page.click("#history-close-btn");
-    await page.type("#tool-search", "List Directory");
-    await page.waitForFunction(
-      () => document.querySelectorAll("#tool-list .tool-item").length === 1,
-    );
-    await page.click("#tool-list .tool-item");
-    assert(
-      (await page.$eval("#active-tool-title", (e) => e.textContent)).includes(
-        "List Directory",
-      ),
-      "only use the harmless directory-listing fixture",
-    );
-    const field = "#fields-container input";
-    const original = await page.$eval(field, (e) => e.value);
-    await page.$eval(field, (e) => {
-      e.value = "staged-folder";
-      e.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await page.click("#view-history-btn");
-    await page.waitForSelector("#history-modal:not(.hidden)");
-    await page.click("#history-close-btn");
-    assert.equal(
-      await page.$eval(field, (e) => e.value),
-      "staged-folder",
-      "opening and closing a dialog preserves configured fields",
-    );
-    await page.$eval(
-      field,
-      (e, value) => {
-        e.value = value;
-        e.dispatchEvent(new Event("input", { bubbles: true }));
-      },
-      original,
-    );
-    await page.click("#run-btn");
-    await page.waitForFunction(async () => {
-      const r = await (await fetch("/api/history")).json();
-      return r.runs.some((r) => r.exit_code === 0);
-    });
-    assert.equal(
-      await page.evaluate(
-        () =>
-          window.__socketWrites.filter(
-            (e) =>
-              e.n === "pty_input" &&
-              typeof e.d === "string" &&
-              e.d.endsWith("\r") &&
-              !e.d.startsWith("\x15cd "),
-          ).length,
-      ),
-      0,
-      "API command must not execute again through PTY",
-    );
-    await page.waitForFunction(
-      () => !document.getElementById("run-btn").disabled,
-    );
-    await page.click("#queue-btn");
-    await page.click("#queue-btn");
-    await page.$eval("#run-queue-btn", (b) =>
-      b.scrollIntoView({ block: "center", behavior: "instant" }),
-    );
-    await page.evaluate(
-      () =>
-        new Promise((r) =>
-          requestAnimationFrame(() => requestAnimationFrame(r)),
-        ),
-    );
-    assert.equal(
-      await page.$eval(".edc-panel", (e) => getComputedStyle(e).display),
-      "none",
-      "Hidden Eden console must not block command controls",
-    );
-    await page.click("#run-queue-btn");
-    await page.waitForFunction(
-      async () => {
-        const d = await (await fetch("/api/history")).json();
-        return (
-          d.runs.filter((r) => r.exit_code === 0).length === 3 &&
-          document.getElementById("queue-panel").classList.contains("hidden") &&
-          !document.getElementById("run-queue-btn").disabled
-        );
-      },
-      { timeout: 10000 },
-    );
-    await page.$eval(".main-content", (e) => {
-      e.scrollTop = 0;
-    });
-    await page.screenshot({
-      path: path.join(out, "chappa-desktop.png"),
-      fullPage: true,
-    });
-    await page.setRequestInterception(true);
-    page.on("request", (r) =>
-      r.url().endsWith("/api/chappa/runtime")
-        ? r.respond({
-            status: 200,
-            contentType: "application/json",
-            body: JSON.stringify({
-              platform: "win32",
-              label: "Windows / WSL",
-              hostname: "fixture-laptop",
-              workspace: "C:\\project",
-              commandWorkspace: "/home/fixture",
-              desktopActions: true,
-              tools: [],
-              note: "Commands execute locally in WSL on this laptop.",
-            }),
-          })
-        : r.continue(),
-    );
-    await page.reload();
-    await page.waitForFunction(
-      () => document.body.dataset.chappaHost === "win32",
-    );
-    assert.equal(
-      await page.$eval("#open-vscode-btn", (b) => b.disabled),
-      false,
-    );
-    assert(
-      (await page.$eval(".chappa-host-strip", (e) => e.textContent)).includes(
-        "locally in WSL",
-      ),
-    );
-    // Phone: the tool list is a drawer opened from the header.
-    await page.setViewport({ width: 390, height: 844 });
-    await page.waitForSelector(".c2-tools-toggle", { visible: true });
-    // The drawer slides away when the window narrows; wait for it to settle closed.
-    await page.waitForFunction(() => document.querySelector(".sidebar").getBoundingClientRect().right <= 0);
-    await page.click(".c2-tools-toggle");
-    await page.waitForFunction(() => document.querySelector(".sidebar").getBoundingClientRect().left >= 0);
-    await page.screenshot({ path: path.join(out, "chappa-mobile-tools.png") });
-    await page.keyboard.press("Escape");
-    await page.waitForFunction(() => !document.body.classList.contains("c2-drawer"));
-    await page.screenshot({
-      path: path.join(out, "chappa-mobile.png"),
-      fullPage: true,
-    });
-    assert.equal(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth > innerWidth,
-      ),
-      false,
-      "mobile overflow",
-    );
-    await page.setViewport({ width: 1500, height: 1060 });
-    await page.evaluate(() => localStorage.setItem("burmonte_tab", "nexus"));
-    await page.goto(f.base + "/burmonte");
-    await page.waitForFunction(
-      () => document.body.dataset.workspace === "burmonte",
-    );
-    assert.equal(await page.$$eval("[data-specialist]", (e) => e.length), 0);
-    assert.equal(
-      await page.$eval(
-        ".tabs [data-tab=nexus]",
-        (e) => getComputedStyle(e).display,
-      ),
-      "none",
-    );
-    assert.equal(
-      await page.$eval(".tabs [data-tab=live]", (e) =>
-        e.getAttribute("aria-selected"),
-      ),
-      "true",
-    );
-    await page.evaluate(() => showTab("nexus"));
-    assert.equal(
-      await page.$eval(".tabs [data-tab=live]", (e) =>
-        e.getAttribute("aria-selected"),
-      ),
-      "true",
-    );
-    if (errors.length) throw new Error(errors.join("\n"));
-    console.log(
-      "PASS Chappa browser checks: workspace opens directly with tool list and command desk, collapsible tool groups, dialogs keep staged fields, single execution and fast queue, cloud/local desktop controls, phone tool drawer and WhatsApp-only Burmonte tabs.",
-    );
-  } finally {
-    if (browser) await browser.close();
-    await f.close();
-  }
-})().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+    assert.deepEqual(errors, [], 'No browser exceptions');
+    console.log('PASS Chappa offline UI: conversation above composer, one reactor, isolated drafts, authenticated chat without execution, one explicit job, safe result rendering, reference-only shells, pure saved jobs/cwd changes, and document flow at 1280/800/390/320px.');
+  } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

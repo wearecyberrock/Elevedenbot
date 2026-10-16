@@ -1,41 +1,47 @@
-# Eden HUD design (Jarvis-style, but usable)
+# Eden GUI design: work first, Eden within reach
 
-**Answer to the question:** yes. The Eden face dims and becomes a persistent *core*; glass panels carry the work.
+This revision replaces the earlier fixed glass-panel layout and Focus/Exit focus modes. It follows the user's review of the GUI: the whole page scrolls, Eden rests in the top-right corner, and expands into a central conversation when asked.
 
-## Principles
-1. **One core, always present.** The face never disappears or reloads when you switch apps. It dims to ~25% brightness behind the panels and reacts (pulse, ring speed) to activity, sound and typing.
-2. **Panels do the work.** Content lives on frosted-glass panels (blur 18px, 1px cyan edge, 8-14% white fill). Text sits on the panel, never directly on the animation, so it stays readable.
-3. **Surroundings change, the core stays.** Each app sets an accent colour and a ring/particle style around the core: Eden = cyan/violet, WhatsApp = green, Chappa = red/green matrix, Quantgent = gold, Angel = blue.
-4. **Usable first.** Motion never blocks input: transitions are at most 450 ms, panels are interactive immediately, and `prefers-reduced-motion` replaces motion with fades.
+## One page, one vertical scroll
 
-## Layout states
-| State | Core | Panels |
-|---|---|---|
-| Home / prompt | Centre, bright, large | Prompt bar below, 3-4 quick-action panels around it |
-| App open | Slides to the top-left (or a small corner orb on mobile), dim | One main panel + a side rail of context panels |
-| Sign-in (e.g. Quantgent) | Stays centre, dimmed | Sign-in is a single centred glass card; after login it slides into the app layout |
-| Thinking / result | Brightens briefly, then dims | Output appears as a new panel; the core pulses while working |
+The browser document owns vertical scrolling. App surfaces, navigation, answers, lists, histories and transcripts grow to their content. No work area is locked to a viewport height. Same-origin app frames and nested legacy frames measure their content and pass that height to their parent; loading, mutations, tab changes and resizing all update the height. Measurements must shrink as well as grow and observers must disconnect on navigation.
 
-## Morph model
-- App switch = (1) core dims and moves to its slot, (2) old panels fade/slide out, (3) new panels slide in from the side the app was launched from, (4) accent colour cross-fades. One timeline, ≤450 ms.
-- Sign-in and app are the **same view** in two states, not two pages, so there is no flash or reload.
-- Browser back, Esc, and clicking the core all return to Home.
+Tables and long code may scroll horizontally. Actual terminal emulators keep their operational viewport; ordinary terminal results and logs remain in document flow. Dialogs can contain their content to keep their close control reachable. These exceptions do not turn the app itself into another vertically scrolling window.
 
-## Top bar
-Left: core orb (click = Home) and breadcrumb. Right: search/command (Ctrl+K), notifications, and a **gear menu** (admin only) with System, Settings, Users & access, Angel. System and Settings do not appear in the main nav.
+## Three clear states
 
-## Rules for implementers
-- Keep a single `<canvas>` for the core in the shell; apps never create their own.
-- Panels use shared tokens (`--glass`, `--edge`, `--accent`) in `public/eden/app.css`.
-- Heavy effects (particles) pause when the tab is hidden or the user is typing in a form.
-- Every panel must work with the core disabled (low-power mode) and by keyboard.
-- Test: existing dashboard entry tests plus a puppeteer check that the core element persists across navigation.
+| State | Eden | Content |
+| --- | --- | --- |
+| Home | Centered reactor with a short introduction | Recent conversation above the composer; compact app launchers below |
+| App | One small, accessible reactor button at top-right | Full-width workspace in normal document flow, with a compact app header and app-local navigation |
+| Conversation | The same reactor morphs from its corner to the center | One readable conversation column: questions and rich answers above a composer; return control restores the current app |
 
-## Update (2026-10-15): Claude-style layout (built)
-- **Top bar:** Home · **Toolkit ▾** (WhatsApp Studio, Chappa, Quantgent; each with a one-line description) · **Skills ▾** (one-click jobs sent to Eden, e.g. "Make a new WhatsApp bot"). Admin pages stay in the gear menu.
-- **Home:** the core is big and centred with the prompt under it. When Eden answers, the core moves aside and the answer opens next to it. Answers render tables, lists, headings and code (`public/eden/render.js`, DOM only, never innerHTML).
-- **Tool open:** Eden moves into a left column (dimmed core, status, Ask Eden, Low power). The tool fills the panel on the right. **Focus** shrinks Eden to a slim rail so the tool gets the full width. On phones Eden becomes a strip under the top bar.
-- **Loading:** progress line on the panel header plus a spinner with elapsed seconds. After 10 s it says the server is slow and offers Try again / New tab. A page that fails shows a clear message instead of a blank or broken frame.
-- **Sign-in:** the core stays big in the centre and the sign-in is a glass card with a lock that sits over it.
-- **Colours:** graphite surfaces (easy on the eyes, like most AI tools), Jarvis glow kept for the core, accents and live states.
-- **Apps inside the panel** (Chappa, Quantgent) must not show their own Eden core when embedded, and should use tabs/dropdowns instead of rows of big cards. Tasks T-007 (Chappa) and T-008 (Quantgent).
+Clicking Eden or Ctrl/Cmd K opens conversation mode from any app. Escape or “Back to workspace” closes the conversation and restores the same app, form values, focus and scroll position. Closing Eden does not navigate Home. Home remains an explicit global destination. Browser Back/Forward follows destinations and conversation state without reloading the shared core.
+
+## Conversation, not a floating chat widget
+
+Use one conversation history for the Home prompt, Skills and the corner core. Keep questions, answers, progress, failures and actionable links in that history. Output occupies the page above the composer and renders through EdenRender's safe DOM renderer. Long answers expand the page. The composer stays below the conversation, with a clear Send action and Enter/Shift Enter behavior. Focus moves into the prompt on opening and returns to the previous app control on closing. Loading and errors remain visible without covering a completed form.
+
+## App identity and navigation
+
+The shared top bar owns Home, Toolkit, Skills, theme, account and admin System access. Apps own their local navigation. Preserve authorization: clients and staff see their assigned workspace and actions; administrators see system controls. Simplify presentation without changing trade execution, customer replies, tool permissions or server authorization.
+
+- **Wahgwan Bot / WhatsApp:** deep green/teal, familiar message bubbles and doodle background. Bot identity stays visible. Compact grouped navigation replaces a viewport-height scrolling sidebar. Customers, handoffs, bot settings and phone setup use the same hierarchy.
+- **Chappa:** dark hacker console, restrained red/green accents, searchable tools and a compact navigation group. Commands, findings and history have room to grow. The map and terminal remain functional.
+- **Quantgent:** dark trading surfaces, gold/teal accents, compact Desk / Research / Journal / Connections navigation, full-width data and a stable chart area. Sign-in occupies a simple page card; successful sign-in reveals the desk in the same app document.
+- **System / Angel / Catalog:** quiet graphite/blue surfaces and consistent headings, forms and tables. Long activity lists use the page scroll.
+
+Use shared spacing, legible type, restrained borders and one primary action per context. Keep page chrome small; avoid frames around frames and duplicate Home/theme/sign-out controls. On phones, wrap or collapse navigation and stack content without horizontal page overflow. Horizontal data tables retain their own width where necessary.
+
+## Motion and performance
+
+Keep one reactor canvas in the shell. Physically move the same host between the corner and central slot using a 320–400 ms transform/fade; never recreate it on an app switch or conversation toggle. App accents follow the current workspace, including conversation mode. Reduced motion uses a short fade; low-power and missing-canvas modes keep all work and navigation usable. Pause heavy effects when hidden or editing. Do not delay input for an animation.
+
+## Acceptance checks
+
+1. Tall content scrolls the outer document on desktop, mobile and short-height screens; iframe viewport height follows content and can shrink after a tab change.
+2. No active work panel/sidebar/transcript owns an accidental vertical scrollbar.
+3. The same core canvas survives navigation and app/conversation toggles; its resting position is top-right in every app.
+4. A long answer grows the page, stays above the composer, and does not scroll inside an answer card.
+5. Conversation close restores the same iframe, typed values, focus and page scroll.
+6. WhatsApp, Chappa and Quantgent retain their themes; admin/client/staff visibility, browser history, sign-in, low-power and reduced motion continue to work.

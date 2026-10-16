@@ -13,10 +13,45 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="./vendor/xterm.js"></script>
   <script src="./vendor/addon-fit.js"></script>
-<script src="/session.js"></script><link rel="stylesheet" href="/eden/boot.css"><script src="/eden/boot.js" data-bot="chappa" defer></script><link rel="stylesheet" href="/eden/workspace.css"><script src="/eden/workspace.js" defer></script><link rel="stylesheet" href="/eden/specialist.css"><link rel="stylesheet" href="./operations.css"><script src="/eden/core.js" defer></script><script src="/eden/console.js" defer></script><link rel="stylesheet" href="/eden/stage.css"><script src="/eden/stage.js" defer></script><script src="/eden/specialist.js" defer></script><script src="./operations.js" defer></script></head>
+<script src="/session.js"></script><link rel="stylesheet" href="/eden/boot.css"><script src="/eden/boot.js" data-bot="chappa" defer></script><link rel="stylesheet" href="/eden/workspace.css"><script src="/eden/workspace.js" defer></script><link rel="stylesheet" href="/eden/specialist.css"><link rel="stylesheet" href="./operations.css"><script src="/eden/core.js" defer></script><link rel="stylesheet" href="/eden/stage.css"><script src="/eden/stage.js" defer></script><script src="/eden/specialist.js" defer></script><script src="./operations.js" defer></script></head>
 <body data-eden-mode="chappa">
-
-  <div class="app-layout">
+  <div class="chappa-shell" id="chappa-shell">
+    <header class="chappa-chrome">
+      <a class="chappa-wordmark" href="/hub"><span>EDEN</span> CHAPPA<span class="chappa-channel">OPERATIONS</span></a>
+      <nav class="chappa-nav" aria-label="Chappa workspace">
+        <button type="button" data-chappa-view="conversation" aria-current="page">Conversation</button>
+        <button type="button" data-chappa-view="skills">Skills</button>
+        <button type="button" data-chappa-view="help">Help</button>
+        <button type="button" data-chappa-view="settings">Settings</button>
+      </nav>
+    </header>
+    <main class="chappa-page">
+      <section id="chappa-view-conversation" class="chappa-view" aria-label="Chappa conversation">
+        <div class="chappa-hero" id="chappa-hero">
+          <div class="chappa-core-slot" id="chappa-core-slot" aria-hidden="true"></div>
+          <div class="chappa-identity"><span>EDEN</span><h1>CHAPPA</h1><p>Find the signal. Understand your systems. Get things done.</p></div>
+          <div class="chappa-suggestions" aria-label="Start a conversation">
+            <button type="button" data-chappa-intent="nose">Investigate with Nose <span>↗</span></button>
+            <button type="button" data-chappa-intent="help">Find a command <span>↗</span></button>
+            <button type="button" data-chappa-intent="chat">Make sense of a result <span>↗</span></button>
+          </div>
+        </div>
+        <div id="chappa-conversation" class="chappa-conversation" role="log" aria-label="Conversation and results" aria-live="polite"></div>
+        <form id="chappa-composer" class="chappa-composer">
+          <div class="chappa-composer-top"><div class="chappa-modes" role="group" aria-label="Input mode"><button type="button" data-chappa-mode="chat" aria-pressed="true">Chat</button><button type="button" data-chappa-mode="command" aria-pressed="false">Command</button></div><span id="chappa-runtime-label" class="chappa-runtime-label">Detecting execution host…</span></div>
+          <label for="chappa-input" class="chappa-sr-only">Message Chappa</label>
+          <textarea id="chappa-input" rows="3" maxlength="20000" placeholder="Ask Chappa anything about your systems…"></textarea>
+          <div class="chappa-command-context" id="chappa-command-context" hidden><label>Working folder <input id="chappa-command-cwd" type="text" placeholder="Server workspace" autocomplete="off"></label><span>Runs on the connected server.</span></div>
+          <div class="chappa-composer-bottom"><button type="button" class="chappa-quiet" id="chappa-attach-skill">+ Skill</button><span id="chappa-mode-note">Messages do not run commands.</span><button type="button" class="chappa-quiet" id="chappa-save-job" hidden>Save as job</button><button type="submit" class="chappa-send" id="chappa-send">Send <span aria-hidden="true">↑</span></button></div>
+          <p id="chappa-composer-status" class="chappa-composer-status" role="status"></p>
+        </form>
+      </section>
+      <section id="chappa-view-skills" class="chappa-view" aria-label="Skills" hidden><header class="chappa-view-heading"><span class="chappa-eyebrow">INVESTIGATION</span><h1>Nose</h1><p>Public-footprint findings, sources, relationships and maps in one workspace.</p></header><p class="chappa-empty">Loading your investigation workspace…</p></section>
+      <section id="chappa-view-help" class="chappa-view" aria-label="Command help" hidden><header class="chappa-view-heading"><span class="chappa-eyebrow">REFERENCE</span><h1>Find a command</h1><p>Search by what you want to do, then choose the right environment.</p></header></section>
+      <section id="chappa-view-settings" class="chappa-view" aria-label="Settings" hidden><header class="chappa-view-heading"><span class="chappa-eyebrow">WORKSPACE</span><h1>Settings</h1><p>Runtime, tools, jobs and advanced controls.</p></header><button type="button" class="chappa-quiet" id="chappa-open-advanced">Open advanced tools</button><div id="chappa-advanced-slot"></div></section>
+    </main>
+  </div>
+  <div class="app-layout" id="chappa-advanced-tools" hidden>
     <!-- Sidebar / Tool Navigator -->
     <aside class="sidebar">
       <div class="brand">
@@ -156,7 +191,7 @@
             <div style="display:flex; align-items:center; gap:12px;">
               <span class="category-pill" style="background:rgba(0,172,193,0.15); color:#00e5ff; border:1px solid rgba(0,229,255,0.3);"><i class="fa-solid fa-earth-americas"></i> 3D RECON</span>
               <h3 style="margin:0; font-size:16px; font-weight:700; color:#fff;">God's Eye View · 3D Geospatial Intelligence</h3>
-              <span id="godeye-status-badge" class="danger-badge low" style="margin-left:6px;">Checking port 4173...</span>
+              <span id="godeye-status-badge" class="danger-badge low" style="margin-left:6px;">Checking viewer configuration…</span>
             </div>
             <div style="display:flex; gap:8px; align-items:center;">
               <button type="button" id="godeye-boot-btn" class="btn btn-sm btn-primary" style="background:linear-gradient(135deg, #00acc1, #7c4dff); border:none; font-weight:700;"><i class="fa-solid fa-power-off"></i> Boot Engine</button>
@@ -169,10 +204,10 @@
             <div id="godeye-offline-placeholder" style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; text-align:center; padding:24px;">
               <div style="font-size:54px; margin-bottom:14px; color:#00e5ff;"><i class="fa-solid fa-globe"></i></div>
               <h3 style="color:#fff; margin-bottom:8px; font-size:18px;">God's Eye View Engine is Offline</h3>
-              <p style="color:#94a3b8; max-width:480px; margin-bottom:22px; font-size:13.5px; line-height:1.5;">The photorealistic Cesium 3D globe, satellite reconnaissance, live aircraft and vessel intelligence server is ready to boot on port 4173.</p>
+              <p style="color:#94a3b8; max-width:480px; margin-bottom:22px; font-size:13.5px; line-height:1.5;">Install and configure a supported viewer to display geolocated evidence. Nose findings remain available without it.</p>
               <button type="button" id="godeye-placeholder-boot-btn" class="btn btn-primary" style="background:linear-gradient(135deg, #00acc1, #7c4dff); border:none; padding:12px 28px; font-weight:700; font-size:14px; border-radius:8px; box-shadow:0 4px 16px rgba(0,172,193,0.3);"><i class="fa-solid fa-rocket"></i> Launch 3D Recon Engine</button>
             </div>
-            <iframe id="godeye-iframe" style="display:none; width:100%; height:100%; border:none;" allow="geolocation; microphone; camera; fullscreen"></iframe>
+            <iframe id="godeye-iframe" style="display:none; width:100%; height:100%; border:none;" allow="fullscreen"></iframe>
           </div>
         </div>
 
@@ -509,6 +544,11 @@
 
   <script src="./app.js"></script>
   <script src="./chappa-extras.js"></script>
-  <link rel="stylesheet" href="./chappa-v2.css"><script src="./chappa-ui.js"></script>
+  <link rel="stylesheet" href="./chappa-v2.css">
+  <script src="/eden/render.js"></script>
+  <script src="./chappa-ui.js"></script>
+  <link rel="stylesheet" href="./nose.css"><script src="./nose.js"></script>
+  <link rel="stylesheet" href="./help.css"><script src="./help.js"></script>
+  <link rel="stylesheet" href="./settings.css"><script src="./settings.js"></script>
 </body>
 </html>

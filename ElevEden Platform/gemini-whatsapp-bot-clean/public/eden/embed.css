@@ -1,0 +1,16 @@
+/* Embedded documents own their content height; the surrounding browser owns scrolling. */
+html.in-eden,html.in-eden body{height:auto!important;min-height:0!important;max-height:none!important;overflow-y:hidden!important}
+html.in-eden body{margin:0;box-sizing:border-box}
+html.in-eden:not(.wa) body{background:transparent}
+html.in-eden .app-top,html.in-eden .edc-launch,html.in-eden .edc-panel,html.in-eden .edc-home,html.in-eden .eden-audio-dock,html.in-eden .wa-eden{display:none!important}
+html.in-eden .page{width:100%;max-width:1600px;margin:0 auto;padding:24px clamp(16px,3vw,40px) 40px}
+html.in-eden .eden-specialist-core,html.in-eden .es-orbit,html.in-eden .es-identity,html.in-eden .es-presence-footer{display:none!important}
+html.in-eden .es-grid{grid-template-columns:minmax(0,1fr)!important}
+html.in-eden .es-presence{padding:12px!important}
+html.in-eden .auth-story{display:none!important}
+html.in-eden .auth-shell:not([hidden]){display:block!important;width:min(480px,100%);min-height:0!important;margin:32px auto}
+html.in-eden .auth-form{border:1px solid #e9b95844;border-radius:16px;padding:28px!important}
+html.in-eden #credentials{margin:32px auto}
+
+/* Dialogs use the visible outer viewport even when their app document is long. */
+html.in-eden dialog[open]{position:absolute!important;top:calc(var(--eden-view-top,0px) + 16px)!important;left:50%!important;right:auto!important;bottom:auto!important;transform:translateX(-50%);margin:0!important;max-height:calc(var(--eden-viewport-height,720px) - 100px)!important;overflow:auto}

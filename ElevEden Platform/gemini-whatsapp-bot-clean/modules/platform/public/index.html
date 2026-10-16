@@ -141,7 +141,7 @@
       pre {
         white-space: pre-wrap;
         overflow-wrap: anywhere;
-        max-height: 380px;
+        max-height: none;
         overflow: auto;
         font: 12px/1.7 monospace;
         background: var(--field);
@@ -158,8 +158,8 @@
         color: #ff889c;
       }
       .jobs {
-        max-height: 420px;
-        overflow-y: auto;
+        max-height: none;
+        overflow-y: visible;
         padding-right: 6px;
       }
       .jobs button {
@@ -353,25 +353,23 @@
               <textarea
                 id="input"
                 required
-                placeholder="What do you want to accomplish? (e.g. Create a 3D brand logo for an eco startup, write the tagline, record speech intro, and prepare social launch plan)..."
+                placeholder="Describe the result you need…"
                 style="width: 100%; border: none; background: transparent; color: var(--ink); font-size: 14px; line-height: 1.5; outline: none; min-height: 85px;"
               ></textarea>
               <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 8px; flex-wrap: wrap; gap: 8px;">
                 <div style="display: flex; align-items: center; gap: 8px;">
                   <label for="attachment" style="margin: 0; padding: 6px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink);">
-                    📎 <span>Attach file</span>
+                    <span>Attach file</span>
                   </label>
                   <span id="attachLabel" style="font-size: 11px; color: #7e9eff;"></span>
                 </div>
                 <div>
-                  <button class="primary" style="padding: 8px 22px; font-weight: 600; font-size: 13px; border-radius: 10px; cursor: pointer;">
-                    🚀 Delegate & Run
-                  </button>
+
                 </div>
               </div>
             </div>
             <details style="margin: 10px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px;">
-              <summary style="font-size: 12px; font-weight: 500; color: var(--muted); cursor: pointer;">⚙️ Routing & Budget Settings (Optional)</summary>
+              <summary style="font-size: 12px; font-weight: 500; color: var(--muted); cursor: pointer;">Routing & budget settings</summary>
               <div style="margin-top: 10px;">
                 <div class="row">
                   <label style="flex: 1">Assigned Bot Lead<select id="bot"></select></label>
@@ -382,7 +380,7 @@
                   <label style="flex: 1">Output tokens<input id="tokens" type="number" min="16" max="8192" value="1024" /></label>
                 </div>
                 <label>Audio duration in seconds (required for transcription)<input id="duration" type="number" min="1" /></label>
-                <label><input id="planning" type="checkbox" checked /> Manager AI Planning (Decomposes task into steps and assigns best models)</label>
+                <label><input id="planning" type="checkbox" checked /> AI planning · additional model calls</label>
               </div>
             </details>
             <input id="attachment" type="file" style="display: none;" accept="image/png,image/jpeg,image/webp,audio/*,video/mp4,video/webm,application/pdf" onchange="const l=document.getElementById('attachLabel'); if(l) l.textContent = this.files[0] ? this.files[0].name : '';" />
@@ -400,14 +398,14 @@
               <button type="button" id="checkPlan">Check workflow setup</button><pre id="planSummary"></pre>
             </div>
             <details id="collabDetails">
-              <summary>🤝 Multi-AI Collaboration & Team Workflows</summary>
+              <summary>Team workflows</summary>
               <p>
                 Assign 2 or more AI bots to work together. Click a quick preset flow or inspect the step sequence:
               </p>
               <div class="preset-chips">
-                <button type="button" class="preset-chip" id="presetDraftReview">🤝 Research & Polish (Eden ➔ Burmonte)</button>
-                <button type="button" class="preset-chip" id="presetAudit">🛡️ Build & Security Audit (Eden ➔ Chappa)</button>
-                <button type="button" class="preset-chip" id="presetMarket">📊 Market Intel & Brief (Quantgent ➔ Eden)</button>
+                <button type="button" class="preset-chip" id="presetDraftReview">Research & polish · Eden / Burmonte</button>
+                <button type="button" class="preset-chip" id="presetAudit">Build & audit · Eden / Chappa</button>
+                <button type="button" class="preset-chip" id="presetMarket">Market brief · Quantgent / Eden</button>
                 <button type="button" class="preset-chip" id="presetClearWorkflow">↺ Clear to Single Bot</button>
               </div>
               <div class="flow-diagram" id="flowDiagram" style="display:none">
@@ -600,7 +598,14 @@
         const toolId = new URLSearchParams(location.search).get("toolId");
         selectedTool = toolId ? toolCatalogue.find(t => t.id === toolId && t.accessible !== false && b?.tools.includes(t.id)) : null;
         if (selectedTool) $("capability").value = selectedTool.capabilities.find(c => b.capabilities.includes(c));
+        updatePlanning();
         loadCollaborators().catch(error);
+      }
+      function updatePlanning() {
+        const bot=bots.find(b=>b.id===$('bot').value);
+        const supported=bot?.capabilities.includes('planning')&&!selectedTool;
+        $('planning').disabled=!!$('skill').value||!supported;
+        if($('planning').disabled)$('planning').checked=false;
       }
       async function loadCollaborators() {
         const botId=$('bot').value;if(!botId)return;
@@ -622,7 +627,7 @@
       }
       $('skill').onchange=()=>{
         const active=!!$('skill').value;$('skillSettings').hidden=!active;$('capability').disabled=active;
-        $('planning').disabled=active;$('collabDetails').hidden=active;
+        updatePlanning();$('collabDetails').hidden=active;
         if(active)$('planning').checked=false;
       };
       $('checkPlan').onclick=async()=>{try{const p=await api('skills/'+$('skill').value+'/plan','POST',skillRequest({text:$('input').value}));$('planSummary').textContent=p.steps.map(s=>s.id+' · '+s.capability+' · '+s.role).join(' → ');}catch(e){$('planSummary').textContent=e.message;}};

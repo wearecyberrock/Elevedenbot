@@ -16,5 +16,53 @@
     "task": "T-004",
     "action": "review",
     "text": "Ready for review on codex/t-004-eden-hud. Home now owns one persistent core and a reusable glass app surface, with sign-in/app morphs, app accents, history, Home/Esc/Ctrl K, mobile, reduced motion and low power. Embedded apps share the core and skip duplicate boot/matrix effects; standalone pages remain usable. Added tests/test_eden_hud.js and npm run test:eden-hud. Passed HUD browser integration (real Quantgent sign-up, same-document sign-in, same canvas, app controls, Back, typing pause, reduced motion, mobile, disabled/unavailable canvas), test_dashboard_entry.js, test_eden_boot.js, test_eden_system_boot.js, syntax and whitespace checks. Main files: public/eden/{core,workspace,console,boot}.js, public/eden/app.css, modules/access/public/hub.html, modules/chappa-bot/public/chappa-matrix.js."
+  },
+  {
+    "id": "c2848e80-07d5-4f10-bc47-f83867605a6c",
+    "task": "T-004",
+    "action": "claim",
+    "text": "User requested a GUI redesign across apps: whole-page scrolling, top-right Eden morphing to central conversation, app themes and all role levels. Revised docs/EDEN_HUD_DESIGN.md and docs/GUI_IMPLEMENTATION_PLAN.md before implementation. Working from latest main with separate shell/WhatsApp/specialist file ownership."
+  },
+  {
+    "id": "d170c50a-285c-4646-b959-e716bae4ec8d",
+    "task": "T-008",
+    "action": "claim",
+    "text": "User requested a GUI redesign across apps: whole-page scrolling, top-right Eden morphing to central conversation, app themes and all role levels. Revised docs/EDEN_HUD_DESIGN.md and docs/GUI_IMPLEMENTATION_PLAN.md before implementation. Working from latest main with separate shell/WhatsApp/specialist file ownership."
+  },
+  {
+    "id": "955c65ab-f16f-4f73-9c81-a2a8dbff7e07",
+    "task": "T-004",
+    "action": "note",
+    "text": "Implemented revised GUI plan: document-sized recursive frames, full-page conversation above composer, shared corner/center core, nested shortcuts/theme/focus, preserved app drafts and scroll, compact WhatsApp tabs, hacker/trader layouts, natural admin lists. Browser checks pass for HUD, dashboard, Chappa, Quantgent, catalog, role gates and safe rich output. Finishing platform regression after updating its obsolete duplicate-theme and AI-planning fixture assumptions."
+  },
+  {
+    "id": "46f42e36-bde5-4a66-a4e3-6236d806cd00",
+    "task": "T-004",
+    "action": "review",
+    "text": "Ready for review: revised GUI design/implementation/navigation plans followed. Shared document scrolling replaces fixed app panels and side rail; one top-right core morphs into a full-page shared conversation with safe rich output above the composer. Closing restores app document, drafts, deepest nested focus and scroll. Includes recursive sizing, nested shortcuts/theme, light/dark app accents, natural WhatsApp/admin/Angel lists and compact hacker/trader layouts. Passed HUD integration (wheel, grow/shrink, nested frames, context/history, 800x600 and 390px, reduced motion, low power, missing canvas), dashboard, Chappa UI, Quantgent UI, platform UI, catalog UI, bot RBAC, Eden system boot and safe-output/proxy checks. Independent browser review found no blocker. Branch codex/t-004-gui-refinement."
+  },
+  {
+    "id": "bb61284c-fab8-448a-a9dc-d046bd786a14",
+    "task": "T-008",
+    "action": "review",
+    "text": "Ready for review: Quantgent compact wrapping navigation, full-width trading/research surfaces, compact sign-in, visible mobile risk/activity data and natural document scrolling. Trading logic untouched. Integrated into the shared page-flow shell and central Eden conversation. tests/test_quantgent_workstation_ui.js and real Quantgent sign-in in test_eden_hud.js pass. Review includes WhatsApp/hacker/admin GUI refinements requested by user."
+  },
+  {
+    "id": "21b4e2ea-05fd-4744-a97a-45564c308410",
+    "task": "T-004",
+    "action": "note",
+    "text": "User expanded the GUI request to Chappa: conversation-first Chat/Command modes, structured Nose skill, searchable environment-aware command Help, Settings cleanup and pairing clipping. Wrote docs/CHAPPA_NOSE_PLAN.md and CHAPPA_TASK_PLAN.json before implementation. Parallel work is now implementing UI, normalized actor-scoped scan jobs, truthful viewer HTTPS transport and QR sizing. The external God's Eye checkout/API is absent, so real renderer/entity fusion remains an explicit dependency; no live scan or phone pairing was used."
+  },
+  {
+    "id": "d3b2fdf3-a02f-459a-bfa3-f23afbe033e6",
+    "task": "T-004",
+    "action": "review",
+    "text": "Ready for review on codex/chappa-nose-workspace, stacked on the page-scroll GUI PR. Implemented the revised Chappa/Nose plan: red conversation-first shared reactor, Chat/Command drafts and explicit execution, structured private scan jobs/results, evidence relationships and local Natural Earth map, shell-aware intent Help with all tool command variants, Settings/jobs, responsive pairing and QR event fix. Repaired viewer configuration/health/authenticated same-origin transport; actual external 3D renderer/entity bridge remains dependent on the absent upstream build/API. Passed Chappa UI/runtime/catalog, Nose contract/jobs/UI, command reference, viewer transport, full real-shell Chappa integration, dashboard/pairing, HUD, scanner/defense offline and Eden system boot. Coverage includes mobile/short height, stale response/cancel races, case isolation, source provenance, bounded execution and no run/PTY writes on navigation/insertion. No live scans, pairing, AI provider or external viewer launches. Plan checklist validated in an isolated board only."
+  },
+  {
+    "id": "cbf46f14-2739-4f3e-bd8d-347e41d27d62",
+    "task": "T-007",
+    "action": "note",
+    "text": "User expanded the Chappa brief beyond the original layout-only task. Codex implemented that follow-up on codex/chappa-nose-workspace under the ongoing T-004 GUI work. See docs/CHAPPA_NOSE_PLAN.md and the PR for review; coordinate the live T-007 assignment before parallel edits or importing duplicate checklist tasks. Native PowerShell/CMD remain reference-only; real external God's Eye 3D fusion still requires its installation/API. The local evidence map works independently."
   }
 ]

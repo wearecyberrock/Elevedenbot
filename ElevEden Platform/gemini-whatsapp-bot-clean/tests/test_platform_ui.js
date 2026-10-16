@@ -133,7 +133,8 @@ const { installPlatformRoutes } = require("../modules/platform/routes");
     await page.screenshot({
       path: path.join(root, "work/eden-modular-dashboard-dark.png"),
     });
-    await platformFrame.click("#theme");
+    assert.equal(await platformFrame.$eval("#theme", el => getComputedStyle(el).display), "none", "nested pages do not duplicate the appearance control");
+    await page.click("#themeToggle");
     await page.waitForFunction(
       () => document.documentElement.dataset.theme === "light",
     );
@@ -200,6 +201,7 @@ const { installPlatformRoutes } = require("../modules/platform/routes");
     await page.select("#bot", "eden");
     await page.select("#capability", "math");
     await page.type("#input", "(12+8)*3");
+    await page.$eval("#planning", el => { el.checked = false; }); // This case tests a direct, zero-cost calculation.
     await page.click("#task button.primary");
     await page.waitForFunction(
       () => document.querySelector("#output").textContent.startsWith("60"),
@@ -283,6 +285,7 @@ const { installPlatformRoutes } = require("../modules/platform/routes");
     );
     await page.select("#capability", "math");
     await page.type("#input", "2+2");
+    await page.$eval("#planning", el => { el.checked = false; }); // Direct owner task, with no model planning.
     await page.click("#task button.primary");
     await page.waitForFunction(
       () => document.querySelector("#output").textContent.startsWith("4"),
