@@ -309,7 +309,7 @@ const { setupChappa } = require('./modules/chappa-bot/chappaRoutes');
 const { fetchMarketData, analyzeChartConfluence } = require('./modules/quantgent/quantgentEngine');
 
 powerSave.initPowerSave(io);
-const chappaTools = setupChappa(app, io);
+const chappaTools = setupChappa(app, io, { viewer: { autoStart: true } });
 app.get('/api/system/health', (req, res) => res.json({ version:require('./package.json').version, uptimeSeconds:Math.floor(process.uptime()),
   primary:{connected:isBotReady,queue:legacyReplyGateway.getStatus()}, businesses:{maxPhones:businessInstances.maxActive,instances:businessInstances.list().map(i=>({id:i.id,label:i.label,status:i.status,attentionCount:i.attentionCount,providers:i.providers})),queue:businessInstances.gateway.getStatus()},
   chappa:{tools:chappaTools.getAvailability(),terminal:'administrator_only'},quantgent:{paper:globalQuant.getStatus(),liveTrading:false,feed:'Binance spot; availability checked when requested'} }));

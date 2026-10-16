@@ -56,7 +56,7 @@ const reachable = () => new Promise((resolve) => {
     await page.setExtraHTTPHeaders(auth);
     await page.goto(f.base + '/nose-test');
     await page.waitForFunction(() => !!window.__nose);
-    await page.evaluate(() => { window.__gev = []; addEventListener('message', (e) => { if (e.data && typeof e.data.type === 'string') const frame = document.querySelector('.nose-viewer-slot iframe'); window.__gev.push(e.data.type + (e.data.ok === undefined ? '' : ':' + e.data.ok) + ' source=' + (frame ? (e.source === frame.contentWindow ? 'iframe' : 'other') : 'no-iframe') + ' origin=' + (e.origin === location.origin ? 'same' : e.origin)); }); });
+    await page.evaluate(() => { window.__gev = []; addEventListener('message', (e) => { if (e.data && typeof e.data.type === 'string') { const frame = document.querySelector('.nose-viewer-slot iframe'); window.__gev.push(e.data.type + (e.data.ok === undefined ? '' : ':' + e.data.ok) + ' source=' + (frame ? (e.source === frame.contentWindow ? 'iframe' : 'other') : 'no-iframe') + ' origin=' + (e.origin === location.origin ? 'same' : e.origin)); } }); });
 
     // A scan whose result has coordinates (Kingston), then the Map tab.
     const scan = await page.evaluate(async () => {
@@ -77,7 +77,7 @@ const reachable = () => new Promise((resolve) => {
     const src = await page.$eval('.nose-viewer-slot iframe', (frame) => frame.src);
     assert.equal(new URL(src).pathname, '/chappa/viewer/index.html');
     assert.equal(new URL(src).searchParams.get('embed'), '1');
-    await page.waitForFunction(() => /shown on God’s Eye View as pins|Placing 1 located finding on the globe/.test(document.querySelector('.nose-map-panel')?.textContent || ''), { timeout: 90000, polling: 500 })
+    await page.waitForFunction(() => /shown on God’s Eye View as pins|Placing 1 located finding on the globe/.test(document.querySelector('.nose-map-panel')?.textContent || ''), { timeout: 240000, polling: 500 }) // God's Eye says ready after its first restore, which waits on outside map servers
       .catch(async (e) => {
         console.error('Map panel:', await page.$eval('.nose-map-panel', (n) => n.textContent.slice(0, 500)).catch(() => ''));
         console.error('gev messages seen by Nose page:', await page.evaluate(() => window.__gev).catch(() => []));

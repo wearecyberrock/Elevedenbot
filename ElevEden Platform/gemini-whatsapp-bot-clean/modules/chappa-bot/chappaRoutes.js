@@ -172,15 +172,35 @@ Provide a direct, technical breakdown:
   // local service under /chappa/viewer/ (scripts/start_gods_eye.sh). Unless the operator configured another viewer,
   // Chappa expects it there.
   const viewerOptions = options.viewer || {};
-  const viewerEnv = viewerOptions.env || (process.env.CHAPPA_GODEYE_URL ? process.env : {
+  // The vendored God's Eye View, started as a managed child process: node runs vite's own JS entry, so the same
+  // launcher works on the Linux server and on Windows. It is used only when the operator configured no other start file.
+  const godsEyeDir = path.resolve(__dirname, '..', '..', '..', 'gods-eye-view');
+  const godsEyeVite = path.join(godsEyeDir, 'node_modules', 'vite', 'bin', 'vite.js');
+  const godsEyePort = String(process.env.CHAPPA_GODEYE_PORT || 4173);
+  const godsEyeLauncher = fs.existsSync(godsEyeVite) && !process.env.CHAPPA_GODEYE_START_FILE ? {
+    CHAPPA_GODEYE_START_FILE: process.execPath,
+    CHAPPA_GODEYE_DIR: godsEyeDir,
+    CHAPPA_GODEYE_START_ARGS: JSON.stringify([godsEyeVite, ...(fs.existsSync(path.join(godsEyeDir, 'dist', 'index.html')) ? ['preview'] : []), '--base', '/chappa/viewer/', '--host', '127.0.0.1', '--port', godsEyePort, '--strictPort']),
+  } : {};
+  // God's Eye only lets same-origin pages frame its embed mode when told to; the child inherits this.
+  if (godsEyeLauncher.CHAPPA_GODEYE_START_FILE && !process.env.GEV_EMBED_FRAME_ANCESTORS) process.env.GEV_EMBED_FRAME_ANCESTORS = "'self'";
+  const viewerEnv = viewerOptions.env || (process.env.CHAPPA_GODEYE_URL ? { ...godsEyeLauncher, ...process.env } : {
     ...process.env,
-    CHAPPA_GODEYE_URL: 'http://127.0.0.1:4173/chappa/viewer/',
+    CHAPPA_GODEYE_URL: 'http://127.0.0.1:' + godsEyePort + '/chappa/viewer/',
     CHAPPA_GODEYE_HEALTH_MARKER: "<title>God's Eye View</title>",
     CHAPPA_GODEYE_HEALTH_PATH: 'index.html',
+    ...godsEyeLauncher,
   });
   // A globe loads hundreds of files at once (multi-MB sky textures, Cesium workers): allow a slow file (30 s idle,
   // 2 min total) and keep a verified health result for 30 s instead of re-probing a busy server on every request.
-  const viewerService = require('./viewer/routes').registerViewer(app, { timeoutMs: 30000, assetTimeoutMs: 120000, cacheMs: 30000, ...viewerOptions, env: viewerEnv });
+  const viewerService = require('./viewer/routes').registerViewer(app, { timeoutMs: 30000, assetTimeoutMs: 120000, cacheMs: 30000, bootTimeoutMs: 60000, ...viewerOptions, env: viewerEnv });
+  // Start the globe with the server (index.js passes viewer.autoStart). Already running, or not installed: nothing happens.
+  if (viewerOptions.autoStart && viewerEnv.CHAPPA_GODEYE_START_FILE && process.env.CHAPPA_GODEYE_AUTOSTART !== 'false') {
+    process.once('exit', () => { try { viewerService.close(); } catch { /* already stopped */ } }); // never leave an orphan viewer
+    setTimeout(() => viewerService.boot().then((r) => console.log(r.success ? "🌍 God's Eye View is running for Chappa at /chappa/viewer/" : "🌍 God's Eye View did not start: " + (r.reason || r.code || 'unknown'))).catch((e) => console.error("🌍 God's Eye View start failed:", e.message)), 3000);
+  } else if (viewerOptions.autoStart && !viewerEnv.CHAPPA_GODEYE_START_FILE) {
+    console.log("🌍 God's Eye View is not installed (cd ../gods-eye-view && npm ci); Chappa's map uses the built-in evidence map.");
+  }
 
   // Nose owns the scan lifecycle and its legacy /api/osint/scan alias.
   const nose = require('./nose/routes').registerNoseRoutes(app, {
