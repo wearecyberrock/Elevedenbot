@@ -199,7 +199,7 @@
     if (intent === 'chat') { input.focus(); input.placeholder = 'Paste a result or log and ask Chappa to explain it…'; }
   });
   $('chappa-composer').addEventListener('submit', e => { e.preventDefault(); submit(); });
-  input.addEventListener('input', () => { drafts[mode] = input.value; coreState('listening'); });
+  input.addEventListener('input', () => { drafts[mode] = input.value; coreState('listening');(core || parentWorkspace()?.core)?.pulse?.(.16); });
   input.addEventListener('keydown', e => { if (mode === 'chat' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
   $('chappa-attach-skill').onclick = () => showView('skills');
   $('chappa-back').onclick = () => {

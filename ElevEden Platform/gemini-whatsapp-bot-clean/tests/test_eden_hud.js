@@ -11,15 +11,32 @@ const root=path.resolve(__dirname,'..');
  f.app.get('/api/platform/catalogue',(q,r)=>r.json({bots:[{id:'chappa',name:'Chappa',tenant:'chappa',enabled:true,accessible:true},{id:'quantgent',name:'Quantgent',tenant:'quantgent',owner_view:'/quantgent/trader',enabled:true,accessible:true}],tools:[]}));
  f.app.get('/chappa/',(q,r)=>r.send('<!doctype html><style>body{margin:0;padding:24px;background:#100c12;color:#efe6eb;font:16px system-ui}input{padding:12px}#long p{padding:24px;border-bottom:1px solid #433}iframe{width:100%;border:0}</style><h1>Command desk</h1><label>Command <input id="command"></label><div id="long">'+Array.from({length:24},(_,i)=>'<p>Finding '+i+'</p>').join('')+'</div><div id="nested"></div><script src="/eden/core.js"></script><script>let h=document.createElement("div");document.body.append(h);EdenCore.create(h);</script>'));
  f.app.get('/frame-sample',(q,r)=>r.send('<!doctype html><body style="margin:0"><div id="height" style="height:1600px">Nested settings<input id="nested-draft"></div><script src="/eden/core.js"></script><script>let h=document.createElement("div");document.body.append(h);EdenCore.create(h);</script></body>'));
+ let releaseHeld,heldResponse;
+ const heldRequest=new Promise(resolve=>releaseHeld=resolve);
+ f.app.get('/held-workspace',(q,r)=>{heldResponse=r;releaseHeld();});
+ let presentationLoads=0;
+ f.app.get('/presentation-fault',(q,r)=>{presentationLoads++;r.send('<!doctype html><body><input id="working-app"><script>const core=parent.EdenWorkspace.core,original=core.setColors;core.setColors=(...args)=>{core.setColors=original;throw new Error("Optional presentation fixture");};</script></body>');});
  f.app.use(express.static(path.join(root,'public')));
  const browser=await puppeteer.launch({executablePath:process.env.PUPPETEER_EXECUTABLE_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
  try{
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.setViewport({width:1280,height:720});await page.setRequestInterception(true);
-  page.on('request',r=>r.url().startsWith(f.base)?r.continue():r.respond({status:200,body:''}));
+  let documentFailures=0,documentAttempts=0;
+  page.on('request',r=>{
+   const u=new URL(r.url());
+   if(u.origin===f.base&&r.resourceType()==='document'&&u.searchParams.has('eden-recovery')){
+    documentAttempts++;
+    if(documentFailures>0){documentFailures--;return r.abort('connectionfailed');}
+   }
+   return r.url().startsWith(f.base)?r.continue():r.respond({status:200,body:''});
+  });
   await page.goto(f.base+'/login');await page.evaluate(async()=>fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'hud-admin',password:'fixture-password'})}));
   await page.goto(f.base+'/hub');await page.waitForFunction(()=>!!window.EdenWorkspace&&!!window.EdenConsole);
-  await page.evaluate(()=>{window.originalCanvas=document.querySelector('#core canvas');window.originalDocument=document;});
+  await page.evaluate(()=>{
+   window.originalCanvas=document.querySelector('#core canvas');window.originalDocument=document;
+   window.corePixels=()=>{const c=document.querySelector('#core canvas'),p=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let hash=2166136261;for(let i=0;i<p.length;i+=16)hash=Math.imul(hash^p[i],16777619);return hash>>>0;};
+  });
+  const moving=async()=>{const before=await page.evaluate(()=>corePixels());await page.waitForFunction(value=>corePixels()!==value,{timeout:2000},before);};
   const frame=()=>page.frames().find(x=>x.parentFrame()===page.mainFrame());
   const stable=async()=>assert.equal(await page.evaluate(()=>document===window.originalDocument&&document.querySelector('#core canvas')===window.originalCanvas&&document.querySelectorAll('canvas.eden-core-canvas').length===1),true);
   async function open(url,selector){await page.evaluate(u=>window.EdenWorkspace.navigate(u),url);await frame().waitForSelector(selector);await page.waitForFunction(()=>!document.body.dataset.hudLoading);}
@@ -38,10 +55,14 @@ const root=path.resolve(__dirname,'..');
   await page.mouse.move(600,400);await page.mouse.wheel({deltaY:500});await page.waitForFunction(()=>scrollY>250);assert.equal(await frame().evaluate(()=>scrollY),0);
   // Opening Eden keeps the actual app document, typed draft, and outer page position.
   await frame().type('#command','keep this draft');await page.evaluate(()=>scrollTo(0,650));
+  assert.equal(await page.$eval('#core',e=>e.dataset.paused),'false','typing in an embedded form must not freeze Eden');
+  await moving();
+  assert.equal(await frame().evaluate(()=>document.activeElement.id),'command','the animation resumes without moving focus or clicking');
   await frame().evaluate(()=>window.savedDoc=document);const before=await page.evaluate(()=>scrollY);
   await page.click('.hud-presence');await page.waitForFunction(()=>window.EdenWorkspace.conversation());
   await page.waitForFunction(()=>document.querySelector('.edc-core-slot #core').getBoundingClientRect().width>160);await stable();
   await page.type('#ask','help');await page.keyboard.press('Enter');await page.waitForFunction(()=>[...document.querySelectorAll('.edc-bot')].some(e=>e.textContent.includes('I can open')));
+  await page.focus('#ask');assert.equal(await page.$eval('#core',e=>e.dataset.paused),'false');await moving();
   await page.type('#ask','15% of 30000');await page.keyboard.press('Enter');await page.waitForFunction(()=>document.querySelector('.edc-log').textContent.includes('4,500'));
   assert.equal(await page.$$('.edc-user').then(x=>x.length),2);
   assert.equal(await page.evaluate(()=>document.querySelector('.edc-log').compareDocumentPosition(document.querySelector('.edc-form'))&Node.DOCUMENT_POSITION_FOLLOWING),4,'answers precede composer');
@@ -62,6 +83,7 @@ const root=path.resolve(__dirname,'..');
   await page.waitForFunction(()=>parseFloat(document.querySelector('iframe[data-eden-app]').style.height)>1600);
   const nested=()=>page.frames().find(x=>x.url().endsWith('/frame-sample'));
   await nested().type('#nested-draft','nested draft');await nested().focus('#nested-draft');
+  assert.equal(await page.$eval('#core',e=>e.dataset.paused),'false','nested form input keeps the shared face alive');await moving();
   await page.keyboard.down('Control');await page.keyboard.press('k');await page.keyboard.up('Control');await page.waitForFunction(()=>window.EdenWorkspace.conversation());await page.keyboard.press('Escape');await page.waitForFunction(()=>!window.EdenWorkspace.conversation());
   await page.waitForFunction(()=>document.querySelector('iframe[data-eden-app]').contentDocument.querySelector('#nested iframe').contentDocument.activeElement.id==='nested-draft');
   assert.equal(await nested().$$('canvas.eden-core-canvas').then(x=>x.length),0);
@@ -99,8 +121,42 @@ const root=path.resolve(__dirname,'..');
   await page.waitForFunction(()=>EdenWorkspace.current()==='/studio');await frame().waitForSelector('#newBtn');
   assert.equal(await page.$eval('#eden-binary',e=>e.hidden),true,'returning to another app hides the Chappa effect');
   await page.click('.hud-back');await page.waitForFunction(()=>EdenWorkspace.current()===null);await stable();
+  // Blank iframe events during startup cannot turn a pending app into an error.
+  await page.waitForFunction(()=>document.querySelector('iframe[data-eden-app]').contentWindow.location.href==='about:blank');
+  await page.evaluate(()=>EdenWorkspace.navigate('/held-workspace'));await heldRequest;
+  await page.evaluate(()=>document.querySelector('iframe[data-eden-app]').dispatchEvent(new Event('load')));
+  assert.equal(await page.$eval('.hud-loading',e=>e.dataset.state),'loading');
+  heldResponse.send('<!doctype html><body><input id="held-ready"></body>');
+  await frame().waitForSelector('#held-ready');await page.waitForFunction(()=>!document.body.dataset.hudLoading);
+  // A real interrupted document load retries only the GET navigation. Persistent
+  // failures stop after two retries; manual Retry and navigating away both work.
+  documentFailures=1;documentAttempts=0;
+  await open('/chappa/?eden-recovery=transient','#command');
+  assert.equal(documentAttempts,2,'one failed load is recovered automatically');await stable();
+  documentFailures=Infinity;documentAttempts=0;
+  await page.evaluate(()=>EdenWorkspace.navigate('/chappa/?eden-recovery=offline'));
+  await page.waitForSelector('.hud-loading[data-state=error]',{timeout:60000});
+  assert.equal(documentAttempts,3,'automatic reconnect is bounded to two retries');
+  assert.equal(await page.$eval('.hud-retry',e=>e.hidden),false);await stable();
+  documentFailures=0;await page.click('.hud-retry');
+  await frame().waitForSelector('#command');await page.waitForFunction(()=>document.querySelector('.hud-loading').dataset.state==='ready');
+  assert.equal(documentAttempts,4,'manual retry recovers the same shell');
+  documentFailures=1;documentAttempts=0;
+  await open('/studio?eden-recovery=whatsapp','#newBtn');
+  assert.equal(documentAttempts,2,'Wahgwan Bot recovers through the shared loader too');await stable();
+  await open('/presentation-fault','#working-app');
+  assert.equal(await page.$eval('iframe[data-eden-app]',e=>e.hidden),false,'optional shell errors cannot hide a healthy app');
+  await frame().type('#working-app','Keep the working form');
+  assert.equal(presentationLoads,1,'presentation errors do not reload working app state');
+  assert.match(await page.$eval('.hud-status',e=>e.textContent),/Workspace opened/);
+  documentFailures=Infinity;documentAttempts=0;
+  await page.evaluate(()=>EdenWorkspace.navigate('/chappa/?eden-recovery=cancel'));
+  await page.waitForSelector('.hud-loading[data-state=retrying]',{timeout:20000});
+  await page.evaluate(()=>EdenWorkspace.home());const cancelled=documentAttempts;
+  await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,1700)));
+  assert.equal(documentAttempts,cancelled,'leaving cancels pending reconnects');await stable();
   await page.goto(f.base+'/hub?open='+encodeURIComponent('/studio'));await page.waitForFunction(()=>location.pathname==='/studio'&&!!window.EdenWorkspace);await frame().waitForSelector('#newBtn');
   await page.evaluateOnNewDocument(()=>{HTMLCanvasElement.prototype.getContext=()=>null;});await page.goto(f.base+'/hub');await page.waitForFunction(()=>!!window.EdenWorkspace);await open('/studio','#newBtn');await page.click('.hud-presence');assert.equal(await page.$eval('#core',e=>e.dataset.coreUnavailable),'true');
-  assert.deepEqual(errors,[]);console.log('PASS: one page scroll, frame growth/shrink and nested frames, core morph, shared conversation and app draft/scroll restoration, history, real Quantgent sign-in, short-height/mobile, themes, low power and unavailable canvas.');
+  assert.deepEqual(errors,[]);console.log('PASS: shared and nested typing stay animated, blank loads are ignored, transport retries recover and stop/cancel safely, plus page scrolling, core morph, conversation/drafts/history, Quantgent sign-in, mobile, themes, low power and unavailable canvas.');
  }finally{await browser.close();f.server.closeAllConnections();await new Promise(r=>f.server.close(r));fs.rmSync(f.root,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

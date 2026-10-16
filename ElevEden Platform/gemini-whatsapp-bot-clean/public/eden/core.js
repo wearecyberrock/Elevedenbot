@@ -54,7 +54,6 @@
     }
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     let reduced = motion.matches, paused = false, disabled = false, destroyed = false;
-    let editing = false;
 
     let size = 0, raf = 0, last = performance.now();
     let state = 'idle', label = STATES.idle.label;
@@ -205,23 +204,25 @@
       draw(now / 1000);
       raf = requestAnimationFrame(frame);
     }
-    const start = () => { if (!destroyed && !document.hidden && !paused && !disabled && !editing && !reduced && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+    const start = () => { if (!destroyed && !document.hidden && !paused && !disabled && !reduced && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
     const stop = () => { cancelAnimationFrame(raf); raf = 0; };
     function sync() {
       stop();
-      host.dataset.paused = String(document.hidden || paused || disabled || editing || reduced);
+      host.dataset.paused = String(document.hidden || paused || disabled || reduced);
       canvas.hidden = disabled;
       if (!disabled && !document.hidden) draw(0);
       start();
     }
-    const focusChanged = event => {
-      editing = event.type === 'focusin' && !!event.target.closest('input,textarea,select,[contenteditable=true]');
-      sync();
+    const activity = event => {
+      if (!event.target.closest?.('input,textarea,select,[contenteditable=true]')) return;
+      // React to the interaction without reading field values or stopping the loop.
+      burst = Math.min(1, burst + (event.type === 'input' ? .16 : .08));
+      if (!raf && !disabled && !document.hidden) draw(0);
     };
     const motionChanged = () => { reduced = motion.matches; sync(); };
     document.addEventListener('visibilitychange', sync);
-    document.addEventListener('focusin', focusChanged);
-    document.addEventListener('focusout', focusChanged);
+    document.addEventListener('focusin', activity);
+    document.addEventListener('input', activity);
     motion.addEventListener('change', motionChanged);
     sync();
 
@@ -251,8 +252,8 @@
       destroy() {
         destroyed = true; stop(); window.removeEventListener('eden:audio', audioReaction);
         document.removeEventListener('visibilitychange', sync);
-        document.removeEventListener('focusin', focusChanged);
-        document.removeEventListener('focusout', focusChanged);
+        document.removeEventListener('focusin', activity);
+        document.removeEventListener('input', activity);
         motion.removeEventListener('change', motionChanged);
         ro.disconnect(); canvas.remove(); instances.delete(host);
       }

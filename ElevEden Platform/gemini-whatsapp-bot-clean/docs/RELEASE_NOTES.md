@@ -1,5 +1,11 @@
 # ElevEden release notes
 
+## Reactive Eden and workspace recovery
+
+Eden keeps animating while typing or focusing fields, with small energy pulses in the main composer, Chappa and nested forms. The red binary backdrop keeps moving too. Hidden pages, reduced motion and low-power controls retain their intended behavior. Input values are never read by the animation layer.
+
+Workspace loading ignores initial blank/stale iframe events and retries interrupted document requests at most twice, with a working manual Retry after that. Old iframe cleanup now handles browser error pages without throwing and blocking reconnection. Leaving the workspace cancels reconnects. Presentation errors no longer hide a healthy app document. Recovery only repeats GET navigation and never submits a form or executes an action.
+
 ## Startup graphic reliability fix
 
 The boot logo was redirected to sign-in when requested without a session, leaving a broken image in the reactor. The logo is now a public presentation asset. A built-in E stays visible while the image loads or if it fails; startup and sign-in never wait for that image. Browser regression checks cover failed, healthy and delayed images, and the real access layer must return PNG bytes before sign-in while account APIs remain protected.

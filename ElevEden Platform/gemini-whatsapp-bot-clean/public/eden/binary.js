@@ -50,9 +50,8 @@
       ? body.dataset.hudMode === 'chappa'
       : body.dataset.edenMode === 'chappa';
     canvas.hidden = !active || body.dataset.lowPower === 'true';
-    const editing = !!document.activeElement?.matches('input,textarea,select,[contenteditable=true]') ||
-      !!document.querySelector('#core[data-paused=true],#chappa-core-slot[data-paused=true]');
-    const animate = !canvas.hidden && !document.hidden && !motion.matches && !editing;
+    const paused = !!document.querySelector('#core[data-paused=true],#chappa-core-slot[data-paused=true]');
+    const animate = !canvas.hidden && !document.hidden && !motion.matches && !paused;
     canvas.dataset.animated = String(animate);
     if (!canvas.hidden && !document.hidden) paint();
     if (animate) { last = performance.now(); raf = requestAnimationFrame(frame); }
@@ -60,8 +59,6 @@
   resize(); sync();
   addEventListener('resize', () => { resize(); sync(); });
   document.addEventListener('visibilitychange', sync);
-  document.addEventListener('focusin', sync);
-  document.addEventListener('focusout', () => queueMicrotask(sync));
   motion.addEventListener('change', sync);
   new MutationObserver(sync).observe(document.body, {
     attributes: true, subtree: true,

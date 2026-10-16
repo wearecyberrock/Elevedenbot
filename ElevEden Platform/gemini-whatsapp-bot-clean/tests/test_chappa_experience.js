@@ -138,6 +138,8 @@ const artifactDir = process.env.CHAPPA_EXPERIENCE_ARTIFACT_DIR || path.join(root
 
     // Help inserts a command draft while retaining the separate Chat draft.
     await view('conversation');await app().type('#chappa-input', 'Keep this chat draft');
+    assert.equal(await page.$eval('#core',node=>node.dataset.paused),'false','Chappa input never freezes its central face');
+    assert.equal(await page.$eval('#eden-binary',node=>node.dataset.animated),'true','binary streams keep moving while typing');
     await view('skills');await view('help');
     await app().click('#chappa-back');
     await app().waitForSelector('#chappa-view-skills:not([hidden])');

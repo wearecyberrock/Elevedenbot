@@ -18,7 +18,7 @@ Tables and long code may scroll horizontally. Actual terminal emulators keep the
 
 Clicking Eden or Ctrl/Cmd K opens conversation mode from any app. Escape or “Back to workspace” closes the conversation and restores the same app, form values, focus and scroll position. Closing Eden does not navigate Home. Home remains an explicit global destination. Browser Back/Forward follows destinations and conversation state without reloading the shared core.
 
-The user's Chappa follow-up keeps the red **E.D.E.N. / CHAPPA MODE** face centred in the Conversation view even after messages, command output or Nose results arrive. Other Chappa tabs use the compact core; returning to Conversation restores the same central canvas. A viewport-sized red binary backdrop carries flickering 0/1 streams behind Chappa, including its embedded shell. Embedded documents never create a duplicate effect. Reduced motion shows a static backdrop; low power hides it; typing and hidden pages pause animation. The effect never captures pointer input.
+The user's Chappa follow-up keeps the red **E.D.E.N. / CHAPPA MODE** face centred in the Conversation view even after messages, command output or Nose results arrive. Other Chappa tabs use the compact core; returning to Conversation restores the same central canvas. A viewport-sized red binary backdrop carries flickering 0/1 streams behind Chappa, including its embedded shell. Embedded documents never create a duplicate effect. Reduced motion shows a static backdrop; low power hides it; hidden pages pause animation. Typing keeps both the face and binary streams alive. The effect never captures pointer input.
 
 Keep the workspace header visible with a labelled Back button. It returns to the previous workspace (or Home) and skips assistant open/close history entries at the same destination. Chappa's own Back button returns through its visited tabs without recreating views, clearing drafts, stopping jobs or starting actions.
 
@@ -39,7 +39,11 @@ Use shared spacing, legible type, restrained borders and one primary action per 
 
 ## Motion and performance
 
-Keep one reactor canvas in the shell. Physically move the same host between the corner and central slot using a 320–400 ms transform/fade; never recreate it on an app switch or conversation toggle. App accents follow the current workspace, including conversation mode. Reduced motion uses a short fade; low-power and missing-canvas modes keep all work and navigation usable. Pause heavy effects when hidden or editing. Do not delay input for an animation.
+Keep one reactor canvas in the shell. Physically move the same host between the corner and central slot using a 320–400 ms transform/fade; never recreate it on an app switch or conversation toggle. App accents follow the current workspace, including conversation mode. Reduced motion uses a short fade; low-power and missing-canvas modes keep all work and navigation usable. Pause effects when hidden or explicitly disabled. Form focus never pauses Eden: input adds a brief energy pulse without reading field values, including nested same-origin app forms. Do not delay input for an animation.
+
+## Workspace loading
+
+Ignore an iframe's initial blank document and stale load events while its new destination is pending. Interrupted document connections retry the current GET navigation at most twice; a manual Retry remains available. Cancel pending timers and observers when navigating elsewhere or going Home. Healthy app documents stay visible if optional shell presentation fails. Never replay form submissions, commands or orders as part of loading recovery.
 
 ## Acceptance checks
 

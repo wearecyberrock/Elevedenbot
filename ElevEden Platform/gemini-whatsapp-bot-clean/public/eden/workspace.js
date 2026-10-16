@@ -16,6 +16,7 @@
   let presentation='compact',destinations=['/hub'];
   let current=null,loadTimer,appObserver,detachFrame,conversation=null,conversationSlot=null,chatOpen=false;
   let savedScroll=0,savedFocus=null,lowPower=false,loadTick,loadStarted=0;
+  let loadVersion=0,loadAttempts=0,retryPending=false,pendingDocument=null;
   const appDocuments=new Set();
   const accents={eden:['#33c3f0','#7c5cff'],whatsapp:['#25d366','#138f64'],chappa:['#ff475c','#24cb87'],quantgent:['#e9b958','#36bab0'],angel:['#559bff','#335fd0']};
   try{lowPower=localStorage.getItem('eden-low-power')==='true';}catch{}
@@ -102,13 +103,43 @@
   }
   function loading(title){
    clearInterval(loadTick);loadStarted=Date.now();loader.hidden=false;frame.hidden=true;document.body.dataset.hudLoading='true';
+   loader.dataset.state='loading';
    loader.querySelector('b').textContent='Opening '+title+'…';loader.querySelector('p').textContent='';loader.querySelector('button').hidden=true;
    loadTick=setInterval(()=>{const seconds=Math.round((Date.now()-loadStarted)/1000);if(seconds>=5)loader.querySelector('p').textContent='Still loading · '+seconds+'s';if(seconds>=10)loader.querySelector('button').hidden=false;},1000);
   }
-  function loaded(){clearInterval(loadTick);loader.hidden=true;frame.hidden=false;delete document.body.dataset.hudLoading;}
+  function loaded(){clearInterval(loadTick);clearTimeout(loadTimer);retryPending=false;loader.dataset.state='ready';loader.hidden=true;frame.hidden=false;delete document.body.dataset.hudLoading;}
+  function requestFrame(){
+   if(!current)return;
+   const version=++loadVersion;retryPending=false;
+   appObserver?.disconnect();
+   clearTimeout(loadTimer);loading(frame.title.replace(/ workspace$/,''));
+   try{pendingDocument=frame.contentDocument;}catch{pendingDocument=null;}
+   detachFrame?.();detachFrame=window.EdenFrame?.fit(frame,{onDocument:bindDocument});
+   loadTimer=setTimeout(()=>{if(current&&version===loadVersion)failedFrame();},15000);
+   try{if(frame.hasAttribute('src'))frame.contentWindow.location.replace(new URL(current,location.origin).href);else frame.src=current;}catch{frame.src=current;}
+  }
+  function failedFrame(){
+   if(!current||retryPending)return;
+   clearInterval(loadTick);clearTimeout(loadTimer);delete document.body.dataset.hudLoading;
+   frame.hidden=true;loader.hidden=false;loader.querySelector('button').hidden=false;
+   const title=frame.title.replace(/ workspace$/,'');
+   if(loadAttempts<2){
+    loadAttempts++;retryPending=true;loader.dataset.state='retrying';
+    loader.querySelector('b').textContent='Reconnecting to '+title+'…';
+    loader.querySelector('p').textContent='Connection interrupted. Retrying '+loadAttempts+' of 2.';
+    const version=loadVersion,url=current;
+    loadTimer=setTimeout(()=>{if(current===url&&version===loadVersion)requestFrame();},700*loadAttempts);
+   }else{
+    loader.dataset.state='error';loader.querySelector('b').textContent='Could not open '+title+'.';
+    loader.querySelector('p').textContent='Check your connection and try again.';
+   }
+   if(identity(new URL(current,location.origin))[0]==='chappa')setPresentation({workspace:'chappa',mode:'hero'});
+   core.setState('error');
+  }
   function home(push=true,remember=true){
    if(chatOpen)closeConversation(false);
    if(!current)return;const from=host.getBoundingClientRect();current=null;
+   ++loadVersion;pendingDocument=null;loadAttempts=0;
    detachFrame?.();detachFrame=null;appObserver?.disconnect();clearTimeout(loadTimer);loaded();
    frame.removeAttribute('src');surface.hidden=true;presence.hidden=true;homePage.hidden=false;homeSlot.after(host);
    appHero.hidden=true;presentation='compact';delete surface.dataset.presentation;core.setIdentity?.({});
@@ -132,9 +163,7 @@
    appHero.hidden=true;presentation='compact';delete surface.dataset.presentation;
    if(conversation)conversation.hidden=true;
    document.body.dataset.hudState='app';paint(u);scrollTo(0,0);morph(from);core.setState('navigating');
-   status.textContent='';loading(frame.title.replace(/ workspace$/,''));if(push)setHistory();
-   detachFrame?.();detachFrame=window.EdenFrame?.fit(frame,{onDocument:bindDocument});
-   try{if(frame.hasAttribute('src'))frame.contentWindow.location.replace(u.href);else frame.src=u.href;}catch{frame.src=u.href;}
+   status.textContent='';if(push)setHistory();loadAttempts=0;requestFrame();
    return true;
   }
   function intercept(e){
@@ -151,9 +180,9 @@
   }
   function bindDocument(doc){
    appDocuments.add(doc);doc.documentElement.dataset.theme=document.documentElement.dataset.theme||'dark';
-   const focus=e=>core.pause(e.type==='focusin'&&!!e.target.closest('input,textarea,select,[contenteditable=true]'));
-   doc.addEventListener('click',intercept);doc.addEventListener('keydown',keyboard);doc.addEventListener('focusin',focus);doc.addEventListener('focusout',focus);
-   return ()=>{appDocuments.delete(doc);doc.removeEventListener('click',intercept);doc.removeEventListener('keydown',keyboard);doc.removeEventListener('focusin',focus);doc.removeEventListener('focusout',focus);};
+   const activity=e=>{if(e.target.closest?.('input,textarea,select,[contenteditable=true]'))core.pulse(e.type==='input'?.16:.08);};
+   doc.addEventListener('click',intercept);doc.addEventListener('keydown',keyboard);doc.addEventListener('focusin',activity);doc.addEventListener('input',activity);
+   return ()=>{appDocuments.delete(doc);doc.removeEventListener('click',intercept);doc.removeEventListener('keydown',keyboard);doc.removeEventListener('focusin',activity);doc.removeEventListener('input',activity);};
   }
   document.addEventListener('click',intercept,true);document.addEventListener('keydown',keyboard);
   presence.onclick=()=>window.EdenConsole?.open();
@@ -163,17 +192,29 @@
    if(destinations.length>1)destinations.pop();
    navigate(destinations.at(-1)||'/hub',{remember:false});
   };
-  surface.querySelector('.hud-retry').onclick=()=>{if(!current)return;loading(frame.title);frame.src=current;};
+  surface.querySelector('.hud-retry').onclick=()=>{if(!current)return;loadAttempts=0;requestFrame();};
   frame.addEventListener('load',()=>{
    if(!current)return;
+   let doc,u;
+   try{doc=frame.contentDocument;u=new URL(frame.contentWindow.location.href);}catch{failedFrame();return;}
+   // A reused iframe can deliver its initial/previous document's load event
+   // while the requested app is still arriving. Neither is a failed app load.
+   if(u.href==='about:blank'||doc&&doc===pendingDocument)return;
+   if(u.origin!==location.origin||!doc?.body){failedFrame();return;}
+   if(u.pathname==='/hub'){home();return;}
+   clearTimeout(loadTimer);pendingDocument=null;loadAttempts=0;
    try{
-    appObserver?.disconnect();const doc=frame.contentDocument,u=new URL(frame.contentWindow.location.href);
-    if(u.origin!==location.origin)throw Error('External page');if(u.pathname==='/hub'){home();return;}
+    appObserver?.disconnect();
     current=u.pathname+u.search+u.hash;paint(u);setHistory(false);
     const signIn=()=>{const auth=doc.querySelector('#auth,#credentials,[data-signin]');surface.dataset.signin=String(!!auth&&!auth.hidden&&frame.contentWindow.getComputedStyle(auth).display!=='none');};
     appObserver=new MutationObserver(signIn);appObserver.observe(doc.body,{subtree:true,attributes:true,attributeFilter:['hidden','class']});signIn();
-    core.pause(false);core.setState('idle');loaded();
-   }catch{loaded();frame.hidden=true;loader.hidden=false;loader.querySelector('b').textContent='This page could not open.';loader.querySelector('p').textContent='Try again when the connection is ready.';loader.querySelector('button').hidden=false;core.setState('error');}
+    core.pause(false);core.setState('idle');
+   }catch(error){
+    // Presentation failures must not hide a successfully loaded app or invite
+    // a connection retry that reloads its working forms and ongoing sessions.
+    status.textContent='Workspace opened. Refresh to restore all interface controls.';
+    console.warn('[Eden] Workspace interface setup failed:',error?.name||'Error');
+   }finally{loaded();}
   });
   window.addEventListener('popstate',e=>{
    const url=e.state?.url||location.pathname+location.search+location.hash;

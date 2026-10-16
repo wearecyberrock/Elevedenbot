@@ -94,5 +94,23 @@
     "task": "T-004",
     "action": "review",
     "text": "Boot image repair verified. Reproduced the unauthenticated logo request redirect (302 instead of PNG); exposed only /logo-mark.png before session checks and added a built-in E until a valid image finishes loading, including load/error handling. Healthy, failed (503) and indefinitely delayed images pass; login still hands off with the image pending. Passed test_eden_system_boot, test_eden_audio (actual PNG signature, protected account APIs), test_dashboard_entry and test_chappa_experience, plus syntax/diff checks. User explicitly requested publishing to main for their automatic VPS updater; this includes the previously reviewed centred Chappa/binary/Back commit. No live client messages, broker orders or manual VPS operations."
+  },
+  {
+    "id": "6dd0bc31-41b2-4efd-9226-2ba792eebaaa",
+    "task": "T-004",
+    "action": "claim",
+    "text": "User requested keeping Eden animated/reactive during typing and supplied a workspace load-error screenshot. Fixing focus-based animation freezes in core and shared/nested documents; investigating stale iframe loads and bounded transport recovery. User authorization to publish tested changes to main persists. No trading, WhatsApp, command execution or OSINT behavior changes."
+  },
+  {
+    "id": "8b3a06bc-7846-4db3-ad3f-60878b9f8a6b",
+    "task": "T-004",
+    "action": "note",
+    "text": "Reproduced focus freeze (data-paused true while typing). Removed editing-based pauses, added input/focus energy pulses in standalone/shared/nested forms, and kept binary streams moving. Fault testing found a real retry blocker: old frame cleanup accessed removeEventListener through a cross-origin browser error window and threw before the next request. Captured safe cleanup and added blank/stale-load guards, two bounded GET retries, timeout/manual retry and cancellation on navigation. HUD browser suite now passes actual pixel changes while focused, nested input, interrupted/persistent connections, Retry and leaving; dashboard and boot regressions also pass. Final Quantgent/Chappa checks running. No commands, orders or form submits are replayed."
+  },
+  {
+    "id": "66622bdc-5c1e-4703-b669-de9feb111a9b",
+    "task": "T-004",
+    "action": "review",
+    "text": "Ready and publishing to main per user instruction. Eden stays animated while typing/focusing standalone, Chappa and shared/nested forms, with energy pulses and uninterrupted binary streams. Fixed the cross-origin error-window cleanup that blocked Retry, ignored blank/stale loads, and added at most two automatic GET retries plus manual Retry/cancellation; optional presentation failures keep healthy apps visible. Seven targeted suites passed: HUD (actual canvas pixel changes with focus retained, nested input, Chappa and Wahgwan transient recovery, bounded persistent failure, manual Retry, cancellation, optional shell fault), audio, Chappa experience/UI, dashboard, system boot and Quantgent UI. Syntax, diff and secret-pattern checks pass. Existing motion/power preferences respected. No field values read by the animation layer and no commands, messages, orders or forms replayed."
   }
 ]

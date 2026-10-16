@@ -44,11 +44,16 @@
       window.addEventListener('scroll', viewport, {passive:true});window.addEventListener('resize', viewport);viewport();
       const resize = new ResizeObserver(schedule); resize.observe(doc.body);
       const mutation = new MutationObserver(scan); mutation.observe(doc.body, {subtree:true, childList:true, attributes:true, characterData:true});
+      // Capture the trusted document's remover now. After a transport failure the
+      // frame may point at a cross-origin browser error page; looking up methods
+      // on frame.contentWindow during cleanup would then throw and block Retry.
+      const removeResize = frame.contentWindow.removeEventListener.bind(frame.contentWindow);
       doc.addEventListener('load', schedule, true); frame.contentWindow.addEventListener('resize', schedule);
       doc.fonts?.ready.then(schedule); scan();
       cleanup = () => {
         disposed = true; detachDocument?.(); window.removeEventListener('scroll', viewport);window.removeEventListener('resize', viewport);cancelAnimationFrame(pending); resize.disconnect(); mutation.disconnect();
-        doc.removeEventListener('load', schedule, true); frame.contentWindow?.removeEventListener('resize', schedule);
+        doc.removeEventListener('load', schedule, true);
+        try { removeResize('resize', schedule); } catch { /* the old window has been destroyed */ }
         for (const stop of children.values()) stop(); children.clear();
       };
     }
