@@ -67,3 +67,25 @@ When the Angel runner launches you automatically, do the assigned task and updat
 ### Reporting progress from the cloud (Codex)
 Angel cannot be reached from the cloud, so report on the board through git: edit `angel/cloud/codex.json` in your branch/PR (see `angel/cloud/README.md`).
 Add `claim` when you start a task, `note` for progress, and `review` when it is ready, each with a new unique `id`. Push early (a branch is enough). Angel reads every branch about once a minute.
+
+## Hermes (Eden's brain on the server)
+
+Hermes Agent (Nous Research, MIT) runs on the server as Eden. Agent id: `hermes`. It works directly in this live
+folder, fixes what it finds, and pushes to `main`; the owner reverts if something goes wrong.
+
+- **Backup point:** tag `backup-before-hermes-2026-10-16` (and the Hostinger snapshot for everything outside git).
+  To undo a bad change: `git revert <commit>` then restart, or `git checkout backup-before-hermes-2026-10-16 -- .`.
+- **Watch:** `journalctl -u eleveden -n 200` shows Eden's log. Errors, crashes and wrong bot replies are your work list.
+- **Before every push:** run the tests for what you touched (`node tests/<suite>.js`; the whole set is `npm test`).
+  Commit only the files you changed (`git add <paths>`), with a message saying what broke and how you fixed it.
+- **After pushing server code:** `sudo systemctl restart eleveden`, wait 10 s, `systemctl is-active eleveden`. If it
+  is not `active` or the log shows a crash, revert your commit at once and restart again.
+- **Never delete or edit by hand:** `.env`, `config/gemini-fallback.env`, `data/`, `sessions/`, `sessions_backup/`,
+  `chat_memory.json`, `contacts.json` (customer data and secrets, not in git, not recoverable by revert). Never
+  commit them or print their contents.
+- **Burmonte is a paying client:** do not change `knowledge/playbook.md`, `prompts/system_prompt.txt` or
+  `knowledge/business.md` unless the owner asks; the client-approved copy is in `knowledge/baselines/`. Every edit
+  of these through the dashboard is versioned (`data/config-snapshots/primary`).
+- **No stand-ins:** never replace a real feature with a mock or a fake (e.g. the God's Eye globe is the real built
+  viewer in `modules/chappa-bot/viewer/gods-eye-build`). If something cannot work, say so in the log/board.
+- Use the Angel board like every agent (`node angel/angel.js check hermes`).
