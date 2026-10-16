@@ -33,6 +33,10 @@ const { AccessService } = require("../modules/access/accessService");
   try {
     assert.equal((await fetch(base + "/eden/audio.js")).status, 200);
     assert.equal((await fetch(base + "/eden/binary.js")).status, 200);
+    const logo = await fetch(base + "/logo-mark.png", { redirect: "manual" });
+    assert.equal(logo.status, 200, "the boot logo is available before sign-in");
+    assert.match(logo.headers.get("content-type") || "", /^image\/png/);
+    assert.equal(Buffer.from(await logo.arrayBuffer()).subarray(0, 8).toString("hex"), "89504e470d0a1a0a", "the logo response is PNG bytes, not a login page");
     assert.equal(
       (await fetch(base + "/eden/eden-voice.mp3")).status,
       200,

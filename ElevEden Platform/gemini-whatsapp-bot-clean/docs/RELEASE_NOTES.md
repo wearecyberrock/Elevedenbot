@@ -1,5 +1,9 @@
 # ElevEden release notes
 
+## Startup graphic reliability fix
+
+The boot logo was redirected to sign-in when requested without a session, leaving a broken image in the reactor. The logo is now a public presentation asset. A built-in E stays visible while the image loads or if it fails; startup and sign-in never wait for that image. Browser regression checks cover failed, healthy and delayed images, and the real access layer must return PNG bytes before sign-in while account APIs remain protected.
+
 ## Chappa centre and Back navigation follow-up
 
 - Eden remains centred in Chappa Conversation after results, with **E.D.E.N. / CHAPPA MODE** inside the face. The shared shell owns one reactor; standalone Chappa retains its own single reactor.

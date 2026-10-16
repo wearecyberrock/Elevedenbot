@@ -82,5 +82,17 @@
     "task": "T-004",
     "action": "review",
     "text": "Ready for review on codex/chappa-center-binary-back: centred E.D.E.N. / CHAPPA MODE persists before and after Chappa results, red 0/1 effect works embedded and standalone, local Back preserves views/drafts/jobs, shell Back traverses its own workspace trail safely despite iframe history. Added authenticated/public presentation asset coverage, reduced-motion/static and low-power tests, pixel animation check, shared canvas assertions and screenshots in docs/previews/chappa-centered-binary*. Passed test_chappa_experience, test_chappa_ui, test_eden_hud (including repeated Back across apps after opening/closing Eden), test_quantgent_workstation_ui, test_eden_system_boot, test_dashboard_entry and test_eden_audio. Syntax/diff checks passed. No backend execution changes, live scans, broker calls, client messages or VPS deployment."
+  },
+  {
+    "id": "5d85d707-1ecc-4259-9205-017b037938d6",
+    "task": "T-004",
+    "action": "claim",
+    "text": "User requested fixing intermittent broken boot reactor graphic and explicitly instructed pushing both this repair and the prior centred Chappa/binary/Back changes to main for their automatic server updater. Investigating pre-login logo asset access and image fallback; no unrelated task or backend execution work."
+  },
+  {
+    "id": "c95b08b2-67c4-415c-a1a6-1a9fcc91e994",
+    "task": "T-004",
+    "action": "review",
+    "text": "Boot image repair verified. Reproduced the unauthenticated logo request redirect (302 instead of PNG); exposed only /logo-mark.png before session checks and added a built-in E until a valid image finishes loading, including load/error handling. Healthy, failed (503) and indefinitely delayed images pass; login still hands off with the image pending. Passed test_eden_system_boot, test_eden_audio (actual PNG signature, protected account APIs), test_dashboard_entry and test_chappa_experience, plus syntax/diff checks. User explicitly requested publishing to main for their automatic VPS updater; this includes the previously reviewed centred Chappa/binary/Back commit. No live client messages, broker orders or manual VPS operations."
   }
 ]

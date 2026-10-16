@@ -277,6 +277,9 @@ class AccessService {
   }
   install(app) {
     const express = require("express");
+    // The startup screen needs the brand mark before a session exists.
+    app.get('/logo-mark.png', (req, res) =>
+      res.sendFile(path.join(__dirname, '../../public/logo-mark.png')));
     const presentationFiles = ['boot.css', 'boot.js', 'audio.js', 'audio.css', 'binary.js', 'stage.js', 'stage.css', 'eden-voice.mp3', 'eden-boot.mp3', 'chappa-boot.mp3', 'quantgent-boot.mp3'];
     for (const file of presentationFiles) app.get('/eden/' + file, (req, res) =>
       res.sendFile(path.join(__dirname, '../../public/eden', file)));

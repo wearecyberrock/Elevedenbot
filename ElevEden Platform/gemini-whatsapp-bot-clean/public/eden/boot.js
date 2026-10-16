@@ -53,12 +53,20 @@
     const dialog = document.createElement('dialog'); dialog.className = 'eden-boot eden-eden eden-sys';
     dialog.setAttribute('aria-label', ASSISTANT.company + ' is starting');
     dialog.innerHTML = '<div class="eden-layout"><header class="eden-top"><div class="eden-wordmark"><span class="eden-symbol"><span>E</span></span> ' + ASSISTANT.company + '</div><div class="eden-top-right"><span class="eden-caption">Your workspace. <b>Orchestrated.</b></span></div></header>' +
-      '<div class="eden-center"><p class="eden-eyebrow">STARTING UP</p><div class="eden-reactor" aria-hidden="true"><span class="eden-ring outer"></span><span class="eden-ring middle"></span><span class="eden-ring inner"></span><span class="eden-orbit"></span><div class="eden-core"><img src="/logo-mark.png" alt="" width="64" height="64"></div></div>' +
+      '<div class="eden-center"><p class="eden-eyebrow">STARTING UP</p><div class="eden-reactor" aria-hidden="true"><span class="eden-ring outer"></span><span class="eden-ring middle"></span><span class="eden-ring inner"></span><span class="eden-orbit"></span><div class="eden-core"><span class="eden-core-fallback">E</span><img class="eden-core-logo" src="/logo-mark.png" alt="" width="64" height="64" hidden></div></div>' +
       '<h1 class="eden-title">' + ASSISTANT.name.toUpperCase() + '</h1><p class="eden-subtitle">Your AI orchestrator</p>' +
       '<ul class="eden-checks" aria-label="Startup checks"></ul>' +
       '<p class="eden-greeting" aria-live="polite">&nbsp;</p>' +
       '<div class="eden-progress" role="progressbar" aria-label="Startup progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div></div>' +
       '<footer class="eden-bottom"><span class="eden-caption"><i class="eden-indicator"></i>SYSTEM / START-UP</span><span class="eden-coordinate">LIVE CHECKS</span><span class="eden-caption">Designed to bring it all together.</span></footer></div>';
+    const mark = dialog.querySelector('.eden-core-logo'), fallback = dialog.querySelector('.eden-core-fallback');
+    const showMark = () => {
+      const ready = mark.complete && mark.naturalWidth > 0;
+      mark.hidden = !ready; fallback.hidden = ready;
+    };
+    mark.addEventListener('load', showMark);
+    mark.addEventListener('error', showMark);
+    showMark();
     document.body.append(dialog);
     const list = dialog.querySelector('.eden-checks'), bar = dialog.querySelector('.eden-progress span'), prog = dialog.querySelector('.eden-progress'), hello = dialog.querySelector('.eden-greeting'), eyebrow = dialog.querySelector('.eden-eyebrow');
     const probe = async (url, ok = r => r.status < 500) => { const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 5000); try { const r = await fetch(url, { credentials: 'same-origin', headers: { 'X-Eleveden-Request': '1' }, signal: ctl.signal }); return { r, good: ok(r) }; } catch { return { r: null, good: false }; } finally { clearTimeout(t); } };
