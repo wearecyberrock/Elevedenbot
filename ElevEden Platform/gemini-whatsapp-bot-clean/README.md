@@ -47,15 +47,11 @@ Keep the existing runtime data (`data/`, `sessions/`, `sessions_backup/`) during
 
 ### God's Eye View (Chappa's 3D map)
 
-ElevEden starts it automatically when it boots, once its packages are installed (the VPS deploy script installs them):
+Built into ElevEden: `modules/chappa-bot/viewer/gods-eye-build/` holds the built God's Eye View (Bilawal Sidhu, MIT) and ElevEden serves it at `/chappa/viewer/` behind its login. Nothing to install or start. Nose sends each investigation's fused findings to the globe as pins. To rebuild after updating the vendored source, follow `gods-eye-build/BUILD.md`. `CHAPPA_GODEYE_STATIC=false` switches back to a separately running viewer (`scripts/start_gods_eye.sh`).
 
-```bash
-cd ../gods-eye-view && npm ci        # once per machine; Node 24.14+ recommended
-```
+### REA (reverse engineering)
 
-To run it by hand instead (`CHAPPA_GODEYE_AUTOSTART=false`), use `scripts/start_gods_eye.sh`.
-
-The script serves the viewer on 127.0.0.1:4173 under `/chappa/viewer/`, framable only by this origin. ElevEden proxies it behind its own login and checks the page title before embedding. For a production build run `npx vite build --base /chappa/viewer/` inside `gods-eye-view` first; the script then uses `vite preview`.
+`rea/` is a git submodule of `morluto/rea`, pinned to release `rea-agents-6.5.0` (MIT, Node 22.19+ or 24.11+). Fetch it with `git submodule update --init rea`. It is not wired into Eden yet; see `PROTOTYPE_STATUS.md`.
 
 ## Checks
 

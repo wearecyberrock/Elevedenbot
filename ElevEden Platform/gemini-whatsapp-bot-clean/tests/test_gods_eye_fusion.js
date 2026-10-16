@@ -109,7 +109,7 @@ const reachable = () => new Promise((resolve) => {
     }
     const frameTitle = await page.$eval('.nose-viewer-slot iframe', (frame) => frame.contentDocument && frame.contentDocument.title);
     assert.equal(frameTitle, "God's Eye View", 'the embedded globe is the real God\'s Eye View');
-    if (process.env.GODS_EYE_SHOT) await page.screenshot({ path: process.env.GODS_EYE_SHOT });
+    if (process.env.GODS_EYE_SHOT) { const globe = await page.$('.nose-viewer-slot iframe'); await globe.evaluate((n) => n.scrollIntoView({ block: 'center' })); await new Promise((r) => setTimeout(r, 4000)); await globe.screenshot({ path: process.env.GODS_EYE_SHOT }); } // the globe itself, with the pin
     assert.deepEqual(errors, [], 'no page errors in Nose');
     console.log('PASS: Nose findings fused by God\'s Red Eye are sent into the real God\'s Eye View through its embed API and shown as pins; the stand-in viewer is gone.');
   } finally {
