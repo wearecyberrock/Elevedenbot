@@ -24,7 +24,8 @@ const DEFAULTS = {
   agents: {
     antigravity: { enabled: false, command: 'agy', args: ['--mode', 'accept-edits', '--print={prompt}'], note: 'Log in once first: run "agy" and sign in. Headless runs also need allow-rules for commands in the Antigravity settings.' },
     claude: { enabled: false, command: 'claude', args: ['-p', '{prompt}', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash(node angel/angel.js:*)', 'Bash(node --check:*)', 'Bash(node tests/:*)', 'Bash(git status:*)', 'Bash(git diff:*)'], note: 'Needs the Claude Code command-line tool ("claude") on PATH.' },
-    codex: { enabled: false, command: '', args: [], note: 'Codex runs in ChatGPT (cloud) and cannot be started from this computer. Give it tasks from angel/TASKS.md in the repo.' }
+    codex: { enabled: false, command: '', args: [], note: 'Codex runs in ChatGPT (cloud) and cannot be started from this computer. Give it tasks from angel/TASKS.md in the repo.' },
+    hermes: { enabled: false, command: process.execPath, args: [path.join(__dirname, 'hermes_run.js'), '{prompt}'], note: 'Eden\'s brain: Hermes Agent on the server, reached through its API. Needs HERMES_API_URL and HERMES_API_KEY in .env (see README, Hermes section).' }
   }
 };
 

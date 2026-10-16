@@ -60,6 +60,7 @@ const TEST_SCRIPTS = [
   { name: 'Scores Database Persistence', file: 'test_database_persistence.js' },
   { name: 'Customer Journey and Staff Continuity', file: 'test_customer_journey.js' },
   { name: 'Burmonte Sales Playbook', file: 'test_burmonte_sales.js' },
+  { name: 'Hermes as Eden's Brain (API bridge, admin gate, fallback)', file: 'test_hermes_brain.js' },
   { name: 'Burmonte Configuration Versions (baseline, snapshots, restore)', file: 'test_config_snapshots.js' },
   { name: 'Gods Eye + Nose Fusion (skips unless the viewer is running)', file: 'test_gods_eye_fusion.js' },
   { name: 'Memory Through Production Platform', file: 'test_memory_production_path.js' },

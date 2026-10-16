@@ -49,6 +49,10 @@ Keep the existing runtime data (`data/`, `sessions/`, `sessions_backup/`) during
 
 Built into ElevEden: `modules/chappa-bot/viewer/gods-eye-build/` holds the built God's Eye View (Bilawal Sidhu, MIT) and ElevEden serves it at `/chappa/viewer/` behind its login. Nothing to install or start. Nose sends each investigation's fused findings to the globe as pins. To rebuild after updating the vendored source, follow `gods-eye-build/BUILD.md`. `CHAPPA_GODEYE_STATIC=false` switches back to a separately running viewer (`scripts/start_gods_eye.sh`).
 
+### Hermes (Eden's brain)
+
+Hermes Agent (Nous Research, MIT) installed on the server can work as Eden: `hermes/SOUL.md` is the Eden persona for its `~/.hermes/SOUL.md`, and `AGENTS.md` (Hermes section) holds its rules for working on the code. With Hermes's API server on (`API_SERVER_ENABLED=true`, `API_SERVER_KEY`, 127.0.0.1:8642) and `HERMES_API_URL=http://127.0.0.1:8642/v1` plus `HERMES_API_KEY` in Eden's `.env`, the Angel runner's `hermes` agent (off by default; switch it on in Angel) hands board tasks to Hermes via `angel/hermes_run.js`. Not built yet, pending the owner's decision: routing Eden's console chat to Hermes, and a one-command server setup.
+
 ### REA (reverse engineering)
 
 `rea/` at the repository root holds the source of REA by morluto (release `rea-agents-6.5.0`, MIT, Node 22.19+ or 24.11+); credits and update steps in `rea/VENDORED.md`. It is not wired into Eden yet; see `PROTOTYPE_STATUS.md`.
