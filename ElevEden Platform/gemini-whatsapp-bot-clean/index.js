@@ -161,29 +161,32 @@ You do what is given: number one thing`;
 // The console handles navigation commands in the browser. Anything that isn't a
 // command is sent here so Eden can answer it. Runs only for a signed-in actor
 // (the access middleware already gates every /api route).
-app.post('/api/eden/chat', express.json({ limit: '8kb' }), async (req, res) => {
+app.post('/api/eden/chat', express.json({ limit: '96kb' }), async (req, res) => {
   try {
     const actor = req.actor || {};
-    const message = String((req.body && req.body.message) || '').slice(0, 2000).trim();
+    const message = String((req.body && req.body.message) || '').trim();
     if (!message) return res.status(400).json({ error: 'Empty message' });
+    if(message.length>8000)return res.status(400).json({error:'Use a message of at most 8,000 characters. Your draft can be split into smaller messages.'});
     const history = Array.isArray(req.body && req.body.history) ? req.body.history.slice(-8) : [];
+    const isChappa = req.body?.context === 'chappa';
 
     const system = `You are Eden, the AI orchestrator for the ElevEden platform.
 You help the signed-in operator run their workspace. Keep answers short, warm and practical.
 The platform is organised as: Home (Eden's prompt), three apps - Wahgwan Bot (every WhatsApp
 customer bot, with Burmonte as the flagship, plus customers and staff handoffs; admins launch new bots
-there), Chappa (security/operations terminal) and Quantgent (market analysis, paper trading) - and
+there), Chappa (security/operations conversation, Nose investigation dashboard and explicit command jobs) and Quantgent (market analysis, paper trading) - and
 System for admins (Eden console, tasks & budgets, health, users & access, catalog). People navigate by
 typing commands into you like "open my whatsapp bots", "open burmonte", "make a new bot",
 "open chappa", "open system" or "sign out" - those are handled by the interface, so when someone
 asks how to do something, tell them the exact phrase to type. Never invent prices, account balances,
 customer data or results. If you are unsure, say so. The operator's role is "${actor.role || 'user'}".`;
 
-    let prompt = system + '\n\nConversation so far:\n';
+    const context = isChappa ? '\nYou are speaking as Chappa, Eden\'s security and operations persona. Nose is the structured investigation skill under Skills. Explain findings and help draft commands. Chat never executes a command or scan. State when a result is unavailable; do not invent live data. Commands execute only through the explicit Command Run action on the displayed server environment.' : '';
+    let prompt = system + context + '\n\nConversation so far:\n';
     for (const h of history) prompt += (h && h.role === 'assistant' ? 'Eden: ' : 'Operator: ') + String((h && h.content) || '').slice(0, 1000) + '\n';
     prompt += 'Operator: ' + message + '\nEden:';
 
-    const reply = await llm.textCompletion(prompt, { botId: 'business:primary', prefer: 'gemini', temperature: 0.4 });
+    const reply = await llm.textCompletion(prompt, { botId: isChappa ? 'chappa' : 'business:primary', prefer: 'gemini', temperature: 0.4 });
     return res.json({ reply: (reply || '').trim() || 'I’m here. Try a command like “open my whatsapp dashboard”.' });
   } catch (err) {
     console.error('Eden console error:', err && err.message);

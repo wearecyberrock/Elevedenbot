@@ -107,7 +107,7 @@ socket.on('run_started', (data) => {
   parsedOutputView.innerHTML = `<div class="empty-output"><i class="fa-solid fa-terminal fa-fade"></i> [Executing on the connected host] <code>${escapeHtml(data.fullCommandStr)}</code></div>`;
 
   // Auto switch to Raw Terminal view for raw/interactive programs so live output is visible immediately
-  if (data.outputParser === 'raw' || data.toolId === 'super_osint' || data.toolId === 'defense_guard') {
+  if (data.outputParser === 'raw' || data.toolId === 'defense_guard') {
     if (toggleRawBtn) toggleRawBtn.click();
   }
 });
@@ -250,6 +250,7 @@ let term = null;
 let fitAddon = null;
 
 function initEmbeddedUbuntuTerminal() {
+  if (term) return;
   const container = document.getElementById('xterm-container');
   if (!container || typeof Terminal === 'undefined') return;
 
@@ -330,7 +331,8 @@ socket.on('pty_history', (data) => {
 document.addEventListener('DOMContentLoaded', async () => {
   setupEventListeners();
   initChainBuilder();
-  initEmbeddedUbuntuTerminal();
+  // The interactive terminal is an explicit advanced action. Opening Chappa
+  // and editing a draft must not create or write to a shell session.
   initGodEyeViewer();
   await fetchTools();
   await refreshDirectories();
@@ -393,10 +395,12 @@ function renderToolList(tools) {
       itemEl.className = `tool-item ${isChain ? 'custom-chain-item' : ''} ${activeTool && activeTool.id === tool.id ? 'active' : ''}`;
 
       if (isChain) {
-        // Auto-Execution: Clicking the saved purple command from its category automatically passes the fully chained string to the terminal for execution!
+        // Restoring a saved job stages a draft; Run remains a separate action.
         itemEl.onclick = (e) => {
           if (e.target.closest('.chain-del-icon')) return;
           activeTool = tool;
+          activeCommand = null;
+          runBtn.disabled = true;
           renderToolList(allTools);
           const customCmdTabBtn = document.getElementById('custom-command-tab-btn');
           if (customCmdTabBtn) customCmdTabBtn.classList.remove('active');
@@ -415,7 +419,7 @@ function renderToolList(tools) {
           fieldsContainerEl.innerHTML = `<div style="grid-column:1/-1; color:#c084fc; font-size:0.85rem; padding:8px 0;"><i class="fa-solid fa-link"></i> Chained Command: <code style="color:#f1f5f9; background:#0b1120; padding:3px 8px; border-radius:4px">${escapeHtml(tool.compiledCommand)}</code></div>`;
           previewTextEl.textContent = tool.compiledCommand;
           syncCommandToUbuntuTerminal(tool.compiledCommand, true, true);
-          executeCustomChainDirect(tool.compiledCommand, tool.name, tool.chainId);
+          window.ChappaUI?.draftCommand(tool.compiledCommand, { source: tool.name });
         };
 
         itemEl.innerHTML = `
@@ -770,26 +774,13 @@ function syncCommandToUbuntuTerminal(fullCmd, immediate = false, isChain = false
     stagedPill.classList.remove('hidden');
   }
 
-  // 3. Stage directly onto live Ubuntu bash prompt line (pty_input)
+  // Drafting is deliberately a pure UI action. Inserting text into a live
+  // terminal would change shell state even without pressing Enter.
   if (ptySyncTimeout) {
     clearTimeout(ptySyncTimeout);
     ptySyncTimeout = null;
   }
 
-  const doSyncToPty = () => {
-    // Stage into bash prompt if shell is connected and not currently running a background job
-    if (!currentRunId && socket && socket.connected) {
-      // \x15 (Ctrl+U) erases current readline line, then types the full command
-      socket.emit('pty_input', '\x15' + cleanCmd);
-    }
-  };
-
-  if (immediate) {
-    doSyncToPty();
-  } else {
-    // 100ms debounce while typing rapidly in form fields
-    ptySyncTimeout = setTimeout(doSyncToPty, 100);
-  }
 }
 
 // Build Preview String & Reflect to Terminal
@@ -863,7 +854,6 @@ function showDangerConfirmation(tool, cmd, fieldVals) {
 async function executeCommandDirect(toolId, commandId, fieldValues, customCwd) {
   try {
     setRunningState(true);
-    if(socket?.connected)socket.emit('pty_input','\x15');
     const cwd = customCwd || (globalCwdSelect ? globalCwdSelect.value : '~');
     const res = await fetch('/api/run', {
       method: 'POST',
@@ -1757,17 +1747,11 @@ function setupEventListeners() {
     };
   }
 
-  // Sync directory change with file picker and real Ubuntu terminal bash
+  // Keep cwd as a job/draft property; never write an implicit cd to a shell.
   if (globalCwdSelect) {
     globalCwdSelect.addEventListener('change', () => {
       loadFolderFilesForFields(globalCwdSelect.value);
-      const dir = globalCwdSelect.value;
-      if (!currentRunId && socket && socket.connected) {
-        socket.emit('pty_input', `\x15cd -- ${dir === '~' ? '~' : "'" + dir.replace(/'/g, "'\\''") + "'"}\r`);
-        setTimeout(() => {
-          updateCommandPreview(true);
-        }, 300);
-      }
+      updateCommandPreview(true);
     });
   }
 
@@ -2215,7 +2199,6 @@ let compiledChainString = '';
 async function executeCustomChainDirect(compiledCommand, chainName, chainId, customCwd) {
   try {
     setRunningState(true);
-    if(socket?.connected)socket.emit('pty_input','\x15');
     const cwd = customCwd || (globalCwdSelect ? globalCwdSelect.value : '~');
 
     // Switch to raw terminal view so operator sees live output stream
@@ -2565,50 +2548,40 @@ function initChainBuilder() {
 // ==============================================================================
 // GOD'S EYE VIEW 3D RECON CONSOLE INTEGRATION (Embedded in Chappa)
 // ==============================================================================
+function validatedGodEyeUrl(value) {
+  if (!value) return null;
+  try { const u = new URL(value, location.href); return u.origin === location.origin || u.protocol === 'https:' ? u.href : null; } catch { return null; }
+}
 async function syncGodEyeViewerState() {
   const statusBadge = document.getElementById('godeye-status-badge');
   const bootBtn = document.getElementById('godeye-boot-btn');
   const placeholder = document.getElementById('godeye-offline-placeholder');
   const iframe = document.getElementById('godeye-iframe');
   const placeholderBtn = document.getElementById('godeye-placeholder-boot-btn');
-
   if (!statusBadge || !bootBtn || !placeholder || !iframe) return;
-
   try {
     const res = await fetch('/api/godeye/status');
     const data = await res.json();
-    const url = data.url || 'http://localhost:4173';
-
-    if (data.running) {
-      statusBadge.className = 'danger-badge low';
-      statusBadge.style.background = 'rgba(16,185,129,0.2)';
-      statusBadge.style.color = '#10b981';
-      statusBadge.style.border = '1px solid rgba(16,185,129,0.4)';
-      statusBadge.innerHTML = '🟢 PORT 4173 LIVE';
-
-      bootBtn.innerHTML = '<i class="fa-solid fa-stop"></i> Stop Engine';
-      bootBtn.style.background = 'linear-gradient(135deg, #ef4444, #b91c1c)';
-
-      placeholder.style.display = 'none';
-      iframe.style.display = 'block';
-      if (!iframe.src || iframe.src === 'about:blank' || !iframe.src.includes('4173')) {
-        iframe.src = url;
-      }
-    } else {
-      statusBadge.className = 'danger-badge high';
-      statusBadge.style.background = 'rgba(239,68,68,0.2)';
-      statusBadge.style.color = '#ef4444';
-      statusBadge.style.border = '1px solid rgba(239,68,68,0.4)';
-      statusBadge.innerHTML = '🔴 OFFLINE';
-
-      bootBtn.innerHTML = '<i class="fa-solid fa-rocket"></i> Boot Engine';
-      bootBtn.style.background = 'linear-gradient(135deg, #00acc1, #7c4dff)';
-
-      placeholder.style.display = 'flex';
-      iframe.style.display = 'none';
-    }
+    if (!res.ok) throw new Error(data.error || 'Viewer status unavailable');
+    const url = validatedGodEyeUrl(data.url);
+    const reachable = !!data.running && !!url;
+    statusBadge.className = 'danger-badge ' + (reachable ? 'low' : 'medium');
+    statusBadge.textContent = data.rendererReady ? 'Renderer ready' : reachable ? 'Service reachable · renderer unverified' : data.state || 'Not configured';
+    bootBtn.dataset.action = data.canStop ? 'stop' : 'start';
+    bootBtn.textContent = data.canStop ? 'Stop engine' : 'Start engine';
+    bootBtn.disabled = !data.canStop && !data.canStart;
+    bootBtn.title = data.reason || '';
+    if (placeholderBtn) { placeholderBtn.disabled = !data.canStart; placeholderBtn.textContent = 'Start configured viewer'; }
+    const heading = placeholder.querySelector('h3'), description = placeholder.querySelector('p');
+    if (heading) heading.textContent = data.configured ? 'Viewer is unavailable' : 'Viewer is not configured';
+    if (description) description.textContent = data.reason || 'Install and configure a supported viewer before opening the map. Nose findings remain available.';
+    placeholder.style.display = reachable ? 'none' : 'flex';
+    iframe.style.display = reachable ? 'block' : 'none';
+    if (reachable && iframe.src !== url) iframe.src = url;
+    document.getElementById('godeye-newtab-btn').disabled = !reachable;
   } catch (e) {
-    statusBadge.textContent = 'Server status unknown';
+    statusBadge.textContent = 'Status unavailable'; statusBadge.title = e.message;
+    bootBtn.disabled = true; if (placeholderBtn) placeholderBtn.disabled = true;
   }
 }
 
@@ -2622,7 +2595,7 @@ function initGodEyeViewer() {
   const container = document.getElementById('godeye-viewer-container');
 
   const handleBootOrStop = async () => {
-    const isRunning = bootBtn.innerHTML.includes('Stop');
+    const isRunning = bootBtn.dataset.action === 'stop';
     if (isRunning) {
       bootBtn.disabled = true;
       bootBtn.innerHTML = '⏳ Stopping...';
@@ -2640,8 +2613,8 @@ function initGodEyeViewer() {
       try {
         const res = await fetch('/api/godeye/boot', { method: 'POST' });
         const data = await res.json();
-        if (!res.ok || !data.running) throw new Error(data.error || 'Viewer server failed to start');
-        if (window.showToast) showToast("God's Eye View 3D Globe is Live!", 'success');
+        if (!res.ok || !data.running) throw new Error(data.error || data.reason || 'Viewer service failed to start');
+        if (window.showToast) showToast('Viewer service is reachable. Renderer and map bridge still need verification.', 'success');
       } catch (e) {
         if (window.showToast) showToast(e.message, 'error');
         else alert(e.message);
@@ -2676,9 +2649,11 @@ function initGodEyeViewer() {
       try {
         const res = await fetch('/api/godeye/status');
         const data = await res.json();
-        window.open(data.url || 'http://localhost:4173', '_blank', 'noopener');
+        const url = validatedGodEyeUrl(data.url);
+        if (!res.ok || !data.running || !url) throw new Error(data.reason || 'A reachable viewer is not configured.');
+        window.open(url, '_blank', 'noopener');
       } catch (e) {
-        window.open('http://localhost:4173', '_blank', 'noopener');
+        if (window.showToast) showToast(e.message, 'error');
       }
     };
   }

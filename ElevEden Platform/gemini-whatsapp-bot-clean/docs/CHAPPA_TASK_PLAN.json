@@ -1,0 +1,201 @@
+[
+  {
+    "title": "CH-01: Fix QR and phone-pairing card intrinsic sizing",
+    "for": "codex",
+    "role": "Builder",
+    "priority": "high",
+    "files": [
+      "public/index.html",
+      "public/eden/wa-theme.css",
+      "tests/test_dashboard_entry.js"
+    ],
+    "after": [],
+    "detail": "Follow docs/CHAPPA_NOSE_PLAN.md section 9. The screenshot is the Settings pairing card (#pairPhoneInput/#getPairCodeBtn), where a nowrap flex row retains input minimum width and squeezes Get Code. Add named block/row classes, full-width/min-width:0 layout, wrapping, nonshrinking single-line action and responsive square QR; wrap direct links. Preserve the page-scroll shell from PR #3. Verify mocked QR/code/error states at embedded widths 1280,1100,1024,980,960,390,320; action/links remain inside card, no horizontal overflow, outer height responds to errors. Rendering/navigation must emit no real pairing request."
+  },
+  {
+    "title": "CH-02: Define Nose schema and repair scanner capability truth",
+    "for": "codex",
+    "role": "Builder",
+    "priority": "high",
+    "files": [
+      "modules/chappa-bot/nose/schema.js",
+      "modules/chappa-bot/nose/adapters.js",
+      "modules/chappa-bot/scripts/super_osint.py",
+      "modules/chappa-bot/tools/super_osint.json",
+      "tests/test_nose_contract.js"
+    ],
+    "after": [],
+    "detail": "Use CHAPPA_NOSE_PLAN.md sections 3\u20135 as contract. Add versioned case/scan/source/finding/entity/relationship/geo/artifact schemas and offline fixtures. Visible name Nose; retain super_osint command IDs. Use JSON output, explicit source statuses and nonzero/partial failures. Fix or mark unavailable: phone auto falling into username scans, false MX label, empty threat_intel, crypto reference-only links, file signatures lacking GPS, HTTP200 profile candidates and dark-web references. Do not claim verified identity/attribution or invent locations. Coordinates 0/0 are valid. Normalize domain/IP first. Acceptance: all supported/unsupported target fixtures validate; failures remain distinct from zero findings; safe rendering inputs and schema version compatibility tested. No live scans."
+  },
+  {
+    "title": "CH-03: Repair God's Eye service, configuration and HTTPS transport",
+    "for": "claude",
+    "role": "Builder",
+    "priority": "high",
+    "files": [
+      "modules/chappa-bot/viewer/service.js",
+      "modules/chappa-bot/viewer/routes.js",
+      "modules/chappa-bot/chappaRoutes.js",
+      "modules/chappa-bot/runtime.js",
+      "scripts/deploy_cloud.sh",
+      "tests/test_gods_eye_transport.js"
+    ],
+    "after": [],
+    "detail": "Extract current viewer lifecycle routes into a service before CH04 edits common route wiring. Verify/install-location metadata and the actual external viewer checkout/build contract; its source is absent here. Replace invented http dashboard-host:4173/localhost browser links with a configured authenticated same-origin HTTPS path, or a verified external HTTPS bridge. Confirm upstream assets/base/API/websocket and renderer behavior. Readiness must check actual configured viewer identity/handshake, not any TCP listener. Validate WSL/directory configuration, serialize startup, strict port, owned-process stop, no npx download/dev-server fallback. Remove iframe includes4173 heuristic; retain map instance/camera. Tests: HTTPS URL without 4173, invalid/missing paths/build, URL-only config, wrong service on port, boot failure and stable iframe. Mock processes/upstream; no live viewer launch during automated tests."
+  },
+  {
+    "title": "CH-04: Route Nose through resumable actor-scoped scan jobs",
+    "for": "antigravity",
+    "role": "Builder",
+    "priority": "high",
+    "files": [
+      "modules/chappa-bot/nose/service.js",
+      "modules/chappa-bot/nose/routes.js",
+      "modules/chappa-bot/runner.js",
+      "modules/chappa-bot/chappaRoutes.js",
+      "modules/chappa-bot/db.js",
+      "modules/chappa-bot/historyJsonDB.js",
+      "tests/test_nose_jobs.js"
+    ],
+    "after": [
+      1,
+      2
+    ],
+    "detail": "Build on CH02 schema and CH03 extracted route boundaries. Replace independent /api/osint/scan process spawning with one adapter over existing CommandRunner lifecycle. Start returns scanId promptly; job/event contracts support progress, cancel, timeout, partial results, refresh/reconnect and persisted artifacts. Resolve scanner paths independent of terminal cwd; bound output/time; settle failure/cancel once. Actor/scope gates apply to reads, writes, exports, events and cancellation; do not expose global history as cases. Reconcile AI-review analysis vs review/suggestedCommands response contract through one typed summary adapter; findings work when AI fails. Test restart/reconnect, malformed/partial/nonzero output, ownership isolation and legacy history compatibility with fixtures."
+  },
+  {
+    "title": "CH-05: Build conversation-first Chappa with explicit Chat/Command modes",
+    "for": "codex",
+    "role": "Builder",
+    "priority": "high",
+    "files": [
+      "modules/chappa-bot/public/index.html",
+      "modules/chappa-bot/public/app.js",
+      "modules/chappa-bot/public/chappa-ui.js",
+      "modules/chappa-bot/public/chappa-v2.css",
+      "public/eden/core.js",
+      "public/eden/workspace.js",
+      "tests/test_chappa_ui.js"
+    ],
+    "after": [
+      0,
+      1
+    ],
+    "detail": "Use CHAPPA_NOSE_PLAN.md sections 1\u20132. Main screen: large central red/green Chappa identity with small EDEN attribution, output/timeline above one composer, Conversation/Skills/Help/Settings navigation. Implement parent-owned shared reactor presentation API/identity and center-to-corner morph; no extra iframe canvas. Chat uses nonexecuting conversation API with context; Command uses explicit available runtime/host/cwd and existing authenticated execution. Separate drafts, pure draftCommand vs runCommand, cancellation/status cards, raw details disclosure. Expose extension slots to Help/Nose/Settings modules so workers do not edit this common app.js concurrently. Remove saved-chain click auto-execution and PTY writes on staging. Tests with contracts: chat/mode changes/example insertion never execute, explicit Run once, history/drafts/focus preserved, findings/prose above composer, one canvas and page scroll at 1280x720/800x600/390/320, reduced motion and low power."
+  },
+  {
+    "title": "CH-06: Add intent-searchable command reference and pure insertion",
+    "for": "antigravity",
+    "role": "Builder",
+    "priority": "normal",
+    "files": [
+      "modules/chappa-bot/commands/catalog.json",
+      "modules/chappa-bot/public/help.js",
+      "modules/chappa-bot/public/help.css",
+      "modules/chappa-bot/runtime.js",
+      "tests/test_command_reference.js",
+      "modules/chappa-bot/commands/reference.js"
+    ],
+    "after": [
+      4
+    ],
+    "detail": "Use CHAPPA_NOSE_PLAN.md section 7 and CH05 extension/draft API. Curate shell-tagged examples and official links for Linux/Bash, WSL/Bash, PowerShell and Windows CMD. Search by intent/synonyms and command, e.g. clear screen/change folder/background processes. Include effects, flags, examples, availability, privilege and actual execution destination/cwd. Runtime capabilities are server-derived. PowerShell/CMD are reference-only until separate supported adapters exist; browser OS never selects executable host. Copy/Explain/Insert must remain local and emit zero run/chain/PTY writes. Test intent matches per shell, unsupported-shell states, draft insertion, hostile text rendering, keyboard/mobile access. Include every actual non-viewer tool command from metadata, with placeholders, flags, declared risk, privilege and executable availability. Do not turn a reference action into execution."
+  },
+  {
+    "title": "CH-07: Build Nose Skills dashboard and structured result timeline",
+    "for": "codex",
+    "role": "Builder",
+    "priority": "high",
+    "files": [
+      "modules/chappa-bot/public/nose.js",
+      "modules/chappa-bot/public/nose.css",
+      "public/eden/shell.js",
+      "public/eden/render.js",
+      "tests/test_nose_ui.js",
+      "modules/chappa-bot/public/vendor/nose-map/world.json",
+      "modules/chappa-bot/public/vendor/nose-map/LICENSE.txt",
+      "modules/chappa-bot/public/vendor/nose-map/README.md"
+    ],
+    "after": [
+      3,
+      4
+    ],
+    "detail": "Connect CH02/CH04 stored results to CH05 Skills extensions. Add Nose under Chappa Skills (shared Skills can link to this destination). Overview/Findings/Relationships/Map/Sources use one case. Render evidence cards, source timestamps, per-module progress, tables, related entities and labeled unknowns. Distinguish observed/candidate/reference counts; no fake threat scores or invented graph/map data. Raw output only in Technical details. Opening dashboard performs no scan; explicit Run starts job. Tests: all result fixtures, partial/source failures, long-page output above composer, case switching/reconnect, mobile cards, safe HTML-like content and usefulness when map/AI unavailable. Include a local Natural Earth evidence map with actual geo pins and linked evidence, independent of the optional external 3D viewer. Guard stale refresh/read/Run responses so a new scan cannot be overwritten by an older one."
+  },
+  {
+    "title": "CH-08: Fuse Nose evidence and God's Eye through a real viewer adapter",
+    "for": "claude",
+    "role": "Builder",
+    "priority": "high",
+    "files": [
+      "modules/chappa-bot/nose/mapAdapter.js",
+      "modules/chappa-bot/viewer/bridge.js",
+      "modules/chappa-bot/public/nose-map.js",
+      "tests/test_nose_map.js"
+    ],
+    "after": [
+      2,
+      3,
+      6
+    ],
+    "detail": "Dependency gate: inspect actual external viewer checkout/API before choosing POST/entities or a documented versioned postMessage contract; old plan API is unverified. Coordinate upstream viewer changes there if required. Adapt normalized entities/relationships into the real renderer, with stable IDs, deduplication and origin/source validation. Evidence-card selection selects/flys to feature; pin selection opens source card. Preserve map/camera across app views, label approximate IP locations, allow 0/0, retain unlocated findings. Tests use fake viewer for schema/selection/failure logic; explicit browser integration smoke must verify actual HTTPS assets, rendering and entity display, including tile/WebGL failure. No claim of completed fusion until real viewer acceptance succeeds."
+  },
+  {
+    "title": "CH-09: Move setup and advanced chains into Settings and activity",
+    "for": "antigravity",
+    "role": "Builder",
+    "priority": "normal",
+    "files": [
+      "modules/chappa-bot/public/settings.js",
+      "modules/chappa-bot/public/settings.css",
+      "modules/chappa-bot/public/jobs.js",
+      "modules/chappa-bot/operationsRoutes.js",
+      "tests/test_chappa_settings_ui.js"
+    ],
+    "after": [
+      4,
+      5
+    ],
+    "detail": "Use CH05 extension slots and Help draft API; avoid concurrent common app.js changes. Move workspace/runtime/tool install diagnostics, viewer/provider setup, file/editor/desktop actions and advanced chain editor into Settings with role restrictions and server-held credentials. Job activity holds saved chains/runs with explicit Run, cancel and history; clicking saved item only opens draft/details. Remove basic ls/cd/cat/ps/clear tool cards from primary Skills while retaining compatible definitions/history. Do not globally process.chdir. Test roles, no side effects on open/search/selection, separate local/cloud labels, persisted jobs, reachable mobile actions and no clipped/nested work scroll."
+  },
+  {
+    "title": "CH-10: Independently review Chappa/Nose UI, jobs and command behavior",
+    "for": "claude",
+    "role": "Reviewer",
+    "priority": "high",
+    "files": [
+      "tests/test_nose_ui.js",
+      "tests/test_nose_jobs.js",
+      "tests/test_chappa_ui.js",
+      "tests/test_command_reference.js",
+      "tests/test_dashboard_entry.js",
+      "tests/test_super_osint_and_defense.js"
+    ],
+    "after": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6,
+      8
+    ],
+    "detail": "Review Codex/Antigravity work against CHAPPA_NOSE_PLAN.md. Do not approve your own viewer/fusion implementation (CH11 covers it). Verify actual diffs and browser behavior, pairing clipping widths, two-mode no-execution invariant, case ownership, truthful evidence, failure states, page scroll/keyboard/history and role visibility. Repair tests that swallow failures then print success; use offline/source fixtures, not live people/hosts. Reject with precise fixes if incomplete; do not approve based only on screenshots or terminal exit0."
+  },
+  {
+    "title": "CH-11: Independently review viewer transport and map fusion",
+    "for": "codex",
+    "role": "Reviewer",
+    "priority": "high",
+    "files": [
+      "tests/test_gods_eye_transport.js",
+      "tests/test_nose_map.js",
+      "docs/CHAPPA_NOSE_PLAN.md"
+    ],
+    "after": [
+      2,
+      7
+    ],
+    "detail": "Review Claude viewer/bridge work, not your own UI. Verify configured HTTPS routing and asset paths, readiness accuracy, stable iframe/camera, owned process lifecycle, real upstream contract, authenticated bridge, coordinate/data provenance, deduplication and card/pin synchronization. Run fixture tests plus documented real installed-viewer browser smoke. Absence of viewer source/build or failed renderer is an explicit dependency/blocker, not a passed feature. Record findings in Angel and release notes."
+  }
+]

@@ -34,7 +34,9 @@
     "test:quant-ui": "node tests/test_quantgent_workstation_ui.js",
     "test:quant-context": "node tests/test_quantgent_imports_and_context.js",
     "test:chappa-runtime": "node tests/test_chappa_runtime.js",
-    "test:chappa-ui": "node tests/test_chappa_ui.js"
+    "test:chappa-ui": "node tests/test_chappa_ui.js",
+    "test:nose": "node tests/test_nose_contract.js && node tests/test_nose_jobs.js && node tests/test_nose_ui.js",
+    "test:chappa-experience": "node tests/test_command_reference.js && node tests/test_gods_eye_transport.js && node tests/test_chappa_experience.js"
   },
   "keywords": [],
   "author": "",

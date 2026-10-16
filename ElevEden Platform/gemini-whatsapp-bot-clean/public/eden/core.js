@@ -35,6 +35,7 @@
         get state() { return shared?.state || 'idle'; } };
     }
     const C = { ...DEFAULT_COLORS, ...(options.colors || {}) };
+    let identity = { label: 'E.D.E.N.', eyebrow: '', ...(options.identity || {}) };
     const rgba = (hex, alpha) => { const n=parseInt(hex.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${alpha})`; };
     const modeLabel = options.label || '';
     const canvas = document.createElement('canvas');
@@ -47,6 +48,7 @@
       canvas.hidden = true; host.dataset.coreUnavailable = 'true';
       const fallback = { setState(state) { host.dataset.state = state; }, get state() { return host.dataset.state || 'idle'; },
         pulse() {}, level() {}, sound() {}, setColors() {}, pause() {}, disable() {},
+        setIdentity(value = {}) { host.dataset.coreIdentity = String(value.label || 'E.D.E.N.').slice(0, 16); },
         destroy() { canvas.remove(); instances.delete(host); } };
       instances.set(host, fallback); return fallback;
     }
@@ -146,7 +148,7 @@
       if (busy && ctx.createConicGradient) {
         ctx.save(); ctx.rotate(time * (state === 'navigating' ? 7 : 4));
         const g = ctx.createConicGradient(0, 0, 0);
-        g.addColorStop(0, 'rgba(51,195,240,0.38)'); g.addColorStop(0.1, 'rgba(51,195,240,0)'); g.addColorStop(1, 'rgba(51,195,240,0)');
+        g.addColorStop(0, rgba(C.cyan, .38)); g.addColorStop(0.1, rgba(C.cyan, 0)); g.addColorStop(1, rgba(C.cyan, 0));
         ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 0.93, 0, TAU); ctx.fill();
         ctx.restore();
       }
@@ -179,7 +181,11 @@
       ctx.globalAlpha = 1; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = `700 ${Math.round(cr * 0.3)}px "Bricolage Grotesque Variable", system-ui, sans-serif`;
       ctx.save(); ctx.shadowColor = C.cyan; ctx.shadowBlur = 16; ctx.fillStyle = C.ink;
-      ctx.fillText('E.D.E.N.', 0, -cr * 0.1); ctx.restore();
+      ctx.fillText(identity.label, 0, -cr * 0.1, cr * 1.8); ctx.restore();
+      if (identity.eyebrow) {
+        ctx.font = `600 ${Math.max(8, Math.round(cr * .12))}px ui-monospace, monospace`;
+        ctx.fillStyle = C.soft; ctx.fillText(identity.eyebrow, 0, -cr * .38, cr * 1.7);
+      }
       ctx.font = `600 ${Math.max(9, Math.round(cr * 0.095))}px ui-monospace, Consolas, monospace`;
       ctx.fillStyle = state === 'error' ? C.orange : C.soft;
       ctx.fillText(label.split('').join(' '), 0, cr * 0.16, cr * 1.8);
@@ -231,6 +237,12 @@
       },
       get state() { return state; },
       setColors(colors) { Object.assign(C, DEFAULT_COLORS, colors); draw(0); },
+      setIdentity(value = {}) {
+        identity = { label: String(value.label || 'E.D.E.N.').slice(0, 16), eyebrow: String(value.eyebrow || '').slice(0, 24) };
+        host.dataset.coreIdentity = identity.label;
+        canvas.setAttribute('aria-label', identity.label + ' core');
+        if (!disabled && !document.hidden) draw(0);
+      },
       pause(value) { paused = !!value; sync(); },
       disable(value) { disabled = !!value; sync(); },
       pulse(amount = 0.35) { burst = Math.min(1, burst + amount); },

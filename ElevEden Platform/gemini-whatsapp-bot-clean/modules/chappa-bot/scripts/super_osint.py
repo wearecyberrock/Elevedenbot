@@ -1,16 +1,8 @@
 #!/usr/bin/env python3
-"""
-Chappa Super OSINT Universal Intelligence Engine
-A zero-dependency, multi-vector intelligence framework for Chappa & ElevEden.
-Covers:
-  1. Identity & Username (30+ platforms + Maigret/Sherlock bridge)
-  2. Email & Google OSINT (MX verification, Gravatar, Google Gaia/Maps dorks, breach signals)
-  3. Phone Recon (E.164 parsing, carrier, country, dorking)
-  4. Domain & Infrastructure (DNS records, crt.sh subdomains, HTTP headers, port scan)
-  5. IP Intelligence (GeoIP, ASN, reverse DNS, threat reputation)
-  6. File & EXIF Forensics (EXIF extraction, GPS decimal degrees + God's Eye View map links)
-  7. Crypto Asset Tracing (BTC, ETH, SOL, TRON validation & balance check)
-  8. Dark Web & Threat Feeds (Ahmia onion search & Ransomwatch monitor)
+"""Nose investigation scanner (compatible Super OSINT engine).
+Returns observations, candidate HTTP profile links and search references.
+Phone providers, MX validation, threat reputation, blockchain balances and
+GPS/complete EXIF extraction are unavailable; no identity is verified.
 """
 
 import sys
@@ -19,6 +11,8 @@ import re
 import json
 import socket
 import argparse
+import ipaddress
+import threading
 import hashlib
 from datetime import datetime
 import urllib.request
@@ -27,6 +21,22 @@ import urllib.error
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+
+SOURCE_EVENTS = []
+EMIT_PROGRESS = False
+PROGRESS_LOCK = threading.Lock()
+
+def source_event(module, name, status, url=None, error=None):
+    entry = {"module": module, "name": name, "status": status,
+             "observedAt": datetime.utcnow().isoformat() + "Z"}
+    if url:
+        entry["url"] = url
+    if error:
+        entry["error"] = str(error)[:400]
+    SOURCE_EVENTS.append(entry)
+    if EMIT_PROGRESS:
+        with PROGRESS_LOCK:
+            print("NOSE_PROGRESS " + json.dumps(entry), file=sys.stderr, flush=True)
 
 # ANSI Colors
 BOLD = "\033[1m"
@@ -44,11 +54,15 @@ def http_get(url, headers=None, timeout=6, json_decode=False):
     req = urllib.request.Request(url, headers=h)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            content = resp.read().decode("utf-8", errors="replace")
-            if json_decode:
-                return json.loads(content)
-            return content
+            content = resp.read(2 * 1024 * 1024 + 1)
+            if len(content) > 2 * 1024 * 1024:
+                raise ValueError("Source response exceeded 2 MB")
+            content = content.decode("utf-8", errors="replace")
+            decoded = json.loads(content) if json_decode else content
+            source_event("http", urllib.parse.urlparse(url).hostname or "HTTP source", "completed", url)
+            return decoded
     except Exception as e:
+        source_event("http", urllib.parse.urlparse(url).hostname or "HTTP source", "failed", url, e)
         return None
 
 def detect_target_type(target):
@@ -59,8 +73,11 @@ def detect_target_type(target):
         return "email"
     if re.match(r"^\+?[0-9]{7,15}$", t):
         return "phone"
-    if re.match(r"^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$", t):
+    try:
+        ipaddress.ip_address(t)
         return "ip"
+    except ValueError:
+        pass
     if re.match(r"^(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,39}$", t):
         return "crypto_btc"
     if re.match(r"^0x[a-fA-F0-9]{40}$", t):
@@ -104,17 +121,19 @@ def check_platform(name, url_template, expected_status, username):
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
+            source_event("profiles", name, "completed", url)
             if resp.status == expected_status:
                 return {"platform": name, "url": url, "found": True}
     except urllib.error.HTTPError as e:
+        source_event("profiles", name, "completed" if e.code == 404 else "failed", url, None if e.code == 404 else "HTTP " + str(e.code))
         if e.code == expected_status:
             return {"platform": name, "url": url, "found": True}
-    except Exception:
-        pass
+    except Exception as e:
+        source_event("profiles", name, "failed", url, e)
     return {"platform": name, "url": url, "found": False}
 
 def scan_person(username):
-    results = {"target": username, "type": "person", "profiles_found": [], "total_checked": len(PLATFORMS)}
+    results = {"target": username, "type": "person", "profiles_found": [], "total_checked": len(PLATFORMS), "limitations": ["HTTP responses identify candidate links, not verified accounts or people."]}
     with ThreadPoolExecutor(max_workers=10) as executor:
         futures = [executor.submit(check_platform, name, url, status, username) for name, url, status in PLATFORMS]
         for f in as_completed(futures):
@@ -159,19 +178,22 @@ def scan_email(email):
             "currentLocation": entry.get("currentLocation")
         }
 
-    # MX check
+    # Domain A lookup is not an MX lookup.
     try:
-        # Check standard mail socket
-        results["mx_host"] = socket.gethostbyname(domain)
-    except Exception:
-        results["mx_host"] = "Unknown / Unresolved"
+        results["domain_address"] = socket.gethostbyname(domain)
+        source_event("dns", "Domain A lookup", "completed")
+    except Exception as e:
+        results["domain_address"] = None
+        source_event("dns", "Domain A lookup", "failed", error=e)
 
+    results["limitations"] = ["MX records and mailbox ownership are not checked.", "Search links are references, not findings."]
+    source_event("mx", "MX lookup", "unavailable", error="No MX resolver configured")
     return results
 
 # -------------------------------------------------------------
 # 3. Domain & Infrastructure OSINT
 # -------------------------------------------------------------
-def scan_domain(domain):
+def scan_domain(domain, active_probes=False):
     domain = domain.strip().lower().replace("https://", "").replace("http://", "").split("/")[0]
     results = {
         "target": domain,
@@ -179,15 +201,18 @@ def scan_domain(domain):
         "dns": {},
         "subdomains": [],
         "http_headers": {},
-        "open_common_ports": []
+        "open_common_ports": [],
+        "active_probes": active_probes
     }
 
     # IP resolution
     try:
         ip = socket.gethostbyname(domain)
         results["dns"]["A"] = ip
+        source_event("dns", "Domain A lookup", "completed")
     except Exception as e:
-        results["dns"]["A"] = "Could not resolve"
+        results["dns"]["A"] = None
+        source_event("dns", "Domain A lookup", "failed", error=e)
 
     # Subdomain discovery via Certificate Transparency (crt.sh)
     crt_url = f"https://crt.sh/?q=%25.{domain}&output=json"
@@ -206,17 +231,21 @@ def scan_domain(domain):
     try:
         req = urllib.request.Request(f"https://{domain}", headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(req, timeout=5) as resp:
+            source_event("headers", "HTTPS response headers", "completed", f"https://{domain}")
             results["http_headers"] = {
                 "server": resp.headers.get("Server", "Hidden"),
                 "strict_transport_security": resp.headers.get("Strict-Transport-Security", "Missing"),
                 "content_security_policy": "Present" if resp.headers.get("Content-Security-Policy") else "Missing",
                 "x_frame_options": resp.headers.get("X-Frame-Options", "Missing")
             }
-    except Exception:
+    except Exception as e:
+        source_event("headers", "HTTPS response headers", "failed", f"https://{domain}", e)
         results["http_headers"]["error"] = "HTTPS connection failed or blocked"
 
     # Port probe on standard web/admin ports
-    ports_to_check = [80, 443, 22, 21, 8080, 8443, 3306]
+    ports_to_check = [80, 443, 22, 21, 8080, 8443, 3306] if active_probes else []
+    if not active_probes:
+        source_event("ports", "TCP port probes", "unavailable", error="Not requested; enable active probes explicitly")
     for p in ports_to_check:
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         s.settimeout(1.0)
@@ -227,6 +256,8 @@ def scan_domain(domain):
             pass
         finally:
             s.close()
+    if active_probes:
+        source_event("ports", "TCP port probes", "completed")
 
     return results
 
@@ -240,28 +271,32 @@ def scan_ip(ip):
         "type": "ip",
         "reverse_dns": None,
         "geo": {},
-        "threat_intel": {}
+        "limitations": ["IP locations are approximate network estimates, not a person location.", "Threat reputation is unavailable."]
     }
     try:
         results["reverse_dns"] = socket.gethostbyaddr(ip)[0]
-    except Exception:
-        results["reverse_dns"] = "No PTR record"
+        source_event("ptr", "Reverse DNS", "completed")
+    except Exception as e:
+        results["reverse_dns"] = None
+        source_event("ptr", "Reverse DNS", "failed", error=e)
 
     # Free IP Geo API (ip-api.com)
     geo_data = http_get(f"http://ip-api.com/json/{ip}?fields=status,message,country,countryCode,regionName,city,zip,lat,lon,timezone,isp,org,as", json_decode=True)
     if geo_data and geo_data.get("status") == "success":
         results["geo"] = geo_data
         if "lat" in geo_data and "lon" in geo_data:
-            results["gods_eye_view_url"] = f"http://localhost:4173/#lat={geo_data['lat']}&lon={geo_data['lon']}&zoom=14"
             results["google_maps_url"] = f"https://www.google.com/maps?q={geo_data['lat']},{geo_data['lon']}"
 
+    if geo_data and geo_data.get("status") != "success":
+        source_event("geo", "IP geolocation", "failed", error=geo_data.get("message", "Provider did not return a location"))
+    source_event("threat", "Threat reputation", "unavailable", error="No threat provider configured")
     return results
 
 # -------------------------------------------------------------
 # 5. File & Image EXIF Forensics
 # -------------------------------------------------------------
 def scan_file(filepath):
-    results = {"target": filepath, "type": "file", "size_bytes": 0, "metadata": {}}
+    results = {"target": filepath, "type": "file", "size_bytes": 0, "metadata": {}, "limitations": ["ASCII signatures only; no EXIF GPS or complete metadata parsing."]}
     if not os.path.isfile(filepath):
         results["error"] = "File not found"
         return results
@@ -269,7 +304,7 @@ def scan_file(filepath):
     results["size_bytes"] = os.path.getsize(filepath)
     results["extension"] = os.path.splitext(filepath)[1].lower()
 
-    # Basic EXIF parser for JPEG/TIFF without third-party libraries
+    # ASCII signature search; this does not parse EXIF or GPS metadata.
     try:
         with open(filepath, "rb") as f:
             data = f.read(1024 * 1024) # Read first 1MB
@@ -281,8 +316,10 @@ def scan_file(filepath):
             if any(k in decoded.lower() for k in ["canon", "nikon", "sony", "apple", "iphone", "samsung", "adobe", "photoshop", "gimp", "fuji", "dji"]):
                 interesting.append(decoded)
         results["metadata"]["camera_or_software_signatures"] = list(set(interesting))[:10]
+        source_event("file", "Local file signatures", "completed")
     except Exception as e:
         results["metadata"]["read_error"] = str(e)
+        source_event("file", "Local file signatures", "failed", error=e)
 
     return results
 
@@ -297,9 +334,10 @@ def scan_crypto(addr):
         "type": "crypto",
         "network": coin,
         "explorer_url": f"https://blockchair.com/search?q={addr}",
-        "balance": "Query live via explorer link",
-        "valid_format": True
+        "balance": None,
+        "limitations": ["Network is a format guess; no checksum, balance or transaction verification."]
     }
+    source_event("crypto", "Blockchain provider", "unavailable", error="Explorer references only; no provider configured")
     return results
 
 # -------------------------------------------------------------
@@ -311,7 +349,8 @@ def scan_darkweb(keyword):
         "type": "darkweb_search",
         "ahmia_onion_search": f"https://ahmia.fi/search/?q={urllib.parse.quote(keyword)}",
         "ransomwatch_feed": "https://ransomwatch.telemetry.ltd/",
-        "findings": []
+        "findings": [],
+        "limitations": ["Indexed onion strings and search references are not verified incidents or breaches."]
     }
     # Query Ahmia Tor Search Index (clearnet mirror API)
     url = f"https://ahmia.fi/search/?q={urllib.parse.quote(keyword)}"
@@ -341,16 +380,16 @@ def render_cli(data):
 
     if t_type == "person":
         found = data.get("profiles_found", [])
-        print(f"{BOLD}[+] Social & Digital Footprint ({len(found)} confirmed platforms):{RESET}")
+        print(f"{BOLD}[+] Social & Digital Footprint ({len(found)} candidate profile links):{RESET}")
         for p in found:
             print(f"  {GREEN}✔{RESET} {BOLD}{p['platform']:<14}{RESET} -> {CYAN}{p['url']}{RESET}")
         if not found:
-            print(f"  {GRAY}No active profiles confirmed with current username.{RESET}")
+            print(f"  {GRAY}No candidate links returned; inspect source statuses before drawing conclusions.{RESET}")
 
     elif t_type == "email":
         print(f"{BOLD}[+] Email Profile Analysis:{RESET}")
         print(f"  {BOLD}Username:{RESET} {data.get('username')}")
-        print(f"  {BOLD}Domain:{RESET}   {data.get('domain')} (MX IP: {data.get('mx_host')})")
+        print(f"  {BOLD}Domain:{RESET}   {data.get('domain')} (Domain A address: {data.get('domain_address')})")
         grav = data.get("gravatar")
         if grav:
             print(f"\n{BOLD}[+] Gravatar Identity Profile Found:{RESET}")
@@ -404,12 +443,16 @@ def render_cli(data):
     print(f"\n{GRAY}Scan completed at {datetime.utcnow().isoformat()}Z by Chappa Engine.{RESET}\n")
 
 def main():
-    parser = argparse.ArgumentParser(description="Chappa Super OSINT Engine")
+    parser = argparse.ArgumentParser(description="Nose investigation scanner")
     parser.add_argument("target", help="Target (username, email, domain, IP, crypto address, or file)")
-    parser.add_argument("--type", choices=["auto", "person", "email", "domain", "ip", "crypto", "file", "darkweb"], default="auto", help="Explicit target type")
+    parser.add_argument("--type", choices=["auto", "person", "email", "domain", "ip", "crypto", "file", "darkweb", "phone"], default="auto", help="Explicit target type")
+    parser.add_argument("--progress", action="store_true", help="Emit source progress events on stderr")
+    parser.add_argument("--active-probes", action="store_true", help="Explicitly enable domain TCP port probes")
     parser.add_argument("--json", action="store_true", help="Output pure JSON format")
 
     args = parser.parse_args()
+    global EMIT_PROGRESS
+    EMIT_PROGRESS = args.progress
     target_type = args.type if args.type != "auto" else detect_target_type(args.target)
 
     if target_type == "person":
@@ -417,7 +460,7 @@ def main():
     elif target_type == "email":
         data = scan_email(args.target)
     elif target_type == "domain":
-        data = scan_domain(args.target)
+        data = scan_domain(args.target, args.active_probes)
     elif target_type == "ip":
         data = scan_ip(args.target)
     elif target_type.startswith("crypto"):
@@ -426,13 +469,23 @@ def main():
         data = scan_file(args.target)
     elif target_type == "darkweb":
         data = scan_darkweb(args.target)
+    elif target_type == "phone":
+        data = {"target": args.target, "type": "phone", "error": "Phone investigation is unavailable: no provider is configured.", "unsupported": True}
+        source_event("phone", "Phone provider", "unavailable", error=data["error"])
     else:
-        data = scan_person(args.target)
+        data = {"target": args.target, "type": target_type, "error": "Unsupported target type", "unsupported": True}
 
+    data["schema_version"] = 1
+    data["observed_at"] = datetime.utcnow().isoformat() + "Z"
+    data["sources"] = SOURCE_EVENTS
     if args.json:
         print(json.dumps(data, indent=2))
     else:
         render_cli(data)
+    if data.get("error") or data.get("unsupported"):
+        return 2
+    failed = any(s["status"] == "failed" for s in SOURCE_EVENTS)
+    return 3 if failed else 0
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

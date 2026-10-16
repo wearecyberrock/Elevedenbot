@@ -3,6 +3,7 @@ const { validateField } = require('./validators');
 const crypto = require('crypto');
 const runtime = require('./runtime');
 const fs = require('fs');
+const { Buffer } = require('buffer');
 
 /**
  * Builds an argument array safely by substituting placeholder values.
@@ -67,8 +68,8 @@ class CommandRunner {
     this.activeProcesses = new Map(); // runId -> childProcess
   }
 
-  startCommand({ toolId, commandId, fieldValues, cwd = '~', userAccount = 'local-operator' }) {
-    const runId = crypto.randomUUID();
+  startCommand({ toolId, commandId, fieldValues, cwd = '~', userAccount = 'local-operator', runId = crypto.randomUUID() }) {
+    if (!/^[a-f0-9-]{36}$/i.test(runId) || this.activeProcesses.has(runId)) throw new Error('Choose a unique run ID.');
     const startTime = Date.now();
 
     // 1. Verify Tool exists
@@ -180,6 +181,8 @@ class CommandRunner {
 
     let stdoutAcc = '';
     let stderrAcc = '';
+    const outputLimit = Math.min(2 * 1024 * 1024, Math.max(1024, tool.max_output_bytes || 2 * 1024 * 1024));
+    let outputBytes = 0, outputTruncated = false, settled = false;
     const timeoutMs = (tool.timeout_seconds || 30) * 1000;
 
     // Send instant terminal prompt echo
@@ -200,23 +203,37 @@ class CommandRunner {
       killedDueToTimeout = true;
       this.io.emit('run_output', { runId, stream: 'stderr', chunk: `\n[TIMEOUT] Process exceeded timeout limit of ${tool.timeout_seconds || 30}s. Terminating.` });
       try {
-        child.kill('SIGTERM');
+        child.kill('SIGKILL');
       } catch (e) {}
     }, timeoutMs);
 
     child.stdout.on('data', (data) => {
-      const text = data.toString('utf8');
+      if (settled || outputTruncated) return;
+      const remaining = Math.max(0, outputLimit - outputBytes);
+      const chunk = Buffer.from(data);
+      let text = chunk.subarray(0, remaining).toString('utf8');
+      while (Buffer.byteLength(text) > remaining) text = text.slice(0, -1);
+      outputBytes += Math.max(chunk.length, Buffer.byteLength(text));
       stdoutAcc += text;
       this.io.emit('run_output', { runId, stream: 'stdout', chunk: text });
+      if (outputBytes > outputLimit) { outputTruncated = true; child.kill('SIGKILL'); }
     });
 
     child.stderr.on('data', (data) => {
-      const text = data.toString('utf8');
+      if (settled || outputTruncated) return;
+      const remaining = Math.max(0, outputLimit - outputBytes);
+      const chunk = Buffer.from(data);
+      let text = chunk.subarray(0, remaining).toString('utf8');
+      while (Buffer.byteLength(text) > remaining) text = text.slice(0, -1);
+      outputBytes += Math.max(chunk.length, Buffer.byteLength(text));
       stderrAcc += text;
       this.io.emit('run_output', { runId, stream: 'stderr', chunk: text });
+      if (outputBytes > outputLimit) { outputTruncated = true; child.kill('SIGKILL'); }
     });
 
     child.on('error', (err) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       this.activeProcesses.delete(runId);
       const endTime = Date.now();
@@ -242,6 +259,8 @@ class CommandRunner {
     });
 
     child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       this.activeProcesses.delete(runId);
       const endTime = Date.now();
@@ -260,7 +279,9 @@ class CommandRunner {
         exitCode: code,
         stdout: stdoutAcc,
         stderr: stderrAcc,
-        durationMs
+        durationMs,
+        timedOut: killedDueToTimeout,
+        outputTruncated
       });
     });
 
@@ -288,7 +309,7 @@ class CommandRunner {
     return this.runCommand({ toolId, commandId, fieldValues, cwd });
   }
 
-  startChainCommand({ chainId, chainName, compiledCommand, cwd = '~', userAccount = 'local-operator' }) {
+  startChainCommand({ chainId, chainName, compiledCommand, cwd = '~', userAccount = 'local-operator', maxOutputBytes = 2 * 1024 * 1024, timeoutMs = 120000 }) {
     if (!compiledCommand || typeof compiledCommand !== 'string' || !compiledCommand.trim()) {
       throw new Error('Missing or empty chained command string.');
     }
@@ -356,7 +377,9 @@ class CommandRunner {
 
     let stdoutAcc = '';
     let stderrAcc = '';
-    const timeoutMs = 120000;
+    const outputLimit = Math.min(2 * 1024 * 1024, Math.max(1024, Number(maxOutputBytes) || 2 * 1024 * 1024));
+    let outputBytes = 0, outputTruncated = false, settled = false;
+    timeoutMs = Math.min(120000, Math.max(1, Number(timeoutMs) || 120000));
 
     const initialPrompt = `shell:${promptDisplay}$ ${fullCmdStr}\n`;
     this.io.emit('run_output', { runId, stream: 'stdout', chunk: initialPrompt });
@@ -372,23 +395,37 @@ class CommandRunner {
 
     const timer = setTimeout(() => {
       killedDueToTimeout = true;
-      this.io.emit('run_output', { runId, stream: 'stderr', chunk: `\n[TIMEOUT] Custom Chain exceeded timeout limit of 120s. Terminating.` });
-      try { child.kill('SIGTERM'); } catch (e) {}
+      this.io.emit('run_output', { runId, stream: 'stderr', chunk: `\n[TIMEOUT] Custom Chain exceeded timeout limit of ${timeoutMs / 1000}s. Terminating.` });
+      try { child.kill('SIGKILL'); } catch (e) {}
     }, timeoutMs);
 
     child.stdout.on('data', (data) => {
-      const text = data.toString('utf8');
+      if (settled || outputTruncated) return;
+      const remaining = Math.max(0, outputLimit - outputBytes);
+      const chunk = Buffer.from(data);
+      let text = chunk.subarray(0, remaining).toString('utf8');
+      while (Buffer.byteLength(text) > remaining) text = text.slice(0, -1);
+      outputBytes += Math.max(chunk.length, Buffer.byteLength(text));
       stdoutAcc += text;
       this.io.emit('run_output', { runId, stream: 'stdout', chunk: text });
+      if (outputBytes > outputLimit) { outputTruncated = true; child.kill('SIGKILL'); }
     });
 
     child.stderr.on('data', (data) => {
-      const text = data.toString('utf8');
+      if (settled || outputTruncated) return;
+      const remaining = Math.max(0, outputLimit - outputBytes);
+      const chunk = Buffer.from(data);
+      let text = chunk.subarray(0, remaining).toString('utf8');
+      while (Buffer.byteLength(text) > remaining) text = text.slice(0, -1);
+      outputBytes += Math.max(chunk.length, Buffer.byteLength(text));
       stderrAcc += text;
       this.io.emit('run_output', { runId, stream: 'stderr', chunk: text });
+      if (outputBytes > outputLimit) { outputTruncated = true; child.kill('SIGKILL'); }
     });
 
     child.on('error', (err) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       this.activeProcesses.delete(runId);
       const endTime = Date.now();
@@ -414,6 +451,8 @@ class CommandRunner {
     });
 
     child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       this.activeProcesses.delete(runId);
       const endTime = Date.now();
@@ -433,7 +472,8 @@ class CommandRunner {
         stdout: stdoutAcc,
         stderr: stderrAcc,
         durationMs,
-        timedOut: killedDueToTimeout
+        timedOut: killedDueToTimeout,
+        outputTruncated
       });
     });
 

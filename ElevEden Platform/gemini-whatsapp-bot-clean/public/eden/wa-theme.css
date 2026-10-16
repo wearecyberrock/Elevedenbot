@@ -173,6 +173,16 @@ html.wa body[data-workspace=platform] .col>main{padding-top:0}
 html.wa .panel{overflow:visible}
 html.wa .panel>header{gap:12px;flex-wrap:wrap}
 html.wa .panel>header>span{flex-wrap:wrap}
+/* Pairing fields share the card width; the action never sacrifices its label. */
+html.wa .qrwrap{min-width:0;align-items:stretch}
+html.wa .qrframe{align-self:center;width:min(240px,100%);height:auto;aspect-ratio:1;flex-shrink:0}
+html.wa .qrframe img{min-width:0;max-width:100%;object-fit:contain}
+html.wa .qrmsg{max-width:100%}
+html.wa .pairing-block{width:100%;min-width:0}
+html.wa .pairing-row{display:flex;flex-wrap:wrap;align-items:start;gap:8px;margin-bottom:10px}
+html.wa .pairing-row .pairing-phone{flex:1 1 160px;width:100%;min-width:0}
+html.wa .pairing-row #getPairCodeBtn{flex:0 0 auto;max-width:100%;white-space:nowrap}
+html.wa .pairing-links{overflow-wrap:anywhere}
 html.wa .split{height:auto;min-height:0;grid-template-columns:minmax(210px,280px) minmax(0,1fr);grid-template-rows:auto;align-items:start}
 html.wa .people{height:auto;max-height:none;overflow:visible}
 html.wa .chat-main{height:auto;min-height:320px;overflow:visible;border-left:1px solid var(--wa-line)}
