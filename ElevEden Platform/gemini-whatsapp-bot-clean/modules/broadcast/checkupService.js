@@ -1,5 +1,20 @@
 const fs = require('fs');
 const path = require('path');
+const { scriptFrom } = require('../business/salesPlaybook');
+
+// The lead said they are going away for now (sleep, work, later): no automatic chase in this session.
+const AWAY = /\b(?:sleep(?:ing|y)?|bed(?:time)?|good ?night|gn|tired|busy|at work|working|driving|later|tomorrow|talk soon|ttyl|brb|gtg|got(?:ta)? go|in class|at church)\b|\b(?:me|mi) a go\b/i;
+
+// The playbook's link step (cached by file time), so follow-ups use the client's own wording.
+const PLAYBOOK_FILE = path.join(__dirname, '..', '..', 'knowledge', 'playbook.md');
+let playbookCache = { mtime: 0, script: null };
+function playbookScript() {
+  try {
+    const mtime = fs.statSync(PLAYBOOK_FILE).mtimeMs;
+    if (mtime !== playbookCache.mtime) playbookCache = { mtime, script: scriptFrom(fs.readFileSync(PLAYBOOK_FILE, 'utf8')) };
+    return playbookCache.script;
+  } catch { return null; }
+}
 
 // Persistent Hunt Mode state (Global & Per-Chat)
 const HUNT_MODE_FILE = path.join(__dirname, '..', '..', 'data', 'hunt_mode.json');
@@ -103,6 +118,9 @@ function startColdLeadWatcher(io, context) {
       if (/^(no\.?\s*thank|no thanks|not interested|bye|goodbye|stop|have a (good|great) day)/i.test(lastUserText)) {
         continue;
       }
+      // They said they are going to sleep, are busy or will come back later: do not chase them minutes later
+      // (a lead was asked "Did you sleep well?" five minutes after saying "Me a go sleep").
+      if (AWAY.test(lastUserText)) continue;
 
       const lastTime = Number(lastMsg.time || lastMsg.at || 0);
       if (!lastTime) continue;
@@ -144,12 +162,23 @@ ${transcript}
 
 Write a short, natural 1-to-2 sentence follow-up WhatsApp message:
 1. Start warmly like "Hey, are you still on board?" or "Hey! Just checking if you're still with me—"
-2. Mention a specific, relevant extra value we provide that directly connects to what they just asked about (for example: we provide live step-by-step trading sessions, 1-on-1 mentorship, risk management guidance, and a free demo account setup walkthrough so beginners can practice and learn much faster without guessing on their own).
+2. Bring them back to the next step of the BURMONTE sales process (account setup, their trading goals, choosing a package or payment). Do NOT mention anything unrelated they talked about (food, sleep, personal life). You may mention one relevant thing we provide (live step-by-step trading sessions, 1-on-1 mentorship, risk management guidance).
 3. End with a friendly, low-pressure question to re-engage them.
 4. Output ONLY the message text to send, no quotes.`;
 
         let followUpText = '';
-        try {
+        // While the setup step is still open, follow up in the playbook's own words with the link: no AI call,
+        // no tokens, no drifting into whatever the lead chatted about.
+        const script = playbookScript();
+        const hasAccount = profile?.journey?.facts?.account?.value === 'existing';
+        if (!huntActive && script && !hasAccount) {
+          const first = String(name || profile?.journey?.facts?.name?.value || '').trim().split(/\s+/)[0];
+          const hey = first ? `Hey ${first},` : 'Hey,';
+          followUpText = alreadySentLink
+            ? `${hey} were you able to create your Deriv account with the setup link? ${script.closing}`
+            : `${hey} whenever you’re ready, the first step is to create your Deriv account through our setup link:\n\n${script.link}\n\n${script.closing}`;
+        }
+        if (!followUpText) try {
           followUpText = (await llm.textCompletion(prompt, { prefer: 'gemini' })).trim().replace(/^["']|["']$/g, '');
         } catch (aiErr) {
           followUpText = "Hey, are you still on board? We also provide step-by-step live trading walkthroughs, mentorship, and a free demo setup guide so you don't have to figure it out alone—would you like me to walk you through how we get beginners started?";

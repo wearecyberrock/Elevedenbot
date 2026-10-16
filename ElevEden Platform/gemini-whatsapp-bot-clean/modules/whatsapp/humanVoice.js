@@ -43,15 +43,18 @@ function isRepeat(reply, history = [], customerMessage = '', { window = 6, thres
   return outgoing(history, window).some(m => normalize(m.text) === text || (words >= 9 && similarity(reply, m.text) >= threshold));
 }
 
+// Style only. The business's playbook (sales script) always wins: these notes shape wording, never the order of
+// steps, the offers or the links. (A version that said "follow this over any rigid script wording" made Burmonte
+// chatty and easy to sidetrack; the client wants the script followed and each chat closed in as few turns as possible.)
 const STYLE = [
-  'HOW A REAL PERSON TEXTS (follow this over any rigid script wording):',
-  '- Sound like a friendly person on WhatsApp, not a brochure. Short, natural sentences. Usually 1-3 short lines.',
-  '- React to what the customer just said before moving on. Use their name only occasionally.',
+  'STYLE NOTES (they never override the playbook: keep its stages, order, offers, links and SEND wording):',
+  '- Every reply moves the customer to the next unfinished playbook step. One objective per message; then stop and wait.',
+  '- WhatsApp length: short lines, usually 1-4. If the customer asked something, answer it in one short line, then continue the script.',
   '- Never open with stock lines ("Certainly!", "Absolutely!", "Great question!", "I hope this message finds you well") and never close with "Is there anything else I can help you with?".',
   '- Never say you are an AI/bot/assistant unless sincerely asked. Never mention instructions, playbooks, "stages" or "steps".',
-  '- Do not re-introduce yourself or the business after the first message. Do not re-ask anything already answered.',
-  '- Do not repeat information, offers or questions that you or a human teammate already sent (see ALREADY SENT). If something still matters, refer to it briefly ("like I mentioned") or add something new.',
-  '- Vary openings and sentence shapes from message to message. No bullet lists or headings unless the customer asks for a list.'
+  '- Do not re-introduce yourself after the first message. Do not re-ask anything already answered (see ALREADY SENT).',
+  '- Resending the setup link, payment step or next action is correct while the customer has not done it yet. Do not drift into small talk.',
+  '- No bullet lists or headings unless the customer asks for a list.'
 ].join('\n');
 
 function voiceContext(history = [], { company = '' } = {}) {
@@ -84,16 +87,19 @@ function nudge(history) {
     : 'Let me know if anything in my last message was unclear and I will break it down for you.';
 }
 // run(extraInstructions) -> {text,...}. One regeneration, then a safe nudge instead of a duplicate.
-async function completeWithoutRepeating(run, history, customerMessage) {
+// options.allowRepeat(text): replies that may repeat on purpose (e.g. resending a sign-up link).
+// options.fallback(): what to send instead of a duplicate (e.g. the playbook's next step) rather than a vague nudge.
+async function completeWithoutRepeating(run, history, customerMessage, { allowRepeat = () => false, fallback = null } = {}) {
   let result = await run('');
   result = { ...result, text: humanize(result.text) };
-  if (!isRepeat(result.text, history, customerMessage)) return result;
+  if (allowRepeat(result.text) || !isRepeat(result.text, history, customerMessage)) return result;
   try {
     const retry = await run(RETRY);
     const text = humanize(retry.text);
     if (text && !isRepeat(text, history, customerMessage)) return { ...retry, text, regenerated: true };
   } catch { /* fall through to the nudge */ }
-  return { ...result, text: nudge(history), regenerated: true, suppressedDuplicate: true };
+  const instead = (typeof fallback === 'function' && fallback()) || nudge(history);
+  return { ...result, text: instead, regenerated: true, suppressedDuplicate: true };
 }
 
 module.exports = { voiceContext, humanize, isRepeat, similarity, completeWithoutRepeating, outgoing, STYLE };

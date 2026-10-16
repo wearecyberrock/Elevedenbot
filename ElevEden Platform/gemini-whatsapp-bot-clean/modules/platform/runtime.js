@@ -8,6 +8,7 @@ const {
   digest,
   clone,
   PlatformError,
+  MAX_INSTRUCTIONS,
 } = require("./contracts");
 const { canAccessTenant } = require("../access/policy");
 const ACTIVE = new Set(["queued", "running"]);
@@ -290,7 +291,7 @@ class PlatformRuntime {
         ephemeralInputs: options.ephemeralInputs === true,
         contextInstructions: String(raw.contextInstructions || "").slice(
           0,
-          40000,
+          MAX_INSTRUCTIONS,
         ),
         steps: normalSteps,
         results: {},

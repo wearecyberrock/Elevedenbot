@@ -72,7 +72,7 @@ function botDefinition(input) {
     openSource: input.openSource === true,
     version: String(input.version || "1"),
     capabilities: capabilities(input.capabilities),
-    instructions: String(input.instructions || "").slice(0, 40000),
+    instructions: String(input.instructions || "").slice(0, MAX_INSTRUCTIONS),
     providers: (input.providers || []).map(id),
     tools: (input.tools || []).map(id),
     delegates: (input.delegates || []).map(id),
@@ -171,7 +171,11 @@ function providerDefinition(input) {
   }
   return p;
 }
+// Characters of bot instructions kept per request. A business playbook (Burmonte: about 36,000 with its system
+// prompt) must fit whole with room for the customer context, so callers put the playbook first.
+const MAX_INSTRUCTIONS = 60000;
 module.exports = {
+  MAX_INSTRUCTIONS,
   PlatformError,
   assert,
   id,
