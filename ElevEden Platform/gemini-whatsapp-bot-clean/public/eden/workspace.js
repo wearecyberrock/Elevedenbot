@@ -11,6 +11,9 @@
   surface.innerHTML='<header class="hud-head"><div><span class="hud-parent">Workspace / </span><h1 class="hud-title"></h1></div><p class="hud-status" role="status"></p><i class="hud-progress" aria-hidden="true"></i></header><div class="hud-loading" role="status" hidden><b class="hud-loading-title"></b><p class="hud-loading-note"></p><button type="button" class="btn btn-sm hud-retry" hidden>Try again</button></div><div class="hud-content"><iframe data-eden-app title="App workspace" scrolling="no"></iframe></div>';
   document.body.append(surface,presence);
   const frame=surface.querySelector('iframe'),status=surface.querySelector('.hud-status'),loader=surface.querySelector('.hud-loading');
+  const appHero=document.createElement('div');appHero.className='hud-app-hero';appHero.hidden=true;
+  surface.querySelector('.hud-content').prepend(appHero);
+  let presentation='compact';
   let current=null,loadTimer,appObserver,detachFrame,conversation=null,conversationSlot=null,chatOpen=false;
   let savedScroll=0,savedFocus=null,lowPower=false,loadTick,loadStarted=0;
   const appDocuments=new Set();
@@ -36,6 +39,8 @@
    document.body.dataset.hudMode=mode;
    document.body.style.setProperty('--accent',accent);document.body.style.setProperty('--edge',accent+'44');
    core.setColors({blue:accent,cyan:accent,violet:secondary,orange:secondary});
+   if(mode==='chappa')core.setColors({blue:accent,cyan:'#ff7484',violet:'#9e2648',orange:'#24cb87',ink:'#fff1f4',soft:'#e0a3ae'});
+   core.setIdentity?.(mode==='chappa'?{eyebrow:'EDEN',label:'CHAPPA'}:{});
    surface.querySelector('.hud-title').textContent=title;frame.title=title+' workspace';
    document.querySelectorAll('.app-nav a').forEach(a=>{const p=new URL(a.href).pathname;const active=p!=='/hub'&&u.pathname.startsWith(p);a.toggleAttribute('data-hud-current',active);if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
    document.querySelector('.app-toolkit')?.toggleAttribute('data-current',mode!=='eden');
@@ -48,6 +53,20 @@
    if(from.width&&to.width)host.animate(reduced?[{opacity:.45},{opacity:1}]:[{transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(${from.width/to.width})`},{transform:'none'}],{duration:reduced?100:360,easing:'cubic-bezier(.2,.8,.2,1)'});
    core.resize?.();
   }
+  function setPresentation({workspace,mode='compact',identity:brand}={}){
+   if(!current||workspace!=='chappa'||identity(new URL(current,location.origin))[0]!==workspace)return false;
+   if(!['hero','compact'].includes(mode))return false;
+   presentation=mode;
+   surface.dataset.presentation=mode;
+   // Results may arrive while Eden's global conversation is open. Remember the
+   // app's latest layout without taking the shared core away from that conversation.
+   if(chatOpen){appHero.hidden=mode!=='hero';return true;}
+   const from=host.getBoundingClientRect();
+   appHero.hidden=mode!=='hero';presence.hidden=mode==='hero';
+   (mode==='hero'?appHero:presence).append(host);
+   core.setIdentity?.(brand||{eyebrow:'EDEN',label:'CHAPPA'});
+   morph(from);return true;
+  }
   function setHistory(push=true){const state={edenHud:true,url:current||'/hub',conversation:chatOpen};history[push?'pushState':'replaceState'](state,'',state.url);}
   function attachConversation(panel,slot){conversation=panel;conversationSlot=slot;}
   function openConversation(push=true){
@@ -56,6 +75,7 @@
    savedFocus=frame.contentDocument?.activeElement||document.activeElement;
    try{while(savedFocus?.tagName==='IFRAME'&&savedFocus.contentDocument?.activeElement)savedFocus=savedFocus.contentDocument.activeElement;}catch{}
    chatOpen=true;surface.hidden=true;homePage.hidden=true;presence.hidden=true;
+   core.setIdentity?.({});
    conversation.hidden=false;document.body.append(conversation);conversation.querySelector('.edc-core-slot').append(host);
    document.body.dataset.edenConversation='true';presence.setAttribute('aria-expanded','true');
    scrollTo(0,0);morph(from);if(push)setHistory();return true;
@@ -64,7 +84,8 @@
    if(!chatOpen)return false;
    const from=host.getBoundingClientRect();chatOpen=false;
    delete document.body.dataset.edenConversation;conversation.hidden=true;conversationSlot.after(conversation);
-   surface.hidden=false;presence.hidden=false;presence.append(host);presence.setAttribute('aria-expanded','false');
+   surface.hidden=false;presence.hidden=presentation==='hero';(presentation==='hero'?appHero:presence).append(host);presence.setAttribute('aria-expanded','false');
+   if(identity(new URL(current,location.origin))[0]==='chappa')core.setIdentity?.({eyebrow:'EDEN',label:'CHAPPA'});
    morph(from);if(push)setHistory();
    const restoring=current;
    requestAnimationFrame(()=>{if(chatOpen||current!==restoring)return;savedFocus?.isConnected&&savedFocus.focus?.({preventScroll:true});scrollTo(0,savedScroll);});
@@ -81,6 +102,7 @@
    if(!current)return;const from=host.getBoundingClientRect();current=null;
    detachFrame?.();detachFrame=null;appObserver?.disconnect();clearTimeout(loadTimer);loaded();
    frame.removeAttribute('src');surface.hidden=true;presence.hidden=true;homePage.hidden=false;homeSlot.after(host);
+   appHero.hidden=true;presentation='compact';delete surface.dataset.presentation;core.setIdentity?.({});
    if(conversation){conversation.hidden=false;conversationSlot.after(conversation);}
    document.body.dataset.hudState='home';delete document.body.dataset.edenConversation;
    document.body.dataset.hudMode='eden';document.body.style.removeProperty('--accent');document.body.style.removeProperty('--edge');
@@ -96,6 +118,7 @@
    const url=u.pathname+u.search+u.hash;if(current===url)return true;
    document.querySelectorAll('.app-menu[open]').forEach(m=>m.open=false);
    const from=host.getBoundingClientRect();current=url;homePage.hidden=true;presence.hidden=false;presence.append(host);surface.hidden=false;
+   appHero.hidden=true;presentation='compact';delete surface.dataset.presentation;
    if(conversation)conversation.hidden=true;
    document.body.dataset.hudState='app';paint(u);scrollTo(0,0);morph(from);core.setState('navigating');
    status.textContent='';loading(frame.title.replace(/ workspace$/,''));if(push)setHistory();
@@ -144,7 +167,7 @@
   new MutationObserver(()=>{for(const doc of appDocuments)doc.documentElement.dataset.theme=document.documentElement.dataset.theme;}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
   const reopen=new URLSearchParams(location.search).get('open');history.replaceState({edenHud:true,url:'/hub'},'','/hub');document.body.dataset.hudState='home';
   if(reopen&&allowed(reopen))navigate(reopen);
-  return {navigate,home,core,power,attachConversation,openConversation,closeConversation,current:()=>current,conversation:()=>chatOpen};
+  return {navigate,home,core,power,setPresentation,attachConversation,openConversation,closeConversation,current:()=>current,conversation:()=>chatOpen};
  }
  window.EdenWorkspace=window.top===window.self?createHUD():null;
 

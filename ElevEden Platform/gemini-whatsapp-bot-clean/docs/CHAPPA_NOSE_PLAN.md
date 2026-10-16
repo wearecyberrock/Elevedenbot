@@ -12,7 +12,7 @@ Chappa opens like a modern AI workspace: a striking central reactor, small **EDE
 
 Use **Nose** as the visible product name. The personality can take inspiration from Jamaican “fass” / curiosity, without obscuring what the skill does. Keep `super_osint` and its command IDs as compatibility identifiers so saved jobs, history and integrations continue to resolve.
 
-The primary navigation is **Conversation · Skills · Help · Settings**. Recent investigations and jobs belong in a small collapsible activity rail. Remove `ls`, `cd`, `cat`, `ps`, `clear`, filesystem tools and setup controls from the primary skill menu. Keep their backend definitions where the runtime or history still needs them.
+The primary navigation is **Conversation · Skills · Help · Settings**. Recent investigations use a case selector in Nose; saved jobs and execution history open from Settings. Remove `ls`, `cd`, `cat`, `ps`, `clear`, filesystem tools and setup controls from the primary skill menu. Keep their backend definitions where the runtime or history still needs them.
 
 ## 1. Chappa's main experience
 
@@ -104,7 +104,7 @@ The old OSINT document's standalone Sherlock/Maigret/etc. inventory is stale aft
 
 ## 5. One result contract and job lifecycle
 
-Reuse `CommandRunner` run IDs, cancellation, timeout and persisted artifacts. The existing `/api/osint/scan` separately spawns Python and needs to become an adapter over the same job service, rather than a second execution system.
+Reuse `CommandRunner` run IDs, cancellation, timeout and persisted artifacts. The baseline `/api/osint/scan` separately spawned Python. It is now an adapter over the same job service, rather than a second execution system.
 
 Proposed versioned model:
 

@@ -87,20 +87,16 @@ function resolveWorkspace(input = "~") {
 function toolState(tool) {
   const binary = availability(tool.binary);
   if (tool.id === "gods_eye_view") {
-    const hasDir = !!process.env.CHAPPA_GODEYE_DIR ||
-      (process.platform === "win32"
-        ? (fs.existsSync("\\\\wsl$\\Ubuntu\\home\\code\\gods-eye-view") || fs.existsSync("\\\\wsl.localhost\\Ubuntu\\home\\code\\gods-eye-view"))
-        : fs.existsSync("/home/code/gods-eye-view"));
-    if (!hasDir && !process.env.CHAPPA_GODEYE_URL) {
+    if (!process.env.CHAPPA_GODEYE_URL || !process.env.CHAPPA_GODEYE_HEALTH_MARKER) {
       return {
         state: "not_configured",
         reason:
-          "Set CHAPPA_GODEYE_DIR and a reachable CHAPPA_GODEYE_URL for the optional viewer.",
+          "Configure the optional production viewer service URL and health marker; see Map settings for diagnostics.",
       };
     }
     return {
-      state: "installed",
-      reason: "3D Geospatial intelligence console ready.",
+      state: "configured",
+      reason: "Viewer configuration is present. Map status verifies service reachability; the renderer and entity bridge remain unverified.",
     };
   }
   return {

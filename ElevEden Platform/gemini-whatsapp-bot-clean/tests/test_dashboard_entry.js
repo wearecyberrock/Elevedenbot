@@ -6,7 +6,9 @@ const runtime=require('../modules/platform/createPlatform').createPlatform({root
 require('../modules/platform/createPlatform').syncBusiness(runtime,{id:'primary',label:'BURMONTE',playbook:'Business SOP',credentials:[]});
 require('../modules/platform/routes').installPlatformRoutes(app,runtime);
 require('../modules/access/botRoutes').installBotRoutes(app,{runtime,access});
-app.get('/socket.io/socket.io.js',(req,res)=>res.type('js').send('window.io=()=>({on(){},emit(){}});'));
+app.get('/socket.io/socket.io.js',(req,res)=>res.type('js').send('window.__dashboardSocketEvents={};window.__dashboardSocketWrites=[];window.io=()=>({on:(name,fn)=>(window.__dashboardSocketEvents[name]||=[]).push(fn),emit:(name,data)=>window.__dashboardSocketWrites.push({name,data})});'));
+app.get('/burmonte',(req,res)=>res.sendFile(path.join(root,'public/index.html')));
+app.get('/pairing-layout-fixture',(req,res)=>res.type('html').send('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{display:block;width:100%;border:0}</style></head><body><iframe id="pairingFrame" data-eden-app src="/burmonte" title="Pairing layout fixture"></iframe><script src="/eden/frame.js"></script><script>EdenFrame.fit(document.getElementById("pairingFrame"));</script></body></html>'));
 app.use(express.static(path.join(root,'public')));app.get('/api/business',(req,res)=>res.json({actor:access.public(req.actor),businesses:[{id:'primary',label:'BURMONTE',status:'disconnected'}]}));
 app.get('/api/business/primary/chats',(req,res)=>res.json({chats:{'customer@lid':[{role:'user',text:'Hello again'},{role:'assistant',text:'Welcome back'}]},attention:{},closed:[]}));app.get('/api/business/primary/staff',(req,res)=>res.json({users:[]}));app.get('/api/business/primary/admin-numbers',(req,res)=>res.json({adminNumbers:[]}));
 const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base='http://127.0.0.1:'+server.address().port;
@@ -15,6 +17,50 @@ try{
 const page=await browser.newPage();const errors=[];page.on('pageerror',e=>{errors.push(e.message);});await page.setRequestInterception(true);page.on('request',r=>r.url().startsWith(base)?r.continue():r.respond({status:200,body:''}));
 await page.evaluateOnNewDocument(()=>{document.addEventListener('DOMContentLoaded',()=>{const style=document.createElement('style');style.textContent='button{transition:none!important}';document.head.append(style);});window.SpeechRecognition=class {constructor(){window.testRecognition=this;}start(){}abort(){this.onend?.();}};});
 async function skip(){await page.waitForSelector('.eden-boot[open]');assert.equal(await page.$eval('#credentials',e=>e.hidden),true);await page.click('.eden-skip');await page.waitForSelector('#credentials:not([hidden])');}
+async function checkPairingCard(){
+  const pairing=await browser.newPage();pairing.on('pageerror',e=>errors.push(e.message));
+  await pairing.setRequestInterception(true);pairing.on('request',r=>r.url().startsWith(base)?r.continue():r.respond({status:200,body:''}));
+  await pairing.evaluateOnNewDocument(()=>{localStorage.setItem('burmonte_tab','settings');window.__pairingAlerts=[];window.alert=text=>window.__pairingAlerts.push(text);});
+  try{
+    await pairing.goto(base+'/pairing-layout-fixture');
+    await pairing.waitForFunction(()=>document.querySelector('#pairingFrame').contentWindow.__dashboardSocketEvents?.pairing_code);
+    const frame=pairing.frames().find(f=>new URL(f.url()).pathname==='/burmonte');
+    const image='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><rect width="240" height="240" fill="white"/><path d="M24 24h60v60H24zM156 24h60v60h-60zM24 156h60v60H24z" fill="black"/></svg>');
+    async function fits(width,state){
+      await pairing.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const result=await frame.evaluate(()=>{
+        const card=document.querySelector('.panel.qr').getBoundingClientRect();
+        const selectors=['.qrframe','#qrcode','.pairing-block','.pairing-row','#pairPhoneInput','#getPairCodeBtn','.pairing-links','.pairing-links a','#pairCodeBox'];
+        const outside=selectors.flatMap(s=>[...document.querySelectorAll(s)]).filter(e=>e.getClientRects().length).filter(e=>{const r=e.getBoundingClientRect();return r.left<card.left-1||r.right>card.right+1||r.bottom>card.bottom+1;}).map(e=>e.id||e.className||e.tagName);
+        const qr=document.querySelector('.qrframe').getBoundingClientRect(),button=document.getElementById('getPairCodeBtn');
+        return {outside,square:Math.abs(qr.width-qr.height)<=1,buttonFits:button.scrollWidth<=button.clientWidth+1,nowrap:getComputedStyle(button).whiteSpace==='nowrap',pageFits:document.documentElement.scrollWidth<=innerWidth};
+      });
+      assert.deepEqual(result,{outside:[],square:true,buttonFits:true,nowrap:true,pageFits:true},'pairing fits '+width+'px '+state);
+      assert(await pairing.evaluate(()=>{const f=document.getElementById('pairingFrame'),d=f.contentDocument;return f.getBoundingClientRect().height+2>=d.body.getBoundingClientRect().height;}),'outer frame contains pairing '+width+'px '+state);
+    }
+    for(const width of [1280,1100,1024,980,960,390,320]){
+      await pairing.setViewport({width,height:720});
+      await frame.evaluate(url=>{document.getElementById('pairCodeBox').style.display='none';document.getElementById('getPairCodeBtn').textContent='Get Code';document.getElementById('getPairCodeBtn').disabled=false;for(const fn of window.__dashboardSocketEvents.qr)fn(url);document.getElementById('qrAge').textContent='Code refreshed 0s ago. It renews on its own.';},image);
+      await frame.waitForFunction(()=>document.getElementById('qrcode').complete&&document.getElementById('qrcode').naturalWidth>0);
+      await pairing.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      await fits(width,'QR');
+      const initialHeight=await pairing.$eval('#pairingFrame',e=>e.getBoundingClientRect().height);
+      await frame.evaluate(()=>{const b=document.getElementById('getPairCodeBtn');b.textContent='Requesting...';b.disabled=true;});
+      await fits(width,'requesting');
+      await frame.evaluate(()=>{for(const fn of window.__dashboardSocketEvents.pairing_code)fn({code:'ABCD-1234'});});
+      await pairing.waitForFunction(h=>document.getElementById('pairingFrame').getBoundingClientRect().height>h+20,{},initialHeight);
+      await fits(width,'code');
+      await frame.evaluate(()=>{document.getElementById('pairCodeBox').style.display='none';});
+      await pairing.waitForFunction(h=>document.getElementById('pairingFrame').getBoundingClientRect().height<=h+2,{},initialHeight);
+      await frame.evaluate(()=>{for(const fn of window.__dashboardSocketEvents.pairing_code_error)fn({error:'Mock pairing unavailable'});});
+      assert.equal(await frame.evaluate(()=>window.__pairingAlerts.at(-1)),'Pairing Code Error: Mock pairing unavailable');
+      assert.equal(await frame.$eval('#getPairCodeBtn',e=>e.disabled),false);
+      await fits(width,'error');
+      await frame.evaluate(()=>{showTab('live');showTab('settings');});
+    }
+    assert.equal(await frame.evaluate(()=>window.__dashboardSocketWrites.filter(e=>e.name==='request_pairing_code').length),0,'rendering and navigation never request pairing');
+  }finally{await pairing.close();}
+}
 await page.goto(base+'/chappa/');assert(page.url().includes('bot=chappa'));await page.waitForSelector('.eden-chappa[open]');assert.equal(await page.$eval('.eden-title',e=>e.textContent),'CHAPPA');await skip();
 await page.goto(base+'/login');await page.waitForSelector('.eden-sys[open]');assert.equal(await page.$eval('#credentials',e=>e.hidden),true);assert.equal(await page.evaluate(async()=> (await fetch('/eden/eden-boot.mp3')).status),200);assert.equal(await page.evaluate(async()=> (await fetch('/api/business')).status),401);assert.equal(await page.$('.eden-skip, .eden-start'),null);await page.waitForFunction(()=>document.querySelector('.eden-greeting').textContent.includes('Hi, I’m Eden'),{timeout:9000});await page.waitForSelector('#credentials:not([hidden])',{timeout:14000});
 await page.click('#voice');await page.evaluate(()=>window.testRecognition.onresult({results:[[{transcript:'login as creator'}]]}));assert.equal(await page.$eval('[data-role=admin]',e=>e.getAttribute('aria-pressed')),'true');await page.click('[data-role=owner]');
@@ -54,6 +100,7 @@ await page.goto(base+'/studio');await page.waitForSelector('.bot .n');assert.equ
 await page.goto(base+'/system');await page.waitForSelector('#tiles .tile');await Promise.all([page.waitForNavigation(),page.evaluate(()=>[...document.querySelectorAll('#tiles .tile')].find(t=>t.querySelector('h3').textContent==='Settings').click())]);
 await page.waitForFunction(()=>document.querySelector('.tabs [data-tab=settings]').getAttribute('aria-selected')==='true');
 assert.equal(await page.$eval('.panel.keys',e=>getComputedStyle(e).display!=='none'),true);
+await checkPairingCard();
 await page.goto(base+'/system');await page.waitForSelector('#tiles .tile');assert.deepEqual(await page.$$eval('#tiles .tile h3',e=>e.map(x=>x.textContent)),['Eden console','Tasks & budgets','System health','Settings','Angel · agent board','Users & access','Catalog & downloads']);await page.waitForFunction(()=>document.querySelectorAll('#tools .tile').length>0&&!document.getElementById('toolsWrap').hidden);
 await Promise.all([page.waitForNavigation(),page.click('#tiles .tile')]);assert.equal(new URL(page.url()).pathname,'/');await page.waitForSelector('.brand');assert.equal(await page.$('.eden-sys[open]'),null);
 for(const variant of ['eden','chappa','quantgent']){await page.goto(base+'/login?bot='+variant);await page.waitForSelector('.eden-'+variant+'[open]');await page.setViewport({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:path.join(root,'work/login-'+variant+'-mobile.png')});if(variant==='eden')await page.waitForSelector('#credentials:not([hidden])',{timeout:14000});else await skip();}assert.deepEqual(errors,[]);console.log('PASS: boot before credentials, automatic Eden start-up with live checks, voice role selection, Home apps scoped by role, Eden console routing and permission refusal, Wahgwan Bot with flagship Burmonte, admin System page, theme persistence and mobile layout.');

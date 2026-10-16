@@ -26,6 +26,14 @@ const root=path.resolve(__dirname,'..');
   await open('/chappa/','#command');await stable();
   await page.waitForFunction(()=>parseFloat(document.querySelector('iframe[data-eden-app]').style.height)>1800);
   const corner=await page.$eval('.hud-presence',e=>{const r=e.getBoundingClientRect();return [r.right,r.top,r.width];});assert(corner[0]>1200&&corner[1]<20&&corner[2]<=52);
+  assert.equal(await frame().evaluate(()=>parent.EdenWorkspace.setPresentation({workspace:'chappa',mode:'hero',identity:{eyebrow:'EDEN',label:'CHAPPA'}})),true);
+  await page.waitForFunction(()=>document.querySelector('.hud-app-hero #core')?.clientWidth>160);await stable();
+  assert.equal(await frame().$$('canvas.eden-core-canvas').then(x=>x.length),0,'the hero stays parent-owned');
+  assert.equal(await page.$eval('#core',e=>e.dataset.coreIdentity),'CHAPPA');
+  await page.evaluate(()=>EdenConsole.open());await page.waitForFunction(()=>EdenWorkspace.conversation());
+  await page.evaluate(()=>EdenConsole.close());await page.waitForFunction(()=>!!document.querySelector('.hud-app-hero #core'));await stable();
+  await frame().evaluate(()=>parent.EdenWorkspace.setPresentation({workspace:'chappa',mode:'compact'}));
+  await page.waitForFunction(()=>!document.querySelector('.hud-presence').hidden);
   assert.equal(await frame().evaluate(()=>document.documentElement.scrollHeight<=innerHeight+2),true,'app has no independent vertical scroll');
   await page.mouse.move(600,400);await page.mouse.wheel({deltaY:500});await page.waitForFunction(()=>scrollY>250);assert.equal(await frame().evaluate(()=>scrollY),0);
   // Opening Eden keeps the actual app document, typed draft, and outer page position.

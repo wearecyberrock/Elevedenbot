@@ -67,6 +67,9 @@ function setupChappa(app, io, options = {}) {
   });
 
   app.get('/api/chappa/runtime', (req,res)=>res.json({...runtime.info(),tools:toolLoader.getAll().map(t=>({id:t.id,binary:t.binary,...runtime.toolState(t)}))}));
+  app.get('/api/chappa/commands', (req,res)=>res.json(require('./commands/reference').buildReference(
+    toolLoader.getAll().map(t=>({...t,availability:runtime.toolState(t)})),runtime.info()
+  )));
   app.get('/api/ls', (req,res)=>{try{const dir=runtime.resolveWorkspace(req.query.path||'~');const entries=fs.readdirSync(dir,{withFileTypes:true}).filter(e=>!e.name.startsWith('.')&&!['sessions','sessions_backup','data'].includes(e.name)).slice(0,1000).map(e=>({name:e.name,dir:e.isDirectory(),symlink:e.isSymbolicLink()}));res.json({path:dir,entries});}catch(e){res.status(400).json({error:e.message});}});
   app.get('/api/inspect',(req,res)=>{try{const file=runtime.resolveWorkspace(req.query.path);const stat=fs.statSync(file);if(!stat.isFile()||stat.size>256000)throw new Error('Choose a text file smaller than 256 KB.');const content=fs.readFileSync(file);const binary=content.includes(0);res.json({path:file,binary,text:binary?'':content.toString('utf8')});}catch(e){res.status(400).json({error:e.message});}});
   app.post('/api/open-external',express.json(),async(req,res)=>{
@@ -159,178 +162,23 @@ Provide a direct, technical breakdown:
 3. Immediate remediation or hardening actions`;
 
       const analysis = await llm.textCompletion(prompt, { prefer: 'gemini', temperature: 0.2, botId:'chappa' });
-      res.json({ analysis });
+      res.json({ analysis, review: analysis, suggestedCommands: [] });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
   });
 
-  // God's Eye View 3D Recon Server Controller
-  let godEyeProcess = null;
+  // Authenticated production viewer transport; no dev-server or download fallback.
+  const viewerService = require('./viewer/routes').registerViewer(app, options.viewer || {});
 
-  async function checkPort4173() {
-    return new Promise((resolve) => {
-      const net = require('net');
-      const socket = new net.Socket();
-      socket.setTimeout(800);
-      socket.on('connect', () => {
-        socket.destroy();
-        resolve(true);
-      });
-      socket.on('timeout', () => {
-        socket.destroy();
-        resolve(false);
-      });
-      socket.on('error', () => {
-        socket.destroy();
-        resolve(false);
-      });
-      socket.connect(4173, '127.0.0.1');
-    });
-  }
-
-  function getGodEyeConfig(req) {
-    let directory = process.env.CHAPPA_GODEYE_DIR;
-    let url = process.env.CHAPPA_GODEYE_URL;
-
-    if (!directory) {
-      const candidates = [];
-      if (process.platform === 'win32') {
-        candidates.push('\\\\wsl$\\Ubuntu\\home\\code\\gods-eye-view');
-        candidates.push('\\\\wsl.localhost\\Ubuntu\\home\\code\\gods-eye-view');
-      }
-      candidates.push('/home/code/gods-eye-view');
-      if (process.env.HOME) candidates.push(path.join(process.env.HOME, 'gods-eye-view'));
-      candidates.push(path.resolve(process.cwd(), 'gods-eye-view'));
-      candidates.push(path.resolve(__dirname, '../../../gods-eye-view'));
-      for (const cand of candidates) {
-        try {
-          if (fs.existsSync(cand)) {
-            directory = cand;
-            break;
-          }
-        } catch (e) {}
-      }
-    }
-
-    if (!url) {
-      if (req && req.headers && req.headers.host) {
-        const hostOnly = req.headers.host.split(':')[0];
-        url = `http://${hostOnly}:4173`;
-      } else {
-        url = 'http://localhost:4173';
-      }
-    }
-
-    const isConfigured = !!directory || process.platform === 'win32' || fs.existsSync('/home/code/gods-eye-view');
-    return { directory: directory || '/home/code/gods-eye-view', url, configured: isConfigured };
-  }
-
-  app.get('/api/godeye/status', async (req, res) => {
-    const isRunning = await checkPort4173();
-    const cfg = getGodEyeConfig(req);
-    res.json({ running: isRunning, url: cfg.url, configured: cfg.configured, directory: cfg.directory });
+  // Nose owns the scan lifecycle and its legacy /api/osint/scan alias.
+  const nose = require('./nose/routes').registerNoseRoutes(app, {
+    root: options.operationsRoot ? path.join(options.operationsRoot, 'nose') : undefined,
+    ...options.nose,
   });
-
-  app.post('/api/godeye/boot', async (req, res) => {
-    const cfg = getGodEyeConfig(req);
-    const alreadyRunning = await checkPort4173();
-    if (alreadyRunning) {
-      return res.json({ success: true, running: true, url: cfg.url });
-    }
-
-    try {
-      if (process.platform === 'win32') {
-        const distro = runtime.wsl()?.distro || 'Ubuntu';
-        godEyeProcess = spawn('wsl', [
-          '--distribution', distro,
-          '--cd', '/home/code/gods-eye-view',
-          '-e', './node_modules/.bin/vite',
-          '--host', '127.0.0.1',
-          '--port', '4173'
-        ], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-      } else {
-        const directory = cfg.directory;
-        const viteBin = path.join(directory, 'node_modules', '.bin', 'vite');
-        const viteJs = path.join(directory, 'node_modules', 'vite', 'bin', 'vite.js');
-        if (fs.existsSync(viteBin)) {
-          godEyeProcess = spawn(viteBin, ['--host', '127.0.0.1', '--port', '4173'], { cwd: directory, stdio: ['ignore', 'pipe', 'pipe'] });
-        } else if (fs.existsSync(viteJs)) {
-          godEyeProcess = spawn(process.execPath, [viteJs, '--host', '127.0.0.1', '--port', '4173'], { cwd: directory, stdio: ['ignore', 'pipe', 'pipe'] });
-        } else {
-          godEyeProcess = spawn('npx', ['vite', '--host', '127.0.0.1', '--port', '4173'], { cwd: directory, stdio: ['ignore', 'pipe', 'pipe'] });
-        }
-      }
-
-      godEyeProcess.on('error', e => {
-        console.warn('[GodsEye] ' + e.message);
-        godEyeProcess = null;
-      });
-
-      godEyeProcess.stdout?.on('data', (d) => console.log('[GodsEye]', d.toString('utf8').trim()));
-      godEyeProcess.stderr?.on('data', (d) => console.warn('[GodsEye Err]', d.toString('utf8').trim()));
-      godEyeProcess.on('close', (code) => {
-        console.log(`[GodsEye] Exited with code ${code}`);
-        godEyeProcess = null;
-      });
-
-      // Poll until port 4173 is open
-      for (let i = 0; i < 25; i++) {
-        await new Promise(r => setTimeout(r, 500));
-        if (await checkPort4173()) break;
-      }
-
-      const running = await checkPort4173();
-      res.status(running ? 200 : 503).json({
-        success: running,
-        running,
-        url: running ? cfg.url : null,
-        error: running ? undefined : 'Viewer did not become ready in time.'
-      });
-    } catch (e) {
-      res.status(500).json({ error: e.message });
-    }
-  });
-
-  app.post('/api/godeye/stop', (req, res) => {
-    if (godEyeProcess) {
-      try { godEyeProcess.kill('SIGTERM'); } catch (e) {}
-      godEyeProcess = null;
-    }
-    if (process.platform === 'win32') {
-      try {
-        const { execFile } = require('child_process');
-        execFile('wsl', ['--cd', '~', '-e', 'pkill', '-f', 'vite.*4173'], { windowsHide: true }, () => {});
-      } catch (e) {}
-    }
-    res.json({ success: true, running: false });
-  });
-
-  // Super OSINT & Defense Endpoints
-  app.post('/api/osint/scan', express.json(), (req, res) => {
-    try {
-      const target = String(req.body?.target || '').trim();
-      const type = String(req.body?.type || 'auto').trim();
-      if (!target) return res.status(400).json({ error: 'Target is required' });
-      const scriptPath = path.join(__dirname, 'scripts', 'super_osint.py');
-      const pyBin = process.platform === 'win32' ? 'py' : 'python3';
-      const pyArgs = process.platform === 'win32' ? ['-3', scriptPath, target, '--type', type, '--json'] : [scriptPath, target, '--type', type, '--json'];
-      const child = spawn(pyBin, pyArgs, { windowsHide: true });
-      let stdout = '', stderr = '';
-      child.stdout.on('data', d => stdout += d.toString('utf8'));
-      child.stderr.on('data', d => stderr += d.toString('utf8'));
-      child.on('close', code => {
-        try {
-          const parsed = JSON.parse(stdout);
-          res.json({ success: true, data: parsed });
-        } catch (e) {
-          res.json({ success: code === 0, raw: stdout || stderr });
-        }
-      });
-      child.on('error', err => res.status(500).json({ error: err.message }));
-    } catch (e) {
-      res.status(500).json({ error: e.message });
-    }
+  app.post('/api/osint/scan', express.json({limit:'8kb'}), (req,res)=>{
+    try { const scan=nose.service.start(req.actor,req.body||{});res.status(202).json({scan,scanId:scan.id}); }
+    catch(error){res.status(error.status||400).json({error:error.message});}
   });
 
   app.get('/api/defense/audit', (req, res) => {
@@ -358,7 +206,7 @@ Provide a direct, technical breakdown:
 
   // Mount to app under /chappa
   app.use('/chappa', router);
-  return { getAvailability:()=>toolLoader.getAll().map(t=>({id:t.id,binary:t.binary,...runtime.toolState(t)})),close:()=>{ptyManager.close?.();if(godEyeProcess)godEyeProcess.kill('SIGTERM');} };
+  return { getAvailability:()=>toolLoader.getAll().map(t=>({id:t.id,binary:t.binary,...runtime.toolState(t)})),close:()=>{ptyManager.close?.();viewerService.close();nose.close();} };
 }
 
 module.exports = { setupChappa };

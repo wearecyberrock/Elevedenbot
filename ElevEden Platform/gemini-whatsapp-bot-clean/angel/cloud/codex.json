@@ -52,5 +52,17 @@
     "task": "T-004",
     "action": "note",
     "text": "User expanded the GUI request to Chappa: conversation-first Chat/Command modes, structured Nose skill, searchable environment-aware command Help, Settings cleanup and pairing clipping. Wrote docs/CHAPPA_NOSE_PLAN.md and CHAPPA_TASK_PLAN.json before implementation. Parallel work is now implementing UI, normalized actor-scoped scan jobs, truthful viewer HTTPS transport and QR sizing. The external God's Eye checkout/API is absent, so real renderer/entity fusion remains an explicit dependency; no live scan or phone pairing was used."
+  },
+  {
+    "id": "d3b2fdf3-a02f-459a-bfa3-f23afbe033e6",
+    "task": "T-004",
+    "action": "review",
+    "text": "Ready for review on codex/chappa-nose-workspace, stacked on the page-scroll GUI PR. Implemented the revised Chappa/Nose plan: red conversation-first shared reactor, Chat/Command drafts and explicit execution, structured private scan jobs/results, evidence relationships and local Natural Earth map, shell-aware intent Help with all tool command variants, Settings/jobs, responsive pairing and QR event fix. Repaired viewer configuration/health/authenticated same-origin transport; actual external 3D renderer/entity bridge remains dependent on the absent upstream build/API. Passed Chappa UI/runtime/catalog, Nose contract/jobs/UI, command reference, viewer transport, full real-shell Chappa integration, dashboard/pairing, HUD, scanner/defense offline and Eden system boot. Coverage includes mobile/short height, stale response/cancel races, case isolation, source provenance, bounded execution and no run/PTY writes on navigation/insertion. No live scans, pairing, AI provider or external viewer launches. Plan checklist validated in an isolated board only."
+  },
+  {
+    "id": "cbf46f14-2739-4f3e-bd8d-347e41d27d62",
+    "task": "T-007",
+    "action": "note",
+    "text": "User expanded the Chappa brief beyond the original layout-only task. Codex implemented that follow-up on codex/chappa-nose-workspace under the ongoing T-004 GUI work. See docs/CHAPPA_NOSE_PLAN.md and the PR for review; coordinate the live T-007 assignment before parallel edits or importing duplicate checklist tasks. Native PowerShell/CMD remain reference-only; real external God's Eye 3D fusion still requires its installation/API. The local evidence map works independently."
   }
 ]

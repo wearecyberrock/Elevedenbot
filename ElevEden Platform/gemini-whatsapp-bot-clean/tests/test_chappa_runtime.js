@@ -12,7 +12,7 @@ const runtime = require("../modules/chappa-bot/runtime"),
   { setupChappa } = require("../modules/chappa-bot/chappaRoutes"),
   { JsonHistoryDB } = require("../modules/chappa-bot/historyJsonDB"),
   { AccessService, isSystemPath } = require("../modules/access/accessService");
-async function fixture() {
+async function fixture(options={}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "chappa-host-")),
     old = process.env.CHAPPA_WORKSPACE_DIR;
   process.env.CHAPPA_WORKSPACE_DIR = dir;
@@ -39,6 +39,7 @@ async function fixture() {
   });
   app.use(access.middleware());
   const setup = setupChappa(app, io, {
+    ...options,
     historyDb: new JsonHistoryDB(path.join(dir, "history.json")),
     operationsRoot: path.join(dir, "operations"),
     ptyManager: { write() {}, restart() {}, close() {} },
@@ -177,6 +178,10 @@ function windowsRegression() {
     ptySandbox,
   );
   const pty = new ptySandbox.module.exports(new EventEmitter());
+  assert.equal(pty.process, null, 'Constructing a PTY manager must not launch a shell');
+  const beforeWrite = calls.length;
+  pty.write('printf hello\\r');
+  assert.equal(calls.length, beforeWrite + 1, 'Only explicit terminal input starts the shell');
   const previous = pty.process;
   pty.restart("D:\\Client Files");
   const current = pty.process;
@@ -240,6 +245,9 @@ async function main() {
       "/api/inspect",
       "/api/open-external",
       "/api/chappa/runtime",
+      "/api/chappa/commands",
+      "/api/chappa/nose/scans",
+      "/api/osint/scan",
     ]) {
       assert(isSystemPath(endpoint, {}));
       assert.equal(
@@ -254,6 +262,10 @@ async function main() {
         403,
       );
     }
+    assert(isSystemPath('/chappa/viewer/', {}));
+    const deniedViewer=await fetch(f.base+'/chappa/viewer/',{redirect:'manual',headers:{authorization:'Basic '+Buffer.from('full-client:fixture-password123').toString('base64')}});
+    assert.equal(deniedViewer.status,302,'Protected viewer pages follow the existing page redirect policy');
+    assert.equal(deniedViewer.headers.get('location'),'/hub');
     assert.equal(
       runtime.toolState({
         id: "not-installed",
