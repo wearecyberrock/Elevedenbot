@@ -278,6 +278,7 @@ io.engine.use((req, res, next) => {
 // and the server shell (unless CLIENT_SHELL_ACCESS=true).
 const SYSTEM_SOCKET_EVENTS = new Set(['add_key','set_prompt_id','select_active_provider','toggle_guardrails','wipe_memory','set_balance','save_multi_bot_config','refresh_plugins','run_evolution','approve_lesson','reject_lesson','apply_recommendation','run_promotion','run_rule_simulation','toggle_gateway_killswitch','toggle_global_shutdown']);
 SYSTEM_SOCKET_EVENTS.add('kf_restore'); // restoring a configuration version is a System action
+SYSTEM_SOCKET_EVENTS.add('evolve_cycle'); // the one-click Evolve run calls the AI and the regression suite
 const SHELL_SOCKET_EVENTS = new Set(['pty_input','pty_restart']);
 io.on('connection', (socket) => {
   socket.on('error', () => {}); // a refused event must never crash the server
@@ -1070,6 +1071,54 @@ async function runEvolutionAnalyzer() {
   sendEvolutionData();
 }
 
+// Regression gate: the Burmonte sales regression (tests/test_burmonte_sales.js) in a child process, zero AI tokens.
+// It runs after a lesson is approved and inside the Evolve cycle, so a learned rule that breaks the funnel is
+// caught here instead of by the next customer.
+function runRegressionGate() {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    require('child_process').execFile(process.execPath, [path.join(__dirname, 'tests', 'test_burmonte_sales.js')], { cwd: __dirname, timeout: 180000, env: { ...process.env }, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+      const lines = String(stdout || '').split('\n').filter((l) => /✓|PASS|FAIL|Error|Assert/.test(l)).map((l) => l.trim()).slice(-12);
+      resolve({ ok: !error, seconds: Math.round((Date.now() - started) / 1000), summary: lines.join('\n') || String(stderr || (error && error.message) || '').slice(-600), checkedAt: new Date().toISOString() });
+    });
+  });
+}
+
+// Evolve: one click records and analyzes recent chats, runs two adversarial simulations (rotating through the
+// list), runs the regression gate and reports. Everything it learns becomes a proposal for the owner to approve;
+// nothing is applied by itself. See docs/EVOLUTION_LOOP.md.
+let evolveRun = null, evolveScenarioIndex = 0;
+async function runEvolveCycle({ actor = 'admin', scenarios = 2, turns = 3 } = {}) {
+  if (evolveRun) return evolveRun;
+  evolveRun = (async () => {
+    const report = { startedAt: new Date().toISOString(), actor, analyzer: null, simulations: [], regression: null, versions: [] };
+    const before = getEvolutionData();
+    guiLog('🧬 Evolve: recording and analyzing recent chats…', '#ba68c8');
+    await runEvolutionAnalyzer();
+    const after = getEvolutionData();
+    report.analyzer = { chatsRecorded: after.storedChatsCount || 0, proposalsBefore: (before.pendingLessons || []).length, proposalsAfter: (after.pendingLessons || []).length, lastEvolvedAt: after.lastEvolvedAt || null };
+    const list = liveSimulator.getScenarios();
+    for (let i = 0; i < Math.min(scenarios, list.length); i++) {
+      const scenario = list[evolveScenarioIndex++ % list.length];
+      try {
+        const result = await liveSimulator.runLiveSimulation({ scenarioId: scenario.id, io, guiLog: (m, c) => guiLog(m, c), callBotFn: (promptText, hist, id) => generateAIResponse(promptText, hist, id), maxTurns: turns });
+        const r = result && typeof result === 'object' ? result : {};
+        report.simulations.push({ id: scenario.id, name: scenario.name, verdict: r.verdict || r.outcome || null, summary: String(r.summary || r.analysis || r.lesson || '').slice(0, 300) });
+      } catch (e) { report.simulations.push({ id: scenario.id, name: scenario.name, error: String(e.message).slice(0, 200) }); }
+    }
+    guiLog('🧪 Evolve: running the Burmonte sales regression…', '#ba68c8');
+    report.regression = await runRegressionGate();
+    report.proposals = (getEvolutionData().pendingLessons || []).length;
+    report.versions = configVersions.list().slice(0, 3).map((v) => ({ id: v.id, kind: v.kind, createdAt: v.createdAt, label: v.label || v.reason }));
+    report.finishedAt = new Date().toISOString();
+    sendEvolutionData();
+    io.emit('evolve_report', report);
+    guiLog('🧬 Evolve finished: ' + report.proposals + ' proposal(s) waiting for approval, ' + report.simulations.length + ' simulation(s) run, regression ' + (report.regression.ok ? 'passed' : 'FAILED') + '. Nothing was applied automatically.', report.regression.ok ? '#25D366' : '#ff4444');
+    return report;
+  })().finally(() => { evolveRun = null; });
+  return evolveRun;
+}
+
 async function runComprehensiveDiagnostics() {
   const results = {
     timestamp: new Date().toISOString(),
@@ -1258,6 +1307,7 @@ io.on('connection', (socket) => {
 
   socket.on('get_evolution', () => sendEvolutionData());
   socket.on('run_evolution', () => runEvolutionAnalyzer());
+  socket.on('evolve_cycle', () => { runEvolveCycle({ actor: socket.request.actor?.username || 'admin' }).catch((e) => { guiLog('❌ Evolve failed: ' + String(e.message).slice(0, 200), '#ff4444'); io.emit('evolve_report', { error: String(e.message).slice(0, 200), finishedAt: new Date().toISOString() }); }); });
 
   // ---- In-dashboard file & transcript editor (whitelisted files only) ----
   const EDITABLE_FILES = {
@@ -1344,6 +1394,12 @@ io.on('connection', (socket) => {
     if (!playbookContent.includes(lessonText)) {
       playbookContent += `\n- ${lessonText}`;
       writeConfigFile(PLAYBOOK_FILE, playbookContent, { actor: socket.request.actor?.username || 'dashboard', reason: 'approved lesson' });
+      // The version recorded just before this write is the one to restore if the lesson breaks the funnel.
+      const previousVersion = (configVersions.list()[0] || {}).id || null;
+      runRegressionGate().then((r) => {
+        io.emit('evolve_regression', { ...r, lesson: lessonText, restoreVersion: previousVersion });
+        guiLog(r.ok ? '🧪 Regression passed after the approved lesson (' + r.seconds + ' s).' : '🧪 Regression FAILED after the approved lesson. Restore version ' + previousVersion + ' from Configuration versions, or fix the lesson. ' + r.summary.split('\n').slice(-2).join(' '), r.ok ? '#25D366' : '#ff4444');
+      });
       guiLog(`âœ… Approved lesson added to active Playbook: "${lessonText}"`, '#25D366');
     }
     let pendingContent = fs.existsSync(PENDING_LESSONS_FILE) ? fs.readFileSync(PENDING_LESSONS_FILE, 'utf8') : '';

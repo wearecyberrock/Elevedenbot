@@ -1,7 +1,65 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ElevEden · Connect</title><link rel="stylesheet" href="/eden/boot.css"><style>
-:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#050913;color:#edf3ff;font:15px system-ui;min-height:100vh;display:grid;place-items:center;background-image:radial-gradient(ellipse at 15% 10%,#743bdd26,transparent 55%),radial-gradient(ellipse at 90% 80%,#12bfe017,transparent 50%)}[hidden]{display:none!important}main{width:min(440px,90vw);padding:34px;border:1px solid #94a2dd29;border-radius:24px;background:#11182bdd;box-shadow:0 25px 100px #0006}h1{font-size:32px;letter-spacing:-1px;margin:12px 0}p{color:#a0aec8;line-height:1.6}.eyebrow{font:11px monospace;letter-spacing:2px;color:#81adff}#credentials label{display:block;margin-top:18px;font-size:12px;color:#a0aec8}#credentials input,#credentials button,#credentials select{font:inherit;color:#edf3ff;padding:12px;border:1px solid #8fa1da35;border-radius:10px;background:#090f22;width:100%;margin-top:7px}#credentials button{cursor:pointer}form button{background:linear-gradient(110deg,#2f7cf6,#7c5cff);border:0;margin-top:24px}.roles{display:flex;gap:8px}.roles button[aria-pressed=true]{border-color:#7c9cff;background:#4d9bff20}.small{font-size:12px}a{color:#81adff}#error{color:#ff9eaa}#voiceStatus{min-height:20px;font-size:12px}#voice{background:transparent}#bot{margin:0 0 14px}#replay{font-size:12px;color:#a0aec8;background:none;border:0}.skip-fallback{position:fixed;bottom:20px;color:#8fa2be;background:none;border:0;width:auto;left:50%;transform:translateX(-50%)}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EDEN AI PLATFORM — PROTOTYPE · Sign in</title><link rel="stylesheet" href="/eden/boot.css"><style>
+:root{color-scheme:dark;--bg:#050913;--card:#0f1627;--line:#8fa1da33;--ink:#edf3ff;--muted:#a0aec8;--accent:#7c9cff;--accent-2:#2f7cf6;--good:#3ddc97;--bad:#ff9eaa}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background-image:radial-gradient(ellipse at 15% 10%,#743bdd26,transparent 55%),radial-gradient(ellipse at 90% 80%,#12bfe017,transparent 50%),linear-gradient(transparent 96%,#ffffff05 96%),linear-gradient(90deg,transparent 96%,#ffffff05 96%);background-size:auto,auto,100% 32px,32px 100%}
+main{width:min(460px,100%);padding:32px 30px 24px;border:1px solid var(--line);border-radius:22px;background:linear-gradient(180deg,#131b30f2,#0d1426f2);box-shadow:0 30px 100px #0008,inset 0 1px 0 #ffffff12;animation:rise .45s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){main{animation:none}}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.brand .mark{width:40px;height:40px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 35%,#9fd3ff,#2f7cf6 45%,#1a2c6b 75%);box-shadow:0 0 0 4px #2f7cf622,0 0 28px #2f7cf655}
+.brand .name{font:700 13px/1.2 ui-monospace,Consolas,monospace;letter-spacing:1.8px;color:var(--ink)}
+.brand .sub{font-size:12px;color:var(--muted);margin-top:3px}
+.eyebrow{font:11px ui-monospace,Consolas,monospace;letter-spacing:2px;color:var(--accent)}
+h1{font-size:28px;line-height:1.15;letter-spacing:-.6px;margin:8px 0 6px}
+p{color:var(--muted);margin:0}
+#loginHint{min-height:22px;font-size:14px}
+.roles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:18px;padding:4px;border:1px solid var(--line);border-radius:12px;background:#090f22}
+.roles button{font:inherit;font-size:13px;font-weight:600;color:var(--muted);padding:9px 6px;border:0;border-radius:9px;background:transparent;cursor:pointer;transition:background .15s,color .15s}
+.roles button[aria-pressed=true]{background:#2f7cf633;color:var(--ink);box-shadow:inset 0 0 0 1px #7c9cff66}
+.roles button:focus-visible,#credentials input:focus-visible,#credentials select:focus-visible,#credentials button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#credentials label{display:block;margin-top:16px;font-size:12px;letter-spacing:.3px;color:var(--muted)}
+#credentials input,#credentials select{font:inherit;color:var(--ink);padding:12px 13px;border:1px solid var(--line);border-radius:10px;background:#090f22;width:100%;margin-top:6px}
+#credentials input::placeholder{color:#5f6d8f}
+.pw{position:relative}
+.pw input{padding-right:64px}
+#showPassword{position:absolute;user-select:none;right:8px;bottom:7px;font:600 12px system-ui;color:var(--muted);background:transparent;border:0;padding:6px 8px;border-radius:7px;cursor:pointer}
+#showPassword:hover{color:var(--ink);background:#ffffff0d}
+#capsHint{font-size:12px;color:#ffd27a;min-height:0;margin-top:6px}
+form>button{font:inherit;font-weight:700;color:#fff;width:100%;margin-top:22px;padding:13px;border:0;border-radius:11px;cursor:pointer;background:linear-gradient(110deg,var(--accent-2),#7c5cff);box-shadow:0 10px 30px #2f7cf633;transition:transform .1s,filter .15s}
+form>button:hover{filter:brightness(1.08)}form>button:active{transform:translateY(1px)}form>button:disabled{opacity:.6;cursor:progress}
+#voice{font:inherit;font-size:13px;color:var(--muted);background:transparent;border:1px dashed var(--line);border-radius:10px;padding:9px 12px;width:100%;margin-top:14px;cursor:pointer}
+#voice:hover{color:var(--ink);border-style:solid}
+#voiceStatus{min-height:20px;font-size:12px;margin-top:6px}
+#error{color:var(--bad);font-size:13px;min-height:20px;margin-top:10px}
+#deskLink{margin-top:8px;font-size:13px}
+a{color:var(--accent)}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+#credentials .foot label{display:flex;align-items:center;gap:8px;margin:0;font-size:12px}
+#credentials .foot select{width:auto;margin:0;padding:6px 28px 6px 8px;font-size:12px}
+#replay{font:inherit;font-size:12px;color:var(--muted);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline dotted}
+#replay:hover{color:var(--ink)}
+.skip-fallback{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);font:inherit;font-size:13px;color:#8fa2be;background:#0f1627cc;border:1px solid var(--line);border-radius:999px;padding:8px 16px;cursor:pointer}
+.notice{font-size:11px;color:#6f7d9f;text-align:center;margin-top:12px}
 </style></head><body>
-<main id="credentials" hidden><div class="eyebrow">IDENTITY / CONNECT</div><h1 id="loginHeading">Welcome aboard.</h1><p id="loginHint">Choose your role. Connect to your workspace.</p><div class="roles" aria-label="Login role"><button type="button" data-role="owner" aria-pressed="true">Client</button><button type="button" data-role="admin" aria-pressed="false">Admin / Creator</button><button type="button" data-role="staff" aria-pressed="false">Staff</button></div><button id="voice" type="button">◉ Voice login</button><p id="voiceStatus" role="status">Say “login as client”, “login as admin” or “login as staff”.</p><form id="login"><label>Username<input id="username" autocomplete="username" required></label><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button>Enter workspace →</button></form><p id="error" role="alert"></p><p id="deskLink" hidden><a href="/business">Return to Business desk</a></p><button id="replay" type="button" data-eden-replay>Replay intro</button><label for="bot">Presentation</label><select id="bot"><option value="eden">Eden</option><option value="chappa">Chappa</option><option value="quantgent">Quantgent</option></select></main>
+<main id="credentials" hidden>
+  <div class="brand"><div class="mark" aria-hidden="true"></div><div><div class="name">EDEN AI PLATFORM — PROTOTYPE</div><div class="sub">Powered by Eden’s Angel · ElevEden Media Marketing</div></div></div>
+  <div class="eyebrow">IDENTITY / CONNECT</div>
+  <h1 id="loginHeading">Welcome aboard.</h1>
+  <p id="loginHint">Choose your role. Connect to your workspace.</p>
+  <div class="roles" role="group" aria-label="Login role"><button type="button" data-role="owner" aria-pressed="true">Client</button><button type="button" data-role="admin" aria-pressed="false">Admin / Creator</button><button type="button" data-role="staff" aria-pressed="false">Staff</button></div>
+  <form id="login" novalidate>
+    <label>Username<input id="username" autocomplete="username" placeholder="your username" required></label>
+    <label class="pw">Password<input id="password" type="password" autocomplete="current-password" placeholder="••••••••" required><span id="showPassword" role="button" tabindex="0" aria-pressed="false" aria-label="Show password">Show</span></label>
+    <div id="capsHint" role="status" aria-live="polite"></div>
+    <button>Enter workspace →</button>
+  </form>
+  <p id="error" role="alert"></p>
+  <p id="deskLink" hidden><a href="/business">Return to Business desk</a></p>
+  <button id="voice" type="button">◉ Voice login</button>
+  <p id="voiceStatus" role="status">Say “login as client”, “login as admin” or “login as staff”.</p>
+  <div class="foot"><label for="bot">Presentation <select id="bot"><option value="eden">Eden</option><option value="chappa">Chappa</option><option value="quantgent">Quantgent</option></select></label><button id="replay" type="button" data-eden-replay>Replay intro</button></div>
+  <p class="notice">Private system. Sign-ins are logged. Prototype build: features marked as such in the status report are not final.</p>
+</main>
 <button type="button" id="fallback" class="skip-fallback">Continue to sign in</button>
 <script>
 const query=new URLSearchParams(location.search), bot=['eden','chappa','quantgent'].includes(query.get('bot'))?query.get('bot'):'eden';
@@ -19,6 +77,9 @@ window.addEventListener('bot-intro-end',()=>{reveal();$('username').focus();});
 window.addEventListener('bot-intro-start',()=>{$('credentials').hidden=true;});
 $('fallback').onclick=reveal;
 const intro=document.createElement('script');intro.src='/eden/boot.js';intro.dataset.bot=bot;intro.dataset.login='true';intro.onerror=reveal;document.body.append(intro);
+// Show/hide the password and warn about Caps Lock: the two most common reasons a correct password "does not work".
+const togglePassword=()=>{const show=$('password').type==='password';$('password').type=show?'text':'password';$('showPassword').textContent=show?'Hide':'Show';$('showPassword').setAttribute('aria-pressed',String(show));$('password').focus();};$('showPassword').onclick=togglePassword;$('showPassword').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();togglePassword();}};
+$('password').addEventListener('keyup',e=>{$('capsHint').textContent=e.getModifierState&&e.getModifierState('CapsLock')?'Caps Lock is on.':'';});
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;let recognition;
 $('voice').onclick=()=>{
  if(!Recognition){$('voiceStatus').textContent='Voice is unavailable in this browser. Choose a role above and type your credentials.';return;}
@@ -28,6 +89,6 @@ $('voice').onclick=()=>{
  recognition.onerror=e=>{$('voiceStatus').textContent=e.error==='not-allowed'?'Microphone access was declined. You can sign in by typing.':'Voice unavailable. Choose a role and type your credentials.';};
  recognition.onend=()=>{recognition=null;$('voice').textContent='◉ Voice login';};$('voice').textContent='Listening…';$('voiceStatus').textContent='Listening for your login role…';try{recognition.start();}catch{recognition=null;$('voice').textContent='◉ Voice login';$('voiceStatus').textContent='Could not start voice. Choose your role above.';}
 };
-$('login').onsubmit=async e=>{e.preventDefault();const submit=$('login').querySelector('button');submit.disabled=true;$('error').textContent='';try{const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('username').value,password:$('password').value})});const d=await r.json();if(!r.ok)throw new Error(d.error);if((role==='admin'||role==='creator')&&d.actor.role!=='admin')throw new Error('This is a business account. Choose Owner or Staff to open your workspace.');location.href=d.next;}catch(e){$('error').textContent=e.message;}finally{submit.disabled=false;}};
+$('login').onsubmit=async e=>{e.preventDefault();const submit=$('login').querySelector('button:not([type=button])');if(!$('username').value.trim()||!$('password').value){$('error').textContent='Enter your username and password.';return;}submit.disabled=true;submit.textContent='Connecting…';$('error').textContent='';try{const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('username').value.trim(),password:$('password').value})});const d=await r.json();if(!r.ok)throw new Error(d.error);if((role==='admin'||role==='creator')&&d.actor.role!=='admin')throw new Error('This is a business account. Choose Client or Staff to open your workspace.');location.href=d.next;}catch(e){$('error').textContent=e.message;}finally{submit.disabled=false;submit.textContent='Enter workspace →';}};
 window.addEventListener('pagehide',()=>recognition?.abort());
 </script></body></html>

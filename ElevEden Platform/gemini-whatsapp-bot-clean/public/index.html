@@ -489,13 +489,17 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
   <section class="panel evolution" data-tab="learning" style="background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px;">
     <header style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
       <h2 style="font-size:16px; font-weight:700; color:var(--ink); margin:0;">Evolution Engine & Self-Learning System</h2>
-      <button id="runEvoBtn" style="background:var(--good); color:#fff; font-weight:700; padding:6px 14px; border:0; border-radius:6px; cursor:pointer;">Run Evolution Analyzer</button>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button id="evolveBtn" title="Record and analyze recent chats, run two adversarial simulations, run the Burmonte sales regression, and report. Proposals only; nothing is applied by itself." style="background:linear-gradient(110deg,#7c5cff,#2f7cf6); color:#fff; font-weight:700; padding:6px 14px; border:0; border-radius:6px; cursor:pointer;">🧬 Evolve now</button>
+        <button id="runEvoBtn" style="background:var(--good); color:#fff; font-weight:700; padding:6px 14px; border:0; border-radius:6px; cursor:pointer;">Run Evolution Analyzer</button>
+      </div>
     </header>
     <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:12px; font-size:13px; color:var(--muted);">
       <div><b>Recorded Transcripts (evolution.json):</b> <span id="evoChatsCount" style="color:var(--ink); font-weight:600;">0</span></div>
       <div><b>Active Playbook Lessons:</b> <span id="evoActiveLessonsCount" style="color:var(--ink); font-weight:600;">0</span></div>
       <div><b>Last Evolved:</b> <span id="evoLastTime" style="color:var(--ink);">Just now</span></div>
     </div>
+    <div id="evolveReport" hidden style="background:#f7f9fb; border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:12px; font-size:13px; color:var(--ink);"></div>
     <div id="pendingLessonsContainer" style="background:#f7f9fb; border:1px solid var(--line); border-radius:8px; padding:12px;">
       <div style="font-weight:600; font-size:13px; color:var(--ink); margin-bottom:6px;">Proposed AI Lessons (Awaiting Approval):</div>
       <div id="pendingLessonsList" style="font-size:13px; color:var(--muted);">No pending lessons right now.</div>
@@ -1933,6 +1937,30 @@ socket.on('evolution_status', data => {
 });
 
 $('runEvoBtn').addEventListener('click', () => socket.emit('run_evolution'));
+/* One-click Evolve: proposals, simulations and the regression gate; nothing applied by itself. */
+const evolveBox = $('evolveReport');
+const evolveLine = (label, value, bad) => '<div style="display:flex; gap:8px; margin:2px 0;"><b style="min-width:150px;">' + label + '</b><span style="' + (bad ? 'color:#c0392b;font-weight:600;' : '') + 'white-space:pre-wrap;">' + String(value == null ? '' : value).replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;') + '</span></div>';
+$('evolveBtn').addEventListener('click', () => {
+  $('evolveBtn').disabled = true; $('evolveBtn').textContent = '🧬 Evolving… (analysis, 2 simulations, regression)';
+  evolveBox.hidden = false; evolveBox.innerHTML = evolveLine('Evolve', 'Running. Watch the log for the simulation turns; proposals appear below when the run finishes.');
+  socket.emit('evolve_cycle');
+});
+socket.on('evolve_report', r => {
+  $('evolveBtn').disabled = false; $('evolveBtn').textContent = '🧬 Evolve now'; evolveBox.hidden = false;
+  if (r.error) { evolveBox.innerHTML = evolveLine('Evolve failed', r.error, true); return; }
+  const sims = (r.simulations || []).map(s => s.name + (s.verdict ? ' · ' + s.verdict : '') + (s.error ? ' · error: ' + s.error : '') + (s.summary ? '\n   ' + s.summary : '')).join('\n') || 'none';
+  evolveBox.innerHTML = evolveLine('Finished', new Date(r.finishedAt).toLocaleString() + ' · by ' + (r.actor || 'admin'))
+    + evolveLine('Chats recorded', r.analyzer ? r.analyzer.chatsRecorded : '')
+    + evolveLine('Proposals', (r.analyzer ? r.analyzer.proposalsBefore + ' → ' : '') + (r.proposals != null ? r.proposals : '') + ' waiting for your approval below')
+    + evolveLine('Simulations', sims)
+    + evolveLine('Regression gate', r.regression ? ((r.regression.ok ? 'PASSED' : 'FAILED') + ' in ' + r.regression.seconds + ' s\n' + r.regression.summary) : 'not run', r.regression && !r.regression.ok)
+    + evolveLine('Newest versions', (r.versions || []).map(v => v.id + ' · ' + (v.label || v.kind)).join('\n') || 'none')
+    + evolveLine('Applied automatically', 'Nothing. Approve a proposal to apply it; every approval records a version first and re-runs the regression.');
+});
+socket.on('evolve_regression', r => {
+  evolveBox.hidden = false;
+  evolveBox.innerHTML = evolveLine('After approving', '"' + r.lesson + '"') + evolveLine('Regression gate', (r.ok ? 'PASSED' : 'FAILED') + ' in ' + r.seconds + ' s\n' + r.summary, !r.ok) + (r.ok ? '' : evolveLine('Undo', 'Restore version ' + r.restoreVersion + ' from Configuration versions in the file editor.', true)) + evolveBox.innerHTML;
+});
 
 /* ---------- command panel ---------- */
 const COMMANDS = [

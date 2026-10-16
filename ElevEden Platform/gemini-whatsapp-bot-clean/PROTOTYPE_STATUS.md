@@ -36,6 +36,10 @@ Chappa map
 Documentation and UI
 - `README.md` rewritten as a quick start (prerequisites, environment table, start/test commands, demo walkthrough, God's Eye, backups/release/rollback). `.env.example` lists every variable the code reads for these flows. Page titles are now "EDEN AI PLATFORM — PROTOTYPE" with "Powered by Eden’s Angel".
 
+Owner requests added the same afternoon
+- **Sign-in screen** (`modules/access/public/login.html`): same ids, roles, voice login, intro and form behaviour; new layout and branding ("EDEN AI PLATFORM — PROTOTYPE · Powered by Eden’s Angel"), segmented role control, show/hide password, Caps Lock warning, clearer errors and focus states, presentation picker moved to the footer.
+- **One-click Evolve** (Burmonte console → Learning → "Evolve now", administrators): records and analyzes recent chats, runs two adversarial simulations (rotating), runs the Burmonte sales regression in a child process and reports proposals, simulation verdicts, the regression result and the newest configuration versions. Nothing is applied by itself. Approving a proposal now records a version first and re-runs the regression; a failure names the version to restore. Design and next stages, including where reverse engineering (REA) fits and that it is **not** integrated, are in `docs/EVOLUTION_LOOP.md`.
+
 Tests touched: 17 suites received `SEED_DEMO_USERS: "true"` in their access fixture (same accounts as before); `test_platform_ui` accepts the new title; `test_access_and_staff_handoff`'s index.js sandbox gained the two symbols the `learn` command now uses. New: `test_config_snapshots.js`, `test_gods_eye_fusion.js` (skips unless the viewer runs).
 
 ## 3. Acceptance checks
@@ -61,11 +65,13 @@ PASS: test_config_snapshots, test_evolution_cycle, test_access_and_staff_handoff
 
 FAIL / open:
 - `test_chappa_runtime.js`: `assert(dirs.data.directories.some(d => d.value.endsWith("project")))` — failing before this pass as well (seen in the first full-suite run today); related to the Windows/cloud host compatibility work in `292cb77`–`7889253`, not changed here.
-- `test_gods_eye_fusion.js`: real God's Eye reached `gev:ready` inside the Nose Map tab; the `gev:view-applied` confirmation did not arrive within the limit in headless Chrome (Cesium render loop without a GPU; dev server in WSL). The bridge message path is verified up to delivery; pin rendering is not.
+- `test_gods_eye_fusion.js`: the real God's Eye loaded inside the Nose Map tab and its `gev:ready` reached the page, but the Nose bridge did not register it (`bridgeState().ready` stayed false), so no view was posted and no pin was confirmed. Cause not yet found; the test now logs each message's source window and origin. WSL's service then stopped responding (`Wsl/Service/0x8007274c`), so God's Eye could not be restarted for that diagnostic run. Next step: restart WSL (`wsl --shutdown`, then `scripts/start_gods_eye.sh` or the WSL copy), run `node tests/test_gods_eye_fusion.js`, and read the `gev messages` line. Running God's Eye natively on Windows (Node 24, `npm install` in `gods-eye-view`, ~430 MB) would remove the WSL relay from the path.
 - `test_eden_boot.js` (not registered in `npm test`): fails at `waitForSelector('.main-content #run-btn', {visible: true})` for the Chappa screen. The Chappa workspace markup was reworked today in `4f8c151`/`7889253` (HUD face, composer, face navigation) and the button is no longer visible where the test expects it; nothing in this pass touched that page. Left for the GUI owner.
 - Full `npm test` was not run to completion on this machine: two suites never exit after PASS and the browser suites take minutes each; the runner's per-suite timeout handles it but the whole run exceeds the session's command limit. Run it on the VPS or overnight.
 
-Final rerun after all fixes (one suite at a time, Chrome present): PASS `test_config_snapshots`, `test_evolution_cycle`, `test_access_and_staff_handoff`, `test_platform_ui`, `test_dashboard_entry` (33 s; it had timed out only while another Chrome job ran), `test_gods_eye_transport`, `test_eden_system_boot` (full application cold start). FAIL `test_eden_boot` (Chappa button, above). `test_gods_eye_fusion`: God's Eye reached `gev:ready` inside Nose; the pin step was not confirmed in this environment (details above).
+After the sign-in redesign and the Evolve button: PASS `test_dashboard_entry` (32 s; drives the new sign-in page: roles, voice role selection, owner login → `/hub`), `test_platform_ui`, `test_evolution_cycle`, `test_eden_system_boot` (whole app boots with the Evolve code). The Evolve cycle itself was not run end to end here: it calls the configured AI provider and the live simulator, and no provider call was made in this pass.
+
+Earlier rerun after the first fixes (one suite at a time, Chrome present): PASS `test_config_snapshots`, `test_evolution_cycle`, `test_access_and_staff_handoff`, `test_platform_ui`, `test_dashboard_entry` (33 s; it had timed out only while another Chrome job ran), `test_gods_eye_transport`, `test_eden_system_boot` (full application cold start). FAIL `test_eden_boot` (Chappa button, above). `test_gods_eye_fusion`: God's Eye reached `gev:ready` inside Nose; the pin step was not confirmed in this environment (details above).
 
 ## 5. Blockers and owner actions
 
