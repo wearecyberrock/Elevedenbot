@@ -112,7 +112,9 @@
     const tabButtons = new Map();
     const mapPanel = el('div', 'nose-panel nose-map-panel'); mapPanel.id = 'nose-map-' + Math.random().toString(36).slice(2); mapPanel.setAttribute('role', 'tabpanel'); mapPanel.tabIndex = 0; mapPanel.hidden = true;
     const evidenceMap = el('section', 'nose-evidence-map');
-    const mapInfo = el('div'); const viewerSlot = el('div', 'nose-viewer-slot'); viewerSlot.hidden = true; const mapLocations = el('div'); mapPanel.append(evidenceMap, mapLocations, mapInfo, viewerSlot);
+    const mapInfo = el('div'); const viewerSlot = el('div', 'nose-viewer-slot'); viewerSlot.hidden = true; const mapLocations = el('div');
+    const mapCredits = el('footer', 'nose-map-attribution'); mapCredits.setAttribute('aria-label', 'Map data credits'); mapCredits.hidden = true;
+    mapPanel.append(evidenceMap, mapLocations, mapInfo, viewerSlot, mapCredits);
     const evidenceHeading=el('div','nose-section-heading');evidenceHeading.append(el('h2','','Evidence map · approximate network locations'),el('p','nose-muted','Only coordinates recorded by this investigation are plotted. Network locations do not locate a person.'));
     const mapLayout=el('div','nose-local-map-layout');const mapCanvas=el('div','nose-local-map-canvas');
     const world=svgEl('svg',{viewBox:'0 0 1000 500',class:'nose-world',role:'group','aria-label':'Evidence world map with selectable investigation locations'});
@@ -148,6 +150,19 @@
     function findings() { return array(getResult().findings); }
     function sources() { return array(getResult().sources); }
     function entities() { return array(getResult().entities); }
+    function appendEntityRegion(container, entity) {
+      const region = getResult().fusion?.entities?.[entity.id]?.region;
+      if (!region || typeof region !== 'object') return;
+      const values = [...new Set([region.admin1, region.country, region.iso2].filter(value => typeof value === 'string' && value.trim()).map(value => value.trim()))];
+      if (values.length) container.append(el('p', 'nose-muted nose-entity-region', 'Region from map coordinates: ' + values.join(' · ') + ' (inferred; does not establish identity or ownership).'));
+    }
+    function renderMapCredits() {
+      const credits = [...new Set(array(getResult().fusion?.attribution).filter(value => typeof value === 'string' && value.trim()))];
+      mapCredits.replaceChildren(); mapCredits.hidden = !credits.length;
+      if (!credits.length) return;
+      mapCredits.append(el('h3', '', 'Map data credits'));
+      const list = el('ul', 'nose-notes'); credits.forEach(value => list.append(el('li', '', value))); mapCredits.append(list);
+    }
     function warnings() { return [...new Set([...messageList(state.scan && state.scan.warnings), ...messageList(getResult().warnings)])]; }
     function errors() { return [...new Set([...messageList(state.scan && state.scan.errors), ...messageList(getResult().errors)])]; }
     function updateRecent() {
@@ -328,7 +343,7 @@
       if(!evidence.length) container.append(el('p','nose-muted','No source reference was attached to this finding.'));
       evidence.forEach(source=>{const item=el('div','nose-provenance');item.append(el('strong','',source.name||source.module||source.id),badge(source.status),el('p','nose-muted','Collected '+date(source.observedAt)));if(source.url)item.append(link(source.url));if(source.error)item.append(el('p','nose-error-text',source.error));container.append(item);});
       const related=entities().filter(entity=>array(finding.entityIds).includes(entity.id));
-      if(related.length){container.append(el('h3','','Related entities'));related.forEach(entity=>{container.append(el('p','nose-entity-label',human(entity.type)+' · '+entity.value));});}
+      if(related.length){container.append(el('h3','','Related entities'));related.forEach(entity=>{container.append(el('p','nose-entity-label',human(entity.type)+' · '+entity.value));appendEntityRegion(container,entity);});}
       if(related.some(validGeo)) container.append(button('Show network location',()=>{state.selectedGeo=related.find(validGeo).id;showTab('Map');}));
     }
     function renderRelationships() {
@@ -369,13 +384,13 @@
       pins.querySelectorAll('[data-entity-id]').forEach(pin=>{const active=!!selected&&pin.dataset.entityId===selected.id;pin.classList.toggle('nose-map-pin--selected',active);pin.setAttribute('aria-pressed',String(active));});
       mapLocations.querySelectorAll('[data-entity-id]').forEach(card=>card.classList.toggle('nose-location--selected',!!selected&&card.dataset.entityId===selected.id));
       const linked=selected&&locationFinding(selected);
-      const key=JSON.stringify({scan:state.scan&&state.scan.id,selected,finding:linked,sources:sources()});if(mapSelectionKey===key)return;mapSelectionKey=key;
+      const key=JSON.stringify({scan:state.scan&&state.scan.id,selected,finding:linked,sources:sources(),region:getResult().fusion?.entities?.[selected?.id]?.region});if(mapSelectionKey===key)return;mapSelectionKey=key;
       mapSelection.replaceChildren();
       if(!selected){mapSelection.append(el('span','nose-eyebrow','LOCATION EVIDENCE'),el('h2','','Select a location'),el('p','nose-muted','Red pins come from recorded evidence. Choose a pin or a location below to inspect its provenance.'));return;}
       mapSelection.append(el('p','nose-map-selected-coordinate',selected.geo.lat.toFixed(5)+', '+selected.geo.lon.toFixed(5)));
       const finding=linked;
       if(finding){renderDetail(mapSelection,finding);mapSelection.append(button('Open linked finding',()=>{state.selected=finding.id;showTab('Findings');}));}
-      else{mapSelection.append(el('h2','',selected.value),el('p','nose-muted','No finding is linked to this entity.'));const source=sources().find(item=>item.id===selected.geo.sourceId);if(source){mapSelection.append(el('p','nose-muted','Source: '+(source.name||source.module||source.id)));if(source.url)mapSelection.append(link(source.url));}}
+      else{mapSelection.append(el('h2','',selected.value),el('p','nose-muted','No finding is linked to this entity.'));appendEntityRegion(mapSelection,selected);const source=sources().find(item=>item.id===selected.geo.sourceId);if(source){mapSelection.append(el('p','nose-muted','Source: '+(source.name||source.module||source.id)));if(source.url)mapSelection.append(link(source.url));}}
     }
     function renderLocalMap() {
       loadWorldMap();const retained=new Set();
@@ -393,6 +408,7 @@
         try {
           const url=new URL(state.viewer.url,global.location.href);
           if(url.origin===global.location.origin && url.pathname.startsWith('/chappa/viewer/')) {
+            url.searchParams.set('embed', '1');
             if(!state.viewerElement) {
               const frame=el('iframe'); frame.title="God’s Eye investigation viewer"; frame.loading='lazy'; frame.referrerPolicy='same-origin'; frame.setAttribute('allow',"camera 'none'; microphone 'none'; geolocation 'none'");
               state.viewerElement=frame;state.ownedViewer=true;viewerSlot.append(frame);
@@ -413,7 +429,7 @@
       }catch(error){if(!state.destroyed)applyViewer({state:'unavailable',reason:error.message,rendererReady:false,bridgeAvailable:false});}
     }
     function renderMap() {
-      mapInfo.replaceChildren(); mapLocations.replaceChildren();renderLocalMap();
+      mapInfo.replaceChildren(); mapLocations.replaceChildren();renderLocalMap();renderMapCredits();
       const map=section("God’s Eye · optional 3D viewer",'The built-in evidence map works independently. This external viewer requires a separately installed service and verified evidence bridge.');
       const viewer=state.viewer||{};const rawStatus=viewer.state||viewer.status||(viewer.configured===false?'not_configured':'unknown');const ready=viewer.rendererReady===true||rawStatus==='renderer_ready';const canEmbed=!!state.viewerElement&&(ready||viewer.serviceReachable===true);
       map.append(badge(rawStatus,ready?'good':'neutral'));
@@ -429,7 +445,7 @@
       const locationContent=section('Location evidence');
       const located=entities().filter(validGeo),unlocated=entities().filter(entity=>!validGeo(entity));
       locationContent.append(el('p','nose-muted',located.length+' located '+(located.length===1?'entity':'entities')+' · '+unlocated.length+' unlocated '+(unlocated.length===1?'entity':'entities')));
-      if(located.length){const list=el('div','nose-location-list');located.forEach(entity=>{const row=el('article','nose-location');row.dataset.entityId=entity.id;row.append(el('strong','',entity.value),badge(entity.geo.approximate===false?'Location':'Approximate network location'),el('code','',entity.geo.lat.toFixed(5)+', '+entity.geo.lon.toFixed(5)),el('p','nose-muted',human(entity.geo.method||'Source coordinates')));const source=sources().find(item=>item.id===entity.geo.sourceId);if(source)row.append(el('p','nose-muted','Source: '+(source.name||source.module||source.id)));row.append(button('Select on map',()=>{selectLocation(entity);mapSelection.focus({preventScroll:true});}));const finding=locationFinding(entity);if(finding)row.append(button('Inspect evidence',()=>{state.selected=finding.id;showTab('Findings');}));list.append(row);});locationContent.append(list);}
+      if(located.length){const list=el('div','nose-location-list');located.forEach(entity=>{const row=el('article','nose-location');row.dataset.entityId=entity.id;row.append(el('strong','',entity.value),badge(entity.geo.approximate===false?'Location':'Approximate network location'),el('code','',entity.geo.lat.toFixed(5)+', '+entity.geo.lon.toFixed(5)),el('p','nose-muted',human(entity.geo.method||'Source coordinates')));appendEntityRegion(row,entity);const source=sources().find(item=>item.id===entity.geo.sourceId);if(source)row.append(el('p','nose-muted','Source: '+(source.name||source.module||source.id)));row.append(button('Select on map',()=>{selectLocation(entity);mapSelection.focus({preventScroll:true});}));const finding=locationFinding(entity);if(finding)row.append(button('Inspect evidence',()=>{state.selected=finding.id;showTab('Findings');}));list.append(row);});locationContent.append(list);}
       if(unlocated.length){const details=el('details','nose-details');details.append(el('summary','',unlocated.length+' entities without coordinates'));const list=el('ul','nose-notes');unlocated.forEach(entity=>list.append(el('li','',human(entity.type)+' · '+entity.value)));details.append(list);locationContent.append(details);}
       mapLocations.append(locationContent);renderMapSelection();
     }
@@ -437,7 +453,14 @@
       const list=sources();const block=section('Sources & collection status','A failed or unavailable source means no conclusion can be drawn from it.');
       if(!list.length)block.append(empty('No sources recorded',ACTIVE.has(state.scan.status)?'Collection is in progress. Source status will appear when available.':'This investigation has no collected source references.'));
       const cards=el('div','nose-source-list');list.forEach(source=>{const item=el('article','nose-source');const heading=el('div','nose-source-heading');heading.append(el('h3','',source.name||source.module||source.id),badge(source.status,source.status==='completed'?'good':source.status==='failed'?'danger':'neutral'));item.append(heading,el('p','nose-muted',human(source.module)+' · Collected '+date(source.observedAt)));if(source.url)item.append(link(source.url));if(source.error)item.append(el('p','nose-error-text',source.error));cards.append(item);});block.append(cards);panel.append(block);
-      const exports=el('div','nose-shortcuts');const exportLink=el('a','nose-button','Export investigation JSON');exportLink.href=base+'/scans/'+encodeURIComponent(state.scan.id)+'/export';exportLink.download='nose-investigation.json';exports.append(exportLink);panel.append(exports);
+      const exports=el('div','nose-shortcuts');const exportLink=el('a','nose-button','Export investigation JSON');exportLink.href=base+'/scans/'+encodeURIComponent(state.scan.id)+'/export';exportLink.download='nose-investigation.json';exports.append(exportLink);
+      if(state.scan.result){
+        const fusionBase='/api/chappa/fusion/'+encodeURIComponent(state.scan.id);
+        [['geojson','Export GeoJSON','nose-map.geojson'],['scene.json','Export globe flythrough','nose-flythrough.json'],['report.md','Export Markdown report','nose-report.md']].forEach(([endpoint,label,filename])=>{
+          const a=el('a','nose-button nose-fusion-export',label);a.href=fusionBase+'/'+endpoint;a.download=filename;exports.append(a);
+        });
+      }
+      panel.append(exports);
       const details=el('details','nose-details');details.append(el('summary','','Technical details / structured evidence'));
       const note=el('p','nose-muted','Recorded scan data is shown as text. Provider credentials and executable actions do not belong in evidence.');
       const pre=el('pre','nose-raw',JSON.stringify({scanId:state.scan.id,caseId:state.scan.caseId,status:state.scan.status,createdAt:state.scan.createdAt,finishedAt:state.scan.finishedAt,result:getResult(),warnings:state.scan.warnings,errors:state.scan.errors},null,2));details.append(note,pre);panel.append(details);

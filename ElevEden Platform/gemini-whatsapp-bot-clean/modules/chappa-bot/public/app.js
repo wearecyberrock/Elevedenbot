@@ -2577,7 +2577,11 @@ async function syncGodEyeViewerState() {
     if (description) description.textContent = data.reason || 'Install and configure a supported viewer before opening the map. Nose findings remain available.';
     placeholder.style.display = reachable ? 'none' : 'flex';
     iframe.style.display = reachable ? 'block' : 'none';
-    if (reachable && iframe.src !== url) iframe.src = url;
+    if (reachable) {
+      const embedded = new URL(url, window.location.origin);
+      embedded.searchParams.set('embed', '1');
+      if (iframe.src !== embedded.href) iframe.src = embedded.href;
+    }
     document.getElementById('godeye-newtab-btn').disabled = !reachable;
   } catch (e) {
     statusBadge.textContent = 'Status unavailable'; statusBadge.title = e.message;

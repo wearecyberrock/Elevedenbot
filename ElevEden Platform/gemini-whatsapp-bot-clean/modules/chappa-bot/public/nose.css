@@ -102,6 +102,10 @@
 .nose-link:hover{text-decoration:underline}
 .nose-error-text{color:#ffb0ba;font-size:12px;line-height:1.7;margin-top:8px!important;overflow-wrap:anywhere}
 .nose-entity-label{font-size:11px;color:#c6becb;overflow-wrap:anywhere;margin:6px 0!important}
+.nose-entity-region{font-size:11px;overflow-wrap:anywhere;margin:6px 0 12px!important}
+.nose-map-attribution{border-top:1px solid var(--nose-line);margin-top:20px;padding-top:16px;color:var(--nose-muted);overflow-wrap:anywhere}
+.nose-map-attribution h3{font-size:11px;color:#d2c8d5}
+.nose-map-attribution .nose-notes{font-size:10px;margin-bottom:0}
 .nose-graph{display:block;width:100%;height:auto;border:1px solid var(--nose-line);border-radius:12px;background:radial-gradient(ellipse at 50% 30%,#e9364807,transparent 70%),#101016;margin-bottom:18px}
 .nose-graph rect{fill:#211a23;stroke:#e27c8c55;stroke-width:1}
 .nose-graph text{fill:#eee4ed;font:11px system-ui,sans-serif}

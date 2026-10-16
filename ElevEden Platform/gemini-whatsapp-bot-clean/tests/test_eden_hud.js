@@ -6,6 +6,8 @@ const {AccessService}=require('../modules/access/accessService');
 const root=path.resolve(__dirname,'..');
 (async()=>{
  const f=await startFixture();
+ let browser;
+ try{
  const access=new AccessService({file:path.join(f.root,'users.json'),env:{DASHBOARD_USER:'hud-admin',DASHBOARD_PASS:'fixture-password'}});access.install(f.app);
  f.app.get('/api/business',(q,r)=>r.json({actor:access.public(q.actor),businesses:[]}));
  f.app.get('/api/platform/catalogue',(q,r)=>r.json({bots:[{id:'chappa',name:'Chappa',tenant:'chappa',enabled:true,accessible:true},{id:'quantgent',name:'Quantgent',tenant:'quantgent',owner_view:'/quantgent/trader',enabled:true,accessible:true}],tools:[]}));
@@ -17,8 +19,7 @@ const root=path.resolve(__dirname,'..');
  let presentationLoads=0;
  f.app.get('/presentation-fault',(q,r)=>{presentationLoads++;r.send('<!doctype html><body><input id="working-app"><script>const core=parent.EdenWorkspace.core,original=core.setColors;core.setColors=(...args)=>{core.setColors=original;throw new Error("Optional presentation fixture");};</script></body>');});
  f.app.use(express.static(path.join(root,'public')));
- const browser=await puppeteer.launch({executablePath:process.env.PUPPETEER_EXECUTABLE_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
- try{
+  browser=await puppeteer.launch({executablePath:process.env.PUPPETEER_EXECUTABLE_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.setViewport({width:1280,height:720});await page.setRequestInterception(true);
   let documentFailures=0,documentAttempts=0;
@@ -158,5 +159,13 @@ const root=path.resolve(__dirname,'..');
   await page.goto(f.base+'/hub?open='+encodeURIComponent('/studio'));await page.waitForFunction(()=>location.pathname==='/studio'&&!!window.EdenWorkspace);await frame().waitForSelector('#newBtn');
   await page.evaluateOnNewDocument(()=>{HTMLCanvasElement.prototype.getContext=()=>null;});await page.goto(f.base+'/hub');await page.waitForFunction(()=>!!window.EdenWorkspace);await open('/studio','#newBtn');await page.click('.hud-presence');assert.equal(await page.$eval('#core',e=>e.dataset.coreUnavailable),'true');
   assert.deepEqual(errors,[]);console.log('PASS: shared and nested typing stay animated, blank loads are ignored, transport retries recover and stop/cancel safely, plus page scrolling, core morph, conversation/drafts/history, Quantgent sign-in, mobile, themes, low power and unavailable canvas.');
- }finally{await browser.close();f.server.closeAllConnections();await new Promise(r=>f.server.close(r));fs.rmSync(f.root,{recursive:true,force:true});}
+ }finally{
+  // The fixture already owns a listening server before Chrome starts. Missing
+  // Chrome must fail and exit instead of leaving the master harness waiting.
+  try{if(browser)await browser.close();}
+  finally{
+   try{f.server.closeAllConnections();await new Promise(r=>f.server.close(r));}
+   finally{fs.rmSync(f.root,{recursive:true,force:true});}
+  }
+ }
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -48,7 +48,12 @@ function config(env) {
     if (marker.length < 3 || marker.length > 200) throw new Error('Set CHAPPA_GODEYE_HEALTH_MARKER to a distinctive expected string from the installed viewer health page (3–200 characters).');
     const healthPath = String(env.CHAPPA_GODEYE_HEALTH_PATH || '');
     if (healthPath.startsWith('/') || /[?#]/.test(healthPath)) throw new Error('CHAPPA_GODEYE_HEALTH_PATH must be a relative path beneath the configured viewer URL.');
-    return { configured: true, base, marker, health: targetURL(base, '/' + healthPath) };
+    const health = targetURL(base, '/' + healthPath);
+    // God's Eye intentionally denies framing its ordinary pages. Probe the same
+    // opt-in document mode used by the iframe, without weakening its headers or
+    // accepting operator-supplied query credentials in the configured URL.
+    health.searchParams.set('embed', '1');
+    return { configured: true, base, marker, health };
   } catch (e) { return { configured: false, state: 'configuration_error', code: 'invalid_configuration', reason: e.message }; }
 }
 

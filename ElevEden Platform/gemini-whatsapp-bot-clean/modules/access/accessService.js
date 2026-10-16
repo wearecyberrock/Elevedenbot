@@ -7,7 +7,7 @@ const { canAccessTenant, isFullClient, ALL } = require("./policy");
 // user management, diagnostics and anything that runs commands or reads files on the server itself.
 const SYSTEM_PAGES = new Set(["/", "/system", "/access", "/platform"]);
 const SYSTEM_API = ["/api/access/", "/api/system/", "/api/manager/", "/api/rules/", "/angel", "/api/angel"];
-const SERVER_SHELL_API = ["/api/run", "/api/pty/", "/api/tools/exec", "/api/godeye/", "/chappa/viewer", "/api/osint/scan", "/api/tree", "/api/directories", "/api/ls", "/api/inspect", "/api/open-external", "/api/chappa/runtime", "/api/chappa/nose", "/api/chappa/commands", "/api/chains/", "/api/saved-actions", "/api/custom-tools", "/api/antigravity-inbox", "/api/dir-files", "/api/cancel"];
+const SERVER_SHELL_API = ["/api/run", "/api/pty/", "/api/tools/exec", "/api/godeye/", "/chappa/viewer", "/api/osint/scan", "/api/tree", "/api/directories", "/api/ls", "/api/inspect", "/api/open-external", "/api/chappa/runtime", "/api/chappa/nose", "/api/chappa/fusion", "/api/chappa/commands", "/api/chains/", "/api/saved-actions", "/api/custom-tools", "/api/antigravity-inbox", "/api/dir-files", "/api/cancel"];
 function isSystemPath(p, env = process.env) {
   if (SYSTEM_PAGES.has(p) || SYSTEM_API.some((x) => p.startsWith(x))) return true;
   return env.CLIENT_SHELL_ACCESS !== "true" && SERVER_SHELL_API.some((x) => p === x || p.startsWith(x.endsWith("/") ? x : x + "/"));

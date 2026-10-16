@@ -199,7 +199,8 @@ function checkToolReference() {
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
     await page.evaluate(() => { EdenWorkspace.setPresentation({ workspace: 'chappa', mode: 'compact' });EdenWorkspace.power(true); });
     assert.equal(await page.$eval('#core canvas', canvas => canvas.hidden), true);
-    assert.equal(await page.$eval('#core', node => node.dataset.coreIdentity), 'CHAPPA');
+    assert.equal(await page.$eval('#core', node => node.dataset.coreIdentity), 'E.D.E.N.');
+    assert.equal(await page.$eval('#core canvas', canvas => canvas.getAttribute('aria-label')), 'E.D.E.N. core', 'Chappa keeps the shared Eden identity');
     assert.equal(await page.$$('canvas.eden-core-canvas').then(nodes => nodes.length), 1, 'one canvas throughout presentation changes');
     assert.deepEqual(errors, []);
     console.log('PASS: intent/shell search, capability/cwd truth, pure drafts, safe content, responsive Help/Settings, failure states, no execution calls and shared-core presentation updates during conversation.');

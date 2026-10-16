@@ -6,13 +6,50 @@
  * and high-concurrency load simulations.
  */
 
-const { execSync } = require('child_process');
+const { spawn } = require('child_process');
 const path = require('path');
 
 const testEnv = { ...process.env };
 for (const name of ['OPENAI_API_KEY', 'BOT_OPENAI_API_KEY', 'BOT_OPENAI_API_KE', 'OPENROUTER_API_KEY', 'GEMINI_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID']) delete testEnv[name];
 
 for (const name of Object.keys(testEnv)) if (/API_KEY|API_KE|API_TOKEN/.test(name)) delete testEnv[name];
+
+const requestedTimeout = Number(process.env.ELEVEDEN_TEST_TIMEOUT_MS);
+const suiteTimeoutMs = Number.isInteger(requestedTimeout) && requestedTimeout >= 1000 && requestedTimeout <= 900000
+  ? requestedTimeout : 180000;
+
+function runSuite(filePath) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [filePath], {
+      stdio: 'inherit', env: testEnv, cwd: path.join(__dirname, '..'),
+      // Give only this suite and its descendants an owned POSIX process group.
+      detached: process.platform !== 'win32'
+    });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      if (process.platform !== 'win32' && child.pid) {
+        try { process.kill(-child.pid, 'SIGKILL'); return; } catch {}
+      }
+      // Windows bounds the suite itself; descendants still need their own
+      // fixture cleanup. Never kill arbitrary browser or system processes.
+      try { child.kill('SIGKILL'); } catch {}
+    }, suiteTimeoutMs);
+    child.once('error', (err) => {
+      clearTimeout(timer);
+      resolve({ passed: false, detail: `Could not start: ${err.message}` });
+    });
+    child.once('close', (code, signal) => {
+      clearTimeout(timer);
+      resolve({
+        passed: !timedOut && code === 0,
+        detail: timedOut ? `TIMEOUT after ${suiteTimeoutMs} ms`
+          : signal ? `Terminated by ${signal}`
+          : code === 0 ? '' : `Exit code ${code}`
+      });
+    });
+  });
+}
 
 const TEST_SCRIPTS = [
   { name: 'Instant Bots, Human Voice & Customer Ledger', file: 'test_instant_bot_voice_and_ledger.js' },
@@ -51,6 +88,7 @@ const TEST_SCRIPTS = [
   { name: 'Eden Speed and Rich Output', file: 'test_eden_speed_and_output.js' },
   { name: 'Eden HUD Layout', file: 'test_eden_hud.js' },
   { name: 'Gods Red Eye Fusion Engine', file: 'test_redeye.js' },
+  { name: 'Gods Red Eye Production Integration', file: 'test_redeye_integration.js' },
   { name: 'Nose Result Contract', file: 'test_nose_contract.js' },
   { name: 'Nose Scan Jobs', file: 'test_nose_jobs.js' },
   { name: 'Nose Dashboard UI', file: 'test_nose_ui.js' },
@@ -63,8 +101,10 @@ const TEST_SCRIPTS = [
   { name: 'Chappa Super OSINT & Defense Engine', file: 'test_super_osint_and_defense.js' }
 ];
 
+async function main() {
 console.log('==============================================================================');
 console.log('🚀 ELEVEDEN UNIFIED MASTER TEST HARNESS: RUNNING ALL TEST SUITES');
+console.log(`Per-suite timeout: ${suiteTimeoutMs} ms`);
 console.log('==============================================================================\n');
 
 let totalPassed = 0;
@@ -74,13 +114,14 @@ const results = [];
 for (const t of TEST_SCRIPTS) {
   const filePath = path.join(__dirname, t.file);
   console.log(`▶ Running: ${t.name} (${t.file})...`);
-  try {
-    execSync(`node "${filePath}"`, { stdio: 'inherit', env: testEnv, cwd: path.join(__dirname, '..') });
+  const result = await runSuite(filePath);
+  if (result.passed) {
     totalPassed++;
     results.push({ name: t.name, status: '✅ PASS' });
-  } catch (err) {
+  } else {
     totalFailed++;
-    results.push({ name: t.name, status: '❌ FAIL' });
+    results.push({ name: t.name, status: '❌ FAIL', detail: result.detail });
+    console.error(`❌ ${t.file}: ${result.detail}`);
   }
   console.log('------------------------------------------------------------------------------\n');
 }
@@ -88,7 +129,7 @@ for (const t of TEST_SCRIPTS) {
 console.log('==============================================================================');
 console.log('📊 MASTER TEST SUMMARY');
 console.log('==============================================================================');
-results.forEach(r => console.log(`${r.status.padEnd(8)} | ${r.name}`));
+results.forEach(r => console.log(`${r.status.padEnd(8)} | ${r.name}${r.detail ? ' — ' + r.detail : ''}`));
 console.log(`\nTOTAL: ${totalPassed}/${TEST_SCRIPTS.length} Passed (${Math.round((totalPassed / TEST_SCRIPTS.length) * 100)}%)`);
 
 if (totalFailed > 0) {
@@ -98,3 +139,6 @@ if (totalFailed > 0) {
   console.log('\n🎉 ALL MASTER TEST SUITES PASSED CLEANLY!\n');
   process.exit(0);
 }
+}
+
+main().catch((err) => { console.error(err); process.exitCode = 1; });

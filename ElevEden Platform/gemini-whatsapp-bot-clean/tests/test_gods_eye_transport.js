@@ -28,12 +28,21 @@ async function main() {
   for (const value of ['//evil.example/', '/../secret', '/%2e%2e/secret', '/%252e%252e/secret', '/%5csecret', '/bad%00path']) assert.throws(() => targetURL(base, value), value);
   assert.equal(targetURL(base, '/assets/main.js?v=2').href, 'https://viewer.example/base/assets/main.js?v=2');
 
-  let spawns = 0, serviceOnline = true, identity = true, assetBase = true, framingBlocked = false, probeCount = 0;
+  let spawns = 0, serviceOnline = true, identity = true, assetBase = true, framingBlocked = false, cspBlocked = false, oversizedHealth = false, probeCount = 0;
   const requests = [];
   const upstream = await listen((req, res) => {
     requests.push({ url: req.url, headers: req.headers });
     if (!serviceOnline) { res.writeHead(503); return res.end('service unavailable'); }
-    if (req.url === '/production/health') { probeCount++; res.setHeader('content-type', 'text/html'); if (framingBlocked) res.setHeader('X-Frame-Options', 'DENY');return res.end(identity ? '<!doctype html><title>Nose fixture viewer</title>' + (assetBase ? '' : '<script src="/assets/main.js"></script>') : '<!doctype html><title>Unrelated server</title>'); }
+    const incoming = new URL(req.url, 'http://fixture.test');
+    if (incoming.pathname === '/production/health' || incoming.pathname === '/production/') {
+      probeCount++; res.setHeader('content-type', 'text/html');
+      // Mirror upstream: ordinary documents keep DENY; only ?embed=1 can
+      // receive the configured embedding policy. Chappa must not strip either.
+      if (framingBlocked || incoming.searchParams.get('embed') !== '1') res.setHeader('X-Frame-Options', 'DENY');
+      res.setHeader('Content-Security-Policy', cspBlocked ? "frame-ancestors 'none'" : "frame-ancestors 'self'");
+      if (oversizedHealth) return res.end(Buffer.alloc(256 * 1024 + 1));
+      return res.end(identity ? '<!doctype html><title>Nose fixture viewer</title>' + (assetBase ? '' : '<script src="/assets/main.js"></script>') : '<!doctype html><title>Unrelated server</title>');
+    }
     if (req.url === '/production/redirect') { res.writeHead(302, { location: '/production/assets/main.js' }); return res.end(); }
     if (req.url === '/production/escape') { res.writeHead(302, { location: 'https://external.example/' }); return res.end(); }
     if (req.url === '/production/chunked') { res.writeHead(200, { 'Content-Type': 'application/octet-stream' });res.write(Buffer.alloc(100));return res.end(); }
@@ -59,6 +68,10 @@ async function main() {
     assert.equal(ready.state, 'reachable'); assert.equal(ready.url, '/chappa/viewer/');
     assert.equal(ready.rendererReady, false); assert.equal(ready.bridgeAvailable, false);
     assert.equal(ready.canStart, false); assert.equal(ready.canStop, false);
+    assert(requests.some(r => r.url === '/production/health?embed=1'), 'identity probe checks the opt-in embed document');
+    const rootHealthService = createViewerService({ env: { ...env, CHAPPA_GODEYE_HEALTH_PATH: '' }, cacheMs: 0 });
+    assert.equal((await rootHealthService.status()).code, 'service_reachable', 'stock root framing restrictions do not reject a permitted embed document');
+    assert(requests.some(r => r.url === '/production/?embed=1'), 'default root health also selects embed mode');
     const beforeProbes = probeCount;
     await Promise.all([service.status(), service.status(), service.status()]);
     assert.equal(probeCount, beforeProbes, 'polling uses a bounded short cache');
@@ -68,8 +81,10 @@ async function main() {
     identity = true; assetBase = false; assert.equal((await service.status(true)).code, 'asset_base_mismatch');
     assetBase = true;
     framingBlocked = true;assert.equal((await service.status(true)).code, 'embedding_denied');framingBlocked = false;
+    cspBlocked = true; assert.equal((await service.status(true)).code, 'embedding_denied', 'embed opt-in does not bypass upstream CSP denial'); cspBlocked = false;
+    oversizedHealth = true; assert.equal((await service.status(true)).code, 'health_too_large', 'embed health retains the bounded response limit'); oversizedHealth = false;
     const httpsService = createViewerService({ env: { CHAPPA_GODEYE_URL: 'https://viewer.example/base/', CHAPPA_GODEYE_HEALTH_MARKER: 'HTTPS fixture' }, request(url, settings, receive) {
-      assert.equal(url.href, 'https://viewer.example/base/');assert.equal(settings.rejectUnauthorized, true);assert.equal(settings.headers.authorization, undefined);
+      assert.equal(url.href, 'https://viewer.example/base/?embed=1');assert.equal(settings.rejectUnauthorized, true);assert.equal(settings.headers.authorization, undefined); assert.equal(settings.headers.cookie, undefined);
       const req = new EventEmitter();req.setTimeout = () => {};req.destroy = () => {};req.end = () => { const response = new PassThrough();response.statusCode = 200;response.headers = {};receive(response);response.end('HTTPS fixture'); };return req;
     } });
     assert.equal((await httpsService.status()).url, '/chappa/viewer/');
@@ -84,6 +99,10 @@ async function main() {
     assert.equal((await call('chappa/viewer/', { headers: { 'X-Fixture-Role': 'owner' } })).status, 403);
     assert.equal((await call('api/godeye/status', { headers: { 'X-Fixture-Role': 'owner' } })).status, 403);
     assert.equal((await call('chappa/viewer', {})).headers.get('location'), '/chappa/viewer/');
+    const ordinaryDocument = await call('chappa/viewer/');
+    assert.equal(ordinaryDocument.status, 200); assert.equal(ordinaryDocument.headers.get('x-frame-options'), 'DENY', 'ordinary upstream document restrictions are preserved'); await ordinaryDocument.text();
+    const embedDocument = await call('chappa/viewer/?embed=1');
+    assert.equal(embedDocument.status, 200); assert.equal(embedDocument.headers.get('x-frame-options'), null); assert.equal(embedDocument.headers.get('content-security-policy'), "frame-ancestors 'self'", 'embed CSP is forwarded unchanged'); await embedDocument.text();
     const response = await call('chappa/viewer/assets/main.js?v=2', { headers: { Cookie: 'eleveden_session=private', Authorization: 'Basic confidential', Connection: 'X-Private', 'X-Private': 'secret' } });
     assert.equal(response.status, 200); assert.match(await response.text(), /fixture/);
     assert.equal(response.headers.get('cache-control'), 'no-store');

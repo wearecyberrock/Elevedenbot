@@ -25,6 +25,21 @@ for (const t of chk.open) { run('claim', id, t.id); run('review', id, t.id, 'don
 `);
 const writeCfg = (agents, extra = {}) => fs.writeFileSync(process.env.ANGEL_RUNNERS_FILE, JSON.stringify({ minGapSeconds: 0, maxAttemptsPerTask: 2, maxRunsPerHour: 6, runTimeoutMinutes: 1, retryAfterMissingCommandMinutes: 5, agents, ...extra }));
 const node = process.execPath;
+let runner, server;
+const sleeperAgent = path.join(dir, 'sleeper-agent.js');
+fs.writeFileSync(sleeperAgent, `
+require('fs').writeFileSync(require('path').join(__dirname, process.env.ANGEL_AGENT + '.pid'), String(process.pid));
+setInterval(() => {}, 1000);
+`);
+const startedPid = async (id) => {
+  const file = path.join(dir, id + '.pid');
+  await until(() => fs.existsSync(file), 5000, id + ' fixture process to execute');
+  const pid = Number(fs.readFileSync(file, 'utf8'));
+  assert(Number.isInteger(pid) && pid > 0);
+  assert.doesNotThrow(() => process.kill(pid, 0), 'the fixture child really started');
+  return pid;
+};
+const assertExited = (pid) => assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, 'the owned fixture child actually exited');
 
 async function main() {
   // ---- 1. defaults are safe: everything off, Codex has no launch command ----
@@ -41,7 +56,7 @@ async function main() {
   lib.apply('add', { title: 'Task for the runner', for: 'fakeok' }, 'claude');
   lib.apply('add', { title: 'Task for a disabled agent', for: 'fakeoff' }, 'claude');
   writeCfg({ fakeok: { enabled: true, command: node, args: [fakeAgent, '{prompt}'] }, fakeoff: { enabled: false, command: node, args: [fakeAgent, '{prompt}'] } });
-  const runner = runnerLib.create({ repoRoot: dir });
+  runner = runnerLib.create({ repoRoot: dir });
   runner.tick();
   assert.equal(runner.status().agents.fakeok.running, true, 'launched because work was waiting');
   await until(() => lib.view().tasks.find((t) => t.title === 'Task for the runner').status === 'review', 15000, 'the fake agent to finish the task');
@@ -84,15 +99,31 @@ async function main() {
   // ---- 6. stop all kills a running agent; toggling is saved ----
   lib.apply('setAgent', { id: 'sleeper', role: 'Builder' }, 'you');
   lib.apply('add', { title: 'A long job', for: 'sleeper' }, 'claude');
-  writeCfg({ sleeper: { enabled: true, command: node, args: ['-e', 'setInterval(()=>{},1000)'] } });
+  writeCfg({ sleeper: { enabled: true, command: node, args: [sleeperAgent] } });
   runner.tick(); await until(() => runner.status().agents.sleeper.running, 5000, 'the long job to start');
+  const stoppedPid = await startedPid('sleeper');
   runner.stopAll(); await until(() => !runner.status().agents.sleeper.running, 8000, 'stop-all to kill it');
+  assertExited(stoppedPid);
   assert.match(runner.status().agents.sleeper.lastError, /stopped by you/);
   runner.tick(); assert.equal(runner.status().agents.sleeper.running, false, 'it stays stopped for a minute after stop-all');
   runner.setEnabled('sleeper', false); assert.equal(JSON.parse(fs.readFileSync(process.env.ANGEL_RUNNERS_FILE, 'utf8')).agents.sleeper.enabled, false, 'the switch is saved');
+  fs.unlinkSync(path.join(dir, 'sleeper.pid'));
+  runner.setEnabled('sleeper', true); runner.tick();
+  const disabledPid = await startedPid('sleeper');
+  runner.setEnabled('sleeper', false);
+  await until(() => !runner.status().agents.sleeper.running, 8000, 'disable to kill the active child');
+  assertExited(disabledPid);
+  assert.equal(JSON.parse(fs.readFileSync(process.env.ANGEL_RUNNERS_FILE, 'utf8')).agents.sleeper.enabled, false);
+  lib.apply('setAgent', { id: 'timed', role: 'Builder' }, 'you');
+  lib.apply('add', { title: 'A bounded fixture run', for: 'timed' }, 'claude');
+  writeCfg({ timed: { enabled: true, command: node, args: [sleeperAgent] } }, { runTimeoutMinutes: 1 / 60 });
+  runner.tick(); const timedPid = await startedPid('timed');
+  await until(() => !runner.status().agents.timed.running, 8000, 'the run timeout to kill the child');
+  assertExited(timedPid);
+  assert.match(runner.status().agents.timed.lastError, /stopped after/);
   assert.throws(() => runner.setEnabled('nobody', true), /Unknown agent/);
   assert.throws(() => lib.apply('add', { title: 'x' }, 'runner'), /only write notes/, 'the runner cannot create or change tasks');
-  console.log('  6. stop-all, saved switches, runner limited to notes and logs ✓');
+  console.log('  6. stop-all, disabling and timeout terminate real owned children; saved switches, runner limited to notes and logs ✓');
 
   // ---- 7. Angel inside Eden: admin only ----
   const { AccessService } = require('../modules/access/accessService');
@@ -102,7 +133,7 @@ async function main() {
   access.upsert({ username: 'bigclient', password: 'client-pass-123', role: 'client', instances: ['*'] });
   access.upsert({ username: 'smallclient', password: 'small-pass-123', role: 'client', instances: ['primary'] });
   const app = express(); access.install(app); mount(app);
-  const server = http.createServer(app); await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  server = http.createServer(app); await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + server.address().port;
   const as = (u, p, extra = {}) => ({ authorization: 'Basic ' + Buffer.from(u + ':' + p).toString('base64'), 'content-type': 'application/json', ...extra });
   const req = async (method, p, headers, body) => { const r = await fetch(base + p, { method, headers, body: body ? JSON.stringify(body) : undefined, redirect: 'manual' }); return { status: r.status, text: await r.text(), location: r.headers.get('location') }; };
@@ -133,4 +164,13 @@ async function main() {
   runner.stop();
   console.log('PASS: Angel runner — safe defaults, launches only enabled agents with work, attempt and hourly caps, missing-command backoff, stop-all, notes-only runner, and Angel inside Eden for administrators only.');
 }
-main().then(() => { fs.rmSync(dir, { recursive: true, force: true }); }).catch((e) => { console.error(e); fs.rmSync(dir, { recursive: true, force: true }); process.exitCode = 1; });
+main().catch((e) => { console.error(e); process.exitCode = 1; }).finally(async () => {
+  try {
+    runner?.stop();
+    if (runner) await until(() => !Object.values(runner.status().agents).some((a) => a.running), 5000, 'fixture processes to stop');
+  } finally {
+    try {
+      if (server?.listening) { server.closeAllConnections(); await new Promise((r) => server.close(r)); }
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+}).catch((e) => { console.error(e); process.exitCode = 1; });

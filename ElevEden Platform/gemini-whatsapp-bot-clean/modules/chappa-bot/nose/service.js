@@ -11,6 +11,7 @@ const {
   JOB_STATES,
 } = require("./schema");
 const { normalizeResult } = require("./adapters");
+const { enrichResult } = require("./fusion");
 const { createRunnerExecutor } = require("./executor");
 const runtime = require("../runtime");
 const ACTIVE = new Set(["queued", "running"]);
@@ -95,7 +96,16 @@ class NoseService {
     fs.renameSync(temp, file);
   }
   view(job) {
-    return JSON.parse(JSON.stringify(job));
+    const copy = JSON.parse(JSON.stringify(job));
+    // Older integrations stored derived findings without their source records
+    // or updated counts. Repair the returned view from its saved fusion, without
+    // rerunning datasets, mutating history or starting a new investigation.
+    if (copy.result?.fusion && copy.result.fusion.status !== "unavailable") {
+      const saved = copy.result.fusion;
+      copy.result = enrichResult(copy.result, { fuse: () => saved });
+      copy.fusion = copy.result.fusion;
+    }
+    return copy;
   }
   get(actor, id) {
     actor = this.actor(actor);
@@ -349,15 +359,8 @@ class NoseService {
         );
       }
       if (result) {
-        try {
-          const redeye = require("../../redeye");
-          const fusion = redeye.fuse(result);
-          job.fusion = fusion;
-          result.fusion = fusion;
-          if (Array.isArray(fusion.findings) && fusion.findings.length) {
-            result.findings.push(...fusion.findings);
-          }
-        } catch (_) {}
+        result = enrichResult(result);
+        job.fusion = result.fusion;
         job.result = result;
         job.modules = result.modules;
         job.warnings = result.warnings;

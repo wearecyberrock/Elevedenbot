@@ -179,8 +179,9 @@ Provide a direct, technical breakdown:
   try {
     const redeyeRouter = require('../redeye/router').createRouter({
       loadResult: (req, id) => {
-        const scan = nose.service.getScan(req.actor, id);
-        return scan?.result;
+        const scan = nose.service.get(req.actor, id);
+        if (!scan.result) throw Object.assign(new Error('Investigation result is not ready.'), { status: 409 });
+        return require('./nose/fusion').scannerResult(scan.result);
       }
     });
     app.use('/api/chappa/fusion', redeyeRouter);

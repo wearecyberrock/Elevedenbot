@@ -70,7 +70,9 @@ function create({ repoRoot = path.join(__dirname, '..'), now = Date.now } = {}) 
   }
 
   function killTree(child) {
-    try { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }); else child.kill('SIGKILL'); } catch { /* already gone */ }
+    if (!Number.isInteger(child?.pid) || child.pid <= 0) return;
+    // Stop/disable paths hold an owned PID, not a ChildProcess instance.
+    try { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }); else process.kill(child.pid, 'SIGKILL'); } catch { /* already gone */ }
   }
 
   function launch(id, cfg, pending) {

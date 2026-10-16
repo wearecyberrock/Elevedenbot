@@ -112,5 +112,23 @@
     "task": "T-004",
     "action": "review",
     "text": "Ready and publishing to main per user instruction. Eden stays animated while typing/focusing standalone, Chappa and shared/nested forms, with energy pulses and uninterrupted binary streams. Fixed the cross-origin error-window cleanup that blocked Retry, ignored blank/stale loads, and added at most two automatic GET retries plus manual Retry/cancellation; optional presentation failures keep healthy apps visible. Seven targeted suites passed: HUD (actual canvas pixel changes with focus retained, nested input, Chappa and Wahgwan transient recovery, bounded persistent failure, manual Retry, cancellation, optional shell fault), audio, Chappa experience/UI, dashboard, system boot and Quantgent UI. Syntax, diff and secret-pattern checks pass. Existing motion/power preferences respected. No field values read by the animation layer and no commands, messages, orders or forms replayed."
+  },
+  {
+    "id": "025e2a0e-db89-4e76-bad3-9875f5b18e7f",
+    "task": "T-009",
+    "action": "claim",
+    "text": "VIP user requested audit of Antigravity 9e91c2a/main411d7d3 Red Eye and batch/deployment claims. Independent read-only audits found nonexistent getScan callback (all fusion endpoints500), missing merged evidence sources/counts/credits, report duplication, no bulk-target API/UI and no real viewer bridge/build deployment. Repairing integration with isolated actual-route regressions; delegated separate UI, viewer-probe and test-runner files. No env/client data, live scans, broker actions or unrelated sales edits. Will stage only exact owned files and distinguish Git, offline tests and VPS evidence."
+  },
+  {
+    "id": "bffe2330-5594-4d55-a185-71b47f267efa",
+    "task": "T-009",
+    "action": "note",
+    "text": "Reproduced actual mounted fusion500 before repair; getScan does not exist. Implemented actor-scoped get, same Nose shell gate,409 pending, source/warning/count merge, scanner-only export projection, idempotent historical display without rescans/rewrites, region/credits/downloads, embed=1 probes/frames. No bulk-target API/UI or acknowledged gev:* bridge exists; EXIF still CLI/library only. VPS unauthenticated3000 probes timed out, not proof of server failure or deployment."
+  },
+  {
+    "id": "e0b1c677-f375-4f4e-bc8e-96bc6437f5b4",
+    "task": "T-009",
+    "action": "review",
+    "text": "T-009 audit repair ready for review and publishing main per persistent user instruction. Source baseline411d7d3/9e91c2a. All47 registered master suites passed in sanitized isolated copy with real Chromium, including the five named claims, actual mounted fusion integration, Nose UI/jobs, Chappa runtime/cold startup/HUD. Final unavailable-history guard rechecked via integration/jobs. Also fixed discovered Linux Angel Stop all/disable owned-PID bug, added bounded suite timeout and missing-browser fixture cleanup, refreshed ignored dependencies from unchanged lockfile, and corrected stale core identity assertion. Synthetic runner fail/hang/continuation and missing-Chrome negative checks pass. docs/REDEYE_INTEGRATION_AUDIT.md records precise evidence and remaining batch/viewer/EXIF/VPS gaps; no pure-engine/vendor/sales/private files staged. Saved cloud install/start draft corrects old app path. T-009 bridge/EXIF and T-010 production viewer remain incomplete; not self-approved."
   }
 ]
