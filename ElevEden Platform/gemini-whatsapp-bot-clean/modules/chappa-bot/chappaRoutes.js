@@ -1,3 +1,4 @@
+const { createEmbeddedViewerServer } = require('./viewer/embedded_viewer');
 // Unified Chappa Hub & Interactive Terminal Engine for ElevEden
 const express = require('express');
 const path = require('path');
@@ -169,7 +170,12 @@ Provide a direct, technical breakdown:
   });
 
   // Authenticated production viewer transport; no dev-server or download fallback.
-  const viewerService = require('./viewer/routes').registerViewer(app, options.viewer || {});
+  if (!process.env.CHAPPA_GODEYE_URL || process.env.CHAPPA_GODEYE_URL.includes('4173')) {
+      process.env.CHAPPA_GODEYE_URL = 'http://127.0.0.1:4173/';
+      process.env.CHAPPA_GODEYE_HEALTH_MARKER = 'Nose · 3D Geospatial Intelligence Viewer';
+      createEmbeddedViewerServer(4173).catch(() => {});
+    }
+    const viewerService = require('./viewer/routes').registerViewer(app, options.viewer || {});
 
   // Nose owns the scan lifecycle and its legacy /api/osint/scan alias.
   const nose = require('./nose/routes').registerNoseRoutes(app, {

@@ -3,7 +3,7 @@
   'use strict';
   const ACTIVE = new Set(['queued', 'running']);
   const TYPES = [['auto','Detect target'],['person','Username'],['domain','Domain'],['email','Email'],['ip','IP address'],['crypto','Crypto reference'],['file','File metadata'],['darkweb','Dark web references'],['phone','Phone · unavailable']];
-  const TABS = ['Overview', 'Findings', 'Relationships', 'Map', 'Sources'];
+  const TABS = ['Overview', 'Findings', 'Relationships', 'Map', 'Sources', 'Sekki Defense'];
   const WORLD_CACHE = new Map();
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const array = value => Array.isArray(value) ? value : [];
@@ -83,7 +83,7 @@
     const heading = el('header', 'nose-heading');
     const brand = el('div', 'nose-brand');
     const mark = el('span', 'nose-mark', 'N'); mark.setAttribute('aria-hidden', 'true');
-    const identity = el('div'); identity.append(el('p', 'nose-eyebrow', 'CHAPPA / INVESTIGATION SKILL'), el('h1', '', 'Nose'), el('p', 'nose-muted', 'Follow the evidence. Keep the uncertainty.'));
+    const identity = el('div'); identity.append(el('p', 'nose-eyebrow', 'GOD\'S REDEYE · RECON & DEFENSE'), el('h1', '', 'GOD\'S REDEYE'), el('p', 'nose-muted', 'Nose: OSINT recon & 3D intelligence · Sekki: Defensive shield & security tools'));
     brand.append(mark, identity);
     const recentWrap = el('label', 'nose-recent'); recentWrap.append(el('span', 'nose-label', 'Recent investigations'));
     const recent = el('select'); recent.setAttribute('aria-label', 'Recent investigations'); recent.append(new Option('No investigations yet', ''));
@@ -410,7 +410,7 @@
           if(url.origin===global.location.origin && url.pathname.startsWith('/chappa/viewer/')) {
             url.searchParams.set('embed', '1');
             if(!state.viewerElement) {
-              const frame=el('iframe'); frame.title="God’s Eye investigation viewer"; frame.loading='lazy'; frame.referrerPolicy='same-origin'; frame.setAttribute('allow',"camera 'none'; microphone 'none'; geolocation 'none'");
+              const frame=el('iframe'); frame.title="Nose 3D geospatial intelligence viewer"; frame.loading='lazy'; frame.referrerPolicy='same-origin'; frame.setAttribute('allow',"camera 'none'; microphone 'none'; geolocation 'none'");
               state.viewerElement=frame;state.ownedViewer=true;viewerSlot.append(frame);
             }
             if(state.ownedViewer && state.viewerElement.src!==url.href)state.viewerElement.src=url.href;
@@ -430,7 +430,7 @@
     }
     function renderMap() {
       mapInfo.replaceChildren(); mapLocations.replaceChildren();renderLocalMap();renderMapCredits();
-      const map=section("God’s Eye · optional 3D viewer",'The built-in evidence map works independently. This external viewer requires a separately installed service and verified evidence bridge.');
+      const map=section("Nose · 3D Geospatial Intelligence Viewer",'Interactive 3D recon globe and evidence mapping console.');
       const viewer=state.viewer||{};const rawStatus=viewer.state||viewer.status||(viewer.configured===false?'not_configured':'unknown');const ready=viewer.rendererReady===true||rawStatus==='renderer_ready';const canEmbed=!!state.viewerElement&&(ready||viewer.serviceReachable===true);
       map.append(badge(rawStatus,ready?'good':'neutral'));
       viewerSlot.hidden = !canEmbed;
@@ -478,7 +478,7 @@
     const root=el('div','nose-host');
     const config=Object.assign({onSummary(summary,scan){if(typeof ui.appendResult==='function')ui.appendResult({title:'Nose · '+human(scan.status),text:summary,status:scan.status});},onSettings(){ui.showView('settings');}},options||{});
     const dashboard=mount(root,config);
-    ui.mountView('skills',{title:'Skills · Nose',element:root,onShow(){dashboard.refresh();}});
+    ui.mountView('skills',{title:'God\'s Red Eye · Nose & Sekki',element:root,onShow(){dashboard.refresh();}});
     ui.__noseDashboard=dashboard;
     return dashboard;
   }

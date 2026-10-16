@@ -185,7 +185,18 @@
    return ()=>{appDocuments.delete(doc);doc.removeEventListener('click',intercept);doc.removeEventListener('keydown',keyboard);doc.removeEventListener('focusin',activity);doc.removeEventListener('input',activity);};
   }
   document.addEventListener('click',intercept,true);document.addEventListener('keydown',keyboard);
-  presence.onclick=()=>window.EdenConsole?.open();
+  presence.onclick=()=>{
+    if(identity(new URL(current,location.origin))[0]==='chappa'){
+      try{
+        const chappaDoc = frame.contentDocument;
+        if(chappaDoc){
+          const convBtn = chappaDoc.querySelector('[data-chappa-view="conversation"]');
+          if(convBtn){ convBtn.click(); return; }
+        }
+      }catch{}
+    }
+    window.EdenConsole?.open();
+  };
   surface.querySelector('.hud-back').onclick=()=>{
    // Iframes participate in browser history too, so history.go(n) cannot reliably
    // count shell destinations. Keep a separate trail and preserve it in each state.
