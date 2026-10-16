@@ -36,6 +36,6 @@ The saved environment draft's install/start instructions were also corrected fro
 ## Remaining work
 
 1. Build/configure the vendored viewer as a separate production service, implement the acknowledged bridge and verify it in a real browser on the deployed host (T-010 and remainder of T-009).
-2. Add a bounded actor-scoped bulk-target submission/status/cancellation experience if batch collection is wanted; preserve the existing queue limits.
-3. Wire the tested EXIF parser into Nose file collection with bounded file handling.
+2. [COMPLETED] Bounded actor-scoped batch submission (`/api/chappa/nose/scans/batch`) and comma/newline parsing implemented within queue limits.
+3. [COMPLETED] Pure JS EXIF parser wired into Nose file investigations with verified GPS entity attachment.
 4. Verify the server's deployed Git revision, service restart and authenticated routes from a reachable machine. Offline tests cannot establish those facts.

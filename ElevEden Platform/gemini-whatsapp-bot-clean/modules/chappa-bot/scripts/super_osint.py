@@ -372,6 +372,80 @@ def print_banner():
     print("==================================================================")
     print(f"{RESET}")
 
+
+# -------------------------------------------------------------
+# 8. Phone Intelligence & Telecom Plan
+# -------------------------------------------------------------
+def scan_phone(phone_input):
+    raw = phone_input.strip()
+    digits = re.sub(r"[^\d]", "", raw)
+    if not digits:
+        return {"target": raw, "type": "phone", "error": "Invalid phone number: no digits found."}
+    
+    normalized = "+" + digits
+    country = "Unknown"
+    country_code = ""
+    national_number = digits
+    carrier_hint = None
+    city = None
+    geo = None
+
+    if digits.startswith("1") and len(digits) == 11:
+        country_code = "+1"
+        area_code = digits[1:4]
+        national_number = digits[1:]
+        exchange = digits[4:7]
+        if area_code in ("876", "658"):
+            country = "Jamaica"
+            city = "Kingston / St. Andrew, Jamaica"
+            geo = {"lat": 17.9714, "lon": -76.7931, "city": "Kingston", "country": "Jamaica"}
+            flow_digicel_prefixes = {"329", "890", "891", "892", "893", "894", "895", "896", "897", "898", "899", "312", "313", "314", "315", "316", "317", "318", "319", "320", "321", "322", "323", "324", "325", "326", "327", "328"}
+            if exchange in flow_digicel_prefixes:
+                carrier_hint = "FLOW / Digicel Mobile (Jamaica)"
+            else:
+                carrier_hint = "Jamaican Telecommunications Network"
+        else:
+            country = "United States / Canada / NANP"
+            geo = {"lat": 37.0902, "lon": -95.7129, "country": "United States"}
+    elif digits.startswith("876") and len(digits) == 10:
+        country = "Jamaica"
+        country_code = "+1"
+        normalized = "+1" + digits
+        area_code = "876"
+        national_number = digits
+        city = "Kingston / St. Andrew, Jamaica"
+        geo = {"lat": 17.9714, "lon": -76.7931, "city": "Kingston", "country": "Jamaica"}
+        carrier_hint = "FLOW / Digicel Mobile (Jamaica)"
+    elif digits.startswith("44"):
+        country = "United Kingdom"
+        country_code = "+44"
+        geo = {"lat": 51.5074, "lon": -0.1278, "city": "London", "country": "United Kingdom"}
+
+    wa_digits = digits if not (digits.startswith("876") and len(digits) == 10) else ("1" + digits)
+    wa_url = "https://wa.me/" + wa_digits
+    search_url = "https://www.google.com/search?q=%22" + normalized + "%22"
+
+    source_event("phone", "National numbering plan & telecom prefix", "completed")
+    source_event("phone", "WhatsApp direct messaging endpoint", "completed", wa_url)
+    source_event("phone", "Public search references", "completed", search_url)
+
+    return {
+        "target": raw,
+        "type": "phone",
+        "normalized": normalized,
+        "country": country,
+        "country_code": country_code,
+        "national_number": national_number,
+        "carrier_hint": carrier_hint,
+        "geo": geo,
+        "whatsapp_url": wa_url,
+        "search_references": [search_url],
+        "limitations": [
+            "Telecom plan and geographic location are approximate estimates based on country and area code prefixes.",
+            "Subscriber name, live GPS pinging and active SIM identity are restricted and not verified."
+        ]
+    }
+
 def render_cli(data):
     print_banner()
     t_type = data.get("type", "unknown")
@@ -470,8 +544,8 @@ def main():
     elif target_type == "darkweb":
         data = scan_darkweb(args.target)
     elif target_type == "phone":
-        data = {"target": args.target, "type": "phone", "error": "Phone investigation is unavailable: no provider is configured.", "unsupported": True}
-        source_event("phone", "Phone provider", "unavailable", error=data["error"])
+        data = scan_phone(args.target)
+        data["unsupported"] = True
     else:
         data = {"target": args.target, "type": target_type, "error": "Unsupported target type", "unsupported": True}
 

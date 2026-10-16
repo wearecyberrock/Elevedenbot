@@ -53,7 +53,7 @@ function normalizeResult(
     file: Number.isFinite(raw.size_bytes) && object(raw.metadata),
     darkweb:
       Array.isArray(raw.findings) && typeof raw.ahmia_onion_search === "string",
-    phone: raw.unsupported === true,
+    phone: raw.unsupported === true || typeof raw.normalized === "string",
   };
   if (!raw.error && !shapes[kind])
     throw new Error("Scanner returned an incomplete " + kind + " result.");
@@ -447,13 +447,64 @@ function normalizeResult(
         undefined,
         ["ASCII strings are not parsed EXIF metadata or GPS evidence."],
       );
-    source(
-      "exif",
-      "EXIF and GPS parsing",
-      undefined,
-      "unavailable",
-      "No complete EXIF parser is installed.",
-    );
+    let exifParsed = false;
+    try {
+      const fsMod = require("fs");
+      const pathMod = require("path");
+      const redeyeMod = require("../../redeye");
+      const targetPath = target?.value || value;
+      if (typeof targetPath === "string" && fsMod.existsSync(targetPath)) {
+        const ext = (raw.extension || pathMod.extname(targetPath)).toLowerCase();
+        if ([".jpg", ".jpeg"].includes(ext)) {
+          const buf = fsMod.readFileSync(targetPath);
+          const parsed = redeyeMod.parseExif(buf);
+          if (parsed && parsed.found) {
+            exifParsed = true;
+            const frag = redeyeMod.exifToFragment(parsed, {
+              name: pathMod.basename(targetPath),
+              observedAt: observedAt || raw.observed_at,
+            });
+            let exifSourceId;
+            for (const s of frag.sources) {
+              exifSourceId = source(s.module, s.name, s.url, s.status, s.error);
+            }
+            if (frag.entities[0]?.geo) {
+              const root = result.entities.find((e) => e.id === rootEntity);
+              if (root) {
+                root.geo = {
+                  ...frag.entities[0].geo,
+                  sourceId: exifSourceId,
+                };
+              }
+            }
+            for (const f of frag.findings) {
+              const eids = [exifSourceId];
+              finding(
+                f.kind,
+                f.classification,
+                f.summary,
+                f.summary,
+                eids,
+                [rootEntity],
+                [f.limitations]
+              );
+            }
+            if (frag.warnings?.length) {
+              result.warnings.push(...frag.warnings);
+            }
+          }
+        }
+      }
+    } catch {}
+    if (!exifParsed) {
+      source(
+        "exif",
+        "EXIF and GPS parsing",
+        undefined,
+        "unavailable",
+        "No complete EXIF metadata was found in this file.",
+      );
+    }
   }
   if (kind === "darkweb") {
     for (const url of [raw.ahmia_onion_search, raw.ransomwatch_feed])
@@ -475,14 +526,81 @@ function normalizeResult(
           ],
         );
   }
-  if (kind === "phone")
-    source(
-      "phone",
-      "Phone investigation",
-      undefined,
-      "unavailable",
-      "No phone provider is configured.",
-    );
+  if (kind === "phone") {
+    if (raw.unsupported === true || (raw.error && !raw.normalized)) {
+      source(
+        "phone",
+        "Phone investigation",
+        undefined,
+        "unavailable",
+        raw.error || "No phone provider is configured.",
+      );
+    } else {
+      const src = evidence("phone", "National numbering plan & telecom prefix");
+      const num = text(raw.normalized || value, 30);
+      const planDesc = [raw.country, raw.country_code ? "(" + raw.country_code + ")" : null, raw.national_number].filter(Boolean).join(" ") || num;
+      finding(
+        "phone_plan",
+        "observed",
+        "Telecom numbering plan: " + planDesc,
+        planDesc,
+        [src],
+        undefined,
+        ["Telecom plan is derived from numbering prefix; no verified subscriber name."]
+      );
+      if (raw.carrier_hint) {
+        finding(
+          "carrier_hint",
+          "candidate",
+          "Carrier candidate: " + raw.carrier_hint,
+          raw.carrier_hint,
+          [src],
+          undefined,
+          ["Carrier network derived from regional exchange allocation."]
+        );
+      }
+      if (raw.geo && typeof raw.geo.lat === "number" && typeof raw.geo.lon === "number") {
+        const geoSrc = evidence("phone", "National numbering plan & telecom prefix");
+        const g = {
+          lat: raw.geo.lat,
+          lon: raw.geo.lon,
+          approximate: true,
+          method: "telecom-prefix",
+          sourceId: geoSrc,
+        };
+        const root = result.entities.find((e) => e.id === rootEntity);
+        if (root) root.geo = g;
+        finding(
+          "network_location",
+          "observed",
+          "Approximate telecom region",
+          [raw.geo.city, raw.geo.country].filter(Boolean).join(", ") || (raw.geo.lat + ", " + raw.geo.lon),
+          [geoSrc],
+          undefined,
+          ["Telecom area code region; not a real-time device GPS position."]
+        );
+      }
+      if (raw.whatsapp_url && safeUrl(raw.whatsapp_url)) {
+        const waSrc = evidence("phone", "WhatsApp direct messaging endpoint", raw.whatsapp_url);
+        finding(
+          "communication_link",
+          "reference",
+          "WhatsApp direct messaging link",
+          raw.whatsapp_url,
+          [waSrc],
+          undefined,
+          ["Link opens direct messaging if account is registered; does not verify account ownership."]
+        );
+      }
+      for (const url of list(raw.search_references, 4)) {
+        if (safeUrl(url)) {
+          finding("search", "reference", "Search reference", url, [
+            source("references", "Search reference", url),
+          ]);
+        }
+      }
+    }
+  }
   if (raw.error) result.errors.push(text(raw.error, 400));
   for (const limit of list(raw.limitations, 20))
     result.warnings.push(text(limit, 400));

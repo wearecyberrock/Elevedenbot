@@ -92,7 +92,7 @@ assert.equal(
 assert.equal(targetInput({ target: "2001:db8::1" }).kind, "ip");
 assert.throws(() => targetInput({ target: "-x" }));
 assert.throws(() => targetInput({ target: "fixture\nvalue" }));
-assert.equal(capabilities.find((c) => c.id === "phone").available, false);
+assert.equal(capabilities.find((c) => c.id === "phone").available, true);
 assert.deepEqual(normalizeAiSummary({ analysis: "Fixture summary" }), {
   review: "Fixture summary",
   suggestedCommands: [],

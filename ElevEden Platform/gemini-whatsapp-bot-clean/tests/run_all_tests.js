@@ -92,6 +92,8 @@ const TEST_SCRIPTS = [
   { name: 'Nose Result Contract', file: 'test_nose_contract.js' },
   { name: 'Nose Scan Jobs', file: 'test_nose_jobs.js' },
   { name: 'Nose Dashboard UI', file: 'test_nose_ui.js' },
+  { name: 'Nose Phone Intelligence & Batch Targets', file: 'test_nose_phone.js' },
+  { name: 'User Dataset Validation & Red Eye Geo Fusion', file: 'test_user_dataset.js' },
   { name: 'Chappa Command Reference', file: 'test_command_reference.js' },
   { name: 'Gods Eye Viewer Transport', file: 'test_gods_eye_transport.js' },
   { name: 'Chappa Conversation Experience', file: 'test_chappa_experience.js' },

@@ -23,6 +23,9 @@ function registerNoseRoutes(app, options = {}) {
   route("post", "/scans", (q, r) =>
     r.status(202).json({ scan: service.start(q.actor, q.body) }),
   );
+  route("post", "/scans/batch", (q, r) =>
+    r.status(202).json(service.startBatch(q.actor, q.body)),
+  );
   route("get", "/scans/:id", (q, r) =>
     r.json({ scan: service.get(q.actor, q.params.id) }),
   );

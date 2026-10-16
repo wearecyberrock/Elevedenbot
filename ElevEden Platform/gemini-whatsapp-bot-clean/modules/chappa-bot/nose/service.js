@@ -6,6 +6,7 @@ const {
   SCHEMA_VERSION,
   capabilities,
   targetInput,
+  batchTargetInput,
   text,
   boundedText,
   JOB_STATES,
@@ -153,6 +154,28 @@ class NoseService {
     }
     return [...cases.values()];
   }
+
+  startBatch(actor, input = {}) {
+    actor = this.actor(actor);
+    const parsedTargets = batchTargetInput(input);
+    const caseId = input.caseId || crypto.randomUUID();
+    const scans = [];
+    for (const t of parsedTargets) {
+      const scan = this.start(actor, {
+        target: t.value,
+        type: t.kind,
+        activeProbes: input.activeProbes === true,
+        caseId,
+      });
+      scans.push(scan);
+    }
+    return {
+      schemaVersion: SCHEMA_VERSION,
+      caseId,
+      total: scans.length,
+      scans,
+    };
+  }
   start(actor, input = {}) {
     actor = this.actor(actor);
     if (this.closed) throw fail("Investigation service is closed.", 503);
@@ -171,11 +194,6 @@ class NoseService {
         429,
       );
     const target = targetInput(input);
-    if (target.kind === "phone")
-      throw fail(
-        "Phone investigation is unavailable: no provider is configured.",
-        422,
-      );
     if (
       input.activeProbes !== undefined &&
       typeof input.activeProbes !== "boolean"

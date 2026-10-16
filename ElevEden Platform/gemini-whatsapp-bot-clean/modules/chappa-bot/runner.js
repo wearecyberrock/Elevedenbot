@@ -129,7 +129,7 @@ class CommandRunner {
     let executionCwd = cwd ? cwd.trim() : '~';
     if (executionCwd === '~' || executionCwd.startsWith('~/')) {
       executionCwd = executionCwd.replace(/^~/, this.homeDir);
-    } else if (!executionCwd.startsWith('/') && !executionCwd.startsWith('\\')) {
+    } else if (!executionCwd.startsWith('/') && !executionCwd.startsWith('\\') && !/^[a-zA-Z]:[\\/]/.test(executionCwd)) {
       // Relative paths belong to the configured execution workspace.
       executionCwd = `${this.homeDir}/${executionCwd}`;
     }

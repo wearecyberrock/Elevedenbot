@@ -249,8 +249,8 @@ async function settled(service, actor, id) {
       /not found/,
     );
     assert.throws(
-      () => service.start("alice", { target: "+18765550123", type: "phone" }),
-      /unavailable/,
+      () => service.start("alice", { target: "not-a-phone", type: "phone" }),
+      /valid phone number/,
     );
     assert.throws(() =>
       service.start("alice", { target: "example.com", activeProbes: "yes" }),

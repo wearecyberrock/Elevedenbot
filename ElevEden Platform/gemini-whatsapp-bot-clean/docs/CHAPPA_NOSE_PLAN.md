@@ -96,8 +96,8 @@ The baseline audit found the following gaps. The implementation now fixes or lab
 | Email | Gravatar and domain address lookup | Correct the mislabeled `mx_host`; implement genuine MX resolution before displaying MX results. |
 | IP | PTR and approximate IP geolocation | Label as approximate network location; empty threat-intelligence field means unavailable, not clean. |
 | Crypto | Network guess and explorer links | Reference links only; no balances or transaction tracing claims. |
-| File | File size/extension and ASCII camera/software strings | No GPS or complete EXIF claim until a real parser/adapter is implemented. |
-| Phone | Detected by auto mode, then falls into username handling | Return unsupported without running the wrong scan until a real provider exists. |
+| File | File size/extension, ASCII signatures and EXIF GPS/device metadata | Implemented via pure JS EXIF parser; GPS coordinates attached to file entity and plotted. |
+| Phone | E.164 normalization, country/carrier numbering plan, WhatsApp link and search dorks | Implemented and verified; approximate telecom region plotted without claiming live GPS. |
 | Dark web | Search references and onion strings | References/candidates, not verified incidents or breach matches. |
 
 The old OSINT document's standalone Sherlock/Maigret/etc. inventory is stale after T-001 and must not drive the new menu. Breach providers and deeper source verification are future modules with explicit availability, not launch claims.

@@ -62,10 +62,10 @@ const capabilities = [
   },
   {
     id: "file",
-    name: "File signatures",
+    name: "File signatures & photo EXIF",
     available: true,
     description:
-      "Local size, extension and ASCII signatures; no EXIF/GPS parsing.",
+      "Local size, extension, ASCII signatures and embedded EXIF GPS/camera metadata.",
   },
   {
     id: "darkweb",
@@ -76,9 +76,10 @@ const capabilities = [
   },
   {
     id: "phone",
-    name: "Phone",
-    available: false,
-    description: "No phone provider is configured.",
+    name: "Phone intelligence",
+    available: true,
+    description:
+      "E.164 normalization, country/carrier plan mapping and direct communication references; no verified subscriber identity.",
   },
 ];
 const text = (v, max = 2000) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -172,6 +173,10 @@ function targetInput(input = {}) {
     throw Object.assign(new Error("Enter a valid email address."), {
       status: 400,
     });
+  if (kind === "phone" && !/^\+?\d{7,15}$/.test(value))
+    throw Object.assign(new Error("Enter a valid phone number (7-15 digits)."), {
+      status: 400,
+    });
   return { kind, value };
 }
 function validateResult(result) {
@@ -224,6 +229,38 @@ function validateResult(result) {
       errors.push("Invalid relationship.");
   return { valid: errors.length === 0, errors };
 }
+
+function batchTargetInput(input = {}) {
+  let list = [];
+  if (Array.isArray(input.targets)) {
+    list = input.targets;
+  } else if (typeof input.targets === "string") {
+    list = input.targets.split(/[\n,;]+/);
+  } else if (typeof input.target === "string") {
+    if (/[\n,;]/.test(input.target)) {
+      list = input.target.split(/[\n,;]+/);
+    } else {
+      list = [input.target];
+    }
+  }
+  list = list
+    .map((t) => (typeof t === "string" ? t.trim() : ""))
+    .filter(Boolean);
+  if (!list.length) {
+    throw Object.assign(
+      new Error("Provide at least one target for batch processing."),
+      { status: 400 },
+    );
+  }
+  if (list.length > 20) {
+    throw Object.assign(
+      new Error("Batch limit exceeded: maximum 20 targets per batch."),
+      { status: 400 },
+    );
+  }
+  return list.map((targetStr) => targetInput({ ...input, target: targetStr }));
+}
+
 module.exports = {
   SCHEMA_VERSION,
   TYPES,
@@ -236,6 +273,8 @@ module.exports = {
   stableId,
   safeUrl,
   normalizeType,
+  detectType,
   targetInput,
+  batchTargetInput,
   validateResult,
 };

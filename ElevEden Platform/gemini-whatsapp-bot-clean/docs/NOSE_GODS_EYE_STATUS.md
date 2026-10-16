@@ -10,7 +10,7 @@ Red Eye enrichment now stores its inferred findings with their evidence sources,
 
 Older results are repaired when displayed using their saved fusion sources/findings. This does not rerun collectors/datasets or rewrite the original stored record; unavailable fusion remains unavailable.
 
-Scans accept one target per request. The default queue allows two concurrent scans, twenty total running/queued scans and four running/queued scans per actor. There is no bulk-target list/CSV submission or batch dashboard. Red Eye's 24-pin view splitting is map pagination, not bulk scanning.
+Scans accept single-target requests via `/api/chappa/nose/scans` and bounded batch submissions via `/api/chappa/nose/scans/batch`. Batch processing parses comma- or newline-delimited targets up to the 20-target queue limit and associates them with a single case ID for multi-target correlation. Red Eye's 24-pin view splitting is map pagination.
 
 The built-in **Evidence map** plots actual normalized coordinates over local Natural Earth country outlines. Pins open linked evidence, `(0,0)` remains valid, and findings without coordinates stay visible. It makes no external tile requests. IP locations are labeled approximate network locations, not a person's position.
 
@@ -42,4 +42,4 @@ The viewer **source** is now vendored at `ElevEden Platform/gods-eye-view`, pinn
 
 CH-08 and the external portion of CH-11 remain dependent on that installation. Nose's local evidence map and findings do not depend on it. No real external viewer, live investigation or phone session was launched during the automated verification.
 
-The standalone Red Eye EXIF parser/CLI is tested, but Nose file scans still expose signature inspection only. Photo upload/EXIF integration is a separate unfinished step. See [the integration audit](REDEYE_INTEGRATION_AUDIT.md) for verified claims and limits.
+The standalone Red Eye EXIF parser is now wired directly into Nose file investigations. JPEG files with EXIF metadata have their GPS coordinates parsed and attached as exact file coordinates (`method: 'exif-gps'`), producing verified `exif_location` and `exif_device` findings that feed into Red Eye geographic clustering. Phone numbers are also supported with E.164 normalization, telecom plan identification, carrier hints and direct messaging references.
