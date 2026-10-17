@@ -2511,7 +2511,7 @@ async function initWhatsAppClient(sessionFolder) {
     if (msg.fromMe && !msg.isStatus && msg.body) {
       const chatId = msg.to || msg.from;
       // 1. Self-loop guard: ignore messages sent by Eden Agent itself ("[Eden] ...")
-      if (edenWakeRouter.isEdenTaggedMessage(msg.body)) return;
+      if (typeof edenWakeRouter !== 'undefined' && edenWakeRouter && edenWakeRouter.isEdenTaggedMessage(msg.body)) return;
 
       if (!userHistories[chatId]) userHistories[chatId] = [];
       const lastMsg = userHistories[chatId][userHistories[chatId].length - 1];
@@ -2521,7 +2521,7 @@ async function initWhatsAppClient(sessionFolder) {
       }
 
       // 2. Context-Aware Wake-Word Routing ("Hey Eden", "Yow Eden", etc.) from Mr. Russell's own phone
-      const wakeCfg = edenWakeRouter.getConfig();
+      const wakeCfg = (typeof edenWakeRouter !== 'undefined' && edenWakeRouter) ? edenWakeRouter.getConfig() : { enabled: false };
       if (wakeCfg.enabled) {
         const wake = edenWakeRouter.matchWakeTrigger(msg.body);
         if (wake.matched) {
@@ -2766,10 +2766,10 @@ async function handleIncomingMessage(msg) {
     // If mediaHandled is false, msg.body contains extracted text to pass to text pipeline
 
     if (!msg.body) return;
-    if (edenWakeRouter.isEdenTaggedMessage(msg.body)) return;
+    if (typeof edenWakeRouter !== 'undefined' && edenWakeRouter && edenWakeRouter.isEdenTaggedMessage(msg.body)) return;
 
     // ---- EDEN AGENT CONTEXT-AWARE WAKE-WORD ROUTER ("Hey Eden" / "Yow Eden" + Voice Notes) ----
-    const wakeCfg = edenWakeRouter.getConfig();
+    const wakeCfg = (typeof edenWakeRouter !== 'undefined' && edenWakeRouter) ? edenWakeRouter.getConfig() : { enabled: false };
     if (wakeCfg.enabled) {
       const wake = edenWakeRouter.matchWakeTrigger(msg.body);
       if (wake.matched) {

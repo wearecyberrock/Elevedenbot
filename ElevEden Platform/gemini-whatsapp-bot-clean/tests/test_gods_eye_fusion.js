@@ -113,9 +113,12 @@ const reachable = () => new Promise((resolve) => {
     assert.deepEqual(errors, [], 'no page errors in Nose');
     console.log('PASS: Nose findings fused by God\'s Red Eye are sent into the real God\'s Eye View through its embed API and shown as pins; the stand-in viewer is gone.');
   } finally {
-    await browser?.close().catch(() => {});
+    if (browser) {
+      await Promise.race([browser.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+      try { browser.process()?.kill('SIGKILL'); } catch {}
+    }
     f?.close?.();
-    fs.rmSync(storage, { recursive: true, force: true });
+    try { fs.rmSync(storage, { recursive: true, force: true }); } catch {}
   }
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

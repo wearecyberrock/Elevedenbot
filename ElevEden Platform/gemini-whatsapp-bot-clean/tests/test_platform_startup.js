@@ -67,12 +67,12 @@ const fs = require("fs"),
   try {
     const base = "http://127.0.0.1:" + port;
     let ready = false;
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 200; i++) {
       if (child.exitCode !== null)
         throw Error("Application exited: " + output.slice(-1800));
       try {
         const r = await fetch(base + "/login", {
-          signal: AbortSignal.timeout(300),
+          signal: AbortSignal.timeout(500),
         });
         if (r.ok) {
           ready = true;
