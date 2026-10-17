@@ -148,6 +148,12 @@ const repo = { root: 'Desktop', branch: 'main', changed: 2, remote: 'https://git
       assert(await page.$('#face.upgrading'), 'the halo pulses while an upgrade runs');
       assert.equal(await page.$('#face.alarm'), null);
       assert.equal(await page.$$eval('#face .feather', (f) => f.length), 12, 'two wings');
+      assert.equal(await page.$$eval('#face .coil', (c) => c.length), 10, 'ten arc-reactor coil segments');
+      assert.match(await page.$eval('#gStatus', (n) => n.textContent), /System status/i, 'HUD system status gauge');
+      assert.match(await page.$eval('#gNet', (n) => n.textContent), /Network.*ms/i, 'HUD network latency gauge');
+      assert.match(await page.$eval('#gWork', (n) => n.textContent), /Delegation.*2.*open tasks/i, 'HUD delegation gauge');
+      assert.match(await page.$eval('#gProps', (n) => n.textContent), /Proposals.*1.*waiting for you/i, 'HUD proposals gauge');
+      assert.match(await page.$eval('#term', (n) => n.textContent), /DIAGNOSTIC TERMINAL.*E\.D\.E\.N\. ONLINE/i, 'HUD diagnostic terminal');
       assert(await page.$('#nodes .node[data-id="brain:hermes"]'), 'the brain\'s parts orbit Eden');
       assert.equal(await page.$('#nodes .node[data-id^="task:"]'), null, 'tasks only appear in the Delegation view');
       assert(await page.$('.edge.c-amber[data-e="data:ext:whatsapp>bot:primary"]'), 'a reconnecting connection is an amber line');

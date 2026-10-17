@@ -230,7 +230,8 @@ function buildNetwork({ board = null, runners = null, repo = null, eden = null, 
   const mood = { delegating: edges.some((e) => e.kind === 'delegates' && e.state === 'active') || ns.some((n) => n.kind === 'task' && n.state === 'active'),
     upgrading: ns.some((n) => n.state === 'upgrading') || edges.some((e) => e.state === 'upgrading'),
     alarm: ns.some((n) => n.state === 'down' && n.kind !== 'task') };
-  return { generatedAt: new Date(now).toISOString(), inEden, mood, nodes: ns, edges };
+  const recent = ((board && board.log) || []).slice(0, 8).map((e) => ({ at: e.at, by: e.by, action: e.action, task: e.task, title: clip(e.title, 60) }));
+  return { generatedAt: new Date(now).toISOString(), inEden, mood, recent, nodes: ns, edges };
 }
 
 module.exports = { buildNetwork, areaForFile, STATE_RANK };
