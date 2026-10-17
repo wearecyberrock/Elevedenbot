@@ -142,5 +142,11 @@
     "task": "T-004",
     "action": "review",
     "text": "User requested hardening and Antigravity cross-review. Ready on codex/hermes-rea-hardening: verified owner auth, custom-tag loop guard, approval race/history and corrupted-store protection, honest daemon/defense health, safe profile-aware REA setup with backups. Baseline 53/53 and hardened 54/54 master suites pass with clean locked dependencies/full layout and Chromium. REA 42/42 configuration/acceptance tests pass; real Hermes loads skill, discovers all 207 tools and analyzes fixture via MCP. Native engines/live provider/VPS readiness remain separate; no deployment or live trades/messages. Please have Antigravity review this branch and push any follow-up hardening; Codex will review that push per user instruction."
+  },
+  {
+    "id": "codex-20261017-review-401ba9ea",
+    "task": "T-004",
+    "action": "note",
+    "text": "Pushed d5a1a48a for review. Antigravity concurrently pushed 401ba9ea; rebase conflicted and was aborted, preserving both versions. Reviewed its actual guard/deploy changes. Found non-atomic direct-write fallback after rename failure, age-based lock bypass, missed worktree locks, unsafe reset --hard rollback, unwired collision helper, and persistence-before-memory ordering issues. Combining verified fixes with dedicated atomic/Git/deployment regressions; original guard fails new regression. See docs/ANTIGRAVITY_401BA9EA_REVIEW.md. Reciprocal review of Codex by Antigravity is still pending."
   }
 ]

@@ -4,64 +4,45 @@
  *
  * Prevents simultaneous edits by multiple AI agents (Antigravity, ChatGPT/Codex, Claude, Hermes)
  * from breaking the live server:
- *  1. Atomic JSON persistence with Windows/Linux EPERM/EBUSY retry loops + .bak shadow recovery.
+ *  1. Atomic JSON persistence and backups; busy destinations fail without truncation.
  *  2. Git lock & rebase/merge in-progress detection (never runs git pull while another agent holds .git/index.lock).
  *  3. Pre-flight AST syntax (`node --check`) & Git conflict marker (`<<<<<<<`) gate before applying changes.
- *  4. Cross-agent file collision detector (checks Angel board claimed files + active file leases).
+ *  4. Cross-agent file collision detector for claimed files on the Angel board.
  *  5. Debounced non-empty hot-reload guard so mid-write 0-byte saves never wipe in-memory playbooks.
  */
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-
-const sleep = (ms) => {
-  try {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-  } catch {
-    const end = Date.now() + ms;
-    while (Date.now() < end) { /* spin fallback */ }
-  }
-};
+const { randomUUID } = require('crypto');
 
 /**
- * Safely writes JSON to disk using a unique temp file, EPERM/EBUSY retry loop, and a .bak copy.
+ * Writes JSON and its backup by rename, without a direct-write fallback.
  */
 function atomicWriteJson(filePath, data) {
-  const dir = path.dirname(filePath);
-  fs.mkdirSync(dir, { recursive: true });
   const payload = JSON.stringify(data, null, 2);
-  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, payload, 'utf8');
-
-  // Keep a last-known-good .bak copy if current file is valid JSON
-  if (fs.existsSync(filePath)) {
-    try {
-      const cur = fs.readFileSync(filePath, 'utf8');
-      if (cur.trim().startsWith('{') || cur.trim().startsWith('[')) {
-        JSON.parse(cur);
-        fs.copyFileSync(filePath, `${filePath}.bak`);
-      }
-    } catch { /* ignore damaged current file */ }
-  }
-
-  for (let i = 0; ; i++) {
-    try {
-      fs.renameSync(tmp, filePath);
-      return true;
-    } catch (e) {
-      if (i >= 10 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) {
-        try {
-          // Direct write fallback if rename is locked by antivirus/indexer on Windows
-          fs.writeFileSync(filePath, payload, 'utf8');
-          try { fs.unlinkSync(tmp); } catch {}
-          return true;
-        } catch (writeErr) {
-          try { fs.unlinkSync(tmp); } catch {}
-          throw writeErr;
-        }
-      }
-      sleep(20 * (i + 1));
+  if (payload === undefined) throw new Error('JSON state must be serializable.');
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const suffix = '.' + process.pid + '.' + randomUUID() + '.tmp';
+  const tmp = filePath + suffix, backupTmp = filePath + '.bak' + suffix;
+  try {
+    fs.writeFileSync(tmp, payload, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    let previous;
+    try { previous = fs.readFileSync(filePath, 'utf8'); }
+    catch (e) { if (e.code !== 'ENOENT') throw e; }
+    let valid = false;
+    if (previous !== undefined) {
+      try { JSON.parse(previous); valid = true; } catch { /* Preserve the existing known-good backup. */ }
     }
+    if (valid) {
+      fs.writeFileSync(backupTmp, previous, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+      fs.renameSync(backupTmp, filePath + '.bak');
+    }
+    fs.renameSync(tmp, filePath);
+    return true;
+  } finally {
+    // A busy destination stays unchanged. Direct truncation would defeat atomicity.
+    fs.rmSync(tmp, { force: true });
+    fs.rmSync(backupTmp, { force: true });
   }
 }
 
@@ -78,7 +59,6 @@ function safeReadJson(filePath, fallback = {}) {
         return JSON.parse(raw);
       } catch (e) {
         if (['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) {
-          sleep(20 * (attempt + 1));
           continue;
         }
         break;
@@ -93,40 +73,60 @@ function safeReadJson(filePath, fallback = {}) {
  */
 function isGitBusy(repoRoot) {
   try {
-    let gitDir = path.join(repoRoot, '.git');
-    // Walk up if repoRoot is a subdirectory of the git repository
-    let cur = repoRoot;
-    for (let i = 0; i < 4; i++) {
-      if (fs.existsSync(path.join(cur, '.git'))) {
-        gitDir = path.join(cur, '.git');
-        break;
-      }
-      const parent = path.dirname(cur);
-      if (parent === cur) break;
-      cur = parent;
-    }
-    const lockFiles = ['index.lock', 'HEAD.lock', 'MERGE_HEAD', 'REBASE_HEAD', 'CHERRY_PICK_HEAD', 'rebase-merge', 'rebase-apply'];
+    const lockFiles = ['index.lock', 'HEAD.lock', 'MERGE_HEAD', 'REBASE_HEAD', 'CHERRY_PICK_HEAD', 'rebase-merge', 'rebase-apply', 'eleveden-deploy.lock'];
     for (const lf of lockFiles) {
-      const p = path.join(gitDir, lf);
+      // Git resolves linked worktrees, gitdir files and ancestor repositories.
+      const p = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-path', lf], {
+        cwd: repoRoot, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim();
       if (fs.existsSync(p)) {
-        // Ignore stale index.lock older than 5 minutes
-        if (lf.endsWith('.lock')) {
-          try {
-            if (Date.now() - fs.statSync(p).mtimeMs > 5 * 60 * 1000) continue;
-          } catch {}
-        }
         return { busy: true, reason: `Git operation in progress (${lf})` };
       }
     }
     return { busy: false, reason: null };
   } catch {
-    return { busy: false, reason: null };
+    return { busy: true, reason: 'Git operation state could not be verified.' };
   }
+}
+
+/** Check incoming Git blobs before updating the live working tree. */
+function verifyGitRevisionSyntaxAndConflicts(repoRoot, revision) {
+  const options = { cwd: repoRoot, encoding: 'utf8', timeout: 10000, maxBuffer: 16 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] };
+  const issues = [];
+  let files;
+  try {
+    files = execFileSync('git', ['diff', '--name-only', '--diff-filter=ACMRT', '-z', 'HEAD', revision, '--', '.'], options).split('\0').filter(Boolean);
+  } catch {
+    return { ok: false, checkedCount: 0, issues: [{ type: 'git_error', message: 'Cannot inspect incoming Git revision.' }] };
+  }
+  for (const file of files) {
+    if (!/\.(?:c?js|mjs)$/i.test(file)) continue;
+    try {
+      const content = execFileSync('git', ['show', revision + ':' + file], options);
+      if (/^(?:<{7}\s|={7}\s*$|>{7}\s)/m.test(content)) {
+        issues.push({ file, type: 'conflict_marker', message: 'Incoming file contains merge conflict markers.' });
+        continue;
+      }
+      const modes = file.endsWith('.cjs') ? ['commonjs'] : file.endsWith('.mjs') ? ['module'] : ['commonjs', 'module'];
+      let valid = false;
+      for (const mode of modes) {
+        try {
+          execFileSync(process.execPath, ['--check', '--input-type=' + mode], { ...options, input: content });
+          valid = true;
+          break;
+        } catch { /* Try the other supported JS source form. */ }
+      }
+      if (!valid) throw new Error('Invalid JavaScript syntax');
+    } catch {
+      issues.push({ file, type: 'syntax_error', message: 'Incoming file cannot be read or fails JavaScript syntax validation.' });
+    }
+  }
+  return { ok: issues.length === 0, checkedCount: files.length, issues };
 }
 
 /**
  * Scans files for accidental Git merge conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`)
- * and runs `node --check` syntax validation on `.js` files so broken code can never be applied.
+ * and runs `node --check` syntax validation on `.js` files to catch syntax errors before an update.
  */
 function verifyRepoSyntaxAndConflicts(repoRoot, relativeFiles = ['index.js']) {
   const issues = [];
@@ -169,15 +169,18 @@ function verifyRepoSyntaxAndConflicts(repoRoot, relativeFiles = ['index.js']) {
  */
 function checkAngelFileCollisions(repoRoot, targetFiles = [], requestingAgent = 'hermes') {
   const boardPath = process.env.ANGEL_BOARD || path.join(repoRoot, 'angel', 'board.json');
-  const board = safeReadJson(boardPath, null);
-  if (!board || !Array.isArray(board.tasks)) return { hasCollision: false, collisions: [] };
+  let board;
+  try { board = JSON.parse(fs.readFileSync(boardPath, 'utf8')); }
+  catch { return { available: false, hasCollision: false, collisions: [] }; }
+  if (!board || !Array.isArray(board.tasks)) return { available: false, hasCollision: false, collisions: [] };
 
-  const normalizedTargets = targetFiles.map((f) => String(f || '').trim().replace(/\\/g, '/')).filter(Boolean);
+  const normalize = f => path.posix.normalize(String(f || '').trim().replace(/\\/g, '/')).replace(/^ElevEden Platform\/gemini-whatsapp-bot-clean\//, '');
+  const normalizedTargets = targetFiles.map(normalize).filter(Boolean);
   const collisions = [];
 
   for (const task of board.tasks) {
     if (task.status !== 'claimed' || !task.owner || task.owner === requestingAgent) continue;
-    const taskFiles = Array.isArray(task.files) ? task.files : [];
+    const taskFiles = Array.isArray(task.files) ? task.files.map(normalize) : [];
     const overlap = normalizedTargets.filter((tf) => taskFiles.includes(tf));
     if (overlap.length) {
       collisions.push({
@@ -190,6 +193,7 @@ function checkAngelFileCollisions(repoRoot, targetFiles = [], requestingAgent = 
   }
 
   return {
+    available: true,
     hasCollision: collisions.length > 0,
     collisions,
   };
@@ -200,5 +204,6 @@ module.exports = {
   safeReadJson,
   isGitBusy,
   verifyRepoSyntaxAndConflicts,
+  verifyGitRevisionSyntaxAndConflicts,
   checkAngelFileCollisions,
 };

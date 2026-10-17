@@ -622,7 +622,7 @@ function safeReadKnowledgeText(filePath, currentVal = '') {
     const next = fs.readFileSync(filePath, 'utf8');
     // Never overwrite valid in-memory knowledge with a 0-byte mid-write truncation or a file containing merge conflicts
     if (!next.trim() && currentVal) return currentVal;
-    if (/^(?:<{7}\s|={7}\s*$|>{7}\s)/m.test(next) && currentVal) {
+    if (/^(?:<{7}\s|={7}\s*$|>{7}\s)/m.test(next)) {
       console.warn(`⚠️ [LiveHardeningGuard] Blocked hot-reload of ${path.basename(filePath)} due to unresolved Git conflict markers.`);
       return currentVal;
     }

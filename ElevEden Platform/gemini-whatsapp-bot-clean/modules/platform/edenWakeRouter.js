@@ -178,15 +178,16 @@ function createEdenWakeRouter({
   }
 
   function updateConfig(patch = {}) {
-    if (typeof patch.enabled === 'boolean') config.enabled = patch.enabled;
-    if (typeof patch.wakeWordOnly === 'boolean') config.wakeWordOnly = patch.wakeWordOnly;
-    if (typeof patch.tagPrefix === 'string' && patch.tagPrefix.trim()) config.tagPrefix = patch.tagPrefix.trim();
-    if (typeof patch.ownerTitle === 'string' && patch.ownerTitle.trim()) config.ownerTitle = patch.ownerTitle.trim();
+    const next = { ...config };
+    if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled;
+    if (typeof patch.wakeWordOnly === 'boolean') next.wakeWordOnly = patch.wakeWordOnly;
+    if (typeof patch.tagPrefix === 'string' && patch.tagPrefix.trim()) next.tagPrefix = patch.tagPrefix.trim();
+    if (typeof patch.ownerTitle === 'string' && patch.ownerTitle.trim()) next.ownerTitle = patch.ownerTitle.trim();
     if (Array.isArray(patch.triggers)) {
       const cleaned = patch.triggers.map((t) => String(t || '').trim().toLowerCase()).filter(Boolean);
-      if (cleaned.length) config.triggers = cleaned;
+      if (cleaned.length) next.triggers = cleaned;
     }
-    config = saveConfig(config);
+    config = saveConfig(next);
     return getConfig();
   }
 

@@ -1,62 +1,64 @@
 #!/usr/bin/env bash
-# Run ON THE VPS: pull the latest code and apply it with the least disruption.
-#  - Reinstalls packages only when package.json / package-lock.json changed (npm ci wipes node_modules,
-#    including Puppeteer's Chrome, so running it on every push is slow).
-#  - Restarts the service only when server code changed. Pages, styles, docs, tests and the Angel task
-#    snapshot are served or read from disk, so they go live without a restart (browsers re-check them).
-#  - FORCE_RESTART=1 restarts anyway.
+# Run on the VPS. Validate the exact incoming revision before touching the live tree.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+APP_DIR="$(pwd)"
 ROOT="$(git rev-parse --show-toplevel)"
-PREFIX="$(git rev-parse --show-prefix)"   # this app's folder inside the repo
-
+PREFIX="$(git rev-parse --show-prefix)"
+GUARD="$APP_DIR/modules/platform/liveHardeningGuard.js"
+node -e 'const r=require(process.argv[1]).isGitBusy(process.argv[2]); if(r.busy){console.error(r.reason);process.exit(1)}' "$GUARD" "$APP_DIR"
+DEPLOY_LOCK="$(git rev-parse --path-format=absolute --git-path eleveden-deploy.lock)"
+if ! mkdir "$DEPLOY_LOCK"; then echo "Another deployment holds $DEPLOY_LOCK; deferred."; exit 1; fi
+trap 'rmdir "$DEPLOY_LOCK" 2>/dev/null || true' EXIT
+if [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]; then
+  echo "Local edits are present; deployment deferred without overwriting them."
+  exit 1
+fi
 before="$(git -C "$ROOT" rev-parse HEAD)"
-git -C "$ROOT" pull --ff-only
-after="$(git -C "$ROOT" rev-parse HEAD)"
+git -C "$ROOT" fetch origin
+after="$(git -C "$ROOT" rev-parse '@{upstream}')"
 if [ "$before" = "$after" ] && [ "${FORCE_RESTART:-0}" != "1" ]; then echo "Already up to date."; exit 0; fi
-
-changed="$(git -C "$ROOT" diff --name-only "$before" "$after" -- "$PREFIX" | sed "s#^$PREFIX##")"
-echo "Changed in this app:"; echo "${changed:-  (nothing)}"
-
-if echo "$changed" | grep -qE '^package(-lock)?\.json$'; then
-  echo "Packages changed: installing."
-  npm ci --omit=dev --no-audit --no-fund
+node -e 'const r=require(process.argv[1]).verifyGitRevisionSyntaxAndConflicts(process.argv[2],process.argv[3]);if(!r.ok){console.error(JSON.stringify(r));process.exit(1)}' "$GUARD" "$APP_DIR" "$after"
+if [ "$(git -C "$ROOT" rev-parse HEAD)" != "$before" ] || [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]; then
+  echo "Another editor changed the repository during validation; deployment deferred."
+  exit 1
 fi
+git -C "$ROOT" merge --ff-only "$after"
+changed="$(git -C "$ROOT" diff --name-only "$before" "$after" -- "${PREFIX:-.}" | sed "s#^$PREFIX##")"
+echo "Changed in this app:"
+echo "${changed:-  (nothing)}"
+packages_changed=0
+if echo "$changed" | grep -qE '^package(-lock)?\.json$'; then packages_changed=1; fi
 
-# Chappa's 3D map (God's Eye View) ships as built files in modules/chappa-bot/viewer/gods-eye-build and is served
-# by ElevEden itself: nothing to install here.
+rollback() {
+  # reset --keep refuses conflicting local edits; the HEAD lease protects new commits.
+  if [ "$(git -C "$ROOT" rev-parse HEAD)" != "$after" ]; then
+    echo "Rollback deferred: another commit arrived. Preserve it and recover the service manually."
+    return 1
+  fi
+  if ! git -C "$ROOT" reset --keep "$before"; then
+    echo "Rollback refused because local edits conflict. No edits were discarded."
+    return 1
+  fi
+  if [ "$packages_changed" = "1" ]; then npm ci --omit=dev --no-audit --no-fund || return 1; fi
+  sudo systemctl restart eleveden || return 1
+  systemctl is-active --quiet eleveden
+}
 
-# Pre-flight safety gate: verify no Git merge conflict markers or JS syntax errors landed in changed files.
-changed_js="$(echo "$changed" | grep -E '\.(c?js|mjs)$' || true)"
-if [ -n "$changed_js" ]; then
-  for jf in $changed_js; do
-    if [ -f "$jf" ]; then
-      if grep -qE '^(<<<<<<< |=======$|>>>>>>> )' "$jf"; then
-        echo "CRITICAL: Merge conflict marker found in $jf! Rolling back to $before to protect live server."
-        git -C "$ROOT" reset --hard "$before"
-        exit 1
-      fi
-      if ! node --check "$jf"; then
-        echo "CRITICAL: JS syntax check failed in $jf! Rolling back to $before to protect live server."
-        git -C "$ROOT" reset --hard "$before"
-        exit 1
-      fi
-    fi
-  done
+if [ "$packages_changed" = "1" ]; then
+  if ! npm ci --omit=dev --no-audit --no-fund; then
+    echo "Dependency installation failed; attempting guarded recovery."
+    rollback || echo "Recovery needs operator attention."
+    exit 1
+  fi
 fi
-
-# Anything outside these paths is server code and needs a restart.
 needs_restart="$(echo "$changed" | grep -vE '^(public/|modules/[^/]+/public/|docs/|tests/|angel/TASKS\.md$|angel/cloud/|[^/]+\.md$|\.agents/)' | grep -v '^$' || true)"
 if [ -n "$needs_restart" ] || [ "${FORCE_RESTART:-0}" = "1" ]; then
-  echo "Server code changed and passed syntax checks: restarting."
-  sudo systemctl restart eleveden
-  sleep 4
-  if systemctl is-active --quiet eleveden; then
+  if sudo systemctl restart eleveden && sleep 4 && systemctl is-active --quiet eleveden; then
     echo "ElevEden restarted cleanly."
   else
-    echo "CRITICAL: eleveden failed to start after pull! Rolling back to $before and restarting..."
-    git -C "$ROOT" reset --hard "$before"
-    sudo systemctl restart eleveden
+    echo "Service health check failed; attempting guarded recovery to $before."
+    rollback || echo "Recovery needs operator attention; existing edits were preserved."
     exit 1
   fi
 else
