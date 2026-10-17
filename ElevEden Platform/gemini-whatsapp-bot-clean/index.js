@@ -356,6 +356,52 @@ app.post('/api/eden/hermes/co-audit', express.json({ limit: '16kb' }), async (re
     const report = await hermesController.runCrossAudit({ skipFetch: Boolean(req.body?.skipFetch) });
     res.json({ ok: true, report, status: hermesController.getStatus() });
   } catch (e) { res.status(500).json({ error: e.message }); }
+// ---- HERMES AUTONOMOUS DECISION & FIX ENGINE (Angel Node & Web Graph) ----
+app.post('/api/eden/hermes/auto-decide-and-fix', express.json({ limit: '32kb' }), async (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const { runAutoDecideAndFix } = require('./modules/platform/edenAutoDecide');
+    const hp = require('./modules/platform/hermesProposals');
+    const result = await runAutoDecideAndFix({
+      targetNodeId: req.body?.targetNodeId,
+      dryRun: Boolean(req.body?.dryRun),
+      repoRoot: __dirname,
+      hermesProposals: hp,
+      hermesController,
+    });
+    guiLog('🧠 Hermes Auto-Decide & Fix ran: ' + result.verdict + ' (' + result.fixesApplied.length + ' fixes applied, ' + result.proposalsCreated.length + ' proposals created)', '#33c3f0');
+    sendEvolutionData();
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+// ---- ZERO-CREDENTIAL WEB SEARCH & WEB FETCH TOOLS ----
+app.post('/api/eden/web/search', express.json({ limit: '16kb' }), async (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const { searchWeb } = require('./modules/platform/edenWebTools');
+    const query = req.body?.query || '';
+    const limit = req.body?.limit ? Number(req.body.limit) : 5;
+    const results = await searchWeb(query, { limit });
+    res.json({ ok: true, query, results });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+app.post('/api/eden/web/fetch', express.json({ limit: '16kb' }), async (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const { fetchWebPage } = require('./modules/platform/edenWebTools');
+    const url = req.body?.url || '';
+    const maxBytes = req.body?.maxBytes ? Number(req.body.maxBytes) : 60000;
+    const result = await fetchWebPage(url, { maxBytes });
+    res.json({ ok: true, ...result });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
 });
 
 // ---- EDEN AGENT WHATSAPP BRIDGE & WAKE-WORD ROUTER ("Hey Eden" / "Yow Eden" + [Eden] Tagging) ----
@@ -3229,8 +3275,8 @@ setInterval(() => {
 }, 2000);
 
 const PORT = process.env.PORT || 3000;
-// Local release: public exposure is a separate, deferred deployment task.
-server.listen(PORT, '127.0.0.1', () => {
+const HOST = process.env.HOST || process.env.BIND_HOST || '0.0.0.0';
+server.listen(PORT, HOST, () => {
   console.log(`\nðŸŒ ElevEden Dashboard is live on http://localhost:${PORT}`);
 });
 

@@ -156,6 +156,7 @@
 <header>
   <a class="brand" href="/angel" title="Back to the Angel board">Angel <b>· Network</b></a>
   <a class="btn p" href="/hermes-ui" title="Open Eden's Hermes Brain Node & NousResearch Original UI">🧠 Hermes Brain UI</a>
+  <button class="btn g" id="autoDecideGlobalBtn" title="Autonomous Decision Engine: reads docs, makes decisions, and self-heals across all graph nodes">⚡ Auto-Decide & Fix</button>
   <nav class="crumbs" id="crumbs" aria-label="Layer path"></nav>
   <span class="sp"></span>
   <div class="menus">
@@ -502,6 +503,8 @@
       if (st.focus !== 'eden' && st.tab !== 'delegation') h += '<button class="btn" data-focus="' + esc(st.parentOf.get(st.focus) || 'eden') + '">Up one layer</button>';
       if (n.href) h += '<a class="btn" href="' + esc(n.href) + '">Open ' + esc(n.label) + '</a>';
       if (n.kind === 'task' && n.state === 'warning') h += '<button class="btn g" data-tab-go="proposals">Review in Proposals</button>';
+      h += '<button class="btn g" data-autofix-node="' + esc(n.id) + '" title="Brain reads SOP doc, makes autonomous decision, and executes fix">⚡ Auto-Fix Node</button>';
+      h += '<button class="btn" data-ask-node="' + esc(n.label) + '" data-node-id="' + esc(n.id) + '" title="Ask Hermes brain about this node">💬 Ask Brain</button>';
       box.innerHTML = h + '</div>'; return;
     }
     if (sel && sel.type === 'edge') {
@@ -524,7 +527,7 @@
       + moodPills(d.mood || {})
       + '<div class="stats" style="margin-top:12px"><div class="stat"><b>' + d.nodes.length + '</b><span>nodes</span></div><div class="stat"><b>' + d.edges.filter((e) => e.kind !== 'contains').length + '</b><span>connections</span></div><div class="stat"><b>' + ((counts.active || 0) + (counts.upgrading || 0)) + '</b><span>working now</span></div></div>';
     if (review.length) h += '<h3>Waiting for your approval (' + review.length + ')</h3><div class="list">' + review.map((n) => item(n.id, n.summary)).join('') + '</div><div class="acts"><button class="btn g" data-tab-go="proposals">Open Proposals</button></div>';
-    if (attention.length) h += '<h3>Needs attention (' + attention.length + ')</h3><div class="list">' + attention.map((n) => item(n.id, n.summary)).join('') + '</div>';
+    if (attention.length) h += '<h3>Needs attention (' + attention.length + ')</h3><div class="list">' + attention.map((n) => item(n.id, n.summary)).join('') + '</div><div class="acts"><button class="btn g" data-autofix-node="all">⚡ Auto-Fix All Issues</button></div>';
     box.innerHTML = h;
   }
 
@@ -639,7 +642,59 @@
   $('svg').addEventListener('keydown', (ev) => { const g = ev.target.closest('.node, .angel'); if (!g) return; if (ev.key === 'Enter') { select({ type: 'node', id: g.dataset.id }); if (ev.shiftKey && (st.kids.get(g.dataset.id) || []).length) focus(g.dataset.id); } });
   $('nodes').addEventListener('mouseover', (ev) => { const g = ev.target.closest('.node'); if (g && !st.selected) highlight({ type: 'node', id: g.dataset.id }); });
   $('nodes').addEventListener('mouseout', () => { if (!st.selected) highlight(null); });
+  async function triggerAutoDecide(targetNodeId) {
+    const btn = targetNodeId ? document.querySelector('[data-autofix-node="' + targetNodeId + '"]') : $('autoDecideGlobalBtn');
+    const oldText = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '🧠 Deciding & Healing…'; }
+    try {
+      const res = await fetch('/api/eden/hermes/auto-decide-and-fix', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ targetNodeId: targetNodeId || 'all', dryRun: false })
+      });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) {
+        alert('Auto-Decide & Fix failed: ' + (data.error || 'Server error'));
+        return;
+      }
+      const s = data.summary || {};
+      const msg = '🧠 Auto-Decide & Fix Complete!\n\n' +
+        '• Verdict: ' + (data.verdict || s.verdict) + '\n' +
+        '• Target: ' + (targetNodeId && targetNodeId !== 'all' ? targetNodeId : 'Entire Network') + '\n' +
+        '• Decisions Made: ' + (s.decisions != null ? s.decisions : data.decisions.length) + '\n' +
+        '• Safe Fixes Applied: ' + (s.fixesApplied != null ? s.fixesApplied : data.fixesApplied.length) + '\n' +
+        '• Proposals Created: ' + (s.proposalsCreated != null ? s.proposalsCreated : data.proposalsCreated.length) + '\n' +
+        (s.remediationNotes && s.remediationNotes.length ? '\nActions:\n- ' + s.remediationNotes.join('\n- ') : '');
+      alert(msg);
+      await load(true);
+      if (s.proposalsCreated > 0) {
+        setTab('proposals');
+      }
+    } catch (err) {
+      alert('Network error running Auto-Decide: ' + err.message);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = oldText; }
+    }
+  }
+
+  $('autoDecideGlobalBtn').onclick = () => triggerAutoDecide(null);
+
   document.addEventListener('click', (ev) => {
+    const fixNode = ev.target.closest('[data-autofix-node]');
+    if (fixNode) {
+      triggerAutoDecide(fixNode.dataset.autofixNode);
+      return;
+    }
+    const askNode = ev.target.closest('[data-ask-node]');
+    if (askNode) {
+      const label = askNode.dataset.askNode;
+      const id = askNode.dataset.nodeId || label;
+      setMode('ask');
+      const p = $('prompt');
+      p.value = 'Analyze and inspect node "' + label + '" (' + id + '): what is its current status, documentation SOP, and what actions are recommended?';
+      p.focus();
+      return;
+    }
     const tg = ev.target.closest('[data-tab-go]'); if (tg) { setTab(tg.dataset.tabGo); return; }
     const f = ev.target.closest('[data-focus]'); if (f) { focus(f.dataset.focus); return; }
     const n = ev.target.closest('[data-sel-node]'); if (n) { if (!mapTab()) st.tab = 'map'; select({ type: 'node', id: n.dataset.selNode }); return; }
