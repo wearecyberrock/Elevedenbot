@@ -107,8 +107,8 @@ async function installComposio({ timeoutMs = 120000 } = {}) {
   if (isWin) {
     installCmd = 'npm install -g composio-core';
   } else {
-    // Linux VPS (Hostinger): official curl installer
-    installCmd = 'curl -fsSL https://composio.dev/install | sh';
+    // Linux VPS (Hostinger): Ensure unzip exists first (required by Composio installer), then run installer
+    installCmd = 'which unzip >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq unzip 2>/dev/null || apt-get install -y -qq unzip 2>/dev/null || true); curl -fsSL https://composio.dev/install | sh';
   }
 
   const result = await executeCommand(installCmd, { timeoutMs });

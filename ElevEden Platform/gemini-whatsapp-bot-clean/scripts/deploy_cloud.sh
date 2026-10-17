@@ -14,6 +14,7 @@ if [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]; then
   echo "Local edits are present; deployment deferred without overwriting them."
   exit 1
 fi
+which unzip >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq unzip 2>/dev/null || true)
 before="$(git -C "$ROOT" rev-parse HEAD)"
 git -C "$ROOT" fetch origin
 after="$(git -C "$ROOT" rev-parse '@{upstream}')"
