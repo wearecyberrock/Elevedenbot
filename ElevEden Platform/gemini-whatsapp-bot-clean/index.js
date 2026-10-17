@@ -279,6 +279,19 @@ app.post('/api/eden/hermes/pulse', express.json({ limit: '16kb' }), async (req, 
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+app.get('/api/eden/hermes/co-audit', (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  res.json({ ok: true, coAudit: hermesController.getStatus().coAudit });
+});
+
+app.post('/api/eden/hermes/co-audit', express.json({ limit: '16kb' }), async (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const report = await hermesController.runCrossAudit({ skipFetch: Boolean(req.body?.skipFetch) });
+    res.json({ ok: true, report, status: hermesController.getStatus() });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // ---- EDEN AGENT WHATSAPP BRIDGE & WAKE-WORD ROUTER ("Hey Eden" / "Yow Eden" + [Eden] Tagging) ----
 const { createEdenWakeRouter } = require('./modules/platform/edenWakeRouter');
 const edenWakeRouter = createEdenWakeRouter({

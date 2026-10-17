@@ -8,6 +8,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { hermesConfig, askHermes } = require('./hermesBrain');
 const hermesProposals = require('./hermesProposals');
+const hermesCoAudit = require('./hermesCoAudit');
 const { atomicWriteJson, safeReadJson, isGitBusy, verifyGitRevisionSyntaxAndConflicts } = require('./liveHardeningGuard');
 
 const VALID_MODES = ['off', 'auto', '24/7'];
@@ -292,6 +293,12 @@ function createHermesController({
     return status;
   }
 
+  async function runCrossAudit(opts = {}) {
+    const report = await hermesCoAudit.runCrossAudit({ repoRoot, llm, ...opts });
+    onUpdate(getStatus());
+    return report;
+  }
+
   function getStatus(env = process.env) {
     return {
       mode: persisted.mode,
@@ -307,6 +314,7 @@ function createHermesController({
       lastSummary,
       lastError,
       daemonManaged: false,
+      coAudit: hermesCoAudit.loadState(),
     };
   }
 
@@ -323,6 +331,7 @@ function createHermesController({
     runPulse,
     runGitSync,
     runSekkiDefense,
+    runCrossAudit,
     stop,
     VALID_MODES,
   };

@@ -19,9 +19,20 @@ function writeBackedUp(file, content, mode = 0o600) {
     fs.copyFileSync(file, file + '.eden.backup', fs.constants.COPYFILE_EXCL);
     fs.chmodSync(file + '.eden.backup', mode);
   }
-  const temporary = file + '.' + process.pid + '.tmp';
+  const temporary = file + '.' + process.pid + '.' + Date.now() + '.tmp';
   fs.writeFileSync(temporary, content, { mode });
-  fs.renameSync(temporary, file);
+  for (let i = 0; ; i++) {
+    try {
+      fs.renameSync(temporary, file);
+      return;
+    } catch (e) {
+      if (i >= 8 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) {
+        try { fs.unlinkSync(temporary); } catch {}
+        throw e;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15 * (i + 1));
+    }
+  }
 }
 
 function mergeEnv(original, updates) {
@@ -49,6 +60,15 @@ async function setupHermes({
   if (!fs.existsSync(resolver) || !fs.existsSync(path.join(reaDir, 'skills', 'reverse-engineer-anything', 'SKILL.md'))) {
     throw new Error('Build the vendored REA first: in ' + reaDir + ', run npm ci && npm run build:cached.');
   }
+  const dotenv = require('dotenv');
+  const appEnvPath = path.join(appDir, '.env');
+  const original = readOptional(appEnvPath);
+  const parsed = dotenv.parse(original);
+  const key = env.HERMES_API_KEY || parsed.HERMES_API_KEY || crypto.randomBytes(24).toString('hex');
+  const url = env.HERMES_API_URL || parsed.HERMES_API_URL || 'http://127.0.0.1:8642/v1';
+  if (key.length < 16 || /[\r\n]/.test(key)) throw new Error('HERMES_API_KEY must contain at least 16 characters and no newlines. Existing credentials were not changed.');
+  const endpoint = new URL(url);
+  if (!['http:', 'https:'].includes(endpoint.protocol)) throw new Error('HERMES_API_URL must use HTTP or HTTPS.');
   const { resolveHermesClientHome } = await import(pathToFileURL(resolver).href);
   const profile = resolveHermesClientHome(env.HOME || os.homedir(), process.platform, env);
   // Bind each child to the resolved profile, including sticky profiles.
@@ -74,12 +94,6 @@ async function setupHermes({
   // rollback and readback. A lone SKILL.md cannot provide working MCP tools.
   const result = runRea(['setup', '--client', 'hermes', '--yes']);
   if (result.status !== 'ready') throw new Error('REA setup did not finish ready.');
-  const dotenv = require('dotenv');
-  const appEnvPath = path.join(appDir, '.env');
-  const original = readOptional(appEnvPath);
-  const parsed = dotenv.parse(original);
-  const key = env.HERMES_API_KEY || parsed.HERMES_API_KEY || crypto.randomBytes(24).toString('hex');
-  const url = env.HERMES_API_URL || parsed.HERMES_API_URL || 'http://127.0.0.1:8642/v1';
   writeBackedUp(appEnvPath, mergeEnv(original, { HERMES_API_KEY: key, HERMES_API_URL: url }));
   const profileEnv = path.join(profile, '.env');
   writeBackedUp(profileEnv, mergeEnv(readOptional(profileEnv), {

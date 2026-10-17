@@ -95,6 +95,18 @@ function run() {
       for (const p of list) console.log('  ' + p.id + ' [' + p.status + (p.taskId ? ', ' + p.taskId : '') + '] ' + p.title + '  files: ' + p.files.join(', ') + '  - ' + p.by);
       return;
     }
+    case 'coaudit': {
+      const coAudit = require('../modules/platform/hermesCoAudit');
+      coAudit.runCrossAudit({ skipFetch: flags['no-fetch'] === 'true' }).then((rep) => {
+        if (!rep.ok) process.exitCode = 1;
+        if (flags.json) { console.log(JSON.stringify(rep, null, 2)); return; }
+        console.log(`HERMES CROSS-AUDIT · Phase: ${rep.phase} (Round ${rep.round}) · Score: ${rep.overallScore}/100 (${rep.overallVerdict})`);
+        console.log(`  Antigravity [${rep.antigravityAudit.shortHash}]: ${rep.antigravityAudit.verdict} (${rep.antigravityAudit.score}/100) — ${rep.antigravityAudit.subject}`);
+        console.log(`  Codex       [${rep.codexAudit.shortHash}]: ${rep.codexAudit.verdict} (${rep.codexAudit.score}/100) — ${rep.codexAudit.subject} (new push: ${rep.codexNewPushDetected ? 'YES' : 'NO'})`);
+        console.log(`  Ledger      : docs/HARDENING_CROSS_AUDIT.md`);
+      }).catch((e) => { console.error('Angel coaudit: ' + e.message); process.exitCode = 1; });
+      return;
+    }
     case 'export': { const f = path.join(path.dirname(lib.boardFile()), 'TASKS.md'); /* next to the board in use (tests use a temp board) */ fs.writeFileSync(f, lib.exportMarkdown()); console.log('Wrote ' + f); return; }
     case 'dashboard': { require('./server').start(); return; }
     default: console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 14).map((l) => l.replace(/^ \* ?/, '')).join('\n'));

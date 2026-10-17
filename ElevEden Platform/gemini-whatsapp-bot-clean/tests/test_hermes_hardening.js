@@ -40,6 +40,15 @@ const { createEdenWakeRouter } = require('../modules/platform/edenWakeRouter');
     const collision = await hp.approve(overlapping.id, { by: 'admin', env: {}, askHermesImpl });
     assert.equal(collision.status, 'failed');
     assert.equal(calls, 1, 'colliding agent ownership blocks the Hermes request itself');
+    const lost = hp.propose({ title: 'Missing completion record', files: ['lost.js'], plan: 'Fixture execution.' });
+    const pendingLost = hp.approve(lost.id, { by: 'admin', env: {}, askHermesImpl });
+    const external = JSON.parse(fs.readFileSync(process.env.HERMES_PROPOSALS_FILE, 'utf8'));
+    external.proposals = external.proposals.filter(item => item.id !== lost.id);
+    fs.writeFileSync(process.env.HERMES_PROPOSALS_FILE, JSON.stringify(external));
+    finish('Fixture may have completed.');
+    assert.equal((await pendingLost).status, 'reconciliation_required');
+    assert.equal(hp.get(lost.id).status, 'reconciliation_required');
+    await assert.rejects(hp.approve(lost.id, { by: 'admin', env: {}, askHermesImpl }), /reconciliation_required/);
 
     const pulse = await ctl.runPulse({ skipGit: true, env: {} });
     assert.equal(pulse.ok, false, 'missing scan is not healthy');

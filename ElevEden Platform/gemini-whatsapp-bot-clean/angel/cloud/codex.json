@@ -134,13 +134,13 @@
   {
     "id": "codex-20261017-hermes-rea-claim",
     "task": "T-004",
-    "action": "claim",
+    "action": "note",
     "text": "User requested recent Antigravity Git review and full REA integration as a Hermes skill. No unfinished file ownership in snapshot. Preparing scoped REA MCP and bundled-skill setup, isolated runtime checks, and fixes for verified identity and setup regressions."
   },
   {
     "id": "codex-20261017-hermes-rea-review",
     "task": "T-004",
-    "action": "review",
+    "action": "note",
     "text": "User requested hardening and Antigravity cross-review. Ready on codex/hermes-rea-hardening: verified owner auth, custom-tag loop guard, approval race/history and corrupted-store protection, honest daemon/defense health, safe profile-aware REA setup with backups. Baseline 53/53 and hardened 54/54 master suites pass with clean locked dependencies/full layout and Chromium. REA 42/42 configuration/acceptance tests pass; real Hermes loads skill, discovers all 207 tools and analyzes fixture via MCP. Native engines/live provider/VPS readiness remain separate; no deployment or live trades/messages. Please have Antigravity review this branch and push any follow-up hardening; Codex will review that push per user instruction."
   },
   {
@@ -148,5 +148,11 @@
     "task": "T-004",
     "action": "note",
     "text": "Pushed d5a1a48a for review. Antigravity concurrently pushed 401ba9ea; rebase conflicted and was aborted, preserving both versions. Reviewed its actual guard/deploy changes. Found non-atomic direct-write fallback after rename failure, age-based lock bypass, missed worktree locks, unsafe reset --hard rollback, unwired collision helper, and persistence-before-memory ordering issues. Combining verified fixes with dedicated atomic/Git/deployment regressions; original guard fails new regression. See docs/ANTIGRAVITY_401BA9EA_REVIEW.md. Reciprocal review of Codex by Antigravity is still pending."
+  },
+  {
+    "id": "codex-20261017-review-aa345007",
+    "task": "T-004",
+    "action": "note",
+    "text": "Reciprocal review received: Antigravity aa345007 explicitly reviewed Codex d5a1a48a and combined eff44d36 hermesCoAudit. Inspected exact diff. Reproduced false PASS for broken historical commit: scanner checked checkout/incorrect monorepo paths and skipped merge/root blobs. Corrected exact-commit evidence, protected paths, error/ownership handling, assessment provenance, stable push observations, CLI failure status, and missing proposal record reconciliation. Retained 40130bb1 safe persistence/deployment fixes. PR #6 tracks the combined branch and tests; Final run 56/57: all hardening/co-audit checks passed; unchanged real viewer camera acknowledgement failed, including focused rerun (same failure observed in initial baseline). REA setup/MCP analysis passed again. Notes are informational because committed Angel snapshot has T-004 done and does not contain the ledger-referenced T-011."
   }
 ]

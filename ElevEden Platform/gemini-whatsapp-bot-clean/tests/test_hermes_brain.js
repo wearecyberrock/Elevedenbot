@@ -312,6 +312,24 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
     assert.deepEqual(col.collisions[0].overlappingFiles, ['modules/quantgent/quantEngine.js']);
     console.log('  8. Multi-Agent Live Hardening Guard: atomic JSON + .bak shadow recovery, Git conflict & AST syntax gate, and Angel cross-agent collision detection ✓');
 
+    // 9. Hermes Multi-Agent Cross-Audit & Hardening Handshake Engine (Antigravity <-> Codex <-> Hermes)
+    process.env.HERMES_COAUDIT_FILE = path.join(tmpDir, 'hermes-coaudit.json');
+    const hermesCoAudit = require('../modules/platform/hermesCoAudit');
+    const crossRep = await hermesCoAudit.runCrossAudit({
+      repoRoot: path.join(__dirname, '..'),
+      skipFetch: true,
+      writeDoc: false,
+      antigravityRef: 'HEAD',
+      codexRef: 'HEAD',
+    });
+    assert.equal(crossRep.ok, true, 'Cross-audit on clean HEAD passes');
+    assert.equal(crossRep.antigravityAudit.verdict, 'PASS');
+    assert.equal(crossRep.codexAudit.verdict, 'PASS');
+    assert.equal(crossRep.overallScore, 100);
+    const mdOut = hermesCoAudit.formatCrossAuditMarkdown(crossRep);
+    assert.match(mdOut, /Ping-Pong Cross-Audit Protocol/, 'Markdown ledger contains protocol');
+    console.log('  9. Hermes Multi-Agent Cross-Audit & Hardening Handshake Engine (Antigravity <-> Codex <-> Hermes) ✓');
+
     console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge, owner-approved proposals, scheduled Sekki defense controller, and Eden WhatsApp Wake-Word Router.');
   } finally {
     fake.close();

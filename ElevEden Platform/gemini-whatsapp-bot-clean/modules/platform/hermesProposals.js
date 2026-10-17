@@ -232,6 +232,22 @@ async function executeApprovedProposal(proposal, { env = process.env, askHermesI
   return { executed: true, status: 'applied', message: reply };
 }
 
+function finishExecution(proposal, result) {
+  const latest = loadStore();
+  let current = latest.proposals.find(item => item.id === proposal.id);
+  if (!current) {
+    current = { ...proposal, status: 'reconciliation_required',
+      executionResult: 'Proposal record disappeared during execution. Verify the actual outcome before any retry. ' + result.message };
+    latest.proposals.unshift(current);
+  } else {
+    current.status = result.status;
+    current.executionResult = result.message;
+  }
+  current.updatedAt = Date.now();
+  saveStore(latest);
+  return current;
+}
+
 /**
  * Owner says YES to a proposal: marks it approved, syncs Angel board, and triggers Hermes to apply it on the server.
  */
@@ -267,21 +283,9 @@ async function approve(id, { by = 'you', note = '', execute = true, env = proces
   if (execute) {
     try {
       const res = await executeApprovedProposal(p, { env, askHermesImpl });
-      const latest = loadStore();
-      const current = latest.proposals.find(x => x.id === p.id);
-      current.status = res.status;
-      current.executionResult = res.message;
-      current.updatedAt = Date.now();
-      saveStore(latest);
-      return current;
+      return finishExecution(p, res);
     } catch (e) {
-      const latest = loadStore();
-      const current = latest.proposals.find(x => x.id === p.id);
-      current.status = 'failed';
-      current.executionResult = 'Hermes execution failed: ' + e.message;
-      current.updatedAt = Date.now();
-      saveStore(latest);
-      return current;
+      return finishExecution(p, { status: 'failed', message: 'Hermes execution failed: ' + e.message });
     }
   }
   return p;
