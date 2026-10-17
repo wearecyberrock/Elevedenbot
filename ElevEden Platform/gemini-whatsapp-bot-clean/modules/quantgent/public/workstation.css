@@ -23,7 +23,7 @@ html,body{height:auto;min-height:100%;overflow:visible}
 .topbar{height:auto;min-height:64px;flex-wrap:wrap;padding-block:12px}
 .top-right{flex-wrap:wrap;min-width:0}
 .account-strip{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
-.account-action{grid-column:1/-1;flex-direction:row;justify-content:space-between}
+.account-action{grid-column:1/-1;flex-direction:row;justify-content:space-between;flex-wrap:wrap;gap:10px}
 .trading-layout{grid-template-columns:160px minmax(0,1fr) 250px}
 .activity-panel,.activity{height:auto;max-height:none;overflow:visible}
 .activity .event{overflow-wrap:anywhere;min-width:0}

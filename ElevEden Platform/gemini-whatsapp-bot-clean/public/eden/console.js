@@ -124,6 +124,9 @@
     if (/\b(users|access|permissions|accounts)\b/.test(t) && admin) return go('/access', 'Users & access');
     if (/\b(catalog|catalogue|downloads)\b/.test(t)) return go('/catalog', 'Catalog');
     if (/\b(platform|jobs|budget|budgets|cost|tasks)\b/.test(t)) return go('/platform', 'Tasks & budgets');
+    if (/\b(hermes|hermes ui|brain ui|hermes brain)\b/.test(t) && admin) return go('/hermes-ui', 'the Hermes Brain UI');
+    if (/\b(angel network|network map)\b/.test(t) && admin) return go('/angel/network', 'Angel Network');
+    if (/\b(angel|agent board)\b/.test(t) && admin) return go('/angel', 'Angel');
     if (/\b(system|settings|admin|eden console)\b/.test(t))
       return actor && !admin ? say('System settings are for administrators.', 'refuse') : go('/system', 'System');
     if (/\b(hub|home|workspaces|apps)\b/.test(t)) return go('/hub', 'Home');
@@ -176,6 +179,13 @@
     if (n !== null) return say(plain.trim() + ' = ' + n.toLocaleString('en-JM') + TOOL_NOTE, 'tool');
     if (/\b(what time|time is it|what(?:'s| is) the date|today'?s date|what day is it)\b/.test(t))
       return say(new Date().toLocaleString('en-JM', { timeZone: 'America/Jamaica', dateStyle: 'full', timeStyle: 'short' }) + ' (Jamaica time).' + TOOL_NOTE, 'tool');
+    if (/\b(who|what) are you\b|\b(tell me about|introduce|describe) yourself\b|\b(are you|is eden) (powered by|built on|self aware)\b|\b(what|who) (powers|built|created|made) (you|eden|your brain)\b|\b(powered by hermes|nous ?research|original dev)\b/.test(t)) {
+      try {
+        const r = await fetch('/api/eden/self-awareness', { headers: { 'X-Eleveden-Request': '1' } });
+        if (r.ok) { const d = await r.json(); if (d && d.reply) return say(d.reply, 'ai'); }
+      } catch {}
+      return say('I am Eden (E.D.E.N.), the central AI orchestrator of the ElevEden Platform, built for Master Shakir Russell (Mr. Russell). My cognitive brain node is proudly powered by Hermes Agent (v0.22.2), originally created and open-sourced by NousResearch (https://github.com/NousResearch/hermes-agent, MIT License). Out of full respect for the original NousResearch developers, I run their Hermes Agent framework as my core brain node alongside Wahgwan Bot, Chappa (Nose OSINT, God\'s Eye 3D globe by Bilawal Sidhu, Sekki Defense, REA 207-tool MCP), Quantgent (Full Auto Mode & 9-gate risk engine), and Eden\'s Angel.', 'ai');
+    }
     if (/\b(bot|bots) (status|live|online|connected)\b|\b(status of|how are) (my )?bots\b|\bwhich bots\b|\bbot status\b/.test(t)) {
       try { const r = await fetch('/api/business'); if (!r.ok) throw 0; const d = await r.json(); const b = d.businesses || [];
         const live = b.filter(x => x.status === 'connected');
@@ -189,6 +199,7 @@
     }
     return null;
   }
+
 
   async function handle(text) { return resolve(text) || await tools(text) || askEden(text); }
   // isQuestion(text) -> true when handle() will call the AI (lets the UI show "thinking").

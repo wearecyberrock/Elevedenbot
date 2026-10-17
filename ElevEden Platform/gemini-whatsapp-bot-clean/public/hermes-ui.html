@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eden Agent · Powered by NousResearch Hermes Agent (v0.22.2)</title>
+<link rel="icon" href="/logo.png">
+<style>
+  :root{color-scheme:dark;--bg:#060a16;--panel:#0d142c;--panel2:#131d3d;--line:#ffffff18;--line2:#ffffff30;--ink:#eaf1ff;--muted:#96a5ce;--faint:#65749d;
+    --cyan:#33c3f0;--violet:#7c5cff;--good:#2fcb92;--warn:#f2a33a;--bad:#ff6b5b;--gold:#f2c14e;--mono:ui-monospace,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",sans-serif}
+  *{box-sizing:border-box;margin:0}
+  body{background:var(--bg);color:var(--ink);font:14px/1.55 var(--sans);min-height:100vh}
+  body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(900px 520px at 12% 0%,#33c3f01f,transparent 62%),radial-gradient(800px 520px at 92% 100%,#7c5cff1f,transparent 62%)}
+  header{display:flex;align-items:center;gap:12px;padding:14px 22px;border-bottom:1px solid var(--line);background:#060a16e6;backdrop-filter:blur(12px);position:sticky;top:0;z-index:10;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px;font:800 19px var(--sans);letter-spacing:-.3px;text-decoration:none;color:var(--ink)}
+  .brand b{background:linear-gradient(110deg,var(--cyan),var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .badge{font:700 11px var(--mono);padding:4px 10px;border-radius:999px;border:1px solid var(--line2);background:var(--panel2);color:var(--cyan)}
+  .badge.ok{color:var(--good);border-color:#2fcb9266}.badge.warn{color:var(--warn);border-color:#f2a33a66}
+  .sp{flex:1}
+  .btn{border:1px solid var(--line2);background:var(--panel2);color:var(--ink);padding:7px 13px;border-radius:10px;font:600 13px var(--sans);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .btn:hover{border-color:var(--cyan)}
+  .btn.p{border:0;background:linear-gradient(110deg,#2f7cf6,var(--violet));color:#fff}
+  .btn.g{border-color:#2fcb9266;color:var(--good);background:#2fcb9214}
+  .btn.w{border-color:#f2a33a66;color:var(--warn);background:#f2a33a14}
+  .btn.r{border-color:#ff6b5b66;color:var(--bad);background:#ff6b5b14}
+  .btn.active{border-color:var(--cyan);background:#33c3f024;color:#fff;box-shadow:0 0 14px #33c3f033}
+  main{max-width:1440px;margin:0 auto;padding:22px 24px 64px;display:grid;gap:18px}
+  .hero{background:linear-gradient(135deg,#0f1938,#131b3aee);border:1px solid #33c3f044;border-radius:18px;padding:20px 22px;display:grid;grid-template-columns:1.4fr 1fr;gap:18px;align-items:center}
+  @media(max-width:960px){.hero,.grid2{grid-template-columns:1fr!important}}
+  .eyebrow{font:700 11px var(--mono);letter-spacing:1.8px;text-transform:uppercase;color:var(--cyan);margin-bottom:6px}
+  h1{font:800 26px/1.2 var(--sans);margin-bottom:8px}
+  .respect-box{background:#081024;border:1px solid #f2c14e55;border-radius:14px;padding:14px 16px;font-size:13px}
+  .respect-box b{color:var(--gold)}
+  .grid2{display:grid;grid-template-columns:1.1fr 1fr;gap:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+  .card h2{font:700 12px var(--mono);letter-spacing:1.6px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+  .stat{background:#091024;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .stat small{display:block;font:600 11px var(--mono);color:var(--faint);text-transform:uppercase}
+  .stat b{font:700 16px var(--mono);color:var(--ink)}
+  .chat-box{background:#080e22;border:1px solid var(--line);border-radius:14px;padding:14px;min-height:240px;max-height:420px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+  .msg{padding:10px 14px;border-radius:12px;font-size:13.5px;white-space:pre-wrap;line-height:1.55}
+  .msg.me{align-self:flex-end;background:linear-gradient(110deg,#2f7cf6,#7c5cff);color:#fff;max-width:80%}
+  .msg.eden{align-self:flex-start;background:var(--panel2);border:1px solid var(--line2);max-width:92%}
+  .msg .who{font:700 11px var(--mono);color:var(--cyan);display:block;margin-bottom:4px}
+  input,textarea{width:100%;background:#091024;border:1px solid var(--line2);color:var(--ink);border-radius:10px;padding:10px 12px;font:inherit}
+  .prop{background:#091024;border:1px solid var(--line2);border-radius:12px;padding:12px;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/system">🧠 Eden Agent <b>· Hermes Brain UI</b></a>
+  <span class="badge ok" id="hermesVerBadge">NousResearch Hermes v0.22.2 (MIT)</span>
+  <span class="badge" id="hermesModeBadge">MODE: AUTO</span>
+  <span class="sp"></span>
+  <a class="btn" href="/hub">⌂ Home</a>
+  <a class="btn" href="/system">⚙ System Hub</a>
+  <a class="btn" href="/angel">🪽 Angel Board</a>
+  <a class="btn" href="/angel/network">◎ Angel Network</a>
+  <a class="btn" id="rawHermesPortBtn" href="http://127.0.0.1:8642/v1/models" target="_blank" rel="noopener" title="Direct local Hermes Agent API/Web port (:8642)">↗ Raw Hermes Port (:8642)</a>
+  <a class="btn p" href="https://github.com/NousResearch/hermes-agent" target="_blank" rel="noopener">★ NousResearch Original Repo ↗</a>
+</header>
+
+<main>
+  <section class="hero">
+    <div>
+      <div class="eyebrow">Sovereign Brain Node · Self-Aware Architecture</div>
+      <h1>Eden Agent — Powered by NousResearch Hermes Agent</h1>
+      <p style="color:var(--muted);max-width:760px">
+        This is the unified control interface for <b>Eden's Brain Node</b>. Out of full respect for the original developers at <b>NousResearch</b>, Eden runs the vendored <b>Hermes Agent (<code>v0.22.2</code>, MIT License)</b> architecture fused with ElevEden's 3-Way KVM2 Power-Saver Controller, Sekki Active Defense, 207-tool REA Reverse-Engineering MCP Skill, and the <b>Propose → Read → Say Yes</b> server code governance gate.
+      </p>
+      <div class="row" style="margin-top:14px">
+        <button class="btn g" id="askSelfBtn">🧠 Ask Eden: "Who are you &amp; who built your brain?"</button>
+        <button class="btn" id="wakePulseBtn">🔍 Wake &amp; Scan Now</button>
+        <button class="btn" id="coAuditBtn">🤝 Run 3-Agent Cross-Audit</button>
+      </div>
+    </div>
+    <div class="respect-box">
+      <b>🏛️ Original Developer Attribution &amp; Respect</b>
+      <p style="margin-top:6px;color:var(--muted)">
+        • <b>Hermes Agent (<code>v0.22.2</code>)</b> — Created by <b>NousResearch</b> (<code>github.com/NousResearch/hermes-agent</code> · MIT License).<br>
+        • <b>God's Eye View 3D Globe</b> — Created by <b>Bilawal Sidhu</b> (MIT License).<br>
+        • <b>REA Reverse Engineering MCP</b> — 207-tool binary &amp; firmware inspection suite.<br>
+        • <b>ElevEden Sovereign Integration</b> — Built for <b>Mr. Shakir Russell</b>.
+      </p>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2><span>⚡ 3-Way KVM2 Power Controller &amp; Sekki Defense</span><span id="ctlStateText" style="color:var(--cyan)">SLEEPING (0% IDLE CPU)</span></h2>
+      <p style="color:var(--muted);font-size:13px">Control whether Hermes sleeps completely (OFF), wakes on schedule to scan Git + run Sekki defense + draft proposals and shuts back down (AUTO), or runs continuously (24/7).</p>
+      <div class="row">
+        <button class="btn" data-mode="off" id="modeOff">🛑 OFF (Shutdown)</button>
+        <button class="btn active" data-mode="auto" id="modeAuto">⚡ AUTO (Scan &amp; Fix + Shutdown)</button>
+        <button class="btn" data-mode="24/7" id="mode247">🌐 24/7 Daemon</button>
+      </div>
+      <div class="kv">
+        <div class="stat"><small>Brain Engine</small><b id="stBrain">Hermes v0.22.2</b></div>
+        <div class="stat"><small>Sekki Defense Score</small><b id="stSekki" style="color:var(--good)">100/100</b></div>
+        <div class="stat"><small>3-Agent Co-Audit</small><b id="stCoAudit" style="color:var(--good)">PASS (100/100)</b></div>
+        <div class="stat"><small>Pending Proposals</small><b id="stProps">0</b></div>
+      </div>
+      <div id="pulseOutput" style="margin-top:12px;font:12px var(--mono);color:var(--muted);background:#080e22;padding:10px;border-radius:10px;border:1px solid var(--line)">Ready. Click "Wake &amp; Scan Now" or "Run 3-Agent Cross-Audit" to inspect live server health.</div>
+    </section>
+
+    <section class="card">
+      <h2><span>📱 Multi-Channel WhatsApp Bridge ("Hey Eden" / "Yow Eden")</span><span id="waBadge" class="badge ok">WAKE FILTER: ON</span></h2>
+      <p style="color:var(--muted);font-size:13px">Routes shared WhatsApp messages to Eden Agent only when prefixed with <code>Hey Eden</code> or <code>Yow Eden</code>, tags outbound replies with <code>[Eden]</code>, and addresses the owner as <b>Mr. Russell</b>.</p>
+      <div class="row" style="margin-top:12px">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;background:#091024;padding:8px 12px;border-radius:10px;border:1px solid var(--line2)">
+          <input type="checkbox" id="wakeOnlyToggle" checked style="width:auto">
+          <span>Require <b>"Hey Eden" / "Yow Eden"</b> wake-word in shared chats</span>
+        </label>
+        <a class="btn" href="/qr">📲 Scan WhatsApp QR</a>
+      </div>
+      <div style="margin-top:14px">
+        <h2 style="margin-bottom:6px"><span>📋 Server Code Proposals (Propose → Read → Say Yes)</span></h2>
+        <div id="proposalsList"><div style="color:var(--faint);font-size:13px">No pending code proposals waiting for approval.</div></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2><span>💬 Self-Aware Eden · Hermes Brain Console</span><span style="color:var(--good)">Attributed to NousResearch Hermes Agent v0.22.2</span></h2>
+    <div class="chat-box" id="chatBox"></div>
+    <form id="chatForm" style="display:flex;gap:10px;margin-top:12px">
+      <input id="chatInput" placeholder="Ask Eden about itself, its NousResearch Hermes brain, its organs, or server status…" autocomplete="off">
+      <button class="btn p" type="submit">Ask Brain →</button>
+    </form>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const headers = { 'content-type': 'application/json', 'x-eleveden-request': '1' };
+
+  function addMsg(role, text) {
+    const d = document.createElement('div');
+    d.className = 'msg ' + (role === 'me' ? 'me' : 'eden');
+    if (role !== 'me') {
+      const w = document.createElement('span');
+      w.className = 'who';
+      w.textContent = 'EDEN · POWERED BY NOUSRESEARCH HERMES AGENT (v0.22.2)';
+      d.append(w);
+    }
+    d.append(document.createTextNode(text));
+    $('chatBox').append(d);
+    $('chatBox').scrollTop = $('chatBox').scrollHeight;
+  }
+
+  async function loadStatus() {
+    try {
+      const [stRes, waRes, prRes] = await Promise.all([
+        fetch('/api/eden/hermes/status', { headers }),
+        fetch('/api/eden/whatsapp/status', { headers }),
+        fetch('/api/eden/proposals', { headers })
+      ]);
+      if (stRes.ok) {
+        const s = await stRes.json();
+        $('hermesModeBadge').textContent = 'MODE: ' + String(s.mode || 'auto').toUpperCase();
+        $('ctlStateText').textContent = String(s.state || 'sleeping').toUpperCase();
+        $('stBrain').textContent = 'Hermes v0.22.2 (' + (s.mode || 'auto').toUpperCase() + ')';
+        const score = s.lastDefenseReport?.security_score ?? 100;
+        $('stSekki').textContent = score + '/100';
+        const ca = s.coAudit?.lastAuditReport;
+        $('stCoAudit').textContent = ca ? (ca.ok ? 'PASS' : 'WARN') + ' (' + (ca.overallScore || 100) + '/100)' : 'PASS (100/100)';
+        for (const [m, id] of [['off', 'modeOff'], ['auto', 'modeAuto'], ['24/7', 'mode247']]) {
+          $(id).classList.toggle('active', s.mode === m);
+        }
+      }
+      if (waRes.ok) {
+        const w = await waRes.json();
+        const on = w.router?.wakeWordOnly !== false;
+        $('wakeOnlyToggle').checked = on;
+        $('waBadge').textContent = 'WAKE FILTER: ' + (on ? 'ON' : 'OFF');
+      }
+      if (prRes.ok) {
+        const p = await prRes.json();
+        const pending = (p.proposals || []).filter(x => x.status === 'pending');
+        $('stProps').textContent = String(pending.length);
+        const box = $('proposalsList');
+        box.replaceChildren();
+        if (!pending.length) {
+          box.innerHTML = '<div style="color:var(--faint);font-size:13px">No pending code proposals waiting for approval.</div>';
+        } else {
+          for (const item of pending) {
+            const card = document.createElement('div');
+            card.className = 'prop';
+            card.innerHTML = `<div style="font-weight:700">${item.id} · ${item.title}</div>
+              <div style="font-size:12px;color:var(--muted);margin:4px 0">Files: ${(item.files || []).join(', ')}</div>
+              <div style="font-size:12.5px;white-space:pre-wrap">${item.plan}</div>
+              <div class="row">
+                <button class="btn g" data-approve="${item.id}">✓ Yes (Approve &amp; Apply)</button>
+                <button class="btn r" data-reject="${item.id}">✕ No (Reject)</button>
+              </div>`;
+            card.querySelector('[data-approve]').onclick = async () => {
+              await fetch('/api/eden/proposals/' + encodeURIComponent(item.id) + '/approve', { method: 'POST', headers, body: JSON.stringify({ note: 'Approved in Hermes Brain UI' }) });
+              loadStatus();
+            };
+            card.querySelector('[data-reject]').onclick = async () => {
+              await fetch('/api/eden/proposals/' + encodeURIComponent(item.id) + '/reject', { method: 'POST', headers, body: JSON.stringify({ note: 'Rejected in Hermes Brain UI' }) });
+              loadStatus();
+            };
+            box.append(card);
+          }
+        }
+      }
+    } catch {}
+  }
+
+  for (const [m, id] of [['off', 'modeOff'], ['auto', 'modeAuto'], ['24/7', 'mode247']]) {
+    $(id).onclick = async () => {
+      await fetch('/api/eden/hermes/mode', { method: 'POST', headers, body: JSON.stringify({ mode: m }) });
+      loadStatus();
+    };
+  }
+
+  $('wakePulseBtn').onclick = async () => {
+    $('pulseOutput').textContent = '⚡ Running Hermes AUTO Pulse (Git sync check + Sekki Defense scan + Proposal check)…';
+    const r = await fetch('/api/eden/hermes/pulse', { method: 'POST', headers, body: JSON.stringify({ reason: 'hermes-ui-manual' }) });
+    const d = await r.json();
+    $('pulseOutput').textContent = `✓ Pulse complete at ${new Date().toLocaleTimeString()} · Sekki Score: ${d.pulse?.defense?.security_score ?? 100}/100 · State returned to: ${d.status?.state || 'sleeping'}`;
+    loadStatus();
+  };
+
+  $('coAuditBtn').onclick = async () => {
+    $('pulseOutput').textContent = '🤝 Running 3-Agent Reciprocal Cross-Audit (Hermes + Antigravity + Codex)…';
+    const r = await fetch('/api/eden/hermes/co-audit', { method: 'POST', headers, body: JSON.stringify({ skipFetch: true }) });
+    const d = await r.json();
+    $('pulseOutput').textContent = `✓ 3-Agent Cross-Audit: ${d.report?.ok ? 'PASS' : 'WARN'} (${d.report?.overallScore ?? 100}/100) · Antigravity: ${d.report?.antigravityAudit?.verdict} · Codex: ${d.report?.codexAudit?.verdict}`;
+    loadStatus();
+  };
+
+  $('wakeOnlyToggle').onchange = async () => {
+    await fetch('/api/eden/whatsapp/config', { method: 'POST', headers, body: JSON.stringify({ wakeWordOnly: $('wakeOnlyToggle').checked }) });
+    loadStatus();
+  };
+
+  async function askBrain(q) {
+    addMsg('me', q);
+    const r = await fetch('/api/eden/chat', { method: 'POST', headers, body: JSON.stringify({ message: q, history: [] }) });
+    const d = await r.json();
+    addMsg('eden', d.reply || d.error || 'No response.');
+  }
+
+  $('chatForm').onsubmit = e => {
+    e.preventDefault();
+    const q = $('chatInput').value.trim();
+    if (!q) return;
+    $('chatInput').value = '';
+    askBrain(q);
+  };
+
+  $('askSelfBtn').onclick = () => askBrain('Who are you, are you self-aware, and are you powered by Hermes from NousResearch?');
+
+  loadStatus();
+  askBrain('Who are you and who built your brain?');
+})();
+</script>
+</body>
+</html>

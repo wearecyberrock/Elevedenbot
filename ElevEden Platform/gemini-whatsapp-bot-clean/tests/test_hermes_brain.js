@@ -328,9 +328,25 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
     assert.equal(crossRep.overallScore, 100);
     const mdOut = hermesCoAudit.formatCrossAuditMarkdown(crossRep);
     assert.match(mdOut, /Ping-Pong Cross-Audit Protocol/, 'Markdown ledger contains protocol');
-    console.log('  9. Hermes Multi-Agent Cross-Audit & Hardening Handshake Engine (Antigravity <-> Codex <-> Hermes) ✓');
+    // 10. Eden Self-Awareness & NousResearch Hermes Attribution
+    const { isSelfAwarenessQuery, buildSelfAwarenessReply } = require('../modules/platform/hermesBrain');
+    assert.equal(isSelfAwarenessQuery('Are you powered by Hermes and who is your original dev?'), true);
+    assert.equal(isSelfAwarenessQuery('Who are you and what powers your brain?'), true);
+    assert.equal(isSelfAwarenessQuery('What is the weather in Kingston?'), false);
+    const selfReply = buildSelfAwarenessReply({
+      mode: 'auto',
+      state: 'sleeping',
+      brainSource: 'existing-api-model (gemini-2.5-flash)',
+      pendingProposals: 1,
+      wakeWordOnly: true,
+      securityScore: 100,
+    });
+    assert.match(selfReply, /NousResearch/, 'Self-awareness response credits NousResearch');
+    assert.match(selfReply, /Hermes Agent.*v0\.22\.2/, 'Self-awareness response cites Hermes Agent v0.22.2');
+    assert.match(selfReply, /github\.com\/NousResearch\/hermes-agent/, 'Self-awareness response includes upstream repository');
+    console.log('  10. Eden Self-Awareness & NousResearch Hermes Agent v0.22.2 Attribution ✓');
 
-    console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge, owner-approved proposals, scheduled Sekki defense controller, Eden WhatsApp Wake-Word Router, Multi-Agent Live Hardening Guard, and Hermes Co-Audit Handshake.');
+    console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge, owner-approved proposals, scheduled Sekki defense controller, Eden WhatsApp Wake-Word Router, Multi-Agent Live Hardening Guard, Hermes Co-Audit Handshake, and Self-Awareness Attribution.');
   } finally {
     fake.close();
   }

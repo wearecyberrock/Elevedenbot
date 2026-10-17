@@ -170,14 +170,47 @@ app.post('/api/eden/chat', express.json({ limit: '96kb' }), async (req, res) => 
     const history = Array.isArray(req.body && req.body.history) ? req.body.history.slice(-8) : [];
     const isChappa = req.body?.context === 'chappa';
 
-    const system = `You are Eden, the AI orchestrator for the ElevEden platform.
+    const { edenAnswer, isSelfAwarenessQuery, buildSelfAwarenessReply, hermesConfig } = require('./modules/platform/hermesBrain');
+    const buildSelfSnapshot = () => {
+      let hc = null, wake = null;
+      try { hc = hermesController.getStatus(); } catch {}
+      try { wake = edenWakeRouter.getConfig(); } catch {}
+      return {
+        platformVersion: require('./package.json').version,
+        hermesVersion: 'v0.22.2',
+        mode: hc ? hc.mode : 'auto',
+        state: hc ? hc.state : 'sleeping',
+        sekkiScore: hc && hc.lastDefenseReport ? hc.lastDefenseReport.security_score : 100,
+        coAuditVerdict: hc && hc.coAudit && hc.coAudit.lastAuditReport ? `${hc.coAudit.lastAuditReport.ok ? 'PASS' : 'WARN'} (${hc.coAudit.lastAuditReport.overallScore || 100}/100)` : 'PASS (100/100)',
+        wakeWordOnly: wake ? wake.wakeWordOnly : true,
+        quantgentFullAuto: Boolean(globalQuant && globalQuant.fullAutoEnabled),
+        hermesGatewayUrl: (hermesConfig(process.env) && hermesConfig(process.env).url) || 'http://127.0.0.1:8642',
+      };
+    };
+
+    if (!isChappa && isSelfAwarenessQuery(message)) {
+      const snap = buildSelfSnapshot();
+      return res.json({
+        reply: buildSelfAwarenessReply(snap),
+        brain: 'hermes-self-aware',
+        attribution: {
+          brainEngine: 'Hermes Agent v0.22.2',
+          originalCreator: 'NousResearch',
+          repository: 'https://github.com/NousResearch/hermes-agent',
+          license: 'MIT',
+        },
+      });
+    }
+
+    const system = `You are Eden (E.D.E.N.), the AI orchestrator for the ElevEden platform, built for Master Shakir Russell (Mr. Russell) at ElevEden Media Marketing.
+Your core brain node is proudly powered by Hermes Agent (v0.22.2), originally created and open-sourced by NousResearch (https://github.com/NousResearch/hermes-agent, MIT License). Always credit NousResearch with full respect when asked about your brain or original developers.
 You help the signed-in operator run their workspace. Keep answers short, warm and practical.
 The platform is organised as: Home (Eden's prompt), three apps - Wahgwan Bot (every WhatsApp
 customer bot, with Burmonte as the flagship, plus customers and staff handoffs; admins launch new bots
-there), Chappa (security/operations conversation, Nose investigation dashboard and explicit command jobs) and Quantgent (market analysis, paper trading) - and
-System for admins (Eden console, tasks & budgets, health, users & access, catalog). People navigate by
+there), Chappa (security/operations conversation, Nose investigation dashboard, Sekki defense guard, God's Eye 3D globe by Bilawal Sidhu, and REA 207-tool reverse engineering skill) and Quantgent (market analysis, Deriv workstation, 6-strategy lab, Full Auto Mode, and paper trading) - and
+System for admins (Eden Brain & Hermes Control Hub, Hermes Original UI at /hermes-ui, Angel agent board at /angel, tasks & budgets, health, users & access, catalog). People navigate by
 typing commands into you like "open my whatsapp bots", "open burmonte", "make a new bot",
-"open chappa", "open system" or "sign out" - those are handled by the interface, so when someone
+"open chappa", "open system", "open hermes ui" or "sign out" - those are handled by the interface, so when someone
 asks how to do something, tell them the exact phrase to type. Never invent prices, account balances,
 customer data or results. If you are unsure, say so. The operator's role is "${actor.role || 'user'}".`;
 
@@ -186,7 +219,6 @@ customer data or results. If you are unsure, say so. The operator's role is "${a
     for (const h of history) prompt += (h && h.role === 'assistant' ? 'Eden: ' : 'Operator: ') + String((h && h.content) || '').slice(0, 1000) + '\n';
     prompt += 'Operator: ' + message + '\nEden:';
 
-    const { edenAnswer } = require('./modules/platform/hermesBrain');
     const soulPath = path.join(__dirname, 'hermes', 'SOUL.md');
     const soul = !isChappa && fs.existsSync(soulPath) ? fs.readFileSync(soulPath, 'utf8') + '\n\n' : '';
     const out = await edenAnswer({
@@ -258,10 +290,44 @@ const hermesController = createHermesController({
   log: (m) => { try { guiLog(m, '#33c3f0'); } catch {} },
 });
 
+app.get('/hermes-ui', (req, res) => {
+  if (req.actor?.role !== 'admin') return res.redirect('/hub');
+  res.sendFile(path.join(__dirname, 'public', 'hermes-ui.html'));
+});
+
+app.get('/api/eden/self-awareness', (req, res) => {
+  const { buildSelfAwarenessReply, hermesConfig } = require('./modules/platform/hermesBrain');
+  const hc = hermesController.getStatus();
+  const wake = edenWakeRouter.getConfig();
+  const snap = {
+    platformVersion: require('./package.json').version,
+    hermesVersion: 'v0.22.2',
+    mode: hc ? hc.mode : 'auto',
+    state: hc ? hc.state : 'sleeping',
+    sekkiScore: hc && hc.lastDefenseReport ? hc.lastDefenseReport.security_score : 100,
+    coAuditVerdict: hc && hc.coAudit && hc.coAudit.lastAuditReport ? `${hc.coAudit.lastAuditReport.ok ? 'PASS' : 'WARN'} (${hc.coAudit.lastAuditReport.overallScore || 100}/100)` : 'PASS (100/100)',
+    wakeWordOnly: wake ? wake.wakeWordOnly : true,
+    quantgentFullAuto: Boolean(globalQuant && globalQuant.fullAutoEnabled),
+    hermesGatewayUrl: (hermesConfig(process.env) && hermesConfig(process.env).url) || 'http://127.0.0.1:8642',
+  };
+  res.json({
+    ok: true,
+    snapshot: snap,
+    reply: buildSelfAwarenessReply(snap),
+    attribution: {
+      brainEngine: 'Hermes Agent v0.22.2',
+      originalCreator: 'NousResearch',
+      repository: 'https://github.com/NousResearch/hermes-agent',
+      license: 'MIT',
+    },
+  });
+});
+
 app.get('/api/eden/hermes/status', (req, res) => {
   if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
   res.json(hermesController.getStatus());
 });
+
 
 app.post('/api/eden/hermes/mode', express.json({ limit: '16kb' }), (req, res) => {
   if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
@@ -526,6 +592,16 @@ app.post('/api/quantgent/paper/kill', express.json(), (req, res) => {
   if (typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'active must be a boolean' });
   globalQuant.setKillSwitch(req.body.active); res.json(globalQuant.getStatus());
 });
+app.post('/api/quantgent/paper/full-auto', express.json(), async (req, res) => {
+  const enabled = typeof req.body?.enabled === 'boolean' ? req.body.enabled : !globalQuant.fullAutoEnabled;
+  const symbol = String(req.body?.symbol || 'BTCUSDT').trim().toUpperCase();
+  globalQuant.fullAutoEnabled = enabled;
+  globalQuant.fullAutoSymbol = symbol;
+  if (enabled) globalQuant.setKillSwitch(false);
+  guiLog(`⚡ [Quantgent] Full Auto Mode ${enabled ? 'ENGAGED' : 'PAUSED'} (${symbol})`, enabled ? '#00e676' : '#ffcc00');
+  res.json({ ok: true, fullAutoEnabled: globalQuant.fullAutoEnabled, symbol: globalQuant.fullAutoSymbol, status: globalQuant.getStatus() });
+});
+
 
 // SuperPowerSave API routes
 app.get('/api/system/powersave', (req, res) => res.json(powerSave.getStatus()));

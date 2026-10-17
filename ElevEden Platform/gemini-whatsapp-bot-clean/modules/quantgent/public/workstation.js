@@ -627,8 +627,87 @@
           : "Stopping prevents new entries; submitted contracts still settle."),
     );
     $("buyGo").disabled = !!st.risk.killSwitch || st.inTrade;
+    syncFullAutoUi(Boolean(st.running && st.mode !== "manual"));
     renderTradeRows(st.recentTrades || []);
   }
+  let fullAutoSimActive = false;
+  function syncFullAutoUi(active) {
+    fullAutoSimActive = Boolean(active);
+    const label = fullAutoSimActive
+      ? "⚡ Full Auto Mode: ON"
+      : "⚡ Full Auto Mode: OFF";
+    if ($("fullAutoBtn")) {
+      text("fullAutoBtn", label);
+      $("fullAutoBtn").className = fullAutoSimActive ? "positive" : "primary";
+    }
+    if ($("fullAutoDeskBtn")) {
+      text("fullAutoDeskBtn", label);
+      $("fullAutoDeskBtn").className =
+        (fullAutoSimActive ? "positive" : "primary") + " wide";
+    }
+  }
+  async function toggleFullAutoMode() {
+    text("orderError", "");
+    const currentlyRunning =
+      fullAutoSimActive || Boolean(lastState?.running && lastState?.mode !== "manual");
+    if (currentlyRunning) {
+      try {
+        if (user?.deriv) {
+          await api("stop", {});
+          await stoppedState();
+        } else {
+          syncFullAutoUi(false);
+          text("sessionState", "Session paused");
+        }
+        $("adaptiveRisk").disabled = false;
+        activity({
+          kind: "info",
+          msg: "⚡ Full Auto Mode turned OFF by operator.",
+        });
+        toast("⚡ Full Auto Mode OFF. Automated entries paused.");
+      } catch (e) {
+        error(e);
+      }
+      return;
+    }
+    if (view !== "trade") setView("trade");
+    mode(false);
+    $("adaptiveRisk").checked = true;
+    if (user?.deriv) {
+      try {
+        const r = await api("start", {
+          ...sessionBody(),
+          strategyId: $("strategy").value,
+        });
+        state(r.status);
+        syncFullAutoUi(true);
+        activity({
+          kind: "win",
+          msg:
+            "⚡ Full Auto Mode ON · Adaptive risk + " +
+            ($("strategy").selectedOptions?.[0]?.textContent ||
+              $("strategy").value) +
+            " active.",
+        });
+        toast("⚡ Full Auto Mode ON · Automated strategy + adaptive risk active.");
+      } catch (e) {
+        text("orderError", e.message);
+        error(e);
+      }
+    } else {
+      syncFullAutoUi(true);
+      text("sessionState", "Full Auto Mode ready (Paper / Demo)");
+      activity({
+        kind: "win",
+        msg: "⚡ Full Auto Mode ON (Paper / Adaptive Standby) · Connect Deriv demo/live or use Research Lab.",
+      });
+      toast(
+        "⚡ Full Auto Mode ON (Adaptive Risk enabled). Connect a Deriv token in Connections to execute live/demo orders.",
+      );
+    }
+  }
+  if ($("fullAutoBtn")) $("fullAutoBtn").onclick = toggleFullAutoMode;
+  if ($("fullAutoDeskBtn")) $("fullAutoDeskBtn").onclick = toggleFullAutoMode;
   async function account() {
     try {
       const d = await api("account");
@@ -836,6 +915,7 @@
     try {
       await api("stop", {});
       await stoppedState();
+      syncFullAutoUi(false);
       $("adaptiveRisk").disabled = false;
       for (const id of [
         "riskStake",

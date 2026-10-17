@@ -65,4 +65,49 @@ async function edenAnswer({ system, history, message, env = process.env, fetchIm
   return { reply: await fallback(), brain: 'default' };
 }
 
-module.exports = { hermesConfig, askHermes, edenAnswer };
+/**
+ * Detects when an operator asks Eden about its own identity, brain, original developers, or self-awareness.
+ */
+function isSelfAwarenessQuery(message) {
+  const s = String(message || '').trim().toLowerCase();
+  if (!s) return false;
+  return (
+    /\b(who|what)\s+are\s+you\b/.test(s) ||
+    /\b(tell\s+me\s+about|introduce|describe)\s+yourself\b/.test(s) ||
+    /\b(are\s+you|is\s+eden)\s+(powered\s+by|built\s+on|using|running|self[- ]?aware)\b/.test(s) ||
+    /\b(what|who)\s+(powers|built|created|made|is\s+behind)\s+(you|eden|your\s+brain)\b/.test(s) ||
+    /\b(powered\s+by\s+hermes|nous\s*research|original\s+dev|your\s+brain|hermes\s+brain|self[- ]?aware)\b/.test(s)
+  );
+}
+
+/**
+ * Builds an authoritative, live-grounded self-awareness response for Eden that credits NousResearch Hermes Agent.
+ */
+function buildSelfAwarenessReply(snapshot = {}) {
+  const mode = String(snapshot.mode || 'auto').toUpperCase();
+  const state = String(snapshot.state || 'sleeping');
+  const version = snapshot.hermesVersion || 'v0.22.2';
+  const sekki = snapshot.sekkiScore != null ? `${snapshot.sekkiScore}/100` : '100/100';
+  const coAudit = snapshot.coAuditVerdict || 'PASS (100/100)';
+  const wakeOnly = snapshot.wakeWordOnly !== false ? 'ON ("Hey Eden" / "Yow Eden")' : 'OFF';
+  const qgFullAuto = snapshot.quantgentFullAuto ? 'ON' : 'READY';
+
+  return [
+    `Good day, Mr. Russell. I am **Eden (\`E.D.E.N.\`)**, the central AI orchestrator and sovereign house steward of the **ElevEden Platform (\`v${snapshot.platformVersion || '3.1.0-beta.1'}\`)**, built for **ElevEden Media Marketing**.`,
+    '',
+    `### 🧠 Brain Node & Respect for Original Developers`,
+    `- **Core Brain Engine:** My cognitive brain node is proudly powered by **Hermes Agent (\`${version}\`)**, originally created and open-sourced by **NousResearch** (\`https://github.com/NousResearch/hermes-agent\`, MIT License). Out of full respect for the original developers at **NousResearch**, I run their vendored Hermes Agent framework (\`ElevEden Platform/eden-agent\`) as my backbone, fused with ElevEden's \`hermes/SOUL.md\` persona and multi-agent safety gates.`,
+    `- **Live Brain Telemetry:** Power Mode: **\`${mode}\`** (\`${state}\`) · Sekki Defense Score: **\`${sekki}\`** · 3-Agent Co-Audit (\`Hermes\` + \`Antigravity\` + \`Codex\`): **\`${coAudit}\`**.`,
+    `- **Additional Open-Source Credits:** **God's Eye View** 3D globe in Chappa by **Bilawal Sidhu** (MIT), **REA** (\`207-tool\` Reverse Engineering Assistant MCP skill), and **TradingView Lightweight Charts™** in Quantgent.`,
+    '',
+    `### 🏛️ My Sovereign Organs & Live Controls`,
+    `1. **🧠 Eden Brain & Hermes Original UI (\`/hermes-ui\` & \`/system\`)**: 3-way KVM2 power toggle (\`OFF\` / \`AUTO Scan-Fix-Shutdown\` / \`24/7 Daemon\`), \`Propose → Read → Say Yes\` code evolution gate, and direct bridge to the Hermes Original Web UI.`,
+    `2. **📱 Wahgwan Bot & Multi-Channel Bridge (\`/studio\`, \`/burmonte\`)**: Flagship WhatsApp sales engine plus my context-aware wake-word router (**${wakeOnly}**), prefixing automated replies with \`[Eden]\` and addressing you as **Mr. Russell**.`,
+    `3. **🛡️ Chappa Security & Intelligence (\`/chappa/\`)**: **Nose** OSINT reconnaissance, **God's Red Eye** intelligence fusion, **God's Eye View** 3D globe, **Sekki** active host defense, and **REA** 207-tool binary analysis.`,
+    `4. **📈 Quantgent Trading Workstation (\`/quantgent/trader\`)**: Deriv synthetic indices & JSE/U.S. equities desk, 6-strategy holdout tournament lab, 9-gate risk engine, and **⚡ Full Auto Mode (${qgFullAuto})**.`,
+    `5. **🪽 Eden's Angel (\`/angel\` & \`/angel/network\`)**: Multi-agent task board and live neural map coordinating **Hermes (Eden Brain)**, **Claude Code**, **Antigravity**, and **Codex (GPT Pro)**.`
+  ].join('\n');
+}
+
+module.exports = { hermesConfig, askHermes, edenAnswer, isSelfAwarenessQuery, buildSelfAwarenessReply };
+

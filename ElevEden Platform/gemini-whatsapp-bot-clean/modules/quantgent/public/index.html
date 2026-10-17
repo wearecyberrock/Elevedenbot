@@ -37,6 +37,7 @@ label{display:block;font-size:12px;color:var(--dim);margin:8px 0 3px}
 <header>
   <h1>Quant<span>gent</span></h1>
   <div class="clock">Kingston <b id="jam">--:--</b></div>
+  <button type="button" id="fullAutoStudyBtn" class="p" style="font-weight:700">⚡ Full Auto Mode: OFF</button>
   <button type="button" class="eden-replay" data-eden-replay>Replay Quantgent intro</button><div class="sess" id="sess"></div>
 </header>
 <div class="grid">
@@ -91,7 +92,7 @@ label{display:block;font-size:12px;color:var(--dim);margin:8px 0 3px}
     <div><label>Entry</label><input id="en" type="number" step="any"></div><div><label>Stop</label><input id="sl" type="number" step="any"></div></div>
     <div class="lv" style="margin-top:12px"><span>Risk amount</span><b id="o1">—</b><span>Asset units by stop distance (not lots)</span><b id="o2">—</b><span>1R / 2R target</span><b id="o3">—</b></div>
   </div>
-  <div class="card"><h2>PAPER DESK · NO REAL ORDERS</h2><p class="muted">A separate $20 practice account. Maximum 2% risk and one position. P&amp;L is in USDT-equivalent units; fees and slippage are excluded. Feed checks occur when you press Refresh, not continuously.</p><div id="paperStatus" style="white-space:pre-wrap;margin:10px 0"></div><form id="paperForm"><label>Spot symbol</label><input id="paperSymbol" value="BTCUSDT" required><div class="two"><div><label>Side</label><select id="paperSide"><option>BUY</option><option>SELL</option></select></div><div><label>Asset units</label><input id="paperUnits" type="number" step="any" min="0" required></div><div><label>Entry</label><input id="paperEntry" type="number" step="any" min="0" required></div><div><label>Stop loss</label><input id="paperStop" type="number" step="any" min="0" required></div></div><label>Take profit</label><input id="paperTarget" type="number" step="any" min="0" required><div class="row"><button type="submit" class="p">Open practice position</button></div></form><div class="row"><button id="paperRefresh">Refresh against feed</button><button id="paperKill">Pause new orders</button><button id="paperResume">Resume new orders</button></div><div id="paperError" role="alert" style="color:var(--dn)"></div></div>
+  <div class="card"><h2>PAPER DESK · NO REAL ORDERS</h2><p class="muted">A separate $20 practice account. Maximum 2% risk and one position. P&amp;L is in USDT-equivalent units; fees and slippage are excluded. Feed checks occur when you press Refresh, not continuously.</p><div id="paperStatus" style="white-space:pre-wrap;margin:10px 0"></div><form id="paperForm"><label>Spot symbol</label><input id="paperSymbol" value="BTCUSDT" required><div class="two"><div><label>Side</label><select id="paperSide"><option>BUY</option><option>SELL</option></select></div><div><label>Asset units</label><input id="paperUnits" type="number" step="any" min="0" required></div><div><label>Entry</label><input id="paperEntry" type="number" step="any" min="0" required></div><div><label>Stop loss</label><input id="paperStop" type="number" step="any" min="0" required></div></div><label>Take profit</label><input id="paperTarget" type="number" step="any" min="0" required><div class="row"><button type="submit" class="p">Open practice position</button><button type="button" id="fullAutoPaperBtn" style="border-color:var(--up);color:var(--up);font-weight:700">⚡ Full Auto Mode: OFF</button></div></form><div class="row"><button id="paperRefresh">Refresh against feed</button><button id="paperKill">Pause new orders</button><button id="paperResume">Resume new orders</button></div><div id="paperError" role="alert" style="color:var(--dn)"></div></div>
   <div class="card"><h2>TRADINGVIEW ALERTS</h2><div class="feed" id="feed"><div style="color:var(--dim)">Waiting. Webhook setup is in INTEGRATION.md.</div></div></div>
   <div class="card"><h2>RULES QUANTGENT HOLDS YOU TO</h2><div id="rules" style="font-size:13px;color:var(--dim)"></div></div>
 </section></div>
@@ -211,7 +212,24 @@ function calc(){const a=+$('acc').value,r=+$('rk').value,e=+$('en').value,s=+$('
 async function poll(){try{const r=await fetch('/api/quantgent/alerts');if(!r.ok)return;const l=await r.json();if(l.length)$('feed').innerHTML=l.slice(-8).reverse().map(a=>`<div><b class="${/buy|long/i.test(a.action)?'up':/sell|short/i.test(a.action)?'dn':'nt'}">${esc(a.action)}</b> ${esc(a.symbol)} @ ${esc(a.price)} <span style="color:var(--dim)">${esc(a.tf||'')} ${esc(a.note||'')}</span></div>`).join('')}catch{}}
 poll();setInterval(poll,5000);
 async function paperApi(url='',body){const r=await fetch('/api/quantgent/paper'+url,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error);return d}
-function showPaper(d){$('paperStatus').textContent='Practice balance: $'+d.balance.toFixed(2)+' · Daily loss: $'+d.dailyLossUsd.toFixed(2)+'\n'+(d.isHalted?d.haltReason:'Ready for practice')+'\n'+d.openPositions.map(p=>p.side+' '+p.symbol+' · '+p.units+' units · Entry '+p.entryPrice+' · Stop '+p.stopLossPrice+' · Target '+p.takeProfitPrice).join('\n')}
+let fullAutoPaper=false,fullAutoTimer=null;
+function syncFullAutoPaper(on){fullAutoPaper=Boolean(on);const txt=fullAutoPaper?'⚡ Full Auto Mode: ON':'⚡ Full Auto Mode: OFF';for(const id of ['fullAutoStudyBtn','fullAutoPaperBtn'])if($(id)){$(id).textContent=txt;$(id).style.background=fullAutoPaper?'var(--up)':'';$(id).style.color=fullAutoPaper?'#06101c':''}}
+async function toggleFullAutoStudy(){
+  try{
+    const next=!fullAutoPaper;
+    const d=await paperApi('/full-auto',{enabled:next});
+    syncFullAutoPaper(d.fullAutoMode);
+    if(d.status)showPaper(d.status);
+    clearInterval(fullAutoTimer);
+    if(d.fullAutoMode){
+      $('pullDataBtn').click();
+      fullAutoTimer=setInterval(()=>{if(!document.hidden){$('pullDataBtn').click();$('paperRefresh').click();}},30000);
+    }
+  }catch(e){$('paperError').textContent=e.message}
+}
+$('fullAutoStudyBtn').onclick=toggleFullAutoStudy;
+$('fullAutoPaperBtn').onclick=toggleFullAutoStudy;
+function showPaper(d){if(d.fullAutoMode!==undefined)syncFullAutoPaper(d.fullAutoMode);$('paperStatus').textContent='Practice balance: $'+d.balance.toFixed(2)+' · Daily loss: $'+d.dailyLossUsd.toFixed(2)+' · Full Auto: '+(d.fullAutoMode?'ON':'OFF')+'\n'+(d.isHalted?d.haltReason:'Ready for practice')+'\n'+d.openPositions.map(p=>p.side+' '+p.symbol+' · '+p.units+' units · Entry '+p.entryPrice+' · Stop '+p.stopLossPrice+' · Target '+p.takeProfitPrice).join('\n')}
 async function refreshPaper(){try{showPaper(await paperApi())}catch(e){$('paperError').textContent=e.message}}
 $('paperForm').onsubmit=async e=>{e.preventDefault();try{$('paperError').textContent='';await paperApi('/orders',{symbol:$('paperSymbol').value.trim().toUpperCase(),side:$('paperSide').value,units:Number($('paperUnits').value),entryPrice:Number($('paperEntry').value),stopLossPrice:Number($('paperStop').value),takeProfitPrice:Number($('paperTarget').value)});await refreshPaper()}catch(e){$('paperError').textContent=e.message}};
 $('paperRefresh').onclick=async()=>{try{const d=await paperApi('/refresh',{});showPaper(d.status);$('paperError').textContent=''}catch(e){$('paperError').textContent=e.message}};

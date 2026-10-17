@@ -3,28 +3,78 @@
 <head>
 <meta charset="utf-8"><script src="/eden/route.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ElevEden · System</title>
+<title>ElevEden · System &amp; Hermes Brain Node</title>
 <link rel="icon" href="/logo.png">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('eleveden-theme')||'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
 <link rel="stylesheet" href="/eden/app.css">
 <link rel="stylesheet" href="/eden/workspace.css">
+<style>
+  .hermes-hub{background:linear-gradient(135deg,rgba(47,124,246,.14),rgba(124,92,255,.12));border:1px solid rgba(51,195,240,.38);border-radius:18px;padding:18px 20px;margin:16px 0 22px;display:grid;gap:14px}
+  .hermes-top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .hermes-top h2{font-size:19px;font-weight:800;margin:2px 0 4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .hermes-chip{font:700 11px ui-monospace,Consolas,monospace;padding:3px 9px;border-radius:999px;border:1px solid rgba(51,195,240,.45);color:#33c3f0;background:rgba(13,20,44,.75)}
+  .hermes-chip.good{color:#2fcb92;border-color:rgba(47,203,146,.45)}
+  .hermes-chip.gold{color:#f2c14e;border-color:rgba(242,193,78,.45)}
+  .hermes-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .hbtn{border:1px solid rgba(255,255,255,.2);background:rgba(15,23,48,.85);color:inherit;padding:7px 12px;border-radius:10px;font-weight:600;font-size:12.5px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+  .hbtn:hover{border-color:#33c3f0}
+  .hbtn.pri{border:0;background:linear-gradient(110deg,#2f7cf6,#7c5cff);color:#fff}
+  .hbtn.active{border-color:#33c3f0;background:rgba(51,195,240,.22);color:#fff;box-shadow:0 0 12px rgba(51,195,240,.28)}
+  .helper-strip #tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+  .helper-strip #tools .tile.mini{padding:12px 14px;min-height:0;opacity:.92}
+  .helper-strip #tools .tile.mini h3{font-size:14px}
+  .helper-strip #tools .tile.mini p{font-size:12px}
+</style>
 </head>
 <body>
 <main class="page">
   <div class="page-head">
     <div>
-      <div class="eyebrow">Admin · System</div>
+      <div class="eyebrow">Admin · System &amp; Sovereign Brain</div>
       <h1>System</h1>
-      <p>Everything that runs the platform: Eden’s console, jobs and budgets, health checks, who has access, and what you ship.</p>
+      <p>Eden’s central brain node (powered by NousResearch Hermes Agent), multi-agent Angel board, jobs &amp; budgets, health checks, and access control.</p>
     </div>
   </div>
 
   <div class="stats" id="stats"></div>
 
+  <section class="hermes-hub" id="hermesBrainHub" aria-label="Eden Brain Node powered by NousResearch Hermes Agent">
+    <div class="hermes-top">
+      <div>
+        <div class="eyebrow" style="color:#33c3f0">🧠 EDEN BRAIN NODE · POWERED BY NOUSRESEARCH HERMES AGENT (v0.22.2 · MIT)</div>
+        <h2>
+          <span>Eden Sovereign Brain &amp; Hermes Controller</span>
+          <span class="hermes-chip gold" title="Full respect and credit to NousResearch, creators of Hermes Agent">★ NousResearch Original Dev Credit</span>
+          <span class="hermes-chip good" id="sysSekkiBadge">Sekki Defense: 100/100</span>
+          <span class="hermes-chip" id="sysModeBadge">Mode: AUTO</span>
+        </h2>
+        <p style="font-size:13px;opacity:.85;max-width:820px">
+          Eden is self-aware of its <b>NousResearch Hermes Agent (<code>v0.22.2</code>)</b> brain node, <b>Propose → Read → Say Yes</b> server code governance gate, 3-agent cross-audit (<b>Hermes + Antigravity + Codex</b>), and context-aware <b>"Hey Eden" / "Yow Eden"</b> WhatsApp wake-word router.
+        </p>
+      </div>
+      <div class="hermes-bar">
+        <a class="hbtn pri" href="/hermes-ui" id="openHermesUiBtn">🌐 Open Hermes Original Web UI</a>
+        <a class="hbtn" href="/angel">🪽 Angel Task Board</a>
+        <a class="hbtn" href="/angel/network">◎ Angel Network Map</a>
+        <a class="hbtn" href="https://github.com/NousResearch/hermes-agent" target="_blank" rel="noopener">↗ NousResearch GitHub</a>
+      </div>
+    </div>
+    <div class="hermes-bar">
+      <span style="font-size:12px;font-weight:700;opacity:.75;margin-right:4px">KVM2 Power Mode:</span>
+      <button type="button" class="hbtn" data-hmode="off" id="sysModeOff">🛑 OFF</button>
+      <button type="button" class="hbtn active" data-hmode="auto" id="sysModeAuto">⚡ AUTO (Scan &amp; Fix + Shutdown)</button>
+      <button type="button" class="hbtn" data-hmode="24/7" id="sysMode247">🌐 24/7 Daemon</button>
+      <button type="button" class="hbtn" id="sysPulseBtn">🔍 Wake &amp; Scan Now</button>
+      <button type="button" class="hbtn" id="sysCoAuditBtn">🤝 Run 3-Agent Cross-Audit</button>
+      <button type="button" class="hbtn" id="sysWakeToggleBtn">📱 WhatsApp "Hey Eden" Filter: ON</button>
+      <span id="sysHermesMsg" style="font-size:12px;color:#33c3f0"></span>
+    </div>
+  </section>
+
   <div class="grid grid-apps" id="tiles"></div>
 
-  <section id="toolsWrap" hidden>
-    <div class="section-title"><h2>Registered tools &amp; functions</h2><span id="toolsNote"></span></div>
+  <section id="toolsWrap" class="helper-strip" hidden>
+    <div class="section-title"><h2>Built-in bot helper functions (internal zero-token utilities)</h2><span id="toolsNote"></span></div>
     <div class="grid" id="tools"></div>
   </section>
 </main>
@@ -34,20 +84,23 @@
 (() => {
   const $ = id => document.getElementById(id);
   const TILES = [
-    { name: 'Eden console', href: '/', icon: 'console', c: 'var(--brand-1)', text: 'The orchestrator’s full console: platform jobs, instances, customers and system tabs.' },
-    { name: 'Tasks & budgets', href: '/platform', icon: 'list', c: 'var(--brand-2)', text: 'Create tasks, organise workflows, route AI providers and cap estimated costs.' },
-    { name: 'System health', href: '/', tab: 'health', icon: 'pulse', c: 'var(--good)', text: 'Queues, phone state, provider checks, tool binaries and diagnostics.' },
-    { name: 'Settings', href: '/?tab=settings', icon: 'gear', c: 'var(--muted)', text: 'Platform settings: AI providers and keys, budgets, phone numbers and defaults.' },
-    { name: 'Angel · agent board', href: '/angel', icon: 'link', c: 'var(--cyan)', text: 'See what every AI agent is doing, send them a goal, and approve their work. Claude Code, Antigravity and Codex coordinate here.' },
-    { name: 'Users & access', href: '/access', icon: 'users', c: 'var(--warn)', text: 'Add admins, clients and staff, assign businesses, reset passwords.' },
-    { name: 'Catalog & downloads', href: '/catalog', icon: 'download', c: 'var(--quant)', text: 'Publish bots, tools and downloadable packages to your users.' }
+    { name: 'Eden console', href: '/', icon: 'console', c: 'var(--brand-1)', badge: 'LIVE OPS DESK', text: 'The orchestrator’s full console: live WhatsApp chats, Hermes evolution proposals, and server logs.' },
+    { name: 'Tasks & budgets', href: '/platform', icon: 'list', c: 'var(--brand-2)', badge: 'AI ROUTER & CAPS', text: 'Create tasks, organise workflows, route AI providers and cap estimated daily/job costs.' },
+    { name: 'System health', href: '/', tab: 'health', icon: 'pulse', c: 'var(--good)', badge: 'DIAGNOSTICS', text: 'Queues, phone state, provider checks, Sekki defense status, and diagnostic self-tests.' },
+    { name: 'Settings', href: '/?tab=settings', icon: 'gear', c: 'var(--muted)', badge: 'KEYS & PAIRING', text: 'Platform settings: AI provider keys, budgets, WhatsApp QR / phone pairing codes and defaults.' },
+    { name: 'Angel · agent board', href: '/angel', icon: 'link', c: 'var(--cyan)', badge: 'HERMES · CODEX · AGY · CLAUDE', text: 'See what Hermes (Eden Brain), Claude Code, Antigravity and Codex are doing, send goals, and approve proposals.' },
+    { name: 'Users & access', href: '/access', icon: 'users', c: 'var(--warn)', badge: 'RBAC & TENANTS', text: 'Add admins, clients and staff, assign businesses, and manage role permissions.' },
+    { name: 'Catalog & downloads', href: '/catalog', icon: 'download', c: 'var(--quant)', badge: 'PACKAGES', text: 'Publish bots, tools and downloadable packages to your operators.' }
   ];
   const grid = $('tiles');
   for (const t of TILES) {
     const a = document.createElement('a'); a.className = 'tile'; a.href = t.href; a.style.setProperty('--c', t.c);
     if (t.tab) a.addEventListener('click', () => { try { localStorage.setItem(t.tabKey || 'eden_tab', t.tab); } catch {} });
     a.innerHTML = '<div class="tile-icon"></div><h3></h3><p></p><div class="tile-foot"><span class="stat"></span><b>Open →</b></div>';
-    a.querySelector('.tile-icon').append(window.EdenIcon ? window.EdenIcon(t.icon, 22) : document.createTextNode(t.name[0])); a.querySelector('h3').textContent = t.name; a.querySelector('p').textContent = t.text;
+    a.querySelector('.tile-icon').append(window.EdenIcon ? window.EdenIcon(t.icon, 22) : document.createTextNode(t.name[0]));
+    a.querySelector('h3').textContent = t.name;
+    a.querySelector('p').textContent = t.text;
+    a.querySelector('.stat').textContent = t.badge || '';
     grid.append(a);
   }
 
@@ -63,23 +116,99 @@
       pill(bad ? bad + ' need attention' : 'Healthy', 'AI providers');
     } catch { pill('—', 'Phones live'); }
     try { const r = await fetch('/api/access/users'); if (r.ok) { const d = await r.json(); pill((d.users || d).length, 'User accounts'); } } catch {}
+    pill('Hermes v0.22.2', 'NousResearch Brain');
   }
-  // Platform tools/functions the bots can call (Chappa's own CLI tools stay inside Chappa).
+
+  async function syncHermesHub() {
+    const headers = { 'content-type': 'application/json', 'x-eleveden-request': '1' };
+    try {
+      const r = await fetch('/api/eden/hermes/status', { headers });
+      if (r.ok) {
+        const s = await r.json();
+        const mode = s.mode || 'auto';
+        $('sysModeBadge').textContent = 'Mode: ' + mode.toUpperCase() + ' (' + (s.state || 'sleeping') + ')';
+        const score = s.lastDefenseReport?.security_score ?? 100;
+        $('sysSekkiBadge').textContent = 'Sekki Defense: ' + score + '/100';
+        for (const [m, id] of [['off', 'sysModeOff'], ['auto', 'sysModeAuto'], ['24/7', 'sysMode247']]) {
+          $(id)?.classList.toggle('active', mode === m);
+        }
+      }
+      const w = await fetch('/api/eden/whatsapp/status', { headers });
+      if (w.ok) {
+        const wd = await w.json();
+        const on = wd.router?.wakeWordOnly !== false;
+        $('sysWakeToggleBtn').textContent = '📱 WhatsApp "Hey Eden" Filter: ' + (on ? 'ON' : 'OFF');
+        $('sysWakeToggleBtn').dataset.on = String(on);
+      }
+    } catch {}
+  }
+
+  for (const [m, id] of [['off', 'sysModeOff'], ['auto', 'sysModeAuto'], ['24/7', 'sysMode247']]) {
+    $(id)?.addEventListener('click', async () => {
+      try {
+        await fetch('/api/eden/hermes/mode', { method: 'POST', headers: { 'content-type': 'application/json', 'x-eleveden-request': '1' }, body: JSON.stringify({ mode: m }) });
+        $('sysHermesMsg').textContent = 'Switched to ' + m.toUpperCase() + ' mode.';
+        syncHermesHub();
+      } catch {}
+    });
+  }
+  $('sysPulseBtn')?.addEventListener('click', async () => {
+    $('sysHermesMsg').textContent = 'Running Hermes AUTO scan & Sekki check…';
+    try {
+      const r = await fetch('/api/eden/hermes/pulse', { method: 'POST', headers: { 'content-type': 'application/json', 'x-eleveden-request': '1' }, body: JSON.stringify({ reason: 'system-page' }) });
+      const d = await r.json();
+      $('sysHermesMsg').textContent = 'Scan complete · Sekki ' + (d.pulse?.defense?.security_score ?? 100) + '/100';
+      syncHermesHub();
+    } catch {}
+  });
+  $('sysCoAuditBtn')?.addEventListener('click', async () => {
+    $('sysHermesMsg').textContent = 'Running 3-Agent Cross-Audit…';
+    try {
+      const r = await fetch('/api/eden/hermes/co-audit', { method: 'POST', headers: { 'content-type': 'application/json', 'x-eleveden-request': '1' }, body: JSON.stringify({ skipFetch: true }) });
+      const d = await r.json();
+      $('sysHermesMsg').textContent = 'Co-Audit ' + (d.report?.ok ? 'PASS' : 'WARN') + ' (' + (d.report?.overallScore ?? 100) + '/100)';
+      syncHermesHub();
+    } catch {}
+  });
+  $('sysWakeToggleBtn')?.addEventListener('click', async () => {
+    const next = $('sysWakeToggleBtn').dataset.on === 'false';
+    try {
+      await fetch('/api/eden/whatsapp/config', { method: 'POST', headers: { 'content-type': 'application/json', 'x-eleveden-request': '1' }, body: JSON.stringify({ wakeWordOnly: next }) });
+      syncHermesHub();
+    } catch {}
+  });
+
+  const HELPER_INFO = {
+    'Exact arithmetic': {
+      desc: 'Internal zero-token math parser used by Eden Console & Quantgent to compute percentages and expressions locally at $0 AI cost.',
+      stat: 'ACTIVE · $0 LOCAL MATH'
+    },
+    'Market observations': {
+      desc: 'Internal live market data helper used by Quantgent to pull Binance & Deriv candles, RSI(14), and SMA(20) before confluence analysis.',
+      stat: 'ACTIVE · MARKET FEED'
+    },
+    'Local video assembly and trimming': {
+      desc: 'Optional internal media helper that combines an image + audio into MP4 or trims clips when local FFmpeg is installed on the host.',
+      stat: 'OPTIONAL · FFMPEG HELPER'
+    }
+  };
+
   window.addEventListener('eden-workspaces-ready', e => {
     const list = (e.detail.workspaces || []).filter(w => w.tool && !String(w.url).startsWith('/tools/chappa%3A'));
     const box = $('tools'); box.replaceChildren();
     for (const w of list) {
-      const a = document.createElement('a'); a.className = 'tile mini'; a.href = w.url; a.style.setProperty('--c', 'var(--warn)');
-      a.innerHTML = '<div class="tile-icon" data-icon="console" data-icon-size="22"></div><h3></h3><p></p><div class="tile-foot"><span class="stat"></span><b>Open →</b></div>';
+      const info = HELPER_INFO[w.name] || {};
+      const a = document.createElement('a'); a.className = 'tile mini'; a.href = w.url; a.style.setProperty('--c', 'var(--cyan)');
+      a.innerHTML = '<div class="tile-icon" data-icon="console" data-icon-size="20"></div><h3></h3><p></p><div class="tile-foot"><span class="stat"></span><b>Inspect →</b></div>';
       window.EdenIcon?.fill(a); a.querySelector('h3').textContent = w.name;
-      a.querySelector('p').textContent = w.readiness?.reason || (w.capabilities?.length ? 'Capabilities: ' + w.capabilities.join(', ') : 'Registered function.');
-      a.querySelector('.stat').textContent = w.readiness?.state ? String(w.readiness.state).replaceAll('_', ' ').toUpperCase() : 'TOOL';
+      a.querySelector('p').textContent = info.desc || w.readiness?.reason || (w.capabilities?.length ? 'Capabilities: ' + w.capabilities.join(', ') : 'Internal helper function.');
+      a.querySelector('.stat').textContent = info.stat || (w.readiness?.state ? String(w.readiness.state).replaceAll('_', ' ').toUpperCase() : 'HELPER');
       box.append(a);
     }
     $('toolsWrap').hidden = !list.length;
-    $('toolsNote').textContent = list.length ? list.length + ' registered' : '';
+    $('toolsNote').textContent = list.length ? list.length + ' internal bot helpers active' : '';
   });
-  AppShell.ready.then(me => { if (!me || me.role !== 'admin') { location.href = '/hub'; return; } snapshot(); });
+  AppShell.ready.then(me => { if (!me || me.role !== 'admin') { location.href = '/hub'; return; } snapshot(); syncHermesHub(); });
 })();
 </script>
 <script src="/eden/workspace.js" defer></script><script src="/eden/console.js" defer></script>

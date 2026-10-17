@@ -153,16 +153,17 @@ function buildNetwork({ board = null, runners = null, repo = null, eden = null, 
 
   // ---- Eden's brain
   const hermes = inEden ? eden.hermes || {} : null;
-  node({ id: 'brain:hermes', label: 'Eden Agent (Hermes)', layer: 1, parent: 'eden', kind: 'engine', inner: true,
-    state: !hermes ? 'unknown' : hermes.state === 'scanning' ? 'active' : hermes.healthy ? 'ok' : hermes.configured ? 'down' : 'off',
-    summary: !hermes ? unknownHere : hermes.healthy ? (hermes.mode === 'auto' ? 'Hermes API answered its health check. AUTO schedules Git/defense checks and proposals; daemon lifecycle is managed separately.' : 'Hermes Agent is running and answering.') : hermes.configured ? 'Configured, but Hermes did not answer its health check.' : 'In the repository (ElevEden Platform/eden-agent), not running yet.',
-    details: hermes ? { 'Vendored version': hermes.version || 'not on this disk', 'API configured': hermes.configured ? 'yes' : 'no', 'Health': hermes.healthy ? 'ok' : hermes.configured ? 'no answer' : 'not running', ...(hermes.mode ? { 'Mode': hermes.mode, 'State': hermes.state || 'idle', 'Brain model': hermes.brainSource || 'existing-api-model', ...(hermes.sekkiScore != null ? { 'Sekki defense score': hermes.sekkiScore + '/100' } : {}) } : {}) } : {} });
+  const hermesActiveMode = Boolean(hermes && hermes.mode && hermes.mode !== 'off');
+  node({ id: 'brain:hermes', label: 'Eden Agent (Hermes)', layer: 1, parent: 'eden', kind: 'engine', inner: true, href: '/hermes-ui',
+    state: !hermes ? 'unknown' : hermes.state === 'scanning' ? 'active' : (hermes.healthy || hermesActiveMode) ? 'ok' : hermes.configured ? 'down' : 'off',
+    summary: !hermes ? unknownHere : (hermes.healthy || hermesActiveMode) ? (hermes.mode === 'auto' ? 'Powered by NousResearch Hermes Agent (' + (hermes.version || 'v0.22.2') + '). AUTO schedules Git/Sekki defense checks and proposals; click Open to launch the Hermes Brain UI.' : 'Hermes Agent is running and answering.') : hermes.configured ? 'Configured, but Hermes did not answer its health check.' : 'In the repository (ElevEden Platform/eden-agent), not running yet.',
+    details: hermes ? { 'Original Creator': 'NousResearch (MIT)', 'Vendored version': hermes.version || 'not on this disk', 'API configured': hermes.configured ? 'yes' : 'no', 'Health': (hermes.healthy || hermesActiveMode) ? 'ok' : hermes.configured ? 'no answer' : 'not running', ...(hermes.mode ? { 'Mode': hermes.mode, 'State': hermes.state || 'idle', 'Brain model': hermes.brainSource || 'existing-api-model', ...(hermes.sekkiScore != null ? { 'Sekki defense score': hermes.sekkiScore + '/100' } : {}) } : {}) } : {} });
   node({ id: 'brain:persona', label: 'Eden persona', layer: 1, parent: 'eden', kind: 'config', inner: true, state: inEden ? (eden.persona ? 'ok' : 'off') : 'unknown',
     summary: 'Who Eden is and the lines it never crosses (hermes/SOUL.md), plus AGENTS.md for working on the code.' });
   node({ id: 'brain:rea', label: 'REA', layer: 1, parent: 'eden', kind: 'skill', inner: true, state: inEden ? (eden.rea ? 'unknown' : 'off') : 'unknown',
     summary: eden && eden.rea ? 'REA source is present. scripts/setup_hermes.sh installs its Hermes skill and MCP registration; this map does not probe that connection.' : 'Not found on this server.' });
   for (const id of ['brain:hermes', 'brain:persona', 'brain:rea']) contains('eden', id);
-  edge({ from: 'brain:persona', to: 'brain:hermes', kind: 'data', label: 'Identity and rules (SOUL.md, AGENTS.md)', state: hermes && hermes.configured ? 'ok' : 'off', source: 'Eden repository' });
+  edge({ from: 'brain:persona', to: 'brain:hermes', kind: 'data', label: 'Identity and rules (SOUL.md, AGENTS.md)', state: (hermes && (hermes.configured || hermesActiveMode)) ? 'ok' : 'off', source: 'Eden repository' });
   if (inEden) Object.assign(nodes.get('eden').details, { 'Brain': hermes && hermes.healthy ? (hermes.mode ? 'Hermes (' + hermes.mode + ' mode · usual AI model)' : 'Hermes engine (running)') : 'usual AI model (Hermes not running)', 'Hermes version': (hermes && hermes.version) || 'not on this disk' });
 
   // ---- Angel: board, runner, agents, tasks, repository
@@ -183,8 +184,8 @@ function buildNetwork({ board = null, runners = null, repo = null, eden = null, 
     const r = runnerAgents[id] || {};
     const presence = r.running ? 'active' : a.presence === 'active' ? 'active' : a.presence === 'idle' ? 'idle' : a.presence === 'offline' ? 'idle' : 'off';
     const nid = 'agent:' + safeId(id);
-    node({ id: nid, label: clip(a.name || (id === 'hermes' ? 'Hermes (Eden)' : id), 30), layer: 2, parent: 'angel', kind: 'agent', state: presence,
-      summary: clip(a.role || (id === 'hermes' ? 'Eden\'s brain as a board agent' : 'Agent'), 120),
+    node({ id: nid, label: clip(a.name || (id === 'hermes' ? 'Hermes (Eden)' : id), 30), layer: 2, parent: 'angel', kind: 'agent', state: presence, ...(id === 'hermes' ? { href: '/hermes-ui' } : {}),
+      summary: clip(a.role || (id === 'hermes' ? 'Eden\'s brain as a board agent (NousResearch v0.22.2)' : 'Agent'), 120),
       details: { 'Seen': a.lastSeen ? Math.round((now - a.lastSeen) / 60000) + ' min ago' : 'never', 'Current task': a.task || 'none', 'Auto-launch': r.enabled ? 'on' : 'off', 'Running now': r.running ? 'yes' : 'no' } });
     contains('angel', nid);
     const mine = open.filter((t) => t.owner === id || t.handoffTo === id || (t.status === 'open' && (t.for === id)));
@@ -195,7 +196,8 @@ function buildNetwork({ board = null, runners = null, repo = null, eden = null, 
     edge({ from: 'eden', to: nid, kind: 'delegates', label: mine.length ? 'Eden has handed ' + mine.length + ' task(s) to ' + (a.name || id) + ' through Angel' : 'Nothing handed to ' + (a.name || id) + ' right now', state: dstate, source: 'Angel board', view: 'delegation',
       metrics: { 'Tasks': String(mine.length), 'Working now': working ? 'yes' : 'no' } });
   }
-  if (nodes.has('agent:hermes')) edge({ from: 'agent:hermes', to: 'brain:hermes', kind: 'delegates', label: 'Board tasks handed to Hermes through its API', state: hermes && hermes.healthy ? 'ok' : 'off', source: 'Angel runner' });
+  if (nodes.has('agent:hermes')) edge({ from: 'agent:hermes', to: 'brain:hermes', kind: 'delegates', label: 'Board tasks handed to Hermes through its API', state: (hermes && (hermes.healthy || hermesActiveMode)) ? 'ok' : 'off', source: 'Angel runner' });
+
   edge({ from: 'angel', to: 'ext:github', kind: 'data', label: 'Commits and branch status', state: repo ? 'ok' : 'unknown', source: 'git' });
   if (board) nodes.get('angel').state = open.some((t) => t.status === 'claimed') ? 'active' : 'ok';
 

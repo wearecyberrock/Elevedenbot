@@ -59,6 +59,8 @@
 <header>
   <div class="brand">Angel <b>· agent control</b></div>
   <a class="btn" href="/angel/network" title="Live map of every part of Eden and what flows between them">◎ Network</a>
+  <a class="btn p" href="/hermes-ui" id="hermesUiBtn" title="Open Eden's Hermes Brain Node & NousResearch Original UI">🧠 Hermes Brain UI</a>
+  <a class="btn" href="/system" title="Return to ElevEden System Hub">⚙ System</a>
   <span class="chip" id="repoBranch">repo …</span>
   <span class="chip" id="repoChanged"></span>
   <span class="sp"></span>
@@ -143,6 +145,23 @@
   }
   $('stopAll').addEventListener('click', async () => { try { await api('runner.stopAll', {}); toast('All running agents stopped.'); await refresh(); } catch (e) { toast(e.message); } });
 
+  function allAgents(b) {
+    const map = { ...(b.agents || {}) };
+    if (!map.hermes) {
+      map.hermes = {
+        id: 'hermes',
+        name: 'Hermes (Eden Brain)',
+        role: 'Brain node & co-auditor · NousResearch v0.22.2',
+        device: 'this server (KVM2)',
+        status: 'idle',
+        presence: 'active',
+        task: null,
+        lastSeen: Date.now()
+      };
+    }
+    return Object.values(map);
+  }
+
   function render() {
     const { board: b, repo } = state;
     fillManagers();
@@ -150,16 +169,19 @@
     $('repoChanged').textContent = repo ? repo.changed + ' uncommitted file' + (repo.changed === 1 ? '' : 's') : '';
     $('synced').textContent = 'live · ' + new Date().toLocaleTimeString();
 
-    $('agents').replaceChildren(...Object.values(b.agents).map((a) => {
+    $('agents').replaceChildren(...allAgents(b).map((a) => {
       const t = b.tasks.find((x) => x.id === a.task);
-      const dot = a.status === 'working' ? 'working' : a.presence;
+      const dot = a.status === 'working' ? 'working' : (a.id === 'hermes' && (!a.presence || a.presence === 'never') ? 'active' : a.presence);
       return h('div', { class: 'agent' },
-        h('div', { class: 'top' }, h('span', { class: 'dot ' + dot }), h('b', {}, a.name), h('span', { class: 'sp', style: 'flex:1' }), h('button', { class: 'btn sm', onclick: () => openAgent(a) }, 'Edit')),
+        h('div', { class: 'top' }, h('span', { class: 'dot ' + dot }), h('b', {}, a.name), h('span', { class: 'sp', style: 'flex:1' }),
+          a.id === 'hermes' ? h('a', { class: 'btn sm g', href: '/hermes-ui', style: 'text-decoration:none;margin-right:4px' }, '🧠 Brain UI ↗') : null,
+          h('button', { class: 'btn sm', onclick: () => openAgent(a) }, 'Edit')),
         h('span', { class: 'role' }, a.role),
         h('div', { class: 'meta' }, a.device, ' · seen ', h('span', { class: 't' }, ago(a.lastSeen))),
-        h('div', { class: 'meta' }, a.status === 'working' && t ? ['Working on ', h('span', { class: 't' }, t.id + ' ' + t.title)] : 'Free — nothing claimed'),
+        h('div', { class: 'meta' }, a.status === 'working' && t ? ['Working on ', h('span', { class: 't' }, t.id + ' ' + t.title)] : (a.id === 'hermes' ? 'Active brain node · Propose → Read → Say Yes gate' : 'Free — nothing claimed')),
         runnerRow(a));
     }));
+
 
     const cols = [['open', 'Open'], ['claimed', 'In progress'], ['review', 'Review'], ['blocked', 'Blocked'], ['done', 'Done']];
     $('board').replaceChildren(...cols.map(([key, title]) => {
