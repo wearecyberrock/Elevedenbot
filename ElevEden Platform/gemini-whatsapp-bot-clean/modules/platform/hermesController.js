@@ -16,35 +16,34 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { hermesConfig, askHermes } = require('./hermesBrain');
 const hermesProposals = require('./hermesProposals');
+const {
+  atomicWriteJson,
+  safeReadJson,
+  isGitBusy,
+  verifyRepoSyntaxAndConflicts,
+} = require('./liveHardeningGuard');
 
 const VALID_MODES = ['off', 'auto', '24/7'];
 const stateFile = () => process.env.HERMES_CONTROLLER_FILE || path.join(__dirname, '..', '..', 'data', 'hermes-controller.json');
 
 function loadPersisted() {
   const f = stateFile();
-  if (!fs.existsSync(f)) return { mode: 'auto', intervalMinutes: 30, useExistingModel: true, lastPulseAt: null, lastGitSync: null, lastDefenseScore: null };
-  try {
-    const raw = JSON.parse(fs.readFileSync(f, 'utf8'));
-    const mode = VALID_MODES.includes(raw.mode) ? raw.mode : 'auto';
-    return {
-      mode,
-      intervalMinutes: Math.max(2, Math.min(240, Number(raw.intervalMinutes) || (mode === '24/7' ? 5 : 30))),
-      useExistingModel: raw.useExistingModel !== false,
-      lastPulseAt: raw.lastPulseAt || null,
-      lastGitSync: raw.lastGitSync || null,
-      lastDefenseScore: raw.lastDefenseScore ?? null,
-    };
-  } catch {
-    return { mode: 'auto', intervalMinutes: 30, useExistingModel: true, lastPulseAt: null, lastGitSync: null, lastDefenseScore: null };
-  }
+  const defaults = { mode: 'auto', intervalMinutes: 30, useExistingModel: true, lastPulseAt: null, lastGitSync: null, lastDefenseScore: null };
+  const raw = safeReadJson(f, null);
+  if (!raw || typeof raw !== 'object') return defaults;
+  const mode = VALID_MODES.includes(raw.mode) ? raw.mode : 'auto';
+  return {
+    mode,
+    intervalMinutes: Math.max(2, Math.min(240, Number(raw.intervalMinutes) || (mode === '24/7' ? 5 : 30))),
+    useExistingModel: raw.useExistingModel !== false,
+    lastPulseAt: raw.lastPulseAt || null,
+    lastGitSync: raw.lastGitSync || null,
+    lastDefenseScore: raw.lastDefenseScore ?? null,
+  };
 }
 
 function savePersisted(data) {
-  const f = stateFile();
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  const tmp = f + '.' + process.pid + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
-  fs.renameSync(tmp, f);
+  atomicWriteJson(stateFile(), data);
 }
 
 function execCmd(bin, args, { cwd, timeout = 15000 } = {}) {
@@ -83,17 +82,40 @@ function createHermesController({
   }
 
   /**
-   * 1. Git Self-Update: fetch and fast-forward pull from origin/main when working tree is clean.
+   * 1. Git Self-Update: safely respects concurrent AI agent locks (.git/index.lock, rebase, merge)
+   *    and validates JS syntax after pull (rolling back if a broken commit ever lands).
    */
   async function runGitSync() {
+    const busy = isGitBusy(repoRoot);
+    if (busy.busy) {
+      const skipped = {
+        at: new Date().toISOString(),
+        fetched: false,
+        pulled: false,
+        updated: false,
+        status: 'deferred_agent_busy',
+        note: `Skipped Git sync because another agent is actively using Git (${busy.reason}).`,
+      };
+      persisted.lastGitSync = skipped;
+      savePersisted(persisted);
+      return skipped;
+    }
     const fetchRes = await execCmd('git', ['fetch', 'origin'], { cwd: repoRoot, timeout: 15000 });
     const statusRes = await execCmd('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: repoRoot, timeout: 6000 });
     const headBefore = (await execCmd('git', ['rev-parse', '--short', 'HEAD'], { cwd: repoRoot, timeout: 5000 })).stdout;
-    let pulled = false, pullNote = 'Working tree has local edits; fetched origin without overwriting.';
-    if (!statusRes.stdout) {
+    let pulled = false, pullNote = 'Working tree has local edits from an active agent; fetched origin without overwriting.';
+    if (!statusRes.stdout && !isGitBusy(repoRoot).busy) {
       const pullRes = await execCmd('git', ['pull', '--ff-only'], { cwd: repoRoot, timeout: 20000 });
       pulled = pullRes.ok;
       pullNote = pullRes.ok ? (pullRes.stdout || 'Up to date with origin.') : ('Fetch ok; pull skipped: ' + pullRes.stderr.slice(0, 120));
+      if (pulled && headBefore) {
+        const check = verifyRepoSyntaxAndConflicts(repoRoot, ['index.js', 'modules/platform/hermesController.js', 'modules/platform/edenWakeRouter.js']);
+        if (!check.ok) {
+          await execCmd('git', ['reset', '--hard', headBefore], { cwd: repoRoot, timeout: 10000 });
+          pulled = false;
+          pullNote = `Rolled back pull to ${headBefore}: syntax/conflict check failed (${check.issues[0].message})`;
+        }
+      }
     }
     const headAfter = (await execCmd('git', ['rev-parse', '--short', 'HEAD'], { cwd: repoRoot, timeout: 5000 })).stdout;
     const syncInfo = {

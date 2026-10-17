@@ -17,6 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const { edenAnswer } = require('./hermesBrain');
+const { atomicWriteJson, safeReadJson } = require('./liveHardeningGuard');
 
 const DEFAULT_TRIGGERS = [
   'hey eden',
@@ -45,31 +46,23 @@ function loadConfig() {
     triggers: [...DEFAULT_TRIGGERS],
     updatedAt: null,
   };
-  if (!fs.existsSync(f)) return defaults;
-  try {
-    const raw = JSON.parse(fs.readFileSync(f, 'utf8'));
-    return {
-      enabled: raw.enabled !== false,
-      wakeWordOnly: Boolean(raw.wakeWordOnly),
-      tagPrefix: String(raw.tagPrefix || '[Eden]').trim() || '[Eden]',
-      ownerTitle: String(raw.ownerTitle || 'Mr. Russell').trim() || 'Mr. Russell',
-      triggers: Array.isArray(raw.triggers) && raw.triggers.length
-        ? raw.triggers.map((t) => String(t || '').trim().toLowerCase()).filter(Boolean)
-        : [...DEFAULT_TRIGGERS],
-      updatedAt: raw.updatedAt || null,
-    };
-  } catch {
-    return defaults;
-  }
+  const raw = safeReadJson(f, null);
+  if (!raw || typeof raw !== 'object') return defaults;
+  return {
+    enabled: raw.enabled !== false,
+    wakeWordOnly: Boolean(raw.wakeWordOnly),
+    tagPrefix: String(raw.tagPrefix || '[Eden]').trim() || '[Eden]',
+    ownerTitle: String(raw.ownerTitle || 'Mr. Russell').trim() || 'Mr. Russell',
+    triggers: Array.isArray(raw.triggers) && raw.triggers.length
+      ? raw.triggers.map((t) => String(t || '').trim().toLowerCase()).filter(Boolean)
+      : [...DEFAULT_TRIGGERS],
+    updatedAt: raw.updatedAt || null,
+  };
 }
 
 function saveConfig(cfg) {
-  const f = configPath();
-  fs.mkdirSync(path.dirname(f), { recursive: true });
   const next = { ...cfg, updatedAt: new Date().toISOString() };
-  const tmp = f + '.' + process.pid + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(next, null, 2));
-  fs.renameSync(tmp, f);
+  atomicWriteJson(configPath(), next);
   return next;
 }
 

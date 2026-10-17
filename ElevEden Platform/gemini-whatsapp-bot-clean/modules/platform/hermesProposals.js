@@ -16,6 +16,12 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const angelLib = require('../../angel/lib');
 const { askHermes, hermesConfig } = require('./hermesBrain');
+const {
+  atomicWriteJson,
+  safeReadJson,
+  checkAngelFileCollisions,
+  verifyRepoSyntaxAndConflicts,
+} = require('./liveHardeningGuard');
 
 const FORBIDDEN_PATTERNS = [
   /^\.env($|\.)/i,
@@ -56,23 +62,15 @@ function validateFiles(rawFiles) {
 }
 
 function loadStore() {
-  const f = proposalsFile();
-  if (!fs.existsSync(f)) return { version: 1, nextId: 1, proposals: [] };
-  try {
-    const parsed = JSON.parse(fs.readFileSync(f, 'utf8'));
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.proposals)) throw new Error('shape');
-    return parsed;
-  } catch {
+  const parsed = safeReadJson(proposalsFile(), null);
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.proposals)) {
     return { version: 1, nextId: 1, proposals: [] };
   }
+  return parsed;
 }
 
 function saveStore(store) {
-  const f = proposalsFile();
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  const tmp = f + '.' + process.pid + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(store, null, 2));
-  fs.renameSync(tmp, f);
+  atomicWriteJson(proposalsFile(), store);
   writeMarkdown(store);
 }
 

@@ -26,13 +26,39 @@ fi
 # Chappa's 3D map (God's Eye View) ships as built files in modules/chappa-bot/viewer/gods-eye-build and is served
 # by ElevEden itself: nothing to install here.
 
+# Pre-flight safety gate: verify no Git merge conflict markers or JS syntax errors landed in changed files.
+changed_js="$(echo "$changed" | grep -E '\.(c?js|mjs)$' || true)"
+if [ -n "$changed_js" ]; then
+  for jf in $changed_js; do
+    if [ -f "$jf" ]; then
+      if grep -qE '^(<<<<<<< |=======$|>>>>>>> )' "$jf"; then
+        echo "CRITICAL: Merge conflict marker found in $jf! Rolling back to $before to protect live server."
+        git -C "$ROOT" reset --hard "$before"
+        exit 1
+      fi
+      if ! node --check "$jf"; then
+        echo "CRITICAL: JS syntax check failed in $jf! Rolling back to $before to protect live server."
+        git -C "$ROOT" reset --hard "$before"
+        exit 1
+      fi
+    fi
+  done
+fi
+
 # Anything outside these paths is server code and needs a restart.
 needs_restart="$(echo "$changed" | grep -vE '^(public/|modules/[^/]+/public/|docs/|tests/|angel/TASKS\.md$|angel/cloud/|[^/]+\.md$|\.agents/)' | grep -v '^$' || true)"
 if [ -n "$needs_restart" ] || [ "${FORCE_RESTART:-0}" = "1" ]; then
-  echo "Server code changed: restarting."
+  echo "Server code changed and passed syntax checks: restarting."
   sudo systemctl restart eleveden
-  sleep 3
-  systemctl is-active eleveden && echo "ElevEden restarted."
+  sleep 4
+  if systemctl is-active --quiet eleveden; then
+    echo "ElevEden restarted cleanly."
+  else
+    echo "CRITICAL: eleveden failed to start after pull! Rolling back to $before and restarting..."
+    git -C "$ROOT" reset --hard "$before"
+    sudo systemctl restart eleveden
+    exit 1
+  fi
 else
   echo "Only pages, styles or docs changed: live without a restart."
 fi
