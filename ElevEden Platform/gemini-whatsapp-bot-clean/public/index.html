@@ -500,9 +500,16 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       <div><b>Last Evolved:</b> <span id="evoLastTime" style="color:var(--ink);">Just now</span></div>
     </div>
     <div id="evolveReport" hidden style="background:#f7f9fb; border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:12px; font-size:13px; color:var(--ink);"></div>
-    <div id="pendingLessonsContainer" style="background:#f7f9fb; border:1px solid var(--line); border-radius:8px; padding:12px;">
+    <div id="pendingLessonsContainer" style="background:#f7f9fb; border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:12px;">
       <div style="font-weight:600; font-size:13px; color:var(--ink); margin-bottom:6px;">Proposed AI Lessons (Awaiting Approval):</div>
       <div id="pendingLessonsList" style="font-size:13px; color:var(--muted);">No pending lessons right now.</div>
+    </div>
+    <div id="edenProposalsContainer" style="background:#f7f9fb; border:1px solid var(--line); border-radius:8px; padding:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+        <div style="font-weight:700; font-size:13px; color:var(--ink);">Eden / Hermes Server Code Proposals (Read Plan &amp; Say Yes Before Server Changes):</div>
+        <a href="/angel/network" style="font-size:12px; font-weight:600; color:var(--blue); text-decoration:none;">Open Angel Proposals →</a>
+      </div>
+      <div id="edenProposalsList" style="font-size:13px; color:var(--muted);">No server code proposals waiting right now. Before Hermes changes any server code, its plan appears here and in <code>angel/PROPOSALS.md</code> so you can read it and click Yes.</div>
     </div>
   </section>
 
@@ -1906,34 +1913,92 @@ socket.on('evolution_status', data => {
   list.innerHTML = '';
   if (!data.pendingLessons || data.pendingLessons.length === 0) {
     list.textContent = 'No pending lessons right now. Click "Run Evolution Analyzer" to analyze recent chats!';
-    return;
+  } else {
+    data.pendingLessons.forEach((lesson) => {
+      const item = document.createElement('div');
+      item.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px 12px; margin-bottom:6px; font-size:13px;';
+      const textSpan = document.createElement('span');
+      textSpan.textContent = '• ' + lesson;
+      textSpan.style.flex = '1';
+
+      const btnBox = document.createElement('div');
+      btnBox.style.display = 'flex';
+      btnBox.style.gap = '6px';
+
+      const approveBtn = document.createElement('button');
+      approveBtn.textContent = 'Approve & Add';
+      approveBtn.style.cssText = 'background:var(--good); color:#fff; border:0; border-radius:4px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;';
+      approveBtn.onclick = () => socket.emit('approve_lesson', lesson);
+
+      const rejectBtn = document.createElement('button');
+      rejectBtn.textContent = 'Reject';
+      rejectBtn.style.cssText = 'background:#ff4444; color:#fff; border:0; border-radius:4px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;';
+      rejectBtn.onclick = () => socket.emit('reject_lesson', lesson);
+
+      btnBox.append(approveBtn, rejectBtn);
+      item.append(textSpan, btnBox);
+      list.appendChild(item);
+    });
   }
 
-  data.pendingLessons.forEach((lesson) => {
-    const item = document.createElement('div');
-    item.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px 12px; margin-bottom:6px; font-size:13px;';
-    const textSpan = document.createElement('span');
-    textSpan.textContent = '• ' + lesson;
-    textSpan.style.flex = '1';
+  const propList = $('edenProposalsList');
+  if (propList) {
+    propList.innerHTML = '';
+    const proposals = Array.isArray(data.edenProposals) ? data.edenProposals : [];
+    if (!proposals.length) {
+      propList.textContent = 'No server code proposals waiting right now. Before Hermes changes any server code, its plan appears here and in angel/PROPOSALS.md so you can read it and click Yes.';
+    } else {
+      proposals.forEach((p) => {
+        const card = document.createElement('div');
+        card.style.cssText = 'background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:8px; font-size:13px; color:var(--ink);';
+        const head = document.createElement('div');
+        head.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;';
+        const titleEl = document.createElement('strong');
+        titleEl.textContent = p.id + (p.taskId ? ' (' + p.taskId + ')' : '') + ' · ' + p.title;
+        const badge = document.createElement('span');
+        const statusColor = p.status === 'applied' || p.status === 'approved' ? '#15803d' : p.status === 'rejected' || p.status === 'failed' ? '#b91c1c' : '#b45309';
+        badge.style.cssText = 'font:700 11px Consolas,monospace; padding:2px 8px; border-radius:999px; border:1px solid ' + statusColor + '; color:' + statusColor + '; text-transform:uppercase;';
+        badge.textContent = p.status === 'pending' ? 'awaiting your YES' : p.status;
+        head.append(titleEl, badge);
 
-    const btnBox = document.createElement('div');
-    btnBox.style.display = 'flex';
-    btnBox.style.gap = '6px';
+        const meta = document.createElement('div');
+        meta.style.cssText = 'font:12px Consolas,monospace; color:var(--muted); margin-bottom:6px;';
+        meta.textContent = 'By ' + (p.by || 'hermes') + ' · Files: ' + (p.files || []).join(', ') + ' · Tests: ' + (p.tests || 'npm test');
 
-    const approveBtn = document.createElement('button');
-    approveBtn.textContent = 'Approve & Add';
-    approveBtn.style.cssText = 'background:var(--good); color:#fff; border:0; border-radius:4px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;';
-    approveBtn.onclick = () => socket.emit('approve_lesson', lesson);
+        const planPre = document.createElement('pre');
+        planPre.style.cssText = 'white-space:pre-wrap; background:#f8fafc; border:1px solid var(--line); border-radius:6px; padding:8px; font:12px/1.45 Consolas,monospace; color:var(--ink); margin:0 0 8px 0;';
+        planPre.textContent = p.plan || '';
 
-    const rejectBtn = document.createElement('button');
-    rejectBtn.textContent = 'Reject';
-    rejectBtn.style.cssText = 'background:#ff4444; color:#fff; border:0; border-radius:4px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;';
-    rejectBtn.onclick = () => socket.emit('reject_lesson', lesson);
+        card.append(head, meta, planPre);
+        if (p.executionResult) {
+          const resDiv = document.createElement('div');
+          resDiv.style.cssText = 'font:12px Consolas,monospace; color:#0f766e; margin-bottom:6px; white-space:pre-wrap;';
+          resDiv.textContent = 'Result: ' + p.executionResult;
+          card.appendChild(resDiv);
+        }
 
-    btnBox.append(approveBtn, rejectBtn);
-    item.append(textSpan, btnBox);
-    list.appendChild(item);
-  });
+        if (p.status === 'pending') {
+          const actions = document.createElement('div');
+          actions.style.cssText = 'display:flex; gap:8px; align-items:center; flex-wrap:wrap;';
+          const noteInput = document.createElement('input');
+          noteInput.type = 'text';
+          noteInput.placeholder = 'Optional note for Hermes…';
+          noteInput.style.cssText = 'flex:1; min-width:180px; padding:5px 8px; border:1px solid var(--line); border-radius:5px; font-size:12px;';
+          const yesBtn = document.createElement('button');
+          yesBtn.textContent = 'Yes — Approve & Apply on Server';
+          yesBtn.style.cssText = 'background:var(--good); color:#fff; border:0; border-radius:5px; padding:5px 12px; font-size:12px; font-weight:700; cursor:pointer;';
+          yesBtn.onclick = () => { yesBtn.disabled = true; socket.emit('approve_eden_proposal', { id: p.id, note: noteInput.value.trim() }); };
+          const noBtn = document.createElement('button');
+          noBtn.textContent = 'No — Reject';
+          noBtn.style.cssText = 'background:#ff4444; color:#fff; border:0; border-radius:5px; padding:5px 12px; font-size:12px; font-weight:700; cursor:pointer;';
+          noBtn.onclick = () => { noBtn.disabled = true; socket.emit('reject_eden_proposal', { id: p.id, note: noteInput.value.trim() || 'Rejected by owner.' }); };
+          actions.append(noteInput, yesBtn, noBtn);
+          card.appendChild(actions);
+        }
+        propList.appendChild(card);
+      });
+    }
+  }
 });
 
 $('runEvoBtn').addEventListener('click', () => socket.emit('run_evolution'));

@@ -73,6 +73,28 @@ function run() {
       console.log('AGENTS'); for (const a of Object.values(b.agents)) console.log('  ' + a.name.padEnd(14) + a.role.padEnd(24) + (a.task || '-').padEnd(8) + a.presence);
       console.log('\nTASKS'); if (!b.tasks.length) console.log('  none'); for (const t of b.tasks) console.log(line(t) + (t.owner ? '  - ' + t.owner : '')); return;
     }
+    case 'propose': {
+      const me = need(who, 'your agent id');
+      const hp = require('../modules/platform/hermesProposals');
+      const p = hp.propose({
+        by: me,
+        title: need(a2, 'a proposal title'),
+        files: need(flags.files, '--files path1,path2'),
+        plan: need(flags.plan || flags.detail || a3, '--plan "what you plan to change and why"'),
+        tests: flags.tests || 'npm test',
+        gitPush: flags.git === 'true' || flags.push === 'true',
+      });
+      console.log('Created proposal ' + p.id + (p.taskId ? ' (Angel task ' + p.taskId + ')' : '') + ': ' + p.title + ' — status: ' + p.status + (p.gitPushed ? ' (pushed to Git)' : ''));
+      console.log('Wait for the owner to say Yes (approve) in Agent Evolution or Angel Proposals before changing server code.');
+      return;
+    }
+    case 'proposals': {
+      const hp = require('../modules/platform/hermesProposals');
+      const list = hp.list();
+      if (!list.length) { console.log('No code change proposals.'); return; }
+      for (const p of list) console.log('  ' + p.id + ' [' + p.status + (p.taskId ? ', ' + p.taskId : '') + '] ' + p.title + '  files: ' + p.files.join(', ') + '  - ' + p.by);
+      return;
+    }
     case 'export': { const f = path.join(path.dirname(lib.boardFile()), 'TASKS.md'); /* next to the board in use (tests use a temp board) */ fs.writeFileSync(f, lib.exportMarkdown()); console.log('Wrote ' + f); return; }
     case 'dashboard': { require('./server').start(); return; }
     default: console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 14).map((l) => l.replace(/^ \* ?/, '')).join('\n'));

@@ -186,12 +186,64 @@ customer data or results. If you are unsure, say so. The operator's role is "${a
     for (const h of history) prompt += (h && h.role === 'assistant' ? 'Eden: ' : 'Operator: ') + String((h && h.content) || '').slice(0, 1000) + '\n';
     prompt += 'Operator: ' + message + '\nEden:';
 
-    const reply = await llm.textCompletion(prompt, { botId: isChappa ? 'chappa' : 'business:primary', prefer: 'gemini', temperature: 0.4 });
-    return res.json({ reply: (reply || '').trim() || 'I’m here. Try a command like “open my whatsapp dashboard”.' });
+    const { edenAnswer } = require('./modules/platform/hermesBrain');
+    const soulPath = path.join(__dirname, 'hermes', 'SOUL.md');
+    const soul = !isChappa && fs.existsSync(soulPath) ? fs.readFileSync(soulPath, 'utf8') + '\n\n' : '';
+    const out = await edenAnswer({
+      system: soul + system + context,
+      history,
+      message,
+      env: process.env,
+      allowed: actor.role === 'admin' && !isChappa,
+      fallback: () => llm.textCompletion(prompt, { botId: isChappa ? 'chappa' : 'business:primary', prefer: 'gemini', temperature: 0.4 }),
+      log: (m) => console.warn('[Eden/Hermes]', m),
+    });
+    return res.json({
+      reply: (out.reply || '').trim() || 'I’m here. Try a command like “open my whatsapp dashboard”.',
+      brain: out.brain,
+      ...(out.reason ? { reason: out.reason } : {}),
+    });
   } catch (err) {
     console.error('Eden console error:', err && err.message);
     return res.status(500).json({ error: 'Eden is unavailable right now. Commands like “open chappa” still work.' });
   }
+});
+
+// ---- HERMES / EDEN CODE CHANGE PROPOSALS API (admin-only; Propose -> Read -> Say Yes -> Apply) ----
+app.get('/api/eden/proposals', (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  const hp = require('./modules/platform/hermesProposals');
+  res.json({ proposals: hp.list({ status: req.query.status ? String(req.query.status) : undefined }) });
+});
+app.post('/api/eden/proposals', express.json({ limit: '64kb' }), (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const hp = require('./modules/platform/hermesProposals');
+    const proposal = hp.propose({ ...(req.body || {}), by: req.body?.by || 'hermes' });
+    guiLog('📋 Hermes proposed server code change ' + proposal.id + ': "' + proposal.title + '" (' + proposal.files.join(', ') + '). Review in Agent Evolution / Angel Proposals and click Yes to approve.', '#33c3f0');
+    sendEvolutionData();
+    res.status(201).json({ ok: true, proposal });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/eden/proposals/:id/approve', express.json({ limit: '16kb' }), async (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const hp = require('./modules/platform/hermesProposals');
+    const proposal = await hp.approve(req.params.id, { by: req.actor?.username || 'admin', note: req.body?.note || '' });
+    guiLog('✅ Approved Hermes proposal ' + proposal.id + ' ("' + proposal.title + '") — status: ' + proposal.status + (proposal.executionResult ? ' · ' + String(proposal.executionResult).slice(0, 180) : ''), '#25D366');
+    sendEvolutionData();
+    res.json({ ok: true, proposal });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/eden/proposals/:id/reject', express.json({ limit: '16kb' }), (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const hp = require('./modules/platform/hermesProposals');
+    const proposal = hp.reject(req.params.id, { by: req.actor?.username || 'admin', note: req.body?.note || 'Rejected by owner.' });
+    guiLog('🗑️ Rejected Hermes proposal ' + proposal.id + ' ("' + proposal.title + '").', '#ff4444');
+    sendEvolutionData();
+    res.json({ ok: true, proposal });
+  } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
 app.get(['/quantgent','/quantgent/'], (req,res) => res.redirect('/quantgent/trader'));
@@ -279,6 +331,8 @@ io.engine.use((req, res, next) => {
 const SYSTEM_SOCKET_EVENTS = new Set(['add_key','set_prompt_id','select_active_provider','toggle_guardrails','wipe_memory','set_balance','save_multi_bot_config','refresh_plugins','run_evolution','approve_lesson','reject_lesson','apply_recommendation','run_promotion','run_rule_simulation','toggle_gateway_killswitch','toggle_global_shutdown']);
 SYSTEM_SOCKET_EVENTS.add('kf_restore'); // restoring a configuration version is a System action
 SYSTEM_SOCKET_EVENTS.add('evolve_cycle'); // the one-click Evolve run calls the AI and the regression suite
+SYSTEM_SOCKET_EVENTS.add('approve_eden_proposal');
+SYSTEM_SOCKET_EVENTS.add('reject_eden_proposal');
 const SHELL_SOCKET_EVENTS = new Set(['pty_input','pty_restart']);
 io.on('connection', (socket) => {
   socket.on('error', () => {}); // a refused event must never crash the server
@@ -1035,6 +1089,7 @@ function getEvolutionData() {
     storedChatsCount: (evoData.exampleChats || []).length,
     activePlaybookLessonsCount: activeCount,
     pendingLessons: pendingLines,
+    edenProposals: require('./modules/platform/hermesProposals').list().slice(0, 30),
     lastEvolvedAt: evoData.lastEvolvedAt || "Just now"
   };
 }
@@ -1443,6 +1498,32 @@ io.on('connection', (socket) => {
     fs.writeFileSync(PENDING_LESSONS_FILE, pendingContent);
     guiLog(`ðŸ—‘ï¸ Rejected proposed lesson: "${lessonText}"`, '#ff4444');
     sendEvolutionData();
+  });
+
+  socket.on('approve_eden_proposal', async (payload) => {
+    try {
+      const id = typeof payload === 'string' ? payload : payload?.id;
+      const note = typeof payload === 'object' && payload ? payload.note || '' : '';
+      const hp = require('./modules/platform/hermesProposals');
+      const p = await hp.approve(id, { by: socket.request.actor?.username || 'admin', note });
+      guiLog('✅ Owner said YES to Hermes proposal ' + p.id + ' ("' + p.title + '") — status: ' + p.status + (p.executionResult ? ' · ' + String(p.executionResult).slice(0, 180) : ''), '#25D366');
+      sendEvolutionData();
+    } catch (e) {
+      guiLog('❌ Could not approve Hermes proposal: ' + e.message, '#ff4444');
+    }
+  });
+
+  socket.on('reject_eden_proposal', (payload) => {
+    try {
+      const id = typeof payload === 'string' ? payload : payload?.id;
+      const note = typeof payload === 'object' && payload ? payload.note || 'Rejected by owner.' : 'Rejected by owner.';
+      const hp = require('./modules/platform/hermesProposals');
+      const p = hp.reject(id, { by: socket.request.actor?.username || 'admin', note });
+      guiLog('🗑️ Owner said NO to Hermes proposal ' + p.id + ' ("' + p.title + '").', '#ff4444');
+      sendEvolutionData();
+    } catch (e) {
+      guiLog('❌ Could not reject Hermes proposal: ' + e.message, '#ff4444');
+    }
   });
 
   socket.on('stayLoginChoice', data => {

@@ -10,8 +10,11 @@ if (!prompt) { console.error('Usage: node angel/hermes_run.js "<task prompt>"');
 if (!hermesConfig(process.env)) { console.error('Hermes is not configured: set HERMES_API_URL and HERMES_API_KEY (scripts/setup_hermes.sh does it).'); process.exit(1); }
 
 const system = 'You are Eden (Hermes Agent) working as the "hermes" agent on the Angel task board for the Eden repository. '
-  + 'Read AGENTS.md in your working folder first and follow it. Do the task, update the board with node angel/angel.js, '
-  + 'and end with a short summary of what changed, which tests you ran and their real results.';
+  + 'Read AGENTS.md in your working folder first and follow it strictly. '
+  + 'IMPORTANT PROPOSAL RULE: Before changing any server code, you MUST first submit a proposal describing what you plan to do so the owner can read it in Git and in the Agent Evolution / Angel Proposals dashboard and say Yes: '
+  + 'run `node angel/angel.js propose hermes "<title>" --files <comma-separated-paths> --plan "<exact changes and why>" --tests "<test command>" --git`. '
+  + 'Do NOT modify server code or restart eleveden until the owner has approved (said Yes to) your proposal. '
+  + 'When executing an owner-approved proposal, modify only the approved files, run the required tests, commit/push if green, and report the real results.';
 
 askHermes({ system, message: prompt, env: process.env })
   .then((text) => { console.log(text); process.exit(0); })

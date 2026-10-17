@@ -73,6 +73,7 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
     assert.equal(r.code, 0);
     assert.match(r.stdout, /tests pass/);
     assert.match(seen[seen.length - 1].body.messages[0].content, /AGENTS\.md/, 'the bridge tells Hermes to follow AGENTS.md');
+    assert.match(seen[seen.length - 1].body.messages[0].content, /propose hermes/, 'the bridge tells Hermes to propose before changing server code');
     r = await run(['Fix T-012'], {});
     assert.equal(r.code, 1);
     assert.match(r.stderr, /not configured/);
@@ -80,7 +81,61 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
     if (DEFAULTS) assert.equal(DEFAULTS.agents.hermes.enabled, false, 'the hermes runner starts switched off');
     console.log('  4. Angel "hermes" agent hands a task to Hermes and reports the result or why it could not ✓');
 
-    console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge (Hermes replaced by a labelled test double).');
+    // 5. Hermes Code Change Proposals: Propose -> Read in PROPOSALS.md / Evolution / Angel -> Owner says Yes -> Apply on server
+    const fs = require('fs');
+    const os = require('os');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-proposals-'));
+    process.env.ANGEL_BOARD = path.join(tmpDir, 'board.json');
+    process.env.HERMES_PROPOSALS_FILE = path.join(tmpDir, 'proposals.json');
+    process.env.HERMES_PROPOSALS_MD = path.join(tmpDir, 'PROPOSALS.md');
+    const hp = require('../modules/platform/hermesProposals');
+    const angelLib = require('../angel/lib');
+
+    // Forbidden files are strictly blocked
+    for (const bad of ['.env', 'data/customers.json', 'sessions/primary', 'contacts.json', 'chat_memory.json', '../outside.js']) {
+      assert.throws(() => hp.propose({ title: 'Bad touch', files: [bad], plan: 'touch secret', by: 'hermes' }), /Protected file|relative paths/);
+    }
+
+    // Propose a valid server code change
+    const p1 = hp.propose({
+      by: 'hermes',
+      title: 'Guard null message body in webhook route',
+      files: ['index.js', 'tests/test_hermes_brain.js'],
+      plan: 'Check req.body before reading req.body.secret so malformed webhook calls return 400 instead of throwing.',
+      tests: 'node tests/test_hermes_brain.js',
+    });
+    assert.equal(p1.id, 'P-001');
+    assert.equal(p1.status, 'pending');
+    assert(p1.taskId, 'linked Angel review task created');
+    assert.equal(angelLib.view().tasks.find((t) => t.id === p1.taskId).status, 'review', 'Angel task is waiting in Proposals');
+    const md = fs.readFileSync(process.env.HERMES_PROPOSALS_MD, 'utf8');
+    assert.match(md, /P-001 — Guard null message body in webhook route/);
+    assert.match(md, /What Hermes plans to do/);
+
+    // Hermes can NEVER approve its own proposal
+    await assert.rejects(() => hp.approve(p1.id, { by: 'hermes', env }), /Hermes cannot approve its own/);
+
+    // Owner says YES (approves): Angel task becomes done, Hermes receives the approved plan and applies it
+    const approved = await hp.approve(p1.id, { by: 'you', note: 'Yes, apply this fix.', env });
+    assert.equal(approved.status, 'applied');
+    assert.match(approved.executionResult, /Fixed the crash in primaryBot\.js; tests pass/);
+    assert.equal(angelLib.view().tasks.find((t) => t.id === p1.taskId).status, 'done');
+    assert.match(seen[seen.length - 1].body.messages[1].content, /APPROVED PROPOSAL P-001/);
+
+    // Owner says NO (rejects) on a second proposal
+    const p2 = hp.propose({
+      by: 'hermes',
+      title: 'Change timeout constant',
+      files: ['modules/platform/hermesBrain.js'],
+      plan: 'Increase timeout to 20 minutes.',
+      tests: 'node tests/test_hermes_brain.js',
+    });
+    const rejected = hp.reject(p2.id, { by: 'you', note: 'Keep timeout at 15 minutes max.' });
+    assert.equal(rejected.status, 'rejected');
+    assert.equal(angelLib.view().tasks.find((t) => t.id === p2.taskId).status, 'claimed', 'rejected task is sent back on the Angel board');
+    console.log('  5. Proposals: forbidden files blocked, plan written to PROPOSALS.md & Angel Proposals, self-approve blocked, owner Yes executes on server ✓');
+
+    console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge, and owner-approved server code proposals.');
   } finally {
     fake.close();
   }
