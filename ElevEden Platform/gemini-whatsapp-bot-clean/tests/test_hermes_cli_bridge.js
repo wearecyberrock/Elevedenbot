@@ -1,0 +1,52 @@
+'use strict';
+// Real subprocess transport tests; the executable fixture never calls a model.
+const assert = require('assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { askHermes } = require('../modules/platform/hermesBrain');
+
+(async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-cli-'));
+  try {
+    const cli = path.join(tmp, 'hermes');
+    fs.writeFileSync(cli, '#!/usr/bin/node\nconst a=process.argv.slice(2); if(a[0]!=="chat" || !a.includes("--oneshot") || !a.includes("-Q")) process.exit(3); console.log(JSON.stringify({args:a, home:process.env.HOME}));\n', { mode: 0o700 });
+    const message = 'literal $(touch ' + path.join(tmp, 'injected') + ') `id` $HOME "quotes"\nsecond line';
+    const env = { ...process.env, HERMES_API_URL: 'http://127.0.0.1:9/v1', HERMES_CLI_PATH: cli, HOME: tmp };
+    const reply = await askHermes({ system: 'You are Eden.', history: [{ role: 'assistant', content: 'Earlier reply.' }], message, env, fetchImpl: async () => { throw new Error('test API offline'); } });
+    const result = JSON.parse(reply);
+    const prompt = result.args[result.args.indexOf('-q') + 1];
+    const context = JSON.parse(prompt);
+    assert.equal(context.system, 'You are Eden.');
+    assert.deepEqual(context.history, [{ role: 'assistant', content: 'Earlier reply.' }]);
+    assert.equal(context.message, message);
+    assert.equal(result.home, tmp, 'caller environment reaches the subprocess');
+    assert.equal(fs.existsSync(path.join(tmp, 'injected')), false, 'message must never be interpreted by a shell');
+    console.log('PASS: API outage reaches real CLI subprocess, context/environment retained, message treated literally.');
+    fs.writeFileSync(cli, '#!/usr/bin/node\nprocess.stderr.write("runtime unavailable"); process.exit(7);\n', { mode: 0o700 });
+    await assert.rejects(askHermes({ message: 'hello', env, fetchImpl: async () => { throw new Error('test API offline'); } }), /API.*test API offline.*CLI.*7/s);
+    console.log('PASS: transport error identifies both API and CLI failures.');
+    const brain = require('../modules/platform/hermesBrain');
+    const { getEdenWhatsAppBridge } = require('../modules/platform/edenWhatsAppBridge');
+    const bridge = getEdenWhatsAppBridge({ guiLog: () => {} });
+    const sent = [];
+    bridge.client = { info: { wid: { user: '10000000000' } }, sendMessage: async (to, text) => { sent.push(text); return {}; } };
+    const original = brain.askHermes;
+    try {
+      brain.askHermes = async input => {
+        assert.equal(input.history.length, 0, 'current message must not be duplicated in history');
+        return 'Hermes connected';
+      };
+      await bridge.handleIncomingMessage({ id: { id: 'probe-ok' }, fromMe: true, from: '10000000000@c.us', to: '10000000000@c.us', body: 'check connection' });
+      assert.equal(sent.pop(), '[Eden] Hermes connected');
+      brain.askHermes = async () => { throw new Error('test transports unavailable'); };
+      await bridge.handleIncomingMessage({ id: { id: 'probe-fail' }, fromMe: true, from: '10000000000@c.us', to: '10000000000@c.us', body: 'check again' });
+      assert.match(sent.pop(), /Hermes is unavailable; no other AI was substituted/);
+      console.log('PASS: WhatsApp routes to real Hermes without duplicate input or another AI fallback.');
+    } finally {
+      brain.askHermes = original;
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

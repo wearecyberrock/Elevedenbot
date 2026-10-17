@@ -16,26 +16,25 @@ function hermesConfig(env = process.env) {
   return { url, key, timeoutMs, model: String(env.HERMES_MODEL_NAME || 'hermes-agent') };
 }
 
-const { exec } = require('child_process');
+const { execFile } = require('child_process');
+const path = require('path');
 
-function askHermesCLI(message) {
+function askHermesCLI({ system, history, message, env }) {
   return new Promise((resolve, reject) => {
-    const cwd = '/opt/Elevedenbot/ElevEden Platform/eden-agent';
-    const escaped = JSON.stringify(String(message || ''));
-    const env = {
-      ...process.env,
-      PATH: `/root/.local/bin:/root/.hermes/tools/venv/bin:/usr/local/bin:/usr/bin:/bin:${process.env.PATH || ''}`,
-    };
-    exec(`hermes chat -q ${escaped} -z`, { cwd, env, timeout: 120000, maxBuffer: 10 * 1024 * 1024 }, (err, stdout) => {
-      if (!err && stdout && stdout.trim()) {
-        return resolve(stdout.trim());
-      }
-      exec(`./scripts/run-in-hermes-env ./hermes chat -q ${escaped} -z`, { cwd, env, timeout: 120000, maxBuffer: 10 * 1024 * 1024 }, (err2, stdout2, stderr2) => {
-        if (err2 || !stdout2 || !stdout2.trim()) {
-          return reject(new Error((err2 && err2.message) || stderr2 || 'Hermes CLI returned empty output'));
-        }
-        resolve(stdout2.trim());
-      });
+    const prompt = JSON.stringify({
+      system: String(system || ''),
+      history: (Array.isArray(history) ? history : []).slice(-12).map(h => ({ role: h && h.role === 'assistant' ? 'assistant' : 'user', content: String((h && h.content) || '').slice(0, 4000) })),
+      message: String(message || ''),
+    });
+    // Never interpolate incoming WhatsApp text into a shell command.
+    const executable = env.HERMES_CLI_PATH || path.resolve(__dirname, '../../../eden-agent/.hermes/bin/hermes');
+    execFile(executable, ['chat', '-q', prompt, '--oneshot', '-Q'], {
+      cwd: path.resolve(__dirname, '../..'), env,
+      timeout: hermesConfig(env)?.timeoutMs || 180000, maxBuffer: 10 * 1024 * 1024,
+    }, (err, stdout) => {
+      if (err) return reject(new Error('Hermes CLI failed (code ' + err.code + (err.killed ? ', timed out' : '') + ')'));
+      if (!stdout || !stdout.trim()) return reject(new Error('Hermes CLI returned empty output'));
+      resolve(stdout.trim());
     });
   });
 }
@@ -64,6 +63,7 @@ async function askHermes({ system = '', history = [], message, env = process.env
         const text = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
         if (typeof text === 'string' && text.trim()) return text.trim();
       }
+      httpError = new Error(response.ok ? 'Hermes API returned no text' : 'Hermes API answered HTTP ' + response.status);
     } catch (e) {
       httpError = e;
     } finally {
@@ -71,12 +71,12 @@ async function askHermes({ system = '', history = [], message, env = process.env
     }
   }
 
-  // Dual Fallback: Execute Hermes directly via CLI (-q and -z oneshot)
+  // Same real Hermes agent via CLI when its API transport is unavailable.
   try {
-    const cliOutput = await askHermesCLI(message);
+    const cliOutput = await askHermesCLI({ system, history, message, env });
     if (cliOutput) return cliOutput;
   } catch (cliErr) {
-    if (httpError) throw httpError;
+    if (httpError) throw new Error('Hermes API: ' + httpError.message + '; CLI: ' + cliErr.message);
     throw cliErr;
   }
 
