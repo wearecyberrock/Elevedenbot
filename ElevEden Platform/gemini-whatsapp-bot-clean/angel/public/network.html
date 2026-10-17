@@ -78,15 +78,19 @@
   .angel .r-main{fill:none;stroke:#9fefff;stroke-width:3.4;filter:url(#glow)}
   .angel .r-dash{fill:none;stroke:#33c3f0;stroke-width:1.6;stroke-dasharray:3 6;opacity:.8}
   .angel .r-in{fill:none;stroke:#e6fbff;stroke-width:1.2;opacity:.7}
-  .angel .core{fill:url(#coreGlow);filter:url(#glow)}
-  .angel .halo{fill:none;stroke:var(--gold);stroke-width:2.6;filter:url(#glow)}
-  .angel .eyes rect{fill:#05213f}.angel .mouth{fill:none;stroke:#05213fcc;stroke-width:1.8;stroke-linecap:round}
-  .angel .flabel{fill:#bff4ff;font:800 14px var(--mono);letter-spacing:6px;text-anchor:middle;paint-order:stroke;stroke:#070b18;stroke-width:4px}
-  .angel.upgrading .halo{stroke:var(--up)}.angel.upgrading .r-main{stroke:var(--up)}.angel.upgrading .pulse-g{animation:halo 1.1s ease-in-out infinite}
+  .angel .core-disc{fill:url(#jarvisCoreBg);stroke:#33c3f0;stroke-width:1.8;filter:url(#glow)}
+  .angel .core-tag{fill:#eaf8ff;font:800 10px var(--mono);letter-spacing:2px;text-anchor:middle;paint-order:stroke;stroke:#070b18;stroke-width:3px}
+  .angel .core-status{fill:var(--cyan);font:700 8.5px var(--mono);letter-spacing:3px;text-anchor:middle;paint-order:stroke;stroke:#070b18;stroke-width:2.5px}
+  .angel.alarm .core-status{fill:var(--bad)}
+  .angel.upgrading .core-status{fill:var(--up)}
+  .angel.delegating .core-status{fill:var(--good)}
+  .angel.thinking .core-status{fill:var(--brand)}
+  .angel .flabel{fill:#bff4ff;font:800 13px var(--mono);letter-spacing:5px;text-anchor:middle;paint-order:stroke;stroke:#070b18;stroke-width:4px}
+  .angel.upgrading .r-main{stroke:var(--up)}.angel.upgrading .pulse-g{animation:halo 1.1s ease-in-out infinite}
   @keyframes halo{50%{opacity:.35}}
-  .angel.alarm .r-main,.angel.alarm .tick{stroke:var(--bad)}.angel.alarm .coil{fill:url(#coilRed);stroke:#ffc2bb}.angel.alarm .eyes rect{fill:#5a0b0b}
+  .angel.alarm .r-main,.angel.alarm .tick{stroke:var(--bad)}.angel.alarm .coil{fill:url(#coilRed);stroke:#ffc2bb}
   .angel.thinking .spin-in.slow,.angel:not(.thinking) .spin-in.fast{display:none}
-  .angel.thinking .core{animation:halo .8s ease-in-out infinite}
+  .angel.thinking .core-disc{animation:halo .8s ease-in-out infinite}
   .angel.sel .r-main{stroke:#fff}
   .angel:focus{outline:none}.angel:focus-visible .r-main{stroke:#fff}
   /* HUD panels around the map: real numbers only */
@@ -200,6 +204,7 @@
           <radialGradient id="coilFill" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="#e9fbff" stop-opacity=".9"/><stop offset="1" stop-color="#33c3f0" stop-opacity=".35"/></radialGradient>
           <linearGradient id="coilGreen"><stop offset="0" stop-color="#d6ffe9" stop-opacity=".9"/><stop offset="1" stop-color="#2fcb92" stop-opacity=".45"/></linearGradient>
           <linearGradient id="coilRed"><stop offset="0" stop-color="#ffd9d4" stop-opacity=".9"/><stop offset="1" stop-color="#ff6b5b" stop-opacity=".45"/></linearGradient>
+          <radialGradient id="jarvisCoreBg"><stop offset="0" stop-color="#16244f"/><stop offset=".65" stop-color="#0a122c"/><stop offset="1" stop-color="#050814"/></radialGradient>
         </defs>
         <g id="viewport"><g id="rings"></g><g id="edges"></g><g id="nodes"></g><g id="faceLayer"></g></g>
       </svg>
@@ -354,11 +359,22 @@
       + '<circle class="r-main" r="60"/>'
       + '<g class="spin-in slow"><circle class="r-dash" r="51"/>' + rot('14s') + '</g><g class="spin-in fast"><circle class="r-dash" r="51"/>' + rot('1.2s') + '</g>'
       + '<circle class="r-in" r="44"/>'
-      + '<ellipse class="halo" cx="0" cy="-37" rx="19" ry="5"/>'
-      + '<circle class="core" r="31"/>'
-      + '<g class="eyes"><rect x="-10" y="-7" width="6.5" height="12" rx="3.2"/><rect x="3.5" y="-7" width="6.5" height="12" rx="3.2"/>' + anim('<animateTransform attributeName="transform" type="scale" values="1 1;1 1;1 .1;1 1" keyTimes="0;.92;.96;1" dur="5.5s" repeatCount="indefinite"/>') + '</g>'
-      + '<path class="mouth" d="M-7 11 Q0 16 7 11"/>'
-      + '<text class="flabel" y="140">E.D.E.N.</text><title>Eden</title></g>';
+      + '<circle class="core-disc" r="41"/>'
+      + '<circle r="36" fill="none" stroke="#7c5cff" stroke-width="1.2" stroke-dasharray="2 4" opacity="0.65">' + rot('30s') + '</circle>'
+      + '<g class="jarvis-bars" opacity="0.85">'
+      + '<rect x="-24" y="-3" width="2" height="6" rx="1" fill="#33c3f0"><animate attributeName="height" values="4;14;6;4" dur="1.2s" repeatCount="indefinite"/><animate attributeName="y" values="-2;-7;-3;-2" dur="1.2s" repeatCount="indefinite"/></rect>'
+      + '<rect x="-18" y="-5" width="2" height="10" rx="1" fill="#7c5cff"><animate attributeName="height" values="8;18;10;8" dur="0.9s" repeatCount="indefinite"/><animate attributeName="y" values="-4;-9;-5;-4" dur="0.9s" repeatCount="indefinite"/></rect>'
+      + '<rect x="-12" y="-7" width="2" height="14" rx="1" fill="#33c3f0"><animate attributeName="height" values="12;22;8;12" dur="1.4s" repeatCount="indefinite"/><animate attributeName="y" values="-6;-11;-4;-6" dur="1.4s" repeatCount="indefinite"/></rect>'
+      + '<rect x="-6" y="-9" width="2" height="18" rx="1" fill="#2fcb92"><animate attributeName="height" values="16;26;12;16" dur="0.8s" repeatCount="indefinite"/><animate attributeName="y" values="-8;-13;-6;-8" dur="0.8s" repeatCount="indefinite"/></rect>'
+      + '<rect x="0" y="-11" width="2.4" height="22" rx="1.2" fill="#eaf0ff"><animate attributeName="height" values="20;30;16;20" dur="0.7s" repeatCount="indefinite"/><animate attributeName="y" values="-10;-15;-8;-10" dur="0.7s" repeatCount="indefinite"/></rect>'
+      + '<rect x="6" y="-9" width="2" height="18" rx="1" fill="#2fcb92"><animate attributeName="height" values="14;24;10;14" dur="1.1s" repeatCount="indefinite"/><animate attributeName="y" values="-7;-12;-5;-7" dur="1.1s" repeatCount="indefinite"/></rect>'
+      + '<rect x="12" y="-7" width="2" height="14" rx="1" fill="#33c3f0"><animate attributeName="height" values="10;20;6;10" dur="1.3s" repeatCount="indefinite"/><animate attributeName="y" values="-5;-10;-3;-5" dur="1.3s" repeatCount="indefinite"/></rect>'
+      + '<rect x="18" y="-5" width="2" height="10" rx="1" fill="#7c5cff"><animate attributeName="height" values="6;16;8;6" dur="1.0s" repeatCount="indefinite"/><animate attributeName="y" values="-3;-8;-4;-3" dur="1.0s" repeatCount="indefinite"/></rect>'
+      + '<rect x="24" y="-3" width="2" height="6" rx="1" fill="#33c3f0"><animate attributeName="height" values="4;12;6;4" dur="1.5s" repeatCount="indefinite"/><animate attributeName="y" values="-2;-6;-3;-2" dur="1.5s" repeatCount="indefinite"/></rect>'
+      + '</g>'
+      + '<text class="core-tag" y="-6">EDEN\'S ANGEL</text>'
+      + '<text class="core-status" y="11">ONLINE</text>'
+      + '<text class="flabel" y="142">EDEN\'S ANGEL</text><title>Eden\'s Angel</title></g>';
   }
   function updateFace(visible) {
     const layer = $('faceLayer');
@@ -367,8 +383,12 @@
     layer.style.display = visible ? '' : 'none';
     f.classList.toggle('delegating', !!m.delegating); f.classList.toggle('upgrading', !!m.upgrading); f.classList.toggle('alarm', !!m.alarm);
     f.classList.toggle('thinking', st.thinking); f.classList.toggle('sel', !!(st.selected && st.selected.type === 'node' && st.selected.id === 'eden'));
+    const stEl = f.querySelector('.core-status');
+    if (stEl) {
+      stEl.textContent = m.alarm ? 'ATTENTION' : m.upgrading ? 'UPGRADING' : m.delegating ? 'DELEGATING' : st.thinking ? 'THINKING' : 'ONLINE';
+    }
     const mood = [m.alarm && 'something is down', m.upgrading && 'upgrading', m.delegating && 'delegating work', st.thinking && 'thinking'].filter(Boolean).join(', ');
-    f.setAttribute('aria-label', 'Eden' + (mood ? ': ' + mood : ''));
+    f.setAttribute('aria-label', 'Eden\'s Angel' + (mood ? ': ' + mood : ''));
   }
 
   // ---------- HUD panels: system status, network latency, delegation, proposals, diagnostic terminal (all real)
