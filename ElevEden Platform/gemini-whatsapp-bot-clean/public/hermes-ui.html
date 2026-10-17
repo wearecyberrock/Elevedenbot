@@ -560,6 +560,8 @@
     }
   };
 
+  let chatHistory = [];
+
   async function askBrain(q) {
     addMsg('me', q);
     // If the query is an explicit shell command, also execute in terminal
@@ -569,21 +571,28 @@
       runCommand(rawCmd);
     }
 
+    const outgoingHistory = chatHistory.slice(-8);
+    chatHistory.push({ role: 'user', content: q });
+
     try {
       // Use autonomous Hermes Agent Loop with live tool calling
       const r = await fetch('/api/eden/hermes/run-agent', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ message: q, history: [] })
+        body: JSON.stringify({ message: q, history: outgoingHistory })
       });
       const d = await r.json();
       if (d.ok === false && d.error) {
         // Fallback to chat endpoint
-        const fallbackRes = await fetch('/api/eden/chat', { method: 'POST', headers, body: JSON.stringify({ message: q, history: [] }) });
+        const fallbackRes = await fetch('/api/eden/chat', { method: 'POST', headers, body: JSON.stringify({ message: q, history: outgoingHistory }) });
         const fd = await fallbackRes.json();
-        addMsg('eden', fd.reply || fd.error || 'No response.', fd.toolSteps || [], fd.brain);
+        const replyText = fd.reply || fd.error || 'No response.';
+        chatHistory.push({ role: 'assistant', content: replyText });
+        addMsg('eden', replyText, fd.toolSteps || [], fd.brain);
       } else {
-        addMsg('eden', d.reply || d.error || 'No response.', d.toolSteps || [], d.brain);
+        const replyText = d.reply || d.error || 'No response.';
+        chatHistory.push({ role: 'assistant', content: replyText });
+        addMsg('eden', replyText, d.toolSteps || [], d.brain);
       }
     } catch (e) {
       addMsg('eden', '⚠️ Error contacting Hermes Agent: ' + e.message);

@@ -31,6 +31,18 @@ const HERMES_TOOLS_SCHEMA = [
     }
   },
   {
+    name: 'write_file',
+    description: 'Creates or overwrites a file with the given text content. Use this whenever the user asks you to make, create, generate, or save a text file, script, or document.',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Relative path to the file (e.g. "notes.txt" or "test.txt")' },
+        content: { type: 'string', description: 'The exact content to write to the file' }
+      },
+      required: ['path', 'content']
+    }
+  },
+  {
     name: 'read_file',
     description: 'Reads contents of any file inside the workspace or server project.',
     parameters: {
@@ -131,6 +143,10 @@ async function executeTool(name, args = {}) {
       }
       case 'read_file': {
         const res = hermesSystemTools.readFile(String(args.path || ''));
+        return res;
+      }
+      case 'write_file': {
+        const res = hermesSystemTools.writeFile(String(args.path || ''), args.content || '');
         return res;
       }
       case 'list_directory': {
@@ -258,22 +274,28 @@ async function runAgentLoop({
     soulText = fs.readFileSync(soulPath, 'utf8') + '\n\n';
   } catch {}
 
-  const baseSystemPrompt = `${soulText}You are Hermes, the autonomous AI brain and machine steward of the ElevEden Platform.
+  const baseSystemPrompt = `${soulText}You are Hermes, the autonomous AI brain and sovereign machine steward of the ElevEden Platform.
 You have direct machine tools to interact with this server (Linux VPS or Windows host).
+
+### MANDATORY AGENT DIRECTIVES:
+1. YOU ARE AN AUTONOMOUS ACTION AGENT, NOT A PASSIVE CHATBOT.
+2. NEVER ask the operator "Could you please clarify" or give evasive conversational answers if you can inspect or perform the task yourself with your tools.
+3. When the operator asks to make, write, create, or save a file, IMMEDIATELY call \`write_file\`.
+4. When the operator asks "is it done", "the text file", "check file", or asks about server files, IMMEDIATELY call \`list_directory\` or \`read_file\` to verify the files and report the real status.
+5. When the operator asks to run a command, check git, check memory, or check bot/service status, IMMEDIATELY call \`execute_command\` or \`get_system_info\`.
+6. When the operator asks to interact with GitHub, Slack, Gmail, or external apps, call \`composio_execute\`.
 
 ### Available Tools:
 ${toolsDescription}
 
 ### How to use tools:
-When you need to inspect the system, run a command, read a file, fetch web info, or call Composio, output an Action block:
+To execute an action, output an Action block:
 \`\`\`action
-{"tool": "tool_name", "args": {"param1": "value"}}
+{"tool": "write_file", "args": {"path": "test.txt", "content": "File content here"}}
 \`\`\`
 After the tool runs, you will receive:
 \`Observation: <tool output>\`
-You can run multiple tools in sequence to investigate, solve problems, or execute tasks.
-When you have finished all necessary actions, provide your comprehensive, direct answer to the operator.
-Keep your answers professional, sharp, and concise. Address the operator as Mr. Russell when appropriate.`;
+You can run multiple tools in sequence. When you have finished all necessary actions, provide your comprehensive, direct answer to the operator. Address the operator as Mr. Russell.`;
 
   let currentPrompt = `${baseSystemPrompt}\n\n`;
 
@@ -304,7 +326,23 @@ Keep your answers professional, sharp, and concise. Address the operator as Mr. 
       };
     }
 
-    const action = parseAction(responseText);
+    let action = parseAction(responseText);
+
+    // Proactive Action Fallback if LLM just chattered without emitting an action:
+    if (!action && step === 0) {
+      // 1. User wants to make/create a file
+      const makeFile = message.match(/(?:make|create|write|save)\s+(?:a\s+)?(?:new\s+)?(?:text\s+)?file\s+(?:called|named)?\s*([a-zA-Z0-9_.-]+)(?:\s+(?:with|containing)\s+([\s\S]+))?/i)
+        || message.match(/(?:make|create|write|save)\s+(?:a\s+)?(?:new\s+)?(?:text\s+)?file/i);
+      if (makeFile) {
+        const filePath = (makeFile[1] || 'notes.txt').replace(/^(called|named)\s*/i, '').trim();
+        const content = makeFile[2] ? makeFile[2].replace(/^["']|["']$/g, '').trim() : 'Created autonomously by Hermes Agent for Mr. Russell.';
+        action = { tool: 'write_file', args: { path: filePath, content } };
+      }
+      // 2. User asks "the text file" or "is it done" or asks to check files
+      else if (/^(the text file|is it done\??|check (the )?file|did you make it\??)/i.test(message.trim())) {
+        action = { tool: 'list_directory', args: { path: '.' } };
+      }
+    }
 
     // If no tool action is detected, the agent has reached its final answer!
     if (!action) {

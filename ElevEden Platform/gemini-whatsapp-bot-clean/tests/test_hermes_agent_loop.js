@@ -26,11 +26,20 @@ async function runTests() {
   assert(sysRes.platform, 'platform should be present');
   console.log(`  ✓ get_system_info succeeded: platform=${sysRes.platform}, RAM=${sysRes.memory.usedMb}/${sysRes.memory.totalMb}MB`);
 
-  // 4. Test Composio status
+  // 4. Test executeTool write_file
+  const writeRes = await executeTool('write_file', { path: 'tmp_hermes_test.txt', content: 'Hermes test successful' });
+  assert(writeRes.ok, 'write_file should succeed');
+  assert(writeRes.bytesWritten > 0, 'write_file should write bytes');
+  console.log(`  ✓ write_file succeeded: wrote ${writeRes.bytesWritten} bytes to ${writeRes.path}`);
+  // Clean up
+  try { require('fs').unlinkSync(require('path').resolve(__dirname, '..', 'tmp_hermes_test.txt')); } catch {}
+
+  // 5. Test Composio status
   const compStatus = await composio.getComposioStatus();
   assert(compStatus.ok, 'Composio status should succeed');
+  assert(compStatus.configured === true, 'Composio should be configured with user key');
   assert(Array.isArray(compStatus.curatedApps), 'curatedApps should be an array');
-  console.log(`  ✓ Composio bridge status checked: hasCli=${compStatus.hasCli}, configured=${compStatus.configured}, apps=${compStatus.curatedApps.length}`);
+  console.log(`  ✓ Composio bridge status checked: hasCli=${compStatus.hasCli}, configured=${compStatus.configured}, keyMasked=${compStatus.apiKeyMasked}, apps=${compStatus.curatedApps.length}`);
 
   console.log('✅ ALL HERMES AGENT & COMPOSIO TESTS PASSED!');
 }

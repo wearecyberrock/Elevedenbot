@@ -36,11 +36,28 @@ async function findComposioCli() {
   return null;
 }
 
+function getApiKey() {
+  if (process.env.COMPOSIO_API_KEY) return String(process.env.COMPOSIO_API_KEY).trim();
+  try {
+    const envPath = path.join(REPO_ROOT, '.env');
+    if (fs.existsSync(envPath)) {
+      const content = fs.readFileSync(envPath, 'utf8');
+      const m = content.match(/^COMPOSIO_API_KEY=([^\r\n]+)/m);
+      if (m && m[1]) {
+        const k = m[1].trim();
+        process.env.COMPOSIO_API_KEY = k;
+        return k;
+      }
+    }
+  } catch {}
+  return '';
+}
+
 /**
  * Get comprehensive status of Composio integration
  */
 async function getComposioStatus() {
-  const apiKey = String(process.env.COMPOSIO_API_KEY || '').trim();
+  const apiKey = getApiKey();
   const cliPath = await findComposioCli();
   let cliVersion = null;
 
@@ -140,7 +157,7 @@ function saveApiKey(newKey) {
  * Execute an action using Composio REST API
  */
 async function executeAction(actionName, params = {}, { fetchImpl = globalThis.fetch } = {}) {
-  const apiKey = String(process.env.COMPOSIO_API_KEY || '').trim();
+  const apiKey = getApiKey();
   if (!apiKey) {
     return {
       ok: false,
@@ -186,7 +203,7 @@ async function executeAction(actionName, params = {}, { fetchImpl = globalThis.f
  * List actions for a specific app from Composio API
  */
 async function listActions(appName, { fetchImpl = globalThis.fetch } = {}) {
-  const apiKey = String(process.env.COMPOSIO_API_KEY || '').trim();
+  const apiKey = getApiKey();
   if (!apiKey) {
     return { ok: false, error: 'COMPOSIO_API_KEY is not configured.' };
   }

@@ -145,9 +145,33 @@ function listDirectory(relativePath = '.') {
   }
 }
 
+/**
+ * Safe File Writing within repository
+ */
+function writeFile(relativePath, content = '') {
+  try {
+    const fullPath = path.resolve(REPO_ROOT, relativePath || '.');
+    if (!fullPath.startsWith(REPO_ROOT)) {
+      return { ok: false, error: 'Path traversal forbidden outside repo root.' };
+    }
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+    fs.writeFileSync(fullPath, String(content), 'utf8');
+    const stat = fs.statSync(fullPath);
+    return {
+      ok: true,
+      path: relativePath.replace(/\\/g, '/'),
+      bytesWritten: stat.size,
+      mtime: stat.mtime,
+    };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
 module.exports = {
   getSystemInfo,
   executeCommand,
   readFile,
+  writeFile,
   listDirectory,
 };
