@@ -105,12 +105,12 @@ const HERMES_TOOLS_SCHEMA = [
   },
   {
     name: 'composio_execute',
-    description: 'Executes an action on 1,500+ apps (GitHub, Gmail, Slack, Google Calendar, Notion, Linear, Trello, Twitter, etc.) via Composio.',
+    description: 'Executes ANY tool or action automatically across 1,500+ apps via Composio: Gmail (GMAIL_SEND_EMAIL, GMAIL_CREATE_DRAFT, GMAIL_LIST_MESSAGES), GitHub (GITHUB_CREATE_ISSUE, GITHUB_STAR_REPO), Slack (SLACK_CHAT_POST_MESSAGE), Google Calendar (GOOGLECALENDAR_CREATE_EVENT), Notion, Linear, Trello, Twitter, Discord, and more.',
     parameters: {
       type: 'object',
       properties: {
-        actionName: { type: 'string', description: 'The Composio action name (e.g. "GMAIL_SEND_EMAIL", "github_create_issue")' },
-        params: { type: 'object', description: 'The parameters for the Composio action' }
+        actionName: { type: 'string', description: 'The Composio action name (e.g. "GMAIL_SEND_EMAIL", "GITHUB_CREATE_ISSUE", "SLACK_CHAT_POST_MESSAGE", "GOOGLECALENDAR_CREATE_EVENT")' },
+        params: { type: 'object', description: 'The parameters dictionary for the action' }
       },
       required: ['actionName']
     }
@@ -222,8 +222,19 @@ async function executeTool(name, args = {}) {
         });
         return { ok: true, proposalId: prop.id, status: prop.status };
       }
-      default:
+      default: {
+        // Automatic Composio Action fallback:
+        // If the LLM called ANY Composio tool by name (e.g. GITHUB_..., SLACK_..., GMAIL_..., GOOGLECALENDAR_..., etc.)
+        try {
+          const actionUpper = String(name).toUpperCase();
+          const composioRes = await composioBridge.executeAction(actionUpper, args);
+          if (composioRes.ok) return composioRes;
+          if (composioRes.error && !composioRes.error.toLowerCase().includes('not found')) {
+            return composioRes;
+          }
+        } catch {}
         return { ok: false, error: `Unknown tool: ${name}` };
+      }
     }
   } catch (err) {
     return {
@@ -256,21 +267,111 @@ function buildToolsPrompt() {
 function parseAction(text) {
   if (!text || typeof text !== 'string') return null;
 
-  // Pattern 1: ```action ... ```
+  // Helper to normalize parsed object from any JSON shape
+  function normalizeParsed(parsed) {
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    if (parsed.tool || parsed.name) {
+      const toolName = parsed.tool || parsed.name;
+      const args = parsed.args || parsed.arguments || parsed.parameters || {};
+      return { tool: toolName, args };
+    }
+
+    // Direct command inference: e.g. {"command":"git log -1","cwd":""}
+    if (parsed.command) {
+      return { tool: 'execute_command', args: { command: parsed.command, cwd: parsed.cwd || '.' } };
+    }
+
+    // Direct email inference
+    if (parsed.recipient_email || parsed.to) {
+      return {
+        tool: 'send_gmail_email',
+        args: {
+          recipient_email: parsed.recipient_email || parsed.to,
+          subject: parsed.subject || 'Message from Mr. Russell',
+          body: parsed.body || parsed.message || parsed.content || ''
+        }
+      };
+    }
+
+    // Direct Composio action inference
+    if (parsed.actionName || parsed.action || parsed.tool_slug) {
+      return {
+        tool: 'composio_execute',
+        args: {
+          actionName: parsed.actionName || parsed.action || parsed.tool_slug,
+          params: parsed.params || parsed.parameters || parsed.arguments || parsed
+        }
+      };
+    }
+
+    // Web search inference
+    if (parsed.query || parsed.search) {
+      return { tool: 'web_search', args: { query: parsed.query || parsed.search } };
+    }
+
+    // Web fetch inference
+    if (parsed.url) {
+      return { tool: 'web_fetch', args: { url: parsed.url } };
+    }
+
+    // File write inference
+    if (parsed.path && (parsed.content !== undefined || parsed.text !== undefined)) {
+      return { tool: 'write_file', args: { path: parsed.path, content: parsed.content || parsed.text || '' } };
+    }
+
+    // File read inference
+    if (parsed.path) {
+      return { tool: 'read_file', args: { path: parsed.path } };
+    }
+
+    // Key as tool name: e.g. {"execute_command": "git log -1"} or {"execute_command": {"command": "git log -1"}}
+    for (const key of Object.keys(parsed)) {
+      const keyLower = key.toLowerCase();
+      if (['execute_command', 'read_file', 'write_file', 'list_directory', 'get_system_info', 'web_search', 'web_fetch', 'send_gmail_email', 'composio_execute'].includes(keyLower)) {
+        const val = parsed[key];
+        const args = typeof val === 'object' && val !== null ? val : { [keyLower === 'execute_command' ? 'command' : 'path']: String(val) };
+        return { tool: keyLower, args };
+      }
+      // Composio uppercase action key: e.g. {"GMAIL_SEND_EMAIL": {...}}
+      if (/^[A-Z0-9]+_[A-Z0-9_]+$/.test(key)) {
+        return { tool: 'composio_execute', args: { actionName: key, params: typeof parsed[key] === 'object' ? parsed[key] : {} } };
+      }
+    }
+
+    return null;
+  }
+
+  // Pattern 1: ```action ... ``` or ```tool_call ... ``` or ```json:action ... ```
   const blockMatch = text.match(/```(?:action|tool_call|json:action)\s*([\s\S]*?)```/i);
   if (blockMatch) {
     try {
       const parsed = JSON.parse(blockMatch[1].trim());
-      if (parsed.tool || parsed.name) {
-        return {
-          tool: parsed.tool || parsed.name,
-          args: parsed.args || parsed.arguments || parsed.parameters || {},
-        };
-      }
+      const normalized = normalizeParsed(parsed);
+      if (normalized) return normalized;
     } catch {}
   }
 
-  // Pattern 2: Action: <name> \n Action Input: <json>
+  // Pattern 2: ```json ... ``` that contains tool parameters
+  const jsonMatch = text.match(/```json\s*(\{[\s\S]*?\})\s*```/i);
+  if (jsonMatch) {
+    try {
+      const parsed = JSON.parse(jsonMatch[1].trim());
+      const normalized = normalizeParsed(parsed);
+      if (normalized) return normalized;
+    } catch {}
+  }
+
+  // Pattern 3: ```bash ... ``` or ```sh ... ``` code blocks
+  const bashMatch = text.match(/```(?:bash|sh|cmd|powershell)\s*([\s\S]*?)```/i);
+  if (bashMatch) {
+    const cmd = bashMatch[1].trim();
+    if (cmd && !cmd.includes('\n\n')) {
+      return { tool: 'execute_command', args: { command: cmd, cwd: '.' } };
+    }
+  }
+
+  // Pattern 4: Action: <name> \n Action Input: <json>
   const reactMatch = text.match(/Action:\s*([a-zA-Z0-9_-]+)[\r\n]+(?:Action\s*)?Input:\s*(\{[\s\S]*?\})/i);
   if (reactMatch) {
     try {

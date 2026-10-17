@@ -12,7 +12,28 @@ async function runTests() {
   assert(parsed, 'Action should be parsed');
   assert.strictEqual(parsed.tool, 'execute_command');
   assert.strictEqual(parsed.args.command, 'node -v');
-  console.log('  ✓ parseAction correctly extracts action blocks');
+
+  // 1b. Test user failure case: {"command":"git log -1","cwd":""} without tool field
+  const userFailureCase = '```action\n{"command":"git log -1","cwd":""}\n```';
+  const parsedUserCase = parseAction(userFailureCase);
+  assert(parsedUserCase, 'Command-only action block must be parsed');
+  assert.strictEqual(parsedUserCase.tool, 'execute_command');
+  assert.strictEqual(parsedUserCase.args.command, 'git log -1');
+
+  // 1c. Test Composio direct action inference
+  const composioBlock = '```action\n{"actionName": "GITHUB_CREATE_ISSUE", "params": {"title": "Test"}}\n```';
+  const parsedComposio = parseAction(composioBlock);
+  assert(parsedComposio, 'Composio action block must be parsed');
+  assert.strictEqual(parsedComposio.tool, 'composio_execute');
+  assert.strictEqual(parsedComposio.args.actionName, 'GITHUB_CREATE_ISSUE');
+
+  // 1d. Test bash block inference
+  const bashBlock = '```bash\ngit status\n```';
+  const parsedBash = parseAction(bashBlock);
+  assert(parsedBash, 'Bash block must be parsed as execute_command');
+  assert.strictEqual(parsedBash.tool, 'execute_command');
+  assert.strictEqual(parsedBash.args.command, 'git status');
+  console.log('  ✓ parseAction correctly extracts action blocks (including user failure case & composio)');
 
   // 2. Test executeTool execute_command
   const cmdRes = await executeTool('execute_command', { command: 'node -v' });

@@ -71,6 +71,7 @@ class EdenWhatsAppBridge {
     this.errorMessage = null;
     this.isStarting = false;
     this.chatHistories = {}; // [chatId]: Array<{ role, text, at, tools }>
+    this.processedMessageIds = new Set();
   }
 
   setIo(io) {
@@ -257,6 +258,11 @@ class EdenWhatsAppBridge {
         await this.handleIncomingMessage(msg);
       });
 
+      // Handle messages created (including when the user texts themselves in "Message Yourself")
+      this.client.on('message_create', async (msg) => {
+        await this.handleIncomingMessage(msg);
+      });
+
       this.client.initialize().catch((err) => {
         this.isStarting = false;
         this.status = 'error';
@@ -347,29 +353,82 @@ class EdenWhatsAppBridge {
    * routes to Hermes Autonomous Agent Loop
    */
   async handleIncomingMessage(msg) {
-    if (!msg || msg.from === 'status@broadcast' || msg.fromMe) return;
+    if (!msg || msg.from === 'status@broadcast') return;
+
+    // Deduplication check
+    const msgId = msg.id?._serialized || msg.id?.id;
+    if (msgId) {
+      if (this.processedMessageIds.has(msgId)) return;
+      this.processedMessageIds.add(msgId);
+      if (this.processedMessageIds.size > 2000) {
+        const arr = Array.from(this.processedMessageIds);
+        this.processedMessageIds = new Set(arr.slice(-1000));
+      }
+    }
+
     const body = String(msg.body || '').trim();
     if (!body) return;
 
     // Self-loop protection: ignore if already tagged with [Eden]
     if (/^\[eden\]/i.test(body)) return;
 
+    // Extract sender/recipient identifiers
+    const senderNumber = (msg.from || '').split('@')[0].replace(/[^0-9]/g, '');
+    const recipientNumber = (msg.to || '').split('@')[0].replace(/[^0-9]/g, '');
+    const myNumber = (this.client?.info?.wid?.user || '').replace(/[^0-9]/g, '');
+
+    const adminPhones = (process.env.ADMIN_PHONES || process.env.ADMIN_PHONE || '18768090451')
+      .split(',')
+      .map(p => p.replace(/[^0-9]/g, ''))
+      .filter(Boolean);
+
+    // STRICT OWNER CHECK: "only ans to me when i text myself"
+    // 1) Sent from this device/account (msg.fromMe === true) to oneself ("Message Yourself" or own chat)
+    // 2) OR sent from the user's verified personal admin phone (e.g. +18768090451)
+    const isSelfText = Boolean(msg.fromMe && (
+      senderNumber === recipientNumber ||
+      (myNumber && (recipientNumber === myNumber || senderNumber === myNumber)) ||
+      msg.to?.endsWith('@c.us')
+    ));
+    const isFromAdminPhone = adminPhones.includes(senderNumber);
+
+    if (!isSelfText && !isFromAdminPhone) {
+      // Ignore anyone else
+      return;
+    }
+
+    // STRICT WAKE WORD: "and when i start with hey eden"
+    const wakeMatch = body.match(/^hey\s+eden[\s,:!.-]*([\s\S]*)$/i);
+    if (!wakeMatch) {
+      // Does not start with "hey eden" -> ignore completely
+      return;
+    }
+
+    const instruction = wakeMatch[1].trim();
     const chatId = msg.from;
-    const senderNumber = chatId.split('@')[0];
-    this.guiLog(`📩 [Eden WhatsApp Bridge] Received from +${senderNumber}: "${body.slice(0, 80)}"`, '#38bdf8');
+    const targetChatId = (msg.fromMe && msg.to) ? msg.to : msg.from;
+
+    this.guiLog(`📩 [Eden WhatsApp Bridge] Authenticated owner command: "${instruction ? instruction.slice(0, 80) : 'Wake'}"`, '#38bdf8');
+
+    if (!instruction) {
+      const pingReply = '[Eden] At your service, Mr. Russell. What task would you like me to execute?';
+      const sent = await this.client.sendMessage(targetChatId, pingReply);
+      if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);
+      return;
+    }
 
     // Maintain conversation history per chat
     if (!this.chatHistories[chatId]) {
       this.chatHistories[chatId] = [];
     }
     const history = this.chatHistories[chatId];
-    history.push({ role: 'user', content: body, at: Date.now() });
+    history.push({ role: 'user', content: instruction, at: Date.now() });
 
     try {
       let finalReply = '';
 
       // Direct WhatsApp outbound command forwarding: e.g. "text +1876... that..."
-      const directMatch = body.match(/^(?:text|message|send(?:\s+a?\s*message)?\s+to|whatsapp)\s+\+?([0-9]{8,18})(?:\s*(?::|-|that)\s*|\s+)([\s\S]+)$/i);
+      const directMatch = instruction.match(/^(?:text|message|send(?:\s+a?\s*message)?\s+to|whatsapp)\s+\+?([0-9]{8,18})(?:\s*(?::|-|that)\s*|\s+)([\s\S]+)$/i);
       if (directMatch) {
         const destPhone = directMatch[1].replace(/[^0-9]/g, '');
         const outboundMsg = directMatch[2].trim();
@@ -379,7 +438,7 @@ class EdenWhatsAppBridge {
       } else if (hermesAgentLoop && typeof hermesAgentLoop.runHermesAgent === 'function') {
         // Execute autonomous Hermes agent loop with tool execution!
         const result = await hermesAgentLoop.runHermesAgent({
-          userMessage: body,
+          userMessage: instruction,
           history: history.slice(-8),
           onLog: (logText) => {
             this.guiLog(`⚡ [Eden/Hermes Autonomous]: ${logText}`, '#38bdf8');
@@ -391,21 +450,24 @@ class EdenWhatsAppBridge {
           finalReply = `[Eden] ${finalReply}`;
         }
       } else {
-        finalReply = `[Eden] Received your instruction: "${body}". Hermes core is standing by.`;
+        finalReply = `[Eden] Received your instruction: "${instruction}". Hermes core is standing by.`;
       }
 
       // Record assistant reply in history
       history.push({ role: 'assistant', content: finalReply, at: Date.now() });
       if (history.length > 20) history.splice(0, history.length - 20);
 
-      // Reply back to WhatsApp
-      await msg.reply(finalReply);
-      this.guiLog(`📤 [Eden WhatsApp Bridge] Replied to +${senderNumber}`, '#25D366');
+      // Reply back to the active chat
+      const sent = await this.client.sendMessage(targetChatId, finalReply);
+      if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);
+      this.guiLog(`📤 [Eden WhatsApp Bridge] Replied to Owner: "${finalReply.slice(0, 80)}"`, '#25D366');
     } catch (err) {
       console.error('[Eden WhatsApp Bridge] Error handling message:', err);
       this.guiLog(`❌ [Eden WhatsApp Bridge] Error: ${err.message}`, '#ef4444');
       try {
-        await msg.reply(`[Eden] Encountered an error processing your request: ${err.message}`);
+        const errorReply = `[Eden] Encountered an error processing your request: ${err.message}`;
+        const sent = await this.client.sendMessage(targetChatId, errorReply);
+        if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);
       } catch (e) {}
     }
   }
