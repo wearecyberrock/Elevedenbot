@@ -55,6 +55,15 @@
   .pill-cmd:hover{border-color:var(--cyan);background:#33c3f022;color:#fff}
   .file-item{display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border-radius:6px;cursor:pointer;font:12px var(--mono);color:var(--muted)}
   .file-item:hover{background:#ffffff0f;color:#fff}
+  .tool-step-box{background:#04091a;border:1px solid #33c3f044;border-radius:10px;padding:8px 12px;margin:6px 0;font-size:12px}
+  .tool-step-box summary{cursor:pointer;font-weight:700;color:var(--cyan);display:flex;align-items:center;justify-content:space-between;list-style:none}
+  .tool-step-box summary::-webkit-details-marker{display:none}
+  .step-badge{background:#33c3f022;color:#92e7ff;padding:2px 6px;border-radius:4px;font-size:10.5px;font-family:var(--mono)}
+  .step-detail{margin-top:8px;padding-top:6px;border-top:1px solid #33c3f022}
+  .step-args{font-size:11.5px;color:var(--muted);font-family:var(--mono);margin-bottom:4px}
+  .step-out{background:#02050e;border:1px solid #ffffff15;border-radius:6px;padding:6px;font:11px/1.4 var(--mono);color:#9df;max-height:160px;overflow:auto;white-space:pre-wrap}
+  .app-pill{background:#081024;border:1px solid var(--line2);border-radius:8px;padding:6px 10px;display:flex;align-items:center;gap:6px;font:600 11.5px var(--mono);color:#c0d5f8;cursor:pointer}
+  .app-pill:hover{border-color:var(--cyan);background:#33c3f015;color:#fff}
 </style>
 </head>
 <body>
@@ -191,6 +200,27 @@
     </section>
   </div>
 
+  <!-- Composio Agent Tools & 1,500+ App Integrations -->
+  <section class="card" style="margin-bottom:18px">
+    <h2>
+      <span>🧩 Composio Agent Tools (1,500+ Connected Apps)</span>
+      <span id="composioCliBadge" class="badge">Checking CLI…</span>
+    </h2>
+    <p style="color:var(--muted);font-size:13px">
+      Equips Hermes Agent with tool-calling capabilities across GitHub, Gmail, Slack, Google Calendar, Notion, Linear, Trello, and 1,500+ apps.
+    </p>
+    <div class="row" style="margin-top:10px;align-items:stretch">
+      <button class="btn p" id="installComposioBtn">⚡ Install Composio CLI (curl -fsSL https://composio.dev/install | sh)</button>
+      <input id="composioKeyInput" placeholder="Enter COMPOSIO_API_KEY from composio.dev…" style="flex:1;min-width:260px" />
+      <button class="btn g" id="saveComposioKeyBtn">💾 Save Key</button>
+    </div>
+    <div style="margin-top:12px">
+      <small style="font:700 11px var(--mono);color:var(--cyan);text-transform:uppercase">Popular Integrations:</small>
+      <div id="composioAppsList" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"></div>
+    </div>
+    <div id="composioOutput" style="margin-top:10px;font:11.5px/1.4 var(--mono);color:#92e7ff;background:#050814;border:1px solid var(--line);border-radius:10px;padding:10px;display:none;white-space:pre-wrap;max-height:140px;overflow:auto"></div>
+  </section>
+
   <!-- Chat Console with Hermes Self-Awareness & Autonomous Tools -->
   <section class="card">
     <h2><span>💬 Self-Aware Eden · Hermes Brain Console</span><span style="color:var(--good)">Attributed to NousResearch Hermes Agent v0.22.2</span></h2>
@@ -207,16 +237,44 @@
   const $ = id => document.getElementById(id);
   const headers = { 'content-type': 'application/json', 'x-eleveden-request': '1' };
 
-  function addMsg(role, text) {
+  function addMsg(role, text, toolSteps = [], brain = '') {
     const d = document.createElement('div');
     d.className = 'msg ' + (role === 'me' ? 'me' : 'eden');
     if (role !== 'me') {
       const w = document.createElement('span');
       w.className = 'who';
-      w.textContent = 'EDEN · POWERED BY NOUSRESEARCH HERMES AGENT (v0.22.2)';
+      w.textContent = brain === 'hermes-agent'
+        ? '⚡ HERMES AGENT · AUTONOMOUS MULTI-TURN TOOL ENGINE (NOUSRESEARCH)'
+        : 'EDEN · POWERED BY NOUSRESEARCH HERMES AGENT (v0.22.2)';
       d.append(w);
     }
-    d.append(document.createTextNode(text));
+
+    // Render tool steps if executed
+    if (Array.isArray(toolSteps) && toolSteps.length > 0) {
+      for (const step of toolSteps) {
+        const box = document.createElement('div');
+        box.className = 'tool-step-box';
+        const ok = step.output && step.output.ok !== false;
+        const dur = step.durationMs ? step.durationMs + 'ms' : '';
+        box.innerHTML = `
+          <details open>
+            <summary>
+              <span>⚡ Executed Tool: <b>${step.tool}</b> ${ok ? '✓' : '⚠️'}</span>
+              <span class="step-badge">${dur}</span>
+            </summary>
+            <div class="step-detail">
+              <div class="step-args"><b>Args:</b> <code>${JSON.stringify(step.args || {})}</code></div>
+              <pre class="step-out">${typeof step.output === 'string' ? step.output : JSON.stringify(step.output, null, 2)}</pre>
+            </div>
+          </details>`;
+        d.append(box);
+      }
+    }
+
+    const textDiv = document.createElement('div');
+    textDiv.style.marginTop = toolSteps.length > 0 ? '6px' : '0';
+    textDiv.append(document.createTextNode(text));
+    d.append(textDiv);
     $('chatBox').append(d);
     $('chatBox').scrollTop = $('chatBox').scrollHeight;
   }
@@ -431,16 +489,105 @@
     loadStatus();
   };
 
+  // Composio Integration
+  async function loadComposioStatus() {
+    try {
+      const res = await fetch('/api/eden/hermes/composio/status', { headers });
+      if (!res.ok) return;
+      const c = await res.json();
+      const badge = $('composioCliBadge');
+      if (c.hasCli) {
+        badge.textContent = 'CLI: READY ' + (c.cliVersion ? '(' + c.cliVersion + ')' : '');
+        badge.className = 'badge ok';
+      } else {
+        badge.textContent = 'CLI: NOT INSTALLED';
+        badge.className = 'badge';
+      }
+
+      if (c.configured && c.apiKeyMasked) {
+        $('composioKeyInput').placeholder = 'Configured (' + c.apiKeyMasked + ') · Enter new key to replace';
+      }
+
+      const list = $('composioAppsList');
+      list.replaceChildren();
+      for (const app of (c.curatedApps || [])) {
+        const pill = document.createElement('div');
+        pill.className = 'app-pill';
+        pill.textContent = '📦 ' + app.label;
+        pill.title = 'Click to ask Hermes to interact with ' + app.label + ' via Composio';
+        pill.onclick = () => {
+          $('chatInput').value = 'Use Composio tool to connect and interact with ' + app.label + '.';
+          $('chatInput').focus();
+        };
+        list.append(pill);
+      }
+    } catch {}
+  }
+
+  $('installComposioBtn').onclick = async () => {
+    const out = $('composioOutput');
+    out.style.display = 'block';
+    out.textContent = '⚡ Running official Composio installer on host...\nThis may take 30-60 seconds...';
+    $('installComposioBtn').disabled = true;
+    try {
+      const res = await fetch('/api/eden/hermes/composio/install', { method: 'POST', headers });
+      const d = await res.json();
+      out.textContent = (d.ok ? '✓ Composio installer succeeded!\n' : '⚠️ Composio installer exited with code ' + d.exitCode + '\n') +
+        (d.stdout || '') + (d.stderr ? '\n' + d.stderr : '');
+      loadComposioStatus();
+    } catch (e) {
+      out.textContent = '❌ Failed to trigger Composio installer: ' + e.message;
+    } finally {
+      $('installComposioBtn').disabled = false;
+    }
+  };
+
+  $('saveComposioKeyBtn').onclick = async () => {
+    const key = $('composioKeyInput').value.trim();
+    if (!key) return alert('Please enter your Composio API key from composio.dev');
+    try {
+      const res = await fetch('/api/eden/hermes/composio/key', { method: 'POST', headers, body: JSON.stringify({ key }) });
+      const d = await res.json();
+      if (d.ok) {
+        $('composioKeyInput').value = '';
+        alert('✓ COMPOSIO_API_KEY saved to .env successfully!');
+        loadComposioStatus();
+      } else {
+        alert('Error: ' + (d.error || 'Failed to save key.'));
+      }
+    } catch (e) {
+      alert('Network error: ' + e.message);
+    }
+  };
+
   async function askBrain(q) {
     addMsg('me', q);
-    // If the query starts with '$ ' or 'cmd: ', also execute in terminal
-    if (q.startsWith('$ ') || q.startsWith('cmd: ')) {
+    // If the query is an explicit shell command, also execute in terminal
+    const isShellCmd = /^(\$\s*|cmd:\s*|curl\s+|git\s+|systemctl\s+|ls\s+|df\s+|cat\s+|node\s+|npm\s+)/i.test(q);
+    if (isShellCmd) {
       const rawCmd = q.replace(/^(\$\s*|cmd:\s*)/, '');
       runCommand(rawCmd);
     }
-    const r = await fetch('/api/eden/chat', { method: 'POST', headers, body: JSON.stringify({ message: q, history: [] }) });
-    const d = await r.json();
-    addMsg('eden', d.reply || d.error || 'No response.');
+
+    try {
+      // Use autonomous Hermes Agent Loop with live tool calling
+      const r = await fetch('/api/eden/hermes/run-agent', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ message: q, history: [] })
+      });
+      const d = await r.json();
+      if (d.ok === false && d.error) {
+        // Fallback to chat endpoint
+        const fallbackRes = await fetch('/api/eden/chat', { method: 'POST', headers, body: JSON.stringify({ message: q, history: [] }) });
+        const fd = await fallbackRes.json();
+        addMsg('eden', fd.reply || fd.error || 'No response.', fd.toolSteps || [], fd.brain);
+      } else {
+        addMsg('eden', d.reply || d.error || 'No response.', d.toolSteps || [], d.brain);
+      }
+    } catch (e) {
+      addMsg('eden', '⚠️ Error contacting Hermes Agent: ' + e.message);
+    }
   }
 
   $('chatForm').onsubmit = e => {
@@ -455,6 +602,7 @@
 
   loadStatus();
   loadSystemInfo();
+  loadComposioStatus();
   loadDir('.');
   askBrain('Who are you and who built your brain?');
 })();

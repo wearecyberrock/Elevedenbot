@@ -233,6 +233,7 @@ customer data or results. If you are unsure, say so. The operator's role is "${a
     return res.json({
       reply: (out.reply || '').trim() || 'I’m here. Try a command like “open my whatsapp dashboard”.',
       brain: out.brain,
+      toolSteps: out.toolSteps || [],
       ...(out.reason ? { reason: out.reason } : {}),
     });
   } catch (err) {
@@ -449,6 +450,75 @@ app.get('/api/eden/hermes/file/list', (req, res) => {
     const { listDirectory } = require('./modules/platform/hermesSystemTools');
     const result = listDirectory(req.query?.path || '.');
     res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+// ---- HERMES AUTONOMOUS AGENT & COMPOSIO TOOL API ----
+app.post('/api/eden/hermes/run-agent', express.json({ limit: '64kb' }), async (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const { runAgentLoop } = require('./modules/platform/hermesAgentLoop');
+    const out = await runAgentLoop({
+      message: req.body?.message,
+      history: req.body?.history || [],
+      system: req.body?.system || '',
+      maxSteps: req.body?.maxSteps ? Number(req.body.maxSteps) : 6,
+      onStep: (step) => {
+        try {
+          guiLog(`⚡ Hermes Agent [Step ${step.stepIndex}]: ${step.tool} (${step.durationMs}ms)`, '#33c3f0');
+        } catch {}
+      }
+    });
+    res.json(out);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+app.get('/api/eden/hermes/composio/status', async (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const composio = require('./modules/platform/composioBridge');
+    const status = await composio.getComposioStatus();
+    res.json(status);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+app.post('/api/eden/hermes/composio/install', async (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    guiLog('📦 Starting Composio installer...', '#33c3f0');
+    const composio = require('./modules/platform/composioBridge');
+    const result = await composio.installComposio();
+    guiLog(result.ok ? '✓ Composio installer completed!' : '⚠️ Composio installer failed: ' + result.stderr, result.ok ? '#2fcb92' : '#ff6b5b');
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+app.post('/api/eden/hermes/composio/key', express.json({ limit: '16kb' }), (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const composio = require('./modules/platform/composioBridge');
+    const saved = composio.saveApiKey(req.body?.key);
+    guiLog('🔑 Saved COMPOSIO_API_KEY to .env successfully!', '#2fcb92');
+    res.json(saved);
+  } catch (e) {
+    res.status(400).json({ ok: false, error: e.message });
+  }
+});
+
+app.post('/api/eden/hermes/composio/execute', express.json({ limit: '64kb' }), async (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const composio = require('./modules/platform/composioBridge');
+    const out = await composio.executeAction(req.body?.actionName, req.body?.params);
+    res.json(out);
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
   }
