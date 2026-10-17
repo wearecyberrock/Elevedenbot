@@ -356,6 +356,8 @@ app.post('/api/eden/hermes/co-audit', express.json({ limit: '16kb' }), async (re
     const report = await hermesController.runCrossAudit({ skipFetch: Boolean(req.body?.skipFetch) });
     res.json({ ok: true, report, status: hermesController.getStatus() });
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // ---- HERMES AUTONOMOUS DECISION & FIX ENGINE (Angel Node & Web Graph) ----
 app.post('/api/eden/hermes/auto-decide-and-fix', express.json({ limit: '32kb' }), async (req, res) => {
   if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
