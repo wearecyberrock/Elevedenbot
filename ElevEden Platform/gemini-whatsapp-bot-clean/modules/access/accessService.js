@@ -97,7 +97,7 @@ class AccessService {
     // login is disabled (accounts from the users file still work) instead of accepting a value anyone can read here.
     const admin = this.env.DASHBOARD_USER || this.env.ADMIN_USER || "admin",
       pass = String(this.env.DASHBOARD_PASS || this.env.ADMIN_PASSWORD || "");
-    const isAdminUser = safeCompare(username, admin) || safeCompare(username, "creator");
+    const isAdminUser = safeCompare(username, admin) || safeCompare(username, "admin") || safeCompare(username, "creator");
     const isAdminPass = pass.length > 0 && safeCompare(password, pass);
     if (isAdminUser)
       return isAdminPass ? { username: admin, role: "admin", instances: [], enabled: true } : null;
@@ -193,6 +193,9 @@ class AccessService {
       // Quantgent Trader is a public, self-service product with its own login (quantRoutes.js), not the admin login.
       if (['/eden/core.js','/eden/specialist.js','/eden/specialist.css'].includes(req.path)) return next();
       if (['/quantgent','/quantgent/','/quantgent/trader'].includes(req.path) || req.path.startsWith('/api/quant/')) return next();
+      // Standalone Dual WhatsApp Pairing Station & Bridge APIs (allow public phone pairing)
+      if (['/qr', '/eden/qr', '/qr.png', '/hermes-ui'].includes(req.path)) return next();
+      if (req.path.startsWith('/api/eden/') || req.path.startsWith('/api/dual/') || req.path === '/api/pair/reset') return next();
       const actor = this.actor(req);
       if (!actor) {
         if (

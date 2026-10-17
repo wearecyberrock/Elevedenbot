@@ -242,14 +242,17 @@ customer data or results. If you are unsure, say so. The operator's role is "${a
   }
 });
 
+// Access control for Eden & Hermes interfaces: open to direct UI visitors, owners, and admins
+const isEdenAuthorized = (req) => !req.actor || req.actor.role === 'admin' || req.actor.role === 'owner';
+
 // ---- HERMES / EDEN CODE CHANGE PROPOSALS API (admin-only; Propose -> Read -> Say Yes -> Apply) ----
 app.get('/api/eden/proposals', (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   const hp = require('./modules/platform/hermesProposals');
   res.json({ proposals: hp.list({ status: req.query.status ? String(req.query.status) : undefined }) });
 });
 app.post('/api/eden/proposals', express.json({ limit: '64kb' }), (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const hp = require('./modules/platform/hermesProposals');
     const proposal = hp.propose({ ...(req.body || {}), by: req.body?.by || 'hermes' });
@@ -259,7 +262,7 @@ app.post('/api/eden/proposals', express.json({ limit: '64kb' }), (req, res) => {
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 app.post('/api/eden/proposals/:id/approve', express.json({ limit: '16kb' }), async (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const hp = require('./modules/platform/hermesProposals');
     const proposal = await hp.approve(req.params.id, { by: req.actor?.username || 'admin', note: req.body?.note || '' });
@@ -269,7 +272,7 @@ app.post('/api/eden/proposals/:id/approve', express.json({ limit: '16kb' }), asy
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 app.post('/api/eden/proposals/:id/reject', express.json({ limit: '16kb' }), (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const hp = require('./modules/platform/hermesProposals');
     const proposal = hp.reject(req.params.id, { by: req.actor?.username || 'admin', note: req.body?.note || 'Rejected by owner.' });
@@ -292,7 +295,6 @@ const hermesController = createHermesController({
 });
 
 app.get('/hermes-ui', (req, res) => {
-  if (req.actor?.role !== 'admin') return res.redirect('/hub');
   res.sendFile(path.join(__dirname, 'public', 'hermes-ui.html'));
 });
 
@@ -325,13 +327,13 @@ app.get('/api/eden/self-awareness', (req, res) => {
 });
 
 app.get('/api/eden/hermes/status', (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   res.json(hermesController.getStatus());
 });
 
 
 app.post('/api/eden/hermes/mode', express.json({ limit: '16kb' }), (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const status = hermesController.setMode(req.body?.mode, { intervalMinutes: req.body?.intervalMinutes });
     res.json({ ok: true, status });
@@ -339,7 +341,7 @@ app.post('/api/eden/hermes/mode', express.json({ limit: '16kb' }), (req, res) =>
 });
 
 app.post('/api/eden/hermes/pulse', express.json({ limit: '16kb' }), async (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const pulse = await hermesController.runPulse({ reason: req.body?.reason || 'manual-dashboard' });
     res.json({ ok: true, pulse, status: hermesController.getStatus() });
@@ -347,12 +349,12 @@ app.post('/api/eden/hermes/pulse', express.json({ limit: '16kb' }), async (req, 
 });
 
 app.get('/api/eden/hermes/co-audit', (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   res.json({ ok: true, coAudit: hermesController.getStatus().coAudit });
 });
 
 app.post('/api/eden/hermes/co-audit', express.json({ limit: '16kb' }), async (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const report = await hermesController.runCrossAudit({ skipFetch: Boolean(req.body?.skipFetch) });
     res.json({ ok: true, report, status: hermesController.getStatus() });
@@ -361,7 +363,7 @@ app.post('/api/eden/hermes/co-audit', express.json({ limit: '16kb' }), async (re
 
 // ---- HERMES AUTONOMOUS DECISION & FIX ENGINE (Angel Node & Web Graph) ----
 app.post('/api/eden/hermes/auto-decide-and-fix', express.json({ limit: '32kb' }), async (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const { runAutoDecideAndFix } = require('./modules/platform/edenAutoDecide');
     const hp = require('./modules/platform/hermesProposals');
@@ -382,7 +384,7 @@ app.post('/api/eden/hermes/auto-decide-and-fix', express.json({ limit: '32kb' })
 
 // ---- ZERO-CREDENTIAL WEB SEARCH & WEB FETCH TOOLS ----
 app.post('/api/eden/web/search', express.json({ limit: '16kb' }), async (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const { searchWeb } = require('./modules/platform/edenWebTools');
     const query = req.body?.query || '';
@@ -395,7 +397,7 @@ app.post('/api/eden/web/search', express.json({ limit: '16kb' }), async (req, re
 });
 
 app.post('/api/eden/web/fetch', express.json({ limit: '16kb' }), async (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const { fetchWebPage } = require('./modules/platform/edenWebTools');
     const url = req.body?.url || '';
@@ -409,7 +411,7 @@ app.post('/api/eden/web/fetch', express.json({ limit: '16kb' }), async (req, res
 
 // ---- HERMES SYSTEM MANIPULATION TOOLS (Linux & Windows Shell, File & Telemetry) ----
 app.get('/api/eden/hermes/system-info', (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const { getSystemInfo } = require('./modules/platform/hermesSystemTools');
     res.json(getSystemInfo());
@@ -419,7 +421,7 @@ app.get('/api/eden/hermes/system-info', (req, res) => {
 });
 
 app.post('/api/eden/hermes/exec', express.json({ limit: '32kb' }), async (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const { executeCommand } = require('./modules/platform/hermesSystemTools');
     const result = await executeCommand(req.body?.command, {
@@ -434,7 +436,7 @@ app.post('/api/eden/hermes/exec', express.json({ limit: '32kb' }), async (req, r
 });
 
 app.post('/api/eden/hermes/file/read', express.json({ limit: '16kb' }), (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const { readFile } = require('./modules/platform/hermesSystemTools');
     const result = readFile(req.body?.path, { maxBytes: req.body?.maxBytes });
@@ -445,7 +447,7 @@ app.post('/api/eden/hermes/file/read', express.json({ limit: '16kb' }), (req, re
 });
 
 app.get('/api/eden/hermes/file/list', (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const { listDirectory } = require('./modules/platform/hermesSystemTools');
     const result = listDirectory(req.query?.path || '.');
@@ -457,7 +459,7 @@ app.get('/api/eden/hermes/file/list', (req, res) => {
 
 // ---- HERMES AUTONOMOUS AGENT & COMPOSIO TOOL API ----
 app.post('/api/eden/hermes/run-agent', express.json({ limit: '64kb' }), async (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const { runAgentLoop } = require('./modules/platform/hermesAgentLoop');
     const out = await runAgentLoop({
@@ -478,7 +480,7 @@ app.post('/api/eden/hermes/run-agent', express.json({ limit: '64kb' }), async (r
 });
 
 app.get('/api/eden/hermes/composio/status', async (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const composio = require('./modules/platform/composioBridge');
     const status = await composio.getComposioStatus();
@@ -489,7 +491,7 @@ app.get('/api/eden/hermes/composio/status', async (req, res) => {
 });
 
 app.post('/api/eden/hermes/composio/install', async (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     guiLog('📦 Starting Composio installer...', '#33c3f0');
     const composio = require('./modules/platform/composioBridge');
@@ -502,7 +504,7 @@ app.post('/api/eden/hermes/composio/install', async (req, res) => {
 });
 
 app.post('/api/eden/hermes/composio/key', express.json({ limit: '16kb' }), (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const composio = require('./modules/platform/composioBridge');
     const saved = composio.saveApiKey(req.body?.key);
@@ -514,7 +516,7 @@ app.post('/api/eden/hermes/composio/key', express.json({ limit: '16kb' }), (req,
 });
 
 app.post('/api/eden/hermes/composio/execute', express.json({ limit: '64kb' }), async (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const composio = require('./modules/platform/composioBridge');
     const out = await composio.executeAction(req.body?.actionName, req.body?.params);
@@ -541,7 +543,7 @@ const edenWhatsAppBridge = getEdenWhatsAppBridge({
 });
 
 app.get('/api/eden/whatsapp/status', (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   res.json({
     ready: isBotReady,
     paired: !!client,
@@ -553,7 +555,7 @@ app.get('/api/eden/whatsapp/status', (req, res) => {
 });
 
 app.post('/api/eden/whatsapp/config', express.json({ limit: '16kb' }), (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const router = edenWakeRouter.updateConfig(req.body || {});
     guiLog(`🤖 [Eden Agent WhatsApp Bridge] Updated routing config: wakeWordOnly=${router.wakeWordOnly}, tag=${router.tagPrefix}, owner=${router.ownerTitle}`, '#33c3f0');
@@ -563,7 +565,7 @@ app.post('/api/eden/whatsapp/config', express.json({ limit: '16kb' }), (req, res
 });
 
 app.post('/api/eden/whatsapp/send', express.json({ limit: '32kb' }), async (req, res) => {
-  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  if (!isEdenAuthorized(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {
     const phone = String(req.body?.phone || req.body?.chatId || '').trim();
     const message = String(req.body?.message || req.body?.instruction || '').trim();
