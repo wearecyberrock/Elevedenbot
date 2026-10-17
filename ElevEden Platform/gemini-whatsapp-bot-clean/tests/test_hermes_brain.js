@@ -330,7 +330,7 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
     assert.match(mdOut, /Ping-Pong Cross-Audit Protocol/, 'Markdown ledger contains protocol');
     console.log('  9. Hermes Multi-Agent Cross-Audit & Hardening Handshake Engine (Antigravity <-> Codex <-> Hermes) ✓');
 
-    console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge, owner-approved proposals, scheduled Sekki defense controller, and Eden WhatsApp Wake-Word Router.');
+    console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge, owner-approved proposals, scheduled Sekki defense controller, Eden WhatsApp Wake-Word Router, Multi-Agent Live Hardening Guard, and Hermes Co-Audit Handshake.');
   } finally {
     fake.close();
   }

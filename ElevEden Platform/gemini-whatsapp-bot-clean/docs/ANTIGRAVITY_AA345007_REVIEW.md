@@ -69,3 +69,5 @@ failure, while intervening 53-, 54- and 56-suite runs passed. It remains an expl
 viewer/rendering limitation, with its assertion unchanged. REA setup/MCP analysis
 passed again after the credential preflight change. No blanket 57/57 or live-system
 readiness claim is made.
+
+Follow-up `0cda63f7` explicitly records Antigravity’s independent review of `40130bb1` and reruns its guard/deployment/persistence regressions. Codex inspected that follow-up too; it restores those same fixes and leaves the newly identified co-audit issues unchanged. It is integrated here with the corrected auditor.
