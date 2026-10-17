@@ -17,6 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const { edenAnswer } = require('./hermesBrain');
+const { atomicWriteJson, safeReadJson } = require('./liveHardeningGuard');
 const { creatorNumbers, isAdminSender } = require('../access/adminNumbers');
 
 const DEFAULT_TRIGGERS = [
@@ -46,31 +47,23 @@ function loadConfig() {
     triggers: [...DEFAULT_TRIGGERS],
     updatedAt: null,
   };
-  if (!fs.existsSync(f)) return defaults;
-  try {
-    const raw = JSON.parse(fs.readFileSync(f, 'utf8'));
-    return {
-      enabled: raw.enabled !== false,
-      wakeWordOnly: Boolean(raw.wakeWordOnly),
-      tagPrefix: String(raw.tagPrefix || '[Eden]').trim() || '[Eden]',
-      ownerTitle: String(raw.ownerTitle || 'Mr. Russell').trim() || 'Mr. Russell',
-      triggers: Array.isArray(raw.triggers) && raw.triggers.length
-        ? raw.triggers.map((t) => String(t || '').trim().toLowerCase()).filter(Boolean)
-        : [...DEFAULT_TRIGGERS],
-      updatedAt: raw.updatedAt || null,
-    };
-  } catch {
-    return defaults;
-  }
+  const raw = safeReadJson(f, null);
+  if (!raw || typeof raw !== 'object') return defaults;
+  return {
+    enabled: raw.enabled !== false,
+    wakeWordOnly: Boolean(raw.wakeWordOnly),
+    tagPrefix: String(raw.tagPrefix || '[Eden]').trim() || '[Eden]',
+    ownerTitle: String(raw.ownerTitle || 'Mr. Russell').trim() || 'Mr. Russell',
+    triggers: Array.isArray(raw.triggers) && raw.triggers.length
+      ? raw.triggers.map((t) => String(t || '').trim().toLowerCase()).filter(Boolean)
+      : [...DEFAULT_TRIGGERS],
+    updatedAt: raw.updatedAt || null,
+  };
 }
 
 function saveConfig(cfg) {
-  const f = configPath();
-  fs.mkdirSync(path.dirname(f), { recursive: true });
   const next = { ...cfg, updatedAt: new Date().toISOString() };
-  const tmp = f + '.' + process.pid + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(next, null, 2));
-  fs.renameSync(tmp, f);
+  atomicWriteJson(configPath(), next);
   return next;
 }
 
@@ -185,15 +178,16 @@ function createEdenWakeRouter({
   }
 
   function updateConfig(patch = {}) {
-    if (typeof patch.enabled === 'boolean') config.enabled = patch.enabled;
-    if (typeof patch.wakeWordOnly === 'boolean') config.wakeWordOnly = patch.wakeWordOnly;
-    if (typeof patch.tagPrefix === 'string' && patch.tagPrefix.trim()) config.tagPrefix = patch.tagPrefix.trim();
-    if (typeof patch.ownerTitle === 'string' && patch.ownerTitle.trim()) config.ownerTitle = patch.ownerTitle.trim();
+    const next = { ...config };
+    if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled;
+    if (typeof patch.wakeWordOnly === 'boolean') next.wakeWordOnly = patch.wakeWordOnly;
+    if (typeof patch.tagPrefix === 'string' && patch.tagPrefix.trim()) next.tagPrefix = patch.tagPrefix.trim();
+    if (typeof patch.ownerTitle === 'string' && patch.ownerTitle.trim()) next.ownerTitle = patch.ownerTitle.trim();
     if (Array.isArray(patch.triggers)) {
       const cleaned = patch.triggers.map((t) => String(t || '').trim().toLowerCase()).filter(Boolean);
-      if (cleaned.length) config.triggers = cleaned;
+      if (cleaned.length) next.triggers = cleaned;
     }
-    config = saveConfig(config);
+    config = saveConfig(next);
     return getConfig();
   }
 

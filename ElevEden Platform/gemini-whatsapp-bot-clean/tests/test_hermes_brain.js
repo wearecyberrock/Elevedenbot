@@ -271,6 +271,47 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
     assert.match(outbound.formattedText, /^\[Eden\] /, 'outbound text to contact is tagged with [Eden]');
     console.log('  7. Eden Wake-Word Router: "Hey Eden" / "Yow Eden" / voice notes, shared chat filter, [Eden] tag, Mr. Russell addressing & direct contact texting ✓');
 
+    // 8. Live-Server & Multi-Agent Concurrency Hardening Guard (Antigravity + ChatGPT/Codex simultaneous work protection)
+    const {
+      atomicWriteJson,
+      safeReadJson,
+      verifyRepoSyntaxAndConflicts,
+      checkAngelFileCollisions,
+    } = require('../modules/platform/liveHardeningGuard');
+
+    const stateTestFile = path.join(tmpDir, 'concurrent-state.json');
+    atomicWriteJson(stateTestFile, { step: 1, ok: true });
+    atomicWriteJson(stateTestFile, { step: 2, ok: true }); // creates .bak of step 1
+    assert.equal(safeReadJson(stateTestFile).step, 2);
+    // Simulate a torn/corrupted write from a simultaneous process — safeReadJson automatically recovers from .bak!
+    fs.writeFileSync(stateTestFile, '{corrupted_half_written_json', 'utf8');
+    assert.equal(safeReadJson(stateTestFile).step, 1, 'automatically recovers from .bak when main JSON is mid-write or corrupted');
+
+    // Syntax & Git conflict marker gate
+    const goodJs = path.join(tmpDir, 'good.js');
+    const conflictJs = path.join(tmpDir, 'conflict.js');
+    const badSyntaxJs = path.join(tmpDir, 'bad.js');
+    fs.writeFileSync(goodJs, 'const x = 1 + 2;\nmodule.exports = x;\n', 'utf8');
+    fs.writeFileSync(conflictJs, '<<<<<<< HEAD\nconst a = 1;\n=======\nconst a = 2;\n>>>>>>> branch\n', 'utf8');
+    fs.writeFileSync(badSyntaxJs, 'function broken( { return 1; }\n', 'utf8');
+
+    assert.equal(verifyRepoSyntaxAndConflicts(tmpDir, ['good.js']).ok, true);
+    const conflictCheck = verifyRepoSyntaxAndConflicts(tmpDir, ['conflict.js']);
+    assert.equal(conflictCheck.ok, false);
+    assert.equal(conflictCheck.issues[0].type, 'conflict_marker');
+    const syntaxCheck = verifyRepoSyntaxAndConflicts(tmpDir, ['bad.js']);
+    assert.equal(syntaxCheck.ok, false);
+    assert.equal(syntaxCheck.issues[0].type, 'syntax_error');
+
+    // Cross-agent file collision detection via Angel board
+    const tCodex = angelLib.apply('add', { title: 'Codex live edit', files: ['modules/quantgent/quantEngine.js'], for: 'codex' }, 'you');
+    angelLib.apply('claim', { task: tCodex.id, text: 'Editing quantEngine.js' }, 'codex');
+    const col = checkAngelFileCollisions(tmpDir, ['modules/quantgent/quantEngine.js', 'index.js'], 'antigravity');
+    assert.equal(col.hasCollision, true);
+    assert.equal(col.collisions[0].owner, 'codex');
+    assert.deepEqual(col.collisions[0].overlappingFiles, ['modules/quantgent/quantEngine.js']);
+    console.log('  8. Multi-Agent Live Hardening Guard: atomic JSON + .bak shadow recovery, Git conflict & AST syntax gate, and Angel cross-agent collision detection ✓');
+
     console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge, owner-approved proposals, scheduled Sekki defense controller, and Eden WhatsApp Wake-Word Router.');
   } finally {
     fake.close();

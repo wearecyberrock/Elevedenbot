@@ -16,6 +16,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const angelLib = require('../../angel/lib');
 const { askHermes, hermesConfig } = require('./hermesBrain');
+const { atomicWriteJson, checkAngelFileCollisions } = require('./liveHardeningGuard');
 
 const FORBIDDEN_PATTERNS = [
   /^\.env($|\.)/i,
@@ -74,11 +75,7 @@ function loadStore() {
 }
 
 function saveStore(store) {
-  const f = proposalsFile();
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  const tmp = f + '.' + process.pid + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(store, null, 2));
-  fs.renameSync(tmp, f);
+  atomicWriteJson(proposalsFile(), store);
   writeMarkdown(store);
 }
 
@@ -214,6 +211,9 @@ async function executeApprovedProposal(proposal, { env = process.env, askHermesI
   if (!cfg && askHermesImpl === askHermes) {
     return { executed: false, status: 'approved', message: 'Approved by owner. Queued for Hermes to apply on the server once HERMES_API_URL and HERMES_API_KEY are active.' };
   }
+  const collision = checkAngelFileCollisions(path.join(__dirname, '..', '..'), proposal.files, proposal.by);
+  if (!collision.available) throw new Error('Angel file ownership cannot be verified; restore the task board before execution.');
+  if (collision.hasCollision) throw new Error('Approved files are being edited by another Angel agent; defer execution until its task is released.');
   const system = 'You are Eden (Hermes Agent) working in the live Eden repository on the server. '
     + 'The owner has just said YES and APPROVED your code change proposal ' + proposal.id + '. '
     + 'Follow AGENTS.md strictly: '
@@ -242,6 +242,9 @@ async function approve(id, { by = 'you', note = '', execute = true, env = proces
   if (!p) throw new Error('No proposal ' + cleanId + '.');
   if (by && String(by).toLowerCase() === p.by) throw new Error('Hermes cannot approve its own code change proposal; only the owner/admin can say Yes.');
   if (!['pending', 'approved', 'failed'].includes(p.status)) throw new Error(`Proposal ${p.id} is already ${p.status}.`);
+  if (execute && store.proposals.some(other => other.id !== p.id && other.status === 'executing' && other.files.some(file => p.files.includes(file)))) {
+    throw new Error('Another executing proposal has overlapping files; wait for it to finish.');
+  }
 
   // Persist the in-flight state before yielding, so double-clicks cannot apply twice.
   p.status = execute ? 'executing' : 'approved';

@@ -28,10 +28,18 @@ const { createEdenWakeRouter } = require('../modules/platform/edenWakeRouter');
     await assert.rejects(hp.approve(p.id, { by: 'admin', env: {}, askHermesImpl }), /executing/);
     assert.throws(() => hp.reject(p.id, { by: 'admin' }), /executing/);
     const newer = hp.propose({ title: 'Keep concurrent proposal', files: ['other.js'], plan: 'Another change.' });
+    const overlapping = hp.propose({ title: 'Overlapping change', files: ['index.js'], plan: 'Wait for the first change.' });
+    await assert.rejects(hp.approve(overlapping.id, { by: 'admin', env: {}, askHermesImpl }), /overlapping/);
     finish('Completed fixture execution.');
     assert.equal((await executing).status, 'applied');
     assert.equal(calls, 1);
     assert.equal(hp.get(newer.id).status, 'pending', 'completion cannot overwrite newer proposals');
+    const angel = require('../angel/lib');
+    const task = angel.apply('add', { title: 'Other agent editing index', files: ['ElevEden Platform/gemini-whatsapp-bot-clean/index.js'], for: 'codex' }, 'you');
+    angel.apply('claim', { task: task.id, text: 'Fixture edit' }, 'codex');
+    const collision = await hp.approve(overlapping.id, { by: 'admin', env: {}, askHermesImpl });
+    assert.equal(collision.status, 'failed');
+    assert.equal(calls, 1, 'colliding agent ownership blocks the Hermes request itself');
 
     const pulse = await ctl.runPulse({ skipGit: true, env: {} });
     assert.equal(pulse.ok, false, 'missing scan is not healthy');
@@ -46,6 +54,17 @@ const { createEdenWakeRouter } = require('../modules/platform/edenWakeRouter');
     assert.equal(router.matchWakeTrigger('Hey Edenburg how are you?').matched, false);
     router.updateConfig({ tagPrefix: '[Assistant]' });
     assert(router.isEdenTaggedMessage('[Assistant] Hey Eden check status'), 'custom prefix prevents self-replies');
+    const rename = fs.renameSync;
+    try {
+      fs.renameSync = (src, dst) => {
+        if ([process.env.EDEN_WAKE_ROUTER_FILE, process.env.HERMES_CONTROLLER_FILE].includes(dst)) throw Object.assign(new Error('Fixture busy state'), { code: 'EBUSY' });
+        return rename(src, dst);
+      };
+      assert.throws(() => router.updateConfig({ enabled: false }), /busy/);
+      assert.equal(router.getConfig().enabled, true, 'failed persistence does not change active routing');
+      assert.throws(() => ctl.setMode('off'), /busy/);
+      assert.equal(ctl.getStatus().mode, 'auto', 'failed persistence does not change active scheduling');
+    } finally { fs.renameSync = rename; }
     assert(await router.isOwnerSender({ from: '18765550001@c.us' }));
     assert(!await router.isOwnerSender({ from: '18765550002@c.us', getContact: async () => ({ number: '18765550002', name: 'Shakir Russell' }) }));
     assert(!await router.isOwnerSender({ from: '109053598531679@lid', getContact: async () => ({ number: '18765550002', name: 'Mr. Russell' }) }));

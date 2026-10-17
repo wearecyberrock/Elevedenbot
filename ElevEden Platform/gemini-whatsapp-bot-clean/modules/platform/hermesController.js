@@ -8,35 +8,29 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { hermesConfig, askHermes } = require('./hermesBrain');
 const hermesProposals = require('./hermesProposals');
+const { atomicWriteJson, safeReadJson, isGitBusy, verifyGitRevisionSyntaxAndConflicts } = require('./liveHardeningGuard');
 
 const VALID_MODES = ['off', 'auto', '24/7'];
 const stateFile = () => process.env.HERMES_CONTROLLER_FILE || path.join(__dirname, '..', '..', 'data', 'hermes-controller.json');
 
 function loadPersisted() {
   const f = stateFile();
-  if (!fs.existsSync(f)) return { mode: 'auto', intervalMinutes: 30, useExistingModel: true, lastPulseAt: null, lastGitSync: null, lastDefenseScore: null };
-  try {
-    const raw = JSON.parse(fs.readFileSync(f, 'utf8'));
-    const mode = VALID_MODES.includes(raw.mode) ? raw.mode : 'auto';
-    return {
-      mode,
-      intervalMinutes: Math.max(2, Math.min(240, Number(raw.intervalMinutes) || (mode === '24/7' ? 5 : 30))),
-      useExistingModel: raw.useExistingModel !== false,
-      lastPulseAt: raw.lastPulseAt || null,
-      lastGitSync: raw.lastGitSync || null,
-      lastDefenseScore: raw.lastDefenseScore ?? null,
-    };
-  } catch {
-    return { mode: 'auto', intervalMinutes: 30, useExistingModel: true, lastPulseAt: null, lastGitSync: null, lastDefenseScore: null };
-  }
+  const defaults = { mode: 'auto', intervalMinutes: 30, useExistingModel: true, lastPulseAt: null, lastGitSync: null, lastDefenseScore: null };
+  const raw = safeReadJson(f, null);
+  if (!raw || typeof raw !== 'object') return defaults;
+  const mode = VALID_MODES.includes(raw.mode) ? raw.mode : 'auto';
+  return {
+    mode,
+    intervalMinutes: Math.max(2, Math.min(240, Number(raw.intervalMinutes) || (mode === '24/7' ? 5 : 30))),
+    useExistingModel: raw.useExistingModel !== false,
+    lastPulseAt: raw.lastPulseAt || null,
+    lastGitSync: raw.lastGitSync || null,
+    lastDefenseScore: raw.lastDefenseScore ?? null,
+  };
 }
 
 function savePersisted(data) {
-  const f = stateFile();
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  const tmp = f + '.' + process.pid + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
-  fs.renameSync(tmp, f);
+  atomicWriteJson(stateFile(), data);
 }
 
 function execCmd(bin, args, { cwd, timeout = 15000 } = {}) {
@@ -78,28 +72,43 @@ function createHermesController({
    * 1. Git Self-Update: fetch and fast-forward pull from origin/main when working tree is clean.
    */
   async function runGitSync() {
+    const at = new Date().toISOString();
+    const busy = isGitBusy(repoRoot);
+    if (busy.busy) {
+      const skipped = { at, fetched: false, pulled: false, updated: false, status: 'deferred_agent_busy', note: busy.reason };
+      persisted.lastGitSync = skipped;
+      savePersisted(persisted);
+      return skipped;
+    }
     const fetchRes = await execCmd('git', ['fetch', 'origin'], { cwd: repoRoot, timeout: 15000 });
     const statusRes = await execCmd('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: repoRoot, timeout: 6000 });
-    const headBefore = (await execCmd('git', ['rev-parse', '--short', 'HEAD'], { cwd: repoRoot, timeout: 5000 })).stdout;
-    let pulled = false, pullNote = 'Working tree has local edits; fetched origin without overwriting.';
+    const headBefore = (await execCmd('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, timeout: 5000 })).stdout;
+    let pulled = false, status = 'skipped', note = 'Working tree has local edits; fetched without overwriting.';
     if (!fetchRes.ok || !statusRes.ok) {
-      pullNote = 'Git sync unavailable: ' + (fetchRes.stderr || statusRes.stderr).slice(0, 150);
+      status = 'failed';
+      note = 'Git sync unavailable: ' + (fetchRes.stderr || statusRes.stderr).slice(0, 150);
     } else if (!statusRes.stdout) {
-      const pullRes = await execCmd('git', ['pull', '--ff-only'], { cwd: repoRoot, timeout: 20000 });
-      pulled = pullRes.ok;
-      pullNote = pullRes.ok ? (pullRes.stdout || 'Up to date with origin.') : ('Fetch ok; pull skipped: ' + pullRes.stderr.slice(0, 120));
+      const candidate = await execCmd('git', ['rev-parse', '@{upstream}'], { cwd: repoRoot, timeout: 5000 });
+      const checked = candidate.ok && verifyGitRevisionSyntaxAndConflicts(repoRoot, candidate.stdout);
+      const currentHead = await execCmd('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, timeout: 5000 });
+      const currentStatus = await execCmd('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: repoRoot, timeout: 5000 });
+      if (!checked || !checked.ok) {
+        status = 'failed';
+        note = 'Incoming revision was not applied: ' + (checked ? checked.issues[0].message : candidate.stderr).slice(0, 150);
+      } else if (isGitBusy(repoRoot).busy || !currentHead.ok || currentHead.stdout !== headBefore || !currentStatus.ok || currentStatus.stdout) {
+        status = 'deferred_agent_busy';
+        note = 'Repository changed during validation; update deferred.';
+      } else {
+        // Apply the exact validated revision. Never reset a live tree after an async pull.
+        const merged = await execCmd('git', ['merge', '--ff-only', candidate.stdout], { cwd: repoRoot, timeout: 20000 });
+        pulled = merged.ok;
+        status = merged.ok ? 'synced' : 'failed';
+        note = merged.ok ? (merged.stdout || 'Up to date.') : merged.stderr;
+      }
     }
-    const headAfter = (await execCmd('git', ['rev-parse', '--short', 'HEAD'], { cwd: repoRoot, timeout: 5000 })).stdout;
-    const syncInfo = {
-      at: new Date().toISOString(),
-      fetched: fetchRes.ok,
-      pulled,
-      headBefore,
-      headAfter,
-      updated: Boolean(headBefore && headAfter && headBefore !== headAfter),
-      status: !fetchRes.ok || !statusRes.ok ? 'failed' : pulled ? 'synced' : 'skipped',
-      note: pullNote.slice(0, 200),
-    };
+    const headAfter = (await execCmd('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, timeout: 5000 })).stdout;
+    const syncInfo = { at, fetched: fetchRes.ok, pulled, headBefore, headAfter,
+      updated: Boolean(headBefore && headAfter && headBefore !== headAfter), status, note: note.slice(0, 200) };
     persisted.lastGitSync = syncInfo;
     savePersisted(persisted);
     return syncInfo;
@@ -269,13 +278,14 @@ function createHermesController({
   function setMode(mode, { intervalMinutes } = {}) {
     const cleanMode = String(mode || '').trim().toLowerCase();
     if (!VALID_MODES.includes(cleanMode)) throw new Error('Mode must be "off", "auto", or "24/7".');
-    persisted.mode = cleanMode;
+    const next = { ...persisted, mode: cleanMode };
     if (intervalMinutes != null) {
-      persisted.intervalMinutes = Math.max(2, Math.min(240, Number(intervalMinutes) || 30));
+      next.intervalMinutes = Math.max(2, Math.min(240, Number(intervalMinutes) || 30));
     } else {
-      persisted.intervalMinutes = cleanMode === '24/7' ? 5 : 30;
+      next.intervalMinutes = cleanMode === '24/7' ? 5 : 30;
     }
-    savePersisted(persisted);
+    savePersisted(next);
+    persisted = next;
     scheduleTimer();
     const status = getStatus();
     onUpdate(status);

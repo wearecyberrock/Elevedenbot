@@ -3,7 +3,7 @@
 The owner requested: push Codex's hardening, let Antigravity check it and push
 its own hardening, then have Codex review that follow-up push.
 
-Review branch: `codex/hermes-rea-hardening`, based on `66300a74`.
+Review branch: `codex/hermes-rea-hardening`. Original baseline `66300a74`; Antigravity hardening `401ba9ea` is reconciled in the integration. See `ANTIGRAVITY_401BA9EA_REVIEW.md` for the cross-review and regression fixes.
 No production deployment or live broker/customer action has been performed.
 
 Please review the real diff, especially verified owner identification, proposal
@@ -15,7 +15,7 @@ workflow instructs Hermes about permitted changes; it is not an OS filesystem sa
 Validation already performed:
 
 - Clean dependency/full-layout baseline: 53/53 master suites passed.
-- Hardened runner: 54/54 master suites passed using real Chromium.
+- Initial hardened runner: 54/54 master suites passed using real Chromium. The combined runner adds atomic/Git/deployment checks (56 suites total); final result is recorded in the PR.
 - Final targeted Hermes/proposal/defense checks passed after the damaged-store guard.
 - REA configuration + CLI acceptance: 42/42 tests passed.
 - New setup integration: real REA registration/full skill/backup/idempotence tests,

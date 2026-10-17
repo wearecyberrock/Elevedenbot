@@ -603,14 +603,30 @@ let playbookText = "";
 let huntPlaybookText = "";
 let examplesText = "";
 
+function safeReadKnowledgeText(filePath, currentVal = '') {
+  if (!fs.existsSync(filePath)) return currentVal;
+  try {
+    const next = fs.readFileSync(filePath, 'utf8');
+    // Never overwrite valid in-memory knowledge with a 0-byte mid-write truncation or a file containing merge conflicts
+    if (!next.trim() && currentVal) return currentVal;
+    if (/^(?:<{7}\s|={7}\s*$|>{7}\s)/m.test(next)) {
+      console.warn(`⚠️ [LiveHardeningGuard] Blocked hot-reload of ${path.basename(filePath)} due to unresolved Git conflict markers.`);
+      return currentVal;
+    }
+    return next;
+  } catch {
+    return currentVal;
+  }
+}
+
 function loadKnowledgeFiles() {
   try {
-    if (fs.existsSync(SYSTEM_PROMPT_FILE)) systemPromptText = fs.readFileSync(SYSTEM_PROMPT_FILE, 'utf8');
-    if (fs.existsSync(BUSINESS_FILE)) businessFactsText = fs.readFileSync(BUSINESS_FILE, 'utf8');
-    if (fs.existsSync(PLAYBOOK_FILE)) playbookText = fs.readFileSync(PLAYBOOK_FILE, 'utf8');
-    if (fs.existsSync(HUNT_PLAYBOOK_FILE)) huntPlaybookText = fs.readFileSync(HUNT_PLAYBOOK_FILE, 'utf8');
-    if (fs.existsSync(EXAMPLES_FILE)) examplesText = fs.readFileSync(EXAMPLES_FILE, 'utf8');
-    if (fs.existsSync(ARCHITECTURE_FILE)) architectureText = fs.readFileSync(ARCHITECTURE_FILE, 'utf8');
+    systemPromptText = safeReadKnowledgeText(SYSTEM_PROMPT_FILE, systemPromptText);
+    businessFactsText = safeReadKnowledgeText(BUSINESS_FILE, businessFactsText);
+    playbookText = safeReadKnowledgeText(PLAYBOOK_FILE, playbookText);
+    huntPlaybookText = safeReadKnowledgeText(HUNT_PLAYBOOK_FILE, huntPlaybookText);
+    examplesText = safeReadKnowledgeText(EXAMPLES_FILE, examplesText);
+    architectureText = safeReadKnowledgeText(ARCHITECTURE_FILE, architectureText);
     console.log("📜 All knowledge files (system prompt, business, playbook, hunt mode, examples) loaded!");
   } catch (e) {
     console.error("Error loading knowledge files:", e);
@@ -647,18 +663,24 @@ function writeConfigFile(file, text, { actor = 'system', reason = 'edit' } = {})
   const tracked = [PLAYBOOK_FILE, SYSTEM_PROMPT_FILE, BUSINESS_FILE, HUNT_PLAYBOOK_FILE].includes(file);
   if (tracked) configVersions.snapshot({ actor, reason });
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file + '.tmp', text, 'utf8');
-  fs.renameSync(file + '.tmp', file);
+  const tmpFile = file + '.' + process.pid + '.tmp';
+  fs.writeFileSync(tmpFile, text, 'utf8');
+  fs.renameSync(tmpFile, file);
   loadKnowledgeFiles();
 }
 
-// Watch knowledge folder for live hot-reloading without restarts
+// Watch knowledge folder for live hot-reloading without restarts (debounced & ignores .tmp/.bak/.lock files)
 const knowledgeDir = path.join(__dirname, 'knowledge');
+let knowledgeReloadTimer = null;
 if (fs.existsSync(knowledgeDir)) {
   fs.watch(knowledgeDir, (eventType, filename) => {
-    console.log(`🔄 Knowledge file ${filename} modified! Hot-reloading...`);
-    loadKnowledgeFiles();
-    updateGUIKeys();
+    if (filename && /\.(?:tmp|bak|lock)$/i.test(filename)) return;
+    clearTimeout(knowledgeReloadTimer);
+    knowledgeReloadTimer = setTimeout(() => {
+      console.log(`🔄 Knowledge file ${filename || ''} modified! Hot-reloading safely...`);
+      loadKnowledgeFiles();
+      updateGUIKeys();
+    }, 150);
   });
 }
 
