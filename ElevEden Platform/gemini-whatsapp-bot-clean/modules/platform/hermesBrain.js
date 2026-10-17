@@ -16,36 +16,71 @@ function hermesConfig(env = process.env) {
   return { url, key, timeoutMs, model: String(env.HERMES_MODEL_NAME || 'hermes-agent') };
 }
 
-/** One request to Hermes's /chat/completions. Throws with a readable reason on any failure; never invents text. */
+const { exec } = require('child_process');
+
+function askHermesCLI(message) {
+  return new Promise((resolve, reject) => {
+    const cwd = '/opt/Elevedenbot/ElevEden Platform/eden-agent';
+    const escaped = JSON.stringify(String(message || ''));
+    const env = {
+      ...process.env,
+      PATH: `/root/.local/bin:/root/.hermes/tools/venv/bin:/usr/local/bin:/usr/bin:/bin:${process.env.PATH || ''}`,
+    };
+    exec(`hermes chat -q ${escaped} -z`, { cwd, env, timeout: 120000, maxBuffer: 10 * 1024 * 1024 }, (err, stdout) => {
+      if (!err && stdout && stdout.trim()) {
+        return resolve(stdout.trim());
+      }
+      exec(`./scripts/run-in-hermes-env ./hermes chat -q ${escaped} -z`, { cwd, env, timeout: 120000, maxBuffer: 10 * 1024 * 1024 }, (err2, stdout2, stderr2) => {
+        if (err2 || !stdout2 || !stdout2.trim()) {
+          return reject(new Error((err2 && err2.message) || stderr2 || 'Hermes CLI returned empty output'));
+        }
+        resolve(stdout2.trim());
+      });
+    });
+  });
+}
+
+/** One request to Hermes's /chat/completions with automatic CLI fallback. */
 async function askHermes({ system = '', history = [], message, env = process.env, fetchImpl = globalThis.fetch }) {
   const cfg = hermesConfig(env);
-  if (!cfg) throw new Error('Hermes is not configured (HERMES_API_URL and HERMES_API_KEY).');
-  if (typeof fetchImpl !== 'function') throw new Error('This Node.js has no fetch; use Node 18 or newer.');
-  const messages = [
-    ...(system ? [{ role: 'system', content: String(system) }] : []),
-    ...(Array.isArray(history) ? history : []).slice(-12).map((h) => ({ role: h && h.role === 'assistant' ? 'assistant' : 'user', content: String((h && h.content) || '').slice(0, 4000) })),
-    { role: 'user', content: String(message || '') },
-  ];
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), cfg.timeoutMs);
-  try {
-    const response = await fetchImpl(cfg.url + '/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.key },
-      body: JSON.stringify({ model: cfg.model, messages, stream: false }),
-      signal: controller.signal,
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error('Hermes answered HTTP ' + response.status + (data && data.error && data.error.message ? ': ' + String(data.error.message).slice(0, 200) : ''));
-    const text = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-    if (typeof text !== 'string' || !text.trim()) throw new Error('Hermes returned no text.');
-    return text.trim();
-  } catch (e) {
-    if (e && e.name === 'AbortError') throw new Error('Hermes did not answer within ' + Math.round(cfg.timeoutMs / 1000) + ' s.');
-    throw e;
-  } finally {
-    clearTimeout(timer);
+  let httpError = null;
+  if (cfg && typeof fetchImpl === 'function') {
+    const messages = [
+      ...(system ? [{ role: 'system', content: String(system) }] : []),
+      ...(Array.isArray(history) ? history : []).slice(-12).map((h) => ({ role: h && h.role === 'assistant' ? 'assistant' : 'user', content: String((h && h.content) || '').slice(0, 4000) })),
+      { role: 'user', content: String(message || '') },
+    ];
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.min(cfg.timeoutMs, 10000));
+    try {
+      const response = await fetchImpl(cfg.url + '/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.key },
+        body: JSON.stringify({ model: cfg.model, messages, stream: false }),
+        signal: controller.signal,
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok) {
+        const text = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        if (typeof text === 'string' && text.trim()) return text.trim();
+      }
+    } catch (e) {
+      httpError = e;
+    } finally {
+      clearTimeout(timer);
+    }
   }
+
+  // Dual Fallback: Execute Hermes directly via CLI (-q and -z oneshot)
+  try {
+    const cliOutput = await askHermesCLI(message);
+    if (cliOutput) return cliOutput;
+  } catch (cliErr) {
+    if (httpError) throw httpError;
+    throw cliErr;
+  }
+
+  throw new Error('Hermes did not answer via HTTP or CLI.');
 }
 
 /**
