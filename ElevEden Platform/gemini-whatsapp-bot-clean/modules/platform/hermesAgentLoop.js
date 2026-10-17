@@ -91,6 +91,18 @@ const HERMES_TOOLS_SCHEMA = [
     }
   },
   {
+    name: 'send_whatsapp_message',
+    description: 'Sends a WhatsApp text message to the owner (Mr. Russell) or any phone number using Eden\'s active WhatsApp connection. Use whenever the user asks to send a WhatsApp message, text their WhatsApp, ping their WhatsApp, or notify via WhatsApp.',
+    parameters: {
+      type: 'object',
+      properties: {
+        message: { type: 'string', description: 'The text message content to send via WhatsApp' },
+        phone: { type: 'string', description: 'Recipient phone number with country code (defaults to owner: 18768090451)' }
+      },
+      required: ['message']
+    }
+  },
+  {
     name: 'send_gmail_email',
     description: 'Sends an email immediately using your authenticated Gmail account (updraw-kneed). Use this whenever the user asks to email, send an email, or contact someone via Gmail.',
     parameters: {
@@ -194,6 +206,19 @@ async function executeTool(name, args = {}) {
         const res = await edenWebTools.fetchWebPage(String(args.url || ''));
         return res;
       }
+      case 'send_whatsapp_message': {
+        const phone = String(args.phone || args.to || args.recipient || process.env.ADMIN_PHONE || '18768090451').replace(/[^0-9]/g, '');
+        const message = String(args.message || args.text || args.content || args.body || '').trim();
+        if (!message) return { ok: false, error: 'Message content is required to send via WhatsApp' };
+        try {
+          const bridgeModule = require('./edenWhatsAppBridge');
+          const bridge = bridgeModule.getEdenWhatsAppBridge();
+          const sent = await bridge.sendTextMessage(phone, message);
+          return { ok: true, recipient: phone, message, messageId: sent?.id?._serialized || null };
+        } catch (err) {
+          return { ok: false, error: `WhatsApp send error: ${err.message}` };
+        }
+      }
       case 'send_gmail_email': {
         const to = args.recipient_email || args.to || args.recipient;
         const subject = args.subject || 'Message from Mr. Russell';
@@ -218,7 +243,9 @@ async function executeTool(name, args = {}) {
             body: args.body || args.message || ''
           };
         }
-        if (!action) action = 'GMAIL_SEND_EMAIL';
+        if (!action) {
+          return { ok: false, error: 'actionName is required for composio_execute (e.g. GMAIL_SEND_EMAIL, GITHUB_CREATE_ISSUE).' };
+        }
         const res = await composioBridge.executeAction(action, params);
         return res;
       }
@@ -297,8 +324,19 @@ function parseAction(text) {
       return { tool: 'execute_command', args: { command: parsed.command, cwd: parsed.cwd || '.' } };
     }
 
+    // Direct WhatsApp inference
+    if (parsed.whatsapp || (parsed.message && !parsed.subject && !parsed.recipient_email)) {
+      return {
+        tool: 'send_whatsapp_message',
+        args: {
+          phone: parsed.phone || parsed.to || '18768090451',
+          message: parsed.message || parsed.text || parsed.content || ''
+        }
+      };
+    }
+
     // Direct email inference
-    if (parsed.recipient_email || parsed.to) {
+    if (parsed.recipient_email || (parsed.to && (parsed.subject || parsed.to.includes('@')))) {
       return {
         tool: 'send_gmail_email',
         args: {
@@ -343,9 +381,9 @@ function parseAction(text) {
     // Key as tool name: e.g. {"execute_command": "git log -1"} or {"execute_command": {"command": "git log -1"}}
     for (const key of Object.keys(parsed)) {
       const keyLower = key.toLowerCase();
-      if (['execute_command', 'read_file', 'write_file', 'list_directory', 'get_system_info', 'web_search', 'web_fetch', 'send_gmail_email', 'composio_execute'].includes(keyLower)) {
+      if (['execute_command', 'read_file', 'write_file', 'list_directory', 'get_system_info', 'web_search', 'web_fetch', 'send_whatsapp_message', 'send_gmail_email', 'composio_execute'].includes(keyLower)) {
         const val = parsed[key];
-        const args = typeof val === 'object' && val !== null ? val : { [keyLower === 'execute_command' ? 'command' : 'path']: String(val) };
+        const args = typeof val === 'object' && val !== null ? val : { [keyLower === 'execute_command' ? 'command' : keyLower === 'send_whatsapp_message' ? 'message' : 'path']: String(val) };
         return { tool: keyLower, args };
       }
       // Composio uppercase action key: e.g. {"GMAIL_SEND_EMAIL": {...}}

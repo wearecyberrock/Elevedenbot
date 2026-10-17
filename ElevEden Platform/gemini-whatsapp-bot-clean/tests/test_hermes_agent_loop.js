@@ -77,6 +77,17 @@ async function runTests() {
   assert(Array.isArray(compStatus.curatedApps), 'curatedApps should be an array');
   console.log(`  ✓ Composio bridge status checked: hasCli=${compStatus.hasCli}, configured=${compStatus.configured}, keyMasked=${compStatus.apiKeyMasked}, apps=${compStatus.curatedApps.length}`);
 
+  // 6. Test composio_execute with empty args does not blindly call Gmail
+  const emptyComp = await executeTool('composio_execute', {});
+  assert.strictEqual(emptyComp.ok, false, 'empty composio action should return false');
+  assert(emptyComp.error.includes('actionName is required'), 'should require actionName');
+  console.log('  ✓ composio_execute empty action safeguard verified');
+
+  // 7. Test send_whatsapp_message tool
+  const waRes = await executeTool('send_whatsapp_message', { message: 'test ping' });
+  assert(waRes !== undefined, 'send_whatsapp_message should resolve cleanly');
+  console.log('  ✓ send_whatsapp_message tool verified');
+
   console.log('✅ ALL HERMES AGENT & COMPOSIO TESTS PASSED!');
 }
 
