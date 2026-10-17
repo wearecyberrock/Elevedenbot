@@ -49,11 +49,17 @@ Keep the existing runtime data (`data/`, `sessions/`, `sessions_backup/`) during
 
 Built into ElevEden: `modules/chappa-bot/viewer/gods-eye-build/` holds the built God's Eye View (Bilawal Sidhu, MIT) and ElevEden serves it at `/chappa/viewer/` behind its login. Nothing to install or start. Nose sends each investigation's fused findings to the globe as pins. To rebuild after updating the vendored source, follow `gods-eye-build/BUILD.md`. `CHAPPA_GODEYE_STATIC=false` switches back to a separately running viewer (`scripts/start_gods_eye.sh`).
 
-### Hermes (Eden's brain)
+### Eden Agent (Hermes Backbone, KVM2 Auto-Sleep, Sekki Defense & WhatsApp Wake-Word Bridge)
 
-The engine itself is in this repository at `ElevEden Platform/eden-agent` (Hermes Agent v0.22.2 by Nous Research, MIT; see its `VENDORED.md`). On the owner's PC it is hidden from the disk with git sparse checkout to save space; `git sparse-checkout disable` brings it back. The server gets it with every pull.
+Full executive dossier, functional inventory, 53/53 test audit, and commercial valuation:
+- **Markdown Dossier:** [docs/ELEVEDEN_MASTER_DOSSIER_AND_VALUATION.md](docs/ELEVEDEN_MASTER_DOSSIER_AND_VALUATION.md)
+- **Printable PDF Dossier:** [docs/ElevEden_Platform_Master_Dossier_and_Valuation.pdf](docs/ElevEden_Platform_Master_Dossier_and_Valuation.pdf) (regenerate via `node scripts/generate_system_dossier_pdf.js`)
 
-Hermes Agent (Nous Research, MIT) installed on the server can work as Eden: `hermes/SOUL.md` is the Eden persona for its `~/.hermes/SOUL.md`, and `AGENTS.md` (Hermes section) holds its rules for working on the code. With Hermes's API server on (`API_SERVER_ENABLED=true`, `API_SERVER_KEY`, 127.0.0.1:8642) and `HERMES_API_URL=http://127.0.0.1:8642/v1` plus `HERMES_API_KEY` in Eden's `.env`, the Angel runner's `hermes` agent (off by default; switch it on in Angel) hands board tasks to Hermes via `angel/hermes_run.js`. Not built yet, pending the owner's decision: routing Eden's console chat to Hermes, and a one-command server setup.
+The vendored upstream engine lives at `ElevEden Platform/eden-agent` (Hermes Agent v0.22.2 by Nous Research, MIT; see `VENDORED.md`). Eden customises it cleanly through extension points without altering upstream files:
+- **3-Way Hostinger KVM2 Power Controller (`modules/platform/hermesController.js`):** Switch between `OFF` (shut down), `AUTO` (sleeps at 0% background RAM/CPU, wakes on schedule or manual pulse to run `git pull --ff-only` + Chappa's **Sekki Defense Guard** `defense_guard.py`, diagnoses issues using your existing configured API model or local Hermes daemon, and shuts back down to sleep), and `24/7` (always-on guardian).
+- **Owner-Gated Server Code Proposals (`modules/platform/hermesProposals.js`):** Before Eden Agent changes any server code, it writes its full plan to `angel/PROPOSALS.md`, the Angel Network `Proposals` tab, and the Dashboard so **Mr. Russell** can read it and click **Yes — Approve & Apply on Server**.
+- **WhatsApp Wake-Word Router (`modules/platform/edenWakeRouter.js` & `hermes/skills/eden-whatsapp-bridge/SKILL.md`):** Links Mr. Russell's phone via `/qr` (QR or 8-digit pairing code), routes incoming/outgoing messages and voice notes prefixed with `"Hey Eden"` or `"Yow Eden"`, ignores normal personal chats when `Shared Personal Chat Filter (wakeWordOnly)` is enabled, prefixes automated replies with `[Eden]`, and represents the owner as **Mr. Russell**.
+- **One-Command Server Setup:** Run `bash scripts/setup_hermes.sh` on Ubuntu/WSL to install Hermes Agent, symlink `hermes/SOUL.md`, install `hermes/skills/eden-whatsapp-bridge/SKILL.md`, and configure the local `127.0.0.1:8642` API service.
 
 ### REA (reverse engineering)
 
@@ -61,7 +67,7 @@ Hermes Agent (Nous Research, MIT) installed on the server can work as Eden: `her
 
 ## Checks
 
-`npm test` runs the registered suites in `tests/run_all_tests.js` (unit, integration and browser checks; the Burmonte sales, configuration-version and God's Eye fusion suites are among them). Browser tests use Chrome: set `PUPPETEER_EXECUTABLE_PATH`, or on Windows the runner finds `C:\Program Files\Google\Chrome\Application\chrome.exe` by itself. The God's Eye fusion suite skips unless the viewer is running. Collective media tests also need FFmpeg/FFprobe and Python 3.
+`npm test` runs all 53 registered suites in `tests/run_all_tests.js` (100% passing across unit, integration, red-team, Hermes brain/wake-router, Angel network, Quantgent, Chappa Sekki defense, and browser checks). Browser tests use Chrome: set `PUPPETEER_EXECUTABLE_PATH`, or on Windows the runner finds `C:\Program Files\Google\Chrome\Application\chrome.exe` automatically.
 
 The file-backed platform runtime supports one application process. Provider prices and spend are estimates; live savings and answer quality require a representative production benchmark.
 

@@ -35,3 +35,9 @@ Here is your technical self-awareness and how your internal subsystems function:
 - **Reverse Proxy & Domain:** Cloudflare for edge DNS, SSL/TLS encryption, and DDoS mitigation routing traffic to the internal Express dashboard port 3000.
 - **Chromium Linux Dependencies:** Mandatory apt packages required for headless Puppeteer: `libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2`.
 - **Session Preservation Rule:** GitHub Actions pull and deploy scripts must strictly exclude `.wwebjs_auth/`, `.wwebjs_cache/`, and `.env` to maintain persistent WhatsApp pairing across deployments.
+
+## 7. EDEN AGENT (HERMES BACKBONE), WHATSAPP WAKE-WORD ROUTER & SEKKI DEFENSE
+- **Eden Agent Controller (`modules/platform/hermesController.js`):** Supports 3 power modes for Hostinger KVM2 efficiency (`off`, `auto`, `24/7`). In `auto` mode, Eden Agent sleeps at 0% background CPU/RAM, wakes to run `git pull --ff-only` and Chappa's **Sekki Defense Guard** (`modules/chappa-bot/scripts/defense_guard.py`), diagnoses issues via your existing configured API model or local Hermes daemon, stages server code proposals in `angel/PROPOSALS.md` for **Mr. Russell's** explicit **Yes** approval (`modules/platform/hermesProposals.js`), and shuts back down to sleep.
+- **WhatsApp Wake-Word Router (`modules/platform/edenWakeRouter.js`):** Routes incoming/outgoing messages and voice notes starting with `"Hey Eden"`, `"Yow Eden"`, `"Yo Eden"`, or `"Ok Eden"` to Eden Agent, prefixes automated responses with `[Eden]` (with self-loop protection), addresses/represents the owner as **Mr. Russell**, and ignores normal personal chats when `wakeWordOnly` is enabled.
+- **Master Documentation & Valuation Dossier:** Stored at `docs/ELEVEDEN_MASTER_DOSSIER_AND_VALUATION.md` and `docs/ElevEden_Platform_Master_Dossier_and_Valuation.pdf`.
+
