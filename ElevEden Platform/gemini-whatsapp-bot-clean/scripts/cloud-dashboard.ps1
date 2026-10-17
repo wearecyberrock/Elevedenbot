@@ -98,14 +98,14 @@ function Main {
     if (-not $Menu) { Open-Dashboard $c; return }
     while ($true) {
         Write-Host "`nElevEden Cloud - $($c.host)"
-        Write-Host '1 Open dashboard | 2 Check/start bot | 3 Restart bot'
+        Write-Host '1 Open dashboard | 2 Check/start bot | 3 Pull updates from GitHub & restart (deploy_cloud.sh)'
         Write-Host '4 Reset dashboard admin login | 5 Check admin login | 6 Connection settings | 0 Exit'
         $choice = Read-Host 'Choose [1]'
         $sudo = if ($c.user -eq 'root') {''} else {'sudo '}
         switch ($choice) {
             {$_ -eq '' -or $_ -eq '1'} { Open-Dashboard $c }
             '2' { Invoke-Remote $c ($sudo + 'systemctl start ' + $c.service + ' && systemctl status ' + $c.service + ' --no-pager -n 8') }
-            '3' { Invoke-Remote $c ($sudo + 'systemctl restart ' + $c.service + ' && systemctl status ' + $c.service + ' --no-pager -n 8') }
+            '3' { Invoke-Remote $c ("cd -- '" + $c.appPath + "' && " + $sudo + "bash scripts/deploy_cloud.sh && systemctl status " + $c.service + " --no-pager -n 8") }
             '4' { Invoke-Remote $c ("cd -- '$($c.appPath)' && " + $sudo + "python3 scripts/cloud-admin.py --reset --service $($c.service) --username shakiradmin") }
             '5' { Invoke-Remote $c ("cd -- '$($c.appPath)' && " + $sudo + "python3 scripts/cloud-admin.py --check") }
             '6' { $c = Get-Configuration -Edit }

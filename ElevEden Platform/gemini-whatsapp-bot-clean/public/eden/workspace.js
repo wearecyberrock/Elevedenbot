@@ -31,7 +31,8 @@
    const p=u.pathname,bot=u.searchParams.get('bot');
    if(/chappa/.test(p)||bot==='chappa')return ['chappa','Chappa'];
    if(/quantgent/.test(p)||bot==='quantgent')return ['quantgent','Quantgent'];
-   if(/^\/angel/.test(p))return ['angel','Angel'];
+   if(/^\/hermes-ui/.test(p))return ['angel','Hermes Brain UI'];
+    if(/^\/angel/.test(p))return ['angel','Angel'];
    if(/^\/(studio|bots|business|burmonte|customers|instances)(\/|$)/.test(p))return ['whatsapp','Wahgwan Bot'];
    return ['eden',p==='/system'?'System':p==='/access'?'Users & access':p==='/catalog'?'Catalog':p==='/platform'?'Tasks & budgets':p==='/login'?'Sign in':'Eden'];
   }

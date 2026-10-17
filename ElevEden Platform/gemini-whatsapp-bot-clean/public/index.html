@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><script src="/eden/route.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EDEN AI PLATFORM — PROTOTYPE</title>
+<title>EDEN META-AGENT ORCHESTRATOR — PROTOTYPE</title>
 <link rel="icon" href="/logo.png">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("eleveden-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){document.documentElement.dataset.theme="light"}</script>
 <style>
@@ -323,7 +323,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 <aside class="rail">
   <div class="brand">
     <div class="mark"><img src="/logo-mark.png" alt="ElevEden logo" onerror="this.onerror=null;this.src='/logo.png'"></div>
-    <div><h1>EDEN AI PLATFORM <em>— PROTOTYPE</em></h1><p>Powered by Eden’s Angel</p></div>
+    <div><h1>EDEN META-AGENT ORCHESTRATOR <em>— PROTOTYPE</em></h1><p>Multi-Agent Swarm & Tool Controller · Powered by Hermes & Angel</p></div>
   </div>
   <nav class="tabs" role="tablist" aria-label="Dashboard sections" aria-orientation="horizontal">
     <div class="grp-wrap" role="presentation"><span class="grp" aria-hidden="true">Conversations</span>
@@ -2472,7 +2472,7 @@ function renderQueue(){
   const n = ids.length;
   $('queueSub').textContent = n + ' waiting';
   $('tabCount').textContent = n; $('tabCount').hidden = !n;
-  document.title = (n ? '(' + n + ') ' : '') + 'EDEN AI PLATFORM — PROTOTYPE';
+  document.title = (n ? '(' + n + ') ' : '') + 'EDEN META-AGENT ORCHESTRATOR — PROTOTYPE';
   $('kWait').textContent = n;
   $('kpiWait').className = 'kpi' + (n ? ' alert' : ' ok');
   $('kWaitSub').textContent = n ? 'chats paused for a person' : 'all clear';

@@ -312,6 +312,9 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
     assert.deepEqual(col.collisions[0].overlappingFiles, ['modules/quantgent/quantEngine.js']);
     console.log('  8. Multi-Agent Live Hardening Guard: atomic JSON + .bak shadow recovery, Git conflict & AST syntax gate, and Angel cross-agent collision detection ✓');
 
+    angelLib.apply('release', { task: p2.taskId, text: 'Done testing proposal' }, 'hermes');
+    angelLib.apply('release', { task: tCodex.id, text: 'Done testing collision' }, 'codex');
+
     // 9. Hermes Multi-Agent Cross-Audit & Hardening Handshake Engine (Antigravity <-> Codex <-> Hermes)
     process.env.HERMES_COAUDIT_FILE = path.join(tmpDir, 'hermes-coaudit.json');
     const hermesCoAudit = require('../modules/platform/hermesCoAudit');
