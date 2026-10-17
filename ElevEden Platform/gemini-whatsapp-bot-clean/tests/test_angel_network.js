@@ -144,10 +144,10 @@ const repo = { root: 'Desktop', branch: 'main', changed: 2, remote: 'https://git
       // the angel face at the centre, with its mood
       await page.waitForSelector('#face.angel');
       assert.equal(await page.$('#nodes .node[data-id="eden"]'), null, 'Eden is drawn as the face, not a plain node');
-      assert(await page.$('#face.delegating'), 'wings glow while work is delegated');
+      assert(await page.$('#face.delegating'), 'face glows while work is delegated');
       assert(await page.$('#face.upgrading'), 'the halo pulses while an upgrade runs');
       assert.equal(await page.$('#face.alarm'), null);
-      assert.equal(await page.$$eval('#face .feather', (f) => f.length), 12, 'two wings');
+      assert.equal(await page.$$eval('#face .feather', (f) => f.length), 0, 'wings removed from face');
       assert.equal(await page.$$eval('#face .coil', (c) => c.length), 10, 'ten arc-reactor coil segments');
       assert.match(await page.$eval('#gStatus', (n) => n.textContent), /System status/i, 'HUD system status gauge');
       assert.match(await page.$eval('#gNet', (n) => n.textContent), /Network.*ms/i, 'HUD network latency gauge');

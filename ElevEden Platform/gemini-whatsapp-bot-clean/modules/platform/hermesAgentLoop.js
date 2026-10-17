@@ -144,14 +144,29 @@ async function executeTool(name, args = {}) {
   try {
     switch (name) {
       case 'execute_command': {
-        const cmd = String(args.command || '');
-        const res = await hermesSystemTools.executeCommand(cmd, { cwd: args.cwd || '.' });
+        const cmd = String(
+          typeof args === 'string'
+            ? args
+            : (args.command || args.cmd || args.action || '')
+        ).trim();
+        if (!cmd) {
+          return {
+            ok: false,
+            exitCode: 1,
+            stdout: '',
+            stderr: 'Command string is required and was empty.',
+            error: 'Command string is required and was empty.',
+            durationMs: 0,
+          };
+        }
+        const cwd = (args && typeof args === 'object' && args.cwd) ? args.cwd : '.';
+        const res = await hermesSystemTools.executeCommand(cmd, { cwd });
         return {
-          ok: res.ok,
-          exitCode: res.exitCode,
-          stdout: res.stdout.slice(0, 8000),
-          stderr: res.stderr.slice(0, 2000),
-          durationMs: res.durationMs,
+          ok: Boolean(res && res.ok),
+          exitCode: res && res.exitCode !== undefined ? res.exitCode : (res && res.ok ? 0 : 1),
+          stdout: String((res && res.stdout) || '').slice(0, 8000),
+          stderr: String((res && (res.stderr || res.error)) || '').slice(0, 2000),
+          durationMs: (res && res.durationMs) || (Date.now() - start),
         };
       }
       case 'read_file': {

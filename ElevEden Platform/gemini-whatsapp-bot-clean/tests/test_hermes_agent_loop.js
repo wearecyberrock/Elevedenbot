@@ -41,6 +41,21 @@ async function runTests() {
   assert(cmdRes.stdout.includes('v'), 'node -v should return version');
   console.log(`  ✓ execute_command succeeded with output: ${cmdRes.stdout.trim()}`);
 
+  // 2b. Test robustness: empty command args should never crash with slice error
+  const emptyRes = await executeTool('execute_command', {});
+  assert.strictEqual(emptyRes.ok, false, 'empty command should return ok: false');
+  assert.strictEqual(typeof emptyRes.stdout, 'string', 'emptyRes.stdout must be a string');
+  assert.strictEqual(typeof emptyRes.stderr, 'string', 'emptyRes.stderr must be a string');
+
+  // 2c. Test robustness: direct string arg
+  const strRes = await executeTool('execute_command', 'node -v');
+  assert(strRes.ok, 'direct string command should succeed');
+
+  // 2d. Test robustness: cmd alias arg
+  const aliasRes = await executeTool('execute_command', { cmd: 'node -v' });
+  assert(aliasRes.ok, 'cmd alias should succeed');
+  console.log('  ✓ execute_command robust argument handling and undefined slice protection verified');
+
   // 3. Test executeTool get_system_info
   const sysRes = await executeTool('get_system_info', {});
   assert(sysRes.ok, 'get_system_info should succeed');

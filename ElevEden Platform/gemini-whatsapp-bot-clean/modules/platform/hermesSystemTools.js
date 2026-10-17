@@ -52,8 +52,17 @@ function getSystemInfo() {
  */
 function executeCommand(commandStr, { cwd = REPO_ROOT, timeoutMs = 25000 } = {}) {
   return new Promise((resolve) => {
-    if (!commandStr || typeof commandStr !== 'string') {
-      return resolve({ ok: false, error: 'Command string is required.' });
+    if (!commandStr || typeof commandStr !== 'string' || !commandStr.trim()) {
+      return resolve({
+        ok: false,
+        exitCode: 1,
+        stdout: '',
+        stderr: 'Command string is required.',
+        error: 'Command string is required.',
+        durationMs: 0,
+        command: String(commandStr || ''),
+        shell: os.platform() === 'win32' ? 'powershell.exe' : '/bin/bash',
+      });
     }
 
     const start = Date.now();

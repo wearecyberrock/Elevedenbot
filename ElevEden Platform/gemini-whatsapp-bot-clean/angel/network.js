@@ -166,19 +166,19 @@ function buildNetwork({ board = null, runners = null, repo = null, eden = null, 
   edge({ from: 'brain:persona', to: 'brain:hermes', kind: 'data', label: 'Identity and rules (SOUL.md, AGENTS.md)', state: (hermes && (hermes.configured || hermesActiveMode)) ? 'ok' : 'off', source: 'Eden repository' });
 
   // Native Web & Auto-Decide Tools for Eden Hermes Brain
-  node({ id: 'tool:web_search', label: 'Web Search', layer: 2, parent: 'brain:hermes', kind: 'tool', state: 'ok',
+  node({ id: 'tool:web_search', label: 'Web Search', layer: 2, parent: 'brain:hermes', kind: 'tool', state: inEden ? 'ok' : 'unknown',
     summary: 'Zero-credential DuckDuckGo web search engine for live research and knowledge lookup.',
     details: { 'Provider': 'DuckDuckGo HTML', 'Auth': 'Zero-token / No API key needed' } });
-  node({ id: 'tool:web_fetch', label: 'Web Fetch', layer: 2, parent: 'brain:hermes', kind: 'tool', state: 'ok',
+  node({ id: 'tool:web_fetch', label: 'Web Fetch', layer: 2, parent: 'brain:hermes', kind: 'tool', state: inEden ? 'ok' : 'unknown',
     summary: 'HTML parser and markdown extractor for reading documentation and web pages.',
     details: { 'Engine': 'Eden Web Fetcher', 'Output': 'Clean Markdown text' } });
-  node({ id: 'service:auto_decide', label: 'Auto-Decide & Fix', layer: 2, parent: 'brain:hermes', kind: 'service', state: 'ok',
+  node({ id: 'service:auto_decide', label: 'Auto-Decide & Fix', layer: 2, parent: 'brain:hermes', kind: 'service', state: inEden ? 'ok' : 'unknown',
     summary: 'Autonomous problem detection, decision making, and self-healing engine.',
     details: { 'Engine': 'Hermes SOP Decision Loop', 'Governance': 'Safe auto-heal or Propose -> Read -> Say Yes' } });
   for (const tid of ['tool:web_search', 'tool:web_fetch', 'service:auto_decide']) contains('brain:hermes', tid);
-  edge({ from: 'brain:hermes', to: 'tool:web_search', kind: 'calls', label: 'Live queries and research', state: 'ok', source: 'Eden Brain' });
-  edge({ from: 'brain:hermes', to: 'tool:web_fetch', kind: 'calls', label: 'Reads documentation and web pages', state: 'ok', source: 'Eden Brain' });
-  edge({ from: 'brain:hermes', to: 'service:auto_decide', kind: 'calls', label: 'Triggers autonomous fixes across graph nodes', state: 'ok', source: 'Eden Brain' });
+  edge({ from: 'brain:hermes', to: 'tool:web_search', kind: 'calls', label: 'Live queries and research', state: inEden ? 'ok' : 'unknown', source: 'Eden Brain' });
+  edge({ from: 'brain:hermes', to: 'tool:web_fetch', kind: 'calls', label: 'Reads documentation and web pages', state: inEden ? 'ok' : 'unknown', source: 'Eden Brain' });
+  edge({ from: 'brain:hermes', to: 'service:auto_decide', kind: 'calls', label: 'Triggers autonomous fixes across graph nodes', state: inEden ? 'ok' : 'unknown', source: 'Eden Brain' });
 
   if (inEden) Object.assign(nodes.get('eden').details, { 'Brain': hermes && hermes.healthy ? (hermes.mode ? 'Hermes (' + hermes.mode + ' mode · usual AI model)' : 'Hermes engine (running)') : 'usual AI model (Hermes not running)', 'Hermes version': (hermes && hermes.version) || 'not on this disk' });
 
