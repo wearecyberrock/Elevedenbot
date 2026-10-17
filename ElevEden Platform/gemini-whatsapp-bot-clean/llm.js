@@ -18,11 +18,25 @@ const stats = { openai: 0, gemini: 0, fallbacks: 0, failures: 0, lastError: null
 const usage = require('./usage');
 usage.instrumentGemini();
 
+function autoInitFromEnv() {
+  if (process.env.GEMINI_API_KEY && (!geminiKeys || !geminiKeys.length)) {
+    geminiKeys = [process.env.GEMINI_API_KEY.trim()];
+  }
+  if (process.env.OPENAI_API_KEY && !openaiClient) {
+    try {
+      const { OpenAI } = require('openai');
+      openaiClient = new OpenAI({ apiKey: process.env.OPENAI_API_KEY.trim() });
+    } catch {}
+  }
+}
+autoInitFromEnv();
+
 function configure({ openai, gemini } = {}) {
   if (openai !== undefined) { openaiClient = openai; usage.instrumentOpenAI(openai); }
   if (gemini !== undefined) geminiKeys = gemini || [];
+  autoInitFromEnv();
 }
-function hasOpenAI() { return !!openaiClient; }
+function hasOpenAI() { autoInitFromEnv(); return !!openaiClient; }
 
 function parseJson(text) {
   const t = String(text || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
