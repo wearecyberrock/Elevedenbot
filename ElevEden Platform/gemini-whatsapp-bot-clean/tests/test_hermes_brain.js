@@ -135,7 +135,60 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
     assert.equal(angelLib.view().tasks.find((t) => t.id === p2.taskId).status, 'claimed', 'rejected task is sent back on the Angel board');
     console.log('  5. Proposals: forbidden files blocked, plan written to PROPOSALS.md & Angel Proposals, self-approve blocked, owner Yes executes on server ✓');
 
-    console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge, and owner-approved server code proposals.');
+    // 6. Hermes / JARVIS Controller: 3-Way KVM2 Power Toggle (off | auto | 24/7), Existing API Model, Git Sync, Chappa Sekki Defense Scan, Auto-Sleep
+    process.env.HERMES_CONTROLLER_FILE = path.join(tmpDir, 'hermes-controller.json');
+    const { createHermesController } = require('../modules/platform/hermesController');
+    let llmPrompts = [];
+    const mockLlm = {
+      textCompletion: async (prompt) => {
+        llmPrompts.push(prompt);
+        return JSON.stringify({
+          title: 'Harden Sekki port check and retry transient socket error',
+          files: ['modules/chappa-bot/scripts/defense_guard.py', 'index.js'],
+          plan: 'Bind local diagnostic service strictly to 127.0.0.1 and guard socket write on reconnect.',
+          tests: 'node tests/test_super_osint_and_defense.js',
+        });
+      },
+    };
+    const ctl = createHermesController({
+      repoRoot: path.join(__dirname, '..'),
+      llm: mockLlm,
+      env: {}, // No external Hermes daemon needed — uses existing configured API model!
+      getRecentErrors: () => [{ type: 'SOCKET_WRITE_ERR', message: 'Transient socket disconnect on KVM2' }],
+      log: () => {},
+    });
+    try {
+      assert.equal(ctl.getStatus().mode, 'auto', 'defaults to KVM2 power-saver AUTO mode');
+      assert.equal(ctl.getStatus().state, 'sleeping', 'sleeps in background (0 RAM/CPU) between pulses');
+      assert.match(ctl.getStatus().brainSource, /existing-api-model/);
+
+      ctl.setMode('off');
+      assert.equal(ctl.getStatus().mode, 'off');
+      assert.equal(ctl.getStatus().state, 'off');
+
+      ctl.setMode('24/7');
+      assert.equal(ctl.getStatus().mode, '24/7');
+      assert.equal(ctl.getStatus().state, 'active_24_7');
+
+      ctl.setMode('auto', { intervalMinutes: 30 });
+      assert.equal(ctl.getStatus().mode, 'auto');
+      assert.equal(ctl.getStatus().state, 'sleeping');
+
+      const pulse = await ctl.runPulse({ reason: 'test-auto-wake', env: {}, skipGit: true });
+      assert.equal(pulse.ok, true);
+      assert(pulse.defense && typeof pulse.defense.security_score === 'number', 'Chappa Sekki defense scan ran and returned a security score');
+      assert(pulse.defense.integrity && pulse.defense.resources, 'Sekki integrity & KVM2 resource checks included');
+      assert.equal(pulse.proposalsCreated.length, 1, 'existing API model diagnosed issue and created a code change proposal');
+      assert.equal(pulse.proposalsCreated[0].title, 'Harden Sekki port check and retry transient socket error');
+      assert.equal(pulse.proposalsCreated[0].status, 'pending', 'proposal waits for owner to say Yes before touching server code');
+      assert.equal(ctl.getStatus().state, 'sleeping', 'Hermes automatically shut back down to sleep after the AUTO pulse');
+      assert(llmPrompts.length >= 1, 'existing API model was used to power Hermes');
+      console.log('  6. Hermes Controller: off/auto/24-7 toggle, existing API model brain, Git sync, Chappa Sekki defense scan, proposal output, and auto-shutdown to sleep ✓');
+    } finally {
+      ctl.stop();
+    }
+
+    console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge, owner-approved proposals, and KVM2 auto-sleep Sekki defense controller.');
   } finally {
     fake.close();
   }

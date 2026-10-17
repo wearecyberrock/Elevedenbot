@@ -154,16 +154,16 @@ function buildNetwork({ board = null, runners = null, repo = null, eden = null, 
   // ---- Eden's brain
   const hermes = inEden ? eden.hermes || {} : null;
   node({ id: 'brain:hermes', label: 'Hermes engine', layer: 1, parent: 'eden', kind: 'engine', inner: true,
-    state: !hermes ? 'unknown' : hermes.healthy ? 'ok' : hermes.configured ? 'down' : 'off',
-    summary: !hermes ? unknownHere : hermes.healthy ? 'Hermes Agent is running and answering.' : hermes.configured ? 'Configured, but Hermes did not answer its health check.' : 'In the repository (ElevEden Platform/eden-agent), not running yet.',
-    details: hermes ? { 'Vendored version': hermes.version || 'not on this disk', 'API configured': hermes.configured ? 'yes' : 'no', 'Health': hermes.healthy ? 'ok' : hermes.configured ? 'no answer' : 'not running' } : {} });
+    state: !hermes ? 'unknown' : hermes.state === 'scanning' ? 'active' : hermes.healthy ? 'ok' : hermes.configured ? 'down' : 'off',
+    summary: !hermes ? unknownHere : hermes.healthy ? (hermes.mode === 'auto' ? 'Hermes (JARVIS brain) in AUTO power-saver mode: wakes on pulse, Git syncs, runs Sekki defense scan, proposes fixes, and shuts back down.' : 'Hermes Agent is running and answering.') : hermes.configured ? 'Configured, but Hermes did not answer its health check.' : 'In the repository (ElevEden Platform/eden-agent), not running yet.',
+    details: hermes ? { 'Vendored version': hermes.version || 'not on this disk', 'API configured': hermes.configured ? 'yes' : 'no', 'Health': hermes.healthy ? 'ok' : hermes.configured ? 'no answer' : 'not running', ...(hermes.mode ? { 'Mode': hermes.mode, 'State': hermes.state || 'idle', 'Brain model': hermes.brainSource || 'existing-api-model', ...(hermes.sekkiScore != null ? { 'Sekki defense score': hermes.sekkiScore + '/100' } : {}) } : {}) } : {} });
   node({ id: 'brain:persona', label: 'Eden persona', layer: 1, parent: 'eden', kind: 'config', inner: true, state: inEden ? (eden.persona ? 'ok' : 'off') : 'unknown',
     summary: 'Who Eden is and the lines it never crosses (hermes/SOUL.md), plus AGENTS.md for working on the code.' });
   node({ id: 'brain:rea', label: 'REA', layer: 1, parent: 'eden', kind: 'skill', inner: true, state: inEden ? (eden.rea ? 'off' : 'unknown') : 'unknown',
     summary: eden && eden.rea ? 'Reverse-engineering MCP (morluto/rea 6.5.0) in the repository; not wired into Eden yet.' : 'Not found on this server.' });
   for (const id of ['brain:hermes', 'brain:persona', 'brain:rea']) contains('eden', id);
   edge({ from: 'brain:persona', to: 'brain:hermes', kind: 'data', label: 'Identity and rules (SOUL.md, AGENTS.md)', state: hermes && hermes.configured ? 'ok' : 'off', source: 'Eden repository' });
-  if (inEden) Object.assign(nodes.get('eden').details, { 'Brain': hermes && hermes.healthy ? 'Hermes engine (running)' : 'usual AI model (Hermes not running)', 'Hermes version': (hermes && hermes.version) || 'not on this disk' });
+  if (inEden) Object.assign(nodes.get('eden').details, { 'Brain': hermes && hermes.healthy ? (hermes.mode ? 'Hermes (' + hermes.mode + ' mode · usual AI model)' : 'Hermes engine (running)') : 'usual AI model (Hermes not running)', 'Hermes version': (hermes && hermes.version) || 'not on this disk' });
 
   // ---- Angel: board, runner, agents, tasks, repository
   const tasks = board ? board.tasks || [] : [];

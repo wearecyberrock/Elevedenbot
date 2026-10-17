@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-Chappa Host Defense & Perimeter Security Guard
-Automated vulnerability auditing, attack surface inspection, and brute-force tracking.
+Chappa Sekki — Host Defense, Perimeter & Integrity Guard
+Automated vulnerability auditing, attack surface inspection, brute-force tracking,
+secret/file integrity verification, and KVM2 resource shield.
 """
 
 import sys
@@ -29,8 +30,41 @@ def run_cmd(cmd):
     except Exception as e:
         return f"Error: {e}"
 
+def check_integrity():
+    checks = {
+        "env_file_present": os.path.exists(".env"),
+        "env_git_tracked": False,
+        "baselines_present": os.path.exists(os.path.join("knowledge", "baselines")),
+        "issues": []
+    }
+    tracked = run_cmd("git ls-files .env config/gemini-fallback.env contacts.json chat_memory.json 2>/dev/null")
+    if tracked and not tracked.startswith("Error:"):
+        checks["env_git_tracked"] = True
+        checks["issues"].append(f"[Critical] Secret or customer file tracked by git: {tracked}")
+    return checks
+
+def check_resources():
+    mem_raw = run_cmd("free -m 2>/dev/null")
+    load_raw = run_cmd("cat /proc/loadavg 2>/dev/null")
+    res = {
+        "load_avg": load_raw.split()[0] if load_raw and not load_raw.startswith("Error:") else "N/A",
+        "memory_mb": {},
+        "warnings": []
+    }
+    if mem_raw and "Mem:" in mem_raw:
+        for line in mem_raw.split("\n"):
+            if line.startswith("Mem:"):
+                parts = line.split()
+                if len(parts) >= 7:
+                    total, used, avail = int(parts[1]), int(parts[2]), int(parts[6])
+                    res["memory_mb"] = {"total": total, "used": used, "available": avail}
+                    if total > 0 and (avail / total) < 0.12:
+                        res["warnings"].append(f"[Warning] Low available RAM on server: {avail}MB free of {total}MB.")
+    return res
+
 def audit_host():
     report = {
+        "engine": "Sekki Defense Guard",
         "timestamp": datetime.utcnow().isoformat() + "Z",
         "system": {
             "os": run_cmd("uname -srmo 2>/dev/null || ver"),
@@ -39,13 +73,16 @@ def audit_host():
         },
         "firewall": {
             "ufw_status": run_cmd("ufw status 2>/dev/null || echo 'UFW not installed / unprivileged'"),
-            "status": "active" if "Status: active" in run_cmd("ufw status 2>/dev/null") else "inactive_or_unprivileged"
+            "status": "active" if "Status: active" in run_cmd("ufw status 2>/dev/null") else "inactive_or_unprivileged",
+            "fail2ban": "active" if "active" in run_cmd("systemctl is-active fail2ban 2>/dev/null") else "inactive_or_uninstalled"
         },
         "network_listeners": [],
         "brute_force_attacks": {
             "failed_attempts": 0,
             "top_attacker_ips": []
         },
+        "integrity": check_integrity(),
+        "resources": check_resources(),
         "security_score": 100,
         "recommendations": []
     }
@@ -60,7 +97,6 @@ def audit_host():
                 p = int(match.group(1))
                 if p not in listening_ports and p < 65535:
                     listening_ports.add(p)
-                    # Check if listening on 0.0.0.0 (public)
                     is_public = "0.0.0.0" in line or "*:" in line or "[::]" in line
                     report["network_listeners"].append({"port": p, "public": is_public, "raw": line.strip()})
             except ValueError:
@@ -73,7 +109,8 @@ def audit_host():
         3306: ("MySQL", "High", "MySQL database listening publicly"),
         5432: ("PostgreSQL", "High", "PostgreSQL database listening publicly"),
         6379: ("Redis", "Critical", "Redis open without perimeter isolation"),
-        27017: ("MongoDB", "High", "MongoDB database listening publicly")
+        27017: ("MongoDB", "High", "MongoDB database listening publicly"),
+        8642: ("Hermes-API", "Critical", "Hermes API port exposed publicly; must bind to 127.0.0.1 only")
     }
 
     for item in report["network_listeners"]:
@@ -82,6 +119,14 @@ def audit_host():
             svc, severity, desc = risky_exposed_ports[p]
             report["security_score"] -= 15
             report["recommendations"].append(f"[{severity}] Port {p} ({svc}): {desc}. Bind to 127.0.0.1 or block via UFW.")
+
+    for issue in report["integrity"].get("issues", []):
+        report["security_score"] -= 25
+        report["recommendations"].append(issue)
+
+    for warn in report["resources"].get("warnings", []):
+        report["security_score"] -= 5
+        report["recommendations"].append(warn)
 
     # Parse auth.log / secure for SSH brute force attempts (if Linux)
     auth_log = "/var/log/auth.log"
@@ -108,15 +153,15 @@ def audit_host():
 def render_cli(report):
     print(f"{CYAN}{BOLD}")
     print("==================================================================")
-    print("         🛡️  CHAPPA HOST DEFENSE & PERIMETER AUDITOR             ")
-    print("  Attack Surface • Sockets • SSH Brute Force • Firewall Status   ")
+    print("     🛡️  CHAPPA SEKKI — HOST DEFENSE & PERIMETER AUDITOR          ")
+    print("  Attack Surface • Sockets • SSH Intrusion • Integrity • KVM2     ")
     print("==================================================================")
     print(f"{RESET}")
 
     score = report["security_score"]
     score_color = GREEN if score >= 85 else (YELLOW if score >= 65 else RED)
     print(f"{BOLD}Host:{RESET} {report['system']['hostname']} | {BOLD}OS:{RESET} {report['system']['os']}")
-    print(f"{BOLD}Defense Health Score:{RESET} {score_color}{BOLD}{score} / 100{RESET}\n")
+    print(f"{BOLD}Sekki Defense Score:{RESET} {score_color}{BOLD}{score} / 100{RESET}\n")
 
     print(f"{BOLD}[+] Active Listening Sockets:{RESET}")
     for item in report["network_listeners"][:10]:
@@ -133,6 +178,11 @@ def render_cli(report):
     else:
         print(f"  {GREEN}✔ No aggressive brute force spikes detected in current log.{RESET}")
 
+    integ = report.get("integrity", {})
+    print(f"\n{BOLD}[+] Sekki Secret & Baseline Integrity:{RESET}")
+    print(f"  Git Secret Hygiene: {RED + 'EXPOSED' + RESET if integ.get('env_git_tracked') else GREEN + 'CLEAN (untracked)' + RESET}")
+    print(f"  Playbook Baselines: {GREEN + 'PRESENT' + RESET if integ.get('baselines_present') else YELLOW + 'MISSING' + RESET}")
+
     print(f"\n{BOLD}[+] Hardening & Defense Recommendations:{RESET}")
     if report["recommendations"]:
         for rec in report["recommendations"]:
@@ -140,10 +190,11 @@ def render_cli(report):
     else:
         print(f"  {GREEN}✔ Excellent! No critical open database or insecure services exposed.{RESET}")
 
-    print(f"\n{GRAY}Defense audit completed at {report['timestamp']}.{RESET}\n")
+    print(f"\n{GRAY}Sekki defense audit completed at {report['timestamp']}.{RESET}\n")
 
 def main():
-    parser = argparse.ArgumentParser(description="Chappa Defense Guard")
+    parser = argparse.ArgumentParser(description="Chappa Sekki Defense Guard")
+    parser.add_argument("--mode", choices=["audit", "bruteforce", "integrity", "resources"], default="audit", help="Sekki defense check mode")
     parser.add_argument("--json", action="store_true", help="Output pure JSON format")
     args = parser.parse_args()
 

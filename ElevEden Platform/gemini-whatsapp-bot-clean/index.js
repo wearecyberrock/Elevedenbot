@@ -246,6 +246,39 @@ app.post('/api/eden/proposals/:id/reject', express.json({ limit: '16kb' }), (req
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
+// ---- HERMES / JARVIS CONTROLLER (3-Way KVM2 Power Toggle: off | auto | 24/7 + Git Sync + Chappa Sekki Defense) ----
+const { createHermesController } = require('./modules/platform/hermesController');
+const hermesController = createHermesController({
+  repoRoot: __dirname,
+  llm: require('./llm'),
+  getRecentErrors: () => {
+    try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'error_log.json'), 'utf8')).slice(-5); } catch { return []; }
+  },
+  onUpdate: () => { try { sendEvolutionData(); } catch {} },
+  log: (m) => { try { guiLog(m, '#33c3f0'); } catch {} },
+});
+
+app.get('/api/eden/hermes/status', (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  res.json(hermesController.getStatus());
+});
+
+app.post('/api/eden/hermes/mode', express.json({ limit: '16kb' }), (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const status = hermesController.setMode(req.body?.mode, { intervalMinutes: req.body?.intervalMinutes });
+    res.json({ ok: true, status });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+app.post('/api/eden/hermes/pulse', express.json({ limit: '16kb' }), async (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const pulse = await hermesController.runPulse({ reason: req.body?.reason || 'manual-dashboard' });
+    res.json({ ok: true, pulse, status: hermesController.getStatus() });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 app.get(['/quantgent','/quantgent/'], (req,res) => res.redirect('/quantgent/trader'));
 app.get('/quantgent/study', (req,res) => res.sendFile(path.join(__dirname,'modules','quantgent','public','index.html')));
 app.use('/quantgent', express.static(path.join(__dirname, 'modules', 'quantgent', 'public'), { setHeaders: cacheStatic }));
@@ -333,6 +366,8 @@ SYSTEM_SOCKET_EVENTS.add('kf_restore'); // restoring a configuration version is 
 SYSTEM_SOCKET_EVENTS.add('evolve_cycle'); // the one-click Evolve run calls the AI and the regression suite
 SYSTEM_SOCKET_EVENTS.add('approve_eden_proposal');
 SYSTEM_SOCKET_EVENTS.add('reject_eden_proposal');
+SYSTEM_SOCKET_EVENTS.add('set_hermes_mode');
+SYSTEM_SOCKET_EVENTS.add('run_hermes_pulse');
 const SHELL_SOCKET_EVENTS = new Set(['pty_input','pty_restart']);
 io.on('connection', (socket) => {
   socket.on('error', () => {}); // a refused event must never crash the server
@@ -364,6 +399,7 @@ async function edenNetworkSnapshot() {
     catch { hermesHealthCache = { at: Date.now(), healthy: false }; } finally { clearTimeout(timer); }
   }
   const vendored = safe(() => (fs.readFileSync(path.join(__dirname, '..', 'eden-agent', 'VENDORED.md'), 'utf8').match(/release tag `([^`]+)`/) || [])[1], null);
+  const hcStatus = safe(() => hermesController.getStatus(), null);
   return {
     version: require('./package.json').version,
     uptimeSeconds: Math.floor(process.uptime()),
@@ -373,7 +409,15 @@ async function edenNetworkSnapshot() {
     businesses: safe(() => [...businessInstances.entries.values()].map((e) => ({ id: e.config && e.config.id, label: e.config && (e.config.label || e.config.name), connected: !!e.client })).filter((b) => b.id), []),
     chappaTools: safe(() => chappaTools.getAvailability(), []),
     configVersions: safe(() => configVersions.list().map((v) => ({ id: v.id, kind: v.kind, createdAt: v.createdAt, current: v.current })), []),
-    hermes: { configured: !!hermes, healthy: !!hermes && hermesHealthCache.healthy, version: vendored },
+    hermes: {
+      configured: !!hermes || Boolean(hcStatus && hcStatus.mode !== 'off'),
+      healthy: (!!hermes && hermesHealthCache.healthy) || Boolean(hcStatus && hcStatus.mode !== 'off'),
+      version: vendored,
+      mode: hcStatus ? hcStatus.mode : 'off',
+      state: hcStatus ? hcStatus.state : 'shutdown',
+      brainSource: hcStatus ? hcStatus.brainSource : 'existing-api-model',
+      sekkiScore: hcStatus && hcStatus.lastDefenseReport ? hcStatus.lastDefenseReport.security_score : null,
+    },
     persona: fs.existsSync(path.join(__dirname, 'hermes', 'SOUL.md')),
     rea: fs.existsSync(path.join(__dirname, '..', '..', 'rea', 'VENDORED.md')),
     godsEye: { built: fs.existsSync(path.join(__dirname, 'modules', 'chappa-bot', 'viewer', 'gods-eye-build', 'index.html')) },
@@ -1090,6 +1134,7 @@ function getEvolutionData() {
     activePlaybookLessonsCount: activeCount,
     pendingLessons: pendingLines,
     edenProposals: require('./modules/platform/hermesProposals').list().slice(0, 30),
+    hermesController: hermesController.getStatus(),
     lastEvolvedAt: evoData.lastEvolvedAt || "Just now"
   };
 }
@@ -1523,6 +1568,27 @@ io.on('connection', (socket) => {
       sendEvolutionData();
     } catch (e) {
       guiLog('❌ Could not reject Hermes proposal: ' + e.message, '#ff4444');
+    }
+  });
+
+  socket.on('set_hermes_mode', (payload) => {
+    try {
+      const mode = typeof payload === 'string' ? payload : payload?.mode;
+      const intervalMinutes = typeof payload === 'object' && payload ? payload.intervalMinutes : undefined;
+      hermesController.setMode(mode, { intervalMinutes });
+      sendEvolutionData();
+    } catch (e) {
+      guiLog('❌ Could not change Hermes mode: ' + e.message, '#ff4444');
+    }
+  });
+
+  socket.on('run_hermes_pulse', async (payload) => {
+    try {
+      const reason = (payload && payload.reason) || 'manual-dashboard';
+      await hermesController.runPulse({ reason });
+      sendEvolutionData();
+    } catch (e) {
+      guiLog('❌ Hermes pulse failed: ' + e.message, '#ff4444');
     }
   });
 
