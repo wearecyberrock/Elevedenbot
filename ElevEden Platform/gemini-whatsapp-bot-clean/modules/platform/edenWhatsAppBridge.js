@@ -90,6 +90,13 @@ class EdenWhatsAppBridge {
     };
   }
 
+  async ensureStarted() {
+    if (!this.client && !this.isStarting && this.status !== 'connected') {
+      return this.start();
+    }
+    return true;
+  }
+
   async getQrImageBuffer() {
     if (this.qrString) {
       return await qrcodeWeb.toBuffer(this.qrString, { width: 360, margin: 2 });

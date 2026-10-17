@@ -536,7 +536,6 @@ const edenWakeRouter = createEdenWakeRouter({
 
 const edenWhatsAppBridge = getEdenWhatsAppBridge({
   repoRoot: __dirname,
-  io,
   guiLog: (m, c) => { try { guiLog(m, c || '#38bdf8'); } catch {} },
   getBrowserExecutablePath: () => getBrowserExecutablePath()
 });
@@ -656,6 +655,7 @@ app.get('/export-report', (req, res) => {
 
 const server = http.createServer(app);
 const io = new Server(server);
+edenWhatsAppBridge.setIo(io);
 // Protect WebSocket upgrades and long polling with the same dashboard login.
 io.engine.use((req, res, next) => {
   const actor = access.actor(req);
@@ -3684,9 +3684,10 @@ if (process.env.SKIP_PRIMARY_WHATSAPP !== 'true' && process.env.AUTO_START_PRIMA
 }
 
 // Start Eden Agent WhatsApp Bridge (Simultaneous Second Phone Number)
-if (process.env.AUTO_START_EDEN_WHATSAPP !== 'false' && process.env.SKIP_EDEN_WHATSAPP !== 'true') {
-  console.log('⚡ Initializing Eden Agent WhatsApp Bridge (simultaneous second phone line)...');
-  edenWhatsAppBridge.start().catch(err => console.warn('[Eden WhatsApp Bridge] Init error:', err.message));
+if (process.env.SKIP_EDEN_WHATSAPP !== 'true') {
+  setTimeout(() => {
+    edenWhatsAppBridge.ensureStarted().catch(err => console.warn('[Eden WhatsApp Bridge] Init error:', err.message));
+  }, 4000);
 }
 
 
