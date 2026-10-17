@@ -6,68 +6,96 @@
 <title>Angel · Network</title>
 <style>
   :root{color-scheme:dark;--bg:#070b18;--panel:#0e1430;--panel2:#121a3b;--line:#ffffff16;--line2:#ffffff2c;--ink:#eaf0ff;--muted:#93a0c8;--faint:#66739b;
-    --brand:#2f7cf6;--violet:#7c5cff;--cyan:#33c3f0;--good:#2fcb92;--warn:#f2a33a;--bad:#ff6b5b;--mono:ui-monospace,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",sans-serif}
+    --brand:#2f7cf6;--violet:#7c5cff;--cyan:#33c3f0;--good:#2fcb92;--warn:#f2a33a;--bad:#ff6b5b;--up:#c5a3ff;--gold:#f2c14e;--mono:ui-monospace,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",sans-serif}
   *{box-sizing:border-box;margin:0}
   html,body{height:100%}
   body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans);display:flex;flex-direction:column;overflow:hidden}
-  body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(900px 600px at 50% 45%,#2f7cf614,transparent 65%),radial-gradient(700px 500px at 100% 100%,#7c5cff14,transparent 60%)}
-  header{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);background:#070b18e6;backdrop-filter:blur(10px);flex-wrap:wrap;z-index:5}
+  body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(900px 600px at 45% 45%,#2f7cf614,transparent 65%),radial-gradient(700px 500px at 100% 100%,#7c5cff14,transparent 60%)}
+  header{display:flex;align-items:center;gap:10px;padding:9px 16px;border-bottom:1px solid var(--line);background:#070b18e6;backdrop-filter:blur(10px);flex-wrap:wrap;z-index:5}
   .brand{font:800 18px var(--sans);letter-spacing:-.3px;color:var(--ink);text-decoration:none;white-space:nowrap}.brand b{background:linear-gradient(110deg,var(--cyan),var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
   .crumbs{display:flex;gap:4px;align-items:center;font:600 12px var(--mono);color:var(--faint);flex-wrap:wrap}
   .crumbs button{background:none;border:0;color:var(--cyan);cursor:pointer;font:inherit;padding:2px 4px;border-radius:6px}.crumbs button:hover{background:#33c3f01a}.crumbs .cur{color:var(--ink)}
   .sp{flex:1}
   .menus{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  button,input,select{font:inherit;color:inherit}
+  button,input,select,textarea{font:inherit;color:inherit}
   .menu{display:flex;align-items:center;gap:6px;font:600 11px var(--mono);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
   select,input[type=search]{background:var(--panel2);border:1px solid var(--line2);border-radius:9px;padding:6px 9px;font:500 13px var(--sans);color:var(--ink);text-transform:none;letter-spacing:0}
-  input[type=search]{width:170px}
+  input[type=search]{width:160px}
   .btn{border:1px solid var(--line2);background:var(--panel2);padding:6px 11px;border-radius:9px;cursor:pointer;font-weight:600;font-size:13px;color:var(--ink);text-decoration:none;white-space:nowrap}
-  .btn:hover,.btn:focus-visible{border-color:var(--brand)}.btn.p{border:0;background:linear-gradient(110deg,var(--brand),var(--violet));color:#fff}
+  .btn:hover,.btn:focus-visible{border-color:var(--brand)}.btn.p{border:0;background:linear-gradient(110deg,var(--brand),var(--violet));color:#fff}.btn.g{border-color:#2fcb9266;color:var(--good)}.btn.r{border-color:#ff6b5b66;color:var(--bad)}
+  .btn:disabled{opacity:.5;cursor:default}
   .chip{font:600 11px var(--mono);color:var(--muted);border:1px solid var(--line2);border-radius:999px;padding:4px 10px;white-space:nowrap}.chip.ok{color:var(--good);border-color:#2fcb9255}.chip.bad{color:var(--bad);border-color:#ff6b5b55}
   .dd{position:relative}
   .ddmenu{position:absolute;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:8px;min-width:220px;box-shadow:0 20px 50px #0009;z-index:20}
   .ddmenu label{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:13px}.ddmenu label:hover{background:#ffffff0a}
+  .tabs{display:flex;gap:4px;padding:6px 16px 0;border-bottom:1px solid var(--line);overflow-x:auto}
+  .tabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:8px 12px;cursor:pointer;font-weight:600;white-space:nowrap}
+  .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--cyan)}.tabs button:hover{color:var(--ink)}
+  .badge{display:inline-block;min-width:18px;padding:0 6px;margin-left:6px;border-radius:999px;background:#f2a33a2a;color:var(--warn);font:700 11px/18px var(--mono);text-align:center}
   main{flex:1;display:flex;min-height:0}
-  #stage{position:relative;flex:1;min-width:0;overflow:hidden;cursor:grab}
+  #col{flex:1;min-width:0;display:flex;flex-direction:column}
+  #stage{position:relative;flex:1;min-height:0;overflow:hidden;cursor:grab}
   #stage.dragging{cursor:grabbing}
+  #panel{flex:1;min-height:0;overflow:auto;padding:16px 20px}
+  [hidden]{display:none!important}
   svg{width:100%;height:100%;display:block;user-select:none}
-  .ring{fill:none;stroke:#ffffff0d;stroke-width:1}
-  .ring.d{stroke-dasharray:2 7}
-  .spin{transform-box:fill-box;transform-origin:center;animation:spin 60s linear infinite}
-  @keyframes spin{to{transform:rotate(360deg)}}
-  .edge{fill:none;stroke-width:1.6;opacity:.75;transition:opacity .2s}
-  .edge.contains{stroke:#ffffff1f;stroke-width:1}
-  .edge.k-data{stroke:var(--cyan)}.edge.k-calls{stroke:#a48bff}.edge.k-delegates{stroke:var(--warn)}.edge.k-changes{stroke:#ff9eb5}
-  .edge.s-off{stroke-dasharray:3 6;opacity:.35}.edge.s-unknown{stroke-dasharray:1 5;opacity:.4}.edge.s-down{stroke:var(--bad)}
-  .edge.s-active{stroke-dasharray:7 9;animation:flow 1.1s linear infinite;stroke-width:2.2;opacity:.95}
-  @keyframes flow{to{stroke-dashoffset:-16}}
+  .ring{fill:none;stroke:#ffffff0d;stroke-width:1}.ring.d{stroke-dasharray:2 7}
+  .edge{fill:none;stroke-width:1.8;opacity:.8;transition:opacity .2s}
+  .edge.contains{stroke:#ffffff1c;stroke-width:1}
+  .c-data{stroke:#33c3f0}.c-calls{stroke:#a48bff}.c-delegates{stroke:#7fd8b2}.c-changes{stroke:#ff9eb5}
+  .c-green{stroke:var(--good);stroke-width:2.6;opacity:1}
+  .c-red{stroke:var(--bad);stroke-width:2.4;opacity:1;animation:alarm 1.1s ease-in-out infinite}
+  .c-amber{stroke:var(--warn);stroke-width:2}
+  .c-pulse{stroke:var(--up);opacity:1;animation:pulse 1.3s ease-in-out infinite}
+  .c-off{stroke:#66739b;stroke-dasharray:3 6;opacity:.45}.c-unknown{stroke:#55607f;stroke-dasharray:1 5;opacity:.5}
+  .flow{stroke-dasharray:7 9;animation:flow 1.1s linear infinite}
+  @keyframes flow{to{stroke-dashoffset:-16}}@keyframes alarm{50%{opacity:.25}}@keyframes pulse{50%{stroke-width:5;opacity:.45}}
   .ehit{fill:none;stroke:transparent;stroke-width:14;cursor:pointer}.ehit.thin{stroke-width:6}
-  .ehit:hover+.edge,.edge.sel{opacity:1;stroke-width:3}
+  .edge.sel{opacity:1;stroke-width:3.4}
   .node{cursor:pointer}
   .node .halo{fill:none;stroke-width:2}
   .node .core{fill:#0c1330;stroke:#ffffff26;stroke-width:1}
   .node text{fill:var(--ink);font:600 17px var(--sans);paint-order:stroke;stroke:#070b18;stroke-width:5px;stroke-linejoin:round;pointer-events:none}
-  .node text.l0{font:800 26px var(--sans)}.node text.l1{font:700 21px var(--sans)}.node text.l3{font:500 14px var(--sans);fill:var(--muted)}
+  .node text.l1{font:700 21px var(--sans)}.node text.l3,.node text.inner{font:500 14px var(--sans);fill:var(--muted)}
   .node .glyph{font:800 18px var(--mono);fill:var(--ink);stroke:none;text-anchor:middle;dominant-baseline:central}
   .node.ghost .core{fill:none;stroke-dasharray:3 4}.node.ghost text{fill:var(--faint);font-style:italic}
   .node.sel .halo{stroke-width:4}.node:focus{outline:none}.node:focus-visible .core{stroke:var(--cyan);stroke-width:2}
-  .node.s-active .halo{animation:breathe 1.8s ease-in-out infinite}
-  @keyframes breathe{50%{stroke-opacity:.35}}
+  .node.s-active .halo,.node.s-upgrading .halo{animation:breathe 1.6s ease-in-out infinite}.node.s-down .halo{animation:alarm 1.1s ease-in-out infinite}
+  @keyframes breathe{50%{stroke-opacity:.3}}
   svg.hl .node:not(.hl),svg.hl .edge:not(.hl){opacity:.28}
   svg.hl .node.hl text{fill:#fff}
   svg.searching .node:not(.match){opacity:.15}
-  @media (prefers-reduced-motion:reduce){.edge.s-active,.node.s-active .halo,.spin{animation:none}}
-  .zoom{position:absolute;left:14px;bottom:14px;display:flex;gap:6px}
-  .zoom .btn{padding:5px 10px}
-  #legend{position:absolute;left:14px;top:14px;background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:12px 14px;font-size:12px;max-width:300px;box-shadow:0 20px 50px #0008}
+  /* Eden: the angel face at the centre */
+  .angel{cursor:pointer}
+  .angel .feather{fill:url(#wingGrad);stroke:#9fd3ff40;stroke-width:1}
+  .angel.delegating .feather{fill:url(#wingGreen);stroke:#2fcb9288}
+  .angel.delegating .wings{filter:url(#glow)}
+  .angel .halo{fill:none;stroke:var(--gold);stroke-width:3.2}.angel .halo2{fill:none;stroke:var(--gold);stroke-width:1;opacity:.35}
+  .angel.upgrading .halo,.angel.upgrading .halo2{stroke:var(--up)}.angel.upgrading .halo-g{animation:halo 1.1s ease-in-out infinite}
+  @keyframes halo{50%{opacity:.3}}
+  .angel .r-outer{fill:none;stroke:#33c3f0b0;stroke-width:3;stroke-dasharray:26 6}
+  .angel .r-dash{fill:none;stroke:#33c3f066;stroke-width:1.4;stroke-dasharray:2 6}
+  .angel .r-inner{fill:none;stroke:url(#ringGrad);stroke-width:2}
+  .angel .arc-o{fill:none;stroke:#ff9f43;stroke-width:3;stroke-linecap:round}.angel .arc-v{fill:none;stroke:var(--violet);stroke-width:3;stroke-linecap:round}
+  .angel .bead{fill:var(--cyan)}.angel .bead.o{fill:#ff9f43}
+  .angel .eyes rect{fill:#eaf8ff}.angel .mouth{fill:none;stroke:#eaf8ffcc;stroke-width:1.6;stroke-linecap:round}
+  .angel .flabel{fill:var(--ink);font:800 15px var(--mono);letter-spacing:5px;text-anchor:middle;paint-order:stroke;stroke:#070b18;stroke-width:4px}
+  .angel.alarm .r-outer,.angel.alarm .r-inner{stroke:var(--bad)}.angel.alarm .eyes rect{fill:var(--bad)}.angel.alarm .core{animation:alarm 1.1s ease-in-out infinite}
+  .angel.thinking .beads.slow,.angel:not(.thinking) .beads.fast{display:none}
+  .angel.thinking .core{filter:url(#glow)}
+  .angel.sel .r-outer{stroke:#fff}
+  .angel:focus{outline:none}.angel:focus-visible .r-outer{stroke:#fff}
+  @media (prefers-reduced-motion:reduce){.flow,.c-red,.c-pulse,.node .halo,.angel *{animation:none!important}}
+  .zoom{position:absolute;left:14px;bottom:14px;display:flex;gap:6px}.zoom .btn{padding:5px 10px}
+  #legend{position:absolute;left:14px;top:14px;background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:12px 14px;font-size:12px;max-width:310px;box-shadow:0 20px 50px #0008;z-index:4}
   #legend h4{font:700 11px var(--mono);letter-spacing:1.5px;text-transform:uppercase;color:var(--faint);margin:6px 0}
   #legend .row{display:flex;align-items:center;gap:8px;margin:3px 0;color:var(--muted)}
   .sw{width:12px;height:12px;border-radius:50%;border:2px solid;flex:none}.ln{width:26px;height:0;border-top:2px solid;flex:none}
-  #banner{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#f2a33a1c;border:1px solid #f2a33a55;color:var(--warn);border-radius:10px;padding:7px 12px;font-size:12px;max-width:min(560px,90%)}
+  #banner{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#f2a33a1c;border:1px solid #f2a33a55;color:var(--warn);border-radius:10px;padding:7px 12px;font-size:12px;max-width:min(560px,90%);z-index:3}
   aside{width:360px;flex:none;border-left:1px solid var(--line);background:#0a1026e6;overflow:auto;padding:16px}
-  aside h2{font:800 18px var(--sans);margin:4px 0 6px;overflow-wrap:anywhere}
-  aside h3{font:700 11px var(--mono);letter-spacing:1.5px;text-transform:uppercase;color:var(--faint);margin:16px 0 6px}
-  aside p{color:var(--muted)}
+  aside h2,#panel h2{font:800 18px var(--sans);margin:4px 0 6px;overflow-wrap:anywhere}
+  aside h3,#panel h3{font:700 11px var(--mono);letter-spacing:1.5px;text-transform:uppercase;color:var(--faint);margin:16px 0 6px}
+  aside p,#panel p{color:var(--muted)}
   .pill{display:inline-flex;align-items:center;gap:6px;font:700 11px var(--mono);border-radius:999px;padding:3px 9px;border:1px solid}
   .kind{font:600 11px var(--mono);color:var(--violet);background:#7c5cff1c;border-radius:6px;padding:2px 8px;margin-right:6px}
   table{width:100%;border-collapse:collapse;font-size:13px}td{padding:5px 0;border-bottom:1px solid var(--line);vertical-align:top}td:first-child{color:var(--faint);width:42%;padding-right:8px}
@@ -75,11 +103,35 @@
   .item{display:flex;gap:8px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer;text-align:left;width:100%}
   .item:hover,.item:focus-visible{border-color:var(--brand)}.item .t{font-weight:600}.item .s{color:var(--muted);font-size:12px}
   .dot{width:9px;height:9px;border-radius:50%;flex:none;margin-top:6px}
-  .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
   .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px}.stat b{display:block;font-size:20px}.stat span{font-size:11px;color:var(--faint)}
+  .mood{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .prop{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;max-width:900px}
+  .prop .ph{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.prop .ph b{font:700 12px var(--mono);color:var(--faint)}.prop .ph .ti{font-weight:700;font-size:15px}
+  .prop .note{white-space:pre-wrap;color:var(--ink);background:#0b1128;border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+  .prop .files{font:12px var(--mono);color:var(--muted);margin-top:8px}
+  .prop details{margin-top:8px}.prop summary{cursor:pointer;color:var(--muted);font-size:13px}
+  .prop pre{white-space:pre-wrap;font:12px var(--mono);color:var(--muted);margin-top:6px}
+  .prop textarea{width:100%;min-height:54px;background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:8px;margin-top:10px}
+  .msg{font-size:12px;color:var(--bad)}
+  .feed{max-width:900px}.feed .ev{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}.feed .ev time{color:var(--faint);font:12px var(--mono);white-space:nowrap;min-width:90px}
+  #convo{border-top:1px solid var(--line);background:#0a1026f2;max-height:36vh;overflow:auto;padding:10px 16px}
+  .msgrow{display:flex;margin:6px 0}.msgrow.me{justify-content:flex-end}
+  .bubble{max-width:min(720px,85%);padding:9px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+  .me .bubble{background:linear-gradient(110deg,#2f7cf6cc,#7c5cffcc);color:#fff;border-bottom-right-radius:4px}
+  .eden .bubble,.err .bubble{background:var(--panel);border:1px solid var(--line2);border-bottom-left-radius:4px}
+  .eden .who{font:700 11px var(--mono);color:var(--cyan);display:block;margin-bottom:2px;letter-spacing:1px}
+  .err .bubble{border-color:#ff6b5b66;color:#ffb3aa}
+  #composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px 14px;border-top:1px solid var(--line);background:#070b18f2}
+  .modes{display:flex;flex-direction:column;gap:4px}
+  .modes button{border:1px solid var(--line2);background:var(--panel2);color:var(--muted);border-radius:8px;padding:4px 8px;font:600 11px var(--sans);cursor:pointer;white-space:nowrap}
+  .modes button[aria-pressed=true]{color:#fff;border-color:var(--cyan);background:#33c3f022}
+  #prompt{flex:1;resize:none;min-height:44px;max-height:160px;background:var(--panel2);border:1px solid var(--line2);border-radius:14px;padding:11px 14px;font-size:14px;line-height:1.45}
+  #prompt:focus{outline:none;border-color:var(--cyan)}
+  #convoBtn{align-self:center}
   @media (max-width:900px){
-    main{flex-direction:column}aside{width:auto;max-height:42vh;border-left:0;border-top:1px solid var(--line)}
-    input[type=search]{width:120px}header{padding:8px 12px}
+    main{flex-direction:column}aside{width:auto;max-height:30vh;border-left:0;border-top:1px solid var(--line)}
+    input[type=search]{width:110px}header{padding:8px 12px}
   }
 </style>
 </head>
@@ -89,8 +141,6 @@
   <nav class="crumbs" id="crumbs" aria-label="Layer path"></nav>
   <span class="sp"></span>
   <div class="menus">
-    <label class="menu">View <select id="viewSel" aria-label="View">
-      <option value="system">System map</option><option value="delegation">Delegation</option><option value="flows">Data flows</option></select></label>
     <label class="menu">Layers <select id="depthSel" aria-label="Layers shown">
       <option value="1">1 · domains</option><option value="2">2 · components</option><option value="3" selected>3 · everything</option></select></label>
     <label class="menu">Focus <select id="focusSel" aria-label="Focus on"></select></label>
@@ -109,38 +159,61 @@
     <button class="btn" id="pauseBtn" aria-pressed="false">Pause</button>
   </div>
 </header>
+<nav class="tabs" role="tablist" aria-label="Network views">
+  <button role="tab" data-tab="map" aria-selected="true">Map</button>
+  <button role="tab" data-tab="delegation" aria-selected="false">Delegation</button>
+  <button role="tab" data-tab="flows" aria-selected="false">Data flows</button>
+  <button role="tab" data-tab="proposals" aria-selected="false">Proposals<span class="badge" id="propCount" hidden>0</span></button>
+  <button role="tab" data-tab="activity" aria-selected="false">Activity</button>
+</nav>
 <main>
-  <div id="stage">
-    <svg id="svg" role="group" aria-label="Eden system network">
-      <defs>
-        <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-        <marker id="m-data" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#33c3f0"/></marker>
-        <marker id="m-calls" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a48bff"/></marker>
-        <marker id="m-delegates" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f2a33a"/></marker>
-        <marker id="m-changes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ff9eb5"/></marker>
-        <radialGradient id="coreFill"><stop offset="0" stop-color="#9fd3ff"/><stop offset=".45" stop-color="#2f7cf6"/><stop offset="1" stop-color="#1a2c6b"/></radialGradient>
-      </defs>
-      <g id="viewport"><g id="rings"></g><g id="edges"></g><g id="nodes"></g></g>
-    </svg>
-    <div class="zoom"><button class="btn" id="zin" aria-label="Zoom in">+</button><button class="btn" id="zout" aria-label="Zoom out">−</button><button class="btn" id="zfit">Fit</button></div>
-    <div id="legend" hidden>
-      <h4>Nodes</h4>
-      <div class="row"><span class="sw" style="border-color:var(--good)"></span>Working now</div>
-      <div class="row"><span class="sw" style="border-color:var(--cyan)"></span>Healthy / ready</div>
-      <div class="row"><span class="sw" style="border-color:var(--violet)"></span>Idle</div>
-      <div class="row"><span class="sw" style="border-color:var(--warn)"></span>Needs attention / waiting for you</div>
-      <div class="row"><span class="sw" style="border-color:var(--bad)"></span>Down</div>
-      <div class="row"><span class="sw" style="border-color:var(--faint)"></span>Not set up</div>
-      <div class="row"><span class="sw" style="border-color:#55607f;border-style:dotted"></span>Not reported</div>
-      <h4>Lines</h4>
-      <div class="row"><span class="ln" style="border-color:var(--cyan)"></span>Data flow</div>
-      <div class="row"><span class="ln" style="border-color:#a48bff"></span>Calls (requests to a service)</div>
-      <div class="row"><span class="ln" style="border-color:var(--warn)"></span>Delegation (work handed to an agent)</div>
-      <div class="row"><span class="ln" style="border-color:#ff9eb5"></span>Where a task's work lands</div>
-      <div class="row"><span class="ln" style="border-color:#ffffff40"></span>Part of (hierarchy)</div>
-      <p style="margin-top:8px;color:var(--faint)">A moving line means activity reported now. Dashed: not set up. Dotted: nobody reported it. Double-click a node to open its inner layer; click a line to see what travels on it.</p>
+  <div id="col">
+    <div id="stage">
+      <svg id="svg" role="group" aria-label="Eden system network">
+        <defs>
+          <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+          <radialGradient id="coreFill"><stop offset="0" stop-color="#9fd3ff"/><stop offset=".45" stop-color="#2f7cf6"/><stop offset="1" stop-color="#1a2c6b"/></radialGradient>
+          <linearGradient id="wingGrad" x1="0" x2="1"><stop offset="0" stop-color="#33c3f0" stop-opacity=".65"/><stop offset="1" stop-color="#7c5cff" stop-opacity=".12"/></linearGradient>
+          <linearGradient id="wingGreen" x1="0" x2="1"><stop offset="0" stop-color="#2fcb92" stop-opacity=".8"/><stop offset="1" stop-color="#33c3f0" stop-opacity=".15"/></linearGradient>
+          <linearGradient id="ringGrad" x1="0" x2="1"><stop offset="0" stop-color="#33c3f0"/><stop offset="1" stop-color="#7c5cff"/></linearGradient>
+        </defs>
+        <g id="viewport"><g id="rings"></g><g id="edges"></g><g id="nodes"></g><g id="faceLayer"></g></g>
+      </svg>
+      <div class="zoom"><button class="btn" id="zin" aria-label="Zoom in">+</button><button class="btn" id="zout" aria-label="Zoom out">−</button><button class="btn" id="zfit">Fit</button></div>
+      <div id="legend" hidden>
+        <h4>Eden (centre)</h4>
+        <div class="row">Wings green: work being delegated. Halo pulsing: upgrading. Red rings: something is down. Fast beads: thinking about your message.</div>
+        <h4>Nodes</h4>
+        <div class="row"><span class="sw" style="border-color:var(--good)"></span>Working now</div>
+        <div class="row"><span class="sw" style="border-color:var(--up)"></span>Upgrading</div>
+        <div class="row"><span class="sw" style="border-color:var(--cyan)"></span>Healthy / ready</div>
+        <div class="row"><span class="sw" style="border-color:var(--violet)"></span>Idle</div>
+        <div class="row"><span class="sw" style="border-color:var(--warn)"></span>Needs attention / waiting for you</div>
+        <div class="row"><span class="sw" style="border-color:var(--bad)"></span>Down</div>
+        <div class="row"><span class="sw" style="border-color:var(--faint)"></span>Not set up</div>
+        <div class="row"><span class="sw" style="border-color:#55607f;border-style:dotted"></span>Not reported</div>
+        <h4>Lines</h4>
+        <div class="row"><span class="ln" style="border-color:var(--good)"></span>Work being delegated now (moving)</div>
+        <div class="row"><span class="ln" style="border-color:var(--up)"></span>Upgrading (pulsing)</div>
+        <div class="row"><span class="ln" style="border-color:var(--bad)"></span>Broken (blinking)</div>
+        <div class="row"><span class="ln" style="border-color:var(--warn)"></span>Waiting for you</div>
+        <div class="row"><span class="ln" style="border-color:#33c3f0"></span>Data · <span class="ln" style="border-color:#a48bff"></span>Calls</div>
+        <div class="row"><span class="ln" style="border-color:#7fd8b2"></span>Delegation · <span class="ln" style="border-color:#ff9eb5"></span>Where work lands</div>
+        <p style="margin-top:8px;color:var(--faint)">Dashed: not set up. Dotted: nobody reported it. Double-click a node to open its inner layer; click a line to see what travels on it.</p>
+      </div>
+      <div id="banner" hidden></div>
     </div>
-    <div id="banner" hidden></div>
+    <div id="panel" hidden></div>
+    <div id="convo" hidden><div id="msgs"></div></div>
+    <form id="composer" autocomplete="off">
+      <div class="modes" role="group" aria-label="Where your message goes">
+        <button type="button" data-mode="ask" aria-pressed="true" title="Ask Eden and get an answer here">Ask Eden</button>
+        <button type="button" data-mode="goal" aria-pressed="false" title="Post it as a goal on the Angel board; the manager agent plans and delegates it">Send to the team</button>
+      </div>
+      <textarea id="prompt" rows="1" placeholder="Message Eden…   (Enter to send, Shift+Enter for a new line)" aria-label="Message Eden"></textarea>
+      <button class="btn p" id="send" type="submit">Send</button>
+      <button class="btn" id="convoBtn" type="button" hidden>Hide chat</button>
+    </form>
   </div>
   <aside id="inspector" aria-live="polite"></aside>
 </main>
@@ -149,18 +222,19 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const STATE = { active: ['Working now', 'var(--good)'], ok: ['Healthy', 'var(--cyan)'], idle: ['Idle', 'var(--violet)'], warning: ['Needs attention', 'var(--warn)'], down: ['Down', 'var(--bad)'], off: ['Not set up', 'var(--faint)'], unknown: ['Not reported', '#55607f'] };
-  const KIND = { core: 'Eden core', domain: 'Domain', bot: 'Bot', config: 'Configuration', service: 'Service', skill: 'Skill', engine: 'Engine', provider: 'AI model', tool: 'Tool', external: 'Outside service', agent: 'Agent', task: 'Task' };
+  const STATE = { upgrading: ['Upgrading', 'var(--up)'], active: ['Working now', 'var(--good)'], ok: ['Healthy', 'var(--cyan)'], idle: ['Idle', 'var(--violet)'], warning: ['Needs attention', 'var(--warn)'], down: ['Down', 'var(--bad)'], off: ['Not set up', 'var(--faint)'], unknown: ['Not reported', '#55607f'] };
+  const KIND = { core: 'Eden', domain: 'Domain', bot: 'Bot', config: 'Configuration', service: 'Service', skill: 'Skill', engine: 'Engine', provider: 'AI model', tool: 'Tool', external: 'Outside service', agent: 'Agent', task: 'Task' };
   const EKIND = { contains: 'Part of', data: 'Data flow', calls: 'Calls', delegates: 'Delegation', changes: 'Work lands in' };
-  const GLYPH = { eden: 'E', whagwan: 'W', chappa: 'C', quantgent: 'Q', angel: 'A', brain: 'B', models: 'M' };
+  const GLYPH = { whagwan: 'W', chappa: 'C', quantgent: 'Q', angel: 'A', models: 'M' };
   const group = (k) => ({ agent: 'agents', task: 'agents', provider: 'models', tool: 'tools', external: 'external' })[k] || 'core';
-  const RADII = [0, 200, 380, 540];
-  const R_NODE = [36, 23, 13, 8];
+  const RADII = [0, 290, 455, 605], INNER_R = 165, R_NODE = [36, 23, 13, 8], FACE_SCALE = 1.4;
+  const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const st = { data: null, byId: new Map(), kids: new Map(), parentOf: new Map(), view: 'system', depth: 3, focus: 'eden', show: { core: true, agents: true, models: true, tools: true, external: true, hierarchy: true },
-    selected: null, search: '', paused: false, zoom: 1, panX: 0, panY: 0, lastOk: 0, global: new Map() };
-  try { const saved = JSON.parse(localStorage.getItem('angel-network') || '{}'); if (saved.view) st.view = saved.view; if (saved.depth) st.depth = saved.depth; if (saved.show) Object.assign(st.show, saved.show); } catch { /* defaults */ }
-  const remember = () => { try { localStorage.setItem('angel-network', JSON.stringify({ view: st.view, depth: st.depth, show: st.show })); } catch { /* private mode */ } };
+  const st = { data: null, byId: new Map(), kids: new Map(), parentOf: new Map(), tab: 'map', depth: 3, focus: 'eden', show: { core: true, agents: true, models: true, tools: true, external: true, hierarchy: true },
+    selected: null, search: '', paused: false, zoom: 1, panX: 0, panY: 0, lastOk: 0, global: new Map(), thinking: false, mode: 'ask', history: [], board: null, faceBuilt: false };
+  try { const saved = JSON.parse(localStorage.getItem('angel-network') || '{}'); if (['map', 'delegation', 'flows', 'proposals', 'activity'].includes(saved.tab)) st.tab = saved.tab; if (saved.depth) st.depth = saved.depth; if (saved.show) Object.assign(st.show, saved.show); } catch { /* defaults */ }
+  const remember = () => { try { localStorage.setItem('angel-network', JSON.stringify({ tab: st.tab, depth: st.depth, show: st.show })); } catch { /* private mode */ } };
+  const mapTab = () => ['map', 'delegation', 'flows'].includes(st.tab);
 
   // ---------- data
   function index(data) {
@@ -168,125 +242,174 @@
     for (const e of data.edges) if (e.kind === 'contains') { if (!st.kids.has(e.from)) st.kids.set(e.from, []); st.kids.get(e.from).push(e.to); st.parentOf.set(e.to, e.from); }
     if (!st.byId.has(st.focus)) st.focus = 'eden';
     if (st.selected && !st.byId.has(st.selected.id) && !data.edges.some((e) => e.id === st.selected.id)) st.selected = null;
-    st.global = layout('eden', 3, true).pos;
+    st.global = layout('eden', 3, 'map').pos;
+    const props = data.nodes.filter((n) => n.kind === 'task' && n.state === 'warning').length;
+    $('propCount').hidden = !props; $('propCount').textContent = props;
   }
-  const shown = (id, includeTasks) => { const n = st.byId.get(id); if (!n) return false; if (id === st.focus || n.layer === 0) return true; if (n.kind === 'task' && !includeTasks) return false; return !!st.show[group(n.kind)]; };
-  const kidsOf = (id, includeTasks) => (st.kids.get(id) || []).filter((k) => shown(k, includeTasks));
+  const shown = (id) => { const n = st.byId.get(id); if (!n) return false; if (id === st.focus || n.layer === 0) return true; if (n.kind === 'task' && st.tab !== 'delegation') return false; return !!st.show[group(n.kind)]; };
+  function kidsOf(id, mode) {
+    if (mode === 'delegation') { // Eden hands work to the agents; each agent holds its tasks; unclaimed tasks sit on the board
+      if (id === 'eden') { const agents = [...st.byId.values()].filter((n) => n.kind === 'agent' && shown(n.id)).map((n) => n.id); const loose = [...st.byId.values()].some((n) => n.kind === 'task' && !n.owner); return loose ? [...agents, 'angel:board'] : agents; }
+      if (id.startsWith('agent:')) { const owner = id.slice(6); return [...st.byId.values()].filter((n) => n.kind === 'task' && n.owner === owner).map((n) => n.id); }
+      if (id === 'angel:board') return [...st.byId.values()].filter((n) => n.kind === 'task' && !n.owner).map((n) => n.id);
+      return [];
+    }
+    return (st.kids.get(id) || []).filter((k) => shown(k) && !(st.byId.get(k) || {}).inner);
+  }
   const pathTo = (id) => { const p = [id]; let cur = id; while (st.parentOf.has(cur) && p.length < 8) { cur = st.parentOf.get(cur); p.unshift(cur); } return p; };
 
-  // ---------- radial layout: the focus in the centre, each layer on a ring, every subtree in its own slice
-  function layout(root, depth, includeTasks) {
+  // ---------- radial layout: the focus in the centre, layers on rings, every subtree in its own slice
+  function layout(root, depth, mode) {
     const pos = new Map();
-    const leaves = (id, d) => { const k = d < depth ? kidsOf(id, includeTasks) : []; return k.length ? k.reduce((s, c) => s + leaves(c, d + 1), 0) : 1; };
+    const leaves = (id, d) => { const k = d < depth ? kidsOf(id, mode) : []; return k.length ? k.reduce((s, c) => s + leaves(c, d + 1), 0) : 1; };
     const place = (id, d, a0, a1) => {
       const a = (a0 + a1) / 2, r = RADII[d];
       pos.set(id, { x: d ? r * Math.cos(a) : 0, y: d ? r * Math.sin(a) : 0, a, d });
       if (d >= depth) return;
-      const k = kidsOf(id, includeTasks); if (!k.length) return;
+      const k = kidsOf(id, mode); if (!k.length) return;
       const total = k.reduce((s, c) => s + leaves(c, d + 1), 0); let cur = a0;
       for (const c of k) { const span = (a1 - a0) * leaves(c, d + 1) / total; place(c, d + 1, cur, cur + span); cur += span; }
     };
     place(root, 0, -Math.PI / 2, Math.PI * 1.5);
-    return { pos, depth };
+    if (root === 'eden' && mode !== 'delegation') { // the brain's parts orbit Eden below its face
+      const inner = (st.kids.get('eden') || []).filter((k) => (st.byId.get(k) || {}).inner);
+      inner.forEach((id, i) => { const a = (55 + (inner.length > 1 ? i * 70 / (inner.length - 1) : 35)) * Math.PI / 180; pos.set(id, { x: INNER_R * Math.cos(a), y: INNER_R * Math.sin(a), a, d: 3, inner: true }); });
+    }
+    return { pos };
   }
 
-  // ---------- render
-  function visibleEdges(pos, includeTasks) {
-    const out = [], ghosts = new Map();
+  // ---------- lines: colour and motion follow the real state
+  function lineInfo(e) {
+    if (e.kind === 'contains') return { cls: 'contains', m: '' };
+    if (e.state === 'down') return { cls: 'c-red', m: 'red' };
+    if (e.state === 'upgrading') return { cls: 'c-pulse', m: 'pulse' };
+    if (e.state === 'warning') return { cls: 'c-amber', m: 'amber' };
+    if (e.state === 'active') return e.kind === 'delegates' || e.kind === 'changes' ? { cls: 'c-green flow', m: 'green' } : { cls: 'c-' + e.kind + ' flow', m: e.kind };
+    if (e.state === 'off') return { cls: 'c-off', m: 'off' };
+    if (e.state === 'unknown') return { cls: 'c-unknown', m: 'unknown' };
+    return { cls: 'c-' + e.kind, m: e.kind };
+  }
+  const MARK = { green: '#2fcb92', red: '#ff6b5b', pulse: '#c5a3ff', amber: '#f2a33a', data: '#33c3f0', calls: '#a48bff', delegates: '#7fd8b2', changes: '#ff9eb5', off: '#66739b', unknown: '#55607f' };
+  document.querySelector('#svg defs').insertAdjacentHTML('beforeend', Object.entries(MARK).map(([k, c]) => '<marker id="m-' + k + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="' + c + '"/></marker>').join(''));
+
+  function visibleEdges(pos) {
+    const out = [], ghosts = new Set(), mode = st.tab;
     for (const e of st.data.edges) {
-      if (e.kind === 'contains' && (!st.show.hierarchy || st.view === 'flows')) continue;
-      if (e.view === 'delegation' && st.view !== 'delegation') continue;
-      if (!shown(e.from, includeTasks) || !shown(e.to, includeTasks)) continue;
+      if (e.kind === 'contains' && (!st.show.hierarchy || mode === 'flows')) continue;
+      if (mode === 'flows' && !['data', 'calls'].includes(e.kind)) continue;
+      if (mode === 'delegation' ? !['delegates', 'changes', 'contains'].includes(e.kind) || e.view === 'system' : e.view === 'delegation') continue;
+      if (!shown(e.from) || !shown(e.to)) continue;
       const a = pos.has(e.from), b = pos.has(e.to);
       if (a && b) out.push(e);
-      else if (e.kind !== 'contains' && (a || b)) { const hidden = a ? e.to : e.from; ghosts.set(hidden, true); out.push(e); }
+      else if (e.kind !== 'contains' && (a || b)) { ghosts.add(a ? e.to : e.from); out.push(e); }
     }
-    return { list: out, ghosts: [...ghosts.keys()] };
+    return { list: out, ghosts: [...ghosts] };
   }
-  function curve(p, q, straight) {
-    if (straight) return 'M' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + 'L' + q.x.toFixed(1) + ' ' + q.y.toFixed(1);
-    const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, k = 0.55;
-    return 'M' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + 'Q' + (mx * k).toFixed(1) + ' ' + (my * k).toFixed(1) + ' ' + q.x.toFixed(1) + ' ' + q.y.toFixed(1);
+  const curve = (p, q, straight) => { if (straight) return 'M' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + 'L' + q.x.toFixed(1) + ' ' + q.y.toFixed(1); const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, k = 0.55; return 'M' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + 'Q' + (mx * k).toFixed(1) + ' ' + (my * k).toFixed(1) + ' ' + q.x.toFixed(1) + ' ' + q.y.toFixed(1); };
+  const shrink = (p, q, r1, r2) => { const dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy) || 1; return [{ x: p.x + dx * r1 / L, y: p.y + dy * r1 / L }, { x: q.x - dx * (r2 + 3) / L, y: q.y - dy * (r2 + 3) / L }]; };
+
+  // ---------- Eden's face: the reactor core, with a halo and wings
+  function faceSvg() {
+    const anim = (s) => reduceMotion ? '' : s;
+    const feathers = [[-26, 1], [-11, .95], [4, .88], [19, .78], [34, .66], [49, .52]].map(([r, s]) => '<path class="feather" d="M0 0 C 28 -26, 70 -34, 106 -22 C 76 -12, 38 -4, 0 8 Z" transform="translate(40 -6) rotate(' + r + ') scale(' + s + ')"/>').join('');
+    const wing = (flip) => '<g' + (flip ? ' transform="scale(-1 1)"' : '') + '><g>' + feathers + anim('<animateTransform attributeName="transform" type="rotate" values="0 40 -6;-7 40 -6;0 40 -6" dur="5s" repeatCount="indefinite"/>') + '</g></g>';
+    const beads = (cls, dur) => '<g class="beads ' + cls + '"><circle class="bead o" cx="30" cy="0" r="3.2"/><circle class="bead" cx="-15" cy="26" r="2.5"/><circle class="bead" cx="-15" cy="-26" r="2.5"/>' + anim('<animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="' + dur + '" repeatCount="indefinite"/>') + '</g>';
+    return '<g id="face" class="angel" data-id="eden" tabindex="0" role="button" aria-label="Eden"><g transform="scale(' + FACE_SCALE + ')">'
+      + '<g class="wings">' + wing(true) + wing(false) + '</g>'
+      + '<text class="flabel" y="-90">EDEN</text>'
+      + '<g class="halo-g"><ellipse class="halo2" cx="0" cy="-62" rx="38" ry="11"/><ellipse class="halo" cx="0" cy="-62" rx="29" ry="7.5" filter="url(#glow)"/></g>'
+      + '<circle class="r-outer" r="47"/>'
+      + '<g><circle class="r-dash" r="39"/><path class="arc-o" d="M 33.8 -19.5 A 39 39 0 0 1 33.8 19.5"/><path class="arc-v" d="M -33.8 19.5 A 39 39 0 0 1 -33.8 -19.5"/>' + anim('<animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="24s" repeatCount="indefinite"/>') + '</g>'
+      + '<circle class="r-inner" r="30"/>' + beads('slow', '9s') + beads('fast', '1.4s')
+      + '<circle class="core" r="21" fill="url(#coreFill)"/>'
+      + '<g class="eyes"><rect x="-9" y="-6" width="6" height="11" rx="3"/><rect x="3" y="-6" width="6" height="11" rx="3"/>' + anim('<animateTransform attributeName="transform" type="scale" values="1 1;1 1;1 .1;1 1" keyTimes="0;.92;.96;1" dur="5.5s" repeatCount="indefinite"/>') + '</g>'
+      + '<path class="mouth" d="M-6 9 Q0 13.5 6 9"/></g><title>Eden</title></g>';
   }
-  function shrink(p, q, r1, r2) { // trim a line so it starts and ends at the node circles
-    const dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy) || 1;
-    return [{ x: p.x + dx * r1 / L, y: p.y + dy * r1 / L }, { x: q.x - dx * (r2 + 3) / L, y: q.y - dy * (r2 + 3) / L }];
+  function updateFace(visible) {
+    const layer = $('faceLayer');
+    if (!st.faceBuilt) { layer.innerHTML = faceSvg(); st.faceBuilt = true; }
+    const f = $('face'), m = (st.data && st.data.mood) || {};
+    layer.style.display = visible ? '' : 'none';
+    f.classList.toggle('delegating', !!m.delegating); f.classList.toggle('upgrading', !!m.upgrading); f.classList.toggle('alarm', !!m.alarm);
+    f.classList.toggle('thinking', st.thinking); f.classList.toggle('sel', !!(st.selected && st.selected.type === 'node' && st.selected.id === 'eden'));
+    const mood = [m.alarm && 'something is down', m.upgrading && 'upgrading', m.delegating && 'delegating work', st.thinking && 'thinking'].filter(Boolean).join(', ');
+    f.setAttribute('aria-label', 'Eden' + (mood ? ': ' + mood : ''));
   }
+
+  // ---------- render the map
   function render() {
     if (!st.data) return;
-    const delegation = st.view === 'delegation';
-    const root = delegation ? 'angel' : st.focus;
-    const depth = delegation ? 3 : st.depth;
-    const { pos } = layout(root, depth, delegation);
-    const { list, ghosts } = visibleEdges(pos, delegation);
-    const outer = RADII[Math.min(3, depth)] + 120;
+    renderTabs();
+    if (!mapTab()) { renderPanel(); renderInspector(); return; }
+    const mode = st.tab, delegation = mode === 'delegation';
+    const root = delegation ? 'eden' : st.focus;
+    const depth = delegation ? 2 : st.depth;
+    const { pos } = layout(root, depth, mode);
+    const { list, ghosts } = visibleEdges(pos);
+    const outer = RADII[Math.min(3, depth)] + 130;
     const rootGlobal = st.global.get(root) || { x: 0, y: 0 };
-    for (const g of ghosts) { // nodes outside this layer, placed on the rim in the direction they really are
-      const gp = st.global.get(g) || st.global.get(pathTo(g)[1]) || { x: 1, y: 0 };
-      const a = Math.atan2(gp.y - rootGlobal.y, gp.x - rootGlobal.x);
-      pos.set(g, { x: outer * Math.cos(a), y: outer * Math.sin(a), a, d: 3, ghost: true });
-    }
-    const R = outer + 110;
+    for (const g of ghosts) { const gp = st.global.get(g) || st.global.get(pathTo(g)[1]) || { x: 1, y: 0 }; const a = Math.atan2(gp.y - rootGlobal.y, gp.x - rootGlobal.x); pos.set(g, { x: outer * Math.cos(a), y: outer * Math.sin(a), a, d: 3, ghost: true }); }
+    const R = Math.max(outer + 120, 420);
     $('svg').setAttribute('viewBox', [-R, -R, 2 * R, 2 * R].join(' '));
     $('viewport').setAttribute('transform', 'translate(' + st.panX + ' ' + st.panY + ') scale(' + st.zoom + ')');
-    let rings = '';
-    for (let d = 1; d <= depth; d++) rings += '<circle class="ring' + (d === 3 ? ' d' : '') + '" r="' + RADII[d] + '"/>';
-    rings += '<circle class="ring d spin" r="' + (RADII[1] * 0.42) + '" stroke="#33c3f033"/>';
+    let rings = ''; for (let d = 1; d <= depth; d++) rings += '<circle class="ring' + (d === 3 ? ' d' : '') + '" r="' + RADII[d] + '"/>';
+    if (root === 'eden' && !delegation) rings += '<circle class="ring d" r="' + INNER_R + '"/>';
     $('rings').innerHTML = rings;
-    const nodeR = (id) => { const p = pos.get(id); return p && p.ghost ? 6 : R_NODE[Math.min(3, p ? p.d : 3)]; };
+    const faceHere = root === 'eden';
+    const nodeR = (id) => { if (id === 'eden' && faceHere) return 50 * FACE_SCALE; const p = pos.get(id); return !p ? 8 : p.ghost ? 6 : p.inner ? 10 : R_NODE[Math.min(3, p.d)]; };
     let eh = '';
     for (const e of list) {
       const p = pos.get(e.from), q = pos.get(e.to); if (!p || !q) continue;
-      const [a, b] = shrink(p, q, nodeR(e.from), nodeR(e.to));
-      const d = curve(a, b, e.kind === 'contains');
-      const marker = e.kind !== 'contains' ? ' marker-end="url(#m-' + e.kind + ')"' : '';
-      const sel = st.selected && st.selected.type === 'edge' && st.selected.id === e.id ? ' sel' : '';
+      const [a, b] = shrink(p, q, nodeR(e.from), nodeR(e.to)); const d = curve(a, b, e.kind === 'contains');
+      const li = lineInfo(e), sel = st.selected && st.selected.type === 'edge' && st.selected.id === e.id ? ' sel' : '';
       eh += '<path class="ehit' + (e.kind === 'contains' ? ' thin' : '') + '" data-eid="' + esc(e.id) + '" d="' + d + '"><title>' + esc(EKIND[e.kind] + ': ' + e.label) + '</title></path>'
-        + '<path class="edge ' + esc(e.kind) + ' k-' + esc(e.kind) + ' s-' + esc(e.state) + sel + '" data-e="' + esc(e.id) + '" data-from="' + esc(e.from) + '" data-to="' + esc(e.to) + '" d="' + d + '"' + marker + '/>';
+        + '<path class="edge ' + li.cls + sel + '" data-e="' + esc(e.id) + '" data-from="' + esc(e.from) + '" data-to="' + esc(e.to) + '" d="' + d + '"' + (li.m ? ' marker-end="url(#m-' + li.m + ')"' : '') + '/>';
     }
     $('edges').innerHTML = eh;
     let nh = '';
     for (const [id, p] of pos) {
+      if (id === 'eden' && faceHere) continue;
       const n = st.byId.get(id); if (!n) continue;
-      const lay = p.ghost ? 3 : Math.min(3, p.d), r = p.ghost ? 6 : R_NODE[lay];
+      const lay = p.ghost || p.inner ? 3 : Math.min(3, p.d), r = p.ghost ? 6 : p.inner ? 10 : R_NODE[lay];
       const color = (STATE[n.state] || STATE.unknown)[1];
       const sel = st.selected && st.selected.type === 'node' && st.selected.id === id ? ' sel' : '';
       const match = st.search && (n.label + ' ' + (n.summary || '')).toLowerCase().includes(st.search) ? ' match' : '';
-      const out = p.d === 0 ? 0 : 1, ca = Math.cos(p.a), sa = Math.sin(p.a);
-      const lx = p.d === 0 ? 0 : ca * (r + 10), ly = p.d === 0 ? r + 30 : sa * (r + 10) + 6;
+      const ca = Math.cos(p.a), sa = Math.sin(p.a);
       const anchor = p.d === 0 ? 'middle' : ca > 0.25 ? 'start' : ca < -0.25 ? 'end' : 'middle';
-      const lyAdj = p.d === 0 ? ly : anchor === 'middle' ? (sa > 0 ? r + 22 : -r - 10) : ly;
+      const lx = p.d === 0 || anchor === 'middle' ? 0 : ca * (r + 10), ly = p.d === 0 ? r + 30 : anchor === 'middle' ? (sa > 0 ? r + 22 : -r - 10) : sa * (r + 10) + 6;
       const label = p.ghost ? '→ ' + n.label : n.label;
-      const showLabel = lay < 3 || p.ghost || pos.size < 70 || sel || match || st.zoom > 1.4;
+      const showLabel = lay < 3 || p.ghost || p.inner || pos.size < 70 || sel || match || st.zoom > 1.4;
       nh += '<g class="node s-' + esc(n.state) + (p.ghost ? ' ghost' : '') + sel + match + '" data-id="' + esc(id) + '" transform="translate(' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ')" tabindex="0" role="button" aria-label="' + esc(n.label + ', ' + (KIND[n.kind] || n.kind) + ', ' + (STATE[n.state] || STATE.unknown)[0]) + '">'
-        + '<circle class="halo" r="' + (r + 4) + '" stroke="' + color + '"' + (n.state === 'active' || n.state === 'ok' ? ' filter="url(#glow)"' : '') + (n.state === 'unknown' ? ' stroke-dasharray="2 3"' : '') + '/>'
-        + '<circle class="core" r="' + r + '"' + (p.d === 0 && !p.ghost ? ' fill="url(#coreFill)"' : '') + '/>'
+        + '<circle class="halo" r="' + (r + 4) + '" stroke="' + color + '"' + (['active', 'ok', 'upgrading'].includes(n.state) ? ' filter="url(#glow)"' : '') + (n.state === 'unknown' ? ' stroke-dasharray="2 3"' : '') + '/>'
+        + '<circle class="core" r="' + r + '"/>'
         + (GLYPH[id] && !p.ghost && lay < 2 ? '<text class="glyph" y="1">' + GLYPH[id] + '</text>' : '')
-        + (showLabel ? '<text class="l' + lay + '" x="' + lx.toFixed(1) + '" y="' + lyAdj.toFixed(1) + '" text-anchor="' + anchor + '">' + esc(label.length > 34 ? label.slice(0, 33) + '…' : label) + '</text>' : '')
+        + (showLabel ? '<text class="' + (p.inner ? 'inner' : 'l' + lay) + '" x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anchor + '">' + esc(label.length > 34 ? label.slice(0, 33) + '…' : label) + '</text>' : '')
         + '<title>' + esc(n.label + ': ' + (n.summary || '')) + '</title></g>';
     }
     $('nodes').innerHTML = nh;
+    updateFace(faceHere);
     $('svg').classList.toggle('searching', !!st.search);
     renderCrumbs(root); renderFocus(); renderInspector(); highlight(st.selected);
   }
-
+  function renderTabs() {
+    document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === st.tab)));
+    $('stage').hidden = !mapTab(); $('panel').hidden = mapTab();
+    $('depthSel').disabled = !['map', 'flows'].includes(st.tab); $('focusSel').disabled = !['map', 'flows'].includes(st.tab);
+  }
   function renderCrumbs(root) {
-    const p = st.view === 'delegation' ? ['eden', 'angel'] : pathTo(root);
-    $('crumbs').innerHTML = p.map((id, i) => { const n = st.byId.get(id); const name = esc(n ? n.label : id); return i === p.length - 1 ? '<span class="cur">' + name + '</span>' : '<button data-focus="' + esc(id) + '">' + name + '</button><span>›</span>'; }).join('')
-      + (st.view === 'delegation' ? '<span class="cur" style="margin-left:6px;color:var(--warn)">· delegation</span>' : '');
+    const p = st.tab === 'delegation' ? ['eden'] : pathTo(root);
+    $('crumbs').innerHTML = p.map((id, i) => { const n = st.byId.get(id); const name = esc(n ? n.label : id); return i === p.length - 1 ? '<span class="cur">' + name + '</span>' : '<button data-focus="' + esc(id) + '">' + name + '</button><span>›</span>'; }).join('');
   }
   function renderFocus() {
     const sel = $('focusSel'); const opts = [];
-    const add = (id, indent) => { const n = st.byId.get(id); if (!n || n.kind === 'task' || n.layer > 2) return; if ((st.kids.get(id) || []).length || n.layer === 0) opts.push('<option value="' + esc(id) + '"' + (id === st.focus ? ' selected' : '') + '>' + ' '.repeat(indent) + esc(n.label) + '</option>'); for (const k of st.kids.get(id) || []) add(k, indent + 1); };
+    const add = (id, indent) => { const n = st.byId.get(id); if (!n || n.kind === 'task' || n.layer > 2 || n.inner) return; if ((st.kids.get(id) || []).length || n.layer === 0) opts.push('<option value="' + esc(id) + '"' + (id === st.focus ? ' selected' : '') + '>' + ' '.repeat(indent) + esc(n.label) + '</option>'); for (const k of st.kids.get(id) || []) add(k, indent + 1); };
     add('eden', 0);
-    const html = opts.join(''); if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; } sel.value = st.focus; sel.disabled = st.view === 'delegation';
-    $('viewSel').value = st.view; $('depthSel').value = String(st.depth); $('depthSel').disabled = st.view === 'delegation';
+    const html = opts.join(''); if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; } sel.value = st.focus;
+    $('depthSel').value = String(st.depth);
   }
-
-  // ---------- highlight related nodes and lines
   function highlight(sel) {
     const svg = $('svg'); svg.querySelectorAll('.hl').forEach((x) => x.classList.remove('hl'));
-    if (!sel) { svg.classList.remove('hl'); return; }
+    if (!sel || !st.data) { svg.classList.remove('hl'); return; }
     const ids = new Set(), eids = new Set();
     if (sel.type === 'node') { ids.add(sel.id); for (const e of st.data.edges) if (e.from === sel.id || e.to === sel.id) { eids.add(e.id); ids.add(e.from); ids.add(e.to); } }
     else { const e = st.data.edges.find((x) => x.id === sel.id); if (e) { eids.add(e.id); ids.add(e.from); ids.add(e.to); } }
@@ -298,6 +421,8 @@
   // ---------- inspector
   const pill = (s) => { const [t, c] = STATE[s] || STATE.unknown; return '<span class="pill" style="color:' + c + ';border-color:' + c + '55"><span class="dot" style="background:' + c + ';margin:0"></span>' + t + '</span>'; };
   const nameOf = (id) => esc((st.byId.get(id) || {}).label || id);
+  const item = (id, sub) => { const c = st.byId.get(id); if (!c) return ''; const col = (STATE[c.state] || STATE.unknown)[1]; return '<button class="item" data-sel-node="' + esc(id) + '"><span class="dot" style="background:' + col + '"></span><span><span class="t">' + esc(c.label) + '</span><br><span class="s">' + esc(sub || ((KIND[c.kind] || c.kind) + ' · ' + (STATE[c.state] || STATE.unknown)[0])) + '</span></span></button>'; };
+  const moodPills = (m) => '<div class="mood">' + (m.delegating ? '<span class="pill" style="color:var(--good);border-color:#2fcb9255">delegating work</span>' : '') + (m.upgrading ? '<span class="pill" style="color:var(--up);border-color:#c5a3ff55">upgrading</span>' : '') + (m.alarm ? '<span class="pill" style="color:var(--bad);border-color:#ff6b5b55">something is down</span>' : '') + (!m.delegating && !m.upgrading && !m.alarm ? '<span class="pill" style="color:var(--cyan);border-color:#33c3f055">calm</span>' : '') + '</div>';
   function renderInspector() {
     const box = $('inspector'); const d = st.data; if (!d) return;
     const sel = st.selected;
@@ -306,17 +431,17 @@
       const kids = st.kids.get(n.id) || [];
       const conns = d.edges.filter((e) => e.kind !== 'contains' && (e.from === n.id || e.to === n.id));
       let h = '<span class="kind">' + esc(KIND[n.kind] || n.kind) + '</span>' + pill(n.state) + '<h2>' + esc(n.label) + '</h2><p>' + esc(n.summary || '') + '</p>';
+      if (n.id === 'eden') h += moodPills(d.mood || {});
       const det = Object.entries(n.details || {});
       if (det.length) h += '<h3>Details</h3><table>' + det.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table>';
-      if (conns.length) h += '<h3>Connections</h3><div class="list">' + conns.map((e) => { const other = e.from === n.id ? e.to : e.from; const dir = e.from === n.id ? '→' : '←'; const c = (STATE[e.state] || STATE.unknown)[1];
+      if (conns.length) h += '<h3>Connections</h3><div class="list">' + conns.slice(0, 30).map((e) => { const other = e.from === n.id ? e.to : e.from; const dir = e.from === n.id ? '→' : '←'; const c = (STATE[e.state] || STATE.unknown)[1];
         return '<button class="item" data-sel-edge="' + esc(e.id) + '"><span class="dot" style="background:' + c + '"></span><span><span class="t">' + dir + ' ' + nameOf(other) + '</span><br><span class="s">' + esc(EKIND[e.kind] + ': ' + e.label) + '</span></span></button>'; }).join('') + '</div>';
-      if (kids.length) h += '<h3>Inside (' + kids.length + ')</h3><div class="list">' + kids.slice(0, 40).map((k) => { const c = st.byId.get(k); if (!c) return ''; const col = (STATE[c.state] || STATE.unknown)[1];
-        return '<button class="item" data-sel-node="' + esc(k) + '"><span class="dot" style="background:' + col + '"></span><span><span class="t">' + esc(c.label) + '</span><br><span class="s">' + esc((KIND[c.kind] || c.kind) + ' · ' + (STATE[c.state] || STATE.unknown)[0]) + '</span></span></button>'; }).join('') + '</div>';
+      if (kids.length) h += '<h3>' + (n.id === 'eden' ? 'Brain and domains' : 'Inside') + ' (' + kids.length + ')</h3><div class="list">' + kids.slice(0, 40).map((k) => item(k)).join('') + '</div>';
       h += '<div class="acts">';
-      if (kids.length && st.view !== 'delegation' && st.focus !== n.id) h += '<button class="btn p" data-focus="' + esc(n.id) + '">Open inner layer</button>';
-      if (st.focus !== 'eden' && st.view !== 'delegation') h += '<button class="btn" data-focus="' + esc(st.parentOf.get(st.focus) || 'eden') + '">Up one layer</button>';
+      if (kids.length && ['map', 'flows'].includes(st.tab) && st.focus !== n.id && n.id !== 'eden') h += '<button class="btn p" data-focus="' + esc(n.id) + '">Open inner layer</button>';
+      if (st.focus !== 'eden' && st.tab !== 'delegation') h += '<button class="btn" data-focus="' + esc(st.parentOf.get(st.focus) || 'eden') + '">Up one layer</button>';
       if (n.href) h += '<a class="btn" href="' + esc(n.href) + '">Open ' + esc(n.label) + '</a>';
-      if (n.kind === 'task') h += '<a class="btn" href="/angel">Review on the board</a>';
+      if (n.kind === 'task' && n.state === 'warning') h += '<button class="btn g" data-tab-go="proposals">Review in Proposals</button>';
       box.innerHTML = h + '</div>'; return;
     }
     if (sel && sel.type === 'edge') {
@@ -332,69 +457,152 @@
         return;
       }
     }
-    // Overview
     const counts = {}; for (const n of d.nodes) counts[n.state] = (counts[n.state] || 0) + 1;
     const review = d.nodes.filter((n) => n.kind === 'task' && n.state === 'warning');
     const attention = d.nodes.filter((n) => ['down', 'warning'].includes(n.state) && n.kind !== 'task');
-    let h = '<h2>Eden network</h2><p>Every part of Eden and what flows between them, from live state. Double-click a node to open its inner layer; click any line to see what travels on it.</p>'
-      + '<div class="stats" style="margin-top:12px"><div class="stat"><b>' + d.nodes.length + '</b><span>nodes</span></div><div class="stat"><b>' + d.edges.filter((e) => e.kind !== 'contains').length + '</b><span>connections</span></div><div class="stat"><b>' + (counts.active || 0) + '</b><span>working now</span></div></div>';
-    if (review.length) h += '<h3>Waiting for your approval (' + review.length + ')</h3><div class="list">' + review.map((n) => '<button class="item" data-sel-node="' + esc(n.id) + '"><span class="dot" style="background:var(--warn)"></span><span><span class="t">' + esc(n.label) + '</span><br><span class="s">' + esc(n.summary) + '</span></span></button>').join('') + '</div>';
-    if (attention.length) h += '<h3>Needs attention (' + attention.length + ')</h3><div class="list">' + attention.map((n) => '<button class="item" data-sel-node="' + esc(n.id) + '"><span class="dot" style="background:' + STATE[n.state][1] + '"></span><span><span class="t">' + esc(n.label) + '</span><br><span class="s">' + esc(n.summary) + '</span></span></button>').join('') + '</div>';
-    h += '<h3>Views</h3><p><b style="color:var(--ink)">System map</b>: every part by layer. <b style="color:var(--ink)">Delegation</b>: agents, their tasks and where the work lands. <b style="color:var(--ink)">Data flows</b>: only what moves between parts.</p>';
+    let h = '<h2>Eden network</h2><p>Every part of Eden and what flows between them, from live state. Double-click a node to open its inner layer; click any line to see what travels on it. Talk to Eden in the bar below.</p>'
+      + moodPills(d.mood || {})
+      + '<div class="stats" style="margin-top:12px"><div class="stat"><b>' + d.nodes.length + '</b><span>nodes</span></div><div class="stat"><b>' + d.edges.filter((e) => e.kind !== 'contains').length + '</b><span>connections</span></div><div class="stat"><b>' + ((counts.active || 0) + (counts.upgrading || 0)) + '</b><span>working now</span></div></div>';
+    if (review.length) h += '<h3>Waiting for your approval (' + review.length + ')</h3><div class="list">' + review.map((n) => item(n.id, n.summary)).join('') + '</div><div class="acts"><button class="btn g" data-tab-go="proposals">Open Proposals</button></div>';
+    if (attention.length) h += '<h3>Needs attention (' + attention.length + ')</h3><div class="list">' + attention.map((n) => item(n.id, n.summary)).join('') + '</div>';
     box.innerHTML = h;
   }
 
+  // ---------- Proposals and Activity
+  async function op(name, args) {
+    const r = await fetch('/api/angel/op', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'X-Angel': '1', 'X-Eleveden-Request': '1' }, body: JSON.stringify({ op: name, args, by: 'you' }) });
+    const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d.result;
+  }
+  async function loadBoard() { const r = await fetch('/api/angel/board', { credentials: 'same-origin', headers: { Accept: 'application/json' } }); const d = await r.json(); if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); st.board = d; return d; }
+  const when = (t) => { if (!t) return ''; const s = Math.round((Date.now() - t) / 1000); return s < 60 ? s + ' s ago' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : new Date(t).toLocaleDateString(); };
+  function renderPanel() {
+    const box = $('panel'); const b = st.board;
+    if (!b) { box.innerHTML = '<p>Loading…</p>'; loadBoard().then(render).catch((e) => { box.innerHTML = '<p class="msg">' + esc(e.message) + '</p>'; }); return; }
+    if (st.tab === 'proposals') {
+      const tasks = (b.board.tasks || []).filter((t) => t.status === 'review');
+      let h = '<h2>Proposals</h2><p>Work the agents finished and are waiting for you. Read what changed and how it was tested, then approve it or send it back with what needs fixing. Nothing is final until you approve.</p>';
+      if (!tasks.length) h += '<p style="margin-top:14px;color:var(--ink)">Nothing is waiting for you right now.</p>';
+      for (const t of tasks) {
+        const hist = (t.history || []).slice().reverse();
+        const reviewNote = (hist.find((x) => /review/i.test(x.action || '')) || hist.find((x) => x.note) || {}).note || 'No review note was left.';
+        h += '<article class="prop" data-task="' + esc(t.id) + '"><div class="ph"><b>' + esc(t.id) + '</b><span class="ti">' + esc(t.title) + '</span><span class="pill" style="color:var(--warn);border-color:#f2a33a55">waiting for you</span></div>'
+          + '<p style="font-size:12px;margin-top:4px">by ' + esc(t.owner || 'unknown') + ' · priority ' + esc(t.priority || 'normal') + '</p>'
+          + '<div class="note">' + esc(reviewNote) + '</div>'
+          + ((t.files || []).length ? '<div class="files">Files: ' + esc(t.files.join(', ')) + '</div>' : '')
+          + '<details><summary>Full task and history</summary><pre>' + esc(t.detail || '') + '</pre><pre>' + esc(hist.slice(0, 12).map((x) => when(x.at) + ' · ' + (x.by || '') + ' · ' + (x.action || '') + (x.note ? ': ' + x.note : '')).join('\n')) + '</pre></details>'
+          + '<textarea placeholder="Note to the agent (required to send it back)" aria-label="Note for ' + esc(t.id) + '"></textarea>'
+          + '<div class="acts"><button class="btn g" data-approve="' + esc(t.id) + '">Approve</button><button class="btn r" data-reject="' + esc(t.id) + '">Send back</button><span class="msg"></span></div></article>';
+      }
+      box.innerHTML = h; return;
+    }
+    const log = (b.board.log || []).slice(-40).reverse();
+    const commits = (b.repo && b.repo.commits) || [];
+    const runners = (b.runners && b.runners.agents) || {};
+    box.innerHTML = '<h2>Activity</h2><div class="feed"><h3>Board</h3>' + (log.length ? log.map((x) => '<div class="ev"><time>' + esc(when(x.at)) + '</time><span>' + esc([x.by, x.action, x.task, x.title || x.note].filter(Boolean).join(' · ')) + '</span></div>').join('') : '<p>No board activity yet.</p>')
+      + '<h3>Agents Angel can start</h3>' + (Object.keys(runners).length ? Object.entries(runners).map(([id, r]) => '<div class="ev"><time>' + esc(r.running ? 'running' : r.enabled ? 'on' : 'off') + '</time><span>' + esc(id + (r.lastError ? ' · ' + r.lastError : r.lastRunAt ? ' · last run ' + when(r.lastRunAt) : '')) + '</span></div>').join('') : '<p>No runners configured.</p>')
+      + '<h3>Repository</h3>' + (commits.length ? commits.map((c) => '<div class="ev"><time>' + esc(c.when || '') + '</time><span><b style="font-family:var(--mono)">' + esc(c.hash) + '</b> ' + esc(c.subject) + ' · ' + esc(c.author || '') + '</span></div>').join('') : '<p>Repository not readable.</p>') + '</div>';
+  }
+  $('panel').addEventListener('click', async (ev) => {
+    const ap = ev.target.closest('[data-approve]'), rj = ev.target.closest('[data-reject]'); if (!ap && !rj) return;
+    const card = ev.target.closest('.prop'), note = card.querySelector('textarea').value.trim(), msg = card.querySelector('.msg');
+    const id = ap ? ap.dataset.approve : rj.dataset.reject;
+    if (rj && !note) { msg.textContent = 'Write what needs fixing first.'; return; }
+    card.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    try { await op(ap ? 'approve' : 'reject', { task: id, text: note }); await loadBoard(); await load(true); }
+    catch (e) { msg.textContent = e.message; card.querySelectorAll('button').forEach((b) => { b.disabled = false; }); }
+  });
+
+  // ---------- conversation with Eden
+  function bubble(role, text) {
+    $('convo').hidden = false; $('convoBtn').hidden = false; $('convoBtn').textContent = 'Hide chat';
+    const row = document.createElement('div'); row.className = 'msgrow ' + role;
+    row.innerHTML = '<div class="bubble">' + (role === 'eden' ? '<span class="who">EDEN</span>' : '') + esc(text) + '</div>';
+    $('msgs').append(row); $('convo').scrollTop = $('convo').scrollHeight;
+  }
+  function setMode(mode) { st.mode = mode; document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode))); $('prompt').placeholder = mode === 'ask' ? 'Message Eden…   (Enter to send, Shift+Enter for a new line)' : 'Describe what you want done; Eden\'s team plans and delegates it…'; }
+  document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => setMode(b.dataset.mode); });
+  const grow = () => { const p = $('prompt'); p.style.height = 'auto'; p.style.height = Math.min(160, p.scrollHeight) + 'px'; };
+  $('prompt').addEventListener('input', grow);
+  $('prompt').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $('composer').requestSubmit(); } });
+  $('convoBtn').onclick = () => { const c = $('convo'); c.hidden = !c.hidden; $('convoBtn').textContent = c.hidden ? 'Show chat' : 'Hide chat'; };
+  const faceVisible = () => mapTab() && (st.tab === 'delegation' || st.focus === 'eden');
+  $('composer').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const text = $('prompt').value.trim(); if (!text || st.thinking) return;
+    $('prompt').value = ''; grow(); bubble('me', text); $('send').disabled = true;
+    if (st.mode === 'goal') {
+      try { const t = await op('goal', { text }); bubble('eden', 'Sent to the team as ' + (t && t.id ? t.id : 'a goal') + '. The manager agent will plan it and hand out the pieces; watch them in Delegation.'); await load(true); }
+      catch (e) { bubble('err', 'Could not send it to the team: ' + e.message); }
+      finally { $('send').disabled = false; }
+      return;
+    }
+    st.thinking = true; if (st.data) updateFace(faceVisible());
+    try {
+      const r = await fetch('/api/eden/chat', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'X-Eleveden-Request': '1' }, body: JSON.stringify({ message: text, history: st.history.slice(-8) }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 404) bubble('err', 'Eden\'s chat is available when Angel runs inside Eden.');
+      else if (!r.ok || !d.reply) bubble('err', d.error || 'Eden could not answer just now.');
+      else { bubble('eden', d.reply); st.history.push({ role: 'user', content: text }, { role: 'assistant', content: d.reply }); }
+    } catch (e) { bubble('err', 'Eden could not be reached: ' + e.message); }
+    finally { st.thinking = false; $('send').disabled = false; if (st.data) updateFace(faceVisible()); $('prompt').focus(); }
+  });
+
   // ---------- loading and live refresh
-  async function load() {
-    if (st.paused) return;
+  async function load(force) {
+    if (st.paused && !force) return;
     try {
       const r = await fetch('/api/angel/network', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
       const data = await r.json(); if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
-      index(data); render(); st.lastOk = Date.now();
+      index(data);
+      if (!mapTab()) { try { await loadBoard(); } catch { /* the panel shows the error */ } }
+      render(); st.lastOk = Date.now();
       const b = $('banner');
       if (!data.inEden || data.snapshotError) { b.hidden = false; b.textContent = data.snapshotError ? 'Eden\'s live state could not be read: ' + data.snapshotError : 'Angel is running outside Eden, so Eden\'s live parts show as "not reported". Open Angel inside Eden to see them.'; } else b.hidden = true;
     } catch (e) { $('live').textContent = 'offline · retrying'; $('live').className = 'chip bad'; }
   }
   setInterval(() => { if (!st.lastOk) return; const s = Math.round((Date.now() - st.lastOk) / 1000); $('live').textContent = st.paused ? 'paused' : 'live · ' + s + ' s ago'; $('live').className = 'chip' + (st.paused ? '' : ' ok'); }, 1000);
-  setInterval(load, 5000);
+  setInterval(() => { if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.prop')) return; load(); }, 5000);
 
   // ---------- events
   const select = (s) => { st.selected = s; render(); };
-  const focus = (id) => { if (!st.byId.has(id)) return; st.focus = id; st.view = st.view === 'delegation' ? 'system' : st.view; st.panX = st.panY = 0; st.zoom = 1; st.selected = { type: 'node', id }; remember(); render(); };
-  $('nodes').addEventListener('click', (ev) => { const g = ev.target.closest('.node'); if (g) { ev.stopPropagation(); select({ type: 'node', id: g.dataset.id }); } });
-  $('nodes').addEventListener('dblclick', (ev) => { const g = ev.target.closest('.node'); if (g) { ev.stopPropagation(); const id = g.dataset.id; const n = st.byId.get(id); if ((st.kids.get(id) || []).length) focus(id); else if (n && n.parent && st.byId.has(n.parent)) focus(n.parent); } });
-  $('nodes').addEventListener('keydown', (ev) => { const g = ev.target.closest('.node'); if (!g) return; if (ev.key === 'Enter') { select({ type: 'node', id: g.dataset.id }); if (ev.shiftKey && (st.kids.get(g.dataset.id) || []).length) focus(g.dataset.id); } });
+  const focus = (id) => { if (!st.byId.has(id)) return; if (st.byId.get(id).inner) id = 'eden'; st.focus = id; if (!['map', 'flows'].includes(st.tab)) st.tab = 'map'; st.panX = st.panY = 0; st.zoom = 1; st.selected = { type: 'node', id }; remember(); render(); };
+  const setTab = (tab) => { st.tab = tab; st.selected = null; st.panX = st.panY = 0; st.zoom = 1; remember(); if (!mapTab()) st.board = null; render(); };
+  document.querySelectorAll('.tabs [data-tab]').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
+  $('svg').addEventListener('click', (ev) => {
+    const g = ev.target.closest('.node, .angel'); if (g) { ev.stopPropagation(); select({ type: 'node', id: g.dataset.id }); return; }
+    const p = ev.target.closest('.ehit'); if (p) { ev.stopPropagation(); select({ type: 'edge', id: p.dataset.eid }); }
+  });
+  $('nodes').addEventListener('dblclick', (ev) => { const g = ev.target.closest('.node'); if (g) { ev.stopPropagation(); const id = g.dataset.id; const n = st.byId.get(id); if ((st.kids.get(id) || []).length && !n.inner) focus(id); else if (n && n.parent && st.byId.has(n.parent)) focus(n.parent); } });
+  $('svg').addEventListener('keydown', (ev) => { const g = ev.target.closest('.node, .angel'); if (!g) return; if (ev.key === 'Enter') { select({ type: 'node', id: g.dataset.id }); if (ev.shiftKey && (st.kids.get(g.dataset.id) || []).length) focus(g.dataset.id); } });
   $('nodes').addEventListener('mouseover', (ev) => { const g = ev.target.closest('.node'); if (g && !st.selected) highlight({ type: 'node', id: g.dataset.id }); });
   $('nodes').addEventListener('mouseout', () => { if (!st.selected) highlight(null); });
-  $('edges').addEventListener('click', (ev) => { const p = ev.target.closest('.ehit'); if (p) { ev.stopPropagation(); select({ type: 'edge', id: p.dataset.eid }); } });
   document.addEventListener('click', (ev) => {
+    const tg = ev.target.closest('[data-tab-go]'); if (tg) { setTab(tg.dataset.tabGo); return; }
     const f = ev.target.closest('[data-focus]'); if (f) { focus(f.dataset.focus); return; }
-    const n = ev.target.closest('[data-sel-node]'); if (n) { select({ type: 'node', id: n.dataset.selNode }); return; }
+    const n = ev.target.closest('[data-sel-node]'); if (n) { if (!mapTab()) st.tab = 'map'; select({ type: 'node', id: n.dataset.selNode }); return; }
     const e = ev.target.closest('[data-sel-edge]'); if (e) { select({ type: 'edge', id: e.dataset.selEdge }); return; }
     if (!ev.target.closest('.dd')) { $('showMenu').hidden = true; $('showBtn').setAttribute('aria-expanded', 'false'); }
   });
-  $('viewSel').onchange = () => { st.view = $('viewSel').value; st.selected = null; st.panX = st.panY = 0; st.zoom = 1; remember(); render(); };
   $('depthSel').onchange = () => { st.depth = Number($('depthSel').value); remember(); render(); };
   $('focusSel').onchange = () => focus($('focusSel').value);
   $('showBtn').onclick = (ev) => { ev.stopPropagation(); const m = $('showMenu'); m.hidden = !m.hidden; $('showBtn').setAttribute('aria-expanded', String(!m.hidden)); };
   document.querySelectorAll('[data-show]').forEach((c) => { c.checked = !!st.show[c.dataset.show]; c.onchange = () => { st.show[c.dataset.show] = c.checked; remember(); render(); }; });
-  $('search').oninput = () => { st.search = $('search').value.trim().toLowerCase(); render(); };
-  $('search').onkeydown = (ev) => { if (ev.key === 'Enter' && st.search) { const m = st.data.nodes.find((n) => (n.label + ' ' + (n.summary || '')).toLowerCase().includes(st.search)); if (m) { const p = pathTo(m.id); if (p.length > 2 && st.view !== 'delegation') st.focus = p[Math.max(0, p.length - 3)]; select({ type: 'node', id: m.id }); } } if (ev.key === 'Escape') { $('search').value = ''; st.search = ''; render(); } };
-  $('legendBtn').onclick = () => { const l = $('legend'); l.hidden = !l.hidden; $('legendBtn').setAttribute('aria-expanded', String(!l.hidden)); };
+  $('search').oninput = () => { st.search = $('search').value.trim().toLowerCase(); if (!mapTab()) st.tab = 'map'; render(); };
+  $('search').onkeydown = (ev) => { if (ev.key === 'Enter' && st.search) { const m = st.data.nodes.find((n) => (n.label + ' ' + (n.summary || '')).toLowerCase().includes(st.search)); if (m) { const p = pathTo(m.id); if (p.length > 2 && st.tab !== 'delegation') st.focus = p[Math.max(0, p.length - 3)]; select({ type: 'node', id: m.id }); } } if (ev.key === 'Escape') { $('search').value = ''; st.search = ''; render(); } };
+  $('legendBtn').onclick = () => { if (!mapTab()) setTab('map'); const l = $('legend'); l.hidden = !l.hidden; $('legendBtn').setAttribute('aria-expanded', String(!l.hidden)); };
   $('pauseBtn').onclick = () => { st.paused = !st.paused; $('pauseBtn').textContent = st.paused ? 'Resume' : 'Pause'; $('pauseBtn').setAttribute('aria-pressed', String(st.paused)); if (!st.paused) load(); };
-  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && document.activeElement !== $('search')) { if (st.selected) select(null); else if (st.focus !== 'eden') focus(st.parentOf.get(st.focus) || 'eden'); } });
-  // pan and zoom
+  document.addEventListener('keydown', (ev) => { const a = document.activeElement; if (ev.key === 'Escape' && !(a && (['prompt', 'search'].includes(a.id) || (a.closest && a.closest('.prop'))))) { if (st.selected) select(null); else if (st.focus !== 'eden') focus(st.parentOf.get(st.focus) || 'eden'); } });
   const applyView = () => $('viewport').setAttribute('transform', 'translate(' + st.panX + ' ' + st.panY + ') scale(' + st.zoom + ')');
   const zoomBy = (f) => { st.zoom = Math.max(0.4, Math.min(4, st.zoom * f)); applyView(); if (st.zoom > 1.35) render(); };
   $('zin').onclick = () => zoomBy(1.25); $('zout').onclick = () => zoomBy(0.8); $('zfit').onclick = () => { st.zoom = 1; st.panX = st.panY = 0; render(); };
   $('stage').addEventListener('wheel', (ev) => { ev.preventDefault(); zoomBy(ev.deltaY < 0 ? 1.1 : 0.9); }, { passive: false });
   let drag = null;
-  $('stage').addEventListener('pointerdown', (ev) => { if (ev.target.closest('.node,.ehit,.zoom,#legend')) return; drag = { x: ev.clientX, y: ev.clientY, px: st.panX, py: st.panY, moved: false }; $('stage').classList.add('dragging'); });
-  window.addEventListener('pointermove', (ev) => { if (!drag) return; const svg = $('svg'), vb = svg.viewBox.baseVal, k = vb.width / svg.clientWidth; st.panX = drag.px + (ev.clientX - drag.x) * k; st.panY = drag.py + (ev.clientY - drag.y) * k; if (Math.abs(ev.clientX - drag.x) + Math.abs(ev.clientY - drag.y) > 4) drag.moved = true; applyView(); });
-  window.addEventListener('pointerup', (ev) => { if (drag && !drag.moved && !ev.target.closest('.node,.ehit,aside,header,.zoom,#legend') && st.selected) select(null); drag = null; $('stage').classList.remove('dragging'); });
+  $('stage').addEventListener('pointerdown', (ev) => { if (ev.target.closest('.node,.angel,.ehit,.zoom,#legend')) return; drag = { x: ev.clientX, y: ev.clientY, px: st.panX, py: st.panY, moved: false }; $('stage').classList.add('dragging'); });
+  window.addEventListener('pointermove', (ev) => { if (!drag) return; const svg = $('svg'), vb = svg.viewBox.baseVal, k = vb.width / (svg.clientWidth || 1); st.panX = drag.px + (ev.clientX - drag.x) * k; st.panY = drag.py + (ev.clientY - drag.y) * k; if (Math.abs(ev.clientX - drag.x) + Math.abs(ev.clientY - drag.y) > 4) drag.moved = true; applyView(); });
+  window.addEventListener('pointerup', (ev) => { if (drag && !drag.moved && ev.target.closest && ev.target.closest('#stage') && !ev.target.closest('.node,.angel,.ehit,.zoom,#legend') && st.selected) select(null); drag = null; $('stage').classList.remove('dragging'); });
 
   window.__angelNetwork = { state: st, render, load };
-  load();
+  setMode('ask'); load(true);
 })();
 </script>
 </body>

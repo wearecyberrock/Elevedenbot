@@ -324,6 +324,7 @@ async function edenNetworkSnapshot() {
     rea: fs.existsSync(path.join(__dirname, '..', '..', 'rea', 'VENDORED.md')),
     godsEye: { built: fs.existsSync(path.join(__dirname, 'modules', 'chappa-bot', 'viewer', 'gods-eye-build', 'index.html')) },
     quantgent: { mounted: typeof quantgent !== 'undefined' && !!quantgent },
+    evolving: safe(() => !!evolveRun, false),
   };
 }
 require('./angel/server').mount(app, { snapshot: edenNetworkSnapshot });

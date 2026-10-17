@@ -6,9 +6,11 @@
 //
 // Node: { id, label, layer (0 Eden, 1 domain, 2 component, 3 detail/outside), parent, kind, state, summary, details, href }
 // Edge: { id, from, to, kind, label (what travels), state, metrics, source (who reported it) }
-// States: active (work happening now), ok (healthy/ready), idle, warning, down, off (not set up), unknown (not reported).
+// States: upgrading (an upgrade is running), active (work happening now), ok (healthy/ready), idle, warning, down,
+// off (not set up), unknown (not reported). Eden and its brain are one centre node; the brain's parts are "inner" nodes.
 
-const STATE_RANK = { active: 6, ok: 5, idle: 4, warning: 3, down: 2, off: 1, unknown: 0 };
+const STATE_RANK = { upgrading: 7, active: 6, ok: 5, idle: 4, warning: 3, down: 2, off: 1, unknown: 0 };
+const UPGRADE_WORDS = /\b(upgrad\w*|updat\w*|evolv\w*|migrat\w*|sync\w*)\b/i;
 
 // Which part of Eden a repository path belongs to (used to show where a task's work lands).
 const AREAS = [
@@ -44,7 +46,7 @@ function buildNetwork({ board = null, runners = null, repo = null, eden = null, 
 
   // ---- Layer 0: Eden
   node({ id: 'eden', label: 'Eden', layer: 0, kind: 'core', state: inEden ? 'ok' : 'unknown', href: '/hub',
-    summary: inEden ? 'The ElevEden platform, answering now.' : unknownHere,
+    summary: inEden ? 'Eden: the platform and its brain, at the centre of everything.' : unknownHere,
     details: inEden ? { 'Uptime': eden.uptimeSeconds != null ? Math.round(eden.uptimeSeconds / 60) + ' min' : 'not reported', 'Version': eden.version || 'not reported' } : {} });
 
   // ---- Layer 1: domains
@@ -53,7 +55,6 @@ function buildNetwork({ board = null, runners = null, repo = null, eden = null, 
     ['chappa', 'Chappa', 'Defensive security and authorized investigations.', '/chappa/'],
     ['quantgent', 'Quantgent', 'Trading research and paper trading.', '/quantgent/'],
     ['angel', 'Eden\'s Angel', 'Delegation: the task board and the agents working on Eden.', '/angel'],
-    ['brain', 'Eden\'s brain', 'Hermes Agent engine, Eden\'s persona and reverse-engineering tools.', null],
     ['models', 'AI models', 'Model providers Eden can call, with their credentials and health.', '/platform'],
   ];
   for (const [id, label, summary, href] of domains) { node({ id, label, layer: 1, kind: 'domain', summary, href }); contains('eden', id); }
@@ -65,10 +66,10 @@ function buildNetwork({ board = null, runners = null, repo = null, eden = null, 
     summary: !wa ? unknownHere : wa.ready ? 'Client bot online on WhatsApp.' : wa.paired ? 'WhatsApp session is starting or reconnecting.' : 'WhatsApp is not connected (scan the QR in the Burmonte console).',
     details: wa ? { 'WhatsApp': wa.ready ? 'connected' : wa.paired ? 'starting' : 'not connected' } : {} });
   contains('whagwan', 'bot:primary');
-  node({ id: 'ext:whatsapp', label: 'WhatsApp', layer: 3, parent: 'bot:primary', kind: 'external', state: !wa ? 'unknown' : wa.ready ? 'ok' : 'down',
+  node({ id: 'ext:whatsapp', label: 'WhatsApp', layer: 3, parent: 'bot:primary', kind: 'external', state: !wa ? 'unknown' : wa.ready ? 'ok' : wa.paired ? 'warning' : 'down',
     summary: 'WhatsApp Web session (whatsapp-web.js, an unofficial library).', details: { 'Connector': 'whatsapp-web.js' } });
   contains('bot:primary', 'ext:whatsapp');
-  edge({ from: 'ext:whatsapp', to: 'bot:primary', kind: 'data', label: 'Customer messages in, replies out', state: !wa ? 'unknown' : wa.ready ? 'active' : 'down', source: 'Eden WhatsApp client' });
+  edge({ from: 'ext:whatsapp', to: 'bot:primary', kind: 'data', label: 'Customer messages in, replies out', state: !wa ? 'unknown' : wa.ready ? 'active' : wa.paired ? 'warning' : 'down', source: 'Eden WhatsApp client' });
   const versions = inEden ? (eden.configVersions || []) : null;
   node({ id: 'whagwan:playbook', label: 'Sales playbook', layer: 2, parent: 'whagwan', kind: 'config',
     state: !versions ? 'unknown' : versions.length ? 'ok' : 'warning',
@@ -152,17 +153,17 @@ function buildNetwork({ board = null, runners = null, repo = null, eden = null, 
 
   // ---- Eden's brain
   const hermes = inEden ? eden.hermes || {} : null;
-  node({ id: 'brain:hermes', label: 'Hermes engine', layer: 2, parent: 'brain', kind: 'engine',
+  node({ id: 'brain:hermes', label: 'Hermes engine', layer: 1, parent: 'eden', kind: 'engine', inner: true,
     state: !hermes ? 'unknown' : hermes.healthy ? 'ok' : hermes.configured ? 'down' : 'off',
     summary: !hermes ? unknownHere : hermes.healthy ? 'Hermes Agent is running and answering.' : hermes.configured ? 'Configured, but Hermes did not answer its health check.' : 'In the repository (ElevEden Platform/eden-agent), not running yet.',
     details: hermes ? { 'Vendored version': hermes.version || 'not on this disk', 'API configured': hermes.configured ? 'yes' : 'no', 'Health': hermes.healthy ? 'ok' : hermes.configured ? 'no answer' : 'not running' } : {} });
-  node({ id: 'brain:persona', label: 'Eden persona', layer: 2, parent: 'brain', kind: 'config', state: inEden ? (eden.persona ? 'ok' : 'off') : 'unknown',
+  node({ id: 'brain:persona', label: 'Eden persona', layer: 1, parent: 'eden', kind: 'config', inner: true, state: inEden ? (eden.persona ? 'ok' : 'off') : 'unknown',
     summary: 'Who Eden is and the lines it never crosses (hermes/SOUL.md), plus AGENTS.md for working on the code.' });
-  node({ id: 'brain:rea', label: 'REA', layer: 2, parent: 'brain', kind: 'skill', state: inEden ? (eden.rea ? 'off' : 'unknown') : 'unknown',
+  node({ id: 'brain:rea', label: 'REA', layer: 1, parent: 'eden', kind: 'skill', inner: true, state: inEden ? (eden.rea ? 'off' : 'unknown') : 'unknown',
     summary: eden && eden.rea ? 'Reverse-engineering MCP (morluto/rea 6.5.0) in the repository; not wired into Eden yet.' : 'Not found on this server.' });
-  for (const id of ['brain:hermes', 'brain:persona', 'brain:rea']) contains('brain', id);
+  for (const id of ['brain:hermes', 'brain:persona', 'brain:rea']) contains('eden', id);
   edge({ from: 'brain:persona', to: 'brain:hermes', kind: 'data', label: 'Identity and rules (SOUL.md, AGENTS.md)', state: hermes && hermes.configured ? 'ok' : 'off', source: 'Eden repository' });
-  if (hermes) nodes.get('brain').state = hermes.healthy ? 'ok' : 'off';
+  if (inEden) Object.assign(nodes.get('eden').details, { 'Brain': hermes && hermes.healthy ? 'Hermes engine (running)' : 'usual AI model (Hermes not running)', 'Hermes version': (hermes && hermes.version) || 'not on this disk' });
 
   // ---- Angel: board, runner, agents, tasks, repository
   const tasks = board ? board.tasks || [] : [];
@@ -187,8 +188,12 @@ function buildNetwork({ board = null, runners = null, repo = null, eden = null, 
       details: { 'Seen': a.lastSeen ? Math.round((now - a.lastSeen) / 60000) + ' min ago' : 'never', 'Current task': a.task || 'none', 'Auto-launch': r.enabled ? 'on' : 'off', 'Running now': r.running ? 'yes' : 'no' } });
     contains('angel', nid);
     const mine = open.filter((t) => t.owner === id || t.handoffTo === id || (t.status === 'open' && (t.for === id)));
-    edge({ from: 'angel:board', to: nid, kind: 'delegates', label: mine.length ? mine.length + ' task(s) for this agent' : 'No tasks for this agent now', state: mine.some((t) => t.status === 'claimed') ? 'active' : mine.length ? 'ok' : 'idle', source: 'Angel board',
+    const working = mine.some((t) => t.status === 'claimed'), upgrading = mine.some((t) => t.status === 'claimed' && UPGRADE_WORDS.test(t.title + ' ' + (t.detail || '')));
+    const dstate = upgrading ? 'upgrading' : working ? 'active' : mine.length ? 'ok' : 'idle';
+    edge({ from: 'angel:board', to: nid, kind: 'delegates', label: mine.length ? mine.length + ' task(s) for this agent' : 'No tasks for this agent now', state: dstate, source: 'Angel board', view: 'system',
       metrics: { 'Tasks': String(mine.length) } });
+    edge({ from: 'eden', to: nid, kind: 'delegates', label: mine.length ? 'Eden has handed ' + mine.length + ' task(s) to ' + (a.name || id) + ' through Angel' : 'Nothing handed to ' + (a.name || id) + ' right now', state: dstate, source: 'Angel board', view: 'delegation',
+      metrics: { 'Tasks': String(mine.length), 'Working now': working ? 'yes' : 'no' } });
   }
   if (nodes.has('agent:hermes')) edge({ from: 'agent:hermes', to: 'brain:hermes', kind: 'delegates', label: 'Board tasks handed to Hermes through its API', state: hermes && hermes.healthy ? 'ok' : 'off', source: 'Angel runner' });
   edge({ from: 'angel', to: 'ext:github', kind: 'data', label: 'Commits and branch status', state: repo ? 'ok' : 'unknown', source: 'git' });
@@ -198,14 +203,22 @@ function buildNetwork({ board = null, runners = null, repo = null, eden = null, 
   for (const t of open.slice(0, 60)) {
     const nid = 'task:' + safeId(t.id);
     const review = t.status === 'review';
-    node({ id: nid, label: t.id + ' ' + clip(t.title, 32), layer: 3, parent: 'angel:board', kind: 'task', view: 'delegation',
-      state: t.status === 'claimed' ? 'active' : review ? 'warning' : 'idle',
+    const upgrading = t.status === 'claimed' && UPGRADE_WORDS.test(t.title + ' ' + (t.detail || ''));
+    node({ id: nid, label: t.id + ' ' + clip(t.title, 32), layer: 3, parent: 'angel:board', kind: 'task', view: 'delegation', owner: t.owner || null,
+      state: upgrading ? 'upgrading' : t.status === 'claimed' ? 'active' : review ? 'warning' : 'idle',
       summary: clip(t.title, 140) + (review ? ' (waiting for your approval)' : ''),
       details: { 'Status': review ? 'waiting for your review' : t.status, 'Priority': t.priority || 'normal', 'Owner': t.owner || 'unclaimed', 'Files': (t.files || []).slice(0, 6).join(', ') || 'not listed' } });
     contains('angel:board', nid);
-    if (t.owner && nodes.has('agent:' + safeId(t.owner))) edge({ from: 'agent:' + safeId(t.owner), to: nid, kind: 'delegates', label: review ? 'Finished; waiting for your approval' : 'Working on this task', state: t.status === 'claimed' ? 'active' : 'ok', source: 'Angel board', view: 'delegation' });
+    if (t.owner && nodes.has('agent:' + safeId(t.owner))) edge({ from: 'agent:' + safeId(t.owner), to: nid, kind: 'delegates', label: review ? 'Finished; waiting for your approval' : upgrading ? 'Upgrading: working on this task' : 'Working on this task', state: upgrading ? 'upgrading' : t.status === 'claimed' ? 'active' : review ? 'warning' : 'ok', source: 'Angel board', view: 'delegation' });
     const areas = [...new Set((t.files || []).map(areaForFile))];
-    for (const area of areas.length ? areas : []) edge({ from: nid, to: area, kind: 'changes', label: 'Changes ' + (t.files || []).filter((f) => areaForFile(f) === area).slice(0, 4).join(', '), state: t.status === 'claimed' ? 'active' : 'idle', source: 'task file list', view: 'delegation' });
+    for (const area of areas.length ? areas : []) edge({ from: nid, to: area, kind: 'changes', label: 'Changes ' + (t.files || []).filter((f) => areaForFile(f) === area).slice(0, 4).join(', '), state: upgrading ? 'upgrading' : t.status === 'claimed' ? 'active' : review ? 'warning' : 'idle', source: 'task file list', view: 'delegation' });
+  }
+
+  // Evolve (Burmonte's one-click learning cycle) running right now.
+  if (inEden && eden.evolving) {
+    nodes.get('whagwan:playbook').state = 'upgrading';
+    nodes.get('whagwan:playbook').details['Evolve'] = 'running now';
+    for (const e of edges) if (e.from === 'whagwan:playbook' && e.to === 'bot:primary') e.state = 'upgrading';
   }
 
   // A domain is at least as "active" as its busiest child.
@@ -213,7 +226,11 @@ function buildNetwork({ board = null, runners = null, repo = null, eden = null, 
     const kids = [...nodes.values()].filter((c) => c.parent === n.id && c.state !== 'unknown');
     if (kids.length) n.state = kids.reduce((best, c) => (STATE_RANK[c.state] > STATE_RANK[best] ? c.state : best), 'unknown');
   }
-  return { generatedAt: new Date(now).toISOString(), inEden, nodes: [...nodes.values()], edges };
+  const ns = [...nodes.values()];
+  const mood = { delegating: edges.some((e) => e.kind === 'delegates' && e.state === 'active') || ns.some((n) => n.kind === 'task' && n.state === 'active'),
+    upgrading: ns.some((n) => n.state === 'upgrading') || edges.some((e) => e.state === 'upgrading'),
+    alarm: ns.some((n) => n.state === 'down' && n.kind !== 'task') };
+  return { generatedAt: new Date(now).toISOString(), inEden, mood, nodes: ns, edges };
 }
 
 module.exports = { buildNetwork, areaForFile, STATE_RANK };
