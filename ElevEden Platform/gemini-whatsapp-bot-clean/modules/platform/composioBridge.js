@@ -153,18 +153,95 @@ function saveApiKey(newKey) {
   return { ok: true, saved: true };
 }
 
+const COMPOSIO_MCP_URL = 'https://connect.composio.dev/mcp';
+
 /**
- * Execute an action using Composio REST API
+ * Call Composio Connect MCP Server (JSON-RPC over HTTP SSE)
+ */
+async function callComposioMcp(method, params = {}, { fetchImpl = globalThis.fetch } = {}) {
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    return { ok: false, error: 'COMPOSIO_API_KEY is not configured in .env' };
+  }
+
+  try {
+    const res = await fetchImpl(COMPOSIO_MCP_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json, text/event-stream',
+        'x-consumer-api-key': apiKey,
+        'x-api-key': apiKey,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: Date.now(),
+        method,
+        params,
+      }),
+    });
+
+    const raw = await res.text();
+    const match = raw.match(/data:\s*(\{[\s\S]*?\})(?:\r?\n|$)/);
+    if (match) {
+      try {
+        const json = JSON.parse(match[1]);
+        if (json.error) {
+          return { ok: false, error: json.error.message || 'Composio MCP error' };
+        }
+        return { ok: true, result: json.result };
+      } catch {}
+    }
+    return { ok: res.ok, raw };
+  } catch (err) {
+    return { ok: false, error: 'Composio MCP error: ' + err.message };
+  }
+}
+
+/**
+ * Search tools via Composio Connect MCP
+ */
+async function searchMcpTools(query = '') {
+  const r = await callComposioMcp('tools/call', {
+    name: 'COMPOSIO_SEARCH_TOOLS',
+    arguments: { query: String(query || '') }
+  });
+  if (!r.ok) return r;
+  try {
+    const content = r.result?.content?.[0]?.text;
+    const parsed = typeof content === 'string' ? JSON.parse(content) : content;
+    return { ok: true, tools: parsed?.data?.results || parsed || [] };
+  } catch {
+    return { ok: true, raw: r.result };
+  }
+}
+
+/**
+ * Execute an action using Composio Connect MCP or REST API
  */
 async function executeAction(actionName, params = {}, { fetchImpl = globalThis.fetch } = {}) {
   const apiKey = getApiKey();
   if (!apiKey) {
     return {
       ok: false,
-      error: 'COMPOSIO_API_KEY is not configured in .env. Enter your key in Hermes UI or Settings to execute Composio actions.',
+      error: 'COMPOSIO_API_KEY is not configured in .env. Enter your key in Hermes UI to execute Composio actions.',
     };
   }
 
+  // 1. First attempt: Composio Connect MCP execution
+  try {
+    const mcpRes = await callComposioMcp('tools/call', {
+      name: 'COMPOSIO_MULTI_EXECUTE_TOOL',
+      arguments: {
+        tools: [{ tool_slug: String(actionName || '').toUpperCase(), arguments: params }]
+      }
+    }, { fetchImpl });
+    if (mcpRes.ok && mcpRes.result) {
+      return { ok: true, action: actionName, result: mcpRes.result };
+    }
+  } catch {}
+
+  // 2. Fallback: REST API
   try {
     const url = `${COMPOSIO_API_URL}/actions/${encodeURIComponent(actionName)}/execute`;
     const res = await fetchImpl(url, {
@@ -172,6 +249,7 @@ async function executeAction(actionName, params = {}, { fetchImpl = globalThis.f
       headers: {
         'Content-Type': 'application/json',
         'x-api-key': apiKey,
+        'x-consumer-api-key': apiKey,
       },
       body: JSON.stringify(params),
     });
@@ -200,20 +278,20 @@ async function executeAction(actionName, params = {}, { fetchImpl = globalThis.f
 }
 
 /**
- * List actions for a specific app from Composio API
+ * List actions for a specific app from Composio MCP or API
  */
 async function listActions(appName, { fetchImpl = globalThis.fetch } = {}) {
-  const apiKey = getApiKey();
-  if (!apiKey) {
-    return { ok: false, error: 'COMPOSIO_API_KEY is not configured.' };
+  const mcpSearch = await searchMcpTools(appName);
+  if (mcpSearch.ok && mcpSearch.tools) {
+    return { ok: true, actions: mcpSearch.tools };
   }
+
+  const apiKey = getApiKey();
+  if (!apiKey) return { ok: false, error: 'COMPOSIO_API_KEY is not configured.' };
 
   try {
     const url = `${COMPOSIO_API_URL}/actions?appNames=${encodeURIComponent(appName || '')}`;
-    const res = await fetchImpl(url, {
-      method: 'GET',
-      headers: { 'x-api-key': apiKey }
-    });
+    const res = await fetchImpl(url, { method: 'GET', headers: { 'x-api-key': apiKey, 'x-consumer-api-key': apiKey } });
     const data = await res.json().catch(() => ({}));
     return { ok: res.ok, actions: data.actions || data.items || data || [] };
   } catch (err) {
@@ -228,5 +306,8 @@ module.exports = {
   saveApiKey,
   executeAction,
   listActions,
+  callComposioMcp,
+  searchMcpTools,
   COMPOSIO_API_URL,
+  COMPOSIO_MCP_URL,
 };
