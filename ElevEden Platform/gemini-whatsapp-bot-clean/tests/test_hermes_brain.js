@@ -188,8 +188,92 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
       ctl.stop();
     }
 
-    console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge, owner-approved proposals, and KVM2 auto-sleep Sekki defense controller.');
+    // 7. Eden Agent WhatsApp Wake-Word Router ("Hey Eden", "Yow Eden", voice notes, [Eden] tagging, Mr. Russell addressing, shared chat filter)
+    process.env.EDEN_WAKE_ROUTER_FILE = path.join(tmpDir, 'eden-wake-router.json');
+    const {
+      createEdenWakeRouter,
+      matchWakeTrigger,
+      isEdenTaggedMessage,
+      formatEdenOutbound,
+      parseDirectTextCommand,
+    } = require('../modules/platform/edenWakeRouter');
+
+    // Trigger matching: "Hey Eden", "Yow Eden", and voice notes
+    const mHey = matchWakeTrigger('Hey Eden what is our server status?');
+    assert.equal(mHey.matched, true);
+    assert.equal(mHey.body, 'what is our server status?');
+
+    const mYow = matchWakeTrigger('Yow Eden, tell the client Mr. Russell will join shortly');
+    assert.equal(mYow.matched, true);
+    assert.equal(mYow.body, 'tell the client Mr. Russell will join shortly');
+
+    const mVoice = matchWakeTrigger('[Voice Note]: Hey, Eden, check the deployment');
+    assert.equal(mVoice.matched, true);
+    assert.equal(mVoice.body, 'check the deployment');
+
+    // Normal personal chat without wake word is NOT matched
+    const mNormal = matchWakeTrigger('Hey bro are we still meeting at 6pm?');
+    assert.equal(mNormal.matched, false);
+
+    // Self-loop guard: messages starting with [Eden] are never matched as triggers
+    assert.equal(isEdenTaggedMessage('[Eden] Hello, Mr. Russell asked me to reach out.'), true);
+    const mSelf = matchWakeTrigger('[Eden] Hey Eden this is an automated reply');
+    assert.equal(mSelf.matched, false);
+    assert.equal(mSelf.isEdenTagged, true);
+
+    // Outbound formatting always prefixes [Eden] once
+    assert.equal(formatEdenOutbound('Good afternoon, Mr. Russell is reviewing this now.'), '[Eden] Good afternoon, Mr. Russell is reviewing this now.');
+    assert.equal(formatEdenOutbound('[Eden] Already tagged message.'), '[Eden] Already tagged message.');
+
+    // Direct text command parsing ("Hey Eden text +18765559999: ...")
+    const mCmd = matchWakeTrigger('Hey Eden text +18765559999: tell him Mr. Russell will call at 5 PM');
+    assert.equal(mCmd.matched, true);
+    assert(mCmd.directCommand, 'direct text command parsed from wake body');
+    assert.equal(mCmd.directCommand.phone, '18765559999');
+    assert.equal(mCmd.directCommand.chatId, '18765559999@c.us');
+    assert.equal(parseDirectTextCommand('normal question without phone'), null);
+
+    const wakeRouter = createEdenWakeRouter({
+      repoRoot: path.join(__dirname, '..'),
+      llm: {
+        textCompletion: async (prompt) => {
+          assert.match(prompt, /Mr\. Russell/, 'System prompt instructs Eden Agent to represent/address Mr. Russell');
+          return 'Yes Mr. Russell, all systems are green.';
+        },
+      },
+      env: {},
+      log: () => {},
+    });
+
+    // Shared personal chat filter config persistence
+    wakeRouter.updateConfig({ wakeWordOnly: true });
+    assert.equal(wakeRouter.getConfig().wakeWordOnly, true);
+    assert.equal(wakeRouter.getConfig().ownerTitle, 'Mr. Russell');
+    assert.equal(wakeRouter.getConfig().tagPrefix, '[Eden]');
+
+    const replyRes = await wakeRouter.generateWakeReply({
+      body: mHey.body,
+      trigger: mHey.trigger,
+      fromMe: true,
+      isOwner: true,
+      contactName: 'Mr. Russell',
+      chatId: '18765550000@c.us',
+    });
+    assert.match(replyRes.reply, /^\[Eden\] Yes Mr\. Russell/, 'outbound reply is prefixed with [Eden] and addresses Mr. Russell');
+
+    // Outbound message composition for third-party contact on behalf of Mr. Russell
+    const outbound = await wakeRouter.composeOutboundForContact({
+      recipientPhone: mCmd.directCommand.phone,
+      instruction: mCmd.directCommand.content,
+      senderIsOwner: true,
+    });
+    assert.equal(outbound.chatId, '18765559999@c.us');
+    assert.match(outbound.formattedText, /^\[Eden\] /, 'outbound text to contact is tagged with [Eden]');
+    console.log('  7. Eden Wake-Word Router: "Hey Eden" / "Yow Eden" / voice notes, shared chat filter, [Eden] tag, Mr. Russell addressing & direct contact texting ✓');
+
+    console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge, owner-approved proposals, KVM2 auto-sleep Sekki defense controller, and Eden WhatsApp Wake-Word Router.');
   } finally {
     fake.close();
   }
 })().catch((e) => { console.error(e); process.exit(1); });
+

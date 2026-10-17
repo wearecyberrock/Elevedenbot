@@ -153,7 +153,7 @@ function buildNetwork({ board = null, runners = null, repo = null, eden = null, 
 
   // ---- Eden's brain
   const hermes = inEden ? eden.hermes || {} : null;
-  node({ id: 'brain:hermes', label: 'Hermes engine', layer: 1, parent: 'eden', kind: 'engine', inner: true,
+  node({ id: 'brain:hermes', label: 'Eden Agent (Hermes)', layer: 1, parent: 'eden', kind: 'engine', inner: true,
     state: !hermes ? 'unknown' : hermes.state === 'scanning' ? 'active' : hermes.healthy ? 'ok' : hermes.configured ? 'down' : 'off',
     summary: !hermes ? unknownHere : hermes.healthy ? (hermes.mode === 'auto' ? 'Hermes (JARVIS brain) in AUTO power-saver mode: wakes on pulse, Git syncs, runs Sekki defense scan, proposes fixes, and shuts back down.' : 'Hermes Agent is running and answering.') : hermes.configured ? 'Configured, but Hermes did not answer its health check.' : 'In the repository (ElevEden Platform/eden-agent), not running yet.',
     details: hermes ? { 'Vendored version': hermes.version || 'not on this disk', 'API configured': hermes.configured ? 'yes' : 'no', 'Health': hermes.healthy ? 'ok' : hermes.configured ? 'no answer' : 'not running', ...(hermes.mode ? { 'Mode': hermes.mode, 'State': hermes.state || 'idle', 'Brain model': hermes.brainSource || 'existing-api-model', ...(hermes.sekkiScore != null ? { 'Sekki defense score': hermes.sekkiScore + '/100' } : {}) } : {}) } : {} });

@@ -10,9 +10,12 @@ APP_DIR="$(pwd)"
 EDEN_AGENT_DIR="$(cd .. && pwd)/eden-agent"
 HERMES_HOME="${HOME}/.hermes"
 
-mkdir -p "$HERMES_HOME"
+mkdir -p "$HERMES_HOME" "$HERMES_HOME/skills/eden-whatsapp-bridge"
 cp "$APP_DIR/hermes/SOUL.md" "$HERMES_HOME/SOUL.md"
-echo "Installed Eden persona into $HERMES_HOME/SOUL.md"
+if [ -f "$APP_DIR/hermes/skills/eden-whatsapp-bridge/SKILL.md" ]; then
+  cp "$APP_DIR/hermes/skills/eden-whatsapp-bridge/SKILL.md" "$HERMES_HOME/skills/eden-whatsapp-bridge/SKILL.md"
+fi
+echo "Installed Eden Agent persona and WhatsApp Bridge skill into $HERMES_HOME"
 
 ENV_FILE="$APP_DIR/.env"
 touch "$ENV_FILE"

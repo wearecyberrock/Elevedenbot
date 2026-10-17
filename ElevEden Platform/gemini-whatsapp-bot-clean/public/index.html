@@ -508,29 +508,46 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
         <div>
           <div style="font-weight:700; font-size:13px; color:var(--ink); display:flex; align-items:center; gap:8px;">
-            <span>🤖 Hermes / JARVIS Brain &amp; Chappa Sekki Defense Control (KVM2 Server Saver)</span>
+            <span>🤖 Eden Agent — Brain, WhatsApp Wake-Word Bridge &amp; Chappa Sekki Defense (KVM2 Saver)</span>
             <span id="hermesStateBadge" style="font:700 11px Consolas,monospace; padding:2px 8px; border-radius:999px; background:#0f766e; color:#fff;">AUTO · SLEEPING</span>
           </div>
-          <div style="font-size:12px; color:var(--muted); margin-top:2px;">Powered by your existing configured AI model + <code>hermes/SOUL.md</code>. In <b>AUTO</b> mode, Hermes stays shut down (0 background RAM/CPU), wakes up to pull Git updates + run Sekki defense scans, sends code change proposals below for your <b>Yes</b>, and automatically shuts back down.</div>
+          <div style="font-size:12px; color:var(--muted); margin-top:2px;">Powered by your existing configured AI model + <code>hermes/SOUL.md</code>. In <b>AUTO</b> mode, Eden Agent stays shut down (0 background RAM/CPU), wakes up to pull Git updates + run Sekki defense scans, sends code change proposals below for your <b>Yes</b>, and automatically shuts back down.</div>
         </div>
-        <button id="hermesPulseBtn" type="button" style="background:linear-gradient(135deg,#0284c7,#2563eb); color:#fff; font-weight:700; font-size:12px; padding:6px 12px; border:0; border-radius:6px; cursor:pointer;">⚡ Wake Hermes Now (Git Sync + Sekki Defense Scan)</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <a href="/qr" target="_blank" style="background:#15803d; color:#fff; font-weight:700; font-size:12px; padding:6px 12px; border-radius:6px; text-decoration:none; display:inline-flex; align-items:center;">📱 Link Phone QR (/qr)</a>
+          <button id="hermesPulseBtn" type="button" style="background:linear-gradient(135deg,#0284c7,#2563eb); color:#fff; font-weight:700; font-size:12px; padding:6px 12px; border:0; border-radius:6px; cursor:pointer;">⚡ Wake Eden Agent Now (Git Sync + Sekki Scan)</button>
+        </div>
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">
-        <span style="font-size:12px; font-weight:600; color:var(--ink);">Power Mode:</span>
+        <span style="font-size:12px; font-weight:600; color:var(--ink);">Eden Agent Power Mode:</span>
         <button type="button" class="hermes-mode-btn" data-hmode="off" style="padding:5px 10px; border:1px solid var(--line); border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; background:#fff; color:var(--ink);">🛑 OFF (Shut Down)</button>
         <button type="button" class="hermes-mode-btn" data-hmode="auto" style="padding:5px 10px; border:1px solid #0284c7; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; background:#0284c7; color:#fff;">⚡ AUTO (Wake → Scan &amp; Git Sync → Propose → Shut Down)</button>
         <button type="button" class="hermes-mode-btn" data-hmode="24/7" style="padding:5px 10px; border:1px solid var(--line); border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; background:#fff; color:var(--ink);">🛡️ 24/7 (Always On Guardian)</button>
       </div>
-      <div id="hermesStatusMeta" style="font:12px/1.5 Consolas,monospace; color:var(--muted); background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px 10px;">
-        Brain: existing configured API model · Sekki Defense: ready · Git Sync: standby
+      <div id="hermesStatusMeta" style="font:12px/1.5 Consolas,monospace; color:var(--muted); background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px 10px; margin-bottom:8px;">
+        Eden Agent Brain: existing configured API model · Sekki Defense: ready · Git Sync: standby
+      </div>
+      <div id="edenWakeBridgeBar" style="background:#fff; border:1px solid var(--line); border-radius:6px; padding:10px; font-size:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+          <div>
+            <b style="color:var(--ink);">💬 Shared WhatsApp Wake-Word Router (<code>"Hey Eden"</code>, <code>"Yow Eden"</code>, Voice Notes):</b>
+            <span id="edenWakeBadge" style="margin-left:6px; font:700 11px Consolas,monospace; padding:2px 7px; border-radius:999px; background:#e0f2fe; color:#0369a1;">Tag: [Eden] · Owner: Mr. Russell</span>
+          </div>
+          <button id="edenWakeOnlyBtn" type="button" style="padding:4px 10px; border:1px solid var(--line); border-radius:6px; font-size:11.5px; font-weight:700; cursor:pointer; background:#fff; color:var(--ink);">Shared Personal Chat Filter (Wake-Word Only): OFF</button>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          <input id="edenSendPhone" type="text" placeholder="Phone (e.g. 18765551234)" style="width:170px; padding:5px 8px; border:1px solid var(--line); border-radius:5px; font-size:12px;">
+          <input id="edenSendMsg" type="text" placeholder="Text contact as [Eden] on behalf of Mr. Russell (e.g. tell him Mr. Russell will call at 5 PM)…" style="flex:1; min-width:220px; padding:5px 8px; border:1px solid var(--line); border-radius:5px; font-size:12px;">
+          <button id="edenSendBtn" type="button" style="background:var(--good); color:#fff; font-weight:700; font-size:12px; padding:5px 12px; border:0; border-radius:5px; cursor:pointer;">Send as [Eden]</button>
+        </div>
       </div>
     </div>
     <div id="edenProposalsContainer" style="background:#f7f9fb; border:1px solid var(--line); border-radius:8px; padding:12px;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
-        <div style="font-weight:700; font-size:13px; color:var(--ink);">Eden / Hermes Server Code Proposals (Read Plan &amp; Say Yes Before Server Changes):</div>
+        <div style="font-weight:700; font-size:13px; color:var(--ink);">Eden Agent Server Code Proposals (Read Plan &amp; Say Yes Before Server Changes):</div>
         <a href="/angel/network" style="font-size:12px; font-weight:600; color:var(--blue); text-decoration:none;">Open Angel Proposals →</a>
       </div>
-      <div id="edenProposalsList" style="font-size:13px; color:var(--muted);">No server code proposals waiting right now. Before Hermes changes any server code, its plan appears here and in <code>angel/PROPOSALS.md</code> so you can read it and click Yes.</div>
+      <div id="edenProposalsList" style="font-size:13px; color:var(--muted);">No server code proposals waiting right now. Before Eden Agent changes any server code, its plan appears here and in <code>angel/PROPOSALS.md</code> so you can read it and click Yes.</div>
     </div>
   </section>
 
@@ -2039,7 +2056,7 @@ socket.on('evolution_status', data => {
     const pulseBtn = $('hermesPulseBtn');
     if (pulseBtn) {
       pulseBtn.disabled = hc.state === 'scanning';
-      pulseBtn.textContent = hc.state === 'scanning' ? '⏳ Hermes Awake (Syncing Git & Running Sekki Scan…)' : '⚡ Wake Hermes Now (Git Sync + Sekki Defense Scan)';
+      pulseBtn.textContent = hc.state === 'scanning' ? '⏳ Eden Agent Awake (Syncing Git & Running Sekki Scan…)' : '⚡ Wake Eden Agent Now (Git Sync + Sekki Scan)';
     }
     const metaBox = $('hermesStatusMeta');
     if (metaBox) {
@@ -2048,11 +2065,27 @@ socket.on('evolution_status', data => {
       const scoreStr = def ? (def.security_score + '/100 (' + def.posture + ')') : 'awaiting first scan';
       const gitStr = git ? (git.status + (git.commit ? ' @ ' + git.commit : '')) : 'standby';
       const pulseStr = hc.lastPulseAt ? new Date(hc.lastPulseAt).toLocaleTimeString() + ' (' + (hc.lastPulseSummary || 'ok') + ')' : 'none yet (sleeping to save KVM2 RAM/CPU)';
-      metaBox.textContent = 'Brain: ' + (hc.brainSource === 'hermes-daemon' ? 'Hermes Daemon' : 'Existing Configured API Model + SOUL.md')
+      metaBox.textContent = 'Eden Agent Brain: ' + (hc.brainSource === 'hermes-daemon' ? 'Hermes Daemon' : 'Existing Configured API Model + SOUL.md')
         + ' · Mode: ' + hc.mode.toUpperCase() + ' (' + hc.state + ')'
         + ' · Sekki Defense Score: ' + scoreStr
         + ' · Git Sync: ' + gitStr
         + ' · Last Pulse: ' + pulseStr;
+    }
+  }
+
+  const ewr = data.edenWakeRouter;
+  if (ewr) {
+    const wakeBtn = $('edenWakeOnlyBtn');
+    if (wakeBtn) {
+      wakeBtn.dataset.wakeOnly = ewr.wakeWordOnly ? '1' : '0';
+      wakeBtn.textContent = 'Shared Personal Chat Filter (Wake-Word Only): ' + (ewr.wakeWordOnly ? 'ON (Only "Hey Eden" / "Yow Eden")' : 'OFF');
+      wakeBtn.style.background = ewr.wakeWordOnly ? '#0284c7' : '#fff';
+      wakeBtn.style.color = ewr.wakeWordOnly ? '#fff' : 'var(--ink)';
+      wakeBtn.style.borderColor = ewr.wakeWordOnly ? '#0284c7' : 'var(--line)';
+    }
+    const wakeBadge = $('edenWakeBadge');
+    if (wakeBadge) {
+      wakeBadge.textContent = 'Tag: ' + (ewr.agentTag || '[Eden]') + ' · Owner: ' + (ewr.ownerTitle || 'Mr. Russell') + ' · Routed: ' + (ewr.totalWakeRouted || 0);
     }
   }
 });
@@ -2065,10 +2098,34 @@ document.querySelectorAll('.hermes-mode-btn').forEach((btn) => {
 if ($('hermesPulseBtn')) {
   $('hermesPulseBtn').addEventListener('click', () => {
     $('hermesPulseBtn').disabled = true;
-    $('hermesPulseBtn').textContent = '⏳ Waking Hermes…';
+    $('hermesPulseBtn').textContent = '⏳ Waking Eden Agent…';
     socket.emit('run_hermes_pulse', { reason: 'manual-dashboard' });
   });
 }
+if ($('edenWakeOnlyBtn')) {
+  $('edenWakeOnlyBtn').addEventListener('click', () => {
+    const cur = $('edenWakeOnlyBtn').dataset.wakeOnly === '1';
+    socket.emit('set_eden_wake_config', { wakeWordOnly: !cur });
+  });
+}
+if ($('edenSendBtn')) {
+  $('edenSendBtn').addEventListener('click', () => {
+    const phone = ($('edenSendPhone') && $('edenSendPhone').value || '').trim();
+    const message = ($('edenSendMsg') && $('edenSendMsg').value || '').trim();
+    if (!phone || !message) return;
+    $('edenSendBtn').disabled = true;
+    $('edenSendBtn').textContent = 'Sending…';
+    socket.emit('send_eden_whatsapp', { phone, message });
+  });
+}
+socket.on('eden_whatsapp_sent', (res) => {
+  if ($('edenSendBtn')) {
+    $('edenSendBtn').disabled = false;
+    $('edenSendBtn').textContent = res && res.ok ? '✓ Sent as [Eden]' : 'Send as [Eden]';
+    setTimeout(() => { if ($('edenSendBtn')) $('edenSendBtn').textContent = 'Send as [Eden]'; }, 2500);
+  }
+  if (res && res.ok && $('edenSendMsg')) $('edenSendMsg').value = '';
+});
 
 $('runEvoBtn').addEventListener('click', () => socket.emit('run_evolution'));
 /* One-click Evolve: proposals, simulations and the regression gate; nothing applied by itself. */

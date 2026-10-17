@@ -279,6 +279,58 @@ app.post('/api/eden/hermes/pulse', express.json({ limit: '16kb' }), async (req, 
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// ---- EDEN AGENT WHATSAPP BRIDGE & WAKE-WORD ROUTER ("Hey Eden" / "Yow Eden" + [Eden] Tagging) ----
+const { createEdenWakeRouter } = require('./modules/platform/edenWakeRouter');
+const edenWakeRouter = createEdenWakeRouter({
+  repoRoot: __dirname,
+  llm: require('./llm'),
+  log: (m) => { try { guiLog(m, '#33c3f0'); } catch {} },
+});
+
+app.get('/api/eden/whatsapp/status', (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  res.json({
+    ready: isBotReady,
+    paired: !!client,
+    hasQr: !!latestQrString,
+    pairingCode: latestPairingCode ? formatPairingCode(latestPairingCode) : null,
+    qrPortalUrl: '/qr',
+    router: edenWakeRouter.getConfig(),
+  });
+});
+
+app.post('/api/eden/whatsapp/config', express.json({ limit: '16kb' }), (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const router = edenWakeRouter.updateConfig(req.body || {});
+    guiLog(`🤖 [Eden Agent WhatsApp Bridge] Updated routing config: wakeWordOnly=${router.wakeWordOnly}, tag=${router.tagPrefix}, owner=${router.ownerTitle}`, '#33c3f0');
+    sendEvolutionData();
+    res.json({ ok: true, router });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+app.post('/api/eden/whatsapp/send', express.json({ limit: '32kb' }), async (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const phone = String(req.body?.phone || req.body?.chatId || '').trim();
+    const message = String(req.body?.message || req.body?.instruction || '').trim();
+    if (!phone || !message) return res.status(400).json({ error: 'phone and message are required.' });
+    const composed = await edenWakeRouter.composeOutboundForContact({ recipientPhone: phone, instruction: message, senderIsOwner: true });
+    let delivered = false;
+    if (client && isBotReady) {
+      await client.sendMessage(composed.chatId, composed.formattedText);
+      delivered = true;
+    } else if (sessionManager) {
+      sessionManager.queueOutboundMessage(composed.chatId, composed.formattedText);
+    }
+    if (!userHistories[composed.chatId]) userHistories[composed.chatId] = [];
+    userHistories[composed.chatId].push({ role: 'model', time: Date.now(), sender: 'eden-agent', parts: [{ text: composed.formattedText }] });
+    saveMemory();
+    guiLog(`📲 [Eden Agent] Outbound message (${delivered ? 'delivered' : 'queued'}) to ${composed.chatId}: ${composed.formattedText}`, '#25D366');
+    res.json({ ok: true, delivered, chatId: composed.chatId, text: composed.formattedText });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
 app.get(['/quantgent','/quantgent/'], (req,res) => res.redirect('/quantgent/trader'));
 app.get('/quantgent/study', (req,res) => res.sendFile(path.join(__dirname,'modules','quantgent','public','index.html')));
 app.use('/quantgent', express.static(path.join(__dirname, 'modules', 'quantgent', 'public'), { setHeaders: cacheStatic }));
@@ -368,6 +420,8 @@ SYSTEM_SOCKET_EVENTS.add('approve_eden_proposal');
 SYSTEM_SOCKET_EVENTS.add('reject_eden_proposal');
 SYSTEM_SOCKET_EVENTS.add('set_hermes_mode');
 SYSTEM_SOCKET_EVENTS.add('run_hermes_pulse');
+SYSTEM_SOCKET_EVENTS.add('set_eden_wake_config');
+SYSTEM_SOCKET_EVENTS.add('send_eden_whatsapp');
 const SHELL_SOCKET_EVENTS = new Set(['pty_input','pty_restart']);
 io.on('connection', (socket) => {
   socket.on('error', () => {}); // a refused event must never crash the server
@@ -886,7 +940,7 @@ app.get('/qr', (req, res) => {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>WhatsApp Link &amp; Pairing Portal</title>
+  <title>Eden Agent — WhatsApp Link &amp; Wake-Word Bridge</title>
   <style>
     :root { --primary: #25D366; --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --border: #334155; }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -914,8 +968,8 @@ app.get('/qr', (req, res) => {
 </head>
 <body>
   <div class="card">
-    <h1>WhatsApp Device Link</h1>
-    <p class="sub">Pair your phone with the cloud assistant</p>
+    <h1>Eden Agent — WhatsApp Bridge</h1>
+    <p class="sub">Link Mr. Russell's phone via QR or 8-digit code ("Hey Eden" / "Yow Eden" wake-word routing)</p>
 
     ${isBotReady ? `
       <div class="badge badge-ready">&#x2705; Connected &amp; Ready</div>
@@ -1135,6 +1189,7 @@ function getEvolutionData() {
     pendingLessons: pendingLines,
     edenProposals: require('./modules/platform/hermesProposals').list().slice(0, 30),
     hermesController: hermesController.getStatus(),
+    edenWakeRouter: { ...edenWakeRouter.getConfig(), whatsappReady: isBotReady, hasQr: !!latestQrString },
     lastEvolvedAt: evoData.lastEvolvedAt || "Just now"
   };
 }
@@ -1589,6 +1644,40 @@ io.on('connection', (socket) => {
       sendEvolutionData();
     } catch (e) {
       guiLog('❌ Hermes pulse failed: ' + e.message, '#ff4444');
+    }
+  });
+
+  socket.on('set_eden_wake_config', (patch) => {
+    try {
+      const router = edenWakeRouter.updateConfig(patch || {});
+      guiLog(`🤖 [Eden Agent WhatsApp Bridge] Routing updated: wakeWordOnly=${router.wakeWordOnly}, tag=${router.tagPrefix}, owner=${router.ownerTitle}`, '#33c3f0');
+      sendEvolutionData();
+    } catch (e) {
+      guiLog('❌ Could not update Eden Agent WhatsApp routing: ' + e.message, '#ff4444');
+    }
+  });
+
+  socket.on('send_eden_whatsapp', async (payload) => {
+    try {
+      const phone = String(payload?.phone || payload?.chatId || '').trim();
+      const message = String(payload?.message || payload?.instruction || '').trim();
+      if (!phone || !message) throw new Error('Phone number and message are required.');
+      const composed = await edenWakeRouter.composeOutboundForContact({ recipientPhone: phone, instruction: message, senderIsOwner: true });
+      let delivered = false;
+      if (client && isBotReady) {
+        await client.sendMessage(composed.chatId, composed.formattedText);
+        delivered = true;
+      } else if (sessionManager) {
+        sessionManager.queueOutboundMessage(composed.chatId, composed.formattedText);
+      }
+      if (!userHistories[composed.chatId]) userHistories[composed.chatId] = [];
+      userHistories[composed.chatId].push({ role: 'model', time: Date.now(), sender: 'eden-agent', parts: [{ text: composed.formattedText }] });
+      saveMemory();
+      guiLog(`📲 [Eden Agent] Outbound message (${delivered ? 'delivered' : 'queued'}) to ${composed.chatId}: ${composed.formattedText}`, '#25D366');
+      socket.emit('eden_whatsapp_sent', { ok: true, delivered, chatId: composed.chatId, text: composed.formattedText });
+    } catch (e) {
+      guiLog('❌ [Eden Agent] Outbound send failed: ' + e.message, '#ff4444');
+      socket.emit('eden_whatsapp_sent', { ok: false, error: e.message });
     }
   });
 
@@ -2417,16 +2506,58 @@ async function initWhatsAppClient(sessionFolder) {
 
   client.on('message', (msg) => { handleIncomingMessage(msg).catch(e => guiLog(`âŒ Message handler error: ${e.message}`, '#ff4444')); });
 
-  // Anti-Amnesia: Listen to messages sent from the phone itself
+  // Anti-Amnesia & Eden Agent Wake-Word Router: Listen to messages sent from the phone itself
   client.on('message_create', async (msg) => {
     if (msg.fromMe && !msg.isStatus && msg.body) {
-      const chatId = msg.to;
+      const chatId = msg.to || msg.from;
+      // 1. Self-loop guard: ignore messages sent by Eden Agent itself ("[Eden] ...")
+      if (edenWakeRouter.isEdenTaggedMessage(msg.body)) return;
+
       if (!userHistories[chatId]) userHistories[chatId] = [];
       const lastMsg = userHistories[chatId][userHistories[chatId].length - 1];
       if (msg.id?._serialized && userHistories[chatId].some(h=>h.whatsappId===msg.id._serialized)) return;
       if (lastMsg && lastMsg.role === 'model' && !lastMsg.staff && lastMsg.sender !== 'staff' && lastMsg.parts?.[0]?.text === msg.body) {
         return; // Bot sent this
       }
+
+      // 2. Context-Aware Wake-Word Routing ("Hey Eden", "Yow Eden", etc.) from Mr. Russell's own phone
+      const wakeCfg = edenWakeRouter.getConfig();
+      if (wakeCfg.enabled) {
+        const wake = edenWakeRouter.matchWakeTrigger(msg.body);
+        if (wake.matched) {
+          guiLog(`🤖 [Eden Agent Wake Trigger] "${wake.trigger}" detected from Mr. Russell's phone in ${chatId}`, '#33c3f0');
+          try {
+            if (wake.directCommand) {
+              const composed = await edenWakeRouter.composeOutboundForContact({
+                recipientPhone: wake.directCommand.phone,
+                instruction: wake.directCommand.content,
+                senderIsOwner: true,
+              });
+              await client.sendMessage(composed.chatId, composed.formattedText);
+              const confirmMsg = edenWakeRouter.formatEdenOutbound(`Certainly, ${wakeCfg.ownerTitle}. Dispatched to +${wake.directCommand.phone}: "${composed.formattedText}"`);
+              await client.sendMessage(chatId, confirmMsg);
+              return;
+            }
+            const out = await edenWakeRouter.generateWakeReply({
+              body: wake.body,
+              trigger: wake.trigger,
+              chatId,
+              fromMe: true,
+              isOwner: true,
+              contactName: contactName(chatId),
+              history: userHistories[chatId] || [],
+            });
+            userHistories[chatId].push({ role: 'user', time: Date.now(), sender: 'owner', parts: [{ text: msg.body }] });
+            userHistories[chatId].push({ role: 'model', time: Date.now(), sender: 'eden-agent', parts: [{ text: out.reply }] });
+            saveMemory();
+            await client.sendMessage(chatId, out.reply);
+          } catch (e) {
+            guiLog(`❌ [Eden Agent Wake Error]: ${e.message}`, '#ff4444');
+          }
+          return;
+        }
+      }
+
       humanHandoffs[chatId] = updateHandoff(openHandoff(humanHandoffs[chatId], 'Staff conversation'), 'reply', 'phone-staff');
       savePrimaryHandoffs();
       guiLog(`ðŸ“± Human sent message from phone to ${chatId}. Syncing to AI memory.`, '#25D366');
@@ -2635,6 +2766,53 @@ async function handleIncomingMessage(msg) {
     // If mediaHandled is false, msg.body contains extracted text to pass to text pipeline
 
     if (!msg.body) return;
+    if (edenWakeRouter.isEdenTaggedMessage(msg.body)) return;
+
+    // ---- EDEN AGENT CONTEXT-AWARE WAKE-WORD ROUTER ("Hey Eden" / "Yow Eden" + Voice Notes) ----
+    const wakeCfg = edenWakeRouter.getConfig();
+    if (wakeCfg.enabled) {
+      const wake = edenWakeRouter.matchWakeTrigger(msg.body);
+      if (wake.matched) {
+        const isOwner = rawNum === '109053598531679' || rawNum === '18768090451' ||
+          String(contactProfiles[rawNum]?.name || '').toLowerCase().includes('shakir') ||
+          String(contactProfiles[rawNum]?.name || '').toLowerCase().includes('russell');
+        guiLog(`🤖 [Eden Agent Wake Trigger] "${wake.trigger}" received from ${msg.from} (owner=${isOwner})`, '#33c3f0');
+        if (isOwner && wake.directCommand) {
+          const composed = await edenWakeRouter.composeOutboundForContact({
+            recipientPhone: wake.directCommand.phone,
+            instruction: wake.directCommand.content,
+            senderIsOwner: true,
+          });
+          if (client && isBotReady) await client.sendMessage(composed.chatId, composed.formattedText);
+          const confirmReply = edenWakeRouter.formatEdenOutbound(`Certainly, ${wakeCfg.ownerTitle}. Dispatched to +${wake.directCommand.phone}: "${composed.formattedText}"`);
+          await msg.reply(confirmReply);
+          return;
+        }
+        const wakeOut = await edenWakeRouter.generateWakeReply({
+          body: wake.body,
+          trigger: wake.trigger,
+          chatId: msg.from,
+          fromMe: false,
+          isOwner,
+          contactName: contactProfiles[rawNum]?.name || rawNum,
+          history: userHistories[msg.from] || [],
+        });
+        if (!userHistories[msg.from]) userHistories[msg.from] = [];
+        userHistories[msg.from].push({ role: 'user', time: Date.now(), sender: 'customer', parts: [{ text: msg.body }] });
+        userHistories[msg.from].push({ role: 'model', time: Date.now(), sender: 'eden-agent', parts: [{ text: wakeOut.reply }] });
+        saveMemory();
+        await msg.reply(wakeOut.reply);
+        return;
+      }
+      if (wakeCfg.wakeWordOnly && !ownerCommand) {
+        // Shared Personal Phone Mode: ignore normal personal chats that do not start with "Hey Eden" / "Yow Eden"
+        if (!userHistories[msg.from]) userHistories[msg.from] = [];
+        userHistories[msg.from].push({ role: 'user', time: msg.timestamp ? msg.timestamp * 1000 : Date.now(), whatsappId: msg.id?._serialized, sender: 'customer', parts: [{ text: msg.body }] });
+        saveMemory();
+        return;
+      }
+    }
+
     const text = ownerCommand ? 'cmd:' + ownerCommand.name + (ownerCommand.argument ? ' ' + ownerCommand.argument.toLowerCase() : '') : msg.body.trim().toLowerCase();
     guiLog(`ðŸ‘¤ Received: ${guardrails.redactSecrets(msg.body)}`, '#ffffff');
 
