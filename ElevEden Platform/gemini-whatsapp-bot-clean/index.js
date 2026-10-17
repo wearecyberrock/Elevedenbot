@@ -1250,8 +1250,11 @@ app.get('/qr', (req, res) => {
 
     ${isBotReady ? `
       <div class="badge badge-ready">&#x2705; Connected &amp; Ready</div>
-      <p style="margin: 20px 0; color: #34d399; font-weight: 600;">WhatsApp is actively connected! No action required.</p>
-      <a href="/" style="display:inline-block;margin-top:10px;color:var(--primary);text-decoration:none;font-weight:600;">Open Bot Dashboard &rarr;</a>
+      <p style="margin: 20px 0; color: #34d399; font-weight: 600;">WhatsApp is actively connected to this number.</p>
+      <div style="display:flex;gap:10px;justify-content:center;margin-top:15px;flex-wrap:wrap">
+        <a href="/" class="btn" style="text-decoration:none;background:#2563eb">Open Dashboard &rarr;</a>
+        <button class="btn" onclick="resetSession()" style="background:#e11d48">🔄 Link Different Number / Scan Again</button>
+      </div>
     ` : `
       <div class="badge badge-waiting">&#x23F3; Awaiting Link</div>
 
@@ -1269,7 +1272,7 @@ app.get('/qr', (req, res) => {
       <div class="pair-section">
         <div class="pair-title">Prefer Phone Number? (No Camera Needed)</div>
         <div class="pair-input-group">
-          <input type="tel" id="phoneInput" placeholder="e.g. 15551234567" />
+          <input type="tel" id="phoneInput" placeholder="e.g. 18764094380" />
           <button class="btn" onclick="submitPhone()">Get Code</button>
         </div>
         <div id="pairResult"></div>
@@ -1281,11 +1284,21 @@ app.get('/qr', (req, res) => {
         </ol>
       </div>
 
+      <div style="margin-top:16px">
+        <button class="btn" onclick="resetSession()" style="background:#475569;font-size:12.5px">🔄 Reset &amp; Regenerate Fresh QR / Code</button>
+      </div>
+
       <p class="refresh-note">Page auto-refreshes every 6 seconds until linked.</p>
     `}
   </div>
 
   <script>
+    async function resetSession() {
+      if (!confirm('Generate a brand-new code/QR to link your other phone number?')) return;
+      document.body.innerHTML = '<div style=\"text-align:center;padding:50px;color:#fff;font-family:sans-serif;\"><h2>Generating fresh code for your new number...</h2><p>Please wait 3 seconds...</p></div>';
+      await fetch('/api/pair/reset', { method: 'POST' });
+      setTimeout(() => location.reload(), 3000);
+    }
     async function submitPhone() {
       const phone = document.getElementById('phoneInput').value.trim();
       if (!phone) return alert('Enter your phone number including country code (e.g. 15551234567)');
@@ -1365,6 +1378,16 @@ app.post('/api/pair/code', express.json(), async (req, res) => {
     });
   } catch(err) {
     res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/pair/reset', async (req, res) => {
+  try {
+    guiLog('🔄 Resetting WhatsApp session to link a new phone number...', '#ffcc00');
+    triggerRelink().catch(e => console.error('Relink error:', e));
+    res.json({ ok: true, message: 'Session reset initiated. Generating new QR and pairing code in 3-5 seconds.' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
   }
 });
 

@@ -191,7 +191,8 @@
           <input type="checkbox" id="wakeOnlyToggle" checked style="width:auto">
           <span>Require <b>"Hey Eden" / "Yow Eden"</b> wake-word in shared chats</span>
         </label>
-        <a class="btn" href="/qr">📲 Scan WhatsApp QR</a>
+        <a class="btn" href="/qr">📲 Open QR &amp; Pairing Page</a>
+        <button class="btn r" id="relinkWaBtn">🔄 Link Different Number</button>
       </div>
       <div style="margin-top:14px">
         <h2 style="margin-bottom:6px"><span>📋 Server Code Proposals (Propose → Read → Say Yes)</span></h2>
@@ -487,6 +488,16 @@
   $('wakeOnlyToggle').onchange = async () => {
     await fetch('/api/eden/whatsapp/config', { method: 'POST', headers, body: JSON.stringify({ wakeWordOnly: $('wakeOnlyToggle').checked }) });
     loadStatus();
+  };
+
+  $('relinkWaBtn').onclick = async () => {
+    if (!confirm('Reset current WhatsApp session and open pairing page to link your other phone number?')) return;
+    try {
+      await fetch('/api/pair/reset', { method: 'POST', headers });
+      window.location.href = '/qr';
+    } catch (e) {
+      alert('Error: ' + e.message);
+    }
   };
 
   // Composio Integration
