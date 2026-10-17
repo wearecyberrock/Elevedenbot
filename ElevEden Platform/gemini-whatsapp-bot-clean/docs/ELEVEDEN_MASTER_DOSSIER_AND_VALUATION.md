@@ -1,3 +1,5 @@
+> Historical capability/valuation dossier. For verified behavior and setup, see [the reliability review](RELIABILITY_AND_REA_SETUP.md). The scheduler does not stop the Hermes daemon or establish zero RAM/CPU usage. Local test passes do not establish full live-service readiness.
+
 # ElevEden Autonomous Multi-Agent Platform — Master Architecture, Audit & Valuation Dossier
 
 - **Platform Version:** `v3.1.0-beta.1`

@@ -7,6 +7,7 @@
     "start": "node index.js",
     "pair": "node scripts/request_pairing_code.js",
     "test": "node tests/run_all_tests.js",
+    "test:hermes-rea": "node tests/test_hermes_rea_setup.js",
     "test:evo": "node tests/test_evolution_cycle.js",
     "redteam": "node tests/run_red_team.js",
     "test:unit": "node tests/test_session_manager.js && node tests/test_client_registry.js",

@@ -159,7 +159,7 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
     });
     try {
       assert.equal(ctl.getStatus().mode, 'auto', 'defaults to KVM2 power-saver AUTO mode');
-      assert.equal(ctl.getStatus().state, 'sleeping', 'sleeps in background (0 RAM/CPU) between pulses');
+      assert.equal(ctl.getStatus().state, 'sleeping', 'scheduler waits between pulses');
       assert.match(ctl.getStatus().brainSource, /existing-api-model/);
 
       ctl.setMode('off');
@@ -181,9 +181,9 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
       assert.equal(pulse.proposalsCreated.length, 1, 'existing API model diagnosed issue and created a code change proposal');
       assert.equal(pulse.proposalsCreated[0].title, 'Harden Sekki port check and retry transient socket error');
       assert.equal(pulse.proposalsCreated[0].status, 'pending', 'proposal waits for owner to say Yes before touching server code');
-      assert.equal(ctl.getStatus().state, 'sleeping', 'Hermes automatically shut back down to sleep after the AUTO pulse');
+      assert.equal(ctl.getStatus().state, 'sleeping', 'scheduler returns to idle after the AUTO pulse');
       assert(llmPrompts.length >= 1, 'existing API model was used to power Hermes');
-      console.log('  6. Hermes Controller: off/auto/24-7 toggle, existing API model brain, Git sync, Chappa Sekki defense scan, proposal output, and auto-shutdown to sleep ✓');
+      console.log('  6. Hermes Controller: off/auto/24-7 toggle, existing API model brain, Git sync, Chappa Sekki defense scan, proposal output, and idle scan scheduler ✓');
     } finally {
       ctl.stop();
     }
@@ -330,7 +330,7 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
     assert.match(mdOut, /Ping-Pong Cross-Audit Protocol/, 'Markdown ledger contains protocol');
     console.log('  9. Hermes Multi-Agent Cross-Audit & Hardening Handshake Engine (Antigravity <-> Codex <-> Hermes) ✓');
 
-    console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge, owner-approved proposals, KVM2 auto-sleep Sekki defense controller, Eden WhatsApp Wake-Word Router, Multi-Agent Live Hardening Guard, and Hermes Co-Audit Handshake.');
+    console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge, owner-approved proposals, scheduled Sekki defense controller, Eden WhatsApp Wake-Word Router, Multi-Agent Live Hardening Guard, and Hermes Co-Audit Handshake.');
   } finally {
     fake.close();
   }

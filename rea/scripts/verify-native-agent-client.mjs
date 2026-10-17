@@ -256,7 +256,7 @@ const fixture = await createOpenAiModelFixture({
         .filter((t) => t.name.startsWith("mcp__rea__"))
         .map((t) => t.name.slice(10));
       const deferred = [
-        ...(search?.description ?? "").matchAll(/^- mcp__rea__(\w+):/gmu),
+        ...(search?.description ?? "").matchAll(/\bmcp__rea__(\w+)\b/gu),
       ].map((m) => m[1]);
       const native = [...new Set([...exposed, ...deferred])];
       // Hermes advertises MCP prompt utilities beside server tools.

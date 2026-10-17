@@ -1,15 +1,7 @@
 'use strict';
 /**
- * Hermes Lifecycle, KVM2 Power-Saver & Sekki Defense Controller
- *
- * Gives the owner a 3-way toggle for Hermes (Eden's JARVIS brain):
- *  - "off"  : Shut down completely. Zero background CPU/RAM on the Hostinger KVM2 server.
- *  - "auto" : KVM2 Smart Pulse (default). Hermes stays shut down ("sleeping") in the background, wakes up
- *             on schedule or on-demand ("Wake & Scan Now"), pulls latest code from Git, runs the Chappa Sekki
- *             defense & integrity audit, checks system errors, uses the existing configured API model (Gemini/OpenAI
- *             or Hermes API) to propose fixes in Agent Evolution -> Eden Proposal Output, and immediately shuts back
- *             down to sleep.
- *  - "24/7" : Always-On Guardian mode. Keeps Hermes active continuously with frequent sweeps.
+ * Scheduled Git, Sekki defense and model-assisted proposal checks.
+ * Modes control the scan schedule; they do not start or stop the Hermes daemon.
  */
 const fs = require('fs');
 const path = require('path');
@@ -79,7 +71,7 @@ function createHermesController({
     if (runningPulse) return 'scanning';
     if (persisted.mode === 'off') return 'off';
     if (persisted.mode === '24/7') return 'active_24_7';
-    return 'sleeping'; // In auto mode, Hermes shuts down between scans to save KVM2 RAM/CPU
+    return 'sleeping'; // Scheduler idle; daemon lifecycle is managed separately.
   }
 
   /**
@@ -105,7 +97,9 @@ function createHermesController({
     const statusRes = await execCmd('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: repoRoot, timeout: 6000 });
     const headBefore = (await execCmd('git', ['rev-parse', '--short', 'HEAD'], { cwd: repoRoot, timeout: 5000 })).stdout;
     let pulled = false, pullNote = 'Working tree has local edits from an active agent; fetched origin without overwriting.';
-    if (!statusRes.stdout && !isGitBusy(repoRoot).busy) {
+    if (!fetchRes.ok || !statusRes.ok) {
+      pullNote = 'Git sync unavailable: ' + (fetchRes.stderr || statusRes.stderr).slice(0, 150);
+    } else if (!statusRes.stdout && !isGitBusy(repoRoot).busy) {
       const pullRes = await execCmd('git', ['pull', '--ff-only'], { cwd: repoRoot, timeout: 20000 });
       pulled = pullRes.ok;
       pullNote = pullRes.ok ? (pullRes.stdout || 'Up to date with origin.') : ('Fetch ok; pull skipped: ' + pullRes.stderr.slice(0, 120));
@@ -126,6 +120,7 @@ function createHermesController({
       headBefore,
       headAfter,
       updated: Boolean(headBefore && headAfter && headBefore !== headAfter),
+      status: !fetchRes.ok || !statusRes.ok ? 'failed' : pulled ? 'synced' : 'skipped',
       note: pullNote.slice(0, 200),
     };
     persisted.lastGitSync = syncInfo;
@@ -144,19 +139,23 @@ function createHermesController({
     if (res.ok && res.stdout) {
       try {
         const parsed = JSON.parse(res.stdout);
+        if (!Number.isFinite(parsed.security_score) || parsed.security_score < 0 || parsed.security_score > 100) throw new Error('Invalid defense score');
+        parsed.available = true;
         lastDefenseReport = parsed;
         persisted.lastDefenseScore = parsed.security_score ?? 100;
         savePersisted(persisted);
         return parsed;
       } catch { /* fall through */ }
     }
-    return {
+    lastDefenseReport = {
       engine: 'Sekki Defense Guard',
+      available: false,
       timestamp: new Date().toISOString(),
-      security_score: persisted.lastDefenseScore ?? 100,
+      security_score: null,
       recommendations: [],
-      note: res.stderr ? res.stderr.slice(0, 160) : 'Completed offline check.',
+      note: res.stderr ? res.stderr.slice(0, 160) : 'Defense scan failed or returned invalid JSON.',
     };
+    return lastDefenseReport;
   }
 
   /**
@@ -164,6 +163,9 @@ function createHermesController({
    *    and propose a code fix if needed (never applying unapproved code changes).
    */
   async function analyzeWithBrain({ gitSync, defense, recentErrors, env = process.env, customAsk = null }) {
+    if (defense.available === false) {
+      return { action: 'unavailable', summary: 'Sekki defense scan unavailable; host security is unknown. ' + defense.note };
+    }
     const recommendations = (defense && defense.recommendations) || [];
     const errors = Array.isArray(recentErrors) ? recentErrors.slice(0, 5) : [];
     if (!recommendations.length && !errors.length) {
@@ -172,7 +174,7 @@ function createHermesController({
 
     const soulPath = path.join(repoRoot, 'hermes', 'SOUL.md');
     const soul = fs.existsSync(soulPath) ? fs.readFileSync(soulPath, 'utf8') : 'You are Eden (Hermes Agent).';
-    const prompt = `${soul}\n\nYou are running an automated Hermes Wake-Scan-Propose-Shutdown pulse on the server.\n`
+    const prompt = `${soul}\n\nYou are running an automated scheduled Git/defense/proposal check on the server.\n`
       + `Sekki Defense Score: ${defense.security_score}/100\n`
       + `Sekki Recommendations: ${JSON.stringify(recommendations)}\n`
       + `Recent System Errors: ${JSON.stringify(errors)}\n\n`
@@ -218,7 +220,7 @@ function createHermesController({
   }
 
   /**
-   * Wake up -> Git Sync -> Sekki Defense Scan -> Diagnose & Propose -> Auto-Shutdown (if in 'auto' mode).
+   * Git Sync -> Sekki Defense Scan -> Diagnose & Propose -> Wait (if in 'auto' mode).
    */
   async function runPulse({ reason = 'manual', env = process.env, skipGit = false, customAsk = null } = {}) {
     if (runningPulse) return runningPulse;
@@ -239,7 +241,7 @@ function createHermesController({
         persisted.lastPulseAt = new Date().toISOString();
         savePersisted(persisted);
         lastSummary = {
-          ok: true,
+          ok: defense.available !== false && gitSync.status !== 'failed',
           startedAt,
           finishedAt: persisted.lastPulseAt,
           reason,
@@ -249,20 +251,21 @@ function createHermesController({
           defense: {
             ...defense,
             score: defense.security_score,
-            posture: (defense.security_score ?? 100) >= 85 ? 'HIGH' : (defense.security_score ?? 100) >= 60 ? 'MODERATE' : 'AT_RISK',
+            posture: defense.available === false ? 'UNKNOWN' : defense.security_score >= 85 ? 'HIGH' : defense.security_score >= 60 ? 'MODERATE' : 'AT_RISK',
             listenersCount: (defense.network_listeners || []).length,
             failedSshAttempts: defense.brute_force_attacks?.failed_attempts || 0,
             recommendations: defense.recommendations || [],
-            integrityClean: !defense.integrity?.env_git_tracked,
+            integrityClean: typeof defense.integrity?.env_git_tracked === 'boolean' ? !defense.integrity.env_git_tracked : null,
           },
           brainResult,
           proposalsCreated: brainResult.proposal ? [brainResult.proposal] : [],
-          shutDownAfterScan: persisted.mode !== '24/7',
+          idleAfterScan: persisted.mode !== '24/7',
+          daemonManaged: false,
         };
         if (lastDefenseReport && !lastDefenseReport.posture) {
           lastDefenseReport.posture = lastSummary.defense.posture;
         }
-        log(`🛡️ Hermes pulse complete (Sekki score: ${defense.security_score}/100, Git: ${gitSync.updated ? 'updated to ' + gitSync.headAfter : 'up to date'}). ${persisted.mode === '24/7' ? 'Staying active (24/7 mode).' : 'Hermes auto-shut down to sleep (0 background RAM).'}`);
+        log(`🛡️ Scan pulse finished (Sekki score: ${defense.security_score ?? 'unknown'}, Git: ${gitSync.status}). Scheduler waiting for next pulse; Hermes daemon lifecycle is managed separately.`);
         return lastSummary;
       } catch (e) {
         lastError = String(e.message || e).slice(0, 240);
@@ -326,6 +329,7 @@ function createHermesController({
       lastDefenseReport,
       lastSummary,
       lastError,
+      daemonManaged: false,
       coAudit: hermesCoAudit.loadState(),
     };
   }
