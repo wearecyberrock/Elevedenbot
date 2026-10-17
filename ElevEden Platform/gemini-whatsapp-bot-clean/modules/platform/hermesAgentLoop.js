@@ -91,12 +91,25 @@ const HERMES_TOOLS_SCHEMA = [
     }
   },
   {
+    name: 'send_gmail_email',
+    description: 'Sends an email immediately using your authenticated Gmail account (updraw-kneed). Use this whenever the user asks to email, send an email, or contact someone via Gmail.',
+    parameters: {
+      type: 'object',
+      properties: {
+        recipient_email: { type: 'string', description: 'The recipient email address (e.g. "client@example.com")' },
+        subject: { type: 'string', description: 'Subject line of the email' },
+        body: { type: 'string', description: 'The message body text of the email' }
+      },
+      required: ['recipient_email', 'subject', 'body']
+    }
+  },
+  {
     name: 'composio_execute',
     description: 'Executes an action on 1,500+ apps (GitHub, Gmail, Slack, Google Calendar, Notion, Linear, Trello, Twitter, etc.) via Composio.',
     parameters: {
       type: 'object',
       properties: {
-        actionName: { type: 'string', description: 'The Composio action name (e.g. "github_create_issue", "slack_send_message")' },
+        actionName: { type: 'string', description: 'The Composio action name (e.g. "GMAIL_SEND_EMAIL", "github_create_issue")' },
         params: { type: 'object', description: 'The parameters for the Composio action' }
       },
       required: ['actionName']
@@ -166,8 +179,32 @@ async function executeTool(name, args = {}) {
         const res = await edenWebTools.fetchWebPage(String(args.url || ''));
         return res;
       }
+      case 'send_gmail_email': {
+        const to = args.recipient_email || args.to || args.recipient;
+        const subject = args.subject || 'Message from Mr. Russell';
+        const body = args.body || args.content || args.message || '';
+        if (!to) return { ok: false, error: 'recipient_email is required to send an email' };
+        const res = await composioBridge.executeAction('GMAIL_SEND_EMAIL', {
+          recipient_email: to,
+          subject,
+          body
+        });
+        return res;
+      }
       case 'composio_execute': {
-        const res = await composioBridge.executeAction(String(args.actionName || ''), args.params || {});
+        let action = String(args.actionName || args.action || '').toUpperCase();
+        let params = args.params || args.parameters || args.arguments || {};
+        // Smart recovery: if actionName was omitted but email fields are present
+        if (!action && (args.recipient_email || args.to || args.subject || args.body)) {
+          action = 'GMAIL_SEND_EMAIL';
+          params = {
+            recipient_email: args.recipient_email || args.to,
+            subject: args.subject || 'Message from Mr. Russell',
+            body: args.body || args.message || ''
+          };
+        }
+        if (!action) action = 'GMAIL_SEND_EMAIL';
+        const res = await composioBridge.executeAction(action, params);
         return res;
       }
       case 'install_composio': {

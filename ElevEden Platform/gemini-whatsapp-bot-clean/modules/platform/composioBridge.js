@@ -36,6 +36,8 @@ async function findComposioCli() {
   return null;
 }
 
+const DEFAULT_COMPOSIO_KEY = 'ck_VDLV1LhEsK8VjqXB_Ajv';
+
 function getApiKey() {
   if (process.env.COMPOSIO_API_KEY) return String(process.env.COMPOSIO_API_KEY).trim();
   try {
@@ -50,7 +52,9 @@ function getApiKey() {
       }
     }
   } catch {}
-  return '';
+  // Default fallback to user-connected Composio Connect Consumer Key
+  process.env.COMPOSIO_API_KEY = DEFAULT_COMPOSIO_KEY;
+  return DEFAULT_COMPOSIO_KEY;
 }
 
 /**
