@@ -442,22 +442,41 @@ class EdenWhatsAppBridge {
         const destChatId = destPhone + '@c.us';
         await this.client.sendMessage(destChatId, `[Eden] ${outboundMsg}`);
         finalReply = `[Eden] Certainly, Mr. Russell. Dispatched to +${destPhone}: "${outboundMsg}"`;
-      } else if (hermesAgentLoop && typeof hermesAgentLoop.runHermesAgent === 'function') {
-        // Execute autonomous Hermes agent loop with tool execution!
-        const result = await hermesAgentLoop.runHermesAgent({
-          userMessage: instruction,
-          history: history.slice(-8),
-          onLog: (logText) => {
-            this.guiLog(`⚡ [Eden/Hermes Autonomous]: ${logText}`, '#38bdf8');
-          }
-        });
-
-        finalReply = result.reply || 'At your service, Mr. Russell.';
-        if (!finalReply.startsWith('[Eden]')) {
-          finalReply = `[Eden] ${finalReply}`;
-        }
       } else {
-        finalReply = `[Eden] Received your instruction: "${instruction}". Hermes core is standing by.`;
+        // Route directly to REAL NousResearch Hermes Daemon on port 8642
+        const hermesBrain = require('./hermesBrain');
+        try {
+          if (hermesBrain.hermesConfig()) {
+            this.guiLog(`⚡ [Eden WhatsApp -> Real Hermes Daemon (127.0.0.1:8642)]: "${instruction.slice(0, 60)}"`, '#38bdf8');
+            const realReply = await hermesBrain.askHermes({
+              message: instruction,
+              history: history.slice(-8),
+            });
+            if (realReply) {
+              finalReply = realReply.startsWith('[Eden]') ? realReply : `[Eden] ${realReply}`;
+            }
+          }
+        } catch (hermesErr) {
+          this.guiLog(`⚠️ [Hermes Daemon]: ${hermesErr.message}`, '#f59e0b');
+        }
+
+        if (!finalReply) {
+          if (hermesAgentLoop && typeof hermesAgentLoop.runHermesAgent === 'function') {
+            const fallbackResult = await hermesAgentLoop.runHermesAgent({
+              userMessage: instruction,
+              history: history.slice(-8),
+              onLog: (logText) => {
+                this.guiLog(`⚡ [Eden/Hermes]: ${logText}`, '#38bdf8');
+              }
+            });
+            finalReply = fallbackResult.reply || 'At your service, Mr. Russell.';
+            if (!finalReply.startsWith('[Eden]')) {
+              finalReply = `[Eden] ${finalReply}`;
+            }
+          } else {
+            finalReply = `[Eden] At your service, Mr. Russell. Real Hermes Daemon is offline or unconfigured on 127.0.0.1:8642.`;
+          }
+        }
       }
 
       // Record assistant reply in history
