@@ -526,10 +526,19 @@ app.post('/api/eden/hermes/composio/execute', express.json({ limit: '64kb' }), a
 
 // ---- EDEN AGENT WHATSAPP BRIDGE & WAKE-WORD ROUTER ("Hey Eden" / "Yow Eden" + [Eden] Tagging) ----
 const { createEdenWakeRouter } = require('./modules/platform/edenWakeRouter');
+const { getEdenWhatsAppBridge } = require('./modules/platform/edenWhatsAppBridge');
+
 const edenWakeRouter = createEdenWakeRouter({
   repoRoot: __dirname,
   llm: require('./llm'),
   log: (m) => { try { guiLog(m, '#33c3f0'); } catch {} },
+});
+
+const edenWhatsAppBridge = getEdenWhatsAppBridge({
+  repoRoot: __dirname,
+  io,
+  guiLog: (m, c) => { try { guiLog(m, c || '#38bdf8'); } catch {} },
+  getBrowserExecutablePath: () => getBrowserExecutablePath()
 });
 
 app.get('/api/eden/whatsapp/status', (req, res) => {
@@ -1209,110 +1218,302 @@ app.post('/api/chats/global-shutdown', express.json(), (req, res) => {
   res.json({ success: true, globalPaused: globalAiPaused });
 });
 
-// Standalone responsive QR & Pairing Code Viewer (Cloud-Friendly)
+// ==============================================================================
+// MULTI-DEVICE WHATSAPP LINK & PAIRING STATION (BURMONTE + EDEN SIMULTANEOUS)
+// ==============================================================================
+
+app.get('/eden/qr', (req, res) => {
+  res.redirect('/qr?bot=eden');
+});
+
+// Dual Status Endpoint
+app.get('/api/dual/status', (req, res) => {
+  const edenStatus = edenWhatsAppBridge.getStatus();
+  res.json({
+    success: true,
+    burmonte: {
+      ready: isBotReady,
+      hasQr: Boolean(latestQrString),
+      pairingCode: latestPairingCode ? formatPairingCode(latestPairingCode) : null
+    },
+    eden: edenStatus
+  });
+});
+
+// Eden Agent Dedicated Endpoints
+app.get('/api/eden/status', (req, res) => {
+  res.json({
+    ...edenWhatsAppBridge.getStatus(),
+    burmonteReady: isBotReady
+  });
+});
+
+app.get('/api/eden/qr.png', async (req, res) => {
+  try {
+    const buf = await edenWhatsAppBridge.getQrImageBuffer();
+    if (buf) {
+      res.type('image/png').send(buf);
+      return;
+    }
+  } catch (e) {}
+  res.status(404).send('Eden QR code not ready yet. Please retry in 3 seconds.');
+});
+
+app.post('/api/eden/pair/code', express.json(), async (req, res) => {
+  const { phone } = req.body || {};
+  try {
+    const code = await edenWhatsAppBridge.requestPairingCode(phone);
+    res.json({
+      success: true,
+      code,
+      instructions: 'Open WhatsApp on your second phone -> Settings -> Linked Devices -> Link a Device -> Link with phone number instead -> enter code'
+    });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/eden/pair/reset', async (req, res) => {
+  try {
+    const r = await edenWhatsAppBridge.reset();
+    res.json(r);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/eden/pair/code/:phone', async (req, res) => {
+  try {
+    const code = await edenWhatsAppBridge.requestPairingCode(req.params.phone);
+    res.json({
+      success: true,
+      code,
+      instructions: 'Open WhatsApp on your second phone -> Settings -> Linked Devices -> Link a Device -> Link with phone number instead -> enter code'
+    });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// Standalone responsive Multi-Device QR & Pairing Code Viewer
 app.get('/qr', (req, res) => {
-  const formattedCode = latestPairingCode ? formatPairingCode(latestPairingCode) : null;
+  const edenSt = edenWhatsAppBridge.getStatus();
+  const defaultTab = req.query.bot === 'burmonte' ? 'burmonte' : (req.query.bot === 'eden' || isBotReady ? 'eden' : 'burmonte');
+  const formattedBurmonteCode = latestPairingCode ? formatPairingCode(latestPairingCode) : null;
+  const formattedEdenCode = edenSt.pairingCode;
+
   res.type('html').send(`<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Eden Agent — WhatsApp Link &amp; Wake-Word Bridge</title>
+  <title>ElevEden — WhatsApp Multi-Device Station</title>
   <style>
-    :root { --primary: #25D366; --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --border: #334155; }
+    :root {
+      --primary: #25D366;
+      --eden: #38bdf8;
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; max-width: 480px; width: 100%; padding: 28px; box-shadow: 0 20px 40px rgba(0,0,0,0.4); text-align: center; }
-    h1 { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
-    p.sub { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
-    .badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; margin-bottom: 16px; }
-    .badge-ready { background: #065f46; color: #34d399; }
-    .badge-waiting { background: #854d0e; color: #fde047; }
-    .qr-box { background: #fff; padding: 14px; border-radius: 12px; display: inline-block; margin-bottom: 18px; }
-    .qr-box img { display: block; max-width: 250px; width: 100%; height: auto; }
-    .pair-section { border-top: 1px solid var(--border); padding-top: 20px; margin-top: 20px; text-align: left; }
-    .pair-title { font-size: 15px; font-weight: 600; margin-bottom: 8px; color: var(--primary); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; max-width: 520px; width: 100%; padding: 26px; box-shadow: 0 20px 40px rgba(0,0,0,0.5); text-align: center; }
+    .dual-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .dual-header h1 { font-size: 20px; font-weight: 700; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 20px; background: #0f172a; padding: 6px; border-radius: 12px; border: 1px solid var(--border); }
+    .tab-btn { flex: 1; padding: 10px 12px; background: transparent; border: none; border-radius: 8px; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .tab-btn.active { background: #1e293b; color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+    .tab-btn.active.tab-burmonte { color: var(--primary); border: 1px solid rgba(37,211,102,0.35); }
+    .tab-btn.active.tab-eden { color: var(--eden); border: 1px solid rgba(56,189,248,0.35); }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .dot-online { background: #34d399; box-shadow: 0 0 6px #34d399; }
+    .dot-waiting { background: #fde047; box-shadow: 0 0 6px #fde047; }
+    .dot-offline { background: #64748b; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; margin-bottom: 14px; }
+    .badge-ready { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.3); }
+    .badge-waiting { background: rgba(234, 179, 8, 0.15); color: #fde047; border: 1px solid rgba(253, 224, 71, 0.3); }
+    .badge-simul { background: rgba(56, 189, 248, 0.12); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.25); font-size: 11px; padding: 3px 10px; margin-bottom: 14px; display: inline-block; border-radius: 6px; }
+    .qr-box { background: #fff; padding: 12px; border-radius: 12px; display: inline-block; margin-bottom: 16px; }
+    .qr-box img { display: block; max-width: 240px; width: 100%; height: auto; border-radius: 4px; }
+    .pair-section { border-top: 1px solid var(--border); padding-top: 18px; margin-top: 18px; text-align: left; }
+    .pair-title { font-size: 13.5px; font-weight: 600; margin-bottom: 8px; color: var(--text); }
     .pair-input-group { display: flex; gap: 8px; margin-bottom: 12px; }
     input[type="tel"] { flex: 1; background: #0f172a; border: 1px solid var(--border); border-radius: 8px; color: #fff; padding: 10px 14px; font-size: 14px; outline: none; }
-    input[type="tel"]:focus { border-color: var(--primary); }
-    button.btn { background: var(--primary); color: #000; font-weight: 600; border: none; border-radius: 8px; padding: 10px 16px; cursor: pointer; transition: opacity 0.2s; }
+    input[type="tel"]:focus { border-color: var(--eden); }
+    button.btn { background: var(--primary); color: #000; font-weight: 600; border: none; border-radius: 8px; padding: 10px 16px; cursor: pointer; transition: opacity 0.2s; font-size: 13.5px; }
+    button.btn-eden { background: var(--eden); color: #0f172a; }
     button.btn:hover { opacity: 0.9; }
-    .code-display { background: #0f172a; border: 2px dashed var(--primary); border-radius: 10px; padding: 16px; text-align: center; margin: 14px 0; }
-    .code-digits { font-family: monospace; font-size: 32px; font-weight: 800; letter-spacing: 4px; color: #38bdf8; user-select: all; }
-    .steps { font-size: 13px; color: var(--muted); line-height: 1.6; padding-left: 18px; margin-top: 10px; }
-    .refresh-note { font-size: 11px; color: var(--muted); margin-top: 16px; }
+    .code-display { background: #0f172a; border: 2px dashed var(--eden); border-radius: 10px; padding: 14px; text-align: center; margin: 12px 0; }
+    .code-display.burmonte-code { border-color: var(--primary); }
+    .code-digits { font-family: monospace; font-size: 30px; font-weight: 800; letter-spacing: 4px; color: var(--eden); user-select: all; }
+    .code-display.burmonte-code .code-digits { color: var(--primary); }
+    .steps { font-size: 12.5px; color: var(--muted); line-height: 1.6; padding-left: 18px; margin-top: 10px; }
+    .refresh-note { font-size: 11px; color: var(--muted); margin-top: 14px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .info-callout { background: rgba(56, 189, 248, 0.08); border-left: 3px solid var(--eden); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 12.5px; color: #bae6fd; text-align: left; margin-bottom: 16px; line-height: 1.45; }
+    .info-callout.burmonte-callout { border-left-color: var(--primary); background: rgba(37, 211, 102, 0.08); color: #bbf7d0; }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>Eden Agent — WhatsApp Bridge</h1>
-    <p class="sub">Link Mr. Russell's phone via QR or 8-digit code ("Hey Eden" / "Yow Eden" wake-word routing)</p>
+    <div class="dual-header">
+      <h1>WhatsApp Dual-Bridge</h1>
+      <span class="badge-simul">⚡ Simultaneous Multi-Number</span>
+    </div>
 
-    ${isBotReady ? `
-      <div class="badge badge-ready">&#x2705; Connected &amp; Ready</div>
-      <p style="margin: 20px 0; color: #34d399; font-weight: 600;">WhatsApp is actively connected to this number.</p>
-      <div style="display:flex;gap:10px;justify-content:center;margin-top:15px;flex-wrap:wrap">
-        <a href="/" class="btn" style="text-decoration:none;background:#2563eb">Open Dashboard &rarr;</a>
-        <button class="btn" onclick="resetSession()" style="background:#e11d48">🔄 Link Different Number / Scan Again</button>
+    <!-- Navigation Tabs -->
+    <div class="tabs">
+      <button class="tab-btn tab-burmonte ${defaultTab === 'burmonte' ? 'active' : ''}" id="tabBtnBurmonte" onclick="switchTab('burmonte')">
+        <span class="status-dot ${isBotReady ? 'dot-online' : 'dot-waiting'}" id="burmonteDot"></span>
+        🛒 Burmonte (Sales)
+      </button>
+      <button class="tab-btn tab-eden ${defaultTab === 'eden' ? 'active' : ''}" id="tabBtnEden" onclick="switchTab('eden')">
+        <span class="status-dot ${edenSt.ready ? 'dot-online' : 'dot-waiting'}" id="edenDot"></span>
+        ⚡ Eden (Hermes AI)
+      </button>
+    </div>
+
+    <!-- ==================== EDEN AGENT TAB (SECOND NUMBER) ==================== -->
+    <div class="panel ${defaultTab === 'eden' ? 'active' : ''}" id="panelEden">
+      <div class="info-callout">
+        <b>Personal / Admin Line:</b> Connect your second phone number to <b>Eden Agent (Hermes AI)</b>. Runs <b>simultaneously</b> with Burmonte — neither bot disconnects or interferes with the other.
       </div>
-    ` : `
-      <div class="badge badge-waiting">&#x23F3; Awaiting Link</div>
 
-      ${formattedCode ? `
-        <div class="code-display">
+      <div id="edenReadyState" style="${edenSt.ready ? '' : 'display:none;'}">
+        <div class="badge badge-ready">&#x2705; Connected &amp; Active</div>
+        <p style="margin: 16px 0; color: #38bdf8; font-weight: 600; font-size: 14.5px;">
+          Eden Agent is actively linked to this phone number!
+        </p>
+        <p style="font-size: 12.5px; color: var(--muted); margin-bottom: 18px; line-height: 1.5;">
+          All incoming messages on this line talk directly to Hermes Autonomous Agent with Composio Gmail, terminal tools, and file operations.
+        </p>
+        <div style="display:flex;gap:10px;justify-content:center;margin-top:15px;flex-wrap:wrap">
+          <a href="/hermes-ui" class="btn btn-eden" style="text-decoration:none">Open Hermes Agent UI &rarr;</a>
+          <button class="btn" onclick="resetEdenSession()" style="background:#e11d48;color:#fff">🔄 Link Different Number for Eden</button>
+        </div>
+      </div>
+
+      <div id="edenWaitingState" style="${!edenSt.ready ? '' : 'display:none;'}">
+        <div class="badge badge-waiting">&#x23F3; Awaiting Second Number Link</div>
+
+        <div id="edenCodeBox" class="code-display" style="${formattedEdenCode ? '' : 'display:none;'}">
           <div style="font-size: 12px; color: var(--muted); margin-bottom: 4px;">YOUR 8-DIGIT PAIRING CODE:</div>
-          <div class="code-digits">${formattedCode}</div>
+          <div class="code-digits" id="edenCodeDigits">${formattedEdenCode || ''}</div>
         </div>
-      ` : ''}
 
-      <div class="qr-box">
-        <img src="/qr.png?t=${Date.now()}" alt="WhatsApp QR Code" id="qrImg" onerror="this.alt='QR code generating... reload in 3s'">
-      </div>
-
-      <div class="pair-section">
-        <div class="pair-title">Prefer Phone Number? (No Camera Needed)</div>
-        <div class="pair-input-group">
-          <input type="tel" id="phoneInput" placeholder="e.g. 18764094380" />
-          <button class="btn" onclick="submitPhone()">Get Code</button>
+        <div class="qr-box">
+          <img src="/api/eden/qr.png?t=${Date.now()}" alt="Eden Agent QR Code" id="edenQrImg" onerror="this.alt='Generating QR code... reload in 3s'">
         </div>
-        <div id="pairResult"></div>
-        <ol class="steps">
-          <li>On your phone, open <b>WhatsApp &gt; Settings &gt; Linked Devices</b>.</li>
-          <li>Tap <b>Link a Device</b>.</li>
-          <li>Tap <b>Link with phone number instead</b>.</li>
-          <li>Enter the 8-digit code shown above.</li>
-        </ol>
+
+        <div class="pair-section">
+          <div class="pair-title">Prefer Phone Number? (No Camera Needed)</div>
+          <div class="pair-input-group">
+            <input type="tel" id="edenPhoneInput" placeholder="e.g. 18764094380" />
+            <button class="btn btn-eden" onclick="submitEdenPhone()">Get Code</button>
+          </div>
+          <div id="edenPairResult"></div>
+          <ol class="steps">
+            <li>On your <b>second phone</b>, open <b>WhatsApp &gt; Settings &gt; Linked Devices</b>.</li>
+            <li>Tap <b>Link a Device</b>.</li>
+            <li>Tap <b>Link with phone number instead</b>.</li>
+            <li>Enter the 8-digit code shown above.</li>
+          </ol>
+        </div>
+
+        <div style="margin-top:16px">
+          <button class="btn" onclick="resetEdenSession()" style="background:#475569;color:#fff;font-size:12px">🔄 Reset &amp; Regenerate Eden Slot</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== BURMONTE TAB (PRIMARY LINE) ==================== -->
+    <div class="panel ${defaultTab === 'burmonte' ? 'active' : ''}" id="panelBurmonte">
+      <div class="info-callout burmonte-callout">
+        <b>Customer Sales Line:</b> Dedicated to Burmonte lead intake, client qualification, and sales catalog conversations.
       </div>
 
-      <div style="margin-top:16px">
-        <button class="btn" onclick="resetSession()" style="background:#475569;font-size:12.5px">🔄 Reset &amp; Regenerate Fresh QR / Code</button>
+      <div id="burmonteReadyState" style="${isBotReady ? '' : 'display:none;'}">
+        <div class="badge badge-ready">&#x2705; Connected &amp; Ready</div>
+        <p style="margin: 16px 0; color: #34d399; font-weight: 600; font-size: 14.5px;">
+          Burmonte is actively connected on Phone Line 1.
+        </p>
+        <div style="display:flex;gap:10px;justify-content:center;margin-top:15px;flex-wrap:wrap">
+          <a href="/" class="btn" style="text-decoration:none;background:#2563eb;color:#fff">Open Dashboard &rarr;</a>
+          <button class="btn" onclick="resetBurmonteSession()" style="background:#e11d48;color:#fff">🔄 Re-pair Burmonte Line</button>
+        </div>
       </div>
 
-      <p class="refresh-note">Page auto-refreshes every 6 seconds until linked.</p>
-    `}
+      <div id="burmonteWaitingState" style="${!isBotReady ? '' : 'display:none;'}">
+        <div class="badge badge-waiting">&#x23F3; Awaiting Burmonte Link</div>
+
+        <div id="burmonteCodeBox" class="code-display burmonte-code" style="${formattedBurmonteCode ? '' : 'display:none;'}">
+          <div style="font-size: 12px; color: var(--muted); margin-bottom: 4px;">BURMONTE 8-DIGIT CODE:</div>
+          <div class="code-digits" id="burmonteCodeDigits">${formattedBurmonteCode || ''}</div>
+        </div>
+
+        <div class="qr-box">
+          <img src="/qr.png?t=${Date.now()}" alt="Burmonte QR Code" id="burmonteQrImg" onerror="this.alt='Generating QR code... reload in 3s'">
+        </div>
+
+        <div class="pair-section">
+          <div class="pair-title">Prefer Phone Number? (No Camera Needed)</div>
+          <div class="pair-input-group">
+            <input type="tel" id="burmontePhoneInput" placeholder="e.g. 18764094380" />
+            <button class="btn" onclick="submitBurmontePhone()">Get Code</button>
+          </div>
+          <div id="burmontePairResult"></div>
+          <ol class="steps">
+            <li>On your sales phone, open <b>WhatsApp &gt; Settings &gt; Linked Devices</b>.</li>
+            <li>Tap <b>Link a Device</b>.</li>
+            <li>Tap <b>Link with phone number instead</b>.</li>
+            <li>Enter the 8-digit code shown above.</li>
+          </ol>
+        </div>
+
+        <div style="margin-top:16px">
+          <button class="btn" onclick="resetBurmonteSession()" style="background:#475569;color:#fff;font-size:12px">🔄 Reset Burmonte QR / Code</button>
+        </div>
+      </div>
+    </div>
+
+    <p class="refresh-note">Status auto-syncs every 4 seconds. Both slots operate in parallel.</p>
   </div>
 
   <script>
-    async function resetSession() {
-      if (!confirm('Generate a brand-new code/QR to link your other phone number?')) return;
-      document.body.innerHTML = '<div style=\"text-align:center;padding:50px;color:#fff;font-family:sans-serif;\"><h2>Generating fresh code for your new number...</h2><p>Please wait 3 seconds...</p></div>';
-      await fetch('/api/pair/reset', { method: 'POST' });
-      setTimeout(() => location.reload(), 3000);
+    let activeBot = '${defaultTab}';
+
+    function switchTab(bot) {
+      activeBot = bot;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      if (bot === 'eden') {
+        document.getElementById('tabBtnEden').classList.add('active');
+        document.getElementById('panelEden').classList.add('active');
+      } else {
+        document.getElementById('tabBtnBurmonte').classList.add('active');
+        document.getElementById('panelBurmonte').classList.add('active');
+      }
+      history.replaceState(null, '', '/qr?bot=' + bot);
     }
-    async function submitPhone() {
-      const phone = document.getElementById('phoneInput').value.trim();
-      if (!phone) return alert('Enter your phone number including country code (e.g. 15551234567)');
-      const resEl = document.getElementById('pairResult');
-      resEl.innerHTML = '<span style="color:#94a3b8;font-size:13px;">Requesting 8-digit code...</span>';
+
+    async function submitEdenPhone() {
+      const phone = document.getElementById('edenPhoneInput').value.trim();
+      if (!phone) return alert('Enter your second phone number including country code (e.g. 18764094380)');
+      const resEl = document.getElementById('edenPairResult');
+      resEl.innerHTML = '<span style="color:#38bdf8;font-size:13px;">Requesting 8-digit code for Eden...</span>';
       try {
-        const r = await fetch('/api/pair/code', {
+        const r = await fetch('/api/eden/pair/code', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ phone })
         });
         const d = await r.json();
         if (d.success) {
-          resEl.innerHTML = '<div class="code-display"><div style="font-size:12px;color:#94a3b8;margin-bottom:4px;">ENTER THIS CODE ON YOUR PHONE:</div><div class="code-digits">' + d.code + '</div></div>';
+          resEl.innerHTML = '<div class="code-display"><div style="font-size:12px;color:var(--muted);margin-bottom:4px;">ENTER THIS CODE ON YOUR SECOND PHONE:</div><div class="code-digits">' + d.code + '</div></div>';
         } else {
           resEl.innerHTML = '<span style="color:#ef4444;font-size:13px;">Error: ' + (d.error || 'Failed') + '</span>';
         }
@@ -1321,24 +1522,76 @@ app.get('/qr', (req, res) => {
       }
     }
 
-    ${!isBotReady ? `
-      setTimeout(function checkStatus() {
-        fetch('/api/pair/status').then(r => r.json()).then(st => {
-          if (st.ready) location.reload();
-          else {
-            const img = document.getElementById('qrImg');
-            if (img) img.src = '/qr.png?t=' + Date.now();
-            setTimeout(checkStatus, 5000);
+    async function resetEdenSession() {
+      if (!confirm('Generate a brand-new code/QR for your SECOND number (Eden Agent)? Burmonte will stay connected.')) return;
+      const resEl = document.getElementById('edenPairResult');
+      if (resEl) resEl.innerHTML = '<span style="color:#38bdf8;">Resetting Eden session...</span>';
+      await fetch('/api/eden/pair/reset', { method: 'POST' });
+      setTimeout(() => location.reload(), 3000);
+    }
+
+    async function submitBurmontePhone() {
+      const phone = document.getElementById('burmontePhoneInput').value.trim();
+      if (!phone) return alert('Enter your sales phone number including country code (e.g. 18764094380)');
+      const resEl = document.getElementById('burmontePairResult');
+      resEl.innerHTML = '<span style="color:#25D366;font-size:13px;">Requesting 8-digit code for Burmonte...</span>';
+      try {
+        const r = await fetch('/api/pair/code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone })
+        });
+        const d = await r.json();
+        if (d.success) {
+          resEl.innerHTML = '<div class="code-display burmonte-code"><div style="font-size:12px;color:var(--muted);margin-bottom:4px;">ENTER THIS CODE ON YOUR PHONE:</div><div class="code-digits">' + d.code + '</div></div>';
+        } else {
+          resEl.innerHTML = '<span style="color:#ef4444;font-size:13px;">Error: ' + (d.error || 'Failed') + '</span>';
+        }
+      } catch(e) {
+        resEl.innerHTML = '<span style="color:#ef4444;font-size:13px;">Request error: ' + e.message + '</span>';
+      }
+    }
+
+    async function resetBurmonteSession() {
+      if (!confirm('Re-pair the Burmonte sales line?')) return;
+      await fetch('/api/pair/reset', { method: 'POST' });
+      setTimeout(() => location.reload(), 3000);
+    }
+
+    // Auto-polling for real-time status updates without destroying state
+    setInterval(async () => {
+      try {
+        const r = await fetch('/api/dual/status');
+        const d = await r.json();
+        if (d.success) {
+          // Update Burmonte
+          const bDot = document.getElementById('burmonteDot');
+          if (bDot) bDot.className = 'status-dot ' + (d.burmonte.ready ? 'dot-online' : 'dot-waiting');
+          if (d.burmonte.ready) {
+            document.getElementById('burmonteReadyState').style.display = '';
+            document.getElementById('burmonteWaitingState').style.display = 'none';
           }
-        }).catch(() => setTimeout(checkStatus, 5000));
-      }, 5000);
-    ` : ''}
+          const bImg = document.getElementById('burmonteQrImg');
+          if (bImg && !d.burmonte.ready) bImg.src = '/qr.png?t=' + Date.now();
+
+          // Update Eden
+          const eDot = document.getElementById('edenDot');
+          if (eDot) eDot.className = 'status-dot ' + (d.eden.ready ? 'dot-online' : 'dot-waiting');
+          if (d.eden.ready) {
+            document.getElementById('edenReadyState').style.display = '';
+            document.getElementById('edenWaitingState').style.display = 'none';
+          }
+          const eImg = document.getElementById('edenQrImg');
+          if (eImg && !d.eden.ready) eImg.src = '/api/eden/qr.png?t=' + Date.now();
+        }
+      } catch(e) {}
+    }, 4000);
   </script>
 </body>
 </html>`);
 });
 
-// Raw QR Image Endpoint
+// Raw QR Image Endpoint (Burmonte)
 app.get('/qr.png', async (req, res) => {
   if (latestQrString) {
     try {
@@ -1354,7 +1607,7 @@ app.get('/qr.png', async (req, res) => {
   res.status(404).send('QR code not generated yet. Please wait for WhatsApp initialization.');
 });
 
-// Pair Status Endpoint
+// Pair Status Endpoint (Burmonte)
 app.get('/api/pair/status', (req, res) => {
   res.json({
     ready: isBotReady,
@@ -1364,7 +1617,7 @@ app.get('/api/pair/status', (req, res) => {
   });
 });
 
-// Request 8-Digit Pairing Code API (POST /api/pair/code or GET /api/pair/code/:phone)
+// Request 8-Digit Pairing Code API (POST /api/pair/code or GET /api/pair/code/:phone) - Burmonte
 app.post('/api/pair/code', express.json(), async (req, res) => {
   const { phone } = req.body || {};
   try {
@@ -3430,6 +3683,12 @@ if (process.env.SKIP_PRIMARY_WHATSAPP !== 'true' && process.env.AUTO_START_PRIMA
   console.log('ℹ️ Primary WhatsApp bot in manual start mode. Use Start or Device Switcher to connect.');
 }
 
+// Start Eden Agent WhatsApp Bridge (Simultaneous Second Phone Number)
+if (process.env.AUTO_START_EDEN_WHATSAPP !== 'false' && process.env.SKIP_EDEN_WHATSAPP !== 'true') {
+  console.log('⚡ Initializing Eden Agent WhatsApp Bridge (simultaneous second phone line)...');
+  edenWhatsAppBridge.start().catch(err => console.warn('[Eden WhatsApp Bridge] Init error:', err.message));
+}
+
 
 // Text-only, capped transcript for admin audits (drops base64 images to save tokens)
 function historyAsText(history, max = 40) {
@@ -3520,6 +3779,7 @@ async function shutdown(sig) {
   try { saveMemory(); savePrimaryHandoffs(); } catch (e) {}
   try { await Promise.race([Promise.allSettled([...businessInstances.entries.values()].filter(e=>e.client).map(e=>businessInstances.stop(e.config.id))),new Promise(resolve=>setTimeout(resolve,8000))]); } catch {}
   try { if (client) await Promise.race([client.destroy(), new Promise(r => setTimeout(r, 8000))]); } catch (e) {}
+  try { if (edenWhatsAppBridge) await Promise.race([edenWhatsAppBridge.stop(), new Promise(r => setTimeout(r, 8000))]); } catch (e) {}
   process.exit(0);
 }
 process.on('SIGINT', () => shutdown('SIGINT'));

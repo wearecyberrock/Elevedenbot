@@ -1,0 +1,430 @@
+'use strict';
+/**
+ * ==============================================================================
+ * EDEN / HERMES WHATSAPP BRIDGE (SIMULTANEOUS DUAL-PHONE ARCHITECTURE)
+ * ==============================================================================
+ * Runs a dedicated, fully isolated WhatsApp Web client for Eden / Hermes Agent.
+ * Operates SIMULTANEOUSLY with Burmonte's sales bot without session collision.
+ *
+ * Responsibilities:
+ * 1. Independent Session Management in `./sessions/eden_agent`.
+ * 2. Independent QR code & 8-Digit Pairing Code generation for second phone line.
+ * 3. Real-time routing of incoming messages directly to Hermes Autonomous Agent Loop
+ *    (tool execution: Composio Gmail actions, write_file, execute_command, web_search, etc.).
+ * 4. Safe isolated resets that never affect Burmonte's running session.
+ */
+
+const fs = require('fs');
+const path = require('path');
+const qrcodeWeb = require('qrcode');
+let whatsappWeb = null;
+try {
+  whatsappWeb = require('whatsapp-web.js');
+} catch (e) {
+  console.warn('[EdenWhatsAppBridge] whatsapp-web.js not installed or missing:', e.message);
+}
+
+let hermesAgentLoop = null;
+try {
+  hermesAgentLoop = require('./hermesAgentLoop');
+} catch (e) {
+  console.warn('[EdenWhatsAppBridge] hermesAgentLoop load error:', e.message);
+}
+
+function clearSessionLocks(targetDir) {
+  if (!targetDir) return;
+  const resolved = path.resolve(targetDir);
+  const sessionSub = path.join(resolved, 'session');
+  for (const dir of [resolved, sessionSub]) {
+    if (fs.existsSync(dir)) {
+      for (const lock of ['lockfile', 'DevToolsActivePort', 'SingletonLock', 'SingletonCookie', 'SingletonSocket', 'parent.lock']) {
+        try { fs.unlinkSync(path.join(dir, lock)); } catch (e) {}
+      }
+    }
+  }
+}
+
+function formatPairingCode(code) {
+  if (!code) return '';
+  const clean = String(code).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  if (clean.length === 8) {
+    return clean.slice(0, 4) + '-' + clean.slice(4);
+  }
+  return clean;
+}
+
+class EdenWhatsAppBridge {
+  constructor(options = {}) {
+    this.repoRoot = options.repoRoot || path.resolve(__dirname, '..', '..');
+    this.sessionDir = path.join(this.repoRoot, 'sessions', 'eden_agent');
+    this.io = options.io || null;
+    this.guiLog = options.guiLog || console.log;
+    this.getBrowserExecutablePath = options.getBrowserExecutablePath || (() => undefined);
+    
+    this.client = null;
+    this.status = 'stopped'; // 'stopped' | 'starting' | 'awaiting_pairing' | 'authenticating' | 'connected' | 'error'
+    this.isReady = false;
+    this.qrString = null;
+    this.qrUrl = null;
+    this.pairingCode = null;
+    this.rawPairingCode = null;
+    this.errorMessage = null;
+    this.isStarting = false;
+    this.chatHistories = {}; // [chatId]: Array<{ role, text, at, tools }>
+  }
+
+  setIo(io) {
+    this.io = io;
+  }
+
+  getStatus() {
+    return {
+      success: true,
+      ready: this.isReady,
+      status: this.status,
+      hasQr: Boolean(this.qrString),
+      pairingCode: this.pairingCode ? formatPairingCode(this.pairingCode) : null,
+      rawPairingCode: this.rawPairingCode,
+      error: this.errorMessage,
+      sessionDir: this.sessionDir,
+    };
+  }
+
+  async getQrImageBuffer() {
+    if (this.qrString) {
+      return await qrcodeWeb.toBuffer(this.qrString, { width: 360, margin: 2 });
+    }
+    const fallbackPath = path.join(this.repoRoot, 'latest_eden_qr.png');
+    if (fs.existsSync(fallbackPath)) {
+      return fs.readFileSync(fallbackPath);
+    }
+    return null;
+  }
+
+  async start() {
+    if (!whatsappWeb) {
+      this.status = 'error';
+      this.errorMessage = 'whatsapp-web.js module is missing';
+      return false;
+    }
+
+    if (this.isReady && this.client) {
+      return true;
+    }
+
+    if (this.isStarting) {
+      return false;
+    }
+
+    this.isStarting = true;
+    this.status = 'starting';
+    this.errorMessage = null;
+
+    try {
+      fs.mkdirSync(this.sessionDir, { recursive: true });
+      clearSessionLocks(this.sessionDir);
+
+      const browserPath = this.getBrowserExecutablePath();
+      const userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+
+      const puppeteerOptions = {
+        headless: true,
+        args: [
+          '--no-sandbox',
+          '--disable-setuid-sandbox',
+          '--disable-dev-shm-usage',
+          '--disable-gpu',
+          '--no-zygote',
+          '--no-first-run',
+          '--disable-blink-features=AutomationControlled',
+          `--user-agent=${userAgent}`,
+          '--dns-result-order=ipv4first'
+        ]
+      };
+      if (browserPath) {
+        puppeteerOptions.executablePath = browserPath;
+      }
+
+      const clientOptions = {
+        authStrategy: new whatsappWeb.LocalAuth({
+          clientId: 'eden_agent',
+          dataPath: path.join(this.repoRoot, 'sessions')
+        }),
+        userAgent,
+        webVersionCache: { type: 'none' },
+        puppeteer: puppeteerOptions
+      };
+
+      if (this.client) {
+        try { await this.client.destroy(); } catch (e) {}
+        this.client = null;
+      }
+
+      this.client = new whatsappWeb.Client(clientOptions);
+
+      this.client.on('loading_screen', (pct, m) => {
+        console.log(`[Eden WhatsApp] Loading ${pct}% ${m || ''}`);
+      });
+
+      this.client.on('authenticated', () => {
+        console.log('[Eden WhatsApp] Session authenticated successfully');
+        this.status = 'authenticating';
+        if (this.io) this.io.emit('eden_status', this.getStatus());
+      });
+
+      this.client.on('qr', (qr) => {
+        this.isStarting = false;
+        this.status = 'awaiting_pairing';
+        this.qrString = qr;
+        this.guiLog('📱 [Eden WhatsApp Bridge] New QR Code generated for Eden Agent (second number)!', '#38bdf8');
+        
+        qrcodeWeb.toDataURL(qr, (err, url) => {
+          if (!err) {
+            this.qrUrl = url;
+            if (this.io) this.io.emit('eden_qr', url);
+          }
+        });
+
+        qrcodeWeb.toFile(path.join(this.repoRoot, 'latest_eden_qr.png'), qr, { width: 360, margin: 2 }, (err) => {
+          if (!err) console.log('📸 latest_eden_qr.png saved to project root');
+        });
+
+        if (this.io) this.io.emit('eden_status', this.getStatus());
+      });
+
+      this.client.on('code', (code) => {
+        this.rawPairingCode = code;
+        this.pairingCode = formatPairingCode(code);
+        this.guiLog(`🔑 [Eden WhatsApp Bridge] Pairing Code generated for second number: [ ${this.pairingCode} ]`, '#38bdf8');
+        console.log('\n======================================================');
+        console.log(`📱 EDEN WHATSAPP PAIRING CODE (SECOND NUMBER): ${this.pairingCode}`);
+        console.log('   1. Open WhatsApp on your SECOND phone');
+        console.log('   2. Go to Settings > Linked Devices > Link a Device');
+        console.log('   3. Tap "Link with phone number instead"');
+        console.log(`   4. Enter code: ${this.pairingCode}`);
+        console.log('======================================================\n');
+        if (this.io) {
+          this.io.emit('eden_pairing_code', { code: this.pairingCode, raw: code });
+          this.io.emit('eden_status', this.getStatus());
+        }
+      });
+
+      this.client.on('ready', async () => {
+        this.isReady = true;
+        this.isStarting = false;
+        this.status = 'connected';
+        this.qrString = null;
+        this.qrUrl = null;
+        this.pairingCode = null;
+        this.rawPairingCode = null;
+        this.guiLog('⚡ [Eden WhatsApp Bridge] ✅ Eden Agent CONNECTED & READY on second number! (Burmonte & Eden running simultaneously)', '#38bdf8');
+        console.log('[Eden WhatsApp Bridge] ✅ Second phone line actively bridged to Hermes Autonomous Agent.');
+        if (this.io) {
+          this.io.emit('eden_ready', { success: true });
+          this.io.emit('eden_status', this.getStatus());
+        }
+      });
+
+      this.client.on('disconnected', (reason) => {
+        this.isReady = false;
+        this.isStarting = false;
+        this.status = 'disconnected';
+        this.guiLog(`⚠️ [Eden WhatsApp Bridge] Second number disconnected: ${reason}`, '#f59e0b');
+        if (this.io) {
+          this.io.emit('eden_disconnected', { reason });
+          this.io.emit('eden_status', this.getStatus());
+        }
+      });
+
+      this.client.on('auth_failure', (msg) => {
+        this.isReady = false;
+        this.isStarting = false;
+        this.status = 'error';
+        this.errorMessage = `Authentication failed: ${msg}`;
+        this.guiLog(`❌ [Eden WhatsApp Bridge] Auth failure: ${msg}`, '#ef4444');
+        if (this.io) this.io.emit('eden_status', this.getStatus());
+      });
+
+      // Handle messages received on Eden's dedicated WhatsApp line
+      this.client.on('message', async (msg) => {
+        await this.handleIncomingMessage(msg);
+      });
+
+      this.client.initialize().catch((err) => {
+        this.isStarting = false;
+        this.status = 'error';
+        this.errorMessage = err.message;
+        console.error('[Eden WhatsApp Bridge] Initialize error:', err.message);
+        if (this.io) this.io.emit('eden_status', this.getStatus());
+      });
+
+      return true;
+    } catch (err) {
+      this.isStarting = false;
+      this.status = 'error';
+      this.errorMessage = err.message;
+      console.error('[Eden WhatsApp Bridge] Startup exception:', err);
+      return false;
+    }
+  }
+
+  async stop() {
+    this.status = 'stopped';
+    this.isReady = false;
+    this.qrString = null;
+    this.qrUrl = null;
+    this.pairingCode = null;
+    this.rawPairingCode = null;
+    if (this.client) {
+      try {
+        await this.client.destroy();
+      } catch (e) {}
+      this.client = null;
+    }
+    if (this.io) this.io.emit('eden_status', this.getStatus());
+    return { ok: true, status: 'stopped' };
+  }
+
+  async reset() {
+    this.guiLog('🔄 [Eden WhatsApp Bridge] Resetting Eden Agent phone session to link a new second number...', '#38bdf8');
+    await this.stop();
+    try {
+      const sessionSub = path.join(this.repoRoot, 'sessions', 'session-eden_agent');
+      if (fs.existsSync(sessionSub)) {
+        fs.rmSync(sessionSub, { recursive: true, force: true });
+      }
+      if (fs.existsSync(this.sessionDir)) {
+        fs.rmSync(this.sessionDir, { recursive: true, force: true });
+      }
+    } catch (e) {
+      console.warn('[Eden WhatsApp Bridge] Reset rmSync warning:', e.message);
+    }
+    // Restart fresh
+    setTimeout(() => {
+      this.start().catch((e) => console.error('[Eden WhatsApp Bridge] Restart error:', e));
+    }, 1500);
+    return { ok: true, message: 'Eden session reset. Generating fresh QR/code in 3-5 seconds.' };
+  }
+
+  async requestPairingCode(phone) {
+    if (!this.client) {
+      await this.start();
+      // Wait up to 6 seconds for client to reach awaiting_pairing
+      await new Promise(r => setTimeout(r, 4000));
+    }
+
+    if (this.isReady) {
+      throw new Error('Eden WhatsApp bot is already connected! Click "Link Different Number" if you want to pair a new number.');
+    }
+
+    const cleanPhone = String(phone || '').replace(/[^0-9]/g, '');
+    if (!cleanPhone || cleanPhone.length < 8) {
+      throw new Error('Please enter a valid phone number with country code (e.g. 18764094380 or 15551234567)');
+    }
+
+    this.guiLog(`📲 [Eden WhatsApp Bridge] Requesting 8-digit pairing code for +${cleanPhone}...`, '#38bdf8');
+    const raw = await this.client.requestPairingCode(cleanPhone);
+    this.rawPairingCode = raw;
+    this.pairingCode = formatPairingCode(raw);
+    
+    if (this.io) {
+      this.io.emit('eden_pairing_code', { code: this.pairingCode, raw });
+      this.io.emit('eden_status', this.getStatus());
+    }
+
+    return this.pairingCode;
+  }
+
+  /**
+   * Handle incoming message on Eden's dedicated line:
+   * routes to Hermes Autonomous Agent Loop
+   */
+  async handleIncomingMessage(msg) {
+    if (!msg || msg.from === 'status@broadcast' || msg.fromMe) return;
+    const body = String(msg.body || '').trim();
+    if (!body) return;
+
+    // Self-loop protection: ignore if already tagged with [Eden]
+    if (/^\[eden\]/i.test(body)) return;
+
+    const chatId = msg.from;
+    const senderNumber = chatId.split('@')[0];
+    this.guiLog(`📩 [Eden WhatsApp Bridge] Received from +${senderNumber}: "${body.slice(0, 80)}"`, '#38bdf8');
+
+    // Maintain conversation history per chat
+    if (!this.chatHistories[chatId]) {
+      this.chatHistories[chatId] = [];
+    }
+    const history = this.chatHistories[chatId];
+    history.push({ role: 'user', content: body, at: Date.now() });
+
+    try {
+      let finalReply = '';
+
+      // Direct WhatsApp outbound command forwarding: e.g. "text +1876... that..."
+      const directMatch = body.match(/^(?:text|message|send(?:\s+a?\s*message)?\s+to|whatsapp)\s+\+?([0-9]{8,18})(?:\s*(?::|-|that)\s*|\s+)([\s\S]+)$/i);
+      if (directMatch) {
+        const destPhone = directMatch[1].replace(/[^0-9]/g, '');
+        const outboundMsg = directMatch[2].trim();
+        const destChatId = destPhone + '@c.us';
+        await this.client.sendMessage(destChatId, `[Eden] ${outboundMsg}`);
+        finalReply = `[Eden] Certainly, Mr. Russell. Dispatched to +${destPhone}: "${outboundMsg}"`;
+      } else if (hermesAgentLoop && typeof hermesAgentLoop.runHermesAgent === 'function') {
+        // Execute autonomous Hermes agent loop with tool execution!
+        const result = await hermesAgentLoop.runHermesAgent({
+          userMessage: body,
+          history: history.slice(-8),
+          onLog: (logText) => {
+            this.guiLog(`⚡ [Eden/Hermes Autonomous]: ${logText}`, '#38bdf8');
+          }
+        });
+
+        finalReply = result.reply || 'At your service, Mr. Russell.';
+        if (!finalReply.startsWith('[Eden]')) {
+          finalReply = `[Eden] ${finalReply}`;
+        }
+      } else {
+        finalReply = `[Eden] Received your instruction: "${body}". Hermes core is standing by.`;
+      }
+
+      // Record assistant reply in history
+      history.push({ role: 'assistant', content: finalReply, at: Date.now() });
+      if (history.length > 20) history.splice(0, history.length - 20);
+
+      // Reply back to WhatsApp
+      await msg.reply(finalReply);
+      this.guiLog(`📤 [Eden WhatsApp Bridge] Replied to +${senderNumber}`, '#25D366');
+    } catch (err) {
+      console.error('[Eden WhatsApp Bridge] Error handling message:', err);
+      this.guiLog(`❌ [Eden WhatsApp Bridge] Error: ${err.message}`, '#ef4444');
+      try {
+        await msg.reply(`[Eden] Encountered an error processing your request: ${err.message}`);
+      } catch (e) {}
+    }
+  }
+
+  async sendTextMessage(to, text) {
+    if (!this.client || !this.isReady) {
+      throw new Error('Eden WhatsApp client is not connected');
+    }
+    const cleanTo = String(to).replace(/[^0-9]/g, '');
+    const chatId = cleanTo + '@c.us';
+    const formatted = text.startsWith('[Eden]') ? text : `[Eden] ${text}`;
+    return await this.client.sendMessage(chatId, formatted);
+  }
+}
+
+let instance = null;
+
+function getEdenWhatsAppBridge(options = {}) {
+  if (!instance) {
+    instance = new EdenWhatsAppBridge(options);
+  }
+  return instance;
+}
+
+module.exports = {
+  EdenWhatsAppBridge,
+  getEdenWhatsAppBridge,
+  formatPairingCode,
+};

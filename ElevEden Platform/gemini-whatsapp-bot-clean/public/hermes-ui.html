@@ -72,6 +72,7 @@
   <span class="badge ok" id="hermesVerBadge">NousResearch Hermes v0.22.2 (MIT)</span>
   <span class="badge" id="hermesModeBadge">MODE: AUTO</span>
   <span class="sp"></span>
+  <a class="btn" href="/qr?bot=eden" target="_blank" id="waBridgeBtn" style="background:#0284c7;color:#fff;border-color:#38bdf8;font-weight:700">📱 WhatsApp: Link Second Line</a>
   <a class="btn" href="/hub">⌂ Home</a>
   <a class="btn" href="/system">⚙ System Hub</a>
   <a class="btn" href="/angel">🪽 Angel Board</a>
@@ -535,6 +536,27 @@
     } catch {}
   }
 
+  async function loadWhatsAppBridgeStatus() {
+    try {
+      const res = await fetch('/api/eden/status');
+      if (!res.ok) return;
+      const st = await res.json();
+      const btn = $('waBridgeBtn');
+      if (btn) {
+        if (st.ready) {
+          btn.textContent = '📱 WhatsApp: Second Line Online ●';
+          btn.style.background = '#065f46';
+          btn.style.color = '#34d399';
+          btn.style.borderColor = '#10b981';
+        } else {
+          btn.textContent = '📱 WhatsApp: Link Second Line ⚡';
+          btn.style.background = '#0284c7';
+          btn.style.color = '#fff';
+        }
+      }
+    } catch {}
+  }
+
   $('installComposioBtn').onclick = async () => {
     const out = $('composioOutput');
     out.style.display = 'block';
@@ -623,6 +645,7 @@
   loadStatus();
   loadSystemInfo();
   loadComposioStatus();
+  loadWhatsAppBridgeStatus();
   loadDir('.');
   askBrain('Who are you and who built your brain?');
 })();
