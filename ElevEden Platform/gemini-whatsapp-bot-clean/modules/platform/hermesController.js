@@ -22,6 +22,7 @@ const {
   isGitBusy,
   verifyRepoSyntaxAndConflicts,
 } = require('./liveHardeningGuard');
+const hermesCoAudit = require('./hermesCoAudit');
 
 const VALID_MODES = ['off', 'auto', '24/7'];
 const stateFile = () => process.env.HERMES_CONTROLLER_FILE || path.join(__dirname, '..', '..', 'data', 'hermes-controller.json');
@@ -301,6 +302,16 @@ function createHermesController({
     return status;
   }
 
+  async function runCrossAudit(opts = {}) {
+    const report = await hermesCoAudit.runCrossAudit({
+      repoRoot,
+      llm,
+      ...opts,
+    });
+    onUpdate(getStatus());
+    return report;
+  }
+
   function getStatus(env = process.env) {
     return {
       mode: persisted.mode,
@@ -315,6 +326,7 @@ function createHermesController({
       lastDefenseReport,
       lastSummary,
       lastError,
+      coAudit: hermesCoAudit.loadState(),
     };
   }
 
@@ -331,6 +343,7 @@ function createHermesController({
     runPulse,
     runGitSync,
     runSekkiDefense,
+    runCrossAudit,
     stop,
     VALID_MODES,
   };
