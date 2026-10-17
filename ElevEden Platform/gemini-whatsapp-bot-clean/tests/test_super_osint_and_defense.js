@@ -88,7 +88,7 @@ const pyCmd = process.platform === "win32" ? "py" : "python3";
 const pyArgs = process.platform === "win32" ? ["-3"] : [];
 const program = String.raw`
 import sys, json, io, tempfile, os, importlib.util
-from unittest.mock import patch
+from unittest.mock import patch, mock_open
 from contextlib import redirect_stdout
 spec = importlib.util.spec_from_file_location("nose_fixture", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
@@ -130,12 +130,74 @@ with patch.object(sys, "argv", ["nose", "+18765550123", "--type", "phone", "--js
 spec = importlib.util.spec_from_file_location("defense_fixture", sys.argv[2])
 defense = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(defense)
-with patch.object(defense, "run_cmd", return_value=""), patch.object(defense.os.path, "exists", return_value=False), patch.object(defense.socket, "gethostname", return_value="fixture-host"):
+# Every host subprocess and file read is stubbed: never audit the test machine.
+from types import SimpleNamespace
+with patch.object(defense.subprocess, "run", return_value=SimpleNamespace(returncode=1, stdout="", stderr="ERROR: You need to be root")), patch.object(defense, "run_cmd", return_value=""), patch.object(defense.os.path, "exists", return_value=False), patch("builtins.open", side_effect=PermissionError("fixture denied")), patch.object(defense.socket, "gethostname", return_value="fixture-host"):
     report = defense.audit_host()
     assert isinstance(report["security_score"], (int, float))
     assert isinstance(report["network_listeners"], list)
-with patch.object(defense, "run_cmd", return_value="inactive"), patch.object(defense.os.path, "exists", return_value=False):
+    assert report["firewall"]["status"] == "unknown", report["firewall"]
+    assert report["brute_force_attacks"]["status"] == "unknown"
+    assert report["brute_force_attacks"]["failed_attempts"] is None
+    assert report["coverage"]["firewall"]["available"] is False
+    assert report["coverage"]["ssh_auth"]["available"] is False
+    assert set(report["unavailable"]) == {"firewall", "ssh_auth"}
+    assert report["status"] == "unknown" and report["scan_complete"] is False
+    assert report["score_scope"] == "observed_checks_only"
+    assert any("firewall" in warning.lower() for warning in report["warnings"])
+    assert any("SSH/auth" in warning for warning in report["warnings"])
+    assert len(report["recommendations"]) >= 2
+    output = io.StringIO()
+    with redirect_stdout(output):
+        defense.render_cli(report)
+    rendered = output.getvalue()
+    assert "UNKNOWN" in rendered and "observed checks only" in rendered
+    assert "No aggressive brute force" not in rendered and "Excellent!" not in rendered
+with patch.object(defense.subprocess, "run", return_value=SimpleNamespace(returncode=1, stdout="", stderr="denied")), patch.object(defense, "run_cmd", return_value="inactive"), patch.object(defense.os.path, "exists", return_value=False), patch("builtins.open", side_effect=FileNotFoundError("fixture missing")):
     assert defense.audit_host()["firewall"]["fail2ban"] == "inactive_or_uninstalled"
+# Known-inactive UFW is a finding, not an unavailable probe or proof that
+# alternative firewall implementations are absent.
+with patch.object(defense.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="Status: inactive\n", stderr="")) as ufw_probe, patch.object(defense, "run_cmd", return_value=""), patch.object(defense.os.path, "exists", return_value=False), patch("builtins.open", mock_open(read_data="")):
+    report = defense.audit_host()
+    assert report["firewall"]["status"] == "inactive"
+    assert report["coverage"]["firewall"]["available"] is True
+    assert report["coverage"]["ssh_auth"]["available"] is True
+    assert report["brute_force_attacks"]["failed_attempts"] == 0
+    assert report["unavailable"] == [] and report["scan_complete"] is True
+    assert report["status"] == "observed", "Never assert that the host is protected"
+    assert any("UFW" in rec and "inactive" in rec for rec in report["recommendations"])
+    assert ufw_probe.call_count == 1
+    assert ufw_probe.call_args.args[0] == ["ufw", "status"]
+    assert not ufw_probe.call_args.kwargs.get("shell", False)
+    assert ufw_probe.call_args.kwargs["timeout"] == 10
+# A successful, active probe plus readable fixture log preserves numeric risk
+# scoring, listener deductions, and actual failed-password counts.
+auth_fixture = "Failed password for fixture from 203.0.113.10 port 22 ssh2\n" * 51
+def fixture_command(cmd):
+    return "tcp LISTEN 0 128 0.0.0.0:6379 0.0.0.0:*" if cmd.startswith("ss ") else ""
+with patch.object(defense.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="Status: active\n", stderr="")), patch.object(defense, "run_cmd", side_effect=fixture_command), patch.object(defense.os.path, "exists", return_value=False), patch("builtins.open", mock_open(read_data=auth_fixture)):
+    report = defense.audit_host()
+    assert report["firewall"]["status"] == "active"
+    assert report["brute_force_attacks"]["status"] == "observed"
+    assert report["brute_force_attacks"]["failed_attempts"] == 51
+    assert report["brute_force_attacks"]["top_attacker_ips"] == [{"ip": "203.0.113.10", "count": 51}]
+    assert report["security_score"] == 75
+    assert report["warnings"] == []
+# Missing commands, timeout, malformed success, and a failing command that
+# prints "active" must never be accepted as observed firewall state.
+for probe_result in (FileNotFoundError("fixture"), defense.subprocess.TimeoutExpired("ufw", 10), SimpleNamespace(returncode=0, stdout="unexpected", stderr=""), SimpleNamespace(returncode=1, stdout="Status: active", stderr="permission denied")):
+    probe_options = {"side_effect": probe_result} if isinstance(probe_result, Exception) else {"return_value": probe_result}
+    with patch.object(defense.subprocess, "run", **probe_options), patch.object(defense, "run_cmd", return_value=""), patch.object(defense.os.path, "exists", return_value=False), patch("builtins.open", side_effect=FileNotFoundError("fixture")), patch.object(sys, "argv", ["defense_guard", "--json"]):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            defense.main()
+        report = json.loads(output.getvalue())
+        assert report["firewall"]["status"] == "unknown"
+        assert report["coverage"]["firewall"]["reason"] is not None
+        assert report["coverage"]["ssh_auth"]["reason"] == "not_found"
+        assert report["brute_force_attacks"]["failed_attempts"] is None
+        assert report["status"] == "unknown" and report["scan_complete"] is False
+        assert isinstance(report["security_score"], (int, float))
 listeners = defense.parse_listeners("tcp LISTEN 0 128 127.0.0.1:6379 0.0.0.0:*\ntcp LISTEN 0 128 0.0.0.0:6379 0.0.0.0:*\ntcp LISTEN 0 128 [::]:8642 [::]:*\ntcp LISTEN 0 128 [2001:1234::1]:65535 [::]:*")
 assert [(item["port"], item["public"]) for item in listeners] == [(6379, False), (6379, True), (8642, True), (65535, True)]
 print(json.dumps({"offline": True, "phoneExit": exit_code, "domain": domain["target"]}))

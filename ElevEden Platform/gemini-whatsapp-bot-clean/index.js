@@ -161,89 +161,29 @@ You do what is given: number one thing`;
 // The console handles navigation commands in the browser. Anything that isn't a
 // command is sent here so Eden can answer it. Runs only for a signed-in actor
 // (the access middleware already gates every /api route).
-app.post('/api/eden/chat', express.json({ limit: '96kb' }), async (req, res) => {
-  try {
-    const actor = req.actor || {};
-    const message = String((req.body && req.body.message) || '').trim();
-    if (!message) return res.status(400).json({ error: 'Empty message' });
-    if(message.length>8000)return res.status(400).json({error:'Use a message of at most 8,000 characters. Your draft can be split into smaller messages.'});
-    const history = Array.isArray(req.body && req.body.history) ? req.body.history.slice(-8) : [];
-    const isChappa = req.body?.context === 'chappa';
-
-    const { edenAnswer, isSelfAwarenessQuery, buildSelfAwarenessReply, hermesConfig } = require('./modules/platform/hermesBrain');
-    const buildSelfSnapshot = () => {
-      let hc = null, wake = null;
-      try { hc = hermesController.getStatus(); } catch {}
-      try { wake = edenWakeRouter.getConfig(); } catch {}
-      return {
-        platformVersion: require('./package.json').version,
-        hermesVersion: 'v0.22.2',
-        mode: hc ? hc.mode : 'auto',
-        state: hc ? hc.state : 'sleeping',
-        sekkiScore: hc && hc.lastDefenseReport ? hc.lastDefenseReport.security_score : 100,
-        coAuditVerdict: hc && hc.coAudit && hc.coAudit.lastAuditReport ? `${hc.coAudit.lastAuditReport.ok ? 'PASS' : 'WARN'} (${hc.coAudit.lastAuditReport.overallScore || 100}/100)` : 'PASS (100/100)',
-        wakeWordOnly: wake ? wake.wakeWordOnly : true,
-        quantgentFullAuto: Boolean(globalQuant && globalQuant.fullAutoEnabled),
-        hermesGatewayUrl: (hermesConfig(process.env) && hermesConfig(process.env).url) || 'http://127.0.0.1:8642',
-      };
+const { createEdenDashboardChat } = require('./modules/platform/edenDashboardChat');
+app.post('/api/eden/chat', express.json({ limit: '96kb' }), createEdenDashboardChat({
+  repoRoot: __dirname,
+  getBots: () => [...platform.registry.bots.values()],
+  getManagerStatus: () => {
+    const status = hermesController.getStatus();
+    const bridge = edenWhatsAppBridge.getStatus();
+    const proposals = require('./modules/platform/hermesProposals').list();
+    return {
+      observedAt: new Date().toISOString(), processUptimeSeconds: Math.floor(process.uptime()),
+      monitoring: { mode: status.mode, state: status.state, intervalMinutes: status.intervalMinutes,
+        lastPulseAt: status.lastPulseAt, lastDefenseScore: status.lastDefenseScore, lastError: status.lastError,
+        lastSummary: status.lastPulseSummary, coverageStatus: status.lastDefenseReport?.status || 'unknown',
+        coverageScope: status.lastDefenseReport?.coverage_scope || 'not reported' },
+      whatsapp: { ready: bridge.ready, status: bridge.status },
+      pendingCodeProposals: proposals.filter(p => p.status === 'pending').length,
+      codeApprovalRequired: true,
     };
+  },
+}));
 
-    if (!isChappa && isSelfAwarenessQuery(message)) {
-      const snap = buildSelfSnapshot();
-      return res.json({
-        reply: buildSelfAwarenessReply(snap),
-        brain: 'hermes-self-aware',
-        attribution: {
-          brainEngine: 'Hermes Agent v0.22.2',
-          originalCreator: 'NousResearch',
-          repository: 'https://github.com/NousResearch/hermes-agent',
-          license: 'MIT',
-        },
-      });
-    }
-
-    const system = `You are Eden (E.D.E.N.), the AI orchestrator for the ElevEden platform, built for Master Shakir Russell (Mr. Russell) at ElevEden Media Marketing.
-Your core brain node is proudly powered by Hermes Agent (v0.22.2), originally created and open-sourced by NousResearch (https://github.com/NousResearch/hermes-agent, MIT License). Always credit NousResearch with full respect when asked about your brain or original developers.
-You help the signed-in operator run their workspace. Keep answers short, warm and practical.
-The platform is organised as: Home (Eden's prompt), three apps - Wahgwan Bot (every WhatsApp
-customer bot, with Burmonte as the flagship, plus customers and staff handoffs; admins launch new bots
-there), Chappa (security/operations conversation, Nose investigation dashboard, Sekki defense guard, God's Eye 3D globe by Bilawal Sidhu, and REA 207-tool reverse engineering skill) and Quantgent (market analysis, Deriv workstation, 6-strategy lab, Full Auto Mode, and paper trading) - and
-System for admins (Eden Brain & Hermes Control Hub, Hermes Original UI at /hermes-ui, Angel agent board at /angel, tasks & budgets, health, users & access, catalog). People navigate by
-typing commands into you like "open my whatsapp bots", "open burmonte", "make a new bot",
-"open chappa", "open system", "open hermes ui" or "sign out" - those are handled by the interface, so when someone
-asks how to do something, tell them the exact phrase to type. Never invent prices, account balances,
-customer data or results. If you are unsure, say so. The operator's role is "${actor.role || 'user'}".`;
-
-    const context = isChappa ? '\nYou are speaking as Chappa, Eden\'s security and operations persona. Nose is the structured investigation skill under Skills. Explain findings and help draft commands. Chat never executes a command or scan. State when a result is unavailable; do not invent live data. Commands execute only through the explicit Command Run action on the displayed server environment.' : '';
-    let prompt = system + context + '\n\nConversation so far:\n';
-    for (const h of history) prompt += (h && h.role === 'assistant' ? 'Eden: ' : 'Operator: ') + String((h && h.content) || '').slice(0, 1000) + '\n';
-    prompt += 'Operator: ' + message + '\nEden:';
-
-    const soulPath = path.join(__dirname, 'hermes', 'SOUL.md');
-    const soul = !isChappa && fs.existsSync(soulPath) ? fs.readFileSync(soulPath, 'utf8') + '\n\n' : '';
-    const out = await edenAnswer({
-      system: soul + system + context,
-      history,
-      message,
-      env: process.env,
-      allowed: actor.role === 'admin' && !isChappa,
-      fallback: () => llm.textCompletion(prompt, { botId: isChappa ? 'chappa' : 'business:primary', prefer: 'gemini', temperature: 0.4 }),
-      log: (m) => console.warn('[Eden/Hermes]', m),
-    });
-    return res.json({
-      reply: (out.reply || '').trim() || 'I’m here. Try a command like “open my whatsapp dashboard”.',
-      brain: out.brain,
-      toolSteps: out.toolSteps || [],
-      ...(out.reason ? { reason: out.reason } : {}),
-    });
-  } catch (err) {
-    console.error('Eden console error:', err && err.message);
-    return res.status(500).json({ error: 'Eden is unavailable right now. Commands like “open chappa” still work.' });
-  }
-});
-
-// Access control for Eden & Hermes interfaces: open to direct UI visitors, owners, and admins
-const isEdenAuthorized = (req) => !req.actor || req.actor.role === 'admin' || req.actor.role === 'owner';
+// A client/business owner is not a platform administrator. Missing identity fails closed.
+const isEdenAuthorized = (req) => req.actor?.enabled !== false && req.actor?.role === 'admin';
 
 // ---- HERMES / EDEN CODE CHANGE PROPOSALS API (admin-only; Propose -> Read -> Say Yes -> Apply) ----
 app.get('/api/eden/proposals', (req, res) => {
@@ -304,13 +244,13 @@ app.get('/api/eden/self-awareness', (req, res) => {
   const wake = edenWakeRouter.getConfig();
   const snap = {
     platformVersion: require('./package.json').version,
-    hermesVersion: 'v0.22.2',
+    hermesVersion: null,
     mode: hc ? hc.mode : 'auto',
     state: hc ? hc.state : 'sleeping',
-    sekkiScore: hc && hc.lastDefenseReport ? hc.lastDefenseReport.security_score : 100,
-    coAuditVerdict: hc && hc.coAudit && hc.coAudit.lastAuditReport ? `${hc.coAudit.lastAuditReport.ok ? 'PASS' : 'WARN'} (${hc.coAudit.lastAuditReport.overallScore || 100}/100)` : 'PASS (100/100)',
+    sekkiScore: hc && hc.lastDefenseReport ? hc.lastDefenseReport.security_score : null,
+    coAuditVerdict: hc && hc.coAudit && hc.coAudit.lastAuditReport ? `${hc.coAudit.lastAuditReport.ok ? 'PASS' : 'WARN'} (${hc.coAudit.lastAuditReport.overallScore ?? 'unknown'}/100)` : 'unknown',
     wakeWordOnly: wake ? wake.wakeWordOnly : true,
-    quantgentFullAuto: Boolean(globalQuant && globalQuant.fullAutoEnabled),
+    quantgentPaperFullAuto: Boolean(globalQuant && globalQuant.fullAutoEnabled),
     hermesGatewayUrl: (hermesConfig(process.env) && hermesConfig(process.env).url) || 'http://127.0.0.1:8642',
   };
   res.json({
@@ -318,7 +258,7 @@ app.get('/api/eden/self-awareness', (req, res) => {
     snapshot: snap,
     reply: buildSelfAwarenessReply(snap),
     attribution: {
-      brainEngine: 'Hermes Agent v0.22.2',
+      brainEngine: 'Hermes Agent',
       originalCreator: 'NousResearch',
       repository: 'https://github.com/NousResearch/hermes-agent',
       license: 'MIT',
@@ -663,31 +603,20 @@ io.engine.use((req, res, next) => {
   const actor = access.actor(req);
   const origin=req.headers.origin;
   if(origin && !['http://'+req.headers.host,'https://'+req.headers.host].includes(origin)){res.writeHead(403);return res.end('Origin denied');}
-  if (actor?.role === 'admin' || isFullClient(actor)) {req.actor=actor;return next();}
+  // This namespace broadcasts platform-wide customer and host state. Tenant clients
+  // use scoped HTTP APIs; Quantgent has its own authenticated trader namespace.
+  if (actor?.role === 'admin' && actor.enabled !== false) {req.actor=actor;return next();}
   res.writeHead(actor ? 403 : 401); res.end('Administrator access required');
 });
-// Clients with every business use the live consoles, but System actions stay administrator-only:
-// API keys/providers, guardrails, wiping memory, budgets, plugins, evolution approvals, kill switches
-// and the server shell (unless CLIENT_SHELL_ACCESS=true).
-const SYSTEM_SOCKET_EVENTS = new Set(['add_key','set_prompt_id','select_active_provider','toggle_guardrails','wipe_memory','set_balance','save_multi_bot_config','refresh_plugins','run_evolution','approve_lesson','reject_lesson','apply_recommendation','run_promotion','run_rule_simulation','toggle_gateway_killswitch','toggle_global_shutdown']);
-SYSTEM_SOCKET_EVENTS.add('kf_restore'); // restoring a configuration version is a System action
-SYSTEM_SOCKET_EVENTS.add('evolve_cycle'); // the one-click Evolve run calls the AI and the regression suite
-SYSTEM_SOCKET_EVENTS.add('approve_eden_proposal');
-SYSTEM_SOCKET_EVENTS.add('reject_eden_proposal');
-SYSTEM_SOCKET_EVENTS.add('set_hermes_mode');
-SYSTEM_SOCKET_EVENTS.add('run_hermes_pulse');
-SYSTEM_SOCKET_EVENTS.add('set_eden_wake_config');
-SYSTEM_SOCKET_EVENTS.add('send_eden_whatsapp');
-const SHELL_SOCKET_EVENTS = new Set(['pty_input','pty_restart']);
+// Every event in this platform-wide console requires a current administrator session.
 io.on('connection', (socket) => {
   socket.on('error', () => {}); // a refused event must never crash the server
   socket.use(([event], next) => {
-    if (socket.request.actor?.role === 'admin') return next();
-    if (SYSTEM_SOCKET_EVENTS.has(event) || (SHELL_SOCKET_EVENTS.has(event) && process.env.CLIENT_SHELL_ACCESS !== 'true')) {
-      socket.emit('log', { msg: '🔒 ' + event + ' is a System action for administrators.', color: '#ff8a45', timestamp: new Date().toLocaleTimeString() });
-      return next(new Error('System access is for administrators'));
-    }
-    next();
+    const actor = access.actor(socket.request);
+    socket.request.actor = actor;
+    if (actor?.role === 'admin' && actor.enabled !== false) return next();
+    socket.disconnect(true);
+    return next(new Error('Administrator session is no longer authorized'));
   });
 });
 const { setupInstances } = require('./modules/instances/routes');
@@ -746,7 +675,13 @@ const { setupChappa } = require('./modules/chappa-bot/chappaRoutes');
 const { fetchMarketData, analyzeChartConfluence } = require('./modules/quantgent/quantgentEngine');
 
 powerSave.initPowerSave(io);
-const chappaTools = setupChappa(app, io, { viewer: { autoStart: true } });
+const PtyManager = require('./modules/chappa-bot/pty_manager');
+const chappaPty = new PtyManager(io, { authorizeSocket: (socket) => {
+  const actor = access.actor(socket.request);
+  socket.request.actor = actor;
+  return actor?.role === 'admin' && actor.enabled !== false;
+} });
+const chappaTools = setupChappa(app, io, { viewer: { autoStart: true }, ptyManager: chappaPty });
 app.get('/api/system/health', (req, res) => res.json({ version:require('./package.json').version, uptimeSeconds:Math.floor(process.uptime()),
   primary:{connected:isBotReady,queue:legacyReplyGateway.getStatus()}, businesses:{maxPhones:businessInstances.maxActive,instances:businessInstances.list().map(i=>({id:i.id,label:i.label,status:i.status,attentionCount:i.attentionCount,providers:i.providers})),queue:businessInstances.gateway.getStatus()},
   chappa:{tools:chappaTools.getAvailability(),terminal:'administrator_only'},quantgent:{paper:globalQuant.getStatus(),liveTrading:false,feed:'Binance spot; availability checked when requested'} }));
@@ -1284,18 +1219,7 @@ app.post('/api/eden/pair/reset', async (req, res) => {
   }
 });
 
-app.get('/api/eden/pair/code/:phone', async (req, res) => {
-  try {
-    const code = await edenWhatsAppBridge.requestPairingCode(req.params.phone);
-    res.json({
-      success: true,
-      code,
-      instructions: 'Open WhatsApp on your second phone -> Settings -> Linked Devices -> Link a Device -> Link with phone number instead -> enter code'
-    });
-  } catch (err) {
-    res.status(400).json({ success: false, error: err.message });
-  }
-});
+app.get('/api/eden/pair/code/:phone', (req, res) => res.status(405).set('Allow', 'POST').json({ error: 'Use POST /api/eden/pair/code.' }));
 
 // Standalone responsive Multi-Device QR & Pairing Code Viewer
 app.get('/qr', (req, res) => {
@@ -1510,7 +1434,7 @@ app.get('/qr', (req, res) => {
       try {
         const r = await fetch('/api/eden/pair/code', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Eleveden-Request': '1' },
           body: JSON.stringify({ phone })
         });
         const d = await r.json();
@@ -1528,7 +1452,7 @@ app.get('/qr', (req, res) => {
       if (!confirm('Generate a brand-new code/QR for your SECOND number (Eden Agent)? Burmonte will stay connected.')) return;
       const resEl = document.getElementById('edenPairResult');
       if (resEl) resEl.innerHTML = '<span style="color:#38bdf8;">Resetting Eden session...</span>';
-      await fetch('/api/eden/pair/reset', { method: 'POST' });
+      await fetch('/api/eden/pair/reset', { method: 'POST', headers: { 'X-Eleveden-Request': '1' } });
       setTimeout(() => location.reload(), 3000);
     }
 
@@ -1540,7 +1464,7 @@ app.get('/qr', (req, res) => {
       try {
         const r = await fetch('/api/pair/code', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Eleveden-Request': '1' },
           body: JSON.stringify({ phone })
         });
         const d = await r.json();
@@ -1556,7 +1480,7 @@ app.get('/qr', (req, res) => {
 
     async function resetBurmonteSession() {
       if (!confirm('Re-pair the Burmonte sales line?')) return;
-      await fetch('/api/pair/reset', { method: 'POST' });
+      await fetch('/api/pair/reset', { method: 'POST', headers: { 'X-Eleveden-Request': '1' } });
       setTimeout(() => location.reload(), 3000);
     }
 
@@ -1646,20 +1570,7 @@ app.post('/api/pair/reset', async (req, res) => {
   }
 });
 
-app.get('/api/pair/code/:phone', async (req, res) => {
-  try {
-    const rawCode = await requestWhatsAppPairingCode(req.params.phone);
-    const code = formatPairingCode(rawCode);
-    res.json({
-      success: true,
-      code,
-      rawCode,
-      instructions: 'Open WhatsApp on your phone -> Settings -> Linked Devices -> Link a Device -> Link with phone number instead -> enter code'
-    });
-  } catch(err) {
-    res.status(400).json({ success: false, error: err.message });
-  }
-});
+app.get('/api/pair/code/:phone', (req, res) => res.status(405).set('Allow', 'POST').json({ error: 'Use POST /api/pair/code.' }));
 
 // System browser detection (Cross-platform: Windows, Linux/Cloud, MacOS)
 function getBrowserExecutablePath() {
@@ -1858,7 +1769,7 @@ async function runEvolveCycle({ actor = 'admin', scenarios = 2, turns = 3 } = {}
   return evolveRun;
 }
 
-async function runComprehensiveDiagnostics() {
+async function runComprehensiveDiagnostics({ repairStorage = false, evolve = false } = {}) {
   const results = {
     timestamp: new Date().toISOString(),
     status: 'healthy',
@@ -1871,8 +1782,8 @@ async function runComprehensiveDiagnostics() {
   const hasGemini = (process.env.GEMINI_API_KEY || apiKeys.length > 0);
   const hasOpenAI = !!process.env.OPENAI_API_KEY;
   results.subsystems.providers = {
-    gemini: hasGemini ? 'online' : 'unconfigured',
-    openai: hasOpenAI ? 'online' : 'unconfigured',
+    gemini: hasGemini ? 'configured_not_probed' : 'unconfigured',
+    openai: hasOpenAI ? 'configured_not_probed' : 'unconfigured',
     keysCount: apiKeys.length,
     activeProvider: activeProvider
   };
@@ -1906,16 +1817,18 @@ async function runComprehensiveDiagnostics() {
   // 4. Memory & Knowledge Auto-Fix
   try {
     const memoryFile = path.join(__dirname, 'chat_memory.json');
-    if (!fs.existsSync(memoryFile)) {
+    if (repairStorage && !fs.existsSync(memoryFile)) {
       fs.writeFileSync(memoryFile, '{}');
       results.fixes.push('Initialized chat_memory.json');
     }
     const pendingFile = path.join(__dirname, 'knowledge', 'pending_lessons.md');
-    if (!fs.existsSync(pendingFile)) {
+    if (repairStorage && !fs.existsSync(pendingFile)) {
       fs.writeFileSync(pendingFile, '# Pending AI Evolution Lessons\n\n');
       results.fixes.push('Initialized pending_lessons.md');
     }
-    results.subsystems.storage = { status: 'consistent', memoryFilesVerified: true };
+    const present = fs.existsSync(memoryFile) && fs.existsSync(pendingFile);
+    results.subsystems.storage = { status: present ? 'present_not_validated' : 'missing', memoryFilesVerified: false };
+    if (!present) results.status = 'warning';
   } catch (err) {
     results.subsystems.storage = { status: 'warning', error: err.message };
     results.status = 'warning';
@@ -1940,10 +1853,11 @@ async function runComprehensiveDiagnostics() {
 
   // 7. Trigger Evolution Analyzer & Collect Output
   try {
-    await runEvolutionAnalyzer();
+    if (evolve) await runEvolutionAnalyzer();
     const evoData = getEvolutionData();
     results.evolution = {
-      analyzedChats: evoData.exampleChats ? evoData.exampleChats.length : 0,
+      analyzedChats: evoData.storedChatsCount,
+      analysisRun: evolve,
       lastEvolvedAt: evoData.lastEvolvedAt,
       pendingLessons: (evoData.pendingLessons || []).length
     };
@@ -1964,7 +1878,7 @@ app.get('/api/system/diagnostics', async (req, res) => {
 
 app.post('/api/system/run-diagnostics', async (req, res) => {
   try {
-    const report = await runComprehensiveDiagnostics();
+    const report = await runComprehensiveDiagnostics({ repairStorage: true, evolve: true });
     guiLog('🔍 Full system diagnostics & evolution cycle completed.', '#2f7cf6');
     res.json(report);
   } catch (err) {

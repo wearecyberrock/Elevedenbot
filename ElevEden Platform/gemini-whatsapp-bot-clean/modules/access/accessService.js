@@ -9,6 +9,8 @@ const SYSTEM_PAGES = new Set(["/", "/system", "/access", "/platform"]);
 const SYSTEM_API = ["/api/access/", "/api/system/", "/api/manager/", "/api/rules/", "/angel", "/api/angel"];
 const SERVER_SHELL_API = ["/api/run", "/api/pty/", "/api/tools/exec", "/api/godeye/", "/chappa/viewer", "/api/osint/scan", "/api/tree", "/api/directories", "/api/ls", "/api/inspect", "/api/open-external", "/api/chappa/runtime", "/api/chappa/nose", "/api/chappa/fusion", "/api/chappa/commands", "/api/chains/", "/api/saved-actions", "/api/custom-tools", "/api/antigravity-inbox", "/api/dir-files", "/api/cancel"];
 function isSystemPath(p, env = process.env) {
+  if (p === '/api/eden/chat') return false;
+  if (['/hermes-ui', '/hermes-ui.html', '/qr', '/eden/qr', '/qr.png'].includes(p) || p.startsWith('/api/eden/') || p.startsWith('/api/dual/') || p.startsWith('/api/pair/')) return true;
   if (SYSTEM_PAGES.has(p) || SYSTEM_API.some((x) => p.startsWith(x))) return true;
   return env.CLIENT_SHELL_ACCESS !== "true" && SERVER_SHELL_API.some((x) => p === x || p.startsWith(x.endsWith("/") ? x : x + "/"));
 }
@@ -193,11 +195,8 @@ class AccessService {
       // Quantgent Trader is a public, self-service product with its own login (quantRoutes.js), not the admin login.
       if (['/eden/core.js','/eden/specialist.js','/eden/specialist.css'].includes(req.path)) return next();
       if (['/quantgent','/quantgent/','/quantgent/trader'].includes(req.path) || req.path.startsWith('/api/quant/')) return next();
-      // Standalone Dual WhatsApp Pairing Station & Bridge APIs (allow public phone pairing)
-      if (['/qr', '/eden/qr', '/qr.png', '/hermes-ui'].includes(req.path)) return next();
-      if (req.path.startsWith('/api/eden/') || req.path.startsWith('/api/dual/') || req.path === '/api/pair/reset') return next();
       const actor = this.actor(req);
-      if (!actor) {
+      if (!actor || actor.enabled === false) {
         if (
           req.method === "GET" &&
           !req.path.startsWith("/api/") &&

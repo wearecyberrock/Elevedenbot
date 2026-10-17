@@ -2,8 +2,12 @@ const { spawn } = require('child_process');
 const path = require('path');
 
 class PtyManager {
-  constructor(io) {
+  constructor(io, { authorizeSocket } = {}) {
     this.io = io;
+    // Trusted server identity only; never use client-supplied handshake claims.
+    this.authorizeSocket = authorizeSocket || ((socket) => socket.request.actor.role === 'admin');
+    this.outputRoom = `chappa-pty:${require('crypto').randomUUID()}`;
+    this.outputSockets = new Set();
     this.process = null;
     this.historyBuffer = '';
     this.maxHistoryLength = 100000; // 100KB history buffer
@@ -63,13 +67,13 @@ class PtyManager {
         if (this.historyBuffer.length > this.maxHistoryLength) {
           this.historyBuffer = this.historyBuffer.slice(-this.maxHistoryLength);
         }
-        this.io.emit('pty_output', str);
+        this.emitOutput(str);
       });
 
       child.stderr.on('data', (chunk) => {
         const str = chunk.toString('utf8');
         this.historyBuffer += str;
-        this.io.emit('pty_output', str);
+        this.emitOutput(str);
       });
 
       child.on('close', (code) => {
@@ -105,6 +109,25 @@ class PtyManager {
     const child=this.process;this.process=null;if(child)try{child.kill('SIGTERM');}catch{}
   }
 
+  isAuthorized(socket) {
+    const actor = socket.request && socket.request.actor;
+    if (!actor || actor.enabled === false || this.closed) return false;
+    try { return this.authorizeSocket(socket) === true; } catch { return false; }
+  }
+
+  emitOutput(data) {
+    // Recheck before each delivery, so revoked sockets cannot retain shell access.
+    for (const socket of this.outputSockets) {
+      if (!this.isAuthorized(socket)) {
+        socket.leave(this.outputRoom);
+        this.outputSockets.delete(socket);
+        continue;
+      }
+      // Target individual authorized members rather than trusting stale room membership.
+      socket.emit('pty_output', data);
+    }
+  }
+
   write(data) {
     if (typeof data !== 'string' || !data || this.closed) return;
     if (!this.process) this.start();
@@ -130,25 +153,32 @@ class PtyManager {
   restart(cwd = null) {
     this.historyBuffer = '';
     this.start(cwd);
-    this.io.emit('pty_output', '\x1b[2J\x1b[H\x1b[32m[Ubuntu Terminal Session Restarted]\x1b[0m\r\n');
+    this.emitOutput('\x1b[2J\x1b[H\x1b[32m[Ubuntu Terminal Session Restarted]\x1b[0m\r\n');
   }
 
   bindSocketEvents() {
     this.io.on('connection', (socket) => {
+      if (!this.isAuthorized(socket)) return;
+      socket.join(this.outputRoom);
+      this.outputSockets.add(socket);
+      socket.on('disconnect', () => this.outputSockets.delete(socket));
       // Send existing history so newly connected / refreshed client sees terminal state immediately
       if (this.historyBuffer) {
         socket.emit('pty_history', this.historyBuffer);
       }
 
       socket.on('pty_input', (data) => {
+        if (!this.isAuthorized(socket)) return;
         this.write(data);
       });
 
-      socket.on('pty_resize', ({ cols, rows }) => {
+      socket.on('pty_resize', ({ cols, rows } = {}) => {
+        if (!this.isAuthorized(socket)) return;
         this.resize(cols, rows);
       });
 
       socket.on('pty_restart', (data) => {
+        if (!this.isAuthorized(socket)) return;
         const cwd = data && data.cwd ? data.cwd : null;
         this.restart(cwd);
       });

@@ -66,6 +66,7 @@ class EdenWhatsAppBridge {
     this.isStarting = false;
     this.chatHistories = {}; // [chatId]: Array<{ role, text, at, tools }>
     this.processedMessageIds = new Set();
+    this.chatModes = new Map(); // Opt-in conversation state; deliberately off after restart.
   }
 
   setIo(io) {
@@ -276,6 +277,12 @@ class EdenWhatsAppBridge {
   }
 
   async stop() {
+    for (const state of this.chatModes.values()) {
+      state.enabled = false;
+      state.generation++;
+      state.history = [];
+    }
+    this.chatModes.clear();
     this.status = 'stopped';
     this.isReady = false;
     this.qrString = null;
@@ -347,18 +354,80 @@ class EdenWhatsAppBridge {
    * routes to Hermes Autonomous Agent Loop
    */
   async handleIncomingMessage(msg) {
-    if (!msg || msg.from === 'status@broadcast') return;
-
-    // Deduplication check
+    if (!msg || !this.client || msg.from === 'status@broadcast' || msg.from?.endsWith('@broadcast')) return;
+    const body = String(msg.body || '').trim();
+    if (!body || /^\[eden\]/i.test(body)) return;
     const msgId = msg.id?._serialized || msg.id?.id;
     if (msgId) {
       if (this.processedMessageIds.has(msgId)) return;
       this.processedMessageIds.add(msgId);
-      if (this.processedMessageIds.size > 2000) {
-        const arr = Array.from(this.processedMessageIds);
-        this.processedMessageIds = new Set(arr.slice(-1000));
-      }
+      if (this.processedMessageIds.size > 2000) this.processedMessageIds = new Set([...this.processedMessageIds].slice(-1000));
     }
+    const chatId = msg.fromMe ? msg.to : msg.from;
+    if (!chatId || !/@(?:g\.us|c\.us|lid)$/.test(chatId)) return;
+    const group = chatId.endsWith('@g.us');
+    const sender = group ? msg.author : msg.from;
+    const phone = /^(\d+)@c\.us$/.exec(sender || '')?.[1];
+    const admins = (process.env.ADMIN_PHONES || process.env.ADMIN_PHONE || '18768090451').split(',').map(p => p.replace(/[^0-9]/g, '')).filter(Boolean);
+    const owner = msg.fromMe === true || Boolean(phone && admins.includes(phone));
+    const command = /^(cmdtalk|cmdshut)$/i.exec(body)?.[1].toLowerCase();
+    let state = this.chatModes.get(chatId);
+    if (command) {
+      if (!owner) return;
+      if (!state) {
+        if (this.chatModes.size >= 100) return;
+        state = { enabled: false, generation: 0, history: [], pending: 0, tail: Promise.resolve() };
+        this.chatModes.set(chatId, state);
+      }
+      state.enabled = command === 'cmdtalk';
+      state.generation++;
+      state.history = [];
+      await this.sendChatReply(chatId, state.enabled
+        ? '[Eden] Automatic replies are ON in this chat only. I am an AI assistant; chat messages are sent to the AI provider for replies. Only the owner can stop me with cmdshut. No server tools are available here.'
+        : '[Eden] Automatic replies are OFF in this chat.');
+      return;
+    }
+    const myId = this.client.info?.wid?._serialized || (this.client.info?.wid?.user ? this.client.info.wid.user + '@c.us' : '');
+    let selfChat = !group && msg.fromMe === true && chatId === myId;
+    if (!selfChat && msg.fromMe === true && chatId.endsWith('@lid') && typeof this.client.getContactById === 'function') {
+      try { selfChat = (await this.client.getContactById(chatId)).isMe === true; } catch { /* Unknown aliases fail closed. */ }
+    }
+    // Only the owner-only private channel can invoke the full server agent.
+    if (selfChat && state && !state.enabled) return;
+    if (owner && (selfChat || (!group && !msg.fromMe && !state))) {
+      const generation = state?.generation;
+      return this.handleOwnerMessage(msg, () => this.chatModes.get(chatId) === state && (!state || state.enabled && state.generation === generation), selfChat);
+    }
+    if (!state?.enabled || msg.fromMe || state.pending >= 4) return;
+    const generation = state.generation;
+    state.pending++;
+    const work = state.tail.then(async () => {
+      if (!state.enabled || state.generation !== generation) return;
+      const brain = require('./hermesBrain');
+      const message = body.slice(0, 8000);
+      const reply = await brain.askHermesConversation({
+        system: brain.edenSoul(this.repoRoot, { conversation: true }), message, history: state.history.slice(-8),
+      });
+      // A cmdshut arriving during inference must win before any reply is sent.
+      if (!state.enabled || state.generation !== generation) return;
+      await this.sendChatReply(chatId, reply.startsWith('[Eden]') ? reply : '[Eden] ' + reply);
+      state.history.push({ role: 'user', content: message }, { role: 'assistant', content: reply });
+      if (state.history.length > 16) state.history.splice(0, state.history.length - 16);
+    }).catch(() => {
+      this.guiLog('[Eden WhatsApp] Conversation unavailable; no privileged fallback was used.', '#f59e0b');
+    }).finally(() => { state.pending--; });
+    state.tail = work;
+    return work;
+  }
+
+  async sendChatReply(chatId, text) {
+    const sent = await this.client.sendMessage(chatId, text);
+    if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);
+  }
+
+  async handleOwnerMessage(msg, canReply = () => true, verifiedSelfChat = false) {
+    if (!msg || msg.from === 'status@broadcast') return;
+
 
     const body = String(msg.body || '').trim();
     if (!body) return;
@@ -379,10 +448,9 @@ class EdenWhatsAppBridge {
     // STRICT OWNER CHECK: "only ans to me when i text myself"
     // 1) Sent from this device/account (msg.fromMe === true) to oneself ("Message Yourself" or own chat)
     // 2) OR sent from the user's verified personal admin phone (e.g. +18768090451)
-    const isSelfText = Boolean(msg.fromMe && (
+    const isSelfText = verifiedSelfChat || Boolean(msg.fromMe && (
       senderNumber === recipientNumber ||
-      (myNumber && (recipientNumber === myNumber || senderNumber === myNumber)) ||
-      msg.to?.endsWith('@c.us')
+      (myNumber && recipientNumber === myNumber)
     ));
     const isFromAdminPhone = adminPhones.includes(senderNumber);
 
@@ -412,7 +480,8 @@ class EdenWhatsAppBridge {
     this.guiLog(`📩 [Eden WhatsApp Bridge] Authenticated owner command: "${instruction ? instruction.slice(0, 80) : 'Wake'}"`, '#38bdf8');
 
     if (!instruction) {
-      const pingReply = '[Eden] At your service, Mr. Russell. What task would you like me to execute?';
+      const pingReply = '[Eden] What do you need?';
+      if (!canReply()) return;
       const sent = await this.client.sendMessage(targetChatId, pingReply);
       if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);
       return;
@@ -435,7 +504,7 @@ class EdenWhatsAppBridge {
         const outboundMsg = directMatch[2].trim();
         const destChatId = destPhone + '@c.us';
         await this.client.sendMessage(destChatId, `[Eden] ${outboundMsg}`);
-        finalReply = `[Eden] Certainly, Mr. Russell. Dispatched to +${destPhone}: "${outboundMsg}"`;
+        finalReply = `[Eden] Sent to +${destPhone}: "${outboundMsg}"`;
       } else {
         // Only the real Nous Research Hermes agent may answer this bridge.
         const hermesBrain = require('./hermesBrain');
@@ -443,6 +512,7 @@ class EdenWhatsAppBridge {
           if (hermesBrain.hermesConfig()) {
             this.guiLog('⚡ [Eden WhatsApp -> Hermes API/CLI]', '#38bdf8');
             const realReply = await hermesBrain.askHermes({
+              system: hermesBrain.edenSoul(this.repoRoot),
               message: instruction,
               history: history.slice(0, -1).slice(-8),
             });
@@ -460,6 +530,7 @@ class EdenWhatsAppBridge {
       }
 
       // Record assistant reply in history
+      if (!canReply()) return;
       history.push({ role: 'assistant', content: finalReply, at: Date.now() });
       if (history.length > 20) history.splice(0, history.length - 20);
 
@@ -471,6 +542,7 @@ class EdenWhatsAppBridge {
       console.error('[Eden WhatsApp Bridge] Error handling message:', err);
       this.guiLog(`❌ [Eden WhatsApp Bridge] Error: ${err.message}`, '#ef4444');
       try {
+        if (!canReply()) return;
         const errorReply = `[Eden] Encountered an error processing your request: ${err.message}`;
         const sent = await this.client.sendMessage(targetChatId, errorReply);
         if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);

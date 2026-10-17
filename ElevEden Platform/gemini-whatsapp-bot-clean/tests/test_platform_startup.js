@@ -31,7 +31,7 @@ const fs = require("fs"),
                 "__pycache__",
               ].includes(p),
             ) &&
-            !/\.env(?:\.|$)|\.db$|\.sqlite$|\.jsonl$|\.log$|^(?:chat_memory|contacts|usage|error_log|evolution)\.json$/.test(
+            !/\.env(?:\.|$)|\.db$|\.sqlite$|\.jsonl$|\.log$|qr.*\.png$|^(?:chat_memory|contacts|usage|error_log|evolution)\.json$/.test(
               path.basename(src),
             )
           );
@@ -46,6 +46,8 @@ const fs = require("fs"),
     ...process.env,
     PORT: String(port),
     SKIP_PRIMARY_WHATSAPP: "true",
+    HERMES_API_URL: ' ', // Explicitly disable model inference in the isolated cold start.
+    HERMES_CONTROLLER_NO_TIMER: '1',
     DASHBOARD_USER: "smoke-admin",
     DASHBOARD_PASS: "smoke-pass",
     NODE_PATH: [path.join(root, "node_modules"), process.env.NODE_PATH]
@@ -143,6 +145,17 @@ const fs = require("fs"),
     assert.equal(health.version, require("../package.json").version);
     assert.equal(health.primary.connected, false);
     assert.equal(health.quantgent.liveTrading, false);
+    const diagnosticFiles = ['evolution.json', 'chat_memory.json', 'knowledge/pending_lessons.md'];
+    const metadata = () => diagnosticFiles.map(file => {
+      const target = path.join(copy, file);
+      return fs.existsSync(target) ? fs.statSync(target).mtimeMs : null;
+    });
+    const beforeDiagnostics = metadata();
+    for (let i = 0; i < 2; i++) {
+      const diagnostics = await fetch(base + '/api/system/diagnostics', { headers });
+      assert.equal(diagnostics.status, 200);
+      assert.deepEqual(metadata(), beforeDiagnostics, 'GET diagnostics must not write memory, evolution or lessons');
+    }
     assert(
       !/uncaught|Cannot find module|ReferenceError|TypeError/.test(output),
       "Startup exception: " + output.slice(-2000),

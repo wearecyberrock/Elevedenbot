@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const { hermesConfig, askHermes } = require('./hermesBrain');
+const { hermesConfig, askHermesConversation } = require('./hermesBrain');
 const hermesProposals = require('./hermesProposals');
 const hermesCoAudit = require('./hermesCoAudit');
 const { atomicWriteJson, safeReadJson, isGitBusy, verifyGitRevisionSyntaxAndConflicts } = require('./liveHardeningGuard');
@@ -57,7 +57,7 @@ function createHermesController({
   let lastError = null;
 
   function brainSource(env = process.env) {
-    if (hermesConfig(env)) return 'hermes-daemon (127.0.0.1:8642)';
+    if (hermesConfig(env)) return 'Hermes API/CLI configured (not a health check)';
     if (persisted.useExistingModel) return 'existing-api-model (Gemini / OpenAI with Hermes SOUL.md)';
     return 'unconfigured';
   }
@@ -168,14 +168,15 @@ function createHermesController({
       + `If a code change in the repository can fix one of these issues, respond ONLY with a single JSON object:\n`
       + `{"propose":true,"title":"short title","files":["index.js"],"plan":"exact explanation of what you plan to change and why","tests":"npm test"}\n`
       + `If no repository code change is needed (e.g. only host firewall advice), respond ONLY with:\n`
-      + `{"propose":false,"summary":"1-2 sentence butler summary for Master Russell"}`;
+      + `{"propose":false,"summary":"1-2 sentence direct summary for the operator"}`;
 
     let rawReply = '';
     if (typeof customAsk === 'function') {
       rawReply = await customAsk(prompt);
     } else if (hermesConfig(env)) {
-      rawReply = await askHermes({ system: soul, message: prompt, env });
-    } else if (llm && typeof llm.textCompletion === 'function') {
+      // Findings are untrusted data. Analysis can propose, never execute host tools.
+      rawReply = await askHermesConversation({ system: soul, message: prompt, env });
+    } else if (persisted.useExistingModel && llm && typeof llm.textCompletion === 'function') {
       rawReply = await llm.textCompletion(prompt, { botId: 'business:primary', prefer: 'gemini', temperature: 0.2 });
     } else {
       return { action: 'observed', summary: `Observed ${recommendations.length} defense recommendation(s) and ${errors.length} error(s).` };
@@ -228,7 +229,7 @@ function createHermesController({
         persisted.lastPulseAt = new Date().toISOString();
         savePersisted(persisted);
         lastSummary = {
-          ok: defense.available !== false && gitSync.status !== 'failed',
+          ok: defense.available !== false && defense.scan_complete !== false && defense.status !== 'unknown' && gitSync.status !== 'failed',
           startedAt,
           finishedAt: persisted.lastPulseAt,
           reason,
@@ -238,9 +239,9 @@ function createHermesController({
           defense: {
             ...defense,
             score: defense.security_score,
-            posture: defense.available === false ? 'UNKNOWN' : defense.security_score >= 85 ? 'HIGH' : defense.security_score >= 60 ? 'MODERATE' : 'AT_RISK',
+            posture: defense.available === false || defense.scan_complete === false || defense.status === 'unknown' ? 'UNKNOWN' : defense.security_score >= 85 ? 'HIGH' : defense.security_score >= 60 ? 'MODERATE' : 'AT_RISK',
             listenersCount: (defense.network_listeners || []).length,
-            failedSshAttempts: defense.brute_force_attacks?.failed_attempts || 0,
+            failedSshAttempts: defense.brute_force_attacks?.failed_attempts ?? null,
             recommendations: defense.recommendations || [],
             integrityClean: typeof defense.integrity?.env_git_tracked === 'boolean' ? !defense.integrity.env_git_tracked : null,
           },

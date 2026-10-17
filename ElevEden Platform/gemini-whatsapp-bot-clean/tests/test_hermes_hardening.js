@@ -58,6 +58,20 @@ const { createEdenWakeRouter } = require('../modules/platform/edenWakeRouter');
     assert.equal(pulse.defense.integrityClean, null);
     assert.equal(pulse.brainResult.action, 'unavailable');
     assert.equal(pulse.daemonManaged, false);
+    const scanner = path.join(lab, 'modules/chappa-bot/scripts/defense_guard.py');
+    fs.mkdirSync(path.dirname(scanner), { recursive: true });
+    fs.writeFileSync(scanner, 'import json\nprint(json.dumps({"security_score":100,"status":"unknown","scan_complete":False,"brute_force_attacks":{"failed_attempts":None},"recommendations":["Fixture warning"]}))\n');
+    fs.writeFileSync(process.env.HERMES_CONTROLLER_FILE, JSON.stringify({ mode: 'off', useExistingModel: false }));
+    let fallbackCalls = 0;
+    const disabled = createHermesController({ repoRoot: lab, llm: { textCompletion: async () => { fallbackCalls++; return '{"propose":false,"summary":"fixture"}'; } } });
+    try {
+      const observation = await disabled.runPulse({ skipGit: true, env: { HERMES_API_URL: ' ' } });
+      assert.equal(fallbackCalls, 0, 'disabled fallback must not perform model inference');
+      assert.equal(observation.brainResult.action, 'observed');
+      assert.equal(observation.defense.posture, 'UNKNOWN', 'partial coverage must not become a high-security claim');
+      assert.equal(observation.defense.failedSshAttempts, null, 'missing SSH telemetry is not zero attacks');
+      assert.equal(observation.ok, false, 'partial scan is not a clean health sign-off');
+    } finally { disabled.stop(); }
 
     const router = createEdenWakeRouter({ env: { CREATOR_PHONES: '18765550001' } });
     assert.equal(router.matchWakeTrigger('Hey Edenburg how are you?').matched, false);

@@ -2,4 +2,111 @@
 
 _Before Hermes changes any code on the server, its plan is written here and in the Agent Evolution / Angel Proposals dashboard so the owner can read it and say Yes (Approve) or No (Reject)._
 
-No code change proposals yet.
+| ID | Status | By | Title | Files | Task |
+| --- | --- | --- | --- | --- | --- |
+| P-006 | approved | hermes | Repair audited Chappa isolation and read-only diagnostics | `modules/chappa-bot/pty_manager.js`, `modules/chappa-bot/runner.js`, `index.js`, `tests/test_chappa_manager_boundaries.js` | T-010 |
+| P-005 | approved | hermes | Make monitoring and co-audit coverage honest and tool-free | `modules/chappa-bot/scripts/defense_guard.py`, `modules/platform/hermesCoAudit.js`, `tests/test_hermes_coaudit.js`, `tests/test_super_osint_and_defense.js` | T-009 |
+| P-004 | approved | hermes | Integrate clearance-aware Eden dashboard and protect manager controls | `index.js`, `modules/access/accessService.js`, `modules/platform/edenDashboardChat.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesController.js`, `public/eden/console.js`, `tests/test_eden_dashboard_clearance.js` | T-007 |
+| P-003 | approved | hermes | Chat-scoped cmdtalk/cmdshut and clear Eden identity/UI | `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesBrain.js`, `hermes/SOUL.md`, `public/hermes-ui.html`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js` | T-005 |
+| P-002 | approved | hermes | Repair real Hermes connection for existing WhatsApp | `modules/platform/hermesBrain.js`, `modules/platform/edenWhatsAppBridge.js`, `tests/test_hermes_cli_bridge.js`, `scripts/setup_hermes.sh` | T-003 |
+| P-001 | approved | hermes | Fix Permission Denied Errors | `index.js` | T-001 |
+
+## P-006 — Repair audited Chappa isolation and read-only diagnostics
+
+- **Status:** `approved` (by you at 2026-10-17T23:01:26.706Z)
+- **Proposed by:** `hermes` at 2026-10-17T23:01:19.139Z
+- **Angel task:** T-010
+- **Files to change:** `modules/chappa-bot/pty_manager.js`, `modules/chappa-bot/runner.js`, `index.js`, `tests/test_chappa_manager_boundaries.js`
+- **Tests to run:** `node tests/test_chappa_manager_boundaries.js; existing Chappa runtime/UI and platform access tests; syntax and live service health checks`
+
+### What Hermes plans to do
+
+Owner authorized continuation of audited fixes. Restrict administrator PTY history and streaming to authorized sockets; resolve awaited command completion internally rather than relying on Socket.IO broadcast loopback. Make GET diagnostics snapshot-only, keeping evolution writes/inference behind explicit authenticated POST actions. Preserve trading rules, customer data and existing explicit execution controls. Regression tests use fake terminal/subprocess fixtures only.
+
+### Owner note
+
+Owner explicitly authorized safe audited fixes, automatic yes, then returned and said continue.
+
+## P-005 — Make monitoring and co-audit coverage honest and tool-free
+
+- **Status:** `approved` (by you at 2026-10-17T23:01:19.087Z)
+- **Proposed by:** `hermes` at 2026-10-17T22:33:38.670Z
+- **Angel task:** T-009
+- **Files to change:** `modules/chappa-bot/scripts/defense_guard.py`, `modules/platform/hermesCoAudit.js`, `tests/test_hermes_coaudit.js`, `tests/test_super_osint_and_defense.js`
+- **Tests to run:** `node tests/test_hermes_coaudit.js && node tests/test_super_osint_and_defense.js && node tests/test_hermes_hardening.js; service-user read-only scan coverage check`
+
+### What Hermes plans to do
+
+Owner granted automatic approval for safe system integration. Correct verified monitoring gap: Sekki reports 100 with inaccessible firewall/auth telemetry. Add explicit coverage/unavailable fields and warnings, never claiming full protection. Do not alter firewall rules or SSH. Co-audit summaries must use isolated tool-free Hermes rather than a server-capable agent on untrusted commit metadata. Update static-only co-audit test to disable inference explicitly under existing local-URL defaults; preserve real revision/static checks.
+
+### Owner note
+
+Owner returned and explicitly said continue after granting full scope approval.
+
+## P-004 — Integrate clearance-aware Eden dashboard and protect manager controls
+
+- **Status:** `approved` (by you at 2026-10-17T22:24:58.816Z)
+- **Proposed by:** `hermes` at 2026-10-17T22:23:55.843Z
+- **Angel task:** T-007
+- **Files to change:** `index.js`, `modules/access/accessService.js`, `modules/platform/edenDashboardChat.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesController.js`, `public/eden/console.js`, `tests/test_eden_dashboard_clearance.js`
+- **Tests to run:** `node tests/test_eden_dashboard_clearance.js && node tests/test_hermes_hardening.js && node tests/test_eden_chat_modes.js; existing access/platform and dashboard UI tests; service health`
+
+### What Hermes plans to do
+
+Owner granted broad integration permission in CLI. Restore authenticated actor/CSRF enforcement on Eden and dual-manager routes; client owner role must not mean platform administrator. Extract a testable dashboard conversation handler using real server identity and allowed workspaces only. Route dashboard navigation help through isolated tool-free Eden, never inferred clearance from user text or history. Retain explicit authorized operational controls separately. Make monitoring source/status truthful and configure existing continuous scan schedule using supported controls. Fix verified navigation mismatch without changing customer prompts, live trading policy or tenant data. Deploy only after targeted regression tests and health verification; no unsolicited third-party messages.
+
+### Owner note
+
+Owner explicitly approved: automatic yes full go ahead; integrate safely across dashboard, apps and monitoring.
+
+## P-003 — Chat-scoped cmdtalk/cmdshut and clear Eden identity/UI
+
+- **Status:** `approved` (by you at 2026-10-17T22:20:34.000Z)
+- **Proposed by:** `hermes` at 2026-10-17T22:16:41.065Z
+- **Angel task:** T-005
+- **Files to change:** `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesBrain.js`, `hermes/SOUL.md`, `public/hermes-ui.html`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js`
+- **Tests to run:** `node tests/test_eden_chat_modes.js && node tests/test_hermes_cli_bridge.js && node tests/test_eden_whatsapp_bridge.js && node tests/test_hermes_hardening.js; GUI desktop/mobile checks; service health`
+
+### What Hermes plans to do
+
+Refresh Brain UI with readable dark chat-first styling and honest runtime labels. Audit and pass Eden SOUL into real Hermes routing; use direct natural speech, not forced butler titles or fabricated self-awareness/health. Add exact owner-only cmdtalk/cmdshut scoped to the current DM/group, off by default. cmdtalk allows replies to participants only in that chat; cmdshut disables and cancels queued replies. Verify group author independently of chat ID; reject participant controls and ignore own/bot/status messages. Keep histories separate and non-owner conversation isolated from server tools, secrets, private owner context and code authority; fail closed if isolation is unavailable. Preserve customer bot assets and data. Inspect auto-pull before publication to avoid duplicate deployment; do not change deployment or vendored core. Use synthetic tests, not unsolicited live messages. Await owner approval before editing code.
+
+### Owner note
+
+Owner approved in CLI: yes, plus Eden persona and 24/7 availability/monitoring request.
+
+## P-002 — Repair real Hermes connection for existing WhatsApp
+
+- **Status:** `approved` (by you at 2026-10-17T21:59:57.236Z)
+- **Proposed by:** `hermes` at 2026-10-17T21:59:08.756Z
+- **Angel task:** T-003
+- **Files to change:** `modules/platform/hermesBrain.js`, `modules/platform/edenWhatsAppBridge.js`, `tests/test_hermes_cli_bridge.js`, `scripts/setup_hermes.sh`
+- **Tests to run:** `Failing CLI transport regression first; Hermes brain and WhatsApp bridge tests; real non-mutating Hermes reply as eleveden; service and routing verification`
+
+### What Hermes plans to do
+
+Confirmed: no listener on 127.0.0.1:8642; WhatsApp logs show fetch failed. The eleveden service cannot run its Hermes launcher because it points to Python under /root (permission denied). Provision or repair a service-user-owned Hermes runtime using the supported package manager, without exposing root credentials or granting root access. Replace shell-interpolated CLI execution with argument-safe execution, verify supported CLI flags, retain conversation context, report actual transport failures, and stop silently presenting another agent as real Hermes. Preserve the existing WhatsApp session and customer data. Test as the eleveden user, restart eleveden only after tests pass, and verify real Hermes routing. No commit or push without owner authorization.
+
+### Owner note
+
+Owner replied yes in CLI; implementation performed in this session, no commit/push.
+
+## P-001 — Fix Permission Denied Errors
+
+- **Status:** `approved` (by admin at 2026-10-17T19:45:12.257Z)
+- **Proposed by:** `hermes` at 2026-10-17T14:18:17.112Z
+- **Angel task:** T-001
+- **Files to change:** `index.js`
+- **Tests to run:** `npm test`
+
+### What Hermes plans to do
+
+I plan to investigate and modify the file permissions for 'variant_assignments.json' to ensure that the application has the necessary access rights to open and modify this file, as the current permission settings are causing 'EACCES: permission denied' errors.
+
+### Owner note
+
+Approved in Hermes Brain UI
+
+### Execution result
+
+Approved by owner. Queued for Hermes to apply on the server once HERMES_API_URL and HERMES_API_KEY are active.

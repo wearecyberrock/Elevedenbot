@@ -87,6 +87,24 @@ def parse_listeners(output):
     return listeners
 
 def audit_host():
+    # A failed probe is not evidence of an inactive (or active) firewall.
+    ufw_status = "unknown"
+    ufw_output = "Unavailable"
+    ufw_reason = "command_failed"
+    try:
+        probe = subprocess.run(["ufw", "status"], stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True, timeout=10)
+        if probe.returncode == 0:
+            ufw_output = probe.stdout.strip()
+            match = re.search(r"^Status: (active|inactive)\s*$", ufw_output, re.MULTILINE)
+            if match:
+                ufw_status = match.group(1)
+                ufw_reason = None
+            else:
+                ufw_reason = "unrecognized_output"
+    except (OSError, subprocess.SubprocessError):
+        ufw_reason = "command_unavailable"
+
     report = {
         "engine": "Sekki Defense Guard",
         "timestamp": datetime.utcnow().isoformat() + "Z",
@@ -96,18 +114,31 @@ def audit_host():
             "hostname": socket.gethostname()
         },
         "firewall": {
-            "ufw_status": run_cmd("ufw status 2>/dev/null || echo 'UFW not installed / unprivileged'"),
-            "status": "active" if "Status: active" in run_cmd("ufw status 2>/dev/null") else "inactive_or_unprivileged",
+            "ufw_status": ufw_output,
+            "status": ufw_status,
             "fail2ban": "active" if run_cmd("systemctl is-active fail2ban 2>/dev/null").strip() == "active" else "inactive_or_uninstalled"
         },
         "network_listeners": [],
         "brute_force_attacks": {
-            "failed_attempts": 0,
+            "status": "unknown",
+            "failed_attempts": None,
             "top_attacker_ips": []
         },
         "integrity": check_integrity(),
         "resources": check_resources(),
         "security_score": 100,
+        "score_scope": "observed_checks_only",
+        "status": "unknown",
+        "scan_complete": False,
+        "coverage_scope": "UFW status and /var/log/auth.log readability only; not a host protection assessment",
+        "coverage": {
+            "firewall": {"available": ufw_status != "unknown", "status": ufw_status,
+                         "source": "ufw status", "reason": ufw_reason},
+            "ssh_auth": {"available": False, "status": "unknown",
+                         "source": "/var/log/auth.log", "reason": "unavailable"}
+        },
+        "unavailable": [],
+        "warnings": [],
         "recommendations": []
     }
 
@@ -141,24 +172,46 @@ def audit_host():
         report["security_score"] -= 5
         report["recommendations"].append(warn)
 
-    # Parse auth.log / secure for SSH brute force attempts (if Linux)
+    # Inspect only this log; journald, rotated logs and other auth sources are
+    # not covered. Readability does not establish complete SSH telemetry.
     auth_log = "/var/log/auth.log"
-    if os.path.exists(auth_log):
-        try:
-            with open(auth_log, "r", errors="ignore") as f:
-                logs = f.read()
-            failed = re.findall(r"Failed password for .* from ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)", logs)
-            report["brute_force_attacks"]["failed_attempts"] = len(failed)
-            ip_counts = {}
-            for ip in failed:
-                ip_counts[ip] = ip_counts.get(ip, 0) + 1
-            sorted_ips = sorted(ip_counts.items(), key=lambda x: x[1], reverse=True)[:10]
-            report["brute_force_attacks"]["top_attacker_ips"] = [{"ip": ip, "count": cnt} for ip, cnt in sorted_ips]
-            if len(failed) > 50:
-                report["security_score"] -= 10
-                report["recommendations"].append(f"[Warning] High SSH brute force volume: {len(failed)} failed attempts. Consider enabling fail2ban and key-only auth.")
-        except Exception:
-            pass
+    try:
+        with open(auth_log, "r", errors="ignore") as f:
+            logs = f.read()
+        report["coverage"]["ssh_auth"].update(available=True, status="observed", reason=None)
+        report["brute_force_attacks"]["status"] = "observed"
+        failed = re.findall(r"Failed password for .* from ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)", logs)
+        report["brute_force_attacks"]["failed_attempts"] = len(failed)
+        ip_counts = {}
+        for ip in failed:
+            ip_counts[ip] = ip_counts.get(ip, 0) + 1
+        sorted_ips = sorted(ip_counts.items(), key=lambda x: x[1], reverse=True)[:10]
+        report["brute_force_attacks"]["top_attacker_ips"] = [{"ip": ip, "count": cnt} for ip, cnt in sorted_ips]
+        if len(failed) > 50:
+            report["security_score"] -= 10
+            report["recommendations"].append(f"[Warning] High SSH brute force volume: {len(failed)} failed attempts. Consider enabling fail2ban and key-only auth.")
+    except OSError as error:
+        report["coverage"]["ssh_auth"]["reason"] = (
+            "permission_denied" if isinstance(error, PermissionError) else
+            "not_found" if isinstance(error, FileNotFoundError) else "read_failed"
+        )
+
+    if ufw_status == "inactive":
+        report["recommendations"].append(
+            "[Warning] UFW reports inactive. Have an authorized operator review perimeter policy; "
+            "other firewall implementations and upstream controls were not assessed."
+        )
+
+    for name, label in (("firewall", "firewall (UFW)"), ("ssh_auth", "SSH/auth")):
+        if not report["coverage"][name]["available"]:
+            report["unavailable"].append(name)
+            warning = (f"[Coverage warning] {label} telemetry unavailable; status unknown. "
+                       "Have an authorized operator verify this read-only check; "
+                       "the observed-check score does not establish host protection.")
+            report["warnings"].append(warning)
+            report["recommendations"].append(warning)
+    report["scan_complete"] = not report["unavailable"]
+    report["status"] = "observed" if report["scan_complete"] else "unknown"
 
     report["security_score"] = max(10, min(100, report["security_score"]))
     return report
@@ -174,7 +227,10 @@ def render_cli(report):
     score = report["security_score"]
     score_color = GREEN if score >= 85 else (YELLOW if score >= 65 else RED)
     print(f"{BOLD}Host:{RESET} {report['system']['hostname']} | {BOLD}OS:{RESET} {report['system']['os']}")
-    print(f"{BOLD}Sekki Defense Score:{RESET} {score_color}{BOLD}{score} / 100{RESET}\n")
+    print(f"{BOLD}Sekki Defense Score (observed checks only):{RESET} {score_color}{BOLD}{score} / 100{RESET}")
+    print(f"{YELLOW}Assessment: {report['status'].upper()}; score does not establish host protection.{RESET}")
+    print(f"Coverage: {report['coverage_scope']}")
+    print(f"Firewall (UFW): {report['firewall']['status']}\n")
 
     print(f"{BOLD}[+] Active Listening Sockets:{RESET}")
     for item in report["network_listeners"][:10]:
@@ -188,8 +244,10 @@ def render_cli(report):
         print(f"  Top Attacker IPs (Ban Candidates):")
         for atk in bf["top_attacker_ips"]:
             print(f"    {RED}✖{RESET} {BOLD}{atk['ip']:<16}{RESET} ({atk['count']} attempts) -> {CYAN}ufw insert 1 deny from {atk['ip']}{RESET}")
+    elif bf["status"] == "unknown":
+        print(f"  {YELLOW}UNKNOWN: SSH/auth telemetry unavailable; attacks cannot be assessed.{RESET}")
     else:
-        print(f"  {GREEN}✔ No aggressive brute force spikes detected in current log.{RESET}")
+        print("  No matching failed-password entries in the inspected log; not proof of no attacks.")
 
     integ = report.get("integrity", {})
     print(f"\n{BOLD}[+] Sekki Secret & Baseline Integrity:{RESET}")
@@ -201,7 +259,7 @@ def render_cli(report):
         for rec in report["recommendations"]:
             print(f"  {YELLOW}⚠{RESET} {rec}")
     else:
-        print(f"  {GREEN}✔ Excellent! No critical open database or insecure services exposed.{RESET}")
+        print("  No findings in observed checks; this is not proof of host protection.")
 
     print(f"\n{GRAY}Sekki defense audit completed at {report['timestamp']}.{RESET}\n")
 

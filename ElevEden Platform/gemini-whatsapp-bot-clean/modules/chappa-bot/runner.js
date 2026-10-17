@@ -68,7 +68,7 @@ class CommandRunner {
     this.activeProcesses = new Map(); // runId -> childProcess
   }
 
-  startCommand({ toolId, commandId, fieldValues, cwd = '~', userAccount = 'local-operator', runId = crypto.randomUUID() }) {
+  startCommand({ toolId, commandId, fieldValues, cwd = '~', userAccount = 'local-operator', runId = crypto.randomUUID() }, onComplete = () => {}) {
     if (!/^[a-f0-9-]{36}$/i.test(runId) || this.activeProcesses.has(runId)) throw new Error('Choose a unique run ID.');
     const startTime = Date.now();
 
@@ -184,6 +184,11 @@ class CommandRunner {
     const outputLimit = Math.min(2 * 1024 * 1024, Math.max(1024, tool.max_output_bytes || 2 * 1024 * 1024));
     let outputBytes = 0, outputTruncated = false, settled = false;
     const timeoutMs = (tool.timeout_seconds || 30) * 1000;
+    // Socket.IO broadcasts are not internal EventEmitter notifications.
+    const complete = (result) => {
+      onComplete(result);
+      this.io.emit('run_completed', result);
+    };
 
     // Send instant terminal prompt echo
     const initialPrompt = `shell:${promptDisplay}$ ${fullCmdStr}\n`;
@@ -205,6 +210,8 @@ class CommandRunner {
       try {
         child.kill('SIGKILL');
       } catch (e) {}
+      // A failed kill or broken child stream must not leave an awaited run pending.
+      finish(null);
     }, timeoutMs);
 
     child.stdout.on('data', (data) => {
@@ -248,7 +255,7 @@ class CommandRunner {
         duration_ms: durationMs
       });
 
-      this.io.emit('run_completed', {
+      complete({
         runId,
         exitCode: -1,
         stdout: stdoutAcc,
@@ -258,7 +265,7 @@ class CommandRunner {
       });
     });
 
-    child.on('close', (code) => {
+    const finish = (code) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -274,7 +281,7 @@ class CommandRunner {
         duration_ms: durationMs
       });
 
-      this.io.emit('run_completed', {
+      complete({
         runId,
         exitCode: code,
         stdout: stdoutAcc,
@@ -283,7 +290,8 @@ class CommandRunner {
         timedOut: killedDueToTimeout,
         outputTruncated
       });
-    });
+    };
+    child.on('close', finish);
 
     return {
       runId,
@@ -294,14 +302,7 @@ class CommandRunner {
 
   runCommand(options) {
     return new Promise((resolve) => {
-      const started = this.startCommand(options);
-      const handler = (data) => {
-        if (data.runId === started.runId) {
-          this.io.removeListener('run_completed',handler);
-          resolve(data);
-        }
-      };
-      this.io.on('run_completed', handler);
+      this.startCommand(options, resolve);
     });
   }
 

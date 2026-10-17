@@ -104,19 +104,22 @@
     const wantsOpen = nav;
     const makeBot = /\b(make|create|build|new|add|generate|launch)\b/.test(t) && /\b(bot|business|whats ?app|client|customer)\b/.test(t);
     const admin = actor && actor.role === 'admin';
-    const fullClient = actor && actor.role === 'owner' && (actor.instances || []).includes('*');
-    const locked = id => registry.some(w => w.bot && w.bot.id === id && w.accessible === false);
+    const specialist = (id, name, adminUrl) => {
+      if (admin) return go(adminUrl, name);
+      const workspace = registry.find(w => w.bot?.id === id && w.accessible === true);
+      return workspace ? go(workspace.url, workspace.name) : say('You don’t have verified permission for ' + name + '. Ask an administrator for access.', 'refuse');
+    };
 
     if (!nav && !makeBot) return null; // a longer sentence that isn't a command -> ask Eden
     if (makeBot || /\b(bot generator|whats ?app generator|new bot)\b/.test(t)) {
-      if (actor && !admin && !fullClient) return say('Only an administrator can launch new bots. Your bots are in Wahgwan Bot.', 'refuse');
+      if (!admin) return say('Only an administrator can launch new bots. Your permitted bots are in Wahgwan Bot.', 'refuse');
       return go('/instances/', 'the new-bot launcher');
     }
     if (/\bburmonte\b|\bbermonte\b/.test(t)) return go('/burmonte', 'Burmonte');
     if (/\bchappa|hacker|security|terminal|red channel\b/.test(t))
-      return locked('chappa') ? say('You don’t have permission for Chappa. Ask an administrator for access.', 'refuse') : go('/chappa/', 'Chappa');
+      return specialist('chappa', 'Chappa', '/chappa/');
     if (/\bquantgent|market|trading|chart\b/.test(t))
-      return locked('quantgent') ? say('You don’t have permission for Quantgent. Ask an administrator for access.', 'refuse') : go('/quantgent/', 'Quantgent');
+      return specialist('quantgent', 'Quantgent', '/quantgent/');
     if (/\b(customer|customers|leads|ledger)\b/.test(t)) return go('/customers', 'Customers');
     if (/\b(handoff|handoffs|staff desk)\b/.test(t)) return go('/business', 'Staff handoffs');
     if (/\b(whats ?app|wah ?gw?aa?n(?: ?bot)?|studio|my bots?|my dashboard|whatsapp dashboard)\b/.test(t)) return go('/studio', 'Wahgwan Bot');
@@ -180,11 +183,13 @@
     if (/\b(what time|time is it|what(?:'s| is) the date|today'?s date|what day is it)\b/.test(t))
       return say(new Date().toLocaleString('en-JM', { timeZone: 'America/Jamaica', dateStyle: 'full', timeStyle: 'short' }) + ' (Jamaica time).' + TOOL_NOTE, 'tool');
     if (/\b(who|what) are you\b|\b(tell me about|introduce|describe) yourself\b|\b(are you|is eden) (powered by|built on|self aware)\b|\b(what|who) (powers|built|created|made) (you|eden|your brain)\b|\b(powered by hermes|nous ?research|original dev)\b/.test(t)) {
+      const identity = 'I’m Eden, your ElevEden workspace assistant, built on Hermes Agent by Nous Research. I can help you navigate and understand the system within your account’s permissions.';
+      if (actor?.role !== 'admin') return say(identity, 'ai');
       try {
         const r = await fetch('/api/eden/self-awareness', { headers: { 'X-Eleveden-Request': '1' } });
         if (r.ok) { const d = await r.json(); if (d && d.reply) return say(d.reply, 'ai'); }
       } catch {}
-      return say('I am Eden (E.D.E.N.), the central AI orchestrator of the ElevEden Platform, built for Master Shakir Russell (Mr. Russell). My cognitive brain node is proudly powered by Hermes Agent (v0.22.2), originally created and open-sourced by NousResearch (https://github.com/NousResearch/hermes-agent, MIT License). Out of full respect for the original NousResearch developers, I run their Hermes Agent framework as my core brain node alongside Wahgwan Bot, Chappa (Nose OSINT, God\'s Eye 3D globe by Bilawal Sidhu, Sekki Defense, REA 207-tool MCP), Quantgent (Full Auto Mode & 9-gate risk engine), and Eden\'s Angel.', 'ai');
+      return say(identity, 'ai');
     }
     if (/\b(bot|bots) (status|live|online|connected)\b|\b(status of|how are) (my )?bots\b|\bwhich bots\b|\bbot status\b/.test(t)) {
       try { const r = await fetch('/api/business'); if (!r.ok) throw 0; const d = await r.json(); const b = d.businesses || [];

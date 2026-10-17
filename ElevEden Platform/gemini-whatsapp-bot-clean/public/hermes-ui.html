@@ -3,49 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Eden Agent · Powered by NousResearch Hermes Agent (v0.22.2)</title>
+<title>Eden · Hermes workspace</title>
 <link rel="icon" href="/logo.png">
 <style>
-  :root{color-scheme:dark;--bg:#060a16;--panel:#0d142c;--panel2:#131d3d;--line:#ffffff18;--line2:#ffffff30;--ink:#eaf1ff;--muted:#96a5ce;--faint:#65749d;
-    --cyan:#33c3f0;--violet:#7c5cff;--good:#2fcb92;--warn:#f2a33a;--bad:#ff6b5b;--gold:#f2c14e;--mono:ui-monospace,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",sans-serif}
+  :root{color-scheme:dark;--bg:#111416;--panel:#191d20;--panel2:#242b2e;--line:#ffffff14;--line2:#ffffff29;--ink:#edf1ef;--muted:#b2bdb8;--faint:#99a7a1;
+    --cyan:#a1d9bd;--violet:#a1d9bd;--good:#a1d9bd;--warn:#e6c286;--bad:#f5a6a1;--gold:#e6c286;--mono:ui-monospace,Consolas,monospace;--sans:"Segoe UI",Helvetica,Arial,sans-serif}
   *{box-sizing:border-box;margin:0}
   body{background:var(--bg);color:var(--ink);font:14px/1.55 var(--sans);min-height:100vh}
-  body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(900px 520px at 12% 0%,#33c3f01f,transparent 62%),radial-gradient(800px 520px at 92% 100%,#7c5cff1f,transparent 62%)}
-  header{display:flex;align-items:center;gap:12px;padding:14px 22px;border-bottom:1px solid var(--line);background:#060a16e6;backdrop-filter:blur(12px);position:sticky;top:0;z-index:10;flex-wrap:wrap}
+  header{display:flex;align-items:center;gap:10px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--bg);flex-wrap:wrap}
   .brand{display:flex;align-items:center;gap:10px;font:800 19px var(--sans);letter-spacing:-.3px;text-decoration:none;color:var(--ink)}
-  .brand b{background:linear-gradient(110deg,var(--cyan),var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .brand b{color:var(--muted);font-size:13px;font-weight:400}
   .badge{font:700 11px var(--mono);padding:4px 10px;border-radius:999px;border:1px solid var(--line2);background:var(--panel2);color:var(--cyan)}
   .badge.ok{color:var(--good);border-color:#2fcb9266}.badge.warn{color:var(--warn);border-color:#f2a33a66}
   .sp{flex:1}
   .btn{border:1px solid var(--line2);background:var(--panel2);color:var(--ink);padding:7px 13px;border-radius:10px;font:600 13px var(--sans);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
   .btn:hover{border-color:var(--cyan)}
-  .btn.p{border:0;background:linear-gradient(110deg,#2f7cf6,var(--violet));color:#fff}
+  .btn.p{border:1px solid var(--cyan);background:var(--cyan);color:#13251d}
   .btn.g{border-color:#2fcb9266;color:var(--good);background:#2fcb9214}
   .btn.w{border-color:#f2a33a66;color:var(--warn);background:#f2a33a14}
   .btn.r{border-color:#ff6b5b66;color:var(--bad);background:#ff6b5b14}
-  .btn.active{border-color:var(--cyan);background:#33c3f024;color:#fff;box-shadow:0 0 14px #33c3f033}
+  .btn.active{border-color:var(--cyan);background:#a1d9bd18;color:var(--ink)}
   .btn-sm{padding:4px 8px;font-size:11.5px;border-radius:7px}
-  main{max-width:1440px;margin:0 auto;padding:22px 24px 64px;display:grid;gap:18px}
-  .hero{background:linear-gradient(135deg,#0f1938,#131b3aee);border:1px solid #33c3f044;border-radius:18px;padding:20px 22px;display:grid;grid-template-columns:1.4fr 1fr;gap:18px;align-items:center}
+  main{max-width:1200px;margin:0 auto;padding:28px 24px 64px;display:flex;flex-direction:column;gap:20px}
+  .hero{padding:0;display:grid;grid-template-columns:1.5fr 1fr;gap:28px;align-items:start;order:-2}
   @media(max-width:960px){.hero,.grid2{grid-template-columns:1fr!important}}
   .eyebrow{font:700 11px var(--mono);letter-spacing:1.8px;text-transform:uppercase;color:var(--cyan);margin-bottom:6px}
   h1{font:800 26px/1.2 var(--sans);margin-bottom:8px}
-  .respect-box{background:#081024;border:1px solid #f2c14e55;border-radius:14px;padding:14px 16px;font-size:13px}
-  .respect-box b{color:var(--gold)}
+  .respect-box{font-size:13px;padding:2px 0}
+  .respect-box b{color:var(--ink)}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
-  .card h2{font:700 12px var(--mono);letter-spacing:1.6px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;min-width:0}
+  .card h2{font:600 15px var(--sans);color:var(--ink);margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
   .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:10px}
-  .stat{background:#091024;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .stat{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-width:0;overflow-wrap:anywhere}
   .stat small{display:block;font:600 11px var(--mono);color:var(--faint);text-transform:uppercase}
   .stat b{font:700 16px var(--mono);color:var(--ink)}
-  .chat-box{background:#080e22;border:1px solid var(--line);border-radius:14px;padding:14px;min-height:240px;max-height:420px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+  .chat-box{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:20px;min-height:300px;max-height:520px;overflow:auto;display:flex;flex-direction:column;gap:16px}
   .msg{padding:10px 14px;border-radius:12px;font-size:13.5px;white-space:pre-wrap;line-height:1.55}
-  .msg.me{align-self:flex-end;background:linear-gradient(110deg,#2f7cf6,#7c5cff);color:#fff;max-width:80%}
+  .msg.me{align-self:flex-end;background:#30453b;color:var(--ink);max-width:80%}
   .msg.eden{align-self:flex-start;background:var(--panel2);border:1px solid var(--line2);max-width:92%}
   .msg .who{font:700 11px var(--mono);color:var(--cyan);display:block;margin-bottom:4px}
-  input,textarea{width:100%;background:#091024;border:1px solid var(--line2);color:var(--ink);border-radius:10px;padding:10px 12px;font:inherit}
+  input,textarea{width:100%;min-width:0;background:var(--bg);border:1px solid var(--line2);color:var(--ink);border-radius:8px;padding:10px 12px;font:inherit}
   .prop{background:#091024;border:1px solid var(--line2);border-radius:12px;padding:12px;margin-top:8px}
   /* Terminal & OS Manipulation Deck */
   .term-box{background:#040711;border:1px solid #33c3f044;border-radius:12px;padding:12px;font:12px/1.5 var(--mono);color:#92e7ff;max-height:300px;overflow-y:auto;white-space:pre-wrap;word-break:break-all}
@@ -64,51 +63,70 @@
   .step-out{background:#02050e;border:1px solid #ffffff15;border-radius:6px;padding:6px;font:11px/1.4 var(--mono);color:#9df;max-height:160px;overflow:auto;white-space:pre-wrap}
   .app-pill{background:#081024;border:1px solid var(--line2);border-radius:8px;padding:6px 10px;display:flex;align-items:center;gap:6px;font:600 11.5px var(--mono);color:#c0d5f8;cursor:pointer}
   .app-pill:hover{border-color:var(--cyan);background:#33c3f015;color:#fff}
+  .chat-card{order:-1}
+  .chat-note{color:var(--muted);font-size:13px;margin:0 0 14px}
+  .msg{overflow-wrap:anywhere}
+  .btn,.pill-cmd,.app-pill{min-height:44px;justify-content:center}
+  .pill-cmd{display:inline-flex;align-items:center}
+  :focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+  input::placeholder{color:var(--faint)}
+  .btn:disabled{opacity:.6;cursor:wait}
+  .term-box,.tool-step-box,.step-out,.prop,.app-pill{background:var(--bg);border-color:var(--line2);color:var(--ink)}
+  #fileList,#fileViewerContent,#pulseOutput,#composioOutput{background:var(--bg)!important;color:var(--muted)!important}
+  @media(max-width:600px){header{padding:16px;gap:8px}header .brand{width:100%}header .sp{display:none}header .btn{font-size:12px;padding:8px}main{padding:22px 14px 40px;gap:16px}.hero{gap:18px}h1{font-size:25px}.card{padding:16px}.grid2{gap:16px}.chat-box{padding:12px;min-height:280px}.msg{max-width:100%!important}#chatForm{flex-wrap:wrap}#chatInput{flex:1 1 100%}#chatForm .btn{margin-left:auto}#composioKeyInput{min-width:0!important;flex-basis:100%!important}.card form{flex-wrap:wrap}.card form input{flex:1 1 180px}.file-inspector-grid{grid-template-columns:1fr!important}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
 <header>
-  <a class="brand" href="/system">🧠 Eden Agent <b>· Hermes Brain UI</b></a>
-  <span class="badge ok" id="hermesVerBadge">NousResearch Hermes v0.22.2 (MIT)</span>
-  <span class="badge" id="hermesModeBadge">MODE: AUTO</span>
+  <a class="brand" href="/system">Eden <b>· built on Hermes</b></a>
+  <span class="badge" id="hermesVerBadge">Hermes · Nous Research</span>
+  <span class="badge" id="hermesModeBadge">SCHEDULE: UNKNOWN</span>
   <span class="sp"></span>
-  <a class="btn" href="/qr?bot=eden" target="_blank" id="waBridgeBtn" style="background:#0284c7;color:#fff;border-color:#38bdf8;font-weight:700">📱 WhatsApp: Link Second Line</a>
+  <a class="btn" href="/qr?bot=eden" target="_blank" rel="noopener" id="waBridgeBtn">WhatsApp · check pairing</a>
   <a class="btn" href="/hub">⌂ Home</a>
   <a class="btn" href="/system">⚙ System Hub</a>
   <a class="btn" href="/angel">🪽 Angel Board</a>
   <a class="btn" href="/angel/network">◎ Angel Network</a>
-  <a class="btn p" href="https://github.com/NousResearch/hermes-agent" target="_blank" rel="noopener">★ NousResearch Original Repo ↗</a>
+  <a class="btn" href="https://github.com/NousResearch/hermes-agent" target="_blank" rel="noopener">Hermes source ↗</a>
 </header>
 
 <main>
   <!-- Hero Section -->
   <section class="hero">
     <div>
-      <div class="eyebrow">Sovereign Brain Node · Self-Aware Architecture</div>
-      <h1>Eden Agent — Powered by NousResearch Hermes Agent</h1>
+      <div class="eyebrow">Your agent workspace</div>
+      <h1>Talk to Eden.</h1>
       <p style="color:var(--muted);max-width:760px">
-        This is the unified control interface for <b>Eden's Brain Node</b>. Out of full respect for the original developers at <b>NousResearch</b>, Eden runs the vendored <b>Hermes Agent (<code>v0.22.2</code>, MIT License)</b> architecture fused with ElevEden's 3-Way KVM2 Power-Saver Controller, Sekki Active Defense, 207-tool REA Reverse-Engineering MCP Skill, native Linux &amp; Windows system manipulation tools, and the <b>Propose → Read → Say Yes</b> server code governance gate.
+        Ask a question, explain a task, or work through a problem. Eden is your direct AI agent, built on Hermes. Host tools, scans, and proposals are available below when you need them.
       </p>
       <div class="row" style="margin-top:14px">
-        <button class="btn g" id="askSelfBtn">🧠 Ask Eden: "Who are you &amp; who built your brain?"</button>
-        <button class="btn" id="wakePulseBtn">🔍 Wake &amp; Scan Now</button>
-        <button class="btn" id="coAuditBtn">🤝 Run 3-Agent Cross-Audit</button>
+        <button class="btn" id="askSelfBtn">What can you help with?</button>
+        <button class="btn" id="wakePulseBtn">Run a scan</button>
+        <button class="btn" id="coAuditBtn">Run cross-audit</button>
       </div>
     </div>
     <div class="respect-box">
-      <b>🏛️ Original Developer Attribution &amp; Respect</b>
+      <b>Built on Hermes, made for your workspace</b>
       <p style="margin-top:6px;color:var(--muted)">
-        • <b>Hermes Agent (<code>v0.22.2</code>)</b> — Created by <b>NousResearch</b> (<code>github.com/NousResearch/hermes-agent</code> · MIT License).<br>
-        • <b>God's Eye View 3D Globe</b> — Created by <b>Bilawal Sidhu</b> (MIT License).<br>
-        • <b>REA Reverse Engineering MCP</b> — 207-tool binary &amp; firmware inspection suite.<br>
-        • <b>ElevEden Sovereign Integration</b> — Built for <b>Mr. Shakir Russell</b>.
+        Hermes Agent is developed by Nous Research (MIT). This is ElevEden's integration UI, not the upstream Hermes UI. Available tools depend on this server's configuration. Server code changes follow <b>propose → review → approve</b>.
       </p>
     </div>
   </section>
 
+  <!-- Primary conversation surface -->
+  <section class="card chat-card" aria-label="Chat with Eden">
+    <h2><span>Chat with Eden</span><span class="badge">Hermes workspace</span></h2>
+    <p class="chat-note">Ask naturally. Chat helps with navigation, planning and reported status; it never silently executes a shell command. Use the separate host terminal for explicit commands.</p>
+    <div class="chat-box" id="chatBox" role="log" aria-live="polite"></div>
+    <form id="chatForm" style="display:flex;gap:10px;margin-top:12px">
+      <input id="chatInput" aria-label="Message Eden" placeholder="What would you like to work on?" autocomplete="off">
+      <button class="btn p" type="submit">Send →</button>
+    </form>
+  </section>
+
   <!-- Live System Telemetry Bar -->
   <section class="card" style="padding:14px 18px">
-    <h2><span>🖥️ Live Host Server Telemetry (Linux &amp; Windows Grounding)</span><span id="hostPlatformBadge" class="badge">PROBING HOST…</span></h2>
+    <h2><span>Host information</span><span id="hostPlatformBadge" class="badge">NOT YET LOADED</span></h2>
     <div class="kv">
       <div class="stat"><small>Operating System</small><b id="stOs">—</b></div>
       <div class="stat"><small>Hostname / Node</small><b id="stHostname">—</b></div>
@@ -122,8 +140,8 @@
   <div class="grid2">
     <!-- Interactive Shell / Command Execution -->
     <section class="card">
-      <h2><span>⚡ Interactive Hermes System Terminal</span><span class="badge ok">HOST SHELL READY</span></h2>
-      <p style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Execute system manipulation commands directly on the server host (Linux Bash on Hostinger VPS or Windows PowerShell locally):</p>
+      <h2><span>Host terminal</span><span class="badge">DIRECT EXECUTION</span></h2>
+      <p style="color:var(--muted);font-size:13px;margin-bottom:8px">Commands run on this server, not your computer. They may change files or services. Review each command before running it.</p>
       
       <div class="row" style="margin-top:4px;gap:6px">
         <span class="pill-cmd" data-cmd="systemctl status eleveden --no-pager">systemctl status</span>
@@ -135,7 +153,7 @@
         <span class="pill-cmd" data-cmd="journalctl -u eleveden -n 20 --no-pager">bot logs</span>
       </div>
 
-      <div class="term-box" id="termOutput" style="margin-top:10px">Hermes Host Terminal online. Click a quick command or type below to run directly on the host...</div>
+      <div class="term-box" id="termOutput" style="margin-top:10px">No commands run in this session. Quick commands execute immediately.</div>
 
       <form id="termForm" style="display:flex;gap:8px;margin-top:10px">
         <input id="termInput" placeholder="Enter shell command (e.g. systemctl status eleveden, ls -la, git diff)..." style="font-family:var(--mono);font-size:12.5px" autocomplete="off">
@@ -145,7 +163,7 @@
 
     <!-- File Browser & Code Inspector -->
     <section class="card">
-      <h2><span>📁 Hermes File &amp; Code Inspector</span><span class="badge">WORKSPACE</span></h2>
+      <h2><span>Files &amp; code</span><span class="badge">WORKSPACE</span></h2>
       <p style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Inspect files and server configurations directly through Hermes:</p>
       
       <div style="display:flex;gap:8px;margin-bottom:8px">
@@ -153,7 +171,7 @@
         <button class="btn btn-sm" id="btnListDir">List ↵</button>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1.6fr;gap:10px;min-height:220px">
+      <div class="file-inspector-grid" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:10px;min-height:220px">
         <div id="fileList" style="background:#080e22;border:1px solid var(--line);border-radius:10px;padding:8px;max-height:240px;overflow-y:auto">
           <div style="color:var(--faint);font-size:12px">Loading files…</div>
         </div>
@@ -168,52 +186,52 @@
   <!-- 3-Way Power Controller & WhatsApp Bridge -->
   <div class="grid2">
     <section class="card">
-      <h2><span>⚡ 3-Way KVM2 Power Controller &amp; Sekki Defense</span><span id="ctlStateText" style="color:var(--cyan)">SLEEPING (0% IDLE CPU)</span></h2>
-      <p style="color:var(--muted);font-size:13px">Control whether Hermes sleeps completely (OFF), wakes on schedule to scan Git + run Sekki defense + draft proposals and shuts back down (AUTO), or runs continuously (24/7).</p>
+      <h2><span>Scan scheduling</span><span id="ctlStateText" style="color:var(--muted)">UNKNOWN</span></h2>
+      <p style="color:var(--muted);font-size:13px">These modes control background scans, not Eden's identity or chat availability. Off disables scheduled scans; Auto schedules scans; 24/7 schedules more frequent scans. None of these modes starts or proves availability of a persistent Hermes daemon. Chat still depends on the agent service and provider being available.</p>
       <div class="row">
-        <button class="btn" data-mode="off" id="modeOff">🛑 OFF (Shutdown)</button>
-        <button class="btn active" data-mode="auto" id="modeAuto">⚡ AUTO (Scan &amp; Fix + Shutdown)</button>
-        <button class="btn" data-mode="24/7" id="mode247">🌐 24/7 Daemon</button>
+        <button class="btn" data-mode="off" id="modeOff">Off · no scheduled scans</button>
+        <button class="btn" data-mode="auto" id="modeAuto">Auto · scheduled scans</button>
+        <button class="btn" data-mode="24/7" id="mode247">24/7 · frequent scans</button>
       </div>
       <div class="kv">
-        <div class="stat"><small>Brain Engine</small><b id="stBrain">Hermes v0.22.2</b></div>
-        <div class="stat"><small>Sekki Defense Score</small><b id="stSekki" style="color:var(--good)">100/100</b></div>
-        <div class="stat"><small>3-Agent Co-Audit</small><b id="stCoAudit" style="color:var(--good)">PASS (100/100)</b></div>
-        <div class="stat"><small>Pending Proposals</small><b id="stProps">0</b></div>
+        <div class="stat"><small>Daemon management</small><b id="stBrain">Not reported</b></div>
+        <div class="stat"><small>Last defense score</small><b id="stSekki">Not reported</b></div>
+        <div class="stat"><small>Last cross-audit</small><b id="stCoAudit">Not reported</b></div>
+        <div class="stat"><small>Pending proposals</small><b id="stProps">—</b></div>
       </div>
-      <div id="pulseOutput" style="margin-top:12px;font:12px var(--mono);color:var(--muted);background:#080e22;padding:10px;border-radius:10px;border:1px solid var(--line)">Ready. Click "Wake &amp; Scan Now" or "Run 3-Agent Cross-Audit" to inspect live server health.</div>
+      <div id="pulseOutput" style="margin-top:12px;font:12px var(--mono);color:var(--muted);background:#080e22;padding:10px;border-radius:10px;border:1px solid var(--line)">No scan requested in this session. Scores describe returned reports, not a guarantee of system health.</div>
     </section>
 
     <section class="card">
-      <h2><span>📱 Multi-Channel WhatsApp Bridge ("Hey Eden" / "Yow Eden")</span><span id="waBadge" class="badge ok">WAKE FILTER: ON</span></h2>
-      <p style="color:var(--muted);font-size:13px">Routes shared WhatsApp messages to Eden Agent only when prefixed with <code>Hey Eden</code> or <code>Yow Eden</code>, tags outbound replies with <code>[Eden]</code>, and addresses the owner as <b>Mr. Russell</b>.</p>
+      <h2><span>WhatsApp</span><span id="waBadge" class="badge">WAKE FILTER: UNKNOWN</span></h2>
+      <p style="color:var(--muted);font-size:13px">Use <code>Hey Eden</code> or <code>Yow Eden</code> when the wake filter is enabled. In WhatsApp, only the owner can use <code>cmdtalk</code> to enable replies without a wake phrase in that chat, or <code>cmdshut</code> to end that chat's talk mode. These commands are chat-scoped: they do not switch other chats or the scan scheduler.</p>
       <div class="row" style="margin-top:12px">
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;background:#091024;padding:8px 12px;border-radius:10px;border:1px solid var(--line2)">
-          <input type="checkbox" id="wakeOnlyToggle" checked style="width:auto">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;background:var(--bg);padding:8px 12px;border-radius:10px;border:1px solid var(--line2)">
+          <input type="checkbox" id="wakeOnlyToggle" disabled style="width:auto">
           <span>Require <b>"Hey Eden" / "Yow Eden"</b> wake-word in shared chats</span>
         </label>
         <a class="btn" href="/qr">📲 Open QR &amp; Pairing Page</a>
         <button class="btn r" id="relinkWaBtn">🔄 Link Different Number</button>
       </div>
       <div style="margin-top:14px">
-        <h2 style="margin-bottom:6px"><span>📋 Server Code Proposals (Propose → Read → Say Yes)</span></h2>
-        <div id="proposalsList"><div style="color:var(--faint);font-size:13px">No pending code proposals waiting for approval.</div></div>
+        <h2 style="margin-bottom:6px"><span>Code proposals · review before approval</span></h2>
+        <div id="proposalsList"><div style="color:var(--faint);font-size:13px">Proposals not yet loaded.</div></div>
       </div>
     </section>
   </div>
 
-  <!-- Composio Agent Tools & 1,500+ App Integrations -->
+  <!-- Optional app integrations -->
   <section class="card" style="margin-bottom:18px">
     <h2>
-      <span>🧩 Composio Agent Tools (1,500+ Connected Apps)</span>
+      <span>App connections · Composio</span>
       <span id="composioCliBadge" class="badge">Checking CLI…</span>
     </h2>
     <p style="color:var(--muted);font-size:13px">
-      Equips Hermes Agent with tool-calling capabilities across GitHub, Gmail, Slack, Google Calendar, Notion, Linear, Trello, and 1,500+ apps.
+      Configure Composio to use supported app tools. A listed app is not necessarily connected or authorized.
     </p>
     <div class="row" style="margin-top:10px;align-items:stretch">
-      <button class="btn p" id="installComposioBtn">⚡ Install Composio CLI (curl -fsSL https://composio.dev/install | sh)</button>
-      <input id="composioKeyInput" placeholder="Enter COMPOSIO_API_KEY from composio.dev…" style="flex:1;min-width:260px" />
+      <button class="btn" id="installComposioBtn" title="Runs curl -fsSL https://composio.dev/install | sh on the host">Install Composio CLI on host</button>
+      <input type="password" autocomplete="new-password" aria-label="Composio API key" id="composioKeyInput" placeholder="Composio API key…" style="flex:1;min-width:260px" />
       <button class="btn g" id="saveComposioKeyBtn">💾 Save Key</button>
     </div>
     <div style="margin-top:12px">
@@ -223,31 +241,22 @@
     <div id="composioOutput" style="margin-top:10px;font:11.5px/1.4 var(--mono);color:#92e7ff;background:#050814;border:1px solid var(--line);border-radius:10px;padding:10px;display:none;white-space:pre-wrap;max-height:140px;overflow:auto"></div>
   </section>
 
-  <!-- Chat Console with Hermes Self-Awareness & Autonomous Tools -->
-  <section class="card">
-    <h2><span>💬 Self-Aware Eden · Hermes Brain Console</span><span style="color:var(--good)">Attributed to NousResearch Hermes Agent v0.22.2</span></h2>
-    <div class="chat-box" id="chatBox"></div>
-    <form id="chatForm" style="display:flex;gap:10px;margin-top:12px">
-      <input id="chatInput" placeholder="Ask Hermes about itself, run a command ($ ps aux), inspect files, or check server status…" autocomplete="off">
-      <button class="btn p" type="submit">Ask Brain →</button>
-    </form>
-  </section>
 </main>
 
 <script>
 (() => {
   const $ = id => document.getElementById(id);
   const headers = { 'content-type': 'application/json', 'x-eleveden-request': '1' };
+  const scoreText = value => typeof value === 'number' && Number.isFinite(value) ? value + '/100' : 'Not reported';
 
   function addMsg(role, text, toolSteps = [], brain = '') {
+    $('chatEmptyState')?.remove();
     const d = document.createElement('div');
     d.className = 'msg ' + (role === 'me' ? 'me' : 'eden');
     if (role !== 'me') {
       const w = document.createElement('span');
       w.className = 'who';
-      w.textContent = brain === 'hermes-agent'
-        ? '⚡ HERMES AGENT · AUTONOMOUS MULTI-TURN TOOL ENGINE (NOUSRESEARCH)'
-        : 'EDEN · POWERED BY NOUSRESEARCH HERMES AGENT (v0.22.2)';
+      w.textContent = 'Eden';
       d.append(w);
     }
 
@@ -285,16 +294,16 @@
   async function loadSystemInfo() {
     try {
       const res = await fetch('/api/eden/hermes/system-info', { headers });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error('Host information unavailable');
       const s = await res.json();
-      $('hostPlatformBadge').textContent = s.isLinux ? 'LINUX HOSTINGER VPS' : 'WINDOWS HOST';
+      $('hostPlatformBadge').textContent = s.isLinux === true ? 'LINUX HOST' : 'HOST REPORTED';
       $('hostPlatformBadge').className = 'badge ok';
-      $('stOs').textContent = (s.isLinux ? 'Linux ' : 'Windows ') + s.release + ' (' + s.arch + ')';
+      $('stOs').textContent = [s.platform || (s.isLinux === true ? 'Linux' : ''), s.release, s.arch].filter(Boolean).join(' ') || 'Not reported';
       $('stHostname').textContent = s.hostname;
       $('stRam').textContent = s.memory.usedMb + ' / ' + s.memory.totalMb + ' MB (' + s.memory.percentUsed + '%)';
       $('stCpu').textContent = s.cpu.count + ' vCPU (' + s.cpu.loadAvg1m + ' load)';
       $('stUptime').textContent = Math.round(s.processUptimeSeconds / 60) + 'm (PID ' + s.pid + ')';
-    } catch {}
+    } catch { $('hostPlatformBadge').textContent = 'UNAVAILABLE'; }
   }
 
   // Run Terminal Command
@@ -404,6 +413,16 @@
 
   // Status & Proposals
   async function loadStatus() {
+    $('hermesModeBadge').textContent = 'SCHEDULE: UNKNOWN';
+    $('ctlStateText').textContent = 'UNAVAILABLE';
+    $('stBrain').textContent = 'Not reported';
+    $('stSekki').textContent = 'Not reported';
+    $('stCoAudit').textContent = 'Not reported';
+    $('stProps').textContent = '—';
+    $('waBadge').textContent = 'WAKE FILTER: UNKNOWN';
+    $('wakeOnlyToggle').disabled = true;
+    for (const id of ['modeOff', 'modeAuto', 'mode247']) $(id).classList.remove('active');
+    $('proposalsList').textContent = 'Proposals unavailable or loading.';
     try {
       const [stRes, waRes, prRes] = await Promise.all([
         fetch('/api/eden/hermes/status', { headers }),
@@ -412,26 +431,31 @@
       ]);
       if (stRes.ok) {
         const s = await stRes.json();
-        $('hermesModeBadge').textContent = 'MODE: ' + String(s.mode || 'auto').toUpperCase();
-        $('ctlStateText').textContent = String(s.state || 'sleeping').toUpperCase();
-        $('stBrain').textContent = 'Hermes v0.22.2 (' + (s.mode || 'auto').toUpperCase() + ')';
-        const score = s.lastDefenseReport?.security_score ?? 100;
-        $('stSekki').textContent = score + '/100';
+        $('hermesModeBadge').textContent = 'SCHEDULE: ' + String(s.mode || 'unknown').toUpperCase();
+        $('ctlStateText').textContent = String(s.state || 'not reported').toUpperCase();
+        $('stBrain').textContent = s.daemonManaged === false ? 'Not managed here' : s.daemonManaged === true ? 'Managed · availability not checked' : 'Not reported';
+        const defense = s.lastDefenseReport;
+        $('stSekki').textContent = scoreText(defense?.security_score) + (defense?.scan_complete === false ? ' · coverage unknown' : '');
+        $('stSekki').title = defense?.coverage_scope || 'Observed checks only; not a guarantee of host protection.';
         const ca = s.coAudit?.lastAuditReport;
-        $('stCoAudit').textContent = ca ? (ca.ok ? 'PASS' : 'WARN') + ' (' + (ca.overallScore || 100) + '/100)' : 'PASS (100/100)';
+        $('stCoAudit').textContent = ca ? (ca.ok === true ? 'PASS' : ca.ok === false ? 'WARN' : 'Result unknown') + ' · ' + scoreText(ca.overallScore) : 'Not reported';
         for (const [m, id] of [['off', 'modeOff'], ['auto', 'modeAuto'], ['24/7', 'mode247']]) {
           $(id).classList.toggle('active', s.mode === m);
         }
       }
       if (waRes.ok) {
         const w = await waRes.json();
-        const on = w.router?.wakeWordOnly !== false;
-        $('wakeOnlyToggle').checked = on;
-        $('waBadge').textContent = 'WAKE FILTER: ' + (on ? 'ON' : 'OFF');
+        const on = w.router?.wakeWordOnly;
+        if (typeof on === 'boolean') {
+          $('wakeOnlyToggle').checked = on;
+          $('wakeOnlyToggle').disabled = false;
+          $('waBadge').textContent = 'WAKE FILTER: ' + (on ? 'ON' : 'OFF');
+        }
       }
       if (prRes.ok) {
         const p = await prRes.json();
-        const pending = (p.proposals || []).filter(x => x.status === 'pending');
+        if (!Array.isArray(p.proposals)) throw new Error('Proposal list not reported');
+        const pending = p.proposals.filter(x => x.status === 'pending');
         $('stProps').textContent = String(pending.length);
         const box = $('proposalsList');
         box.replaceChildren();
@@ -471,19 +495,25 @@
   }
 
   $('wakePulseBtn').onclick = async () => {
-    $('pulseOutput').textContent = '⚡ Running Hermes AUTO Pulse (Git sync check + Sekki Defense scan + Proposal check)…';
+    $('pulseOutput').textContent = 'Running scan…';
+    try {
     const r = await fetch('/api/eden/hermes/pulse', { method: 'POST', headers, body: JSON.stringify({ reason: 'hermes-ui-manual' }) });
     const d = await r.json();
-    $('pulseOutput').textContent = `✓ Pulse complete at ${new Date().toLocaleTimeString()} · Sekki Score: ${d.pulse?.defense?.security_score ?? 100}/100 · State returned to: ${d.status?.state || 'sleeping'}`;
+    if (!r.ok || d.ok === false) throw new Error(d.error || 'Scan request failed');
+    $('pulseOutput').textContent = `Scan response received · Defense score: ${scoreText(d.pulse?.defense?.security_score)} · State: ${d.status?.state || 'not reported'}`;
     loadStatus();
+    } catch (e) { $('pulseOutput').textContent = 'Scan unavailable: ' + e.message; }
   };
 
   $('coAuditBtn').onclick = async () => {
-    $('pulseOutput').textContent = '🤝 Running 3-Agent Reciprocal Cross-Audit (Hermes + Antigravity + Codex)…';
+    $('pulseOutput').textContent = 'Running cross-audit…';
+    try {
     const r = await fetch('/api/eden/hermes/co-audit', { method: 'POST', headers, body: JSON.stringify({ skipFetch: true }) });
     const d = await r.json();
-    $('pulseOutput').textContent = `✓ 3-Agent Cross-Audit: ${d.report?.ok ? 'PASS' : 'WARN'} (${d.report?.overallScore ?? 100}/100) · Antigravity: ${d.report?.antigravityAudit?.verdict} · Codex: ${d.report?.codexAudit?.verdict}`;
+    if (!r.ok || d.ok === false) throw new Error(d.error || 'Cross-audit request failed');
+    $('pulseOutput').textContent = `Cross-audit: ${d.report?.ok === true ? 'PASS' : d.report?.ok === false ? 'WARN' : 'not reported'} · ${scoreText(d.report?.overallScore)} · Antigravity: ${d.report?.antigravityAudit?.verdict || 'not reported'} · Codex: ${d.report?.codexAudit?.verdict || 'not reported'}`;
     loadStatus();
+    } catch (e) { $('pulseOutput').textContent = 'Cross-audit unavailable: ' + e.message; }
   };
 
   $('wakeOnlyToggle').onchange = async () => {
@@ -505,14 +535,14 @@
   async function loadComposioStatus() {
     try {
       const res = await fetch('/api/eden/hermes/composio/status', { headers });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error('Composio status unavailable');
       const c = await res.json();
       const badge = $('composioCliBadge');
       if (c.hasCli) {
         badge.textContent = 'CLI: READY ' + (c.cliVersion ? '(' + c.cliVersion + ')' : '');
         badge.className = 'badge ok';
       } else {
-        badge.textContent = 'CLI: NOT INSTALLED';
+        badge.textContent = c.hasCli === false ? 'CLI: NOT INSTALLED' : 'CLI: UNKNOWN';
         badge.className = 'badge';
       }
 
@@ -533,7 +563,7 @@
         };
         list.append(pill);
       }
-    } catch {}
+    } catch { $('composioCliBadge').textContent = 'CLI: UNAVAILABLE'; }
   }
 
   async function loadWhatsAppBridgeStatus() {
@@ -544,14 +574,14 @@
       const btn = $('waBridgeBtn');
       if (btn) {
         if (st.ready) {
-          btn.textContent = '📱 WhatsApp: Second Line Online ●';
+          btn.textContent = 'WhatsApp · connected';
           btn.style.background = '#065f46';
           btn.style.color = '#34d399';
           btn.style.borderColor = '#10b981';
         } else {
-          btn.textContent = '📱 WhatsApp: Link Second Line ⚡';
-          btn.style.background = '#0284c7';
-          btn.style.color = '#fff';
+          btn.textContent = st.ready === false ? 'WhatsApp · link line' : 'WhatsApp · status unknown';
+          btn.style.background = 'var(--panel2)';
+          btn.style.color = 'var(--ink)';
         }
       }
     } catch {}
@@ -597,36 +627,20 @@
 
   async function askBrain(q) {
     addMsg('me', q);
-    // If the query is an explicit shell command, also execute in terminal
-    const isShellCmd = /^(\$\s*|cmd:\s*|curl\s+|git\s+|systemctl\s+|ls\s+|df\s+|cat\s+|node\s+|npm\s+)/i.test(q);
-    if (isShellCmd) {
-      const rawCmd = q.replace(/^(\$\s*|cmd:\s*)/, '');
-      runCommand(rawCmd);
-    }
 
     const outgoingHistory = chatHistory.slice(-8);
     chatHistory.push({ role: 'user', content: q });
 
     try {
-      // Use autonomous Hermes Agent Loop with live tool calling
-      const r = await fetch('/api/eden/hermes/run-agent', {
+      const r = await fetch('/api/eden/chat', {
         method: 'POST',
         headers,
         body: JSON.stringify({ message: q, history: outgoingHistory })
       });
       const d = await r.json();
-      if (d.ok === false && d.error) {
-        // Fallback to chat endpoint
-        const fallbackRes = await fetch('/api/eden/chat', { method: 'POST', headers, body: JSON.stringify({ message: q, history: outgoingHistory }) });
-        const fd = await fallbackRes.json();
-        const replyText = fd.reply || fd.error || 'No response.';
-        chatHistory.push({ role: 'assistant', content: replyText });
-        addMsg('eden', replyText, fd.toolSteps || [], fd.brain);
-      } else {
-        const replyText = d.reply || d.error || 'No response.';
-        chatHistory.push({ role: 'assistant', content: replyText });
-        addMsg('eden', replyText, d.toolSteps || [], d.brain);
-      }
+      const replyText = d.reply || d.error || 'No response.';
+      if (r.ok && d.reply) chatHistory.push({ role: 'assistant', content: replyText });
+      addMsg('eden', replyText, d.toolSteps || [], d.brain);
     } catch (e) {
       addMsg('eden', '⚠️ Error contacting Hermes Agent: ' + e.message);
     }
@@ -640,14 +654,18 @@
     askBrain(q);
   };
 
-  $('askSelfBtn').onclick = () => askBrain('Who are you, are you self-aware, and are you powered by Hermes from NousResearch?');
+  $('askSelfBtn').onclick = () => askBrain('What can you help me with in this workspace, and which tools are available right now?');
 
   loadStatus();
   loadSystemInfo();
   loadComposioStatus();
   loadWhatsAppBridgeStatus();
   loadDir('.');
-  askBrain('Who are you and who built your brain?');
+  const empty = document.createElement('p');
+  empty.className = 'chat-note';
+  empty.id = 'chatEmptyState';
+  empty.textContent = 'Start with a question or task. No message is sent until you choose to send one.';
+  $('chatBox').append(empty);
 })();
 </script>
 </body>
