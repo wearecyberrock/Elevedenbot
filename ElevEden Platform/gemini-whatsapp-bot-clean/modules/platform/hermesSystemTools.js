@@ -50,7 +50,7 @@ function getSystemInfo() {
 /**
  * Execute system terminal command (Linux bash or Windows powershell/cmd)
  */
-function executeCommand(commandStr, { cwd = REPO_ROOT, timeoutMs = 25000 } = {}) {
+function executeCommand(commandStr, { cwd = REPO_ROOT, timeoutMs = 60000 } = {}) {
   return new Promise((resolve) => {
     if (!commandStr || typeof commandStr !== 'string' || !commandStr.trim()) {
       return resolve({
@@ -177,10 +177,86 @@ function writeFile(relativePath, content = '') {
   }
 }
 
+/**
+ * Read persistent memory from hermes/MEMORY.md
+ */
+function readMemory() {
+  try {
+    const memoryPath = path.join(REPO_ROOT, 'hermes', 'MEMORY.md');
+    if (!fs.existsSync(memoryPath)) {
+      return { ok: true, content: 'No memory recorded yet.', path: 'hermes/MEMORY.md' };
+    }
+    const content = fs.readFileSync(memoryPath, 'utf8');
+    return { ok: true, content, path: 'hermes/MEMORY.md' };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+/**
+ * Append a fact, lesson, or preference to hermes/MEMORY.md
+ */
+function saveMemory(fact, category = 'Dynamic Learnings & Notes') {
+  try {
+    if (!fact || typeof fact !== 'string') {
+      return { ok: false, error: 'Fact content is required to save memory.' };
+    }
+    const memoryPath = path.join(REPO_ROOT, 'hermes', 'MEMORY.md');
+    const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const line = `\n- [${timestamp}] (${category}): ${fact.trim()}\n`;
+    fs.appendFileSync(memoryPath, line, 'utf8');
+    return { ok: true, saved: fact.trim(), category, path: 'hermes/MEMORY.md' };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+/**
+ * Git Status check
+ */
+async function gitStatus() {
+  const isWin = os.platform() === 'win32';
+  const sep = isWin ? ';' : '&&';
+  return await executeCommand(`git status --short ${sep} git branch --show-current ${sep} git log -1 --oneline`);
+}
+
+/**
+ * Git Pull from origin
+ */
+async function gitPull(branch = 'main') {
+  return await executeCommand(`git pull origin ${branch}`);
+}
+
+/**
+ * Git Commit and Push
+ */
+async function gitPush(commitMessage = 'update from Eden autonomous agent', files = []) {
+  const addTarget = Array.isArray(files) && files.length > 0 ? files.map(f => `"${f}"`).join(' ') : '-A';
+  const escapedMsg = String(commitMessage).replace(/"/g, '\\"');
+  const isWin = os.platform() === 'win32';
+  const sep = isWin ? ';' : '&&';
+  return await executeCommand(`git add ${addTarget} ${sep} git commit -m "${escapedMsg}" ${sep} git push origin main`);
+}
+
+/**
+ * Server Service Restart
+ */
+async function restartServer() {
+  const isWin = os.platform() === 'win32';
+  const cmd = isWin ? 'echo Server restart simulated on Windows' : 'systemctl restart eleveden';
+  return await executeCommand(cmd);
+}
+
 module.exports = {
   getSystemInfo,
   executeCommand,
   readFile,
   writeFile,
   listDirectory,
+  readMemory,
+  saveMemory,
+  gitStatus,
+  gitPull,
+  gitPush,
+  restartServer,
 };

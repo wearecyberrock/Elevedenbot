@@ -397,14 +397,21 @@ class EdenWhatsAppBridge {
       return;
     }
 
-    // STRICT WAKE WORD: "and when i start with hey eden"
-    const wakeMatch = body.match(/^hey\s+eden[\s,:!.-]*([\s\S]*)$/i);
-    if (!wakeMatch) {
-      // Does not start with "hey eden" -> ignore completely
+    // EXTRACT INSTRUCTION & WAKE WORD:
+    // 1) If texting oneself in "Message Yourself", automatically respond to ALL messages!
+    // 2) If message starts with "Hey Eden", "Eden", "Yow Eden", automatically respond!
+    // 3) Other external chats without wake word are ignored so personal conversations flow freely.
+    let instruction = '';
+    const wakeMatch = body.match(/^(?:hey\s+eden|eden|yow\s+eden|yo\s+eden)[\s,:!.-]*([\s\S]*)$/i);
+    if (wakeMatch) {
+      instruction = wakeMatch[1].trim();
+    } else if (isSelfText) {
+      // In personal "Message Yourself" chat, automatically respond to all instructions!
+      instruction = body.trim();
+    } else {
+      // External message without wake word -> ignore
       return;
     }
-
-    const instruction = wakeMatch[1].trim();
     const chatId = msg.from;
     const targetChatId = (msg.fromMe && msg.to) ? msg.to : msg.from;
 

@@ -145,6 +145,55 @@ const HERMES_TOOLS_SCHEMA = [
       },
       required: ['title', 'plan', 'files']
     }
+  },
+  {
+    name: 'save_memory',
+    description: 'Saves a new fact, operator preference, or project lesson to Eden\'s persistent memory (hermes/MEMORY.md) so Eden remembers it forever across all future sessions and reboots.',
+    parameters: {
+      type: 'object',
+      properties: {
+        fact: { type: 'string', description: 'The fact, rule, or learning to record in persistent memory' },
+        category: { type: 'string', description: 'Category (e.g. "Operator Preferences", "Learned Procedures", "Project Architecture")' }
+      },
+      required: ['fact']
+    }
+  },
+  {
+    name: 'read_memory',
+    description: 'Reads Eden\'s complete persistent long-term memory file (hermes/MEMORY.md).',
+    parameters: { type: 'object', properties: {} }
+  },
+  {
+    name: 'git_status',
+    description: 'Runs git status and git log -1 to inspect current branch, modified files, and commits on the server.',
+    parameters: { type: 'object', properties: {} }
+  },
+  {
+    name: 'git_pull',
+    description: 'Pulls the latest commits from origin main on the server.',
+    parameters: {
+      type: 'object',
+      properties: {
+        branch: { type: 'string', description: 'Branch name (defaults to "main")' }
+      }
+    }
+  },
+  {
+    name: 'git_push',
+    description: 'Stages, commits, and pushes changes to origin main on the server.',
+    parameters: {
+      type: 'object',
+      properties: {
+        message: { type: 'string', description: 'Commit message describing the changes' },
+        files: { type: 'array', items: { type: 'string' }, description: 'Files to stage and commit (defaults to all)' }
+      },
+      required: ['message']
+    }
+  },
+  {
+    name: 'restart_server',
+    description: 'Restarts the eleveden server service (systemctl restart eleveden). Use after updating or deploying server code.',
+    parameters: { type: 'object', properties: {} }
   }
 ];
 
@@ -264,6 +313,29 @@ async function executeTool(name, args = {}) {
         });
         return { ok: true, proposalId: prop.id, status: prop.status };
       }
+      case 'save_memory': {
+        const fact = String(args.fact || args.learning || args.rule || args.preference || '').trim();
+        const category = String(args.category || 'Learned Procedures & Dynamic Notes').trim();
+        return hermesSystemTools.saveMemory(fact, category);
+      }
+      case 'read_memory': {
+        return hermesSystemTools.readMemory();
+      }
+      case 'git_status': {
+        return await hermesSystemTools.gitStatus();
+      }
+      case 'git_pull': {
+        const branch = String(args.branch || 'main').trim();
+        return await hermesSystemTools.gitPull(branch);
+      }
+      case 'git_push': {
+        const msg = String(args.message || args.commitMessage || 'update from Eden autonomous agent').trim();
+        const files = Array.isArray(args.files) ? args.files : [];
+        return await hermesSystemTools.gitPush(msg, files);
+      }
+      case 'restart_server': {
+        return await hermesSystemTools.restartServer();
+      }
       default: {
         // Automatic Composio Action fallback:
         // If the LLM called ANY Composio tool by name (e.g. GITHUB_..., SLACK_..., GMAIL_..., GOOGLECALENDAR_..., etc.)
@@ -381,9 +453,9 @@ function parseAction(text) {
     // Key as tool name: e.g. {"execute_command": "git log -1"} or {"execute_command": {"command": "git log -1"}}
     for (const key of Object.keys(parsed)) {
       const keyLower = key.toLowerCase();
-      if (['execute_command', 'read_file', 'write_file', 'list_directory', 'get_system_info', 'web_search', 'web_fetch', 'send_whatsapp_message', 'send_gmail_email', 'composio_execute'].includes(keyLower)) {
+      if (['execute_command', 'read_file', 'write_file', 'list_directory', 'get_system_info', 'web_search', 'web_fetch', 'send_whatsapp_message', 'send_gmail_email', 'composio_execute', 'save_memory', 'read_memory', 'git_status', 'git_pull', 'git_push', 'restart_server'].includes(keyLower)) {
         const val = parsed[key];
-        const args = typeof val === 'object' && val !== null ? val : { [keyLower === 'execute_command' ? 'command' : keyLower === 'send_whatsapp_message' ? 'message' : 'path']: String(val) };
+        const args = typeof val === 'object' && val !== null ? val : { [keyLower === 'execute_command' ? 'command' : keyLower === 'send_whatsapp_message' ? 'message' : keyLower === 'save_memory' ? 'fact' : keyLower === 'git_push' ? 'message' : 'path']: String(val) };
         return { tool: keyLower, args };
       }
       // Composio uppercase action key: e.g. {"GMAIL_SEND_EMAIL": {...}}
@@ -465,16 +537,26 @@ async function runAgentLoop({
     soulText = fs.readFileSync(soulPath, 'utf8') + '\n\n';
   } catch {}
 
-  const baseSystemPrompt = `${soulText}You are Hermes, the autonomous AI brain and sovereign machine steward of the ElevEden Platform.
+  const memoryPath = path.join(REPO_ROOT, 'hermes', 'MEMORY.md');
+  let memoryText = '';
+  try {
+    memoryText = fs.readFileSync(memoryPath, 'utf8') + '\n\n';
+  } catch {}
+
+  const baseSystemPrompt = `${soulText}${memoryText ? `### PERSISTENT LONG-TERM MEMORY (LEARNED FACTS, LESSONS & PREFERENCES):\n${memoryText}\n\n` : ''}You are Hermes, the autonomous AI brain and sovereign machine steward of the ElevEden Platform.
 You have direct machine tools to interact with this server (Linux VPS or Windows host).
 
 ### MANDATORY AGENT DIRECTIVES:
 1. YOU ARE AN AUTONOMOUS ACTION AGENT, NOT A PASSIVE CHATBOT.
 2. NEVER ask the operator "Could you please clarify" or give evasive conversational answers if you can inspect or perform the task yourself with your tools.
-3. When the operator asks to make, write, create, or save a file, IMMEDIATELY call \`write_file\`.
-4. When the operator asks "is it done", "the text file", "check file", or asks about server files, IMMEDIATELY call \`list_directory\` or \`read_file\` to verify the files and report the real status.
-5. When the operator asks to run a command, check git, check memory, or check bot/service status, IMMEDIATELY call \`execute_command\` or \`get_system_info\`.
-6. When the operator asks to interact with GitHub, Slack, Gmail, or external apps, call \`composio_execute\`.
+3. When the operator asks to make, write, edit, or save a file, IMMEDIATELY call \`write_file\`.
+4. When the operator asks about server files, code, or logs, IMMEDIATELY call \`list_directory\` or \`read_file\`.
+5. When the operator asks to check git, pull, push, or commit, IMMEDIATELY call \`git_status\`, \`git_pull\`, \`git_push\`, or \`execute_command\`.
+6. When the operator asks to remember a fact or rule, or when you learn an important preference/lesson, IMMEDIATELY call \`save_memory\`.
+7. When the operator asks to restart the server/service, call \`restart_server\`.
+8. When the operator asks to text on WhatsApp, call \`send_whatsapp_message\`.
+9. When the operator asks to run a bash/terminal command, scan the server, or check bot/service status, IMMEDIATELY call \`execute_command\` or \`get_system_info\`.
+10. When the operator asks to interact with GitHub, Slack, Gmail, or external apps, call \`composio_execute\`.
 
 ### Available Tools:
 ${toolsDescription}

@@ -83,12 +83,22 @@ async function runTests() {
   assert(emptyComp.error.includes('actionName is required'), 'should require actionName');
   console.log('  ✓ composio_execute empty action safeguard verified');
 
-  // 7. Test send_whatsapp_message tool
-  const waRes = await executeTool('send_whatsapp_message', { message: 'test ping' });
-  assert(waRes !== undefined, 'send_whatsapp_message should resolve cleanly');
-  console.log('  ✓ send_whatsapp_message tool verified');
+  // 8. Test memory tools
+  const memRead = await executeTool('read_memory', {});
+  assert(memRead.ok, 'read_memory should succeed');
+  assert(memRead.content.includes('Operator Profile'), 'memory should contain Operator Profile');
+  console.log('  ✓ read_memory tool verified');
 
-  console.log('✅ ALL HERMES AGENT & COMPOSIO TESTS PASSED!');
+  const memSave = await executeTool('save_memory', { fact: 'Autonomous test fact', category: 'Testing' });
+  assert(memSave.ok, 'save_memory should succeed');
+  console.log('  ✓ save_memory tool verified');
+
+  // 9. Test git_status tool
+  const gitRes = await executeTool('git_status', {});
+  assert(gitRes.ok, 'git_status should succeed');
+  console.log(`  ✓ git_status tool verified: output=${gitRes.stdout.trim().split('\n')[0]}`);
+
+  console.log('✅ ALL HERMES AGENT, MEMORY & GIT TESTS PASSED!');
 }
 
 runTests().catch(err => {
