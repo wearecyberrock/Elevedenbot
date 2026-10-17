@@ -128,7 +128,15 @@ function buildHtmlDossier({ git, hermesData }) {
     font-size: 10.2pt;
     line-height: 1.48;
   }
-  .page-break { page-break-before: always; }
+  .page-break { display: none; }
+  .hero, .hermes-box, .kpi-row, .module-card, tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  h2, h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
   .hero {
     background: linear-gradient(135deg, #090d16 0%, #0f172a 55%, #1e293b 100%);
     color: #f8fafc;
