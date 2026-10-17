@@ -49,25 +49,25 @@ Keep the existing runtime data (`data/`, `sessions/`, `sessions_backup/`) during
 
 Built into ElevEden: `modules/chappa-bot/viewer/gods-eye-build/` holds the built God's Eye View (Bilawal Sidhu, MIT) and ElevEden serves it at `/chappa/viewer/` behind its login. Nothing to install or start. Nose sends each investigation's fused findings to the globe as pins. To rebuild after updating the vendored source, follow `gods-eye-build/BUILD.md`. `CHAPPA_GODEYE_STATIC=false` switches back to a separately running viewer (`scripts/start_gods_eye.sh`).
 
-### Eden Agent (Hermes Backbone, KVM2 Auto-Sleep, Sekki Defense & WhatsApp Wake-Word Bridge)
+### Eden Agent (Hermes, scheduled checks, Sekki Defense and WhatsApp bridge)
 
 Full executive dossier, functional inventory, 53/53 test audit, and commercial valuation:
 - **Markdown Dossier:** [docs/ELEVEDEN_MASTER_DOSSIER_AND_VALUATION.md](docs/ELEVEDEN_MASTER_DOSSIER_AND_VALUATION.md)
 - **Printable PDF Dossier:** [docs/ElevEden_Platform_Master_Dossier_and_Valuation.pdf](docs/ElevEden_Platform_Master_Dossier_and_Valuation.pdf) (regenerate via `node scripts/generate_system_dossier_pdf.js`)
 
 The vendored upstream engine lives at `ElevEden Platform/eden-agent` (Hermes Agent v0.22.2 by Nous Research, MIT; see `VENDORED.md`). Eden customises it cleanly through extension points without altering upstream files:
-- **3-Way Hostinger KVM2 Power Controller (`modules/platform/hermesController.js`):** Switch between `OFF` (shut down), `AUTO` (sleeps at 0% background RAM/CPU, wakes on schedule or manual pulse to run `git pull --ff-only` + Chappa's **Sekki Defense Guard** `defense_guard.py`, diagnoses issues using your existing configured API model or local Hermes daemon, and shuts back down to sleep), and `24/7` (always-on guardian).
+- **Three-mode scan scheduler (`modules/platform/hermesController.js`):** `off` disables scheduled pulses; `auto` runs periodic Git/Sekki checks and model-assisted proposals; `24/7` checks more frequently. These settings do not start or stop the Hermes daemon or establish zero RAM/CPU usage.
 - **Owner-Gated Server Code Proposals (`modules/platform/hermesProposals.js`):** Before Eden Agent changes any server code, it writes its full plan to `angel/PROPOSALS.md`, the Angel Network `Proposals` tab, and the Dashboard so **Mr. Russell** can read it and click **Yes — Approve & Apply on Server**.
 - **WhatsApp Wake-Word Router (`modules/platform/edenWakeRouter.js` & `hermes/skills/eden-whatsapp-bridge/SKILL.md`):** Links Mr. Russell's phone via `/qr` (QR or 8-digit pairing code), routes incoming/outgoing messages and voice notes prefixed with `"Hey Eden"` or `"Yow Eden"`, ignores normal personal chats when `Shared Personal Chat Filter (wakeWordOnly)` is enabled, prefixes automated replies with `[Eden]`, and represents the owner as **Mr. Russell**.
-- **One-Command Server Setup:** Run `bash scripts/setup_hermes.sh` on Ubuntu/WSL to install Hermes Agent, symlink `hermes/SOUL.md`, install `hermes/skills/eden-whatsapp-bridge/SKILL.md`, and configure the local `127.0.0.1:8642` API service.
+- **Profile-aware setup:** `bash scripts/setup_hermes.sh --dry-run` previews the changes; `--yes` installs the persona, WhatsApp skill, REA MCP registration and full REA skill while preserving credentials/settings with backups. Requires a built REA and an installed Hermes with its MCP extra. It does not install/start the daemon. See [reliability review and setup](docs/RELIABILITY_AND_REA_SETUP.md).
 
 ### REA (reverse engineering)
 
-`rea/` at the repository root holds the source of REA by morluto (release `rea-agents-6.5.0`, MIT, Node 22.19+ or 24.11+); credits and update steps in `rea/VENDORED.md`. It is not wired into Eden yet; see `PROTOTYPE_STATUS.md`.
+`rea/` at the repository root holds the source of REA by morluto (release `rea-agents-6.5.0`, MIT, Node 22.19+ or 24.11+); credits and update steps in `rea/VENDORED.md`. Hermes access is provided through its official MCP registration and complete skill bundle by `scripts/setup_hermes.sh`; see [setup and verification](docs/RELIABILITY_AND_REA_SETUP.md). Native engines still have separate prerequisites.
 
 ## Checks
 
-`npm test` runs all 53 registered suites in `tests/run_all_tests.js` (100% passing across unit, integration, red-team, Hermes brain/wake-router, Angel network, Quantgent, Chappa Sekki defense, and browser checks). Browser tests use Chrome: set `PUPPETEER_EXECUTABLE_PATH`, or on Windows the runner finds `C:\Program Files\Google\Chrome\Application\chrome.exe` automatically.
+`npm test` runs the registered suites in `tests/run_all_tests.js`, including failure/race regression checks. Test success covers the exercised local paths and fixtures, not live VPS or provider readiness. Browser tests use Chrome: set `PUPPETEER_EXECUTABLE_PATH`, or on Windows the runner finds `C:\Program Files\Google\Chrome\Application\chrome.exe` automatically.
 
 The file-backed platform runtime supports one application process. Provider prices and spend are estimates; live savings and answer quality require a representative production benchmark.
 

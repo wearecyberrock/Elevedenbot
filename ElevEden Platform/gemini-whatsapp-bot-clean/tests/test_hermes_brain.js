@@ -159,7 +159,7 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
     });
     try {
       assert.equal(ctl.getStatus().mode, 'auto', 'defaults to KVM2 power-saver AUTO mode');
-      assert.equal(ctl.getStatus().state, 'sleeping', 'sleeps in background (0 RAM/CPU) between pulses');
+      assert.equal(ctl.getStatus().state, 'sleeping', 'scheduler waits between pulses');
       assert.match(ctl.getStatus().brainSource, /existing-api-model/);
 
       ctl.setMode('off');
@@ -181,9 +181,9 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
       assert.equal(pulse.proposalsCreated.length, 1, 'existing API model diagnosed issue and created a code change proposal');
       assert.equal(pulse.proposalsCreated[0].title, 'Harden Sekki port check and retry transient socket error');
       assert.equal(pulse.proposalsCreated[0].status, 'pending', 'proposal waits for owner to say Yes before touching server code');
-      assert.equal(ctl.getStatus().state, 'sleeping', 'Hermes automatically shut back down to sleep after the AUTO pulse');
+      assert.equal(ctl.getStatus().state, 'sleeping', 'scheduler returns to idle after the AUTO pulse');
       assert(llmPrompts.length >= 1, 'existing API model was used to power Hermes');
-      console.log('  6. Hermes Controller: off/auto/24-7 toggle, existing API model brain, Git sync, Chappa Sekki defense scan, proposal output, and auto-shutdown to sleep ✓');
+      console.log('  6. Hermes Controller: off/auto/24-7 toggle, existing API model brain, Git sync, Chappa Sekki defense scan, proposal output, and idle scan scheduler ✓');
     } finally {
       ctl.stop();
     }
@@ -271,7 +271,7 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
     assert.match(outbound.formattedText, /^\[Eden\] /, 'outbound text to contact is tagged with [Eden]');
     console.log('  7. Eden Wake-Word Router: "Hey Eden" / "Yow Eden" / voice notes, shared chat filter, [Eden] tag, Mr. Russell addressing & direct contact texting ✓');
 
-    console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge, owner-approved proposals, KVM2 auto-sleep Sekki defense controller, and Eden WhatsApp Wake-Word Router.');
+    console.log('PASS: Hermes as Eden\'s brain - configuration, request, admin-only gate, fallback, Angel bridge, owner-approved proposals, scheduled Sekki defense controller, and Eden WhatsApp Wake-Word Router.');
   } finally {
     fake.close();
   }

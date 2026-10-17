@@ -130,5 +130,17 @@
     "task": "T-009",
     "action": "review",
     "text": "T-009 audit repair ready for review and publishing main per persistent user instruction. Source baseline411d7d3/9e91c2a. All47 registered master suites passed in sanitized isolated copy with real Chromium, including the five named claims, actual mounted fusion integration, Nose UI/jobs, Chappa runtime/cold startup/HUD. Final unavailable-history guard rechecked via integration/jobs. Also fixed discovered Linux Angel Stop all/disable owned-PID bug, added bounded suite timeout and missing-browser fixture cleanup, refreshed ignored dependencies from unchanged lockfile, and corrected stale core identity assertion. Synthetic runner fail/hang/continuation and missing-Chrome negative checks pass. docs/REDEYE_INTEGRATION_AUDIT.md records precise evidence and remaining batch/viewer/EXIF/VPS gaps; no pure-engine/vendor/sales/private files staged. Saved cloud install/start draft corrects old app path. T-009 bridge/EXIF and T-010 production viewer remain incomplete; not self-approved."
+  },
+  {
+    "id": "codex-20261017-hermes-rea-claim",
+    "task": "T-004",
+    "action": "claim",
+    "text": "User requested recent Antigravity Git review and full REA integration as a Hermes skill. No unfinished file ownership in snapshot. Preparing scoped REA MCP and bundled-skill setup, isolated runtime checks, and fixes for verified identity and setup regressions."
+  },
+  {
+    "id": "codex-20261017-hermes-rea-review",
+    "task": "T-004",
+    "action": "review",
+    "text": "User requested hardening and Antigravity cross-review. Ready on codex/hermes-rea-hardening: verified owner auth, custom-tag loop guard, approval race/history and corrupted-store protection, honest daemon/defense health, safe profile-aware REA setup with backups. Baseline 53/53 and hardened 54/54 master suites pass with clean locked dependencies/full layout and Chromium. REA 42/42 configuration/acceptance tests pass; real Hermes loads skill, discovers all 207 tools and analyzes fixture via MCP. Native engines/live provider/VPS readiness remain separate; no deployment or live trades/messages. Please have Antigravity review this branch and push any follow-up hardening; Codex will review that push per user instruction."
   }
 ]

@@ -511,7 +511,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
             <span>🤖 Eden Agent — Brain, WhatsApp Wake-Word Bridge &amp; Chappa Sekki Defense (KVM2 Saver)</span>
             <span id="hermesStateBadge" style="font:700 11px Consolas,monospace; padding:2px 8px; border-radius:999px; background:#0f766e; color:#fff;">AUTO · SLEEPING</span>
           </div>
-          <div style="font-size:12px; color:var(--muted); margin-top:2px;">Powered by your existing configured AI model + <code>hermes/SOUL.md</code>. In <b>AUTO</b> mode, Eden Agent stays shut down (0 background RAM/CPU), wakes up to pull Git updates + run Sekki defense scans, sends code change proposals below for your <b>Yes</b>, and automatically shuts back down.</div>
+          <div style="font-size:12px; color:var(--muted); margin-top:2px;">Powered by your existing configured AI model + <code>hermes/SOUL.md</code>. In <b>AUTO</b> mode, scheduled pulses check Git updates and run Sekki defense scans, then send code change proposals below for your <b>Yes</b>. The scheduler is idle between pulses; the Hermes daemon is managed separately.</div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <a href="/qr" target="_blank" style="background:#15803d; color:#fff; font-weight:700; font-size:12px; padding:6px 12px; border-radius:6px; text-decoration:none; display:inline-flex; align-items:center;">📱 Link Phone QR (/qr)</a>
@@ -519,13 +519,13 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
         </div>
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">
-        <span style="font-size:12px; font-weight:600; color:var(--ink);">Eden Agent Power Mode:</span>
-        <button type="button" class="hermes-mode-btn" data-hmode="off" style="padding:5px 10px; border:1px solid var(--line); border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; background:#fff; color:var(--ink);">🛑 OFF (Shut Down)</button>
-        <button type="button" class="hermes-mode-btn" data-hmode="auto" style="padding:5px 10px; border:1px solid #0284c7; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; background:#0284c7; color:#fff;">⚡ AUTO (Wake → Scan &amp; Git Sync → Propose → Shut Down)</button>
-        <button type="button" class="hermes-mode-btn" data-hmode="24/7" style="padding:5px 10px; border:1px solid var(--line); border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; background:#fff; color:var(--ink);">🛡️ 24/7 (Always On Guardian)</button>
+        <span style="font-size:12px; font-weight:600; color:var(--ink);">Eden Scan Schedule:</span>
+        <button type="button" class="hermes-mode-btn" data-hmode="off" style="padding:5px 10px; border:1px solid var(--line); border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; background:#fff; color:var(--ink);">🛑 OFF (Scheduled Scans Off)</button>
+        <button type="button" class="hermes-mode-btn" data-hmode="auto" style="padding:5px 10px; border:1px solid #0284c7; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; background:#0284c7; color:#fff;">⚡ AUTO (Scan &amp; Git Sync → Propose → Wait)</button>
+        <button type="button" class="hermes-mode-btn" data-hmode="24/7" style="padding:5px 10px; border:1px solid var(--line); border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; background:#fff; color:var(--ink);">🛡️ 24/7 (Frequent Scans)</button>
       </div>
       <div id="hermesStatusMeta" style="font:12px/1.5 Consolas,monospace; color:var(--muted); background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px 10px; margin-bottom:8px;">
-        Eden Agent Brain: existing configured API model · Sekki Defense: ready · Git Sync: standby
+        Eden Agent Brain: existing configured API model · Sekki Defense: awaiting first scan · Git Sync: standby
       </div>
       <div id="edenWakeBridgeBar" style="background:#fff; border:1px solid var(--line); border-radius:6px; padding:10px; font-size:12px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
@@ -2062,9 +2062,9 @@ socket.on('evolution_status', data => {
     if (metaBox) {
       const def = hc.lastDefenseReport;
       const git = hc.lastGitSync;
-      const scoreStr = def ? (def.security_score + '/100 (' + def.posture + ')') : 'awaiting first scan';
+      const scoreStr = def ? (def.available === false ? 'unavailable (security unknown)' : def.security_score + '/100 (' + def.posture + ')') : 'awaiting first scan';
       const gitStr = git ? (git.status + (git.commit ? ' @ ' + git.commit : '')) : 'standby';
-      const pulseStr = hc.lastPulseAt ? new Date(hc.lastPulseAt).toLocaleTimeString() + ' (' + (hc.lastPulseSummary || 'ok') + ')' : 'none yet (sleeping to save KVM2 RAM/CPU)';
+      const pulseStr = hc.lastPulseAt ? new Date(hc.lastPulseAt).toLocaleTimeString() + ' (' + (hc.lastPulseSummary || 'ok') + ')' : 'none yet (scheduler waiting)';
       metaBox.textContent = 'Eden Agent Brain: ' + (hc.brainSource === 'hermes-daemon' ? 'Hermes Daemon' : 'Existing Configured API Model + SOUL.md')
         + ' · Mode: ' + hc.mode.toUpperCase() + ' (' + hc.state + ')'
         + ' · Sekki Defense Score: ' + scoreStr

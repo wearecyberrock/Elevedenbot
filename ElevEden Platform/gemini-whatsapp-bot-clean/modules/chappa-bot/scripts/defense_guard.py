@@ -12,6 +12,7 @@ import json
 import socket
 import subprocess
 import argparse
+import ipaddress
 from datetime import datetime
 
 # ANSI Colors
@@ -62,6 +63,29 @@ def check_resources():
                         res["warnings"].append(f"[Warning] Low available RAM on server: {avail}MB free of {total}MB.")
     return res
 
+def parse_listeners(output):
+    listeners = []
+    seen = set()
+    for line in output.splitlines():
+        endpoint = next((part for part in line.split() if re.search(r":\d+$", part)), None)
+        if endpoint is None:
+            continue
+        address, port_text = endpoint.rsplit(":", 1)
+        port = int(port_text)
+        if not 1 <= port <= 65535:
+            continue
+        address = address.strip("[]")
+        try:
+            public = address == "*" or not ipaddress.ip_address(address).is_loopback
+        except ValueError:
+            continue
+        key = (address, port)
+        if key in seen:
+            continue
+        seen.add(key)
+        listeners.append({"port": port, "public": public, "raw": line.strip()})
+    return listeners
+
 def audit_host():
     report = {
         "engine": "Sekki Defense Guard",
@@ -74,7 +98,7 @@ def audit_host():
         "firewall": {
             "ufw_status": run_cmd("ufw status 2>/dev/null || echo 'UFW not installed / unprivileged'"),
             "status": "active" if "Status: active" in run_cmd("ufw status 2>/dev/null") else "inactive_or_unprivileged",
-            "fail2ban": "active" if "active" in run_cmd("systemctl is-active fail2ban 2>/dev/null") else "inactive_or_uninstalled"
+            "fail2ban": "active" if run_cmd("systemctl is-active fail2ban 2>/dev/null").strip() == "active" else "inactive_or_uninstalled"
         },
         "network_listeners": [],
         "brute_force_attacks": {
@@ -89,18 +113,7 @@ def audit_host():
 
     # Audit listening ports via ss or netstat
     net_output = run_cmd("ss -tulpn 2>/dev/null || netstat -tuln 2>/dev/null")
-    listening_ports = set()
-    for line in net_output.split("\n"):
-        match = re.search(r":([0-9]{2,5})\b", line)
-        if match:
-            try:
-                p = int(match.group(1))
-                if p not in listening_ports and p < 65535:
-                    listening_ports.add(p)
-                    is_public = "0.0.0.0" in line or "*:" in line or "[::]" in line
-                    report["network_listeners"].append({"port": p, "public": is_public, "raw": line.strip()})
-            except ValueError:
-                pass
+    report["network_listeners"] = parse_listeners(net_output)
 
     # Security risk rules
     risky_exposed_ports = {

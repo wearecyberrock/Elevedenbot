@@ -99,6 +99,12 @@ const fs = require("fs"),
       "Content-Type": "application/json",
       "X-Eleveden-Request": "1",
     };
+    const network = await (await fetch(base + '/angel/api/network', { headers })).json();
+    assert.equal(network.snapshotError, null);
+    const hermes = network.nodes.find(node => node.id === 'brain:hermes');
+    assert.equal(hermes.state, 'off', 'enabled scheduler cannot pretend an unconfigured Hermes API is healthy');
+    assert.equal(hermes.details['API configured'], 'no');
+    assert.equal((await fetch(base + '/api/eden/hermes/status', { redirect: 'manual' })).status, 401);
     const catalogue = await (
       await fetch(base + "/api/platform/catalogue", { headers })
     ).json();

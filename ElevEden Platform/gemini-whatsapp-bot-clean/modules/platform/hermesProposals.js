@@ -27,6 +27,7 @@ const FORBIDDEN_PATTERNS = [
   /^chat_memory\.json$/i,
   /^contacts\.json$/i,
   /^angel\/board\.json$/i,
+  /(^|\/)\.git(\/|$)/i,
 ];
 
 const proposalsFile = () => process.env.HERMES_PROPOSALS_FILE || path.join(__dirname, '..', '..', 'data', 'hermes-proposals.json');
@@ -45,7 +46,7 @@ function validateFiles(rawFiles) {
   if (!files.length) throw new Error('List at least one file that the proposal will change.');
   if (files.length > 20) throw new Error('A proposal can touch at most 20 files.');
   for (const f of files) {
-    if (f.length > 200 || f.startsWith('/') || /^[a-z]:/i.test(f) || f.split('/').includes('..')) {
+    if (f.length > 200 || f.includes('\0') || f.startsWith('/') || /^[a-z]:/i.test(f) || f.split('/').some(part => part === '..' || part === '.')) {
       throw new Error('Files must be relative paths inside the repository (got "' + f.slice(0, 60) + '").');
     }
     if (FORBIDDEN_PATTERNS.some((re) => re.test(f))) {
@@ -57,13 +58,18 @@ function validateFiles(rawFiles) {
 
 function loadStore() {
   const f = proposalsFile();
-  if (!fs.existsSync(f)) return { version: 1, nextId: 1, proposals: [] };
+  let raw;
+  try { raw = fs.readFileSync(f, 'utf8'); }
+  catch (e) {
+    if (e.code === 'ENOENT') return { version: 1, nextId: 1, proposals: [] };
+    throw new Error('Cannot read Hermes proposals; existing file left unchanged.');
+  }
   try {
-    const parsed = JSON.parse(fs.readFileSync(f, 'utf8'));
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.proposals)) throw new Error('shape');
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.proposals) || !Number.isSafeInteger(parsed.nextId) || parsed.nextId < 1) throw new Error('shape');
     return parsed;
   } catch {
-    return { version: 1, nextId: 1, proposals: [] };
+    throw new Error('Hermes proposals file is damaged; restore its backup before continuing. Existing file left unchanged.');
   }
 }
 
@@ -237,7 +243,8 @@ async function approve(id, { by = 'you', note = '', execute = true, env = proces
   if (by && String(by).toLowerCase() === p.by) throw new Error('Hermes cannot approve its own code change proposal; only the owner/admin can say Yes.');
   if (!['pending', 'approved', 'failed'].includes(p.status)) throw new Error(`Proposal ${p.id} is already ${p.status}.`);
 
-  p.status = 'approved';
+  // Persist the in-flight state before yielding, so double-clicks cannot apply twice.
+  p.status = execute ? 'executing' : 'approved';
   p.decidedBy = String(by || 'you');
   p.decidedAt = Date.now();
   p.updatedAt = p.decidedAt;
@@ -257,15 +264,21 @@ async function approve(id, { by = 'you', note = '', execute = true, env = proces
   if (execute) {
     try {
       const res = await executeApprovedProposal(p, { env, askHermesImpl });
-      p.status = res.status;
-      p.executionResult = res.message;
-      p.updatedAt = Date.now();
-      saveStore(store);
+      const latest = loadStore();
+      const current = latest.proposals.find(x => x.id === p.id);
+      current.status = res.status;
+      current.executionResult = res.message;
+      current.updatedAt = Date.now();
+      saveStore(latest);
+      return current;
     } catch (e) {
-      p.status = 'failed';
-      p.executionResult = 'Hermes execution failed: ' + e.message;
-      p.updatedAt = Date.now();
-      saveStore(store);
+      const latest = loadStore();
+      const current = latest.proposals.find(x => x.id === p.id);
+      current.status = 'failed';
+      current.executionResult = 'Hermes execution failed: ' + e.message;
+      current.updatedAt = Date.now();
+      saveStore(latest);
+      return current;
     }
   }
   return p;
@@ -280,6 +293,7 @@ function reject(id, { by = 'you', note = 'Rejected by owner.' } = {}) {
   const p = store.proposals.find((x) => x.id === cleanId || x.taskId === cleanId);
   if (!p) throw new Error('No proposal ' + cleanId + '.');
   if (by && String(by).toLowerCase() === p.by) throw new Error('Hermes cannot reject its own proposal.');
+  if (!['pending', 'approved', 'failed'].includes(p.status)) throw new Error(`Proposal ${p.id} is already ${p.status}.`);
 
   p.status = 'rejected';
   p.decidedBy = String(by || 'you');

@@ -17,6 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const { edenAnswer } = require('./hermesBrain');
+const { creatorNumbers, isAdminSender } = require('../access/adminNumbers');
 
 const DEFAULT_TRIGGERS = [
   'hey eden',
@@ -80,7 +81,7 @@ function isEdenTaggedMessage(text, tagPrefix = '[Eden]') {
   const raw = String(text || '').trim();
   if (!raw) return false;
   const esc = tagPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp('^' + esc + '\\b|^\\[eden\\]', 'i').test(raw);
+  return new RegExp('^' + esc + '(?=\\s|$|[:\\-])|^\\[eden\\]', 'i').test(raw);
 }
 
 /**
@@ -113,7 +114,7 @@ function matchWakeTrigger(rawText, customTriggers = null) {
 
   // Built-in flexible regex for voice/text wake phrases:
   // Matches "Hey Eden", "Hey, Eden", "Yow Eden", "Yo Eden", "Ok Eden", "Hello Eden", "Hi Eden", "Master Eden", or "Eden," / "Eden:"
-  const wakeRegex = /^(?:(hey|yow|yo|ok|okay|hello|hi|dear|master)[\s,]+eden|eden(?=\s*[,:;!\-]))[\s,.:;!\-]*([\s\S]*)$/i;
+  const wakeRegex = /^(?:(hey|yow|yo|ok|okay|hello|hi|dear|master)[\s,]+eden(?=$|[\s,.:;!\-])|eden(?=\s*[,:;!\-]))[\s,.:;!\-]*([\s\S]*)$/i;
   const m = normalized.match(wakeRegex);
   if (m) {
     const prefixWord = m[1] ? `${m[1]} Eden` : 'Eden';
@@ -177,6 +178,10 @@ function createEdenWakeRouter({
 
   function getConfig() {
     return { ...config };
+  }
+
+  async function isOwnerSender(message) {
+    return isAdminSender(message.from, creatorNumbers(env), () => message.getContact());
   }
 
   function updateConfig(patch = {}) {
@@ -285,6 +290,7 @@ function createEdenWakeRouter({
 
   return {
     getConfig,
+    isOwnerSender,
     updateConfig,
     matchWakeTrigger: (text) => matchWakeTrigger(text, config.triggers),
     isEdenTaggedMessage: (text) => isEdenTaggedMessage(text, config.tagPrefix),

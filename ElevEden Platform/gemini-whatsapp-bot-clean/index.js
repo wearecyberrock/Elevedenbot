@@ -464,8 +464,8 @@ async function edenNetworkSnapshot() {
     chappaTools: safe(() => chappaTools.getAvailability(), []),
     configVersions: safe(() => configVersions.list().map((v) => ({ id: v.id, kind: v.kind, createdAt: v.createdAt, current: v.current })), []),
     hermes: {
-      configured: !!hermes || Boolean(hcStatus && hcStatus.mode !== 'off'),
-      healthy: (!!hermes && hermesHealthCache.healthy) || Boolean(hcStatus && hcStatus.mode !== 'off'),
+      configured: !!hermes,
+      healthy: !!hermes && hermesHealthCache.healthy,
       version: vendored,
       mode: hcStatus ? hcStatus.mode : 'off',
       state: hcStatus ? hcStatus.state : 'shutdown',
@@ -2773,9 +2773,7 @@ async function handleIncomingMessage(msg) {
     if (wakeCfg.enabled) {
       const wake = edenWakeRouter.matchWakeTrigger(msg.body);
       if (wake.matched) {
-        const isOwner = rawNum === '109053598531679' || rawNum === '18768090451' ||
-          String(contactProfiles[rawNum]?.name || '').toLowerCase().includes('shakir') ||
-          String(contactProfiles[rawNum]?.name || '').toLowerCase().includes('russell');
+        const isOwner = await edenWakeRouter.isOwnerSender(msg);
         guiLog(`🤖 [Eden Agent Wake Trigger] "${wake.trigger}" received from ${msg.from} (owner=${isOwner})`, '#33c3f0');
         if (isOwner && wake.directCommand) {
           const composed = await edenWakeRouter.composeOutboundForContact({

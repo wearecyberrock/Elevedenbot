@@ -134,6 +134,10 @@ with patch.object(defense, "run_cmd", return_value=""), patch.object(defense.os.
     report = defense.audit_host()
     assert isinstance(report["security_score"], (int, float))
     assert isinstance(report["network_listeners"], list)
+with patch.object(defense, "run_cmd", return_value="inactive"), patch.object(defense.os.path, "exists", return_value=False):
+    assert defense.audit_host()["firewall"]["fail2ban"] == "inactive_or_uninstalled"
+listeners = defense.parse_listeners("tcp LISTEN 0 128 127.0.0.1:6379 0.0.0.0:*\ntcp LISTEN 0 128 0.0.0.0:6379 0.0.0.0:*\ntcp LISTEN 0 128 [::]:8642 [::]:*\ntcp LISTEN 0 128 [2001:1234::1]:65535 [::]:*")
+assert [(item["port"], item["public"]) for item in listeners] == [(6379, False), (6379, True), (8642, True), (65535, True)]
 print(json.dumps({"offline": True, "phoneExit": exit_code, "domain": domain["target"]}))
 `;
 const result = JSON.parse(
