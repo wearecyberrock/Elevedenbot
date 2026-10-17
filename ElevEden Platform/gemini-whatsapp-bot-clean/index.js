@@ -298,7 +298,35 @@ const businessInstances = setupInstances(app, { platform, formatter: sanitizeOut
 // Public (its own login, not the ElevEden admin login). It uses its own Socket.IO path so it is
 // never touched by the admin socket gate above; its namespace authorises with the trader session.
 // Angel (agent task board) lives inside Eden at /angel. It sits after the access middleware, so only logged-in administrators reach it.
-require('./angel/server').mount(app);
+// Its Network map (/angel/network) is drawn from this snapshot of Eden's real state; parts nobody reports show as unknown.
+let hermesHealthCache = { at: 0, healthy: false };
+async function edenNetworkSnapshot() {
+  const safe = (fn, fallback = null) => { try { return fn(); } catch { return fallback; } };
+  const { hermesConfig } = require('./modules/platform/hermesBrain');
+  const hermes = hermesConfig(process.env);
+  if (hermes && Date.now() - hermesHealthCache.at > 15000) {
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 1500);
+    try { const r = await fetch(hermes.url + '/health', { signal: ctl.signal }); hermesHealthCache = { at: Date.now(), healthy: r.ok }; }
+    catch { hermesHealthCache = { at: Date.now(), healthy: false }; } finally { clearTimeout(timer); }
+  }
+  const vendored = safe(() => (fs.readFileSync(path.join(__dirname, '..', 'eden-agent', 'VENDORED.md'), 'utf8').match(/release tag `([^`]+)`/) || [])[1], null);
+  return {
+    version: require('./package.json').version,
+    uptimeSeconds: Math.floor(process.uptime()),
+    whatsapp: { ready: !!isBotReady, paired: !!client },
+    providers: safe(() => platform.router.status().map((p) => ({ id: p.id, adapter: p.adapter, model: p.model, enabled: !!p.enabled, configured: (p.credentials || []).some((c) => c.configured) })), []),
+    bots: safe(() => [...platform.registry.bots.values()].map((b) => ({ id: b.id, providers: b.providers || [] })), []),
+    businesses: safe(() => [...businessInstances.entries.values()].map((e) => ({ id: e.config && e.config.id, label: e.config && (e.config.label || e.config.name), connected: !!e.client })).filter((b) => b.id), []),
+    chappaTools: safe(() => chappaTools.getAvailability(), []),
+    configVersions: safe(() => configVersions.list().map((v) => ({ id: v.id, kind: v.kind, createdAt: v.createdAt, current: v.current })), []),
+    hermes: { configured: !!hermes, healthy: !!hermes && hermesHealthCache.healthy, version: vendored },
+    persona: fs.existsSync(path.join(__dirname, 'hermes', 'SOUL.md')),
+    rea: fs.existsSync(path.join(__dirname, '..', '..', 'rea', 'VENDORED.md')),
+    godsEye: { built: fs.existsSync(path.join(__dirname, 'modules', 'chappa-bot', 'viewer', 'gods-eye-build', 'index.html')) },
+    quantgent: { mounted: typeof quantgent !== 'undefined' && !!quantgent },
+  };
+}
+require('./angel/server').mount(app, { snapshot: edenNetworkSnapshot });
 const { setupQuantgent } = require('./modules/quantgent/quantRoutes');
 const quantIo = new Server(server, { path: '/quant-io' });
 const quantgent = setupQuantgent(app, quantIo);

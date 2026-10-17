@@ -15,6 +15,7 @@ const lib = require('./lib');
 const runnerLib = require('./runner');
 
 const HTML = path.join(__dirname, 'public', 'index.html');
+const NETWORK_HTML = path.join(__dirname, 'public', 'network.html');
 let repoCache = { at: 0, data: null };
 let runner = null;
 const getRunner = () => (runner ||= runnerLib.create());
@@ -49,7 +50,8 @@ function runnerOp(op, args) {
 }
 
 // One request handler for both modes. `local` = standalone (enforce Host/Origin checks ourselves).
-function makeHandler({ local, port }) {
+// `snapshot` (inside Eden) returns Eden's live state for the network map; standalone it is absent and the map says so.
+function makeHandler({ local, port, snapshot = null }) {
   const hostOk = (h) => { const m = String(h || '').match(/^(127\.0\.0\.1|localhost|\[::1\]):(\d+)$/); return !!m && Number(m[2]) === port(); };
   return async (req, res) => {
     const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type + '; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'" }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
@@ -63,6 +65,12 @@ function makeHandler({ local, port }) {
       const p = raw.replace(/^\/api\/angel(?=\/|$)/, '/api').replace(/^\/angel(?=\/|$)/, '') || '/'; // same routes whether standalone or mounted
       if (req.method === 'GET' && p === '/') return send(200, fs.readFileSync(HTML, 'utf8'), 'text/html');
       if (req.method === 'GET' && p === '/api/board') return send(200, { board: lib.view(), repo: await repoInfo(), runners: getRunner().status() });
+      if (req.method === 'GET' && p === '/network') return send(200, fs.readFileSync(NETWORK_HTML, 'utf8'), 'text/html');
+      if (req.method === 'GET' && p === '/api/network') {
+        let eden = null, snapshotError = null;
+        if (snapshot) { try { eden = await snapshot(); } catch (e) { snapshotError = String(e.message || e).slice(0, 200); } }
+        return send(200, { ...require('./network').buildNetwork({ board: lib.view(), runners: getRunner().status(), repo: await repoInfo(), eden }), snapshotError });
+      }
       if (req.method === 'POST' && p === '/api/op') {
         if (req.headers['x-angel'] !== '1') return send(403, { error: 'Missing X-Angel header.' });
         if (!String(req.headers['content-type'] || '').startsWith('application/json')) return send(415, { error: 'Send JSON.' });
@@ -109,8 +117,8 @@ function start({ port = Number(process.env.ANGEL_PORT ?? 3000) } = {}) {
 }
 
 // Mount inside Eden (call AFTER Eden's access middleware so only logged-in admins reach it).
-function mount(app) {
-  const h = makeHandler({ local: false, port: () => 0 });
+function mount(app, options = {}) {
+  const h = makeHandler({ local: false, port: () => 0, snapshot: typeof options.snapshot === 'function' ? options.snapshot : null });
   app.use(['/angel', '/api/angel'], (req, res) => { h(req, res); });
   startCloudSync();
   if (process.env.ANGEL_RUNNER === '1') getRunner().start(); // auto-launch only when you turn it on for Eden too

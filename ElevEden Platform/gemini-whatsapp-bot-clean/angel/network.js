@@ -1,0 +1,219 @@
+'use strict';
+// Angel Network: one live map of Eden. Every node is a real part of the system (a module, bot, agent, task, skill,
+// model or outside service) and every line says what travels along it. The map is built from real state only:
+// the Angel board and runner, the git repo, and a snapshot Eden supplies (providers, bots, WhatsApp, Chappa tools,
+// configuration versions, Hermes). Anything nobody reported is shown as "unknown", never guessed.
+//
+// Node: { id, label, layer (0 Eden, 1 domain, 2 component, 3 detail/outside), parent, kind, state, summary, details, href }
+// Edge: { id, from, to, kind, label (what travels), state, metrics, source (who reported it) }
+// States: active (work happening now), ok (healthy/ready), idle, warning, down, off (not set up), unknown (not reported).
+
+const STATE_RANK = { active: 6, ok: 5, idle: 4, warning: 3, down: 2, off: 1, unknown: 0 };
+
+// Which part of Eden a repository path belongs to (used to show where a task's work lands).
+const AREAS = [
+  [/^(ElevEden Platform\/gemini-whatsapp-bot-clean\/)?modules\/chappa-bot\/nose\//, 'chappa:nose'],
+  [/^(ElevEden Platform\/gemini-whatsapp-bot-clean\/)?modules\/(redeye)\//, 'chappa:redeye'],
+  [/^(ElevEden Platform\/gemini-whatsapp-bot-clean\/)?modules\/chappa-bot\/viewer\/|^ElevEden Platform\/gods-eye-view\//, 'chappa:godseye'],
+  [/^(ElevEden Platform\/gemini-whatsapp-bot-clean\/)?modules\/chappa-bot\//, 'chappa'],
+  [/^(ElevEden Platform\/gemini-whatsapp-bot-clean\/)?(knowledge\/|prompts\/|modules\/business\/)/, 'whagwan:playbook'],
+  [/^(ElevEden Platform\/gemini-whatsapp-bot-clean\/)?modules\/broadcast\//, 'whagwan:followups'],
+  [/^(ElevEden Platform\/gemini-whatsapp-bot-clean\/)?modules\/(whatsapp|instances)\//, 'whagwan'],
+  [/^(ElevEden Platform\/gemini-whatsapp-bot-clean\/)?modules\/quantgent\//, 'quantgent'],
+  [/^(ElevEden Platform\/gemini-whatsapp-bot-clean\/)?angel\//, 'angel'],
+  [/^(ElevEden Platform\/gemini-whatsapp-bot-clean\/)?hermes\/|^ElevEden Platform\/eden-agent\//, 'brain:hermes'],
+  [/^rea\//, 'brain:rea'],
+  [/^(ElevEden Platform\/gemini-whatsapp-bot-clean\/)?modules\/platform\//, 'models'],
+];
+function areaForFile(file) {
+  const f = String(file || '').replace(/\\/g, '/').replace(/^\.\//, '');
+  for (const [re, id] of AREAS) if (re.test(f)) return id;
+  return 'eden';
+}
+
+const clip = (v, n = 300) => String(v == null ? '' : v).slice(0, n);
+const safeId = (v) => String(v || '').replace(/[^A-Za-z0-9_.:-]/g, '_').slice(0, 80);
+
+function buildNetwork({ board = null, runners = null, repo = null, eden = null, now = Date.now() } = {}) {
+  const nodes = new Map(), edges = [];
+  const inEden = !!eden;
+  const unknownHere = 'Not reported: Angel is running outside Eden, so Eden\'s live state is not available.';
+  const node = (n) => { if (!nodes.has(n.id)) nodes.set(n.id, { details: {}, summary: '', state: 'unknown', ...n }); return nodes.get(n.id); };
+  const edge = (e) => { if (nodes.has(e.from) && nodes.has(e.to)) edges.push({ id: e.kind + ':' + e.from + '>' + e.to, state: 'unknown', metrics: {}, source: 'Angel', ...e }); };
+  const contains = (parent, child) => edge({ from: parent, to: child, kind: 'contains', label: 'Part of ' + (nodes.get(parent) || {}).label, state: 'ok', source: 'structure' });
+
+  // ---- Layer 0: Eden
+  node({ id: 'eden', label: 'Eden', layer: 0, kind: 'core', state: inEden ? 'ok' : 'unknown', href: '/hub',
+    summary: inEden ? 'The ElevEden platform, answering now.' : unknownHere,
+    details: inEden ? { 'Uptime': eden.uptimeSeconds != null ? Math.round(eden.uptimeSeconds / 60) + ' min' : 'not reported', 'Version': eden.version || 'not reported' } : {} });
+
+  // ---- Layer 1: domains
+  const domains = [
+    ['whagwan', 'Wha Gwan', 'Customer conversations and sales on WhatsApp.', '/burmonte'],
+    ['chappa', 'Chappa', 'Defensive security and authorized investigations.', '/chappa/'],
+    ['quantgent', 'Quantgent', 'Trading research and paper trading.', '/quantgent/'],
+    ['angel', 'Eden\'s Angel', 'Delegation: the task board and the agents working on Eden.', '/angel'],
+    ['brain', 'Eden\'s brain', 'Hermes Agent engine, Eden\'s persona and reverse-engineering tools.', null],
+    ['models', 'AI models', 'Model providers Eden can call, with their credentials and health.', '/platform'],
+  ];
+  for (const [id, label, summary, href] of domains) { node({ id, label, layer: 1, kind: 'domain', summary, href }); contains('eden', id); }
+
+  // ---- Wha Gwan
+  const wa = inEden ? (eden.whatsapp || {}) : null;
+  node({ id: 'bot:primary', label: 'Burmonte', layer: 2, parent: 'whagwan', kind: 'bot', href: '/burmonte',
+    state: !wa ? 'unknown' : wa.ready ? 'ok' : wa.paired ? 'warning' : 'down',
+    summary: !wa ? unknownHere : wa.ready ? 'Client bot online on WhatsApp.' : wa.paired ? 'WhatsApp session is starting or reconnecting.' : 'WhatsApp is not connected (scan the QR in the Burmonte console).',
+    details: wa ? { 'WhatsApp': wa.ready ? 'connected' : wa.paired ? 'starting' : 'not connected' } : {} });
+  contains('whagwan', 'bot:primary');
+  node({ id: 'ext:whatsapp', label: 'WhatsApp', layer: 3, parent: 'bot:primary', kind: 'external', state: !wa ? 'unknown' : wa.ready ? 'ok' : 'down',
+    summary: 'WhatsApp Web session (whatsapp-web.js, an unofficial library).', details: { 'Connector': 'whatsapp-web.js' } });
+  contains('bot:primary', 'ext:whatsapp');
+  edge({ from: 'ext:whatsapp', to: 'bot:primary', kind: 'data', label: 'Customer messages in, replies out', state: !wa ? 'unknown' : wa.ready ? 'active' : 'down', source: 'Eden WhatsApp client' });
+  const versions = inEden ? (eden.configVersions || []) : null;
+  node({ id: 'whagwan:playbook', label: 'Sales playbook', layer: 2, parent: 'whagwan', kind: 'config',
+    state: !versions ? 'unknown' : versions.length ? 'ok' : 'warning',
+    summary: 'Burmonte\'s script, prices and rules. Every edit is saved as a version; the client-approved copy is restorable.',
+    details: versions ? { 'Saved versions': String(versions.length), 'First baseline': versions.some((v) => v.kind === 'baseline') ? 'kept' : 'not recorded', 'Approved reference': versions.some((v) => v.kind === 'reference') ? 'available' : 'not registered', 'Live files match': (versions.find((v) => v.current) || {}).id || 'no saved version' } : {} });
+  contains('whagwan', 'whagwan:playbook');
+  edge({ from: 'whagwan:playbook', to: 'bot:primary', kind: 'data', label: 'Script, prices and rules (versioned)', state: versions ? 'ok' : 'unknown', source: 'configuration versions' });
+  node({ id: 'whagwan:followups', label: 'Follow-ups', layer: 2, parent: 'whagwan', kind: 'service', state: inEden ? 'ok' : 'unknown',
+    summary: 'Scripted follow-ups to quiet leads; skips anyone who said they are going to sleep.' });
+  contains('whagwan', 'whagwan:followups');
+  edge({ from: 'whagwan:followups', to: 'ext:whatsapp', kind: 'data', label: 'Follow-up messages to quiet leads (script, no AI)', state: !wa ? 'unknown' : wa.ready ? 'ok' : 'idle', source: 'cold-lead watcher' });
+  for (const b of (inEden ? eden.businesses || [] : [])) {
+    const id = 'bot:' + safeId(b.id);
+    if (nodes.has(id)) continue;
+    node({ id, label: clip(b.label || b.id, 40), layer: 2, parent: 'whagwan', kind: 'bot', state: b.connected ? 'ok' : 'off',
+      summary: b.connected ? 'Business bot with an open WhatsApp session.' : 'Business bot without an open session.', href: '/business?business=' + encodeURIComponent(b.id) });
+    contains('whagwan', id);
+  }
+
+  // ---- AI models (providers) and their outside APIs
+  const providers = inEden ? eden.providers || [] : null;
+  if (providers) for (const p of providers) {
+    const id = 'provider:' + safeId(p.id);
+    node({ id, label: clip(p.model || p.id, 40), layer: 2, parent: 'models', kind: 'provider',
+      state: !p.enabled ? 'off' : p.configured ? (p.healthy === false ? 'warning' : 'ok') : 'off',
+      summary: (p.adapter || 'model') + ' provider' + (p.configured ? '' : ' (no credential set)'),
+      details: { 'Adapter': p.adapter || '?', 'Model': p.model || '?', 'Enabled': p.enabled ? 'yes' : 'no', 'Credential set': p.configured ? 'yes' : 'no' } });
+    contains('models', id);
+    const ext = 'ext:api:' + safeId(p.adapter || 'model');
+    node({ id: ext, label: ({ gemini: 'Google Gemini API', openai: 'OpenAI-compatible API', ollama: 'Local model server' })[p.adapter] || (p.adapter + ' API'), layer: 3, parent: id, kind: 'external', state: 'unknown', summary: 'Outside model service.' });
+    if (!edges.some((e) => e.kind === 'contains' && e.to === ext)) contains(id, ext);
+    edge({ from: id, to: ext, kind: 'calls', label: 'Model requests (prompts out, answers back)', state: p.enabled && p.configured ? 'ok' : 'off', source: 'provider router' });
+    if (nodes.get(ext).state === 'unknown' && p.enabled && p.configured) nodes.get(ext).state = 'ok';
+  }
+  const primaryBot = inEden ? (eden.bots || []).find((b) => b.id === 'business:primary' || b.id === 'primary') : null;
+  edge({ from: 'bot:primary', to: 'models', kind: 'calls', label: 'Reply drafts for questions the script does not answer', state: providers ? (providers.some((p) => p.enabled && p.configured) ? 'ok' : 'off') : 'unknown', source: 'provider router',
+    metrics: primaryBot ? { 'Providers': String((primaryBot.providers || []).length) } : {} });
+  edge({ from: 'eden', to: 'models', kind: 'calls', label: 'Eden console answers', state: providers ? (providers.some((p) => p.enabled && p.configured) ? 'ok' : 'off') : 'unknown', source: 'Eden console' });
+  if (providers) nodes.get('models').state = providers.some((p) => p.enabled && p.configured) ? 'ok' : 'off';
+
+  // ---- Chappa
+  const tools = inEden ? eden.chappaTools || [] : null;
+  const ge = inEden ? eden.godsEye || {} : null;
+  node({ id: 'chappa:nose', label: 'Nose', layer: 2, parent: 'chappa', kind: 'skill', state: inEden ? 'ok' : 'unknown', href: '/chappa/',
+    summary: 'Investigations of authorized targets: domains, IPs, usernames, photo metadata.' });
+  node({ id: 'chappa:redeye', label: 'God\'s Red Eye', layer: 2, parent: 'chappa', kind: 'skill', state: inEden ? 'ok' : 'unknown',
+    summary: 'Fuses an investigation\'s findings into places, a map view and reports.' });
+  node({ id: 'chappa:godseye', label: 'God\'s Eye View', layer: 2, parent: 'chappa', kind: 'skill', state: !ge ? 'unknown' : ge.built ? 'ok' : 'off',
+    summary: ge && ge.built ? 'The 3D globe (Bilawal Sidhu, MIT), served by Eden from its built files.' : 'The 3D globe is not installed.', details: ge ? { 'Served': ge.built ? 'built files at /chappa/viewer/' : 'not available' } : {} });
+  node({ id: 'chappa:tools', label: 'Security tools', layer: 2, parent: 'chappa', kind: 'skill',
+    state: !tools ? 'unknown' : tools.some((t) => t.ready || t.state === 'ready' || t.available) ? 'ok' : tools.length ? 'warning' : 'off',
+    summary: tools ? tools.length + ' tools registered for Chappa\'s command jobs.' : unknownHere });
+  for (const id of ['chappa:nose', 'chappa:redeye', 'chappa:godseye', 'chappa:tools']) contains('chappa', id);
+  for (const t of (tools || []).slice(0, 40)) {
+    const id = 'tool:' + safeId(t.id);
+    const ready = t.ready === true || t.state === 'ready' || t.available === true;
+    node({ id, label: clip(t.id, 30), layer: 3, parent: 'chappa:tools', kind: 'tool', state: ready ? 'ok' : 'off',
+      summary: ready ? 'Installed and allowed.' : clip(t.reason || 'Not installed on this server.', 160), details: { 'Program': clip(t.binary || t.id, 60) } });
+    contains('chappa:tools', id);
+  }
+  node({ id: 'ext:osint', label: 'Public sources', layer: 3, parent: 'chappa:nose', kind: 'external', state: inEden ? 'ok' : 'unknown',
+    summary: 'DNS, certificate logs, IP location and other public lookups used by Nose.' });
+  contains('chappa:nose', 'ext:osint');
+  node({ id: 'ext:imagery', label: 'Map imagery', layer: 3, parent: 'chappa:godseye', kind: 'external', state: ge && ge.built ? 'ok' : 'unknown',
+    summary: 'Satellite imagery and terrain tiles the globe loads in the browser.' });
+  contains('chappa:godseye', 'ext:imagery');
+  edge({ from: 'chappa:nose', to: 'ext:osint', kind: 'calls', label: 'Lookups of the authorized target', state: inEden ? 'ok' : 'unknown', source: 'Nose' });
+  edge({ from: 'chappa:nose', to: 'chappa:redeye', kind: 'data', label: 'Investigation results (entities, findings, sources)', state: inEden ? 'ok' : 'unknown', source: 'Nose' });
+  edge({ from: 'chappa:redeye', to: 'chappa:godseye', kind: 'data', label: 'Fused view: camera and location pins', state: ge ? (ge.built ? 'ok' : 'off') : 'unknown', source: 'God\'s Red Eye' });
+  edge({ from: 'ext:imagery', to: 'chappa:godseye', kind: 'data', label: 'Imagery and terrain tiles', state: ge && ge.built ? 'ok' : 'unknown', source: 'browser' });
+
+  // ---- Quantgent
+  const qg = inEden ? eden.quantgent || {} : null;
+  node({ id: 'qg:engine', label: 'Paper trading', layer: 2, parent: 'quantgent', kind: 'service', state: !qg ? 'unknown' : qg.mounted ? 'ok' : 'off',
+    summary: 'Strategies, risk checks and paper trades. Real-money trading is off.', href: '/quantgent/' });
+  contains('quantgent', 'qg:engine');
+  node({ id: 'ext:deriv', label: 'Deriv', layer: 3, parent: 'qg:engine', kind: 'external', state: 'unknown', summary: 'Broker connection for market data and (only when armed by the owner) orders.' });
+  contains('qg:engine', 'ext:deriv');
+  edge({ from: 'ext:deriv', to: 'qg:engine', kind: 'data', label: 'Market data; orders only when the owner arms live trading (off)', state: 'unknown', source: 'Quantgent' });
+  if (qg) nodes.get('quantgent').state = qg.mounted ? 'ok' : 'off';
+
+  // ---- Eden's brain
+  const hermes = inEden ? eden.hermes || {} : null;
+  node({ id: 'brain:hermes', label: 'Hermes engine', layer: 2, parent: 'brain', kind: 'engine',
+    state: !hermes ? 'unknown' : hermes.healthy ? 'ok' : hermes.configured ? 'down' : 'off',
+    summary: !hermes ? unknownHere : hermes.healthy ? 'Hermes Agent is running and answering.' : hermes.configured ? 'Configured, but Hermes did not answer its health check.' : 'In the repository (ElevEden Platform/eden-agent), not running yet.',
+    details: hermes ? { 'Vendored version': hermes.version || 'not on this disk', 'API configured': hermes.configured ? 'yes' : 'no', 'Health': hermes.healthy ? 'ok' : hermes.configured ? 'no answer' : 'not running' } : {} });
+  node({ id: 'brain:persona', label: 'Eden persona', layer: 2, parent: 'brain', kind: 'config', state: inEden ? (eden.persona ? 'ok' : 'off') : 'unknown',
+    summary: 'Who Eden is and the lines it never crosses (hermes/SOUL.md), plus AGENTS.md for working on the code.' });
+  node({ id: 'brain:rea', label: 'REA', layer: 2, parent: 'brain', kind: 'skill', state: inEden ? (eden.rea ? 'off' : 'unknown') : 'unknown',
+    summary: eden && eden.rea ? 'Reverse-engineering MCP (morluto/rea 6.5.0) in the repository; not wired into Eden yet.' : 'Not found on this server.' });
+  for (const id of ['brain:hermes', 'brain:persona', 'brain:rea']) contains('brain', id);
+  edge({ from: 'brain:persona', to: 'brain:hermes', kind: 'data', label: 'Identity and rules (SOUL.md, AGENTS.md)', state: hermes && hermes.configured ? 'ok' : 'off', source: 'Eden repository' });
+  if (hermes) nodes.get('brain').state = hermes.healthy ? 'ok' : 'off';
+
+  // ---- Angel: board, runner, agents, tasks, repository
+  const tasks = board ? board.tasks || [] : [];
+  const open = tasks.filter((t) => t.status !== 'done');
+  node({ id: 'angel:board', label: 'Task board', layer: 2, parent: 'angel', kind: 'service', state: board ? (open.some((t) => t.status === 'claimed') ? 'active' : 'ok') : 'unknown', href: '/angel',
+    summary: board ? open.length + ' open tasks, ' + tasks.filter((t) => t.status === 'review').length + ' waiting for your review.' : 'Board not readable.',
+    details: board ? { 'Open': String(tasks.filter((t) => t.status === 'open').length), 'In progress': String(tasks.filter((t) => t.status === 'claimed').length), 'Waiting for review': String(tasks.filter((t) => t.status === 'review').length), 'Done': String(tasks.filter((t) => t.status === 'done').length) } : {} });
+  contains('angel', 'angel:board');
+  node({ id: 'ext:github', label: 'GitHub', layer: 3, parent: 'angel', kind: 'external', state: repo ? 'ok' : 'unknown',
+    summary: repo ? 'Repository ' + (repo.remote ? repo.remote.replace(/^https?:\/\/[^/]+\//, '').replace(/\.git$/, '') : repo.root) + ', branch ' + repo.branch + '.' : 'Repository not readable.',
+    details: repo ? { 'Branch': repo.branch, 'Uncommitted changes': String(repo.changed), 'Latest commit': repo.commits && repo.commits[0] ? repo.commits[0].hash + ' ' + clip(repo.commits[0].subject, 70) : 'none' } : {} });
+  contains('angel', 'ext:github');
+  const runnerAgents = (runners && runners.agents) || {};
+  const agentIds = [...new Set([...Object.keys((board && board.agents) || {}), ...Object.keys(runnerAgents)])];
+  for (const id of agentIds) {
+    const a = (board && board.agents && board.agents[id]) || {};
+    const r = runnerAgents[id] || {};
+    const presence = r.running ? 'active' : a.presence === 'active' ? 'active' : a.presence === 'idle' ? 'idle' : a.presence === 'offline' ? 'idle' : 'off';
+    const nid = 'agent:' + safeId(id);
+    node({ id: nid, label: clip(a.name || (id === 'hermes' ? 'Hermes (Eden)' : id), 30), layer: 2, parent: 'angel', kind: 'agent', state: presence,
+      summary: clip(a.role || (id === 'hermes' ? 'Eden\'s brain as a board agent' : 'Agent'), 120),
+      details: { 'Seen': a.lastSeen ? Math.round((now - a.lastSeen) / 60000) + ' min ago' : 'never', 'Current task': a.task || 'none', 'Auto-launch': r.enabled ? 'on' : 'off', 'Running now': r.running ? 'yes' : 'no' } });
+    contains('angel', nid);
+    const mine = open.filter((t) => t.owner === id || t.handoffTo === id || (t.status === 'open' && (t.for === id)));
+    edge({ from: 'angel:board', to: nid, kind: 'delegates', label: mine.length ? mine.length + ' task(s) for this agent' : 'No tasks for this agent now', state: mine.some((t) => t.status === 'claimed') ? 'active' : mine.length ? 'ok' : 'idle', source: 'Angel board',
+      metrics: { 'Tasks': String(mine.length) } });
+  }
+  if (nodes.has('agent:hermes')) edge({ from: 'agent:hermes', to: 'brain:hermes', kind: 'delegates', label: 'Board tasks handed to Hermes through its API', state: hermes && hermes.healthy ? 'ok' : 'off', source: 'Angel runner' });
+  edge({ from: 'angel', to: 'ext:github', kind: 'data', label: 'Commits and branch status', state: repo ? 'ok' : 'unknown', source: 'git' });
+  if (board) nodes.get('angel').state = open.some((t) => t.status === 'claimed') ? 'active' : 'ok';
+
+  // Tasks (shown in the Delegation view): who works on what, and where the work lands.
+  for (const t of open.slice(0, 60)) {
+    const nid = 'task:' + safeId(t.id);
+    const review = t.status === 'review';
+    node({ id: nid, label: t.id + ' ' + clip(t.title, 32), layer: 3, parent: 'angel:board', kind: 'task', view: 'delegation',
+      state: t.status === 'claimed' ? 'active' : review ? 'warning' : 'idle',
+      summary: clip(t.title, 140) + (review ? ' (waiting for your approval)' : ''),
+      details: { 'Status': review ? 'waiting for your review' : t.status, 'Priority': t.priority || 'normal', 'Owner': t.owner || 'unclaimed', 'Files': (t.files || []).slice(0, 6).join(', ') || 'not listed' } });
+    contains('angel:board', nid);
+    if (t.owner && nodes.has('agent:' + safeId(t.owner))) edge({ from: 'agent:' + safeId(t.owner), to: nid, kind: 'delegates', label: review ? 'Finished; waiting for your approval' : 'Working on this task', state: t.status === 'claimed' ? 'active' : 'ok', source: 'Angel board', view: 'delegation' });
+    const areas = [...new Set((t.files || []).map(areaForFile))];
+    for (const area of areas.length ? areas : []) edge({ from: nid, to: area, kind: 'changes', label: 'Changes ' + (t.files || []).filter((f) => areaForFile(f) === area).slice(0, 4).join(', '), state: t.status === 'claimed' ? 'active' : 'idle', source: 'task file list', view: 'delegation' });
+  }
+
+  // A domain is at least as "active" as its busiest child.
+  for (const n of nodes.values()) if (n.layer === 1 && n.state === 'unknown') {
+    const kids = [...nodes.values()].filter((c) => c.parent === n.id && c.state !== 'unknown');
+    if (kids.length) n.state = kids.reduce((best, c) => (STATE_RANK[c.state] > STATE_RANK[best] ? c.state : best), 'unknown');
+  }
+  return { generatedAt: new Date(now).toISOString(), inEden, nodes: [...nodes.values()], edges };
+}
+
+module.exports = { buildNetwork, areaForFile, STATE_RANK };
