@@ -406,6 +406,54 @@ app.post('/api/eden/web/fetch', express.json({ limit: '16kb' }), async (req, res
   }
 });
 
+// ---- HERMES SYSTEM MANIPULATION TOOLS (Linux & Windows Shell, File & Telemetry) ----
+app.get('/api/eden/hermes/system-info', (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const { getSystemInfo } = require('./modules/platform/hermesSystemTools');
+    res.json(getSystemInfo());
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+app.post('/api/eden/hermes/exec', express.json({ limit: '32kb' }), async (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const { executeCommand } = require('./modules/platform/hermesSystemTools');
+    const result = await executeCommand(req.body?.command, {
+      cwd: req.body?.cwd,
+      timeoutMs: req.body?.timeoutMs ? Number(req.body.timeoutMs) : 25000,
+    });
+    guiLog('⚡ Hermes executed: "' + String(req.body?.command || '').slice(0, 80) + '" -> exit ' + result.exitCode + ' (' + result.durationMs + 'ms)', result.ok ? '#2fcb92' : '#ff6b5b');
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+app.post('/api/eden/hermes/file/read', express.json({ limit: '16kb' }), (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const { readFile } = require('./modules/platform/hermesSystemTools');
+    const result = readFile(req.body?.path, { maxBytes: req.body?.maxBytes });
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+app.get('/api/eden/hermes/file/list', (req, res) => {
+  if (req.actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const { listDirectory } = require('./modules/platform/hermesSystemTools');
+    const result = listDirectory(req.query?.path || '.');
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
 // ---- EDEN AGENT WHATSAPP BRIDGE & WAKE-WORD ROUTER ("Hey Eden" / "Yow Eden" + [Eden] Tagging) ----
 const { createEdenWakeRouter } = require('./modules/platform/edenWakeRouter');
 const edenWakeRouter = createEdenWakeRouter({

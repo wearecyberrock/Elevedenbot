@@ -24,6 +24,7 @@
   .btn.w{border-color:#f2a33a66;color:var(--warn);background:#f2a33a14}
   .btn.r{border-color:#ff6b5b66;color:var(--bad);background:#ff6b5b14}
   .btn.active{border-color:var(--cyan);background:#33c3f024;color:#fff;box-shadow:0 0 14px #33c3f033}
+  .btn-sm{padding:4px 8px;font-size:11.5px;border-radius:7px}
   main{max-width:1440px;margin:0 auto;padding:22px 24px 64px;display:grid;gap:18px}
   .hero{background:linear-gradient(135deg,#0f1938,#131b3aee);border:1px solid #33c3f044;border-radius:18px;padding:20px 22px;display:grid;grid-template-columns:1.4fr 1fr;gap:18px;align-items:center}
   @media(max-width:960px){.hero,.grid2{grid-template-columns:1fr!important}}
@@ -31,11 +32,11 @@
   h1{font:800 26px/1.2 var(--sans);margin-bottom:8px}
   .respect-box{background:#081024;border:1px solid #f2c14e55;border-radius:14px;padding:14px 16px;font-size:13px}
   .respect-box b{color:var(--gold)}
-  .grid2{display:grid;grid-template-columns:1.1fr 1fr;gap:18px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
   .card h2{font:700 12px var(--mono);letter-spacing:1.6px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
-  .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+  .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:10px}
   .stat{background:#091024;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
   .stat small{display:block;font:600 11px var(--mono);color:var(--faint);text-transform:uppercase}
   .stat b{font:700 16px var(--mono);color:var(--ink)}
@@ -46,6 +47,14 @@
   .msg .who{font:700 11px var(--mono);color:var(--cyan);display:block;margin-bottom:4px}
   input,textarea{width:100%;background:#091024;border:1px solid var(--line2);color:var(--ink);border-radius:10px;padding:10px 12px;font:inherit}
   .prop{background:#091024;border:1px solid var(--line2);border-radius:12px;padding:12px;margin-top:8px}
+  /* Terminal & OS Manipulation Deck */
+  .term-box{background:#040711;border:1px solid #33c3f044;border-radius:12px;padding:12px;font:12px/1.5 var(--mono);color:#92e7ff;max-height:300px;overflow-y:auto;white-space:pre-wrap;word-break:break-all}
+  .term-box .prompt-line{color:#2fcb92;font-weight:700}
+  .term-box .err-line{color:#ff6b5b}
+  .pill-cmd{font:600 11px var(--mono);background:#0f1836;border:1px solid #33c3f055;color:#8fe3ff;padding:4px 8px;border-radius:6px;cursor:pointer}
+  .pill-cmd:hover{border-color:var(--cyan);background:#33c3f022;color:#fff}
+  .file-item{display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border-radius:6px;cursor:pointer;font:12px var(--mono);color:var(--muted)}
+  .file-item:hover{background:#ffffff0f;color:#fff}
 </style>
 </head>
 <body>
@@ -58,17 +67,17 @@
   <a class="btn" href="/system">⚙ System Hub</a>
   <a class="btn" href="/angel">🪽 Angel Board</a>
   <a class="btn" href="/angel/network">◎ Angel Network</a>
-  <a class="btn" id="rawHermesPortBtn" href="http://127.0.0.1:8642/v1/models" target="_blank" rel="noopener" title="Direct local Hermes Agent API/Web port (:8642)">↗ Raw Hermes Port (:8642)</a>
   <a class="btn p" href="https://github.com/NousResearch/hermes-agent" target="_blank" rel="noopener">★ NousResearch Original Repo ↗</a>
 </header>
 
 <main>
+  <!-- Hero Section -->
   <section class="hero">
     <div>
       <div class="eyebrow">Sovereign Brain Node · Self-Aware Architecture</div>
       <h1>Eden Agent — Powered by NousResearch Hermes Agent</h1>
       <p style="color:var(--muted);max-width:760px">
-        This is the unified control interface for <b>Eden's Brain Node</b>. Out of full respect for the original developers at <b>NousResearch</b>, Eden runs the vendored <b>Hermes Agent (<code>v0.22.2</code>, MIT License)</b> architecture fused with ElevEden's 3-Way KVM2 Power-Saver Controller, Sekki Active Defense, 207-tool REA Reverse-Engineering MCP Skill, and the <b>Propose → Read → Say Yes</b> server code governance gate.
+        This is the unified control interface for <b>Eden's Brain Node</b>. Out of full respect for the original developers at <b>NousResearch</b>, Eden runs the vendored <b>Hermes Agent (<code>v0.22.2</code>, MIT License)</b> architecture fused with ElevEden's 3-Way KVM2 Power-Saver Controller, Sekki Active Defense, 207-tool REA Reverse-Engineering MCP Skill, native Linux &amp; Windows system manipulation tools, and the <b>Propose → Read → Say Yes</b> server code governance gate.
       </p>
       <div class="row" style="margin-top:14px">
         <button class="btn g" id="askSelfBtn">🧠 Ask Eden: "Who are you &amp; who built your brain?"</button>
@@ -87,6 +96,66 @@
     </div>
   </section>
 
+  <!-- Live System Telemetry Bar -->
+  <section class="card" style="padding:14px 18px">
+    <h2><span>🖥️ Live Host Server Telemetry (Linux &amp; Windows Grounding)</span><span id="hostPlatformBadge" class="badge">PROBING HOST…</span></h2>
+    <div class="kv">
+      <div class="stat"><small>Operating System</small><b id="stOs">—</b></div>
+      <div class="stat"><small>Hostname / Node</small><b id="stHostname">—</b></div>
+      <div class="stat"><small>RAM (Used / Total)</small><b id="stRam">—</b></div>
+      <div class="stat"><small>CPU Cores &amp; Load</small><b id="stCpu">—</b></div>
+      <div class="stat"><small>Process Uptime (PID)</small><b id="stUptime">—</b></div>
+    </div>
+  </section>
+
+  <!-- System Manipulation Deck: Terminal & File Explorer -->
+  <div class="grid2">
+    <!-- Interactive Shell / Command Execution -->
+    <section class="card">
+      <h2><span>⚡ Interactive Hermes System Terminal</span><span class="badge ok">HOST SHELL READY</span></h2>
+      <p style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Execute system manipulation commands directly on the server host (Linux Bash on Hostinger VPS or Windows PowerShell locally):</p>
+      
+      <div class="row" style="margin-top:4px;gap:6px">
+        <span class="pill-cmd" data-cmd="systemctl status eleveden --no-pager">systemctl status</span>
+        <span class="pill-cmd" data-cmd="git status">git status</span>
+        <span class="pill-cmd" data-cmd="git log -n 5 --oneline">git log</span>
+        <span class="pill-cmd" data-cmd="df -h">df -h</span>
+        <span class="pill-cmd" data-cmd="free -m || Get-Process">memory</span>
+        <span class="pill-cmd" data-cmd="uptime">uptime</span>
+        <span class="pill-cmd" data-cmd="journalctl -u eleveden -n 20 --no-pager">bot logs</span>
+      </div>
+
+      <div class="term-box" id="termOutput" style="margin-top:10px">Hermes Host Terminal online. Click a quick command or type below to run directly on the host...</div>
+
+      <form id="termForm" style="display:flex;gap:8px;margin-top:10px">
+        <input id="termInput" placeholder="Enter shell command (e.g. systemctl status eleveden, ls -la, git diff)..." style="font-family:var(--mono);font-size:12.5px" autocomplete="off">
+        <button class="btn p" type="submit" id="termRunBtn">Run ↵</button>
+      </form>
+    </section>
+
+    <!-- File Browser & Code Inspector -->
+    <section class="card">
+      <h2><span>📁 Hermes File &amp; Code Inspector</span><span class="badge">WORKSPACE</span></h2>
+      <p style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Inspect files and server configurations directly through Hermes:</p>
+      
+      <div style="display:flex;gap:8px;margin-bottom:8px">
+        <input id="filePathInput" value="." placeholder="Directory path (e.g. . or modules or logs)" style="font-family:var(--mono);font-size:12px;padding:6px 10px">
+        <button class="btn btn-sm" id="btnListDir">List ↵</button>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1.6fr;gap:10px;min-height:220px">
+        <div id="fileList" style="background:#080e22;border:1px solid var(--line);border-radius:10px;padding:8px;max-height:240px;overflow-y:auto">
+          <div style="color:var(--faint);font-size:12px">Loading files…</div>
+        </div>
+        <div style="display:flex;flex-direction:column">
+          <div id="fileViewerHead" style="font:700 11.5px var(--mono);color:var(--cyan);margin-bottom:4px">No file selected</div>
+          <pre id="fileViewerContent" style="flex:1;background:#050814;border:1px solid var(--line);border-radius:10px;padding:8px;font:11.5px/1.4 var(--mono);color:#a8c4f0;max-height:215px;overflow:auto;white-space:pre-wrap">Click a file on the left to read its live content.</pre>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 3-Way Power Controller & WhatsApp Bridge -->
   <div class="grid2">
     <section class="card">
       <h2><span>⚡ 3-Way KVM2 Power Controller &amp; Sekki Defense</span><span id="ctlStateText" style="color:var(--cyan)">SLEEPING (0% IDLE CPU)</span></h2>
@@ -122,11 +191,12 @@
     </section>
   </div>
 
+  <!-- Chat Console with Hermes Self-Awareness & Autonomous Tools -->
   <section class="card">
     <h2><span>💬 Self-Aware Eden · Hermes Brain Console</span><span style="color:var(--good)">Attributed to NousResearch Hermes Agent v0.22.2</span></h2>
     <div class="chat-box" id="chatBox"></div>
     <form id="chatForm" style="display:flex;gap:10px;margin-top:12px">
-      <input id="chatInput" placeholder="Ask Eden about itself, its NousResearch Hermes brain, its organs, or server status…" autocomplete="off">
+      <input id="chatInput" placeholder="Ask Hermes about itself, run a command ($ ps aux), inspect files, or check server status…" autocomplete="off">
       <button class="btn p" type="submit">Ask Brain →</button>
     </form>
   </section>
@@ -151,6 +221,128 @@
     $('chatBox').scrollTop = $('chatBox').scrollHeight;
   }
 
+  // Load Host Telemetry
+  async function loadSystemInfo() {
+    try {
+      const res = await fetch('/api/eden/hermes/system-info', { headers });
+      if (!res.ok) return;
+      const s = await res.json();
+      $('hostPlatformBadge').textContent = s.isLinux ? 'LINUX HOSTINGER VPS' : 'WINDOWS HOST';
+      $('hostPlatformBadge').className = 'badge ok';
+      $('stOs').textContent = (s.isLinux ? 'Linux ' : 'Windows ') + s.release + ' (' + s.arch + ')';
+      $('stHostname').textContent = s.hostname;
+      $('stRam').textContent = s.memory.usedMb + ' / ' + s.memory.totalMb + ' MB (' + s.memory.percentUsed + '%)';
+      $('stCpu').textContent = s.cpu.count + ' vCPU (' + s.cpu.loadAvg1m + ' load)';
+      $('stUptime').textContent = Math.round(s.processUptimeSeconds / 60) + 'm (PID ' + s.pid + ')';
+    } catch {}
+  }
+
+  // Run Terminal Command
+  async function runCommand(cmd) {
+    if (!cmd) return;
+    const term = $('termOutput');
+    const line = document.createElement('div');
+    line.className = 'prompt-line';
+    line.textContent = '$ ' + cmd;
+    term.append(line);
+    term.scrollTop = term.scrollHeight;
+
+    $('termRunBtn').disabled = true;
+    $('termRunBtn').textContent = '…';
+    try {
+      const res = await fetch('/api/eden/hermes/exec', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ command: cmd })
+      });
+      const d = await res.json();
+      const out = document.createElement('div');
+      out.textContent = (d.stdout || '') + (d.stderr ? '\n' + d.stderr : '') + `\n[exit: ${d.exitCode} in ${d.durationMs}ms]`;
+      if (!d.ok) out.className = 'err-line';
+      term.append(out);
+      term.scrollTop = term.scrollHeight;
+    } catch (e) {
+      const err = document.createElement('div');
+      err.className = 'err-line';
+      err.textContent = 'Command execution error: ' + e.message;
+      term.append(err);
+    } finally {
+      $('termRunBtn').disabled = false;
+      $('termRunBtn').textContent = 'Run ↵';
+    }
+  }
+
+  $('termForm').onsubmit = (e) => {
+    e.preventDefault();
+    const cmd = $('termInput').value.trim();
+    if (!cmd) return;
+    $('termInput').value = '';
+    runCommand(cmd);
+  };
+
+  document.querySelectorAll('.pill-cmd').forEach(p => {
+    p.onclick = () => {
+      const cmd = p.dataset.cmd;
+      $('termInput').value = cmd;
+      runCommand(cmd);
+    };
+  });
+
+  // Directory Listing & File Viewer
+  async function loadDir(relPath = '.') {
+    const list = $('fileList');
+    list.innerHTML = '<div style="color:var(--faint)">Loading…</div>';
+    try {
+      const res = await fetch('/api/eden/hermes/file/list?path=' + encodeURIComponent(relPath), { headers });
+      const d = await res.json();
+      if (!res.ok || !d.ok) {
+        list.innerHTML = '<div style="color:var(--bad)">' + (d.error || 'Failed to list directory') + '</div>';
+        return;
+      }
+      list.innerHTML = '';
+      (d.items || []).forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'file-item';
+        row.textContent = (item.isDirectory ? '📁 ' : '📄 ') + item.name;
+        row.onclick = () => {
+          if (item.isDirectory) {
+            $('filePathInput').value = item.path;
+            loadDir(item.path);
+          } else {
+            readFile(item.path);
+          }
+        };
+        list.append(row);
+      });
+    } catch (e) {
+      list.innerHTML = '<div style="color:var(--bad)">' + e.message + '</div>';
+    }
+  }
+
+  async function readFile(relPath) {
+    $('fileViewerHead').textContent = '📄 ' + relPath;
+    $('fileViewerContent').textContent = 'Reading…';
+    try {
+      const res = await fetch('/api/eden/hermes/file/read', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ path: relPath })
+      });
+      const d = await res.json();
+      if (!res.ok || !d.ok) {
+        $('fileViewerContent').textContent = 'Error: ' + (d.error || 'Could not read file');
+        return;
+      }
+      $('fileViewerHead').textContent = `📄 ${relPath} (${d.size} bytes)`;
+      $('fileViewerContent').textContent = d.content;
+    } catch (e) {
+      $('fileViewerContent').textContent = 'Error reading file: ' + e.message;
+    }
+  }
+
+  $('btnListDir').onclick = () => loadDir($('filePathInput').value.trim() || '.');
+
+  // Status & Proposals
   async function loadStatus() {
     try {
       const [stRes, waRes, prRes] = await Promise.all([
@@ -241,6 +433,11 @@
 
   async function askBrain(q) {
     addMsg('me', q);
+    // If the query starts with '$ ' or 'cmd: ', also execute in terminal
+    if (q.startsWith('$ ') || q.startsWith('cmd: ')) {
+      const rawCmd = q.replace(/^(\$\s*|cmd:\s*)/, '');
+      runCommand(rawCmd);
+    }
     const r = await fetch('/api/eden/chat', { method: 'POST', headers, body: JSON.stringify({ message: q, history: [] }) });
     const d = await r.json();
     addMsg('eden', d.reply || d.error || 'No response.');
@@ -257,6 +454,8 @@
   $('askSelfBtn').onclick = () => askBrain('Who are you, are you self-aware, and are you powered by Hermes from NousResearch?');
 
   loadStatus();
+  loadSystemInfo();
+  loadDir('.');
   askBrain('Who are you and who built your brain?');
 })();
 </script>
