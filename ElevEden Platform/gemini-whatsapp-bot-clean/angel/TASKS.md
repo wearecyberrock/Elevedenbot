@@ -1,6 +1,6 @@
 # Angel task board
 
-_Snapshot 2026-10-18T12:39:20.095Z. The live board is angel/board.json (local)._
+_Snapshot 2026-10-18T19:04:56.339Z. The live board is angel/board.json (local)._
 
 ## Agents
 
@@ -9,7 +9,7 @@ _Snapshot 2026-10-18T12:39:20.095Z. The live board is angel/board.json (local)._
 | Claude Code | Builder & reviewer | this computer | - |
 | Antigravity | Builder | this computer | - |
 | Codex (GPT Pro) | Builder & researcher | cloud | - |
-| hermes | Agent | unknown | T-006 |
+| hermes | Agent | unknown | T-008 |
 
 ## Tasks
 
@@ -20,7 +20,7 @@ _Snapshot 2026-10-18T12:39:20.095Z. The live board is angel/board.json (local)._
 | T-003 | done | high | hermes | [Proposal P-002] Repair real Hermes connection for existing WhatsApp |
 | T-004 | blocked | normal | hermes | Apply approved P-002 WhatsApp Hermes repair |
 | T-005 | done | high | hermes | [Proposal P-003] Chat-scoped cmdtalk/cmdshut and clear Eden identity/UI |
-| T-006 | claimed | normal | hermes | Implement approved P-003 Eden chat modes and persona/UI |
+| T-006 | blocked | normal | hermes | Implement approved P-003 Eden chat modes and persona/UI |
 | T-007 | done | high | hermes | [Proposal P-004] Integrate clearance-aware Eden dashboard and protect manager controls |
 | T-008 | claimed | normal | hermes | Apply approved P-004 dashboard clearance and monitoring integration |
 | T-009 | done | high | hermes | [Proposal P-005] Make monitoring and co-audit coverage honest and tool-free |
@@ -31,6 +31,10 @@ _Snapshot 2026-10-18T12:39:20.095Z. The live board is angel/board.json (local)._
 | T-014 | blocked | high | hermes | Audit Burmonte customer-service funnel and launch readiness |
 | T-015 | open | high | hermes | [Proposal P-009] Platform release hardening: Burmonte service funnel, safe providers and cross-app verification |
 | T-016 | review | high | hermes | [Proposal P-010] Link owner CLI and WhatsApp through controlled shared memory |
+| T-017 | claimed | high | hermes | [Proposal P-011] Angel Git-coordinated agent team and evidence-backed command network |
+| T-018 | done | high | hermes | [Proposal P-012] Owner-only Antigravity fallback for Eden when Hermes inference is unavailable |
+| T-019 | done | normal | hermes | Implement approved P-012 Antigravity fallback |
+| T-020 | review | high | hermes | [Proposal P-013] Show verified responding model on Eden WhatsApp replies |
 
 ## Task details (unfinished work)
 
@@ -52,7 +56,7 @@ Owner approved P-002 in CLI. Implement, test and verify existing WhatsApp Hermes
 
 ### T-006 — Implement approved P-003 Eden chat modes and persona/UI
 
-- Status: claimed · Priority: normal · For: hermes
+- Status: blocked · Priority: normal · For: hermes
 - Files: modules/platform/edenWhatsAppBridge.js, modules/platform/hermesBrain.js, hermes/SOUL.md, public/hermes-ui.html, tests/test_hermes_cli_bridge.js, tests/test_eden_chat_modes.js
 
 Owner approved P-003 in CLI. Implement exact per-chat cmdtalk/cmdshut with owner authentication, conversational-only isolated participant runtime, natural Eden persona, UI refresh and regression tests. Verify live service without unsolicited contact messages.
@@ -102,3 +106,29 @@ Tests: Unit tests for owner-only access, concurrent atomic writes, secret exclus
 
 What Hermes plans to do:
 Keep CLI and WhatsApp as separate safe sessions. Add an owner-only continuity store with explicitly selected facts and sanitized task handoff summaries; exclude credentials and private customer/group history. Use atomic updates and a single-writer/import boundary rather than symlinking Hermes memories or pointing concurrent agents at the same writable home. Make selected CLI handoffs readable by the authenticated WhatsApp owner runtime while denying shared/group conversations. Preserve existing provider and approval controls. Do not delete disk data or merge databases. Inspect supported Hermes gateway/session APIs before implementing and avoid concurrent writes to the live CLI session. This is narrower than pending P-007 agent workspace.
+
+### T-017 — [Proposal P-011] Angel Git-coordinated agent team and evidence-backed command network
+
+- Status: claimed · Priority: high · For: hermes · Role: Builder
+- Files: AGENTS.md, angel/lib.js, angel/server.js, angel/cloudsync.js, angel/runner.js, angel/network.js, angel/hermes_run.js, angel/coordination.js, angel/public/index.html, angel/public/network.html, angel/cloud/README.md, angel/COORDINATION.md, modules/platform/liveHardeningGuard.js, tests/test_angel_coordination.js, tests/test_angel_network.js, tests/test_angel_runner.js, tests/test_angel_server.js
+
+PROPOSAL P-011 (awaiting owner approval before changing server code)
+
+Files: AGENTS.md, angel/lib.js, angel/server.js, angel/cloudsync.js, angel/runner.js, angel/network.js, angel/hermes_run.js, angel/coordination.js, angel/public/index.html, angel/public/network.html, angel/cloud/README.md, angel/COORDINATION.md, modules/platform/liveHardeningGuard.js, tests/test_angel_coordination.js, tests/test_angel_network.js, tests/test_angel_runner.js, tests/test_angel_server.js
+Tests: Concurrent/stale claims, replay/order/retry/restart, overlap/dependencies, provenance, exact-head review/CI, merge conflicts, budgets/stop, ownership, auth/tenant/secret guards, graph freshness; mobile/keyboard browser tests; approved live pilot.
+
+What Hermes plans to do:
+Implement owner-described Send to team workflow: Hermes as goal planner/coordinator; Claude Code, Codex and Antigravity as independently claimable builders/reviewers communicating through GitHub. Replace Codex-only sync and contradictory shared-checkout/no-commit runner behavior with opt-in isolated task branches, immutable actor-validated events, single-writer transactional claims, revision/token receipts, overlap/dependency enforcement, replay-safe sync and stale-claim fencing. Workers must await accepted grants; independent exact-head reviews precede serialized integration and approved deployments. Publish sanitized plan snapshots and evidence, never credentials/customer memory. Deterministic polling/backoff avoids idle model spend; explicit budgets, retry caps and pause/stop. Discover actual supported client capabilities and authorization; never pretend remote agents run when their client is closed. Upgrade Angel web/node view to restrained graphite/cyan technical command center with real typed routes, agent/service/provider/session/skill/memory/job/task/PR/deploy nodes, source timestamps/freshness, explicit unknowns and server-side tenant filtering. Selected node opens evidence/actions; no cartoon effects or fake pulses. Preserve approval/auth controls. Fix atomic metadata preservation so root tools cannot make service-owned state unreadable again. Existing main is divergent with unrelated work; implement in isolated branches without reset/force-push and reconcile integration explicitly. Full draft protocol will be published on a separate proposal branch; this request is not claimed implemented.
+
+### T-020 — [Proposal P-013] Show verified responding model on Eden WhatsApp replies
+
+- Status: review · Priority: high · For: hermes · Role: Builder
+- Files: modules/platform/hermesBrain.js, modules/platform/hermesAdapter.js, modules/platform/edenWhatsAppBridge.js, modules/platform/antigravityFallback.js, tests/test_hermes_cli_bridge.js, tests/test_eden_chat_modes.js, tests/test_antigravity_fallback.js
+
+PROPOSAL P-013 (awaiting owner approval before changing server code)
+
+Files: modules/platform/hermesBrain.js, modules/platform/hermesAdapter.js, modules/platform/edenWhatsAppBridge.js, modules/platform/antigravityFallback.js, tests/test_hermes_cli_bridge.js, tests/test_eden_chat_modes.js, tests/test_antigravity_fallback.js
+Tests: node tests/test_hermes_cli_bridge.js && node tests/test_eden_chat_modes.js && node tests/test_antigravity_fallback.js; verify provider metadata across primary, backup, unknown and duplicate-prefix cases; after approved deployment verify service health and one owner WhatsApp reply
+
+What Hermes plans to do:
+Attach model and provider metadata from the actual completed Hermes or Antigravity inference, not model-generated identity claims or a configured default. Format generated WhatsApp replies as [Eden] [model-name] text, preserving the exact [Eden] automation prefix. If runtime metadata cannot establish the model, label model unknown rather than guess. Preserve backup identity and do not silently substitute providers. Update self-reply filtering and prefix normalization to prevent duplicate tags and loops; distinguish non-model system acknowledgements. Preserve owner/group isolation and existing uncommitted work. No changes to credentials, customer playbooks, or other profiles.
