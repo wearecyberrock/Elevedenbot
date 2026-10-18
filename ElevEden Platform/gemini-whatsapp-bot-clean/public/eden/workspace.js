@@ -241,12 +241,12 @@
   if(reopen&&allowed(reopen))navigate(reopen);
   
   function updateFaceDim(){
-    if(document.body.dataset.hudMode!=='chappa')return;
-    const scroll=window.scrollY||document.documentElement.scrollTop||0;
-    const dim=Math.min(1,Math.max(0,scroll/220));
-    document.body.style.setProperty('--face-dim',dim.toFixed(3));
+    const scroll = window.scrollY || document.documentElement.scrollTop || 0;
+    const dim = Math.min(1, Math.max(0, scroll / 180));
+    document.body.style.setProperty('--face-dim', dim.toFixed(3));
   }
-  window.addEventListener('scroll',updateFaceDim,{passive:true});
+  window.addEventListener('scroll', updateFaceDim, { passive: true });
+  window.addEventListener('resize', updateFaceDim, { passive: true });
   updateFaceDim();
   return {navigate,home,core,power,setPresentation,attachConversation,openConversation,closeConversation,current:()=>current,conversation:()=>chatOpen};
  }

@@ -92,7 +92,7 @@ h1,h2,h3{font-family:var(--display);letter-spacing:-.8px;margin:0}
 /* ---------- Eden core (JARVIS-style reactor) + output panel ---------- */
 .hero .greet{font-size:clamp(26px,3.6vw,40px);letter-spacing:-1.2px;margin:12px 0 0}
 .jarvis{display:flex;justify-content:center;align-items:center;gap:0;margin:10px auto 4px;max-width:1040px;transition:gap .6s cubic-bezier(.2,.8,.2,1)}
-.jarvis-core{width:min(360px,78vw);aspect-ratio:1;flex:0 0 auto;display:grid;place-items:center;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.jarvis-core{width:min(360px,78vw);aspect-ratio:1;flex:0 0 auto;display:grid;place-items:center;transition:width .6s cubic-bezier(.2,.8,.2,1),opacity .15s ease-out,filter .15s ease-out,transform .15s ease-out;opacity:calc(1 - var(--face-dim, 0) * 0.82);filter:brightness(calc(1 - var(--face-dim, 0) * 0.45)) blur(calc(var(--face-dim, 0) * 4px));transform:scale(calc(1 - var(--face-dim, 0) * 0.08))}
 .eden-core-canvas{display:block}
 .jarvis-out{position:relative;flex:0 1 0;max-width:0;opacity:0;visibility:hidden;overflow:hidden;text-align:left;border:0 solid color-mix(in srgb,var(--brand-1) 45%,transparent);border-radius:18px;
   background:linear-gradient(180deg,#2f7cf614,transparent 40%),repeating-linear-gradient(0deg,#ffffff05 0 1px,transparent 1px 4px),var(--panel);
@@ -279,8 +279,8 @@ body[data-hud-state=app] .eden-audio-dock,body[data-eden-conversation=true] .ede
 
 .hud-head{min-height:46px;padding-top:10px;padding-bottom:10px}.hud-head>div{display:flex;align-items:baseline;gap:6px}.hud-parent{font-size:12px;color:var(--muted)}.hud-title{font-size:13px;font-family:var(--sans);letter-spacing:0;margin:0;font-weight:600}
 .hud-presence #core[data-core-unavailable=true]::before{content:'E';font-size:18px}
-.hud-app-hero{display:grid;place-items:center;padding:8px 16px 0;background:radial-gradient(ellipse at center,#ff475c0b,transparent 65%)}
-.hud-app-hero .jarvis-core{width:clamp(160px,18vw,200px);height:auto;aspect-ratio:1}
+.hud-app-hero{display:grid;place-items:center;padding:8px 16px 0;background:radial-gradient(ellipse at center,#ff475c0b,transparent 65%);position:sticky;top:0;z-index:1;pointer-events:none}
+.hud-app-hero .jarvis-core{width:clamp(160px,18vw,200px);height:auto;aspect-ratio:1;pointer-events:auto;opacity:calc(1 - var(--face-dim, 0) * 0.82);filter:brightness(calc(1 - var(--face-dim, 0) * 0.45)) blur(calc(var(--face-dim, 0) * 4px));transform:scale(calc(1 - var(--face-dim, 0) * 0.08));transition:opacity .12s ease-out,filter .12s ease-out,transform .12s ease-out}
 .hud-app-hero #core[data-core-unavailable=true]::before{content:attr(data-core-identity);letter-spacing:.12em}
 body[data-low-power=true] .hud-app-hero #core::before{content:attr(data-core-identity);font:800 clamp(25px,5vw,40px) var(--display);color:var(--accent)}
 /* Chappa keeps Eden centred above conversation results, with navigation visible. */

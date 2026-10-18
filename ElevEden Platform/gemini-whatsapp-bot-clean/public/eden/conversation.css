@@ -4,9 +4,9 @@
 .edc-head{display:flex;align-items:center;gap:10px;min-height:52px;margin:0 0 12px}
 .edc-head>div{flex:1}.edc-head h2{font:650 20px var(--display,system-ui);margin:4px 0}
 .edc-head .btn{min-height:40px}.edc-head .eyebrow{font-size:9px}
-.edc-core-slot{display:grid;place-items:center;min-height:0}
-.edc-core-slot .jarvis-core,.edc-core-slot .edc-orb{width:clamp(170px,28vw,280px);aspect-ratio:1}
-.edc-log{display:flex;flex-direction:column;gap:28px;width:100%;height:auto;max-height:none;overflow:visible;padding:16px 0 28px}
+.edc-core-slot{display:grid;place-items:center;min-height:0;position:sticky;top:62px;z-index:1;pointer-events:none}
+.edc-core-slot .jarvis-core,.edc-core-slot .edc-orb{width:clamp(170px,28vw,280px);aspect-ratio:1;pointer-events:auto;opacity:calc(1 - var(--face-dim, 0) * 0.82);filter:brightness(calc(1 - var(--face-dim, 0) * 0.45)) blur(calc(var(--face-dim, 0) * 5px));transform:scale(calc(1 - var(--face-dim, 0) * 0.1));transition:opacity .15s ease-out,filter .15s ease-out,transform .15s ease-out}
+.edc-log{position:relative;z-index:2;display:flex;flex-direction:column;gap:28px;width:100%;height:auto;max-height:none;overflow:visible;padding:16px 0 28px}
 .edc-log:empty{display:none}
 .edc-msg{min-width:0;max-width:100%;overflow-wrap:anywhere}
 .edc-msg h3{font:650 12px var(--sans,system-ui);color:var(--muted,#92a1b5);margin:0 0 10px;letter-spacing:.04em}

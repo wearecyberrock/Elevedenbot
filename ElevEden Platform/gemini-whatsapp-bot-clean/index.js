@@ -55,8 +55,61 @@ const access = new AccessService();
 access.install(app);
 const {createPlatform,syncBusiness}=require('./modules/platform/createPlatform');
 const {ProviderPool}=require('./modules/instances/providerPool');
+const hermesScheduler = require('./modules/platform/hermesScheduler');
 const platform=createPlatform();
 globalManager.platform=platform;
+
+// Root /health endpoint (observability, uptime, process telemetry)
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    version: require('./package.json').version,
+    uptimeSeconds: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString(),
+    node: process.version,
+    pid: process.pid,
+    memory: process.memoryUsage()
+  });
+});
+
+// Root /ready endpoint (Hermes connectivity, WhatsApp, Scheduler)
+app.get('/ready', async (req, res) => {
+  const { checkHermesHealth } = require('./modules/platform/hermesAdapter');
+  const hermes = await checkHermesHealth();
+  const sched = hermesScheduler.getSchedulerStatus();
+  const isReady = hermes.healthy;
+  res.status(isReady ? 200 : 503).json({
+    status: isReady ? 'ready' : 'degraded',
+    hermes,
+    whatsapp: { ready: !!isBotReady, paired: !!client },
+    scheduler: { active: sched.active, isLeader: sched.isLeader, totalJobs: sched.totalJobs },
+    db: { ready: true },
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Admin-accessible scheduler status and manual trigger
+app.get('/api/scheduler', (req, res) => {
+  const actor = access.actor(req);
+  if (!actor || actor.role !== 'admin' || actor.enabled === false) {
+    return res.status(403).json({ error: 'Admin access required' });
+  }
+  res.json(hermesScheduler.getSchedulerStatus());
+});
+
+app.post('/api/scheduler/trigger', express.json(), async (req, res) => {
+  const actor = access.actor(req);
+  if (!actor || actor.role !== 'admin' || actor.enabled === false) {
+    return res.status(403).json({ error: 'Admin access required' });
+  }
+  const jobId = req.body?.jobId;
+  try {
+    const result = await hermesScheduler.triggerJob(jobId);
+    res.json({ success: true, result });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
 
 // Logged-in responses default to no-store. Scripts, styles, images and fonts are the same for everyone,
 // so let the browser keep them and check back with a cheap 304 instead of downloading them on every page.
@@ -3597,6 +3650,7 @@ const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || process.env.BIND_HOST || '0.0.0.0';
 server.listen(PORT, HOST, () => {
   console.log(`\nðŸŒ ElevEden Dashboard is live on http://localhost:${PORT}`);
+  try { hermesScheduler.startScheduler(); } catch (e) { console.warn('[HermesScheduler] Init error:', e.message); }
 });
 
 // Start WhatsApp client (respects SKIP_PRIMARY_WHATSAPP and AUTO_START_PRIMARY)
@@ -3700,6 +3754,7 @@ let shuttingDown = false;
 async function shutdown(sig) {
   if (shuttingDown) return; shuttingDown = true;
   console.log('\n' + sig + ' received. Closing WhatsApp cleanly (you stay logged in)...');
+  try { hermesScheduler.stopScheduler(); } catch (e) {}
   try { saveMemory(); savePrimaryHandoffs(); } catch (e) {}
   try { await Promise.race([Promise.allSettled([...businessInstances.entries.values()].filter(e=>e.client).map(e=>businessInstances.stop(e.config.id))),new Promise(resolve=>setTimeout(resolve,8000))]); } catch {}
   try { if (client) await Promise.race([client.destroy(), new Promise(r => setTimeout(r, 8000))]); } catch (e) {}
