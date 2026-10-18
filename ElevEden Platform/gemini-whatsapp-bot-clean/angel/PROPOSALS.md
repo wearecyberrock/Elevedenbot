@@ -4,12 +4,25 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 
 | ID | Status | By | Title | Files | Task |
 | --- | --- | --- | --- | --- | --- |
+| P-007 | pending | hermes | Eden Brain proper Hermes agent workspace with resumable sessions and live output | `public/hermes-ui.html`, `public/eden/brain-workspace.js`, `public/eden/brain-workspace.css`, `modules/platform/edenAgentWorkspace.js`, `index.js`, `tests/test_eden_agent_workspace.js`, `tests/test_eden_brain_ui.js` | T-011 |
 | P-006 | approved | hermes | Repair audited Chappa isolation and read-only diagnostics | `modules/chappa-bot/pty_manager.js`, `modules/chappa-bot/runner.js`, `index.js`, `tests/test_chappa_manager_boundaries.js` | T-010 |
 | P-005 | approved | hermes | Make monitoring and co-audit coverage honest and tool-free | `modules/chappa-bot/scripts/defense_guard.py`, `modules/platform/hermesCoAudit.js`, `tests/test_hermes_coaudit.js`, `tests/test_super_osint_and_defense.js` | T-009 |
 | P-004 | approved | hermes | Integrate clearance-aware Eden dashboard and protect manager controls | `index.js`, `modules/access/accessService.js`, `modules/platform/edenDashboardChat.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesController.js`, `public/eden/console.js`, `tests/test_eden_dashboard_clearance.js` | T-007 |
 | P-003 | approved | hermes | Chat-scoped cmdtalk/cmdshut and clear Eden identity/UI | `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesBrain.js`, `hermes/SOUL.md`, `public/hermes-ui.html`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js` | T-005 |
 | P-002 | approved | hermes | Repair real Hermes connection for existing WhatsApp | `modules/platform/hermesBrain.js`, `modules/platform/edenWhatsAppBridge.js`, `tests/test_hermes_cli_bridge.js`, `scripts/setup_hermes.sh` | T-003 |
 | P-001 | approved | hermes | Fix Permission Denied Errors | `index.js` | T-001 |
+
+## P-007 — Eden Brain proper Hermes agent workspace with resumable sessions and live output
+
+- **Status:** `pending`
+- **Proposed by:** `hermes` at 2026-10-18T00:49:19.938Z
+- **Angel task:** T-011
+- **Files to change:** `public/hermes-ui.html`, `public/eden/brain-workspace.js`, `public/eden/brain-workspace.css`, `modules/platform/edenAgentWorkspace.js`, `index.js`, `tests/test_eden_agent_workspace.js`, `tests/test_eden_brain_ui.js`
+- **Tests to run:** `node tests/test_eden_agent_workspace.js && node tests/test_eden_brain_ui.js && node tests/test_eden_dashboard_clearance.js && node tests/test_hermes_cli_bridge.js && node tests/test_platform_startup.js`
+
+### What Hermes plans to do
+
+Build an original command-first agent GUI with session sidebar, new/resume controls, saved history, streaming replies and structured tool activity, run status, stop/cancel, reconnect/replay and explicit permission/proposal controls. Use the real Hermes supported session/event protocol, not a simulated agent or shell-output parser. Preserve admin access, customer-channel isolation and approval-before-server-code-edit policy. Keep conversational navigation separate from explicit privileged Agent mode. Display actual provider/model and honest runtime errors. Start or resume a Hermes session from Eden Brain; only label it this CLI conversation when its exact stored session is selected with concurrent-writer protection. Keep credentials server-side and terminal/files/scans in secondary inspectors. No inference, shell execution, broadcasts or timer resets on page load. Test session isolation, persistence, streaming, cancellation, approvals, concurrency and unauthorized denial; check escaping, responsive layout and keyboard access in browser. Verify real non-mutating service-account inference and authenticated GUI output before deployment; rollback on failed service health. Investigate the isolated-runtime error only as needed; seek separate approval if more runtime files need edits.
 
 ## P-006 — Repair audited Chappa isolation and read-only diagnostics
 
