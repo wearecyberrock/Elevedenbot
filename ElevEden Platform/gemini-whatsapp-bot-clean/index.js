@@ -937,6 +937,7 @@ let keyStatuses = apiKeys.map(() => 'ok');
 
 let openaiKey = (process.env.BOT_OPENAI_API_KEY || process.env.BOT_OPENAI_API_KE || process.env.OPENAI_API_KEY || '').trim() || null;
 let promptId = process.env.OPENAI_PROMPT_ID ? process.env.OPENAI_PROMPT_ID.trim() : null;
+let agentId = (process.env.BURMONTE_AGENT_ID || process.env.OPENAI_AGENT_ID || process.env.AGENT_ID || '').trim() || null;
 
 // activeProvider options: 'auto', 'bermonte', 'openai', 'gemini'
 let activeProvider = process.env.AI_PROVIDER || 'bermonte';
@@ -964,7 +965,8 @@ function updateGUIKeys() {
     current: currentKeyIndex,
     error: keyHasError,
     openaiActive: !!openaiKey,
-    promptId: promptId,
+    promptId: promptId || agentId,
+    agentId: agentId || promptId,
     activeProvider: activeProvider,
     guardrailsEnabled: guardrailsEnabled,
     keyDetails: maskedKeys
@@ -2181,6 +2183,11 @@ io.on('connection', (socket) => {
   socket.on('set_prompt_id', (newPromptId) => {
     promptId = newPromptId ? newPromptId.trim() : null;
     process.env.OPENAI_PROMPT_ID = promptId;
+    if (promptId && (promptId.startsWith('agent_') || promptId.startsWith('asst_'))) {
+      agentId = promptId;
+      process.env.BURMONTE_AGENT_ID = promptId;
+      process.env.AGENT_ID = promptId;
+    }
     guiLog(`ðŸ·ï¸ OpenAI Prompt ID set to: ${promptId || 'None'}`, '#ffcc00');
     updateGUIKeys();
   });
