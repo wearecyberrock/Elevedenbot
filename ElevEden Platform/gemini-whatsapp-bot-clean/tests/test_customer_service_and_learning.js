@@ -29,6 +29,10 @@ async function run() {
     ['Mi pay already and this bullshit nuh get access', 'payment_support'],
     ['Bumboclaat I want my money back', 'human_help'],
     ['This shit looks like a scam', 'trust'],
+    ['stop', 'opt_out'], ['No thanks', 'opt_out'], ['Mi nuh interested', 'opt_out'],
+    ['Please do not message me again', 'opt_out'], ['I am 15', 'underage'],
+    ["I'm 17 years old, send the link", 'underage'], ['Mi a 16', 'underage'],
+    ['I need help withdrawing', 'withdrawal_support'], ['No deposit for now', 'sales_pause'],
   ];
   for (const [message, intent] of cases) assert.strictEqual(getCustomerContext(message).intent, intent, message);
   for (const name of ['Jordan', 'Daniel', 'Danielle']) {
@@ -40,7 +44,14 @@ async function run() {
   const {PrimaryBusinessBot}=require('../modules/business/primaryBot');
   let request,instruction;
   const business=new PrimaryBusinessBot({platform:{registry:{providers:new Map(),bots:new Map(),registerProvider(p){this.providers.set(p.id,p);return p;},registerBot(b){this.bots.set(b.id,b);return b;}},env:{},complete:async(id,input,options)=>{request=input;instruction=options.instructions;return{text:'Test reply'};}},getConfig:()=>({id:'primary',playbook:'Business instructions',credentials:[]}),getInstructions:()=> 'Business instructions'});
-  await business.reply('Mi pay already but nuh get access',[{role:'model',parts:[{text:'Previous reply'}],move:'greeting',persona_profile:{}}],'test');
+  const priority = await business.reply('Mi pay already but nuh get access', [], 'payment');
+  assert.match(priority, /receipt alone does not confirm funds cleared/);
+  assert.strictEqual(request, undefined, 'payment support is deterministic, not model-backed');
+  const checkup = require('../modules/broadcast/checkupService');
+  for (const text of ['stop', 'refund please', 'I am 15', 'I need help withdrawing', 'Mi only have rent money', 'No deposit for now']) {
+    assert(checkup.followupBlocked([{ role: 'user', text }, { role: 'model', text: 'Noted' }, { role: 'user', text: 'ok' }]), 'sticky follow-up suppression: ' + text);
+  }
+  await business.reply('Tell me about the course',[{role:'model',parts:[{text:'Previous reply'}],move:'greeting',persona_profile:{}}],'test');
   assert(instruction.includes('Treat receipts as unverified'));
   assert.deepStrictEqual(Object.keys(request.history[0]).sort(),['role','text']);
   assert.strictEqual(request.history[0].text,'Previous reply');

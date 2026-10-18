@@ -1,6 +1,13 @@
 const fs = require('fs');
 const path = require('path');
 const { scriptFrom } = require('../business/salesPlaybook');
+const { deriveJourney } = require('../business/customerJourney');
+const { salesBlocked } = require('../../customerService');
+
+// Shared by automatic, Hunt, generated and manual follow-ups. Never reset handoffs to sell.
+function followupBlocked(history = [], profile = {}) {
+  return salesBlocked({ history, journey: deriveJourney(history, '', profile.journey, profile) });
+}
 
 // The lead said they are going away for now (sleep, work, later): no automatic chase in this session.
 const AWAY = /\b(?:sleep(?:ing|y)?|bed(?:time)?|good ?night|gn|tired|busy|at work|working|driving|later|tomorrow|talk soon|ttyl|brb|gtg|got(?:ta)? go|in class|at church)\b|\b(?:me|mi) a go\b/i;
@@ -97,6 +104,7 @@ function startColdLeadWatcher(io, context) {
 
       // Skip chats paused for human handoff or ignored
       if ((humanHandoffs && humanHandoffs[chatId]) || (ignoredChats && ignoredChats[chatId])) continue;
+      if (followupBlocked(history, contactProfiles?.[rawNum])) continue;
 
       const huntActive = isHuntModeActive(chatId);
       const lastMsg = history[history.length - 1];
@@ -185,6 +193,7 @@ Write a short, natural 1-to-2 sentence follow-up WhatsApp message:
         }
 
         if (!followUpText) continue;
+        if (humanHandoffs?.[chatId] || ignoredChats?.[chatId] || followupBlocked(userHistories[chatId], contactProfiles?.[rawNum])) continue;
 
         // Record in chat memory BEFORE sendMessage so message_create recognizes it as a bot message
         lastMsg.autoColdFollowup = true;
@@ -199,13 +208,6 @@ Write a short, natural 1-to-2 sentence follow-up WhatsApp message:
         });
 
         await activeClient.sendMessage(chatId, followUpText);
-
-        // Ensure chat is not flagged for human handoff after bot follow-up
-        if (humanHandoffs && humanHandoffs[chatId]) {
-          delete humanHandoffs[chatId];
-          try { if (context.savePrimaryHandoffs) context.savePrimaryHandoffs(); } catch (e) {}
-          io.emit('handoff_status', humanHandoffs);
-        }
 
         try { saveMemory(); } catch (e) {}
         io.emit('memory_data', userHistories);
@@ -309,6 +311,10 @@ module.exports = function registerCheckupAndBroadcast(socket, io, context) {
       return;
     }
 
+    if (humanHandoffs?.[targetId] || context.ignoredChats?.[targetId] || followupBlocked(userHistories[targetId], contactProfiles?.[targetId.split('@')[0]])) {
+      socket.emit('hunt_initiate_result', { ok: false, error: 'Sales follow-up is paused for this conversation.' });
+      return;
+    }
     // Automatically enable Hunt Mode for this target chat
     huntState.chats[targetId] = true;
     saveHuntState();
@@ -362,6 +368,10 @@ Write a punchy, confident 1-to-3 sentence WhatsApp message (max 45 words) that b
           : "Hey! Just following up on our chat—are you still looking to get your trading blueprint and free practice account set up with us this week?";
       }
 
+      if (humanHandoffs?.[targetId] || context.ignoredChats?.[targetId] || followupBlocked(userHistories[targetId], contactProfiles?.[rawNum])) {
+        socket.emit('hunt_initiate_result', { ok: false, error: 'Sales follow-up is paused for this conversation.' });
+        return;
+      }
       // Record in chat memory BEFORE sendMessage so message_create recognizes it as a bot message
       if (!userHistories[targetId]) userHistories[targetId] = [];
       userHistories[targetId].push({
@@ -375,13 +385,6 @@ Write a punchy, confident 1-to-3 sentence WhatsApp message (max 45 words) that b
       });
 
       await activeClient.sendMessage(targetId, textToSend);
-
-      // Clear any human handoff so the bot automatically replies when they respond
-      if (humanHandoffs && humanHandoffs[targetId]) {
-        delete humanHandoffs[targetId];
-        try { if (savePrimaryHandoffs) savePrimaryHandoffs(); } catch (e) {}
-        io.emit('handoff_status', humanHandoffs);
-      }
 
       try { saveMemory(); } catch (e) {}
       io.emit('memory_data', userHistories);
@@ -426,6 +429,10 @@ Provide a concise 3-sentence summary:
   // 2. Generate Contextual Check-up Message for a specific contact
   socket.on('generate_checkup_msg', async ({ recipient }) => {
     if (!recipient) return;
+    if (humanHandoffs?.[recipient] || context.ignoredChats?.[recipient] || followupBlocked(userHistories[recipient], contactProfiles?.[recipient.split('@')[0]])) {
+      socket.emit('generated_checkup_msg', { recipient, text: '', error: 'Sales follow-up is paused for this conversation.' });
+      return;
+    }
     try {
       const history = userHistories[recipient] || [];
       const number = recipient.split('@')[0];
@@ -474,6 +481,10 @@ Guidelines:
 
     for (const recipient of recipients) {
       try {
+        if (humanHandoffs?.[recipient] || context.ignoredChats?.[recipient] || followupBlocked(userHistories[recipient], contactProfiles?.[recipient.split('@')[0]])) {
+          failCount++;
+          continue;
+        }
         let textToSend = manualText;
 
         if (mode === 'auto') {
@@ -498,6 +509,10 @@ Jamaican trading academy context (BURMONTE Blueprint Academy). Start warmly like
           textToSend = "Hey! Just checking in to see if you had any questions about what we discussed?";
         }
 
+        if (humanHandoffs?.[recipient] || context.ignoredChats?.[recipient] || followupBlocked(userHistories[recipient], contactProfiles?.[recipient.split('@')[0]])) {
+          failCount++;
+          continue;
+        }
         // Record in chat memory BEFORE sendMessage so message_create recognizes it as a bot message
         if (!userHistories[recipient]) userHistories[recipient] = [];
         userHistories[recipient].push({
@@ -512,11 +527,6 @@ Jamaican trading academy context (BURMONTE Blueprint Academy). Start warmly like
 
         // Send via active WhatsApp client
         await activeClient.sendMessage(recipient, textToSend);
-
-        // Clear any stuck human handoff so AI auto-replies when the customer answers back
-        if (humanHandoffs && humanHandoffs[recipient]) {
-          delete humanHandoffs[recipient];
-        }
 
         sentCount++;
         guiLog(`📤 Follow-up sent to ${recipient}: "${textToSend.slice(0, 50)}..."`, '#25D366');
@@ -543,3 +553,4 @@ Jamaican trading academy context (BURMONTE Blueprint Academy). Start warmly like
 module.exports.startColdLeadWatcher = startColdLeadWatcher;
 module.exports.isHuntModeActive = isHuntModeActive;
 module.exports.getHuntState = getHuntState;
+module.exports.followupBlocked = followupBlocked;

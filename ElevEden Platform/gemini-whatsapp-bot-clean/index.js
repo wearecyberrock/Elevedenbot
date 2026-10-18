@@ -2583,9 +2583,11 @@ async function processLegacyTask(botClient, currentTask) {
         userHistories[senderId].push({role:'user',time:msgObject?.timestamp ? msgObject.timestamp*1000 : Date.now(),whatsappId:msgObject?.id?._serialized,parts:[{text:msgObject?.body || messageWithContext}]});
       saveMemory(); return;
     }
-    let finalResponse = rawResponse;
+    // Last-mile gate: scripts and regeneration cannot bypass service priority.
+    const serviceReply = customerService.priorityReply(messageWithContext, { history: userHistories[senderId], journey: contactProfiles[senderId.split('@')[0]]?.journey });
+    let finalResponse = serviceReply ? serviceReply.text : rawResponse;
 
-    if (guardrailsEnabled) {
+    if (guardrailsEnabled && !serviceReply) {
       // Prompt K (Updated): Low false-positive output check & 1-shot regeneration
       const classification = guardrails.classifyCustomerMessage(senderId, messageWithContext);
       const isManipulationOrInstruction = classification.type === 'manipulation' || classification.isJailbreak;
@@ -2632,19 +2634,12 @@ async function processLegacyTask(botClient, currentTask) {
       }
     }
 
-    // GUARANTEE: Deriv Link is sent on the first reply if not sent yet (#1 Goal). LINK_AFTER_REPLIES in .env can delay it.
-    const history = userHistories[senderId] || [];
-    const hasLinkInHistory = history.some(m => m.parts && m.parts[0] && m.parts[0].text && m.parts[0].text.includes('track.deriv.com'));
-    const isSpecialCase = /team\s+member|getting\s+a\s+team\s+member|asked\s+a\s+team\s+member|can't share that|outside of what I help with/i.test(finalResponse);
-
-    const botRepliesSoFar = history.filter(m => m.role === 'model').length;
-    // Removed hardcoded Deriv link interceptor - now handled natively by the LLM via playbook.md Stage 2
-
     const progressStage=contactProfiles[senderId.split('@')[0]]?.journey?.stage;
     const needNow=customerService.getCustomerContext(messageWithContext).intent;
-    if ((['payment_review','onboarding'].includes(progressStage) && needNow !== 'history_recall') || ['human_help','payment_support'].includes(needNow)) {
-      humanHandoffs[senderId]=openHandoff(humanHandoffs[senderId],progressStage==='payment_review'||needNow==='payment_support'?'Payment verification needed':needNow==='human_help'?'Customer asked for a person':'Pending course access / staff commitment');
+    if ((['payment_review','onboarding'].includes(progressStage) && needNow !== 'history_recall') || serviceReply?.needsHandoff) {
+      humanHandoffs[senderId]=openHandoff(humanHandoffs[senderId],progressStage==='payment_review'||needNow==='payment_support'?'Payment verification needed':needNow==='human_help'?'Customer requested staff / refund review':needNow==='withdrawal_support'?'Broker withdrawal assistance':'Pending course access / staff commitment');
       savePrimaryHandoffs();
+      io.emit('handoff_status', humanHandoffs);
     }
     const nowTime = Date.now();
     userHistories[senderId].push({ role: 'user', time: (msgObject && msgObject.timestamp ? msgObject.timestamp * 1000 : nowTime), whatsappId: msgObject?.id?._serialized, sender: 'customer', parts: [{ text: msgObject?.body || messageWithContext }] });
@@ -2652,7 +2647,7 @@ async function processLegacyTask(botClient, currentTask) {
     saveMemory();
 
     // Context Engine Tagging (Async)
-    extractPersonaAndMove(apiKeys[currentKeyIndex], userHistories[senderId], finalResponse)
+    if (!serviceReply) extractPersonaAndMove(apiKeys[currentKeyIndex], userHistories[senderId], finalResponse)
       .then(contextData => {
         const lastMsg = userHistories[senderId][userHistories[senderId].length - 1];
         if (lastMsg && lastMsg.role === 'model') {
@@ -2667,7 +2662,7 @@ async function processLegacyTask(botClient, currentTask) {
 
     const providerLabel = activeProvider === 'bermonte' ? 'BURMONTE-SOP' : activeProvider.toUpperCase();
     noteDailyStat('botReplies');
-    scheduleJudge(senderId, 'progress');
+    if (!serviceReply) scheduleJudge(senderId, 'progress');
     guiLog(`ðŸ¤– Bot [${providerLabel}]: ${finalResponse}`, "#ff00ff");
     try {
       if (sessionManager && isBotReady) {
@@ -3360,6 +3355,15 @@ async function handleIncomingMessage(msg) {
       return;
     }
 
+    // Service/safeguarding precede security classifiers, alerts and sales shortcuts.
+    // The canonical queue persists the reply and flags staff review without inventing
+    // an external notification or spending model tokens for a deterministic need.
+    if (require('./customerService').priorityReply(msg.body, { history: userHistories[msg.from], journey: contactProfiles[rawNum]?.journey })) {
+      messageQueue.push({ senderId: msg.from, messageWithContext: guardrails.wrapCustomerMessage(msg.body), msgObject: msg, retryCount: 0 });
+      processQueue(client);
+      return;
+    }
+
     // "Things Go South" / Urgent Human Assistance Triggers
     const southTriggers = /\b(scammed|fraud|stole|police|lawyer|sue|court|report you|dispute|refund|chargeback|human|agent|talk to someone|real person|manager)\b/i;
     if (southTriggers.test(text)) {
@@ -3484,22 +3488,6 @@ Provide a short 3-4 bullet point self-audit report detailing your performance in
       }
     }
 
-    // HARDCODED INSTANT LINK DISPATCHER (#1 Aim: Send Deriv link as fast as possible)
-    const fastLinkRegex = /(broker link|deriv link|signup link|sign up link|account link|register link|send.*link|give.*link|where.*sign up|how.*sign up|link to sign up|link to signup|link to register|the link|link please)/i;
-    const historyMsgs = userHistories[msg.from] || [];
-    const alreadySentLink = historyMsgs.some(m => (m.role === 'model' || m.role === 'assistant') && (m.text || m.parts?.[0]?.text || '').includes('track.deriv.com'));
-    if (fastLinkRegex.test(text) && !alreadySentLink) {
-      const instantLinkMsg = `Here’s the Deriv signup link: ${DERIV_LINK}\n\nLet me know once you’ve opened your account!`;
-      guiLog(`⚡ Instant Deriv Link Dispatcher triggered for ${msg.from}!`, '#25D366');
-
-      if (!userHistories[msg.from]) userHistories[msg.from] = [];
-      userHistories[msg.from].push({ role: 'user', time: msg.timestamp ? msg.timestamp * 1000 : Date.now(), whatsappId: msg.id?._serialized, sender: 'customer', parts: [{ text: msg.body }] });
-      userHistories[msg.from].push({ role: 'model', time: Date.now(), sender: 'bot', parts: [{ text: instantLinkMsg }] });
-      saveMemory();
-
-      await msg.reply(instantLinkMsg);
-      return;
-    }
 
     // Prompt I: Wrap Customer Message in clear delimiters & truncate to 1000 chars
     const wrappedText = guardrails.wrapCustomerMessage(msg.body);

@@ -1,7 +1,7 @@
 "use strict";
 // Playbook-first sales rules for Burmonte (and any bot whose playbook has a Deriv-style setup link).
-// The client's #1 goal: a new lead gets the setup link on the first reply. These rules run in code, use the
-// playbook's own SEND wording, cost zero AI tokens, and cannot be talked out of the script by a chatty lead.
+// Interested adult leads get the setup link on the first reply; service, consent and safeguarding always win.
+// These rules use the playbook's own SEND wording and cost zero AI tokens.
 //
 //   fastReply()   answers greetings / sign-up requests / "send the link" without calling the AI, and after the
 //                 link carries the lead through name, "done", verification and the experience question the same way.
@@ -9,6 +9,7 @@
 //   LINK_AFTER_REPLIES (env, default 0) delays the guarantee by that many bot replies.
 
 const LINK = /https?:\/\/track\.deriv\.com\/\S+/i;
+const { salesBlocked } = require('../../customerService');
 const SIGNUP = /\b(?:sign(?:ing)?\s*up|signup|register|registration|join(?:ing)?|enrol+|create (?:an |my |a )?account|open (?:an |my |a )?account|get started|start(?:ing)? (?:trading|now|out)|how (?:do|can) i (?:start|begin|join|sign|register)|i(?:'m| am)? ?interested|want to (?:learn|trade|start|join)|teach me|blueprint|academy|class(?:es)?|course|mentor(?:ship)?|deriv|the link|send (?:me )?(?:the )?link|link pls|info(?:rmation)?|more details|saw (?:your|the) (?:ad|post|video|tiktok)|from (?:tiktok|instagram|ig|facebook))\b/i;
 const HOW_ARE_YOU = /\b(?:how (?:are|r) (?:you|u|yuh|yu)|how(?:'s| is)? (?:it going|you doing|u doing)|how you(?:'re| are)? doing|wah ?gw[aw]+n|what'?s up|wassup)\b/i;
 // "Hi", "Hiiii how are you", "Good morning, how r u?": a greeting, even with a question mark.
@@ -90,6 +91,7 @@ function nextStep({ message, history, journey, playbook, s }) {
  * @param {{message:string, history:Array, journey:object, playbook:string, env?:object}} p
  */
 function fastReply({ message = '', history = [], journey = {}, playbook = '', env = process.env }) {
+  if (salesBlocked({ message, history, journey })) return null;
   const s = scriptFrom(playbook);
   if (!s) return null;
   const facts = journey.facts || {};
@@ -121,6 +123,7 @@ function fastReply({ message = '', history = [], journey = {}, playbook = '', en
 
 /** If an AI reply on an early turn left out the link the playbook requires now, add the link step. */
 function ensureLink(reply, { history = [], journey = {}, playbook = '', message = '', env = process.env } = {}) {
+  if (salesBlocked({ message, history, journey })) return String(reply || '');
   const s = scriptFrom(playbook);
   const text = String(reply || '');
   if (!s || !text) return text;

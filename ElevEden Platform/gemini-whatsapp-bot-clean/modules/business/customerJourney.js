@@ -6,7 +6,7 @@ const ASK_NAME=/\b(?:what(?:'s| is) your name|may i (?:have|get|ask) your name|c
 // A short reply right after the name question is the name: "Zel", "its Kevin", "Zel Brown".
 const NAME_REPLY=/^(?:(?:my name is|name is|names|name's|i'?m|im|i am|it'?s|its|this is|call me)\s+)?([a-z][a-z'’-]{1,20}(?:\s+[a-z][a-z'’-]{1,20})?)[.!\s]*$/i;
 const NOT_NAME=/^(?:hi+|hey+|hello+|ok(?:ay)?|yes|yeah|yeh|yep|ya|yah|no|nah|nope|done|thanks?|thank|sure|cool|alright|good|fine|great|later|soon|now|yet|wait|what|why|how|who|where|when|sorry|please|pls|lol|hmm+|um+|nothing|ready|completed|finished|interested|morning|evening|afternoon|night|sign|send|link|deriv|account|trading|trade|help|need|want|i|me|mi|my|busy|sleeping|working|today|tomorrow|man|bro|sis|boss|sir|miss|up|in|on|too|so)$/i;
-const handoffIntent=q=>{try{return ['human_help','payment_support'].includes(require('../../customerService').getCustomerContext(String(q)).intent);}catch{return false;}};
+
 const STEPS={
  name:'Ask the name only if needed to address this customer.',
  account:'Help with Deriv account setup only if no account exists.',
@@ -26,7 +26,8 @@ const STEPS={
  support:'Customer already has access: help with their current course or trading support question.'
 };
 function deriveJourney(history=[],current='',previous={},profile={}) {
- const state={version:VERSION,facts:JSON.parse(JSON.stringify(previous.facts||{})),staffContext:[],stage:'name',nextAction:STEPS.name};
+ const state={version:VERSION,facts:JSON.parse(JSON.stringify(previous.facts||{})),staffContext:[],stage:'name',nextAction:STEPS.name,service:require('../../customerService').serviceState(history,current,previous.service)};
+ if(Number(profile.fields?.age?.value)>0&&Number(profile.fields.age.value)<18){state.service.underage=true;state.service.hold='underage';}
  const rows=history.map((h,index)=>({h,index,at:messageTime(h)}));
  if(rows.every(r=>r.at!==null))rows.sort((a,b)=>a.at-b.at||a.index-b.index);
  if(current)rows.push({h:{role:'user',text:current,at:Date.now()},index:history.length,at:Date.now()});
@@ -38,10 +39,16 @@ function deriveJourney(history=[],current='',previous={},profile={}) {
   state.facts[field]={value,source:senderLabel(r.h),at:r.at,messageId:r.h.whatsappId||null,text:messageText(r.h).slice(0,600)};
  };
  for(const r of rows){
-  const h=r.h,t=messageText(h).replace(/\[SENT BY HUMAN ACCOUNT OWNER\]:?\s*/gi,'').trim();
+  const h=r.h;
+  let t=messageText(h).replace(/\[SENT BY HUMAN ACCOUNT OWNER\]:?\s*/gi,'').trim();
   const customer=h.role==='user';
   const staff=senderLabel(h)==='Human staff'||senderLabel(h)==='Business account (staff or bot unknown)';
-  const question=/\?\s*$|^(?:what|whats|what's|when|why|how|have we|have i|did i|did we|do i|can you)\b/i.test(t);
+  // A declarative clause followed by a question still supplies progress evidence.
+  // Pure questions ("Have I created an account?") remain non-evidence.
+  const declaration=t.split(/[.!]\s+|,\s*(?=(?:what|wah|how|where|when|can|could|do|which|why)\b)/i)[0];
+  const mixedDeclaration=declaration!==t && /^(?:i|mi|my name)\b/i.test(declaration) && !/\?/.test(declaration);
+  if(mixedDeclaration && /\?\s*$/.test(t))t=declaration;
+  const question=!mixedDeclaration && /\?\s*$|^(?:what|whats|what's|when|why|how|have we|have i|did i|did we|do i|can you)\b/i.test(t);
   const yes=/^(?:(?:ok(?:ay)?|alright|aight|yes|yeah|yeh|yep|yup|sure)[,.!\s]*)?(?:yes|yeah|yeh|yep|yup|done|all done|it'?s done|its done|completed|finished|did it|i did|yes man|yeh man|yes i did|mi done)[.!\s👍✅]*$/iu.test(t);
   if(staff)state.staffContext.push({at:r.at,text:t.slice(0,800),sender:senderLabel(h)});
   // Offered/discussed does not mean accepted. A bot's assertions never prove customer actions.
@@ -49,7 +56,7 @@ function deriveJourney(history=[],current='',previous={},profile={}) {
   if(customer&&!question){
    const p=updateCustomerProfile({},t,{at:r.at||Date.now()});
    for(const [field,target] of [['name','name'],['tradingExperience','experience'],['accountStatus','account']])if(p.fields?.[field])put(target,p.fields[field].value,r);
-   const named=ASK_NAME.test(lastBusiness)&&!p.fields?.name&&t.match(NAME_REPLY);
+   const named=ASK_NAME.test(lastBusiness)&&!require('../../customerService').priorityReply(t)&&!p.fields?.name&&t.match(NAME_REPLY);
    if(named&&!named[1].split(/\s+/).some(w=>NOT_NAME.test(w)))put('name',named[1].replace(/(^|\s)\S/g,c=>c.toUpperCase()),r);
    if(/\b(?:i|mi)\b.{0,40}\b(?:registered|signed up|created|opened|completed|finished)\b.{0,35}\b(?:deriv|account|registration|setup)\b|\b(?:deriv|account)\b.{0,30}\b(?:set up|setup done|created|registered|ready)\b/i.test(t)){put('account','existing',r);put('newAccountSetup',true,r);}
    if(/\b(?:not|haven't|have not|didn't|did not|never)\b.{0,25}\b(?:registered|signed up|created|opened|completed)\b/i.test(t))put('account','not_created',r);
@@ -100,6 +107,7 @@ function deriveJourney(history=[],current='',previous={},profile={}) {
  else if(v('packagesDiscussed'))stage='decision';
  else stage=!v('name')&&!state.nameSkipped?'name':v('account')!=='existing'?'account':v('newAccountSetup')&&!v('verification')&&!v('experience')?'verification':!v('experience')?'experience':!v('motivation')?'motivation':!v('learning')?'learning':!v('schedule')?'schedule':!v('capital')?'capital':'offer';
  state.stage=stage;state.nextAction=v('purchasePaused')?'Respect their pause. Answer the present question without pressing for payment.':STEPS[stage];
+ if(state.service.hold)state.nextAction='Sales are paused for '+state.service.hold+'. Answer only the current service/history need. No signup, offer, funding request or sales follow-up. Preserve the unfinished sales stage for a permitted explicit return.';
  state.completed=Object.keys(f).filter(k=>f[k].value!=null&&f[k].value!==false&&f[k].value!=='not_created');
  state.updatedAt=Date.now();return state;
 }
@@ -114,11 +122,11 @@ function turnPlan(state) {
 function continuationViolation(reply,state,question='') {
  const r=String(reply),q=String(question),f=state.facts;
  let operationalText=r.replace(/["“][^"”]*["”]/g,'');
- // A payment problem or a request for a person really does open a staff handoff, so saying a team member will reply here is true.
- if(handoffIntent(q))operationalText=operationalText.replace(/\b(?:let me get|i(?:'ll| will) (?:get|have)|getting)\s+(?:a |our )?(?:team member|staff member|team|someone)[^.!?]*[.!?]?/gi,'').replace(/\b(?:a |our )?(?:team member|staff member|team|staff) (?:will|is going to|can) (?:step in|message|reply|contact|be in touch|get back|look into)[^.!?]*[.!?]?/gi,'');
+ if(state.service?.hold && /track\.deriv\.com|\b(?:deposit|choose a package|make (?:the |a )?payment)\b/i.test(r))return 'Sales are paused for a service or safeguarding need; do not advance the funnel.';
  if(!f.name&&state.nameSkipped&&ASK_NAME.test(r))return 'The customer skipped giving their name; do not ask for it again.';
  if(/\b(?:(?:our )?(?:team|staff) (?:is |are )?(?:currently )?(?:checking|verifying)|access is being finalized)\b/i.test(operationalText))return 'Do not invent an active staff verification or fulfillment status.';
  if(/\b(?:I(?:'m| am|’m) (?:checking|getting a team|contacting)|I(?:'ve| have) (?:flagged|checked|sent|notified|passed|forwarded|contacted|arranged)|I(?:'ll| will) (?:check|have (?:a |our )?team|send|make sure))\b/i.test(operationalText))return 'Do not claim an unexecuted staff notification or external action; state the remaining action without claiming to perform it.';
+ if(/\b(?:our |a |the )?(?:team|staff|staff member|team member) (?:will|is going to) (?:reply|contact|message|get back)|\b(?:payment|funds|refund) (?:has |have |is |was |been )*(?:cleared|received|approved|processed|completed)\b/i.test(operationalText))return 'Do not promise a staff response or invent payment/refund confirmation.';
  if(f.account?.value==='existing'&&!/\b(?:new|another|different) account|signup link|sign.up link/i.test(q)&&/\b(?:first step is|need to|must|please|go ahead and)\s+(?:create|register|sign up)\b/i.test(r))return 'Account already exists; do not restart signup.';
  if(f.name&&!/\bname\b/i.test(q)&&/\b(?:what is your name|what's your name|may i have your name|can i get your name)\b/i.test(r))return 'Name was already supplied.';
  if(f.experience&&!/\b(?:experience|traded)\b/i.test(q)&&/\b(?:have you (?:ever )?traded|first time trading|what(?:'s| is) your (?:trading )?experience)\b[^.!]*\?/i.test(r))return 'Trading experience was already supplied.';
@@ -146,7 +154,8 @@ function continuationFallback(state,question='',timeZone='America/Jamaica') {
  onboarding:state.facts.accessReceived?.value===false?'Staff committed to arranging your course access, and you said it has not arrived. The remaining step is for staff to resolve that access delay.':'Staff already committed to arranging your course access. The next step is receiving that access or resolving the delay, rather than repeating signup or package selection. Have you received your login details?',
  support:'You already have course access. What do you need help with now?'
  };
- if(handoffIntent(question))return 'I\u2019m sorry about this. Your message is with our team now, and a staff member will reply right here. If you have a payment receipt or transfer reference, please send it so they can check it faster.';
+ const service=require('../../customerService').priorityReply(question,{journey:state});
+ if(service)return service.text;
  if(state.stage==='name'||(state.nameSkipped&&!state.facts.name))return 'Sorry, I want to get this right for you. What\u2019s the main thing you need help with right now?';
  return replies[state.stage]||'Sorry, I want to get this right for you. What\u2019s the main thing you need help with right now?';
 }

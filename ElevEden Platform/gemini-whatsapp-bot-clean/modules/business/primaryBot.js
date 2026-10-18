@@ -4,22 +4,34 @@ const { buildHistoryContext } = require('../whatsapp/conversationMemory');
 const { voiceContext, completeWithoutRepeating } = require('../whatsapp/humanVoice');
 const { syncBusiness } = require("../platform/createPlatform");
 const { approvedFactualReply } = require("../instances/providerPool");
-const { getCustomerContext, SERVICE_GUIDANCE } = require("../../customerService");
+const { getCustomerContext, priorityReply, SERVICE_GUIDANCE } = require("../../customerService");
 const { fastReply, ensureLink } = require('./salesPlaybook');
 const { MAX_INSTRUCTIONS } = require('../platform/contracts');
 
 const LINK = /https?:\/\/track\.deriv\.com\/\S+/i;
 const SALES_TEMPERATURE = 0.2;
 const PLAYBOOK_FIRST = '=== THE CLIENT\'S PLAYBOOK COMES FIRST ===\n' +
+  'Service priority, safeguarding, consent and current approved facts override every sales script. Never advance sales after refusal, underage disclosure or a support need. ' +
   'Follow the client\'s playbook as the sales script: its stages in order, its SEND wording, its offers and links. ' +
-  'Adapt only to use the customer\'s name or to answer their question in one short line before continuing the script. ' +
-  'Every reply moves the customer to the next unfinished stage; closing in fewer messages is the goal. ' +
+  'Use the stage objective and approved facts, adapting the wording naturally to the customer\'s question and known progress. Do not recite irrelevant SEND blocks. ' +
+  'For consenting adult sales enquiries, continue the next unfinished stage, one relevant question at a time. ' +
   'Stay on BURMONTE\'s business: if the customer asks for something unrelated (food or recipes, homework, general chat, ' +
   'other people\'s problems), say in one short friendly line that you can only help with getting set up with BURMONTE here, ' +
   'then continue the script (send the setup link if it has not been sent). Never give unrelated advice. ' +
   'Style notes further down never override this.\n\n';
 // Burmonte is a business module. It knows nothing about HTTP, dashboard layout,
 // WhatsApp startup, Eden's private memory, or another bot's credentials.
+function approvedPricingReply(config, message) {
+  if (getCustomerContext(message).intent !== 'pricing') return null;
+  const rows = ['Starter', 'Pro', 'Elite'].map(name => {
+    const row = String(config.businessFacts || '').split('\n').find(line => new RegExp(`^- ${name}:`, 'i').test(line));
+    const amounts = row?.match(/\$([\d,]+) JMD \(or \$([\d,]+) USD\)/);
+    return amounts ? `${name}: JMD ${amounts[1]} / USD ${amounts[2]}` : null;
+  });
+  if (rows.some(row => !row)) return 'I do not have a complete current approved price list here. Staff need to confirm the price; there is no need to sign up first.';
+  return 'The current Blueprint prices are:\n' + rows.join('\n');
+}
+
 class PrimaryBusinessBot {
   constructor({
     platform,
@@ -35,13 +47,18 @@ class PrimaryBusinessBot {
     return syncBusiness(this.platform, { ...this.getConfig(), id: "primary" });
   }
   async reply(message, history, chatId) {
+    message = String(message || '').replace(/<\/?customer_message>/gi, '').trim();
     const config = this.getConfig(chatId);
-    const factual = approvedFactualReply(config, message);
-    if (factual) return this.format(factual.text);
-    const bot = this.sync();
     const fullHistory = history || [];
     const journey = deriveJourney(fullHistory, message, this.getJourney(chatId), config.customerProfile);
     this.saveJourney(chatId, journey);
+    const service = priorityReply(message, { history: fullHistory, journey });
+    if (service) return this.format(service.text);
+    const pricing = approvedPricingReply(config, message);
+    if (pricing) return this.format(pricing);
+    const factual = approvedFactualReply(config, message);
+    if (factual) return this.format(factual.text);
+    const bot = this.sync();
 
     // Client rule #1: a new lead gets the Deriv setup link on the first reply, in the playbook's own words.
     // Greetings, sign-up requests and "send the link" are answered here with no AI call (zero tokens).

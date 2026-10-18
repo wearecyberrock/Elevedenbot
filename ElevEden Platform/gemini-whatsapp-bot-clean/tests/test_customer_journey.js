@@ -12,6 +12,10 @@ async function main(){
  const cases=[[f.day,'decision'],[f.selected,'timeline'],[f.payment,'payment'],[f.reported,'payment_review'],[f.week,'onboarding'],[f.staffFirst,'route'],[f.intervention,'onboarding']];
  for(const [history,stage]of cases){const s=deriveJourney(history,'what is next?');assert.equal(s.stage,stage);assert.equal(s.facts.account.value,'existing');assert.match(journeyContext(s),/takes precedence/);assert(s.facts.account.text);}
  assert.equal(deriveJourney(f.day.slice(0,4)).stage,'experience');
+ for(const text of ['Mi have a Deriv account already, wah next?', 'I already have an account. What do I do next?']) {
+  assert.equal(deriveJourney([],text).facts.account?.value,'existing','mixed statement/question preserves declared account progress');
+ }
+ assert.equal(deriveJourney([],'My name is Jamal. Have I paid already?').facts.paymentReported,undefined,'question after a declaration is not payment evidence');
  assert.equal(deriveJourney([{role:'user',text:'My name is Jamal. I completed the Deriv account setup.'}]).stage,'verification');
  assert.equal(deriveJourney(f.day.slice(0,10)).stage,'offer');
  const conditional=deriveJourney([...f.payment,f.turn(1,0,'assistant','Once your payment is verified, I will send your course access.','alex')]);assert.equal(conditional.stage,'payment');
@@ -24,6 +28,15 @@ async function main(){
  assert.equal(deriveJourney([]).facts.selectedPackage,undefined);
  assert.equal(deriveJourney(f.reported).facts.paymentVerified,undefined);
  assert.equal(getCustomerContext('What did human staff say earlier?').intent,'history_recall');
+ const declined=deriveJourney([{role:'model',text:'May I have your name?' }],'stop');
+ assert.equal(declined.facts.name,undefined,'a service refusal is not a customer name');
+ assert.equal(declined.service.hold,'opt_out');
+ assert.equal(deriveJourney([], 'ok', JSON.parse(JSON.stringify(declined))).service.hold,'opt_out','refusal survives truncated history/restart');
+ assert.equal(deriveJourney([], 'I want to sign up now',declined).service.hold,null,'only explicit re-engagement resets refusal');
+ const minor=deriveJourney([], 'send me the link', {}, {fields:{age:{value:15,source:'customer',observedAt:Date.now()}}});
+ assert.equal(minor.service.underage,true,'saved profile age protects returning minors');
+ assert.equal(deriveJourney([], 'I am 25 now, send me the link',minor).service.underage,true,'unverified age correction cannot erase safeguarding');
+ for(const reply of ['Our team will reply today.','Your payment has cleared.','Your refund is approved.'])assert(continuationViolation(reply,deriveJourney([]),'help'),'no invented operational confirmation: '+reply);
  // Execute the production primary queue function with staff entering mid-generation.
  const source=fs.readFileSync(path.join(__dirname,'../index.js'),'utf8');
  let held=false,finish,primaryStarted;const starting=new Promise(r=>primaryStarted=r);
