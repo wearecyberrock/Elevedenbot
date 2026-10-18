@@ -19,6 +19,7 @@ function hermesConfig(env = process.env) {
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const { resolveHermesBinary } = require('./hermesAdapter');
 
 function edenSoul(repoRoot = path.resolve(__dirname, '../..'), { conversation = false } = {}) {
   // Each request starts a fresh runtime; changes apply to the next request, not a running turn.
@@ -57,7 +58,8 @@ print(json.dumps({'reply': result.get('final_response', ''), 'tool_count': len(a
 let activeConversations = 0;
 function askHermesConversation({ system = '', history = [], message, env = process.env }) {
   if (activeConversations >= 4) return Promise.reject(new Error('Eden conversation capacity reached'));
-  const executable = env.HERMES_CLI_PATH || path.resolve(__dirname, '../../../eden-agent/.hermes/bin/hermes');
+  const executable = resolveHermesBinary(env);
+  if (!executable) return Promise.reject(new Error('Conversation runtime executable is unavailable'));
   const runtimeRoot = path.resolve(__dirname, '../../../eden-agent');
   const childEnv = { ...env, HERMES_SAFE_MODE: '1', HERMES_IGNORE_RULES: '1' };
   delete childEnv.HERMES_EPHEMERAL_SYSTEM_PROMPT;
@@ -109,7 +111,8 @@ function askHermesCLI({ system, history, message, env }) {
       message: String(message || ''),
     });
     // Never interpolate incoming WhatsApp text into a shell command.
-    const executable = env.HERMES_CLI_PATH || path.resolve(__dirname, '../../../eden-agent/.hermes/bin/hermes');
+    const executable = resolveHermesBinary(env);
+    if (!executable) return reject(new Error('Hermes CLI executable is unavailable; check HERMES_CLI_PATH and service-user permissions'));
     execFile(executable, ['chat', '-q', prompt, '--oneshot', '-Q'], {
       cwd: path.resolve(__dirname, '../..'), env: { ...env, HERMES_EPHEMERAL_SYSTEM_PROMPT: String(system || '') },
       timeout: hermesConfig(env)?.timeoutMs || 180000, maxBuffer: 10 * 1024 * 1024,

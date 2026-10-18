@@ -3,6 +3,10 @@
 This repair targets the setup/readiness failures reproduced at `ba1e3d16`.
 It starts the real gateway with `hermes gateway run --replace --external-supervisor`
 and keeps both services supervised by system systemd after SSH closes.
+The WhatsApp bridge also tries the real local CLI when HTTP settings are missing;
+it no longer skips all Hermes calls behind an API-configuration check. Owner
+and isolated conversation requests share the executable resolver with the
+gateway launcher rather than assuming a vendored `.hermes/bin/hermes` exists.
 
 ## Apply on the VPS
 
@@ -93,17 +97,18 @@ units, boot/restart policy, duplicate-user supervision, startup recovery and
 failure exits. It also runs `systemd-analyze verify` when available. These are
 local regressions, not evidence of a deployment, VPS reboot or a real message reply.
 
-At this repair, ten scoped suites passed: production readiness, production
+At this repair, eleven scoped suites passed: production readiness, production
 systemd setup, adapter/scheduler, Hermes brain, dashboard clearance, staff
-access, bot RBAC, complete cold start, deploy safety and Brain UI. Browser tests
+access, bot RBAC, complete cold start, deploy safety, Brain UI and CLI bridge. Browser tests
 used the installed Chromium. Read-only Git audits used the real source commit
-metadata in the disposable copy. The old CLI bridge fixture needed its hardcoded
-`/usr/bin/node` shebang mapped to this cloud host's Node path and a dummy local
-API key to reach its intended transport assertions.
+metadata in the disposable copy. The CLI bridge fixture now uses the current
+Node executable and its own dummy local API key, with no dependence on inherited
+credentials. It replays the reported update/wake/question sequence through a
+real test CLI subprocess with HTTP unconfigured. The same regression failed
+with the reported unavailable message before the bridge fix.
 
-Three broader failures were reproduced unchanged against `ba1e3d16`, with the
-same fixture environment: `test_hermes_cli_bridge.js:67` expects a WhatsApp reply
-without activating the new wake session; `test_eden_chat_modes.js:65` accesses a
+Two broader failures were reproduced unchanged against `ba1e3d16`, with the
+same fixture environment: `test_eden_chat_modes.js:65` accesses a
 missing reply; `test_hermes_hardening.js:73` expects a partial controller scan to
 fail its health sign-off. Those files and their chat/controller implementations
 are outside this service repair. The full master suite is not claimed green.

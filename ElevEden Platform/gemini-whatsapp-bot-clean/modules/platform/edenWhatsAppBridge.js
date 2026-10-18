@@ -596,16 +596,16 @@ class EdenWhatsAppBridge {
         // Only the real Nous Research Hermes agent may answer this bridge.
         const hermesBrain = require('./hermesBrain');
         try {
-          if (hermesBrain.hermesConfig()) {
-            this.guiLog('⚡ [Eden WhatsApp -> Hermes API/CLI]', '#38bdf8');
-            const realReply = await hermesBrain.askHermes({
-              system: hermesBrain.edenSoul(this.repoRoot),
-              message: instruction,
-              history: history.slice(0, -1).slice(-8),
-            });
-            if (realReply) {
-              finalReply = realReply.startsWith('[Eden]') ? realReply : `[Eden] ${realReply}`;
-            }
+          // askHermes owns API -> CLI selection. Missing API settings must not
+          // suppress a usable local runtime before it is even attempted.
+          this.guiLog('⚡ [Eden WhatsApp -> Hermes API/CLI]', '#38bdf8');
+          const realReply = await hermesBrain.askHermes({
+            system: hermesBrain.edenSoul(this.repoRoot),
+            message: instruction,
+            history: history.slice(0, -1).slice(-8),
+          });
+          if (realReply) {
+            finalReply = realReply.startsWith('[Eden]') ? realReply : `[Eden] ${realReply}`;
           }
         } catch (hermesErr) {
           this.guiLog(`⚠️ [Hermes API/CLI]: ${hermesErr.message}`, '#f59e0b');
