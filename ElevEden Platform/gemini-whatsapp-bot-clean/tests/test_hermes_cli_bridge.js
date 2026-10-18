@@ -34,11 +34,18 @@ const { askHermes } = require('../modules/platform/hermesBrain');
       return new Response(prefix+'data: '+JSON.stringify(chunk)+'\n\n'+(normal?'data: '+JSON.stringify({choices:[{delta:{},finish_reason:'stop'}],usage:{prompt_tokens:2,completion_tokens:1,total_tokens:3}})+'\n\n':'')+(done?'data: [DONE]\n\n':''),{headers:{'Content-Type':'text/event-stream','X-Hermes-Session-Id':'fixture-native-session'}});
     };
     const nativeEnv={...env,HERMES_API_URL:'http://127.0.0.1:8642/v1'};
-    assert.equal(await askHermes({message:'native first-step quota',env:nativeEnv,fetchImpl:streamFetch(),trustedFallbackContext,fallbackImpl}),backup);
-    assert.equal(await askHermes({message:'native primary',env:nativeEnv,fetchImpl:streamFetch('',undefined,true,true),trustedFallbackContext,fallbackImpl}),'PRIMARY_STREAM_OK');
-    for(const fetchImpl of [streamFetch('event: hermes.tool.progress\ndata: {"tool":"terminal","status":"running"}\n\n'),streamFetch('',{prompt_tokens:4,completion_tokens:1,total_tokens:5}),streamFetch('',undefined,false)]) {
-      await assert.rejects(askHermes({message:'uncertain native run',env:nativeEnv,fetchImpl,trustedFallbackContext,fallbackImpl}));
+    assert.equal(await askHermes({message:'native first-step quota',env:nativeEnv,streamEvidenceImpl:()=>true,fetchImpl:streamFetch(),trustedFallbackContext,fallbackImpl}),backup);
+    assert.equal(await askHermes({message:'native primary',env:nativeEnv,streamEvidenceImpl:()=>true,fetchImpl:streamFetch('',undefined,true,true),trustedFallbackContext,fallbackImpl}),'PRIMARY_STREAM_OK');
+    for(const fetchImpl of [streamFetch('event: hermes.tool.progress\ndata: {"tool":"terminal","status":"running"}\n\n'),streamFetch('',{prompt_tokens:4,completion_tokens:1,total_tokens:5}),streamFetch('',undefined,false),streamFetch('data: '+JSON.stringify({choices:[{delta:{content:'Earlier assistant output'}}]})+'\n\n'),streamFetch('data: '+JSON.stringify({choices:[{delta:{},finish_reason:'error'}],usage:{prompt_tokens:0,completion_tokens:0,total_tokens:0}})+'\n\n')]) {
+      await assert.rejects(askHermes({message:'uncertain native run',env:nativeEnv,streamEvidenceImpl:()=>true,fetchImpl,trustedFallbackContext,fallbackImpl}));
     }
+    await assert.rejects(askHermes({message:'missing deployment evidence',env:nativeEnv,streamEvidenceImpl:()=>false,fetchImpl:streamFetch(),trustedFallbackContext,fallbackImpl}));
+    const slowPrimary = await askHermes({message:'slow primary',env:{...nativeEnv,HERMES_TIMEOUT_MS:'60000'},trustedFallbackContext,fallbackImpl,fetchImpl:async (url,options)=>{
+      await new Promise((resolve,reject)=>{const t=setTimeout(resolve,11000);options.signal.addEventListener('abort',()=>{clearTimeout(t);reject(Object.assign(new Error('primary budget elapsed'),{name:'AbortError'}))},{once:true})});
+      return primary('SLOW_PRIMARY_OK')();
+    }});
+    assert.equal(slowPrimary,'SLOW_PRIMARY_OK');
+    console.log('PASS: an 11-second primary stays on Hermes within the explicit route budget.');
     console.log('PASS: native gateway stream certifies zero-token first-step quota; prior tools/tokens/incomplete streams prohibit replay.');
     for (const status of [402, 429, 503]) {
       await assert.rejects(askHermes({ message: 'no admission evidence', env, fetchImpl: async () => ({ ok: false, status, json: async () => ({}) }), trustedFallbackContext, fallbackImpl }));

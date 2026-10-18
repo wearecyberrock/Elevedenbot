@@ -136,7 +136,7 @@ function explicitBillingFailure(text) {
 // The installed native gateway reports tool lifecycle and final aggregate usage in SSE.
 // A complete first-step failure with zero recorded tokens and no tool/approval/reasoning
 // events is evidence of no executed model work; all incomplete/ambiguous streams fail closed.
-async function readNativeStream(response) {
+async function readNativeStream(response, evidenceAvailable) {
   const { StringDecoder } = require('node:string_decoder');
   const decoder = new StringDecoder('utf8');
   let pending='', text='', bytes=0, done=false, terminal=null, activity=false;
@@ -147,6 +147,7 @@ async function readNativeStream(response) {
       if(line.startsWith('data:'))data.push(line.slice(5).trimStart());
     }
     if(!data.length)return;
+    if(done)throw new Error('Hermes stream continued after completion');
     const payload=data.join('\n');
     if(payload==='[DONE]'){done=true;return;}
     const item=JSON.parse(payload);
@@ -155,8 +156,14 @@ async function readNativeStream(response) {
     if(event!=='message'&&event!=='hermes.status'){activity=true;return;}
     for(const choice of Array.isArray(item.choices)?item.choices:[]){
       if(choice?.delta?.tool_calls?.length||choice?.delta?.reasoning_content)activity=true;
-      if(typeof choice?.delta?.content==='string')text+=choice.delta.content;
-      if(choice?.finish_reason)terminal=item;
+      if(typeof choice?.delta?.content==='string'){
+        text+=choice.delta.content;
+        if(choice.delta.content)activity=true;
+      }
+      if(choice?.finish_reason){
+        if(terminal)throw new Error('Hermes stream returned contradictory terminal results');
+        terminal=item;
+      }
     }
   };
   for await(const chunk of response.body){
@@ -175,7 +182,7 @@ async function readNativeStream(response) {
   if(/insufficient_quota|quota|credit.*exhaust|no credits|rate.limit|\b429\b/i.test(known))code='PROVIDER_QUOTA';
   else if(/authentication|unauthorized|\b401\b|invalid.api.key/i.test(known))code='PROVIDER_AUTH';
   else if(/overloaded|provider.*unavailable|\b503\b/i.test(known))code='PROVIDER_UNAVAILABLE';
-  return {choices:[],error:{code,executionStarted:(!activity&&zero&&code)?false:undefined}};
+  return {choices:[],error:{code,executionStarted:(evidenceAvailable&&!activity&&zero&&code)?false:undefined}};
 }
 
 function askHermesCLI({ system, history, message, env, signal, timeoutMs = 40000, canExecuteTools = true }) {
@@ -200,7 +207,7 @@ function askHermesCLI({ system, history, message, env, signal, timeoutMs = 40000
 }
 
 /** One request to Hermes's /chat/completions with automatic CLI fallback. */
-async function askHermes({ system = '', history = [], message, env = process.env, fetchImpl = globalThis.fetch, trustedFallbackContext, fallbackImpl, signal, canExecuteTools = true }) {
+async function askHermes({ system = '', history = [], message, env = process.env, fetchImpl = globalThis.fetch, trustedFallbackContext, fallbackImpl, signal, canExecuteTools = true, streamEvidenceImpl }) {
   const deadline = Date.now() + 52000;
   const cfg = hermesConfig(env);
   const backup = async reason => {
@@ -227,14 +234,17 @@ async function askHermes({ system = '', history = [], message, env = process.env
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal?.addEventListener('abort', abort, { once: true });
-    const timer = setTimeout(abort, Math.min(cfg.timeoutMs, 10000));
+    // Reserve twenty seconds for an eligible backup while keeping the whole route
+    // below the front proxy deadline. This is an execution budget, not a 10s connect timer.
+    const timer = setTimeout(abort, Math.min(cfg.timeoutMs, 32000, Math.max(1, deadline - Date.now())));
     try {
       const response = await fetchImpl(cfg.url + '/chat/completions', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.key },
         body: JSON.stringify({ model: cfg.model, messages, stream: nativeStream }), signal: controller.signal,
       });
       const isNativeStream = nativeStream && response.ok && response.headers?.get('content-type')?.includes('text/event-stream') && response.headers?.get('x-hermes-session-id');
-      const data = isNativeStream ? await readNativeStream(response) : await response.json().catch(() => ({}));
+      const evidence = isNativeStream && (streamEvidenceImpl || require('./antigravityFallback').verifyNativeStreamEvidence)();
+      const data = isNativeStream ? await readNativeStream(response, evidence) : await response.json().catch(() => ({}));
       if (controller.signal.aborted) throw Object.assign(new Error('Hermes HTTP request aborted'), { name: 'AbortError' });
       const text = data?.choices?.[0]?.message?.content;
       if (response.ok && typeof text === 'string' && text.trim()) {

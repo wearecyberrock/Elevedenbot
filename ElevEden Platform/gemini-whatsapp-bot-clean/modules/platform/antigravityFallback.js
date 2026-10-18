@@ -90,5 +90,20 @@ async function runAntigravityFallback({message,system='',history=[],context,reas
     if(workspace)try{fs.rmSync(workspace,{recursive:true,force:true})}catch{/* only this request's generated scratch workspace */}
   }
 }
+function verifyNativeStreamEvidence() {
+  // Root installs this non-secret deployment certificate only after explicitly
+  // enabling tool events and restarting the native gateway. Bind it to that run:
+  // a future restart/configuration change disables stream-based failover until renewed.
+  try {
+    const file='/etc/eden-antigravity/stream-evidence.json';
+    const stat=fs.lstatSync(file);
+    if(!stat.isFile()||stat.uid!==0||(stat.mode&0o022))return false;
+    const proof=JSON.parse(fs.readFileSync(file,'utf8'));
+    if(proof.toolProgressEvents!==true||!Number.isSafeInteger(proof.gatewayPid)||proof.gatewayPid<=1)return false;
+    const raw=fs.readFileSync('/proc/'+proof.gatewayPid+'/stat','utf8');
+    const ticks=raw.slice(raw.lastIndexOf(')')+2).trim().split(/\s+/)[19];
+    return typeof proof.gatewayStartTicks==='string'&&ticks===proof.gatewayStartTicks;
+  }catch{return false;}
+}
 function getFallbackStatus(){return {...state,model:MODEL,capabilities:'planning-read-only',maxConcurrent:1,timeoutMs:TIMEOUT_MS}}
-module.exports={runAntigravityFallback,isEligibleFailure,getFallbackStatus};
+module.exports={runAntigravityFallback,isEligibleFailure,getFallbackStatus,verifyNativeStreamEvidence};
