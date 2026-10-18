@@ -107,30 +107,37 @@ async function checkHermesHealth({ env = process.env } = {}) {
   };
 }
 
+// Multi-provider rotation pool for automatic failover when credits or quotas are exhausted
+const ROTATION_PROVIDERS = [
+  { id: 'default', provider: null, model: null },
+  { id: 'google-flash', provider: 'google', model: 'gemini-2.0-flash', keys: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'] },
+  { id: 'google-1.5-flash', provider: 'google', model: 'gemini-1.5-flash', keys: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'] },
+  { id: 'openrouter-llama', provider: 'openrouter', model: 'meta-llama/llama-3.3-70b-instruct:free', keys: ['OPENROUTER_API_KEY'] },
+  { id: 'openrouter-gemini', provider: 'openrouter', model: 'google/gemini-2.0-flash-exp:free', keys: ['OPENROUTER_API_KEY'] },
+  { id: 'openai-mini', provider: 'openai', model: 'gpt-4o-mini', keys: ['OPENAI_API_KEY'] },
+  { id: 'openai-4o', provider: 'openai', model: 'gpt-4o', keys: ['OPENAI_API_KEY'] },
+];
+
+function isRotationWarranted(errText) {
+  if (!errText || typeof errText !== 'string') return false;
+  return /billing|credit|credits exhausted|insufficient_quota|quota|rate.limit|\b429\b|\b402\b|entitlement is exhausted|not active|overloaded|degraded/i.test(errText);
+}
+
 /**
  * Executes prompt directly through the local isolated Hermes runtime.
- * Respects tool permissions, clearance level, and session continuation.
+ * Respects tool permissions, clearance level, session continuation, and multi-provider rotation.
  */
 function runHermesCLI({ message, systemPrompt, conversationId, permissions, timeoutMs = 120000, env = process.env }) {
   return new Promise((resolve, reject) => {
     const runtimeRoot = path.resolve(__dirname, '../../../eden-agent');
     const hermesBinary = resolveHermesBinary(env);
-    
-    // Build arguments safely
-    const buildArgs = (includeResume = true) => {
-      const args = ['-z', String(message || '')];
-      if (!permissions?.canExecuteTools) {
-        args.push('-t', 'none');
-      }
-      // Only pass --continue if it matches a valid session timestamp/ID (never pass plain usernames)
-      if (includeResume && conversationId && /^\d{8}_[a-zA-Z0-9_-]+$/.test(conversationId)) {
-        args.push('--continue', String(conversationId));
-      }
-      return args;
-    };
 
     const childEnv = {
       ...env,
+      GOOGLE_API_KEY: env.GOOGLE_API_KEY || env.GEMINI_API_KEY || '',
+      GEMINI_API_KEY: env.GEMINI_API_KEY || env.GOOGLE_API_KEY || '',
+      OPENAI_API_KEY: env.OPENAI_API_KEY || '',
+      OPENROUTER_API_KEY: env.OPENROUTER_API_KEY || '',
       PATH: `/root/.local/bin:/root/.hermes/tools/venv/bin:/usr/local/bin:/usr/bin:/bin:${env.PATH || ''}`,
       HERMES_EPHEMERAL_SYSTEM_PROMPT: String(systemPrompt || ''),
     };
@@ -142,40 +149,93 @@ function runHermesCLI({ message, systemPrompt, conversationId, permissions, time
       maxBuffer: 10 * 1024 * 1024,
     };
 
-    const tryRunnerScript = (args, previousError) => {
-      const runnerScript = path.join(runtimeRoot, 'scripts', 'run-in-hermes-env');
-      if (fs.existsSync(runnerScript)) {
-        // ALWAYS spawn via /bin/bash to interpret the script, avoiding EACCES on execute bit
-        execFile('/bin/bash', [runnerScript, hermesBinary, ...args], options, (err2, stdout2, stderr2) => {
-          if (!err2 && stdout2 && stdout2.trim()) {
-            return resolve(stdout2.trim());
-          }
-          const safeErr = redactSecrets(stderr2 || previousError || err2?.message || 'Hermes runner execution failed');
-          return reject(new Error('Hermes runtime execution failure: ' + safeErr));
-        });
-        return;
+    // Filter available candidates based on configured environment keys
+    const availableCandidates = ROTATION_PROVIDERS.filter((c) => {
+      if (!c.keys) return true; // Default provider always tried first
+      return c.keys.some((k) => Boolean(childEnv[k] && childEnv[k].trim()));
+    });
+
+    let candidateIndex = 0;
+    let lastFailure = null;
+
+    const tryNextCandidate = () => {
+      if (candidateIndex >= availableCandidates.length) {
+        const safeErr = redactSecrets(lastFailure || 'All Hermes rotation providers failed');
+        return reject(new Error('Hermes runtime execution failure: ' + safeErr));
       }
-      const safeErr = redactSecrets(previousError || 'Hermes CLI failed');
-      return reject(new Error('Hermes CLI failure: ' + safeErr));
+
+      const cand = availableCandidates[candidateIndex++];
+
+      const buildArgs = (includeResume = true) => {
+        const args = ['-z', String(message || '')];
+        if (cand.provider) {
+          args.push('--provider', cand.provider);
+        }
+        if (cand.model) {
+          args.push('-m', cand.model);
+        }
+        if (!permissions?.canExecuteTools) {
+          args.push('-t', 'none');
+        }
+        if (includeResume && conversationId && /^\d{8}_[a-zA-Z0-9_-]+$/.test(conversationId)) {
+          args.push('--continue', String(conversationId));
+        }
+        return args;
+      };
+
+      const executeRunnerScript = (args, previousError) => {
+        const runnerScript = path.join(runtimeRoot, 'scripts', 'run-in-hermes-env');
+        if (fs.existsSync(runnerScript)) {
+          execFile('/bin/bash', [runnerScript, hermesBinary, ...args], options, (err2, stdout2, stderr2) => {
+            if (!err2 && stdout2 && stdout2.trim()) {
+              if (isRotationWarranted(stdout2)) {
+                lastFailure = `Provider ${cand.id}: ${stdout2.trim()}`;
+                return tryNextCandidate();
+              }
+              return resolve(stdout2.trim());
+            }
+            const outErr = stderr2 || previousError || err2?.message || 'Hermes runner execution failed';
+            if (isRotationWarranted(outErr)) {
+              lastFailure = `Provider ${cand.id}: ${outErr}`;
+              return tryNextCandidate();
+            }
+            lastFailure = outErr;
+            return tryNextCandidate();
+          });
+          return;
+        }
+        lastFailure = previousError || 'Hermes CLI failed';
+        return tryNextCandidate();
+      };
+
+      const executeCLI = (args) => {
+        execFile(hermesBinary, args, options, (err, stdout, stderr) => {
+          if (!err && stdout && stdout.trim()) {
+            if (isRotationWarranted(stdout)) {
+              lastFailure = `Provider ${cand.id}: ${stdout.trim()}`;
+              return tryNextCandidate();
+            }
+            return resolve(stdout.trim());
+          }
+
+          if (err && args.includes('--continue')) {
+            return executeCLI(buildArgs(false));
+          }
+
+          const outErr = stderr || err?.message || '';
+          if (isRotationWarranted(outErr)) {
+            lastFailure = `Provider ${cand.id}: ${outErr}`;
+            return tryNextCandidate();
+          }
+
+          executeRunnerScript(args, outErr);
+        });
+      };
+
+      executeCLI(buildArgs(true));
     };
 
-    const execute = (args) => {
-      execFile(hermesBinary, args, options, (err, stdout, stderr) => {
-        if (!err && stdout && stdout.trim()) {
-          return resolve(stdout.trim());
-        }
-
-        // If error occurred and we passed --continue, retry immediately without --continue
-        if (err && args.includes('--continue')) {
-          return execute(buildArgs(false));
-        }
-
-        // Try runner script fallback via /bin/bash
-        tryRunnerScript(args, stderr || err?.message);
-      });
-    };
-
-    execute(buildArgs(true));
+    tryNextCandidate();
   });
 }
 

@@ -40,6 +40,35 @@ elif [ -f "/opt/Elevedenbot/ElevEden Platform/eden-agent/.hermes/bin/hermes" ]; 
 fi
 echo "✓ Permissions and system symlinks configured."
 
+echo "==> Syncing provider credentials to /root/.hermes/.env..."
+mkdir -p /root/.hermes
+touch /root/.hermes/.env
+
+APP_ENV="/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/.env"
+if [ -f "$APP_ENV" ]; then
+  OPENAI_VAL=$(grep "^OPENAI_API_KEY=" "$APP_ENV" 2>/dev/null | cut -d'=' -f2- | tr -d '"\r\n' || true)
+  if [ -n "$OPENAI_VAL" ]; then
+    sed -i '/OPENAI_API_KEY/d' /root/.hermes/.env 2>/dev/null || true
+    echo "OPENAI_API_KEY=$OPENAI_VAL" >> /root/.hermes/.env
+  fi
+
+  GEMINI_VAL=$(grep "^GEMINI_API_KEY=" "$APP_ENV" 2>/dev/null | cut -d'=' -f2- | tr -d '"\r\n' || true)
+  if [ -n "$GEMINI_VAL" ]; then
+    sed -i '/GOOGLE_API_KEY/d' /root/.hermes/.env 2>/dev/null || true
+    echo "GOOGLE_API_KEY=$GEMINI_VAL" >> /root/.hermes/.env
+    sed -i '/GEMINI_API_KEY/d' /root/.hermes/.env 2>/dev/null || true
+    echo "GEMINI_API_KEY=$GEMINI_VAL" >> /root/.hermes/.env
+  fi
+
+  OPENROUTER_VAL=$(grep "^OPENROUTER_API_KEY=" "$APP_ENV" 2>/dev/null | cut -d'=' -f2- | tr -d '"\r\n' || true)
+  if [ -n "$OPENROUTER_VAL" ]; then
+    sed -i '/OPENROUTER_API_KEY/d' /root/.hermes/.env 2>/dev/null || true
+    echo "OPENROUTER_API_KEY=$OPENROUTER_VAL" >> /root/.hermes/.env
+  fi
+  chmod 600 /root/.hermes/.env 2>/dev/null || true
+fi
+echo "✓ Provider credentials synchronized to Hermes."
+
 echo "==> [3/6] Configuring Hermes Gateway 24/7 System Service (/etc/systemd/system/hermes-gateway.service)..."
 HERMES_USER_UNIT="/root/.config/systemd/user/hermes-gateway.service"
 HERMES_SYS_UNIT="/etc/systemd/system/hermes-gateway.service"
