@@ -1,6 +1,6 @@
 # Angel task board
 
-_Snapshot 2026-10-18T01:22:57.392Z. The live board is angel/board.json (local)._
+_Snapshot 2026-10-18T02:34:09.515Z. The live board is angel/board.json (local)._
 
 ## Agents
 
@@ -26,7 +26,10 @@ _Snapshot 2026-10-18T01:22:57.392Z. The live board is angel/board.json (local)._
 | T-009 | done | high | hermes | [Proposal P-005] Make monitoring and co-audit coverage honest and tool-free |
 | T-010 | done | high | hermes | [Proposal P-006] Repair audited Chappa isolation and read-only diagnostics |
 | T-011 | review | high | hermes | [Proposal P-007] Eden Brain proper Hermes agent workspace with resumable sessions and live output |
-| T-012 | review | high | hermes | [Proposal P-008] Repair Eden Brain chat errors and modernize the Eden workspace |
+| T-012 | done | high | hermes | [Proposal P-008] Repair Eden Brain chat errors and modernize the Eden workspace |
+| T-013 | review | high | hermes | Implement owner-approved P-008 Eden Brain repair and UI |
+| T-014 | claimed | high | hermes | Audit Burmonte customer-service funnel and launch readiness |
+| T-015 | open | high | hermes | [Proposal P-009] Platform release hardening: Burmonte service funnel, safe providers and cross-app verification |
 
 ## Task details (unfinished work)
 
@@ -73,15 +76,28 @@ Tests: node tests/test_eden_agent_workspace.js && node tests/test_eden_brain_ui.
 What Hermes plans to do:
 Build an original command-first agent GUI with session sidebar, new/resume controls, saved history, streaming replies and structured tool activity, run status, stop/cancel, reconnect/replay and explicit permission/proposal controls. Use the real Hermes supported session/event protocol, not a simulated agent or shell-output parser. Preserve admin access, customer-channel isolation and approval-before-server-code-edit policy. Keep conversational navigation separate from explicit privileged Agent mode. Display actual provider/model and honest runtime errors. Start or resume a Hermes session from Eden Brain; only label it this CLI conversation when its exact stored session is selected with concurrent-writer protection. Keep credentials server-side and terminal/files/scans in secondary inspectors. No inference, shell execution, broadcasts or timer resets on page load. Test session isolation, persistence, streaming, cancellation, approvals, concurrency and unauthorized denial; check escaping, responsive layout and keyboard access in browser. Verify real non-mutating service-account inference and authenticated GUI output before deployment; rollback on failed service health. Investigate the isolated-runtime error only as needed; seek separate approval if more runtime files need edits.
 
-### T-012 — [Proposal P-008] Repair Eden Brain chat errors and modernize the Eden workspace
+### T-013 — Implement owner-approved P-008 Eden Brain repair and UI
 
-- Status: review · Priority: high · For: hermes · Role: Builder
-- Files: public/hermes-ui.html, public/eden/brain-workspace.css, public/eden/brain-workspace.js, public/eden/shell.js, public/eden/workspace.js, modules/access/public/hub.html, angel/public/index.html, angel/public/network.html, index.js, modules/platform/edenDashboardChat.js, modules/platform/hermesBrain.js, tests/test_eden_brain_ui.js, tests/test_eden_dashboard_clearance.js, tests/test_hermes_cli_bridge.js
+- Status: review · Priority: high · For: hermes
+- Files: public/hermes-ui.html, public/eden/brain-workspace.js, public/eden/brain-workspace.css, modules/platform/hermesBrain.js, modules/platform/edenDashboardChat.js
 
-PROPOSAL P-008 (awaiting owner approval before changing server code)
+Owner explicitly approved P-008 in this CLI. Implement personally, test real service-account chat, browser UI and terminal-independent service lifecycle; see P-008 for approved file list.
 
-Files: public/hermes-ui.html, public/eden/brain-workspace.css, public/eden/brain-workspace.js, public/eden/shell.js, public/eden/workspace.js, modules/access/public/hub.html, angel/public/index.html, angel/public/network.html, index.js, modules/platform/edenDashboardChat.js, modules/platform/hermesBrain.js, tests/test_eden_brain_ui.js, tests/test_eden_dashboard_clearance.js, tests/test_hermes_cli_bridge.js
-Tests: node tests/test_eden_brain_ui.js && node tests/test_eden_dashboard_clearance.js && node tests/test_hermes_cli_bridge.js && node tests/test_platform_startup.js; authenticated browser chat, responsive screenshots and service health
+### T-014 — Audit Burmonte customer-service funnel and launch readiness
+
+- Status: claimed · Priority: high · For: hermes
+
+Owner requested Burmonte audit, improved customer-service tone preserving stages, safe provider setup and test evidence. Read-only audit first with two scoped audit subagents; publish precise proposal and await explicit owner Yes before changing server code or client business documents. No customer broadcasts, private histories or credential copying.
+
+### T-015 — [Proposal P-009] Platform release hardening: Burmonte service funnel, safe providers and cross-app verification
+
+- Status: open · Priority: high · For: hermes · Role: Builder
+- Files: index.js, customerService.js, modules/business/primaryBot.js, modules/business/salesPlaybook.js, modules/business/customerJourney.js, modules/broadcast/checkupService.js, modules/platform/hermesBrain.js, modules/platform/edenDashboardChat.js, modules/chappa-bot/nose/fusion.js, modules/chappa-bot/public/nose.js, knowledge/playbook.md, knowledge/business.md, prompts/system_prompt.txt, tests/test_burmonte_sales.js, tests/test_customer_service_and_learning.js, tests/test_customer_journey.js, tests/test_hermes_brain.js, tests/test_hermes_cli_bridge.js, tests/test_gods_eye_fusion.js, docs/PRODUCT_READINESS.md
+
+PROPOSAL P-009 (awaiting owner approval before changing server code)
+
+Files: index.js, customerService.js, modules/business/primaryBot.js, modules/business/salesPlaybook.js, modules/business/customerJourney.js, modules/broadcast/checkupService.js, modules/platform/hermesBrain.js, modules/platform/edenDashboardChat.js, modules/chappa-bot/nose/fusion.js, modules/chappa-bot/public/nose.js, knowledge/playbook.md, knowledge/business.md, prompts/system_prompt.txt, tests/test_burmonte_sales.js, tests/test_customer_service_and_learning.js, tests/test_customer_journey.js, tests/test_hermes_brain.js, tests/test_hermes_cli_bridge.js, tests/test_gods_eye_fusion.js, docs/PRODUCT_READINESS.md
+Tests: Failing regressions first; Burmonte sales/service/journey; Chappa/RedEye/viewer and Quantgent suites; full npm test with correct Chrome; real model, authorized messaging and server-restart checks
 
 What Hermes plans to do:
-Reproduce authenticated HTML-as-JSON chat failure and trace auth/proxy/runtime before fixing; anonymous direct/public POST currently return JSON 401, so root cause is not yet established. Add failing regression then correct actual verified transport/runtime problem; handle HTTP, content-type, redirects and timeouts clearly. Rename visible workspace to Eden Brain, retain Hermes engine attribution. Modern original Claude Code-inspired dark chat-first layout with compact navigation dropdown, accessible collapsible host/tools/proposals inspectors and existing Eden Jarvis face with truthful idle/running/error states and reduced motion. Keep explicit controls, admin authorization, tenant isolation and escaping. No commands or inference on page load; no fake streaming, tools or session sharing. Web and CLI chats remain separate unless P-007 full session workspace is separately approved and implemented. Verify real service-account reply, authenticated browser chat, mobile/desktop and keyboard behavior before deployment. Commit approved files only; restart and health-check with rollback on failure. Nginx changes need additional approval if found necessary. This focused repair/UI proposal does not approve pending P-007.
+Owner requested full-platform improvements and production readiness. Audits found actual PrimaryBusinessBot emits a signup link for stop, no thanks, refund, withdrawal help and a declared age15 with zero inference; essential-expense factual gate already works. Add failing regressions then give opt-out, support/handoff and underage protection priority over scripted enrollment. Preserve the staged inbound funnel and source-of-truth current business facts, one question, natural customer-service tone, staff continuity, no fabricated testimonials or earnings, no pressure on essentials and no repeat chasing. Reconcile contradictory price examples only using approved current business catalog or explicit owner confirmation; do not invent new prices/bank details. Test outbound follow-up suppression and actual production queue integration. Review provider bindings and secure service persistence without placing keys in Git, board, logs or prompts. The API key posted in chat is exposed: replacement through protected configuration is required for live validation; never copy root Hermes credentials or silently substitute customer models. Reproduce and repair stale Hermes configuration regression against intended behavior; investigate real God Eye camera partial application in disposable authenticated browser fixture and correct source/protocol integration, never fake rendering or replace original 3D viewer. Run Red Eye, Chappa auth/PTY, Quantgent risk/research/workstation and full regression, then actual configured model and authorized inbound/outbound delivery checks. Existing services already start independently of terminal. Do not change trading rules, enable live orders, perform unapproved external scans, broadcast to customers or remove security gates. Full tool-enabled saved-session Eden Brain is existing P-007 and requires explicit approval alongside this proposal, not a fake chat-only substitute. Deploy scoped reviewed fixes with rollback and exact remote commit readback only; report unresolved real-world provider/feed/hardware limitations honestly, not as success.
