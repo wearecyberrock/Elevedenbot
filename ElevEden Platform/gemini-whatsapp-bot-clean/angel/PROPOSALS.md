@@ -4,9 +4,10 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 
 | ID | Status | By | Title | Files | Task |
 | --- | --- | --- | --- | --- | --- |
-| P-009 | pending | hermes | Platform release hardening: Burmonte service funnel, safe providers and cross-app verification | `index.js`, `customerService.js`, `modules/business/primaryBot.js`, `modules/business/salesPlaybook.js`, `modules/business/customerJourney.js`, `modules/broadcast/checkupService.js`, `modules/platform/hermesBrain.js`, `modules/platform/edenDashboardChat.js`, `modules/chappa-bot/nose/fusion.js`, `modules/chappa-bot/public/nose.js`, `knowledge/playbook.md`, `knowledge/business.md`, `prompts/system_prompt.txt`, `tests/test_burmonte_sales.js`, `tests/test_customer_service_and_learning.js`, `tests/test_customer_journey.js`, `tests/test_hermes_brain.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_gods_eye_fusion.js`, `docs/PRODUCT_READINESS.md` | - |
+| P-010 | pending | hermes | Link owner CLI and WhatsApp through controlled shared memory | `modules/platform/hermesBrain.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/ownerContinuity.js`, `tests/test_owner_continuity.js` | T-016 |
+| P-009 | approved | hermes | Platform release hardening: Burmonte service funnel, safe providers and cross-app verification | `index.js`, `customerService.js`, `modules/business/primaryBot.js`, `modules/business/salesPlaybook.js`, `modules/business/customerJourney.js`, `modules/broadcast/checkupService.js`, `modules/platform/hermesBrain.js`, `modules/platform/edenDashboardChat.js`, `modules/chappa-bot/nose/fusion.js`, `modules/chappa-bot/public/nose.js`, `knowledge/playbook.md`, `knowledge/business.md`, `prompts/system_prompt.txt`, `tests/test_burmonte_sales.js`, `tests/test_customer_service_and_learning.js`, `tests/test_customer_journey.js`, `tests/test_hermes_brain.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_gods_eye_fusion.js`, `docs/PRODUCT_READINESS.md` | - |
 | P-008 | approved | hermes | Repair Eden Brain chat errors and modernize the Eden workspace | `public/hermes-ui.html`, `public/eden/brain-workspace.css`, `public/eden/brain-workspace.js`, `public/eden/shell.js`, `public/eden/workspace.js`, `modules/access/public/hub.html`, `angel/public/index.html`, `angel/public/network.html`, `index.js`, `modules/platform/edenDashboardChat.js`, `modules/platform/hermesBrain.js`, `tests/test_eden_brain_ui.js`, `tests/test_eden_dashboard_clearance.js`, `tests/test_hermes_cli_bridge.js` | T-012 |
-| P-007 | pending | hermes | Eden Brain proper Hermes agent workspace with resumable sessions and live output | `public/hermes-ui.html`, `public/eden/brain-workspace.js`, `public/eden/brain-workspace.css`, `modules/platform/edenAgentWorkspace.js`, `index.js`, `tests/test_eden_agent_workspace.js`, `tests/test_eden_brain_ui.js` | T-011 |
+| P-007 | approved | hermes | Eden Brain proper Hermes agent workspace with resumable sessions and live output | `public/hermes-ui.html`, `public/eden/brain-workspace.js`, `public/eden/brain-workspace.css`, `modules/platform/edenAgentWorkspace.js`, `index.js`, `tests/test_eden_agent_workspace.js`, `tests/test_eden_brain_ui.js` | T-011 |
 | P-006 | approved | hermes | Repair audited Chappa isolation and read-only diagnostics | `modules/chappa-bot/pty_manager.js`, `modules/chappa-bot/runner.js`, `index.js`, `tests/test_chappa_manager_boundaries.js` | T-010 |
 | P-005 | approved | hermes | Make monitoring and co-audit coverage honest and tool-free | `modules/chappa-bot/scripts/defense_guard.py`, `modules/platform/hermesCoAudit.js`, `tests/test_hermes_coaudit.js`, `tests/test_super_osint_and_defense.js` | T-009 |
 | P-004 | approved | hermes | Integrate clearance-aware Eden dashboard and protect manager controls | `index.js`, `modules/access/accessService.js`, `modules/platform/edenDashboardChat.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesController.js`, `public/eden/console.js`, `tests/test_eden_dashboard_clearance.js` | T-007 |
@@ -14,9 +15,21 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 | P-002 | approved | hermes | Repair real Hermes connection for existing WhatsApp | `modules/platform/hermesBrain.js`, `modules/platform/edenWhatsAppBridge.js`, `tests/test_hermes_cli_bridge.js`, `scripts/setup_hermes.sh` | T-003 |
 | P-001 | approved | hermes | Fix Permission Denied Errors | `index.js` | T-001 |
 
-## P-009 — Platform release hardening: Burmonte service funnel, safe providers and cross-app verification
+## P-010 — Link owner CLI and WhatsApp through controlled shared memory
 
 - **Status:** `pending`
+- **Proposed by:** `hermes` at 2026-10-18T12:39:20.088Z
+- **Angel task:** T-016
+- **Files to change:** `modules/platform/hermesBrain.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/ownerContinuity.js`, `tests/test_owner_continuity.js`
+- **Tests to run:** `Unit tests for owner-only access, concurrent atomic writes, secret exclusion, new-session continuity and no group memory leakage; service-account read-only continuity probe and owner WhatsApp marker round trip.`
+
+### What Hermes plans to do
+
+Keep CLI and WhatsApp as separate safe sessions. Add an owner-only continuity store with explicitly selected facts and sanitized task handoff summaries; exclude credentials and private customer/group history. Use atomic updates and a single-writer/import boundary rather than symlinking Hermes memories or pointing concurrent agents at the same writable home. Make selected CLI handoffs readable by the authenticated WhatsApp owner runtime while denying shared/group conversations. Preserve existing provider and approval controls. Do not delete disk data or merge databases. Inspect supported Hermes gateway/session APIs before implementing and avoid concurrent writes to the live CLI session. This is narrower than pending P-007 agent workspace.
+
+## P-009 — Platform release hardening: Burmonte service funnel, safe providers and cross-app verification
+
+- **Status:** `approved` (by you at 2026-10-18T02:39:48.763Z)
 - **Proposed by:** `hermes` at 2026-10-18T02:34:09.510Z
 - **Angel task:** none
 - **Files to change:** `index.js`, `customerService.js`, `modules/business/primaryBot.js`, `modules/business/salesPlaybook.js`, `modules/business/customerJourney.js`, `modules/broadcast/checkupService.js`, `modules/platform/hermesBrain.js`, `modules/platform/edenDashboardChat.js`, `modules/chappa-bot/nose/fusion.js`, `modules/chappa-bot/public/nose.js`, `knowledge/playbook.md`, `knowledge/business.md`, `prompts/system_prompt.txt`, `tests/test_burmonte_sales.js`, `tests/test_customer_service_and_learning.js`, `tests/test_customer_journey.js`, `tests/test_hermes_brain.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_gods_eye_fusion.js`, `docs/PRODUCT_READINESS.md`
@@ -25,6 +38,10 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 ### What Hermes plans to do
 
 Owner requested full-platform improvements and production readiness. Audits found actual PrimaryBusinessBot emits a signup link for stop, no thanks, refund, withdrawal help and a declared age15 with zero inference; essential-expense factual gate already works. Add failing regressions then give opt-out, support/handoff and underage protection priority over scripted enrollment. Preserve the staged inbound funnel and source-of-truth current business facts, one question, natural customer-service tone, staff continuity, no fabricated testimonials or earnings, no pressure on essentials and no repeat chasing. Reconcile contradictory price examples only using approved current business catalog or explicit owner confirmation; do not invent new prices/bank details. Test outbound follow-up suppression and actual production queue integration. Review provider bindings and secure service persistence without placing keys in Git, board, logs or prompts. The API key posted in chat is exposed: replacement through protected configuration is required for live validation; never copy root Hermes credentials or silently substitute customer models. Reproduce and repair stale Hermes configuration regression against intended behavior; investigate real God Eye camera partial application in disposable authenticated browser fixture and correct source/protocol integration, never fake rendering or replace original 3D viewer. Run Red Eye, Chappa auth/PTY, Quantgent risk/research/workstation and full regression, then actual configured model and authorized inbound/outbound delivery checks. Existing services already start independently of terminal. Do not change trading rules, enable live orders, perform unapproved external scans, broadcast to customers or remove security gates. Full tool-enabled saved-session Eden Brain is existing P-007 and requires explicit approval alongside this proposal, not a fake chat-only substitute. Deploy scoped reviewed fixes with rollback and exact remote commit readback only; report unresolved real-world provider/feed/hardware limitations honestly, not as success.
+
+### Owner note
+
+Owner explicitly directed: run without the terminal and continue, following publication of P-007 and P-009; authorize the published implementation scope. Execute through durable serial server workers, not duplicate automatic proposal execution.
 
 ## P-008 — Repair Eden Brain chat errors and modernize the Eden workspace
 
@@ -44,7 +61,7 @@ Owner approved in CLI: yes, implement yourself; ensure Eden runs directly on ser
 
 ## P-007 — Eden Brain proper Hermes agent workspace with resumable sessions and live output
 
-- **Status:** `pending`
+- **Status:** `approved` (by you at 2026-10-18T02:39:48.755Z)
 - **Proposed by:** `hermes` at 2026-10-18T00:49:19.938Z
 - **Angel task:** T-011
 - **Files to change:** `public/hermes-ui.html`, `public/eden/brain-workspace.js`, `public/eden/brain-workspace.css`, `modules/platform/edenAgentWorkspace.js`, `index.js`, `tests/test_eden_agent_workspace.js`, `tests/test_eden_brain_ui.js`
@@ -53,6 +70,10 @@ Owner approved in CLI: yes, implement yourself; ensure Eden runs directly on ser
 ### What Hermes plans to do
 
 Build an original command-first agent GUI with session sidebar, new/resume controls, saved history, streaming replies and structured tool activity, run status, stop/cancel, reconnect/replay and explicit permission/proposal controls. Use the real Hermes supported session/event protocol, not a simulated agent or shell-output parser. Preserve admin access, customer-channel isolation and approval-before-server-code-edit policy. Keep conversational navigation separate from explicit privileged Agent mode. Display actual provider/model and honest runtime errors. Start or resume a Hermes session from Eden Brain; only label it this CLI conversation when its exact stored session is selected with concurrent-writer protection. Keep credentials server-side and terminal/files/scans in secondary inspectors. No inference, shell execution, broadcasts or timer resets on page load. Test session isolation, persistence, streaming, cancellation, approvals, concurrency and unauthorized denial; check escaping, responsive layout and keyboard access in browser. Verify real non-mutating service-account inference and authenticated GUI output before deployment; rollback on failed service health. Investigate the isolated-runtime error only as needed; seek separate approval if more runtime files need edits.
+
+### Owner note
+
+Owner explicitly directed: run without the terminal and continue, following publication of P-007 and P-009; authorize the published implementation scope. Execute through durable serial server workers, not duplicate automatic proposal execution.
 
 ## P-006 — Repair audited Chappa isolation and read-only diagnostics
 
