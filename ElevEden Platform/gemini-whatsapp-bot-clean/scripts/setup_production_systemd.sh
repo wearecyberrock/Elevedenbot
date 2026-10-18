@@ -105,14 +105,16 @@ done
 
 echo "==> [3/5] Enabling system services and removing duplicate user supervision..."
 # Stop the old user service before starting the system gateway to avoid two
-# processes claiming the same profile/port. An unavailable user bus is harmless.
+# processes claiming the same profile/port. SSH often omits XDG_RUNTIME_DIR.
 if [ -f "$HERMES_USER_UNIT" ]; then
-  if systemctl --user show-environment >/dev/null 2>&1; then
-    systemctl --user disable --now hermes-gateway.service
+  if XDG_RUNTIME_DIR=/run/user/0 systemctl --user show-environment >/dev/null 2>&1; then
+    XDG_RUNTIME_DIR=/run/user/0 systemctl --user disable --now hermes-gateway.service
+  elif systemctl is-active --quiet user@0.service; then
+    fail "Root user manager is active but cannot be reached. Stop its Hermes service before starting a second supervisor."
   else
     user_link="/root/.config/systemd/user/default.target.wants/hermes-gateway.service"
     if [ -L "$user_link" ]; then rm "$user_link"; fi
-    echo "Root user bus is unavailable; gateway run --replace will replace a remaining gateway."
+    echo "Root user manager is inactive; removed the old default-target enablement link."
   fi
 fi
 systemctl reenable hermes-gateway.service eleveden.service

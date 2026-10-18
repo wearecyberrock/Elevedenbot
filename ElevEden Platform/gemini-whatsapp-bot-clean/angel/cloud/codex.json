@@ -166,5 +166,11 @@
     "task": "T-002",
     "action": "note",
     "text": "Scoped service/readiness repair implemented. New failure/recovery suites, real foreground process/signal/CLI fallback probes, systemd-analyze unit validation, full application cold start, adapter/scheduler, Hermes brain and access/RBAC suites pass. Three broader existing suites (CLI bridge WhatsApp expectation, chat modes, controller partial-scan health) fail identically against untouched ba1e3d16 in a sanitized baseline copy. No provider inference, customer messages, live service changes or VPS reboot performed. Publishing repair branch for review; deployment requires server access."
+  },
+  {
+    "id": "codex-20261018-production-readiness-review",
+    "task": "T-002",
+    "action": "note",
+    "text": "Repair ready for review on codex/production-service-readiness. Ten scoped suites pass, including real Chromium Brain UI, foreground process/termination and CLI fallback, public/authenticated HTTP probes, systemd-analyze syntax, startup/access and guarded deployment. Added regression for unreachable active root user manager: refuse duplicate supervision. Three broader suites still fail identically at ba1e3d16; details and safe VPS apply steps in docs/PRODUCTION_SERVICE_READINESS.md. No inference, messages, VPS deployment or reboot verified; full master suite not claimed green."
   }
 ]

@@ -57,7 +57,8 @@ function run(file, env) {
       executable(path.join(bin, 'systemctl'), '#!' + process.execPath + '\n' + `
 const fs=require('fs'),args=process.argv.slice(2),mode=process.env.SERVICE_CASE;
 fs.appendFileSync(process.env.SYSTEMCTL_LOG,JSON.stringify(args)+'\\n');
-if(args.includes('--user') && mode==='no-user-bus') process.exit(1);
+if(args.includes('--user') && ['no-user-bus','unreachable-user-manager'].includes(mode)) process.exit(1);
+if(args[0]==='is-active' && args.includes('user@0.service') && mode==='no-user-bus') process.exit(3);
 if(args[0]==='show' && args.includes('--property=Restart')) console.log(mode==='policy-conflict'?'no':'always');
 if(args[0]==='is-active' && mode==='inactive') process.exit(3);
 if(args[0]==='is-enabled' && mode==='disabled') process.exit(1);
@@ -120,11 +121,11 @@ process.stdout.write(code);
     const recovered = await scenario('recover');
     assert.equal(recovered.code, 0, recovered.output);
 
-    for (const name of ['inactive', 'unreachable', 'redirect', 'html', 'old-ready', 'degraded', 'disabled', 'policy-conflict', 'runtime-failure']) {
+    for (const name of ['inactive', 'unreachable', 'redirect', 'html', 'old-ready', 'degraded', 'disabled', 'policy-conflict', 'runtime-failure', 'unreachable-user-manager']) {
       const failed = await scenario(name);
       assert.notEqual(failed.code, 0, name + ' must fail');
       assert(!failed.output.includes('You can close SSH'), name + ' must never print success');
-      if (['runtime-failure', 'policy-conflict'].includes(name)) assert(!failed.calls.some(call => call[0] === 'restart'), 'preflight failure must not restart services');
+      if (['runtime-failure', 'policy-conflict', 'unreachable-user-manager'].includes(name)) assert(!failed.calls.some(call => call[0] === 'restart'), 'preflight failure must not restart services');
     }
     console.log('PASS: setup enforces restart/boot policy, preserves existing services, migrates one gateway, validates real unit syntax, waits for recovery and rejects inactive services/redirects/bad JSON/missing runtime.');
   } finally { fs.rmSync(lab, { recursive: true, force: true }); }

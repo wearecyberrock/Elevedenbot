@@ -33,7 +33,10 @@ are preserved. `zz-eleveden-production.conf` drop-ins enforce `Restart=always`,
 a five-second retry delay and boot enablement. The gateway foreground command
 is replaced intentionally. An existing system unit wins over an old root user
 unit. The old root user service is stopped/disabled to prevent duplicate workers;
-its unit file is kept. Any preexisting repair drop-in gets a one-time
+its unit file is kept. SSH's missing `XDG_RUNTIME_DIR` is handled explicitly.
+If the root user manager is running but unreachable, setup refuses to start a
+second supervisor. An inactive manager's old boot link can be removed safely.
+Any preexisting repair drop-in gets a one-time
 `.before-production-fix` backup. The script does not change GitHub SSH trust or
 make the Hermes directory world-readable.
 
@@ -89,3 +92,18 @@ disposable service files and command doubles, checks existing/fresh/promoted
 units, boot/restart policy, duplicate-user supervision, startup recovery and
 failure exits. It also runs `systemd-analyze verify` when available. These are
 local regressions, not evidence of a deployment, VPS reboot or a real message reply.
+
+At this repair, ten scoped suites passed: production readiness, production
+systemd setup, adapter/scheduler, Hermes brain, dashboard clearance, staff
+access, bot RBAC, complete cold start, deploy safety and Brain UI. Browser tests
+used the installed Chromium. Read-only Git audits used the real source commit
+metadata in the disposable copy. The old CLI bridge fixture needed its hardcoded
+`/usr/bin/node` shebang mapped to this cloud host's Node path and a dummy local
+API key to reach its intended transport assertions.
+
+Three broader failures were reproduced unchanged against `ba1e3d16`, with the
+same fixture environment: `test_hermes_cli_bridge.js:67` expects a WhatsApp reply
+without activating the new wake session; `test_eden_chat_modes.js:65` accesses a
+missing reply; `test_hermes_hardening.js:73` expects a partial controller scan to
+fail its health sign-off. Those files and their chat/controller implementations
+are outside this service repair. The full master suite is not claimed green.
