@@ -83,6 +83,7 @@
 <header>
   <a class="brand" href="/hermes-ui">Eden Brain <b> / workspace</b></a>
   <span class="badge" id="hermesVerBadge">Hermes · Nous Research</span>
+  <span class="badge" id="hermesModelBadge">MODEL: hermes-agent</span>
   <span class="badge" id="hermesModeBadge">SCHEDULE: UNKNOWN</span>
   <span class="sp"></span>
   <a class="btn" href="/qr?bot=eden" target="_blank" rel="noopener" id="waBridgeBtn">WhatsApp · check pairing</a>
@@ -263,14 +264,16 @@
   $('brainNavigation').onchange = e => { if (e.target.value) location.assign(e.target.value); };
   const scoreText = value => typeof value === 'number' && Number.isFinite(value) ? value + '/100' : 'Not reported';
 
-  function addMsg(role, text, toolSteps = [], brain = '') {
+  function addMsg(role, text, toolSteps = [], brain = '', model = '') {
     $('chatEmptyState')?.remove();
     const d = document.createElement('div');
     d.className = 'msg ' + (role === 'me' ? 'me' : 'eden');
     if (role !== 'me') {
       const w = document.createElement('span');
       w.className = 'who';
-      w.textContent = 'Eden';
+      const isBackup = brain === 'antigravity';
+      const modelDisplay = model ? (isBackup ? `${model} (Backup)` : model) : (isBackup ? 'gemini-3.8-flash-low (Backup)' : 'hermes-agent');
+      w.innerHTML = `Eden <span class="badge btn-sm" style="font-size:10px;padding:2px 7px;margin-left:6px;vertical-align:middle;display:inline-block;letter-spacing:0.3px;">${modelDisplay}</span>`;
       d.append(w);
     }
 
@@ -440,6 +443,7 @@
       ]);
       if (stRes.ok) {
         const s = await stRes.json();
+        if (s.model && $('hermesModelBadge')) $('hermesModelBadge').textContent = 'MODEL: ' + s.model;
         $('hermesModeBadge').textContent = 'SCHEDULE: ' + String(s.mode || 'unknown').toUpperCase();
         $('ctlStateText').textContent = String(s.state || 'not reported').toUpperCase();
         $('stBrain').textContent = s.daemonManaged === false ? 'Not managed here' : s.daemonManaged === true ? 'Managed · availability not checked' : 'Not reported';
@@ -652,7 +656,9 @@
       if (typeof d.reply !== 'string' || !d.reply.trim()) throw new Error('Eden returned an empty reply. Please try again.');
       chatHistory.push({ role: 'user', content: q }, { role: 'assistant', content: d.reply });
       chatHistory = chatHistory.slice(-8);
-      addMsg('eden', d.reply, d.toolSteps || [], d.brain);
+      const modelName = d.model || (d.backend_route === 'antigravity' ? 'gemini-3.8-flash-low' : 'hermes-agent');
+      if ($('hermesModelBadge')) $('hermesModelBadge').textContent = 'MODEL: ' + modelName;
+      addMsg('eden', d.reply, d.toolSteps || [], d.backend_route || d.brain, modelName);
       $('brainRunStatus').textContent = 'Ready';
       core?.setState('idle', 'READY');
     } catch (e) {

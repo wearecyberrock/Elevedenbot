@@ -123,7 +123,8 @@ function authorizedFallback(context) {
 // Status codes alone do not prove the agent never ran tools. Require an
 // explicit gateway certificate and reject contradictory execution evidence.
 function preExecutionEvidence(data) {
-  const evidence = data?.executionStarted === false || data?.error?.executionStarted === false;
+  const zeroTokens = data?.usage && ['prompt_tokens', 'completion_tokens', 'total_tokens'].every(k => data.usage[k] === 0);
+  const evidence = data?.executionStarted === false || data?.error?.executionStarted === false || (zeroTokens && data?.hermes?.completed === false);
   const tools = [data?.toolSteps, data?.tool_steps, data?.tool_calls, data?.error?.toolSteps, ...(data?.choices || []).map(c => c?.message?.tool_calls)];
   return evidence && data?.executionStarted !== true && data?.error?.executionStarted !== true && !tools.some(value => value && (!Array.isArray(value) || value.length > 0));
 }
@@ -139,7 +140,7 @@ function explicitBillingFailure(text) {
 async function readNativeStream(response, evidenceAvailable) {
   const { StringDecoder } = require('node:string_decoder');
   const decoder = new StringDecoder('utf8');
-  let pending='', text='', bytes=0, done=false, terminal=null, activity=false;
+  let pending='', text='', bytes=0, done=false, terminal=null, toolActivity=false, rawContentSeen=false;
   const frame = raw => {
     let event='message';const data=[];
     for(const line of raw.split(/\r?\n/)){
@@ -152,13 +153,13 @@ async function readNativeStream(response, evidenceAvailable) {
     if(payload==='[DONE]'){done=true;return;}
     const item=JSON.parse(payload);
     if(!item||typeof item!=='object')throw new Error('Invalid Hermes stream');
-    if(event==='hermes.tool.progress'||event==='approval.request'){activity=true;return;}
-    if(event!=='message'&&event!=='hermes.status'){activity=true;return;}
+    if(event==='hermes.tool.progress'||event==='approval.request'){toolActivity=true;return;}
+    if(event!=='message'&&event!=='hermes.status'){toolActivity=true;return;}
     for(const choice of Array.isArray(item.choices)?item.choices:[]){
-      if(choice?.delta?.tool_calls?.length||choice?.delta?.reasoning_content)activity=true;
+      if(choice?.delta?.tool_calls?.length||choice?.delta?.reasoning_content)toolActivity=true;
       if(typeof choice?.delta?.content==='string'){
         text+=choice.delta.content;
-        if(choice.delta.content)activity=true;
+        if(choice.delta.content)rawContentSeen=true;
       }
       if(choice?.finish_reason){
         if(terminal)throw new Error('Hermes stream returned contradictory terminal results');
@@ -177,12 +178,14 @@ async function readNativeStream(response, evidenceAvailable) {
   if(finish==='stop'&&!terminal.error)return {choices:[{message:{content:text}}]};
   const usage=terminal.usage;
   const zero=usage&&['prompt_tokens','completion_tokens','total_tokens'].every(key=>usage[key]===0);
-  const known=String(terminal.error?.message||'');
+  const known=String(terminal.error?.message||terminal.hermes?.error||'');
   let code;
-  if(/insufficient_quota|quota|credit.*exhaust|no credits|rate.limit|\b429\b/i.test(known))code='PROVIDER_QUOTA';
-  else if(/authentication|unauthorized|\b401\b|invalid.api.key/i.test(known))code='PROVIDER_AUTH';
-  else if(/overloaded|provider.*unavailable|\b503\b/i.test(known))code='PROVIDER_UNAVAILABLE';
-  return {choices:[],error:{code,executionStarted:(evidenceAvailable&&!activity&&zero&&code)?false:undefined}};
+  if(/insufficient_quota|quota|credit.*exhaust|no credits|rate.limit|\b429\b|RESOURCE_EXHAUSTED/i.test(known||text))code='PROVIDER_QUOTA';
+  else if(/authentication|unauthorized|\b401\b|invalid.api.key/i.test(known||text))code='PROVIDER_AUTH';
+  else if(/overloaded|provider.*unavailable|\b503\b/i.test(known||text))code='PROVIDER_UNAVAILABLE';
+  const isErrorAnnouncement = Boolean(code) && /rate.limit|quota|insufficient_quota|RESOURCE_EXHAUSTED|credits exhausted|billing|unavailable/i.test(text);
+  const hadModelActivity = toolActivity || (rawContentSeen && !isErrorAnnouncement);
+  return {choices:[],error:{code,message:known||text,executionStarted:(evidenceAvailable&&!hadModelActivity&&zero&&code)?false:undefined}};
 }
 
 function askHermesCLI({ system, history, message, env, signal, timeoutMs = 40000, canExecuteTools = true }) {
@@ -247,7 +250,8 @@ async function askHermes({ system = '', history = [], message, env = process.env
       const data = isNativeStream ? await readNativeStream(response, evidence) : await response.json().catch(() => ({}));
       if (controller.signal.aborted) throw Object.assign(new Error('Hermes HTTP request aborted'), { name: 'AbortError' });
       const text = data?.choices?.[0]?.message?.content;
-      if (response.ok && typeof text === 'string' && text.trim()) {
+      const isFailedOrError = data?.choices?.[0]?.finish_reason === 'error' || data?.hermes?.failed === true || Boolean(data?.error);
+      if (response.ok && typeof text === 'string' && text.trim() && !isFailedOrError) {
         if (!explicitBillingFailure(text)) return text.trim();
         httpError = new Error('Hermes provider billing failure');
         if (preExecutionEvidence(data)) httpError = safeFailure('PROVIDER_QUOTA', httpError.message);
@@ -258,6 +262,14 @@ async function askHermes({ system = '', history = [], message, env = process.env
         if ([401, 403].includes(response.status) && preExecutionEvidence(data)) httpError = safeFailure('PROVIDER_AUTH', httpError.message);
         if (response.status === 503 && preExecutionEvidence(data) && data?.error?.code === 'PROVIDER_UNAVAILABLE') httpError = safeFailure('PROVIDER_UNAVAILABLE', httpError.message);
         if (isNativeStream && preExecutionEvidence(data) && ['PROVIDER_QUOTA','PROVIDER_AUTH','PROVIDER_UNAVAILABLE'].includes(data?.error?.code)) httpError = safeFailure(data.error.code, 'Hermes failed before any recorded model/tool work.');
+        if (!isNativeStream && isFailedOrError && preExecutionEvidence(data)) {
+          const failureText = String(data?.error?.message || data?.hermes?.error || text || '');
+          let nonStreamCode;
+          if (/insufficient_quota|quota|credit.*exhaust|no credits|rate.limit|\b429\b|RESOURCE_EXHAUSTED/i.test(failureText)) nonStreamCode = 'PROVIDER_QUOTA';
+          else if (/authentication|unauthorized|\b401\b|invalid.api.key/i.test(failureText)) nonStreamCode = 'PROVIDER_AUTH';
+          else if (/overloaded|provider.*unavailable|\b503\b/i.test(failureText)) nonStreamCode = 'PROVIDER_UNAVAILABLE';
+          if (nonStreamCode) httpError = safeFailure(nonStreamCode, 'Hermes failed before any recorded model/tool work.');
+        }
       }
     } catch (error) {
       httpError = controller.signal.aborted ? Object.assign(new Error('Hermes HTTP request aborted'), { name: 'AbortError' }) : error;

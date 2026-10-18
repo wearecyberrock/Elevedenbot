@@ -148,8 +148,8 @@ async function sendToHermes({ userId, conversationId = 'default', message, permi
     const route = backupResult ? 'antigravity' : 'hermes';
     adapterMetrics.successfulRequests++;
     adapterMetrics.lastSuccessfulAt = new Date().toISOString();
-    adapterMetrics.lastRouteUsed = route;
-    return { success: true, reply, backend_route: route, ...(backupResult?.model ? { model: backupResult.model } : {}), ...metadata() };
+    const model = backupResult?.model || env.HERMES_MODEL_NAME || 'hermes-agent';
+    return { success: true, reply, backend_route: route, model, ...metadata() };
   } catch (error) {
     const cleanError = redactSecrets(error.message || 'Hermes runtime service unavailable.');
     adapterMetrics.failedRequests++;

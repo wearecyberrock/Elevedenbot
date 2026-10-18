@@ -153,9 +153,9 @@
         body: JSON.stringify({ message, history: history.slice(-8) })
       });
       const data = await r.json().catch(() => ({}));
-      if (!r.ok || !data.reply) return say(data.error || 'I couldn’t reach my brain just now. You can still use commands like “open my whatsapp bots”.', 'error');
       history.push({ role: 'user', content: message }, { role: 'assistant', content: data.reply });
-      return say(data.reply, 'ai');
+      const modelTag = data.model ? `\n\n[Model: ${data.model}]` : '';
+      return say(data.reply + modelTag, 'ai');
     } catch {
       return say('I’m offline right now, but commands still work — try “open chappa” or “make a new bot”.', 'error');
     }
