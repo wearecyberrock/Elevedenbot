@@ -166,10 +166,11 @@ async function executeJob(job) {
 
   const startTime = Date.now();
   let errorMsg = null;
+  let timeoutTimer;
 
   try {
     const timeoutPromise = new Promise((_, reject) => 
-      setTimeout(() => reject(new Error(`Job timed out after ${job.timeoutMs}ms`)), job.timeoutMs)
+      timeoutTimer = setTimeout(() => reject(new Error(`Job timed out after ${job.timeoutMs}ms`)), job.timeoutMs)
     );
     await Promise.race([job.handler(), timeoutPromise]);
     job.lastStatus = 'success';
@@ -181,6 +182,7 @@ async function executeJob(job) {
     job.lastError = errorMsg;
     console.warn(`[HermesScheduler] Job '${job.id}' failed:`, errorMsg);
   } finally {
+    clearTimeout(timeoutTimer);
     job.running = false;
     job.lastRunAt = new Date().toISOString();
     job.lastDurationMs = Date.now() - startTime;
@@ -236,10 +238,10 @@ function startScheduler({ env = process.env } = {}) {
     intervalMs: Number(env.SCHEDULER_HEARTBEAT_INTERVAL_MS || 60000), // default 60s
     timeoutMs: 15000,
     handler: async () => {
-      const health = await checkHermesHealth();
-      const statusLine = `[Heartbeat] Hermes: ${health.transport.toUpperCase()} (${health.latencyMs}ms), HTTP: ${health.httpHealthy ? 'UP' : 'STANDBY'}, CLI: ${health.cliReady ? 'READY' : 'OFFLINE'}`;
+      const health = await checkHermesHealth({ env });
+      const statusLine = `[Heartbeat] Hermes API: ${health.httpHealthy ? 'READY' : 'UNAVAILABLE'} (${health.latencyMs}ms), CLI executable: ${health.cliAvailable ? 'PRESENT (not inference-tested)' : 'UNAVAILABLE'}`;
       if (!health.healthy) {
-        console.warn(`[HermesScheduler] ${statusLine}`);
+        throw new Error(statusLine);
       }
       return { health, timestamp: new Date().toISOString() };
     }

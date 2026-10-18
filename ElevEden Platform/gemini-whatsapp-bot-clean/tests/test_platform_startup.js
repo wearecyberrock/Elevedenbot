@@ -84,6 +84,11 @@ const fs = require("fs"),
       await new Promise((r) => setTimeout(r, 100));
     }
     assert(ready, "Application did not become ready: " + output.slice(-1800));
+    assert.deepEqual(await (await fetch(base + '/health')).json(), {status:'ok'});
+    const readiness = await fetch(base + '/ready', {redirect:'manual'});
+    assert.equal(readiness.status,503,'unconfigured Hermes must fail public readiness instead of redirecting to login');
+    assert.equal(readiness.headers.get('location'),null);
+    assert.equal((await readiness.json()).checks.hermes,false);
     const tradingEntry = await fetch(base + '/quantgent/', {redirect:'manual'});
     assert.equal(tradingEntry.status,302);
     assert.equal(tradingEntry.headers.get('location'),'/quantgent/trader');

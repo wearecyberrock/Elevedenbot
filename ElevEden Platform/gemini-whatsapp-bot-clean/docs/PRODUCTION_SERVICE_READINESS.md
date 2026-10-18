@@ -1,0 +1,91 @@
+# Production service repair
+
+This repair targets the setup/readiness failures reproduced at `ba1e3d16`.
+It starts the real gateway with `hermes gateway run --replace --external-supervisor`
+and keeps both services supervised by system systemd after SSH closes.
+
+## Apply on the VPS
+
+After merging the repair branch into `main`, run:
+
+```bash
+cd "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean"
+git fetch origin main
+git merge --ff-only origin/main
+bash scripts/setup_production_systemd.sh
+```
+
+The merge preserves local edits and refuses a diverged checkout. Resolve that
+condition before rerunning; do not use `reset --hard` to discard live changes.
+The existing Node dependencies and an installed Hermes executable are required.
+The script checks `hermes --version` before changing service configuration.
+
+The app environment must already contain `HERMES_API_KEY` (at least 16
+characters). `HERMES_API_URL` defaults to `http://127.0.0.1:8642/v1`. The local
+launcher enables the API adapter with that same key and local host/port.
+Configure missing credentials through the existing protected setup workflow;
+the service repair never creates, prints, copies provider credentials or changes
+the model. For an existing custom/profile/remote gateway, keep its dedicated
+service configuration rather than applying this local root-service installer.
+
+Existing service users, profiles, environment and the ElevEden launch command
+are preserved. `zz-eleveden-production.conf` drop-ins enforce `Restart=always`,
+a five-second retry delay and boot enablement. The gateway foreground command
+is replaced intentionally. An existing system unit wins over an old root user
+unit. The old root user service is stopped/disabled to prevent duplicate workers;
+its unit file is kept. Any preexisting repair drop-in gets a one-time
+`.before-production-fix` backup. The script does not change GitHub SSH trust or
+make the Hermes directory world-readable.
+
+## What success means
+
+The script waits up to 90 seconds (override with
+`READINESS_TIMEOUT_SECONDS=180 bash scripts/setup_production_systemd.sh`) and
+exits zero only when both services are enabled and active and `/ready` returns
+valid JSON with all three checks true:
+
+- **Hermes:** the authenticated `/health/detailed` endpoint identifies
+  `hermes-agent` and reports its runtime readiness as `ok`. HTTP 404, redirects,
+  HTML, missing credentials, invalid JSON and executable presence cannot pass.
+- **Scheduler:** this app process has started its scheduler, holds the leader
+  lease and has at least one job registered. Failed Hermes heartbeat probes are
+  recorded as failed jobs.
+- **WhatsApp:** both automatically started channels (primary and Eden) are
+  connected. A channel explicitly disabled by the existing startup flags is
+  shown as not required; this does not label that channel connected.
+
+`/health` is a minimal public process-liveness response. `/ready` is a minimal
+public readiness response; neither exposes credentials, private paths, provider
+configuration or customer data. Dashboard and administrative routes retain
+authentication. There is no unconditional database-readiness assertion.
+
+These probes do not spend model tokens, execute agent tools or send messages.
+They report `inferenceVerified: false`. After setup, send an authorized test
+message and confirm a real reply before claiming end-to-end model/delivery health.
+
+## If setup exits nonzero
+
+The script prints the safe readiness checks and service states; it never prints
+the final success message on failure. Services stay configured for recovery.
+Pair a waiting WhatsApp phone in the dashboard, or inspect errors locally:
+
+```bash
+systemctl status eleveden hermes-gateway --no-pager -l
+journalctl -u eleveden -u hermes-gateway -n 100 --no-pager
+curl --fail-with-body --max-time 5 http://127.0.0.1:3000/ready
+```
+
+Use the configured dashboard port if it differs from 3000. Do not post unredacted
+logs or configuration. If another administrator drop-in overrides the restart
+policy, setup fails before restarting services and identifies the unit to inspect.
+
+## Validation
+
+`node tests/test_production_readiness.js` exercises real local HTTP responses,
+authentication, gateway failures/recovery, both WhatsApp requirements, scheduler
+state and heartbeat persistence using disposable fixtures. No provider is called.
+`node tests/test_production_systemd.js` executes the actual setup script with
+disposable service files and command doubles, checks existing/fresh/promoted
+units, boot/restart policy, duplicate-user supervision, startup recovery and
+failure exits. It also runs `systemd-analyze verify` when available. These are
+local regressions, not evidence of a deployment, VPS reboot or a real message reply.

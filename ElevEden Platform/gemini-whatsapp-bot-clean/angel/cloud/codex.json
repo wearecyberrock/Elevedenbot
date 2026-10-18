@@ -154,5 +154,17 @@
     "task": "T-004",
     "action": "note",
     "text": "Reciprocal review received: Antigravity aa345007 explicitly reviewed Codex d5a1a48a and combined eff44d36 hermesCoAudit. Inspected exact diff. Reproduced false PASS for broken historical commit: scanner checked checkout/incorrect monorepo paths and skipped merge/root blobs. Corrected exact-commit evidence, protected paths, error/ownership handling, assessment provenance, stable push observations, CLI failure status, and missing proposal record reconciliation. Retained 40130bb1 safe persistence/deployment fixes. PR #6 tracks the combined branch and tests; Final run 56/57: all hardening/co-audit checks passed; unchanged real viewer camera acknowledgement failed, including focused rerun (same failure observed in initial baseline). REA setup/MCP analysis passed again. Notes are informational because committed Angel snapshot has T-004 done and does not contain the ledger-referenced T-011."
+  },
+  {
+    "id": "codex-20261018-production-readiness-start",
+    "task": "T-002",
+    "action": "note",
+    "text": "User directly requested correcting the audited production setup/readiness failures at ba1e3d16. Scope: setup_production_systemd.sh, new foreground gateway launcher and productionReadiness module, hermesAdapter/hermesScheduler, exact health registration in index.js, isolated service/readiness regressions and deployment notes. Index health registration overlaps the older Hermes snapshot assignment; only the user-requested health hunk is being changed, with dashboard/chat/clearance code preserved. No live board or VPS connection is configured; preparing a branch/PR, not claiming deployment."
+  },
+  {
+    "id": "codex-20261018-production-readiness-tests",
+    "task": "T-002",
+    "action": "note",
+    "text": "Scoped service/readiness repair implemented. New failure/recovery suites, real foreground process/signal/CLI fallback probes, systemd-analyze unit validation, full application cold start, adapter/scheduler, Hermes brain and access/RBAC suites pass. Three broader existing suites (CLI bridge WhatsApp expectation, chat modes, controller partial-scan health) fail identically against untouched ba1e3d16 in a sanitized baseline copy. No provider inference, customer messages, live service changes or VPS reboot performed. Publishing repair branch for review; deployment requires server access."
   }
 ]

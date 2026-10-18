@@ -1,141 +1,157 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# ElevEden + Hermes Production 24/7 Supervised Services Setup
-# ==============================================================================
-# Ensures Eden and Hermes run 24/7 as supervised systemd services that:
-# 1. Start automatically after VPS reboot.
-# 2. Restart automatically after crashes.
-# 3. Trust GitHub SSH host keys permanently for all users.
-# 4. Operate completely detached from terminal/browser closures.
-# ==============================================================================
-
+# Repair supervised services without replacing existing users, credentials or app commands.
 set -euo pipefail
-
-echo "==> [1/6] Fixing GitHub SSH host verification and git configuration..."
-mkdir -p /root/.ssh
-ssh-keyscan -t ed25519,rsa github.com >> /root/.ssh/known_hosts 2>/dev/null || true
-sort -u /root/.ssh/known_hosts -o /root/.ssh/known_hosts 2>/dev/null || true
-git config --global core.sshCommand "ssh -o StrictHostKeyChecking=accept-new" || true
-
-if id "eleveden" >/dev/null 2>&1; then
-  mkdir -p /home/eleveden/.ssh
-  ssh-keyscan -t ed25519,rsa github.com >> /home/eleveden/.ssh/known_hosts 2>/dev/null || true
-  sort -u /home/eleveden/.ssh/known_hosts -o /home/eleveden/.ssh/known_hosts 2>/dev/null || true
-  chown -R eleveden:eleveden /home/eleveden/.ssh 2>/dev/null || true
-  sudo -u eleveden git config --global core.sshCommand "ssh -o StrictHostKeyChecking=accept-new" 2>/dev/null || true
-fi
-echo "✓ GitHub SSH host keys trusted and git configured."
-
-echo "==> [2/6] Setting executable permissions on Hermes runtime binaries and symlinks..."
-chmod +x "/opt/Elevedenbot/ElevEden Platform/eden-agent/scripts/run-in-hermes-env" 2>/dev/null || true
-chmod +x "/opt/Elevedenbot/ElevEden Platform/eden-agent/.hermes/bin/hermes" 2>/dev/null || true
-chmod +x /root/.local/bin/hermes 2>/dev/null || true
-chmod -R a+rX "/opt/Elevedenbot/ElevEden Platform/eden-agent" 2>/dev/null || true
-
-# Symlink hermes to /usr/local/bin so any user/service can find it in PATH
-if [ -f "/root/.local/bin/hermes" ]; then
-  ln -sf /root/.local/bin/hermes /usr/local/bin/hermes 2>/dev/null || true
-elif [ -f "/opt/Elevedenbot/ElevEden Platform/eden-agent/.hermes/bin/hermes" ]; then
-  ln -sf "/opt/Elevedenbot/ElevEden Platform/eden-agent/.hermes/bin/hermes" /usr/local/bin/hermes 2>/dev/null || true
-fi
-echo "✓ Permissions and system symlinks configured."
-
-echo "==> [3/6] Configuring Hermes Gateway 24/7 System Service (/etc/systemd/system/hermes-gateway.service)..."
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+UNIT_DIR=/etc/systemd/system
 HERMES_USER_UNIT="/root/.config/systemd/user/hermes-gateway.service"
-HERMES_SYS_UNIT="/etc/systemd/system/hermes-gateway.service"
+HERMES_UNIT="$UNIT_DIR/hermes-gateway.service"
+ELEVEDEN_UNIT="$UNIT_DIR/eleveden.service"
 
-if [ -f "$HERMES_USER_UNIT" ]; then
-  echo "Found existing user unit at $HERMES_USER_UNIT, promoting to system service..."
-  cp "$HERMES_USER_UNIT" "$HERMES_SYS_UNIT"
-  sed -i 's/WantedBy=default.target/WantedBy=multi-user.target/g' "$HERMES_SYS_UNIT"
-  if ! grep -q "^User=" "$HERMES_SYS_UNIT"; then
-    sed -i '/\[Service\]/a User=root' "$HERMES_SYS_UNIT"
-  fi
-else
-  HERMES_BIN="/root/.local/bin/hermes"
-  if [ ! -f "$HERMES_BIN" ] && [ -f "/opt/Elevedenbot/ElevEden Platform/eden-agent/.hermes/bin/hermes" ]; then
-    HERMES_BIN="/opt/Elevedenbot/ElevEden Platform/eden-agent/.hermes/bin/hermes"
-  elif [ ! -f "$HERMES_BIN" ] && command -v hermes >/dev/null 2>&1; then
-    HERMES_BIN="$(command -v hermes)"
-  fi
+fail() { echo "ERROR: $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || fail "Run this script as root (sudo bash scripts/setup_production_systemd.sh)."
+for tool in node systemctl curl; do command -v "$tool" >/dev/null || fail "Required command missing: $tool"; done
+NODE_BIN="$(command -v node)"
+systemctl show-environment >/dev/null || fail "System systemd is not available."
+case "$APP_DIR$NODE_BIN" in *%*|*'$'*|*$'\n'*|*\\*|*\"*) fail "Unsupported characters in the application/runtime path";; esac
 
-  cat <<EOF > "$HERMES_SYS_UNIT"
+# Fix only the known runtime entrypoints; never make the Hermes tree world-readable.
+for binary in "$APP_DIR/../eden-agent/.hermes/bin/hermes" "/root/.local/bin/hermes"; do
+  if [ -f "$binary" ]; then chmod u+x "$binary"; fi
+done
+
+echo "==> [1/5] Validating the installed runtime and API configuration..."
+"$NODE_BIN" "$APP_DIR/scripts/start_hermes_gateway.js" --check
+READINESS_URL="$("$NODE_BIN" "$APP_DIR/scripts/start_hermes_gateway.js" --readiness-url)"
+TIMEOUT_SECONDS="${READINESS_TIMEOUT_SECONDS:-90}"
+[[ "$TIMEOUT_SECONDS" =~ ^[0-9]+$ ]] && [ "$TIMEOUT_SECONDS" -ge 1 ] && [ "$TIMEOUT_SECONDS" -le 600 ] || fail "READINESS_TIMEOUT_SECONDS must be 1..600"
+
+backup() {
+  if [ -f "$1" ] && [ ! -e "$1.before-production-fix" ]; then
+    cp -p "$1" "$1.before-production-fix"
+  fi
+}
+
+echo "==> [2/5] Configuring boot targets and restart supervision..."
+# Keep an existing system unit. Only promote the root user unit when none exists.
+if [ ! -f "$HERMES_UNIT" ]; then
+  if [ -f "$HERMES_USER_UNIT" ]; then
+    cp -p "$HERMES_USER_UNIT" "$HERMES_UNIT"
+    if ! grep -q '^User=' "$HERMES_UNIT"; then sed -i '/\[Service\]/a User=root' "$HERMES_UNIT"; fi
+  else
+    cat > "$HERMES_UNIT" <<EOF
 [Unit]
-Description=Nous Hermes Agent 24/7 API Gateway Daemon
-After=network.target
-Wants=network.target
-
+Description=Hermes gateway for ElevEden
 [Service]
 Type=simple
 User=root
-WorkingDirectory=/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean
+WorkingDirectory=$APP_DIR
 EnvironmentFile=-/root/.hermes/.env
-EnvironmentFile=-/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/.env
-Environment="PATH=/root/.local/bin:/root/.hermes/tools/venv/bin:/usr/local/bin:/usr/bin:/bin"
-ExecStart=$HERMES_BIN gateway
-Restart=always
-RestartSec=5
-StandardOutput=journal
-StandardError=journal
-LimitNOFILE=65536
-
+EnvironmentFile=-"$APP_DIR/.env"
+ExecStart="$NODE_BIN" "$APP_DIR/scripts/start_hermes_gateway.js"
 [Install]
 WantedBy=multi-user.target
 EOF
-fi
-echo "✓ Hermes gateway service configured at $HERMES_SYS_UNIT."
-
-echo "==> [4/6] Ensuring ElevEden platform service is configured for 24/7 supervised execution..."
-ELEVEDEN_UNIT="/etc/systemd/system/eleveden.service"
-if [ -f "$ELEVEDEN_UNIT" ]; then
-  # Ensure Restart=always and WantedBy=multi-user.target are present
-  if ! grep -q "^Restart=" "$ELEVEDEN_UNIT"; then
-    sed -i '/\[Service\]/a Restart=always\nRestartSec=5' "$ELEVEDEN_UNIT"
   fi
-  sed -i 's/WantedBy=default.target/WantedBy=multi-user.target/g' "$ELEVEDEN_UNIT"
-else
-  cat <<EOF > "$ELEVEDEN_UNIT"
+fi
+if [ ! -f "$ELEVEDEN_UNIT" ]; then
+  cat > "$ELEVEDEN_UNIT" <<EOF
 [Unit]
-Description=ElevEden Platform Master Engine
-After=network.target hermes-gateway.service
-Wants=network.target
-
+Description=ElevEden platform
 [Service]
 Type=simple
 User=root
-WorkingDirectory=/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean
-EnvironmentFile=-/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/.env
-Environment="PATH=/usr/local/bin:/usr/bin:/bin"
-ExecStart=/usr/bin/node index.js
-Restart=always
-RestartSec=5
-StandardOutput=journal
-StandardError=journal
-LimitNOFILE=65536
-
+WorkingDirectory=$APP_DIR
+EnvironmentFile=-"$APP_DIR/.env"
+ExecStart="$NODE_BIN" "$APP_DIR/index.js"
 [Install]
 WantedBy=multi-user.target
 EOF
 fi
-echo "✓ ElevEden platform service configured at $ELEVEDEN_UNIT."
 
-echo "==> [5/6] Reloading systemd and enabling auto-start on boot..."
+for service in hermes-gateway eleveden; do
+  mkdir -p "$UNIT_DIR/$service.service.d"
+  override="$UNIT_DIR/$service.service.d/zz-eleveden-production.conf"
+  backup "$override"
+  cat > "$override" <<EOF
+[Unit]
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+[Service]
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=
+WantedBy=multi-user.target
+EOF
+done
+# A foreground child must stay owned by systemd; bare `hermes gateway` is a
+# management command. Preserve the unit's user, profile, env and other settings.
+cat >> "$UNIT_DIR/hermes-gateway.service.d/zz-eleveden-production.conf" <<EOF
+[Service]
+Type=simple
+WatchdogSec=0
+KillMode=control-group
+EnvironmentFile=-"$APP_DIR/.env"
+ExecStart=
+ExecStart="$NODE_BIN" "$APP_DIR/scripts/start_hermes_gateway.js"
+EOF
+
 systemctl daemon-reload
-systemctl enable hermes-gateway
-systemctl enable eleveden
+# Validate the effective policy, including any administrator drop-ins.
+for service in hermes-gateway eleveden; do
+  [ "$(systemctl show "$service" --property=Restart --value)" = always ] || fail "$service restart policy was overridden; inspect systemctl cat $service"
+done
 
-echo "Restarting supervised services..."
-systemctl restart hermes-gateway
-sleep 2
-systemctl restart eleveden
-sleep 3
+echo "==> [3/5] Enabling system services and removing duplicate user supervision..."
+# Stop the old user service before starting the system gateway to avoid two
+# processes claiming the same profile/port. An unavailable user bus is harmless.
+if [ -f "$HERMES_USER_UNIT" ]; then
+  if systemctl --user show-environment >/dev/null 2>&1; then
+    systemctl --user disable --now hermes-gateway.service
+  else
+    user_link="/root/.config/systemd/user/default.target.wants/hermes-gateway.service"
+    if [ -L "$user_link" ]; then rm "$user_link"; fi
+    echo "Root user bus is unavailable; gateway run --replace will replace a remaining gateway."
+  fi
+fi
+systemctl reenable hermes-gateway.service eleveden.service
+for service in hermes-gateway eleveden; do
+  systemctl is-enabled --quiet "$service" || fail "$service is not enabled at boot"
+done
 
-echo "==> [6/6] Verifying system health and readiness..."
-systemctl is-active --quiet hermes-gateway && echo "✓ hermes-gateway: ACTIVE (Running 24/7 in background)" || echo "⚠ hermes-gateway: standby or CLI fallback ready"
-systemctl is-active --quiet eleveden && echo "✓ eleveden: ACTIVE (Running 24/7 in background)" || echo "✗ eleveden: NOT ACTIVE"
+echo "==> [4/5] Restarting supervised services..."
+systemctl restart hermes-gateway.service
+systemctl restart eleveden.service
 
-echo ""
-echo "=== Live Readiness Response ==="
-curl -s http://localhost:3000/ready || true
-echo ""
-echo "=== Setup complete! Close your terminal: Eden and Hermes will continue running 24/7. ==="
+echo "==> [5/5] Waiting up to ${TIMEOUT_SECONDS}s for actual runtime readiness..."
+response_file="$(mktemp)"
+trap 'rm -f "$response_file"' EXIT
+deadline=$((SECONDS + TIMEOUT_SECONDS))
+while [ "$SECONDS" -lt "$deadline" ]; do
+  if systemctl is-active --quiet hermes-gateway && systemctl is-active --quiet eleveden; then
+    http_code="$(curl --silent --show-error --connect-timeout 2 --max-time 4 --output "$response_file" --write-out '%{http_code}' "$READINESS_URL" 2>/dev/null)" || http_code=000
+    if [ "$http_code" = 200 ] && "$NODE_BIN" -e '
+      const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));
+      if(s.status!=="ready" || !["hermes","scheduler","whatsapp"].every(k=>s.checks?.[k]===true)) process.exit(1);
+    ' "$response_file" 2>/dev/null; then
+      echo "Verified: both services enabled and active; Hermes API, scheduler and required WhatsApp channels ready."
+      echo "You can close SSH. Systemd supervises these processes independently of the terminal."
+      echo "Model inference and message delivery still require an actual chat test."
+      exit 0
+    fi
+  fi
+  sleep 2
+done
+
+echo "Readiness was NOT verified. Services remain configured for supervised recovery." >&2
+if [ -s "$response_file" ]; then
+  # Print only the expected public readiness fields, never an arbitrary HTML/error response.
+  "$NODE_BIN" -e '
+    try { const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); console.error(JSON.stringify({status:s.status,checks:s.checks,whatsapp:s.whatsapp})); } catch {}
+  ' "$response_file" >&2
+fi
+systemctl show hermes-gateway eleveden --property=ActiveState,SubState,Result,NRestarts,Restart --no-pager >&2 || true
+echo "Inspect locally: journalctl -u hermes-gateway -u eleveden -n 100 --no-pager" >&2
+echo "If WhatsApp is waiting for pairing, pair it in the dashboard and rerun this script." >&2
+exit 1

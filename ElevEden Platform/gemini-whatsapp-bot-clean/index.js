@@ -52,41 +52,23 @@ try { app.use(require('compression')()); } catch { console.warn('compression not
 const { AccessService } = require('./modules/access/accessService');
 const { isFullClient } = require('./modules/access/policy');
 const access = new AccessService();
+const hermesScheduler = require('./modules/platform/hermesScheduler');
+require('./modules/platform/productionReadiness').installProductionHealth(app, {
+  getHermes: () => require('./modules/platform/hermesAdapter').checkHermesHealth(),
+  getScheduler: () => hermesScheduler.getSchedulerStatus(),
+  getWhatsApp: () => ({
+    primary: {
+      required: process.env.SKIP_PRIMARY_WHATSAPP !== 'true' && process.env.AUTO_START_PRIMARY !== 'false',
+      ready: !!isBotReady,
+    },
+    eden: { required: process.env.SKIP_EDEN_WHATSAPP !== 'true', ready: edenWhatsAppBridge.isReady === true },
+  }),
+});
 access.install(app);
 const {createPlatform,syncBusiness}=require('./modules/platform/createPlatform');
 const {ProviderPool}=require('./modules/instances/providerPool');
-const hermesScheduler = require('./modules/platform/hermesScheduler');
 const platform=createPlatform();
 globalManager.platform=platform;
-
-// Root /health endpoint (observability, uptime, process telemetry)
-app.get('/health', (req, res) => {
-  res.json({
-    status: 'ok',
-    version: require('./package.json').version,
-    uptimeSeconds: Math.floor(process.uptime()),
-    timestamp: new Date().toISOString(),
-    node: process.version,
-    pid: process.pid,
-    memory: process.memoryUsage()
-  });
-});
-
-// Root /ready endpoint (Hermes connectivity, WhatsApp, Scheduler)
-app.get('/ready', async (req, res) => {
-  const { checkHermesHealth } = require('./modules/platform/hermesAdapter');
-  const hermes = await checkHermesHealth();
-  const sched = hermesScheduler.getSchedulerStatus();
-  const isReady = hermes.healthy;
-  res.status(isReady ? 200 : 503).json({
-    status: isReady ? 'ready' : 'degraded',
-    hermes,
-    whatsapp: { ready: !!isBotReady, paired: !!client },
-    scheduler: { active: sched.active, isLeader: sched.isLeader, totalJobs: sched.totalJobs },
-    db: { ready: true },
-    timestamp: new Date().toISOString()
-  });
-});
 
 // Admin-accessible scheduler status and manual trigger
 app.get('/api/scheduler', (req, res) => {

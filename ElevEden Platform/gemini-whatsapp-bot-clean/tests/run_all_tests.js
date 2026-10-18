@@ -62,6 +62,8 @@ const TEST_SCRIPTS = [
   { name: 'Customer Journey and Staff Continuity', file: 'test_customer_journey.js' },
   { name: 'Burmonte Sales Playbook', file: 'test_burmonte_sales.js' },
   { name: "Hermes as Eden's Brain (API bridge, admin gate, fallback)", file: 'test_hermes_brain.js' },
+  { name: 'Production readiness and gateway launch', file: 'test_production_readiness.js' },
+  { name: 'Systemd setup failure and recovery', file: 'test_production_systemd.js' },
   { name: 'Hermes failure recovery, identity and proposal races', file: 'test_hermes_hardening.js' },
   { name: 'Hermes CLI literal transport and persona', file: 'test_hermes_cli_bridge.js' },
   { name: 'Eden per-chat WhatsApp controls and isolation', file: 'test_eden_chat_modes.js' },

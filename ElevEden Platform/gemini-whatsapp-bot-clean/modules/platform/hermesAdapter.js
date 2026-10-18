@@ -41,67 +41,76 @@ const adapterMetrics = {
 
 /**
  * Checks connectivity to the real Hermes runtime.
- * Tests both the Gateway HTTP service (port 8642) and CLI binary readiness.
+ * Finds an executable CLI without treating it as a healthy model runtime.
  */
 function resolveHermesBinary(env = process.env) {
-  if (env.HERMES_CLI_PATH) {
-    try { if (fs.existsSync(env.HERMES_CLI_PATH)) return env.HERMES_CLI_PATH; } catch {}
-  }
-  const candidates = [
+  // An explicit path is authoritative; a broken override must not silently select
+  // another user's installation. Presence alone does not establish executability.
+  const candidates = env.HERMES_CLI_PATH ? [env.HERMES_CLI_PATH] : [
     path.resolve(__dirname, '../../../eden-agent/.hermes/bin/hermes'),
-    path.resolve(__dirname, '../../../eden-agent/hermes'),
     '/root/.local/bin/hermes',
     '/usr/local/bin/hermes',
-    '/usr/bin/hermes'
+    '/usr/bin/hermes',
+    ...String(env.PATH || '').split(path.delimiter).filter(Boolean).map(dir => path.join(dir, 'hermes'))
   ];
   for (const c of candidates) {
     try {
-      if (fs.existsSync(c)) return c;
+      if (!fs.statSync(c).isFile()) continue;
+      fs.accessSync(c, fs.constants.X_OK);
+      return path.resolve(c);
     } catch {}
   }
-  return 'hermes';
+  return null;
 }
 
 /**
  * Checks connectivity to the real Hermes runtime.
- * Tests both the Gateway HTTP service (port 8642) and CLI binary readiness.
+ * Authenticates to the gateway's non-inference readiness endpoint. CLI file
+ * availability is reported separately and never makes the API healthy.
  */
-async function checkHermesHealth({ env = process.env } = {}) {
+async function checkHermesHealth({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
   const start = Date.now();
-  const url = String(env.HERMES_API_URL || 'http://127.0.0.1:8642').replace(/\/v1\/?$/, '').replace(/\/+$/, '');
-  
-  // 1. Test Gateway HTTP endpoint
+  const url = String(env.HERMES_API_URL || 'http://127.0.0.1:8642').trim().replace(/\/+$/, '').replace(/\/v1$/, '');
+  const key = String(env.HERMES_API_KEY || '').trim();
+  // The authenticated detailed endpoint verifies gateway/storage/config/model
+  // readiness, not merely an open port. No inference or tools run in this probe.
   let httpHealthy = false;
   let httpStatus = 0;
+  let reason = 'Hermes API is not configured';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 2000);
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 2000);
-    const resp = await fetch(url + '/health', { signal: controller.signal }).catch(() => null);
-    clearTimeout(timeout);
-    if (resp && (resp.ok || resp.status === 200 || resp.status === 404)) {
-      httpHealthy = true;
+    if (key && /^https?:\/\//.test(url)) {
+      const resp = await fetchImpl(url + '/health/detailed', {
+        signal: controller.signal,
+        redirect: 'error',
+        headers: { Authorization: 'Bearer ' + key },
+      });
       httpStatus = resp.status;
+      const data = resp.ok ? await resp.json() : null;
+      httpHealthy = Boolean(resp.ok && data?.platform === 'hermes-agent' && data?.readiness?.status === 'ok');
+      reason = httpHealthy ? null : 'Hermes API readiness failed';
     }
-  } catch {}
+  } catch {
+    reason = 'Hermes API is unreachable or returned invalid health data';
+  } finally {
+    clearTimeout(timeout);
+  }
 
-  // 2. Test CLI binary presence
   const resolvedCli = resolveHermesBinary(env);
-  let cliExists = false;
-  try {
-    cliExists = fs.existsSync(resolvedCli) || resolvedCli === 'hermes';
-  } catch {}
-
-  const healthy = httpHealthy || cliExists;
   const latencyMs = Date.now() - start;
 
   return {
-    healthy,
-    transport: httpHealthy ? 'http' : (cliExists ? 'cli' : 'none'),
+    healthy: httpHealthy,
+    transport: httpHealthy ? 'http' : 'none',
     httpEndpoint: url,
     httpHealthy,
     httpStatus,
-    cliReady: cliExists,
+    cliAvailable: Boolean(resolvedCli),
+    cliReady: false, // File access is not a successful CLI/provider invocation.
     cliPath: resolvedCli,
+    inferenceVerified: false,
+    reason,
     latencyMs,
     timestamp: new Date().toISOString()
   };
@@ -115,6 +124,7 @@ function runHermesCLI({ message, systemPrompt, conversationId, permissions, time
   return new Promise((resolve, reject) => {
     const runtimeRoot = path.resolve(__dirname, '../../../eden-agent');
     const hermesBinary = resolveHermesBinary(env);
+    if (!hermesBinary) return reject(new Error('Hermes CLI executable is unavailable'));
     
     // Build arguments safely
     const buildArgs = (includeResume = true) => {
@@ -222,9 +232,10 @@ async function sendToHermes({
   const timeoutMs = Math.min(180000, Math.max(5000, Number(env.HERMES_TIMEOUT_MS) || 60000));
 
   let httpAttempted = false;
+  let timeoutTimer;
   try {
     const controller = new AbortController();
-    const timeoutTimer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 12000));
+    timeoutTimer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 12000));
     
     // Connect user abort signal if provided
     if (abortSignal) {
@@ -255,8 +266,6 @@ async function sendToHermes({
       signal: controller.signal
     });
 
-    clearTimeout(timeoutTimer);
-
     if (response && response.ok) {
       const data = await response.json().catch(() => ({}));
       const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
@@ -269,6 +278,8 @@ async function sendToHermes({
     }
   } catch (err) {
     failureReason = err.name === 'AbortError' ? 'HTTP timeout' : err.message;
+  } finally {
+    clearTimeout(timeoutTimer);
   }
 
   // 2. Fallback Route: Direct Hermes Local Runtime
@@ -332,6 +343,7 @@ async function sendToHermes({
 }
 
 module.exports = {
+  resolveHermesBinary,
   sendToHermes,
   checkHermesHealth,
   redactSecrets,
