@@ -184,5 +184,11 @@
     "task": "T-002",
     "action": "note",
     "text": "VPS output confirms ba1e3d16, ElevEden active, gateway activating, and all app Hermes URL/key/CLI override fields absent. Added installer provisioning for missing local transport settings only: random32-byte local API key, loopback URL and discovered executable; model/provider credentials unchanged. Locked atomic env replacement, private Git-ignored backup/temp files, ownership/group-access preservation and conflicting-override refusal. Readiness/config and full systemd installer tests pass including missing API settings, rerun stability and failed-write preservation. Preparing direct repair-branch install instructions; VPS/provider success still unverified."
+  },
+  {
+    "id": "codex-20261018-native-fallback-pools",
+    "task": "T-002",
+    "action": "note",
+    "text": "Owner explicitly requested automatic use of existing OpenAI/Gemini keys across their accounts when credits/quota fail. Cloud inventory found no Gemini secrets; VPS access remains unavailable. Added server-local approved env-source scanner and native Hermes pool/fallback installer: deduplicated key counts without values/fingerprints, contiguous native aliases, official-host catalog-selected Flash/small OpenAI backups, protected backups/atomic writes/readback/rollback, endpoint/inline-secret guards, and no model or key changes to customer bot configs. Configured fallback now also preserves isolated participant no-tools/no-memory bounds. New regression checks actual vendored pool enumeration and isolated Python runner; CLI, brain, dashboard clearance and cold startup pass. Live quotas and reply still require VPS apply/test; no credentials were copied from managed cloud bindings."
   }
 ]

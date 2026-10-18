@@ -40,18 +40,19 @@ import hermes_bootstrap
 from hermes_cli.config import load_config
 from hermes_cli.runtime_provider import resolve_runtime_with_fallback
 from hermes_cli.oneshot import _resolve_model_and_provider
+from hermes_cli.fallback_config import get_fallback_chain
 cfg = load_config()
 choice = _resolve_model_and_provider(cfg, None, None)
 runtime, fallback = resolve_runtime_with_fallback(cfg, requested=choice.provider, target_model=choice.model or None, explicit_base_url=choice.base_url, explicit_api_key=choice.api_key)
-if fallback is not None:
-    raise RuntimeError('Conversation provider fallback is not allowed')
 from run_agent import AIAgent
 payload = json.loads(sys.argv[2])
 with contextlib.redirect_stdout(sys.stderr):
-    agent = AIAgent(model=choice.model, api_key=runtime.get('api_key'), base_url=runtime.get('base_url'), provider=runtime.get('provider'), api_mode=runtime.get('api_mode'), credential_pool=runtime.get('credential_pool'), enabled_toolsets=[], disabled_toolsets=['all'], skip_context_files=True, load_soul_identity=False, skip_memory=True, skip_background_review=True, session_db=None, save_trajectories=False, quiet_mode=True, max_iterations=2, run_budget_seconds=90, ephemeral_system_prompt=payload['system'])
+    agent = AIAgent(model=fallback.get('model') if fallback else choice.model, api_key=runtime.get('api_key'), base_url=runtime.get('base_url'), provider=runtime.get('provider'), api_mode=runtime.get('api_mode'), credential_pool=runtime.get('credential_pool'), fallback_model=get_fallback_chain(cfg) or None, enabled_toolsets=[], disabled_toolsets=['all'], skip_context_files=True, load_soul_identity=False, skip_memory=True, skip_background_review=True, session_db=None, save_trajectories=False, quiet_mode=True, max_iterations=2, run_budget_seconds=90, ephemeral_system_prompt=payload['system'])
     if agent.tools:
         raise RuntimeError('Tool-free conversation isolation unavailable')
     result = agent.run_conversation(payload['message'], conversation_history=payload['history'])
+    if agent.tools:
+        raise RuntimeError('Tool-free conversation isolation unavailable after provider fallback')
 print(json.dumps({'reply': result.get('final_response', ''), 'tool_count': len(agent.tools)}))
 `;
 
