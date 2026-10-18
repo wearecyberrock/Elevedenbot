@@ -1318,7 +1318,7 @@ app.get('/qr', (req, res) => {
           All incoming messages on this line talk directly to Hermes Autonomous Agent with Composio Gmail, terminal tools, and file operations.
         </p>
         <div style="display:flex;gap:10px;justify-content:center;margin-top:15px;flex-wrap:wrap">
-          <a href="/hermes-ui" class="btn btn-eden" style="text-decoration:none">Open Hermes Agent UI &rarr;</a>
+          <a href="/hermes-ui" class="btn btn-eden" style="text-decoration:none">Open Eden Brain &rarr;</a>
           <button class="btn" onclick="resetEdenSession()" style="background:#e11d48;color:#fff">🔄 Link Different Number for Eden</button>
         </div>
       </div>

@@ -29,6 +29,29 @@ const { askHermes } = require('../modules/platform/hermesBrain');
     fs.writeFileSync(cli, '#!/usr/bin/node\nprocess.stderr.write("runtime unavailable"); process.exit(7);\n', { mode: 0o700 });
     await assert.rejects(askHermes({ message: 'hello', env, fetchImpl: async () => { throw new Error('test API offline'); } }), /API.*test API offline.*CLI.*7/s);
     console.log('PASS: transport error identifies both API and CLI failures.');
+    // Exercise the actual bridge at its subprocess boundary, without consuming model quota.
+    const vm = require('node:vm');
+    const source = fs.readFileSync(path.join(__dirname, '../modules/platform/hermesBrain.js'), 'utf8');
+    const injected = { exports: {} };
+    let runtimeFailure = 'quota';
+    const childProcess = { execFile(file, args, options, callback) {
+      if (args[0] === '--print-runtime-command') {
+        assert(options.timeout <= 5000, 'discovery must leave time before the proxy deadline');
+        return callback(null, JSON.stringify(['/usr/bin/python3']));
+      }
+      assert(options.timeout <= 40000, 'runtime must finish before the proxy timeout');
+      callback(Object.assign(new Error('failed'), { code: 1, killed: runtimeFailure === 'timeout' }), '', runtimeFailure === 'quota' ? 'AuthError: Codex provider quota exhausted (429); retry after 4731s. SECRET_NEVER_EXPOSE' : 'SECRET_NEVER_EXPOSE');
+    } };
+    vm.runInNewContext(source, { module: injected, exports: injected.exports, __dirname: path.join(__dirname, '../modules/platform'), process, require: name => name === 'child_process' ? childProcess : require(name), URL, console, setTimeout, clearTimeout, AbortController });
+    await assert.rejects(injected.exports.askHermesConversation({ message: 'hello', env: {} }), error => {
+      assert.equal(error.code, 'PROVIDER_QUOTA');
+      assert.match(error.message, /quota.*try again/i);
+      assert(!error.message.includes('SECRET_NEVER_EXPOSE'));
+      return true;
+    });
+    runtimeFailure = 'timeout';
+    await assert.rejects(injected.exports.askHermesConversation({ message: 'hello', env: {} }), error => error.code === 'RUNTIME_TIMEOUT' && !error.message.includes('SECRET'));
+    console.log('PASS: provider quota and bounded runtime timeout are reported accurately without exposing runtime stderr.');
     const brain = require('../modules/platform/hermesBrain');
     const { getEdenWhatsAppBridge } = require('../modules/platform/edenWhatsAppBridge');
     const bridge = getEdenWhatsAppBridge({ guiLog: () => {} });

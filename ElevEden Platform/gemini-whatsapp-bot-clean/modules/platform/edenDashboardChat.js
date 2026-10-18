@@ -46,8 +46,14 @@ function createEdenDashboardChat({ getBots = () => [], getManagerStatus = () => 
     try {
       const reply = await ask({ system, history, message });
       return res.json({ reply, brain: 'hermes-conversation', toolSteps: [], clearance: { role: actor.role, canManageSystem: actor.role === 'admin' } });
-    } catch {
-      return res.status(503).json({ error: 'Eden is unavailable right now. Your permitted workspace navigation still works.' });
+    } catch (error) {
+      const messages = {
+        PROVIDER_QUOTA: 'Eden provider quota is exhausted or rate-limited. Try again after the provider limit resets.',
+        PROVIDER_AUTH: 'Eden provider sign-in needs attention on the server.',
+        RUNTIME_TIMEOUT: 'Eden took too long to respond. Please try again.',
+      };
+      const code = Object.hasOwn(messages, error?.code) ? error.code : 'RUNTIME_UNAVAILABLE';
+      return res.status(503).json({ code, error: messages[code] || 'Eden is unavailable right now. Your permitted workspace navigation still works.' });
     }
   };
 }

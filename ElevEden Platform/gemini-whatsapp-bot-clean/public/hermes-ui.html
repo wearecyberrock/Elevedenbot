@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Eden · Hermes workspace</title>
+<title>Eden Brain</title>
 <link rel="icon" href="/logo.png">
 <style>
   :root{color-scheme:dark;--bg:#111416;--panel:#191d20;--panel2:#242b2e;--line:#ffffff14;--line2:#ffffff29;--ink:#edf1ef;--muted:#b2bdb8;--faint:#99a7a1;
@@ -75,29 +75,32 @@
   #fileList,#fileViewerContent,#pulseOutput,#composioOutput{background:var(--bg)!important;color:var(--muted)!important}
   @media(max-width:600px){header{padding:16px;gap:8px}header .brand{width:100%}header .sp{display:none}header .btn{font-size:12px;padding:8px}main{padding:22px 14px 40px;gap:16px}.hero{gap:18px}h1{font-size:25px}.card{padding:16px}.grid2{gap:16px}.chat-box{padding:12px;min-height:280px}.msg{max-width:100%!important}#chatForm{flex-wrap:wrap}#chatInput{flex:1 1 100%}#chatForm .btn{margin-left:auto}#composioKeyInput{min-width:0!important;flex-basis:100%!important}.card form{flex-wrap:wrap}.card form input{flex:1 1 180px}.file-inspector-grid{grid-template-columns:1fr!important}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
+<link rel="stylesheet" href="/eden/brain-workspace.css?v=8">
+<script src="/eden/brain-workspace.js?v=8"></script>
+<script src="/eden/core.js"></script>
 </head>
 <body>
 <header>
-  <a class="brand" href="/system">Eden <b>· built on Hermes</b></a>
+  <a class="brand" href="/hermes-ui">Eden Brain <b> / workspace</b></a>
   <span class="badge" id="hermesVerBadge">Hermes · Nous Research</span>
   <span class="badge" id="hermesModeBadge">SCHEDULE: UNKNOWN</span>
   <span class="sp"></span>
   <a class="btn" href="/qr?bot=eden" target="_blank" rel="noopener" id="waBridgeBtn">WhatsApp · check pairing</a>
-  <a class="btn" href="/hub">⌂ Home</a>
-  <a class="btn" href="/system">⚙ System Hub</a>
-  <a class="btn" href="/angel">🪽 Angel Board</a>
-  <a class="btn" href="/angel/network">◎ Angel Network</a>
-  <a class="btn" href="https://github.com/NousResearch/hermes-agent" target="_blank" rel="noopener">Hermes source ↗</a>
+  <select id="brainNavigation" aria-label="Navigate workspace">
+    <option value="">Go to workspace…</option>
+    <option value="/hub">Home</option><option value="/system">System Hub</option>
+    <option value="/angel">Angel Board</option><option value="/angel/network">Angel Network</option>
+  </select>
 </header>
 
 <main>
   <!-- Hero Section -->
   <section class="hero">
     <div>
-      <div class="eyebrow">Your agent workspace</div>
-      <h1>Talk to Eden.</h1>
+      <div class="eyebrow">ELEV EDEN / PERSONAL WORKSPACE</div>
+      <h1>What are we working on?</h1>
       <p style="color:var(--muted);max-width:760px">
-        Ask a question, explain a task, or work through a problem. Eden is your direct AI agent, built on Hermes. Host tools, scans, and proposals are available below when you need them.
+        Think it through with Eden. Plan your next step, navigate your apps, or check reported status. Your server keeps running when you leave.
       </p>
       <div class="row" style="margin-top:14px">
         <button class="btn" id="askSelfBtn">What can you help with?</button>
@@ -105,25 +108,25 @@
         <button class="btn" id="coAuditBtn">Run cross-audit</button>
       </div>
     </div>
-    <div class="respect-box">
-      <b>Built on Hermes, made for your workspace</b>
-      <p style="margin-top:6px;color:var(--muted)">
-        Hermes Agent is developed by Nous Research (MIT). This is ElevEden's integration UI, not the upstream Hermes UI. Available tools depend on this server's configuration. Server code changes follow <b>propose → review → approve</b>.
-      </p>
+    <div class="brain-identity">
+      <div id="edenBrainFace" aria-label="Eden Jarvis core"></div>
+      <div><b>E.D.E.N.</b><span id="brainRunStatus" role="status">Ready</span><small>Hermes engine · Nous Research</small></div>
     </div>
   </section>
 
   <!-- Primary conversation surface -->
   <section class="card chat-card" aria-label="Chat with Eden">
-    <h2><span>Chat with Eden</span><span class="badge">Hermes workspace</span></h2>
-    <p class="chat-note">Ask naturally. Chat helps with navigation, planning and reported status; it never silently executes a shell command. Use the separate host terminal for explicit commands.</p>
+    <h2><span>Conversation</span><span class="badge">EDEN / CHAT</span></h2>
+    <p class="chat-note">This web conversation is separate from your terminal session. Chat does not execute server commands; explicit tools are in the inspectors below.</p>
     <div class="chat-box" id="chatBox" role="log" aria-live="polite"></div>
     <form id="chatForm" style="display:flex;gap:10px;margin-top:12px">
       <input id="chatInput" aria-label="Message Eden" placeholder="What would you like to work on?" autocomplete="off">
-      <button class="btn p" type="submit">Send →</button>
+      <button class="btn p" type="submit" id="brainSendBtn">Send ↑</button>
     </form>
   </section>
 
+  <div class="inspector-label">WORKSPACE INSPECTORS <span>Explicit controls · administrator only</span></div>
+  <details class="brain-inspector"><summary>Host information <span>Telemetry &amp; uptime</span></summary>
   <!-- Live System Telemetry Bar -->
   <section class="card" style="padding:14px 18px">
     <h2><span>Host information</span><span id="hostPlatformBadge" class="badge">NOT YET LOADED</span></h2>
@@ -136,6 +139,8 @@
     </div>
   </section>
 
+  </details>
+  <details class="brain-inspector"><summary>Terminal &amp; files <span>Direct server access</span></summary>
   <!-- System Manipulation Deck: Terminal & File Explorer -->
   <div class="grid2">
     <!-- Interactive Shell / Command Execution -->
@@ -183,6 +188,8 @@
     </section>
   </div>
 
+  </details>
+  <details class="brain-inspector"><summary>Automation &amp; approvals <span>Scans · WhatsApp · proposals</span></summary>
   <!-- 3-Way Power Controller & WhatsApp Bridge -->
   <div class="grid2">
     <section class="card">
@@ -220,6 +227,8 @@
     </section>
   </div>
 
+  </details>
+  <details class="brain-inspector"><summary>App connections <span>Composio integrations</span></summary>
   <!-- Optional app integrations -->
   <section class="card" style="margin-bottom:18px">
     <h2>
@@ -241,12 +250,17 @@
     <div id="composioOutput" style="margin-top:10px;font:11.5px/1.4 var(--mono);color:#92e7ff;background:#050814;border:1px solid var(--line);border-radius:10px;padding:10px;display:none;white-space:pre-wrap;max-height:140px;overflow:auto"></div>
   </section>
 
+  </details>
+  <footer class="brain-footer">Eden Brain · powered by <a href="https://github.com/NousResearch/hermes-agent" target="_blank" rel="noopener">Hermes Agent, Nous Research (MIT)</a>. Code changes: propose → review → approve.</footer>
 </main>
 
 <script>
 (() => {
   const $ = id => document.getElementById(id);
   const headers = { 'content-type': 'application/json', 'x-eleveden-request': '1' };
+  const core = window.EdenCore?.create($('edenBrainFace'), { identity: { label: 'E.D.E.N.' } });
+  core?.setState('idle', 'READY');
+  $('brainNavigation').onchange = e => { if (e.target.value) location.assign(e.target.value); };
   const scoreText = value => typeof value === 'number' && Number.isFinite(value) ? value + '/100' : 'Not reported';
 
   function addMsg(role, text, toolSteps = [], brain = '') {
@@ -267,17 +281,12 @@
         box.className = 'tool-step-box';
         const ok = step.output && step.output.ok !== false;
         const dur = step.durationMs ? step.durationMs + 'ms' : '';
-        box.innerHTML = `
-          <details open>
-            <summary>
-              <span>⚡ Executed Tool: <b>${step.tool}</b> ${ok ? '✓' : '⚠️'}</span>
-              <span class="step-badge">${dur}</span>
-            </summary>
-            <div class="step-detail">
-              <div class="step-args"><b>Args:</b> <code>${JSON.stringify(step.args || {})}</code></div>
-              <pre class="step-out">${typeof step.output === 'string' ? step.output : JSON.stringify(step.output, null, 2)}</pre>
-            </div>
-          </details>`;
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = String(step.tool || 'Tool') + ' ' + dur + ' · ' + (ok ? 'OK' : 'ERR');
+        const output = document.createElement('pre'); output.className = 'step-out';
+        output.textContent = JSON.stringify({ args: step.args || {}, output: step.output }, null, 2);
+        details.append(summary, output); box.append(details);
         d.append(box);
       }
     }
@@ -473,11 +482,11 @@
                 <button class="btn r" data-reject="${item.id}">✕ No (Reject)</button>
               </div>`;
             card.querySelector('[data-approve]').onclick = async () => {
-              await fetch('/api/eden/proposals/' + encodeURIComponent(item.id) + '/approve', { method: 'POST', headers, body: JSON.stringify({ note: 'Approved in Hermes Brain UI' }) });
+              await fetch('/api/eden/proposals/' + encodeURIComponent(item.id) + '/approve', { method: 'POST', headers, body: JSON.stringify({ note: 'Approved in Eden Brain' }) });
               loadStatus();
             };
             card.querySelector('[data-reject]').onclick = async () => {
-              await fetch('/api/eden/proposals/' + encodeURIComponent(item.id) + '/reject', { method: 'POST', headers, body: JSON.stringify({ note: 'Rejected in Hermes Brain UI' }) });
+              await fetch('/api/eden/proposals/' + encodeURIComponent(item.id) + '/reject', { method: 'POST', headers, body: JSON.stringify({ note: 'Rejected in Eden Brain' }) });
               loadStatus();
             };
             box.append(card);
@@ -624,25 +633,37 @@
   };
 
   let chatHistory = [];
+  let chatBusy = false;
 
   async function askBrain(q) {
+    if (chatBusy || !q) return;
+    chatBusy = true;
+    $('brainSendBtn').disabled = true;
+    $('askSelfBtn').disabled = true;
+    $('brainRunStatus').textContent = 'Waiting for Eden…';
+    core?.setState('thinking', 'WAITING');
     addMsg('me', q);
-
     const outgoingHistory = chatHistory.slice(-8);
-    chatHistory.push({ role: 'user', content: q });
-
     try {
-      const r = await fetch('/api/eden/chat', {
-        method: 'POST',
-        headers,
+      const d = await EdenBrain.requestJSON('/api/eden/chat', {
+        method: 'POST', headers,
         body: JSON.stringify({ message: q, history: outgoingHistory })
       });
-      const d = await r.json();
-      const replyText = d.reply || d.error || 'No response.';
-      if (r.ok && d.reply) chatHistory.push({ role: 'assistant', content: replyText });
-      addMsg('eden', replyText, d.toolSteps || [], d.brain);
+      if (typeof d.reply !== 'string' || !d.reply.trim()) throw new Error('Eden returned an empty reply. Please try again.');
+      chatHistory.push({ role: 'user', content: q }, { role: 'assistant', content: d.reply });
+      chatHistory = chatHistory.slice(-8);
+      addMsg('eden', d.reply, d.toolSteps || [], d.brain);
+      $('brainRunStatus').textContent = 'Ready';
+      core?.setState('idle', 'READY');
     } catch (e) {
-      addMsg('eden', '⚠️ Error contacting Hermes Agent: ' + e.message);
+      addMsg('eden', 'Connection error: ' + e.message);
+      $('brainRunStatus').textContent = 'Connection error';
+      core?.setState('error', 'ATTENTION');
+      if (!$('chatInput').value) $('chatInput').value = q;
+    } finally {
+      chatBusy = false;
+      $('brainSendBtn').disabled = false;
+      $('askSelfBtn').disabled = false;
     }
   }
 

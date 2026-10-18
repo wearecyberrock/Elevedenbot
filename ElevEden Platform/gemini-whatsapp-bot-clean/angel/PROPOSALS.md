@@ -4,7 +4,7 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 
 | ID | Status | By | Title | Files | Task |
 | --- | --- | --- | --- | --- | --- |
-| P-008 | pending | hermes | Repair Eden Brain chat errors and modernize the Eden workspace | `public/hermes-ui.html`, `public/eden/brain-workspace.css`, `public/eden/brain-workspace.js`, `public/eden/shell.js`, `public/eden/workspace.js`, `modules/access/public/hub.html`, `angel/public/index.html`, `angel/public/network.html`, `index.js`, `modules/platform/edenDashboardChat.js`, `modules/platform/hermesBrain.js`, `tests/test_eden_brain_ui.js`, `tests/test_eden_dashboard_clearance.js`, `tests/test_hermes_cli_bridge.js` | T-012 |
+| P-008 | approved | hermes | Repair Eden Brain chat errors and modernize the Eden workspace | `public/hermes-ui.html`, `public/eden/brain-workspace.css`, `public/eden/brain-workspace.js`, `public/eden/shell.js`, `public/eden/workspace.js`, `modules/access/public/hub.html`, `angel/public/index.html`, `angel/public/network.html`, `index.js`, `modules/platform/edenDashboardChat.js`, `modules/platform/hermesBrain.js`, `tests/test_eden_brain_ui.js`, `tests/test_eden_dashboard_clearance.js`, `tests/test_hermes_cli_bridge.js` | T-012 |
 | P-007 | pending | hermes | Eden Brain proper Hermes agent workspace with resumable sessions and live output | `public/hermes-ui.html`, `public/eden/brain-workspace.js`, `public/eden/brain-workspace.css`, `modules/platform/edenAgentWorkspace.js`, `index.js`, `tests/test_eden_agent_workspace.js`, `tests/test_eden_brain_ui.js` | T-011 |
 | P-006 | approved | hermes | Repair audited Chappa isolation and read-only diagnostics | `modules/chappa-bot/pty_manager.js`, `modules/chappa-bot/runner.js`, `index.js`, `tests/test_chappa_manager_boundaries.js` | T-010 |
 | P-005 | approved | hermes | Make monitoring and co-audit coverage honest and tool-free | `modules/chappa-bot/scripts/defense_guard.py`, `modules/platform/hermesCoAudit.js`, `tests/test_hermes_coaudit.js`, `tests/test_super_osint_and_defense.js` | T-009 |
@@ -15,7 +15,7 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 
 ## P-008 — Repair Eden Brain chat errors and modernize the Eden workspace
 
-- **Status:** `pending`
+- **Status:** `approved` (by you at 2026-10-18T01:30:13.603Z)
 - **Proposed by:** `hermes` at 2026-10-18T01:22:57.384Z
 - **Angel task:** T-012
 - **Files to change:** `public/hermes-ui.html`, `public/eden/brain-workspace.css`, `public/eden/brain-workspace.js`, `public/eden/shell.js`, `public/eden/workspace.js`, `modules/access/public/hub.html`, `angel/public/index.html`, `angel/public/network.html`, `index.js`, `modules/platform/edenDashboardChat.js`, `modules/platform/hermesBrain.js`, `tests/test_eden_brain_ui.js`, `tests/test_eden_dashboard_clearance.js`, `tests/test_hermes_cli_bridge.js`
@@ -24,6 +24,10 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 ### What Hermes plans to do
 
 Reproduce authenticated HTML-as-JSON chat failure and trace auth/proxy/runtime before fixing; anonymous direct/public POST currently return JSON 401, so root cause is not yet established. Add failing regression then correct actual verified transport/runtime problem; handle HTTP, content-type, redirects and timeouts clearly. Rename visible workspace to Eden Brain, retain Hermes engine attribution. Modern original Claude Code-inspired dark chat-first layout with compact navigation dropdown, accessible collapsible host/tools/proposals inspectors and existing Eden Jarvis face with truthful idle/running/error states and reduced motion. Keep explicit controls, admin authorization, tenant isolation and escaping. No commands or inference on page load; no fake streaming, tools or session sharing. Web and CLI chats remain separate unless P-007 full session workspace is separately approved and implemented. Verify real service-account reply, authenticated browser chat, mobile/desktop and keyboard behavior before deployment. Commit approved files only; restart and health-check with rollback on failure. Nginx changes need additional approval if found necessary. This focused repair/UI proposal does not approve pending P-007.
+
+### Owner note
+
+Owner approved in CLI: yes, implement yourself; ensure Eden runs directly on server independently of Hostinger terminal.
 
 ## P-007 — Eden Brain proper Hermes agent workspace with resumable sessions and live output
 

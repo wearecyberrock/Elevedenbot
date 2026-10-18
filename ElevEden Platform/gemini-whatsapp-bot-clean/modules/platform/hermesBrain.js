@@ -68,7 +68,7 @@ function askHermesConversation({ system = '', history = [], message, env = proce
   });
   activeConversations++;
   return new Promise((resolve, reject) => {
-    execFile(executable, ['--print-runtime-command'], { env: childEnv, timeout: 15000 }, (error, stdout) => {
+    execFile(executable, ['--print-runtime-command'], { env: childEnv, timeout: 5000 }, (error, stdout) => {
       if (error) return reject(new Error('Conversation runtime unavailable'));
       let command;
       try {
@@ -76,9 +76,21 @@ function askHermesConversation({ system = '', history = [], message, env = proce
         if (!Array.isArray(command) || !path.isAbsolute(command[0])) throw new Error('Invalid runtime');
       } catch { return reject(new Error('Conversation runtime discovery failed')); }
       execFile(command[0], ['-I', '-c', CONVERSATION_RUNNER, runtimeRoot, payload], {
-        cwd: runtimeRoot, env: childEnv, timeout: 100000, maxBuffer: 1024 * 1024,
-      }, (runError, output) => {
-        if (runError) return reject(new Error('Isolated Eden conversation unavailable'));
+        // Finish before the front proxy's default 60-second upstream deadline.
+        cwd: runtimeRoot, env: childEnv, timeout: 40000, maxBuffer: 1024 * 1024,
+      }, (runError, output, stderr = '') => {
+        if (runError) {
+          // Never forward stderr: it may include credentials, prompts or private paths.
+          let code = 'RUNTIME_UNAVAILABLE', message = 'Eden conversation runtime is unavailable. Check the server runtime and provider configuration.';
+          if (/quota exhausted|insufficient_quota|rate.limit|\b429\b/i.test(stderr)) {
+            code = 'PROVIDER_QUOTA'; message = 'Eden provider quota is exhausted or rate-limited. Try again after the provider limit resets.';
+          } else if (runError.killed) {
+            code = 'RUNTIME_TIMEOUT'; message = 'Eden took too long to respond. Please try again.';
+          } else if (/AuthError|authentication|unauthorized|\b401\b/i.test(stderr)) {
+            code = 'PROVIDER_AUTH'; message = 'Eden provider sign-in needs attention on the server.';
+          }
+          return reject(Object.assign(new Error(message), { code }));
+        }
         try {
           const result = JSON.parse(output);
           if (result.tool_count !== 0 || typeof result.reply !== 'string' || !result.reply.trim()) throw new Error('Invalid reply');

@@ -71,7 +71,16 @@ const { AccessService } = require('../modules/access/accessService');
     }
     assert.equal((await request('/api/eden/chat', 'staff', { message: 'x'.repeat(8001) })).status, 400);
     assert.equal((await request('/api/eden/chat', null, { message: 'hello' })).status, 401);
-    console.log('PASS: Eden dashboard chat uses server clearance, permitted navigation and sanitized history only.');
+    const failure = createEdenDashboardChat({ ask: async () => { throw Object.assign(new Error('private stderr SECRET'), { code: 'PROVIDER_QUOTA' }); } });
+    let failureStatus, failureBody;
+    await failure({ actor: actors.admin, body: { message: 'check connection' } }, {
+      status(code) { failureStatus = code; return this; }, json(body) { failureBody = body; return this; }
+    });
+    assert.equal(failureStatus, 503);
+    assert.equal(failureBody.code, 'PROVIDER_QUOTA');
+    assert.match(failureBody.error, /quota/i);
+    assert(!JSON.stringify(failureBody).includes('SECRET'));
+    console.log('PASS: Eden dashboard chat uses server clearance, permitted navigation, sanitized history and safe runtime errors only.');
   } finally {
     await new Promise(resolve => server.close(resolve));
     fs.rmSync(root, { recursive: true, force: true });

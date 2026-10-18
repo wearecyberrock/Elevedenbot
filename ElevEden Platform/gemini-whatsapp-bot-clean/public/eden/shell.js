@@ -12,7 +12,7 @@
     { href: '/chappa/', label: 'Chappa', tag: 'Alpha', sub: 'Cyber defence, Super OSINT, God’s Eye', c: 'var(--chappa)', match: p => p.startsWith('/chappa') },
     { href: '/quantgent/', label: 'Quantgent', tag: 'Alpha', sub: 'Trading desk and market research', c: 'var(--quant)', match: p => p.startsWith('/quantgent') },
     { href: '/angel/network', label: 'Angel Network', tag: 'New', sub: 'Obsidian interactive node map & auto-heal', c: 'var(--cyan)', match: p => p.startsWith('/angel/network') },
-    { href: '/hermes-ui', label: 'Hermes Brain UI', tag: 'Brain', sub: 'Original NousResearch Hermes Web UI', c: 'var(--brand-1)', match: p => p.startsWith('/hermes-ui') }
+    { href: '/hermes-ui', label: 'Eden Brain', tag: 'Brain', sub: 'Eden workspace · powered by Hermes Agent', c: 'var(--brand-1)', match: p => p.startsWith('/hermes-ui') }
   ];
   // Skills are jobs Eden does (sent through its console). Opening an app is the Toolkit's job, not a skill.
   const SKILLS = [

@@ -1,0 +1,45 @@
+/* Eden Brain: quiet, chat-first workspace with explicit secondary controls. */
+:root{--bg:#191918;--panel:#222220;--panel2:#2c2c29;--line:#ffffff0d;--line2:#ffffff20;--ink:#eeede7;--muted:#b5b3aa;--faint:#a29f94;--cyan:#d7a88c;--violet:#d7a88c;--good:#a4c4ac;--warn:#e6c286;--sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+body{background:var(--bg);font-family:var(--sans)}
+header{padding:16px 28px;gap:12px;background:#1e1e1c;min-height:76px}
+.brand{font-size:18px;font-weight:650;letter-spacing:-.5px}.brand b{font-size:12px;color:var(--faint)}
+header .badge{font-size:10px;font-weight:400;background:transparent;color:var(--muted);border-color:var(--line2)}
+select{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line2);border-radius:9px;padding:11px 14px;max-width:100%;min-height:44px}
+main{max-width:1120px;padding:40px 28px 48px;gap:14px}
+.hero{grid-template-columns:minmax(0,1fr) 285px;gap:32px;padding:8px 0 20px;align-items:center}
+.eyebrow{font-size:10px;letter-spacing:1.5px;color:var(--faint);margin-bottom:15px}
+h1{font:400 36px/1.2 Georgia,serif;letter-spacing:-.6px;margin-bottom:14px}
+.hero p{max-width:600px!important;font-size:14px;line-height:1.7}
+.hero .row{gap:6px}.hero .btn{font-size:12px;background:transparent;border-color:var(--line2);color:var(--muted)}
+.brain-identity{display:flex;align-items:center;gap:12px;justify-content:center;min-width:0}
+#edenBrainFace{width:146px;height:146px;flex:0 0 146px;contain:layout paint}
+.brain-identity b{font:600 13px var(--mono);letter-spacing:2px}.brain-identity span,.brain-identity small{display:block;margin-top:6px}
+.brain-identity span{font-size:12px;color:var(--cyan)}.brain-identity small{font-size:10px;color:var(--faint);max-width:100px;line-height:1.5}
+.card{background:var(--panel);border-color:var(--line2);border-radius:12px;padding:20px}
+.chat-card{background:transparent;border:0;padding:0 0 22px}
+.chat-card h2{font-size:12px;color:var(--faint);font-weight:500;letter-spacing:.2px;margin-bottom:12px}
+.chat-card h2 .badge{font-size:9px;font-weight:400;background:transparent;color:var(--faint)}
+.chat-note{font-size:11px;color:var(--faint);margin-bottom:12px;line-height:1.7}
+.chat-box{background:var(--bg);border:0;border-top:1px solid var(--line2);border-radius:0;padding:24px 0 18px;min-height:235px;max-height:520px;gap:22px}
+#chatEmptyState{margin:auto;text-align:center;font:400 19px/1.6 Georgia,serif;max-width:440px;color:var(--faint);padding:32px 12px}
+.msg{font-size:14px;line-height:1.8;padding:12px 17px;border-radius:12px}
+.msg.me{background:var(--panel2);max-width:82%;color:var(--ink)}
+.msg.eden{background:transparent;border:0;padding:0 0 0 16px;border-left:2px solid var(--cyan);border-radius:0;max-width:94%}
+.msg .who{font:600 11px var(--sans);letter-spacing:.5px;margin-bottom:8px;color:var(--cyan)}
+#chatForm{padding:10px;background:var(--panel2);border:1px solid var(--line2);border-radius:14px;align-items:center;margin-top:10px!important}
+#chatInput{background:transparent;border:0;box-shadow:none;font-size:14px;padding:12px 10px;min-height:48px}
+#brainSendBtn{min-width:84px;background:var(--cyan);border-color:var(--cyan);color:#28221e;border-radius:10px;font-weight:600}
+.inspector-label{display:flex;justify-content:space-between;gap:10px;margin:8px 0 2px;font:10px var(--mono);letter-spacing:1px;color:var(--faint)}
+.inspector-label span{font:11px var(--sans);letter-spacing:0}
+.brain-inspector{border:1px solid var(--line2);border-radius:10px;background:#1d1d1b;min-width:0}
+.brain-inspector>summary{padding:17px 18px;cursor:pointer;font-size:13px;font-weight:500;list-style:disclosure-closed}
+.brain-inspector[open]>summary{border-bottom:1px solid var(--line2);list-style:disclosure-open}
+.brain-inspector>summary span{float:right;color:var(--faint);font-size:11px;font-weight:400;margin-top:2px}
+.brain-inspector>.card,.brain-inspector>.grid2{margin:14px}
+.brain-inspector .card{border:0;background:var(--panel);margin-bottom:14px!important}
+.brain-inspector .grid2{gap:12px}.brain-inspector .grid2>.card{margin:0!important}
+.brain-inspector p{line-height:1.7}.brain-inspector .btn{font-size:12px}
+.brain-footer{padding:16px 0;color:var(--faint);font-size:11px;line-height:1.8;text-align:center}.brain-footer a{color:var(--muted);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+@media(max-width:760px){header{padding:14px 18px}header .brand{width:auto;flex:1 1 100%}header .sp{display:none}#hermesModeBadge{display:none}header .badge{flex:1}#waBridgeBtn{font-size:11px}header select{width:100%}main{padding:24px 16px 36px}.hero{grid-template-columns:1fr!important;gap:16px;padding-bottom:12px}.brain-identity{justify-content:flex-start;order:-1}#edenBrainFace{width:92px;height:92px;flex-basis:92px}.brain-identity small{max-width:none}.brain-identity b{font-size:12px}.brain-identity span{display:inline-block;margin-right:10px}h1{font-size:29px}.hero p{font-size:13px}.chat-box{min-height:220px}.chat-card{padding:0 0 12px}.inspector-label{font-size:9px}.inspector-label span{display:none}.brain-inspector>summary span{float:none;display:block;margin:6px 0 0 15px}#chatForm{flex-wrap:nowrap}#chatInput{flex:1 1 auto;min-width:0}#brainSendBtn{min-width:65px;padding:10px}.msg.me{max-width:95%}.brain-inspector>.grid2{grid-template-columns:1fr!important}.brain-footer{text-align:left}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
