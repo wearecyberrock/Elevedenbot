@@ -43,6 +43,29 @@ const adapterMetrics = {
  * Checks connectivity to the real Hermes runtime.
  * Tests both the Gateway HTTP service (port 8642) and CLI binary readiness.
  */
+function resolveHermesBinary(env = process.env) {
+  if (env.HERMES_CLI_PATH) {
+    try { if (fs.existsSync(env.HERMES_CLI_PATH)) return env.HERMES_CLI_PATH; } catch {}
+  }
+  const candidates = [
+    path.resolve(__dirname, '../../../eden-agent/.hermes/bin/hermes'),
+    path.resolve(__dirname, '../../../eden-agent/hermes'),
+    '/root/.local/bin/hermes',
+    '/usr/local/bin/hermes',
+    '/usr/bin/hermes'
+  ];
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c)) return c;
+    } catch {}
+  }
+  return 'hermes';
+}
+
+/**
+ * Checks connectivity to the real Hermes runtime.
+ * Tests both the Gateway HTTP service (port 8642) and CLI binary readiness.
+ */
 async function checkHermesHealth({ env = process.env } = {}) {
   const start = Date.now();
   const url = String(env.HERMES_API_URL || 'http://127.0.0.1:8642').replace(/\/v1\/?$/, '').replace(/\/+$/, '');
@@ -62,9 +85,11 @@ async function checkHermesHealth({ env = process.env } = {}) {
   } catch {}
 
   // 2. Test CLI binary presence
-  const cliPath = env.HERMES_CLI_PATH || '/root/.local/bin/hermes';
-  const repoCliPath = path.resolve(__dirname, '../../../eden-agent/hermes');
-  const cliExists = fs.existsSync(cliPath) || fs.existsSync(repoCliPath) || fs.existsSync('/usr/local/bin/hermes');
+  const resolvedCli = resolveHermesBinary(env);
+  let cliExists = false;
+  try {
+    cliExists = fs.existsSync(resolvedCli) || resolvedCli === 'hermes';
+  } catch {}
 
   const healthy = httpHealthy || cliExists;
   const latencyMs = Date.now() - start;
@@ -76,6 +101,7 @@ async function checkHermesHealth({ env = process.env } = {}) {
     httpHealthy,
     httpStatus,
     cliReady: cliExists,
+    cliPath: resolvedCli,
     latencyMs,
     timestamp: new Date().toISOString()
   };
@@ -88,21 +114,20 @@ async function checkHermesHealth({ env = process.env } = {}) {
 function runHermesCLI({ message, systemPrompt, conversationId, permissions, timeoutMs = 120000, env = process.env }) {
   return new Promise((resolve, reject) => {
     const runtimeRoot = path.resolve(__dirname, '../../../eden-agent');
-    const hermesBinary = env.HERMES_CLI_PATH || (fs.existsSync('/root/.local/bin/hermes') ? '/root/.local/bin/hermes' : 'hermes');
+    const hermesBinary = resolveHermesBinary(env);
     
-    // Build arguments
-    const args = ['-z', String(message || '')];
-    
-    // Tools permission boundary:
-    // Only administrators or creator may execute tools in workspace.
-    // Others run with tools restricted or disabled.
-    if (!permissions?.canExecuteTools) {
-      args.push('-t', 'none');
-    }
-
-    if (conversationId) {
-      args.push('--continue', String(conversationId).slice(0, 64));
-    }
+    // Build arguments safely
+    const buildArgs = (includeResume = true) => {
+      const args = ['-z', String(message || '')];
+      if (!permissions?.canExecuteTools) {
+        args.push('-t', 'none');
+      }
+      // Only pass --continue if it matches a valid session timestamp/ID (never pass plain usernames)
+      if (includeResume && conversationId && /^\d{8}_[a-zA-Z0-9_-]+$/.test(conversationId)) {
+        args.push('--continue', String(conversationId));
+      }
+      return args;
+    };
 
     const childEnv = {
       ...env,
@@ -111,31 +136,46 @@ function runHermesCLI({ message, systemPrompt, conversationId, permissions, time
     };
 
     const options = {
-      cwd: runtimeRoot,
+      cwd: fs.existsSync(runtimeRoot) ? runtimeRoot : path.resolve(__dirname, '../..'),
       env: childEnv,
       timeout: timeoutMs,
       maxBuffer: 10 * 1024 * 1024,
     };
 
-    execFile(hermesBinary, args, options, (err, stdout, stderr) => {
-      if (err) {
-        // Fallback execution through repo environment runner if available
-        const runnerScript = path.join(runtimeRoot, 'scripts', 'run-in-hermes-env');
-        if (fs.existsSync(runnerScript)) {
-          execFile(runnerScript, ['./hermes', ...args], options, (err2, stdout2, stderr2) => {
-            if (err2) {
-              const safeErr = redactSecrets(stderr2 || stderr || err2.message);
-              return reject(new Error('Hermes runtime execution failure: ' + safeErr));
-            }
-            resolve(String(stdout2 || '').trim());
-          });
-          return;
-        }
-        const safeErr = redactSecrets(stderr || err.message);
-        return reject(new Error('Hermes CLI failure: ' + safeErr));
+    const tryRunnerScript = (args, previousError) => {
+      const runnerScript = path.join(runtimeRoot, 'scripts', 'run-in-hermes-env');
+      if (fs.existsSync(runnerScript)) {
+        // ALWAYS spawn via /bin/bash to interpret the script, avoiding EACCES on execute bit
+        execFile('/bin/bash', [runnerScript, hermesBinary, ...args], options, (err2, stdout2, stderr2) => {
+          if (!err2 && stdout2 && stdout2.trim()) {
+            return resolve(stdout2.trim());
+          }
+          const safeErr = redactSecrets(stderr2 || previousError || err2?.message || 'Hermes runner execution failed');
+          return reject(new Error('Hermes runtime execution failure: ' + safeErr));
+        });
+        return;
       }
-      resolve(String(stdout || '').trim());
-    });
+      const safeErr = redactSecrets(previousError || 'Hermes CLI failed');
+      return reject(new Error('Hermes CLI failure: ' + safeErr));
+    };
+
+    const execute = (args) => {
+      execFile(hermesBinary, args, options, (err, stdout, stderr) => {
+        if (!err && stdout && stdout.trim()) {
+          return resolve(stdout.trim());
+        }
+
+        // If error occurred and we passed --continue, retry immediately without --continue
+        if (err && args.includes('--continue')) {
+          return execute(buildArgs(false));
+        }
+
+        // Try runner script fallback via /bin/bash
+        tryRunnerScript(args, stderr || err?.message);
+      });
+    };
+
+    execute(buildArgs(true));
   });
 }
 
