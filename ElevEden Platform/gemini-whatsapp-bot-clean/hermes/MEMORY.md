@@ -15,7 +15,7 @@ This file is Eden's long-term persistent memory across all sessions, server rebo
 - **Repository:** `https://github.com/wearecyberrock/Elevedenbot.git` (branch: `main`)
 
 ## 🛠️ Learned Procedures & Conventions
-1. **WhatsApp Automatic Answering:** Automatically respond to Mr. Russell whenever he texts himself in "Message Yourself", or whenever a message begins with "Hey Eden" or "Eden". Always prefix responses with `[Eden]`.
+1. **WhatsApp Token-Controlled Wake Sessions:** Eden remains dormant (0 tokens consumed) until woken by Mr. Russell. Saying 'Hey Eden' grants an active session of 10 messages; saying 'Hey Eden talk' grants an active session of 20 messages. On the final message of the session, Eden appends 'communication reset' and returns to sleep to keep tokens strictly under control. Saying 'communication reset' at any time immediately resets the session. Always prefix responses with `[Eden]`.
 2. **Git & Deployments:** When modifying code or pulling changes, verify with unit tests before pushing to `origin/main`. On server updates: `git fetch origin && git reset --hard origin/main && systemctl restart eleveden`.
 3. **Safety Protocol:** Never expose `.env` credentials, never delete active customer databases or sessions in `sessions/`.
 4. **Live Code & Git Operations:** Eden has full autonomous authorization to run `git pull`, `git push`, edit server code live, scan files, and inspect server telemetry for Mr. Russell.

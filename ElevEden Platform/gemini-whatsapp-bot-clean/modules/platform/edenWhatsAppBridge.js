@@ -67,6 +67,7 @@ class EdenWhatsAppBridge {
     this.chatHistories = {}; // [chatId]: Array<{ role, text, at, tools }>
     this.processedMessageIds = new Set();
     this.chatModes = new Map(); // Opt-in conversation state; deliberately off after restart.
+    this.wakeSessions = new Map(); // [chatId]: { active: boolean, remaining: number, max: number, activatedAt: number }
   }
 
   setIo(io) {
@@ -459,33 +460,81 @@ class EdenWhatsAppBridge {
       return;
     }
 
-    // EXTRACT INSTRUCTION & WAKE WORD:
-    // 1) If texting oneself in "Message Yourself", automatically respond to ALL messages!
-    // 2) If message starts with "Hey Eden", "Eden", "Yow Eden", automatically respond!
-    // 3) Other external chats without wake word are ignored so personal conversations flow freely.
-    let instruction = '';
-    const wakeMatch = body.match(/^(?:hey\s+eden|eden|yow\s+eden|yo\s+eden)[\s,:!.-]*([\s\S]*)$/i);
-    if (wakeMatch) {
-      instruction = wakeMatch[1].trim();
-    } else if (isSelfText) {
-      // In personal "Message Yourself" chat, automatically respond to all instructions!
-      instruction = body.trim();
-    } else {
-      // External message without wake word -> ignore
-      return;
-    }
     const chatId = msg.from;
     const targetChatId = (msg.fromMe && msg.to) ? msg.to : msg.from;
 
-    this.guiLog(`📩 [Eden WhatsApp Bridge] Authenticated owner command: "${instruction ? instruction.slice(0, 80) : 'Wake'}"`, '#38bdf8');
-
-    if (!instruction) {
-      const pingReply = '[Eden] What do you need?';
-      if (!canReply()) return;
-      const sent = await this.client.sendMessage(targetChatId, pingReply);
-      if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);
+    // Manual communication reset command:
+    if (/^(?:communication\s+reset|reset\s+communication|bye\s+eden|eden\s+sleep|sleep\s+eden)$/i.test(body)) {
+      this.wakeSessions.delete(chatId);
+      if (canReply()) {
+        const resetMsg = '[Eden] Communication reset. Entering dormant mode to keep tokens under control. Say "Hey Eden" (10 msgs) or "Hey Eden talk" (20 msgs) to wake me.';
+        const sent = await this.client.sendMessage(targetChatId, resetMsg);
+        if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);
+      }
       return;
     }
+
+    // TOKEN CONTROL WAKE WORD SESSIONS:
+    // 1) "Hey Eden talk ..." -> activates 20-message token-controlled window
+    // 2) "Hey Eden ..." -> activates 10-message token-controlled window
+    // 3) Subsequent messages within the active window decrement remaining count.
+    // 4) When remaining reaches 0, Eden appends "communication reset" and resets to dormant.
+    // 5) Outside of an active session, Eden strictly ignores messages to keep tokens under control.
+    let instruction = '';
+    let isFinalMessage = false;
+    let session = this.wakeSessions.get(chatId);
+
+    const talkMatch = body.match(/^(?:hey\s+eden|yow\s+eden|yo\s+eden|eden)\s+talk[\s,:!.-]*([\s\S]*)$/i);
+    const wakeMatch = !talkMatch && body.match(/^(?:hey\s+eden|yow\s+eden|yo\s+eden|eden)[\s,:!.-]*([\s\S]*)$/i);
+
+    if (talkMatch) {
+      session = { active: true, remaining: 20, max: 20, activatedAt: Date.now() };
+      this.wakeSessions.set(chatId, session);
+      const trailing = talkMatch[1].trim();
+      if (!trailing) {
+        if (!canReply()) return;
+        const ack = '[Eden] Talk session activated (20 messages allocated to keep tokens under control). What do you need, Mr. Russell?';
+        const sent = await this.client.sendMessage(targetChatId, ack);
+        if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);
+        return;
+      }
+      instruction = trailing;
+      session.remaining--;
+    } else if (wakeMatch) {
+      session = { active: true, remaining: 10, max: 10, activatedAt: Date.now() };
+      this.wakeSessions.set(chatId, session);
+      const trailing = wakeMatch[1].trim();
+      if (!trailing) {
+        if (!canReply()) return;
+        const ack = '[Eden] Active listening engaged (10 messages allocated to keep tokens under control). What do you need, Mr. Russell?';
+        const sent = await this.client.sendMessage(targetChatId, ack);
+        if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);
+        return;
+      }
+      instruction = trailing;
+      session.remaining--;
+    } else if (session && session.active && session.remaining > 0) {
+      instruction = body.trim();
+      session.remaining--;
+    } else {
+      // DORMANT: Eden only registers or receives WhatsApp messages when woken with "Hey Eden"
+      // Exception: Owner approval of pending high-level proposals ("Yes")
+      const isApproval = /^(?:yes(?:\s+(?:do\s+it|please|approve))?|approve|approved|proceed|confirm|yep|sure(?:\s+do\s+it)?)(?:\s+(p-[0-9a-z_-]+))?$/i.test(body);
+      const hermesProposals = require('./hermesProposals');
+      const hasPending = hermesProposals.list().some(p => p.status === 'pending');
+      if (isApproval && hasPending) {
+        instruction = body.trim();
+      } else {
+        // Dormant: do not register, do not process, do not use tokens
+        return;
+      }
+    }
+
+    if (session && session.remaining <= 0) {
+      isFinalMessage = true;
+    }
+
+    this.guiLog(`📩 [Eden WhatsApp Bridge] Authenticated owner command: "${instruction.slice(0, 80)}" [${session ? session.remaining + '/' + session.max + ' msgs left' : 'dormant'}]`, '#38bdf8');
 
     // Maintain conversation history per chat
     if (!this.chatHistories[chatId]) {
@@ -567,6 +616,12 @@ class EdenWhatsAppBridge {
         }
       }
 
+      // Token Control: Append Communication Reset on the final message of the session
+      if (isFinalMessage && session) {
+        finalReply += `\n\n[Eden] Communication reset. Token control limit reached (${session.max} messages). Say "Hey Eden" (10 msgs) or "Hey Eden talk" (20 msgs) to resume.`;
+        this.wakeSessions.delete(chatId);
+      }
+
       // Record assistant reply in history
       if (!canReply()) return;
       history.push({ role: 'assistant', content: finalReply, at: Date.now() });
@@ -577,6 +632,9 @@ class EdenWhatsAppBridge {
       if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);
       this.guiLog(`📤 [Eden WhatsApp Bridge] Replied to Owner: "${finalReply.slice(0, 80)}"`, '#25D366');
     } catch (err) {
+      if (isFinalMessage) {
+        this.wakeSessions.delete(chatId);
+      }
       console.error('[Eden WhatsApp Bridge] Error handling message:', err);
       this.guiLog(`❌ [Eden WhatsApp Bridge] Error: ${err.message}`, '#ef4444');
       try {
