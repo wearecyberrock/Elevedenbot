@@ -24,11 +24,17 @@ condition before rerunning; do not use `reset --hard` to discard live changes.
 The existing Node dependencies and an installed Hermes executable are required.
 The script checks `hermes --version` before changing service configuration.
 
-The app environment must already contain `HERMES_API_KEY` (at least 16
-characters). `HERMES_API_URL` defaults to `http://127.0.0.1:8642/v1`. The local
-launcher enables the API adapter with that same key and local host/port.
-Configure missing credentials through the existing protected setup workflow;
-the service repair never creates, prints, copies provider credentials or changes
+The installer fills missing local connection fields in the app `.env`:
+`HERMES_API_KEY` is a random 32-byte local transport secret,
+`HERMES_API_URL` defaults to `http://127.0.0.1:8642/v1`, and
+`HERMES_CLI_PATH` points to the discovered executable. Existing values are
+preserved; invalid values or conflicting shell overrides fail before service
+restarts. This internal API key is not a model-provider credential.
+The local launcher enables the API adapter with that same key and local host/port.
+Configuration updates use a lock, a private one-time `.env.before-production-fix`
+backup and atomic replacement. Existing ownership and service-group access are
+preserved without granting world access. These secret files are Git-ignored.
+The repair never creates, prints or copies provider credentials or changes
 the model. For an existing custom/profile/remote gateway, keep its dedicated
 service configuration rather than applying this local root-service installer.
 

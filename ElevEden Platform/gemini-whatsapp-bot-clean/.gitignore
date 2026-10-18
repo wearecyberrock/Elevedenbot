@@ -1,5 +1,8 @@
 node_modules/
 .env
+.env.before-production-fix
+.env.production-*
+.env.production.lock
 chat_memory.json
 contacts.json
 scores.sqlite

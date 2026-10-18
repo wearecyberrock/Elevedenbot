@@ -37,10 +37,11 @@ function run(file, env) {
       const bin = path.join(dir, 'bin');
       for (const p of [units, path.dirname(userUnit), bin, path.join(app, 'scripts'), path.join(app, 'modules/platform')]) fs.mkdirSync(p, { recursive: true });
       fs.symlinkSync(process.execPath, path.join(bin, 'node'));
-      for (const file of ['scripts/start_hermes_gateway.js', 'modules/platform/hermesAdapter.js']) fs.copyFileSync(path.join(root, file), path.join(app, file));
+      for (const file of ['scripts/start_hermes_gateway.js', 'scripts/configure_local_hermes.js', 'scripts/setup_hermes.js', 'modules/platform/hermesAdapter.js']) fs.copyFileSync(path.join(root, file), path.join(app, file));
       const fakeHermes = path.join(dir, 'hermes');
       executable(fakeHermes, '#!/bin/sh\n[ "$1" = --version ] || exit 9\n[ "$SERVICE_CASE" != runtime-failure ] || exit 8\nexit 0\n');
       fs.writeFileSync(path.join(app, '.env'), 'HERMES_API_KEY=fixture-local-api-key-123456\nHERMES_CLI_PATH=' + fakeHermes + '\nPORT=3123\n');
+      if (name === 'missing-api-settings') fs.writeFileSync(path.join(app, '.env'), 'HERMES_CLI_PATH=' + fakeHermes + '\nPORT=3123\n');
       const originalGateway = '[Unit]\nDescription=Preserve custom Hermes config\n[Service]\nUser=root\nEnvironment=HERMES_HOME=/custom/profile\nExecStart=/bin/true\nRestart=no\n[Install]\nWantedBy=default.target\n';
       const originalApp = '[Service]\nUser=agent\nEnvironment=CUSTOM_SETTING=preserved\nExecStart=/bin/true\nRestart=no\n[Install]\nWantedBy=default.target\n';
       if (!options.fresh && !options.promote) fs.writeFileSync(path.join(units, 'hermes-gateway.service'), originalGateway);
@@ -120,6 +121,9 @@ process.stdout.write(code);
     assert(fs.existsSync(noBus.userUnit), 'source user unit remains recoverable');
     const recovered = await scenario('recover');
     assert.equal(recovered.code, 0, recovered.output);
+    const missingConfig = await scenario('missing-api-settings');
+    assert.equal(missingConfig.code, 0, missingConfig.output);
+    assert.match(missingConfig.output, /Configured missing local Hermes API settings securely/);
 
     for (const name of ['inactive', 'unreachable', 'redirect', 'html', 'old-ready', 'degraded', 'disabled', 'policy-conflict', 'runtime-failure', 'unreachable-user-manager']) {
       const failed = await scenario(name);

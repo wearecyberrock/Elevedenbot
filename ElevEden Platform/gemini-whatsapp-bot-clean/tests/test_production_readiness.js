@@ -8,6 +8,7 @@ const express = require('express');
 const { checkHermesHealth, resolveHermesBinary, sendToHermes } = require('../modules/platform/hermesAdapter');
 const { installProductionHealth } = require('../modules/platform/productionReadiness');
 const { gatewayLaunch } = require('../scripts/start_hermes_gateway');
+const { configureLocalHermes } = require('../scripts/configure_local_hermes');
 const { AccessService } = require('../modules/access/accessService');
 
 async function listen(server) {
@@ -32,6 +33,37 @@ async function close(server) {
     assert.equal(resolveHermesBinary({ HERMES_CLI_PATH: executable }), executable);
     assert.equal(resolveHermesBinary({ HERMES_CLI_PATH: lab }), null, 'directory is not a CLI');
     assert.equal(resolveHermesBinary({ HERMES_CLI_PATH: lab + '/missing', PATH: lab }), null, 'explicit broken path never falls back');
+    const configDir = path.join(lab, 'configuration');
+    fs.mkdirSync(configDir);
+    const configFile = path.join(configDir, '.env');
+    const initialConfig = '# Existing provider/account settings\nAI_PROVIDER=fixture-provider\nBOT_OPENAI_API_KEY=fixture-provider-secret-unchanged\n';
+    fs.writeFileSync(configFile, initialConfig, { mode: 0o640 });
+    fs.chmodSync(configFile, 0o640);
+    const localConfig = { appDir: configDir, env: { HERMES_CLI_PATH: executable } };
+    assert.equal(configureLocalHermes(localConfig).updated, true);
+    const configuredText = fs.readFileSync(configFile, 'utf8');
+    const configured = require('dotenv').parse(configuredText);
+    assert.match(configured.HERMES_API_KEY, /^[0-9a-f]{64}$/);
+    assert.equal(configured.HERMES_API_URL, 'http://127.0.0.1:8642/v1');
+    assert.equal(configured.HERMES_CLI_PATH, executable);
+    assert.equal(configured.BOT_OPENAI_API_KEY, 'fixture-provider-secret-unchanged');
+    assert.equal(configured.AI_PROVIDER, 'fixture-provider');
+    assert.equal(fs.statSync(configFile).mode & 0o777, 0o640);
+    assert.equal(fs.statSync(configFile + '.before-production-fix').mode & 0o777, 0o600);
+    assert.equal(fs.readFileSync(configFile + '.before-production-fix', 'utf8'), initialConfig);
+    assert.equal(configureLocalHermes(localConfig).updated, false, 'reruns keep the existing local key');
+    assert.equal(fs.readFileSync(configFile, 'utf8'), configuredText);
+    assert.throws(() => configureLocalHermes({ ...localConfig, env: { ...localConfig.env, HERMES_API_KEY: 'different-fixture-key-123456' } }), /differs/);
+    assert.equal(fs.readFileSync(configFile, 'utf8'), configuredText);
+    fs.writeFileSync(configFile, initialConfig);
+    const rename = fs.renameSync;
+    try {
+      fs.renameSync = (from, to) => { if (to === configFile) throw new Error('fixture rename denied'); return rename(from, to); };
+      assert.throws(() => configureLocalHermes(localConfig), /rename denied/);
+      assert.equal(fs.readFileSync(configFile, 'utf8'), initialConfig, 'failed atomic replacement never overwrites provider settings');
+    } finally { fs.renameSync = rename; }
+    assert(!fs.existsSync(configFile + '.production.lock'));
+    assert(!fs.readdirSync(configDir).some(file => file.startsWith('.env.production-')));
     const key = 'fixture-local-api-key-123456';
     const launch = gatewayLaunch({ HERMES_API_KEY: key, HERMES_CLI_PATH: executable, HERMES_API_URL: 'http://127.0.0.1:8765/v1' });
     assert.deepEqual(launch.args, ['gateway', 'run', '--replace', '--external-supervisor']);

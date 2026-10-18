@@ -178,5 +178,11 @@
     "task": "T-002",
     "action": "note",
     "text": "User reported wake acknowledgment followed by Hermes unavailable. Found owner bridge suppressed all Hermes calls when HTTP settings missing, while its separate CLI path ignored shared executable discovery. Removed that gate and shared resolver with owner/isolated conversation paths. Updated CLI test to activate a real wake session, own its dummy key and use current Node. Reproduced unavailable before fix; exact reported update/wake/question sequence now passes via real test CLI subprocess with HTTP disabled. PR8 remains unmerged on main; no VPS/provider success claimed. This user-directed fix overlaps the older Hermes snapshot file assignment only in connection selection."
+  },
+  {
+    "id": "codex-20261018-local-api-provisioning",
+    "task": "T-002",
+    "action": "note",
+    "text": "VPS output confirms ba1e3d16, ElevEden active, gateway activating, and all app Hermes URL/key/CLI override fields absent. Added installer provisioning for missing local transport settings only: random32-byte local API key, loopback URL and discovered executable; model/provider credentials unchanged. Locked atomic env replacement, private Git-ignored backup/temp files, ownership/group-access preservation and conflicting-override refusal. Readiness/config and full systemd installer tests pass including missing API settings, rerun stability and failed-write preservation. Preparing direct repair-branch install instructions; VPS/provider success still unverified."
   }
 ]

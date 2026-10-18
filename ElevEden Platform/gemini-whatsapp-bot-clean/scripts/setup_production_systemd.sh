@@ -19,7 +19,8 @@ for binary in "$APP_DIR/../eden-agent/.hermes/bin/hermes" "/root/.local/bin/herm
   if [ -f "$binary" ]; then chmod u+x "$binary"; fi
 done
 
-echo "==> [1/5] Validating the installed runtime and API configuration..."
+echo "==> [1/5] Configuring the local connection and validating the installed runtime..."
+"$NODE_BIN" "$APP_DIR/scripts/configure_local_hermes.js"
 "$NODE_BIN" "$APP_DIR/scripts/start_hermes_gateway.js" --check
 READINESS_URL="$("$NODE_BIN" "$APP_DIR/scripts/start_hermes_gateway.js" --readiness-url)"
 TIMEOUT_SECONDS="${READINESS_TIMEOUT_SECONDS:-90}"
