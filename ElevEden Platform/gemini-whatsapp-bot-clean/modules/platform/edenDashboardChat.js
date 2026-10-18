@@ -140,6 +140,7 @@ function createEdenDashboardChat({ getBots = () => [], getManagerStatus = () => 
         userId: actor.username || actor.id,
         conversationId,
         message,
+        history,
         permissions: clearance,
         requestId: req.headers['x-request-id'] || null,
         systemPrompt

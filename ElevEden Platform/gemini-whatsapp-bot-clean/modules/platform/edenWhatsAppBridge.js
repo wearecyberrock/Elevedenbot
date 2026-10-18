@@ -357,7 +357,7 @@ class EdenWhatsAppBridge {
   async handleIncomingMessage(msg) {
     if (!msg || !this.client || msg.from === 'status@broadcast' || msg.from?.endsWith('@broadcast')) return;
     const body = String(msg.body || '').trim();
-    if (!body || /^\[eden\]/i.test(body)) return;
+    if (!body || /^\[eden(?:\]| · Antigravity backup\])/i.test(body)) return;
     const msgId = msg.id?._serialized || msg.id?.id;
     if (msgId) {
       if (this.processedMessageIds.has(msgId)) return;
@@ -434,7 +434,7 @@ class EdenWhatsAppBridge {
     if (!body) return;
 
     // Self-loop protection: ignore if already tagged with [Eden]
-    if (/^\[eden\]/i.test(body)) return;
+    if (/^\[eden(?:\]| · Antigravity backup\])/i.test(body)) return;
 
     // Extract sender/recipient identifiers
     const senderNumber = (msg.from || '').split('@')[0].replace(/[^0-9]/g, '');
@@ -462,6 +462,8 @@ class EdenWhatsAppBridge {
 
     const chatId = msg.from;
     const targetChatId = (msg.fromMe && msg.to) ? msg.to : msg.from;
+    // This method can also be called directly: never authorize a group alias.
+    if (String(targetChatId || '').endsWith('@g.us')) return;
 
     // Manual communication reset command:
     if (/^(?:communication\s+reset|reset\s+communication|bye\s+eden|eden\s+sleep|sleep\s+eden)$/i.test(body)) {
@@ -596,16 +598,17 @@ class EdenWhatsAppBridge {
         // Only the real Nous Research Hermes agent may answer this bridge.
         const hermesBrain = require('./hermesBrain');
         try {
-          if (hermesBrain.hermesConfig()) {
-            this.guiLog('⚡ [Eden WhatsApp -> Hermes API/CLI]', '#38bdf8');
-            const realReply = await hermesBrain.askHermes({
-              system: hermesBrain.edenSoul(this.repoRoot),
-              message: instruction,
-              history: history.slice(0, -1).slice(-8),
-            });
-            if (realReply) {
-              finalReply = realReply.startsWith('[Eden]') ? realReply : `[Eden] ${realReply}`;
-            }
+          // askHermes owns API -> CLI selection. Missing API settings must not
+          // suppress a usable local runtime before it is even attempted.
+          this.guiLog('⚡ [Eden WhatsApp -> Hermes API/CLI]', '#38bdf8');
+          const realReply = await hermesBrain.askHermes({
+            system: hermesBrain.edenSoul(this.repoRoot),
+            message: instruction,
+            history: history.slice(0, -1).slice(-8),
+            trustedFallbackContext: { source: 'owner-whatsapp', authorizedOwner: true, isGroup: false },
+          });
+          if (realReply) {
+            finalReply = /^\[Eden(?:\]| · Antigravity backup\])/.test(realReply) ? realReply : `[Eden] ${realReply}`;
           }
         } catch (hermesErr) {
           this.guiLog(`⚠️ [Hermes API/CLI]: ${hermesErr.message}`, '#f59e0b');
