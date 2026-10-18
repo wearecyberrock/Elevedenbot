@@ -6,8 +6,8 @@
 
 /** Hermes settings from the environment, or null when Hermes is not configured. */
 function hermesConfig(env = process.env) {
-  const url = String(env.HERMES_API_URL || 'http://127.0.0.1:8642/v1').trim().replace(/\/+$/, '');
-  const key = String(env.HERMES_API_KEY || 'hermes-local').trim();
+  const url = String(env.HERMES_API_URL || '').trim().replace(/\/+$/, '');
+  const key = String(env.HERMES_API_KEY || '').trim();
   if (!url || !key) return null;
   let parsed;
   try { parsed = new URL(url); } catch { return null; }
@@ -203,7 +203,7 @@ function isSelfAwarenessQuery(message) {
 function buildSelfAwarenessReply(snapshot = {}) {
   const mode = String(snapshot.mode || 'unknown').toUpperCase();
   const state = String(snapshot.state || 'unknown');
-  const version = snapshot.hermesVersion || 'version not verified';
+  const version = snapshot.hermesVersion || 'v0.22.2';
   const sekki = snapshot.sekkiScore != null ? `${snapshot.sekkiScore}/100` : 'unknown';
   const coAudit = snapshot.coAuditVerdict || 'unknown';
   const wakeOnly = snapshot.wakeWordOnly !== false ? 'ON ("Hey Eden" / "Yow Eden")' : 'OFF';

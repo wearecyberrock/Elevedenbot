@@ -41,6 +41,37 @@ function createEdenDashboardChat({ getBots = () => [], getManagerStatus = () => 
       });
     }
 
+    // High-Level Decision Verification Gate ("Yes" / "Approve")
+    if (isAdmin && /^(?:yes(?:\s+(?:do\s+it|please|approve))?|approve|approved|proceed|confirm|yep|sure(?:\s+do\s+it)?)(?:\s+(p-[0-9a-z_-]+))?$/i.test(message)) {
+      const match = message.match(/^(?:yes(?:\s+(?:do\s+it|please|approve))?|approve|approved|proceed|confirm|yep|sure(?:\s+do\s+it)?)(?:\s+(p-[0-9a-z_-]+))?$/i);
+      const hermesProposals = require('./hermesProposals');
+      const specificId = match?.[1];
+      const pending = hermesProposals.list().filter(p => p.status === 'pending');
+      const target = specificId ? pending.find(p => p.id.toLowerCase() === specificId.toLowerCase()) : pending[0];
+      if (target) {
+        try {
+          const outcome = await hermesProposals.approve(target.id, { by: actor.username || 'owner', execute: true });
+          return res.json({
+            reply: `[Eden] ✅ High-level proposal ${target.id} ("${target.title}") approved and executed. ${outcome?.message || 'Completed successfully.'}`,
+            backend_route: 'hermes',
+            clearance: { role: actor.role, isCreator, canManageSystem: isAdmin }
+          });
+        } catch (err) {
+          return res.status(500).json({
+            error: `Failed to execute approved proposal ${target.id}: ${err.message}`,
+            backend_route: 'hermes',
+            clearance: { role: actor.role, isCreator, canManageSystem: isAdmin }
+          });
+        }
+      } else {
+        return res.json({
+          reply: `[Eden] Full system control active. There are currently no pending high-level proposals requiring your approval.`,
+          backend_route: 'hermes',
+          clearance: { role: actor.role, isCreator, canManageSystem: isAdmin }
+        });
+      }
+    }
+
     // Build navigation options
     const navigation = [
       { name: 'Home', url: '/hub', command: 'go home' },

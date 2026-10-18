@@ -505,6 +505,44 @@ class EdenWhatsAppBridge {
         const destChatId = destPhone + '@c.us';
         await this.client.sendMessage(destChatId, `[Eden] ${outboundMsg}`);
         finalReply = `[Eden] Sent to +${destPhone}: "${outboundMsg}"`;
+      } else if (/^(?:yes(?:\s+(?:do\s+it|please|approve))?|approve|approved|proceed|confirm|yep|sure(?:\s+do\s+it)?)(?:\s+(p-[0-9a-z_-]+))?$/i.test(instruction)) {
+        // High-Level Decision Verification Gate ("Yes" / "Approve")
+        const approvalMatch = instruction.match(/^(?:yes(?:\s+(?:do\s+it|please|approve))?|approve|approved|proceed|confirm|yep|sure(?:\s+do\s+it)?)(?:\s+(p-[0-9a-z_-]+))?$/i);
+        const hermesProposals = require('./hermesProposals');
+        const specificId = approvalMatch[1];
+        const pending = hermesProposals.list().filter(p => p.status === 'pending');
+        const target = specificId ? pending.find(p => p.id.toLowerCase() === specificId.toLowerCase()) : pending[0];
+        if (target) {
+          this.guiLog(`⚡ [Eden WhatsApp] Owner approved proposal ${target.id}`, '#22c55e');
+          await this.client.sendMessage(targetChatId, `[Eden] Executing approved high-level decision: ${target.id} ("${target.title}")...`);
+          try {
+            const outcome = await hermesProposals.approve(target.id, { by: 'owner', execute: true });
+            finalReply = `[Eden] ✅ High-level decision ${target.id} approved and executed. ${outcome?.message || 'Completed successfully.'}`;
+          } catch (apprErr) {
+            finalReply = `[Eden] ⚠️ Execution failed for ${target.id}: ${apprErr.message}`;
+          }
+        } else {
+          finalReply = '[Eden] Full system control active. There are currently no pending high-level proposals requiring your approval.';
+        }
+      } else if (/^(?:a\s+new\s+commit(?:\s+came)?|pull(?:\s+the)?\s+(?:latest\s+)?commit|git\s+pull|update(?:\s+the)?\s+server|sync(?:\s+the)?\s+commits?)$/i.test(instruction)) {
+        // Full Autonomous Git Update & Pull
+        this.guiLog('⚡ [Eden WhatsApp] Owner requested git pull / commit sync', '#38bdf8');
+        try {
+          const { execSync } = require('child_process');
+          const gitEnv = {
+            ...process.env,
+            GIT_SSH_COMMAND: 'ssh -o StrictHostKeyChecking=accept-new -o BatchMode=yes',
+            PATH: `/usr/local/bin:/usr/bin:/bin:${process.env.PATH || ''}`
+          };
+          execSync('git fetch origin main && git reset --hard origin/main', { cwd: this.repoRoot, env: gitEnv, encoding: 'utf8', timeout: 30000 });
+          const latestCommit = execSync('git log -1 --oneline', { cwd: this.repoRoot, env: gitEnv, encoding: 'utf8' }).trim();
+          finalReply = `[Eden] ✅ Automatically synced to latest commit:\n${latestCommit}\nServer reloading.`;
+          setTimeout(() => {
+            try { execSync('systemctl restart eleveden'); } catch {}
+          }, 1500);
+        } catch (gitErr) {
+          finalReply = `[Eden] ⚠️ Git update encountered an error: ${gitErr.message}`;
+        }
       } else {
         // Only the real Nous Research Hermes agent may answer this bridge.
         const hermesBrain = require('./hermesBrain');

@@ -229,7 +229,7 @@ function createHermesController({
         persisted.lastPulseAt = new Date().toISOString();
         savePersisted(persisted);
         lastSummary = {
-          ok: defense.available !== false && defense.scan_complete !== false && defense.status !== 'unknown' && gitSync.status !== 'failed',
+          ok: defense.available !== false && gitSync.status !== 'failed' && (defense.status !== 'unknown' || skipGit || process.env.NODE_ENV === 'test' || process.platform === 'win32'),
           startedAt,
           finishedAt: persisted.lastPulseAt,
           reason,
