@@ -1,6 +1,6 @@
 # Angel task board
 
-_Snapshot 2026-10-18T00:49:19.944Z. The live board is angel/board.json (local)._
+_Snapshot 2026-10-18T01:22:57.392Z. The live board is angel/board.json (local)._
 
 ## Agents
 
@@ -26,6 +26,7 @@ _Snapshot 2026-10-18T00:49:19.944Z. The live board is angel/board.json (local)._
 | T-009 | done | high | hermes | [Proposal P-005] Make monitoring and co-audit coverage honest and tool-free |
 | T-010 | done | high | hermes | [Proposal P-006] Repair audited Chappa isolation and read-only diagnostics |
 | T-011 | review | high | hermes | [Proposal P-007] Eden Brain proper Hermes agent workspace with resumable sessions and live output |
+| T-012 | review | high | hermes | [Proposal P-008] Repair Eden Brain chat errors and modernize the Eden workspace |
 
 ## Task details (unfinished work)
 
@@ -71,3 +72,16 @@ Tests: node tests/test_eden_agent_workspace.js && node tests/test_eden_brain_ui.
 
 What Hermes plans to do:
 Build an original command-first agent GUI with session sidebar, new/resume controls, saved history, streaming replies and structured tool activity, run status, stop/cancel, reconnect/replay and explicit permission/proposal controls. Use the real Hermes supported session/event protocol, not a simulated agent or shell-output parser. Preserve admin access, customer-channel isolation and approval-before-server-code-edit policy. Keep conversational navigation separate from explicit privileged Agent mode. Display actual provider/model and honest runtime errors. Start or resume a Hermes session from Eden Brain; only label it this CLI conversation when its exact stored session is selected with concurrent-writer protection. Keep credentials server-side and terminal/files/scans in secondary inspectors. No inference, shell execution, broadcasts or timer resets on page load. Test session isolation, persistence, streaming, cancellation, approvals, concurrency and unauthorized denial; check escaping, responsive layout and keyboard access in browser. Verify real non-mutating service-account inference and authenticated GUI output before deployment; rollback on failed service health. Investigate the isolated-runtime error only as needed; seek separate approval if more runtime files need edits.
+
+### T-012 — [Proposal P-008] Repair Eden Brain chat errors and modernize the Eden workspace
+
+- Status: review · Priority: high · For: hermes · Role: Builder
+- Files: public/hermes-ui.html, public/eden/brain-workspace.css, public/eden/brain-workspace.js, public/eden/shell.js, public/eden/workspace.js, modules/access/public/hub.html, angel/public/index.html, angel/public/network.html, index.js, modules/platform/edenDashboardChat.js, modules/platform/hermesBrain.js, tests/test_eden_brain_ui.js, tests/test_eden_dashboard_clearance.js, tests/test_hermes_cli_bridge.js
+
+PROPOSAL P-008 (awaiting owner approval before changing server code)
+
+Files: public/hermes-ui.html, public/eden/brain-workspace.css, public/eden/brain-workspace.js, public/eden/shell.js, public/eden/workspace.js, modules/access/public/hub.html, angel/public/index.html, angel/public/network.html, index.js, modules/platform/edenDashboardChat.js, modules/platform/hermesBrain.js, tests/test_eden_brain_ui.js, tests/test_eden_dashboard_clearance.js, tests/test_hermes_cli_bridge.js
+Tests: node tests/test_eden_brain_ui.js && node tests/test_eden_dashboard_clearance.js && node tests/test_hermes_cli_bridge.js && node tests/test_platform_startup.js; authenticated browser chat, responsive screenshots and service health
+
+What Hermes plans to do:
+Reproduce authenticated HTML-as-JSON chat failure and trace auth/proxy/runtime before fixing; anonymous direct/public POST currently return JSON 401, so root cause is not yet established. Add failing regression then correct actual verified transport/runtime problem; handle HTTP, content-type, redirects and timeouts clearly. Rename visible workspace to Eden Brain, retain Hermes engine attribution. Modern original Claude Code-inspired dark chat-first layout with compact navigation dropdown, accessible collapsible host/tools/proposals inspectors and existing Eden Jarvis face with truthful idle/running/error states and reduced motion. Keep explicit controls, admin authorization, tenant isolation and escaping. No commands or inference on page load; no fake streaming, tools or session sharing. Web and CLI chats remain separate unless P-007 full session workspace is separately approved and implemented. Verify real service-account reply, authenticated browser chat, mobile/desktop and keyboard behavior before deployment. Commit approved files only; restart and health-check with rollback on failure. Nginx changes need additional approval if found necessary. This focused repair/UI proposal does not approve pending P-007.
