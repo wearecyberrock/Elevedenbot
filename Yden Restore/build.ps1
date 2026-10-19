@@ -5,7 +5,7 @@ $wpf = "$fw\WPF"
 $csc = "$fw\csc.exe"
 $out = Join-Path $root "out"; New-Item -ItemType Directory -Force $out | Out-Null
 $ico = Join-Path $out "app.ico"
-$refs = @("$wpf\PresentationFramework.dll","$wpf\PresentationCore.dll","$wpf\WindowsBase.dll","$fw\System.Xaml.dll","$fw\System.Web.Extensions.dll","$fw\System.Windows.Forms.dll","$fw\System.Drawing.dll","$fw\System.Core.dll","$fw\System.dll") | % { "/r:$_" }
+$refs = @("$wpf\PresentationFramework.dll","$wpf\PresentationCore.dll","$wpf\WindowsBase.dll","$fw\System.Xaml.dll","$fw\System.Web.Extensions.dll","$fw\System.Windows.Forms.dll","$fw\System.Drawing.dll","$fw\System.Core.dll","$fw\System.dll","$fw\System.IO.Compression.dll","$fw\System.IO.Compression.FileSystem.dll") | % { "/r:$_" }
 $srcs = Get-ChildItem "$root\src\*.cs" | % FullName
 function Build($exe, $withIcon) {
   $a = @("/nologo","/target:winexe","/main:YdenRestore.Program","/optimize+","/out:$exe","/resource:$root\src\main.xaml,main.xaml") + $refs

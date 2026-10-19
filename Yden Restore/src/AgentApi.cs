@@ -768,15 +768,86 @@ namespace YdenRestore
                     return 0;
                 }
 
+                if (cmd == "package" || cmd == "zip")
+                {
+                    if (args.Length < 2)
+                    {
+                        Console.WriteLine(Ser.Serialize(new { ok = false, error = "Usage: package <folder-path> [--out <output.zip>]" }));
+                        return 1;
+                    }
+                    string srcDir = args[1];
+                    string outZip = null;
+                    for (int i = 2; i < args.Length; i++)
+                    {
+                        if (args[i] == "--out" && i + 1 < args.Length) outZip = args[++i];
+                    }
+                    if (!Directory.Exists(srcDir))
+                    {
+                        Console.WriteLine(Ser.Serialize(new { ok = false, error = "Directory not found: " + srcDir }));
+                        return 1;
+                    }
+                    string packaged = SmartRouter.PackageProject(srcDir, outZip);
+                    var fi = new FileInfo(packaged);
+                    Console.WriteLine(Ser.Serialize(new
+                    {
+                        ok = true,
+                        source_folder = srcDir,
+                        package_zip = packaged,
+                        size = Util.FormatSize(fi.Length),
+                        bytes = fi.Length,
+                        message = "Clean ZIP package created successfully. Ready for Google Drive or editor sharing."
+                    }));
+                    return 0;
+                }
+
+                if (cmd == "pipeline" || cmd == "tracker")
+                {
+                    var summary = SmartRouter.GetPipelineOverview(vaultPath);
+                    Console.WriteLine(Ser.Serialize(new
+                    {
+                        ok = true,
+                        pipeline = summary
+                    }));
+                    return 0;
+                }
+
+                if (cmd == "hermes")
+                {
+                    string endpoint = args.Length >= 2 ? args[1] : "http://localhost:3000";
+                    var status = SmartRouter.GetHermesStatus(endpoint);
+                    Console.WriteLine(Ser.Serialize(new
+                    {
+                        ok = true,
+                        hermes = status
+                    }));
+                    return 0;
+                }
+
+                if (cmd == "obsidian")
+                {
+                    string vault = args.Length >= 2 ? args[1] : null;
+                    var scan = SmartRouter.ScanObsidianVault(vault);
+                    Console.WriteLine(Ser.Serialize(new
+                    {
+                        ok = true,
+                        obsidian = scan
+                    }));
+                    return 0;
+                }
+
                 if (cmd == "help" || cmd == "h" || cmd == "?")
                 {
                     var help = new Dictionary<string, object>
                     {
-                        { "app", "Betta File Explorer CLI & Agent API" },
-                        { "version", "2.0.0" },
+                        { "app", "Betta Asset Manager & Pipeline CLI" },
+                        { "version", "2.1.0" },
                         { "commands", new Dictionary<string, string>
                             {
                                 { "status (s)", "Get vault path, active project, auto-route state, vaulted counts, and free disk space" },
+                                { "pipeline (tracker)", "Get ElevEden client project summary, asset counts by role, and pipeline status" },
+                                { "package <dir> [--out <zip>]", "Compress any project or coursework folder into a clean .zip package for cloud transfer" },
+                                { "hermes [endpoint]", "Check Hermes Agent Gateway & Server connection status" },
+                                { "obsidian [path]", "Scan Obsidian vault notes, briefs, and coursework outlines for Hermes integration" },
                                 { "set-project <id>", "Set active project tag (e.g. LNR). New downloads auto-prepended with '<id> - ' and stored in '<Vault>\\<id>\\'" },
                                 { "get-project", "Get current active project ID and recent project list" },
                                 { "clear-project", "Clear active project tag so files route by 7 company profiles or category rules" },

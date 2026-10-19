@@ -268,15 +268,15 @@
           <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE753;" FontSize="20" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-          <TextBlock Text="Betta File Explorer" FontSize="16" FontWeight="Bold"/>
-          <TextBlock x:Name="BrandSub" Text="Cloud media vault" Style="{StaticResource Sub}" FontSize="11"/>
+          <TextBlock Text="Betta Asset Manager" FontSize="16" FontWeight="Bold"/>
+          <TextBlock x:Name="BrandSub" Text="ElevEden Content Pipeline" Style="{StaticResource Sub}" FontSize="11"/>
         </StackPanel>
       </StackPanel>
 
       <StackPanel Grid.Row="2">
-        <RadioButton x:Name="NavLibrary" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE8F1;" Content="Library" IsChecked="True"/>
+        <RadioButton x:Name="NavLibrary" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE8F1;" Content="Asset Vault" IsChecked="True"/>
         <RadioButton x:Name="NavScan" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE945;" Content="Smart Scan"/>
-        <RadioButton x:Name="NavInsights" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE9D9;" Content="Insights"/>
+        <RadioButton x:Name="NavInsights" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE9D9;" Content="Pipeline &amp; Tracker"/>
         <RadioButton x:Name="NavActivity" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE81C;" Content="Activity"/>
         <RadioButton x:Name="NavSettings" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE713;" Content="Settings"/>
         <RadioButton x:Name="NavHelp" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE897;" Content="Help &amp; Guide"/>
@@ -438,6 +438,8 @@
             <StackPanel Orientation="Horizontal">
               <Button x:Name="BtnAutoRoute" Style="{StaticResource Primary}" Content="⚡ Auto-Route" Margin="0,0,8,0" ToolTip="Scan Desktop and Downloads, route by keyword to Google Drive subfolders, and free C: drive space"/>
               <Button x:Name="BtnProject" Style="{StaticResource Pill}" Content="🏷️ Project: LNR" Margin="0,0,8,0" ToolTip="Set active project ID (e.g. LNR). New files will be auto-named and routed here."/>
+              <Button x:Name="BtnPackageZip" Style="{StaticResource Pill}" Content="📦 Package ZIP" Margin="0,0,8,0" ToolTip="Package any folder into a clean .zip for Google Drive or sharing"/>
+              <Button x:Name="BtnHermes" Style="{StaticResource Pill}" Content="🤖 Hermes &amp; Obsidian" Margin="0,0,8,0" ToolTip="View ElevEden Hermes Agent &amp; Obsidian status"/>
               <Button x:Name="BtnRestoreSel" Style="{StaticResource Pill}" Content="Restore Selected" Margin="0,0,8,0"/>
               <Button x:Name="BtnRestashSel" Style="{StaticResource Pill}" Content="Free Local Copy" Margin="0,0,8,0"/>
               <Button x:Name="BtnRestoreAll" Style="{StaticResource Pill}" Content="Restore All" Margin="0,0,8,0"/>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices;
@@ -198,6 +199,12 @@ namespace YdenRestore
         {
             string[] d = { ".pdf", ".docx", ".doc", ".txt", ".md", ".pptx", ".xlsx", ".csv" };
             return d.Contains(ext.ToLowerInvariant());
+        }
+
+        public static bool IsArchive(string ext)
+        {
+            string[] arc = { ".zip", ".rar", ".7z", ".tar", ".gz" };
+            return arc.Contains(ext.ToLowerInvariant());
         }
 
         public static string FormatCode(string ext)
@@ -929,9 +936,10 @@ namespace YdenRestore
         public static LocalRouteResult RouteLocal(string sourcePath, string localRoot, string activeProject = null, string apiKey = null, bool move = false)
         {
             var res = new LocalRouteResult { SourcePath = sourcePath };
-            if (!File.Exists(sourcePath))
+            bool isDir = Directory.Exists(sourcePath);
+            if (!File.Exists(sourcePath) && !isDir)
             {
-                res.Error = "File not found: " + sourcePath;
+                res.Error = "File or folder not found: " + sourcePath;
                 return res;
             }
 
@@ -940,6 +948,43 @@ namespace YdenRestore
                 if (string.IsNullOrEmpty(localRoot))
                 {
                     localRoot = Paths.DefaultLocalDestination;
+                }
+
+                if (isDir)
+                {
+                    // Handle entire project/coursework folder: Package into clean .zip archive and route to project destination
+                    string folderName = new DirectoryInfo(sourcePath).Name;
+                    var compDir = FindCompany(folderName, activeProject);
+                    string compId = compDir != null ? compDir.Id : (!string.IsNullOrEmpty(activeProject) ? activeProject.Trim().ToUpperInvariant() : "PROJECT");
+                    res.ClientId = compId;
+                    res.Category = "Archive";
+
+                    string dirSubfolder = compDir != null ? compDir.ResolveSubfolder(".zip", folderName) : ResolveSubfolder(sourcePath, activeProject);
+                    string cleanSub = dirSubfolder;
+                    if (cleanSub.StartsWith("Clients\\", StringComparison.OrdinalIgnoreCase) &&
+                        localRoot.TrimEnd('\\', '/').EndsWith("Clients", StringComparison.OrdinalIgnoreCase))
+                    {
+                        cleanSub = cleanSub.Substring("Clients\\".Length);
+                    }
+
+                    string dirTargetDir = Path.Combine(localRoot, cleanSub);
+                    Directory.CreateDirectory(dirTargetDir);
+
+                    string dateStr = DateTime.Now.ToString("yyyyMMdd");
+                    string cleanZipName = string.Format("{0}_PRJ_{1}_{2}.zip", compId, dateStr, folderName.Replace(' ', '_'));
+                    string targetZip = Path.Combine(dirTargetDir, cleanZipName);
+                    targetZip = AutoRouteWatcher.GetUniqueLocalPath(targetZip);
+
+                    ZipFile.CreateFromDirectory(sourcePath, targetZip, CompressionLevel.Optimal, false);
+                    if (move)
+                    {
+                        try { Directory.Delete(sourcePath, true); } catch { }
+                    }
+
+                    res.Ok = true;
+                    res.DestinationPath = targetZip;
+                    RecordMemory(compId, sourcePath, cleanZipName);
+                    return res;
                 }
 
                 string ext = Path.GetExtension(sourcePath);
@@ -1003,6 +1048,200 @@ namespace YdenRestore
             catch (Exception ex)
             {
                 res.Error = ex.Message;
+            }
+
+            return res;
+        }
+
+        // ================= ELEVEDEN ASSET & PIPELINE ENGINE =================
+        public static string PackageProject(string sourceDir, string targetZip = null)
+        {
+            if (string.IsNullOrEmpty(sourceDir) || !Directory.Exists(sourceDir))
+                throw new DirectoryNotFoundException("Source folder not found: " + sourceDir);
+
+            string folderName = new DirectoryInfo(sourceDir).Name;
+            if (string.IsNullOrEmpty(targetZip))
+            {
+                string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                targetZip = Path.Combine(desktop, folderName + ".zip");
+            }
+            string dir = Path.GetDirectoryName(targetZip);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            targetZip = AutoRouteWatcher.GetUniqueLocalPath(targetZip);
+            ZipFile.CreateFromDirectory(sourceDir, targetZip, CompressionLevel.Optimal, false);
+            return targetZip;
+        }
+
+        public static string GetAssetRole(string fileName)
+        {
+            if (string.IsNullOrEmpty(fileName)) return "Supporting File";
+            string ext = Path.GetExtension(fileName).ToLowerInvariant();
+            string fn = Path.GetFileNameWithoutExtension(fileName).ToLowerInvariant();
+
+            if (fn.Contains("th1") || fn.Contains("th2") || fn.Contains("th3") || fn.Contains("talking head") ||
+                fn.Contains("a-roll") || Regex.IsMatch(fn, @"(^|[\s\-_])(v\d{1,2}|th\d{1,2})([\s\-_]|$)"))
+            {
+                if (IsVideo(ext)) return "A-Roll (Talking Head / Hero)";
+            }
+            if (fn.Contains("b-roll") || fn.Contains("broll") || fn.Contains("cutaway") || fn.Contains("truck") ||
+                fn.Contains("crane") || fn.Contains("lift") || fn.Contains("drive") || fn.Contains("shop") || fn.Contains("footage"))
+            {
+                if (IsVideo(ext)) return "B-Roll (Cutaway & Action)";
+            }
+            if (IsVideo(ext))
+            {
+                if (fn.Contains("final") || fn.Contains("render") || fn.Contains("master") || fn.Contains("export") || fn.Contains("reel") || fn.Contains("vdone"))
+                    return "Deliverable (Export Ready)";
+                return "Video Footage";
+            }
+            if (IsAudio(ext))
+            {
+                if (fn.Contains("vo") || fn.Contains("voice") || fn.Contains("speech") || fn.Contains("audio"))
+                    return "Voiceover / Dialogue";
+                if (fn.Contains("beat") || fn.Contains("riddim") || fn.Contains("music") || fn.Contains("song") || fn.Contains("track"))
+                    return "Music / Beat Track";
+                return "Audio Track";
+            }
+            if (IsImage(ext))
+            {
+                if (fn.Contains("bg") || fn.Contains("background") || fn.Contains("overlay") || fn.Contains("mask") || fn.Contains("matting") || fn.Contains("greenscreen"))
+                    return "Motion Graphic / Overlay";
+                if (fn.Contains("logo") || fn.Contains("cover") || fn.Contains("badge") || fn.Contains("brand"))
+                    return "Branding Asset";
+                return "Visual Asset";
+            }
+            if (IsProject(ext) || ext == ".aep" || ext == ".prproj" || ext == ".moho") return "Editing Project Timeline";
+            if (IsDoc(ext)) return "Creative Brief / Script";
+            if (IsArchive(ext)) return "Project Zip Package";
+            return "Supporting File";
+        }
+
+        public static Dictionary<string, object> GetPipelineOverview(string vaultRoot = null)
+        {
+            if (string.IsNullOrEmpty(vaultRoot)) vaultRoot = Paths.DefaultVault;
+            var companies = LoadCompanies();
+            var result = new Dictionary<string, object>();
+            var companyList = new List<Dictionary<string, object>>();
+
+            long totalBytes = 0;
+            int totalFiles = 0;
+
+            foreach (var c in companies)
+            {
+                string clientVault = Path.Combine(vaultRoot, c.BaseFolder);
+                int fileCount = 0;
+                long clientBytes = 0;
+                var roleCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+                if (Directory.Exists(clientVault))
+                {
+                    try
+                    {
+                        var files = Directory.GetFiles(clientVault, "*.*", SearchOption.AllDirectories);
+                        fileCount = files.Length;
+                        foreach (var f in files)
+                        {
+                            var fi = new FileInfo(f);
+                            clientBytes += fi.Length;
+                            string role = GetAssetRole(fi.Name);
+                            int cnt;
+                            roleCounts.TryGetValue(role, out cnt);
+                            roleCounts[role] = cnt + 1;
+                        }
+                    }
+                    catch { }
+                }
+
+                totalBytes += clientBytes;
+                totalFiles += fileCount;
+
+                companyList.Add(new Dictionary<string, object>
+                {
+                    { "client_id", c.Id },
+                    { "client_name", c.Name },
+                    { "base_folder", c.BaseFolder },
+                    { "total_assets", fileCount },
+                    { "size_formatted", Util.FormatSize(clientBytes) },
+                    { "size_bytes", clientBytes },
+                    { "roles", roleCounts }
+                });
+            }
+
+            result["total_clients"] = companies.Count;
+            result["total_assets"] = totalFiles;
+            result["total_vault_size"] = Util.FormatSize(totalBytes);
+            result["total_vault_bytes"] = totalBytes;
+            result["clients"] = companyList;
+            return result;
+        }
+
+        public static Dictionary<string, object> GetHermesStatus(string endpoint = "http://localhost:3000")
+        {
+            var res = new Dictionary<string, object>();
+            res["configured_endpoint"] = endpoint;
+            res["server_vps"] = "srv2054668 (147.93.109.117)";
+            res["local_gateway"] = "http://localhost:3000";
+
+            bool localOnline = false;
+            try
+            {
+                var req = (HttpWebRequest)WebRequest.Create(endpoint + "/health");
+                req.Timeout = 1500;
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                {
+                    localOnline = resp.StatusCode == HttpStatusCode.OK;
+                }
+            }
+            catch { }
+
+            res["local_gateway_online"] = localOnline;
+            res["status"] = localOnline ? "Active & Listening" : "Standby (Run 'node scripts/start_hermes_gateway.js' or server systemd)";
+            return res;
+        }
+
+        public static Dictionary<string, object> ScanObsidianVault(string vaultPath = null)
+        {
+            if (string.IsNullOrEmpty(vaultPath))
+            {
+                string desk = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                vaultPath = Path.Combine(desk, @"computer science-20260922T010713Z-1-001\computer science");
+            }
+
+            var res = new Dictionary<string, object>();
+            res["vault_path"] = vaultPath;
+            res["exists"] = Directory.Exists(vaultPath);
+
+            if (!Directory.Exists(vaultPath)) return res;
+
+            var notes = new List<Dictionary<string, object>>();
+            try
+            {
+                var mdFiles = Directory.GetFiles(vaultPath, "*.md", SearchOption.AllDirectories);
+                res["total_notes"] = mdFiles.Length;
+
+                foreach (var f in mdFiles.Take(60))
+                {
+                    var fi = new FileInfo(f);
+                    string rel = f.Substring(vaultPath.Length).TrimStart('\\', '/');
+                    string category = "General Knowledge";
+                    if (rel.IndexOf("COMP2", StringComparison.OrdinalIgnoreCase) >= 0) category = "Computer Science / UWI";
+                    else if (rel.IndexOf("ElevEden", StringComparison.OrdinalIgnoreCase) >= 0 || rel.IndexOf("Hermes", StringComparison.OrdinalIgnoreCase) >= 0) category = "ElevEden Autonomous Platform";
+                    else if (rel.IndexOf("Math", StringComparison.OrdinalIgnoreCase) >= 0) category = "Mathematics";
+
+                    notes.Add(new Dictionary<string, object>
+                    {
+                        { "title", Path.GetFileNameWithoutExtension(fi.Name) },
+                        { "relative_path", rel },
+                        { "category", category },
+                        { "size_formatted", Util.FormatSize(fi.Length) },
+                        { "last_modified", fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm") }
+                    });
+                }
+                res["notes"] = notes;
+            }
+            catch (Exception ex)
+            {
+                res["error"] = ex.Message;
             }
 
             return res;

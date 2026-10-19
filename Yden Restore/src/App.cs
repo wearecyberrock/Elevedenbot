@@ -446,6 +446,67 @@ namespace YdenRestore
 
             F<Button>("BtnAutoRoute").Click += delegate { RunAutoRoute(); };
             F<Button>("BtnProject").Click += delegate { ShowProjectMenu(); };
+            F<Button>("BtnPackageZip").Click += delegate
+            {
+                var d = new System.Windows.Forms.FolderBrowserDialog
+                {
+                    Description = "Select a folder or project to package into a clean .zip for Google Drive or sharing",
+                    ShowNewFolderButton = false
+                };
+                if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                {
+                    string dir = d.SelectedPath;
+                    Toast("Packaging folder into ZIP: " + System.IO.Path.GetFileName(dir) + "...");
+                    ThreadPool.QueueUserWorkItem(delegate
+                    {
+                        try
+                        {
+                            string zipPath = SmartRouter.PackageProject(dir);
+                            Win.Dispatcher.BeginInvoke(new Action(delegate
+                            {
+                                Toast("✓ ZIP ready: " + System.IO.Path.GetFileName(zipPath));
+                                RevealFile(zipPath, System.IO.Path.GetDirectoryName(zipPath));
+                            }));
+                        }
+                        catch (Exception ex)
+                        {
+                            Win.Dispatcher.BeginInvoke(new Action(delegate
+                            {
+                                Toast("Packaging error: " + ex.Message, true);
+                            }));
+                        }
+                    });
+                }
+            };
+            F<Button>("BtnHermes").Click += delegate
+            {
+                var h = SmartRouter.GetHermesStatus();
+                var obs = SmartRouter.ScanObsidianVault();
+                string vPath = obs.ContainsKey("vault_path") ? Convert.ToString(obs["vault_path"]) : "";
+                int count = obs.ContainsKey("total_notes") ? Convert.ToInt32(obs["total_notes"]) : 0;
+                string hStat = Convert.ToString(h["status"]);
+                string vps = Convert.ToString(h["server_vps"]);
+
+                string msg = "ElevEden Hermes Agent Architecture:\n" +
+                             "• Server VPS: " + vps + "\n" +
+                             "• Gateway Status: " + hStat + "\n" +
+                             "• Primary Model: Gemini 3.5 Flash / Flash Lite (Multimodal)\n\n" +
+                             "Obsidian Vault Integration:\n" +
+                             "• Vault Path: " + vPath + "\n" +
+                             "• Total Markdown Notes: " + count + "\n" +
+                             "• Smart Connections (.smart-env) & Agents: Active\n\n" +
+                             "Click 'Open Vault' to inspect notes or bridge them with Hermes.";
+
+                ShowDialog("🤖 ElevEden Hermes Agent & Obsidian Vault", msg, "Open Vault", "Close", delegate
+                {
+                    try
+                    {
+                        if (Directory.Exists(vPath))
+                            Process.Start("explorer.exe", "\"" + vPath + "\"");
+                    }
+                    catch { }
+                });
+            };
             F<Button>("BtnRestoreSel").Click += delegate { RestoreItems(Targets()); };
             F<Button>("BtnRestashSel").Click += delegate { RestashItems(Targets()); };
             F<Button>("BtnRestoreAll").Click += delegate { RestoreAll(); };
