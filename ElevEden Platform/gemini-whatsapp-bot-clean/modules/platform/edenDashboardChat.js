@@ -140,6 +140,7 @@ function createEdenDashboardChat({ getBots = () => [], getManagerStatus = () => 
         userId: actor.username || actor.id,
         conversationId,
         message,
+        history,
         permissions: clearance,
         requestId: req.headers['x-request-id'] || null,
         systemPrompt
@@ -149,6 +150,7 @@ function createEdenDashboardChat({ getBots = () => [], getManagerStatus = () => 
         return res.status(503).json({
           error: result.reply,
           backend_route: result.backend_route,
+          model: result.model || 'none',
           requestId: result.requestId,
           clearance: { role: actor.role, isCreator, canManageSystem: isAdmin }
         });
@@ -157,6 +159,7 @@ function createEdenDashboardChat({ getBots = () => [], getManagerStatus = () => 
       return res.json({
         reply: result.reply,
         backend_route: result.backend_route,
+        model: result.model || (result.backend_route === 'antigravity' ? 'gemini-3.8-flash-low' : (process.env.HERMES_MODEL_NAME || 'hermes-agent')),
         requestId: result.requestId,
         toolSteps: result.toolSteps || [],
         clearance: { role: actor.role, isCreator, canManageSystem: isAdmin }
@@ -165,6 +168,7 @@ function createEdenDashboardChat({ getBots = () => [], getManagerStatus = () => 
       return res.status(503).json({
         error: `[Eden Backend Error] Hermes execution failed: ${error.message}. No silent fallback used.`,
         backend_route: 'error',
+        model: 'none',
         clearance: { role: actor.role, isCreator, canManageSystem: isAdmin }
       });
     }

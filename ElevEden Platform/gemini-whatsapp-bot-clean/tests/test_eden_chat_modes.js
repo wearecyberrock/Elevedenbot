@@ -62,6 +62,8 @@ const brain = require('../modules/platform/hermesBrain');
     await bridge.handleIncomingMessage(message('cmdtalk', '10000000000@c.us'));
     sent.length = 0;
     await bridge.handleIncomingMessage(message('owner task', '10000000000@c.us'));
+    assert.equal(sent.length, 0, 'cmdtalk does not bypass the private owner wake-word budget');
+    await bridge.handleIncomingMessage(message('Hey Eden owner task', '10000000000@c.us'));
     assert.equal(sent.pop().text, '[Eden] Owner response', 'cmdtalk restores the private owner channel');
     bridge.client.getContactById = async id => ({ isMe: id === '99999999999@lid' });
     await bridge.handleIncomingMessage({ id: { id: 'self-lid' }, fromMe: true, from: '10000000000@c.us', to: '99999999999@lid', body: 'owner via lid' });

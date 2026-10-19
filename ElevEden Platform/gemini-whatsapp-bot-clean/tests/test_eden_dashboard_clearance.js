@@ -44,6 +44,57 @@ const { AccessService } = require('../modules/access/accessService');
     assert.equal((await request('/api/eden/hermes/mode', 'admin', {})).status, 200);
     assert.equal((await request('/api/eden/hermes/status', 'disabled')).status, 401);
     console.log('PASS: Eden manager endpoints enforce authenticated platform-admin clearance.');
+    const { sendToHermes } = require('../modules/platform/hermesAdapter');
+    const fallbackInputs = [];
+    const backupReply = '[Eden · Antigravity backup] Read-only plan';
+    const fallbackImpl = async input => { fallbackInputs.push(input); return { reply: backupReply, backend_route: 'antigravity', model: 'gemini-3.8-flash-low' }; };
+    const env = { HERMES_API_URL: 'http://fixture.invalid/v1', HERMES_API_KEY: 'fixture', HERMES_CLI_PATH: path.join(root, 'missing') };
+    const quotaFetch = async () => ({ ok: false, status: 429, json: async () => ({ error: { executionStarted: false } }) });
+    const adapterHistory = [{ role: 'assistant', content: 'Earlier plan' }];
+    const recovered = await sendToHermes({ userId: 'operator', message: 'plan', permissions: { role: 'admin' }, history: adapterHistory, env, fetchImpl: quotaFetch, fallbackImpl });
+    assert.equal(recovered.success, true);
+    assert.equal(recovered.backend_route, 'antigravity');
+    assert.equal(recovered.reply, backupReply);
+    assert.deepEqual(fallbackInputs[0].context, { source: 'dashboard', authorizedAdmin: true, isGroup: false });
+    assert.deepEqual(fallbackInputs[0].history, adapterHistory);
+    for (const permissions of [{ role: 'staff' }, { role: 'owner', isCreator: true }, { role: 'owner', canManageSystem: true }]) {
+      const denied = await sendToHermes({ message: 'spoofed admin', permissions, trustedFallbackContext: { source: 'dashboard', authorizedAdmin: true, isGroup: false }, env, fetchImpl: quotaFetch, fallbackImpl });
+      assert.equal(denied.backend_route, 'error');
+    }
+    for (const error of [new Error('unknown'), Object.assign(new Error('timeout'), { name: 'AbortError' })]) {
+      assert.equal((await sendToHermes({ message: 'no replay', permissions: { role: 'admin' }, env, fetchImpl: async () => { throw error; }, fallbackImpl })).backend_route, 'error');
+    }
+    assert.equal(fallbackInputs.length, 1);
+    const primary = await sendToHermes({ userId: 'operator', conversationId: 'conv-test', requestId: 'req-test', message: 'normal', permissions: { role: 'admin' }, history: adapterHistory, env: { HERMES_CLI_PATH: env.HERMES_CLI_PATH }, fetchImpl: async (url, options) => {
+      assert.equal(url, 'http://127.0.0.1:8642/v1/chat/completions');
+      assert.equal(options.headers['X-Correlation-Id'], 'req-test');
+      assert.equal(options.headers['X-User-Id'], 'operator');
+      assert.equal(options.headers['X-Conversation-Id'], 'conv-test');
+      assert.equal(JSON.parse(options.body).user, 'operator');
+      assert.deepEqual(JSON.parse(options.body).messages[0], adapterHistory[0]);
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'Primary Hermes' } }] }) };
+    }, fallbackImpl });
+    assert.equal(primary.backend_route, 'hermes');
+    assert.equal(primary.reply, 'Primary Hermes');
+    console.log('PASS: adapter fallback requires exact admin role, preserves history and reports truthful provenance; primary stays Hermes.');
+    // Inspect the real dashboard -> adapter boundary without a live provider.
+    const vm = require('node:vm');
+    const { createRequire } = require('module');
+    const dashboardPath = path.resolve(__dirname, '../modules/platform/edenDashboardChat.js');
+    const dashboardModule = { exports: {} };
+    const dashboardInputs = [];
+    const localRequire = createRequire(dashboardPath);
+    vm.runInNewContext(fs.readFileSync(dashboardPath, 'utf8'), { module: dashboardModule, process, require: name => name === './hermesAdapter' ? {
+      checkHermesHealth: async () => ({}), sendToHermes: async input => { dashboardInputs.push(input); return { success: true, reply: backupReply, backend_route: 'antigravity' }; }
+    } : localRequire(name) });
+    const dashboard = dashboardModule.exports.createEdenDashboardChat();
+    let dashboardResult;
+    await dashboard({ actor: actors.admin, headers: {}, body: { message: 'plan', history: adapterHistory, permissions: { role: 'staff' }, trustedFallbackContext: { source: 'public' } } }, { json: body => { dashboardResult = body; } });
+    assert.equal(dashboardResult.backend_route, 'antigravity');
+    assert.equal(dashboardResult.reply, backupReply);
+    assert.deepEqual(JSON.parse(JSON.stringify(dashboardInputs[0].history)), adapterHistory);
+    assert.equal(dashboardInputs[0].permissions.role, 'admin');
+    assert.equal(dashboardInputs[0].trustedFallbackContext, undefined, 'adapter derives context from server clearance, not body');
     const { createEdenDashboardChat } = require('../modules/platform/edenDashboardChat');
     const inputs = [];
     const handler = createEdenDashboardChat({

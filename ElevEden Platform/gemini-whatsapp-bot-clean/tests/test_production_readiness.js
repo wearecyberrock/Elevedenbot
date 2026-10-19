@@ -157,16 +157,16 @@ async function close(server) {
     } finally { if (launcher.exitCode === null) launcher.kill('SIGKILL'); }
 
     // The diagnostic fix must preserve the real CLI fallback request path.
-    fs.writeFileSync(executable, '#!' + process.execPath + '\nif(process.argv[2]!=="-z")process.exit(3);console.log("Fixture Hermes reply");\n', { mode: 0o700 });
+    fs.writeFileSync(executable, '#!' + process.execPath + '\nif(process.argv[2]!=="chat" || !process.argv.includes("--oneshot"))process.exit(3);console.log("Fixture Hermes reply");\n', { mode: 0o700 });
     const fallback = await sendToHermes({
       userId: 'fixture-admin', message: 'Hello Eden', permissions: { role: 'admin' },
-      env, fetchImpl: async () => { throw Error('fixture API offline'); },
+      env, fetchImpl: async () => { throw Object.assign(Error('fixture API offline'), { code: 'ECONNREFUSED' }); },
     });
     assert.equal(fallback.success, true);
     assert.equal(fallback.reply, 'Fixture Hermes reply');
     const unavailable = await sendToHermes({
       userId: 'fixture-admin', message: 'Hello Eden', env: { ...env, HERMES_CLI_PATH: lab + '/missing' },
-      fetchImpl: async () => { throw Error('fixture API offline'); },
+      fetchImpl: async () => { throw Object.assign(Error('fixture API offline'), { code: 'ECONNREFUSED' }); },
     });
     assert.equal(unavailable.success, false);
 

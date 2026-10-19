@@ -34,7 +34,7 @@
    if(/^\/hermes-ui/.test(p))return ['eden','Eden Brain'];
     if(/^\/angel/.test(p))return ['angel','Angel'];
    if(/^\/(studio|bots|business|burmonte|customers|instances)(\/|$)/.test(p))return ['whatsapp','Wahgwan Bot'];
-   return ['eden',p==='/system'?'System':p==='/access'?'Users & access':p==='/catalog'?'Catalog':p==='/platform'?'Tasks & budgets':p==='/login'?'Sign in':'Eden'];
+   return ['eden',p==='/system'?'System':p==='/access'?'Users & access':p==='/catalog'?'Catalog':p==='/platform'?'Tasks & budgets':/^\/apps\/?$/.test(p)?'Eden Apps':p==='/login'?'Sign in':'Eden'];
   }
   function paint(u){
    const [mode,title]=identity(u),[accent,secondary]=accents[mode];

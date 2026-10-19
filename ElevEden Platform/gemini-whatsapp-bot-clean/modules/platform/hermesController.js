@@ -304,6 +304,7 @@ function createHermesController({
     return {
       mode: persisted.mode,
       state: currentState(),
+      model: env.HERMES_MODEL_NAME || 'hermes-agent',
       brainSource: brainSource(env),
       useExistingModel: persisted.useExistingModel,
       intervalMinutes: persisted.intervalMinutes,

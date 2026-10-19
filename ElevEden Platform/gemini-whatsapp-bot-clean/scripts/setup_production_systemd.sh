@@ -88,6 +88,8 @@ EOF
 done
 # A foreground child must stay owned by systemd; bare `hermes gateway` is a
 # management command. Preserve the unit's user, profile, env and other settings.
+# Supply the incoming runtime setup's app/provider environment to the gateway
+# without copying secrets into /root/.hermes/.env or rewriting profile credentials.
 cat >> "$UNIT_DIR/hermes-gateway.service.d/zz-eleveden-production.conf" <<EOF
 [Service]
 Type=simple

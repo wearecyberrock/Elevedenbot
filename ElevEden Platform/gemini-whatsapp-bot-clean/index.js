@@ -561,6 +561,9 @@ app.post('/api/eden/whatsapp/send', express.json({ limit: '32kb' }), async (req,
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
+// Eden Apps: ElevEden's own apps (Yden Restore and more) with install steps and a download.
+require('./modules/apps/registry').mount(app);
+
 app.get(['/quantgent','/quantgent/'], (req,res) => res.redirect('/quantgent/trader'));
 app.get('/quantgent/study', (req,res) => res.sendFile(path.join(__dirname,'modules','quantgent','public','index.html')));
 app.use('/quantgent', express.static(path.join(__dirname, 'modules', 'quantgent', 'public'), { setHeaders: cacheStatic }));
