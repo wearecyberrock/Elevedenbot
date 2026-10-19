@@ -96,8 +96,9 @@
 
   function renderDetail(app) {
     const d = $('detail'); d.replaceChildren();
-    if (!app) { d.hidden = true; return; }
+    if (!app) { d.hidden = true; document.title = 'Eden Apps · ElevEden'; return; }
     d.hidden = false;
+    document.title = app.name + ' · Eden Apps · ElevEden';
 
     const head = el('div', 'd-head');
     const title = el('div', 'd-title');
@@ -119,7 +120,7 @@
     head.append(title, get);
 
     const facts = el('dl', 'facts');
-    for (const [k, v] of [['Also called', app.aka], ['Made by', app.madeBy], ['Built with', app.builtWith], ['Based on', app.basedOn], ['Released', app.released], ['Version', app.commit && 'Commit ' + app.commit], ['Runs on', app.platform], ['Source', app.build && app.build.source]]) {
+    for (const [k, v] of [['Formerly', app.aka], ['Made by', app.madeBy], ['Built with', app.builtWith], ['Based on', app.basedOn], ['Released', app.released], ['Version', app.commit && 'Commit ' + app.commit], ['Runs on', app.platform], ['Source', app.build && app.build.source]]) {
       if (!v) continue; facts.append(el('dt', null, k), el('dd', null, v));
     }
 

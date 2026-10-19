@@ -10,8 +10,8 @@ const YDEN = path.join(REPO_ROOT, 'Yden Restore');
 const APPS = [
   {
     id: 'yden-restore',
-    name: 'Yden Restore',
-    aka: 'Betta File Explorer',
+    name: 'Betta File Explorer',
+    aka: 'Yden Restore',
     tagline: 'Betta File Explorer: a glass file explorer and cloud media vault for Windows.',
     description: 'Stash media in your Google Drive vault to free disk space, auto-route messy exports into the right client folders, and restore any file to its original place in one click. Two-way location tethers mean editors like CapCut never lose track of a file ("Media Offline"). Built for creators, students and AI agents.',
     madeBy: 'Russell (GitHub @wearecyberrock) for ElevEden',
@@ -32,25 +32,25 @@ const APPS = [
       'betta command-line tool for AI agents and scripts: status, list, search, route, stash and restore with short JSON answers'
     ],
     install: [
-      'Click Download app to get Yden Restore.exe. To check the file, run Get-FileHash ".\\Yden Restore.exe" in PowerShell and compare it with the SHA-256 shown here.',
+      'Click Download app to get Betta File Explorer.exe. To check the file, run Get-FileHash ".\\Betta File Explorer.exe" in PowerShell and compare it with the SHA-256 shown here.',
       'Move the file to any folder you like, for example Documents\\Apps. There is no installer and nothing else to install.',
-      'Double-click Yden Restore.exe. The app is not code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Click More info, then Run anyway.',
+      'Double-click Betta File Explorer.exe. The app is not code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Click More info, then Run anyway.',
       'In Settings, choose your vault folder inside your Google Drive sync folder. If Google Drive is set up, the app suggests "CapCut Media Vault" in it.',
       'Drag media onto the window, or press Ctrl+O. Press Ctrl+R to auto-route and clean your Downloads. F1 opens the full guide.',
       'Optional, for agents and scripts: download betta.exe, put it in a folder on your PATH (for example %USERPROFILE%\\bin), then run betta --status in any terminal.'
     ],
-    uninstall: 'Restore any files you still need on this PC first, then delete Yden Restore.exe (and betta.exe if you added it). Settings and the activity log are in %LOCALAPPDATA%\\BettaFileExplorer (older installs: %LOCALAPPDATA%\\YdenRestore); delete that folder to reset. Files already in your vault stay in your cloud folder.',
+    uninstall: 'Restore any files you still need on this PC first, then delete Betta File Explorer.exe (and betta.exe if you added it). Settings and the activity log are in %LOCALAPPDATA%\\BettaFileExplorer (older installs: %LOCALAPPDATA%\\YdenRestore); delete that folder to reset. Files already in your vault stay in your cloud folder.',
     build: {
       source: 'Yden Restore/ in the ElevEden repository (src/*.cs and main.xaml)',
       steps: [
         { label: 'Build the app and the betta tool (uses the C# compiler that ships with Windows)', command: 'powershell -ExecutionPolicy Bypass -File build.ps1' },
-        { label: 'Output', command: 'out\\Yden Restore.exe  out\\Betta File Explorer.exe  out\\betta.exe' },
-        { label: 'Engine self-test', command: '"Yden Restore.exe" --selftest result.log' }
+        { label: 'Output', command: 'out\\Betta File Explorer.exe  out\\betta.exe' },
+        { label: 'Engine self-test', command: '"Betta File Explorer.exe" --selftest result.log' }
       ],
       note: 'After building, build.ps1 copies the exes to the maker\'s own Desktop and bin folders. On another PC, remove the two "Deploy" sections at the end of the script first.'
     },
     downloads: [
-      { key: 'app', label: 'Download app', file: path.join(YDEN, 'Yden Restore.exe'), name: 'Yden Restore.exe' },
+      { key: 'app', label: 'Download app', file: path.join(YDEN, 'Yden Restore.exe'), name: 'Betta File Explorer.exe' },
       { key: 'cli', label: 'Download betta.exe (command-line tool)', file: path.join(YDEN, 'betta.exe'), name: 'betta.exe' }
     ]
   }

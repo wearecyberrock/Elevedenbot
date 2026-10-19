@@ -4,6 +4,7 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 
 | ID | Status | By | Title | Files | Task |
 | --- | --- | --- | --- | --- | --- |
+| P-015 | approved | hermes | Use Betta File Explorer as the current app title | `modules/apps/registry.js`, `modules/apps/public/apps.html`, `tests/test_eden_apps.js`, `tests/run_all_tests.js` | T-023 |
 | P-014 | approved | hermes | Reconcile VPS and GitHub without discarding either history | `index.js`, `customerService.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesScheduler.js`, `modules/platform/productionReadiness.js`, `scripts/setup_production_systemd.sh`, `scripts/deploy_cloud.sh`, `tests`, `docs`, `.gitignore`, `angel/PROPOSALS.md`, `angel/TASKS.md` | T-021 |
 | P-013 | pending | hermes | Show verified responding model on Eden WhatsApp replies | `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/antigravityFallback.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js`, `tests/test_antigravity_fallback.js` | T-020 |
 | P-012 | approved | hermes | Owner-only Antigravity fallback for Eden when Hermes inference is unavailable | `modules/platform/antigravityFallback.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenDashboardChat.js`, `modules/platform/edenWhatsAppBridge.js`, `tests/test_antigravity_fallback.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_dashboard_clearance.js`, `docs/ANTIGRAVITY_FALLBACK.md` | - |
@@ -18,6 +19,22 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 | P-003 | approved | hermes | Chat-scoped cmdtalk/cmdshut and clear Eden identity/UI | `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesBrain.js`, `hermes/SOUL.md`, `public/hermes-ui.html`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js` | T-005 |
 | P-002 | approved | hermes | Repair real Hermes connection for existing WhatsApp | `modules/platform/hermesBrain.js`, `modules/platform/edenWhatsAppBridge.js`, `tests/test_hermes_cli_bridge.js`, `scripts/setup_hermes.sh` | T-003 |
 | P-001 | approved | hermes | Fix Permission Denied Errors | `index.js` | T-001 |
+
+## P-015 — Use Betta File Explorer as the current app title
+
+- **Status:** `approved` (by you at 2026-10-19T05:38:15.393Z)
+- **Proposed by:** `hermes` at 2026-10-19T05:37:23.024Z
+- **Angel task:** T-023
+- **Files to change:** `modules/apps/registry.js`, `modules/apps/public/apps.html`, `tests/test_eden_apps.js`, `tests/run_all_tests.js`
+- **Tests to run:** `node tests/test_eden_apps.js with real browser; node --check modules/apps/registry.js; verify Betta File Explorer title/download filename, legacy-link compatibility, exact download bytes/hash and admin-only access; guarded deploy plus live health/readiness.`
+
+### What Hermes plans to do
+
+Owner clarified that Yden Restore is the old name and Betta File Explorer is the current title. Update Eden Apps primary name, headings/cards, download display filename, installation/hash/uninstall/self-test instructions and current-brand test expectations to Betta File Explorer. Label Yden Restore only as the former name where useful. The Windows source already uses Betta File Explorer for its window/tray/UI; do not rebuild or relabel binary metadata without a verified Windows build. Keep existing on-disk Yden Restore directory/executable and yden-restore API/deep-link identifier intact for compatibility; use Content-Disposition Betta File Explorer.exe for the same verified bytes. Work from freshly fetched origin/main in an isolated branch, preserve existing live pending proposal markdown, test and publish without committing routine work on live main. After approval deploy through guarded fast-forward, restart eleveden and verify health/readiness. No credential, customer/session data or business-copy changes.
+
+### Owner note
+
+Owner replied yes in CLI to P-015. This session implements; do not launch duplicate execution.
 
 ## P-014 — Reconcile VPS and GitHub without discarding either history
 

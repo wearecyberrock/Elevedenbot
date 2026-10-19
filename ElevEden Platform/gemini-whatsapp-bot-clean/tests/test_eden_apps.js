@@ -1,5 +1,5 @@
 'use strict';
-// Eden Apps: the page and API list ElevEden's apps (Yden Restore first), only administrators can see them,
+// Eden Apps: the page and API list ElevEden's apps (Betta File Explorer first), only administrators can see them,
 // and the download is the exact file in the repo - fixed in the registry, never picked by the request.
 const assert = require('assert/strict');
 const express = require('express');
@@ -52,29 +52,35 @@ const registry = require('../modules/apps/registry');
     }
     console.log('  2. PASS: full clients and staff are kept out (administrators only)');
 
-    // 3. Administrators see Yden Restore with who made it, install and build steps, and both downloads.
+    // 3. Current branding is Betta File Explorer; the legacy app id stays compatible.
     const r = await get('/api/apps', 'admin');
     assert.equal(r.status, 200);
     const yden = (await r.json()).apps.find((a) => a.id === 'yden-restore');
-    assert.ok(yden, 'admin sees Yden Restore');
-    assert.equal(yden.name, 'Yden Restore');
-    assert.equal(yden.aka, 'Betta File Explorer');
+    assert.ok(yden, 'admin sees Betta File Explorer through its legacy id');
+    assert.equal(yden.name, 'Betta File Explorer');
+    assert.equal(yden.aka, 'Yden Restore');
     assert.match(yden.madeBy, /wearecyberrock/);
     assert.match(yden.basedOn, /Yuhden Restorer/);
     assert.ok(yden.install.length >= 4 && yden.install.some((s) => /SmartScreen/.test(s)), 'install steps cover first launch');
     assert.ok(yden.build.steps.some((s) => s.command.includes('build.ps1')));
     assert.ok(yden.build.steps.some((s) => s.command.includes('--selftest')));
+    assert.match(yden.install[0], /Betta File Explorer\.exe/);
+    assert.match(yden.install[2], /Betta File Explorer\.exe/);
+    assert.match(yden.uninstall, /delete Betta File Explorer\.exe/);
+    assert.ok(yden.build.steps.some((s) => s.command === '"Betta File Explorer.exe" --selftest result.log'));
     assert.equal(JSON.stringify(yden).includes(path.resolve(__dirname, '..', '..', '..')), false, 'no server path in the API');
     const files = { app: exe, cli: path.join(path.dirname(exe), 'betta.exe') };
     for (const [key, file] of Object.entries(files)) {
       const listed = yden.downloads.find((d) => d.key === key);
       if (!fs.existsSync(file)) { assert.equal(listed, undefined, key + ': a missing file is reported, not faked'); continue; }
       const bytes = fs.readFileSync(file);
+      const filename = key === 'app' ? 'Betta File Explorer.exe' : 'betta.exe';
+      assert.equal(listed.name, filename, 'download metadata uses current branding');
       assert.equal(listed.size, bytes.length);
       assert.equal(listed.sha256, crypto.createHash('sha256').update(bytes).digest('hex'));
       const dl = await get(listed.url, 'admin');
       assert.equal(dl.status, 200);
-      assert.match(dl.headers.get('content-disposition'), new RegExp('attachment; filename="' + path.basename(file).replace('.', '\\.') + '"'));
+      assert.equal(dl.headers.get('content-disposition'), 'attachment; filename="' + filename + '"');
       assert.equal(crypto.createHash('sha256').update(Buffer.from(await dl.arrayBuffer())).digest('hex'), listed.sha256, key + ' download is byte-identical');
     }
     if (haveExe) assert.equal(yden.download.url, '/api/apps/yden-restore/download');
@@ -95,7 +101,7 @@ const registry = require('../modules/apps/registry');
     assert.equal(/innerHTML/.test(fs.readFileSync(path.join(__dirname, '..', 'modules', 'apps', 'public', 'apps.html'), 'utf8')), false, 'the page builds text nodes only');
     console.log('  5. PASS: hub tile and shell title are in place');
 
-    // 5. The page renders Yden Restore's details in a real browser.
+    // 5. The legacy deep link renders current-brand details in a real browser.
     const CHROME = process.env.PUPPETEER_EXECUTABLE_PATH || ['/usr/bin/chromium', '/usr/bin/google-chrome', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'].find((p) => fs.existsSync(p));
     if (!CHROME) console.log('  6. SKIPPED: no Chrome found for the page check');
     else {
@@ -108,18 +114,23 @@ const registry = require('../modules/apps/registry');
       await tab.goto(base + '/apps#yden-restore', { waitUntil: 'domcontentloaded' });
       await tab.waitForSelector('#detail:not([hidden]) h2', { timeout: 15000 });
       const seen = await tab.evaluate(() => ({
+        pageTitle: document.title,
         title: document.querySelector('#detail h2').textContent,
         tiles: [...document.querySelectorAll('#list .tile h3')].map((h) => h.textContent),
         text: document.getElementById('detail').textContent,
         href: document.getElementById('download') && document.getElementById('download').getAttribute('href'),
         buttons: [...document.querySelectorAll('[data-download]')].map((a) => a.dataset.download),
+        filename: document.getElementById('download')?.getAttribute('download'),
+        formerName: [...document.querySelectorAll('.facts dt')].find((n) => n.textContent === 'Formerly')?.nextElementSibling?.textContent,
       }));
-      assert.equal(seen.title, 'Yden Restore');
-      assert.deepEqual(seen.tiles, ['Yden Restore']);
+      assert.equal(seen.pageTitle, 'Betta File Explorer · Eden Apps · ElevEden');
+      assert.equal(seen.title, 'Betta File Explorer');
+      assert.deepEqual(seen.tiles, ['Betta File Explorer']);
+      assert.equal(seen.formerName, 'Yden Restore');
       for (const words of ['Made by', 'wearecyberrock', 'How to install', 'Build from source', 'build.ps1', 'Uninstall']) assert.ok(seen.text.includes(words), 'page shows ' + words);
-      if (haveExe) { assert.equal(seen.href, '/api/apps/yden-restore/download'); assert.deepEqual(seen.buttons, ['app', 'cli']); }
+      if (haveExe) { assert.equal(seen.href, '/api/apps/yden-restore/download'); assert.deepEqual(seen.buttons, ['app', 'cli']); assert.equal(seen.filename, 'Betta File Explorer.exe'); }
       assert.deepEqual(errors, []);
-      console.log('  6. PASS: the Eden Apps page shows Yden Restore, its maker, install and build steps');
+      console.log('  6. PASS: current Betta File Explorer title, former name, install steps and download; legacy deep link retained');
     }
     console.log('PASS: Eden Apps');
   } finally {
