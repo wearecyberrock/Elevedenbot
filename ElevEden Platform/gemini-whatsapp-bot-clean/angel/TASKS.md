@@ -1,6 +1,6 @@
 # Angel task board
 
-_Snapshot 2026-10-18T19:04:56.339Z. The live board is angel/board.json (local)._
+_Snapshot 2026-10-19T05:10:37.591Z. The live board is angel/board.json (local)._
 
 ## Agents
 
@@ -35,6 +35,7 @@ _Snapshot 2026-10-18T19:04:56.339Z. The live board is angel/board.json (local)._
 | T-018 | done | high | hermes | [Proposal P-012] Owner-only Antigravity fallback for Eden when Hermes inference is unavailable |
 | T-019 | done | normal | hermes | Implement approved P-012 Antigravity fallback |
 | T-020 | review | high | hermes | [Proposal P-013] Show verified responding model on Eden WhatsApp replies |
+| T-021 | review | high | hermes | [Proposal P-014] Reconcile VPS and GitHub without discarding either history |
 
 ## Task details (unfinished work)
 
@@ -132,3 +133,16 @@ Tests: node tests/test_hermes_cli_bridge.js && node tests/test_eden_chat_modes.j
 
 What Hermes plans to do:
 Attach model and provider metadata from the actual completed Hermes or Antigravity inference, not model-generated identity claims or a configured default. Format generated WhatsApp replies as [Eden] [model-name] text, preserving the exact [Eden] automation prefix. If runtime metadata cannot establish the model, label model unknown rather than guess. Preserve backup identity and do not silently substitute providers. Update self-reply filtering and prefix normalization to prevent duplicate tags and loops; distinguish non-model system acknowledgements. Preserve owner/group isolation and existing uncommitted work. No changes to credentials, customer playbooks, or other profiles.
+
+### T-021 — [Proposal P-014] Reconcile VPS and GitHub without discarding either history
+
+- Status: review · Priority: high · For: hermes · Role: Builder
+- Files: index.js, customerService.js, modules/platform/hermesBrain.js, modules/platform/hermesAdapter.js, modules/platform/edenWhatsAppBridge.js, modules/platform/hermesScheduler.js, modules/platform/productionReadiness.js, scripts/setup_production_systemd.sh, scripts/deploy_cloud.sh, tests, docs, .gitignore, angel/PROPOSALS.md, angel/TASKS.md
+
+PROPOSAL P-014 (awaiting owner approval before changing server code)
+
+Files: index.js, customerService.js, modules/platform/hermesBrain.js, modules/platform/hermesAdapter.js, modules/platform/edenWhatsAppBridge.js, modules/platform/hermesScheduler.js, modules/platform/productionReadiness.js, scripts/setup_production_systemd.sh, scripts/deploy_cloud.sh, tests, docs, .gitignore, angel/PROPOSALS.md, angel/TASKS.md
+Tests: Run deployment guard, production readiness/systemd, Hermes bridge/failover, Antigravity fallback, Burmonte customer service/journey and Eden Apps suites, then npm test where feasible; verify exact remote SHA, live HEAD, service active after 10 seconds and HTTP health/access boundaries.
+
+What Hermes plans to do:
+Owner requested fix both. Preserve VPS main a451894a and freshly fetched origin/main with backup refs; reconcile all 8 server-only and 9 remote-only commits in an isolated integration worktree. Preserve Burmonte safeguards, WhatsApp connectivity, gateway supervision, native provider failover, new Antigravity fallback and Eden Apps/Yden Restore. Inspect all overlapping files and resolve conflicts semantically; no blanket ours/theirs and no hard reset of production. Existing committed Burmonte content is retained, not rewritten as new business copy. Keep secrets, customer/session data and untracked runtime artifacts untouched; compare source-only untracked fallback artifacts with incoming tracked versions before rollout. Test combined history, fetch/rebase the publication branch against latest origin/main, push without force only after approval, safely fast-forward live main to integrated history, restart eleveden and verify health. If concurrent ownership conflict or failed tests blocks rollout, preserve working live checkout and report it.
