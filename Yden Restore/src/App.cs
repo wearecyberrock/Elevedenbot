@@ -530,6 +530,66 @@ namespace YdenRestore
             F<Button>("BtnSetProjectEed").Click += delegate { SetActiveProject("EED"); };
             F<Button>("BtnSetProjectNone").Click += delegate { SetActiveProject(null); };
 
+            F<CheckBox>("TglAiRouting").Click += delegate
+            {
+                bool enabled = F<CheckBox>("TglAiRouting").IsChecked == true;
+                Cfg.enable_ai_routing = enabled;
+                SaveCfg();
+                Toast(enabled ? "⚡ AI Vision & Audio Routing: Enabled" : "AI Routing: Disabled");
+            };
+            F<Button>("BtnSaveApiKey").Click += delegate
+            {
+                string key = (F<TextBox>("TxtApiKey").Text ?? "").Trim();
+                Cfg.gemini_api_key = string.IsNullOrEmpty(key) ? null : key;
+                Cfg.enable_ai_routing = !string.IsNullOrEmpty(key);
+                F<CheckBox>("TglAiRouting").IsChecked = Cfg.enable_ai_routing;
+                SaveCfg();
+                UpdateApiKeyUi();
+                Toast(!string.IsNullOrEmpty(key) ? "✓ API key saved! AI Smart Probe active." : "API key removed.");
+            };
+            F<Button>("BtnTestApiKey").Click += delegate
+            {
+                string key = (F<TextBox>("TxtApiKey").Text ?? "").Trim();
+                if (string.IsNullOrEmpty(key)) key = Cfg != null ? Cfg.gemini_api_key : null;
+                if (string.IsNullOrEmpty(key))
+                {
+                    Toast("Please paste an API key first.");
+                    return;
+                }
+                F<TextBlock>("TxtApiStatus").Text = "Testing connection with Gemini 1.5 Flash...";
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    try
+                    {
+                        string testUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" + key;
+                        var http = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(testUrl);
+                        http.Method = "POST";
+                        http.ContentType = "application/json";
+                        http.Timeout = 6000;
+                        string body = "{\"contents\":[{\"parts\":[{\"text\":\"ping\"}]}]}";
+                        byte[] b = System.Text.Encoding.UTF8.GetBytes(body);
+                        http.ContentLength = b.Length;
+                        using (var s = http.GetRequestStream()) s.Write(b, 0, b.Length);
+                        using (var resp = http.GetResponse())
+                        {
+                            Win.Dispatcher.BeginInvoke(new Action(delegate
+                            {
+                                F<TextBlock>("TxtApiStatus").Text = "✓ Connection verified! Gemini 1.5 Flash is ready for multimodal routing.";
+                                Toast("✓ Gemini API key is valid and working!");
+                            }));
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Win.Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            F<TextBlock>("TxtApiStatus").Text = "⚠ Verification failed: " + ex.Message;
+                            Toast("⚠ Could not connect with this key. Check the key and try again.");
+                        }));
+                    }
+                });
+            };
+
             // progress + dialog
             F<Button>("OpCancel").Click += delegate { if (cts != null) cts.Cancel(); F<Button>("OpCancel").IsEnabled = false; };
             F<Button>("DlgOk").Click += delegate { var a = dialogOk; HideDialog(); if (a != null) a(); };
@@ -606,9 +666,33 @@ namespace YdenRestore
             F<RadioButton>(mb <= 10 ? "Min10" : mb <= 50 ? "Min50" : mb <= 100 ? "Min100" : mb <= 500 ? "Min500" : "Min1000").IsChecked = true;
             F<CheckBox>("TglAutoRoute").IsChecked = Cfg.auto_route_downloads;
             F<CheckBox>("TglKeepLocal").IsChecked = Cfg.keep_local_on_route;
+            F<CheckBox>("TglAiRouting").IsChecked = Cfg.enable_ai_routing;
             UpdateVaultUi();
             UpdateProjectUi();
+            UpdateApiKeyUi();
             loadingUi = false;
+        }
+
+        void UpdateApiKeyUi()
+        {
+            var txt = F<TextBox>("TxtApiKey");
+            var stat = F<TextBlock>("TxtApiStatus");
+            if (txt != null && Cfg != null)
+            {
+                txt.Text = Cfg.gemini_api_key ?? "";
+            }
+            if (stat != null && Cfg != null)
+            {
+                if (!string.IsNullOrEmpty(Cfg.gemini_api_key))
+                {
+                    string masked = Cfg.gemini_api_key.Length > 8 ? Cfg.gemini_api_key.Substring(0, 6) + "..." : Cfg.gemini_api_key;
+                    stat.Text = "✓ Configured (" + masked + ") · Multimodal 1-second frame & audio probe ready.";
+                }
+                else
+                {
+                    stat.Text = "No API key configured. Enter your Gemini API key above to enable AI vision routing.";
+                }
+            }
         }
 
         void UpdateVaultUi()

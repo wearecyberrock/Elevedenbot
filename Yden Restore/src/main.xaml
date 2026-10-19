@@ -722,6 +722,36 @@
             </StackPanel>
           </Border>
 
+          <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+            <StackPanel>
+              <TextBlock Text="AI VISION &amp; AUDIO ROUTING (GEMINI API)" Style="{StaticResource Cap}"/>
+              <TextBlock Text="Use multimodal AI to visually inspect video frames and audio clips to auto-detect the client in under 1 second." Style="{StaticResource Sub}" Margin="0,4,0,12" TextWrapping="Wrap"/>
+
+              <Grid Margin="0,2,0,10">
+                <StackPanel>
+                  <TextBlock Text="Enable AI Smart Probe" FontWeight="Medium"/>
+                  <TextBlock Text="Visually classifies unnamed files like IMG_0023.MP4 using a 10ms frame probe." Style="{StaticResource Sub}" FontSize="12"/>
+                </StackPanel>
+                <CheckBox x:Name="TglAiRouting" Style="{StaticResource Switch}" HorizontalAlignment="Right"/>
+              </Grid>
+
+              <TextBlock Text="Gemini API Key" FontWeight="Medium" Margin="0,4,0,4"/>
+              <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Border Background="{DynamicResource SurfaceStrong}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="8" Padding="10,6" Margin="0,0,8,0">
+                  <TextBox x:Name="TxtApiKey" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextPri}" CaretBrush="{DynamicResource Accent}" VerticalContentAlignment="Center" FontSize="13"/>
+                </Border>
+                <Button x:Name="BtnSaveApiKey" Grid.Column="1" Style="{StaticResource Pill}" Content="Save Key" Margin="0,0,6,0"/>
+                <Button x:Name="BtnTestApiKey" Grid.Column="2" Style="{StaticResource Pill}" Content="Test Key" Margin="0"/>
+              </Grid>
+              <TextBlock x:Name="TxtApiStatus" Text="No API key configured. Enter your Gemini API key above to enable AI vision routing." Style="{StaticResource Sub}" FontSize="12" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+
           <Border Style="{StaticResource Card}">
             <StackPanel>
               <TextBlock Text="ABOUT" Style="{StaticResource Cap}"/>
