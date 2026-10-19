@@ -578,9 +578,9 @@ namespace YdenRestore
                 {
                     parts.Add(new Dictionary<string, object>
                     {
-                        { "inline_data", new Dictionary<string, object>
+                        { "inlineData", new Dictionary<string, object>
                             {
-                                { "mime_type", "image/jpeg" },
+                                { "mimeType", "image/jpeg" },
                                 { "data", Convert.ToBase64String(jpegBytes) }
                             }
                         }
@@ -592,60 +592,90 @@ namespace YdenRestore
                     { "contents", new[] { new Dictionary<string, object> { { "parts", parts } } } },
                     { "generationConfig", new Dictionary<string, object>
                         {
-                            { "response_mime_type", "application/json" },
+                            { "responseMimeType", "application/json" },
                             { "temperature", 0.1 }
                         }
                     }
                 };
 
                 string jsonBody = Ser.Serialize(reqObj);
-                string url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" + apiKey.Trim();
+                string[] models = new[] { "gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite" };
 
-                var http = (HttpWebRequest)WebRequest.Create(url);
-                http.Method = "POST";
-                http.ContentType = "application/json";
-                http.Timeout = 8000;
+                ServicePointManager.Expect100Continue = false;
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072;
 
-                byte[] postData = Encoding.UTF8.GetBytes(jsonBody);
-                http.ContentLength = postData.Length;
-                using (var reqStream = http.GetRequestStream())
+                foreach (string mod in models)
                 {
-                    reqStream.Write(postData, 0, postData.Length);
-                }
-
-                using (var resp = (HttpWebResponse)http.GetResponse())
-                using (var reader = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-                {
-                    string respJson = reader.ReadToEnd();
-                    var dict = Ser.Deserialize<Dictionary<string, object>>(respJson);
-                    if (dict != null && dict.ContainsKey("candidates"))
+                    try
                     {
-                        var cands = dict["candidates"] as System.Collections.ArrayList;
-                        if (cands != null && cands.Count > 0)
+                        string url = "https://generativelanguage.googleapis.com/v1beta/models/" + mod + ":generateContent?key=" + apiKey.Trim();
+
+                        var http = (HttpWebRequest)WebRequest.Create(url);
+                        http.Method = "POST";
+                        http.ContentType = "application/json";
+                        http.Timeout = 20000;
+                        http.ReadWriteTimeout = 20000;
+                        http.KeepAlive = false;
+
+                        byte[] postData = Encoding.UTF8.GetBytes(jsonBody);
+                        http.ContentLength = postData.Length;
+                        using (var reqStream = http.GetRequestStream())
                         {
-                            var cand = cands[0] as Dictionary<string, object>;
-                            var content = cand != null && cand.ContainsKey("content") ? cand["content"] as Dictionary<string, object> : null;
-                            var rParts = content != null && content.ContainsKey("parts") ? content["parts"] as System.Collections.ArrayList : null;
-                            if (rParts != null && rParts.Count > 0)
+                            reqStream.Write(postData, 0, postData.Length);
+                        }
+
+                        using (var resp = (HttpWebResponse)http.GetResponse())
+                        using (var reader = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                        {
+                            string respJson = reader.ReadToEnd();
+                            var dict = Ser.Deserialize<Dictionary<string, object>>(respJson);
+                            if (dict != null && dict.ContainsKey("candidates"))
                             {
-                                var firstPart = rParts[0] as Dictionary<string, object>;
-                                string answerText = firstPart != null && firstPart.ContainsKey("text") ? (string)firstPart["text"] : null;
-                                if (!string.IsNullOrEmpty(answerText))
+                                var cands = dict["candidates"] as System.Collections.ArrayList;
+                                if (cands != null && cands.Count > 0)
                                 {
-                                    var aiRes = Ser.Deserialize<Dictionary<string, object>>(answerText);
-                                    if (aiRes != null && aiRes.ContainsKey("client_id"))
+                                    var cand = cands[0] as Dictionary<string, object>;
+                                    var content = cand != null && cand.ContainsKey("content") ? cand["content"] as Dictionary<string, object> : null;
+                                    var rParts = content != null && content.ContainsKey("parts") ? content["parts"] as System.Collections.ArrayList : null;
+                                    if (rParts != null && rParts.Count > 0)
                                     {
-                                        string cid = Convert.ToString(aiRes["client_id"]).Trim().ToUpperInvariant();
-                                        if (aiRes.ContainsKey("clean_title"))
+                                        var firstPart = rParts[0] as Dictionary<string, object>;
+                                        string answerText = firstPart != null && firstPart.ContainsKey("text") ? (string)firstPart["text"] : null;
+                                        if (!string.IsNullOrEmpty(answerText))
                                         {
-                                            cleanTitle = Convert.ToString(aiRes["clean_title"]);
+                                            var aiRes = Ser.Deserialize<Dictionary<string, object>>(answerText);
+                                            if (aiRes != null && aiRes.ContainsKey("client_id"))
+                                            {
+                                                string cid = Convert.ToString(aiRes["client_id"]).Trim().ToUpperInvariant();
+                                                if (aiRes.ContainsKey("clean_title"))
+                                                {
+                                                    cleanTitle = Convert.ToString(aiRes["clean_title"]);
+                                                }
+                                                var companies = LoadCompanies();
+                                                var match = companies.FirstOrDefault(c => c.Id == cid);
+                                                if (match != null) return match;
+                                            }
                                         }
-                                        var companies = LoadCompanies();
-                                        return companies.FirstOrDefault(c => c.Id == cid);
                                     }
                                 }
                             }
                         }
+                        break;
+                    }
+                    catch (WebException wex)
+                    {
+                        string details = "";
+                        try
+                        {
+                            if (wex.Response != null)
+                            {
+                                using (var s = wex.Response.GetResponseStream())
+                                using (var r = new StreamReader(s))
+                                    details = " -> " + r.ReadToEnd();
+                            }
+                        }
+                        catch { }
+                        try { File.AppendAllText(Path.Combine(Paths.DataDir, "error.log"), DateTime.Now + " [GeminiAI " + mod + "] " + wex.Message + details + "\r\n"); } catch { }
                     }
                 }
             }

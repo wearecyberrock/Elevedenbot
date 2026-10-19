@@ -590,7 +590,7 @@ namespace YdenRestore
                 {
                     try
                     {
-                        string testUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" + key;
+                        string testUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=" + key;
                         var http = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(testUrl);
                         http.Method = "POST";
                         http.ContentType = "application/json";
@@ -603,7 +603,7 @@ namespace YdenRestore
                         {
                             Win.Dispatcher.BeginInvoke(new Action(delegate
                             {
-                                F<TextBlock>("TxtApiStatus").Text = "✓ Connection verified! Gemini 1.5 Flash is ready for multimodal routing.";
+                                F<TextBlock>("TxtApiStatus").Text = "✓ Connection verified! Gemini 3.5 Flash is ready for multimodal routing.";
                                 Toast("✓ Gemini API key is valid and working!");
                             }));
                         }
