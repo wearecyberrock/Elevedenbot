@@ -80,15 +80,27 @@ namespace YdenRestore
         {
             if (!isEnabled || string.IsNullOrEmpty(path)) return;
 
-            // 1. Safety Shield: NEVER touch or hijack apps, installers, setup files, drivers, scripts, or lock files
+            // 1. Safety Shield: NEVER touch apps, installers, setup files, drivers, scripts, or lock files
             if (SmartRouter.IsSafetyShielded(path)) return;
 
+            string fn = Path.GetFileName(path).ToLowerInvariant();
+            if (fn.StartsWith("unconfirmed") || fn.Contains(".crdownload") || fn.EndsWith(".tmp") || fn.EndsWith(".part") || fn.EndsWith(".download")) return;
+
+            string ext = Path.GetExtension(path);
             string project = shell.Cfg != null ? shell.Cfg.active_project : null;
             var comp = SmartRouter.FindCompany(path, project);
             var rule = SmartRouter.FindRule(path);
 
-            // If no company matches, no active project, and no rule, don't hijack arbitrary non-media files
-            if (comp == null && string.IsNullOrEmpty(project) && rule == null) return;
+            // 2. Strict media guard: NEVER hijack general non-media files (e.g. coursework, docs, invoices)
+            // even if active_project is set! Only auto-route if:
+            // a) The file name has an explicit company keyword match (e.g. "bucket truck", "drelorde"), OR
+            // b) It matches a custom rule, OR
+            // c) An active project is set AND the file is genuinely a video, audio, or video editing project file.
+            bool isMedia = SmartRouter.IsVideo(ext) || SmartRouter.IsAudio(ext) || SmartRouter.IsProject(ext);
+            if (comp == null && rule == null)
+            {
+                if (string.IsNullOrEmpty(project) || !isMedia) return;
+            }
 
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -169,18 +181,42 @@ namespace YdenRestore
         static bool WaitForUnlock(string path, int timeoutMs)
         {
             DateTime start = DateTime.Now;
+            long lastSize = -1;
+            int stableChecks = 0;
             while ((DateTime.Now - start).TotalMilliseconds < timeoutMs)
             {
                 try
                 {
                     if (!File.Exists(path)) return false;
-                    using (var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    var fi = new FileInfo(path);
+                    long currentSize = fi.Length;
+
+                    // If file has content and its size is unchanged over multiple checks, browser is done
+                    if (currentSize > 0 && currentSize == lastSize)
                     {
-                        if (fs.Length > 0) return true;
+                        stableChecks++;
+                        if (stableChecks >= 2)
+                        {
+                            // Test non-exclusive read access to confirm file handle is closed
+                            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                            {
+                                if (fs.Length > 0)
+                                {
+                                    // Give browser / OS 300ms grace period to complete any final rename / virus check
+                                    Thread.Sleep(300);
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        stableChecks = 0;
+                        lastSize = currentSize;
                     }
                 }
-                catch { }
-                Thread.Sleep(600);
+                catch { stableChecks = 0; }
+                Thread.Sleep(800);
             }
             return false;
         }

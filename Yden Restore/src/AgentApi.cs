@@ -160,6 +160,72 @@ namespace YdenRestore
                     return 0;
                 }
 
+                if (cmd == "set-api-key" || cmd == "set-key")
+                {
+                    if (args.Length < 2)
+                    {
+                        Console.WriteLine(Ser.Serialize(new { ok = false, error = "Usage: set-api-key <GEMINI_API_KEY>" }));
+                        return 1;
+                    }
+                    string key = args[1].Trim();
+                    settings.gemini_api_key = key;
+                    settings.enable_ai_routing = true;
+                    Store.Save(Paths.SettingsFile, settings);
+                    Console.WriteLine(Ser.Serialize(new
+                    {
+                        ok = true,
+                        enable_ai_routing = true,
+                        message = "AI API key configured. Multimodal video frame and audio probe routing enabled."
+                    }));
+                    return 0;
+                }
+
+                if (cmd == "get-api-key")
+                {
+                    bool hasKey = !string.IsNullOrEmpty(settings.gemini_api_key);
+                    string masked = hasKey ? settings.gemini_api_key.Substring(0, Math.Min(6, settings.gemini_api_key.Length)) + "..." : null;
+                    Console.WriteLine(Ser.Serialize(new
+                    {
+                        ok = true,
+                        configured = hasKey,
+                        key_masked = masked,
+                        enable_ai_routing = settings.enable_ai_routing
+                    }));
+                    return 0;
+                }
+
+                if (cmd == "ai-test" || cmd == "test-ai")
+                {
+                    if (args.Length < 2)
+                    {
+                        Console.WriteLine(Ser.Serialize(new { ok = false, error = "Usage: test-ai <file-path>" }));
+                        return 1;
+                    }
+                    string p = args[1].Trim();
+                    if (!File.Exists(p))
+                    {
+                        Console.WriteLine(Ser.Serialize(new { ok = false, error = "File not found: " + p }));
+                        return 1;
+                    }
+                    string key = settings.gemini_api_key ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+                    if (string.IsNullOrEmpty(key))
+                    {
+                        Console.WriteLine(Ser.Serialize(new { ok = false, error = "No Gemini API key configured. Run 'betta --set-api-key <KEY>' first." }));
+                        return 1;
+                    }
+                    string title;
+                    var comp = SmartRouter.ClassifyWithGemini(p, key, out title);
+                    Console.WriteLine(Ser.Serialize(new
+                    {
+                        ok = true,
+                        file = Path.GetFileName(p),
+                        matched_client = comp != null ? comp.Id : "NONE",
+                        client_name = comp != null ? comp.Name : null,
+                        suggested_title = title
+                    }));
+                    return 0;
+                }
+
                 if (cmd == "instructions" || cmd == "agent-instructions")
                 {
                     var instructions = new Dictionary<string, object>

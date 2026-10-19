@@ -1,7 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
@@ -208,12 +213,12 @@ namespace YdenRestore
             string[] unsafeExts = {
                 ".exe", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".reg",
                 ".dll", ".sys", ".ini", ".lnk", ".iso", ".dmg", ".pkg",
-                ".appx", ".msix", ".torrent", ".crdownload", ".tmp", ".part", ".opdownload", ".yden-part"
+                ".appx", ".msix", ".torrent", ".crdownload", ".tmp", ".part", ".opdownload", ".download", ".yden-part"
             };
             if (unsafeExts.Contains(ext)) return true;
 
-            // 2. Lock files & dotfiles
-            if (name.StartsWith("~") || name.StartsWith(".")) return true;
+            // 2. Lock files, dotfiles & browser unconfirmed downloads
+            if (name.StartsWith("~") || name.StartsWith(".") || name.StartsWith("unconfirmed")) return true;
 
             // 3. Known app / installer / update packages
             string[] installerKeywords = { "setup", "installer", "install", "update", "patch", "driver", "chrome", "firefox", "vlc", "antigravity" };
@@ -422,6 +427,233 @@ namespace YdenRestore
             {
                 if (r.Matches(filePath)) return r;
             }
+            return null;
+        }
+
+        // ================= FAST MULTIMODAL AI PROBING =================
+        // Shell Image Factory COM definition to extract video & image thumbnails in milliseconds
+        [ComImport]
+        [Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellItemImageFactory
+        {
+            [PreserveSig]
+            int GetImage([In, MarshalAs(UnmanagedType.Struct)] SIZE size, [In] int flags, [Out] out IntPtr phbm);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SIZE
+        {
+            public int cx;
+            public int cy;
+            public SIZE(int cx, int cy) { this.cx = cx; this.cy = cy; }
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern int SHCreateItemFromParsingName(
+            [MarshalAs(UnmanagedType.LPWStr)] string pszPath,
+            IntPtr pbc,
+            [In, MarshalAs(UnmanagedType.LPStruct)] Guid riid,
+            [Out, MarshalAs(UnmanagedType.Interface)] out object ppv);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
+
+        public static byte[] ExtractThumbnailJpeg(string filePath, int maxDimension = 320)
+        {
+            try
+            {
+                Guid uuid = new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b");
+                object item;
+                int hr = SHCreateItemFromParsingName(filePath, IntPtr.Zero, uuid, out item);
+                if (hr == 0 && item is IShellItemImageFactory)
+                {
+                    var factory = (IShellItemImageFactory)item;
+                    IntPtr hBitmap;
+                    hr = factory.GetImage(new SIZE(maxDimension, maxDimension), 0x00, out hBitmap);
+                    if (hr == 0 && hBitmap != IntPtr.Zero)
+                    {
+                        try
+                        {
+                            using (var bmp = System.Drawing.Image.FromHbitmap(hBitmap))
+                            using (var ms = new MemoryStream())
+                            {
+                                var encoder = GetEncoder(ImageFormat.Jpeg);
+                                if (encoder != null)
+                                {
+                                    var encParams = new EncoderParameters(1);
+                                    encParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 65L);
+                                    bmp.Save(ms, encoder, encParams);
+                                }
+                                else
+                                {
+                                    bmp.Save(ms, ImageFormat.Jpeg);
+                                }
+                                return ms.ToArray();
+                            }
+                        }
+                        finally
+                        {
+                            DeleteObject(hBitmap);
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                string ext = Path.GetExtension(filePath).ToLowerInvariant();
+                if (IsImage(ext))
+                {
+                    using (var img = System.Drawing.Image.FromFile(filePath))
+                    using (var ms = new MemoryStream())
+                    {
+                        img.Save(ms, ImageFormat.Jpeg);
+                        return ms.ToArray();
+                    }
+                }
+            }
+            catch { }
+
+            return null;
+        }
+
+        private static ImageCodecInfo GetEncoder(ImageFormat format)
+        {
+            ImageCodecInfo[] codecs = ImageCodecInfo.GetImageDecoders();
+            foreach (ImageCodecInfo codec in codecs)
+            {
+                if (codec.FormatID == format.Guid) return codec;
+            }
+            return null;
+        }
+
+        public static string ExtractAudioSummary(string filePath)
+        {
+            try
+            {
+                byte[] header = new byte[Math.Min(4096, (int)new FileInfo(filePath).Length)];
+                using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    fs.Read(header, 0, header.Length);
+                }
+                var sb = new StringBuilder();
+                foreach (byte b in header)
+                {
+                    if ((b >= 32 && b <= 126) || b == 10 || b == 13) sb.Append((char)b);
+                }
+                return sb.ToString();
+            }
+            catch { return ""; }
+        }
+
+        public static ClientCompany ClassifyWithGemini(string filePath, string apiKey, out string cleanTitle)
+        {
+            cleanTitle = null;
+            if (string.IsNullOrEmpty(apiKey) || !File.Exists(filePath)) return null;
+
+            try
+            {
+                string ext = Path.GetExtension(filePath).ToLowerInvariant();
+                byte[] jpegBytes = ExtractThumbnailJpeg(filePath);
+                string audioText = IsAudio(ext) ? ExtractAudioSummary(filePath) : "";
+
+                string prompt = "You are an AI media router for ElevEden. Clients:\n" +
+                                "- DRL: DreLorde Distributors (wholesale food, goods, retail)\n" +
+                                "- LNR: LNR Equipment & Haulage (cranes, boom lifts, bucket trucks, scissor lifts, heavy haulage)\n" +
+                                "- RKB: RKB Couriers (package delivery, shipping, Amazon door delivery)\n" +
+                                "- BND: Bendeani's Events (weddings, floral decor, parties, celebrations)\n" +
+                                "- EVS: Evolve Signs (storefront signage, vehicle branding, vinyl wraps)\n" +
+                                "- JLT: Jamark Luxury Transport (chauffeurs, VIP airport transfers, luxury cars)\n" +
+                                "- EED: ElevEden (internal AI platform, tech, agency)\n\n" +
+                                "Filename: " + Path.GetFileName(filePath) + "\n" +
+                                (string.IsNullOrEmpty(audioText) ? "" : "Audio metadata: " + audioText.Substring(0, Math.Min(200, audioText.Length)) + "\n") +
+                                "Which client does this belong to? Reply in JSON only: {\"client_id\":\"ID\",\"confidence\":0.9,\"clean_title\":\"Short_Title\"}";
+
+                var parts = new List<object>();
+                parts.Add(new Dictionary<string, object> { { "text", prompt } });
+
+                if (jpegBytes != null && jpegBytes.Length > 0)
+                {
+                    parts.Add(new Dictionary<string, object>
+                    {
+                        { "inline_data", new Dictionary<string, object>
+                            {
+                                { "mime_type", "image/jpeg" },
+                                { "data", Convert.ToBase64String(jpegBytes) }
+                            }
+                        }
+                    });
+                }
+
+                var reqObj = new Dictionary<string, object>
+                {
+                    { "contents", new[] { new Dictionary<string, object> { { "parts", parts } } } },
+                    { "generationConfig", new Dictionary<string, object>
+                        {
+                            { "response_mime_type", "application/json" },
+                            { "temperature", 0.1 }
+                        }
+                    }
+                };
+
+                string jsonBody = Ser.Serialize(reqObj);
+                string url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" + apiKey.Trim();
+
+                var http = (HttpWebRequest)WebRequest.Create(url);
+                http.Method = "POST";
+                http.ContentType = "application/json";
+                http.Timeout = 8000;
+
+                byte[] postData = Encoding.UTF8.GetBytes(jsonBody);
+                http.ContentLength = postData.Length;
+                using (var reqStream = http.GetRequestStream())
+                {
+                    reqStream.Write(postData, 0, postData.Length);
+                }
+
+                using (var resp = (HttpWebResponse)http.GetResponse())
+                using (var reader = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                {
+                    string respJson = reader.ReadToEnd();
+                    var dict = Ser.Deserialize<Dictionary<string, object>>(respJson);
+                    if (dict != null && dict.ContainsKey("candidates"))
+                    {
+                        var cands = dict["candidates"] as System.Collections.ArrayList;
+                        if (cands != null && cands.Count > 0)
+                        {
+                            var cand = cands[0] as Dictionary<string, object>;
+                            var content = cand != null && cand.ContainsKey("content") ? cand["content"] as Dictionary<string, object> : null;
+                            var rParts = content != null && content.ContainsKey("parts") ? content["parts"] as System.Collections.ArrayList : null;
+                            if (rParts != null && rParts.Count > 0)
+                            {
+                                var firstPart = rParts[0] as Dictionary<string, object>;
+                                string answerText = firstPart != null && firstPart.ContainsKey("text") ? (string)firstPart["text"] : null;
+                                if (!string.IsNullOrEmpty(answerText))
+                                {
+                                    var aiRes = Ser.Deserialize<Dictionary<string, object>>(answerText);
+                                    if (aiRes != null && aiRes.ContainsKey("client_id"))
+                                    {
+                                        string cid = Convert.ToString(aiRes["client_id"]).Trim().ToUpperInvariant();
+                                        if (aiRes.ContainsKey("clean_title"))
+                                        {
+                                            cleanTitle = Convert.ToString(aiRes["clean_title"]);
+                                        }
+                                        var companies = LoadCompanies();
+                                        return companies.FirstOrDefault(c => c.Id == cid);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                try { File.AppendAllText(Path.Combine(Paths.DataDir, "error.log"), DateTime.Now + " [GeminiAI] " + ex.Message + "\r\n"); } catch { }
+            }
+
             return null;
         }
 

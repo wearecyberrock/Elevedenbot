@@ -51,6 +51,8 @@ namespace YdenRestore
         public string active_project { get; set; }
         public List<string> recent_projects { get; set; }
         public List<string> scan_folders { get; set; }
+        public string gemini_api_key { get; set; }
+        public bool enable_ai_routing { get; set; }
         public AppSettings()
         {
             float_x = -1; float_y = -1;
