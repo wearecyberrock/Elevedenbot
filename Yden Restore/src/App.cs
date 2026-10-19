@@ -123,7 +123,7 @@ namespace YdenRestore
             WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
             ShowInTaskbar = false; Topmost = true; ResizeMode = ResizeMode.NoResize;
             Width = 96; Height = 96; AllowDrop = true; ShowActivated = false;
-            ToolTip = "Yden Restore — drop files here to send them to your vault";
+            ToolTip = "Betta File Explorer — drop files here to send them to your vault";
 
             var grid = new Grid { Width = 96, Height = 96, Background = Brushes.Transparent };
             scaleHost = new Border { Width = 70, Height = 70, RenderTransformOrigin = new Point(.5, .5), RenderTransform = scale };
@@ -181,7 +181,7 @@ namespace YdenRestore
         void ShowMenu()
         {
             var m = shell.MakeMenu();
-            m.Items.Add(shell.Mi("Open Yden Restore", delegate { shell.ShowDashboard(); }));
+            m.Items.Add(shell.Mi("Open Betta File Explorer", delegate { shell.ShowDashboard(); }));
             m.Items.Add(shell.Mi("Restore all files", delegate { shell.RestoreAll(); }));
             m.Items.Add(shell.Mi("Re-stash all restored files", delegate { shell.RestashAll(); }));
             m.Items.Add(shell.Mi("Open vault folder", delegate { shell.OpenVault(); }));
@@ -217,6 +217,12 @@ namespace YdenRestore
         ActivityLog log;
         FloatOrb orb;
         System.Windows.Forms.NotifyIcon tray;
+        public AutoRouteWatcher Watcher;
+
+        public void LogActivity(string kind, string text, long bytes)
+        {
+            if (log != null) log.Add(kind, text, bytes);
+        }
 
         readonly ObservableCollection<FileItem> items = new ObservableCollection<FileItem>();
         readonly ObservableCollection<FileItem> scanItems = new ObservableCollection<FileItem>();
@@ -252,7 +258,7 @@ namespace YdenRestore
             double ww = Math.Min(1200, wa.Width - 60), wh = Math.Min(800, wa.Height - 50);
             Win = new Window
             {
-                Title = "Yden Restore", Width = ww, Height = wh, MinWidth = Math.Min(900, ww), MinHeight = Math.Min(560, wh),
+                Title = "Betta File Explorer", Width = ww, Height = wh, MinWidth = Math.Min(900, ww), MinHeight = Math.Min(560, wh),
                 Left = wa.Left + (wa.Width - ww) / 2, Top = wa.Top + (wa.Height - wh) / 2,
                 WindowStartupLocation = WindowStartupLocation.Manual, WindowStyle = WindowStyle.None,
                 Background = Brushes.Transparent, AllowDrop = true, UseLayoutRounding = true,
@@ -278,7 +284,11 @@ namespace YdenRestore
             BuildSwatches();
             LoadSettingsUi();
             Refresh();
-            if (!shotMode) SetupTray();
+            if (!shotMode)
+            {
+                SetupTray();
+                try { Watcher = new AutoRouteWatcher(this); } catch { }
+            }
             Microsoft.Win32.SystemEvents.UserPreferenceChanged += delegate { Win.Dispatcher.BeginInvoke(new Action(delegate { if (Cfg.theme == "system") ApplyTheme(); })); };
         }
 
@@ -312,7 +322,7 @@ namespace YdenRestore
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
         [DllImport("shell32.dll")] static extern void SetCurrentProcessExplicitAppUserModelID([MarshalAs(UnmanagedType.LPWStr)] string id);
 
-        public static void SetAppId() { try { SetCurrentProcessExplicitAppUserModelID("Yden.Restore.App"); } catch { } }
+        public static void SetAppId() { try { SetCurrentProcessExplicitAppUserModelID("Betta.FileExplorer.App"); } catch { } }
 
         bool SystemDark()
         {
@@ -390,6 +400,7 @@ namespace YdenRestore
             F<RadioButton>("NavInsights").Checked += delegate { if (!navSync) ShowPage("insights"); };
             F<RadioButton>("NavActivity").Checked += delegate { if (!navSync) ShowPage("activity"); };
             F<RadioButton>("NavSettings").Checked += delegate { if (!navSync) ShowPage("settings"); };
+            F<RadioButton>("NavHelp").Checked += delegate { if (!navSync) ShowPage("help"); };
             F<Button>("BtnPalette").Click += delegate { TogglePalette(); };
             F<Button>("BtnOrb").Click += delegate { ShowOrb(); };
             F<Button>("BtnDriveWeb").Click += delegate { OpenWebDrive(); };
@@ -416,7 +427,13 @@ namespace YdenRestore
             };
             var list = F<ListBox>("FileList");
             list.SelectionChanged += delegate { UpdateInspector(); UpdateSelCount(); };
-            list.MouseDoubleClick += delegate { var s = list.SelectedItem as FileItem; if (s != null) RestoreItems(new[] { s }); };
+            list.MouseDoubleClick += delegate
+            {
+                var s = list.SelectedItem as FileItem;
+                if (s == null) return;
+                if (s.State == VaultState.InVault) RestoreItems(new[] { s });
+                else OpenTarget(s);
+            };
             list.ContextMenu = null;
             list.PreviewMouseRightButtonDown += delegate(object o, MouseButtonEventArgs e)
             {
@@ -427,6 +444,8 @@ namespace YdenRestore
             };
             list.PreviewMouseRightButtonUp += delegate(object o, MouseButtonEventArgs e) { ShowRowMenu(); };
 
+            F<Button>("BtnAutoRoute").Click += delegate { RunAutoRoute(); };
+            F<Button>("BtnProject").Click += delegate { ShowProjectMenu(); };
             F<Button>("BtnRestoreSel").Click += delegate { RestoreItems(Targets()); };
             F<Button>("BtnRestashSel").Click += delegate { RestashItems(Targets()); };
             F<Button>("BtnRestoreAll").Click += delegate { RestoreAll(); };
@@ -487,6 +506,29 @@ namespace YdenRestore
             F<CheckBox>("TglKeep").Click += delegate { Cfg.keep_cloud_copy = F<CheckBox>("TglKeep").IsChecked == true; SaveCfg(); };
             F<CheckBox>("TglConfirm").Click += delegate { Cfg.confirm_remove = F<CheckBox>("TglConfirm").IsChecked == true; SaveCfg(); };
             F<CheckBox>("TglFloat").Click += delegate { Cfg.start_as_float = F<CheckBox>("TglFloat").IsChecked == true; SaveCfg(); };
+            F<CheckBox>("TglAutoRoute").Click += delegate
+            {
+                bool enabled = F<CheckBox>("TglAutoRoute").IsChecked == true;
+                Cfg.auto_route_downloads = enabled;
+                if (Watcher != null) Watcher.IsEnabled = enabled;
+                SaveCfg();
+                Toast(enabled ? "⚡ Auto-routing downloads: Enabled" : "Auto-routing downloads: Disabled");
+            };
+            F<CheckBox>("TglKeepLocal").Click += delegate
+            {
+                bool enabled = F<CheckBox>("TglKeepLocal").IsChecked == true;
+                Cfg.keep_local_on_route = enabled;
+                SaveCfg();
+                Toast(enabled ? "Safe Tether: Keeping local file for editing while syncing to vault" : "Auto-Routing: Moving file directly to cloud vault to free local space");
+            };
+            F<Button>("BtnSetProjectDrl").Click += delegate { SetActiveProject("DRL"); };
+            F<Button>("BtnSetProjectLnr").Click += delegate { SetActiveProject("LNR"); };
+            F<Button>("BtnSetProjectRkb").Click += delegate { SetActiveProject("RKB"); };
+            F<Button>("BtnSetProjectBnd").Click += delegate { SetActiveProject("BND"); };
+            F<Button>("BtnSetProjectEvs").Click += delegate { SetActiveProject("EVS"); };
+            F<Button>("BtnSetProjectJlt").Click += delegate { SetActiveProject("JLT"); };
+            F<Button>("BtnSetProjectEed").Click += delegate { SetActiveProject("EED"); };
+            F<Button>("BtnSetProjectNone").Click += delegate { SetActiveProject(null); };
 
             // progress + dialog
             F<Button>("OpCancel").Click += delegate { if (cts != null) cts.Cancel(); F<Button>("OpCancel").IsEnabled = false; };
@@ -562,7 +604,10 @@ namespace YdenRestore
             F<CheckBox>("TglFloat").IsChecked = Cfg.start_as_float;
             int mb = Cfg.min_scan_mb;
             F<RadioButton>(mb <= 10 ? "Min10" : mb <= 50 ? "Min50" : mb <= 100 ? "Min100" : mb <= 500 ? "Min500" : "Min1000").IsChecked = true;
+            F<CheckBox>("TglAutoRoute").IsChecked = Cfg.auto_route_downloads;
+            F<CheckBox>("TglKeepLocal").IsChecked = Cfg.keep_local_on_route;
             UpdateVaultUi();
+            UpdateProjectUi();
             loadingUi = false;
         }
 
@@ -570,6 +615,73 @@ namespace YdenRestore
         {
             F<TextBlock>("SetVaultPath").Text = Engine.VaultPath;
             F<TextBlock>("SetVaultInfo").Text = vaultError != null ? "⚠ " + vaultError : (Cfg.custom_vault_path == null || Cfg.custom_vault_path == "" ? "Default location" : "Custom location");
+        }
+
+        public void SetActiveProject(string proj)
+        {
+            Cfg.active_project = string.IsNullOrWhiteSpace(proj) ? null : proj.Trim();
+            SaveCfg();
+            UpdateProjectUi();
+            Toast(string.IsNullOrEmpty(Cfg.active_project) ? "Active project cleared" : "Active project set to: " + Cfg.active_project);
+        }
+
+        public void UpdateProjectUi()
+        {
+            string p = Cfg != null ? Cfg.active_project : null;
+            var btn = F<Button>("BtnProject");
+            if (btn != null)
+            {
+                btn.Content = string.IsNullOrEmpty(p) ? "🏷️ Project: None" : "🏷️ Project: " + p;
+            }
+            var desc = F<TextBlock>("SetProjectDesc");
+            if (desc != null)
+            {
+                desc.Text = string.IsNullOrEmpty(p)
+                    ? "Current: None (files routed by category rules)"
+                    : "Current: " + p + " (files are auto-named and stored in " + p + " folder)";
+            }
+        }
+
+        void ShowProjectMenu()
+        {
+            var btn = F<Button>("BtnProject");
+            var m = new ContextMenu();
+            string cur = Cfg != null ? Cfg.active_project : null;
+
+            m.Items.Add(Mi("🎬 Switch to LNR (Equipment & Haulage)" + (cur == "LNR" ? "  ✓" : ""), delegate { SetActiveProject("LNR"); }));
+            m.Items.Add(Mi("📦 Switch to DRL (DreLorde Distributors)" + (cur == "DRL" ? "  ✓" : ""), delegate { SetActiveProject("DRL"); }));
+            m.Items.Add(Mi("🚚 Switch to RKB (RKB Couriers)" + (cur == "RKB" ? "  ✓" : ""), delegate { SetActiveProject("RKB"); }));
+            m.Items.Add(Mi("🎉 Switch to BND (Bendeani's Events)" + (cur == "BND" ? "  ✓" : ""), delegate { SetActiveProject("BND"); }));
+            m.Items.Add(Mi("🎨 Switch to EVS (Evolve Signs)" + (cur == "EVS" ? "  ✓" : ""), delegate { SetActiveProject("EVS"); }));
+            m.Items.Add(Mi("🚗 Switch to JLT (Jamark Transport)" + (cur == "JLT" ? "  ✓" : ""), delegate { SetActiveProject("JLT"); }));
+            m.Items.Add(Mi("🚀 Switch to EED (ElevEden Brand)" + (cur == "EED" ? "  ✓" : ""), delegate { SetActiveProject("EED"); }));
+            m.Items.Add(Mi("❌ Clear Project (None)" + (string.IsNullOrEmpty(cur) ? "  ✓" : ""), delegate { SetActiveProject(null); }));
+            m.Items.Add(new Separator());
+
+            bool keepOn = Cfg != null && Cfg.keep_local_on_route;
+            m.Items.Add(Mi(keepOn ? "🛡️ Keep Local Copy (Editing Mode): On" : "⚡ Direct Vault Move (Free Space): On", delegate
+            {
+                bool next = !keepOn;
+                Cfg.keep_local_on_route = next;
+                SaveCfg();
+                LoadSettingsUi();
+                Toast(next ? "Safe Tether: Files stay local for editing while backing up" : "Direct Move: Files moved to vault to free disk immediately");
+            }));
+
+            bool autoOn = Watcher != null && Watcher.IsEnabled;
+            m.Items.Add(Mi(autoOn ? "⚡ Real-Time Auto-Routing: Active" : "⏸️ Real-Time Auto-Routing: Paused", delegate
+            {
+                bool next = !autoOn;
+                Cfg.auto_route_downloads = next;
+                if (Watcher != null) Watcher.IsEnabled = next;
+                SaveCfg();
+                LoadSettingsUi();
+                Toast(next ? "⚡ Real-time auto-routing activated" : "⏸️ Real-time auto-routing paused");
+            }));
+
+            m.PlacementTarget = btn;
+            m.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            m.IsOpen = true;
         }
 
         void BuildSwatches()
@@ -601,6 +713,7 @@ namespace YdenRestore
                 case "insights": return F<UIElement>("PageInsights");
                 case "activity": return F<UIElement>("PageActivity");
                 case "settings": return F<UIElement>("PageSettings");
+                case "help": return F<UIElement>("PageHelp");
                 default: return F<UIElement>("PageLibrary");
             }
         }
@@ -609,7 +722,7 @@ namespace YdenRestore
         {
             if (page != p || shotMode)
             {
-                foreach (var n in new[] { "library", "scan", "insights", "activity", "settings" }) PageEl(n).Visibility = Visibility.Collapsed;
+                foreach (var n in new[] { "library", "scan", "insights", "activity", "settings", "help" }) PageEl(n).Visibility = Visibility.Collapsed;
             }
             page = p;
             var el = PageEl(p);
@@ -621,7 +734,7 @@ namespace YdenRestore
                 var tt = el.RenderTransform as TranslateTransform;
                 if (tt != null) tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(16, 0, TimeSpan.FromMilliseconds(320)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
             }
-            string nav = p == "scan" ? "NavScan" : p == "insights" ? "NavInsights" : p == "activity" ? "NavActivity" : p == "settings" ? "NavSettings" : "NavLibrary";
+            string nav = p == "scan" ? "NavScan" : p == "insights" ? "NavInsights" : p == "activity" ? "NavActivity" : p == "settings" ? "NavSettings" : p == "help" ? "NavHelp" : "NavLibrary";
             navSync = true; F<RadioButton>(nav).IsChecked = true; navSync = false;
             if (p == "insights") UpdateInsights();
             if (p == "activity") UpdateActivity();
@@ -827,6 +940,132 @@ namespace YdenRestore
                 box.Opacity = 0;
                 box.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
             }
+        }
+
+        public void OpenTarget(FileItem it)
+        {
+            if (it == null) return;
+            try
+            {
+                string target = File.Exists(it.OriginalPath) ? it.OriginalPath : System.IO.Path.Combine(Engine.VaultPath, it.Key);
+                if (File.Exists(target))
+                {
+                    Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+                }
+                else
+                {
+                    Toast("File not found on disk or vault: " + it.Name, true);
+                }
+            }
+            catch (Exception ex)
+            {
+                Toast("Could not open: " + ex.Message, true);
+            }
+        }
+
+        public void RunAutoRoute()
+        {
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string desktop = System.IO.Path.Combine(home, "Desktop");
+            string downloads = System.IO.Path.Combine(home, "Downloads");
+
+            var candidates = new List<string>();
+            var scannedDirs = new[] { desktop, downloads };
+            string project = Cfg != null ? Cfg.active_project : null;
+
+            foreach (var d in scannedDirs)
+            {
+                if (!Directory.Exists(d)) continue;
+                try
+                {
+                    foreach (var f in Directory.GetFiles(d))
+                    {
+                        if (SmartRouter.IsSafetyShielded(f)) continue;
+
+                        string ext = Path.GetExtension(f);
+                        bool isMedia = Util.KindOf(ext) != "Other";
+                        var r = SmartRouter.FindRule(f);
+                        var comp = SmartRouter.FindCompany(f, project);
+                        if (r != null || comp != null || isMedia || (!string.IsNullOrEmpty(project) && d.EndsWith("Downloads", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            candidates.Add(f);
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            if (candidates.Count == 0)
+            {
+                Toast("No files in Desktop or Downloads match routing rules right now.");
+                return;
+            }
+
+            long totalBytes = 0;
+            foreach (var f in candidates)
+            {
+                try { totalBytes += new FileInfo(f).Length; } catch { }
+            }
+
+            bool keepLocal = Cfg != null && Cfg.keep_local_on_route;
+            string targetDesc = !string.IsNullOrEmpty(project)
+                ? "Project '" + project + "' & 7 company profiles"
+                : "7 company profiles (DRL, LNR, RKB, BND, EVS, JLT, EED)";
+            string modeExplain = keepLocal
+                ? "Files will be standardized and backed up to Google Drive with 1-click restore tethers, while keeping your local files in place for editing."
+                : "Files will be standardized, backed up to Google Drive, and deleted locally to free C: drive space immediately.";
+
+            ShowDialog("⚡ Auto-Route " + candidates.Count + " files?",
+                "Found " + candidates.Count + " files (" + Util.FormatSize(totalBytes) + ") in Desktop & Downloads matching " + targetDesc + ".\n\n" + modeExplain,
+                "Auto-Route Now", "Cancel", delegate
+                {
+                    RunOp("⚡ Auto-routing to cloud vault", delegate(OpContext ctx)
+                    {
+                        var opRes = new OpResult();
+                        foreach (var f in candidates)
+                        {
+                            ctx.Token.ThrowIfCancellationRequested();
+                            if (!File.Exists(f)) continue;
+
+                            string dir = Path.GetDirectoryName(f);
+                            string oldName = Path.GetFileName(f);
+                            string newName = SmartRouter.FormatFileName(oldName, project);
+                            string finalPath = f;
+
+                            if (!string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase))
+                            {
+                                string target = Path.Combine(dir, newName);
+                                target = AutoRouteWatcher.GetUniqueLocalPath(target);
+                                try { File.Move(f, target); finalPath = target; } catch { finalPath = f; }
+                            }
+
+                            string sub = SmartRouter.ResolveSubfolder(finalPath, project);
+                            var subR = Engine.Stash(new[] { finalPath }, ctx, sub, keepLocal);
+                            opRes.Ok += subR.Ok;
+                            opRes.Failed += subR.Failed;
+                            opRes.Bytes += subR.Bytes;
+                            opRes.Keys.AddRange(subR.Keys);
+                            opRes.Errors.AddRange(subR.Errors);
+                        }
+                        return opRes;
+                    }, delegate(OpResult r)
+                    {
+                        if (!keepLocal) { Cfg.lifetime_freed += r.Bytes; SaveCfg(); }
+                        if (r.Ok > 0)
+                        {
+                            lastBatch = r.Keys.ToList();
+                            string tag = !string.IsNullOrEmpty(project) ? "[" + project + "] " : "";
+                            string logMsg = keepLocal
+                                ? "Auto-routed & tethered " + tag + r.Ok + (r.Ok == 1 ? " file" : " files")
+                                : "Auto-routed " + tag + r.Ok + (r.Ok == 1 ? " file" : " files");
+                            log.Add("route", logMsg, r.Bytes);
+                        }
+                        string reportDesc = keepLocal
+                            ? "Backed up " + Util.FormatSize(r.Bytes) + " to cloud (Local files kept for editing)"
+                            : "Freed " + Util.FormatSize(r.Bytes) + " from C: drive";
+                        Report(r, "⚡ Auto-routed", reportDesc);
+                    });
+                });
         }
 
         // ---------- operations ----------
@@ -1172,15 +1411,27 @@ namespace YdenRestore
             if (sel.Count == 0) return;
             var one = sel.Count == 1 ? sel[0] : null;
             var m = MakeMenu();
-            m.Items.Add(Mi("Restore", delegate { RestoreItems(sel); }));
+            if (one != null)
+            {
+                m.Items.Add(Mi("▶  Open file", delegate { OpenTarget(one); }));
+                m.Items.Add(new Separator());
+            }
+            m.Items.Add(Mi("Restore to original place", delegate { RestoreItems(sel); }));
             m.Items.Add(Mi("Free local copy (re-stash)", delegate { RestashItems(sel); }));
             m.Items.Add(new Separator());
             if (one != null)
             {
                 m.Items.Add(Mi("Show in vault folder", delegate { RevealFile(System.IO.Path.Combine(Engine.VaultPath, one.Key), Engine.VaultPath); }));
                 m.Items.Add(Mi("Show original folder", delegate { RevealFile(one.OriginalPath, System.IO.Path.GetDirectoryName(one.OriginalPath)); }));
+                m.Items.Add(Mi("Copy file name", delegate { try { Clipboard.SetText(one.Name); Toast("File name copied"); } catch { } }));
                 m.Items.Add(Mi("Copy original path", delegate { try { Clipboard.SetText(one.OriginalPath); Toast("Path copied"); } catch { } }));
                 m.Items.Add(Mi("Copy vault path", delegate { try { Clipboard.SetText(System.IO.Path.Combine(Engine.VaultPath, one.Key)); Toast("Path copied"); } catch { } }));
+                var rule = SmartRouter.FindRule(one.OriginalPath ?? one.Name);
+                if (rule != null)
+                {
+                    m.Items.Add(new Separator());
+                    m.Items.Add(Mi("⚡ Rule: " + rule.Name + " (" + rule.Category + ")", delegate { Toast("Route: " + rule.Name + " -> " + rule.Subfolder); }));
+                }
                 m.Items.Add(new Separator());
             }
             m.Items.Add(Mi("Remove entry…", delegate { RemoveItems(sel); }));
@@ -1293,6 +1544,7 @@ namespace YdenRestore
             string q = F<TextBox>("PalBox").Text.Trim();
             var cmds = new List<PalItem>
             {
+                new PalItem { Glyph = "⚡", Title = "Auto-Route & Clean Desktop / Downloads", Hint = "Ctrl+R", Run = RunAutoRoute },
                 new PalItem { Glyph = "", Title = "Add files to vault…", Hint = "Ctrl+O", Run = PickFiles },
                 new PalItem { Glyph = "", Title = "Add folder to vault…", Run = PickFolder },
                 new PalItem { Glyph = "", Title = "Run Smart Scan", Run = delegate { ShowPage("scan"); RunScan(); } },
@@ -1307,6 +1559,7 @@ namespace YdenRestore
                 new PalItem { Glyph = "", Title = "Go to Insights", Hint = "Ctrl+3", Run = delegate { ShowPage("insights"); } },
                 new PalItem { Glyph = "", Title = "Go to Activity", Hint = "Ctrl+4", Run = delegate { ShowPage("activity"); } },
                 new PalItem { Glyph = "", Title = "Open Settings", Hint = "Ctrl+5", Run = delegate { ShowPage("settings"); } },
+                new PalItem { Glyph = "", Title = "Open Help & Guide", Hint = "F1 / Ctrl+6", Run = delegate { ShowPage("help"); } },
                 new PalItem { Glyph = "", Title = "Refresh library", Hint = "F5", Run = Refresh }
             };
             var res = new List<PalItem>();
@@ -1345,6 +1598,7 @@ namespace YdenRestore
             }
             if (F<Grid>("PaletteLayer").Visibility == Visibility.Visible && !(ctrl && e.Key == Key.K)) return;
             if (ctrl && e.Key == Key.K) { TogglePalette(); e.Handled = true; }
+            else if (ctrl && e.Key == Key.R && !typing) { RunAutoRoute(); e.Handled = true; }
             else if (ctrl && e.Key == Key.O) { PickFiles(); e.Handled = true; }
             else if (ctrl && e.Key == Key.F) { ShowPage("library"); F<TextBox>("SearchBox").Focus(); F<TextBox>("SearchBox").SelectAll(); e.Handled = true; }
             else if (ctrl && e.Key == Key.Z && !typing) { Undo(); e.Handled = true; }
@@ -1354,6 +1608,7 @@ namespace YdenRestore
             else if (ctrl && e.Key == Key.D3) { ShowPage("insights"); e.Handled = true; }
             else if (ctrl && e.Key == Key.D4) { ShowPage("activity"); e.Handled = true; }
             else if (ctrl && (e.Key == Key.D5 || e.Key == Key.OemComma)) { ShowPage("settings"); e.Handled = true; }
+            else if ((ctrl && e.Key == Key.D6) || e.Key == Key.F1) { ShowPage("help"); e.Handled = true; }
             else if (e.Key == Key.Delete && !typing && page == "library") { RemoveItems(Targets()); e.Handled = true; }
         }
 
@@ -1362,9 +1617,9 @@ namespace YdenRestore
         {
             try
             {
-                tray = new System.Windows.Forms.NotifyIcon { Icon = AppIcon.Icon(32), Text = "Yden Restore", Visible = true };
+                tray = new System.Windows.Forms.NotifyIcon { Icon = AppIcon.Icon(32), Text = "Betta File Explorer", Visible = true };
                 var menu = new System.Windows.Forms.ContextMenuStrip();
-                menu.Items.Add("Open Yden Restore", null, delegate { Win.Dispatcher.BeginInvoke(new Action(ShowDashboard)); });
+                menu.Items.Add("Open Betta File Explorer", null, delegate { Win.Dispatcher.BeginInvoke(new Action(ShowDashboard)); });
                 menu.Items.Add("Show floating orb", null, delegate { Win.Dispatcher.BeginInvoke(new Action(ShowOrb)); });
                 menu.Items.Add("Open vault folder", null, delegate { Win.Dispatcher.BeginInvoke(new Action(OpenVault)); });
                 menu.Items.Add("-");
@@ -1422,6 +1677,7 @@ namespace YdenRestore
             quitting = true;
             if (tray != null) { tray.Visible = false; tray.Dispose(); }
             if (orb != null) orb.Close();
+            if (Watcher != null) { try { Watcher.Dispose(); } catch { } Watcher = null; }
             SaveCfg();
             Application.Current.Shutdown();
         }

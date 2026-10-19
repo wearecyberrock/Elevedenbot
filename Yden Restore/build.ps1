@@ -8,7 +8,7 @@ $ico = Join-Path $out "app.ico"
 $refs = @("$wpf\PresentationFramework.dll","$wpf\PresentationCore.dll","$wpf\WindowsBase.dll","$fw\System.Xaml.dll","$fw\System.Web.Extensions.dll","$fw\System.Windows.Forms.dll","$fw\System.Drawing.dll","$fw\System.Core.dll","$fw\System.dll") | % { "/r:$_" }
 $srcs = Get-ChildItem "$root\src\*.cs" | % FullName
 function Build($exe, $withIcon) {
-  $a = @("/nologo","/target:winexe","/optimize+","/out:$exe","/resource:$root\src\main.xaml,main.xaml") + $refs
+  $a = @("/nologo","/target:winexe","/main:YdenRestore.Program","/optimize+","/out:$exe","/resource:$root\src\main.xaml,main.xaml") + $refs
   if ($withIcon) { $a += "/win32icon:$ico" }
   & $csc @a @srcs
   if ($LASTEXITCODE -ne 0) { throw "compile failed" }
@@ -16,6 +16,35 @@ function Build($exe, $withIcon) {
 $tmp = Join-Path $out "stage1.exe"
 Build $tmp $false
 Start-Process $tmp -ArgumentList "--make-icon","`"$ico`"" -Wait
-Build (Join-Path $out "Yden Restore.exe") $true
+$guiExe = Join-Path $out "Betta File Explorer.exe"
+Build $guiExe $true
+Copy-Item $guiExe (Join-Path $out "Yden Restore.exe") -Force
 Remove-Item $tmp -ErrorAction SilentlyContinue
-Write-Host "BUILD OK"
+
+# Build CLI tool (betta.exe, bfe.exe, yden.exe)
+$cliExe = Join-Path $out "betta.exe"
+$cliA = @("/nologo","/target:exe","/main:YdenRestore.CliProgram","/optimize+","/out:$cliExe") + $refs
+& $csc @cliA @srcs
+if ($LASTEXITCODE -ne 0) { throw "CLI compile failed" }
+Copy-Item $cliExe (Join-Path $out "bfe.exe") -Force
+Copy-Item $cliExe (Join-Path $out "yden.exe") -Force
+
+# Deploy to Desktop
+Copy-Item $guiExe "C:\Users\shaki\Desktop\Betta File Explorer.exe" -Force
+Copy-Item $cliExe "C:\Users\shaki\Desktop\betta.exe" -Force
+Copy-Item (Join-Path $out "bfe.exe") "C:\Users\shaki\Desktop\bfe.exe" -Force
+
+# Deploy to global PATH
+$binDir = "C:\Users\shaki\bin"
+if (Test-Path $binDir) {
+  Copy-Item $cliExe (Join-Path $binDir "betta.exe") -Force
+  Copy-Item (Join-Path $out "bfe.exe") (Join-Path $binDir "bfe.exe") -Force
+  Copy-Item (Join-Path $out "yden.exe") (Join-Path $binDir "yden.exe") -Force
+}
+$winApps = "C:\Users\shaki\AppData\Local\Microsoft\WindowsApps"
+if (Test-Path $winApps) {
+  Copy-Item $cliExe (Join-Path $winApps "betta.exe") -Force -ErrorAction SilentlyContinue
+  Copy-Item (Join-Path $out "bfe.exe") (Join-Path $winApps "bfe.exe") -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host "BUILD OK - Built & Deployed Betta File Explorer.exe and CLI tools (betta.exe, bfe.exe, yden.exe)"

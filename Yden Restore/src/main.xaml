@@ -268,7 +268,7 @@
           <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE753;" FontSize="20" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-          <TextBlock Text="Yden Restore" FontSize="16" FontWeight="Bold"/>
+          <TextBlock Text="Betta File Explorer" FontSize="16" FontWeight="Bold"/>
           <TextBlock x:Name="BrandSub" Text="Cloud media vault" Style="{StaticResource Sub}" FontSize="11"/>
         </StackPanel>
       </StackPanel>
@@ -279,6 +279,7 @@
         <RadioButton x:Name="NavInsights" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE9D9;" Content="Insights"/>
         <RadioButton x:Name="NavActivity" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE81C;" Content="Activity"/>
         <RadioButton x:Name="NavSettings" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE713;" Content="Settings"/>
+        <RadioButton x:Name="NavHelp" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE897;" Content="Help &amp; Guide"/>
       </StackPanel>
 
       <!-- freed-space card -->
@@ -435,7 +436,9 @@
         <Border Grid.Row="3" Style="{StaticResource Card}" Padding="10" CornerRadius="14" Margin="0,10,0,20">
           <Grid>
             <StackPanel Orientation="Horizontal">
-              <Button x:Name="BtnRestoreSel" Style="{StaticResource Primary}" Content="Restore Selected" Margin="0,0,8,0"/>
+              <Button x:Name="BtnAutoRoute" Style="{StaticResource Primary}" Content="⚡ Auto-Route" Margin="0,0,8,0" ToolTip="Scan Desktop and Downloads, route by keyword to Google Drive subfolders, and free C: drive space"/>
+              <Button x:Name="BtnProject" Style="{StaticResource Pill}" Content="🏷️ Project: LNR" Margin="0,0,8,0" ToolTip="Set active project ID (e.g. LNR). New files will be auto-named and routed here."/>
+              <Button x:Name="BtnRestoreSel" Style="{StaticResource Pill}" Content="Restore Selected" Margin="0,0,8,0"/>
               <Button x:Name="BtnRestashSel" Style="{StaticResource Pill}" Content="Free Local Copy" Margin="0,0,8,0"/>
               <Button x:Name="BtnRestoreAll" Style="{StaticResource Pill}" Content="Restore All" Margin="0,0,8,0"/>
               <Button x:Name="BtnRestashAll" Style="{StaticResource Pill}" Content="Re-Stash All Restored" Margin="0"/>
@@ -594,7 +597,7 @@
         <Grid Margin="0,0,0,16">
           <StackPanel>
             <TextBlock Text="Activity" Style="{StaticResource H1}"/>
-            <TextBlock Text="Everything Yden Restore has done for you." Style="{StaticResource Sub}" Margin="0,2,0,0"/>
+            <TextBlock Text="Everything Betta File Explorer has done for you." Style="{StaticResource Sub}" Margin="0,2,0,0"/>
           </StackPanel>
           <Button x:Name="BtnClearLog" Style="{StaticResource Pill}" Content="Clear History" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0"/>
         </Grid>
@@ -625,7 +628,7 @@
         <ScrollViewer.RenderTransform><TranslateTransform/></ScrollViewer.RenderTransform>
         <StackPanel Margin="0,0,6,24" MaxWidth="760" HorizontalAlignment="Left">
           <TextBlock Text="Settings" Style="{StaticResource H1}"/>
-          <TextBlock Text="Make Yden Restore yours." Style="{StaticResource Sub}" Margin="0,2,0,18"/>
+          <TextBlock Text="Make Betta File Explorer yours." Style="{StaticResource Sub}" Margin="0,2,0,18"/>
 
           <Border Style="{StaticResource Card}" Margin="0,0,0,14">
             <StackPanel>
@@ -689,11 +692,248 @@
             </StackPanel>
           </Border>
 
+          <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+            <StackPanel>
+              <TextBlock Text="AUTO-ROUTING &amp; PROJECTS" Style="{StaticResource Cap}"/>
+              <Grid Margin="0,12,0,0">
+                <StackPanel><TextBlock Text="Auto-route browser downloads in real time" FontWeight="Medium"/><TextBlock Text="Watches Downloads and Desktop, auto-names files, and moves them to cloud vault." Style="{StaticResource Sub}" FontSize="12"/></StackPanel>
+                <CheckBox x:Name="TglAutoRoute" Style="{StaticResource Switch}" HorizontalAlignment="Right"/>
+              </Grid>
+              <Grid Margin="0,14,0,0">
+                <StackPanel>
+                  <TextBlock Text="Keep local copy while editing (Safe Tether)" FontWeight="Medium"/>
+                  <TextBlock Text="Caches files locally in Downloads/Desktop while syncing to Google Drive. Free local copy when editing is done." Style="{StaticResource Sub}" FontSize="12"/>
+                </StackPanel>
+                <CheckBox x:Name="TglKeepLocal" Style="{StaticResource Switch}" HorizontalAlignment="Right"/>
+              </Grid>
+              <Grid Margin="0,14,0,0">
+                <StackPanel><TextBlock Text="Active Project ID" FontWeight="Medium"/><TextBlock x:Name="SetProjectDesc" Text="Current: LNR (files are auto-named and stored in LNR folder)" Style="{StaticResource Sub}" FontSize="12"/></StackPanel>
+                <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right" MaxWidth="380">
+                  <Button x:Name="BtnSetProjectDrl" Style="{StaticResource Pill}" Content="DRL" Padding="7,3" Margin="2"/>
+                  <Button x:Name="BtnSetProjectLnr" Style="{StaticResource Pill}" Content="LNR" Padding="7,3" Margin="2"/>
+                  <Button x:Name="BtnSetProjectRkb" Style="{StaticResource Pill}" Content="RKB" Padding="7,3" Margin="2"/>
+                  <Button x:Name="BtnSetProjectBnd" Style="{StaticResource Pill}" Content="BND" Padding="7,3" Margin="2"/>
+                  <Button x:Name="BtnSetProjectEvs" Style="{StaticResource Pill}" Content="EVS" Padding="7,3" Margin="2"/>
+                  <Button x:Name="BtnSetProjectJlt" Style="{StaticResource Pill}" Content="JLT" Padding="7,3" Margin="2"/>
+                  <Button x:Name="BtnSetProjectEed" Style="{StaticResource Pill}" Content="EED" Padding="7,3" Margin="2"/>
+                  <Button x:Name="BtnSetProjectNone" Style="{StaticResource Pill}" Content="None" Padding="7,3" Margin="2"/>
+                </WrapPanel>
+              </Grid>
+            </StackPanel>
+          </Border>
+
           <Border Style="{StaticResource Card}">
             <StackPanel>
               <TextBlock Text="ABOUT" Style="{StaticResource Cap}"/>
-              <TextBlock Text="Yden Restore 2.0" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,2"/>
-              <TextBlock Text="Shortcuts:  Ctrl+K quick actions · Ctrl+O add files · Ctrl+F search · Ctrl+Z undo · F5 refresh · Ctrl+1–5 pages" Style="{StaticResource Sub}" TextWrapping="Wrap"/>
+              <TextBlock Text="Betta File Explorer 2.0" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,2"/>
+              <TextBlock Text="Shortcuts:  Ctrl+K quick actions · Ctrl+R auto-route · Ctrl+O add files · Ctrl+F search · Ctrl+Z undo · F5 refresh · F1/Ctrl+6 help · Ctrl+1–5 pages" Style="{StaticResource Sub}" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- ============ HELP & GUIDE ============ -->
+      <ScrollViewer x:Name="PageHelp" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" Margin="30,0,24,0">
+        <ScrollViewer.RenderTransform><TranslateTransform/></ScrollViewer.RenderTransform>
+        <StackPanel Margin="0,0,6,24" MaxWidth="760" HorizontalAlignment="Left">
+          <TextBlock Text="Help &amp; Guide" Style="{StaticResource H1}"/>
+          <TextBlock Text="Master Betta File Explorer: 2-stage hybrid routing, keyboard shortcuts, safety rules, and agent commands." Style="{StaticResource Sub}" Margin="0,2,0,18"/>
+
+          <!-- 2-STAGE HYBRID AUTO-ROUTING -->
+          <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+            <StackPanel>
+              <TextBlock Text="2-STAGE HYBRID AUTO-ROUTING ARCHITECTURE" Style="{StaticResource Cap}"/>
+              <TextBlock Text="How Betta organizes downloads for editing &amp; cloud backup:" FontSize="13" FontWeight="SemiBold" Margin="0,8,0,6"/>
+              
+              <Border Background="{DynamicResource SurfaceStrong}" CornerRadius="10" Padding="12" Margin="0,4,0,10">
+                <StackPanel>
+                  <TextBlock Text="Stage 1: Fuzzy Trigger Matching Layer" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                  <TextBlock Text="Editors and clients export files with messy, inconsistent names (e.g. 'lnr11v3', 'dre lord', 'nvtty', 'decor vs bendeani'). Betta matches against regex patterns and word boundaries (\b) so acronyms never trigger false matches (e.g. 'children' won't trigger 'dre')." Style="{StaticResource Sub}" TextWrapping="Wrap" Margin="0,2,0,0" FontSize="12"/>
+                </StackPanel>
+              </Border>
+
+              <Border Background="{DynamicResource SurfaceStrong}" CornerRadius="10" Padding="12" Margin="0,0,0,10">
+                <StackPanel>
+                  <TextBlock Text="Stage 2: Canonical Output Standardization Layer" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                  <TextBlock Text="Once detected, files are automatically renamed according to the standardized formula:&#x0a;[CLIENT_ID]_[FORMAT]_[DATE]_[ORIGINAL_NAME].[ext]&#x0a;Example: 'lnr11v3.mp4'  &#x2192;  'LNR_VID_20261018_V11-Certified-Operator.mp4'&#x0a;Formats: VID (video), AUD (audio), IMG (images), PRJ (projects/edits), DOC (documents), AST (assets)." Style="{StaticResource Sub}" TextWrapping="Wrap" Margin="0,2,0,0" FontSize="12"/>
+                </StackPanel>
+              </Border>
+
+              <Border Background="{DynamicResource SurfaceStrong}" CornerRadius="10" Padding="12">
+                <StackPanel>
+                  <TextBlock Text="Local Access While Editing (Safe Tether)" FontWeight="SemiBold" Foreground="#30D158"/>
+                  <TextBlock Text="Files are backed up to Google Drive and cataloged in locations.json (State: 'Both'). The clean, standardized file remains directly in your Downloads folder so you can import and edit it immediately in CapCut or Premiere. When finished editing, click 'Free local copy' to reclaim disk space while keeping your cloud vault backup safe!" Style="{StaticResource Sub}" TextWrapping="Wrap" Margin="0,2,0,0" FontSize="12"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <!-- CLIENT COMPANY MATRIX -->
+          <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+            <StackPanel>
+              <TextBlock Text="COMPANY ROUTING PROFILES (7 CLIENTS)" Style="{StaticResource Cap}"/>
+              <TextBlock Text="Configured clients, target vault folders, and triggers:" FontSize="13" FontWeight="SemiBold" Margin="0,8,0,8"/>
+              
+              <Grid Margin="0,4,0,6">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="65"/><ColumnDefinition Width="170"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="ID" FontWeight="Bold" Style="{StaticResource Cap}"/>
+                <TextBlock Grid.Column="1" Text="CLIENT NAME" FontWeight="Bold" Style="{StaticResource Cap}"/>
+                <TextBlock Grid.Column="2" Text="TARGET VAULT SUBFOLDERS" FontWeight="Bold" Style="{StaticResource Cap}"/>
+              </Grid>
+
+              <Separator Background="{DynamicResource Stroke}" Margin="0,2,0,8"/>
+
+              <Grid Margin="0,4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="65"/><ColumnDefinition Width="170"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Background="{DynamicResource SurfaceStrong}" CornerRadius="6" Padding="6,2" HorizontalAlignment="Left"><TextBlock Text="DRL" FontWeight="Bold" Foreground="{DynamicResource Accent}" FontSize="11"/></Border>
+                <TextBlock Grid.Column="1" Text="DreLorde Distributors" FontWeight="Medium" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="Clients/DreLorde Distributors/ (Videos, Project Files, Audio)" Style="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center"/>
+              </Grid>
+
+              <Grid Margin="0,4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="65"/><ColumnDefinition Width="170"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Background="{DynamicResource SurfaceStrong}" CornerRadius="6" Padding="6,2" HorizontalAlignment="Left"><TextBlock Text="LNR" FontWeight="Bold" Foreground="{DynamicResource Accent}" FontSize="11"/></Border>
+                <TextBlock Grid.Column="1" Text="LNR Equipment &amp; Haulage" FontWeight="Medium" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="Clients/LNR Equipment &amp; Haulage/ (Reels &amp; Videos, Raw Footage, Approved)" Style="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center"/>
+              </Grid>
+
+              <Grid Margin="0,4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="65"/><ColumnDefinition Width="170"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Background="{DynamicResource SurfaceStrong}" CornerRadius="6" Padding="6,2" HorizontalAlignment="Left"><TextBlock Text="RKB" FontWeight="Bold" Foreground="{DynamicResource Accent}" FontSize="11"/></Border>
+                <TextBlock Grid.Column="1" Text="RKB Couriers" FontWeight="Medium" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="Clients/RKB Couriers/ (Social Exports, Brand Assets)" Style="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center"/>
+              </Grid>
+
+              <Grid Margin="0,4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="65"/><ColumnDefinition Width="170"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Background="{DynamicResource SurfaceStrong}" CornerRadius="6" Padding="6,2" HorizontalAlignment="Left"><TextBlock Text="BND" FontWeight="Bold" Foreground="{DynamicResource Accent}" FontSize="11"/></Border>
+                <TextBlock Grid.Column="1" Text="Bendeani's Events" FontWeight="Medium" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="Clients/Bendeanis Events/ (Edited Reels, Audio)" Style="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center"/>
+              </Grid>
+
+              <Grid Margin="0,4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="65"/><ColumnDefinition Width="170"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Background="{DynamicResource SurfaceStrong}" CornerRadius="6" Padding="6,2" HorizontalAlignment="Left"><TextBlock Text="EVS" FontWeight="Bold" Foreground="{DynamicResource Accent}" FontSize="11"/></Border>
+                <TextBlock Grid.Column="1" Text="Evolve Signs" FontWeight="Medium" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="Clients/Evolve Signs/ (Mockups &amp; Videos)" Style="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center"/>
+              </Grid>
+
+              <Grid Margin="0,4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="65"/><ColumnDefinition Width="170"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Background="{DynamicResource SurfaceStrong}" CornerRadius="6" Padding="6,2" HorizontalAlignment="Left"><TextBlock Text="JLT" FontWeight="Bold" Foreground="{DynamicResource Accent}" FontSize="11"/></Border>
+                <TextBlock Grid.Column="1" Text="Jamark Luxury Transport" FontWeight="Medium" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="Clients/Jamark Luxury Transport/ (VIP Transport Reels)" Style="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center"/>
+              </Grid>
+
+              <Grid Margin="0,4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="65"/><ColumnDefinition Width="170"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Background="{DynamicResource SurfaceStrong}" CornerRadius="6" Padding="6,2" HorizontalAlignment="Left"><TextBlock Text="EED" FontWeight="Bold" Foreground="{DynamicResource Accent}" FontSize="11"/></Border>
+                <TextBlock Grid.Column="1" Text="ElevEden (Internal)" FontWeight="Medium" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="Internal/ElevEden Brand/ (Docs, Content)" Style="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center"/>
+              </Grid>
+
+              <Grid Margin="0,4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="65"/><ColumnDefinition Width="170"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Background="{DynamicResource SurfaceStrong}" CornerRadius="6" Padding="6,2" HorizontalAlignment="Left"><TextBlock Text="???" FontWeight="Bold" Foreground="#FF9F0A" FontSize="11"/></Border>
+                <TextBlock Grid.Column="1" Text="Unmatched / Other" FontWeight="Medium" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="Downloads/_Unsorted/ (Flagged UNKNOWN_ for quick assignment)" Style="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center"/>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- APP & INSTALLER SAFETY SHIELD -->
+          <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+            <StackPanel>
+              <TextBlock Text="APP &amp; INSTALLER SAFETY SHIELD" Style="{StaticResource Cap}"/>
+              <TextBlock Text="What happens when downloading software or setup files?" FontSize="13" FontWeight="SemiBold" Margin="0,8,0,4"/>
+              <TextBlock Text="Betta File Explorer includes a hardened Safety Shield. It strictly ignores and protects all system files, application installers, and executables. Your downloads will never be hijacked or moved if they match any of the following:" Style="{StaticResource Sub}" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,8"/>
+              
+              <TextBlock Text="&#x2022; Protected Extensions:  .exe, .msi, .bat, .cmd, .ps1, .vbs, .reg, .dll, .sys, .ini, .lnk, .iso, .dmg, .pkg, .appx, .msix, .torrent, .crdownload, .tmp, .part, .opdownload" Style="{StaticResource Sub}" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,2"/>
+              <TextBlock Text="&#x2022; Protected Keywords:  setup, installer, install, update, patch, driver, chrome, firefox, vlc, antigravity" Style="{StaticResource Sub}" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,2"/>
+              <TextBlock Text="&#x2022; Protected Lock Files:  ~$* (Office locks) and .* (Unix dotfiles)" Style="{StaticResource Sub}" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,0"/>
+            </StackPanel>
+          </Border>
+
+          <!-- KEYBOARD SHORTCUTS -->
+          <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+            <StackPanel>
+              <TextBlock Text="KEYBOARD SHORTCUTS" Style="{StaticResource Cap}"/>
+              <Grid Margin="0,10,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="Ctrl + K" FontWeight="SemiBold"/>
+                <TextBlock Grid.Column="1" Text="Open Quick Command Palette (run commands, jump to files)" Style="{StaticResource Sub}"/>
+              </Grid>
+              <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="Ctrl + R" FontWeight="SemiBold"/>
+                <TextBlock Grid.Column="1" Text="Run Auto-Routing scan on Downloads &amp; Desktop immediately" Style="{StaticResource Sub}"/>
+              </Grid>
+              <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="Ctrl + O" FontWeight="SemiBold"/>
+                <TextBlock Grid.Column="1" Text="Add media files to cloud vault" Style="{StaticResource Sub}"/>
+              </Grid>
+              <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="Ctrl + F" FontWeight="SemiBold"/>
+                <TextBlock Grid.Column="1" Text="Focus search box in Library" Style="{StaticResource Sub}"/>
+              </Grid>
+              <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="Ctrl + Z" FontWeight="SemiBold"/>
+                <TextBlock Grid.Column="1" Text="Undo last vault addition" Style="{StaticResource Sub}"/>
+              </Grid>
+              <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="F5" FontWeight="SemiBold"/>
+                <TextBlock Grid.Column="1" Text="Refresh library and sync status" Style="{StaticResource Sub}"/>
+              </Grid>
+              <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="F1 / Ctrl + 6" FontWeight="SemiBold"/>
+                <TextBlock Grid.Column="1" Text="Open this Help &amp; Guide page" Style="{StaticResource Sub}"/>
+              </Grid>
+              <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="Ctrl + 1–5" FontWeight="SemiBold"/>
+                <TextBlock Grid.Column="1" Text="Navigate pages: 1=Library, 2=Scan, 3=Insights, 4=Activity, 5=Settings" Style="{StaticResource Sub}"/>
+              </Grid>
+              <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="Delete" FontWeight="SemiBold"/>
+                <TextBlock Grid.Column="1" Text="Untrack selected item (files on disk/cloud are never deleted)" Style="{StaticResource Sub}"/>
+              </Grid>
+              <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="Escape" FontWeight="SemiBold"/>
+                <TextBlock Grid.Column="1" Text="Dismiss command palette, confirmation dialog, or file inspector" Style="{StaticResource Sub}"/>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- AGENT COMMAND REFERENCE -->
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock Text="AGENT &amp; CLI COMMANDS" Style="{StaticResource Cap}"/>
+              <TextBlock Text="Headless commands for scripts, terminal, and AI agents:" FontSize="13" FontWeight="SemiBold" Margin="0,8,0,4"/>
+              
+              <TextBlock Text="betta status" FontFamily="Consolas" FontWeight="SemiBold" Margin="0,4,0,0"/>
+              <TextBlock Text="Returns compact JSON with vault path, active project, and disk space." Style="{StaticResource Sub}" FontSize="12" Margin="0,0,0,6"/>
+
+              <TextBlock Text="betta set-project &lt;ID&gt;" FontFamily="Consolas" FontWeight="SemiBold" Margin="0,4,0,0"/>
+              <TextBlock Text="Sets active client prefix (e.g. LNR, DRL, RKB, BND, EVS, JLT, EED)." Style="{StaticResource Sub}" FontSize="12" Margin="0,0,0,6"/>
+
+              <TextBlock Text="betta auto-route-on  /  betta auto-route-off" FontFamily="Consolas" FontWeight="SemiBold" Margin="0,4,0,0"/>
+              <TextBlock Text="Enables or pauses the real-time file system watcher." Style="{StaticResource Sub}" FontSize="12" Margin="0,0,0,6"/>
+
+              <TextBlock Text="betta route [--project &lt;ID&gt;] [--keep-local]" FontFamily="Consolas" FontWeight="SemiBold" Margin="0,4,0,0"/>
+              <TextBlock Text="Standardizes names and routes files from Desktop and Downloads." Style="{StaticResource Sub}" FontSize="12" Margin="0,0,0,6"/>
+
+              <TextBlock Text="betta stash &lt;file&gt; [--route &lt;folder&gt;] [--keep-local]" FontFamily="Consolas" FontWeight="SemiBold" Margin="0,4,0,0"/>
+              <TextBlock Text="Vaults file, preserves CapCut tether in locations.json, and frees disk space." Style="{StaticResource Sub}" FontSize="12" Margin="0,0,0,6"/>
+
+              <TextBlock Text="betta restore &lt;key|--all&gt;" FontFamily="Consolas" FontWeight="SemiBold" Margin="0,4,0,0"/>
+              <TextBlock Text="Instantly restores vaulted files back to exact original paths." Style="{StaticResource Sub}" FontSize="12"/>
             </StackPanel>
           </Border>
         </StackPanel>

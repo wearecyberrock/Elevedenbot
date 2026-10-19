@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
+using System.Runtime.InteropServices;
 
 namespace YdenRestore
 {
@@ -191,11 +192,20 @@ namespace YdenRestore
 
     public static class Program
     {
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool AttachConsole(int dwProcessId);
+
         [STAThread]
         public static int Main(string[] args)
         {
             if (args.Length >= 2 && args[0] == "--make-icon") { AppIcon.WriteIco(args[1]); return 0; }
             if (args.Length >= 2 && args[0] == "--selftest") return SelfTest.Run(args[1]);
+
+            if (args.Length > 0 && args[0] != "--shot" && (args[0].StartsWith("--") || args[0].StartsWith("-") || args[0] == "status" || args[0] == "list" || args[0] == "stash" || args[0] == "restore" || args[0] == "route" || args[0] == "rules" || args[0] == "add-rule" || args[0] == "browse" || args[0] == "search" || args[0] == "open" || args[0] == "clean" || args[0] == "help" || args[0] == "set-project" || args[0] == "get-project" || args[0] == "clear-project" || args[0] == "auto-route-on" || args[0] == "auto-route-off" || args[0] == "instructions"))
+            {
+                AttachConsole(-1);
+                return AgentApi.Execute(args);
+            }
 
             bool shot = args.Length >= 2 && args[0] == "--shot";
             Mutex mtx = null;
@@ -203,13 +213,13 @@ namespace YdenRestore
             if (!shot)
             {
                 bool created;
-                mtx = new Mutex(true, "Yden.Restore.SingleInstance", out created);
+                mtx = new Mutex(true, "Betta.FileExplorer.SingleInstance", out created);
                 if (!created)
                 {
-                    try { EventWaitHandle.OpenExisting("Yden.Restore.Show").Set(); } catch { }
+                    try { EventWaitHandle.OpenExisting("Betta.FileExplorer.Show").Set(); } catch { }
                     return 0;
                 }
-                showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Yden.Restore.Show");
+                showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Betta.FileExplorer.Show");
             }
             else ShotRunner.Prepare(args[1]);
 

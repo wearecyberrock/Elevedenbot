@@ -1,0 +1,503 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+
+namespace YdenRestore
+{
+    public class ClientCompany
+    {
+        public string Id { get; set; }           // DRL, LNR, RKB, BND, EVS, JLT, EED
+        public string Name { get; set; }         // DreLorde Distributors, etc.
+        public string BaseFolder { get; set; }   // Clients\DreLorde Distributors, etc.
+        public List<string> Keywords { get; set; }
+        public List<string> ShortAcronyms { get; set; }
+
+        public ClientCompany()
+        {
+            Keywords = new List<string>();
+            ShortAcronyms = new List<string>();
+        }
+
+        public bool Matches(string fileName)
+        {
+            if (string.IsNullOrEmpty(fileName)) return false;
+            string fn = fileName.ToLowerInvariant();
+
+            // 1. Check multi-word and long trigger keywords (case-insensitive substring)
+            foreach (var kw in Keywords)
+            {
+                if (string.IsNullOrEmpty(kw)) continue;
+                if (fn.Contains(kw.ToLowerInvariant())) return true;
+            }
+
+            // 2. Check short acronyms using word boundaries / delimiters so "children" doesn't match "dre"
+            foreach (var ac in ShortAcronyms)
+            {
+                if (string.IsNullOrEmpty(ac)) continue;
+                string cleanAc = Regex.Escape(ac.ToLowerInvariant());
+                string pattern = @"(^|[\s\-_0-9\(\)\[\]\.])" + cleanAc + @"([\s\-_0-9\(\)\[\]\.]|$)";
+                if (Regex.IsMatch(fn, pattern, RegexOptions.IgnoreCase)) return true;
+            }
+
+            return false;
+        }
+
+        public string ResolveSubfolder(string ext, string fileName)
+        {
+            string e = (ext ?? "").ToLowerInvariant();
+            string fn = (fileName ?? "").ToLowerInvariant();
+
+            switch (Id)
+            {
+                case "DRL":
+                    if (SmartRouter.IsVideo(e)) return Path.Combine(BaseFolder, "Videos");
+                    if (SmartRouter.IsProject(e)) return Path.Combine(BaseFolder, "Project Files");
+                    if (SmartRouter.IsAudio(e)) return Path.Combine(BaseFolder, "Audio");
+                    return Path.Combine(BaseFolder, "Videos");
+
+                case "LNR":
+                    if (fn.Contains("approved") || fn.Contains("export") || fn.Contains("final") || fn.Contains("master"))
+                        return Path.Combine(BaseFolder, "Approved Exports");
+                    if (fn.Contains("raw") || fn.Contains("b-roll") || SmartRouter.IsImage(e))
+                        return Path.Combine(BaseFolder, "Raw Footage");
+                    if (SmartRouter.IsVideo(e) || SmartRouter.IsAudio(e))
+                        return Path.Combine(BaseFolder, "Reels & Videos");
+                    return Path.Combine(BaseFolder, "Reels & Videos");
+
+                case "RKB":
+                    if (SmartRouter.IsVideo(e)) return Path.Combine(BaseFolder, "Social Exports");
+                    return Path.Combine(BaseFolder, "Brand Assets");
+
+                case "BND":
+                    if (SmartRouter.IsAudio(e)) return Path.Combine(BaseFolder, "Audio");
+                    if (SmartRouter.IsVideo(e)) return Path.Combine(BaseFolder, "Edited Reels");
+                    return Path.Combine(BaseFolder, "Edited Reels");
+
+                case "EVS":
+                    return Path.Combine(BaseFolder, "Mockups & Videos");
+
+                case "JLT":
+                    return Path.Combine(BaseFolder, "VIP Transport Reels");
+
+                case "EED":
+                    if (SmartRouter.IsDoc(e)) return Path.Combine(BaseFolder, "Docs");
+                    return Path.Combine(BaseFolder, "Content");
+
+                default:
+                    return BaseFolder;
+            }
+        }
+    }
+
+    public class RouteRule
+    {
+        public string Name { get; set; }
+        public string Description { get; set; }
+        public List<string> Patterns { get; set; }
+        public string Subfolder { get; set; }
+        public string Category { get; set; }
+
+        public RouteRule()
+        {
+            Patterns = new List<string>();
+        }
+
+        public bool Matches(string filePath)
+        {
+            if (string.IsNullOrEmpty(filePath)) return false;
+            string fileName = Path.GetFileName(filePath);
+            string ext = Path.GetExtension(filePath);
+
+            foreach (string pat in Patterns)
+            {
+                if (string.IsNullOrEmpty(pat)) continue;
+                string p = pat.Trim();
+                if (p.StartsWith("*."))
+                {
+                    if (ext.Equals(p.Substring(1), StringComparison.OrdinalIgnoreCase)) return true;
+                }
+                else if (p.StartsWith("."))
+                {
+                    if (ext.Equals(p, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+                else if (p.Contains("*"))
+                {
+                    string regex = "^" + Regex.Escape(p).Replace("\\*", ".*") + "$";
+                    if (Regex.IsMatch(fileName, regex, RegexOptions.IgnoreCase)) return true;
+                }
+                else
+                {
+                    string pattern = @"(^|[\s\-_0-9\(\)\[\]\.])" + Regex.Escape(p) + @"([\s\-_0-9\(\)\[\]\.]|$)";
+                    if (Regex.IsMatch(fileName, pattern, RegexOptions.IgnoreCase) || fileName.IndexOf(p, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    public class RouterConfig
+    {
+        public List<RouteRule> Rules { get; set; }
+        public List<ClientCompany> Companies { get; set; }
+
+        public RouterConfig()
+        {
+            Rules = new List<RouteRule>();
+            Companies = new List<ClientCompany>();
+        }
+    }
+
+    public static class SmartRouter
+    {
+        static readonly JavaScriptSerializer Ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        public static string ConfigFile { get { return Path.Combine(Paths.DataDir, "routes.json"); } }
+
+        public static bool IsVideo(string ext)
+        {
+            string[] v = { ".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".wmv", ".flv" };
+            return v.Contains(ext.ToLowerInvariant());
+        }
+
+        public static bool IsAudio(string ext)
+        {
+            string[] a = { ".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg", ".wma", ".aiff" };
+            return a.Contains(ext.ToLowerInvariant());
+        }
+
+        public static bool IsImage(string ext)
+        {
+            string[] img = { ".png", ".jpg", ".jpeg", ".webp", ".psd", ".svg", ".bmp", ".gif", ".tiff" };
+            return img.Contains(ext.ToLowerInvariant());
+        }
+
+        public static bool IsProject(string ext)
+        {
+            string[] prj = { ".prproj", ".drp", ".capcut", ".aep", ".psd", ".ai", ".zip", ".rar", ".7z" };
+            return prj.Contains(ext.ToLowerInvariant());
+        }
+
+        public static bool IsDoc(string ext)
+        {
+            string[] d = { ".pdf", ".docx", ".doc", ".txt", ".md", ".pptx", ".xlsx", ".csv" };
+            return d.Contains(ext.ToLowerInvariant());
+        }
+
+        public static string FormatCode(string ext)
+        {
+            if (IsVideo(ext)) return "VID";
+            if (IsAudio(ext)) return "AUD";
+            if (IsImage(ext)) return "IMG";
+            if (IsProject(ext)) return "PRJ";
+            if (IsDoc(ext)) return "DOC";
+            return "AST";
+        }
+
+        // ================= SAFETY SHIELD =================
+        // Ensures apps, installers, setup files, scripts, and system lock files are NEVER hijacked or auto-routed
+        public static bool IsSafetyShielded(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return true;
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            string name = Path.GetFileName(path).ToLowerInvariant();
+
+            // 1. Executable and dangerous extensions
+            string[] unsafeExts = {
+                ".exe", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".reg",
+                ".dll", ".sys", ".ini", ".lnk", ".iso", ".dmg", ".pkg",
+                ".appx", ".msix", ".torrent", ".crdownload", ".tmp", ".part", ".opdownload", ".yden-part"
+            };
+            if (unsafeExts.Contains(ext)) return true;
+
+            // 2. Lock files & dotfiles
+            if (name.StartsWith("~") || name.StartsWith(".")) return true;
+
+            // 3. Known app / installer / update packages
+            string[] installerKeywords = { "setup", "installer", "install", "update", "patch", "driver", "chrome", "firefox", "vlc", "antigravity" };
+            foreach (var kw in installerKeywords)
+            {
+                if (name.Contains(kw) && (ext == ".zip" || ext == ".rar" || ext == ".7z" || ext == ".tar" || ext == ".gz"))
+                    return true;
+            }
+
+            return false;
+        }
+
+        // ================= 7 CLIENT COMPANIES =================
+        public static List<ClientCompany> GetDefaultCompanies()
+        {
+            return new List<ClientCompany>
+            {
+                new ClientCompany
+                {
+                    Id = "DRL",
+                    Name = "DreLorde Distributors",
+                    BaseFolder = @"Clients\DreLorde Distributors",
+                    ShortAcronyms = new List<string> { "dre", "dld", "r13", "r16", "r26", "r29", "st1", "st2" },
+                    Keywords = new List<string> { "drelorde", "drelord", "drellard", "dre lorde", "dre lord", "nvtty" }
+                },
+                new ClientCompany
+                {
+                    Id = "LNR",
+                    Name = "LNR Equipment & Haulage",
+                    BaseFolder = @"Clients\LNR Equipment & Haulage",
+                    ShortAcronyms = new List<string> { "lnr", "t1", "t2", "e-t3", "v03", "v04", "v09", "v10", "v11" },
+                    Keywords = new List<string> { "lnr haulage", "lnr equipment", "haulage", "crane", "boom lift", "bucket truck", "scissor lift", "piece 2", "piece 4", "piece 8", "piece 9", "piece 11", "piece 12" }
+                },
+                new ClientCompany
+                {
+                    Id = "RKB",
+                    Name = "RKB Couriers",
+                    BaseFolder = @"Clients\RKB Couriers",
+                    ShortAcronyms = new List<string> { "rkb", "s2", "s4", "s5" },
+                    Keywords = new List<string> { "rkb couriers", "rkb courier", "rkb ranking", "amazon import", "cart to your door", "unboxing the savings" }
+                },
+                new ClientCompany
+                {
+                    Id = "BND",
+                    Name = "Bendeani's Events",
+                    BaseFolder = @"Clients\Bendeanis Events",
+                    ShortAcronyms = new List<string> { "bnd", "ben" },
+                    Keywords = new List<string> { "bendeani", "bendeanis", "bendeani's", "bendeani events", "reel 6", "reel 8", "reel 9", "reel 13", "reel 14", "diy decor", "decor vs bendeani", "bride came to me", "popped the question" }
+                },
+                new ClientCompany
+                {
+                    Id = "EVS",
+                    Name = "Evolve Signs",
+                    BaseFolder = @"Clients\Evolve Signs",
+                    ShortAcronyms = new List<string> { "evs", "evo" },
+                    Keywords = new List<string> { "evolve", "evolve signs", "corner shop vs that", "blank space to branded", "this storefront vs that", "vehicle is blank" }
+                },
+                new ClientCompany
+                {
+                    Id = "JLT",
+                    Name = "Jamark Luxury Transport",
+                    BaseFolder = @"Clients\Jamark Luxury Transport",
+                    ShortAcronyms = new List<string> { "jlt", "jmk" },
+                    Keywords = new List<string> { "jamark", "jamark luxury", "luxury transport", "add-on a2", "add-on a3", "add-on a5", "vybz kartel", "reel 15", "chauffeur" }
+                },
+                new ClientCompany
+                {
+                    Id = "EED",
+                    Name = "ElevEden (Brand)",
+                    BaseFolder = @"Internal\ElevEden Brand",
+                    ShortAcronyms = new List<string> { "eed", "ele", "bot" },
+                    Keywords = new List<string> { "eleveden", "elev eden", "eleveden_don't follow", "don't follow the norm", "jahtara", "jahtaria", "tracker", "agency" }
+                }
+            };
+        }
+
+        public static List<RouteRule> GetDefaultRules()
+        {
+            return new List<RouteRule>
+            {
+                new RouteRule
+                {
+                    Name = "CapCut & Equipment Videos",
+                    Description = "Client footage, bucket trucks, cranes, boom lifts, and video edits",
+                    Category = "Video",
+                    Subfolder = @"Clients\LNR Equipment & Haulage\Reels & Videos",
+                    Patterns = new List<string> { "*.mp4", "*.mov", "*.mkv", "*.avi", "T1", "T2", "e-T3", "Crane", "Bucket", "Scissor", "Rent vs Own", "B-roll", "CapCut" }
+                },
+                new RouteRule
+                {
+                    Name = "School & UWI Coursework",
+                    Description = "University coursework, labs, assignments, and academic papers",
+                    Category = "School",
+                    Subfolder = @"School\UWI Coursework",
+                    Patterns = new List<string> { "620181663", "Lab", "comp2130", "fund1014", "IA", "Internal Assessment", ".c", ".cpp", "uwipossible" }
+                },
+                new RouteRule
+                {
+                    Name = "ElevEden Platform & Brand Assets",
+                    Description = "ElevEden bots, brand assets, logos, dossiers, and manuals",
+                    Category = "Brand",
+                    Subfolder = @"Internal\ElevEden Brand\Content",
+                    Patterns = new List<string> { "Eden", "ElevEden", "EdenPulse", "Adriel", "Valuation", "Dossier", "Manual" }
+                },
+                new RouteRule
+                {
+                    Name = "Images & Visual Assets",
+                    Description = "AI images, graphics, PNGs, and creative photos",
+                    Category = "Image",
+                    Subfolder = @"Images\Vault",
+                    Patterns = new List<string> { "*.png", "*.jpg", "*.jpeg", "*.webp", "*.psd", "*.svg", "Gemini_Generated" }
+                },
+                new RouteRule
+                {
+                    Name = "Audio & Voiceovers",
+                    Description = "Soundtracks, beats, voiceovers, and audio assets",
+                    Category = "Audio",
+                    Subfolder = @"Audio\Vault",
+                    Patterns = new List<string> { "*.mp3", "*.wav", "*.aac", "*.m4a", "*.flac" }
+                }
+            };
+        }
+
+        public static List<ClientCompany> LoadCompanies()
+        {
+            try
+            {
+                if (File.Exists(ConfigFile))
+                {
+                    var cfg = Ser.Deserialize<RouterConfig>(File.ReadAllText(ConfigFile));
+                    if (cfg != null && cfg.Companies != null && cfg.Companies.Count > 0) return cfg.Companies;
+                }
+            }
+            catch { }
+            return GetDefaultCompanies();
+        }
+
+        public static List<RouteRule> LoadRules()
+        {
+            try
+            {
+                if (File.Exists(ConfigFile))
+                {
+                    var cfg = Ser.Deserialize<RouterConfig>(File.ReadAllText(ConfigFile));
+                    if (cfg != null && cfg.Rules != null && cfg.Rules.Count > 0) return cfg.Rules;
+                }
+            }
+            catch { }
+            return GetDefaultRules();
+        }
+
+        public static void SaveConfig(RouterConfig cfg)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(ConfigFile));
+                File.WriteAllText(ConfigFile, Ser.Serialize(cfg));
+            }
+            catch { }
+        }
+
+        public static void AddRule(string name, string pattern, string subfolder, string category = "Custom")
+        {
+            var cfg = new RouterConfig { Companies = LoadCompanies(), Rules = LoadRules() };
+            var patterns = pattern.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(p => p.Trim()).ToList();
+            cfg.Rules.Add(new RouteRule
+            {
+                Name = name,
+                Patterns = patterns,
+                Subfolder = subfolder,
+                Category = category,
+                Description = "Custom rule added via API"
+            });
+            SaveConfig(cfg);
+        }
+
+        // ================= STAGE 1: INPUT MATCH LAYER =================
+        public static ClientCompany FindCompany(string filePath, string activeProject = null)
+        {
+            if (string.IsNullOrEmpty(filePath)) return null;
+            string fn = Path.GetFileName(filePath);
+            var companies = LoadCompanies();
+
+            // 1. Direct match with trigger keywords / regex
+            foreach (var comp in companies)
+            {
+                if (comp.Matches(fn)) return comp;
+            }
+
+            // 2. Active project override / fallback if set
+            if (!string.IsNullOrEmpty(activeProject))
+            {
+                string p = activeProject.Trim().ToUpperInvariant();
+                var match = companies.FirstOrDefault(c => c.Id.Equals(p, StringComparison.OrdinalIgnoreCase) ||
+                                                          c.Name.IndexOf(p, StringComparison.OrdinalIgnoreCase) >= 0);
+                if (match != null) return match;
+            }
+
+            return null;
+        }
+
+        public static RouteRule FindRule(string filePath)
+        {
+            var rules = LoadRules();
+            foreach (var r in rules)
+            {
+                if (r.Matches(filePath)) return r;
+            }
+            return null;
+        }
+
+        // ================= STAGE 2: OUTPUT STANDARDIZATION LAYER =================
+        public static string FormatFileName(string originalName, string activeProject = null)
+        {
+            if (string.IsNullOrEmpty(originalName)) return originalName;
+
+            string ext = Path.GetExtension(originalName);
+            string stem = Path.GetFileNameWithoutExtension(originalName);
+            string dateStr = DateTime.Now.ToString("yyyyMMdd");
+
+            // 1. Clean Gemini Generated Image names
+            if (stem.StartsWith("Gemini_Generated_Image_", StringComparison.OrdinalIgnoreCase))
+            {
+                string hash = stem.Substring("Gemini_Generated_Image_".Length);
+                if (hash.Length > 8) hash = hash.Substring(0, 8);
+                stem = "Gemini_Image_" + hash;
+            }
+
+            // 2. Clean WhatsApp filenames and preserve date
+            var waMatch = Regex.Match(stem, @"^WhatsApp\s+(Image|Video)\s+(\d{4})-(\d{2})-(\d{2})\s+at\s+([\d\.]+)(?:\s+(AM|PM))?", RegexOptions.IgnoreCase);
+            if (waMatch.Success)
+            {
+                string kind = waMatch.Groups[1].Value;
+                dateStr = waMatch.Groups[2].Value + waMatch.Groups[3].Value + waMatch.Groups[4].Value;
+                stem = "WhatsApp_" + kind;
+            }
+
+            // 3. Clean UUID / Copy prefixes
+            var copyMatch = Regex.Match(stem, @"^copy_([0-9a-f]{8})-[0-9a-f]{4}", RegexOptions.IgnoreCase);
+            if (copyMatch.Success)
+            {
+                stem = "Clip_" + copyMatch.Groups[1].Value;
+            }
+
+            // 4. Identify Client Company
+            var comp = FindCompany(originalName, activeProject);
+            string companyId = comp != null ? comp.Id : (!string.IsNullOrEmpty(activeProject) ? activeProject.Trim().ToUpperInvariant() : "UNKNOWN");
+            string format = FormatCode(ext);
+
+            // Clean existing repeated prefix if already present (e.g., "LNR - " or "LNR_VID_")
+            stem = Regex.Replace(stem, @"^(" + Regex.Escape(companyId) + @")[\s_\-]+(VID|AUD|IMG|PRJ|DOC|AST)?[\s_\-]*(\d{8})?[\s_\-]*", "", RegexOptions.IgnoreCase);
+
+            // Sanitize invalid filename characters and spaces
+            stem = stem.Replace(' ', '_');
+            foreach (char c in Path.GetInvalidFileNameChars()) stem = stem.Replace(c, '_');
+            stem = Regex.Replace(stem, @"_+", "_").Trim('_');
+
+            if (string.IsNullOrEmpty(stem)) stem = "Asset";
+
+            // Standardized formula: [CLIENT_ID]_[FORMAT]_[DATE]_[ORIGINAL_NAME].[ext]
+            return string.Format("{0}_{1}_{2}_{3}{4}", companyId, format, dateStr, stem, ext);
+        }
+
+        // ================= TARGET SUBFOLDER RESOLUTION =================
+        public static string ResolveSubfolder(string filePath, string activeProject = null)
+        {
+            if (string.IsNullOrEmpty(filePath)) return "_Unsorted";
+
+            string ext = Path.GetExtension(filePath);
+            var comp = FindCompany(filePath, activeProject);
+            if (comp != null)
+            {
+                return comp.ResolveSubfolder(ext, Path.GetFileName(filePath));
+            }
+
+            // Fallback to rules
+            var rule = FindRule(filePath);
+            if (rule != null && !string.IsNullOrEmpty(rule.Subfolder))
+            {
+                return rule.Subfolder;
+            }
+
+            // Catch-all
+            return @"_Unsorted";
+        }
+    }
+}

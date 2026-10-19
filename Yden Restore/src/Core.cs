@@ -27,7 +27,7 @@ namespace YdenRestore
         public ManifestData()
         {
             files = new Dictionary<string, ManifestFileEntry>(StringComparer.OrdinalIgnoreCase);
-            description = "Yden Restore Manifest - Original Media Paths";
+            description = "Betta File Explorer Manifest - Original Media Paths";
             vault_created_at = Util.Now();
             vault_updated_at = vault_created_at;
         }
@@ -46,12 +46,20 @@ namespace YdenRestore
         public bool confirm_remove { get; set; }
         public int min_scan_mb { get; set; }
         public long lifetime_freed { get; set; }
+        public bool auto_route_downloads { get; set; }
+        public bool keep_local_on_route { get; set; }
+        public string active_project { get; set; }
+        public List<string> recent_projects { get; set; }
         public List<string> scan_folders { get; set; }
         public AppSettings()
         {
             float_x = -1; float_y = -1;
             theme = "system"; accent = "blue"; glass = "acrylic";
             keep_cloud_copy = true; confirm_remove = true; min_scan_mb = 50;
+            auto_route_downloads = true;
+            keep_local_on_route = true;
+            active_project = "LNR";
+            recent_projects = new List<string> { "LNR", "DRL", "RKB", "BND", "EVS", "JLT", "EED" };
             scan_folders = new List<string>();
         }
     }
@@ -165,9 +173,12 @@ namespace YdenRestore
         {
             get
             {
-                string e = Environment.GetEnvironmentVariable("YDEN_DATA");
+                string e = Environment.GetEnvironmentVariable("BETTA_DATA") ?? Environment.GetEnvironmentVariable("YDEN_DATA");
                 if (!string.IsNullOrEmpty(e)) return e;
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YdenRestore");
+                string bDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BettaFileExplorer");
+                string yDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YdenRestore");
+                if (!Directory.Exists(bDir) && Directory.Exists(yDir)) return yDir;
+                return bDir;
             }
         }
         public static string SettingsFile { get { return Path.Combine(DataDir, "settings.json"); } }
@@ -316,6 +327,7 @@ namespace YdenRestore
 
         string UniqueKey(string name)
         {
+            string dir = Path.GetDirectoryName(name);
             string stem = Path.GetFileNameWithoutExtension(name), ext = Path.GetExtension(name);
             string cand = name;
             int n = 2;
@@ -324,7 +336,8 @@ namespace YdenRestore
                 bool taken;
                 lock (sync) { taken = Manifest.files.ContainsKey(cand); }
                 if (!taken && !File.Exists(Path.Combine(VaultPath, cand))) return cand;
-                cand = stem + " (" + n + ")" + ext;
+                string fileWithN = stem + " (" + n + ")" + ext;
+                cand = string.IsNullOrEmpty(dir) ? fileWithN : Path.Combine(dir, fileWithN);
                 n++;
             }
         }
@@ -402,7 +415,7 @@ namespace YdenRestore
             }
         }
 
-        public OpResult Stash(IEnumerable<string> inputs, OpContext ctx)
+        public OpResult Stash(IEnumerable<string> inputs, OpContext ctx, string subfolder = null, bool keepLocal = false)
         {
             var r = new OpResult();
             try
@@ -413,7 +426,7 @@ namespace YdenRestore
                 long total = 0;
                 foreach (string f in files) { try { total += new FileInfo(f).Length; } catch { } }
                 ctx.TotalBytes = total;
-                ctx.Phase = "Moving to vault";
+                ctx.Phase = keepLocal ? "Backing up to vault" : "Moving to vault";
                 string vaultFull = Path.GetFullPath(VaultPath).TrimEnd('\\') + "\\";
                 int sinceSave = 0;
                 foreach (string f in files)
@@ -434,23 +447,30 @@ namespace YdenRestore
                                 if (string.Equals(kv.Value.original_path, full, StringComparison.OrdinalIgnoreCase)) { key = kv.Key; break; }
                         }
                         bool existing = key != null;
-                        if (key == null) key = UniqueKey(fi.Name);
+                        if (key == null)
+                        {
+                            string rel = !string.IsNullOrEmpty(subfolder) ? Path.Combine(subfolder, fi.Name) : fi.Name;
+                            key = UniqueKey(rel);
+                        }
                         string dest = Path.Combine(VaultPath, key);
                         long size = fi.Length;
                         if (existing && File.Exists(dest) && new FileInfo(dest).Length == size) Interlocked.Add(ref ctx.DoneBytes, size);
                         else CopyVerified(full, dest, ctx);
                         lock (sync)
                         {
-                            Manifest.files[key] = new ManifestFileEntry { original_path = full, size_bytes = size, stashed_at = Util.Now(), status = "Stashed" };
+                            Manifest.files[key] = new ManifestFileEntry { original_path = full, size_bytes = size, stashed_at = Util.Now(), status = keepLocal ? "Both" : "Stashed" };
                         }
                         if (++sinceSave >= 20) { Save(); sinceSave = 0; }
-                        try { DeleteLocal(full); }
-                        catch (Exception ex)
+                        if (!keepLocal)
                         {
-                            r.Failed++;
-                            r.Errors.Add(fi.Name + ": copied to vault but the original is in use and was kept (" + ex.Message + ")");
-                            r.Keys.Add(key);
-                            continue;
+                            try { DeleteLocal(full); }
+                            catch (Exception ex)
+                            {
+                                r.Failed++;
+                                r.Errors.Add(fi.Name + ": copied to vault but the original is in use and was kept (" + ex.Message + ")");
+                                r.Keys.Add(key);
+                                continue;
+                            }
                         }
                         r.Ok++; r.Bytes += size; r.Keys.Add(key);
                     }
