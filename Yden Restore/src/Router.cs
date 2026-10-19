@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -1244,6 +1245,59 @@ namespace YdenRestore
                 res["error"] = ex.Message;
             }
 
+            return res;
+        }
+
+        public static Dictionary<string, object> SyncObsidianToGit()
+        {
+            var res = new Dictionary<string, object>();
+            try
+            {
+                string desk = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                var p = new Process();
+                p.StartInfo.FileName = "git.exe";
+                p.StartInfo.WorkingDirectory = desk;
+                p.StartInfo.UseShellExecute = false;
+                p.StartInfo.RedirectStandardOutput = true;
+                p.StartInfo.RedirectStandardError = true;
+                p.StartInfo.CreateNoWindow = true;
+
+                p.StartInfo.Arguments = "add \"computer science-20260922T010713Z-1-001\" \".gitignore\"";
+                p.Start();
+                p.WaitForExit(15000);
+
+                p.StartInfo.Arguments = "status --porcelain \"computer science-20260922T010713Z-1-001\"";
+                p.Start();
+                string statusOut = p.StandardOutput.ReadToEnd();
+                p.WaitForExit(5000);
+
+                bool hasChanges = !string.IsNullOrWhiteSpace(statusOut);
+                if (hasChanges)
+                {
+                    string timeStr = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+                    p.StartInfo.Arguments = "commit -m \"docs(obsidian): sync notes and coursework [" + timeStr + "]\"";
+                    p.Start();
+                    p.WaitForExit(10000);
+                }
+
+                p.StartInfo.Arguments = "push origin main";
+                p.Start();
+                string pushOut = p.StandardOutput.ReadToEnd();
+                string pushErr = p.StandardError.ReadToEnd();
+                bool pushOk = p.WaitForExit(35000) && p.ExitCode == 0;
+
+                res["ok"] = pushOk;
+                res["has_new_changes"] = hasChanges;
+                res["message"] = pushOk
+                    ? (hasChanges ? "✓ Obsidian notes committed and pushed to Git!" : "✓ Obsidian is already up to date on Git!")
+                    : ("Git push notice: " + (string.IsNullOrEmpty(pushErr) ? pushOut : pushErr).Trim());
+            }
+            catch (Exception ex)
+            {
+                res["ok"] = false;
+                res["error"] = ex.Message;
+                res["message"] = "Git error: " + ex.Message;
+            }
             return res;
         }
     }

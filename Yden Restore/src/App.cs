@@ -478,6 +478,20 @@ namespace YdenRestore
                     });
                 }
             };
+            F<Button>("BtnSyncObsidian").Click += delegate
+            {
+                Toast("Syncing Obsidian notes to Git repository...");
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    var res = SmartRouter.SyncObsidianToGit();
+                    bool ok = res.ContainsKey("ok") && (bool)res["ok"];
+                    string msg = res.ContainsKey("message") ? Convert.ToString(res["message"]) : (res.ContainsKey("error") ? Convert.ToString(res["error"]) : "Sync complete");
+                    Win.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        Toast(msg, !ok);
+                    }));
+                });
+            };
             F<Button>("BtnHermes").Click += delegate
             {
                 var h = SmartRouter.GetHermesStatus();

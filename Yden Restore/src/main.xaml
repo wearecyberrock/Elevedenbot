@@ -439,7 +439,8 @@
               <Button x:Name="BtnAutoRoute" Style="{StaticResource Primary}" Content="⚡ Auto-Route" Margin="0,0,8,0" ToolTip="Scan Desktop and Downloads, route by keyword to Google Drive subfolders, and free C: drive space"/>
               <Button x:Name="BtnProject" Style="{StaticResource Pill}" Content="🏷️ Project: LNR" Margin="0,0,8,0" ToolTip="Set active project ID (e.g. LNR). New files will be auto-named and routed here."/>
               <Button x:Name="BtnPackageZip" Style="{StaticResource Pill}" Content="📦 Package ZIP" Margin="0,0,8,0" ToolTip="Package any folder into a clean .zip for Google Drive or sharing"/>
-              <Button x:Name="BtnHermes" Style="{StaticResource Pill}" Content="🤖 Hermes &amp; Obsidian" Margin="0,0,8,0" ToolTip="View ElevEden Hermes Agent &amp; Obsidian status"/>
+              <Button x:Name="BtnSyncObsidian" Style="{StaticResource Pill}" Content="🔄 Sync Obsidian to Git" Margin="0,0,8,0" ToolTip="Push your Obsidian notes and coursework to GitHub so your VPS &amp; Hermes can read them"/>
+              <Button x:Name="BtnHermes" Style="{StaticResource Pill}" Content="🤖 Hermes &amp; Server" Margin="0,0,8,0" ToolTip="View ElevEden Hermes Agent &amp; Server connection status"/>
               <Button x:Name="BtnRestoreSel" Style="{StaticResource Pill}" Content="Restore Selected" Margin="0,0,8,0"/>
               <Button x:Name="BtnRestashSel" Style="{StaticResource Pill}" Content="Free Local Copy" Margin="0,0,8,0"/>
               <Button x:Name="BtnRestoreAll" Style="{StaticResource Pill}" Content="Restore All" Margin="0,0,8,0"/>

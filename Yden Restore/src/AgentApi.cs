@@ -835,6 +835,14 @@ namespace YdenRestore
                     return 0;
                 }
 
+                if (cmd == "sync-obsidian" || cmd == "sync-git" || cmd == "sync")
+                {
+                    var res = SmartRouter.SyncObsidianToGit();
+                    Console.WriteLine(Ser.Serialize(res));
+                    bool ok = res.ContainsKey("ok") && (bool)res["ok"];
+                    return ok ? 0 : 1;
+                }
+
                 if (cmd == "help" || cmd == "h" || cmd == "?")
                 {
                     var help = new Dictionary<string, object>
@@ -846,6 +854,7 @@ namespace YdenRestore
                                 { "status (s)", "Get vault path, active project, auto-route state, vaulted counts, and free disk space" },
                                 { "pipeline (tracker)", "Get ElevEden client project summary, asset counts by role, and pipeline status" },
                                 { "package <dir> [--out <zip>]", "Compress any project or coursework folder into a clean .zip package for cloud transfer" },
+                                { "sync-obsidian", "Commit and push local Obsidian vault notes to GitHub so your VPS & Hermes can read them" },
                                 { "hermes [endpoint]", "Check Hermes Agent Gateway & Server connection status" },
                                 { "obsidian [path]", "Scan Obsidian vault notes, briefs, and coursework outlines for Hermes integration" },
                                 { "set-project <id>", "Set active project tag (e.g. LNR). New downloads auto-prepended with '<id> - ' and stored in '<Vault>\\<id>\\'" },
