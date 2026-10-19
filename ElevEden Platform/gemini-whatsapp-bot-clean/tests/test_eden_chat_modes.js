@@ -17,6 +17,25 @@ async function revisionChecks() {
     const result = await hp.approve(p.id, { by: 'owner', execute: false, requirePending: true, expectedRevision: hp.proposalRevision(p) });
     assert.equal(result.status, 'approved');
     await assert.rejects(hp.approve(p.id, { by: 'owner', execute: false, requirePending: true }), /pending/i);
+    if (process.platform === 'linux' && process.getuid?.() === 0) {
+      fs.chownSync(lab, 65534, 65534);
+      hp.propose({ title: 'Ownership fixture', files: ['fixture.js'], plan: 'Fixture ownership' });
+      for (const file of [process.env.HERMES_PROPOSALS_FILE, process.env.HERMES_PROPOSALS_FILE + '.bak']) {
+        assert.equal(fs.statSync(file).uid, 65534, 'root CLI writes preserve the proposal directory service owner');
+        assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'proposal permissions remain private');
+      }
+    }
+    const write = fs.writeFileSync;
+    try {
+      fs.writeFileSync = (file, ...args) => {
+        if (file === process.env.HERMES_PROPOSALS_MD) throw Object.assign(new Error('Fixture read-only Git checkout'), { code: 'EACCES' });
+        return write(file, ...args);
+      };
+      const queued = hp.propose({ title: 'Read-only docs fixture', files: ['fixture.js'], plan: 'Fixture persisted state' });
+      const approved = await hp.approve(queued.id, { by: 'owner', execute: false, requirePending: true });
+      assert.equal(approved.status, 'approved', 'optional Git documentation permissions cannot block a persisted approval');
+      assert.equal(hp.get(queued.id).status, 'approved');
+    } finally { fs.writeFileSync = write; }
     console.log('PASS: proposal revision/status checked atomically before approval persistence.');
   } finally {
     keys.forEach((k, i) => { if (saved[i] === undefined) delete process.env[k]; else process.env[k] = saved[i]; });
@@ -106,6 +125,23 @@ async function approvalChecks() {
     await bridge.handleIncomingMessage(msg('Hey Eden why does approval expire?'));
     assert.equal(modelCalls, beforeQuestion + 1, 'ordinary approval questions still reach the AI');
     assert.match(sent.at(-1).text, /avoid stale authorization/);
+    const list = service.list;
+    service.list = () => { throw new Error('Cannot read Hermes proposals; existing file left unchanged.'); };
+    brain.askHermes = async () => ({ reply: 'Ordinary AI reply', route: 'hermes-http', fallback: false });
+    await bridge.handleIncomingMessage(msg('Hey Eden hello'));
+    assert.equal(sent.at(-1).text, '[Eden] [Hermes] Ordinary AI reply', 'ordinary replies must not require proposal-store access');
+    brain.askHermes = async () => ({ reply: 'Please approve P-101.', route: 'hermes-http', fallback: false });
+    await bridge.handleIncomingMessage(msg('Hey Eden a proposal'));
+    assert.match(sent.at(-1).text, /^\[Eden\] \[Hermes\] Please approve P-101\./, 'failed optional approval lookup must preserve the real AI response');
+    assert.match(sent.at(-1).text, /\[System\].*(unavailable|could not)/i);
+    assert.equal(bridge.approvalContexts.size, 0, 'failed lookup never creates an approval context');
+    service.list = list;
+    const get = service.get;
+    service.get = () => { throw new Error('Fixture private unreadable metadata'); };
+    await bridge.handleIncomingMessage(msg('Eden approve P-101'));
+    assert.match(sent.at(-1).text, /^\[Eden\] \[System error\] Approval controls could not be accessed/);
+    assert.doesNotMatch(sent.at(-1).text, /Fixture private/);
+    service.get = get;
     brain.askHermes = async () => ({ reply: 'Please approve P-101.', route: 'hermes-http', fallback: false });
     const send = bridge.client.sendMessage;
     let release;

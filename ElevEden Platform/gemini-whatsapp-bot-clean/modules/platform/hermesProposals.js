@@ -75,8 +75,30 @@ function loadStore() {
 }
 
 function saveStore(store) {
-  atomicWriteJson(proposalsFile(), store);
-  writeMarkdown(store);
+  const file = proposalsFile();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const owner = fs.statSync(path.dirname(file));
+  atomicWriteJson(file, store);
+  // Root CLI writes must not lock the service out of its own private metadata.
+  // Match the state directory owner; never follow a replacement symlink as root.
+  if (process.getuid?.() === 0) {
+    for (const target of [file, file + '.bak']) {
+      let fd;
+      try {
+        fd = fs.openSync(target, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+        if (!fs.fstatSync(fd).isFile()) throw new Error('Invalid proposal metadata file.');
+        fs.fchownSync(fd, owner.uid, owner.gid);
+        fs.fchmodSync(fd, 0o600);
+      } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      finally { if (fd !== undefined) fs.closeSync(fd); }
+    }
+  }
+  try { writeMarkdown(store); }
+  catch (error) {
+    // Git may own the documentation checkout; persisted approval state remains
+    // authoritative. A documentation permission error must not lose approval.
+    if (!['EACCES', 'EPERM'].includes(error.code)) throw error;
+  }
 }
 
 function renderMarkdown(store = loadStore()) {

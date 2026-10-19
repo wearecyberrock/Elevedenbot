@@ -105,9 +105,14 @@ class EdenWhatsAppBridge {
   }
 
   approvalOffer(reply, chatId) {
-    const service = this.proposalService();
     const ids = [...new Set((String(reply).match(/\bP-[0-9]+\b/gi) || []).map(id => id.toUpperCase()))];
-    const pending = service.list().filter(p => p.status === 'pending' && ids.includes(p.id));
+    if (!ids.length) return { suffix: '' };
+    const service = this.proposalService();
+    let pending;
+    try { pending = service.list().filter(p => p.status === 'pending' && ids.includes(p.id)); }
+    catch {
+      return { suffix: '\n\n[System] Approval controls are unavailable for this reply. No approval request was armed; check proposal access before approving.' };
+    }
     if (pending.length !== 1 || ids.length !== 1) return { suffix: pending.length ? '\n\n[System] Several proposals were mentioned. Use an explicit proposal ID, for example: Eden approve P-013.' : '' };
     const p = pending[0];
     return {
@@ -554,7 +559,14 @@ class EdenWhatsAppBridge {
     if (String(targetChatId || '').endsWith('@g.us')) return;
     const approvalChatId = isSelfText && myNumber ? myNumber + '@c.us' : targetChatId;
     const approvalCommand = parseOwnerApproval(body);
-    if (approvalCommand) return this.handleApprovalCommand(approvalCommand, approvalChatId, targetChatId, canReply);
+    if (approvalCommand) {
+      try { return await this.handleApprovalCommand(approvalCommand, approvalChatId, targetChatId, canReply); }
+      catch {
+        this.invalidateApproval(approvalChatId);
+        if (canReply()) return this.sendChatReply(targetChatId, '[Eden] [System error] Approval controls could not be accessed. No approval is confirmed; check the proposal record before retrying.');
+        return;
+      }
+    }
 
     // Manual communication reset command:
     if (/^(?:communication\s+reset|reset\s+communication|bye\s+eden|eden\s+sleep|sleep\s+eden)$/i.test(body)) {
