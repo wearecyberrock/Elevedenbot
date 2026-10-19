@@ -1,0 +1,11 @@
+﻿{
+    "attachmentFolderPath":  "attachments",
+    "userIgnoreFilters":  [
+                              ".opencode",
+                              ".claude",
+                              ".agents",
+                              ".copilot",
+                              "copilot",
+                              ".smart-env"
+                          ]
+}
