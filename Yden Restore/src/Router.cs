@@ -249,8 +249,8 @@ namespace YdenRestore
                     Id = "LNR",
                     Name = "LNR Equipment & Haulage",
                     BaseFolder = @"Clients\LNR Equipment & Haulage",
-                    ShortAcronyms = new List<string> { "lnr", "t1", "t2", "e-t3", "v03", "v04", "v09", "v10", "v11" },
-                    Keywords = new List<string> { "lnr haulage", "lnr equipment", "haulage", "crane", "boom lift", "bucket truck", "scissor lift", "piece 2", "piece 4", "piece 8", "piece 9", "piece 11", "piece 12" }
+                    ShortAcronyms = new List<string> { "lnr", "t1", "t2", "e-t3", "v03", "v04", "v09", "v10", "v11", "th", "th1", "th2", "th3", "th4", "th5", "th6", "th7", "th8", "th9", "th10" },
+                    Keywords = new List<string> { "lnr haulage", "lnr equipment", "haulage", "crane", "boom lift", "bucket truck", "scissor lift", "piece 2", "piece 4", "piece 8", "piece 9", "piece 11", "piece 12", "talking head" }
                 },
                 new ClientCompany
                 {
@@ -561,11 +561,11 @@ namespace YdenRestore
 
                 string prompt = "You are an AI media router for ElevEden. Clients:\n" +
                                 "- DRL: DreLorde Distributors (wholesale food, goods, retail)\n" +
-                                "- LNR: LNR Equipment & Haulage (cranes, boom lifts, bucket trucks, scissor lifts, heavy haulage)\n" +
+                                "- LNR: LNR Equipment & Haulage (cranes, boom lifts, bucket trucks, scissor lifts, heavy equipment haulage. VISUAL RULE: Presenter/spokesperson is a young Black man with a beard wearing an orange high-vis reflective safety vest holding a mic in front of cranes/lifts. File codes: TH, TH1, TH2, T1, T2, Piece). If this man or an orange safety vest is visible, it is ALWAYS LNR!\n" +
                                 "- RKB: RKB Couriers (package delivery, shipping, Amazon door delivery)\n" +
                                 "- BND: Bendeani's Events (weddings, floral decor, parties, celebrations)\n" +
                                 "- EVS: Evolve Signs (storefront signage, vehicle branding, vinyl wraps)\n" +
-                                "- JLT: Jamark Luxury Transport (chauffeurs, VIP airport transfers, luxury cars)\n" +
+                                "- JLT: Jamark Luxury Transport (chauffeurs in suits/formal wear, luxury Mercedes/BMW airport transfers, executive transport)\n" +
                                 "- EED: ElevEden (internal AI platform, tech, agency)\n\n" +
                                 "Filename: " + Path.GetFileName(filePath) + "\n" +
                                 (string.IsNullOrEmpty(audioText) ? "" : "Audio metadata: " + audioText.Substring(0, Math.Min(200, audioText.Length)) + "\n") +

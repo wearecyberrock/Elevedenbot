@@ -29,10 +29,12 @@ if ($LASTEXITCODE -ne 0) { throw "CLI compile failed" }
 Copy-Item $cliExe (Join-Path $out "bfe.exe") -Force
 Copy-Item $cliExe (Join-Path $out "yden.exe") -Force
 
-# Deploy to Desktop
-Copy-Item $guiExe "C:\Users\shaki\Desktop\Betta File Explorer.exe" -Force
-Copy-Item $cliExe "C:\Users\shaki\Desktop\betta.exe" -Force
-Copy-Item (Join-Path $out "bfe.exe") "C:\Users\shaki\Desktop\bfe.exe" -Force
+# Copy to repo root and Desktop
+try { Copy-Item $guiExe (Join-Path $root "Yden Restore.exe") -Force } catch { }
+try { Copy-Item $cliExe (Join-Path $root "betta.exe") -Force } catch { }
+try { Copy-Item $guiExe "C:\Users\shaki\Desktop\Betta File Explorer.exe" -Force } catch { }
+try { Copy-Item $cliExe "C:\Users\shaki\Desktop\betta.exe" -Force } catch { }
+try { Copy-Item (Join-Path $out "bfe.exe") "C:\Users\shaki\Desktop\bfe.exe" -Force } catch { }
 
 # Deploy to global PATH
 $binDir = "C:\Users\shaki\bin"
