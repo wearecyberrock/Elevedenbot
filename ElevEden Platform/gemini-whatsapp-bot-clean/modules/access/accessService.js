@@ -268,7 +268,10 @@ class AccessService {
           "/api/auth/logout",
           "/api/customer-profiles",
           "/api/business",
+          "/apps",
+          "/api/apps",
         ].includes(req.path) ||
+        req.path.startsWith("/api/apps/") ||
         req.path.startsWith("/api/business/") || req.path === "/api/platform" || req.path.startsWith("/api/platform/") || req.path === "/api/eden/chat"
       )
         return next();

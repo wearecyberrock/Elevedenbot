@@ -106,6 +106,7 @@ const TEST_SCRIPTS = [
   { name: 'Angel Runner and Eden Mount', file: 'test_angel_runner.js' },
   { name: 'Eden Speed and Rich Output', file: 'test_eden_speed_and_output.js' },
   { name: 'Eden HUD Layout', file: 'test_eden_hud.js' },
+  { name: 'Eden Apps (Yden Restore listing, install steps and download)', file: 'test_eden_apps.js' },
   { name: 'Gods Red Eye Fusion Engine', file: 'test_redeye.js' },
   { name: 'Gods Red Eye Production Integration', file: 'test_redeye_integration.js' },
   { name: 'Nose Result Contract', file: 'test_nose_contract.js' },
