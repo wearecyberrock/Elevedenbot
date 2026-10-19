@@ -156,6 +156,15 @@ namespace YdenRestore
         }
     }
 
+    public class RoutingMemoryEntry
+    {
+        public string ClientId { get; set; }
+        public string FileName { get; set; }
+        public string Title { get; set; }
+        public string FileTimestamp { get; set; }
+        public string RoutedAt { get; set; }
+    }
+
     public static class SmartRouter
     {
         static readonly JavaScriptSerializer Ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -548,6 +557,136 @@ namespace YdenRestore
             catch { return ""; }
         }
 
+        public static string MemoryFile { get { return Path.Combine(Paths.DataDir, "routing_memory.json"); } }
+
+        public static List<RoutingMemoryEntry> LoadMemory()
+        {
+            try
+            {
+                if (File.Exists(MemoryFile))
+                {
+                    var list = Ser.Deserialize<List<RoutingMemoryEntry>>(File.ReadAllText(MemoryFile));
+                    if (list != null) return list;
+                }
+            }
+            catch { }
+            return new List<RoutingMemoryEntry>();
+        }
+
+        public static void RecordMemory(string clientId, string filePath, string title)
+        {
+            if (string.IsNullOrEmpty(clientId) || clientId == "UNKNOWN" || string.IsNullOrEmpty(filePath)) return;
+            try
+            {
+                var list = LoadMemory();
+                DateTime fileTime = DateTime.Now;
+                try
+                {
+                    if (File.Exists(filePath))
+                    {
+                        var fi = new FileInfo(filePath);
+                        fileTime = fi.LastWriteTime < fi.CreationTime ? fi.LastWriteTime : fi.CreationTime;
+                    }
+                }
+                catch { }
+
+                list.RemoveAll(x => string.Equals(x.FileName, Path.GetFileName(filePath), StringComparison.OrdinalIgnoreCase));
+
+                var entry = new RoutingMemoryEntry
+                {
+                    ClientId = clientId,
+                    FileName = Path.GetFileName(filePath),
+                    Title = title ?? Path.GetFileNameWithoutExtension(filePath),
+                    FileTimestamp = fileTime.ToString("yyyy-MM-dd HH:mm:ss"),
+                    RoutedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
+                };
+
+                list.Insert(0, entry);
+                if (list.Count > 40) list = list.Take(40).ToList();
+                Directory.CreateDirectory(Path.GetDirectoryName(MemoryFile));
+                File.WriteAllText(MemoryFile, Ser.Serialize(list));
+            }
+            catch { }
+        }
+
+        public static string GetRecentMemorySummary(string filePath)
+        {
+            try
+            {
+                var list = LoadMemory();
+                if (list == null || list.Count == 0) return "";
+
+                DateTime targetTime = DateTime.Now;
+                try
+                {
+                    if (File.Exists(filePath))
+                    {
+                        var fi = new FileInfo(filePath);
+                        targetTime = fi.LastWriteTime < fi.CreationTime ? fi.LastWriteTime : fi.CreationTime;
+                    }
+                }
+                catch { }
+
+                var relevant = new List<string>();
+                foreach (var m in list.Take(10))
+                {
+                    DateTime mTime;
+                    DateTime rTime;
+                    bool hasFileTime = DateTime.TryParse(m.FileTimestamp, out mTime);
+                    bool hasRoutedTime = DateTime.TryParse(m.RoutedAt, out rTime);
+
+                    bool nearFileTime = hasFileTime && Math.Abs((targetTime - mTime).TotalHours) <= 4.0;
+                    bool recentlyRouted = hasRoutedTime && (DateTime.Now - rTime).TotalHours <= 3.0;
+
+                    if (nearFileTime || recentlyRouted)
+                    {
+                        relevant.Add(string.Format("- Client {0}: '{1}' (File timestamp: {2}, routed: {3})", m.ClientId, m.Title, m.FileTimestamp, m.RoutedAt));
+                    }
+                }
+
+                if (relevant.Count > 0)
+                {
+                    var sb = new StringBuilder();
+                    sb.AppendLine("Active Session / Temporal Routing Memory (Files shot/routed in same window):");
+                    foreach (var r in relevant.Take(5)) sb.AppendLine(r);
+                    sb.AppendLine("TEMPORAL HEURISTIC: If this candidate file shares project themes, visual elements (e.g. hotel, resort, site work, construction), or was shot in the same session as the recent items above, strongly favor the same client.");
+                    return sb.ToString();
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        public static ClientCompany FindCompanyWithMemory(string filePath, string activeProject = null)
+        {
+            var comp = FindCompany(filePath, activeProject);
+            if (comp != null) return comp;
+
+            try
+            {
+                var list = LoadMemory();
+                if (list != null && list.Count > 0 && File.Exists(filePath))
+                {
+                    var fi = new FileInfo(filePath);
+                    DateTime fileTime = fi.LastWriteTime < fi.CreationTime ? fi.LastWriteTime : fi.CreationTime;
+
+                    foreach (var m in list.Take(5))
+                    {
+                        DateTime mTime;
+                        bool hasFileTime = DateTime.TryParse(m.FileTimestamp, out mTime);
+                        if (hasFileTime && Math.Abs((fileTime - mTime).TotalMinutes) <= 45.0)
+                        {
+                            var companies = LoadCompanies();
+                            var match = companies.FirstOrDefault(c => c.Id == m.ClientId);
+                            if (match != null) return match;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
         public static ClientCompany ClassifyWithGemini(string filePath, string apiKey, out string cleanTitle)
         {
             cleanTitle = null;
@@ -558,6 +697,7 @@ namespace YdenRestore
                 string ext = Path.GetExtension(filePath).ToLowerInvariant();
                 byte[] jpegBytes = ExtractThumbnailJpeg(filePath);
                 string audioText = IsAudio(ext) ? ExtractAudioSummary(filePath) : "";
+                string memSummary = GetRecentMemorySummary(filePath);
 
                 string prompt = "You are an AI media router for ElevEden. Clients:\n" +
                                 "- DRL: DreLorde Distributors (wholesale food, goods, retail)\n" +
@@ -567,6 +707,7 @@ namespace YdenRestore
                                 "- EVS: Evolve Signs (storefront signage, vehicle branding, vinyl wraps)\n" +
                                 "- JLT: Jamark Luxury Transport (chauffeurs in suits/formal wear, luxury Mercedes/BMW airport transfers, executive transport)\n" +
                                 "- EED: ElevEden (internal AI platform, tech, agency)\n\n" +
+                                (string.IsNullOrEmpty(memSummary) ? "" : memSummary + "\n") +
                                 "Filename: " + Path.GetFileName(filePath) + "\n" +
                                 (string.IsNullOrEmpty(audioText) ? "" : "Audio metadata: " + audioText.Substring(0, Math.Min(200, audioText.Length)) + "\n") +
                                 "Which client does this belong to? Reply in JSON only: {\"client_id\":\"ID\",\"confidence\":0.9,\"clean_title\":\"Short_Title\"}";
@@ -653,7 +794,11 @@ namespace YdenRestore
                                                 }
                                                 var companies = LoadCompanies();
                                                 var match = companies.FirstOrDefault(c => c.Id == cid);
-                                                if (match != null) return match;
+                                                if (match != null)
+                                                {
+                                                    RecordMemory(cid, filePath, cleanTitle);
+                                                    return match;
+                                                }
                                             }
                                         }
                                     }
@@ -800,12 +945,16 @@ namespace YdenRestore
                 string ext = Path.GetExtension(sourcePath);
                 string oldName = Path.GetFileName(sourcePath);
 
-                // 1. Detect Company via Name (Keywords / Acronyms / Project) -> Fallback: AI Vision / Audio Probe
+                // 1. Detect Company via Name (Keywords / Acronyms / Project) -> Fallback: AI Vision / Audio Probe -> Fallback: Temporal Session Memory
                 string aiTitle = null;
                 var comp = FindCompany(sourcePath, activeProject);
                 if (comp == null && !string.IsNullOrEmpty(apiKey))
                 {
                     comp = ClassifyWithGemini(sourcePath, apiKey, out aiTitle);
+                }
+                if (comp == null)
+                {
+                    comp = FindCompanyWithMemory(sourcePath, activeProject);
                 }
 
                 string companyId = comp != null ? comp.Id : (!string.IsNullOrEmpty(activeProject) ? activeProject.Trim().ToUpperInvariant() : "UNKNOWN");
@@ -849,6 +998,7 @@ namespace YdenRestore
 
                 res.Ok = true;
                 res.DestinationPath = targetPath;
+                RecordMemory(companyId, sourcePath, cleanName);
             }
             catch (Exception ex)
             {
