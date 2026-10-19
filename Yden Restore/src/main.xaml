@@ -719,6 +719,29 @@
                   <Button x:Name="BtnSetProjectNone" Style="{StaticResource Pill}" Content="None" Padding="7,3" Margin="2"/>
                 </WrapPanel>
               </Grid>
+              <Grid Margin="0,14,0,0">
+                <StackPanel>
+                  <TextBlock Text="Local Destination Directory" FontWeight="Medium"/>
+                  <TextBlock x:Name="SetLocalRoutePath" Text="Videos\Clients" Style="{StaticResource Sub}" FontSize="12" TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                  <Button x:Name="BtnBrowseLocalRoute" Style="{StaticResource Pill}" Content="Choose Folder…"/>
+                  <Button x:Name="BtnOpenLocalRoute" Style="{StaticResource Pill}" Content="Open" Margin="0"/>
+                </StackPanel>
+              </Grid>
+              <Grid Margin="0,14,0,0">
+                <StackPanel>
+                  <TextBlock Text="Routing Target Destination" FontWeight="Medium"/>
+                  <TextBlock Text="Choose where organized files should be routed." Style="{StaticResource Sub}" FontSize="12"/>
+                </StackPanel>
+                <Border Style="{StaticResource Card}" Padding="0" CornerRadius="10" HorizontalAlignment="Right">
+                  <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="RouteModeLocal" Style="{StaticResource Seg}" GroupName="routemode" Content="Local Only"/>
+                    <RadioButton x:Name="RouteModeBoth" Style="{StaticResource Seg}" GroupName="routemode" Content="Local + Vault"/>
+                    <RadioButton x:Name="RouteModeCloud" Style="{StaticResource Seg}" GroupName="routemode" Content="Vault Only"/>
+                  </StackPanel>
+                </Border>
+              </Grid>
             </StackPanel>
           </Border>
 

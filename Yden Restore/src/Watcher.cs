@@ -142,33 +142,76 @@ namespace YdenRestore
                     catch { finalPath = path; }
                 }
 
-                // Resolve target subfolder in cloud vault using the 2-Stage Hybrid Architecture
-                string sub = SmartRouter.ResolveSubfolder(finalPath, project);
-                var ctx = new OpContext { Token = CancellationToken.None };
-
-                // User option: keep local copy so user can immediately access and edit it in CapCut/Premiere!
+                string destMode = shell.Cfg != null ? (shell.Cfg.route_destination_mode ?? "both") : "both";
+                string localTarget = shell.Cfg != null ? shell.Cfg.local_route_target : null;
+                string apiKey = (shell.Cfg != null && shell.Cfg.enable_ai_routing) ? shell.Cfg.gemini_api_key : null;
                 bool keepLocal = shell.Cfg != null && shell.Cfg.keep_local_on_route;
-                var r = shell.Engine.Stash(new[] { finalPath }, ctx, sub, keepLocal);
-                if (r.Ok > 0)
-                {
-                    if (!keepLocal)
-                    {
-                        shell.Cfg.lifetime_freed += r.Bytes;
-                        shell.SaveCfg();
-                    }
 
-                    var comp = SmartRouter.FindCompany(finalPath, project);
-                    string targetLabel = comp != null ? comp.Id : (!string.IsNullOrEmpty(project) ? project : "Vault");
-                    string modeDesc = keepLocal ? " (Backed up; Local copy ready for editing)" : " (Freed from disk)";
-                    shell.LogActivity("route", "Auto-routed [" + targetLabel + "] " + Path.GetFileName(finalPath) + modeDesc, r.Bytes);
+                if (destMode == "local")
+                {
+                    var lr = SmartRouter.RouteLocal(finalPath, localTarget, project, apiKey, move: !keepLocal);
+                    if (lr.Ok)
+                    {
+                        string targetLabel = !string.IsNullOrEmpty(lr.ClientId) ? lr.ClientId : (!string.IsNullOrEmpty(project) ? project : "Clients");
+                        shell.LogActivity("route", "Auto-routed local [" + targetLabel + "] " + Path.GetFileName(lr.DestinationPath), fi.Length);
+                        if (shell.Win != null && shell.Win.Dispatcher != null)
+                        {
+                            shell.Win.Dispatcher.BeginInvoke(new Action(delegate
+                            {
+                                shell.Refresh();
+                                shell.Toast("⚡ Local (" + targetLabel + "): " + Path.GetFileName(lr.DestinationPath));
+                            }));
+                        }
+                    }
+                }
+                else if (destMode == "both")
+                {
+                    // 1. Organize into local client directory
+                    var lr = SmartRouter.RouteLocal(finalPath, localTarget, project, apiKey, move: true);
+                    string targetFile = lr.Ok ? lr.DestinationPath : finalPath;
+                    string sub = SmartRouter.ResolveSubfolder(targetFile, project);
+                    var ctx = new OpContext { Token = CancellationToken.None };
+
+                    // 2. Backup to cloud vault while keeping local copy for editing
+                    var r = shell.Engine.Stash(new[] { targetFile }, ctx, sub, keepLocal: true);
+                    string targetLabel = (lr.Ok && !string.IsNullOrEmpty(lr.ClientId)) ? lr.ClientId : (!string.IsNullOrEmpty(project) ? project : "Vault");
+                    shell.LogActivity("route", "Auto-routed (Local + Cloud) [" + targetLabel + "] " + Path.GetFileName(targetFile), fi.Length);
 
                     if (shell.Win != null && shell.Win.Dispatcher != null)
                     {
                         shell.Win.Dispatcher.BeginInvoke(new Action(delegate
                         {
                             shell.Refresh();
-                            shell.Toast("⚡ " + targetLabel + modeDesc + ": " + Path.GetFileName(finalPath));
+                            shell.Toast("⚡ Local + Cloud (" + targetLabel + "): " + Path.GetFileName(targetFile));
                         }));
+                    }
+                }
+                else // "cloud"
+                {
+                    string sub = SmartRouter.ResolveSubfolder(finalPath, project);
+                    var ctx = new OpContext { Token = CancellationToken.None };
+                    var r = shell.Engine.Stash(new[] { finalPath }, ctx, sub, keepLocal);
+                    if (r.Ok > 0)
+                    {
+                        if (!keepLocal)
+                        {
+                            shell.Cfg.lifetime_freed += r.Bytes;
+                            shell.SaveCfg();
+                        }
+
+                        var comp = SmartRouter.FindCompany(finalPath, project);
+                        string targetLabel = comp != null ? comp.Id : (!string.IsNullOrEmpty(project) ? project : "Vault");
+                        string modeDesc = keepLocal ? " (Backed up; Local copy ready for editing)" : " (Freed from disk)";
+                        shell.LogActivity("route", "Auto-routed [" + targetLabel + "] " + Path.GetFileName(finalPath) + modeDesc, r.Bytes);
+
+                        if (shell.Win != null && shell.Win.Dispatcher != null)
+                        {
+                            shell.Win.Dispatcher.BeginInvoke(new Action(delegate
+                            {
+                                shell.Refresh();
+                                shell.Toast("⚡ " + targetLabel + modeDesc + ": " + Path.GetFileName(finalPath));
+                            }));
+                        }
                     }
                 }
             }

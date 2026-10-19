@@ -530,6 +530,35 @@ namespace YdenRestore
             F<Button>("BtnSetProjectEed").Click += delegate { SetActiveProject("EED"); };
             F<Button>("BtnSetProjectNone").Click += delegate { SetActiveProject(null); };
 
+            F<Button>("BtnBrowseLocalRoute").Click += delegate
+            {
+                var d = new System.Windows.Forms.FolderBrowserDialog
+                {
+                    Description = "Choose local destination directory for organized client folders",
+                    ShowNewFolderButton = true
+                };
+                if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                {
+                    Cfg.local_route_target = d.SelectedPath;
+                    SaveCfg();
+                    UpdateLocalRouteUi();
+                    Toast("Local destination set to: " + d.SelectedPath);
+                }
+            };
+            F<Button>("BtnOpenLocalRoute").Click += delegate
+            {
+                string p = Cfg.local_route_target ?? Paths.DefaultLocalDestination;
+                try
+                {
+                    Directory.CreateDirectory(p);
+                    System.Diagnostics.Process.Start("explorer.exe", p);
+                }
+                catch { }
+            };
+            WireRadio("RouteModeLocal", delegate { Cfg.route_destination_mode = "local"; SaveCfg(); Toast("Routing Destination: Local Folders Only"); });
+            WireRadio("RouteModeBoth", delegate { Cfg.route_destination_mode = "both"; SaveCfg(); Toast("Routing Destination: Local Folders + Cloud Vault Backup"); });
+            WireRadio("RouteModeCloud", delegate { Cfg.route_destination_mode = "cloud"; SaveCfg(); Toast("Routing Destination: Cloud Vault Only"); });
+
             F<CheckBox>("TglAiRouting").Click += delegate
             {
                 bool enabled = F<CheckBox>("TglAiRouting").IsChecked == true;
@@ -667,10 +696,22 @@ namespace YdenRestore
             F<CheckBox>("TglAutoRoute").IsChecked = Cfg.auto_route_downloads;
             F<CheckBox>("TglKeepLocal").IsChecked = Cfg.keep_local_on_route;
             F<CheckBox>("TglAiRouting").IsChecked = Cfg.enable_ai_routing;
+            string rMode = Cfg.route_destination_mode ?? "both";
+            F<RadioButton>(rMode == "local" ? "RouteModeLocal" : rMode == "cloud" ? "RouteModeCloud" : "RouteModeBoth").IsChecked = true;
             UpdateVaultUi();
             UpdateProjectUi();
+            UpdateLocalRouteUi();
             UpdateApiKeyUi();
             loadingUi = false;
+        }
+
+        void UpdateLocalRouteUi()
+        {
+            var txt = F<TextBlock>("SetLocalRoutePath");
+            if (txt != null && Cfg != null)
+            {
+                txt.Text = string.IsNullOrEmpty(Cfg.local_route_target) ? Paths.DefaultLocalDestination : Cfg.local_route_target;
+            }
         }
 
         void UpdateApiKeyUi()
@@ -1092,18 +1133,43 @@ namespace YdenRestore
             }
 
             bool keepLocal = Cfg != null && Cfg.keep_local_on_route;
+            string destMode = Cfg != null ? (Cfg.route_destination_mode ?? "both") : "both";
+            string localTarget = Cfg != null ? Cfg.local_route_target : null;
+            string apiKey = (Cfg != null && Cfg.enable_ai_routing) ? Cfg.gemini_api_key : null;
+
             string targetDesc = !string.IsNullOrEmpty(project)
                 ? "Project '" + project + "' & 7 company profiles"
                 : "7 company profiles (DRL, LNR, RKB, BND, EVS, JLT, EED)";
-            string modeExplain = keepLocal
-                ? "Files will be standardized and backed up to Google Drive with 1-click restore tethers, while keeping your local files in place for editing."
-                : "Files will be standardized, backed up to Google Drive, and deleted locally to free C: drive space immediately.";
 
-            ShowDialog("⚡ Auto-Route " + candidates.Count + " files?",
+            string dialogTitle = "⚡ Auto-Route " + candidates.Count + " files?";
+            string modeExplain;
+            string opTitle;
+            if (destMode == "local")
+            {
+                dialogTitle = "⚡ Route " + candidates.Count + " files to Local Folders?";
+                modeExplain = "Files will be standardized and sorted directly into your local client directories (" + (localTarget ?? Paths.DefaultLocalDestination) + ") organized by Client Name, Media Type, and AI Multimodal Vision/Audio data.";
+                opTitle = "⚡ Auto-routing to local client directories";
+            }
+            else if (destMode == "both")
+            {
+                dialogTitle = "⚡ Route " + candidates.Count + " files (Local + Cloud Vault)?";
+                modeExplain = "Files will be sorted into local client folders (" + (localTarget ?? Paths.DefaultLocalDestination) + ") by Name, Type, and AI data AND backed up to your Google Drive Cloud Vault for safe tethering.";
+                opTitle = "⚡ Routing to local folders & backing up to cloud vault";
+            }
+            else
+            {
+                dialogTitle = "⚡ Auto-Route " + candidates.Count + " files to Cloud Vault?";
+                modeExplain = keepLocal
+                    ? "Files will be standardized and backed up to Google Drive with 1-click restore tethers, while keeping your local files in place for editing."
+                    : "Files will be standardized, backed up to Google Drive, and deleted locally to free C: drive space immediately.";
+                opTitle = "⚡ Auto-routing to cloud vault";
+            }
+
+            ShowDialog(dialogTitle,
                 "Found " + candidates.Count + " files (" + Util.FormatSize(totalBytes) + ") in Desktop & Downloads matching " + targetDesc + ".\n\n" + modeExplain,
                 "Auto-Route Now", "Cancel", delegate
                 {
-                    RunOp("⚡ Auto-routing to cloud vault", delegate(OpContext ctx)
+                    RunOp(opTitle, delegate(OpContext ctx)
                     {
                         var opRes = new OpResult();
                         foreach (var f in candidates)
@@ -1111,42 +1177,93 @@ namespace YdenRestore
                             ctx.Token.ThrowIfCancellationRequested();
                             if (!File.Exists(f)) continue;
 
-                            string dir = Path.GetDirectoryName(f);
-                            string oldName = Path.GetFileName(f);
-                            string newName = SmartRouter.FormatFileName(oldName, project);
-                            string finalPath = f;
-
-                            if (!string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase))
+                            if (destMode == "local")
                             {
-                                string target = Path.Combine(dir, newName);
-                                target = AutoRouteWatcher.GetUniqueLocalPath(target);
-                                try { File.Move(f, target); finalPath = target; } catch { finalPath = f; }
+                                var lr = SmartRouter.RouteLocal(f, localTarget, project, apiKey, move: !keepLocal);
+                                if (lr.Ok)
+                                {
+                                    opRes.Ok++;
+                                    try { opRes.Bytes += new FileInfo(lr.DestinationPath).Length; } catch { }
+                                    opRes.Keys.Add(lr.DestinationPath);
+                                }
+                                else
+                                {
+                                    opRes.Failed++;
+                                    opRes.Errors.Add(Path.GetFileName(f) + ": " + lr.Error);
+                                }
                             }
+                            else if (destMode == "both")
+                            {
+                                var lr = SmartRouter.RouteLocal(f, localTarget, project, apiKey, move: true);
+                                if (lr.Ok)
+                                {
+                                    string sub = SmartRouter.ResolveSubfolder(lr.DestinationPath, project);
+                                    var subR = Engine.Stash(new[] { lr.DestinationPath }, ctx, sub, keepLocal: true);
+                                    opRes.Ok += subR.Ok;
+                                    opRes.Failed += subR.Failed;
+                                    opRes.Bytes += subR.Bytes;
+                                    opRes.Keys.AddRange(subR.Keys);
+                                    opRes.Errors.AddRange(subR.Errors);
+                                }
+                                else
+                                {
+                                    opRes.Failed++;
+                                    opRes.Errors.Add(Path.GetFileName(f) + ": " + lr.Error);
+                                }
+                            }
+                            else // cloud
+                            {
+                                string dir = Path.GetDirectoryName(f);
+                                string oldName = Path.GetFileName(f);
+                                string newName = SmartRouter.FormatFileName(oldName, project);
+                                string finalPath = f;
 
-                            string sub = SmartRouter.ResolveSubfolder(finalPath, project);
-                            var subR = Engine.Stash(new[] { finalPath }, ctx, sub, keepLocal);
-                            opRes.Ok += subR.Ok;
-                            opRes.Failed += subR.Failed;
-                            opRes.Bytes += subR.Bytes;
-                            opRes.Keys.AddRange(subR.Keys);
-                            opRes.Errors.AddRange(subR.Errors);
+                                if (!string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    string target = Path.Combine(dir, newName);
+                                    target = AutoRouteWatcher.GetUniqueLocalPath(target);
+                                    try { File.Move(f, target); finalPath = target; } catch { finalPath = f; }
+                                }
+
+                                string sub = SmartRouter.ResolveSubfolder(finalPath, project);
+                                var subR = Engine.Stash(new[] { finalPath }, ctx, sub, keepLocal);
+                                opRes.Ok += subR.Ok;
+                                opRes.Failed += subR.Failed;
+                                opRes.Bytes += subR.Bytes;
+                                opRes.Keys.AddRange(subR.Keys);
+                                opRes.Errors.AddRange(subR.Errors);
+                            }
                         }
                         return opRes;
                     }, delegate(OpResult r)
                     {
-                        if (!keepLocal) { Cfg.lifetime_freed += r.Bytes; SaveCfg(); }
+                        if (destMode == "cloud" && !keepLocal) { Cfg.lifetime_freed += r.Bytes; SaveCfg(); }
                         if (r.Ok > 0)
                         {
                             lastBatch = r.Keys.ToList();
                             string tag = !string.IsNullOrEmpty(project) ? "[" + project + "] " : "";
-                            string logMsg = keepLocal
-                                ? "Auto-routed & tethered " + tag + r.Ok + (r.Ok == 1 ? " file" : " files")
-                                : "Auto-routed " + tag + r.Ok + (r.Ok == 1 ? " file" : " files");
+                            string logMsg;
+                            if (destMode == "local")
+                                logMsg = "Auto-routed locally " + tag + r.Ok + (r.Ok == 1 ? " file" : " files");
+                            else if (destMode == "both")
+                                logMsg = "Auto-routed (Local + Cloud) " + tag + r.Ok + (r.Ok == 1 ? " file" : " files");
+                            else
+                                logMsg = keepLocal
+                                    ? "Auto-routed & tethered " + tag + r.Ok + (r.Ok == 1 ? " file" : " files")
+                                    : "Auto-routed " + tag + r.Ok + (r.Ok == 1 ? " file" : " files");
                             log.Add("route", logMsg, r.Bytes);
                         }
-                        string reportDesc = keepLocal
-                            ? "Backed up " + Util.FormatSize(r.Bytes) + " to cloud (Local files kept for editing)"
-                            : "Freed " + Util.FormatSize(r.Bytes) + " from C: drive";
+
+                        string reportDesc;
+                        if (destMode == "local")
+                            reportDesc = "Organized " + r.Ok + " files into local client folders (" + (localTarget ?? Paths.DefaultLocalDestination) + ")";
+                        else if (destMode == "both")
+                            reportDesc = "Organized locally in " + (localTarget ?? Paths.DefaultLocalDestination) + " and backed up to Google Drive vault.";
+                        else
+                            reportDesc = keepLocal
+                                ? "Backed up " + Util.FormatSize(r.Bytes) + " to cloud (Local files kept for editing)"
+                                : "Freed " + Util.FormatSize(r.Bytes) + " from C: drive";
+
                         Report(r, "⚡ Auto-routed", reportDesc);
                     });
                 });

@@ -728,8 +728,104 @@ namespace YdenRestore
                 return rule.Subfolder;
             }
 
-            // Catch-all
-            return @"_Unsorted";
+            // Catch-all: organize by Type
+            string typeFolder = "Other";
+            if (IsVideo(ext)) typeFolder = "Videos";
+            else if (IsAudio(ext)) typeFolder = "Audio";
+            else if (IsProject(ext)) typeFolder = "Projects";
+            else if (IsImage(ext)) typeFolder = "Images";
+            else if (IsDoc(ext)) typeFolder = "Documents";
+
+            return Path.Combine("_Unsorted", typeFolder);
+        }
+
+        // ================= LOCAL FOLDER ROUTING ENGINE =================
+        // Routes directly into local folders based on Name, Type, and AI Multimodal Data
+        public class LocalRouteResult
+        {
+            public bool Ok { get; set; }
+            public string SourcePath { get; set; }
+            public string DestinationPath { get; set; }
+            public string ClientId { get; set; }
+            public string Category { get; set; }
+            public string Error { get; set; }
+        }
+
+        public static LocalRouteResult RouteLocal(string sourcePath, string localRoot, string activeProject = null, string apiKey = null, bool move = false)
+        {
+            var res = new LocalRouteResult { SourcePath = sourcePath };
+            if (!File.Exists(sourcePath))
+            {
+                res.Error = "File not found: " + sourcePath;
+                return res;
+            }
+
+            try
+            {
+                if (string.IsNullOrEmpty(localRoot))
+                {
+                    localRoot = Paths.DefaultLocalDestination;
+                }
+
+                string ext = Path.GetExtension(sourcePath);
+                string oldName = Path.GetFileName(sourcePath);
+
+                // 1. Detect Company via Name (Keywords / Acronyms / Project) -> Fallback: AI Vision / Audio Probe
+                string aiTitle = null;
+                var comp = FindCompany(sourcePath, activeProject);
+                if (comp == null && !string.IsNullOrEmpty(apiKey))
+                {
+                    comp = ClassifyWithGemini(sourcePath, apiKey, out aiTitle);
+                }
+
+                string companyId = comp != null ? comp.Id : (!string.IsNullOrEmpty(activeProject) ? activeProject.Trim().ToUpperInvariant() : "UNKNOWN");
+                res.ClientId = companyId;
+
+                // 2. Detect Type & Subfolder
+                string subfolder = comp != null ? comp.ResolveSubfolder(ext, oldName) : ResolveSubfolder(sourcePath, activeProject);
+                res.Category = FormatCode(ext);
+
+                // Clean redundant "Clients\" prefix if localRoot already ends with "Clients"
+                string cleanSubfolder = subfolder;
+                if (cleanSubfolder.StartsWith("Clients\\", StringComparison.OrdinalIgnoreCase) &&
+                    localRoot.TrimEnd('\\', '/').EndsWith("Clients", StringComparison.OrdinalIgnoreCase))
+                {
+                    cleanSubfolder = cleanSubfolder.Substring("Clients\\".Length);
+                }
+
+                // 3. Clean Standardized Filename
+                string cleanName = FormatFileName(oldName, companyId);
+                if (!string.IsNullOrEmpty(aiTitle))
+                {
+                    string dateStr = DateTime.Now.ToString("yyyyMMdd");
+                    cleanName = string.Format("{0}_{1}_{2}_{3}{4}", companyId, FormatCode(ext), dateStr, aiTitle.Replace(' ', '_'), ext);
+                }
+
+                // 4. Target destination folder
+                string targetDir = Path.Combine(localRoot, cleanSubfolder);
+                Directory.CreateDirectory(targetDir);
+
+                string targetPath = Path.Combine(targetDir, cleanName);
+                targetPath = AutoRouteWatcher.GetUniqueLocalPath(targetPath);
+
+                if (move)
+                {
+                    File.Move(sourcePath, targetPath);
+                }
+                else
+                {
+                    File.Copy(sourcePath, targetPath, false);
+                }
+
+                res.Ok = true;
+                res.DestinationPath = targetPath;
+            }
+            catch (Exception ex)
+            {
+                res.Error = ex.Message;
+            }
+
+            return res;
         }
     }
 }

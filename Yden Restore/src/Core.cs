@@ -53,6 +53,8 @@ namespace YdenRestore
         public List<string> scan_folders { get; set; }
         public string gemini_api_key { get; set; }
         public bool enable_ai_routing { get; set; }
+        public string local_route_target { get; set; }
+        public string route_destination_mode { get; set; } // "local" | "cloud" | "both"
         public AppSettings()
         {
             float_x = -1; float_y = -1;
@@ -63,6 +65,7 @@ namespace YdenRestore
             active_project = "LNR";
             recent_projects = new List<string> { "LNR", "DRL", "RKB", "BND", "EVS", "JLT", "EED" };
             scan_folders = new List<string>();
+            route_destination_mode = "both";
         }
     }
 
@@ -202,6 +205,14 @@ namespace YdenRestore
                     if (Directory.Exists(parent)) return c;
                 }
                 return Path.Combine(home, @"Videos\CapCut Media Vault");
+            }
+        }
+        public static string DefaultLocalDestination
+        {
+            get
+            {
+                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                return Path.Combine(home, @"Videos\Clients");
             }
         }
     }
