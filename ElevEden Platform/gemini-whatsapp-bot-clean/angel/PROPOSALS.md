@@ -4,7 +4,7 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 
 | ID | Status | By | Title | Files | Task |
 | --- | --- | --- | --- | --- | --- |
-| P-014 | pending | hermes | Reconcile VPS and GitHub without discarding either history | `index.js`, `customerService.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesScheduler.js`, `modules/platform/productionReadiness.js`, `scripts/setup_production_systemd.sh`, `scripts/deploy_cloud.sh`, `tests`, `docs`, `.gitignore`, `angel/PROPOSALS.md`, `angel/TASKS.md` | T-021 |
+| P-014 | approved | hermes | Reconcile VPS and GitHub without discarding either history | `index.js`, `customerService.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesScheduler.js`, `modules/platform/productionReadiness.js`, `scripts/setup_production_systemd.sh`, `scripts/deploy_cloud.sh`, `tests`, `docs`, `.gitignore`, `angel/PROPOSALS.md`, `angel/TASKS.md` | T-021 |
 | P-013 | pending | hermes | Show verified responding model on Eden WhatsApp replies | `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/antigravityFallback.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js`, `tests/test_antigravity_fallback.js` | T-020 |
 | P-012 | approved | hermes | Owner-only Antigravity fallback for Eden when Hermes inference is unavailable | `modules/platform/antigravityFallback.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenDashboardChat.js`, `modules/platform/edenWhatsAppBridge.js`, `tests/test_antigravity_fallback.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_dashboard_clearance.js`, `docs/ANTIGRAVITY_FALLBACK.md` | - |
 | P-011 | pending | hermes | Angel Git-coordinated agent team and evidence-backed command network | `AGENTS.md`, `angel/lib.js`, `angel/server.js`, `angel/cloudsync.js`, `angel/runner.js`, `angel/network.js`, `angel/hermes_run.js`, `angel/coordination.js`, `angel/public/index.html`, `angel/public/network.html`, `angel/cloud/README.md`, `angel/COORDINATION.md`, `modules/platform/liveHardeningGuard.js`, `tests/test_angel_coordination.js`, `tests/test_angel_network.js`, `tests/test_angel_runner.js`, `tests/test_angel_server.js` | - |
@@ -21,7 +21,7 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 
 ## P-014 — Reconcile VPS and GitHub without discarding either history
 
-- **Status:** `pending`
+- **Status:** `approved` (by you at 2026-10-19T05:14:51.025Z)
 - **Proposed by:** `hermes` at 2026-10-19T05:10:37.583Z
 - **Angel task:** T-021
 - **Files to change:** `index.js`, `customerService.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesScheduler.js`, `modules/platform/productionReadiness.js`, `scripts/setup_production_systemd.sh`, `scripts/deploy_cloud.sh`, `tests`, `docs`, `.gitignore`, `angel/PROPOSALS.md`, `angel/TASKS.md`
@@ -30,6 +30,10 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 ### What Hermes plans to do
 
 Owner requested fix both. Preserve VPS main a451894a and freshly fetched origin/main with backup refs; reconcile all 8 server-only and 9 remote-only commits in an isolated integration worktree. Preserve Burmonte safeguards, WhatsApp connectivity, gateway supervision, native provider failover, new Antigravity fallback and Eden Apps/Yden Restore. Inspect all overlapping files and resolve conflicts semantically; no blanket ours/theirs and no hard reset of production. Existing committed Burmonte content is retained, not rewritten as new business copy. Keep secrets, customer/session data and untracked runtime artifacts untouched; compare source-only untracked fallback artifacts with incoming tracked versions before rollout. Test combined history, fetch/rebase the publication branch against latest origin/main, push without force only after approval, safely fast-forward live main to integrated history, restart eleveden and verify health. If concurrent ownership conflict or failed tests blocks rollout, preserve working live checkout and report it.
+
+### Owner note
+
+Owner replied yes in this CLI session to P-014. Execution performed by this session, no duplicate worker.
 
 ## P-013 — Show verified responding model on Eden WhatsApp replies
 
