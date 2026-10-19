@@ -35,6 +35,9 @@
   .cmd-label:first-of-type{margin-top:0}
   .hash{font:12px/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;color:var(--muted)}
   .nodl{color:var(--muted);font-size:13px;max-width:280px}
+  .d-get .hash{width:32.5ch;word-break:break-all;margin-bottom:6px;font-size:11px}
+  .d-get .hash b{display:block;font-weight:600;color:var(--faint)}
+  .build-note{margin-top:12px !important;font-size:13px !important}
   @media (max-width:640px){.detail{padding:18px}.d-get{justify-items:start;text-align:left}.facts{grid-template-columns:1fr}.facts dt{margin-top:6px}}
 </style>
 </head>
@@ -72,6 +75,7 @@
     });
     return b;
   }
+  function hashBox(sha) { const h = el('div', 'hash'); h.append(el('b', null, 'SHA-256'), document.createTextNode(sha)); return h; }
   function cmd(text) { const row = el('div', 'cmd'); row.append(el('code', null, text), copyBtn(text)); return row; }
   function block(title, ...children) { const b = el('div', 'd-block'); b.append(el('h3', null, title), ...children); return b; }
   function listOf(tag, items) { const l = el(tag); for (const t of items || []) l.append(el('li', null, t)); return l; }
@@ -102,23 +106,26 @@
     const badges = el('div', 'd-badges'); for (const b of [app.category, app.os, app.commit && 'Commit ' + app.commit]) if (b) badges.append(el('span', null, b));
     t.append(badges); title.append(ic, t);
     const get = el('div', 'd-get');
-    if (app.download) {
-      const a = el('a', 'btn btn-primary', 'Download ' + app.download.name); a.href = app.download.url; a.id = 'download'; a.setAttribute('download', app.download.name);
-      a.prepend(icon('download', 18));
-      const hash = el('div', 'hash', 'SHA-256 ' + app.download.sha256); hash.id = 'sha';
-      get.append(a, el('small', null, size(app.download.size) + ' · ' + app.platform), hash);
+    if (app.downloads && app.downloads.length) {
+      app.downloads.forEach((f, i) => {
+        const a = el('a', i ? 'btn btn-sm' : 'btn btn-primary', f.label + (i ? '' : ' · ' + f.name)); a.href = f.url; a.setAttribute('download', f.name);
+        a.dataset.download = f.key; if (!i) a.id = 'download';
+        a.prepend(icon('download', i ? 15 : 18));
+        get.append(a, el('small', null, size(f.size) + (i ? '' : ' · ' + app.platform)), hashBox(f.sha256));
+      });
     } else {
       get.append(el('p', 'nodl', 'The download file is not on this server. Build it from the source below.'));
     }
     head.append(title, get);
 
     const facts = el('dl', 'facts');
-    for (const [k, v] of [['Made by', app.madeBy], ['Built with', app.builtWith], ['Based on', app.basedOn], ['Released', app.released], ['Version', app.commit && 'Commit ' + app.commit], ['Runs on', app.platform], ['Source', app.build && app.build.source]]) {
+    for (const [k, v] of [['Also called', app.aka], ['Made by', app.madeBy], ['Built with', app.builtWith], ['Based on', app.basedOn], ['Released', app.released], ['Version', app.commit && 'Commit ' + app.commit], ['Runs on', app.platform], ['Source', app.build && app.build.source]]) {
       if (!v) continue; facts.append(el('dt', null, k), el('dd', null, v));
     }
 
     const build = block('Build from source');
     for (const s of (app.build && app.build.steps) || []) { build.append(el('div', 'cmd-label', s.label), cmd(s.command)); }
+    if (app.build && app.build.note) build.append(el('p', 'build-note', app.build.note));
 
     const cols = el('div', 'd-cols');
     cols.append(block('Who made it', facts), block('What it does', listOf('ul', app.features)));

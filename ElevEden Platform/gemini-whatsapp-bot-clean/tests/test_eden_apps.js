@@ -1,5 +1,5 @@
 'use strict';
-// Eden Apps: the page and API list ElevEden's apps (Yden Restore first), only signed-in users can see them,
+// Eden Apps: the page and API list ElevEden's apps (Yden Restore first), only administrators can see them,
 // and the download is the exact file in the repo - fixed in the registry, never picked by the request.
 const assert = require('assert/strict');
 const express = require('express');
@@ -41,45 +41,56 @@ const registry = require('../modules/apps/registry');
     assert.match(page.headers.get('location'), /^\/login/);
     console.log('  1. PASS: signed-out visitors are sent to login');
 
-    // 2. Every signed-in role sees Yden Restore with who made it, install and build steps.
-    for (const role of Object.keys(actors)) {
-      const r = await get('/api/apps', role);
-      assert.equal(r.status, 200, role + ' can list Eden Apps');
-      const yden = (await r.json()).apps.find((a) => a.id === 'yden-restore');
-      assert.ok(yden, role + ' sees Yden Restore');
-      assert.equal(yden.name, 'Yden Restore');
-      assert.match(yden.madeBy, /wearecyberrock/);
-      assert.match(yden.basedOn, /Yuhden Restorer/);
-      assert.ok(yden.install.length >= 4 && yden.install.some((s) => /SmartScreen/.test(s)), 'install steps cover first launch');
-      assert.ok(yden.build.steps.some((s) => s.command.includes('build.ps1')));
-      assert.ok(yden.build.steps.some((s) => s.command.includes('--selftest')));
-      assert.equal(JSON.stringify(yden).includes(path.resolve(__dirname, '..', '..', '..')), false, 'no server path in the API');
-      if (haveExe) {
-        const bytes = fs.readFileSync(exe);
-        assert.equal(yden.download.size, bytes.length);
-        assert.equal(yden.download.sha256, crypto.createHash('sha256').update(bytes).digest('hex'));
-        assert.equal(yden.download.url, '/api/apps/yden-restore/download');
-      } else assert.equal(yden.download, null, 'a missing file is reported, not faked');
+    // 2. The builds carry the owner's client routing profiles, so only administrators get in.
+    for (const role of ['full', 'staff']) {
+      assert.equal((await get('/api/apps', role)).status, 403, role + ' cannot list Eden Apps');
+      assert.equal((await get('/api/apps/yden-restore/download', role)).status, 403, role + ' cannot download');
+      assert.equal((await get('/api/apps/yden-restore/download/cli', role)).status, 403, role + ' cannot download the CLI');
+      const p = await get('/apps', role);
+      assert.ok(p.status === 302 || p.status === 403, role + ' is turned away from the page');
+      if (p.status === 302) assert.equal(p.headers.get('location'), '/hub');
     }
-    console.log('  2. PASS: admin, full client and staff all see Yden Restore with maker, install and build steps');
+    console.log('  2. PASS: full clients and staff are kept out (administrators only)');
 
-    // 3. The download is the exact repo file; nothing in the URL can pick another file.
-    if (haveExe) {
-      const r = await get('/api/apps/yden-restore/download', 'staff');
-      assert.equal(r.status, 200);
-      assert.match(r.headers.get('content-disposition'), /attachment; filename="Yden Restore\.exe"/);
-      const body = Buffer.from(await r.arrayBuffer());
-      assert.equal(crypto.createHash('sha256').update(body).digest('hex'), crypto.createHash('sha256').update(fs.readFileSync(exe)).digest('hex'));
-      console.log('  3. PASS: download matches the committed Yden Restore.exe byte for byte');
-    } else console.log('  3. SKIPPED: Yden Restore.exe is not in this checkout');
-    for (const id of ['nope', '..%2F..%2Findex.js', '%2E%2E', 'yden-restore%2F..']) {
-      assert.equal((await get('/api/apps/' + id + '/download', 'admin')).status, 404, id + ' is not a download');
+    // 3. Administrators see Yden Restore with who made it, install and build steps, and both downloads.
+    const r = await get('/api/apps', 'admin');
+    assert.equal(r.status, 200);
+    const yden = (await r.json()).apps.find((a) => a.id === 'yden-restore');
+    assert.ok(yden, 'admin sees Yden Restore');
+    assert.equal(yden.name, 'Yden Restore');
+    assert.equal(yden.aka, 'Betta File Explorer');
+    assert.match(yden.madeBy, /wearecyberrock/);
+    assert.match(yden.basedOn, /Yuhden Restorer/);
+    assert.ok(yden.install.length >= 4 && yden.install.some((s) => /SmartScreen/.test(s)), 'install steps cover first launch');
+    assert.ok(yden.build.steps.some((s) => s.command.includes('build.ps1')));
+    assert.ok(yden.build.steps.some((s) => s.command.includes('--selftest')));
+    assert.equal(JSON.stringify(yden).includes(path.resolve(__dirname, '..', '..', '..')), false, 'no server path in the API');
+    const files = { app: exe, cli: path.join(path.dirname(exe), 'betta.exe') };
+    for (const [key, file] of Object.entries(files)) {
+      const listed = yden.downloads.find((d) => d.key === key);
+      if (!fs.existsSync(file)) { assert.equal(listed, undefined, key + ': a missing file is reported, not faked'); continue; }
+      const bytes = fs.readFileSync(file);
+      assert.equal(listed.size, bytes.length);
+      assert.equal(listed.sha256, crypto.createHash('sha256').update(bytes).digest('hex'));
+      const dl = await get(listed.url, 'admin');
+      assert.equal(dl.status, 200);
+      assert.match(dl.headers.get('content-disposition'), new RegExp('attachment; filename="' + path.basename(file).replace('.', '\\.') + '"'));
+      assert.equal(crypto.createHash('sha256').update(Buffer.from(await dl.arrayBuffer())).digest('hex'), listed.sha256, key + ' download is byte-identical');
+    }
+    if (haveExe) assert.equal(yden.download.url, '/api/apps/yden-restore/download');
+    else assert.equal(yden.download, null);
+    console.log('  3. PASS: admin sees maker, install and build steps; app and betta.exe downloads match the repo files');
+
+    // 4. Nothing in the URL can pick another file.
+    for (const id of ['nope', '..%2F..%2Findex.js', '%2E%2E', 'yden-restore%2F..', 'yden-restore/download/..%2F..%2Findex.js', 'yden-restore/download/nope']) {
+      const u = id.includes('/download/') ? '/api/apps/' + id : '/api/apps/' + id + '/download';
+      assert.equal((await get(u, 'admin')).status, 404, id + ' is not a download');
     }
     console.log('  4. PASS: unknown and path-like app ids are 404');
 
     // 4. The hub has the Eden Apps tile and the shell names the page.
     const hub = fs.readFileSync(path.join(__dirname, '..', 'modules', 'access', 'public', 'hub.html'), 'utf8');
-    assert.match(hub, /id: 'apps', name: 'Eden Apps', href: '\/apps'/);
+    assert.match(hub, /id: 'apps', name: 'Eden Apps', href: '\/apps', admin: true/);
     assert.match(fs.readFileSync(path.join(__dirname, '..', 'public', 'eden', 'workspace.js'), 'utf8'), /'Eden Apps'/);
     assert.equal(/innerHTML/.test(fs.readFileSync(path.join(__dirname, '..', 'modules', 'apps', 'public', 'apps.html'), 'utf8')), false, 'the page builds text nodes only');
     console.log('  5. PASS: hub tile and shell title are in place');
@@ -93,7 +104,7 @@ const registry = require('../modules/apps/registry');
       const tab = await browser.newPage();
       const errors = [];
       tab.on('pageerror', (e) => errors.push(e.message));
-      await tab.setExtraHTTPHeaders({ 'x-test-actor': 'staff' });
+      await tab.setExtraHTTPHeaders({ 'x-test-actor': 'admin' });
       await tab.goto(base + '/apps#yden-restore', { waitUntil: 'domcontentloaded' });
       await tab.waitForSelector('#detail:not([hidden]) h2', { timeout: 15000 });
       const seen = await tab.evaluate(() => ({
@@ -101,11 +112,12 @@ const registry = require('../modules/apps/registry');
         tiles: [...document.querySelectorAll('#list .tile h3')].map((h) => h.textContent),
         text: document.getElementById('detail').textContent,
         href: document.getElementById('download') && document.getElementById('download').getAttribute('href'),
+        buttons: [...document.querySelectorAll('[data-download]')].map((a) => a.dataset.download),
       }));
       assert.equal(seen.title, 'Yden Restore');
       assert.deepEqual(seen.tiles, ['Yden Restore']);
       for (const words of ['Made by', 'wearecyberrock', 'How to install', 'Build from source', 'build.ps1', 'Uninstall']) assert.ok(seen.text.includes(words), 'page shows ' + words);
-      if (haveExe) assert.equal(seen.href, '/api/apps/yden-restore/download');
+      if (haveExe) { assert.equal(seen.href, '/api/apps/yden-restore/download'); assert.deepEqual(seen.buttons, ['app', 'cli']); }
       assert.deepEqual(errors, []);
       console.log('  6. PASS: the Eden Apps page shows Yden Restore, its maker, install and build steps');
     }

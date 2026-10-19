@@ -5,8 +5,8 @@ const basic = require("basic-auth");
 const { canAccessTenant, isFullClient, ALL } = require("./policy");
 // What "System" means for a client who otherwise has everything ("*"): the admin area, server settings,
 // user management, diagnostics and anything that runs commands or reads files on the server itself.
-const SYSTEM_PAGES = new Set(["/", "/system", "/access", "/platform"]);
-const SYSTEM_API = ["/api/access/", "/api/system/", "/api/manager/", "/api/rules/", "/angel", "/api/angel"];
+const SYSTEM_PAGES = new Set(["/", "/system", "/access", "/platform", "/apps", "/apps/"]);
+const SYSTEM_API = ["/api/access/", "/api/system/", "/api/manager/", "/api/rules/", "/angel", "/api/angel", "/api/apps"];
 const SERVER_SHELL_API = ["/api/run", "/api/pty/", "/api/tools/exec", "/api/godeye/", "/chappa/viewer", "/api/osint/scan", "/api/tree", "/api/directories", "/api/ls", "/api/inspect", "/api/open-external", "/api/chappa/runtime", "/api/chappa/nose", "/api/chappa/fusion", "/api/chappa/commands", "/api/chains/", "/api/saved-actions", "/api/custom-tools", "/api/antigravity-inbox", "/api/dir-files", "/api/cancel"];
 function isSystemPath(p, env = process.env) {
   if (p === '/api/eden/chat') return false;
@@ -268,10 +268,7 @@ class AccessService {
           "/api/auth/logout",
           "/api/customer-profiles",
           "/api/business",
-          "/apps",
-          "/api/apps",
         ].includes(req.path) ||
-        req.path.startsWith("/api/apps/") ||
         req.path.startsWith("/api/business/") || req.path === "/api/platform" || req.path.startsWith("/api/platform/") || req.path === "/api/eden/chat"
       )
         return next();
