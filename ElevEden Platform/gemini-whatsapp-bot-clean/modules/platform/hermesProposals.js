@@ -251,12 +251,18 @@ function finishExecution(proposal, result) {
 /**
  * Owner says YES to a proposal: marks it approved, syncs Angel board, and triggers Hermes to apply it on the server.
  */
-async function approve(id, { by = 'you', note = '', execute = true, env = process.env, askHermesImpl } = {}) {
+function proposalRevision(p) {
+  return require('crypto').createHash('sha256').update(JSON.stringify([p.id, p.title, p.files, p.plan, p.tests, p.createdAt])).digest('hex');
+}
+
+async function approve(id, { by = 'you', note = '', execute = true, env = process.env, askHermesImpl, expectedRevision, requirePending = false } = {}) {
   const store = loadStore();
   const cleanId = String(id || '').trim().toUpperCase();
   const p = store.proposals.find((x) => x.id === cleanId || x.taskId === cleanId);
   if (!p) throw new Error('No proposal ' + cleanId + '.');
   if (by && String(by).toLowerCase() === p.by) throw new Error('Hermes cannot approve its own code change proposal; only the owner/admin can say Yes.');
+  if (requirePending && p.status !== 'pending') throw new Error('Proposal is no longer pending; check its current status.');
+  if (expectedRevision !== undefined && expectedRevision !== proposalRevision(p)) throw new Error('Proposal revision changed; review its current plan before approving.');
   if (!['pending', 'approved', 'failed'].includes(p.status)) throw new Error(`Proposal ${p.id} is already ${p.status}.`);
   if (execute && store.proposals.some(other => other.id !== p.id && other.status === 'executing' && other.files.some(file => p.files.includes(file)))) {
     throw new Error('Another executing proposal has overlapping files; wait for it to finish.');
@@ -332,6 +338,7 @@ function get(id) {
 }
 
 module.exports = {
+  proposalRevision,
   propose,
   approve,
   reject,

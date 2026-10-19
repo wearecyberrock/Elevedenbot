@@ -4,6 +4,7 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 
 | ID | Status | By | Title | Files | Task |
 | --- | --- | --- | --- | --- | --- |
+| P-016 | approved | hermes | Repair WhatsApp approval context and truthful request errors; accept Eden yes | `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesProposals.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js`, `tests/test_hermes_hardening.js` | - |
 | P-015 | approved | hermes | Use Betta File Explorer as the current app title | `modules/apps/registry.js`, `modules/apps/public/apps.html`, `tests/test_eden_apps.js`, `tests/run_all_tests.js` | T-023 |
 | P-014 | approved | hermes | Reconcile VPS and GitHub without discarding either history | `index.js`, `customerService.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesScheduler.js`, `modules/platform/productionReadiness.js`, `scripts/setup_production_systemd.sh`, `scripts/deploy_cloud.sh`, `tests`, `docs`, `.gitignore`, `angel/PROPOSALS.md`, `angel/TASKS.md` | T-021 |
 | P-013 | pending | hermes | Show verified responding model on Eden WhatsApp replies | `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/antigravityFallback.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js`, `tests/test_antigravity_fallback.js` | T-020 |
@@ -19,6 +20,22 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 | P-003 | approved | hermes | Chat-scoped cmdtalk/cmdshut and clear Eden identity/UI | `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesBrain.js`, `hermes/SOUL.md`, `public/hermes-ui.html`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js` | T-005 |
 | P-002 | approved | hermes | Repair real Hermes connection for existing WhatsApp | `modules/platform/hermesBrain.js`, `modules/platform/edenWhatsAppBridge.js`, `tests/test_hermes_cli_bridge.js`, `scripts/setup_hermes.sh` | T-003 |
 | P-001 | approved | hermes | Fix Permission Denied Errors | `index.js` | T-001 |
+
+## P-016 — Repair WhatsApp approval context and truthful request errors; accept Eden yes
+
+- **Status:** `approved` (by you at 2026-10-19T05:48:36.854Z)
+- **Proposed by:** `hermes` at 2026-10-19T05:47:09.469Z
+- **Angel task:** none
+- **Files to change:** `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesProposals.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js`, `tests/test_hermes_hardening.js`
+- **Tests to run:** `node tests/test_hermes_cli_bridge.js && node tests/test_eden_chat_modes.js; isolated approval tests for Eden yes, ambiguity/expiry/restart, concurrent status changes, negation/group denial and exact result states; startup/deploy safety; health/readiness after rollout.`
+
+### What Hermes plans to do
+
+Owner requested repair and support for Eden yes. Accept authenticated private-owner Eden yes, Eden approve and explicit approve P-xxx without requiring an active wake window. Bind implicit yes to the single pending proposal last explicitly presented for approval in that same owner chat, with expiry and revision/status revalidation; never pick pending[0] or another chat's proposal. If context is absent, ambiguous, expired or lost after restart, request an explicit proposal ID rather than guess. Approval-like prose such as Approve did you found it on angel board must get a safe clarification instead of silently becoming an AI task; negations and quoted/untrusted text never approve. Clearly distinguish approval recorded, queued, executing, failed and completed outcomes, using actual proposal result fields rather than unconditional success or a model narrative. Replace generic Hermes unavailable/check sign-in text with sanitized timeout/quota/auth/connection/unknown error categories; one failed request does not imply global downtime, and uncertain executed work must never be automatically replayed. Clarify cmdtalk private-owner acknowledgement to explain Hey Eden/wake budget; preserve group/tool isolation and existing bounded wake sessions. Work in an isolated current-remote branch, add regression tests first, test, push without force and guarded deploy/restart only after approval. No model-prefix P-013 implementation or approval of unrelated proposals is included. No credentials/customer/session data edits.
+
+### Owner note
+
+Owner replied yes in CLI and additionally requested clear fallback/system reply labeling. Approved scoped implementation by this session; no duplicate execution.
 
 ## P-015 — Use Betta File Explorer as the current app title
 

@@ -47,6 +47,26 @@ function formatPairingCode(code) {
   return clean;
 }
 
+function parseOwnerApproval(body) {
+  const text = String(body || '').trim().replace(/^(?:hey\s+eden|yow\s+eden|yo\s+eden|eden)\b[\s,:!.-]*/i, '').trim();
+  const match = /^(?:yes(?:\s+(?:do\s+it|please|approve))?|approve|approved|proceed|confirm|yep|sure(?:\s+do\s+it)?)(?:\s+(p-[0-9]+))?[.!]?$/i.exec(text);
+  if (match) return { kind: 'approve', id: match[1]?.toUpperCase() };
+  if (/^(?:no|cancel|never\s*mind|do\s+not\s+approve|don't\s+approve)[.!]?$/i.test(text)) return { kind: 'cancel' };
+  if (/^["'`“”]*(?:please\s+)?(?:(?:do\s+not|don't|never|not)\s+)?(?:approve|approved|yes|proceed|confirm|yep|sure)\b/i.test(text)) return { kind: 'clarify' };
+  return null;
+}
+
+function formatOwnerReply(result) {
+  const reply = typeof result === 'string' ? result : result?.reply;
+  if (typeof reply !== 'string' || !reply.trim()) throw new Error('Invalid Hermes reply');
+  // Model-written prefixes are not provenance; trust only completed transport metadata.
+  const text = reply.replace(/^(?:\[Eden(?:\s*[|·][^\]]*)?\]\s*)+/i, '').trim();
+  const label = result?.route === 'antigravity-fallback' ? 'Fallback: Antigravity'
+    : result?.route === 'hermes-cli' ? (result.fallback ? 'Fallback transport: Hermes CLI' : 'Hermes CLI')
+    : result?.route === 'hermes-http' ? 'Hermes' : 'AI reply: route unverified';
+  return `[Eden] [${label}] ${text}`;
+}
+
 class EdenWhatsAppBridge {
   constructor(options = {}) {
     this.repoRoot = options.repoRoot || path.resolve(__dirname, '..', '..');
@@ -68,6 +88,66 @@ class EdenWhatsAppBridge {
     this.processedMessageIds = new Set();
     this.chatModes = new Map(); // Opt-in conversation state; deliberately off after restart.
     this.wakeSessions = new Map(); // [chatId]: { active: boolean, remaining: number, max: number, activatedAt: number }
+    this.approvalContexts = new Map(); // Owner-chat only; deliberately invalid after restart.
+    this.approvalGenerations = new Map();
+    this.activeApprovals = new Set();
+    this.proposals = options.proposals || null;
+    this.now = options.now || Date.now;
+  }
+
+  proposalService() { return this.proposals || require('./hermesProposals'); }
+
+  invalidateApproval(chatId) {
+    this.approvalContexts.delete(chatId);
+    const generation = (this.approvalGenerations.get(chatId) || 0) + 1;
+    this.approvalGenerations.set(chatId, generation);
+    return generation;
+  }
+
+  approvalOffer(reply, chatId) {
+    const service = this.proposalService();
+    const ids = [...new Set((String(reply).match(/\bP-[0-9]+\b/gi) || []).map(id => id.toUpperCase()))];
+    const pending = service.list().filter(p => p.status === 'pending' && ids.includes(p.id));
+    if (pending.length !== 1 || ids.length !== 1) return { suffix: pending.length ? '\n\n[System] Several proposals were mentioned. Use an explicit proposal ID, for example: Eden approve P-013.' : '' };
+    const p = pending[0];
+    return {
+      context: { id: p.id, revision: service.proposalRevision(p), expiresAt: this.now() + 10 * 60 * 1000 },
+      suffix: `\n\n[System] Approval requested for ${p.id}: ${p.title}. Reply "Eden yes" within 10 minutes to approve this exact proposal, or "Eden no" to clear this request.`,
+    };
+  }
+
+  async handleApprovalCommand(command, chatId, targetChatId, canReply) {
+    const send = text => canReply() ? this.sendChatReply(targetChatId, '[Eden] [System] ' + text) : undefined;
+    const service = this.proposalService();
+    if (command.kind !== 'approve') {
+      this.invalidateApproval(chatId);
+      return send(command.kind === 'cancel' ? 'Approval prompt cleared; this message approved nothing. It does not cancel an execution already started.' : 'Nothing was approved. Please use an explicit proposal ID, such as "Eden approve P-013", or reply "Eden yes" to a fresh approval request.');
+    }
+    const context = this.approvalContexts.get(chatId);
+    const p = service.get(command.id || context?.id);
+    const generation = this.invalidateApproval(chatId); // Consume before awaiting anything.
+    if (!command.id && (!context || context.expiresAt <= this.now() || !p || context.revision !== service.proposalRevision(p))) {
+      return send('No current unambiguous approval request. Please use an explicit proposal ID, such as "Eden approve P-013".');
+    }
+    if (!p || p.status !== 'pending') return send('That proposal is not pending. Nothing was approved; check its current status and use an explicit proposal ID.');
+    if (this.activeApprovals.has(p.id)) return send(`${p.id} is already being processed. No duplicate execution was started.`);
+    if (!canReply()) return;
+    const revision = service.proposalRevision(p);
+    this.activeApprovals.add(p.id);
+    try {
+      await send(`Recording approval for ${p.id}: ${p.title}. Completion is not yet verified.`);
+      if (!canReply() || this.approvalGenerations.get(chatId) !== generation) return;
+      const outcome = await service.approve(p.id, { by: 'owner', execute: true, requirePending: true, expectedRevision: revision });
+      const status = outcome?.status;
+      const message = status === 'approved' ? `${p.id} approved and queued; execution has not completed.`
+        : status === 'executing' ? `${p.id} approved; execution is running, not completed.`
+        : status === 'applied' ? `${p.id}: execution reported finished. Changes, tests and deployment are not independently verified by this chat.`
+        : status === 'failed' ? `${p.id}: execution failed. Do not assume changes were applied; check the proposal record before retrying.`
+        : `${p.id}: approval result needs review. Completion is not verified; check the proposal record.`;
+      return send(message);
+    } catch {
+      return send(`${p.id}: approval or execution could not be confirmed. Check the proposal record before retrying; no success is claimed.`);
+    } finally { this.activeApprovals.delete(p.id); }
   }
 
   setIo(io) {
@@ -284,6 +364,9 @@ class EdenWhatsAppBridge {
       state.history = [];
     }
     this.chatModes.clear();
+    this.approvalContexts.clear();
+    for (const chatId of this.approvalGenerations.keys()) this.invalidateApproval(chatId);
+    this.wakeSessions.clear();
     this.status = 'stopped';
     this.isReady = false;
     this.qrString = null;
@@ -371,33 +454,38 @@ class EdenWhatsAppBridge {
     const phone = /^(\d+)@c\.us$/.exec(sender || '')?.[1];
     const admins = (process.env.ADMIN_PHONES || process.env.ADMIN_PHONE || '18768090451').split(',').map(p => p.replace(/[^0-9]/g, '')).filter(Boolean);
     const owner = msg.fromMe === true || Boolean(phone && admins.includes(phone));
-    const command = /^(cmdtalk|cmdshut)$/i.exec(body)?.[1].toLowerCase();
-    let state = this.chatModes.get(chatId);
-    if (command) {
-      if (!owner) return;
-      if (!state) {
-        if (this.chatModes.size >= 100) return;
-        state = { enabled: false, generation: 0, history: [], pending: 0, tail: Promise.resolve() };
-        this.chatModes.set(chatId, state);
-      }
-      state.enabled = command === 'cmdtalk';
-      state.generation++;
-      state.history = [];
-      await this.sendChatReply(chatId, state.enabled
-        ? '[Eden] Automatic replies are ON in this chat only. I am an AI assistant; chat messages are sent to the AI provider for replies. Only the owner can stop me with cmdshut. No server tools are available here.'
-        : '[Eden] Automatic replies are OFF in this chat.');
-      return;
-    }
     const myId = this.client.info?.wid?._serialized || (this.client.info?.wid?.user ? this.client.info.wid.user + '@c.us' : '');
     let selfChat = !group && msg.fromMe === true && chatId === myId;
     if (!selfChat && msg.fromMe === true && chatId.endsWith('@lid') && typeof this.client.getContactById === 'function') {
       try { selfChat = (await this.client.getContactById(chatId)).isMe === true; } catch { /* Unknown aliases fail closed. */ }
     }
+    const modeChatId = selfChat && this.client.info?.wid?.user ? this.client.info.wid.user + '@c.us' : chatId;
+    const command = /^(cmdtalk|cmdshut)$/i.exec(body)?.[1].toLowerCase();
+    let state = this.chatModes.get(modeChatId);
+    if (command) {
+      if (!owner) return;
+      if (!state) {
+        if (this.chatModes.size >= 100) return;
+        state = { enabled: false, generation: 0, history: [], pending: 0, tail: Promise.resolve() };
+        this.chatModes.set(modeChatId, state);
+      }
+      state.enabled = command === 'cmdtalk';
+      state.generation++;
+      state.history = [];
+      if (command === 'cmdshut') this.invalidateApproval(modeChatId);
+      const privateOwner = selfChat;
+      await this.sendChatReply(chatId, state.enabled
+        ? privateOwner
+          ? '[Eden] [System] Private owner channel enabled. Say "Hey Eden" to start 10 messages or "Hey Eden talk" for 20. "Eden yes" can approve a fresh proposal request without a wake window. This channel can use server tools; group chats cannot.'
+          : '[Eden] [System] Automatic replies are ON in this chat only. I am an AI assistant; chat messages are sent to the AI provider for replies. Only the owner can stop me with cmdshut. No server tools are available here.'
+        : '[Eden] [System] Automatic replies are OFF in this chat.');
+      return;
+    }
     // Only the owner-only private channel can invoke the full server agent.
     if (selfChat && state && !state.enabled) return;
     if (owner && (selfChat || (!group && !msg.fromMe && !state))) {
       const generation = state?.generation;
-      return this.handleOwnerMessage(msg, () => this.chatModes.get(chatId) === state && (!state || state.enabled && state.generation === generation), selfChat);
+      return this.handleOwnerMessage(msg, () => this.chatModes.get(modeChatId) === state && (!state || state.enabled && state.generation === generation), selfChat);
     }
     if (!state?.enabled || msg.fromMe || state.pending >= 4) return;
     const generation = state.generation;
@@ -464,12 +552,16 @@ class EdenWhatsAppBridge {
     const targetChatId = (msg.fromMe && msg.to) ? msg.to : msg.from;
     // This method can also be called directly: never authorize a group alias.
     if (String(targetChatId || '').endsWith('@g.us')) return;
+    const approvalChatId = isSelfText && myNumber ? myNumber + '@c.us' : targetChatId;
+    const approvalCommand = parseOwnerApproval(body);
+    if (approvalCommand) return this.handleApprovalCommand(approvalCommand, approvalChatId, targetChatId, canReply);
 
     // Manual communication reset command:
     if (/^(?:communication\s+reset|reset\s+communication|bye\s+eden|eden\s+sleep|sleep\s+eden)$/i.test(body)) {
       this.wakeSessions.delete(chatId);
+      this.invalidateApproval(approvalChatId);
       if (canReply()) {
-        const resetMsg = '[Eden] Communication reset. Entering dormant mode to keep tokens under control. Say "Hey Eden" (10 msgs) or "Hey Eden talk" (20 msgs) to wake me.';
+        const resetMsg = '[Eden] [System] Communication reset. Entering dormant mode to keep tokens under control. Say "Hey Eden" (10 msgs) or "Hey Eden talk" (20 msgs) to wake me.';
         const sent = await this.client.sendMessage(targetChatId, resetMsg);
         if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);
       }
@@ -495,7 +587,7 @@ class EdenWhatsAppBridge {
       const trailing = talkMatch[1].trim();
       if (!trailing) {
         if (!canReply()) return;
-        const ack = '[Eden] Talk session activated (20 messages allocated to keep tokens under control). What do you need, Mr. Russell?';
+        const ack = '[Eden] [System] Talk session activated (20 messages allocated to keep tokens under control). What do you need, Mr. Russell?';
         const sent = await this.client.sendMessage(targetChatId, ack);
         if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);
         return;
@@ -508,7 +600,7 @@ class EdenWhatsAppBridge {
       const trailing = wakeMatch[1].trim();
       if (!trailing) {
         if (!canReply()) return;
-        const ack = '[Eden] Active listening engaged (10 messages allocated to keep tokens under control). What do you need, Mr. Russell?';
+        const ack = '[Eden] [System] Active listening engaged (10 messages allocated to keep tokens under control). What do you need, Mr. Russell?';
         const sent = await this.client.sendMessage(targetChatId, ack);
         if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);
         return;
@@ -519,17 +611,8 @@ class EdenWhatsAppBridge {
       instruction = body.trim();
       session.remaining--;
     } else {
-      // DORMANT: Eden only registers or receives WhatsApp messages when woken with "Hey Eden"
-      // Exception: Owner approval of pending high-level proposals ("Yes")
-      const isApproval = /^(?:yes(?:\s+(?:do\s+it|please|approve))?|approve|approved|proceed|confirm|yep|sure(?:\s+do\s+it)?)(?:\s+(p-[0-9a-z_-]+))?$/i.test(body);
-      const hermesProposals = require('./hermesProposals');
-      const hasPending = hermesProposals.list().some(p => p.status === 'pending');
-      if (isApproval && hasPending) {
-        instruction = body.trim();
-      } else {
-        // Dormant: do not register, do not process, do not use tokens
-        return;
-      }
+      // Approval commands were handled above; dormant chat never consumes model tokens.
+      return;
     }
 
     if (session && session.remaining <= 0) {
@@ -547,6 +630,8 @@ class EdenWhatsAppBridge {
 
     try {
       let finalReply = '';
+      let offer;
+      let approvalGeneration;
 
       // Direct WhatsApp outbound command forwarding: e.g. "text +1876... that..."
       const directMatch = instruction.match(/^(?:text|message|send(?:\s+a?\s*message)?\s+to|whatsapp)\s+\+?([0-9]{8,18})(?:\s*(?::|-|that)\s*|\s+)([\s\S]+)$/i);
@@ -555,26 +640,7 @@ class EdenWhatsAppBridge {
         const outboundMsg = directMatch[2].trim();
         const destChatId = destPhone + '@c.us';
         await this.client.sendMessage(destChatId, `[Eden] ${outboundMsg}`);
-        finalReply = `[Eden] Sent to +${destPhone}: "${outboundMsg}"`;
-      } else if (/^(?:yes(?:\s+(?:do\s+it|please|approve))?|approve|approved|proceed|confirm|yep|sure(?:\s+do\s+it)?)(?:\s+(p-[0-9a-z_-]+))?$/i.test(instruction)) {
-        // High-Level Decision Verification Gate ("Yes" / "Approve")
-        const approvalMatch = instruction.match(/^(?:yes(?:\s+(?:do\s+it|please|approve))?|approve|approved|proceed|confirm|yep|sure(?:\s+do\s+it)?)(?:\s+(p-[0-9a-z_-]+))?$/i);
-        const hermesProposals = require('./hermesProposals');
-        const specificId = approvalMatch[1];
-        const pending = hermesProposals.list().filter(p => p.status === 'pending');
-        const target = specificId ? pending.find(p => p.id.toLowerCase() === specificId.toLowerCase()) : pending[0];
-        if (target) {
-          this.guiLog(`⚡ [Eden WhatsApp] Owner approved proposal ${target.id}`, '#22c55e');
-          await this.client.sendMessage(targetChatId, `[Eden] Executing approved high-level decision: ${target.id} ("${target.title}")...`);
-          try {
-            const outcome = await hermesProposals.approve(target.id, { by: 'owner', execute: true });
-            finalReply = `[Eden] ✅ High-level decision ${target.id} approved and executed. ${outcome?.message || 'Completed successfully.'}`;
-          } catch (apprErr) {
-            finalReply = `[Eden] ⚠️ Execution failed for ${target.id}: ${apprErr.message}`;
-          }
-        } else {
-          finalReply = '[Eden] Full system control active. There are currently no pending high-level proposals requiring your approval.';
-        }
+        finalReply = `[Eden] [System] Sent to +${destPhone}: "${outboundMsg}"`;
       } else if (/^(?:a\s+new\s+commit(?:\s+came)?|pull(?:\s+the)?\s+(?:latest\s+)?commit|git\s+pull|update(?:\s+the)?\s+server|sync(?:\s+the)?\s+commits?)$/i.test(instruction)) {
         // Full Autonomous Git Update & Pull
         this.guiLog('⚡ [Eden WhatsApp] Owner requested git pull / commit sync', '#38bdf8');
@@ -597,6 +663,7 @@ class EdenWhatsAppBridge {
       } else {
         // Only the real Nous Research Hermes agent may answer this bridge.
         const hermesBrain = require('./hermesBrain');
+        approvalGeneration = this.invalidateApproval(approvalChatId);
         try {
           // askHermes owns API -> CLI selection. Missing API settings must not
           // suppress a usable local runtime before it is even attempted.
@@ -606,16 +673,20 @@ class EdenWhatsAppBridge {
             message: instruction,
             history: history.slice(0, -1).slice(-8),
             trustedFallbackContext: { source: 'owner-whatsapp', authorizedOwner: true, isGroup: false },
+            returnMetadata: true,
           });
-          if (realReply) {
-            finalReply = /^\[Eden(?:\]| · Antigravity backup\])/.test(realReply) ? realReply : `[Eden] ${realReply}`;
+          finalReply = formatOwnerReply(realReply);
+          if (this.approvalGenerations.get(approvalChatId) === approvalGeneration) {
+            offer = this.approvalOffer(typeof realReply === 'string' ? realReply : realReply.reply, approvalChatId);
+            finalReply += offer.suffix;
           }
         } catch (hermesErr) {
-          this.guiLog(`⚠️ [Hermes API/CLI]: ${hermesErr.message}`, '#f59e0b');
+          this.guiLog('[Hermes API/CLI]: request failed; private diagnostics withheld.', '#f59e0b');
+          finalReply = '[Eden] [System error] ' + hermesBrain.formatHermesFailure(hermesErr);
         }
 
         if (!finalReply) {
-          finalReply = '[Eden] Hermes is unavailable; no other AI was substituted. The server operator needs to check the Hermes API/CLI connection and service-account provider sign-in.';
+          finalReply = '[Eden] [System error] No AI reply was received for this request. Completion is not verified.';
         }
       }
 
@@ -633,6 +704,7 @@ class EdenWhatsAppBridge {
       // Reply back to the active chat
       const sent = await this.client.sendMessage(targetChatId, finalReply);
       if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);
+      if (offer?.context && canReply() && this.approvalGenerations.get(approvalChatId) === approvalGeneration) this.approvalContexts.set(approvalChatId, offer.context);
       this.guiLog(`📤 [Eden WhatsApp Bridge] Replied to Owner: "${finalReply.slice(0, 80)}"`, '#25D366');
     } catch (err) {
       if (isFinalMessage) {
@@ -642,7 +714,7 @@ class EdenWhatsAppBridge {
       this.guiLog(`❌ [Eden WhatsApp Bridge] Error: ${err.message}`, '#ef4444');
       try {
         if (!canReply()) return;
-        const errorReply = `[Eden] Encountered an error processing your request: ${err.message}`;
+        const errorReply = '[Eden] [System error] This request could not be completed. Check its status before retrying; private diagnostics were withheld.';
         const sent = await this.client.sendMessage(targetChatId, errorReply);
         if (sent?.id?._serialized) this.processedMessageIds.add(sent.id._serialized);
       } catch (e) {}

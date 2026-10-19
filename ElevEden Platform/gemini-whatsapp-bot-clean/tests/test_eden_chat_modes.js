@@ -3,6 +3,140 @@ const assert = require('assert/strict');
 const { EdenWhatsAppBridge } = require('../modules/platform/edenWhatsAppBridge');
 const brain = require('../modules/platform/hermesBrain');
 
+async function revisionChecks() {
+  const fs = require('fs'), path = require('path'), os = require('os');
+  const hp = require('../modules/platform/hermesProposals');
+  const lab = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'eden-approval-revision-'));
+  const keys = ['HERMES_PROPOSALS_FILE', 'HERMES_PROPOSALS_MD', 'ANGEL_BOARD'];
+  const saved = keys.map(k => process.env[k]);
+  [process.env.HERMES_PROPOSALS_FILE, process.env.HERMES_PROPOSALS_MD, process.env.ANGEL_BOARD] = ['proposals.json', 'PROPOSALS.md', 'board.json'].map(f => path.join(lab, f));
+  try {
+    const p = hp.propose({ title: 'Revision fixture', files: ['fixture.js'], plan: 'Fixture plan' });
+    await assert.rejects(hp.approve(p.id, { by: 'owner', execute: false, requirePending: true, expectedRevision: 'stale' }), /changed|revision/i);
+    assert.equal(hp.get(p.id).status, 'pending', 'stale approval cannot mutate state');
+    const result = await hp.approve(p.id, { by: 'owner', execute: false, requirePending: true, expectedRevision: hp.proposalRevision(p) });
+    assert.equal(result.status, 'approved');
+    await assert.rejects(hp.approve(p.id, { by: 'owner', execute: false, requirePending: true }), /pending/i);
+    console.log('PASS: proposal revision/status checked atomically before approval persistence.');
+  } finally {
+    keys.forEach((k, i) => { if (saved[i] === undefined) delete process.env[k]; else process.env[k] = saved[i]; });
+    fs.rmSync(lab, { recursive: true, force: true });
+  }
+}
+
+async function approvalChecks() {
+  let now = 1000;
+  let proposals = ['P-101', 'P-102'].map(id => ({ id, title: 'Fixture ' + id, files: ['fixture.js'], plan: 'Fixture plan', tests: 'fixture', status: 'pending' }));
+  const approvals = [], sent = [];
+  let outcome = { status: 'approved', executionResult: 'Queued' };
+  const service = {
+    list: () => proposals,
+    get: id => proposals.find(p => p.id === id),
+    approve: async (id, options) => { approvals.push({ id, options }); return { id, ...outcome }; },
+    proposalRevision: p => JSON.stringify([p.id, p.title, p.files, p.plan, p.tests]),
+  };
+  const bridge = new EdenWhatsAppBridge({ guiLog: () => {}, proposals: service, now: () => now });
+  bridge.client = { info: { wid: { user: '10000000000' } }, sendMessage: async (to, text) => { sent.push({ to, text }); return {}; } };
+  let id = 0, modelCalls = 0;
+  const msg = (body, chat = '10000000000@c.us', fromMe = true) => ({ id: { id: 'approval-' + ++id }, from: chat, to: chat, fromMe, body });
+  const old = brain.askHermes;
+  brain.askHermes = async () => { modelCalls++; return { reply: 'Please approve P-101.', route: 'hermes-http', fallback: false }; };
+  try {
+    await bridge.handleIncomingMessage(msg('Hey Eden propose the fixture'));
+    assert.match(sent.at(-1).text, /\[System\].*P-101[\s\S]*Eden yes/, 'trusted confirmation names the actual proposal');
+    bridge.wakeSessions.clear();
+    await bridge.handleIncomingMessage(msg('Eden yes'));
+    assert.deepEqual(approvals.map(x => x.id), ['P-101'], 'contextual yes never chooses newest pending proposal');
+    assert.equal(approvals[0].options.requirePending, true);
+    assert.equal(approvals[0].options.expectedRevision, service.proposalRevision(proposals[0]));
+    assert.match(sent.at(-1).text, /approved[\s\S]*queued/i);
+    assert.doesNotMatch(sent.at(-1).text, /completed successfully|approved and executed/i);
+    await bridge.handleIncomingMessage(msg('Eden yes'));
+    assert.equal(approvals.length, 1, 'consumed context cannot execute twice');
+    assert.match(sent.at(-1).text, /explicit|proposal ID/i);
+    await bridge.handleIncomingMessage(msg('Approve did you found it on angel board'));
+    assert.equal(modelCalls, 1, 'approval-like prose requests clarification without model invocation');
+    assert.equal(approvals.length, 1);
+    await bridge.handleIncomingMessage(msg('Hey Eden propose again'));
+    now += 11 * 60 * 1000;
+    await bridge.handleIncomingMessage(msg('Eden yes'));
+    assert.equal(approvals.length, 1, 'expired approval needs an explicit id');
+    await bridge.handleIncomingMessage(msg('Hey Eden propose again'));
+    proposals[0].plan = 'Changed after the owner saw it';
+    await bridge.handleIncomingMessage(msg('Eden yes'));
+    assert.equal(approvals.length, 1, 'changed plan invalidates implicit approval');
+    await bridge.handleIncomingMessage(msg('Hey Eden propose again'));
+    proposals[0].status = 'executing';
+    await bridge.handleIncomingMessage(msg('Eden yes'));
+    assert.equal(approvals.length, 1, 'nonpending proposals never execute again');
+    proposals[0].status = 'pending';
+    await bridge.handleIncomingMessage(msg('Hey Eden propose again'));
+    await bridge.handleIncomingMessage(msg('Eden yes', 'test-group@g.us'));
+    await bridge.handleIncomingMessage(msg('Eden yes', '12222222222@c.us', false));
+    assert.equal(approvals.length, 1, 'group and stranger messages cannot approve');
+    await bridge.handleIncomingMessage(msg('Eden no'));
+    await bridge.handleIncomingMessage(msg('Eden yes'));
+    assert.equal(approvals.length, 1, 'no invalidates the offered approval');
+    for (const text of ['do not approve P-101', '"approve P-101"', 'Eden yes but do not approve']) {
+      await bridge.handleIncomingMessage(msg(text));
+      assert.equal(approvals.length, 1, 'negated/quoted/qualified text cannot approve');
+    }
+    brain.askHermes = async () => ({ reply: 'P-101 and P-102 both need approval.', route: 'hermes-http', fallback: false });
+    await bridge.handleIncomingMessage(msg('Hey Eden list options'));
+    await bridge.handleIncomingMessage(msg('Eden yes'));
+    assert.equal(approvals.length, 1, 'multiple proposals require an explicit id');
+    outcome = { status: 'failed', executionResult: 'private backend error' };
+    await bridge.handleIncomingMessage(msg('Eden approve P-101'));
+    assert.equal(approvals.at(-1).id, 'P-101');
+    assert.match(sent.at(-1).text, /\[System\].*failed/i);
+    assert.doesNotMatch(sent.at(-1).text, /private backend error|completed successfully/);
+    outcome = { status: 'applied' };
+    await bridge.handleIncomingMessage(msg('approve P-102'));
+    assert.match(sent.at(-1).text, /reported[\s\S]*not independently verified/i);
+    brain.askHermes = async () => ({ reply: '[Eden · Antigravity backup] Fixture backup', route: 'antigravity-fallback', fallback: true });
+    await bridge.handleIncomingMessage(msg('Hey Eden fallback'));
+    assert.match(sent.at(-1).text, /^\[Eden\] \[Fallback: Antigravity\]/);
+    assert.equal((sent.at(-1).text.match(/\[Eden/g) || []).length, 1);
+    brain.askHermes = async () => { throw Object.assign(new Error('private diagnostic'), { name: 'AbortError' }); };
+    await bridge.handleIncomingMessage(msg('Hey Eden timeout'));
+    assert.match(sent.at(-1).text, /^\[Eden\] \[System error\][\s\S]*(timed out|cancelled)/i);
+    assert.doesNotMatch(sent.at(-1).text, /sign.in|private diagnostic|Hermes is unavailable/i);
+    brain.askHermes = async () => { modelCalls++; return { reply: 'An approval expires to avoid stale authorization.', route: 'hermes-http', fallback: false }; };
+    const beforeQuestion = modelCalls;
+    await bridge.handleIncomingMessage(msg('Hey Eden why does approval expire?'));
+    assert.equal(modelCalls, beforeQuestion + 1, 'ordinary approval questions still reach the AI');
+    assert.match(sent.at(-1).text, /avoid stale authorization/);
+    brain.askHermes = async () => ({ reply: 'Please approve P-101.', route: 'hermes-http', fallback: false });
+    const send = bridge.client.sendMessage;
+    let release;
+    bridge.client.sendMessage = async (to, text) => {
+      if (text.includes('Approval requested for')) await new Promise(resolve => { release = resolve; });
+      return send(to, text);
+    };
+    const pendingOffer = bridge.handleIncomingMessage(msg('Hey Eden delayed offer'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(typeof release, 'function');
+    await bridge.handleIncomingMessage(msg('Eden no'));
+    release();
+    await pendingOffer;
+    const beforeCancelledYes = approvals.length;
+    await bridge.handleIncomingMessage(msg('Eden yes'));
+    assert.equal(approvals.length, beforeCancelledYes, 'an in-flight send cannot reinstate cancelled approval');
+    bridge.client.sendMessage = send;
+    bridge.client.getContactById = async id => ({ isMe: id === '99999999999@lid' });
+    const alias = body => ({ id: { id: 'approval-alias-' + ++id }, from: '10000000000@c.us', to: '99999999999@lid', fromMe: true, body });
+    await bridge.handleIncomingMessage(alias('Hey Eden alias proposal'));
+    await bridge.handleIncomingMessage(alias('cmdshut'));
+    await bridge.handleIncomingMessage(alias('cmdtalk'));
+    const beforeAliasYes = approvals.length;
+    await bridge.handleIncomingMessage(alias('Eden yes'));
+    assert.equal(approvals.length, beforeAliasYes, 'alias cmdshut clears canonical owner approval context');
+    await bridge.stop();
+    assert.equal(bridge.approvalContexts.size, 0, 'stop discards stale approval context');
+    console.log('PASS: context-bound Eden yes, expiry/revision/isolation, honest outcome and fallback/system labels.');
+  } finally { brain.askHermes = old; }
+}
+
 (async () => {
   const bridge = new EdenWhatsAppBridge({ guiLog: () => {} });
   const sent = [];
@@ -64,13 +198,15 @@ const brain = require('../modules/platform/hermesBrain');
     await bridge.handleIncomingMessage(message('owner task', '10000000000@c.us'));
     assert.equal(sent.length, 0, 'cmdtalk does not bypass the private owner wake-word budget');
     await bridge.handleIncomingMessage(message('Hey Eden owner task', '10000000000@c.us'));
-    assert.equal(sent.pop().text, '[Eden] Owner response', 'cmdtalk restores the private owner channel');
+    assert.equal(sent.pop().text, '[Eden] [AI reply: route unverified] Owner response', 'cmdtalk restores the private owner channel');
     bridge.client.getContactById = async id => ({ isMe: id === '99999999999@lid' });
     await bridge.handleIncomingMessage({ id: { id: 'self-lid' }, fromMe: true, from: '10000000000@c.us', to: '99999999999@lid', body: 'owner via lid' });
-    assert.equal(sent.pop()?.text, '[Eden] Owner response', 'trusted WhatsApp self aliases retain owner routing');
+    assert.equal(sent.pop()?.text, '[Eden] [AI reply: route unverified] Owner response', 'trusted WhatsApp self aliases retain owner routing');
     await bridge.stop();
     assert.equal(bridge.chatModes.size, 0, 'stop resets all chat modes');
     console.log('PASS: chat isolation, exact owner controls, loop suppression, cancellation and restart defaults.');
+    await revisionChecks();
+    await approvalChecks();
   } finally {
     brain.askHermes = original;
     if (originalChat) brain.askHermesConversation = originalChat;
