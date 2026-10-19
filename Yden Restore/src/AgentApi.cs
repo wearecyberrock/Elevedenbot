@@ -839,7 +839,7 @@ namespace YdenRestore
                 {
                     var help = new Dictionary<string, object>
                     {
-                        { "app", "Betta Asset Manager & Pipeline CLI" },
+                        { "app", "Betta File Explorer & Pipeline CLI" },
                         { "version", "2.1.0" },
                         { "commands", new Dictionary<string, string>
                             {

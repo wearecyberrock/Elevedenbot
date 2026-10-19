@@ -268,13 +268,13 @@
           <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE753;" FontSize="20" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-          <TextBlock Text="Betta Asset Manager" FontSize="16" FontWeight="Bold"/>
-          <TextBlock x:Name="BrandSub" Text="ElevEden Content Pipeline" Style="{StaticResource Sub}" FontSize="11"/>
+          <TextBlock Text="Betta File Explorer" FontSize="16" FontWeight="Bold"/>
+          <TextBlock x:Name="BrandSub" Text="Cloud media vault" Style="{StaticResource Sub}" FontSize="11"/>
         </StackPanel>
       </StackPanel>
 
       <StackPanel Grid.Row="2">
-        <RadioButton x:Name="NavLibrary" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE8F1;" Content="Asset Vault" IsChecked="True"/>
+        <RadioButton x:Name="NavLibrary" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE8F1;" Content="Library" IsChecked="True"/>
         <RadioButton x:Name="NavScan" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE945;" Content="Smart Scan"/>
         <RadioButton x:Name="NavInsights" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE9D9;" Content="Pipeline &amp; Tracker"/>
         <RadioButton x:Name="NavActivity" Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE81C;" Content="Activity"/>
