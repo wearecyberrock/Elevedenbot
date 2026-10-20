@@ -282,6 +282,75 @@ void EdenBrain::merge_duplicates() {
     }
 }
 
+
+void EdenBrain::maybe_mitosis() {
+    if (P.cell_mitosis <= 0.5 || !room()) return;
+    int best = -1;
+    double best_signal = 0.15;
+    for (int h : hidden) {
+        const Node& n = nodes[h];
+        if (n.in_tour || n.mitosis_count >= P.max_mitosis) continue;
+        if (n.signal_throughput > best_signal) {
+            best_signal = n.signal_throughput;
+            best = h;
+        }
+    }
+    if (best >= 0 && r.next() < 0.35) {
+        mitosis(best);
+    }
+}
+
+int EdenBrain::mitosis(int Pi) {
+    if (!room() || Pi < 0 || nodes[Pi].kind != NK::Hid) return -1;
+    Node& parent = nodes[Pi];
+    double order = parent.order + 0.0005 + r.next() * 0.0005;
+    int D = new_hidden(order, parent.gen + 1);
+    Node& daughter = nodes[D];
+    daughter.b = parent.b;
+    daughter.parent = parent.id;
+    daughter.variant = "mitosis";
+    daughter.mitosis_count = parent.mitosis_count + 1;
+    parent.mitosis_count++;
+
+    // Net2Net weight splitting so division preserves network function:
+    std::vector<int> inc = parent.inc, outg = parent.outg;
+    for (int c : inc) {
+        int from = conns[c].from;
+        if (can_connect(from, D)) add_conn(from, D, conns[c].w, CK::Bud);
+    }
+    for (int c : outg) {
+        int to = conns[c].to;
+        if (can_connect(D, to)) {
+            conns[c].w /= 2.0;
+            add_conn(D, to, conns[c].w, CK::Bud);
+        }
+    }
+    // Signal-dependent arborization: number of new exploratory connections is proportional to parent's signal strength!
+    int k_spawn = std::clamp(1 + int(4.0 * parent.signal_throughput), 1, 6);
+    std::vector<int> candidates_in;
+    for (int i : inputs) if (can_connect(i, D)) candidates_in.push_back(i);
+    for (int h : hidden) if (can_connect(h, D)) candidates_in.push_back(h);
+    for (int s = 0; s < k_spawn && !candidates_in.empty(); s++) {
+        int idx = r.below(int(candidates_in.size()));
+        add_conn(candidates_in[idx], D, 0.05 * r.gauss(), CK::Mut);
+        candidates_in.erase(candidates_in.begin() + idx);
+    }
+    std::vector<int> candidates_out;
+    for (int h : hidden) if (can_connect(D, h)) candidates_out.push_back(h);
+    for (int o : outputs) if (can_connect(D, o)) candidates_out.push_back(o);
+    for (int s = 0; s < k_spawn && !candidates_out.empty(); s++) {
+        int idx = r.below(int(candidates_out.size()));
+        add_conn(D, candidates_out[idx], 0.05 * r.gauss(), CK::Mut);
+        candidates_out.erase(candidates_out.begin() + idx);
+    }
+
+    stats.buds++;
+    log("mitosis", parent.id + " divided (mitosis gen " + std::to_string(daughter.mitosis_count) +
+                   ", signal " + std::to_string(int(parent.signal_throughput * 100)) + "%, " +
+                   std::to_string(k_spawn) + " arbor wires) → " + daughter.id);
+    return D;
+}
+
 void EdenBrain::prune_dead() {
     for (int h : std::vector<int>(hidden)) {
         const Node& n = nodes[h];

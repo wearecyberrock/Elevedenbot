@@ -270,7 +270,7 @@ void EdenBrain::view_json(JW& w, const Example& ex) {
         if (!n.alive) continue;
         w.obj().kv("i", i).kv("id", n.id).kv("k", nk_name(n.kind)).kv("a", std::round(n.act * 1000) / 1000);
         if (n.kind == NK::Hid) {
-            w.kv("o", n.order).kv("d", depth[i]).kv("g", n.gen).kv("born", n.born).kv("nites", n.nites).kv("scent", n.scent);
+            w.kv("o", n.order).kv("d", depth[i]).kv("g", n.gen).kv("born", n.born).kv("nites", n.nites).kv("scent", n.scent).kv("tier", n.tier).kv("signal", std::round(n.signal_throughput * 100) / 100).kv("mitosis", n.mitosis_count);
             if (!n.parent.empty()) w.kv("parent", n.parent);
             if (!n.variant.empty()) w.kv("variant", n.variant);
             if (!n.label.empty()) w.kv("label", n.label);

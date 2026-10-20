@@ -59,6 +59,9 @@ struct Node {
     std::vector<double> anchor;
     double h_fixed = 0, hp = 0, alpha = 0;
     int anchor_y = -1, anchor_fail = 0, cluster = -1;
+    int tier = 0; // 0=Plastic, 1=QuantState, 2=Memory
+    double signal_throughput = 0.0;
+    int mitosis_count = 0;
 };
 
 struct Gene {  // a retired neuron kept in the DNA
@@ -127,7 +130,12 @@ struct EdenParams {
     double art_vigilance = 0.8;  // Adaptive Resonance Theory vigilance (match tracking for anchor recruitment)
     double si_myelin = 1.0;      // Synaptic Intelligence importance-weighted myelin sheath growth
     double soft_mem = 1.0;       // Soft kernel distance-weighted memory retrieval for similar inputs
-    double cls_sleep = 1.0;      // Prioritized interleaved Complementary Learning Systems sleep replay
+    double cls_sleep = 1.0;
+    double tier_quant_ratio = 0.35;
+    double cell_mitosis = 1.0;
+    int max_mitosis = 3;
+    double pulsating_flow = 1.0;
+    double pulse_amplitude = 0.08;      // Prioritized interleaved Complementary Learning Systems sleep replay
     bool set(const std::string& name, double value);
     static const std::vector<std::string>& names();
 };
@@ -184,6 +192,8 @@ public:
     void maintain_conns();
     void maybe_bud();
     int bud(int P, const std::string& reason);
+    void maybe_mitosis();
+    int mitosis(int P);
     int grow_for_class(int k);
     void resolve(Tournament t);
     double val_reward();

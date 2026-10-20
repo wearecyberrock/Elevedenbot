@@ -190,6 +190,7 @@
       ctx.globalAlpha = 1; ctx.lineWidth = 1; ctx.strokeStyle = C.line; ctx.stroke();
       if (n.path) { ctx.beginPath(); ctx.arc(q.x, q.y, r + 3, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.stroke(); }
       if (n.anchor) { ctx.globalAlpha = 0.35 + 0.65 * (n.alpha || 0); ctx.beginPath(); ctx.arc(q.x, q.y, r + 1.5, 0, Math.PI * 2); ctx.lineWidth = 2.2; ctx.strokeStyle = '#d4a017'; ctx.stroke(); ctx.globalAlpha = 1; }
+      if (side === 'eden' && n.tier === 0) { ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.arc(q.x, q.y, r + 1.2, 0, Math.PI * 2); ctx.lineWidth = 1.4; ctx.strokeStyle = '#00d2ff'; ctx.stroke(); ctx.globalAlpha = 1; }
       if (n.tour) { ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.arc(q.x, q.y, r + 6, 0, Math.PI * 2); ctx.lineWidth = 1.2; ctx.strokeStyle = C['ink-2']; ctx.stroke(); ctx.setLineDash([]); }
       const age = view.v.lesson - (n.born || 0);
       if (side === 'eden' && n.parent && age < 60 && !reduceMotion) {
@@ -294,7 +295,8 @@
     if (n.mem) return `${n.mem.id} (RAM) · pattern ${n.mem.key} → ${n.mem.y} · used ${n.mem.hits}× · forgets in ${n.mem.ttl} lessons`;
     if (n.bank) return `${n.id} (long-term) · ${n.bank.entries.length}/${n.bank.cap} entries`;
     if (p.side === 'std') return `Thinking neuron ${n.j + 1} of ${p.view.v.hidden} · fixed wiring · activity ${n.a.toFixed(2)}`;
-    return `${n.id} · gen ${n.g}${n.parent ? ` · bud of ${n.parent} (${n.variant})` : n.variant === 'grown' ? ' · grown by the observer' : ''} · ${n.label || 'no label until first sleep'} · ${n.nites || 0} nodenites · activity ${n.a.toFixed(2)}${n.anchor ? ` · QuantState: fixed core for answer ${n.ay}, familiarity ${Math.round((n.alpha || 0) * 100)}% (fixed) / ${100 - Math.round((n.alpha || 0) * 100)}% plastic${n.cluster !== undefined ? ` · bunch ${n.cluster}` : ''}` : ' · fully plastic'}`;
+    const tierLabel = n.tier === 1 ? 'QuantState Hybrid' : (n.tier === 0 ? 'Pure Plastic Flow' : 'Memory');
+    return `${n.id} · gen ${n.g}${n.parent ? ` · ${n.variant === 'mitosis' ? 'mitosis child of' : 'bud of'} ${n.parent} (${n.variant})` : ''} · [${tierLabel}] · signal ${Math.round((n.signal || 0) * 100)}%${n.mitosis ? ` · mitosis gen ${n.mitosis}` : ''} · ${n.nites || 0} nodenites · act ${n.a.toFixed(2)}${n.anchor ? ` · anchor ans ${n.ay}, familiarity ${Math.round((n.alpha || 0) * 100)}%` : ' · 0% anchor lock'}`;
   }
 
   // ---------- state → page ----------
