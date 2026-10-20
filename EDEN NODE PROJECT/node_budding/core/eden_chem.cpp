@@ -4,6 +4,7 @@
 // long-term, and where to grow a better path.
 #include <algorithm>
 #include <sstream>
+#include <unordered_set>
 
 #include "eden.hpp"
 
@@ -68,8 +69,10 @@ static std::string fmt2(double v) {
 void EdenBrain::observe_memory() {
     if (observer < 0 || !ideas.ltm) return;
     std::string text;
-    for (int m : ram)
-        if (nodes[m].entries[0].hits >= P.remember_hits) text += "REMEMBER " + nodes[m].id + "\n";
+    for (int m : ram) {
+        int hits_req = P.pattern_focus > 0.5 ? 1 : P.remember_hits;
+        if (nodes[m].entries[0].hits >= hits_req) text += "REMEMBER " + nodes[m].id + "\n";
+    }
     if (!text.empty()) execute(text, "observer");
 }
 
@@ -103,6 +106,59 @@ void EdenBrain::observe() {
                 for (int m : *list)
                     for (const auto& e : nodes[m].entries)
                         if (!sent && e.y == worst && !e.absorbed) { lines.push_back("SEND " + e.id); sent = true; }
+        }
+
+        // Observer Dual Processing: branch free uncommitted nodes or duplicate them for a secondary struggling pattern
+        if (P.dual_proc > 0.5) {
+            int worst2 = -1;
+            for (int k = 0; k < n_out; k++) {
+                if (k == worst) continue;
+                if (class_seen[k] >= 20 && class_reward[k] < 0.85 && (worst2 < 0 || class_reward[k] < class_reward[worst2])) worst2 = k;
+            }
+            if (worst2 >= 0) {
+                std::unordered_set<int> committed;
+                for (int k = 0; k < n_out; k++) {
+                    if (class_reward[k] >= 0.85) {
+                        for (int uid : paths[k]) {
+                            int idx = node_by_uid(uid);
+                            if (idx >= 0) committed.insert(idx);
+                        }
+                    }
+                }
+                for (auto* list : {&ram, &ltm}) {
+                    for (int m : *list) {
+                        for (const auto& e : nodes[m].entries) {
+                            for (int uid : e.path) {
+                                int idx = node_by_uid(uid);
+                                if (idx >= 0) committed.insert(idx);
+                            }
+                        }
+                    }
+                }
+                std::vector<int> free_nodes;
+                for (int h : hidden) {
+                    if (!committed.count(h) && !nodes[h].in_tour) free_nodes.push_back(h);
+                }
+                if (free_nodes.size() >= 2) {
+                    int f1 = free_nodes[0], f2 = free_nodes[1];
+                    if (nodes[f1].order > nodes[f2].order) std::swap(f1, f2);
+                    if (can_connect(f1, f2) && find_conn(f1, f2) < 0) {
+                        lines.push_back("WIRE " + nodes[f1].id + ">" + nodes[f2].id + " +0.05");
+                    }
+                }
+                if (!free_nodes.empty()) {
+                    int fn = free_nodes[0];
+                    int out_target = outputs[worst2];
+                    if (can_connect(fn, out_target) && find_conn(fn, out_target) < 0) {
+                        lines.push_back("WIRE " + nodes[fn].id + ">" + nodes[out_target].id + " +0.05");
+                    }
+                    if (room() && ideas.budding && int(tours.size()) <= P.max_tours && lessons - nodes[fn].born >= P.bud_min_age) {
+                        lines.push_back("BUD " + nodes[fn].id + " to dual-process answer " + std::to_string(worst2));
+                    }
+                } else if (room()) {
+                    lines.push_back("GROW class=" + std::to_string(worst2));
+                }
+            }
         }
     }
     std::string text;

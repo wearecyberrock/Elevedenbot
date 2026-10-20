@@ -111,6 +111,8 @@ struct EdenParams {
     int max_depth = 0;
     // Surge of nodenites directly onto winning path nodes when an answer is right (0 to disable)
     int nite_surge = 2;
+    double pattern_focus = 1.0;
+    double dual_proc = 1.0;
     bool set(const std::string& name, double value);
     static const std::vector<std::string>& names();
 };

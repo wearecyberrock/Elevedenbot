@@ -31,7 +31,7 @@ const char* nk_name(NK k) {
 }
 
 EdenBrain::EdenBrain(uint32_t seed, int n_in_, int n_out_, const RaceConfig& cfg, const Ideas& ideas_)
-    : r(seed), ideas(ideas_), n_in(n_in_), n_out(n_out_), cap(cfg.cap), lr(cfg.lr) {
+    : r(seed), ideas(ideas_), n_in(n_in_), n_out(n_out_), cap(cfg.eden_cap > 0 ? cfg.eden_cap : cfg.cap), lr(cfg.lr) {
     for (auto& [k, v] : cfg.params) P.set(k, v);
     z_net.assign(n_out, 0); z_all.assign(n_out, 0); p_net.assign(n_out, 0); p_all.assign(n_out, 0);
     paths.resize(n_out);
@@ -61,7 +61,7 @@ const std::vector<std::string>& EdenParams::names() {
         "call_thresh", "harden_usage", "call_trial", "merge_cos", "nite_init", "nite_max", "nite_life", "nite_move",
         "nite_wire", "nite_plast", "nite_noise", "nite_prod", "base_min", "memnite_max", "memnite_every",
         "observer_every", "calm_on_err", "calm_off_err", "growth_gate", "trial_lr", "sheath_max", "sheath_grow",
-        "sheath_thin", "max_depth", "nite_surge"};
+        "sheath_thin", "max_depth", "nite_surge", "pattern_focus", "dual_proc"};
     return n;
 }
 
@@ -75,11 +75,10 @@ bool EdenParams::set(const std::string& name, double v) {
                                "memnite_every", "observer_every", "max_depth", "nite_surge"};
     double* dbls[] = {&mem_w, &absorb_p, &mut_prune_w, &call_thresh, &harden_usage, &merge_cos, &nite_move, &nite_wire,
                       &nite_plast, &nite_noise, &nite_prod, &base_min, &calm_on_err, &calm_off_err, &growth_gate, &trial_lr,
-                      &sheath_max, &sheath_grow, &sheath_thin};
+                      &sheath_max, &sheath_grow, &sheath_thin, &pattern_focus, &dual_proc};
     const char* dbl_names[] = {"mem_w", "absorb_p", "mut_prune_w", "call_thresh", "harden_usage", "merge_cos",
                                "nite_move", "nite_wire", "nite_plast", "nite_noise", "nite_prod", "base_min",
-                               "calm_on_err", "calm_off_err", "growth_gate", "trial_lr", "sheath_max", "sheath_grow",
-                               "sheath_thin"};
+                               "calm_on_err", "calm_off_err", "growth_gate", "trial_lr", "sheath_max", "sheath_grow", "sheath_thin", "pattern_focus", "dual_proc"};
     for (size_t i = 0; i < sizeof ints / sizeof *ints; i++)
         if (name == int_names[i]) { *ints[i] = std::max(name == "max_depth" ? 0 : 1, int(v)); return true; }
     for (size_t i = 0; i < sizeof dbls / sizeof *dbls; i++)
@@ -246,7 +245,13 @@ void EdenBrain::forward(const Example& ex, bool use_mem, bool noise) {
             const MemEntry& e = nodes[matched_node].entries[matched_entry];
             nodes[matched_node].act = 1;
             matched_id = e.id;
-            if (e.y >= 0 && e.y < n_out) z_all[e.y] += P.mem_w;
+            if (e.y >= 0 && e.y < n_out) {
+                if (P.pattern_focus > 0.5) {
+                    for (int k = 0; k < n_out; k++) z_all[k] = (k == e.y ? 50.0 : -50.0);
+                } else {
+                    z_all[e.y] += P.mem_w;
+                }
+            }
         }
     }
     softmax(z_net, p_net);
@@ -352,6 +357,7 @@ void EdenBrain::feedback(const Example& ex, int a, double reward, int y) {
     if (ideas.shortcuts && growth_ok()) update_traffic();
     if (ideas.ram) {
         if (y >= 0 && !right) write_ram(ex, y);
+        if (y >= 0 && right && P.pattern_focus > 0.5 && !find_entry(ex.key)) write_ram(ex, y);
         if (y < 0 && right && !find_entry(ex.key)) write_ram(ex, a);
     }
     if (y >= 0 || right) {

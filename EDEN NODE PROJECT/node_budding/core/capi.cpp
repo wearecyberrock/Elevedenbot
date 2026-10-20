@@ -207,6 +207,27 @@ char* nb_race_settings(int h, const char* settings) {
             if (j["mode"].s != "teacher" && j["mode"].s != "reward") throw std::runtime_error("mode must be teacher or reward");
             r->cfg.mode = j["mode"].s;
         }
+        if (j["cap"].type == JVal::Num) {
+            int c = int(j.num("cap", r->cfg.cap));
+            if (c >= 2 && c <= 2000) {
+                r->cfg.cap = c;
+                if (r->eden && r->cfg.eden_cap == 0) r->eden->cap = c;
+            }
+        }
+        if (j["eden_cap"].type == JVal::Num) {
+            int c = int(j.num("eden_cap", r->cfg.eden_cap));
+            if (c >= 2 && c <= 2000) {
+                r->cfg.eden_cap = c;
+                if (r->eden) r->eden->cap = c;
+            }
+        }
+        if (j["std_cap"].type == JVal::Num) {
+            int c = int(j.num("std_cap", r->cfg.std_cap));
+            if (c >= 2 && c <= 2000) r->cfg.std_cap = c;
+        }
+        if (j["eden_start"].type == JVal::Num) {
+            r->cfg.eden_start = int(j.num("eden_start", r->cfg.eden_start));
+        }
         if (j["task"].type == JVal::Str && j["task"].s != r->cfg.task) {
             RaceConfig c = r->cfg;
             c.task = j["task"].s;

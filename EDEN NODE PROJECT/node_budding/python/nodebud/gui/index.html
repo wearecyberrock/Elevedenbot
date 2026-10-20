@@ -60,12 +60,16 @@
       </div>
     </div>
     <div class="group">
-      <label class="lbl" for="cap">Neuron cap</label>
-      <input type="number" id="cap" min="20" max="1000" step="1" value="29">
-      <label class="lbl" for="start">Eden starts</label>
-      <select id="start"><option value="6">small (6)</option><option value="same">same size</option></select>
+      <label class="lbl" for="eden-cap">Eden Cap</label>
+      <input type="number" id="eden-cap" min="2" max="2000" step="1" value="29" title="Independent neuron cap for Eden">
+      <label class="lbl" for="std-cap">Std Cap</label>
+      <input type="number" id="std-cap" min="2" max="2000" step="1" value="29" title="Independent neuron cap for Standard AI">
+      <label class="lbl" for="eden-start">Eden starts</label>
+      <input type="number" id="eden-start" min="1" max="100" step="1" value="6" title="Eden starting thinking neurons">
       <label class="lbl" for="seed">Race #</label>
       <input type="number" id="seed" min="1" value="1">
+      <input type="number" id="cap" hidden value="29">
+      <select id="start" hidden><option value="6">small (6)</option><option value="same">same size</option></select>
     </div>
   </section>
 
@@ -210,6 +214,22 @@ SLEEP</textarea>
       </div>
       <p class="muted" style="font-size:14px">Adjust the weights and intensity of each idea in real time. Dragging any slider instantly tunes the live Eden brain.</p>
       <div class="slider-grid">
+        <div class="slider-card">
+          <div class="slider-head">
+            <label for="sl-pattern_focus"><strong>Pattern Focus (100% Memory Lock)</strong></label>
+            <span class="num slider-val" id="val-pattern_focus">1</span>
+          </div>
+          <p class="slider-sub">Locks correct patterns 100% into memory upon first correct answer, guaranteeing identical inputs instantly recall the recorded answer.</p>
+          <input type="range" id="sl-pattern_focus" data-param="pattern_focus" min="0" max="1" step="1" value="1">
+        </div>
+        <div class="slider-card">
+          <div class="slider-head">
+            <label for="sl-dual_proc"><strong>Observer Dual Processing</strong></label>
+            <span class="num slider-val" id="val-dual_proc">1</span>
+          </div>
+          <p class="slider-sub">Enables the Observer to branch free uncommitted nodes into parallel circuits for secondary patterns or duplicate nodes to expand capacity.</p>
+          <input type="range" id="sl-dual_proc" data-param="dual_proc" min="0" max="1" step="1" value="1">
+        </div>
         <div class="slider-card">
           <div class="slider-head">
             <label for="sl-nite_surge"><strong>Winning Path Surge</strong></label>

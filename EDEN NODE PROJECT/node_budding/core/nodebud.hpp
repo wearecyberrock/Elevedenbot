@@ -41,6 +41,8 @@ struct RaceConfig {
     double lr = 0.01;
     double std_lr = 0;             // the standard AI's own learning rate; 0 = same as lr
     int cap = 29;                  // thinking + memory neurons per brain (eyes and answers are extra)
+    int eden_cap = 0;              // independent cap for Eden; 0 = use cap
+    int std_cap = 0;               // independent cap for Standard AI; 0 = use cap
     int eden_start = 6;            // Eden's thinking neurons at birth; -1 = same as the standard AI
     std::string std_schedule = "decay";  // constant | decay (lr / sqrt(1 + t / tau))
     double std_tau = 2000;

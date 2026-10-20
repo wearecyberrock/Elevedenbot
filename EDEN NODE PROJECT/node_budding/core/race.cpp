@@ -72,6 +72,12 @@ RaceConfig RaceConfig::from_json(const JVal& j) {
     c.std_lr = j.num("std_lr", c.std_lr);
     c.cap = int(j.num("cap", c.cap));
     if (c.cap < 2 || c.cap > 2000) throw std::runtime_error("cap must be between 2 and 2000 thinking neurons");
+    c.eden_cap = int(j.num("eden_cap", c.eden_cap));
+    c.std_cap = int(j.num("std_cap", c.std_cap));
+    if (c.eden_cap > 0 && (c.eden_cap < 2 || c.eden_cap > 2000))
+        throw std::runtime_error("eden_cap must be between 2 and 2000 thinking neurons");
+    if (c.std_cap > 0 && (c.std_cap < 2 || c.std_cap > 2000))
+        throw std::runtime_error("std_cap must be between 2 and 2000 thinking neurons");
     const JVal& es = j["eden_start"];
     if (es.type == JVal::Str) c.eden_start = es.s == "same" ? -1 : 6;
     else if (es.type == JVal::Num) c.eden_start = int(es.n);
@@ -102,7 +108,7 @@ RaceConfig RaceConfig::from_json(const JVal& j) {
 
 void RaceConfig::to_json(JW& w) const {
     w.obj();
-    w.kv("task", task).kv("solo", solo).kv("mode", mode).kv("seed", long(seed)).kv("lr", lr).kv("std_lr", std_lr > 0 ? std_lr : lr).kv("cap", cap);
+    w.kv("task", task).kv("solo", solo).kv("mode", mode).kv("seed", long(seed)).kv("lr", lr).kv("std_lr", std_lr > 0 ? std_lr : lr).kv("cap", cap).kv("eden_cap", eden_cap).kv("std_cap", std_cap);
     if (eden_start < 0) w.kv("eden_start", "same"); else w.kv("eden_start", eden_start);
     w.kv("std_schedule", std_schedule).kv("std_tau", std_tau).kv("fair", fair).kv("control", control);
     w.kv("max_lessons", max_lessons).kv("hold", hold).kv("eval_every", eval_every).kv("pass", pass);
@@ -127,7 +133,8 @@ Race::Race(const RaceConfig& c) : cfg(c), data(c.seed * 7919u + 13u) {
         add(eden.get(), "eden");
     }
     if (cfg.solo != "eden") {
-        std_ai = std::make_unique<StandardBrain>(cfg.seed * 31 + 2, task->n_in, task->n_out, cfg.cap,
+        int scap = cfg.std_cap > 0 ? cfg.std_cap : cfg.cap;
+        std_ai = std::make_unique<StandardBrain>(cfg.seed * 31 + 2, task->n_in, task->n_out, scap,
                                                  cfg.std_lr > 0 ? cfg.std_lr : cfg.lr, cfg.std_schedule, cfg.std_tau);
         add(std_ai.get(), "std");
     }
@@ -278,7 +285,7 @@ std::string Race::state_json(const std::string& detail) {
          .kv("mem_w", eden->P.mem_w)
          .kv("sheath_grow", eden->P.sheath_grow)
          .kv("mut_every", eden->P.mut_every)
-         .kv("trial_lr", eden->P.trial_lr).end_obj();
+         .kv("trial_lr", eden->P.trial_lr).kv("pattern_focus", eden->P.pattern_focus).kv("dual_proc", eden->P.dual_proc).end_obj();
     } else w.null();
     if (detail == "view" || detail == "full") {
         Example shown = ex;

@@ -12,7 +12,7 @@
   const S = {
     info: null, validation: null, raceId: null, state: null, views: null, running: false, inflight: false,
     speedKey: 'normal', keep: 'keep', acc: 0, lastT: 0, sawDone: false, hist: [], stateAt: 0, dnaAt: 0,
-    config: { task: 'lights', solo: 'both', mode: 'teacher', seed: 1, cap: 29, eden_start: 6, fair: true, ideas: {}, dataset: null },
+    config: { task: 'lights', solo: 'both', mode: 'teacher', seed: 1, cap: 29, eden_cap: 29, std_cap: 29, eden_start: 6, fair: true, ideas: {}, dataset: null },
     ask: new Array(10).fill(0), batch: null,
   };
 
@@ -59,6 +59,7 @@
   }
 
   function edenView(v) {
+    if (!v) return null;
     const byIdx = new Map();
     const nodes = v.nodes.map((n) => {
       const node = { ...n, kind: n.k };
@@ -74,6 +75,7 @@
   }
 
   function stdView(v, x, nOut) {
+    if (!v) return null;
     const nIn = x.length, H = v.hidden, nodes = [], wires = [];
     for (let i = 0; i < nIn; i++) nodes.push({ i: 'I' + i, id: 'I' + i, kind: 'eye', a: x[i] });
     for (let j = 0; j < H; j++) nodes.push({ i: 'h' + j, id: 'h' + j, kind: 'thinking', a: v.h[j], d: 1, j });
@@ -376,7 +378,8 @@
     const kept = sd.stability === null || sd.stability === undefined ? '' : ` · kept full marks on ${Math.round(sd.stability * 100)}% of checks since`;
     $('#foot-' + side).textContent = `Right on ${sd.recent_right} of the last ${sd.recent_total} · test accuracy ${(sd.accuracy * 100).toFixed(1)}% · ${fmtN(sd.updates)} learning steps${sd.result ? ` · held full marks by lesson ${fmtN(sd.result.lesson)}` : ''}${kept}`;
     const chip = $('#count-' + side);
-    chip.textContent = sd.result ? `✓ won the hold at ${fmtN(sd.result.lesson)}` : `${sd.neurons} / ${s.task.n_in + s.task.n_out + s.config.cap} neurons`;
+    const capVal = side === 'eden' ? (s.config.eden_cap || s.config.cap) : (s.config.std_cap || s.config.cap);
+    chip.textContent = sd.result ? `✓ won the hold at ${fmtN(sd.result.lesson)}` : `${sd.neurons} / ${s.task.n_in + s.task.n_out + capVal} neurons`;
     chip.classList.toggle('win', !!sd.result);
   }
 
@@ -498,9 +501,14 @@
     S.state = state;
     S.stateAt = performance.now();
     const ex = state.ex ? state.ex.x : new Array(state.task.n_in).fill(0);
-    S.views = { eden: edenView(state.views.eden), std: stdView(state.views.std, ex, state.task.n_out) };
-    S.views.eden.pred = state.sides.eden.answer;
-    S.views.std.pred = state.sides.std.answer;
+    const vEden = state.views ? state.views.eden : null;
+    const vStd = state.views ? state.views.std : null;
+    S.views = {
+      eden: vEden ? edenView(vEden) : null,
+      std: vStd ? stdView(vStd, ex, state.task.n_out) : null
+    };
+    if (S.views.eden && state.sides && state.sides.eden) S.views.eden.pred = state.sides.eden.answer;
+    if (S.views.std && state.sides && state.sides.std) S.views.std.pred = state.sides.std.answer;
     panels.eden.view = S.views.eden;
     panels.std.view = S.views.std;
     renderLesson(); renderMeter('eden'); renderMeter('std'); renderInner();
@@ -976,8 +984,16 @@
     for (const b of document.querySelectorAll('#mode button')) b.addEventListener('click', () => { S.config.mode = b.dataset.v; pressSeg('mode', S.config.mode); change({ mode: S.config.mode }); });
     for (const b of document.querySelectorAll('#speed button')) b.addEventListener('click', () => { S.speedKey = b.dataset.v; pressSeg('speed', S.speedKey); });
     for (const b of document.querySelectorAll('#keep button')) b.addEventListener('click', () => { S.keep = b.dataset.v; pressSeg('keep', S.keep); });
-    $('#cap').addEventListener('change', () => { S.config.cap = Math.max(20, Math.min(1000, +$('#cap').value || 29)); $('#cap').value = S.config.cap; change({}, true); });
-    $('#start').addEventListener('change', () => { const v = $('#start').value; S.config.eden_start = v === 'same' ? 'same' : 6; change({}, true); });
+    const eCap = $('#eden-cap');
+    if (eCap) eCap.addEventListener('change', () => { S.config.eden_cap = Math.max(2, Math.min(2000, +eCap.value || 29)); eCap.value = S.config.eden_cap; change({ eden_cap: S.config.eden_cap }, true); });
+    const sCap = $('#std-cap');
+    if (sCap) sCap.addEventListener('change', () => { S.config.std_cap = Math.max(2, Math.min(2000, +sCap.value || 29)); sCap.value = S.config.std_cap; change({ std_cap: S.config.std_cap }, true); });
+    const eStart = $('#eden-start');
+    if (eStart) eStart.addEventListener('change', () => { S.config.eden_start = Math.max(1, Math.min(100, +eStart.value || 6)); eStart.value = S.config.eden_start; change({ eden_start: S.config.eden_start }, true); });
+    const oldCapEl = $('#cap');
+    if (oldCapEl) oldCapEl.addEventListener('change', () => { S.config.cap = Math.max(2, Math.min(2000, +oldCapEl.value || 29)); oldCapEl.value = S.config.cap; change({}, true); });
+    const oldStartEl = $('#start');
+    if (oldStartEl) oldStartEl.addEventListener('change', () => { const v = oldStartEl.value; S.config.eden_start = v === 'same' ? 'same' : 6; change({}, true); });
     $('#seed').addEventListener('change', () => { S.config.seed = Math.max(1, +$('#seed').value || 1); change({}, true); });
     $('#fair').addEventListener('change', () => { S.config.fair = $('#fair').checked; change({ fair: S.config.fair }); });
     $('#copy-dna').addEventListener('click', () => {

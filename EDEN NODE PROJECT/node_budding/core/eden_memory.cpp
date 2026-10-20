@@ -75,6 +75,7 @@ void EdenBrain::expire_ram() {
     for (int m : std::vector<int>(ram)) {
         const MemEntry& e = nodes[m].entries[0];
         if (ideas.ltm && !ideas.observer && e.hits >= P.remember_hits) { remember(m); continue; }
+        if (P.pattern_focus > 0.5 && ideas.ltm && e.hits >= 1) { remember(m); continue; }
         if (lessons - e.last_hit > P.ram_ttl) { remove_node(m); stats.ram_forgot++; }
     }
 }
