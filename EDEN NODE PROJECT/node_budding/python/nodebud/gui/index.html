@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Node Budding Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/gui/style.css">
+</head>
+<body>
+<main>
+  <header class="wrap intro">
+    <p class="eyebrow">AI Node Budding · live lab · engine <span id="version">…</span></p>
+    <h1>Eden against a standard AI</h1>
+    <p class="lede" id="summary">Loading…</p>
+  </header>
+
+  <section class="wrap bar" aria-label="Race controls">
+    <div class="group">
+      <button class="primary" id="play" type="button">Start race</button>
+      <button id="step" type="button">One lesson</button>
+      <button id="newrace" type="button">New race</button>
+    </div>
+    <div class="group"><span class="lbl" id="task-lbl">Task</span>
+      <select id="task" aria-labelledby="task-lbl">
+        <option value="lights">Count the lights</option>
+        <option value="recite">Say the next number</option>
+      </select>
+    </div>
+    <div class="group"><span class="lbl" id="mode-lbl">Feedback</span>
+      <div class="seg" role="group" aria-labelledby="mode-lbl" id="mode">
+        <button type="button" data-v="teacher">Told the answer</button>
+        <button type="button" data-v="reward">Only right or wrong</button>
+      </div>
+    </div>
+    <div class="group"><span class="lbl" id="speed-lbl">Speed</span>
+      <div class="seg" role="group" aria-labelledby="speed-lbl" id="speed">
+        <button type="button" data-v="slow">Slow</button>
+        <button type="button" data-v="normal">Normal</button>
+        <button type="button" data-v="fast">Fast</button>
+        <button type="button" data-v="max">Max</button>
+      </div>
+    </div>
+    <div class="group"><span class="lbl" id="keep-lbl">Setting changes</span>
+      <div class="seg" role="group" aria-labelledby="keep-lbl" id="keep">
+        <button type="button" data-v="keep">Keep these brains</button>
+        <button type="button" data-v="new">Start a new race</button>
+      </div>
+    </div>
+    <div class="group">
+      <label class="lbl" for="cap">Neuron cap</label>
+      <input type="number" id="cap" min="20" max="1000" step="1" value="29">
+      <label class="lbl" for="start">Eden starts</label>
+      <select id="start"><option value="6">small (6)</option><option value="same">same size</option></select>
+      <label class="lbl" for="seed">Race #</label>
+      <input type="number" id="seed" min="1" value="1">
+    </div>
+  </section>
+
+  <section class="wrap" aria-label="Current lesson">
+    <div class="strip">
+      <p class="lesson-no"><span id="race-no">Race #1</span><strong id="lesson-no" class="num">Lesson 0</strong></p>
+      <div class="prompt"><div class="lamps" id="lamps" aria-hidden="true"></div><span class="prompt-text" id="prompt-text">Starting…</span></div>
+      <div class="answers">
+        <span class="who"><span class="dot eden"></span><span id="ans-eden">Eden: no answer yet</span></span>
+        <span class="who"><span class="dot std"></span><span id="ans-std">Standard AI: no answer yet</span></span>
+      </div>
+      <p class="status" id="status" aria-live="polite">Both brains start knowing nothing.</p>
+    </div>
+    <p class="error" id="error" hidden></p>
+    <p class="muted" id="saved" style="font-size:13px" hidden></p>
+  </section>
+
+  <section class="wrap arena" aria-label="The two brains">
+    <article class="brain" data-side="eden">
+      <div class="brain-head"><h2><span class="dot eden"></span>Eden</h2><span class="chip num" id="count-eden">…</span></div>
+      <p class="brain-sub">Grows, remembers and edits its own DNA. Hover any neuron to see its ID, lineage and label.</p>
+      <div class="canvas-box"><canvas id="cv-eden" aria-label="Eden's network"></canvas><div class="tip" hidden></div></div>
+      <div class="meter">
+        <div class="reach"><span class="lbl2" id="reach-lbl-eden">Can count to now</span><strong id="reach-eden">not yet</strong><span class="best num" id="best-eden"></span></div>
+        <div class="cells" id="cells-eden"></div>
+        <p class="foot num" id="foot-eden"></p>
+      </div>
+    </article>
+    <article class="brain" data-side="std">
+      <div class="brain-head"><h2><span class="dot std"></span>Standard AI</h2><span class="chip num" id="count-std">…</span></div>
+      <p class="brain-sub">A fixed, fully connected network trained by backprop with a decaying learning rate.</p>
+      <div class="canvas-box"><canvas id="cv-std" aria-label="The standard network"></canvas><div class="tip" hidden></div></div>
+      <div class="meter">
+        <div class="reach"><span class="lbl2" id="reach-lbl-std">Can count to now</span><strong id="reach-std">not yet</strong><span class="best num" id="best-std"></span></div>
+        <div class="cells" id="cells-std"></div>
+        <p class="foot num" id="foot-std"></p>
+      </div>
+    </article>
+  </section>
+
+  <section class="wrap" aria-labelledby="guide-h"><div class="card">
+    <h3 id="guide-h">What you're seeing</h3>
+    <dl class="guide" id="guide"></dl>
+  </div></section>
+
+  <section class="wrap inner" aria-label="Inside Eden">
+    <div class="card">
+      <div class="card-head"><h3>Chemistry</h3><div class="pills" id="pills"></div></div>
+      <div class="gauge"><div class="row"><span>Base chemical (learning strength)</span><span class="num" id="base-v"></span></div><div class="track"><div class="bar-fill" id="base-bar"></div></div></div>
+      <div class="gauge"><div class="row"><span>Nodenites floating</span><span class="num" id="nite-v"></span></div><div class="track"><div class="bar-fill" id="nite-bar"></div></div></div>
+      <div class="gauge"><div class="row"><span>Recent reward (right on last 100)</span><span class="num" id="rew-v"></span></div><div class="track"><div class="bar-fill" id="rew-bar"></div></div></div>
+      <p class="muted" style="font-size:13px">The base chemical falls as reward rises so learned wiring settles. The observer sets how many nodenites are made; they gather on paths that earn reward and raise learning there.</p>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Memory</h3><span class="chip num" id="mem-chip"></span></div>
+      <p class="lbl">RAM (short-term, forgets unused entries)</p>
+      <div class="slots" id="ram"></div>
+      <p class="lbl">Long-term memory (16 entries per neuron)</p>
+      <div id="ltm" class="bank"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Observer's instructions</h3></div>
+      <ol class="list" id="instr"></ol>
+    </div>
+    <div class="card" style="grid-column: span 2">
+      <div class="card-head"><h3>What Eden just did</h3></div>
+      <ol class="list" id="log"></ol>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Counters</h3></div>
+      <dl class="counts" id="counts"></dl>
+    </div>
+  </section>
+
+  <section class="wrap" aria-labelledby="rew-h"><div class="card">
+    <div class="card-head"><h3 id="rew-h">Reward over time</h3>
+      <div class="legend"><span><span class="dot eden"></span>Eden</span><span><span class="dot std"></span>Standard AI</span></div></div>
+    <p class="muted" style="font-size:14px">Share of the last 100 lessons each brain got right. This is the reward signal Eden's chemistry reacts to.</p>
+    <div class="chart-box" id="reward-chart"></div>
+  </div></section>
+
+  <section class="wrap duo" aria-label="DNA">
+    <div class="card">
+      <div class="card-head"><h3>Eden's DNA file</h3><button type="button" id="copy-dna">Copy DNA</button></div>
+      <pre class="code" id="dna" tabindex="0"></pre>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Write DNA instructions</h3></div>
+      <p class="muted" style="font-size:14px">This is the language the observer uses. Your instructions run on the live Eden and are logged with source "api".</p>
+      <div class="chips" id="dna-chips"></div>
+      <textarea id="dna-in" rows="5" aria-label="DNA instructions">SET nodenites 0.1
+SLEEP</textarea>
+      <div class="row"><button class="primary" id="dna-run" type="button">Run on Eden</button></div>
+      <pre class="code" id="dna-out" hidden></pre>
+    </div>
+  </section>
+
+  <section class="wrap duo" aria-label="Ask and API">
+    <div class="card">
+      <div class="card-head"><h3>Ask the brains</h3></div>
+      <p class="muted" style="font-size:14px">Click lamps to make a pattern. Asking doesn't teach them; "Teach" gives both brains this one lesson.</p>
+      <div class="lamps" id="ask-lamps"></div>
+      <div class="row" id="ask-x-row" hidden><label class="lbl" for="ask-x">Inputs (comma separated)</label><input type="text" id="ask-x" style="flex:1"></div>
+      <div class="row">
+        <button class="primary" id="ask" type="button">Ask</button>
+        <label class="lbl" for="teach-y">Right answer</label><input type="number" id="teach-y" min="0" value="0">
+        <button id="teach" type="button">Teach</button>
+      </div>
+      <div class="ask-out" id="ask-out"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>API console</h3><a href="/api" target="_blank" rel="noopener">GET /api</a></div>
+      <p class="muted" style="font-size:14px" id="api-note">Everything on this page goes through this API, so agents and scripts can do it too. Pick an example or write your own.</p>
+      <select id="api-ex" aria-label="Example request"></select>
+      <div class="row"><select id="api-method" aria-label="Method"><option>GET</option><option>POST</option><option>DELETE</option></select><input type="text" id="api-path" style="flex:1" aria-label="Path"></div>
+      <textarea id="api-body" rows="5" aria-label="Request body (JSON)"></textarea>
+      <div class="row"><button class="primary" id="api-send" type="button">Send</button><span class="muted mono" style="font-size:12px" id="api-curl"></span></div>
+      <pre class="code" id="api-out" hidden></pre>
+    </div>
+  </section>
+
+  <section class="wrap" aria-labelledby="batch-h"><div class="card">
+    <div class="card-head">
+      <div><h2 id="batch-h">One race can be luck. Run many.</h2><p class="muted">Same settings, different race numbers, with Eden-ideas-off as a control.</p></div>
+      <div class="group"><label class="lbl" for="batch-n">Races</label><input type="number" id="batch-n" min="2" max="200" value="20"><button class="primary" id="batch" type="button">Run races</button><span class="muted num" id="batch-progress"></span></div>
+    </div>
+    <div id="batch-out"><p class="muted">Nothing run yet.</p></div>
+  </div></section>
+
+  <section class="wrap" aria-labelledby="val-h"><div class="card">
+    <h2 id="val-h">What the validation found</h2>
+    <div id="validation"><p class="muted">No validation results yet. Run <span class="mono">python run.py validate</span> and reload.</p></div>
+  </div></section>
+
+  <section class="wrap" aria-labelledby="ideas-h" style="display:flex;flex-direction:column;gap:12px">
+    <div><h2 id="ideas-h">Eden's ideas</h2><p class="muted">Switch any idea off. With "Keep these brains" the change reaches the running Eden at once and it keeps what it learned. Badges show what validation measured for each idea.</p></div>
+    <div class="ideas" id="ideas"></div>
+  </section>
+
+  <section class="wrap duo" aria-label="Your data and fairness">
+    <div class="card">
+      <h3>Race on your own data</h3>
+      <p class="muted" style="font-size:14px">Paste JSON: a name and examples with inputs <span class="mono">x</span> and the right answer <span class="mono">y</span> (0, 1, 2, …). A fifth of each answer's examples are held back as the test.</p>
+      <textarea id="ds-in" rows="6" aria-label="Dataset JSON">{"name": "xor", "examples": [
+ {"x":[0,0],"y":0},{"x":[0,1],"y":1},{"x":[1,0],"y":1},{"x":[1,1],"y":0},
+ {"x":[0,0],"y":0},{"x":[0,1],"y":1},{"x":[1,0],"y":1},{"x":[1,1],"y":0}]}</textarea>
+      <div class="row"><button class="primary" id="ds-up" type="button">Upload and race on it</button><span id="ds-msg" class="muted"></span></div>
+    </div>
+    <div class="card notes">
+      <h3>What keeps it fair</h3>
+      <ul id="fair-list"></ul>
+      <label class="idea" for="fair"><input type="checkbox" id="fair" checked><span><b>Equal practice for the standard AI</b><span class="d">Each extra practice step Eden takes while sleeping or sending memory nites, the standard AI also takes.</span></span></label>
+    </div>
+  </section>
+
+  <footer class="wrap">Concept: AI Node Budding by Shakir. The engine is C++ (with a C API); this page talks to it through the Python server's HTTP API. Agents: <a href="/llms.txt">/llms.txt</a>, <a href="/api/openapi.json">OpenAPI</a>, or <span class="mono">python run.py mcp</span>.</footer>
+</main>
+<script src="/gui/app.js"></script>
+</body>
+</html>
