@@ -312,3 +312,12 @@ footer { color: var(--muted); font-size: 13px; }
   padding: 1px 7px;
   border-radius: 4px;
 }
+
+/* Super Max: drawing off, numbers only */
+#supermax-wrap { display: none; }
+body.supermax #supermax-wrap { display: block; }
+body.supermax .canvas-box, body.supermax .brain-sub { display: none; }
+#supermax-board .sm-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+#supermax-board .sm-win { font-size: 18px; font-weight: 700; margin: 8px 0; }
+#supermax-board .sm-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+#supermax-board .sm-table th, #supermax-board .sm-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid, #ddd); }

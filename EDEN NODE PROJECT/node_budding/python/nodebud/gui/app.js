@@ -3,7 +3,9 @@
   const $ = (s) => document.querySelector(s);
   const fmtN = (n) => Math.round(n).toLocaleString('en-US');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const SPEEDS = { slow: 6, normal: 60, fast: 500, max: 3000 };
+  const SPEEDS = { slow: 6, normal: 60, fast: 500, max: 3000, supermax: 40000 };
+  const SUPER_PER_REQ = 20000;  // the server's per-call limit
+  const isSuper = () => S.speedKey === 'supermax';
   const MAX_PER_REQ = 4000;
   const MAX_WIRES = 3000;
   const KIND_LABEL = { bud: 'Bud', keep: 'Kept', dormant: 'Dormant', delete: 'Deleted', save: 'Saved', mem: 'RAM', ltm: 'Long-term',
@@ -187,6 +189,7 @@
       ctx.fillStyle = n.a >= 0 ? color : C['wire-neg']; ctx.fill();
       ctx.globalAlpha = 1; ctx.lineWidth = 1; ctx.strokeStyle = C.line; ctx.stroke();
       if (n.path) { ctx.beginPath(); ctx.arc(q.x, q.y, r + 3, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.stroke(); }
+      if (n.anchor) { ctx.globalAlpha = 0.35 + 0.65 * (n.alpha || 0); ctx.beginPath(); ctx.arc(q.x, q.y, r + 1.5, 0, Math.PI * 2); ctx.lineWidth = 2.2; ctx.strokeStyle = '#d4a017'; ctx.stroke(); ctx.globalAlpha = 1; }
       if (n.tour) { ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.arc(q.x, q.y, r + 6, 0, Math.PI * 2); ctx.lineWidth = 1.2; ctx.strokeStyle = C['ink-2']; ctx.stroke(); ctx.setLineDash([]); }
       const age = view.v.lesson - (n.born || 0);
       if (side === 'eden' && n.parent && age < 60 && !reduceMotion) {
@@ -291,7 +294,7 @@
     if (n.mem) return `${n.mem.id} (RAM) · pattern ${n.mem.key} → ${n.mem.y} · used ${n.mem.hits}× · forgets in ${n.mem.ttl} lessons`;
     if (n.bank) return `${n.id} (long-term) · ${n.bank.entries.length}/${n.bank.cap} entries`;
     if (p.side === 'std') return `Thinking neuron ${n.j + 1} of ${p.view.v.hidden} · fixed wiring · activity ${n.a.toFixed(2)}`;
-    return `${n.id} · gen ${n.g}${n.parent ? ` · bud of ${n.parent} (${n.variant})` : n.variant === 'grown' ? ' · grown by the observer' : ''} · ${n.label || 'no label until first sleep'} · ${n.nites || 0} nodenites · activity ${n.a.toFixed(2)}`;
+    return `${n.id} · gen ${n.g}${n.parent ? ` · bud of ${n.parent} (${n.variant})` : n.variant === 'grown' ? ' · grown by the observer' : ''} · ${n.label || 'no label until first sleep'} · ${n.nites || 0} nodenites · activity ${n.a.toFixed(2)}${n.anchor ? ` · QuantState: fixed core for answer ${n.ay}, familiarity ${Math.round((n.alpha || 0) * 100)}% (fixed) / ${100 - Math.round((n.alpha || 0) * 100)}% plastic${n.cluster !== undefined ? ` · bunch ${n.cluster}` : ''}` : ' · fully plastic'}`;
   }
 
   // ---------- state → page ----------
@@ -521,6 +524,25 @@
     box.append(svg, tip);
   }
 
+  // ---------- Super Max scoreboard: numbers only, no network drawing ----------
+  function renderBoard() {
+    const box = $('#supermax-board');
+    if (!box || !S.state) return;
+    const s = S.state, row = (side) => {
+      const sd = s.sides && s.sides[side];
+      if (!sd) return `<tr><td>${NAME[side]}</td><td colspan="5" class="muted">off (solo)</td></tr>`;
+      const rec = sd.recent_total ? Math.round((sd.recent_right / sd.recent_total) * 100) + '%' : '–';
+      return `<tr><td><span class="dot ${side}"></span>${NAME[side]}</td><td>${(sd.accuracy * 100).toFixed(1)}%</td><td>${rec}</td><td>${reachText(side)}</td>` +
+        `<td>${sd.first ? fmtN(sd.first.lesson) : '–'}</td><td>${sd.result ? '✓ ' + fmtN(sd.result.lesson) : '–'}</td><td>${fmtN(sd.neurons)}</td></tr>`;
+    };
+    const es = s.eden_stats;
+    const quant = es ? ` · fixed cores set ${fmtN(es.anchors_set || 0)}, released ${fmtN(es.anchors_released || 0)}, bunch wires ${fmtN(es.bunch_wires || 0)}` : '';
+    box.innerHTML = `<div class="sm-head"><strong>⚡ Super Max</strong><span class="num">Lesson ${fmtN(s.lesson)} · ~${fmtN(Math.round(S.rate || 0))} lessons/s · drawing off</span></div>` +
+      `<p class="sm-win">${statusText()}</p>` +
+      `<table class="sm-table"><tr><th>Brain</th><th>Test acc</th><th>Last 100</th><th>${isCounting() ? 'Counts to' : 'Passing'}</th><th>First full marks</th><th>Won hold</th><th>Neurons</th></tr>${row('eden')}${row('std')}</table>` +
+      `<p class="muted" style="font-size:12px">Network views, DNA refresh and animation are paused for speed${quant}. Pick another speed to see the brains again.</p>`;
+  }
+
   function onState(state) {
     S.state = state;
     S.stateAt = performance.now();
@@ -536,6 +558,7 @@
     panels.eden.view = S.views.eden;
     panels.std.view = S.views.std;
     renderLesson(); renderMeter('eden'); renderMeter('std'); renderInner();
+    if (isSuper()) renderBoard();
     pushHistory();
     if (!S.lastChart || performance.now() - S.lastChart > 500) { renderRewardChart(); S.lastChart = performance.now(); }
     if (!S.sawDone && state.done && state.lesson > 0) { S.sawDone = true; setRunning(false); saveRace('finished'); }
@@ -610,12 +633,14 @@
 
   async function pump() {
     if (S.inflight || !S.raceId) return;
-    const n = Math.min(MAX_PER_REQ, Math.floor(S.acc));
+    const n = Math.min(isSuper() ? SUPER_PER_REQ : MAX_PER_REQ, Math.floor(S.acc));
     if (n < 1) return;
     S.inflight = true;
     S.acc -= n;
     try {
-      const res = await api('POST', `/api/races/${S.raceId}/step`, { lessons: n, detail: 'view' });
+      const t0 = performance.now();
+      const res = await api('POST', `/api/races/${S.raceId}/step`, { lessons: n, detail: isSuper() ? 'summary' : 'view' });
+      S.rate = n / Math.max(0.001, (performance.now() - t0) / 1000);
       onState(res.state);
     } catch (e) { showError(e); setRunning(false); }
     S.inflight = false;
@@ -637,9 +662,9 @@
     if (S.running) {
       S.acc = Math.min(S.acc + dt * SPEEDS[S.speedKey], SPEEDS[S.speedKey] * 0.5 + 1);
       pump();
-      if (performance.now() - S.dnaAt > 1500) refreshDNA();
+      if (!isSuper() && performance.now() - S.dnaAt > 1500) refreshDNA();
     }
-    draw(panels.eden, t); draw(panels.std, t);
+    if (!isSuper()) { draw(panels.eden, t); draw(panels.std, t); }
     requestAnimationFrame(frame);
   }
 
@@ -1006,7 +1031,7 @@
       change({ task: S.config.task }, !live).then(buildAsk);
     });
     for (const b of document.querySelectorAll('#mode button')) b.addEventListener('click', () => { S.config.mode = b.dataset.v; pressSeg('mode', S.config.mode); change({ mode: S.config.mode }); });
-    for (const b of document.querySelectorAll('#speed button')) b.addEventListener('click', () => { S.speedKey = b.dataset.v; pressSeg('speed', S.speedKey); });
+    for (const b of document.querySelectorAll('#speed button')) b.addEventListener('click', () => { S.speedKey = b.dataset.v; pressSeg('speed', S.speedKey); document.body.classList.toggle('supermax', isSuper()); if (S.state) renderBoard(); });
     for (const b of document.querySelectorAll('#keep button')) b.addEventListener('click', () => { S.keep = b.dataset.v; pressSeg('keep', S.keep); });
     const eCap = $('#eden-cap');
     if (eCap) eCap.addEventListener('change', () => { S.config.eden_cap = Math.max(2, Math.min(2000, +eCap.value || 29)); eCap.value = S.config.eden_cap; change({ eden_cap: S.config.eden_cap }, true); });

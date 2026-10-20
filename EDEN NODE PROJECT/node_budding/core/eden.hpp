@@ -53,6 +53,11 @@ struct Node {
     std::vector<double> aff;  // average activation per class (the observer reads this)
     double aff_all = 0;
     std::vector<double> traffic;  // per answer: how hard training pulls on a missing shortcut
+    // QuantState: a fixed core (an anchor input and the activation the neuron had when that input was
+    // answered right) and a plastic shell (normal learning). alpha = how familiar the current input is.
+    std::vector<double> anchor;
+    double h_fixed = 0, hp = 0, alpha = 0;
+    int anchor_y = -1, anchor_fail = 0, cluster = -1;
 };
 
 struct Gene {  // a retired neuron kept in the DNA
@@ -113,6 +118,9 @@ struct EdenParams {
     int nite_surge = 2;
     double pattern_focus = 1.0;
     double dual_proc = 1.0;
+    // QuantState neurons: 1 = on. gamma sets how fast familiarity falls off with distance from the anchor
+    // (mean squared input difference); bunch_dist = how close two anchors must be to join one cluster
+    double quant_state = 1.0, quant_gamma = 20.0, bunch_dist = 0.12;
     bool set(const std::string& name, double value);
     static const std::vector<std::string>& names();
 };
@@ -125,6 +133,7 @@ struct EdenStats {
     long nites_born = 0, nite_wires = 0, memnites_sent = 0, memnite_visits = 0;
     long observer_runs = 0, observer_buds = 0, observer_grows = 0, grow_kept = 0, grow_lost = 0;
     long calm_on = 0, calm_off = 0, instructions = 0, mem_recalls = 0;
+    long anchors_set = 0, anchors_released = 0, bunch_wires = 0;
     void to_json(JW& w) const;
 };
 
@@ -204,6 +213,11 @@ public:
     double plasticity(int node) const;
     void observe();
     void observe_memory();
+
+    // ---- QuantState ----
+    void anchor_path(const Example& ex, int cls);
+    void check_anchors(bool right);
+    void bunch_clusters(std::vector<std::string>& lines);
 
     // ---- state ----
     Rng r;

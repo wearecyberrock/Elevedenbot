@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <sstream>
 #include <unordered_set>
+#include <functional>
+#include <cmath>
 
 #include "eden.hpp"
 
@@ -37,7 +39,12 @@ void EdenBrain::step_nites() {
             if (nb.empty() || r.next() < 0.1) nt.node = hidden[r.below(int(hidden.size()))];  // random drift
             else {
                 double total = 0;
-                for (int n : nb) { wt.push_back(0.05 + nodes[n].credit + 0.2 * nodes[n].scent); total += wt.back(); }
+                for (int n : nb) {
+                    // nodenites stay inside a bunch of neurons that share a specialty
+                    double same = at.cluster >= 0 && nodes[n].cluster == at.cluster ? 0.3 : 0;
+                    wt.push_back(0.05 + nodes[n].credit + 0.2 * nodes[n].scent + same);
+                    total += wt.back();
+                }
                 double u = r.next() * total;
                 for (size_t i = 0; i < nb.size(); i++) { u -= wt[i]; if (u <= 0) { nt.node = nb[i]; break; } }
             }
@@ -160,11 +167,85 @@ void EdenBrain::observe() {
                 }
             }
         }
+        if (P.quant_state > 0.5) bunch_clusters(lines);
     }
     std::string text;
     for (auto& l : lines) text += l + "\n";
     execute(text, "observer");
     nodes[observer].act = std::min(1.0, 0.25 * double(lines.size()));
+}
+
+// ---- QuantState ----
+// a right answer gives each neuron on the winning path that has no anchor yet a fixed core for this input
+void EdenBrain::anchor_path(const Example& ex, int cls) {
+    for (int uid : paths[cls]) {
+        int i = node_by_uid(uid);
+        if (i < 0 || nodes[i].kind != NK::Hid) continue;
+        Node& n = nodes[i];
+        if (!n.anchor.empty() || std::fabs(n.act) < 0.2) continue;
+        n.anchor = ex.x;
+        n.h_fixed = n.act;
+        n.anchor_y = cls;
+        n.anchor_fail = 0;
+        stats.anchors_set++;
+        if (stats.anchors_set <= 4 || stats.anchors_set % 50 == 0)
+            log("quant", n.id + " fixed its core on \"" + ex.key + "\" → " + std::to_string(cls) + "; its other half stays plastic");
+    }
+}
+
+// a fixed core that keeps firing on lessons that go wrong is released back to plastic
+void EdenBrain::check_anchors(bool right) {
+    for (int h : hidden) {
+        Node& n = nodes[h];
+        if (n.anchor.empty() || n.alpha < 0.5) continue;
+        if (right) { n.anchor_fail = 0; continue; }
+        if (++n.anchor_fail >= 3) {
+            n.anchor.clear();
+            n.anchor_y = -1;
+            n.cluster = -1;
+            n.anchor_fail = 0;
+            stats.anchors_released++;
+            if (stats.anchors_released <= 3 || stats.anchors_released % 25 == 0)
+                log("quant", n.id + " released its fixed core after repeated misses (fully plastic again)");
+        }
+    }
+}
+
+// neurons whose fixed cores sit close together and serve the same answer form a bunch; the observer wires them
+void EdenBrain::bunch_clusters(std::vector<std::string>& lines) {
+    std::vector<int> an;
+    for (int h : hidden) { nodes[h].cluster = -1; if (!nodes[h].anchor.empty()) an.push_back(h); }
+    if (an.size() < 2) return;
+    std::vector<int> parent(an.size());
+    for (size_t i = 0; i < an.size(); i++) parent[i] = int(i);
+    std::function<int(int)> find = [&](int x) { return parent[x] == x ? x : parent[x] = find(parent[x]); };
+    auto close = [&](int a, int b) {
+        const Node &x = nodes[a], &y = nodes[b];
+        if (x.anchor_y != y.anchor_y || x.anchor.size() != y.anchor.size()) return false;
+        double d2 = 0;
+        for (size_t i = 0; i < x.anchor.size(); i++) { double q = x.anchor[i] - y.anchor[i]; d2 += q * q; }
+        return d2 / double(x.anchor.size()) <= P.bunch_dist;
+    };
+    for (size_t i = 0; i < an.size(); i++)
+        for (size_t j = i + 1; j < an.size(); j++)
+            if (close(an[i], an[j])) parent[find(int(i))] = find(int(j));
+    std::vector<int> size(an.size(), 0);
+    for (size_t i = 0; i < an.size(); i++) size[find(int(i))]++;
+    for (size_t i = 0; i < an.size(); i++) {
+        int root = find(int(i));
+        if (size[root] >= 2) nodes[an[i]].cluster = nodes[an[root]].uid;
+    }
+    int added = 0;
+    for (size_t i = 0; i < an.size() && added < 2; i++)
+        for (size_t j = i + 1; j < an.size() && added < 2; j++) {
+            int a = an[i], b = an[j];
+            if (nodes[a].cluster < 0 || nodes[a].cluster != nodes[b].cluster) continue;
+            if (nodes[a].order > nodes[b].order) std::swap(a, b);
+            if (!can_connect(a, b) || find_conn(a, b) >= 0) continue;
+            lines.push_back("WIRE " + nodes[a].id + ">" + nodes[b].id + " +0.05");
+            stats.bunch_wires++;
+            added++;
+        }
 }
 
 }  // namespace nb

@@ -71,6 +71,10 @@ std::string EdenBrain::dna() {
         o << "  bias " << signed2(n.b);
         if (!n.label.empty()) o << "  \"" << n.label << "\"";
         if (n.nites) o << "  nodenites " << n.nites;
+        if (!n.anchor.empty()) {
+            o << "  quant: fixed core → " << n.anchor_y;
+            if (n.cluster >= 0) o << " (bunch " << n.cluster << ")";
+        }
         o << "\n  in ";
         if (n.inc.empty()) o << " -";
         for (int c : n.inc) {
@@ -235,6 +239,7 @@ void EdenStats::to_json(JW& w) const {
     F(sheath_wraps) F(sheath_thins)
     F(merged) F(nites_born) F(nite_wires) F(memnites_sent) F(memnite_visits) F(observer_runs) F(observer_buds)
     F(observer_grows) F(grow_kept) F(grow_lost) F(calm_on) F(calm_off) F(instructions) F(mem_recalls)
+    F(anchors_set) F(anchors_released) F(bunch_wires)
 #undef F
     w.end_obj();
 }
@@ -271,6 +276,8 @@ void EdenBrain::view_json(JW& w, const Example& ex) {
             if (!n.label.empty()) w.kv("label", n.label);
             if (on_path[i]) w.kv("path", true);
             if (in_tour[i]) w.kv("tour", true);
+            if (!n.anchor.empty()) w.kv("anchor", true).kv("ay", n.anchor_y).kv("alpha", std::round(n.alpha * 100) / 100);
+            if (n.cluster >= 0) w.kv("cluster", n.cluster);
         }
         w.end_obj();
     }

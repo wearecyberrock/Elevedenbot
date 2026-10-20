@@ -51,6 +51,7 @@
         <button type="button" data-v="normal">Normal</button>
         <button type="button" data-v="fast">Fast</button>
         <button type="button" data-v="max">Max</button>
+        <button type="button" data-v="supermax" title="No drawing: numbers and the winner only, as fast as the engine goes">Super Max ⚡</button>
       </div>
     </div>
     <div class="group"><span class="lbl" id="keep-lbl">Setting changes</span>
@@ -86,6 +87,8 @@
     <p class="error" id="error" hidden></p>
     <p class="muted" id="saved" style="font-size:13px" hidden></p>
   </section>
+
+  <section class="wrap" id="supermax-wrap" aria-live="polite"><div class="card" id="supermax-board"></div></section>
 
   <section class="wrap arena" aria-label="The two brains">
     <article class="brain" data-side="eden" id="card-eden">
@@ -214,6 +217,22 @@ SLEEP</textarea>
       </div>
       <p class="muted" style="font-size:14px">Adjust the weights and intensity of each idea in real time. Dragging any slider instantly tunes the live Eden brain.</p>
       <div class="slider-grid">
+        <div class="slider-card">
+          <div class="slider-head">
+            <label for="sl-quant_state"><strong>QuantState Neurons (fixed core + plastic shell)</strong></label>
+            <span class="num slider-val" id="val-quant_state">1</span>
+          </div>
+          <p class="slider-sub">Each thinking neuron keeps a fixed core for an input it got right and a plastic half for everything else. Familiar input replays the fixed core; new input uses the plastic half. Gold rings mark fixed cores.</p>
+          <input type="range" id="sl-quant_state" data-param="quant_state" min="0" max="1" step="1" value="1">
+        </div>
+        <div class="slider-card">
+          <div class="slider-head">
+            <label for="sl-quant_gamma"><strong>QuantState Sharpness (γ)</strong></label>
+            <span class="num slider-val" id="val-quant_gamma">20</span>
+          </div>
+          <p class="slider-sub">How exact an input must be to wake the fixed core. Higher = only near-identical inputs (more plastic, better generalising); lower = similar inputs also replay memory.</p>
+          <input type="range" id="sl-quant_gamma" data-param="quant_gamma" min="2" max="60" step="1" value="20">
+        </div>
         <div class="slider-card">
           <div class="slider-head">
             <label for="sl-pattern_focus"><strong>Pattern Focus (100% Memory Lock)</strong></label>

@@ -61,7 +61,7 @@ const std::vector<std::string>& EdenParams::names() {
         "call_thresh", "harden_usage", "call_trial", "merge_cos", "nite_init", "nite_max", "nite_life", "nite_move",
         "nite_wire", "nite_plast", "nite_noise", "nite_prod", "base_min", "memnite_max", "memnite_every",
         "observer_every", "calm_on_err", "calm_off_err", "growth_gate", "trial_lr", "sheath_max", "sheath_grow",
-        "sheath_thin", "max_depth", "nite_surge", "pattern_focus", "dual_proc"};
+        "sheath_thin", "max_depth", "nite_surge", "pattern_focus", "dual_proc", "quant_state", "quant_gamma", "bunch_dist"};
     return n;
 }
 
@@ -75,10 +75,10 @@ bool EdenParams::set(const std::string& name, double v) {
                                "memnite_every", "observer_every", "max_depth", "nite_surge"};
     double* dbls[] = {&mem_w, &absorb_p, &mut_prune_w, &call_thresh, &harden_usage, &merge_cos, &nite_move, &nite_wire,
                       &nite_plast, &nite_noise, &nite_prod, &base_min, &calm_on_err, &calm_off_err, &growth_gate, &trial_lr,
-                      &sheath_max, &sheath_grow, &sheath_thin, &pattern_focus, &dual_proc};
+                      &sheath_max, &sheath_grow, &sheath_thin, &pattern_focus, &dual_proc, &quant_state, &quant_gamma, &bunch_dist};
     const char* dbl_names[] = {"mem_w", "absorb_p", "mut_prune_w", "call_thresh", "harden_usage", "merge_cos",
                                "nite_move", "nite_wire", "nite_plast", "nite_noise", "nite_prod", "base_min",
-                               "calm_on_err", "calm_off_err", "growth_gate", "trial_lr", "sheath_max", "sheath_grow", "sheath_thin", "pattern_focus", "dual_proc"};
+                               "calm_on_err", "calm_off_err", "growth_gate", "trial_lr", "sheath_max", "sheath_grow", "sheath_thin", "pattern_focus", "dual_proc", "quant_state", "quant_gamma", "bunch_dist"};
     for (size_t i = 0; i < sizeof ints / sizeof *ints; i++)
         if (name == int_names[i]) { *ints[i] = std::max(name == "max_depth" ? 0 : 1, int(v)); return true; }
     for (size_t i = 0; i < sizeof dbls / sizeof *dbls; i++)
@@ -219,11 +219,20 @@ void EdenBrain::forward(const Example& ex, bool use_mem, bool noise) {
     for (int i = 0; i < n_in; i++) nodes[inputs[i]].act = ex.x[i];
     for (int idx : topo) {
         Node& n = nodes[idx];
-        if (n.knocked) { n.act = 0; continue; }
+        if (n.knocked) { n.act = 0; n.hp = 0; n.alpha = 0; continue; }
         double s = n.b;
         for (int c : n.inc) s += conns[c].w * nodes[conns[c].from].act;
         if (noise && n.nites) s += r.gauss() * P.nite_noise * std::min(n.nites, 5);
-        n.act = std::tanh(s);
+        n.hp = std::tanh(s);
+        n.alpha = 0;
+        if (P.quant_state > 0.5 && !n.anchor.empty() && n.anchor.size() == ex.x.size()) {
+            double d2 = 0;
+            for (size_t i = 0; i < ex.x.size(); i++) { double q = ex.x[i] - n.anchor[i]; d2 += q * q; }
+            n.alpha = std::exp(-P.quant_gamma * d2 / double(ex.x.size()));
+            if (n.alpha < 1e-4) n.alpha = 0;
+        }
+        // familiar input: the fixed core replays what worked; novel input: the plastic shell answers
+        n.act = n.alpha * n.h_fixed + (1 - n.alpha) * n.hp;
     }
     for (int k = 0; k < n_out; k++) {
         Node& o = nodes[outputs[k]];
@@ -269,7 +278,8 @@ void EdenBrain::backward(const std::vector<double>& dout, int only) {
         Node& n = nodes[topo[i]];
         double d = 0;
         for (int c : n.outg) d += conns[c].w * nodes[conns[c].to].delta;
-        n.delta = n.knocked ? 0 : d * (1 - n.act * n.act);
+        // only the plastic share of a neuron learns; the fixed core takes no gradient
+        n.delta = n.knocked ? 0 : d * (1 - n.alpha) * (1 - n.hp * n.hp);
         if (only < 0) n.stress = 0.98 * n.stress + 0.02 * n.delta * n.delta;
     }
     double rate = lr * base;
@@ -330,6 +340,10 @@ void EdenBrain::feedback(const Example& ex, int a, double reward, int y) {
         if (ideas.myelin) wrap_path(a);
     } else if (ideas.myelin && a >= 0) {
         thin_sheath(a, y);
+    }
+    if (P.quant_state > 0.5) {
+        check_anchors(right);
+        if (right && a >= 0) anchor_path(ex, a);
     }
     if (matched_node >= 0) {
         MemEntry& m = nodes[matched_node].entries[matched_entry];
