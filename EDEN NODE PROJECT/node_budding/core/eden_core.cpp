@@ -61,7 +61,7 @@ const std::vector<std::string>& EdenParams::names() {
         "call_thresh", "harden_usage", "call_trial", "merge_cos", "nite_init", "nite_max", "nite_life", "nite_move",
         "nite_wire", "nite_plast", "nite_noise", "nite_prod", "base_min", "memnite_max", "memnite_every",
         "observer_every", "calm_on_err", "calm_off_err", "growth_gate", "trial_lr", "sheath_max", "sheath_grow",
-        "sheath_thin", "max_depth", "nite_surge", "pattern_focus", "dual_proc", "quant_state", "quant_gamma", "bunch_dist"};
+        "sheath_thin", "max_depth", "nite_surge", "pattern_focus", "dual_proc", "quant_state", "quant_gamma", "bunch_dist", "net2net_bud", "art_vigilance", "si_myelin", "soft_mem", "cls_sleep"};
     return n;
 }
 
@@ -75,10 +75,10 @@ bool EdenParams::set(const std::string& name, double v) {
                                "memnite_every", "observer_every", "max_depth", "nite_surge"};
     double* dbls[] = {&mem_w, &absorb_p, &mut_prune_w, &call_thresh, &harden_usage, &merge_cos, &nite_move, &nite_wire,
                       &nite_plast, &nite_noise, &nite_prod, &base_min, &calm_on_err, &calm_off_err, &growth_gate, &trial_lr,
-                      &sheath_max, &sheath_grow, &sheath_thin, &pattern_focus, &dual_proc, &quant_state, &quant_gamma, &bunch_dist};
+                      &sheath_max, &sheath_grow, &sheath_thin, &pattern_focus, &dual_proc, &quant_state, &quant_gamma, &bunch_dist, &net2net_bud, &art_vigilance, &si_myelin, &soft_mem, &cls_sleep};
     const char* dbl_names[] = {"mem_w", "absorb_p", "mut_prune_w", "call_thresh", "harden_usage", "merge_cos",
                                "nite_move", "nite_wire", "nite_plast", "nite_noise", "nite_prod", "base_min",
-                               "calm_on_err", "calm_off_err", "growth_gate", "trial_lr", "sheath_max", "sheath_grow", "sheath_thin", "pattern_focus", "dual_proc", "quant_state", "quant_gamma", "bunch_dist"};
+                               "calm_on_err", "calm_off_err", "growth_gate", "trial_lr", "sheath_max", "sheath_grow", "sheath_thin", "pattern_focus", "dual_proc", "quant_state", "quant_gamma", "bunch_dist", "net2net_bud", "art_vigilance", "si_myelin", "soft_mem", "cls_sleep"};
     for (size_t i = 0; i < sizeof ints / sizeof *ints; i++)
         if (name == int_names[i]) { *ints[i] = std::max(name == "max_depth" ? 0 : 1, int(v)); return true; }
     for (size_t i = 0; i < sizeof dbls / sizeof *dbls; i++)
@@ -246,10 +246,26 @@ void EdenBrain::forward(const Example& ex, bool use_mem, bool noise) {
     for (int m : ltm) nodes[m].act = 0;
     z_all = z_net;
     if (use_mem && !ex.key.empty()) {
-        for (auto* list : {&ram, &ltm})
-            for (int m : *list)
-                for (int e = 0; e < int(nodes[m].entries.size()) && matched_node < 0; e++)
-                    if (nodes[m].entries[e].key == ex.key) { matched_node = m; matched_entry = e; }
+        int best_m = -1, best_e = -1;
+        double best_dist2 = 1e9;
+        for (auto* list : {&ram, &ltm}) {
+            for (int m : *list) {
+                for (int e = 0; e < int(nodes[m].entries.size()); e++) {
+                    const MemEntry& entry = nodes[m].entries[e];
+                    if (entry.key == ex.key) {
+                        matched_node = m; matched_entry = e;
+                        break;
+                    } else if (P.soft_mem > 0.5 && !entry.x.empty() && entry.x.size() == ex.x.size()) {
+                        double d2 = 0;
+                        for (size_t q = 0; q < ex.x.size(); q++) { double diff = ex.x[q] - entry.x[q]; d2 += diff * diff; }
+                        d2 /= double(ex.x.size());
+                        if (d2 < best_dist2) { best_dist2 = d2; best_m = m; best_e = e; }
+                    }
+                }
+                if (matched_node >= 0) break;
+            }
+            if (matched_node >= 0) break;
+        }
         if (matched_node >= 0) {
             const MemEntry& e = nodes[matched_node].entries[matched_entry];
             nodes[matched_node].act = 1;
@@ -260,6 +276,14 @@ void EdenBrain::forward(const Example& ex, bool use_mem, bool noise) {
                 } else {
                     z_all[e.y] += P.mem_w;
                 }
+            }
+        } else if (P.soft_mem > 0.5 && best_m >= 0 && best_dist2 < 0.20) {
+            // Soft kernel-weighted memory assistance for novel similar patterns
+            const MemEntry& e = nodes[best_m].entries[best_e];
+            double soft_alpha = std::exp(-P.quant_gamma * best_dist2);
+            if (soft_alpha > 0.1 && e.y >= 0 && e.y < n_out) {
+                z_all[e.y] += soft_alpha * P.mem_w;
+                nodes[best_m].act = soft_alpha;
             }
         }
     }
@@ -287,7 +311,11 @@ void EdenBrain::backward(const std::vector<double>& dout, int only) {
         if (!c.alive) continue;
         if (only >= 0 && c.from != only && c.to != only) continue;
         double a = nodes[c.from].act;
-        if (only < 0) c.usage = 0.98 * c.usage + 0.02 * std::fabs(c.w * a);
+        if (only < 0) {
+            c.usage = 0.98 * c.usage + 0.02 * std::fabs(c.w * a);
+            double grad = nodes[c.to].delta * a;
+            c.omega = 0.995 * c.omega + 0.005 * std::fabs(grad * rate);
+        }
         bool trial = (c.kind == CK::Mut || c.kind == CK::Nite || c.kind == CK::Call) && lessons - c.born < 100;
         double fixed = ideas.myelin ? c.sheath : 0;
         c.w = c.opt.step(c.w, nodes[c.to].delta * a, rate * plasticity(c.to) * (trial ? P.trial_lr : 1) * (1 - fixed));

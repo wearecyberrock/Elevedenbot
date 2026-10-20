@@ -19,6 +19,7 @@ struct Conn {
     long born = 0, id = 0;
     double usage = 0;
     double sheath = 0;  // myelin: 0 = fully plastic, up to sheath_max = that share of the wire is fixed
+    double omega = 0;   // Synaptic Intelligence: path integral of gradient * weight update
     bool alive = false;
 };
 
@@ -121,6 +122,12 @@ struct EdenParams {
     // QuantState neurons: 1 = on. gamma sets how fast familiarity falls off with distance from the anchor
     // (mean squared input difference); bunch_dist = how close two anchors must be to join one cluster
     double quant_state = 1.0, quant_gamma = 20.0, bunch_dist = 0.12;
+    // The 5 brain structure upgrades:
+    double net2net_bud = 1.0;    // Net2Net function-preserving widening (zero output noise on budding)
+    double art_vigilance = 0.8;  // Adaptive Resonance Theory vigilance (match tracking for anchor recruitment)
+    double si_myelin = 1.0;      // Synaptic Intelligence importance-weighted myelin sheath growth
+    double soft_mem = 1.0;       // Soft kernel distance-weighted memory retrieval for similar inputs
+    double cls_sleep = 1.0;      // Prioritized interleaved Complementary Learning Systems sleep replay
     bool set(const std::string& name, double value);
     static const std::vector<std::string>& names();
 };

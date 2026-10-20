@@ -1,5 +1,6 @@
 // Small shared pieces: seeded RNG, Adam state, JSON writer and parser.
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <map>

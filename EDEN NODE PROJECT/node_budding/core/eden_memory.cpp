@@ -143,8 +143,28 @@ void EdenBrain::sleep() {
     std::vector<MemEntry> todo;
     for (int m : ram) todo.push_back(nodes[m].entries[0]);
     for (int l : ltm) for (const auto& e : nodes[l].entries) if (!e.absorbed) todo.push_back(e);
-    for (int round = 0; round < P.sleep_rounds; round++)
-        for (const auto& e : todo) train_on(Example{e.x, e.y, e.key}, e.y);
+    // CLS Prioritized Replay: sort memories by current prediction error (highest error first)
+    if (P.cls_sleep > 0.5 && todo.size() > 1) {
+        std::sort(todo.begin(), todo.end(), [&](const MemEntry& a, const MemEntry& b) {
+            forward(Example{a.x, a.y, a.key}, false, false);
+            double loss_a = 1.0 - p_net[a.y];
+            forward(Example{b.x, b.y, b.key}, false, false);
+            double loss_b = 1.0 - p_net[b.y];
+            return loss_a > loss_b;
+        });
+    }
+
+    for (int round = 0; round < P.sleep_rounds; round++) {
+        for (size_t i = 0; i < todo.size(); i++) {
+            const auto& e = todo[i];
+            train_on(Example{e.x, e.y, e.key}, e.y);
+            // Interleaved replay: mix in recent background examples from buffer to prevent class forgetting
+            if (P.cls_sleep > 0.5 && !buffer.empty()) {
+                const auto& bg = buffer[r.below(int(buffer.size()))];
+                train_on(bg, bg.y);
+            }
+        }
+    }
     int absorbed = 0;
     std::vector<MemEntry> stuck;
     for (const auto& t : todo) {

@@ -89,16 +89,23 @@ int EdenBrain::bud(int Pi, const std::string& reason) {
     for (int c : inc) {
         int from = conns[c].from;
         double w = conns[c].w;
-        if (std::fabs(w) < 0.2 * max_in || !can_connect(from, B)) continue;  // refine: drop weak noise
-        bool blank = r.next() < 0.1;
-        add_conn(from, B, blank ? 0 : w * (1 + 0.25 * r.gauss()), CK::Bud);
+        if (P.net2net_bud > 0.5) {
+            // Net2Net: exact copy of incoming weights to preserve functionality
+            if (!can_connect(from, B)) continue;
+            add_conn(from, B, w, CK::Bud);
+        } else {
+            if (std::fabs(w) < 0.2 * max_in || !can_connect(from, B)) continue;  // refine: drop weak noise
+            bool blank = r.next() < 0.1;
+            add_conn(from, B, blank ? 0 : w * (1 + 0.25 * r.gauss()), CK::Bud);
+        }
     }
     for (int c : outg) {
         int to = conns[c].to;
         if (!can_connect(B, to)) continue;
-        conns[c].w /= 2;  // split the outgoing weight so the answer barely changes
+        conns[c].w /= 2;  // split the outgoing weight exactly in half so sum W_p + W_b == W_orig
         double w = conns[c].w;
-        add_conn(B, to, w * (1 + 0.1 * r.gauss()), CK::Bud);
+        double out_noise = P.net2net_bud > 0.5 ? 0.0 : (0.1 * r.gauss());
+        add_conn(B, to, w * (1 + out_noise), CK::Bud);
     }
     if (variant == "connected") {
         std::vector<int> froms;

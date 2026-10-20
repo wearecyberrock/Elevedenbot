@@ -178,6 +178,21 @@ void EdenBrain::observe() {
 // ---- QuantState ----
 // a right answer gives each neuron on the winning path that has no anchor yet a fixed core for this input
 void EdenBrain::anchor_path(const Example& ex, int cls) {
+    // ART vigilance: calculate maximum familiarity among existing anchors for this class
+    double max_alpha = 0.0;
+    for (int h : hidden) {
+        const Node& n = nodes[h];
+        if (n.anchor_y == cls && !n.anchor.empty() && n.anchor.size() == ex.x.size()) {
+            double d2 = 0;
+            for (size_t k = 0; k < ex.x.size(); k++) { double q = ex.x[k] - n.anchor[k]; d2 += q * q; }
+            double a = std::exp(-P.quant_gamma * d2 / double(ex.x.size()));
+            max_alpha = std::max(max_alpha, a);
+        }
+    }
+    // Match tracking: if an existing anchor already covers this input with high resonance (alpha >= vigilance), do not recruit redundant anchors
+    double vig = std::clamp(P.art_vigilance + 0.15 * err_ema, 0.4, 0.95);
+    if (max_alpha >= vig) return;
+
     for (int uid : paths[cls]) {
         int i = node_by_uid(uid);
         if (i < 0 || nodes[i].kind != NK::Hid) continue;
@@ -190,6 +205,7 @@ void EdenBrain::anchor_path(const Example& ex, int cls) {
         stats.anchors_set++;
         if (stats.anchors_set <= 4 || stats.anchors_set % 50 == 0)
             log("quant", n.id + " fixed its core on \"" + ex.key + "\" → " + std::to_string(cls) + "; its other half stays plastic");
+        break; // recruit the primary high-credit path node
     }
 }
 

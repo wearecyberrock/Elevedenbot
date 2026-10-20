@@ -17,7 +17,8 @@ void EdenBrain::wrap_path(int cls) {
         for (int c : nodes[n].inc) {
             Conn& k = conns[c];
             if (k.w * nodes[k.from].act <= 0) continue;
-            grow(k, P);
+            double si_factor = (P.si_myelin > 0.5) ? std::clamp(1.0 + 20.0 * k.omega, 0.5, 2.5) : 1.0;
+            k.sheath += si_factor * P.sheath_grow * (P.sheath_max - k.sheath);
             stats.sheath_wraps++;
         }
 }

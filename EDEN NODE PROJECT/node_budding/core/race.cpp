@@ -286,7 +286,10 @@ std::string Race::state_json(const std::string& detail) {
          .kv("sheath_grow", eden->P.sheath_grow)
          .kv("mut_every", eden->P.mut_every)
          .kv("trial_lr", eden->P.trial_lr).kv("pattern_focus", eden->P.pattern_focus).kv("dual_proc", eden->P.dual_proc)
-         .kv("quant_state", eden->P.quant_state).kv("quant_gamma", eden->P.quant_gamma).end_obj();
+         .kv("quant_state", eden->P.quant_state).kv("quant_gamma", eden->P.quant_gamma)
+         .kv("net2net_bud", eden->P.net2net_bud).kv("art_vigilance", eden->P.art_vigilance)
+         .kv("si_myelin", eden->P.si_myelin).kv("soft_mem", eden->P.soft_mem)
+         .kv("cls_sleep", eden->P.cls_sleep).end_obj();
     } else w.null();
     if (detail == "view" || detail == "full") {
         Example shown = ex;
