@@ -309,19 +309,24 @@
   const isCounting = () => S.state && S.state.task.counting;
   const hold = () => (S.state ? S.state.config.hold * S.state.config.eval_every : 50);
   function reachText(side) {
-    const sd = S.state.sides[side];
+    const sd = S.state && S.state.sides ? S.state.sides[side] : null;
+    if (!sd) return '—';
     if (!isCounting()) return `${sd.per.filter((v) => v !== null && v >= S.state.config.pass).length} of ${sd.per.filter((v) => v !== null).length}`;
     return sd.reach >= (S.state.task.name === 'recite' ? 1 : 0) ? String(sd.reach) : 'not yet';
   }
   const NAME = { eden: 'Eden', std: 'The standard AI' };
   function progress(side) {
-    const sd = S.state.sides[side], n = NAME[side];
+    const sd = S.state && S.state.sides ? S.state.sides[side] : null, n = NAME[side];
+    if (!sd) return `${n} is off (solo mode).`;
     if (sd.streak > 0) return `${n} has full marks and has held them for ${sd.streak * S.state.config.eval_every} of ${hold()} lessons.`;
     if (sd.first) return `${n} first got full marks at lesson ${fmtN(sd.first.lesson)}, then slipped.`;
     return isCounting() ? `${n} can count to ${reachText(side)}.` : `${n} passes ${reachText(side)} answers.`;
   }
   function statusText() {
-    const s = S.state, e = s.sides.eden.result, d = s.sides.std.result;
+    const s = S.state;
+    if (!s || !s.sides) return '';
+    const e = s.sides.eden ? s.sides.eden.result : null;
+    const d = s.sides.std ? s.sides.std.result : null;
     if (!s.lesson) return `Both brains start knowing nothing. To win, a brain needs full marks for ${hold()} lessons in a row.`;
     if (e && d) {
       if (e.lesson === d.lesson) return `Tie at lesson ${fmtN(e.lesson)}.`;
@@ -329,6 +334,8 @@
       return `${wn} wins: full marks held by lesson ${fmtN(w.lesson)}. ${ln} by lesson ${fmtN(l.lesson)}, ${fmtN(l.lesson - w.lesson)} lessons later. Resume keeps training.`;
     }
     if (e || d) return `${e ? 'Eden' : 'The standard AI'} wins: full marks held by lesson ${fmtN((e || d).lesson)}. ${progress(e ? 'std' : 'eden')}`;
+    if (!s.sides.std) return progress('eden');
+    if (!s.sides.eden) return progress('std');
     return `${progress('eden')} ${progress('std')}`;
   }
 
@@ -343,8 +350,11 @@
       : s.task.name === 'lights' ? `How many lights are on? Right answer: ${ex.y}`
       : s.task.name === 'recite' ? `What comes after ${ex.y - 1}? Right answer: ${ex.y}` : `Inputs ${ex.key}. Right answer: ${ex.y}`;
     for (const side of ['eden', 'std']) {
-      const el = $(side === 'eden' ? '#ans-eden' : '#ans-std'), sd = s.sides[side], who = side === 'eden' ? 'Eden' : 'Standard AI';
+      const el = $(side === 'eden' ? '#ans-eden' : '#ans-std');
+      const sd = s.sides ? s.sides[side] : null;
+      const who = side === 'eden' ? 'Eden' : 'Standard AI';
       el.textContent = '';
+      if (!sd) { el.textContent = `${who}: off (solo mode)`; continue; }
       if (!ex) { el.textContent = `${who}: no answer yet`; continue; }
       el.append(sd.answer < 0 ? `${who} had no answer ` : `${who} said ${sd.answer} `);
       const m = document.createElement('span'); m.className = sd.correct ? 'ok' : 'no'; m.textContent = sd.correct ? '✓ right' : '✗ wrong';
@@ -354,7 +364,20 @@
   }
 
   function renderMeter(side) {
-    const s = S.state, sd = s.sides[side], box = $('#cells-' + side), n = s.task.n_out;
+    const s = S.state;
+    if (!s) return;
+    const sd = s.sides ? s.sides[side] : null;
+    const box = $('#cells-' + side);
+    if (!sd) {
+      $('#reach-lbl-' + side).textContent = 'Status';
+      $('#reach-' + side).textContent = 'off';
+      $('#best-' + side).textContent = '';
+      $('#foot-' + side).textContent = 'Paused in solo mode';
+      $('#count-' + side).textContent = 'off';
+      if (box) box.textContent = '';
+      return;
+    }
+    const n = s.task.n_out;
     if (box.childElementCount !== n) {
       box.textContent = ''; box.style.setProperty('--n', n);
       for (let k = 0; k < n; k++) {
@@ -394,6 +417,7 @@
   }
 
   function renderInner() {
+    if (!S.views || !S.views.eden || !S.views.eden.v || !S.state || !S.state.sides || !S.state.sides.eden) return;
     const v = S.views.eden.v, s = S.state, sd = s.sides.eden;
     $('#base-v').textContent = v.base.toFixed(2); $('#base-bar').style.width = Math.min(100, v.base * 100) + '%';
     $('#nite-v').textContent = `${v.nites.length} (making ${v.nite_prod.toFixed(2)}/lesson)`; $('#nite-bar').style.width = Math.min(100, (v.nites.length / 40) * 100) + '%';
@@ -454,7 +478,7 @@
   function pushHistory() {
     const s = S.state, last = S.hist[S.hist.length - 1];
     if (last && s.lesson <= last.lesson) { if (s.lesson < last.lesson) S.hist = []; else return; }
-    const r = (k) => (s.sides[k].recent_total ? s.sides[k].recent_right / s.sides[k].recent_total : 0);
+    const r = (k) => (s.sides && s.sides[k] && s.sides[k].recent_total ? s.sides[k].recent_right / s.sides[k].recent_total : 0);
     S.hist.push({ lesson: s.lesson, eden: r('eden'), std: r('std') });
     if (S.hist.length > 600) S.hist = S.hist.filter((_, i) => i % 2 === 0 || i === S.hist.length - 1);
   }
