@@ -82,11 +82,16 @@ function createPlatform({
     );
     if (job.status !== "completed") {
       const { PlatformError } = require("./contracts");
-      throw new PlatformError(
+      const error = new PlatformError(
         job.error?.code || "failed",
         job.error?.message || "Task failed.",
         503,
       );
+      // Attribute fallback accounting to the actual workflow, never caller input
+      // or provider-supplied error metadata. Consumers can verify the stored job.
+      error.jobId = job.id;
+      error.rootJobId = job.rootJobId;
+      throw error;
     }
     const result = Object.values(job.output.steps).at(-1);
     return {

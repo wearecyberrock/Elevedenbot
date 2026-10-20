@@ -159,7 +159,108 @@ async function sendToHermes({ userId, conversationId = 'default', message, permi
   } finally { adapterMetrics.activeRequests--; }
 }
 
+// Business-only native inference. Never routes through the privileged gateway,
+// owner conversation helper, Antigravity, or a configured provider fallback chain.
+const BUSINESS_RUNNER = String.raw`
+import os,sys,json,contextlib,tempfile,pathlib
+sys.dont_write_bytecode=True
+sys.path.insert(0,sys.argv[1])
+sys._hermes_pin_default_home=True
+with contextlib.redirect_stdout(sys.stderr):
+    import hermes_bootstrap
+    native_home=pathlib.Path.home()/'.hermes'
+    scratch=tempfile.TemporaryDirectory(prefix='business-text-',dir=str(pathlib.Path.home()/'.cache'))
+    root=pathlib.Path(scratch.name)
+    os.environ.update(HERMES_HOME=str(root),TMPDIR=str(root),TERMINAL_CWD=str(root))
+    os.chdir(root)
+    # Auth resolution may initialize the native home's config and eagerly inspect
+    # SOUL.md even with identity disabled. Deny that read before the OS opens it;
+    # leave supported auth refresh and dependency locks/leases operational.
+    denied_private_reads=[]
+    def audit(event,args):
+        if event=='open' and isinstance(args[0],(str,bytes)):
+            source_path=pathlib.Path(os.fsdecode(args[0]))
+            path=source_path.resolve()
+            if path==root or root in path.parents or str(path)=='/dev/null':return
+            name=source_path.name.upper()
+            if name in ('SOUL.MD','MEMORY.MD','USER.MD','AGENTS.MD','CLAUDE.MD','.HERMES.MD','STATE.DB') or any(p in ('sessions','memories','memory') for p in path.parts):
+                denied_private_reads.append(path.name)
+                raise PermissionError('Private context is unavailable in business inference')
+            if args[2] & (os.O_WRONLY|os.O_RDWR|os.O_CREAT|os.O_TRUNC|os.O_APPEND):
+                if path.name not in ('.install.lock','auth.lock','auth.json') and '.leases' not in path.parts and not (path.parent==native_home and path.name.startswith('.auth')):
+                    raise PermissionError('Business inference write boundary')
+        if event in ('subprocess.Popen','os.system','os.exec','os.posix_spawn'):
+            raise PermissionError('Business inference has no subprocess tools')
+        if event in ('os.mkdir','os.remove','os.rename','os.rmdir','os.unlink'):
+            if isinstance(args[0],(str,bytes)):
+                path=pathlib.Path(os.fsdecode(args[0])).resolve()
+                if path==root or root in path.parents or '.leases' in path.parts:return
+                if event=='os.mkdir' and path.is_dir():return
+                if event=='os.rename' and path.parent==native_home and pathlib.Path(os.fsdecode(args[1])).name=='auth.json':return
+            raise PermissionError('Business inference filesystem boundary')
+    sys.addaudithook(audit)
+    from hermes_cli.config import load_config
+    cfg=load_config()
+    from hermes_constants import set_hermes_home_override,reset_hermes_home_override
+    from hermes_cli.auth_codex import resolve_codex_runtime_credentials
+    token=set_hermes_home_override(native_home)
+    try: creds=resolve_codex_runtime_credentials()
+    finally: reset_hermes_home_override(token)
+    from run_agent import AIAgent
+    payload=json.load(sys.stdin)
+    agent=AIAgent(model='gpt-6.1-sol',provider='openai-codex',api_key=creds['api_key'],base_url=creds['base_url'],fallback_model=None,enabled_toolsets=[],disabled_toolsets=['all'],skip_context_files=True,load_soul_identity=False,skip_memory=True,skip_background_review=True,session_db=None,save_trajectories=False,quiet_mode=True,max_iterations=1,max_tokens=512,run_budget_seconds=25,ephemeral_system_prompt=payload['system'],cwd=str(root))
+    def isolation():
+        return dict(skip_context_files=agent.skip_context_files,load_soul_identity=agent.load_soul_identity,memory_none=agent._memory_store is None and agent._memory_manager is None,skip_background_review=agent.skip_background_review,session_db_none=agent._session_db is None,save_trajectories=agent.save_trajectories)
+    expected=dict(skip_context_files=True,load_soul_identity=False,memory_none=True,skip_background_review=True,session_db_none=True,save_trajectories=False)
+    if agent.tools or isolation()!=expected:raise RuntimeError('Business isolation unavailable')
+    result=agent.run_conversation(payload['message'],conversation_history=payload['history'])
+    if agent.tools or isolation()!=expected:raise RuntimeError('Business isolation changed')
+    if result.get('completed') is not True or result.get('failed') or result.get('error'):raise RuntimeError('Business provider did not complete')
+    if list((root/'sessions').glob('*')) or (root/'state.db').exists():raise RuntimeError('Business persistence detected')
+    response=dict(reply=result.get('final_response',''),completed=True,tool_count=0,isolation=isolation(),denied_private_read_attempts=len(denied_private_reads),persisted_sessions=0)
+    scratch.cleanup()
+print(json.dumps(response))
+`;
+let activeBusinessRequests = 0;
+async function askHermesBusiness({ tenant, system, history = [], message, env = process.env }) {
+  const fail = code => Object.assign(new Error('Business text provider unavailable.'), { code });
+  // Credentials belong to the service account, never root's owner runtime.
+  if (tenant !== 'primary' || process.getuid?.() === 0 || env.HOME !== '/home/eleveden') throw fail('BUSINESS_SCOPE');
+  if (typeof system !== 'string' || !system || system.length > 200000 || typeof message !== 'string' || !message.trim() || message.length > 16000 || !Array.isArray(history) || history.length > 40 || history.some(h => !h || !['user','assistant'].includes(h.role) || typeof h.content !== 'string' || h.content.length > 16000)) throw fail('BUSINESS_INPUT_LIMIT');
+  const payload = JSON.stringify({ system, history: history.map(h => ({role:h.role,content:h.content})), message });
+  if (Buffer.byteLength(payload) > 768 * 1024) throw fail('BUSINESS_INPUT_LIMIT');
+  if (activeBusinessRequests >= 2) throw fail('BUSINESS_CAPACITY');
+  const executable = resolveHermesBinary({ ...env, HERMES_CLI_PATH: env.HERMES_CLI_PATH || path.resolve(__dirname, '../../../eden-agent/.hermes/bin/hermes') });
+  if (!executable) throw fail('RUNTIME_UNAVAILABLE');
+  const runtimeRoot = path.resolve(__dirname, '../../../eden-agent');
+  const childEnv = { HOME:env.HOME, USER:'eleveden', LOGNAME:'eleveden', PATH:'/usr/local/bin:/usr/bin:/bin', LANG:'C.UTF-8', HERMES_SAFE_MODE:'1', HERMES_IGNORE_RULES:'1', HERMES_DISABLE_LAZY_INSTALLS:'1', PYTHONDONTWRITEBYTECODE:'1' };
+  if (env.HERMES_CODEX_BASE_URL) childEnv.HERMES_CODEX_BASE_URL = env.HERMES_CODEX_BASE_URL;
+  const { execFile } = require('child_process');
+  const execute = (file, args, options, body) => new Promise((resolve,reject) => {
+    const child = execFile(file,args,{...options,shell:false,encoding:'utf8'},(error,stdout,stderr='') => {
+      if (error) {
+        const code = error.killed ? 'RUNTIME_TIMEOUT' : /quota|rate.limit|\b429\b/i.test(stderr) ? 'PROVIDER_QUOTA' : /AuthError|authentication|unauthorized|\b401\b/i.test(stderr) ? 'PROVIDER_AUTH' : 'RUNTIME_UNAVAILABLE';
+        return reject(fail(code));
+      }
+      resolve(stdout);
+    });
+    if (body !== undefined) { child.stdin.on?.('error',()=>{}); child.stdin.end(body); }
+  });
+  activeBusinessRequests++;
+  try {
+    const command = JSON.parse(await execute(executable,['--print-runtime-command'],{env:childEnv,timeout:5000,maxBuffer:16384}));
+    if (!Array.isArray(command) || typeof command[0] !== 'string' || !path.isAbsolute(command[0])) throw fail('RUNTIME_UNAVAILABLE');
+    const output = await execute(command[0],['-I','-B','-c',BUSINESS_RUNNER,runtimeRoot],{env:childEnv,cwd:runtimeRoot,timeout:35000,maxBuffer:256*1024},payload);
+    const result = JSON.parse(output);
+    const expected = {skip_context_files:true,load_soul_identity:false,memory_none:true,skip_background_review:true,session_db_none:true,save_trajectories:false};
+    if (result.completed !== true || result.tool_count !== 0 || !result.isolation || Object.entries(expected).some(([k,v])=>result.isolation[k]!==v) || typeof result.reply !== 'string' || !result.reply.trim() || result.reply.length > 12000) throw fail('BUSINESS_INVALID_RESPONSE');
+    return { text:result.reply.trim(), provider:'hermes-native-business', model:'gpt-6.1-sol', backend_route:'hermes-native-business' };
+  } catch (error) { throw fail(error.code || 'RUNTIME_UNAVAILABLE'); }
+  finally { activeBusinessRequests--; }
+}
+
 module.exports = {
+  askHermesBusiness,
   resolveHermesBinary,
   sendToHermes,
   checkHermesHealth,

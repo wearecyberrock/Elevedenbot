@@ -40,8 +40,9 @@ class PrimaryBusinessBot {
     format = (text) => text,
     getJourney = () => ({}),
     saveJourney = () => {},
+    businessFallback = require('../platform/hermesAdapter').askHermesBusiness,
   }) {
-    Object.assign(this, { platform, getConfig, getInstructions, format, getJourney, saveJourney });
+    Object.assign(this, { platform, getConfig, getInstructions, format, getJourney, saveJourney, businessFallback });
   }
   sync() {
     return syncBusiness(this.platform, { ...this.getConfig(), id: "primary" });
@@ -109,7 +110,48 @@ class PrimaryBusinessBot {
     // Low temperature: the client wants the script followed, not improvised (0.65 made it drift and get sidetracked).
     // Resending the setup link is never treated as an unwanted repeat, and a suppressed duplicate becomes the
     // playbook's next step instead of a vague "let me know if anything was unclear".
-    let result=await completeWithoutRepeating(extra=>this.platform.complete(bot.id,input,{...options,instructions:extra?instructions.slice(0,MAX_INSTRUCTIONS-extra.length)+extra:instructions,temperature:SALES_TEMPERATURE}),fullHistory,message,{allowRepeat:text=>LINK.test(text),fallback:()=>continuationFallback(journey,message)});
+    let businessFallbackUsed = false;
+    const complete = async (id, request, settings) => {
+      try { return await this.platform.complete(id, request, settings); }
+      catch (error) {
+        // Only the primary business's exhausted text-provider route qualifies.
+        // Policy, cancellation, budget and validation errors remain failures.
+        if (businessFallbackUsed || error.code !== 'providers_unavailable' || bot.tenant !== 'primary' || bot.category !== 'business_bot') throw error;
+        const { assert } = require('../platform/contracts');
+        const budget = this.platform.budget;
+        assert(budget && typeof budget.reserve === 'function' && typeof budget.settle === 'function',
+          'budget_unavailable', 'Business fallback budget service unavailable.', 503);
+        const failedJob = typeof error.jobId === 'string' && this.platform.store?.get('jobs', error.jobId);
+        assert(failedJob && failedJob.id === error.jobId && failedJob.rootJobId === error.rootJobId &&
+          failedJob.tenant === bot.tenant && failedJob.botId === bot.id && failedJob.status === 'failed' &&
+          failedJob.error?.code === 'providers_unavailable' &&
+          Number.isFinite(failedJob.budgetUsd) && Number.isFinite(failedJob.tenantBudgetUsd),
+          'budget_unavailable', 'Business fallback workflow accounting unavailable.', 503);
+        // Subscription use has no known per-request API dollar price. Debit a
+        // fixed conservative policy allowance (the default $0.05 workflow cap),
+        // not an invented provider charge. Never refund uncertain native work.
+        const subscriptionAllowanceUsd = 0.05;
+        const reservation = budget.reserve({ tenant: bot.tenant, bot: bot.id,
+          rootJobId: failedJob.rootJobId, amount: subscriptionAllowanceUsd,
+          jobLimit: Math.min(failedJob.budgetUsd, bot.jobBudgetUsd),
+          botLimit: bot.dailyBudgetUsd,
+          tenantLimit: Math.min(failedJob.tenantBudgetUsd, budget.tenantLimit) });
+        businessFallbackUsed = true;
+        let completed = false;
+        try {
+          const result = await this.businessFallback({ tenant: bot.tenant,
+            system: bot.instructions + '\n\n' + settings.instructions,
+            history: request.history.map(h => ({ role: h.role, content: h.text })),
+            message: request.text, env: this.platform.env });
+          completed = true;
+          return { ...result, costIsEstimate: true, estimatedCostUsd: subscriptionAllowanceUsd,
+            accountingBasis: 'subscription_allowance', jobId: failedJob.id, rootJobId: failedJob.rootJobId };
+        } finally {
+          budget.settle(reservation, undefined, { failed: !completed });
+        }
+      }
+    };
+    let result=await completeWithoutRepeating(extra=>complete(bot.id,input,{...options,instructions:extra?instructions.slice(0,MAX_INSTRUCTIONS-extra.length)+extra:instructions,temperature:SALES_TEMPERATURE}),fullHistory,message,{allowRepeat:text=>LINK.test(text),fallback:()=>continuationFallback(journey,message)});
     const violation=continuationViolation(result.text,journey,message);
     if(violation){
       try {

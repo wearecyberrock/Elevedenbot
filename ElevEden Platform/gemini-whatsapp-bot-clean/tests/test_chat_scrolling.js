@@ -13,8 +13,8 @@ const puppeteer = require('puppeteer');
     const page = await browser.newPage();
     await page.setContent(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<link\b[^>]*>/gi, ''));
     const splitMarkup = await page.$eval('.split', node => node.outerHTML);
-    for (const width of [1440, 390]) {
-      await page.setViewport({width, height:844});
+    for (const [width,height] of [[1440,844], [390,844], [390,480]]) {
+      await page.setViewport({width, height});
       await page.setContent(`<html class="wa"><head><style>${css}</style></head><body data-workspace="burmonte">${splitMarkup}</body></html>`);
       await page.$eval('#people', e=>e.innerHTML='<button class="person">Contact</button>'.repeat(80));
       await page.evaluate(code => {
@@ -33,9 +33,9 @@ const puppeteer = require('puppeteer');
       assert.match(metrics.overflow,/auto|scroll/,'thread must scroll internally');
       assert(metrics.scroll>metrics.height,'long history must overflow thread');
       assert(metrics.atLatest,'opening chat must show latest message');
-      assert(metrics.composer<=844, 'composer stays within viewport');
+      assert(metrics.composer<=height, 'composer stays within viewport');
       assert(metrics.peopleScroll, 'contacts scroll independently');
-      assert(metrics.documentHeight<=844, 'history must not expand page');
+      assert(metrics.documentHeight<=height, 'history must not expand page');
       await page.evaluate(()=>{const t=$('thread');t.scrollTop=200;t.dispatchEvent(new Event('scroll'));});
       assert(await page.$('.newpill'),'reading older messages exposes jump-to-latest even without new replies');
       await page.evaluate(()=>{window.before=$('thread').scrollTop;histories.fixture.push({role:'model',text:'New reply while reading'});renderThread();});
@@ -50,7 +50,7 @@ const puppeteer = require('puppeteer');
       await page.setRequestInterception(true);
       const holdImage = request => {if(request.url().startsWith('https://fixtures.invalid/delayed.svg'))imageRequest=request;else request.continue();};
       page.on('request',holdImage);
-      await page.evaluate(w=>{histories.fixture[1].image='https://fixtures.invalid/delayed.svg?width='+w;renderThread(true);$('thread').scrollTop=500;$('thread').dispatchEvent(new Event('scroll'));},width);
+      await page.evaluate(key=>{histories.fixture[1].image='https://fixtures.invalid/delayed.svg?size='+key;renderThread(true);$('thread').scrollTop=500;$('thread').dispatchEvent(new Event('scroll'));},width+'x'+height);
       await page.waitForFunction(()=>!!document.querySelector('#thread img'));
       const anchorBefore=await page.evaluate(()=>{const t=$('thread'),edge=t.getBoundingClientRect().top;const e=[...t.querySelectorAll('.msg')].find(m=>m.getBoundingClientRect().bottom>edge);return {text:e.textContent,offset:e.getBoundingClientRect().top-edge};});
       if(!imageRequest) await new Promise(resolve=>page.once('request',resolve));
@@ -60,7 +60,12 @@ const puppeteer = require('puppeteer');
       assert.equal(anchorAfter.text,anchorBefore.text,'delayed media must not change the message being read');
       assert(Math.abs(anchorAfter.offset-anchorBefore.offset)<3,'delayed media preserves message-relative offset');
       page.off('request',holdImage);await page.setRequestInterception(false);
-      console.log(`PASS Wahgwan ${width}px delayed-image reading anchor`);
+      console.log(`PASS Wahgwan ${width}x${height} delayed-image reading anchor`);
+      await page.evaluate(()=>renderThread(true));
+      await page.focus('#thread');
+      await page.keyboard.press('PageUp');
+      await page.waitForFunction(()=>{const t=$('thread');return t.scrollHeight-t.clientHeight-t.scrollTop>80;});
+      assert(await page.$('.newpill'),'keyboard-only scrolling exposes latest control');
     }
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
