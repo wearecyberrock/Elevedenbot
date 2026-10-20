@@ -1,6 +1,6 @@
 # Angel task board
 
-_Snapshot 2026-10-19T05:10:37.591Z. The live board is angel/board.json (local)._
+_Snapshot 2026-10-20T02:14:56.181Z. The live board is angel/board.json (local)._
 
 ## Agents
 
@@ -35,7 +35,14 @@ _Snapshot 2026-10-19T05:10:37.591Z. The live board is angel/board.json (local)._
 | T-018 | done | high | hermes | [Proposal P-012] Owner-only Antigravity fallback for Eden when Hermes inference is unavailable |
 | T-019 | done | normal | hermes | Implement approved P-012 Antigravity fallback |
 | T-020 | review | high | hermes | [Proposal P-013] Show verified responding model on Eden WhatsApp replies |
-| T-021 | review | high | hermes | [Proposal P-014] Reconcile VPS and GitHub without discarding either history |
+| T-021 | done | high | hermes | [Proposal P-014] Reconcile VPS and GitHub without discarding either history |
+| T-022 | review | high | hermes | Implement approved P-014 history reconciliation |
+| T-023 | done | high | hermes | [Proposal P-015] Use Betta File Explorer as the current app title |
+| T-024 | review | high | hermes | Implement approved P-015 Betta File Explorer branding |
+| T-025 | review | high | hermes | [Proposal P-016] Repair WhatsApp approval context and truthful request errors; accept Eden yes |
+| T-026 | review | high | hermes | Repair P-016 service-user proposal permissions regression |
+| T-027 | review | high | antigravity | Open God's Eye 3D map in new tab with full GUI and pins |
+| T-028 | claimed | high | hermes | [Proposal P-017] Fix Wahgwan scrolling first, Eden chat UX and scoped Burmonte fallback |
 
 ## Task details (unfinished work)
 
@@ -134,15 +141,61 @@ Tests: node tests/test_hermes_cli_bridge.js && node tests/test_eden_chat_modes.j
 What Hermes plans to do:
 Attach model and provider metadata from the actual completed Hermes or Antigravity inference, not model-generated identity claims or a configured default. Format generated WhatsApp replies as [Eden] [model-name] text, preserving the exact [Eden] automation prefix. If runtime metadata cannot establish the model, label model unknown rather than guess. Preserve backup identity and do not silently substitute providers. Update self-reply filtering and prefix normalization to prevent duplicate tags and loops; distinguish non-model system acknowledgements. Preserve owner/group isolation and existing uncommitted work. No changes to credentials, customer playbooks, or other profiles.
 
-### T-021 — [Proposal P-014] Reconcile VPS and GitHub without discarding either history
+### T-022 — Implement approved P-014 history reconciliation
+
+- Status: review · Priority: high · For: hermes
+- Files: modules/platform/hermesBrain.js, modules/platform/hermesAdapter.js, scripts/setup_production_systemd.sh, tests, docs
+
+P-014 explicitly approved by owner in CLI. Integrate both preserved histories in isolated worktree, test, push without force, safely deploy and verify.
+
+### T-024 — Implement approved P-015 Betta File Explorer branding
+
+- Status: review · Priority: high · For: hermes
+- Files: modules/apps/registry.js, modules/apps/public/apps.html, tests/test_eden_apps.js, tests/run_all_tests.js
+
+P-015 approved by owner in CLI. Promote Betta File Explorer title/download naming; keep legacy identifiers and real executable bytes. Isolated branch, browser/download regression, safe deploy/readiness verification.
+
+### T-025 — [Proposal P-016] Repair WhatsApp approval context and truthful request errors; accept Eden yes
 
 - Status: review · Priority: high · For: hermes · Role: Builder
-- Files: index.js, customerService.js, modules/platform/hermesBrain.js, modules/platform/hermesAdapter.js, modules/platform/edenWhatsAppBridge.js, modules/platform/hermesScheduler.js, modules/platform/productionReadiness.js, scripts/setup_production_systemd.sh, scripts/deploy_cloud.sh, tests, docs, .gitignore, angel/PROPOSALS.md, angel/TASKS.md
+- Files: modules/platform/edenWhatsAppBridge.js, modules/platform/hermesBrain.js, modules/platform/hermesProposals.js, tests/test_hermes_cli_bridge.js, tests/test_eden_chat_modes.js, tests/test_hermes_hardening.js
 
-PROPOSAL P-014 (awaiting owner approval before changing server code)
+PROPOSAL P-016 (awaiting owner approval before changing server code)
 
-Files: index.js, customerService.js, modules/platform/hermesBrain.js, modules/platform/hermesAdapter.js, modules/platform/edenWhatsAppBridge.js, modules/platform/hermesScheduler.js, modules/platform/productionReadiness.js, scripts/setup_production_systemd.sh, scripts/deploy_cloud.sh, tests, docs, .gitignore, angel/PROPOSALS.md, angel/TASKS.md
-Tests: Run deployment guard, production readiness/systemd, Hermes bridge/failover, Antigravity fallback, Burmonte customer service/journey and Eden Apps suites, then npm test where feasible; verify exact remote SHA, live HEAD, service active after 10 seconds and HTTP health/access boundaries.
+Files: modules/platform/edenWhatsAppBridge.js, modules/platform/hermesBrain.js, modules/platform/hermesProposals.js, tests/test_hermes_cli_bridge.js, tests/test_eden_chat_modes.js, tests/test_hermes_hardening.js
+Tests: node tests/test_hermes_cli_bridge.js && node tests/test_eden_chat_modes.js; isolated approval tests for Eden yes, ambiguity/expiry/restart, concurrent status changes, negation/group denial and exact result states; startup/deploy safety; health/readiness after rollout.
 
 What Hermes plans to do:
-Owner requested fix both. Preserve VPS main a451894a and freshly fetched origin/main with backup refs; reconcile all 8 server-only and 9 remote-only commits in an isolated integration worktree. Preserve Burmonte safeguards, WhatsApp connectivity, gateway supervision, native provider failover, new Antigravity fallback and Eden Apps/Yden Restore. Inspect all overlapping files and resolve conflicts semantically; no blanket ours/theirs and no hard reset of production. Existing committed Burmonte content is retained, not rewritten as new business copy. Keep secrets, customer/session data and untracked runtime artifacts untouched; compare source-only untracked fallback artifacts with incoming tracked versions before rollout. Test combined history, fetch/rebase the publication branch against latest origin/main, push without force only after approval, safely fast-forward live main to integrated history, restart eleveden and verify health. If concurrent ownership conflict or failed tests blocks rollout, preserve working live checkout and report it.
+Owner requested repair and support for Eden yes. Accept authenticated private-owner Eden yes, Eden approve and explicit approve P-xxx without requiring an active wake window. Bind implicit yes to the single pending proposal last explicitly presented for approval in that same owner chat, with expiry and revision/status revalidation; never pick pending[0] or another chat's proposal. If context is absent, ambiguous, expired or lost after restart, request an explicit proposal ID rather than guess. Approval-like prose such as Approve did you found it on angel board must get a safe clarification instead of silently becoming an AI task; negations and quoted/untrusted text never approve. Clearly distinguish approval recorded, queued, executing, failed and completed outcomes, using actual proposal result fields rather than unconditional success or a model narrative. Replace generic Hermes unavailable/check sign-in text with sanitized timeout/quota/auth/connection/unknown error categories; one failed request does not imply global downtime, and uncertain executed work must never be automatically replayed. Clarify cmdtalk private-owner acknowledgement to explain Hey Eden/wake budget; preserve group/tool isolation and existing bounded wake sessions. Work in an isolated current-remote branch, add regression tests first, test, push without force and guarded deploy/restart only after approval. No model-prefix P-013 implementation or approval of unrelated proposals is included. No credentials/customer/session data edits.
+
+### T-026 — Repair P-016 service-user proposal permissions regression
+
+- Status: review · Priority: high · For: hermes
+- Files: modules/platform/edenWhatsAppBridge.js, modules/platform/hermesProposals.js, tests/test_eden_chat_modes.js
+
+Continuation of owner-approved P016: actual service-user inference succeeds but unconditional post-reply proposal read fails on root-owned0600 metadata. Skip metadata reads for ordinary replies, preserve successful AI output when optional approval lookup fails, prevent root atomic proposal saves changing service owner, and verify actual service-user path. Restore only exact proposal JSON/backups ownership, never contents or customer data.
+
+### T-027 — Open God's Eye 3D map in new tab with full GUI and pins
+
+- Status: review · Priority: high · For: antigravity · Role: Builder
+- Files: modules/chappa-bot/public/nose.js, modules/chappa-bot/public/app.js, modules/chappa-bot/tools/gods_eye_view.json, modules/chappa-bot/public/index.html
+
+Allow clicking Show 3D map to open God's Eye View in a new browser tab with full GUI controls and investigation pins from Red Eye fusion, eliminating embedded iframe lag.
+
+### T-028 — [Proposal P-017] Fix Wahgwan scrolling first, Eden chat UX and scoped Burmonte fallback
+
+- Status: claimed · Priority: high · For: hermes · Role: Builder
+- Files: public/index.html, public/eden/wa-theme.css, public/eden/console.js, public/eden/conversation.css, public/hermes-ui.html, public/eden/brain-workspace.js, public/eden/brain-workspace.css, modules/business/primaryBot.js, modules/platform/createPlatform.js, modules/platform/router.js, modules/platform/hermesAdapter.js, modules/platform/antigravityFallback.js, modules/instances/providerPool.js, tests/test_chat_scrolling.js, tests/test_burmonte_provider_fallback.js, tests/test_burmonte_sales.js, tests/test_eden_brain_ui.js, docs/CHAT_RELIABILITY.md
+
+PROPOSAL P-017 (awaiting owner approval before changing server code)
+
+Files: public/index.html, public/eden/wa-theme.css, public/eden/console.js, public/eden/conversation.css, public/hermes-ui.html, public/eden/brain-workspace.js, public/eden/brain-workspace.css, modules/business/primaryBot.js, modules/platform/createPlatform.js, modules/platform/router.js, modules/platform/hermesAdapter.js, modules/platform/antigravityFallback.js, modules/instances/providerPool.js, tests/test_chat_scrolling.js, tests/test_burmonte_provider_fallback.js, tests/test_burmonte_sales.js, tests/test_eden_brain_ui.js, docs/CHAT_RELIABILITY.md
+Tests: Browser desktop/mobile long-chat, latest/follow/reading-position tests; fallback failure/context and tenant/tool-isolation regressions; Burmonte sales and Eden chat suites; syntax/diff checks; service-user non-sending inference and live health.
+
+What Hermes plans to do:
+First fix Wahgwan/Burmonte scrolling: viewport-bounded message and contact lists, reachable composer, open at latest, follow replies only near bottom, preserve older-message position and jump-to-latest. Reproduced shipped CSS expanding 150 messages to 7500px with overflow visible; renderThread does not scroll on selection. Next review authorized Eden owner history without exporting private transcripts and improve Eden scrolling, errors, duplicate-send protection and readability without merging customer histories. Diagnose Burmonte primary/backup inference as service user and repair the established business route. If needed add bounded text-only fallback through an authorized existing provider/Hermes/Antigravity adapter, preserving identical approved playbook, personality, facts, customer-specific history and service safeguards. Never expose owner tools, shell, private memory or other tenants to customer input. Preserve deterministic replies; avoid uncertain replays. Do not copy CLI secrets into app, edit approved playbook/prompt text, buy plans or allow unlimited spend. Preserve dirty Chappa files. Add failing regressions first, test, deploy and verify served assets, health and non-sending business inference. Amend approval if diagnosis requires other production files.
+
+## Shared memory
+
+- P-014 reconciled VPS/GitHub histories at 9f1c0c7d; both remote backup/p014-*-before branches retained. Do not reset production to old origin snapshots. Reconciliation notes in docs/P014_RECONCILIATION.md; existing hardening partial-scan and stale evolution pricing assertions remain. (hermes)
+- Current app brand is Betta File Explorer. Yden Restore is the former name; legacy yden-restore identifiers and on-disk paths remain for compatibility, not primary UI branding. (hermes)

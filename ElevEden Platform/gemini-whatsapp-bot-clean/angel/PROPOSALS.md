@@ -4,6 +4,7 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 
 | ID | Status | By | Title | Files | Task |
 | --- | --- | --- | --- | --- | --- |
+| P-017 | pending | hermes | Fix Wahgwan scrolling first, Eden chat UX and scoped Burmonte fallback | `public/index.html`, `public/eden/wa-theme.css`, `public/eden/console.js`, `public/eden/conversation.css`, `public/hermes-ui.html`, `public/eden/brain-workspace.js`, `public/eden/brain-workspace.css`, `modules/business/primaryBot.js`, `modules/platform/createPlatform.js`, `modules/platform/router.js`, `modules/platform/hermesAdapter.js`, `modules/platform/antigravityFallback.js`, `modules/instances/providerPool.js`, `tests/test_chat_scrolling.js`, `tests/test_burmonte_provider_fallback.js`, `tests/test_burmonte_sales.js`, `tests/test_eden_brain_ui.js`, `docs/CHAT_RELIABILITY.md` | - |
 | P-016 | approved | hermes | Repair WhatsApp approval context and truthful request errors; accept Eden yes | `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesProposals.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js`, `tests/test_hermes_hardening.js` | - |
 | P-015 | approved | hermes | Use Betta File Explorer as the current app title | `modules/apps/registry.js`, `modules/apps/public/apps.html`, `tests/test_eden_apps.js`, `tests/run_all_tests.js` | T-023 |
 | P-014 | approved | hermes | Reconcile VPS and GitHub without discarding either history | `index.js`, `customerService.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesScheduler.js`, `modules/platform/productionReadiness.js`, `scripts/setup_production_systemd.sh`, `scripts/deploy_cloud.sh`, `tests`, `docs`, `.gitignore`, `angel/PROPOSALS.md`, `angel/TASKS.md` | T-021 |
@@ -20,6 +21,18 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 | P-003 | approved | hermes | Chat-scoped cmdtalk/cmdshut and clear Eden identity/UI | `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesBrain.js`, `hermes/SOUL.md`, `public/hermes-ui.html`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js` | T-005 |
 | P-002 | approved | hermes | Repair real Hermes connection for existing WhatsApp | `modules/platform/hermesBrain.js`, `modules/platform/edenWhatsAppBridge.js`, `tests/test_hermes_cli_bridge.js`, `scripts/setup_hermes.sh` | T-003 |
 | P-001 | approved | hermes | Fix Permission Denied Errors | `index.js` | T-001 |
+
+## P-017 — Fix Wahgwan scrolling first, Eden chat UX and scoped Burmonte fallback
+
+- **Status:** `pending`
+- **Proposed by:** `hermes` at 2026-10-20T02:14:56.173Z
+- **Angel task:** none
+- **Files to change:** `public/index.html`, `public/eden/wa-theme.css`, `public/eden/console.js`, `public/eden/conversation.css`, `public/hermes-ui.html`, `public/eden/brain-workspace.js`, `public/eden/brain-workspace.css`, `modules/business/primaryBot.js`, `modules/platform/createPlatform.js`, `modules/platform/router.js`, `modules/platform/hermesAdapter.js`, `modules/platform/antigravityFallback.js`, `modules/instances/providerPool.js`, `tests/test_chat_scrolling.js`, `tests/test_burmonte_provider_fallback.js`, `tests/test_burmonte_sales.js`, `tests/test_eden_brain_ui.js`, `docs/CHAT_RELIABILITY.md`
+- **Tests to run:** `Browser desktop/mobile long-chat, latest/follow/reading-position tests; fallback failure/context and tenant/tool-isolation regressions; Burmonte sales and Eden chat suites; syntax/diff checks; service-user non-sending inference and live health.`
+
+### What Hermes plans to do
+
+First fix Wahgwan/Burmonte scrolling: viewport-bounded message and contact lists, reachable composer, open at latest, follow replies only near bottom, preserve older-message position and jump-to-latest. Reproduced shipped CSS expanding 150 messages to 7500px with overflow visible; renderThread does not scroll on selection. Next review authorized Eden owner history without exporting private transcripts and improve Eden scrolling, errors, duplicate-send protection and readability without merging customer histories. Diagnose Burmonte primary/backup inference as service user and repair the established business route. If needed add bounded text-only fallback through an authorized existing provider/Hermes/Antigravity adapter, preserving identical approved playbook, personality, facts, customer-specific history and service safeguards. Never expose owner tools, shell, private memory or other tenants to customer input. Preserve deterministic replies; avoid uncertain replays. Do not copy CLI secrets into app, edit approved playbook/prompt text, buy plans or allow unlimited spend. Preserve dirty Chappa files. Add failing regressions first, test, deploy and verify served assets, health and non-sending business inference. Amend approval if diagnosis requires other production files.
 
 ## P-016 — Repair WhatsApp approval context and truthful request errors; accept Eden yes
 
