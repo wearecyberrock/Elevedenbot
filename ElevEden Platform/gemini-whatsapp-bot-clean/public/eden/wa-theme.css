@@ -183,11 +183,14 @@ html.wa .pairing-row{display:flex;flex-wrap:wrap;align-items:start;gap:8px;margi
 html.wa .pairing-row .pairing-phone{flex:1 1 160px;width:100%;min-width:0}
 html.wa .pairing-row #getPairCodeBtn{flex:0 0 auto;max-width:100%;white-space:nowrap}
 html.wa .pairing-links{overflow-wrap:anywhere}
-html.wa .split{height:auto;min-height:0;grid-template-columns:minmax(210px,280px) minmax(0,1fr);grid-template-rows:auto;align-items:start}
-html.wa .people{height:auto;max-height:none;overflow:visible}
-html.wa .chat-main{height:auto;min-height:320px;overflow:visible;border-left:1px solid var(--wa-line)}
-html.wa .thread{height:auto;min-height:240px;overflow:visible;flex:none}
-html.wa .newpill{position:sticky;top:16px;bottom:auto;z-index:3}
+html.wa .split{height:min(720px,calc(100dvh - 170px));min-height:0;grid-template-columns:minmax(210px,280px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:stretch;overflow:hidden}
+html.wa .people{height:100%;min-height:0;max-height:100%;overflow-y:auto;overscroll-behavior:contain}
+html.wa .chat-main{position:relative;height:100%;min-height:0;overflow:hidden;border-left:1px solid var(--wa-line)}
+html.wa .thread{height:auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;flex:1 1 0;scrollbar-gutter:stable}
+html.wa .thread>.msg,html.wa .thread>.daysep{flex-shrink:0}
+html.wa .chat-main>.sendbox{flex-shrink:0}
+html.wa .newpill{position:absolute;top:auto;bottom:76px;right:24px;z-index:3;flex-shrink:0}
+@media(max-width:700px){html.wa .split{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(80px,25%) minmax(0,1fr)}html.wa .chat-main{border-left:0}html.wa .people{border-bottom:1px solid var(--wa-line)}}
 html.wa .thread h4,html.wa .daysep{position:static}
 html.wa .sendbox{flex-wrap:wrap}
 html.wa .sendbox input{flex:1;min-width:140px}
@@ -227,7 +230,7 @@ html.wa #broadcastRecipientsList{max-height:none!important;overflow:visible!impo
   html.wa .kpis{grid-template-columns:repeat(2,minmax(0,1fr));margin:0 12px 16px}
   html.wa .kpi{padding:12px}
   html.wa .kpi b{font-size:24px}
-  html.wa .split{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}
+  html.wa .split{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(80px,25%) minmax(0,1fr)}
   html.wa .people{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));border-right:0;border-bottom:1px solid var(--wa-line)}
   html.wa .chat-main{border-left:0}
   html.wa .panel>header{padding:14px}

@@ -120,6 +120,7 @@
     <h2><span>Conversation</span><span class="badge">EDEN / CHAT</span></h2>
     <p class="chat-note">This web conversation is separate from your terminal session. Chat does not execute server commands; explicit tools are in the inspectors below.</p>
     <div class="chat-box" id="chatBox" role="log" aria-live="polite"></div>
+    <button type="button" class="btn btn-sm" id="brainJumpLatest" aria-controls="chatBox" hidden>Jump to latest ↓</button>
     <form id="chatForm" style="display:flex;gap:10px;margin-top:12px">
       <input id="chatInput" aria-label="Message Eden" placeholder="What would you like to work on?" autocomplete="off">
       <button class="btn p" type="submit" id="brainSendBtn">Send ↑</button>
@@ -263,6 +264,7 @@
   core?.setState('idle', 'READY');
   $('brainNavigation').onchange = e => { if (e.target.value) location.assign(e.target.value); };
   const scoreText = value => typeof value === 'number' && Number.isFinite(value) ? value + '/100' : 'Not reported';
+  const transcriptScroll = EdenBrain.followTranscript($('chatBox'), $('brainJumpLatest'));
 
   function addMsg(role, text, toolSteps = [], brain = '', model = '') {
     $('chatEmptyState')?.remove();
@@ -298,8 +300,7 @@
     textDiv.style.marginTop = toolSteps.length > 0 ? '6px' : '0';
     textDiv.append(document.createTextNode(text));
     d.append(textDiv);
-    $('chatBox').append(d);
-    $('chatBox').scrollTop = $('chatBox').scrollHeight;
+    transcriptScroll.update(() => $('chatBox').append(d));
   }
 
   // Load Host Telemetry

@@ -42,4 +42,11 @@ h1{font:400 36px/1.2 Georgia,serif;letter-spacing:-.6px;margin-bottom:14px}
 .brain-footer{padding:16px 0;color:var(--faint);font-size:11px;line-height:1.8;text-align:center}.brain-footer a{color:var(--muted);text-underline-offset:3px}
 :focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 @media(max-width:760px){header{padding:14px 18px}header .brand{width:auto;flex:1 1 100%}header .sp{display:none}#hermesModeBadge{display:none}header .badge{flex:1}#waBridgeBtn{font-size:11px}header select{width:100%}main{padding:24px 16px 36px}.hero{grid-template-columns:1fr!important;gap:16px;padding-bottom:12px}.brain-identity{justify-content:flex-start;order:-1}#edenBrainFace{width:92px;height:92px;flex-basis:92px}.brain-identity small{max-width:none}.brain-identity b{font-size:12px}.brain-identity span{display:inline-block;margin-right:10px}h1{font-size:29px}.hero p{font-size:13px}.chat-box{min-height:220px}.chat-card{padding:0 0 12px}.inspector-label{font-size:9px}.inspector-label span{display:none}.brain-inspector>summary span{float:none;display:block;margin:6px 0 0 15px}#chatForm{flex-wrap:nowrap}#chatInput{flex:1 1 auto;min-width:0}#brainSendBtn{min-width:65px;padding:10px}.msg.me{max-width:95%}.brain-inspector>.grid2{grid-template-columns:1fr!important}.brain-footer{text-align:left}}
+/* Keep the composer inside one viewport; only the transcript grows. */
+.chat-card{display:flex;flex-direction:column;height:min(680px,calc(100dvh - 24px));min-height:0}
+.chat-card>h2,.chat-card>.chat-note,#chatForm{flex:none}
+.chat-card .chat-box{flex:1 1 0;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior-y:contain;overflow-anchor:none}
+.chat-box>.msg{flex:none}
+#brainJumpLatest{flex:none;align-self:center;margin-top:4px}
+#brainJumpLatest[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

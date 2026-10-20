@@ -28,6 +28,20 @@
   if(existingForm)existingForm.before(panel);else document.body.append(panel);
   const slot=document.createComment('Eden conversation home');panel.before(slot);panel.append(form);document.body.append(launcher);
   const log=panel.querySelector('.edc-log'),power=panel.querySelector('.hud-power');
+  log.id='edenConsoleLog';
+  const jump=document.createElement('button');jump.type='button';jump.className='btn btn-sm edc-latest';jump.textContent='Jump to latest ↓';jump.hidden=true;jump.setAttribute('aria-controls',log.id);form.before(jump);
+  const nearBottom=()=>log.scrollHeight-log.clientHeight-log.scrollTop<=80;
+  let following=true;
+  const paintLatest=()=>{jump.hidden=nearBottom();};
+  const latest=()=>{log.scrollTop=log.scrollHeight;following=true;paintLatest();};
+  log.addEventListener('scroll',()=>{following=nearBottom();paintLatest();},{passive:true});
+  jump.onclick=latest;
+  const resize=new ResizeObserver(()=>{if(panel.hidden)return;if(following)latest();else paintLatest();});resize.observe(log);
+  function updateLog(render){
+    const follow=nearBottom(),top=log.scrollTop;render();
+    for(const child of log.children)resize.observe(child);
+    if(follow)latest();else{log.scrollTop=top;following=false;paintLatest();}
+  }
   const homeMode=!!existingForm;
   panel.hidden=!!window.EdenWorkspace?.current()||!homeMode;
   panel.classList.add('in');launcher.hidden=homeMode;
@@ -39,9 +53,9 @@
     const label=document.createElement('h3');label.textContent=role==='user'?'You':'Eden';
     const content=document.createElement('div');content.className='edc-content out-body rendered';
     if(role==='bot'&&window.EdenRender)content.append(window.EdenRender(text));else content.textContent=text;
-    item.append(label,content);log.append(item);return item;
+    item.append(label,content);updateLog(()=>log.append(item));return item;
   }
-  function setContent(item,text){const content=item.querySelector('.edc-content');content.replaceChildren(window.EdenRender?window.EdenRender(text):document.createTextNode(text));}
+  function setContent(item,text){const content=item.querySelector('.edc-content');updateLog(()=>content.replaceChildren(window.EdenRender?window.EdenRender(text):document.createTextNode(text)));}
   function paintPower(){power.setAttribute('aria-pressed',String(document.body.dataset.lowPower==='true'));}
   paintPower();power.onclick=()=>{const on=power.getAttribute('aria-pressed')!=='true';if(window.EdenWorkspace)window.EdenWorkspace.power(on);else{orb?.disable(on);document.body.dataset.lowPower=String(on);}paintPower();};
   function open(push=true){
@@ -54,7 +68,8 @@
       document.body.dataset.edenConversation='true';panel.hidden=false;scrollTo(0,0);
     }
     panel.hidden=false;panel.querySelector('.edc-x').hidden=homeMode&&!window.EdenWorkspace?.current();
-    input.focus({preventScroll:true});input.scrollIntoView({block:'nearest',behavior:'instant'});orb?.pulse(.4);
+    latest();requestAnimationFrame(()=>{if(!panel.hidden)latest();});
+    input.focus({preventScroll:true});orb?.pulse(.4);
   }
   function close(push=true){
     launcher.setAttribute('aria-expanded','false');

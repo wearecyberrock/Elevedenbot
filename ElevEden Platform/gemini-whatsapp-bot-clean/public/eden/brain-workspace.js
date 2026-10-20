@@ -25,6 +25,27 @@
     if (!response.ok) throw new Error(data.error || 'Eden request failed (HTTP ' + response.status + ').');
     return data;
   }
+  // UI-only: this controller never sends requests or invokes tools.
+  function followTranscript(log, jump) {
+    const nearBottom = () => log.scrollHeight - log.clientHeight - log.scrollTop <= 80;
+    let following = true;
+    const paint = () => { jump.hidden = nearBottom(); };
+    const latest = () => { log.scrollTop = log.scrollHeight; following = true; paint(); };
+    log.addEventListener('scroll', () => { following = nearBottom(); paint(); }, { passive: true });
+    jump.addEventListener('click', latest);
+    const resize = new ResizeObserver(() => { if (following) latest(); else paint(); });
+    resize.observe(log);
+    return {
+      latest,
+      update(render) {
+        const follow = nearBottom(), top = log.scrollTop;
+        render();
+        for (const child of log.children) resize.observe(child);
+        if (follow) latest();
+        else { log.scrollTop = top; following = false; paint(); }
+      }
+    };
+  }
   if (typeof module !== 'undefined' && module.exports) module.exports = { requestJSON };
-  else root.EdenBrain = { requestJSON };
+  else root.EdenBrain = { requestJSON, followTranscript };
 })(globalThis);
