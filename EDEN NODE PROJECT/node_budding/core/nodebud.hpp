@@ -34,7 +34,8 @@ struct Ideas {
 };
 
 struct RaceConfig {
-    std::string task = "lights";   // lights | recite | custom
+    std::string task = "lights";   // lights | recite | math | colors | letters | custom
+    std::string solo = "both";     // both | eden | std
     std::string mode = "teacher";  // teacher: told the right answer | reward: only told right or wrong
     uint32_t seed = 1;
     double lr = 0.01;
@@ -70,6 +71,7 @@ public:
     std::string name;
     int n_in = 10, n_out = 11;
     bool counting = true;
+    std::vector<std::string> labels;
     std::vector<Example> test;
     virtual Example sample(Rng& r) const = 0;
     virtual std::string describe() const = 0;

@@ -12,7 +12,7 @@
   const S = {
     info: null, validation: null, raceId: null, state: null, views: null, running: false, inflight: false,
     speedKey: 'normal', keep: 'keep', acc: 0, lastT: 0, sawDone: false, hist: [], stateAt: 0, dnaAt: 0,
-    config: { task: 'lights', mode: 'teacher', seed: 1, cap: 29, eden_start: 6, fair: true, ideas: {}, dataset: null },
+    config: { task: 'lights', solo: 'both', mode: 'teacher', seed: 1, cap: 29, eden_start: 6, fair: true, ideas: {}, dataset: null },
     ask: new Array(10).fill(0), batch: null,
   };
 
@@ -293,6 +293,17 @@
   }
 
   // ---------- state → page ----------
+
+  function renderArena() {
+    const arena = document.querySelector('.arena');
+    if (!arena) return;
+    const solo = S.config.solo || (S.state && S.state.config ? S.state.config.solo : 'both');
+    arena.classList.toggle('solo-eden', solo === 'eden');
+    arena.classList.toggle('solo-std', solo === 'std');
+    if (panels.eden) sizeCanvas(panels.eden);
+    if (panels.std) sizeCanvas(panels.std);
+  }
+
   const isCounting = () => S.state && S.state.task.counting;
   const hold = () => (S.state ? S.state.config.hold * S.state.config.eval_every : 50);
   function reachText(side) {
@@ -842,6 +853,83 @@
 
   function pressSeg(id, val) { for (const b of document.querySelectorAll(`#${id} button`)) b.setAttribute('aria-pressed', String(b.dataset.v === val)); }
 
+
+  // ---------- Fullscreen & Idea Weights Tuning ----------
+  function setupFullscreen() {
+    for (const btn of document.querySelectorAll('.btn-fs')) {
+      btn.addEventListener('click', () => {
+        const side = btn.dataset.fs;
+        const card = $('#card-' + side);
+        if (card) {
+          card.classList.add('is-fullscreen');
+          if (panels[side]) sizeCanvas(panels[side]);
+        }
+      });
+    }
+    for (const btn of document.querySelectorAll('.btn-exit-fs')) {
+      btn.addEventListener('click', () => {
+        const side = btn.dataset.exitFs;
+        const card = $('#card-' + side);
+        if (card) {
+          card.classList.remove('is-fullscreen');
+          if (panels[side]) sizeCanvas(panels[side]);
+        }
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        for (const side of ['eden', 'std']) {
+          const card = $('#card-' + side);
+          if (card && card.classList.contains('is-fullscreen')) {
+            card.classList.remove('is-fullscreen');
+            if (panels[side]) sizeCanvas(panels[side]);
+          }
+        }
+      }
+    });
+  }
+
+  function setupWeightsSliders() {
+    const panel = $('#weights-panel');
+    if (!panel) return;
+    const sliders = panel.querySelectorAll('input[type="range"]');
+    for (const sl of sliders) {
+      const param = sl.dataset.param;
+      const valEl = $('#val-' + param);
+      sl.addEventListener('input', () => {
+        const val = parseFloat(sl.value);
+        if (valEl) valEl.textContent = Number.isInteger(val) ? String(val) : val.toFixed(2);
+      });
+      sl.addEventListener('change', async () => {
+        const val = parseFloat(sl.value);
+        try {
+          const status = $('#weights-status');
+          if (status) status.textContent = `Tuning ${param}...`;
+          await api('POST', `/api/races/${S.raceId}/settings`, { params: { [param]: val } });
+          if (status) {
+            status.textContent = `Updated ${param} = ${val}`;
+            setTimeout(() => { if (status.textContent === `Updated ${param} = ${val}`) status.textContent = 'Live Tuning'; }, 2000);
+          }
+        } catch (err) {
+          const status = $('#weights-status');
+          if (status) status.textContent = 'Error: ' + err.message;
+        }
+      });
+    }
+  }
+
+  function updateWeightsFromState(params) {
+    if (!params) return;
+    for (const [k, v] of Object.entries(params)) {
+      const sl = $(`#sl-${k}`);
+      const valEl = $(`#val-${k}`);
+      if (sl && document.activeElement !== sl) {
+        sl.value = v;
+        if (valEl) valEl.textContent = Number.isInteger(v) ? String(v) : v.toFixed(2);
+      }
+    }
+  }
+
   async function boot() {
     readColors();
     S.info = await api('GET', '/api');
@@ -865,7 +953,17 @@
     if (LOCAL) $('#api-note').textContent = 'This page runs the C++ engine itself (compiled to WebAssembly), so these requests are answered inside the page. The same requests work over HTTP against python run.py gui.';
     connectStore();
     document.addEventListener('visibilitychange', () => { if (document.hidden) saveRace('page hidden'); });
-    pressSeg('mode', S.config.mode); pressSeg('speed', S.speedKey); pressSeg('keep', S.keep);
+    pressSeg('mode', S.config.mode); pressSeg('speed', S.speedKey); pressSeg('keep', S.keep); pressSeg('solo', S.config.solo);
+    for (const b of document.querySelectorAll('#solo button')) {
+      b.addEventListener('click', () => {
+        S.config.solo = b.dataset.v;
+        pressSeg('solo', S.config.solo);
+        renderArena();
+        change({ solo: S.config.solo }, true);
+      });
+    }
+    setupFullscreen();
+    setupWeightsSliders();
     $('#play').addEventListener('click', () => setRunning(!S.running));
     $('#step').addEventListener('click', async () => { setRunning(false); try { onState((await api('POST', `/api/races/${S.raceId}/step`, { lessons: 1, detail: 'view' })).state); } catch (e) { showError(e); } });
     $('#newrace').addEventListener('click', async () => { S.config.seed += 1; $('#seed').value = S.config.seed; const was = S.running; await newRace(); setRunning(was); });

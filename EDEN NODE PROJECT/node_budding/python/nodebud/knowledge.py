@@ -15,6 +15,9 @@ TASKS = {
               "patterns never shown in lessons, so passing means it generalized.",
     "recite": "Say the next number: lamp n is lit, answer n+1. Only 10 facts, so memory can win outright; it is a "
               "demo of memory, not of learning.",
+    "math": "Math addition: A + B (0-5 + 0-5 = 0-10) using 12 input signals. Tests arithmetic learning and generalization.",
+    "colors": "Color vision: 3 RGB sensor inputs with jitter classified into 8 color categories.",
+    "letters": "Alphabet sequence: 26 letters of the alphabet (one-hot). Predict what comes next: A->B, ..., Z->A.",
     "custom": "Your own data, sent through the API: any number of inputs, answers 0..K-1. 20% of each answer's "
               "examples are held back as the test.",
 }

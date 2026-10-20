@@ -14,3 +14,106 @@
 {"seq":5,"time":"2026-10-20T17:07:17Z","type":"race_finished","race":"r1","data":{"verdict":"EDEN WINS: full marks at lesson 30 vs 40 (1.33x fewer lessons)"}}
 {"seq":1,"time":"2026-10-20T17:07:48Z","type":"app_started","data":{"version":"1.0.0","engine":"2.0.0"}}
 {"seq":2,"time":"2026-10-20T17:07:49Z","type":"app_closed","data":{}}
+{"seq":1,"time":"2026-10-20T17:14:41Z","type":"app_started","data":{"version":"1.0.0","engine":"2.0.0"}}
+{"seq":1,"time":"2026-10-20T17:16:12Z","type":"app_started","data":{"version":"1.0.0","engine":"2.0.0"}}
+{"seq":2,"time":"2026-10-20T17:16:25Z","type":"race_created","race":"r1","data":{"task":"lights","mode":"teacher","cap":29,"seed":1,"origin":"gui/api"}}
+{"seq":3,"time":"2026-10-20T17:17:24Z","type":"full_marks","race":"r1","data":{"brain":"eden","label":"Eden (grows itself)","lesson":2140}}
+{"seq":4,"time":"2026-10-20T17:17:44Z","type":"full_marks","race":"r1","data":{"brain":"std","label":"Standard AI (fixed backprop)","lesson":3090}}
+{"seq":5,"time":"2026-10-20T17:18:38Z","type":"race_finished","race":"r1","data":{"verdict":"EDEN WINS: full marks at lesson 2,140 vs 3,090 (1.44x fewer lessons)"}}
+{"seq":6,"time":"2026-10-20T17:36:13Z","type":"race_created","race":"r2","data":{"task":"lights","mode":"teacher","cap":29,"seed":1,"origin":"gui/api"}}
+{"seq":7,"time":"2026-10-20T17:37:01Z","type":"full_marks","race":"r2","data":{"brain":"eden","label":"Eden (grows itself)","lesson":2140}}
+{"seq":8,"time":"2026-10-20T17:37:18Z","type":"full_marks","race":"r2","data":{"brain":"std","label":"Standard AI (fixed backprop)","lesson":3090}}
+{"seq":9,"time":"2026-10-20T17:37:58Z","type":"race_finished","race":"r2","data":{"verdict":"EDEN WINS: full marks at lesson 2,140 vs 3,090 (1.44x fewer lessons)"}}
+{"seq":10,"time":"2026-10-20T17:41:54Z","type":"race_created","race":"r3","data":{"task":"custom","mode":"teacher","cap":29,"seed":1,"origin":"gui/api"}}
+{"seq":11,"time":"2026-10-20T17:41:54Z","type":"race_deleted","race":"r2","data":{}}
+{"seq":12,"time":"2026-10-20T17:42:58Z","type":"race_created","race":"r4","data":{"task":"lights","mode":"teacher","cap":29,"seed":1,"origin":"gui/api"}}
+{"seq":13,"time":"2026-10-20T17:43:03Z","type":"race_deleted","race":"r3","data":{}}
+{"seq":14,"time":"2026-10-20T17:43:26Z","type":"race_created","race":"r5","data":{"task":"lights","mode":"teacher","cap":29,"seed":1,"origin":"gui/api"}}
+{"seq":15,"time":"2026-10-20T17:43:26Z","type":"race_deleted","race":"r4","data":{}}
+{"seq":16,"time":"2026-10-20T17:43:29Z","type":"race_created","race":"r6","data":{"task":"lights","mode":"teacher","cap":29,"seed":2,"origin":"gui/api"}}
+{"seq":17,"time":"2026-10-20T17:43:30Z","type":"race_deleted","race":"r5","data":{}}
+{"seq":18,"time":"2026-10-20T17:43:31Z","type":"race_created","race":"r7","data":{"task":"lights","mode":"teacher","cap":29,"seed":3,"origin":"gui/api"}}
+{"seq":19,"time":"2026-10-20T17:43:32Z","type":"race_deleted","race":"r6","data":{}}
+{"seq":20,"time":"2026-10-20T17:43:34Z","type":"race_created","race":"r8","data":{"task":"lights","mode":"teacher","cap":30,"seed":3,"origin":"gui/api"}}
+{"seq":21,"time":"2026-10-20T17:43:34Z","type":"race_created","race":"r9","data":{"task":"lights","mode":"teacher","cap":32,"seed":3,"origin":"gui/api"}}
+{"seq":22,"time":"2026-10-20T17:43:34Z","type":"race_created","race":"r10","data":{"task":"lights","mode":"teacher","cap":31,"seed":3,"origin":"gui/api"}}
+{"seq":23,"time":"2026-10-20T17:43:34Z","type":"race_created","race":"r11","data":{"task":"lights","mode":"teacher","cap":33,"seed":3,"origin":"gui/api"}}
+{"seq":24,"time":"2026-10-20T17:43:35Z","type":"race_deleted","race":"r7","data":{}}
+{"seq":25,"time":"2026-10-20T17:43:35Z","type":"race_deleted","race":"r10","data":{}}
+{"seq":26,"time":"2026-10-20T17:43:35Z","type":"race_created","race":"r12","data":{"task":"lights","mode":"teacher","cap":35,"seed":3,"origin":"gui/api"}}
+{"seq":27,"time":"2026-10-20T17:43:35Z","type":"race_created","race":"r13","data":{"task":"lights","mode":"teacher","cap":34,"seed":3,"origin":"gui/api"}}
+{"seq":28,"time":"2026-10-20T17:43:35Z","type":"race_deleted","race":"r11","data":{}}
+{"seq":29,"time":"2026-10-20T17:43:37Z","type":"race_created","race":"r14","data":{"task":"lights","mode":"teacher","cap":36,"seed":3,"origin":"gui/api"}}
+{"seq":30,"time":"2026-10-20T17:43:37Z","type":"race_deleted","race":"r13","data":{}}
+{"seq":31,"time":"2026-10-20T17:43:38Z","type":"race_created","race":"r15","data":{"task":"lights","mode":"teacher","cap":35,"seed":3,"origin":"gui/api"}}
+{"seq":32,"time":"2026-10-20T17:43:38Z","type":"race_created","race":"r16","data":{"task":"lights","mode":"teacher","cap":34,"seed":3,"origin":"gui/api"}}
+{"seq":33,"time":"2026-10-20T17:43:38Z","type":"race_created","race":"r17","data":{"task":"lights","mode":"teacher","cap":33,"seed":3,"origin":"gui/api"}}
+{"seq":34,"time":"2026-10-20T17:43:38Z","type":"race_created","race":"r18","data":{"task":"lights","mode":"teacher","cap":32,"seed":3,"origin":"gui/api"}}
+{"seq":35,"time":"2026-10-20T17:43:38Z","type":"race_created","race":"r19","data":{"task":"lights","mode":"teacher","cap":31,"seed":3,"origin":"gui/api"}}
+{"seq":36,"time":"2026-10-20T17:43:39Z","type":"race_created","race":"r20","data":{"task":"lights","mode":"teacher","cap":30,"seed":3,"origin":"gui/api"}}
+{"seq":37,"time":"2026-10-20T17:43:39Z","type":"race_created","race":"r21","data":{"task":"lights","mode":"teacher","cap":29,"seed":3,"origin":"gui/api"}}
+{"seq":38,"time":"2026-10-20T17:43:39Z","type":"race_created","race":"r22","data":{"task":"lights","mode":"teacher","cap":28,"seed":3,"origin":"gui/api"}}
+{"seq":39,"time":"2026-10-20T17:43:39Z","type":"race_deleted","race":"r14","data":{}}
+{"seq":40,"time":"2026-10-20T17:43:40Z","type":"race_created","race":"r23","data":{"task":"lights","mode":"teacher","cap":27,"seed":3,"origin":"gui/api"}}
+{"seq":41,"time":"2026-10-20T17:43:40Z","type":"race_created","race":"r24","data":{"task":"lights","mode":"teacher","cap":26,"seed":3,"origin":"gui/api"}}
+{"seq":42,"time":"2026-10-20T17:43:40Z","type":"race_created","race":"r25","data":{"task":"lights","mode":"teacher","cap":25,"seed":3,"origin":"gui/api"}}
+{"seq":43,"time":"2026-10-20T17:43:40Z","type":"race_created","race":"r26","data":{"task":"lights","mode":"teacher","cap":24,"seed":3,"origin":"gui/api"}}
+{"seq":44,"time":"2026-10-20T17:43:40Z","type":"race_deleted","race":"r16","data":{}}
+{"seq":45,"time":"2026-10-20T17:43:41Z","type":"race_created","race":"r27","data":{"task":"lights","mode":"teacher","cap":25,"seed":3,"origin":"gui/api"}}
+{"seq":46,"time":"2026-10-20T17:43:41Z","type":"race_deleted","race":"r17","data":{}}
+{"seq":47,"time":"2026-10-20T17:43:41Z","type":"race_deleted","race":"r20","data":{}}
+{"seq":48,"time":"2026-10-20T17:43:41Z","type":"race_created","race":"r28","data":{"task":"lights","mode":"teacher","cap":24,"seed":3,"origin":"gui/api"}}
+{"seq":49,"time":"2026-10-20T17:43:42Z","type":"race_created","race":"r29","data":{"task":"lights","mode":"teacher","cap":23,"seed":3,"origin":"gui/api"}}
+{"seq":50,"time":"2026-10-20T17:43:42Z","type":"race_deleted","race":"r22","data":{}}
+{"seq":51,"time":"2026-10-20T17:43:42Z","type":"race_created","race":"r30","data":{"task":"lights","mode":"teacher","cap":22,"seed":3,"origin":"gui/api"}}
+{"seq":52,"time":"2026-10-20T17:43:43Z","type":"race_created","race":"r31","data":{"task":"lights","mode":"teacher","cap":21,"seed":3,"origin":"gui/api"}}
+{"seq":53,"time":"2026-10-20T17:43:43Z","type":"race_created","race":"r32","data":{"task":"lights","mode":"teacher","cap":20,"seed":3,"origin":"gui/api"}}
+{"seq":54,"time":"2026-10-20T17:43:45Z","type":"race_deleted","race":"r27","data":{}}
+{"seq":55,"time":"2026-10-20T17:44:51Z","type":"full_marks","race":"r32","data":{"brain":"eden","label":"Eden (grows itself)","lesson":3540}}
+{"seq":56,"time":"2026-10-20T17:44:59Z","type":"full_marks","race":"r32","data":{"brain":"std","label":"Standard AI (fixed backprop)","lesson":4000}}
+{"seq":57,"time":"2026-10-20T17:45:34Z","type":"race_finished","race":"r32","data":{"verdict":"EDEN WINS: full marks at lesson 3,540 vs 4,000 (1.13x fewer lessons)"}}
+{"seq":58,"time":"2026-10-20T17:46:41Z","type":"race_created","race":"r33","data":{"task":"lights","mode":"teacher","cap":32,"seed":3,"origin":"gui/api"}}
+{"seq":59,"time":"2026-10-20T17:46:41Z","type":"race_deleted","race":"r32","data":{}}
+{"seq":60,"time":"2026-10-20T17:46:49Z","type":"race_created","race":"r34","data":{"task":"lights","mode":"teacher","cap":500,"seed":3,"origin":"gui/api"}}
+{"seq":61,"time":"2026-10-20T17:46:49Z","type":"race_deleted","race":"r33","data":{}}
+{"seq":62,"time":"2026-10-20T17:47:20Z","type":"settings_changed","race":"r34","data":{"mode":"reward"}}
+{"seq":63,"time":"2026-10-20T17:48:47Z","type":"race_created","race":"r35","data":{"task":"lights","mode":"reward","cap":100,"seed":3,"origin":"gui/api"}}
+{"seq":64,"time":"2026-10-20T17:48:49Z","type":"race_deleted","race":"r34","data":{}}
+{"seq":65,"time":"2026-10-20T17:51:15Z","type":"race_finished","race":"r35","data":{"verdict":"in progress, standard AI ahead on test accuracy (42.1% vs 21.4%)"}}
+{"seq":66,"time":"2026-10-20T18:02:48Z","type":"race_created","race":"r36","data":{"task":"lights","mode":"reward","cap":100,"seed":4,"origin":"gui/api"}}
+{"seq":67,"time":"2026-10-20T18:02:48Z","type":"race_deleted","race":"r35","data":{}}
+{"seq":68,"time":"2026-10-20T18:03:12Z","type":"race_created","race":"r37","data":{"task":"lights","mode":"teacher","cap":100,"seed":4,"origin":"gui/api"}}
+{"seq":69,"time":"2026-10-20T18:03:12Z","type":"race_deleted","race":"r36","data":{}}
+{"seq":70,"time":"2026-10-20T18:03:35Z","type":"race_created","race":"r38","data":{"task":"lights","mode":"teacher","cap":100,"seed":4,"origin":"gui/api"}}
+{"seq":71,"time":"2026-10-20T18:03:35Z","type":"race_deleted","race":"r37","data":{}}
+{"seq":72,"time":"2026-10-20T18:04:18Z","type":"full_marks","race":"r38","data":{"brain":"eden","label":"Eden (grows itself)","lesson":2410}}
+{"seq":73,"time":"2026-10-20T18:04:22Z","type":"full_marks","race":"r38","data":{"brain":"std","label":"Standard AI (fixed backprop)","lesson":4530}}
+{"seq":74,"time":"2026-10-20T18:04:22Z","type":"race_finished","race":"r38","data":{"verdict":"EDEN WINS: full marks at lesson 2,410 vs 4,530 (1.88x fewer lessons)"}}
+{"seq":75,"time":"2026-10-20T18:08:07Z","type":"race_created","race":"r39","data":{"task":"lights","mode":"reward","cap":100,"seed":4,"origin":"gui/api"}}
+{"seq":76,"time":"2026-10-20T18:08:07Z","type":"race_deleted","race":"r38","data":{}}
+{"seq":77,"time":"2026-10-20T18:10:07Z","type":"race_finished","race":"r39","data":{"verdict":"in progress, Eden ahead on test accuracy (72.1% vs 7.9%)"}}
+{"seq":78,"time":"2026-10-20T18:13:02Z","type":"full_marks","race":"r39","data":{"brain":"eden","label":"Eden (grows itself)","lesson":117530}}
+{"seq":79,"time":"2026-10-20T18:18:46Z","type":"race_created","race":"r40","data":{"task":"lights","mode":"reward","cap":100,"seed":4,"origin":"gui/api"}}
+{"seq":80,"time":"2026-10-20T18:18:47Z","type":"race_deleted","race":"r39","data":{}}
+{"seq":81,"time":"2026-10-20T18:24:05Z","type":"race_created","race":"r41","data":{"task":"lights","mode":"reward","cap":100,"seed":4,"origin":"gui/api"}}
+{"seq":82,"time":"2026-10-20T18:24:06Z","type":"race_deleted","race":"r40","data":{}}
+{"seq":83,"time":"2026-10-20T18:26:55Z","type":"race_finished","race":"r41","data":{"verdict":"in progress, standard AI ahead on test accuracy (20.0% vs 13.6%)"}}
+{"seq":84,"time":"2026-10-20T18:37:54Z","type":"race_created","race":"r42","data":{"task":"lights","mode":"reward","cap":29,"seed":4,"origin":"gui/api"}}
+{"seq":85,"time":"2026-10-20T18:37:54Z","type":"race_deleted","race":"r41","data":{}}
+{"seq":1,"time":"2026-10-20T19:10:46Z","type":"app_started","data":{"version":"1.0.0","engine":"2.0.0"}}
+{"seq":2,"time":"2026-10-20T19:10:46Z","type":"race_created","race":"r1","data":{"task":"recite","mode":"teacher","cap":50,"seed":1,"origin":"cli"}}
+{"seq":3,"time":"2026-10-20T19:10:46Z","type":"full_marks","race":"r1","data":{"brain":"eden","label":"Eden (grows itself)","lesson":30}}
+{"seq":4,"time":"2026-10-20T19:10:46Z","type":"full_marks","race":"r1","data":{"brain":"std","label":"Standard AI (fixed backprop)","lesson":40}}
+{"seq":5,"time":"2026-10-20T19:10:46Z","type":"race_finished","race":"r1","data":{"verdict":"EDEN WINS: full marks at lesson 30 vs 40 (1.33x fewer lessons)"}}
+{"seq":1,"time":"2026-10-20T19:10:58Z","type":"app_started","data":{"version":"1.0.0","engine":"2.0.0"}}
+{"seq":2,"time":"2026-10-20T19:10:59Z","type":"race_created","race":"r1","data":{"task":"math","mode":"teacher","cap":40,"seed":1,"origin":"cli"}}
+{"seq":1,"time":"2026-10-20T19:10:59Z","type":"app_started","data":{"version":"1.0.0","engine":"2.0.0"}}
+{"seq":2,"time":"2026-10-20T19:10:59Z","type":"race_created","race":"r1","data":{"task":"colors","mode":"teacher","cap":40,"seed":1,"origin":"cli"}}
+{"seq":3,"time":"2026-10-20T19:10:59Z","type":"full_marks","race":"r1","data":{"brain":"eden","label":"Eden (grows itself)","lesson":150}}
+{"seq":4,"time":"2026-10-20T19:10:59Z","type":"full_marks","race":"r1","data":{"brain":"std","label":"Standard AI (fixed backprop)","lesson":70}}
+{"seq":5,"time":"2026-10-20T19:10:59Z","type":"race_finished","race":"r1","data":{"verdict":"STANDARD AI WINS: full marks at lesson 70 vs 150 (2.14x fewer lessons)"}}
+{"seq":1,"time":"2026-10-20T19:10:59Z","type":"app_started","data":{"version":"1.0.0","engine":"2.0.0"}}
+{"seq":2,"time":"2026-10-20T19:10:59Z","type":"race_created","race":"r1","data":{"task":"letters","mode":"teacher","cap":40,"seed":1,"origin":"cli"}}
+{"seq":3,"time":"2026-10-20T19:11:00Z","type":"full_marks","race":"r1","data":{"brain":"eden","label":"Eden (grows itself)","lesson":150}}
+{"seq":4,"time":"2026-10-20T19:11:00Z","type":"full_marks","race":"r1","data":{"brain":"std","label":"Standard AI (fixed backprop)","lesson":150}}
+{"seq":5,"time":"2026-10-20T19:11:00Z","type":"race_finished","race":"r1","data":{"verdict":"TIE: both held full marks first at lesson 150"}}

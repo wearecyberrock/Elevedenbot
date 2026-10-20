@@ -25,9 +25,19 @@
     </div>
     <div class="group"><span class="lbl" id="task-lbl">Task</span>
       <select id="task" aria-labelledby="task-lbl">
-        <option value="lights">Count the lights</option>
-        <option value="recite">Say the next number</option>
+        <option value="lights">Count the lights (Generalization)</option>
+        <option value="recite">Say the next number (Memory)</option>
+        <option value="math">Math: Addition A+B (Arithmetic)</option>
+        <option value="colors">Vision: Color RGB (Perception)</option>
+        <option value="letters">Language: Alphabet Sequence (Sequence)</option>
       </select>
+    </div>
+    <div class="group"><span class="lbl" id="solo-lbl">Run mode</span>
+      <div class="seg" role="group" aria-labelledby="solo-lbl" id="solo">
+        <button type="button" data-v="both" class="active">Race (Both)</button>
+        <button type="button" data-v="eden">Eden Solo</button>
+        <button type="button" data-v="std">Standard AI Solo</button>
+      </div>
     </div>
     <div class="group"><span class="lbl" id="mode-lbl">Feedback</span>
       <div class="seg" role="group" aria-labelledby="mode-lbl" id="mode">
@@ -74,20 +84,20 @@
   </section>
 
   <section class="wrap arena" aria-label="The two brains">
-    <article class="brain" data-side="eden">
-      <div class="brain-head"><h2><span class="dot eden"></span>Eden</h2><span class="chip num" id="count-eden">…</span></div>
+    <article class="brain" data-side="eden" id="card-eden">
+      <div class="brain-head"><h2><span class="dot eden"></span>Eden</h2><span class="chip num" id="count-eden">…</span><button class="btn-fs" type="button" data-fs="eden" title="Fullscreen Eden Brain">⛶ Fullscreen</button></div>
       <p class="brain-sub">Grows, remembers and edits its own DNA. Hover any neuron to see its ID, lineage and label.</p>
-      <div class="canvas-box"><canvas id="cv-eden" aria-label="Eden's network"></canvas><div class="tip" hidden></div></div>
+      <div class="canvas-box"><button class="btn-exit-fs" type="button" data-exit-fs="eden" title="Exit Fullscreen">✕ Close</button><canvas id="cv-eden" aria-label="Eden's network"></canvas><div class="tip" hidden></div></div>
       <div class="meter">
         <div class="reach"><span class="lbl2" id="reach-lbl-eden">Can count to now</span><strong id="reach-eden">not yet</strong><span class="best num" id="best-eden"></span></div>
         <div class="cells" id="cells-eden"></div>
         <p class="foot num" id="foot-eden"></p>
       </div>
     </article>
-    <article class="brain" data-side="std">
-      <div class="brain-head"><h2><span class="dot std"></span>Standard AI</h2><span class="chip num" id="count-std">…</span></div>
+    <article class="brain" data-side="std" id="card-std">
+      <div class="brain-head"><h2><span class="dot std"></span>Standard AI</h2><span class="chip num" id="count-std">…</span><button class="btn-fs" type="button" data-fs="std" title="Fullscreen Standard AI Brain">⛶ Fullscreen</button></div>
       <p class="brain-sub">A fixed, fully connected network trained by backprop with a decaying learning rate.</p>
-      <div class="canvas-box"><canvas id="cv-std" aria-label="The standard network"></canvas><div class="tip" hidden></div></div>
+      <div class="canvas-box"><button class="btn-exit-fs" type="button" data-exit-fs="std" title="Exit Fullscreen">✕ Close</button><canvas id="cv-std" aria-label="The standard network"></canvas><div class="tip" hidden></div></div>
       <div class="meter">
         <div class="reach"><span class="lbl2" id="reach-lbl-std">Can count to now</span><strong id="reach-std">not yet</strong><span class="best num" id="best-std"></span></div>
         <div class="cells" id="cells-std"></div>
@@ -193,6 +203,79 @@ SLEEP</textarea>
   <section class="wrap" aria-labelledby="ideas-h" style="display:flex;flex-direction:column;gap:12px">
     <div><h2 id="ideas-h">Eden's ideas</h2><p class="muted">Switch any idea off. With "Keep these brains" the change reaches the running Eden at once and it keeps what it learned. Badges show what validation measured for each idea.</p></div>
     <div class="ideas" id="ideas"></div>
+    <div class="card" id="weights-panel" style="margin-top:10px">
+      <div class="card-head">
+        <h3>Idea Weights & Intensity (Live Eden Tuning)</h3>
+        <span class="chip" id="weights-status">Live Tuning</span>
+      </div>
+      <p class="muted" style="font-size:14px">Adjust the weights and intensity of each idea in real time. Dragging any slider instantly tunes the live Eden brain.</p>
+      <div class="slider-grid">
+        <div class="slider-card">
+          <div class="slider-head">
+            <label for="sl-nite_surge"><strong>Winning Path Surge</strong></label>
+            <span class="num slider-val" id="val-nite_surge">2</span>
+          </div>
+          <p class="slider-sub">Nodenites deposited on neurons of winning paths to strengthen them.</p>
+          <input type="range" id="sl-nite_surge" data-param="nite_surge" min="0" max="6" step="1" value="2">
+        </div>
+        <div class="slider-card">
+          <div class="slider-head">
+            <label for="sl-nite_plast"><strong>Nodenite Plasticity</strong></label>
+            <span class="num slider-val" id="val-nite_plast">0.15</span>
+          </div>
+          <p class="slider-sub">How much nodenites amplify weight learning on active wires.</p>
+          <input type="range" id="sl-nite_plast" data-param="nite_plast" min="0" max="0.5" step="0.01" value="0.15">
+        </div>
+        <div class="slider-card">
+          <div class="slider-head">
+            <label for="sl-growth_gate"><strong>Budding Gate (Reward Threshold)</strong></label>
+            <span class="num slider-val" id="val-growth_gate">0.50</span>
+          </div>
+          <p class="slider-sub">Reward level needed before budding unlocks in reward mode (0.00 = early budding).</p>
+          <input type="range" id="sl-growth_gate" data-param="growth_gate" min="0" max="0.8" step="0.05" value="0.50">
+        </div>
+        <div class="slider-card">
+          <div class="slider-head">
+            <label for="sl-bud_every"><strong>Budding Frequency</strong></label>
+            <span class="num slider-val" id="val-bud_every">40</span>
+          </div>
+          <p class="slider-sub">Lessons between budding evaluations (lower = buds faster).</p>
+          <input type="range" id="sl-bud_every" data-param="bud_every" min="10" max="100" step="5" value="40">
+        </div>
+        <div class="slider-card">
+          <div class="slider-head">
+            <label for="sl-mem_w"><strong>Memory Retrieval Weight</strong></label>
+            <span class="num slider-val" id="val-mem_w">6.0</span>
+          </div>
+          <p class="slider-sub">Logit boost when a remembered pattern matches (RAM / LTM power).</p>
+          <input type="range" id="sl-mem_w" data-param="mem_w" min="1" max="15" step="0.5" value="6.0">
+        </div>
+        <div class="slider-card">
+          <div class="slider-head">
+            <label for="sl-sheath_grow"><strong>Myelin Protection Rate</strong></label>
+            <span class="num slider-val" id="val-sheath_grow">0.10</span>
+          </div>
+          <p class="slider-sub">How fast winning wires are insulated against decay and interference.</p>
+          <input type="range" id="sl-sheath_grow" data-param="sheath_grow" min="0.01" max="0.30" step="0.01" value="0.10">
+        </div>
+        <div class="slider-card">
+          <div class="slider-head">
+            <label for="sl-mut_every"><strong>Mutation Wire Frequency</strong></label>
+            <span class="num slider-val" id="val-mut_every">20</span>
+          </div>
+          <p class="slider-sub">Lessons between random shortcut wire mutations.</p>
+          <input type="range" id="sl-mut_every" data-param="mut_every" min="5" max="50" step="5" value="20">
+        </div>
+        <div class="slider-card">
+          <div class="slider-head">
+            <label for="sl-trial_lr"><strong>Trial Wire Learning Rate</strong></label>
+            <span class="num slider-val" id="val-trial_lr">0.20</span>
+          </div>
+          <p class="slider-sub">Learning rate multiplier for trial wires in their first 100 lessons.</p>
+          <input type="range" id="sl-trial_lr" data-param="trial_lr" min="0.05" max="1.0" step="0.05" value="0.20">
+        </div>
+      </div>
+    </div>
   </section>
 
   <section class="wrap duo" aria-label="Your data and fairness">

@@ -26,6 +26,16 @@ Example recite_example(int n) {
     return e;
 }
 
+Example math_example(int a, int b) {
+    Example e;
+    e.x.assign(12, 0.0);
+    e.x[a] = 1.0;
+    e.x[6 + b] = 1.0;
+    e.y = a + b;
+    e.key = std::to_string(a) + "+" + std::to_string(b);
+    return e;
+}
+
 template <class T> static void shuffle(std::vector<T>& v, Rng& r) {
     for (int i = int(v.size()) - 1; i > 0; i--) std::swap(v[i], v[r.below(i + 1)]);
 }
@@ -40,6 +50,7 @@ class Lights : public Task {
 public:
     explicit Lights(uint32_t seed) {
         name = "lights";
+        labels = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
         Rng r(seed ^ 0x5bd1e995u);
         std::vector<std::vector<int>> group(11);
         for (int m = 0; m < 1024; m++) {
@@ -72,11 +83,110 @@ class Recite : public Task {
 public:
     Recite() {
         name = "recite";
+        labels = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
         for (int n = 0; n < 10; n++) test.push_back(recite_example(n));
     }
     Example sample(Rng& r) const override { return recite_example(r.below(10)); }
     std::string describe() const override {
         return "Say the next number: eye n is lit, answer n+1. Ten facts, so memory can win it outright.";
+    }
+};
+
+class MathAdd : public Task {
+public:
+    explicit MathAdd(uint32_t seed) {
+        name = "math";
+        n_in = 12;
+        n_out = 11;
+        counting = false;
+        labels = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
+        Rng r(seed ^ 0x3f1a7b4du);
+        std::vector<std::pair<int, int>> pairs;
+        for (int a = 0; a <= 5; a++) {
+            for (int b = 0; b <= 5; b++) {
+                pairs.push_back({a, b});
+            }
+        }
+        shuffle(pairs, r);
+        for (auto& p : pairs) test.push_back(math_example(p.first, p.second));
+        for (size_t i = pairs.size() / 5; i < pairs.size(); i++) {
+            train.push_back(math_example(pairs[i].first, pairs[i].second));
+        }
+    }
+    Example sample(Rng& r) const override {
+        return train[r.below(int(train.size()))];
+    }
+    std::string describe() const override {
+        return "Math Addition: A + B (0-5 + 0-5 = 0-10) using 12 input signals. 20% held out to test arithmetic generalization.";
+    }
+    std::vector<Example> train;
+};
+
+class Colors : public Task {
+public:
+    explicit Colors(uint32_t seed) {
+        name = "colors";
+        n_in = 3;
+        n_out = 8;
+        counting = false;
+        labels = {"Red", "Green", "Blue", "Yellow", "Cyan", "Magenta", "White", "Black"};
+        const double protos[8][3] = {
+            {1.0, 0.0, 0.0},
+            {0.0, 1.0, 0.0},
+            {0.0, 0.0, 1.0},
+            {1.0, 1.0, 0.0},
+            {0.0, 1.0, 1.0},
+            {1.0, 0.0, 1.0},
+            {1.0, 1.0, 1.0},
+            {0.0, 0.0, 0.0}
+        };
+        Rng r(seed ^ 0x7c3e51a9u);
+        for (int c = 0; c < 8; c++) {
+            for (int rep = 0; rep < 20; rep++) {
+                Example e;
+                e.x.resize(3);
+                for (int ch = 0; ch < 3; ch++) {
+                    double jitter = (r.next() - 0.5) * 0.4;
+                    e.x[ch] = std::max(0.0, std::min(1.0, protos[c][ch] + jitter));
+                }
+                e.y = c;
+                e.key = labels[c] + "-" + std::to_string(rep);
+                if (rep < 4) test.push_back(e);
+                else train.push_back(e);
+            }
+        }
+    }
+    Example sample(Rng& r) const override {
+        return train[r.below(int(train.size()))];
+    }
+    std::string describe() const override {
+        return "Color Vision: 3 RGB sensor inputs with jitter classified into 8 color categories (Red, Green, Blue, Yellow, Cyan, Magenta, White, Black).";
+    }
+    std::vector<Example> train;
+};
+
+class Letters : public Task {
+public:
+    Letters() {
+        name = "letters";
+        n_in = 26;
+        n_out = 26;
+        counting = false;
+        labels = {"A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z"};
+        for (int i = 0; i < 26; i++) {
+            Example e;
+            e.x.assign(26, 0.0);
+            e.x[i] = 1.0;
+            e.y = (i + 1) % 26;
+            e.key = std::string(1, char('A' + i)) + "->" + std::string(1, char('A' + e.y));
+            test.push_back(e);
+        }
+    }
+    Example sample(Rng& r) const override {
+        return test[r.below(26)];
+    }
+    std::string describe() const override {
+        return "Alphabet Sequence: 26 letters of the alphabet (one-hot). Predict what comes next: A->B, B->C, ..., Z->A.";
     }
 };
 
@@ -111,11 +221,14 @@ public:
 std::unique_ptr<Task> make_task(const RaceConfig& c) {
     if (c.task == "lights") return std::make_unique<Lights>(c.seed);
     if (c.task == "recite") return std::make_unique<Recite>();
+    if (c.task == "math") return std::make_unique<MathAdd>(c.seed);
+    if (c.task == "colors") return std::make_unique<Colors>(c.seed);
+    if (c.task == "letters") return std::make_unique<Letters>();
     if (c.task == "custom") {
         if (!c.dataset) throw std::runtime_error("task 'custom' needs a dataset");
         return std::make_unique<Custom>(*c.dataset, c.seed);
     }
-    throw std::runtime_error("unknown task '" + c.task + "' (use lights, recite or custom)");
+    throw std::runtime_error("unknown task '" + c.task + "' (use lights, recite, math, colors, letters or custom)");
 }
 
 Score score_brain(Brain& b, const Task& task, double pass) {
@@ -144,6 +257,10 @@ Score score_brain(Brain& b, const Task& task, double pass) {
         int reach = -1;
         for (int k = 0; k < task.n_out && s.per[k] >= pass; k++) reach = k;
         s.reach = reach;
+    } else {
+        int count = 0;
+        for (int k = 0; k < task.n_out; k++) if (s.per[k] >= pass) count++;
+        s.reach = count;
     }
     return s;
 }

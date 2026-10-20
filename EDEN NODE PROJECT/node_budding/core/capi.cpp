@@ -131,11 +131,12 @@ char* nb_race_state(int h, const char* detail) {
 }
 
 char* nb_race_dna(int h) {
-    return guarded(h, [&](Race* r) { return r->eden->dna(); });
+    return guarded(h, [&](Race* r) { return r->eden ? r->eden->dna() : ""; });
 }
 
 char* nb_race_instruct(int h, const char* text) {
     return guarded(h, [&](Race* r) {
+        if (!r->eden) return std::string("{\"results\":[]}");
         auto res = r->eden->execute(text ? text : "", "api");
         JW w;
         w.obj().key("results").arr();
@@ -190,6 +191,17 @@ char* nb_race_settings(int h, const char* settings) {
         JVal j = parse_json(settings ? settings : "{}");
         if (j["ideas"].type == JVal::Obj)
             for (auto& [k, v] : j["ideas"].o) r->set_idea(k, v.b);
+        if (j["params"].type == JVal::Obj && r->eden) {
+            for (auto& [k, v] : j["params"].o) {
+                if (!r->eden->P.set(k, v.n))
+                    throw std::runtime_error("unknown Eden parameter '" + k + "'");
+                bool found = false;
+                for (auto& p : r->cfg.params) { if (p.first == k) { p.second = v.n; found = true; break; } }
+                if (!found) r->cfg.params.push_back({k, v.n});
+                r->eden->log("setting", "parameter '" + k + "' updated to " + std::to_string(v.n));
+            }
+        }
+        if (j["solo"].type == JVal::Str) r->cfg.solo = j["solo"].s;
         if (j["fair"].type == JVal::Bool) r->cfg.fair = j["fair"].b;
         if (j["mode"].type == JVal::Str) {
             if (j["mode"].s != "teacher" && j["mode"].s != "reward") throw std::runtime_error("mode must be teacher or reward");

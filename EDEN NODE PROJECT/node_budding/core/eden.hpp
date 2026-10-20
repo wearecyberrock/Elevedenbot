@@ -109,6 +109,8 @@ struct EdenParams {
     double sheath_max = 0.8, sheath_grow = 0.1, sheath_thin = 0.7;
     // 0 = no limit; otherwise the longest chain of thinking neurons allowed
     int max_depth = 0;
+    // Surge of nodenites directly onto winning path nodes when an answer is right (0 to disable)
+    int nite_surge = 2;
     bool set(const std::string& name, double value);
     static const std::vector<std::string>& names();
 };

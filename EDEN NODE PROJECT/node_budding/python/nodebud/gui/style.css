@@ -191,3 +191,124 @@ footer { color: var(--muted); font-size: 13px; }
   canvas { height: 360px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Fullscreen brain & Solo mode styles */
+.btn-fs {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 3px 8px;
+  cursor: pointer;
+  color: var(--ink-2);
+  transition: all 0.15s ease;
+}
+.btn-fs:hover {
+  background: var(--page);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.btn-exit-fs {
+  display: none;
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 10001;
+  background: var(--ink);
+  color: var(--btn-ink);
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+}
+.brain.is-fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 10000 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  margin: 0 !important;
+  padding: 18px 24px !important;
+  box-sizing: border-box !important;
+  background: var(--page) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+}
+.brain.is-fullscreen .btn-exit-fs {
+  display: block !important;
+}
+.brain.is-fullscreen .btn-fs {
+  display: none !important;
+}
+.brain.is-fullscreen .canvas-box {
+  flex: 1 1 auto !important;
+  height: calc(100vh - 190px) !important;
+  padding: 0 !important;
+}
+.brain.is-fullscreen canvas {
+  height: 100% !important;
+  width: 100% !important;
+}
+
+/* Solo mode */
+.arena.solo-eden {
+  grid-template-columns: 1fr;
+}
+.arena.solo-eden article[data-side="std"] {
+  display: none;
+}
+.arena.solo-std {
+  grid-template-columns: 1fr;
+}
+.arena.solo-std article[data-side="eden"] {
+  display: none;
+}
+
+/* Idea Weights Slider Grid */
+.slider-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  margin-top: 6px;
+}
+.slider-card {
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+}
+.slider-sub {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.35;
+  margin: 0;
+}
+.slider-card input[type="range"] {
+  width: 100%;
+  accent-color: var(--eden);
+  cursor: pointer;
+  margin-top: 4px;
+}
+.slider-val {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--eden);
+  background: color-mix(in srgb, var(--eden) 12%, transparent);
+  padding: 1px 7px;
+  border-radius: 4px;
+}

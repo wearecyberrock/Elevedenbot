@@ -64,6 +64,7 @@ RaceConfig RaceConfig::from_json(const JVal& j) {
     RaceConfig c;
     if (j.type != JVal::Obj) return c;
     c.task = j.text("task", c.task);
+    c.solo = j.text("solo", c.solo);
     c.mode = j.text("mode", c.mode);
     if (c.mode != "teacher" && c.mode != "reward") throw std::runtime_error("mode must be teacher or reward");
     c.seed = uint32_t(j.num("seed", c.seed));
@@ -101,7 +102,7 @@ RaceConfig RaceConfig::from_json(const JVal& j) {
 
 void RaceConfig::to_json(JW& w) const {
     w.obj();
-    w.kv("task", task).kv("mode", mode).kv("seed", long(seed)).kv("lr", lr).kv("std_lr", std_lr > 0 ? std_lr : lr).kv("cap", cap);
+    w.kv("task", task).kv("solo", solo).kv("mode", mode).kv("seed", long(seed)).kv("lr", lr).kv("std_lr", std_lr > 0 ? std_lr : lr).kv("cap", cap);
     if (eden_start < 0) w.kv("eden_start", "same"); else w.kv("eden_start", eden_start);
     w.kv("std_schedule", std_schedule).kv("std_tau", std_tau).kv("fair", fair).kv("control", control);
     w.kv("max_lessons", max_lessons).kv("hold", hold).kv("eval_every", eval_every).kv("pass", pass);
@@ -120,13 +121,17 @@ void RaceConfig::to_json(JW& w) const {
 
 Race::Race(const RaceConfig& c) : cfg(c), data(c.seed * 7919u + 13u) {
     task = make_task(cfg);
-    eden = std::make_unique<EdenBrain>(cfg.seed * 31 + 1, task->n_in, task->n_out, cfg, cfg.ideas);
-    std_ai = std::make_unique<StandardBrain>(cfg.seed * 31 + 2, task->n_in, task->n_out, cfg.cap,
-                                             cfg.std_lr > 0 ? cfg.std_lr : cfg.lr, cfg.std_schedule, cfg.std_tau);
     auto add = [&](Brain* b, const char* name) { Side s; s.brain = b; s.name = name; sides.push_back(s); };
-    add(eden.get(), "eden");
-    add(std_ai.get(), "std");
-    if (cfg.control) {
+    if (cfg.solo != "std") {
+        eden = std::make_unique<EdenBrain>(cfg.seed * 31 + 1, task->n_in, task->n_out, cfg, cfg.ideas);
+        add(eden.get(), "eden");
+    }
+    if (cfg.solo != "eden") {
+        std_ai = std::make_unique<StandardBrain>(cfg.seed * 31 + 2, task->n_in, task->n_out, cfg.cap,
+                                                 cfg.std_lr > 0 ? cfg.std_lr : cfg.lr, cfg.std_schedule, cfg.std_tau);
+        add(std_ai.get(), "std");
+    }
+    if (cfg.control && cfg.solo != "std") {
         ctrl = std::make_unique<EdenBrain>(cfg.seed * 31 + 1, task->n_in, task->n_out, cfg, Ideas::none());
         add(ctrl.get(), "ctrl");
     }
@@ -145,7 +150,7 @@ void Race::run_lesson(const Example& e) {
     ex = e;
     lesson++;
     bool reward_mode = cfg.mode == "reward";
-    long before = eden->updates;
+    long before = eden ? eden->updates : 0;
     using clock = std::chrono::steady_clock;
     for (auto& s : sides) {
         auto t0 = clock::now();
@@ -156,10 +161,11 @@ void Race::run_lesson(const Example& e) {
         s.recent.push_back(char(r));
         if (s.recent.size() > 100) s.recent.erase(s.recent.begin());
     }
-    if (cfg.fair) {
+    if (cfg.fair && std_ai && eden) {
         auto t0 = clock::now();
         std_ai->practice(int(eden->updates - before - 1));
-        side("std")->seconds += std::chrono::duration<double>(clock::now() - t0).count();
+        Side* st = side("std");
+        if (st) st->seconds += std::chrono::duration<double>(clock::now() - t0).count();
     }
     if (lesson % cfg.eval_every == 0) evaluate();
 }
@@ -203,11 +209,14 @@ void Race::set_task(const RaceConfig& c) {
 }
 
 void Race::set_idea(const std::string& name, bool on) {
-    bool* f = eden->ideas.get(name);
-    if (!f) throw std::runtime_error("unknown idea '" + name + "'");
-    *f = on;
-    *cfg.ideas.get(name) = on;
-    eden->log("setting", std::string("idea \"") + name + "\" switched " + (on ? "on" : "off") + " during the race");
+    if (eden) {
+        bool* f = eden->ideas.get(name);
+        if (!f) throw std::runtime_error("unknown idea '" + name + "'");
+        *f = on;
+        eden->log("setting", std::string("idea \"") + name + "\" switched " + (on ? "on" : "off") + " during the race");
+    }
+    bool* cf = cfg.ideas.get(name);
+    if (cf) *cf = on;
 }
 
 bool Race::done() const {
@@ -229,7 +238,9 @@ std::string Race::state_json(const std::string& detail) {
     w.key("config");
     cfg.to_json(w);
     w.key("task").obj().kv("name", task->name).kv("describe", task->describe()).kv("n_in", task->n_in)
-        .kv("n_out", task->n_out).kv("counting", task->counting).kv("test_size", int(task->test.size())).end_obj();
+        .kv("n_out", task->n_out).kv("counting", task->counting).kv("test_size", int(task->test.size()));
+    if (!task->labels.empty()) { w.key("labels").arr(); for (const auto& l : task->labels) w.str(l); w.end_arr(); }
+    w.end_obj();
     w.key("ex");
     if (ex.x.empty()) w.null();
     else {
@@ -257,18 +268,27 @@ std::string Race::state_json(const std::string& detail) {
     }
     w.end_obj();
     w.key("eden_stats");
-    eden->stats_json(w);
+    if (eden) eden->stats_json(w); else w.null();
+    w.key("eden_params");
+    if (eden) {
+        w.obj().kv("nite_surge", eden->P.nite_surge)
+         .kv("nite_plast", eden->P.nite_plast)
+         .kv("growth_gate", eden->P.growth_gate)
+         .kv("bud_every", eden->P.bud_every)
+         .kv("mem_w", eden->P.mem_w)
+         .kv("sheath_grow", eden->P.sheath_grow)
+         .kv("mut_every", eden->P.mut_every)
+         .kv("trial_lr", eden->P.trial_lr).end_obj();
+    } else w.null();
     if (detail == "view" || detail == "full") {
         Example shown = ex;
         if (shown.x.empty()) shown.x.assign(task->n_in, 0.0);
         w.key("views").obj();
-        w.key("eden");
-        eden->view_json(w, shown);
-        w.key("std");
-        std_ai->view_json(w, shown);
+        if (eden) { w.key("eden"); eden->view_json(w, shown); }
+        if (std_ai) { w.key("std"); std_ai->view_json(w, shown); }
         w.end_obj();
     }
-    if (detail == "full") w.kv("dna", eden->dna());
+    if (detail == "full") { if (eden) w.kv("dna", eden->dna()); else w.kv("dna", ""); }
     w.end_obj();
     return w.out;
 }

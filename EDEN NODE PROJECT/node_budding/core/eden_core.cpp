@@ -61,18 +61,18 @@ const std::vector<std::string>& EdenParams::names() {
         "call_thresh", "harden_usage", "call_trial", "merge_cos", "nite_init", "nite_max", "nite_life", "nite_move",
         "nite_wire", "nite_plast", "nite_noise", "nite_prod", "base_min", "memnite_max", "memnite_every",
         "observer_every", "calm_on_err", "calm_off_err", "growth_gate", "trial_lr", "sheath_max", "sheath_grow",
-        "sheath_thin", "max_depth"};
+        "sheath_thin", "max_depth", "nite_surge"};
     return n;
 }
 
 bool EdenParams::set(const std::string& name, double v) {
     int* ints[] = {&ram_max, &ram_ttl, &ltm_max, &ltm_capacity, &remember_hits, &sleep_every, &sleep_rounds,
                    &bud_every, &bud_min_age, &trial, &max_tours, &mut_every, &mut_prune_age, &call_trial, &nite_init,
-                   &nite_max, &nite_life, &memnite_max, &memnite_every, &observer_every, &max_depth};
+                   &nite_max, &nite_life, &memnite_max, &memnite_every, &observer_every, &max_depth, &nite_surge};
     const char* int_names[] = {"ram_max", "ram_ttl", "ltm_max", "ltm_capacity", "remember_hits", "sleep_every",
                                "sleep_rounds", "bud_every", "bud_min_age", "trial", "max_tours", "mut_every",
                                "mut_prune_age", "call_trial", "nite_init", "nite_max", "nite_life", "memnite_max",
-                               "memnite_every", "observer_every", "max_depth"};
+                               "memnite_every", "observer_every", "max_depth", "nite_surge"};
     double* dbls[] = {&mem_w, &absorb_p, &mut_prune_w, &call_thresh, &harden_usage, &merge_cos, &nite_move, &nite_wire,
                       &nite_plast, &nite_noise, &nite_prod, &base_min, &calm_on_err, &calm_off_err, &growth_gate, &trial_lr,
                       &sheath_max, &sheath_grow, &sheath_thin};
@@ -402,6 +402,11 @@ void EdenBrain::record_path(int cls) {
     for (int n : path) {
         nodes[n].credit += 0.05 * (1 - nodes[n].credit);
         paths[cls].push_back(nodes[n].uid);
+        if (ideas.nodenites && P.nite_surge > 0) {
+            for (int s = 0; s < P.nite_surge && int(nites.size()) < P.nite_max; s++) {
+                spawn_nite(n);
+            }
+        }
     }
     last_path = paths[cls];
 }

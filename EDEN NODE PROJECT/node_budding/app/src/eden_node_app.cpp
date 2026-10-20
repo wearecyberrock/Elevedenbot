@@ -1,4 +1,4 @@
-﻿// Eden Node Lab — the native app.
+// Eden Node Lab — the native app.
 //
 // One C++ program that links the Node Budding engine directly (no Python, no DLL) and:
 //   * serves the live lab GUI and the full HTTP API (same routes as python/nodebud/server.py),
@@ -1190,7 +1190,7 @@ static void usage() {
     std::cout <<
         "Eden Node Lab " << kAppVersion << " (engine " << nb_version() << ")\n\n"
         "  eden-node serve  [--host 127.0.0.1] [--port 8765] [--token SECRET] [--open]   run the lab server\n"
-        "  eden-node race   [--task lights|recite|digits] [--mode teacher|reward] [--cap 100] [--seed 1]\n"
+        "  eden-node race   [--task lights|recite|math|colors|letters|digits] [--mode teacher|reward] [--cap 100] [--seed 1]\n"
         "                   [--same-size] [--lessons 20000] [--ideas-off budding,sleep]       one race, JSON result\n"
         "  eden-node batch  [same race options] [--races 20] [--threads N]                    many races, JSON result\n"
         "  eden-node report                                                                   print results/live/report.md\n"
