@@ -1,6 +1,6 @@
 # Eden Node Lab - live results
 
-Updated 2026-10-20T16:47:21Z | engine 2.0.0 | server http://127.0.0.1:8765
+Updated 2026-10-20T17:07:49Z | engine 2.0.0 | server http://127.0.0.1:8765
 
 Eden is a self-growing network (neurons bud mutated copies along rewarded paths, keep short and long-term memory, release chemical signals, and rewrite their own DNA). It races a standard fixed backprop network on the same lessons with the same neuron cap. A brain wins by holding full marks for 50 lessons in a row.
 
@@ -13,11 +13,12 @@ _No races open. Start one in the app, or POST /api/races._
 | Race | Task / mode | Cap | Verdict |
 |---|---|---|---|
 | r1 (cli) | recite / teacher | 50 | EDEN WINS: full marks at lesson 30 vs 40 (1.33x fewer lessons) |
+| r1 (cli) | recite / teacher | 50 | EDEN WINS: full marks at lesson 30 vs 40 (1.33x fewer lessons) |
 
 ## Recent events
 
 ```
-{"seq":1,"time":"2026-10-20T16:47:21Z","type":"app_started","data":{"version":"1.0.0","engine":"2.0.0"}}
+{"seq":1,"time":"2026-10-20T17:07:48Z","type":"app_started","data":{"version":"1.0.0","engine":"2.0.0"}}
 ```
 
 ## For AI agents

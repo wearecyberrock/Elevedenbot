@@ -1,4 +1,4 @@
-// Eden Node Lab — the native app.
+﻿// Eden Node Lab — the native app.
 //
 // One C++ program that links the Node Budding engine directly (no Python, no DLL) and:
 //   * serves the live lab GUI and the full HTTP API (same routes as python/nodebud/server.py),
@@ -940,6 +940,14 @@ static bool authorized(const Request& rq, Response& rs) {
     return false;
 }
 
+static std::atomic<bool> g_stop{false};
+static std::atomic<bool> g_has_heartbeat{false};
+static std::atomic<int64_t> g_last_heartbeat_ms{0};
+
+static inline int64_t now_ms() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 using Handler = std::function<std::string(const Request&, const JVal&, const std::string&)>;
 struct Route { std::string method; std::regex pattern; Handler fn; std::string type = "application/json"; };
 
@@ -947,6 +955,13 @@ static std::vector<Route> build_routes() {
     auto R = [](const std::string& p) { return std::regex("^" + p + "$"); };
     std::string id = "/(r\\d+)";
     std::vector<Route> r;
+        r.push_back({"POST", R("/api/heartbeat"), [](auto&, auto&, auto&) {
+                     g_last_heartbeat_ms = now_ms();
+                     g_has_heartbeat = true;
+                     return "{\"ok\":true}"; }});
+    r.push_back({"POST", R("/api/shutdown"), [](auto&, auto&, auto&) {
+                     g_last_heartbeat_ms = now_ms() - 30000;
+                     return "{\"ok\":true}"; }});
     r.push_back({"GET", R("/api/health"), [](auto&, auto&, auto&) {
                      return std::string("{\"ok\":true,\"app\":\"eden-node\",\"version\":\"") + kAppVersion + "\",\"engine\":\"" + nb_version() + "\"}"; }});
     r.push_back({"GET", R("/api"), [](auto&, auto&, auto&) { return describe_json(); }});
@@ -1143,7 +1158,7 @@ static bool eden_node_running(int port) {
     return ok;
 }
 
-static std::atomic<bool> g_stop{false};
+
 
 static void accept_loop(sock_t ls) {
     while (!g_stop) {
