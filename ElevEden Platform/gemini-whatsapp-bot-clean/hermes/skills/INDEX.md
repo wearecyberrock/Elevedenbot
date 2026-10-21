@@ -15,6 +15,8 @@ Read this list first. Open a skill's `SKILL.md` only when it matches the job. Su
 - **burmonte-customer-communication**: Sales closing SOP and high-conversion communication playbook for BURMONTE Blueprint Academy.
 - **chappa-defensive-triage** (antigravity): Use when running Chappa Super OSINT or defense scans (God's Red Eye, defense guard, nmap, exiftool).
 - **code-review-and-quality**: Conducts multi-axis code review.
+- **context-and-skills-playbook** (all): Use when setting up or tuning an AI agent, deciding what belongs in AGENTS.md versus a skill, or when an agent keeps getting a workflow wrong.
+- **convert-to-skill** (all): Use when turning anything into a reusable skill: a video transcript, article, document, SOP, chat, notes or a finished task.
 - **debugging-and-error-recovery**: Guides systematic root-cause debugging.
 - **eden-whatsapp-bridge**: Multi-channel WhatsApp QR bridge, context-aware wake-word router ("Hey Eden", "Yow Eden"), and "[Eden]" / "Mr.
 - **eden-whatsapp-reliability**: When diagnosing why the Eden WhatsApp bridge is not replying, delivering or reading correctly.
