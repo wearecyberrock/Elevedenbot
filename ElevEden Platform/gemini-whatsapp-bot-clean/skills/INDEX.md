@@ -21,6 +21,7 @@ Read this list first. Open a skill's `SKILL.md` only when it matches the job. Su
 - **eden-whatsapp-bridge**: Multi-channel WhatsApp QR bridge, context-aware wake-word router ("Hey Eden", "Yow Eden"), and "[Eden]" / "Mr.
 - **eden-whatsapp-reliability**: When diagnosing why the Eden WhatsApp bridge is not replying, delivering or reading correctly.
 - **git-workflow-and-versioning**: Structures git workflow practices.
+- **glitch-reveal-video** (claude): Use when making a short vertical intro, logo reveal or profile-rebrand video for TikTok, Reels or Shorts in a dark, electric, Spider-Verse-style glitch look: a bio counting to 100%, a logo forming with halftone reveals, 
 - **mistake-to-skill** (hermes): Use weekly, or when the same mistake or lesson appears more than twice.
 - **planning-and-task-breakdown**: Breaks work into ordered tasks.
 - **quantgent-paper-review** (claude): Use before anyone proposes real-money trading in Quantgent, or when reporting strategy results.
