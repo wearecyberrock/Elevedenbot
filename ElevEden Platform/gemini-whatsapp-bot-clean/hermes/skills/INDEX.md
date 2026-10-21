@@ -34,4 +34,5 @@ Read this list first. Open a skill's `SKILL.md` only when it matches the job. Su
 - **social-media-analytics**: Turns a social media analytics export into an evidence-based read: verified totals, top and bottom posts compared fairly, patterns, five recommendations and a 7-day test plan.
 - **spec-driven-development**: Creates specs before coding.
 - **test-driven-development**: Drives development with tests using the red-green-refactor loop.
+- **vigil-server-defender** (vigil): Use when Vigil protects the Eden server: a security alert, a Chappa defence audit, a login-attack pattern, an exposed port or any response action.
 - **vps-health-check** (hermes): Use for the routine check of the Eden server, or when someone says Eden is slow, down or not replying.

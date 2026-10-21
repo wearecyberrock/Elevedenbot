@@ -558,6 +558,12 @@ class EdenWhatsAppBridge {
     // This method can also be called directly: never authorize a group alias.
     if (String(targetChatId || '').endsWith('@g.us')) return;
     const approvalChatId = isSelfText && myNumber ? myNumber + '@c.us' : targetChatId;
+    // Vigil (the security agent): "approve V-3", "deny V-3", "vigil pending". Only the verified owner gets this far.
+    if (typeof this.vigilHook === 'function') {
+      let vigilReply = null;
+      try { vigilReply = this.vigilHook(body); } catch {}
+      if (vigilReply) { if (canReply()) await this.sendChatReply(targetChatId, vigilReply); return; }
+    }
     const approvalCommand = parseOwnerApproval(body);
     if (approvalCommand) {
       try { return await this.handleApprovalCommand(approvalCommand, approvalChatId, targetChatId, canReply); }
