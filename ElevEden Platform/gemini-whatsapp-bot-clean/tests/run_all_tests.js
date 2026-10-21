@@ -107,6 +107,7 @@ const TEST_SCRIPTS = [
   { name: 'Angel Agent Task Board', file: 'test_angel.js' },
   { name: 'Angel Network (live node map of Eden)', file: 'test_angel_network.js' },
   { name: 'Angel Runner and Eden Mount', file: 'test_angel_runner.js' },
+  { name: 'Skills Library', file: 'test_skills.js' },
   { name: 'Eden Speed and Rich Output', file: 'test_eden_speed_and_output.js' },
   { name: 'Eden HUD Layout', file: 'test_eden_hud.js' },
   { name: 'Eden Apps (Betta File Explorer listing, install steps and download)', file: 'test_eden_apps.js' },

@@ -97,3 +97,8 @@ Angel tasks (exported to `angel/TASKS.md`): T-001 phase 1 (hermes); T-002 review
 1. Approve phase 1 so Hermes can propose it on the VPS.
 2. mcpmarket: do you want it connected on the VPS? If yes, run `hermes mcp login mcpmarket` yourself (OAuth sign-in is not something an agent does for you), then Hermes lists the tools it exposes and proposes which to allow.
 3. Should Hermes see the Burmonte sales skill, or should it stay only with the client bot?
+
+## 8. Status (2026-10-20)
+Done and pushed: phase 1 (canonical `skills/`, `scripts/sync-skills.js`, `tests/test_skills.js`); skills 1-8 and 10 written; 8 addyosmani skills imported (pinned, reviewed, MIT licence kept in `skills/third-party/`); `social-media-analytics` adopted; Burmonte sales skill is visible to Hermes and all agents (decision: both). MCP plan in `docs/MCP_PLAN.md`.
+Still open: mcpmarket login (owner), MCP phase 1 proposal (Hermes, T-008), Codex review of social-media-analytics for ElevEden inputs (T-006), `last_verified` dates and a weekly stale-skill check (phase 3).
+To change a skill: edit `skills/<name>/SKILL.md`, run `node scripts/sync-skills.js`, run `node tests/test_skills.js`.
