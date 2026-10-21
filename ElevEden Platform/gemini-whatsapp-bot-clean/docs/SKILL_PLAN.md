@@ -4,11 +4,20 @@ Status: plan only. No code or server change is made by this document. Hermes pro
 
 ## 1. What was analysed
 
-Source folder `Desktop/skill list` was handed over as the skill list. On inspection it holds nothing usable:
-- `skill_database.txt` is empty (0 bytes).
-- `SKILL.md` is a one-line pointer to `marketing-skill/skills/social-media-analyzer/SKILL.md`, a path that does not exist on this machine.
+Source: `Desktop/skill list/skill_database.txt`. It lists these sources:
 
-So the real skills that exist today were analysed instead:
+| Source | What it is | Verdict |
+|---|---|---|
+| `addyosmani/agent-skills` | MIT, original, very popular. 24 engineering skills (spec-driven development, TDD, code review, security and hardening, debugging, CI/CD, git workflow, shipping and launch, planning, context engineering, observability and more) plus hooks, evals and plugin files for Claude, Codex, Gemini and OpenCode. | **Adopt selectively.** Best fit for Hermes and the other agents. Copy only chosen skills, pinned to a commit, and review each (see section 3). |
+| `mcpmarket` via `hermes mcp add ... --auth oauth` | A hosted MCP marketplace that needs an OAuth login. | **Hold.** Logging in is yours to do (`hermes mcp login mcpmarket`). It adds third-party tools to the server, so Hermes may use it only after a proposal and your Yes, with the tools it exposes listed first. |
+| `wearecyberrock/servers` | Your fork of the official MCP reference servers. | **Reference only.** Pick individual servers (filesystem, git, fetch, memory) as needed; do not deploy the whole fork. |
+| `wearecyberrock/mermaid` | Your fork of Mermaid (diagrams from text). | **Use as a library** for architecture and Angel flow diagrams in docs; no skill needed beyond a short how-to. |
+| `wearecyberrock/crewAI` | Your fork of CrewAI (multi-agent framework). | **Do not adopt now.** Angel already does delegation; a second orchestrator would duplicate it and add cost. Revisit if Angel hits limits. |
+| `social-media-analytics` (text in the file) | A complete skill: evidence-based analysis of post-performance exports, never invents metrics. | **Adopted.** Saved as `skills/social-media-analytics/SKILL.md` unchanged. |
+
+The old pointer file `Desktop/skill list/SKILL.md` (to a missing `marketing-skill` path) is superseded by this.
+
+The skills that already exist in the repo today:
 
 | Skill / procedure | Where | Type | Notes |
 |---|---|---|---|
@@ -24,7 +33,7 @@ So the real skills that exist today were analysed instead:
 3. **No quality bar or owner.** Nothing says who maintains a skill, when it was last verified, or what happens when it goes stale.
 4. **Hermes has only one skill**, while it is the agent that watches the server day and night.
 5. **No link between mistakes and skills.** The platform already logs mistakes and lessons (learning loop); lessons that repeat should become skills, but nothing does that.
-6. **Missing pointer target.** The social-media-analyzer skill referenced in the folder was never added.
+6. **Third-party skills are untrusted input.** A skill is instructions an agent follows, so each imported skill needs a review for hidden commands, outbound calls and permission overreach before it is used.
 
 ## 3. Standard (one format everywhere)
 
@@ -60,7 +69,8 @@ Rules:
 | 6 | `bot-reply-audit` | claude | Replay stress-test customers and score replies; flag regressions after prompt or code changes. |
 | 7 | `release-review` | claude | Review checklist before push: tests, secrets scan, file overlap. |
 | 8 | `chappa-defensive-triage` | antigravity | Standard flow for Super OSINT / defense scans with scope note and audit log. |
-| 9 | `social-media-analyzer` | codex | TikTok/Instagram content analysis for ElevEden Media Marketing (the skill the empty folder pointed to). Needs a source decision first, see section 7. |
+| 9 | `social-media-analytics` | codex | Already supplied. Review it and add ElevEden-specific inputs (TikTok exports, the Media Marketing client list). |
+| 11 | Selected `addyosmani/agent-skills` | all | Start with: `spec-driven-development`, `planning-and-task-breakdown`, `test-driven-development`, `code-review-and-quality`, `debugging-and-error-recovery`, `security-and-hardening`, `git-workflow-and-versioning`, `shipping-and-launch`. Pin the commit, keep the MIT licence file, review before use. |
 | 10 | `quantgent-paper-review` | claude | Review paper-trading results honestly before any real-money request. Real money always needs Master Russell's approval. |
 
 ## 5. How Hermes uses this (VPS)
@@ -81,10 +91,9 @@ Rules:
 **Phase 3: feedback loop**
 - Weekly (Hermes schedule): list lessons that repeated 3+ times, propose a skill for each; mark skills not verified in 60 days as stale.
 
-Angel tasks (exported to `angel/TASKS.md`): T-001 phase 1 (hermes); T-002 review (claude); T-003 chappa-defensive-triage (antigravity); T-004 bot-reply-audit, release-review, quantgent-paper-review (claude); T-005 angel-propose-and-apply, vps-health-check, mistake-to-skill (hermes); T-006 social-media-analyzer (codex, blocked on the decision below). If the VPS board already has other tasks the ids may differ, so match by title.
+Angel tasks (exported to `angel/TASKS.md`): T-001 phase 1 (hermes); T-002 review (claude); T-003 chappa-defensive-triage (antigravity); T-004 bot-reply-audit, release-review, quantgent-paper-review (claude); T-005 angel-propose-and-apply, vps-health-check, mistake-to-skill (hermes); T-006 review and adapt social-media-analytics (codex), T-007 import selected addyosmani skills (claude). If the VPS board already has other tasks the ids may differ, so match by title.
 
 ## 7. Open decisions for Master Russell
-
-1. The `skill list` folder was empty. Do you want to add the real skill files (or the `marketing-skill` repo) to it? Until then skill #9 waits.
-2. Do you want the Burmonte sales skill visible to Hermes, or kept only for the client bot?
-3. Approve phase 1 so Hermes can propose it on the VPS.
+1. Approve phase 1 so Hermes can propose it on the VPS.
+2. mcpmarket: do you want it connected on the VPS? If yes, run `hermes mcp login mcpmarket` yourself (OAuth sign-in is not something an agent does for you), then Hermes lists the tools it exposes and proposes which to allow.
+3. Should Hermes see the Burmonte sales skill, or should it stay only with the client bot?

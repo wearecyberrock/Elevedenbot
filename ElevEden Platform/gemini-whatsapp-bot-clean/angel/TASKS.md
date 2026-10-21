@@ -271,3 +271,6 @@ Follow docs/SKILL_PLAN.md section 6. Hermes must send this as a proposal and wai
 - Wait for: T-001
 
 (no details)
+
+- T-007 [for claude] Import selected addyosmani/agent-skills (pin commit, keep MIT licence, review each) - files: skills/. See docs/SKILL_PLAN.md.
+- T-006 now reads: review and adapt skills/social-media-analytics (codex).
