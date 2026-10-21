@@ -97,3 +97,16 @@ tests it, commits/pushes to `main`, and restarts `eleveden`.
 - **No stand-ins:** never replace a real feature with a mock or a fake (e.g. the God's Eye globe is the real built
   viewer in `modules/chappa-bot/viewer/gods-eye-build`). If something cannot work, say so in the log/board.
 - Use the Angel board like every agent (`node angel/angel.js check hermes`).
+
+## Vigil (security operations on the server)
+
+Vigil (an open-source agentic AI SOC, Apache-2.0, our fork `wearecyberrock/vigil`) runs on the server next to Eden as its
+own Docker stack. Agent id: `vigil`. It lives in this repo as the git submodule `vigil/`. Setup, safe settings and
+update steps are in `docs/VIGIL.md`.
+
+- **Watch and propose, never act alone:** auto-response off, every action needs the owner's approval, dry-run on until
+  the owner lifts it (`DAEMON_AUTO_RESPONSE=false`, `DAEMON_FORCE_APPROVAL=true`, `DAEMON_DRY_RUN=true`).
+- **Doesn't touch Eden:** no edits to ElevEden code, `.env` files, systemd, the firewall or SSH. A fix it recommends goes
+  through `node angel/angel.js propose vigil ...` and waits for **Yes**, like Hermes.
+- **Defensive only, local only:** it binds to 127.0.0.1 (console through an SSH tunnel), protects only systems we own or are
+  authorised for, and never sends customer data to an unapproved LLM. Its secrets stay in `vigil/.env` on the server.

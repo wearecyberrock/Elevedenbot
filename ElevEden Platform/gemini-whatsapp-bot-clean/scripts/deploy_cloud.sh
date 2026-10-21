@@ -53,7 +53,7 @@ if [ "$packages_changed" = "1" ]; then
     exit 1
   fi
 fi
-needs_restart="$(echo "$changed" | grep -vE '^(public/|modules/[^/]+/public/|docs/|tests/|angel/TASKS\.md$|angel/cloud/|[^/]+\.md$|\.agents/)' | grep -v '^$' || true)"
+needs_restart="$(echo "$changed" | grep -vE '^(public/|modules/[^/]+/public/|docs/|tests/|angel/TASKS\.md$|angel/cloud/|[^/]+\.md$|\.agents/|vigil$)' | grep -v '^$' || true)"
 if [ -n "$needs_restart" ] || [ "${FORCE_RESTART:-0}" = "1" ]; then
   if sudo systemctl restart eleveden && sleep 4 && systemctl is-active --quiet eleveden; then
     echo "ElevEden restarted cleanly."
