@@ -14,6 +14,9 @@ const norm = (b) => b.toString('utf8').replace(/\r\n/g, '\n');
 
 function sync({ check = false } = {}) {
   const stale = [];
+  if (!check) fs.writeFileSync(path.join(SRC, 'INDEX.md'), require('./build-skill-index').build()); // keep the index current
+  const rootFiles = ['INDEX.md'];
+  for (const f of rootFiles) for (const t of TARGETS) { const to = path.join(t, f), from = path.join(SRC, f); if (fs.existsSync(to) && norm(fs.readFileSync(from)) === norm(fs.readFileSync(to))) continue; stale.push(path.relative(ROOT, to)); if (!check) { fs.mkdirSync(t, { recursive: true }); fs.copyFileSync(from, to); } }
   for (const name of skillDirs()) for (const t of TARGETS) for (const f of files(path.join(SRC, name))) {
     const from = path.join(SRC, name, f), to = path.join(t, name, f);
     const same = fs.existsSync(to) && norm(fs.readFileSync(from)) === norm(fs.readFileSync(to));

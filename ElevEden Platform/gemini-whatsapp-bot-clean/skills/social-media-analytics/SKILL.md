@@ -1,6 +1,6 @@
 ---
 name: social-media-analytics
-description: Turns a social media analytics export into an evidence-based read on what actually performed — verified totals, top and bottom posts compared fairly, the patterns behind them, and five recommendations with a 7-day test plan. Never invents a metric it was not given. Use when the user pastes or uploads post performance data and asks to analyze social media performance, find which posts performed best, read Instagram or Facebook Page insights, check engagement rate, or build a social media performance report.
+description: Turns a social media analytics export into an evidence-based read: verified totals, top and bottom posts compared fairly, patterns, five recommendations and a 7-day test plan. Never invents a metric. Use when the user shares post performance data or asks which posts performed best.
 ---
 
 # 📊 Your Social Media Performance Analyst

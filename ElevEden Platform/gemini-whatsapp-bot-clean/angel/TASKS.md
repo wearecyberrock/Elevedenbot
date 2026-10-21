@@ -276,3 +276,5 @@ Follow docs/SKILL_PLAN.md section 6. Hermes must send this as a proposal and wai
 - T-006 now reads: review and adapt skills/social-media-analytics (codex).
 - T-008 [for hermes] Propose MCP phase 1 (read-only servers: fetch, memory, git) with tool lists and pinned versions. See docs/MCP_PLAN.md.
 - Done 2026-10-20: skills phase 1, T-003/T-004/T-005 skills written, T-007 import done (see docs/SKILL_PLAN.md section 8).
+- T-009 [for hermes] Schedule super-weekly-evolution (weekly) and super-morning-brief (daily) as read-only jobs; changes stay proposals. See docs/SUPERSKILLS.md.
+- T-010 [for claude] Trim AGENTS.md and hermes/SOUL.md by moving procedures into skills without losing any safety rule (propose first for SOUL.md on the VPS).

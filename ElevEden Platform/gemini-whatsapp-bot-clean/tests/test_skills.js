@@ -20,6 +20,15 @@ for (const n of names) {
   assert(!RISKY.test(text), n + ': contains a risky instruction');
 }
 for (const required of ['angel-propose-and-apply', 'vps-health-check', 'mistake-to-skill', 'safe-production-deployment', 'eden-whatsapp-bridge', 'burmonte-customer-communication', 'social-media-analytics']) assert(names.includes(required), 'missing skill ' + required);
+const { parse, build } = require('../scripts/build-skill-index');
+const parsed = names.map(parse);
+const supers = parsed.filter((p) => p.type === 'superskill');
+assert(supers.length >= 4, 'expected the superskills');
+for (const sk of supers) { assert(sk.chain.length >= 1, sk.name + ': a superskill needs a chain'); for (const c of sk.chain) assert(names.includes(c), sk.name + ': chain refers to a missing skill ' + c); assert(!sk.chain.includes(sk.name), sk.name + ': cannot chain itself'); }
+for (const required of ['skill-from-run', 'skill-improve']) assert(names.includes(required), 'missing meta skill ' + required);
+assert.equal(fs.readFileSync(path.join(SRC, 'INDEX.md'), 'utf8').split(String.fromCharCode(13)).join(''), build(),'skills/INDEX.md is out of date; run node scripts/sync-skills.js');
+const ownSkills = parsed.filter((p) => !/^(spec-driven|planning-and|test-driven|code-review-and|debugging-and|security-and|git-workflow|shipping-and)/.test(p.name));
+for (const p of ownSkills) assert(p.chars <= 420, p.name + ': description is ' + p.chars + ' chars; descriptions are loaded every turn, keep them short');
 assert.deepEqual(sync({ check: true }), [], 'agent copies of skills are out of date; run node scripts/sync-skills.js');
 assert(fs.existsSync(path.join(SRC, 'third-party', 'addyosmani-agent-skills.LICENSE')), 'keep the MIT licence for imported skills');
 console.log('PASS: ' + names.length + ' skills have valid front matter, no secrets, and the Hermes and agent copies match skills/.');
