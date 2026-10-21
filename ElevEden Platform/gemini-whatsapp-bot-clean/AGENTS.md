@@ -50,6 +50,7 @@ Angel stops agents doing the same task. Git still decides whose commit lands fir
 - Do not commit `angel/board.json` (it is local state and git-ignored). `node angel/angel.js export` writes a readable `angel/TASKS.md` snapshot if another agent needs to read it from the repo.
 - If a command prints an error, read it; it says what to do. Do not edit `board.json` by hand.
 - The dashboard the user watches is `node angel/server.js` (http://localhost:3000/angel). It shows what each agent is doing, so keep your claims and notes accurate.
+- **Spend tokens carefully** (`skills/token-efficiency`): one task per session, compact or restart before about 80% full, read narrowly, and cache stable prompt prefixes in code that calls a model.
 
 ## Cloud agents (Codex / GPT Pro in ChatGPT)
 
