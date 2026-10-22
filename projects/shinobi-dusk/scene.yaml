@@ -1,0 +1,331 @@
+carmic: 1
+name: shinobi-dusk
+fps: 30
+duration: 12
+format: horizontal
+background: "#050720"
+skill: "Anime wallpaper motion graphic: an original shinobi silhouetted against
+  a giant dusk moon, chakra orb in hand. Shonen-ninja style (orange and blue),
+  Spider-Verse doubling. Made only from Carmic skills."
+music:
+  bpm: 120
+  root: D
+  vol: 0.75
+cues:
+  - t: 0
+    kind: calm
+    skill: dusk ambience and wind
+  - t: 2.4
+    kind: build
+    skill: tension as the shinobi appears
+  - t: 4.2
+    kind: hit
+    skill: the orb ignites
+  - t: 6
+    kind: drop
+    skill: "full beat: speed lines, lightning, kanji slam"
+  - t: 10
+    kind: calm
+    skill: wallpaper hold
+  - t: 11.7
+    kind: end
+camera:
+  keys:
+    - t: 0
+      x: -150
+      y: -170
+      zoom: 1.7
+      rotY: -4
+    - t: 3
+      x: 0
+      y: 0
+      zoom: 1
+      rotY: 0
+      skill: pull back from the moon to the wide shot
+    - t: 6
+      zoom: 1.03
+      fx: shake
+    - t: 9
+      rotY: 5
+      zoom: 1.06
+    - t: 12
+      rotY: 2
+      zoom: 1.1
+layers:
+  - id: sky
+    name: Sky
+    src: assets/sky.png
+    bg: true
+    lock: true
+    scale: 1.5
+    z: 900
+    keys: []
+  - id: moon
+    name: Moon
+    src: assets/moon.png
+    bg: true
+    x: -225
+    y: -255
+    z: 700
+    scale: 1.55
+    fx:
+      halftone: 0.25
+    motion:
+      pulse: 0.012
+    keys: []
+  - id: clouds
+    name: Clouds
+    src: assets/clouds.png
+    bg: true
+    y: -271
+    z: 500
+    scale: 1.35
+    opacity: 0.9
+    motion:
+      drift:
+        - -14
+        - 0
+    keys: []
+  - id: mountains
+    name: Mountains
+    src: assets/mountains.png
+    bg: true
+    y: 225
+    z: 350
+    keys: []
+  - id: village
+    name: Village
+    src: assets/village.png
+    bg: true
+    y: 195
+    z: 180
+    keys: []
+  - id: embers
+    name: Embers
+    type: particles
+    shape: dot
+    count: 70
+    area:
+      - 2400
+      - 1300
+    vel:
+      - -60
+      - -110
+    size:
+      - 3
+      - 7
+    colors:
+      - "#ffd27a"
+      - "#ff7a2f"
+    blend: add
+    z: 100
+    keys: []
+  - id: ridge
+    name: Roof ridge
+    src: assets/ridge.png
+    bg: true
+    y: 400
+    keys: []
+  - id: ninja
+    name: Shinobi
+    src: assets/ninja.png
+    x: -230
+    y: -117
+    scale: 1
+    fx:
+      fade: halftone
+    motion:
+      hop:
+        - 3
+        - 0.5
+        - 0
+    skill: Original shinobi. Dissolves in through halftone dots, then holds a heroic
+      pose.
+    keys:
+      - t: 1.8
+        reveal: 0
+      - t: 2.8
+        reveal: 1
+  - id: scarf-pivot
+    name: Scarf pivot
+    type: group
+    parent: ninja
+    x: 70
+    y: -188
+    motion:
+      swing:
+        - 9
+        - 0.9
+        - 0
+    skill: The pivot sits where the scarf is tied, so it streams from the neck.
+    keys: []
+  - id: scarf
+    name: Scarf
+    src: assets/scarf.png
+    parent: scarf-pivot
+    x: -250
+    y: 92
+    motion:
+      swing:
+        - 4
+        - 1.7
+        - 0.3
+    keys: []
+  - id: orb
+    name: Chakra orb
+    src: assets/orb.png
+    parent: ninja
+    x: 298
+    y: -150
+    fx:
+      doubling: 3
+    motion:
+      spin: 300
+      pulse: 0.06
+    keys:
+      - t: 3.8
+        scale: 0
+      - t: 4.2
+        scale: 0.42
+        ease: back
+        fx: flash
+        skill: the orb ignites
+      - t: 5.95
+        scale: 0.42
+      - t: 6
+        scale: 0.5
+        fx: punch
+      - t: 7
+        scale: 0.42
+  - id: orb-bolts
+    name: Orb lightning
+    type: lightning
+    parent: ninja
+    x: 298
+    y: -150
+    ring: 115
+    bolts: 5
+    color: "#7af4ff"
+    width: 3
+    keys:
+      - t: 4.15
+        opacity: 0
+      - t: 4.2
+        opacity: 1
+        ease: hold
+  - id: strike
+    name: Lightning strike
+    type: lightning
+    parent: ninja
+    points:
+      - 298
+      - -150
+      - 1100
+      - -900
+    color: "#bff6ff"
+    width: 5
+    keys:
+      - t: 5.95
+        opacity: 0
+      - t: 6
+        opacity: 1
+        ease: hold
+      - t: 6.5
+        opacity: 1
+      - t: 6.7
+        opacity: 0
+  - id: kanji
+    name: Kanji 忍
+    type: text
+    text: 忍
+    font: Yu Mincho
+    size: 520
+    color: "#fff3e6"
+    bubble: false
+    x: 600
+    y: -60
+    z: -50
+    fx:
+      doubling: 7
+    keys:
+      - t: 0.9
+        scale: 1.5
+        opacity: 0
+      - t: 1.3
+        scale: 1
+        opacity: 1
+        ease: back
+        fx: glitch
+      - t: 5.95
+        scale: 1
+      - t: 6
+        scale: 1.15
+        fx: punch
+      - t: 6.4
+        scale: 1
+  - id: subtitle
+    name: Subtitle
+    type: text
+    text: SHINOBI · AT DUSK
+    font: Space Mono
+    size: 36
+    color: "#ffb347"
+    bubble: false
+    x: 600
+    y: 250
+    z: -50
+    cps: 16
+    typeAt: 1.6
+    decode: true
+    keys: []
+  - id: speedlines
+    name: Speed lines
+    src: assets/speedlines.png
+    z: -100
+    fx:
+      doubling: 4
+    keys:
+      - t: 0
+        opacity: 0
+      - t: 4.15
+        opacity: 0
+      - t: 4.2
+        opacity: 0.8
+        ease: hold
+      - t: 4.5
+        opacity: 0
+      - t: 5.95
+        opacity: 0
+      - t: 6
+        opacity: 1
+        ease: hold
+        fx: glitch
+      - t: 6.9
+        opacity: 0.6
+      - t: 7.4
+        opacity: 0
+  - id: leaves
+    name: Leaves
+    type: particles
+    shape: leaf
+    count: 45
+    area:
+      - 2400
+      - 1300
+    vel:
+      - -380
+      - 110
+    sway: 40
+    spin: 160
+    size:
+      - 14
+      - 28
+    colors:
+      - "#ff8a3d"
+      - "#ffb347"
+      - "#d4502a"
+      - "#3a1840"
+    z: -150
+    fx:
+      doubling: 2
+    keys: []

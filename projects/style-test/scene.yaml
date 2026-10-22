@@ -1,0 +1,133 @@
+carmic: 1
+name: style-test
+fps: 30
+duration: 6
+format: vertical
+background: "#120a24"
+camera:
+  keys:
+    - t: 0
+      zoom: 3.06
+      x: -46
+      y: -25
+    - t: 1.5
+      zoom: 1.6
+      ease: back
+      fx: punch
+    - t: 2.4
+      x: 0
+      y: 0
+      zoom: 1
+      fx: glitch
+layers:
+  - id: agentshak
+    name: AgentShak logo
+    src: assets/agentshak.png
+    y: -1337
+    scale: 0.7
+    fx:
+      halftone: 0.8
+      dot: 9
+      doubling: 6
+      float: 16
+      twos: true
+    keys: []
+    x: 14
+  - id: august
+    name: August logo (locked, on top)
+    src: assets/august.png
+    y: 589
+    opacity: 0.5
+    keys:
+      - t: 3.1
+        x: -7
+        y: 441
+        scale: 1.699
+        rot: 0
+        opacity: 0.5
+      - t: 3.6666666666666665
+        x: -7
+        y: 610
+        scale: 1.699
+        rot: 0
+        opacity: 0.5
+    x: 21
+    scale: 1.699
+    skill: make it have an electric effect
+    fx:
+      glitch: 1
+      float: 4
+      twos: true
+  - id: bubble
+    name: Speech bubble
+    type: text
+    text: Yo! Welcome to Carmic.
+    y: -500
+    cps: 20
+    typeAt: 0.5
+    keys:
+      - t: 0.2
+        scale: 0
+      - t: 0.5
+        scale: 1
+        ease: back
+        fx: doubling
+        x: -76
+        y: -432
+      - t: 0.8
+        x: -13
+        y: -485
+        scale: 1
+    fx:
+      halftone: 1
+      glitch: 1
+  - id: bubble-2
+    name: test me out
+    type: text
+    text: |+
+      hi how are you is this cool
+
+    size: 64
+    cps: 24
+    typeAt: 3.967
+    keys:
+      - t: 3.067
+        x: 21
+        y: -148
+        scale: 0.957
+        rot: -3.2
+      - t: 3.667
+        scale: 1.09
+        rot: -3.2
+        x: 21
+        y: -148
+      - t: 3.967
+        scale: 1
+        ease: back
+    color: "#000000"
+    fx:
+      halftone: 0.7
+      doubling: 3
+      glitch: 0.9
+      float: 6
+      twos: true
+    skill: make the text fly in
+music:
+  bpm: 120
+  root: E
+  vol: 0.8
+cues:
+  - t: 0
+    kind: calm
+    skill: moody intro
+  - t: 1
+    kind: build
+    skill: tension as the bubble types
+  - t: 2
+    kind: drop
+    skill: full beat when the camera punches in
+  - t: 4.5
+    kind: breath
+  - t: 5
+    kind: hit
+    skill: final sting

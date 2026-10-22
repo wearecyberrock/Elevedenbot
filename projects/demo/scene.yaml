@@ -1,0 +1,69 @@
+carmic: 1
+name: demo
+fps: 30
+duration: 5
+format: vertical
+background: "#05060a"
+skill: Demo. Two logos meet in the middle. Dark electric mood with Spider-Verse
+  energy.
+camera:
+  keys:
+    - t: 0
+      zoom: 1
+    - t: 1.533
+      x: 0
+      y: 0
+      zoom: 1.35
+      rot: 0
+    - t: 5
+      zoom: 1.12
+      skill: slow push-in for tension
+layers:
+  - id: august
+    name: August logo
+    src: assets/august.png
+    skill: Melbourne's brand. Never recolour or distort it. remove background
+    keys:
+      - t: 0
+        x: -700
+        y: -380
+        rot: -12
+        opacity: 0
+      - t: 1.2
+        x: 0
+        y: -380
+        rot: 0
+        opacity: 1
+        ease: back
+        skill: lands with an impact sound
+      - t: 4.7
+        x: 13
+        y: -134
+        scale: 1.932
+  - id: agentshak
+    name: AgentShak logo
+    src: assets/agentshak.png
+    keys:
+      - t: 1
+        x: 700
+        y: 420
+        scale: 0.4
+        opacity: 0
+      - t: 1.533
+        x: 4
+        y: 219
+        scale: 0.736
+      - t: 2.4
+        x: 0
+        y: 420
+        scale: 0.55
+        opacity: 1
+        ease: elastic
+        skill: glitch hit here once the style pack exists
+      - t: 4.233333333333333
+        x: 138
+        y: -382
+      - t: 4.7
+        x: -920
+        y: -357
+    lock: true

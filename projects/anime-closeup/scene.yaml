@@ -1,0 +1,419 @@
+carmic: 1
+name: anime-closeup
+fps: 30
+duration: 8
+format: vertical
+background: "#000000"
+skill: "Anime motion-comic close-up of an original character (Kaito): fiery eye,
+  spiky navy hair, fanged grin. Drawn in layers, animated in Carmic: blink, brow
+  furrow, the eye ignites, grin, hair sway, speed lines and a DON impact."
+music:
+  bpm: 128
+  root: A
+  vol: 0.75
+cues:
+  - t: 0
+    kind: calm
+    skill: held breath
+  - t: 1.2
+    kind: build
+    skill: rising tension
+  - t: 3
+    kind: drop
+    skill: "impact: the eye ignites, DON"
+  - t: 6.5
+    kind: calm
+    skill: cool hold
+  - t: 7.8
+    kind: end
+camera:
+  keys:
+    - t: 0
+      x: -60
+      y: -40
+      zoom: 1.55
+    - t: 2.8
+      x: -60
+      y: -60
+      zoom: 1.32
+    - t: 3
+      zoom: 1.4
+      use:
+        - node: shock
+          dur: 0.5
+    - t: 3.6
+      x: 0
+      y: 60
+      zoom: 1.08
+      rotY: 3
+    - t: 8
+      x: 20
+      y: 40
+      zoom: 1
+      rotY: -2
+layers:
+  - id: bg
+    name: Background
+    src: assets/bg.png
+    keys:
+      - t: 0
+        reveal: 0
+      - t: 0.6
+        reveal: 1
+    bg: true
+    lock: true
+    scale: 1.4
+    z: 450
+    fx:
+      fade: noise
+  - id: flare
+    name: Flare
+    src: assets/flare.png
+    keys:
+      - t: 0
+        opacity: 0.7
+        scale: 1.3
+      - t: 0.7
+        scale: 1.3
+        opacity: 0.7
+        rot: -5.7
+      - t: 2.95
+        opacity: 0.7
+        scale: 1.3
+      - t: 3.05
+        opacity: 1
+        scale: 1.8
+        fx: flash
+      - t: 3.8
+        opacity: 0.8
+        scale: 1.3
+    bg: true
+    x: 200
+    y: -400
+    z: 300
+    scale: 1.3
+    blend: add
+    motion:
+      pulse: 0.05
+  - id: char
+    name: Kaito
+    type: group
+    x: -90
+    y: 740
+    fx:
+      fade: halftone
+    motion:
+      hop:
+        - 5
+        - 0.45
+        - 0
+    skill: The pivot is at the neck, so the head tilts naturally.
+    keys:
+      - t: 0.3
+        reveal: 0
+        rot: 0
+      - t: 1.1
+        reveal: 1
+      - t: 4.5
+        rot: -1.5
+      - t: 8
+        rot: 0.5
+  - id: hair_back
+    name: Back hair
+    src: assets/hair_back.png
+    keys: []
+    parent: char
+    x: 90
+    y: -740
+    motion:
+      swing:
+        - 0.4
+        - 0.5
+        - 0.2
+    fx:
+      glitch: 1
+  - id: face
+    name: Face
+    src: assets/face.png
+    keys: []
+    parent: char
+    x: 90
+    y: -740
+  - id: collar
+    name: Collar
+    src: assets/collar.png
+    keys: []
+    parent: char
+    x: 90
+    y: -740
+    fx:
+      halftone: 0.7
+  - id: eye
+    name: Eye
+    src: assets/eye.png
+    keys:
+      - t: 0
+        sy: 1
+        scale: 1
+        hue: 0
+        bright: 1
+      - t: 1.55
+        sy: 1
+      - t: 1.62
+        sy: 0.08
+      - t: 1.72
+        sy: 1
+      - t: 2.9
+        hue: 0
+        bright: 1
+        scale: 1
+      - t: 3.02
+        hue: -22
+        bright: 1.35
+        scale: 1.08
+        ease: back
+        use:
+          - node: impact
+            dur: 0.5
+          - node: double
+            dur: 0.9
+      - t: 4
+        hue: -10
+        bright: 1.15
+        scale: 1
+      - t: 5.2
+        sy: 1
+      - t: 5.27
+        sy: 0.08
+      - t: 5.37
+        sy: 1
+    parent: char
+    x: 30
+    y: -770
+    skill: "Blinks by squashing (sy). At the impact it ignites: redder, brighter,
+      doubled."
+  - id: brow
+    name: Brow
+    src: assets/brow.png
+    keys:
+      - t: 0
+        y: -958
+        rot: 0
+      - t: 2.6
+        y: -958
+        rot: 0
+      - t: 2.85
+        y: -944
+        rot: -3
+        ease: out
+        skill: "the brow furrows: he means it"
+    parent: char
+    x: 5
+    y: -958
+  - id: mouth
+    name: Mouth
+    src: assets/mouth.png
+    keys:
+      - t: 0
+        scale: 0.96
+      - t: 2.85
+        scale: 0.96
+      - t: 3.05
+        scale: 1.07
+        ease: back
+        skill: the grin widens
+      - t: 4
+        scale: 1.03
+      - t: 7.234
+        scale: 1.34
+        rot: 4.7
+    parent: char
+    x: 390
+    y: -270
+  - id: bangs-pivot
+    name: Bangs pivot
+    type: group
+    parent: char
+    x: 90
+    y: -1280
+    motion:
+      swing:
+        - 1
+        - 0.55
+        - 0
+    keys: []
+    scale: 1.255
+  - id: hair_front
+    name: Front hair
+    src: assets/hair_front.png
+    keys: []
+    parent: bangs-pivot
+    x: 0
+    y: 540
+    motion:
+      swing:
+        - 0.3
+        - 1.1
+        - 0.4
+    fx:
+      glitch: 1
+  - id: sparkle
+    name: Eye sparkle
+    type: shape
+    parent: char
+    x: 2
+    y: -808
+    points:
+      - 0
+      - -70
+      - 12
+      - -12
+      - 70
+      - 0
+      - 12
+      - 12
+      - 0
+      - 70
+      - -12
+      - 12
+      - -70
+      - 0
+      - -12
+      - -12
+    color: "#ffffff"
+    blend: add
+    motion:
+      spin: 90
+    keys:
+      - t: 2.95
+        scale: 0
+      - t: 3.08
+        scale: 1.2
+        ease: back
+      - t: 3.7
+        scale: 0
+      - t: 7.234
+        scale: 0
+        rot: 62.2
+        x: 93
+        y: -809
+  - id: speedlines
+    name: Speed lines
+    src: assets/speedlines.png
+    keys:
+      - t: 0
+        opacity: 0
+      - t: 2.95
+        opacity: 0
+      - t: 3
+        opacity: 1
+        ease: hold
+        fx: glitch
+        use:
+          - node: impact
+            dur: 0.7
+      - t: 3.7
+        opacity: 0.5
+      - t: 4.2
+        opacity: 0
+    z: -100
+    scale: 1.5
+    fx:
+      doubling: 4
+  - id: don
+    name: DON
+    type: text
+    text: ドン
+    font: Yu Gothic
+    size: 260
+    color: "#ffffff"
+    bubble: false
+    x: 30
+    y: -520
+    rot: -10
+    z: -80
+    fx:
+      doubling: 8
+    keys:
+      - t: 0.7
+        scale: 0
+        opacity: 1
+        x: -138
+        y: -477
+      - t: 2.95
+        scale: 0
+        opacity: 1
+      - t: 3.1
+        scale: 1.1
+        ease: back
+        fx: punch
+        use:
+          - node: shock
+            dur: 0.4
+          - node: double
+            dur: 0.6
+      - t: 3.9
+        scale: 1
+        opacity: 1
+      - t: 4.3
+        opacity: 0
+  - id: embers
+    name: Embers
+    type: particles
+    shape: dot
+    count: 60
+    area:
+      - 1500
+      - 2400
+    vel:
+      - -40
+      - -140
+    size:
+      - 3
+      - 8
+    colors:
+      - "#ffd27a"
+      - "#ff7a2f"
+      - "#ffffff"
+    blend: add
+    z: -150
+    keys: []
+  - id: name
+    name: Name tag
+    type: text
+    text: // KAITO
+    font: Space Mono
+    size: 44
+    color: "#ffd27a"
+    bubble: false
+    x: 240
+    y: 820
+    cps: 12
+    typeAt: 4.2
+    decode: true
+    keys: []
+  - id: grain
+    name: Film grain
+    src: assets/grain.png
+    keys: []
+    bg: true
+    lock: true
+    scale: 1.5
+    blend: multiply
+    opacity: 0.16
+effects:
+  - id: impact
+    name: Impact glitch
+    kind: glitch
+    amount: 1
+    dur: 0.5
+  - id: double
+    name: Pink double
+    kind: doubling
+    amount: 1
+    dur: 0.8
+  - id: shock
+    name: Shock
+    kind: shake
+    amount: 1
+    dur: 0.4

@@ -1,0 +1,777 @@
+carmic: 1
+name: horse-seasons
+fps: 30
+duration: 12
+format: horizontal
+background: "#0b0b14"
+skill: "A horse gallops while the world runs through spring, summer, autumn and
+  winter. Made only from Carmic skills: shapes, cycles, particles, keyed tint,
+  depth and the 3D camera."
+music:
+  bpm: 132
+  root: E
+  vol: 0.7
+cues:
+  - t: 0
+    kind: calm
+    skill: "spring: light and hopeful"
+  - t: 3
+    kind: build
+    skill: "summer: energy rises"
+  - t: 6
+    kind: drop
+    skill: "autumn: full gallop beat"
+  - t: 9
+    kind: calm
+    skill: "winter: quiet and cold"
+camera:
+  keys:
+    - t: 0
+      rotY: 0
+      zoom: 1
+    - t: 6
+      rotY: 12
+      zoom: 1.05
+      skill: slow 3D orbit shows the depth
+    - t: 12
+      rotY: 0
+      zoom: 1
+layers:
+  - id: sky
+    name: Sky
+    type: rect
+    bg: true
+    lock: true
+    w: 6000
+    h: 3000
+    color: "#ffffff"
+    color2: "#c8d0dc"
+    z: 2000
+    keys:
+      - t: 0
+        tint: "#a8dcff"
+      - t: 2.7
+        tint: "#a8dcff"
+      - t: 3.3
+        tint: "#5ab0ff"
+      - t: 5.7
+        tint: "#5ab0ff"
+      - t: 6.3
+        tint: "#ffb36b"
+      - t: 8.7
+        tint: "#ffb36b"
+      - t: 9.3
+        tint: "#cfd9e6"
+  - id: sun
+    name: Sun
+    type: shape
+    bg: true
+    ellipse:
+      - 90
+      - 90
+    color: "#ffe066"
+    x: 520
+    y: -290
+    z: 1500
+    motion:
+      pulse: 0.04
+    fx:
+      doubling: 4
+    keys:
+      - t: 0
+        opacity: 0.7
+        y: -250
+      - t: 3.3
+        opacity: 1
+        y: -320
+      - t: 6.3
+        opacity: 1
+        y: -300
+      - t: 8.7
+        opacity: 0
+        y: 40
+  - id: hills
+    name: Hills
+    type: particles
+    bg: true
+    shape: hill
+    count: 6
+    area:
+      - 5200
+      - 0
+    y: 170
+    z: 900
+    vel:
+      - -40
+      - 0
+    size:
+      - 700
+      - 1100
+    keys:
+      - t: 0
+        tint: "#7cc67a"
+      - t: 2.7
+        tint: "#7cc67a"
+      - t: 3.3
+        tint: "#3f9a4f"
+      - t: 5.7
+        tint: "#3f9a4f"
+      - t: 6.3
+        tint: "#c4683a"
+      - t: 8.7
+        tint: "#c4683a"
+      - t: 9.3
+        tint: "#eef3f8"
+  - id: trees
+    name: Trees
+    type: particles
+    bg: true
+    shape: tree
+    count: 10
+    area:
+      - 3800
+      - 0
+    y: 240
+    z: 300
+    vel:
+      - -260
+      - 0
+    size:
+      - 180
+      - 300
+    keys:
+      - t: 0
+        tint: "#5fb06a"
+      - t: 2.7
+        tint: "#5fb06a"
+      - t: 3.3
+        tint: "#2f8a40"
+      - t: 5.7
+        tint: "#2f8a40"
+      - t: 6.3
+        tint: "#e07a2a"
+      - t: 8.7
+        tint: "#e07a2a"
+      - t: 9.3
+        tint: "#ffffff"
+  - id: ground
+    name: Ground
+    type: rect
+    bg: true
+    lock: true
+    w: 5000
+    h: 700
+    y: 520
+    color: "#ffffff"
+    color2: "#bdbdbd"
+    keys:
+      - t: 0
+        tint: "#8bd46a"
+      - t: 2.7
+        tint: "#8bd46a"
+      - t: 3.3
+        tint: "#5cb343"
+      - t: 5.7
+        tint: "#5cb343"
+      - t: 6.3
+        tint: "#c98b40"
+      - t: 8.7
+        tint: "#c98b40"
+      - t: 9.3
+        tint: "#f5f8fb"
+  - id: horse
+    name: Horse
+    type: group
+    x: -120
+    y: 175
+    motion:
+      hop:
+        - 10
+        - 2.2
+        - 0
+      swing:
+        - 2.5
+        - 2.2
+        - 0.25
+    fx:
+      halftone: 0.35
+      doubling: 3
+    skill: "Gallop cycle: legs swing on a 4-beat phase pattern, body hops and rocks
+      at 2.2 strides per second."
+    keys: []
+  - id: farHindU
+    name: farHind upper
+    type: shape
+    parent: horse
+    x: -125
+    y: 25
+    points:
+      - -24
+      - -10
+      - 24
+      - -10
+      - 18
+      - 100
+      - -16
+      - 100
+    color: "#2a1a10"
+    stroke: 5
+    strokeColor: "#140b06"
+    motion:
+      swing:
+        - 32
+        - 2.2
+        - 0
+    keys: []
+  - id: farHindL
+    name: farHind lower
+    type: shape
+    parent: farHindU
+    y: 98
+    points:
+      - -13
+      - 0
+      - 13
+      - 0
+      - 10
+      - 88
+      - 18
+      - 108
+      - -18
+      - 108
+      - -10
+      - 88
+    color: "#2a1a10"
+    stroke: 5
+    strokeColor: "#140b06"
+    motion:
+      swing:
+        - 26
+        - 2.2
+        - 0.2
+    keys: []
+  - id: farFrontU
+    name: farFront upper
+    type: shape
+    parent: horse
+    x: 115
+    y: 25
+    points:
+      - -24
+      - -10
+      - 24
+      - -10
+      - 18
+      - 100
+      - -16
+      - 100
+    color: "#2a1a10"
+    stroke: 5
+    strokeColor: "#140b06"
+    motion:
+      swing:
+        - 32
+        - 2.2
+        - 0.45
+    keys: []
+  - id: farFrontL
+    name: farFront lower
+    type: shape
+    parent: farFrontU
+    y: 98
+    points:
+      - -13
+      - 0
+      - 13
+      - 0
+      - 10
+      - 88
+      - 18
+      - 108
+      - -18
+      - 108
+      - -10
+      - 88
+    color: "#2a1a10"
+    stroke: 5
+    strokeColor: "#140b06"
+    motion:
+      swing:
+        - 26
+        - 2.2
+        - 0.65
+    keys: []
+  - id: tail
+    name: Tail
+    type: shape
+    parent: horse
+    x: -205
+    y: -25
+    points:
+      - 0
+      - -12
+      - -70
+      - 8
+      - -150
+      - 95
+      - -110
+      - 40
+      - -60
+      - 32
+      - 0
+      - 16
+    color: "#1e120a"
+    stroke: 4
+    strokeColor: "#140b06"
+    motion:
+      swing:
+        - 14
+        - 2.2
+        - 0.1
+    keys: []
+  - id: body
+    name: Body
+    type: shape
+    parent: horse
+    ellipse:
+      - 190
+      - 82
+    color: "#5a3520"
+    stroke: 6
+    strokeColor: "#140b06"
+    keys: []
+  - id: neck
+    name: Neck
+    type: shape
+    parent: horse
+    points:
+      - 95
+      - -40
+      - 165
+      - -20
+      - 262
+      - -178
+      - 205
+      - -212
+    color: "#5a3520"
+    stroke: 6
+    strokeColor: "#140b06"
+    keys: []
+  - id: mane
+    name: Mane
+    type: shape
+    parent: horse
+    x: 205
+    y: -212
+    points:
+      - 0
+      - 0
+      - -55
+      - 65
+      - -110
+      - 170
+      - -78
+      - 160
+      - -30
+      - 70
+      - 28
+      - 8
+    color: "#1e120a"
+    stroke: 4
+    strokeColor: "#140b06"
+    motion:
+      swing:
+        - 6
+        - 2.2
+        - 0.6
+    keys: []
+  - id: head
+    name: Head
+    type: shape
+    parent: horse
+    x: 250
+    y: -200
+    points:
+      - -45
+      - -30
+      - 0
+      - -55
+      - 95
+      - -15
+      - 108
+      - 12
+      - 72
+      - 28
+      - 0
+      - 12
+      - -42
+      - 8
+    color: "#5a3520"
+    stroke: 6
+    strokeColor: "#140b06"
+    motion:
+      swing:
+        - 5
+        - 2.2
+        - 0.55
+    keys: []
+  - id: ear
+    name: Ear
+    type: shape
+    parent: head
+    points:
+      - -22
+      - -42
+      - -10
+      - -88
+      - 6
+      - -48
+    color: "#5a3520"
+    stroke: 5
+    strokeColor: "#140b06"
+    keys: []
+  - id: eye
+    name: Eye
+    type: shape
+    parent: head
+    x: 40
+    y: -18
+    ellipse:
+      - 7
+      - 7
+    color: "#ffffff"
+    keys: []
+  - id: nearHindU
+    name: nearHind upper
+    type: shape
+    parent: horse
+    x: -110
+    y: 30
+    points:
+      - -24
+      - -10
+      - 24
+      - -10
+      - 18
+      - 100
+      - -16
+      - 100
+    color: "#4a2c18"
+    stroke: 5
+    strokeColor: "#140b06"
+    motion:
+      swing:
+        - 32
+        - 2.2
+        - 0.12
+    keys: []
+  - id: nearHindL
+    name: nearHind lower
+    type: shape
+    parent: nearHindU
+    y: 98
+    points:
+      - -13
+      - 0
+      - 13
+      - 0
+      - 10
+      - 88
+      - 18
+      - 108
+      - -18
+      - 108
+      - -10
+      - 88
+    color: "#4a2c18"
+    stroke: 5
+    strokeColor: "#140b06"
+    motion:
+      swing:
+        - 26
+        - 2.2
+        - 0.32
+    keys: []
+  - id: nearFrontU
+    name: nearFront upper
+    type: shape
+    parent: horse
+    x: 130
+    y: 30
+    points:
+      - -24
+      - -10
+      - 24
+      - -10
+      - 18
+      - 100
+      - -16
+      - 100
+    color: "#4a2c18"
+    stroke: 5
+    strokeColor: "#140b06"
+    motion:
+      swing:
+        - 32
+        - 2.2
+        - 0.57
+    keys: []
+  - id: nearFrontL
+    name: nearFront lower
+    type: shape
+    parent: nearFrontU
+    y: 98
+    points:
+      - -13
+      - 0
+      - 13
+      - 0
+      - 10
+      - 88
+      - 18
+      - 108
+      - -18
+      - 108
+      - -10
+      - 88
+    color: "#4a2c18"
+    stroke: 5
+    strokeColor: "#140b06"
+    motion:
+      swing:
+        - 26
+        - 2.2
+        - 0.77
+    keys: []
+  - id: tufts
+    name: Grass tufts
+    type: particles
+    shape: tuft
+    count: 16
+    area:
+      - 3000
+      - 140
+    y: 440
+    z: -200
+    vel:
+      - -950
+      - 0
+    size:
+      - 40
+      - 80
+    keys:
+      - t: 0
+        tint: "#4f9a3a"
+      - t: 2.7
+        tint: "#4f9a3a"
+      - t: 3.3
+        tint: "#3c8a2c"
+      - t: 5.7
+        tint: "#3c8a2c"
+      - t: 6.3
+        tint: "#9a5a22"
+      - t: 8.7
+        tint: "#9a5a22"
+      - t: 9.3
+        tint: "#d8e2ec"
+  - id: petals
+    name: Spring petals
+    type: particles
+    shape: petal
+    count: 40
+    area:
+      - 2400
+      - 1300
+    vel:
+      - -260
+      - 90
+    size:
+      - 12
+      - 22
+    colors:
+      - "#ffb7d5"
+      - "#ffd6e8"
+    sway: 30
+    spin: 120
+    keys:
+      - t: 0.3
+        opacity: 1
+      - t: 2.7
+        opacity: 1
+      - t: 3.3
+        opacity: 0
+  - id: pollen
+    name: Summer pollen
+    type: particles
+    shape: dot
+    count: 30
+    area:
+      - 2400
+      - 1300
+    vel:
+      - -140
+      - -30
+    size:
+      - 4
+      - 9
+    colors:
+      - "#fff6a8"
+    sway: 30
+    spin: 0
+    keys:
+      - t: 2.7
+        opacity: 0
+      - t: 3.3
+        opacity: 1
+      - t: 5.7
+        opacity: 1
+      - t: 6.3
+        opacity: 0
+  - id: leaves
+    name: Autumn leaves
+    type: particles
+    shape: leaf
+    count: 45
+    area:
+      - 2400
+      - 1300
+    vel:
+      - -320
+      - 160
+    size:
+      - 16
+      - 28
+    colors:
+      - "#e8812f"
+      - "#c9472b"
+      - "#f2b33d"
+    sway: 30
+    spin: 120
+    keys:
+      - t: 5.7
+        opacity: 0
+      - t: 6.3
+        opacity: 1
+      - t: 8.7
+        opacity: 1
+      - t: 9.3
+        opacity: 0
+  - id: snow
+    name: Winter snow
+    type: particles
+    shape: flake
+    count: 90
+    area:
+      - 2400
+      - 1300
+    vel:
+      - -180
+      - 140
+    size:
+      - 8
+      - 16
+    colors:
+      - "#ffffff"
+    sway: 30
+    spin: 60
+    keys:
+      - t: 8.7
+        opacity: 0
+      - t: 9.3
+        opacity: 1
+      - t: 12.2
+        opacity: 1
+      - t: 12.8
+        opacity: 0
+  - id: t-spring
+    name: SPRING
+    type: text
+    text: SPRING
+    bubble: false
+    size: 120
+    color: "#ffffff"
+    x: -640
+    y: -390
+    fx:
+      doubling: 5
+    keys:
+      - t: 0.2
+        scale: 0
+        opacity: 1
+      - t: 0.5
+        scale: 1
+        ease: back
+        fx: glitch
+      - t: 2.5
+        opacity: 1
+      - t: 2.9000000000000004
+        opacity: 0
+  - id: t-summer
+    name: SUMMER
+    type: text
+    text: SUMMER
+    bubble: false
+    size: 120
+    color: "#ffffff"
+    x: -640
+    y: -390
+    fx:
+      doubling: 5
+    keys:
+      - t: 3.3
+        scale: 0
+        opacity: 1
+      - t: 3.5999999999999996
+        scale: 1
+        ease: back
+        fx: glitch
+      - t: 5.6
+        opacity: 1
+      - t: 6
+        opacity: 0
+  - id: t-autumn
+    name: AUTUMN
+    type: text
+    text: AUTUMN
+    bubble: false
+    size: 120
+    color: "#ffffff"
+    x: -640
+    y: -390
+    fx:
+      doubling: 5
+    keys:
+      - t: 6.3
+        scale: 0
+        opacity: 1
+      - t: 6.6
+        scale: 1
+        ease: back
+        fx: glitch
+      - t: 8.6
+        opacity: 1
+      - t: 9
+        opacity: 0
+  - id: t-winter
+    name: WINTER
+    type: text
+    text: WINTER
+    bubble: false
+    size: 120
+    color: "#ffffff"
+    x: -640
+    y: -390
+    fx:
+      doubling: 5
+    keys:
+      - t: 9.3
+        scale: 0
+        opacity: 1
+      - t: 9.600000000000001
+        scale: 1
+        ease: back
+        fx: glitch
+      - t: 11.600000000000001
+        opacity: 1
+      - t: 12
+        opacity: 0

@@ -1,0 +1,188 @@
+carmic: 1
+name: features-test
+fps: 30
+duration: 4
+format: vertical
+background: "#0b0b14"
+skill: Test of round 3 skills - liquid bg, smart mask key, bones, warp pins,
+  ping pong reactions, chain links.
+layers:
+  - id: liquid
+    name: Liquid
+    type: liquid
+    bg: true
+    blobs: 7
+    size: 280
+    speed: 0.35
+    color: "#2a1060"
+    color2: "#fe7ab3"
+    keys: []
+  - id: card
+    name: Card (recolour test)
+    src: assets/emblem_key.png
+    y: 260
+    scale: 0.45
+    keys:
+      - t: 0
+        hue: 0
+        sat: 1
+        bright: 1
+      - t: 1
+        hue: -70
+      - t: 2
+        hue: 120
+        sat: 1
+        bright: 1
+      - t: 3
+        hue: 0
+        sat: 0.15
+        bright: 1.5
+  - id: logo
+    name: Logo (keyed, with bones)
+    src: assets/emblem.png
+    key:
+      color: "#ffffff"
+      tol: 0.12
+      soft: 0.06
+    y: -420
+    scale: 0.55
+    rig:
+      joints:
+        - - 100
+          - 420
+        - - 500
+          - 420
+        - - 930
+          - 420
+      soft: 90
+    keys:
+      - t: 0
+        bend:
+          - 0
+          - 0
+      - t: 1.5
+        bend:
+          - 0
+          - -40
+      - t: 2.35
+        y: -458
+        rot: 35
+        scale: 0.434
+      - t: 3
+        bend:
+          - 0
+          - 30
+  - id: ball1
+    name: Ball 1
+    type: shape
+    ellipse:
+      - 40
+      - 40
+    color: "#18c7f2"
+    x: -300
+    y: 700
+    keys: []
+  - id: ball2
+    name: Ball 2
+    type: shape
+    ellipse:
+      - 40
+      - 40
+    color: "#ffd23f"
+    x: 0
+    y: 700
+    keys: []
+  - id: ball3
+    name: Ball 3
+    type: shape
+    ellipse:
+      - 40
+      - 40
+    color: "#fe7ab3"
+    x: 300
+    y: 700
+    keys: []
+  - id: ping
+    name: Ping pong
+    type: group
+    path:
+      pts:
+        - -500
+        - 640
+        - -150
+        - 760
+        - 150
+        - 640
+        - 500
+        - 720
+      t:
+        - 0.5
+        - 3
+      ease: inOut
+    react:
+      items:
+        - ball1
+        - ball2
+        - ball3
+      radius: 140
+      do: fall
+    keys: []
+  - id: chain1
+    name: Chain 1
+    type: shape
+    ellipse:
+      - 28
+      - 28
+    color: "#ffffff"
+    x: -300
+    y: -60
+    motion:
+      bob: 80
+    keys: []
+  - id: chain2
+    name: Chain 2
+    type: shape
+    ellipse:
+      - 28
+      - 28
+    color: "#ffffff"
+    x: -100
+    y: -60
+    link:
+      - from: chain1
+        prop: y
+        mode: add
+        delay: 0.15
+    keys: []
+  - id: chain3
+    name: Chain 3
+    type: shape
+    ellipse:
+      - 28
+      - 28
+    color: "#ffffff"
+    x: 100
+    y: -60
+    link:
+      - from: chain2
+        prop: y
+        mode: add
+        delay: 0.15
+    keys: []
+  - id: chain4
+    name: Chain 4
+    type: shape
+    ellipse:
+      - 28
+      - 28
+    color: "#ffffff"
+    x: 300
+    y: -60
+    link:
+      - from: chain3
+        prop: y
+        mode: add
+        delay: 0.15
+    keys: []
+camera:
+  keys: []

@@ -1,0 +1,437 @@
+carmic: 1
+name: agentshak-rebrand
+fps: 30
+duration: 15.5
+format: vertical
+background: "#ffffff"
+skill: Recreation of the AgentShak rebrand TikTok built only from Carmic skills,
+  now with masks, parenting and lightning. 120 bpm, 1 beat = 0.5s. Dark
+  electric, Spider-Verse, polished not cartoony.
+autoSfx: false
+sounds:
+  - t: 0
+    src: assets/music.m4a
+    vol: 1
+camera:
+  keys:
+    - t: 0
+      zoom: 1
+    - t: 7.5
+      zoom: 1
+    - t: 8
+      zoom: 1.04
+      fx: shake
+      skill: the black band lands
+    - t: 9.5
+      zoom: 1.06
+      fx: punch
+      skill: the plates lock
+    - t: 11.5
+      zoom: 1.1
+    - t: 12.2
+      zoom: 1
+      skill: pull back for the dock
+layers:
+  - id: old
+    name: Old profile (yuhzimi)
+    src: assets/old.png
+    scale: 1.2
+    lock: true
+    keys: []
+  - id: cover
+    name: Bio cover
+    type: rect
+    w: 300
+    h: 46
+    color: "#ffffff"
+    x: -262
+    y: -467
+    lock: true
+    skill: hides the original "updating..." line so the counter can replace it
+    keys:
+      - t: 0.95
+        opacity: 0
+      - t: 1
+        opacity: 1
+        ease: hold
+  - id: counter
+    name: Updating counter
+    type: text
+    text: updating.... {n}%
+    bubble: false
+    font: Segoe UI
+    size: 26
+    color: "#161823"
+    count:
+      - 0
+      - 100
+      - 1
+      - 4
+    x: -288
+    y: -467
+    keys:
+      - t: 0.95
+        opacity: 0
+      - t: 1
+        opacity: 1
+        ease: hold
+      - t: 4
+        opacity: 1
+        fx: punch
+        skill: 100% lands on the downbeat
+      - t: 4.5
+        opacity: 0
+        ease: hold
+  - id: bio
+    name: New bio line
+    type: text
+    text: "I create & break: animation/hacking/AI editor/SWE"
+    bubble: false
+    font: Segoe UI
+    size: 26
+    color: "#161823"
+    x: -92
+    y: -474
+    cps: 38
+    typeAt: 4.7
+    keys: []
+  - id: old-pfp
+    name: Old picture
+    src: assets/old.png
+    crop:
+      - 500
+      - 177
+      - 180
+      - 180
+    x: 278
+    y: -640
+    scale: 1.2
+    keys:
+      - t: 6.3
+        scale: 1.2
+      - t: 6.45
+        scale: 1.32
+        ease: back
+        fx: glitch
+        skill: the old picture glitches
+      - t: 6.5
+        reveal: 1
+      - t: 7.1
+        reveal: 0
+        skill: "smart fade: the old picture dissolves through halftone dots into the new
+          one"
+      - t: 7.2
+        scale: 1.2
+    fx:
+      fade: halftone
+  - id: new-pfp
+    name: New picture
+    src: assets/final.png
+    crop:
+      - 500
+      - 177
+      - 180
+      - 180
+    x: 278
+    y: -640
+    scale: 1.2
+    fx:
+      fade: halftone
+    link:
+      - from: old-pfp
+        prop: scale
+        mode: add
+      - from: old-pfp
+        prop: rot
+        mode: add
+    skill: "Linked to the old picture: it feels the same glitch punch while it fades
+      in."
+    keys:
+      - t: 6.5
+        reveal: 0
+      - t: 7.1
+        reveal: 1
+  - id: mood
+    name: Mood
+    type: rect
+    color: "#2a1060"
+    color2: "#070a1f"
+    lock: true
+    keys:
+      - t: 7
+        opacity: 0
+      - t: 7.5
+        opacity: 0.94
+        skill: the screen dims into the purple / deep-blue mood
+      - t: 12.4
+        opacity: 0.94
+      - t: 13.2
+        opacity: 0
+  - id: final
+    name: New profile (agentshak)
+    src: assets/final.png
+    scale: 1.2
+    mask: iris
+    keys: []
+  - id: iris
+    name: Iris (mask for the new profile)
+    type: shape
+    ellipse:
+      - 120
+      - 120
+    x: 278
+    y: -640
+    keys:
+      - t: 12.9
+        scale: 0.01
+      - t: 13.6
+        scale: 20
+        ease: in
+        skill: the new profile opens out of the docked picture
+  - id: logo
+    name: Logo group
+    type: group
+    x: 0
+    y: -160
+    fx:
+      doubling: 3
+    skill: Everything in the logo moves, docks and fades as one.
+    keys:
+      - t: 11.9
+        x: 0
+        y: -160
+        scale: 1
+      - t: 13
+        x: 278
+        y: -640
+        scale: 0.31
+        move: smear
+        skill: docks into the profile picture
+      - t: 13.2
+        opacity: 1
+      - t: 13.5
+        opacity: 0
+  - id: band
+    name: Black band
+    src: assets/emblem_key.png
+    parent: logo
+    clip:
+      - -360
+      - 62
+      - 360
+      - -163
+      - 360
+      - 65
+      - -360
+      - 288
+    keys:
+      - t: 7.7
+        y: -1100
+        opacity: 0
+      - t: 8
+        y: 0
+        opacity: 1
+        ease: back
+        fx: punch
+        skill: the black band drops on beat 1
+  - id: cap
+    name: Cyan cap
+    src: assets/emblem_key.png
+    parent: logo
+    clip:
+      - -360
+      - -360
+      - 360
+      - -360
+      - 360
+      - -163
+      - -360
+      - 62
+    keys:
+      - t: 8.2
+        x: -800
+        y: -40
+        rot: -20
+        opacity: 0
+      - t: 8.5
+        x: 0
+        y: -30
+        rot: 0
+        opacity: 1
+        ease: back
+        fx: doubling
+        skill: the cap slides in on beat 2
+      - t: 9.5
+        y: 0
+        ease: back
+  - id: bottom
+    name: Pink bottom
+    src: assets/emblem_key.png
+    parent: logo
+    clip:
+      - -360
+      - 288
+      - 360
+      - 65
+      - 360
+      - 360
+      - -360
+      - 360
+    keys:
+      - t: 8.7
+        x: 800
+        y: 40
+        rot: 20
+        opacity: 0
+      - t: 9
+        x: 0
+        y: 30
+        rot: 0
+        opacity: 1
+        ease: back
+        fx: glitch
+        skill: the halftone bottom lands on beat 3
+      - t: 9.5
+        y: 0
+        ease: back
+        fx: flash
+        skill: the plates lock on beat 4
+  - id: bolts
+    name: Lightning (cyan)
+    type: lightning
+    parent: logo
+    ring: 380
+    bolts: 6
+    color: "#18c7f2"
+    width: 4
+    keys:
+      - t: 9.45
+        opacity: 0
+      - t: 9.5
+        opacity: 1
+        ease: hold
+      - t: 10.3
+        opacity: 1
+      - t: 10.6
+        opacity: 0
+  - id: bolts-pink
+    name: Lightning (pink)
+    type: lightning
+    parent: logo
+    ring: 420
+    bolts: 3
+    color: "#fe7ab3"
+    width: 3
+    keys:
+      - t: 9.45
+        opacity: 0
+      - t: 9.5
+        opacity: 1
+        ease: hold
+      - t: 10.3
+        opacity: 1
+      - t: 10.6
+        opacity: 0
+  - id: agent
+    name: AGENT
+    type: text
+    text: AGENT
+    bubble: false
+    size: 180
+    color: "#ffffff"
+    x: -180
+    y: 490
+    keys:
+      - t: 9.9
+        scale: 0
+        opacity: 1
+      - t: 10
+        scale: 1
+        ease: back
+        fx: punch
+      - t: 11.9
+        scale: 1
+        opacity: 1
+      - t: 12.3
+        scale: 0.6
+        opacity: 0
+        move: glitch
+    parent: logo
+  - id: shak
+    name: SHAK
+    type: text
+    text: SHAK
+    bubble: false
+    size: 180
+    color: "#ffffff"
+    x: 230
+    y: 490
+    keys:
+      - t: 10.4
+        scale: 0
+        opacity: 1
+      - t: 10.5
+        scale: 1
+        ease: back
+        fx: punch
+      - t: 11.9
+        scale: 1
+        opacity: 1
+      - t: 12.3
+        scale: 0.6
+        opacity: 0
+        move: glitch
+    parent: logo
+  - id: exe
+    name: .exe
+    type: text
+    text: .exe
+    bubble: false
+    font: Space Mono
+    size: 64
+    color: "#18c7f2"
+    x: 330
+    y: 630
+    cps: 8
+    typeAt: 11
+    decode: true
+    keys:
+      - t: 11.9
+        opacity: 1
+      - t: 12.3
+        opacity: 0
+    parent: logo
+ai:
+  - id: ai-1
+    t: 9.5
+    layer: logo
+    ask: Add lightning arcs around the logo when the plates lock (Spider-Verse
+      style, electric cyan and pink).
+    status: done
+    note: Added cyan and pink lightning rings parented to the logo group, 9.5-10.6s.
+cues:
+  - t: 0
+    kind: calm
+    skill: dark E-minor pad and hum; UI ticks as the percentage counts
+  - t: 4
+    kind: hit
+    skill: 100% lands on the downbeat with a zap
+  - t: 4.5
+    kind: build
+    skill: typing ticks on 16ths, arp rises into the picture load
+  - t: 7.5
+    kind: breath
+    skill: half a beat of silence before the logo
+  - t: 8
+    kind: drop
+    skill: "darksynth drop: distorted 16th bass, gated snare; band, cap, bottom land
+      on beats 1-3, lock with lightning on 4"
+  - t: 12
+    kind: build
+    skill: whoosh riser for the dock
+  - t: 13
+    kind: hit
+    skill: impact as it docks, bright resolve
+  - t: 14
+    kind: calm
+    skill: outro tail
