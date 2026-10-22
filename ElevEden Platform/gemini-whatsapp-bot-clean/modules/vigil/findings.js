@@ -1,5 +1,6 @@
 'use strict';
 // Turns a Chappa defense_guard.py --json report into rated findings. Read-only: nothing here touches the server.
+const { isIPv4 } = require('net');
 const crypto = require('crypto');
 const { rateFinding, decide } = require('./riskRating');
 
@@ -38,7 +39,7 @@ function findingsFromReport(report) {
   const failed = Number(brute?.failed_attempts) || 0;
   const bucket = bruteBucket(failed);
   if (brute?.status === 'observed' && bucket >= 2) {
-    const top = (brute.top_attacker_ips || []).filter((x) => x && /^\d{1,3}(\.\d{1,3}){3}$/.test(x.ip)).slice(0, 3);
+    const top = (brute.top_attacker_ips || []).filter((x) => x && typeof x.ip === 'string' && isIPv4(x.ip)).slice(0, 3);
     add({ kind: 'ssh_bruteforce', key: `bucket-${bucket}`, title: `${failed} failed SSH logins in the auth log`,
       detail: top.length ? `Top sources: ${top.map((x) => `${x.ip} (${x.count})`).join(', ')}.` : 'No single source stands out.',
       severity: bucket >= 4 ? 'medium' : bucket === 3 ? 'low' : 'info', confidence: 0.9, asset: 'normal', exposure: 'public', top,
