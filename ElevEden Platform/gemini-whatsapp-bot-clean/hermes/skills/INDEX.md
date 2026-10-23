@@ -13,6 +13,7 @@ Read this list first. Open a skill's `SKILL.md` only when it matches the job. Su
 - **angel-propose-and-apply** (hermes): Use before changing any server code on the VPS.
 - **bot-reply-audit** (claude): Use after any change to prompts, playbooks, memory or reply code, or before showing the bot to a client.
 - **burmonte-customer-communication**: Sales closing SOP and high-conversion communication playbook for BURMONTE Blueprint Academy.
+- **burmonte-response-check**: Use when checking Burmonte sales bot replies.
 - **chappa-defensive-triage** (antigravity): Use when running Chappa Super OSINT or defense scans (God's Red Eye, defense guard, nmap, exiftool).
 - **code-review-and-quality**: Conducts multi-axis code review.
 - **context-and-skills-playbook** (all): Use when setting up or tuning an AI agent, deciding what belongs in AGENTS.md versus a skill, or when an agent keeps getting a workflow wrong.
@@ -34,4 +35,6 @@ Read this list first. Open a skill's `SKILL.md` only when it matches the job. Su
 - **social-media-analytics**: Turns a social media analytics export into an evidence-based read: verified totals, top and bottom posts compared fairly, patterns, five recommendations and a 7-day test plan.
 - **spec-driven-development**: Creates specs before coding.
 - **test-driven-development**: Drives development with tests using the red-green-refactor loop.
+- **token-efficiency** (all): Use when a session is getting long or slow, a usage limit or API bill is climbing, or you write code that calls an AI model.
+- **vigil-server-defender** (vigil): Use when Vigil protects the Eden server: a security alert, a Chappa defence audit, a login-attack pattern, an exposed port or any response action.
 - **vps-health-check** (hermes): Use for the routine check of the Eden server, or when someone says Eden is slow, down or not replying.

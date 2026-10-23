@@ -56,15 +56,29 @@ function parseOwnerApproval(body) {
   return null;
 }
 
+function stripEdenPrefixes(text) {
+  let cur = String(text || '').trim();
+  while (true) {
+    const stripped = cur
+      .replace(/^\[Eden(?:\s*[|·][^\]]*)?\]\s*/i, '')
+      .replace(/^\[(?:Fallback(?::\s*[^\]]+)?|Hermes CLI|Fallback transport:\s*Hermes CLI|Hermes|AI reply:\s*route unverified|Antigravity backup)\]\s*/i, '')
+      .replace(/^\[[A-Za-z0-9][A-Za-z0-9._:/+-]{0,159}\]\s*/i, '')
+      .trim();
+    if (stripped === cur) break;
+    cur = stripped;
+  }
+  return cur;
+}
+
 function formatOwnerReply(result) {
   const reply = typeof result === 'string' ? result : result?.reply;
   if (typeof reply !== 'string' || !reply.trim()) throw new Error('Invalid Hermes reply');
-  // Model-written prefixes are not provenance; trust only completed transport metadata.
-  const text = reply.replace(/^(?:\[Eden(?:\s*[|·][^\]]*)?\]\s*)+/i, '').trim();
-  const label = result?.route === 'antigravity-fallback' ? 'Fallback: Antigravity'
-    : result?.route === 'hermes-cli' ? (result.fallback ? 'Fallback transport: Hermes CLI' : 'Hermes CLI')
-    : result?.route === 'hermes-http' ? 'Hermes' : 'AI reply: route unverified';
-  return `[Eden] [${label}] ${text}`;
+  const clean = stripEdenPrefixes(reply);
+  const rawModel = typeof result === 'object' && result?.model ? result.model : undefined;
+  const { model } = require('./hermesBrain').inferenceIdentity({ model: rawModel });
+  const modelTag = model !== 'unknown' ? `[${model}]` : '[model unknown]';
+  const backupTag = result?.route === 'antigravity-fallback' ? ' [Antigravity backup]' : '';
+  return `[Eden] ${modelTag}${backupTag} ${clean}`.trim();
 }
 
 class EdenWhatsAppBridge {
@@ -250,6 +264,7 @@ class EdenWhatsAppBridge {
       }
 
       this.client = new whatsappWeb.Client(clientOptions);
+      require('../whatsapp/testModeGate').wrapClient(this.client);
 
       this.client.on('loading_screen', (pct, m) => {
         console.log(`[Eden WhatsApp] Loading ${pct}% ${m || ''}`);
@@ -443,6 +458,7 @@ class EdenWhatsAppBridge {
    * routes to Hermes Autonomous Agent Loop
    */
   async handleIncomingMessage(msg) {
+    if (!require('../whatsapp/testModeGate').isPermitted(this.client, msg?.fromMe ? msg.to : msg?.from)) return;
     if (!msg || !this.client || msg.from === 'status@broadcast' || msg.from?.endsWith('@broadcast')) return;
     const body = String(msg.body || '').trim();
     if (!body || /^\[eden(?:\]| · Antigravity backup\])/i.test(body)) return;
@@ -558,6 +574,12 @@ class EdenWhatsAppBridge {
     // This method can also be called directly: never authorize a group alias.
     if (String(targetChatId || '').endsWith('@g.us')) return;
     const approvalChatId = isSelfText && myNumber ? myNumber + '@c.us' : targetChatId;
+    // This point is reachable only by the existing verified-owner path.
+    if (typeof this.vigilHook === 'function') {
+      let vigilReply = null;
+      try { vigilReply = this.vigilHook(body); } catch {}
+      if (vigilReply) { if (canReply()) await this.sendChatReply(targetChatId, vigilReply); return; }
+    }
     const approvalCommand = parseOwnerApproval(body);
     if (approvalCommand) {
       try { return await this.handleApprovalCommand(approvalCommand, approvalChatId, targetChatId, canReply); }

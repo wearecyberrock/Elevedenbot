@@ -1,0 +1,344 @@
+{
+  "capturedAt": "2026-10-23T13:39:14.688398+00:00",
+  "liveHead": "7b08f6621799b2111763a29ffe47c1f5931eda74",
+  "sourceFiles": [
+    {
+      "path": "ElevEden Platform/eden-agent/hermes_cli/cli_tui_mixin.py",
+      "sha256": "8f90425e97f2ba90d50dee963e593b0926536e7c31b1fa84abe0bf80ff4e910e",
+      "bytes": 118212,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/.agents/skills/INDEX.md",
+      "sha256": "84177a610bf39097f2fba92b405ae5a4786cd2b4b7fc29140106f98a99d8924a",
+      "bytes": 4794,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/angel/PROPOSALS.md",
+      "sha256": "10d01a30b779e22761dee915f467aedc9b90dff2a222bcba02269e086e9f6247",
+      "bytes": 55668,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/hermes/skills/INDEX.md",
+      "sha256": "84177a610bf39097f2fba92b405ae5a4786cd2b4b7fc29140106f98a99d8924a",
+      "bytes": 4794,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/index.js",
+      "sha256": "f9e7d34430bcb04cd6e035d105f68552ce401de6dc6c3a89be0b24068b4eac6f",
+      "bytes": 192845,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/access/accessService.js",
+      "sha256": "063b395dbc4d617f7755835aa07badae1747b85e011ae4429a441db2e07e1f1d",
+      "bytes": 17776,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/access/businessRoutes.js",
+      "sha256": "118363ae2dcc953f821c1c8db35ccaace84a76dd7c874158f280d6959520c2a2",
+      "bytes": 11808,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/business/primaryBot.js",
+      "sha256": "481bf0f613bf29db46639746c8d5f168e2a54569a8eaf5e73c0753b5a6304247",
+      "bytes": 12128,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/business/salesPlaybook.js",
+      "sha256": "3062f7f03db8d647812b51220f0d315647477df4e51816c13ac4065e851da066",
+      "bytes": 10478,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/chappa-bot/public/app.js",
+      "sha256": "4213b40da651bdd5a30f7c17783fe91612b5abad98de2f140866755c57edad7b",
+      "bytes": 103261,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/chappa-bot/public/index.html",
+      "sha256": "5db6ead8373d384da19e09ccd1b1f501a471cbd9f4f1c23b5d65a0c672368fbb",
+      "bytes": 33521,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/chappa-bot/public/nose.js",
+      "sha256": "d367fdf4c0a98b80df1629e89318c71dc4c1190cf94035f09faffa89ac652327",
+      "bytes": 56941,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/chappa-bot/tools/gods_eye_view.json",
+      "sha256": "47726adb7260460efa5b732710d536ecf5a62fd4e93946449cfb0fd517f1e6e6",
+      "bytes": 1343,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/instances/instanceService.js",
+      "sha256": "da5138b1dc0aec0e24aa88755d8fbcc0ccbc67737c3de54b665c1b1304ad7068",
+      "bytes": 43755,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/platform/antigravityFallback.js",
+      "sha256": "7137e9b273132e43d110686ad3a549dbcc592519519a00116d887f3389029e07",
+      "bytes": 7884,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/platform/edenWhatsAppBridge.js",
+      "sha256": "1159f3f2c9ec222561395942900abe799457a188def3f98b761ecd32f9d3a5ae",
+      "bytes": 35417,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/platform/hermesBrain.js",
+      "sha256": "4568ea8a078883edaad6223c4c1b05b54357f84652ec1a9bf4b128c9e5c4e65d",
+      "bytes": 29129,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/public/eden/console.js",
+      "sha256": "45c3f1818e26868e6709ad966749ec067503ac5e4d4155a9e3a8f0faa6a575cd",
+      "bytes": 20577,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/public/eden/wa-theme.css",
+      "sha256": "39da8de77b3674f8e268230717a853707ec4cd06203183eed683faba3f30b2b9",
+      "bytes": 20182,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/public/index.html",
+      "sha256": "8db96ec5269f9721b981dc2e5e6ecaf6721a3dbcdc6a7c0fa22290445d3d7f39",
+      "bytes": 246128,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/skills/INDEX.md",
+      "sha256": "84177a610bf39097f2fba92b405ae5a4786cd2b4b7fc29140106f98a99d8924a",
+      "bytes": 4794,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/tests/test_antigravity_fallback.js",
+      "sha256": "54cb8911503e099e61b28cb5cad0325a8994d58049904e4a726940f8b18ef63b",
+      "bytes": 6114,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/tests/test_eden_chat_modes.js",
+      "sha256": "52096890d5daaa98caaf81a98f4d20657cb85274d098fc19e76b0ff8adf805c6",
+      "bytes": 18159,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/tests/test_hermes_cli_bridge.js",
+      "sha256": "e33e920189555526d288255f18a0462ee62edb650614dee20020f192362cb93b",
+      "bytes": 28392,
+      "previously_untracked": false
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/.agents/skills/burmonte-response-check/SKILL.md",
+      "sha256": "e03bf232c830b508820c63f8a11444940fe7adc335e076dad67872baaa1f7551",
+      "bytes": 7661,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/.agents/skills/token-efficiency/SKILL.md",
+      "sha256": "3b8f11f9802401c1287231dce216eba44c19982b8a8f0f38df3172518ef29451",
+      "bytes": 5916,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/.agents/skills/vigil-server-defender/SKILL.md",
+      "sha256": "f2c3a99e43e595bff053b21f8d0ea22247d602ebb0061a21af34f5c2de99e666",
+      "bytes": 6148,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/docs/HERMES_DASHBOARD_ACCESS.md",
+      "sha256": "875a1382d1ec270fabccd54f79cab99d07d07728a255eb4ccedc72b7ef2e5f27",
+      "bytes": 3486,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/hermes/skills/burmonte-response-check/SKILL.md",
+      "sha256": "e03bf232c830b508820c63f8a11444940fe7adc335e076dad67872baaa1f7551",
+      "bytes": 7661,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/hermes/skills/token-efficiency/SKILL.md",
+      "sha256": "3b8f11f9802401c1287231dce216eba44c19982b8a8f0f38df3172518ef29451",
+      "bytes": 5916,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/hermes/skills/vigil-server-defender/SKILL.md",
+      "sha256": "f2c3a99e43e595bff053b21f8d0ea22247d602ebb0061a21af34f5c2de99e666",
+      "bytes": 6148,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/knowledge/burmonte-response-policy.json",
+      "sha256": "fa441b06b5a3edc409270d98efe35e7ffb58c03355b303458d7ee4d3da1e1a8e",
+      "bytes": 2522,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/business/clientResponsePolicy.js",
+      "sha256": "fc575d3e0afdf0ec3549e7c542dbf21d007fbf21650ae7c9651805d5524662f4",
+      "bytes": 4272,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/platform/hermesDashboardProxy.js",
+      "sha256": "9d4cff7963fc934a90ae730d99c25b04204c15179e25d8d1b27d93968bac4527",
+      "bytes": 7283,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/vigil/approvals.js",
+      "sha256": "253890e92c98eb8243a3deda8f8e1e27082d3bdc118277ec7fd58c0cdcc2e0e1",
+      "bytes": 6194,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/vigil/findings.js",
+      "sha256": "7b5ce978b33008ae83b0cd9eb38212f0f6daaed197183495c7f5ec3584670c1a",
+      "bytes": 4881,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/vigil/index.js",
+      "sha256": "869de986dbe21662c82baa11eee32a240ea5314e430842724c04a95f0f18a28d",
+      "bytes": 7291,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/vigil/mcp.js",
+      "sha256": "3228690d72384489aeef0617744e8bc367ef13d0d3a99d947811746ebd6fdad8",
+      "bytes": 12392,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/vigil/notifier.js",
+      "sha256": "57ed620b81cd25c85d982842f1912b406b4ef517938142407e8de10d2c5616e7",
+      "bytes": 6482,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/vigil/riskRating.js",
+      "sha256": "aa12bcab50215cf5bbaca0cb3406958fc5f129bbb8b179e845e6969bed9784fd",
+      "bytes": 6939,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/vigil/service.js",
+      "sha256": "bc14e430f8a27b5f04b91112f92e76f1ab401c3799b8cf06cc99c06c568e70a8",
+      "bytes": 5963,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/vigil/store.js",
+      "sha256": "d74e143d6b7a135060a55b495850c590229ea1ec9b637750b835fe4bb4a30918",
+      "bytes": 1901,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/modules/whatsapp/testModeGate.js",
+      "sha256": "bdb3fb3a3bf3e6124f78ba66f9885165da032e7b7c5f798a32907c8db604dbf4",
+      "bytes": 5624,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/public/eden/hermes-dashboard.js",
+      "sha256": "798af9043085a9d620df7e5bc2e7dd72f3253887e986f200b4896409bee13f30",
+      "bytes": 2947,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/skills/burmonte-response-check/SKILL.md",
+      "sha256": "e03bf232c830b508820c63f8a11444940fe7adc335e076dad67872baaa1f7551",
+      "bytes": 7661,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/skills/token-efficiency/SKILL.md",
+      "sha256": "3b8f11f9802401c1287231dce216eba44c19982b8a8f0f38df3172518ef29451",
+      "bytes": 5916,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/skills/vigil-server-defender/SKILL.md",
+      "sha256": "f2c3a99e43e595bff053b21f8d0ea22247d602ebb0061a21af34f5c2de99e666",
+      "bytes": 6148,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/tests/test_burmonte_response_policy.js",
+      "sha256": "a2fec15e6e10682106631b7f8cc538eed0a7ba6676523608f8cc2d6d39f211a9",
+      "bytes": 8144,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/tests/test_eden_console_response_errors.js",
+      "sha256": "4ea0edfc80782fb0bb8823e3981df95fdfaac8ab5c1e516732541cf5748ce458",
+      "bytes": 2886,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/tests/test_gods_eye_new_tab.js",
+      "sha256": "6b53445e683c72f5078379bee640b45168e650bbe73ee60d3748c8ae3bfaec56",
+      "bytes": 5815,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/tests/test_hermes_dashboard_proxy.js",
+      "sha256": "189b80a66d9c6e46e3cee84a978bd9c7379a9cad9b5e0ee1ec5bd5d933b3c787",
+      "bytes": 13553,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/tests/test_hermes_dashboard_ui.js",
+      "sha256": "2687f8f684f63a1cf625ac7582b46f5a21d9aac5c5ab5ef61c02b579f9557793",
+      "bytes": 11433,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/tests/test_vigil.js",
+      "sha256": "90bfd145dd730d3a472dd9b4887e826265fc1cdd55611dba6405fee9f83ec885",
+      "bytes": 28131,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/tests/test_vigil_hardening.js",
+      "sha256": "7c37fafc21309adf46541bc73321486a8ef8c085cf0982f2a050c7e52f1b89bf",
+      "bytes": 9522,
+      "previously_untracked": true
+    },
+    {
+      "path": "ElevEden Platform/gemini-whatsapp-bot-clean/tests/test_whatsapp_test_mode_gate.js",
+      "sha256": "65fe086090e72b66339cf0142effb6cd22e1bebde68bfd38ca5887999aa1b9db",
+      "bytes": 10856,
+      "previously_untracked": true
+    }
+  ],
+  "exclusions": [
+    "credentials and .env",
+    "customer data",
+    "WhatsApp/browser sessions",
+    "QR images",
+    "dependency trees and private local state",
+    "new rebuild candidate source"
+  ]
+}

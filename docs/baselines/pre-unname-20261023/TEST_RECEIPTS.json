@@ -1,0 +1,37 @@
+[
+  {
+    "suite": "test_access_and_staff_handoff.js",
+    "exit": 0,
+    "seconds": 1.08
+  },
+  {
+    "suite": "test_burmonte_response_policy.js",
+    "exit": 0,
+    "seconds": 0.4
+  },
+  {
+    "suite": "test_whatsapp_test_mode_gate.js",
+    "exit": 0,
+    "seconds": 0.476
+  },
+  {
+    "suite": "test_hermes_dashboard_proxy.js",
+    "exit": 0,
+    "seconds": 1.982
+  },
+  {
+    "suite": "test_hermes_dashboard_ui.js",
+    "exit": 0,
+    "seconds": 7.004
+  },
+  {
+    "suite": "test_vigil_hardening.js",
+    "exit": 0,
+    "seconds": 0.176
+  },
+  {
+    "suite": "test_deploy_safety.js",
+    "exit": 0,
+    "seconds": 1.377
+  }
+]

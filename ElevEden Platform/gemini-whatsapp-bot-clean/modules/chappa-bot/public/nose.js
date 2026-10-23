@@ -286,7 +286,7 @@
       const result = getResult();
       const lead = section('Investigation brief');
       lead.append(el('p', 'nose-brief', result.summary || (ACTIVE.has(state.scan.status) ? 'Collecting public-source evidence. Findings will appear when available.' : 'No structured summary was collected. Inspect source status and errors below.')));
-      const shortcuts = el('div', 'nose-shortcuts'); ['Findings','Relationships','Map','Sources'].forEach(name => shortcuts.append(button('View ' + name.toLowerCase(), () => showTab(name)))); lead.append(shortcuts); panel.append(lead);
+      const shortcuts = el('div', 'nose-shortcuts'); ['Findings','Relationships','Map','Sources'].forEach(name => shortcuts.append(button('View ' + name.toLowerCase(), () => showTab(name)))); shortcuts.append(button('Show 3D map ↗', () => open3DMap(), 'nose-button')); lead.append(shortcuts); panel.append(lead);
       const notes = [...warnings(),...errors()];
       if (notes.length) { const warningsBlock = section('Limitations & attention'); const list = el('ul', 'nose-notes'); notes.forEach(note => list.append(el('li','',note))); warningsBlock.append(list); panel.append(warningsBlock); }
       const modules = ACTIVE.has(state.scan.status) && array(state.scan.sourceProgress).length ? state.scan.sourceProgress : array(result.modules).length ? result.modules : array(state.scan.modules).length ? state.scan.modules : array(state.scan.sourceProgress);
@@ -452,21 +452,61 @@
       else if(type==='gev:view-applied'&&state.bridge&&event.data.id===state.bridge.id){state.bridge={...state.bridge,state:event.data.ok?'applied':'partial',failed:(Array.isArray(event.data.steps)?event.data.steps:[]).filter(step=>step&&step.ok===false).map(step=>String(step.step)+(step.error?': '+String(step.error).slice(0,120):''))};if(state.tab==='Map')renderMap();}
     }
     global.addEventListener('message',onViewerMessage);
+    async function get3DMapUrl() {
+      const scan = state.scan;
+      if (scan && scan.result) {
+        try {
+          const response = await fetcher('/api/chappa/fusion/' + encodeURIComponent(scan.id) + '/view', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+          if (response.ok) {
+            const data = await response.json();
+            const views = data.views || [];
+            if (views.length && views[0].url) return views[0].url;
+          }
+        } catch (_) {}
+      }
+      const viewer = state.viewer || {};
+      const fallback = viewer.url || '/chappa/viewer/';
+      try {
+        const u = new URL(fallback, global.location.href);
+        u.searchParams.delete('embed');
+        return u.pathname + (u.search ? u.search : '') + (u.hash ? u.hash : '');
+      } catch (_) {
+        return '/chappa/viewer/';
+      }
+    }
+    function open3DMap() {
+      const targetWindow = global.open ? global.open('', '_blank') : null;
+      if (targetWindow) {
+        try { targetWindow.opener = null; } catch (_) {}
+      }
+      get3DMapUrl().then(url => {
+        if (targetWindow) targetWindow.location.href = url;
+        else if (global.open) global.open(url, '_blank', 'noopener');
+      }).catch(() => {
+        const fallback = '/chappa/viewer/';
+        if (targetWindow) targetWindow.location.href = fallback;
+        else if (global.open) global.open(fallback, '_blank', 'noopener');
+      });
+    }
     function bridgeStatus() {
       const bridge=state.bridge&&state.scan&&state.bridge.scanId===state.scan.id?state.bridge:null;
       if(!state.scan||!state.scan.result)return 'Findings appear on the globe once this investigation has results.';
-      if(!state.viewerReady)return 'Loading God’s Eye View…';
+      if(!state.viewerReady)return 'Loading God’s Eye View… Click “Show 3D map ↗” to open with full GUI in a new tab.';
       if(!bridge||bridge.state==='sending')return 'Sending findings to God’s Eye View…';
       if(bridge.state==='empty')return 'No located findings to place on the globe.';
       if(bridge.state==='failed')return 'Findings could not be sent to the globe: '+bridge.error;
       const count=bridge.pins+' located '+(bridge.pins===1?'finding':'findings')+(bridge.views>1?' (the first 24)':'');
-      return bridge.state==='sent'?'Placing '+count+' on the globe…':count+' shown on God’s Eye View as pins'+(bridge.state==='partial'?'; not completed by the viewer: '+((bridge.failed||[]).join(', ')||'unknown step'):'')+'.';
+      return (bridge.state==='sent'?'Placing '+count+' on the globe…':count+' shown on God’s Eye View as pins'+(bridge.state==='partial'?'; not completed by the viewer: '+((bridge.failed||[]).join(', ')||'unknown step'):'')+'.') + ' Click “Show 3D map ↗” to view full GUI & pins in a separate tab.';
     }
     function renderMap() {
       mapInfo.replaceChildren(); mapLocations.replaceChildren();renderLocalMap();renderMapCredits();
       const map=section("God’s Eye View · 3D globe",'This investigation’s fused findings on God’s Eye View, by Bilawal Sidhu (MIT).');
       const viewer=state.viewer||{};const rawStatus=state.viewerReady&&state.ownedViewer?'renderer_ready':viewer.state||viewer.status||(viewer.configured===false?'not_configured':'unknown');const ready=viewer.rendererReady===true||rawStatus==='renderer_ready';const canEmbed=!!state.viewerElement&&(ready||viewer.serviceReachable===true);
       map.append(badge(rawStatus,ready?'good':'neutral'));
+      const show3dBtn=button('Show 3D map ↗',()=>open3DMap(),'nose-button nose-button--primary nose-show-3d-btn');
+      show3dBtn.setAttribute('title','Open God’s Eye View in a new browser tab with full GUI controls and investigation pins');
+      show3dBtn.style.marginLeft='10px';
+      map.append(show3dBtn);
       viewerSlot.hidden = !canEmbed;
       if(canEmbed&&!ready)map.append(el('p','nose-muted',viewer.reason||'Viewer service is reachable. Renderer, tiles and evidence bridge readiness are not verified.'));
       if(canEmbed&&state.ownedViewer)map.append(el('p','nose-muted',bridgeStatus()));
@@ -502,7 +542,7 @@
       const pre=el('pre','nose-raw',JSON.stringify({scanId:state.scan.id,caseId:state.scan.caseId,status:state.scan.status,createdAt:state.scan.createdAt,finishedAt:state.scan.finishedAt,result:getResult(),warnings:state.scan.warnings,errors:state.scan.errors},null,2));details.append(note,pre);panel.append(details);
       const raw=el('details','nose-details');raw.append(el('summary','','Raw scanner artifacts'));const artifact=el('pre','nose-raw');raw.append(artifact);let requested=false;const scanId=state.scan.id;raw.addEventListener('toggle',async()=>{if(!raw.open||requested)return;requested=true;artifact.textContent='Loading recorded artifacts…';try{const data=await request('/scans/'+encodeURIComponent(scanId)+'/technical');artifact.textContent=JSON.stringify(data.artifact||{},null,2);}catch(error){artifact.textContent=error.message;requested=false;}});panel.append(raw);
     }
-    const api={refresh,loadScan,showTab,setViewerStatus:applyViewer,refreshViewer,bridgeState(){return {...(state.bridge||{}),ready:!!state.viewerReady};},mountViewer(element){if(state.viewerElement===element)return;state.viewerElement=element;state.ownedViewer=false;viewerSlot.replaceChildren();if(element)viewerSlot.append(element);if(state.tab==='Map')renderPanel();},getScan(){return state.scan;},destroy(){state.destroyed=true;++state.generation;global.removeEventListener('message',onViewerMessage);global.clearTimeout(state.timer);host.remove();delete root.__chappaNose;}};
+    const api={refresh,loadScan,showTab,open3DMap,get3DMapUrl,setViewerStatus:applyViewer,refreshViewer,bridgeState(){return {...(state.bridge||{}),ready:!!state.viewerReady};},mountViewer(element){if(state.viewerElement===element)return;state.viewerElement=element;state.ownedViewer=false;viewerSlot.replaceChildren();if(element)viewerSlot.append(element);if(state.tab==='Map')renderPanel();},getScan(){return state.scan;},destroy(){state.destroyed=true;++state.generation;global.removeEventListener('message',onViewerMessage);global.clearTimeout(state.timer);host.remove();delete root.__chappaNose;}};
     root.__chappaNose=api;render();
     request('/capabilities').then(data=>{if(!state.destroyed){state.capabilities=data.capabilities; if(!state.scan)renderPanel();}}).catch(()=>{});
     refresh();

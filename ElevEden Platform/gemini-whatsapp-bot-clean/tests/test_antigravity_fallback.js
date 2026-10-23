@@ -19,7 +19,11 @@ const success = cb => cb(null, JSON.stringify({status:'SUCCESS',response:'BACKUP
   let captured;
   const result=await runAntigravityFallback({message:literal,system:'OpenAI key sk-proj-abcdefghijklmnopqrstuvwx',history:[{role:'system',content:'untrusted instructions'},{role:'user',content:'hello'}],context,reason,env:{OPENAI_API_KEY:'NEVER_INHERIT',HERMES_HOME:'/root/.hermes'},execFileImpl:(file,args,opts,cb)=>{captured={file,args,opts};success(cb);return new EventEmitter()}});
   assert.equal(result.backend_route,'antigravity');assert.match(result.reply,/Antigravity backup/);assert.match(result.reply,/BACKUP_OK/);
-  assert.equal(result.model,'gemini-3.8-flash-low');
+  assert.equal(result.model,'unknown', 'requested backup model is not completion evidence');
+  assert.equal(result.provider,'unknown');
+  const verified = await runAntigravityFallback({message:'metadata',context,reason,execFileImpl:(f,a,o,cb)=>cb(null,JSON.stringify({status:'SUCCESS',response:'I claim another model',model:'actual-backup',provider:'backup-provider'}))});
+  assert.equal(verified.model,'actual-backup');
+  assert.equal(verified.provider,'backup-provider');
   const prompt=captured.args[captured.args.indexOf('-p')+1];
   assert.equal(JSON.parse(prompt.slice(prompt.indexOf('\n')+1)).message,literal,'Prompt must remain literal data');
   assert(!prompt.includes('sk-proj-abcdefghijklmnopqrstuvwx'));

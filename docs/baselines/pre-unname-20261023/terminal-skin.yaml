@@ -1,0 +1,31 @@
+name: eden-unname
+description: Unname Agent — compact graphite and cyan owner workspace
+colors:
+  background: "#11161d"
+  ui_accent: "#60d5df"
+  banner_accent: "#60d5df"
+  banner_title: "#f0f4f8"
+  banner_text: "#d8e0ea"
+  ui_text: "#d8e0ea"
+  banner_dim: "#9caec1"
+  banner_border: "#3d4a59"
+  ui_border: "#3d4a59"
+  ui_ok: "#82d9a5"
+  ui_warn: "#f1c36d"
+  ui_error: "#fa9090"
+  prompt: "#60d5df"
+  input_rule: "#3d4a59"
+  response_border: "#3d4a59"
+  status_bar_bg: "#11161d"
+  status_bar_text: "#d8e0ea"
+  status_bar_good: "#82d9a5"
+  status_bar_warn: "#f1c36d"
+  status_bar_critical: "#fa9090"
+  session_label: "#9caec1"
+  session_border: "#3d4a59"
+branding:
+  agent_name: unname agent
+  prompt_symbol: "›"
+  help_header: "unname agent · commands"
+  welcome: "eden · owner workspace"
+tool_prefix: "│"

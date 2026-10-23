@@ -238,15 +238,18 @@ function askHermesCLI({ system, history, message, env, signal, timeoutMs = 40000
   });
 }
 
-/** Returns a string by default, or { reply, route, fallback, reasonCode? }
+/** Returns a string by default, or { reply, route, fallback, reasonCode?, model, provider }
  * with returnMetadata=true. Route reflects the completed invocation, not reply text.
  */
 async function askHermes({ system = '', history = [], message, env = process.env, fetchImpl = globalThis.fetch, trustedFallbackContext, fallbackImpl, signal, canExecuteTools = true, streamEvidenceImpl, returnMetadata = false }) {
   const deadline = Date.now() + 52000;
   const cfg = hermesConfig(env);
-  const completed = (reply, route, fallback, reasonCode) => returnMetadata === true
-    ? { reply, route, fallback, ...(reasonCode ? { reasonCode } : {}) }
-    : reply;
+  const completed = (reply, route, fallback, reasonCode, model = 'unknown', provider = 'unknown') => {
+    const identity = inferenceIdentity({ model, provider });
+    return returnMetadata === true
+      ? { reply, route, fallback, ...(reasonCode ? { reasonCode } : {}), model: identity.model, provider: identity.provider }
+      : reply;
+  };
   const backup = async reason => {
     if (!eligibleFailure(reason) || !authorizedFallback(trustedFallbackContext) || signal?.aborted) throw reason;
     const run = fallbackImpl || require('./antigravityFallback').runAntigravityFallback;
@@ -257,7 +260,7 @@ async function askHermes({ system = '', history = [], message, env = process.env
     try {
       const result = await run({ message, system, history, context: trustedFallbackContext, reason, env, signal: controller.signal });
       if (!result || typeof result.reply !== 'string' || !result.reply.trim()) throw new Error('Invalid Antigravity fallback response');
-      return completed(result.reply, 'antigravity-fallback', true, reason.code);
+      return completed(result.reply, 'antigravity-fallback', true, reason.code, result.model, result.provider);
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
   };
   if (signal?.aborted) throw Object.assign(new Error('Hermes request aborted'), { name: 'AbortError' });
@@ -288,7 +291,11 @@ async function askHermes({ system = '', history = [], message, env = process.env
       const text = Array.isArray(data?.choices) ? data.choices[0]?.message?.content : undefined;
       const isFailedOrError = data?.choices?.[0]?.finish_reason === 'error' || data?.hermes?.failed === true || Boolean(data?.error);
       if (response.ok && typeof text === 'string' && text.trim() && !isFailedOrError) {
-        if (!explicitBillingFailure(text)) return completed(text.trim(), 'hermes-http', false);
+        if (!explicitBillingFailure(text)) {
+          const rawModel = data?.actual_model || data?.hermes?.actual_model || data?.model;
+          const rawProvider = data?.actual_provider || data?.hermes?.actual_provider || data?.provider;
+          return completed(text.trim(), 'hermes-http', false, undefined, rawModel, rawProvider);
+        }
         httpError = Object.assign(new Error('Hermes provider billing failure'), { code: 'PROVIDER_QUOTA' });
         if (preExecutionEvidence(data)) httpError = safeFailure('PROVIDER_QUOTA', httpError.message);
       } else {
@@ -323,7 +330,7 @@ async function askHermes({ system = '', history = [], message, env = process.env
   }
   try {
     const reply = await askHermesCLI({ system, history, message, env, signal, canExecuteTools, timeoutMs: Math.max(1, Math.min(40000, deadline - Date.now())) });
-    return completed(reply, 'hermes-cli', httpError?.code === 'ECONNREFUSED', httpError?.code);
+    return completed(reply, 'hermes-cli', httpError?.code === 'ECONNREFUSED', httpError?.code, 'unknown', 'unknown');
   } catch (error) {
     if (eligibleFailure(error) && authorizedFallback(trustedFallbackContext)) return backup(error);
     if (httpError) throw Object.assign(new Error('Hermes API: ' + httpError.message + '; CLI: ' + error.message), {
@@ -395,5 +402,11 @@ function buildSelfAwarenessReply(snapshot = {}) {
   ].join('\n');
 }
 
-module.exports = { hermesConfig, askHermes, formatHermesFailure, askHermesConversation, edenSoul, edenAnswer, isSelfAwarenessQuery, buildSelfAwarenessReply };
+// Accept only bounded identifiers from structured runtime output, never prose/config.
+function inferenceIdentity(data) {
+  const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/+-]{0,159}$/.test(value) && value !== 'hermes-agent' ? value : 'unknown';
+  return { model: identifier(data?.model), provider: identifier(data?.provider) };
+}
+
+module.exports = { inferenceIdentity, hermesConfig, askHermes, formatHermesFailure, askHermesConversation, edenSoul, edenAnswer, isSelfAwarenessQuery, buildSelfAwarenessReply };
 

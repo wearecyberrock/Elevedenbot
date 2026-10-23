@@ -80,7 +80,15 @@ async function runAntigravityFallback({message,system='',history=[],context,reas
       });
     });
     state.successful++;state.lastSuccessfulAt=new Date().toISOString();
-    return {reply:'[Eden · Antigravity backup] '+scrub(result.response.trim()).slice(0,10000),backend_route:'antigravity',model:MODEL,capabilities:'planning-read-only',usage:result.usage?{total_tokens:Number(result.usage.total_tokens)||0}:undefined};
+    const modelMeta = require('./hermesBrain').inferenceIdentity({ model: data.model, provider: data.provider });
+    return {
+      reply:'[Eden · Antigravity backup] '+scrub(result.response.trim()).slice(0,10000),
+      backend_route:'antigravity',
+      model: modelMeta.model,
+      provider: modelMeta.provider,
+      capabilities:'planning-read-only',
+      usage:result.usage?{total_tokens:Number(result.usage.total_tokens)||0}:undefined
+    };
   } catch(e) {
     state.failed++;
     if(e?.code&&/^ANTIGRAVITY_|^ABORT_ERR$/.test(e.code))throw e;

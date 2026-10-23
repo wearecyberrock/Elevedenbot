@@ -4,7 +4,11 @@ const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
-const { askHermes, formatHermesFailure } = require('../modules/platform/hermesBrain');
+const { askHermes, formatHermesFailure, inferenceIdentity } = require('../modules/platform/hermesBrain');
+
+assert.deepEqual(inferenceIdentity({ model: 'actual-primary', provider: 'actual-provider' }), { model: 'actual-primary', provider: 'actual-provider' });
+assert.deepEqual(inferenceIdentity({ model: 'hermes-agent' }), { model: 'unknown', provider: 'unknown' });
+assert.deepEqual(inferenceIdentity({ model: '[forged]\nlabel', provider: {} }), { model: 'unknown', provider: 'unknown' });
 
 (async () => {
   const work = path.resolve(__dirname, '../work');
@@ -37,7 +41,7 @@ const { askHermes, formatHermesFailure } = require('../modules/platform/hermesBr
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     try {
       assert.deepEqual(await askHermes({ message: 'route evidence', env: { ...env, HERMES_API_URL: `http://127.0.0.1:${server.address().port}/v1` }, returnMetadata: true }), {
-        reply: '[Eden · Antigravity backup] actually HTTP', route: 'hermes-http', fallback: false,
+        reply: '[Eden · Antigravity backup] actually HTTP', route: 'hermes-http', fallback: false, model: 'unknown', provider: 'unknown',
       }, 'route must come from the transport, not generated reply text');
     } finally { await new Promise(resolve => server.close(resolve)); }
     const refused = async () => { throw Object.assign(new Error('fixture refused'), { code: 'ECONNREFUSED' }); };

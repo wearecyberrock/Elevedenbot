@@ -16,6 +16,7 @@ const qrcodeWeb = require('qrcode');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { OpenAI } = require('openai');
 const fs = require('fs');
+const whatsappTestGate = require('./modules/whatsapp/testModeGate');
 const path = require('path');
 const express = require('express');
 const http = require('http');
@@ -64,6 +65,9 @@ require('./modules/platform/productionReadiness').installProductionHealth(app, {
     eden: { required: process.env.SKIP_EDEN_WHATSAPP !== 'true', ready: edenWhatsAppBridge.isReady === true },
   }),
 });
+const { createHermesDashboardProxy } = require('./modules/platform/hermesDashboardProxy');
+const hermesDashboardProxy = createHermesDashboardProxy({ access });
+app.use(hermesDashboardProxy.handle);
 access.install(app);
 const {createPlatform,syncBusiness}=require('./modules/platform/createPlatform');
 const {ProviderPool}=require('./modules/instances/providerPool');
@@ -563,6 +567,8 @@ app.post('/api/eden/whatsapp/send', express.json({ limit: '32kb' }), async (req,
 
 // Eden Apps: ElevEden's own apps (Yden Restore and more) with install steps and a download.
 require('./modules/apps/registry').mount(app);
+// Owner-authorised Vigil shadow monitoring; the adapter cannot execute remediation.
+require('./modules/vigil').mount(app, { bridge: edenWhatsAppBridge, repoRoot: __dirname, log: (message, color) => { try { guiLog(message, color || '#f59e0b'); } catch {} } });
 
 app.get(['/quantgent','/quantgent/'], (req,res) => res.redirect('/quantgent/trader'));
 app.get('/quantgent/study', (req,res) => res.sendFile(path.join(__dirname,'modules','quantgent','public','index.html')));
@@ -634,7 +640,8 @@ app.get('/export-report', (req, res) => {
 
 
 const server = http.createServer(app);
-const io = new Server(server);
+hermesDashboardProxy.attach(server);
+const io = new Server(server, { destroyUpgrade: false });
 edenWhatsAppBridge.setIo(io);
 // Protect WebSocket upgrades and long polling with the same dashboard login.
 io.engine.use((req, res, next) => {
@@ -2004,14 +2011,14 @@ io.on('connection', (socket) => {
 
   // ---- In-dashboard file & transcript editor (whitelisted files only) ----
   const EDITABLE_FILES = {
-    playbook:      { label: 'ðŸ“˜ Playbook (rules the bot follows)', file: PLAYBOOK_FILE },
-    system_prompt: { label: 'ðŸ§  System Prompt', file: SYSTEM_PROMPT_FILE },
-    business:      { label: 'ðŸ¢ Business Facts (prices, links)', file: BUSINESS_FILE },
-    examples:      { label: 'ðŸ’¬ Example Chats', file: EXAMPLES_FILE },
-    pending:       { label: 'ðŸ’¡ Pending Lessons', file: PENDING_LESSONS_FILE },
-    variants:      { label: 'ðŸ§ª A/B Variants (variants.json)', file: path.join(__dirname, 'knowledge', 'variants.json') },
-    architecture:  { label: 'ðŸ—ï¸ System Architecture & Report', file: ARCHITECTURE_FILE },
-    evolution:     { label: 'ðŸŽžï¸ Recorded Transcripts (evolution.json)', file: EVOLUTION_FILE }
+    playbook:      { label: '📘 Playbook (rules the bot follows)', file: PLAYBOOK_FILE },
+    system_prompt: { label: '🧠 System Prompt', file: SYSTEM_PROMPT_FILE },
+    business:      { label: '🏢 Business Facts (prices, links)', file: BUSINESS_FILE },
+    examples:      { label: '💬 Example Chats', file: EXAMPLES_FILE },
+    pending:       { label: '💡 Pending Lessons', file: PENDING_LESSONS_FILE },
+    variants:      { label: '🧪 A/B Variants (variants.json)', file: path.join(__dirname, 'knowledge', 'variants.json') },
+    architecture:  { label: '🏗️ System Architecture & Report', file: ARCHITECTURE_FILE },
+    evolution:     { label: '🎞️ Recorded Transcripts (evolution.json)', file: EVOLUTION_FILE }
   };
 
   socket.on('kf_list', () => {
@@ -2339,13 +2346,13 @@ io.on('connection', (socket) => {
 
   const registerCheckupAndBroadcast = require('./modules/broadcast/checkupService');
   registerCheckupAndBroadcast(socket, io, {
-    userHistories,
+    userHistories: whatsappTestGate.filterHistories(userHistories, () => client),
     getClient: () => client,
     isBotReady: () => isBotReady,
     saveMemory,
     guiLog,
-    llm,
-    primaryBusinessBot,
+    llm: whatsappTestGate.guardFollowupLLM(llm),
+    primaryBusinessBot: whatsappTestGate.guardReplyBot(primaryBusinessBot, () => client),
     contactProfiles,
     historyAsText,
     humanHandoffs,
@@ -2555,6 +2562,7 @@ async function triggerRolloutAudit() {
 
 async function processLegacyTask(botClient, currentTask) {
   const { senderId, messageWithContext, msgObject } = currentTask;
+  if (typeof whatsappTestGate !== 'undefined' && !whatsappTestGate.isPermitted(botClient, senderId)) return;
   if (isHandoffActive(senderId)) return;
 
   // Staged rollout enforcement (Exempt developer from count)
@@ -2875,6 +2883,7 @@ async function initWhatsAppClient(sessionFolder) {
   }
 
   client = new Client(clientOptions);
+  whatsappTestGate.wrapClient(client);
 
   client.on('loading_screen', (pct, m) => console.log('WhatsApp loading ' + pct + '% ' + (m || '')));
   client.on('authenticated', () => console.log('WhatsApp session restored (no QR needed)'));
@@ -3209,6 +3218,7 @@ async function hydratePrimaryHistory(msg) {
   try { await work; } finally { primaryHistoryImports.delete(msg.from); }
 }
 async function handleIncomingMessage(msg) {
+  if (typeof whatsappTestGate !== 'undefined' && !whatsappTestGate.isPermitted(client, msg?.fromMe ? msg.to : msg?.from)) return;
     if ((!msg.body && !msg.hasMedia) || msg.isStatus || msg.fromMe) return;
     if (sessionManager && sessionManager.isDuplicateMessage(msg.id && (msg.id._serialized || msg.id.id))) return;
     const { parseCommand } = require('./modules/access/ownerCommands');
@@ -3652,12 +3662,12 @@ function historyAsText(history, max = 40) {
 
 // Start automatic 5-10 minute cold-lead re-engagement watcher
 require('./modules/broadcast/checkupService').startColdLeadWatcher(io, {
-  userHistories,
+  userHistories: whatsappTestGate.filterHistories(userHistories, () => client),
   getClient: () => client,
   isBotReady: () => isBotReady,
   saveMemory,
   guiLog,
-  llm,
+  llm: whatsappTestGate.guardFollowupLLM(llm),
   contactProfiles,
   historyAsText,
   humanHandoffs,

@@ -5,7 +5,7 @@ const {
   viewHandoff,
 } = require("../handoff/handoff");
 const { parseCommand } = require("./ownerCommands");
-function setupBusinessRoutes(app, { access, instances, primary }) {
+function setupBusinessRoutes(app, { access, instances, primary, testModeGate = require('../whatsapp/testModeGate') }) {
   const sending = new Set();
   const router = express.Router();
   router.use(express.json({ limit: "16kb" }));
@@ -24,6 +24,14 @@ function setupBusinessRoutes(app, { access, instances, primary }) {
       return res.status(400).json({ error: "Choose a private customer chat" });
     next();
   });
+  router.get('/test-mode', (req,res) => {
+    if (req.actor?.role !== 'admin') return res.status(403).json({error:'Administrator access required'});
+    res.json(testModeGate.status());
+  });
+  router.put('/test-mode', wrap((req,res) => {
+    if (req.actor?.role !== 'admin') return res.status(403).json({error:'Administrator access required'});
+    res.json(testModeGate.configure(req.body));
+  }));
   const permitted = (req) =>
     req.actor.role === "admin" || access.can(req.actor, req.params.id);
   router.get("/", (req, res) => {

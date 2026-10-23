@@ -258,6 +258,7 @@ class InstanceService extends EventEmitter {
     if ([...this.entries.values()].filter(e => e.client).length >= this.maxActive) throw new Error(`Maximum ${this.maxActive} active phone sessions reached`);
     const client = this.clientFactory(entry.config);
     entry.client = client; entry.status = 'starting'; entry.error = null;
+    require('../whatsapp/testModeGate').wrapClient(entry.client);
     client.on('qr', qr => { if (entry.client !== client || entry.status === 'stopping') return; entry.qr = qr; entry.status = 'awaiting_pairing'; this.emit('status', this.public(entry)); });
     client.on('ready', () => { if (entry.client !== client || entry.status === 'stopping') return; entry.status = 'connected'; entry.qr = null; entry.pairingCode = null; this.emit('status', this.public(entry)); this.autoBrand(entry, client); });
     client.on('authenticated', () => { if (entry.client === client && entry.status !== 'stopping') entry.status = 'authenticating'; });
@@ -304,6 +305,7 @@ class InstanceService extends EventEmitter {
   }
   async handle(id, message) {
     const entry = this.entry(id);
+    if (!require('../whatsapp/testModeGate').isPermitted(entry.client, message?.chat)) return {ignored:true, reason:'whatsapp_test_mode'};
     if (!message.id || !message.chat || ['__proto__', 'constructor', 'prototype'].includes(message.id) || ['__proto__', 'constructor', 'prototype'].includes(message.chat)) throw new Error('A stable message ID and chat are required');
     const command = parseCommand(message.text);
     if (command) {

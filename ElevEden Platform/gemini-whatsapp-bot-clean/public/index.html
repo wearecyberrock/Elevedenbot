@@ -242,10 +242,23 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .ucard .left{font-size:13px;font-weight:700;margin-top:8px}
 .ubar{height:6px;border-radius:9px;background:color-mix(in srgb,var(--muted) 20%,transparent);margin-top:6px;overflow:hidden}
 .ubar i{display:block;height:100%;background:var(--good)}
-.uchart{display:flex;align-items:flex-end;gap:6px;height:90px;padding-top:6px}
-.uchart div{flex:1;max-width:44px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%;font-size:10px;color:var(--muted)}
-.uchart span.o{display:block;width:100%;background:var(--blue);border-radius:4px 4px 0 0;min-height:1px}
-.uchart span.g{display:block;width:100%;background:var(--orange);min-height:0}
+:root{--uchart-openai:#2563eb;--uchart-gemini:#ea580c;--uchart-bg:rgba(40,55,110,.05);--uchart-floor:rgba(40,55,110,.18);--uchart-ink:var(--ink)}
+[data-theme=dark]{--uchart-openai:#3b82f6;--uchart-gemini:#fb923c;--uchart-bg:rgba(255,255,255,.04);--uchart-floor:rgba(140,160,255,.2);--uchart-ink:#e9eeff}
+.uchart-wrap{background:var(--uchart-bg);border:1px solid var(--line);border-radius:14px;padding:14px 16px 12px;margin:6px 0 12px}
+.uchart-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.uchart-legend{display:inline-flex;align-items:center;gap:14px;font-size:12px;font-weight:600}
+.uchart-pill{display:inline-flex;align-items:center;gap:6px;color:var(--uchart-ink)}
+.uchart-pill i{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
+.uchart-pill.o i{background:var(--uchart-openai);box-shadow:0 0 6px rgba(37,99,235,.35)}
+.uchart-pill.g i{background:var(--uchart-gemini);box-shadow:0 0 6px rgba(234,88,12,.35)}
+.uchart{display:flex;align-items:flex-end;gap:8px;height:100px;border-bottom:2px solid var(--uchart-floor);padding-bottom:4px}
+.uchart div{flex:1;max-width:48px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;height:100%;cursor:default;transition:transform .15s ease}
+.uchart div:hover{transform:translateY(-2px)}
+.uchart span.bar-stack{display:flex;flex-direction:column;justify-content:flex-end;width:100%;min-height:3px}
+.uchart span.o{display:block;width:100%;background:var(--uchart-openai);min-height:0}
+.uchart span.g{display:block;width:100%;background:var(--uchart-gemini);min-height:0}
+.uchart .day-label{font-size:10.5px;font-family:var(--mono,monospace);font-weight:700;color:var(--muted);margin-top:4px}
+.uchart div:hover .day-label{color:var(--uchart-ink)}
 .utable{width:100%;border-collapse:collapse;font-size:13px}
 .utable th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line)}
 .utable td{padding:7px 8px;border-bottom:1px solid var(--line);color:var(--ink);font-variant-numeric:tabular-nums}
@@ -371,7 +384,16 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
   <div class="kpi" id="kpiCost"><small>AI cost today</small><b id="kCost">$0.00</b><em id="kCostSub">waiting for data</em></div>
 </div>
 
+<script src="/eden/hermes-dashboard.js" defer></script>
 <main>
+<section id="hermesSettings" class="panel tab-off" data-tab="settings" hidden style="grid-column:span 12;min-width:0">
+  <header><h2>Hermes</h2><button id="hermesOpen" type="button" aria-expanded="false" aria-controls="hermesContent">Open Hermes dashboard</button></header>
+  <div id="hermesContent" hidden style="padding:16px;min-width:0">
+    <p id="hermesStatus" role="status" aria-live="polite"></p>
+    <p style="display:flex;gap:12px;flex-wrap:wrap"><button id="hermesRetry" type="button" hidden>Retry Hermes dashboard</button><a id="hermesFallback" href="/hermes-dashboard/?profile=default" target="_blank" rel="noopener noreferrer">Open Hermes in a new tab</a></p>
+    <iframe id="hermesFrame" title="Hermes dashboard" hidden style="display:block;width:100%;height:70vh;max-height:900px;min-height:240px;border:1px solid var(--line);border-radius:12px;box-sizing:border-box"></iframe>
+  </div>
+</section>
 <section class="panel tab-off" data-tab="platform" style="grid-column:span 12;padding:0"><iframe data-eden-autoheight data-src="/platform" title="Eden platform jobs and resources" style="width:100%;border:0"></iframe></section>
 <section class="panel tab-off" data-tab="health" style="grid-column:span 12;padding:20px"><h2>System health · 2.1.0</h2><p>Actual queues, phone state, provider checks, tool binaries and the practice account.</p><div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap"><button id="refreshHealth" type="button">Refresh system health</button><button id="runDiagnosticsBtn" type="button" style="background:#2f7cf6;color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;font-weight:600">Run Full Diagnostic Check & Auto-Evolution</button></div><pre id="systemHealth" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
 <section class="panel tab-off" data-tab="customers" style="grid-column:span 12;padding:0"><iframe data-eden-autoheight data-src="/customers" title="Customer directory" style="width:100%;border:0"></iframe></section>
@@ -465,7 +487,16 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
           <div class="left" id="uGeminiLeft"></div><div class="ubar" id="uGeminiBar" hidden><i></i></div>
           <div class="bal"><input id="uGeminiBal" type="number" step="0.01" min="0" placeholder="Credit $"><button data-bal="gemini">Set manual balance</button></div></div>
       </div>
-      <div><div class="unote" style="margin-bottom:4px">Last 14 days (blue = OpenAI, orange = Gemini)</div><div class="uchart" id="uChart"></div></div>
+      <div class="uchart-wrap">
+        <div class="uchart-head">
+          <span class="unote" style="font-weight:700;color:var(--uchart-ink)">Daily AI spend · last 14 days</span>
+          <div class="uchart-legend">
+            <span class="uchart-pill o"><i></i> OpenAI (Blue)</span>
+            <span class="uchart-pill g"><i></i> Gemini (Orange)</span>
+          </div>
+        </div>
+        <div class="uchart" id="uChart"></div>
+      </div>
       <div style="overflow-x:auto"><table class="utable"><thead><tr><th>API</th><th>Model</th><th>Key</th><th>Calls</th><th>Tokens in</th><th>Tokens out</th><th>Cost</th></tr></thead><tbody id="uRows"><tr><td colspan="7" class="unote">No AI calls yet.</td></tr></tbody></table></div>
       <p class="unote">Cost = tokens used x list price per model (Whisper: per minute of audio), saved in <b>usage_prices.json</b> so you can update prices. OpenAI does not let normal keys read your remaining credit, so type your balance once from platform.openai.com/settings/organization/billing and the dashboard subtracts what the bot spends from then on.</p>
     </div>
@@ -2338,8 +2369,21 @@ function renderUsage(){
   });
   const max = Math.max(0.000001, ...u.days.map(d => (d.openai||0) + (d.gemini||0)));
   $('uChart').innerHTML = u.days.length ? u.days.map(d => {
-    const o = (d.openai||0) / max * 70, g = (d.gemini||0) / max * 70;
-    return '<div title="' + d.day + ': OpenAI ' + money(d.openai) + ', Gemini ' + money(d.gemini) + '"><span class="g" style="height:' + g + 'px"></span><span class="o" style="height:' + o + 'px"></span>' + d.day.slice(5) + '</div>';
+    const oVal = d.openai || 0, gVal = d.gemini || 0;
+    const o = oVal / max * 72, g = gVal / max * 72;
+    const bothZero = oVal === 0 && gVal === 0;
+    let gStyle = 'height:' + g.toFixed(1) + 'px;';
+    let oStyle = 'height:' + (oVal > 0 ? Math.max(2, o) : 0).toFixed(1) + 'px;';
+    if (gVal > 0) {
+      gStyle += 'border-radius:4px 4px 0 0;';
+      if (oVal > 0) oStyle += 'border-radius:0 0 2px 2px;box-shadow:inset 0 1px 0 rgba(255,255,255,.3);';
+    } else if (oVal > 0) {
+      oStyle += 'border-radius:4px 4px 0 0;';
+    }
+    const stack = bothZero
+      ? '<span style="display:block;width:100%;height:3px;background:var(--line);border-radius:2px;opacity:0.6;"></span>'
+      : '<span class="g" style="' + gStyle + '"></span><span class="o" style="' + oStyle + '"></span>';
+    return '<div title="' + d.day + ': OpenAI ' + money(oVal) + ', Gemini ' + money(gVal) + ' (Total ' + money(oVal + gVal) + ')"><span class="bar-stack">' + stack + '</span><span class="day-label">' + d.day.slice(5) + '</span></div>';
   }).join('') : '<div class="unote">No data yet.</div>';
   $('uRows').innerHTML = r.rows.length ? r.rows.map(x => '<tr><td>' + (x.provider === 'openai' ? 'OpenAI' : 'Gemini') + '</td><td>' + esc(x.model) + (x.estimated ? ' <span title="Price not in table, using a close estimate">*</span>' : '') + '</td><td>' + esc(x.key) + '</td><td>' + num(x.calls) + '</td><td>' + num(x.input) + '</td><td>' + (x.seconds ? Math.round(x.seconds) + 's audio' : num(x.output)) + '</td><td>' + money(x.cost) + '</td></tr>').join('') : '<tr><td colspan="7" class="unote">No AI calls in this period.</td></tr>';
   $('usageSub').textContent = '30 days: ' + money((u.month.totals.openai||0) + (free ? 0 : (u.month.totals.gemini||0))) + ' billed · ' + num(u.month.totals.calls) + ' calls';
