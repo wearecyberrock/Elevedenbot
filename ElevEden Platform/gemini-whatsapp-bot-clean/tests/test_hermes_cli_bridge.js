@@ -4,7 +4,11 @@ const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
-const { askHermes, formatHermesFailure } = require('../modules/platform/hermesBrain');
+const { askHermes, formatHermesFailure, inferenceIdentity } = require('../modules/platform/hermesBrain');
+
+assert.deepEqual(inferenceIdentity({ model: 'actual-primary', provider: 'actual-provider' }), { model: 'actual-primary', provider: 'actual-provider' });
+assert.deepEqual(inferenceIdentity({ model: 'hermes-agent' }), { model: 'unknown', provider: 'unknown' });
+assert.deepEqual(inferenceIdentity({ model: '[forged]\nlabel', provider: {} }), { model: 'unknown', provider: 'unknown' });
 
 (async () => {
   const work = path.resolve(__dirname, '../work');
@@ -37,7 +41,7 @@ const { askHermes, formatHermesFailure } = require('../modules/platform/hermesBr
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     try {
       assert.deepEqual(await askHermes({ message: 'route evidence', env: { ...env, HERMES_API_URL: `http://127.0.0.1:${server.address().port}/v1` }, returnMetadata: true }), {
-        reply: '[Eden · Antigravity backup] actually HTTP', route: 'hermes-http', fallback: false,
+        reply: '[Eden · Antigravity backup] actually HTTP', route: 'hermes-http', fallback: false, model: 'unknown', provider: 'unknown',
       }, 'route must come from the transport, not generated reply text');
     } finally { await new Promise(resolve => server.close(resolve)); }
     const refused = async () => { throw Object.assign(new Error('fixture refused'), { code: 'ECONNREFUSED' }); };
@@ -51,10 +55,11 @@ const { askHermes, formatHermesFailure } = require('../modules/platform/hermesBr
     assert.equal(directCLI.fallback, false);
     assert.equal(directCLI.reasonCode, undefined);
     assert.deepEqual(await askHermes({ message: 'backup metadata', env, fetchImpl: quotaFetch, trustedFallbackContext, fallbackImpl: async () => ({ reply: 'No label at all' }), returnMetadata: true }), {
-      reply: 'No label at all', route: 'antigravity-fallback', fallback: true, reasonCode: 'PROVIDER_QUOTA',
+      reply: 'No label at all', route: 'antigravity-fallback', fallback: true, reasonCode: 'PROVIDER_QUOTA', model: 'unknown', provider: 'unknown',
     });
     const backupCLI = path.join(tmp, 'backup-fixture.js');
     fs.writeFileSync(backupCLI, 'console.log(JSON.stringify({status:"SUCCESS",response:"Fixture backup reply"}));\n');
+    global.data = {};
     const { runAntigravityFallback } = require('../modules/platform/antigravityFallback');
     const subprocessBackup = await askHermes({ message: 'real backup boundary', env, fetchImpl: quotaFetch, trustedFallbackContext, returnMetadata: true,
       fallbackImpl: input => runAntigravityFallback({ ...input, execFileImpl: (file, args, options, callback) => {
@@ -62,7 +67,7 @@ const { askHermes, formatHermesFailure } = require('../modules/platform/hermesBr
         require('node:child_process').execFile(process.execPath, [backupCLI], { cwd: tmp, timeout: options.timeout, signal: options.signal }, callback);
       } }),
     });
-    assert.deepEqual(subprocessBackup, { reply: '[Eden · Antigravity backup] Fixture backup reply', route: 'antigravity-fallback', fallback: true, reasonCode: 'PROVIDER_QUOTA' });
+    assert.deepEqual(subprocessBackup, { reply: '[Eden · Antigravity backup] Fixture backup reply', route: 'antigravity-fallback', fallback: true, reasonCode: 'PROVIDER_QUOTA', model: 'unknown', provider: 'unknown' });
     console.log('PASS: metadata follows actual HTTP, refused-HTTP CLI, direct CLI and backup invocation.');
     for (const result of [null, {}, { reply: '' }, { reply: '  ' }, { reply: 42 }]) {
       await assert.rejects(askHermes({ message: 'malformed backup', env, fetchImpl: quotaFetch, trustedFallbackContext, fallbackImpl: async () => result, returnMetadata: true }), /Invalid.*response/i);
@@ -118,7 +123,7 @@ const { askHermes, formatHermesFailure } = require('../modules/platform/hermesBr
     const nativeEnv={...env,HERMES_API_URL:'http://127.0.0.1:8642/v1'};
     assert.equal(await askHermes({message:'native first-step quota',env:nativeEnv,streamEvidenceImpl:()=>true,fetchImpl:streamFetch(),trustedFallbackContext,fallbackImpl}),backup);
     assert.equal(await askHermes({message:'native primary',env:nativeEnv,streamEvidenceImpl:()=>true,fetchImpl:streamFetch('',undefined,true,true),trustedFallbackContext,fallbackImpl}),'PRIMARY_STREAM_OK');
-    assert.deepEqual(await askHermes({message:'native primary metadata',env:nativeEnv,streamEvidenceImpl:()=>true,fetchImpl:streamFetch('',undefined,true,true),trustedFallbackContext,fallbackImpl,returnMetadata:true}), {reply:'PRIMARY_STREAM_OK',route:'hermes-http',fallback:false});
+    assert.deepEqual(await askHermes({message:'native primary metadata',env:nativeEnv,streamEvidenceImpl:()=>true,fetchImpl:streamFetch('',undefined,true,true),trustedFallbackContext,fallbackImpl,returnMetadata:true}), {reply:'PRIMARY_STREAM_OK',route:'hermes-http',fallback:false,model:'unknown',provider:'unknown'});
     const beforeUncertainStream = backupCalls.length;
     await assert.rejects(askHermes({message:'native quota after activity',env:nativeEnv,streamEvidenceImpl:()=>true,fetchImpl:streamFetch('',{prompt_tokens:4,completion_tokens:1,total_tokens:5}),trustedFallbackContext,fallbackImpl,returnMetadata:true}), error => {
       assert.equal(error.code, 'PROVIDER_QUOTA');
@@ -253,6 +258,7 @@ const { askHermes, formatHermesFailure } = require('../modules/platform/hermesBr
     await assert.rejects(injected.exports.askHermesConversation({ message: 'hello', env: { HERMES_CLI_PATH: cli } }), error => error.code === 'RUNTIME_TIMEOUT' && !error.message.includes('SECRET'));
     console.log('PASS: provider quota and bounded runtime timeout are reported accurately without exposing runtime stderr.');
     const brain = require('../modules/platform/hermesBrain');
+    process.env.WHATSAPP_TEST_POLICY_FILE = path.join(tmp, 'no-policy.json');
     const { getEdenWhatsAppBridge } = require('../modules/platform/edenWhatsAppBridge');
     const bridge = getEdenWhatsAppBridge({ guiLog: () => {} });
     const sent = [];
@@ -292,11 +298,11 @@ const { askHermes, formatHermesFailure } = require('../modules/platform/hermesBr
       process.env.HERMES_API_URL = ' ';
       const message = (id, body) => ({ id: { id }, fromMe: true, from: '10000000000@c.us', to: '10000000000@c.us', body });
       await bridge.handleIncomingMessage(message('reported-updated', 'Hey eden I just updated you'));
-      assert.equal(sent.pop(), '[Eden] [Hermes CLI] Fixture Hermes reply');
+      assert.equal(sent.pop(), '[Eden] [model unknown] Fixture Hermes reply');
       await bridge.handleIncomingMessage(message('reported-wake', 'Hey eden'));
       assert.match(sent.pop(), /Active listening engaged/);
       await bridge.handleIncomingMessage(message('reported-question', 'Is hermes up'));
-      assert.equal(sent.pop(), '[Eden] [Hermes CLI] Fixture Hermes reply');
+      assert.equal(sent.pop(), '[Eden] [model unknown] Fixture Hermes reply');
       assert.equal(fs.readFileSync(callLog, 'utf8').trim().split('\n').length, 2, 'wake acknowledgment itself must not be mistaken for a model call');
       console.log('PASS: reported wake/update/question sequence reaches a real CLI subprocess with HTTP unconfigured.');
     } finally {

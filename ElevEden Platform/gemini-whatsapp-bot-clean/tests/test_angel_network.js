@@ -70,6 +70,10 @@ const repo = { root: 'Desktop', branch: 'main', changed: 2, remote: 'https://git
   assert.equal(N('tool:nmap').state, 'ok'); assert.equal(N('tool:exiftool').state, 'off');
   assert.equal(N('brain:hermes').state, 'off', 'Hermes not configured is shown as not set up, not as working');
   assert.equal(E('chappa:redeye', 'chappa:godseye').label, 'Fused view: camera and location pins');
+  assert(net.nodes.every((n) => typeof n.doing === 'string' && n.doing.length > 0), 'every node has a descriptive doing property');
+  assert.match(N('eden').doing, /Supervising platform/, 'Eden reports what it is doing');
+  assert.match(N('agent:claude').doing, /Working on T-001/, 'active agent reports its current task');
+  assert.match(N('agent:codex').doing, /Upgrading: T-005/, 'agent on upgrade task reports upgrade activity');
   console.log('  1. complete, connected graph; Eden and its brain are one centre; states come only from what Eden reported ✓');
 
   // 2. Delegation, upgrades and the face's mood
@@ -157,10 +161,13 @@ const repo = { root: 'Desktop', branch: 'main', changed: 2, remote: 'https://git
       assert(await page.$('#nodes .node[data-id="brain:hermes"]'), 'the brain\'s parts orbit Eden');
       assert.equal(await page.$('#nodes .node[data-id^="task:"]'), null, 'tasks only appear in the Delegation view');
       assert(await page.$('.edge.c-amber[data-e="data:ext:whatsapp>bot:primary"]'), 'a reconnecting connection is an amber line');
+      assert(await page.$('#doingToggle'), 'What they are doing toggle exists');
+      assert(await page.$('#nodes .node text.node-doing'), 'nodes display what they are doing on the web map');
       await shot('map');
       // select a domain, then open its inner layer
       await page.click('#nodes .node[data-id="chappa"] .core');
       await page.waitForFunction(() => /Chappa/.test(document.querySelector('#inspector h2')?.textContent || ''));
+      assert(await page.$('#inspector .doing-card'), 'inspector displays dedicated What it is doing card');
       await page.click('#inspector [data-focus="chappa"]');
       await page.waitForFunction(() => document.querySelector('#crumbs .cur')?.textContent === 'Chappa');
       assert(await page.$('#nodes .node[data-id="tool:nmap"]'), 'the inner layer shows the tools inside Chappa');

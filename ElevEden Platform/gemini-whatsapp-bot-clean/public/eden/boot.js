@@ -10,7 +10,7 @@
   const loginMode = document.currentScript?.dataset.login === 'true';
   const bot = document.currentScript?.dataset.bot || 'eden';
   const variants = {
-    eden: {name:'Eden',title:'EDEN',tagline:'Your AI orchestrator',eyebrow:'INTELLIGENCE, IN HARMONY',greeting:'Hi, I’m Eden, your AI orchestrator.',duration:7.2,voiceAt:2.7,closingAt:5.8,initial:'Eden is coming into focus.',stages:['Bringing the interface to life.','Hi, I’m Eden, your AI orchestrator.','Your workspace awaits.'],footer:'Designed to bring it all together.'},
+    eden: {name:'Eden',title:'EDEN',tagline:'Assimilis · Your AI orchestrator',eyebrow:'INTELLIGENCE, IN HARMONY',greeting:'Hi, I’m Eden (Assimilis), your AI orchestrator.',duration:7.2,voiceAt:2.7,closingAt:5.8,initial:'Assimilis is coming into focus.',stages:['Bringing the interface to life.','Hi, I’m Eden (Assimilis), your AI orchestrator.','Your workspace awaits.'],footer:'Designed to bring it all together.'},
     chappa: {name:'Chappa',title:'CHAPPA',tagline:'Security · Systems · Operations',eyebrow:'RED CHANNEL / CHAPPA INTERFACE',greeting:'Wah gwaan, bro. Chappa deh yah. Mek wi get to work.',duration:7.2,voiceAt:1.8,closingAt:5.8,initial:'Opening the red channel.',stages:['Drawing the command interface.','Chappa deh yah. Mek wi get to work.','Your command workspace awaits.'],footer:'Visual intro · No commands executed.'},
     quantgent: {name:'Quantgent',title:'QUANTGENT',tagline:'Market intelligence · Risk first',eyebrow:'STRUCTURE / MOMENTUM / OPPORTUNITY',greeting:'Quantgent online. Let’s read the market. Find the edge.',duration:7.8,voiceAt:1.8,closingAt:6.6,initial:'Bringing the market workspace into focus.',stages:['Drawing the market interface.','Let’s read the market. Find the edge.','Your analysis workspace awaits.'],footer:'Welcome visualization · Not live market data.'}
   };
@@ -22,7 +22,7 @@
   // health checks against this server, shows each one finishing, greets you, and hands off
   // to the workspace by itself. Rename the assistant by changing ASSISTANT.name only.
   // ======================================================================================
-  const ASSISTANT = { name: 'Eden', company: 'ELEVEDEN MEDIA MARKETING', greeting: 'Hi, I’m Eden, your AI orchestrator.' };
+  const ASSISTANT = { name: 'Eden', company: 'ASSIMILIS · ELEVEDEN MEDIA MARKETING', greeting: 'Hi, I’m Eden (Assimilis), your AI orchestrator.' };
   const TOOL_LINES = {
     platform: 'Platform console online. I’m Eden. Tell me what to build or check and we’ll do it together.',
     instances: 'Business desk. I’ll help you launch and watch every WhatsApp bot, and I’ll flag anyone who needs a human.',
@@ -54,7 +54,7 @@
     dialog.setAttribute('aria-label', ASSISTANT.company + ' is starting');
     dialog.innerHTML = '<div class="eden-layout"><header class="eden-top"><div class="eden-wordmark"><span class="eden-symbol"><span>E</span></span> ' + ASSISTANT.company + '</div><div class="eden-top-right"><span class="eden-caption">Your workspace. <b>Orchestrated.</b></span></div></header>' +
       '<div class="eden-center"><p class="eden-eyebrow">STARTING UP</p><div class="eden-reactor" aria-hidden="true"><span class="eden-ring outer"></span><span class="eden-ring middle"></span><span class="eden-ring inner"></span><span class="eden-orbit"></span><div class="eden-core"><span class="eden-core-fallback">E</span><img class="eden-core-logo" src="/logo-mark.png" alt="" width="64" height="64" hidden></div></div>' +
-      '<h1 class="eden-title">' + ASSISTANT.name.toUpperCase() + '</h1><p class="eden-subtitle">Your AI orchestrator</p>' +
+      '<h1 class="eden-title">' + ASSISTANT.name.toUpperCase() + '</h1><p class="eden-subtitle">Assimilis · Your AI orchestrator</p>' +
       '<ul class="eden-checks" aria-label="Startup checks"></ul>' +
       '<p class="eden-greeting" aria-live="polite">&nbsp;</p>' +
       '<div class="eden-progress" role="progressbar" aria-label="Startup progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div></div>' +

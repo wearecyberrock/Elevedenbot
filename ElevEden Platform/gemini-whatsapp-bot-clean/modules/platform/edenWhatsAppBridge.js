@@ -56,15 +56,44 @@ function parseOwnerApproval(body) {
   return null;
 }
 
+function stripEdenPrefixes(text) {
+  let cur = String(text || '').trim();
+  while (true) {
+    const stripped = cur
+      .replace(/^\[Eden(?:\s*[|·][^\]]*)?\]\s*/i, '')
+      .replace(/^\[(?:Fallback(?::\s*[^\]]+)?|Hermes CLI|Fallback transport:\s*Hermes CLI|Hermes|AI reply:\s*route unverified|Antigravity backup)\]\s*/i, '')
+      .replace(/^\[[A-Za-z0-9][A-Za-z0-9._:/+-]{0,159}\]\s*/i, '')
+      .trim();
+    if (stripped === cur) break;
+    cur = stripped;
+  }
+  return cur;
+}
+
 function formatOwnerReply(result) {
-  const reply = typeof result === 'string' ? result : result?.reply;
+  if (typeof result === 'string') {
+    const clean = stripEdenPrefixes(result);
+    return `[Eden] [AI reply: route unverified] ${clean}`.trim();
+  }
+  const reply = result?.reply;
   if (typeof reply !== 'string' || !reply.trim()) throw new Error('Invalid Hermes reply');
-  // Model-written prefixes are not provenance; trust only completed transport metadata.
-  const text = reply.replace(/^(?:\[Eden(?:\s*[|·][^\]]*)?\]\s*)+/i, '').trim();
-  const label = result?.route === 'antigravity-fallback' ? 'Fallback: Antigravity'
-    : result?.route === 'hermes-cli' ? (result.fallback ? 'Fallback transport: Hermes CLI' : 'Hermes CLI')
-    : result?.route === 'hermes-http' ? 'Hermes' : 'AI reply: route unverified';
-  return `[Eden] [${label}] ${text}`;
+  const clean = stripEdenPrefixes(reply);
+  const rawModel = typeof result === 'object' && result?.model ? result.model : undefined;
+  const { model } = require('./hermesBrain').inferenceIdentity({ model: rawModel });
+  if (result?.route === 'antigravity-fallback') {
+    if (model !== 'unknown') {
+      return `[Eden] [${model}] [Antigravity backup] ${clean}`.trim();
+    }
+    return `[Eden] [Fallback: Antigravity] ${clean}`.trim();
+  }
+  if (result?.route === 'hermes-http') {
+    if (model !== 'unknown') {
+      return `[Eden] [${model}] ${clean}`.trim();
+    }
+    return `[Eden] [Hermes] ${clean}`.trim();
+  }
+  const modelTag = model !== 'unknown' ? `[${model}]` : '[model unknown]';
+  return `[Eden] ${modelTag} ${clean}`.trim();
 }
 
 class EdenWhatsAppBridge {
@@ -93,6 +122,8 @@ class EdenWhatsAppBridge {
     this.activeApprovals = new Set();
     this.proposals = options.proposals || null;
     this.now = options.now || Date.now;
+    this.ownerService = options.ownerService || null;
+    this.env = options.env || process.env;
   }
 
   proposalService() { return this.proposals || require('./hermesProposals'); }
@@ -250,6 +281,7 @@ class EdenWhatsAppBridge {
       }
 
       this.client = new whatsappWeb.Client(clientOptions);
+      require('../whatsapp/testModeGate').wrapClient(this.client);
 
       this.client.on('loading_screen', (pct, m) => {
         console.log(`[Eden WhatsApp] Loading ${pct}% ${m || ''}`);
@@ -443,6 +475,7 @@ class EdenWhatsAppBridge {
    * routes to Hermes Autonomous Agent Loop
    */
   async handleIncomingMessage(msg) {
+    if (!require('../whatsapp/testModeGate').isPermitted(this.client, msg?.fromMe ? msg.to : msg?.from)) return;
     if (!msg || !this.client || msg.from === 'status@broadcast' || msg.from?.endsWith('@broadcast')) return;
     const body = String(msg.body || '').trim();
     if (!body || /^\[eden(?:\]| · Antigravity backup\])/i.test(body)) return;
@@ -457,7 +490,7 @@ class EdenWhatsAppBridge {
     const group = chatId.endsWith('@g.us');
     const sender = group ? msg.author : msg.from;
     const phone = /^(\d+)@c\.us$/.exec(sender || '')?.[1];
-    const admins = (process.env.ADMIN_PHONES || process.env.ADMIN_PHONE || '18768090451').split(',').map(p => p.replace(/[^0-9]/g, '')).filter(Boolean);
+    const admins = (this.env.ADMIN_PHONES || this.env.ADMIN_PHONE || this.env.CREATOR_PHONE || '18768090451').split(',').map(p => p.replace(/[^0-9]/g, '')).filter(Boolean);
     const owner = msg.fromMe === true || Boolean(phone && admins.includes(phone));
     const myId = this.client.info?.wid?._serialized || (this.client.info?.wid?.user ? this.client.info.wid.user + '@c.us' : '');
     let selfChat = !group && msg.fromMe === true && chatId === myId;
@@ -534,7 +567,7 @@ class EdenWhatsAppBridge {
     const recipientNumber = (msg.to || '').split('@')[0].replace(/[^0-9]/g, '');
     const myNumber = (this.client?.info?.wid?.user || '').replace(/[^0-9]/g, '');
 
-    const adminPhones = (process.env.ADMIN_PHONES || process.env.ADMIN_PHONE || '18768090451')
+    const adminPhones = (this.env.ADMIN_PHONES || this.env.ADMIN_PHONE || this.env.CREATOR_PHONE || '18768090451')
       .split(',')
       .map(p => p.replace(/[^0-9]/g, ''))
       .filter(Boolean);
@@ -558,7 +591,7 @@ class EdenWhatsAppBridge {
     // This method can also be called directly: never authorize a group alias.
     if (String(targetChatId || '').endsWith('@g.us')) return;
     const approvalChatId = isSelfText && myNumber ? myNumber + '@c.us' : targetChatId;
-    // Vigil (the security agent): "approve V-3", "deny V-3", "vigil pending". Only the verified owner gets this far.
+    // This point is reachable only by the existing verified-owner path.
     if (typeof this.vigilHook === 'function') {
       let vigilReply = null;
       try { vigilReply = this.vigilHook(body); } catch {}
@@ -660,43 +693,51 @@ class EdenWhatsAppBridge {
         await this.client.sendMessage(destChatId, `[Eden] ${outboundMsg}`);
         finalReply = `[Eden] [System] Sent to +${destPhone}: "${outboundMsg}"`;
       } else if (/^(?:a\s+new\s+commit(?:\s+came)?|pull(?:\s+the)?\s+(?:latest\s+)?commit|git\s+pull|update(?:\s+the)?\s+server|sync(?:\s+the)?\s+commits?)$/i.test(instruction)) {
-        // Full Autonomous Git Update & Pull
-        this.guiLog('⚡ [Eden WhatsApp] Owner requested git pull / commit sync', '#38bdf8');
-        try {
-          const { execSync } = require('child_process');
-          const gitEnv = {
-            ...process.env,
-            GIT_SSH_COMMAND: 'ssh -o StrictHostKeyChecking=accept-new -o BatchMode=yes',
-            PATH: `/usr/local/bin:/usr/bin:/bin:${process.env.PATH || ''}`
-          };
-          execSync('git fetch origin main && git reset --hard origin/main', { cwd: this.repoRoot, env: gitEnv, encoding: 'utf8', timeout: 30000 });
-          const latestCommit = execSync('git log -1 --oneline', { cwd: this.repoRoot, env: gitEnv, encoding: 'utf8' }).trim();
-          finalReply = `[Eden] ✅ Automatically synced to latest commit:\n${latestCommit}\nServer reloading.`;
-          setTimeout(() => {
-            try { execSync('systemctl restart eleveden'); } catch {}
-          }, 1500);
-        } catch (gitErr) {
-          finalReply = `[Eden] ⚠️ Git update encountered an error: ${gitErr.message}`;
-        }
+        // Full Autonomous Git Update & Pull - DISABLED: legacy dangerous git-reset branch
+        this.guiLog('⚠️ [Eden WhatsApp] Owner requested git pull - disabled for safety', '#f59e0b');
+        finalReply = `[Eden] ⚠️ Autonomous git-reset is disabled for safety. Deployments must be coordinated through proposals and verified candidate overlays.`;
       } else {
         // Only the real Nous Research Hermes agent may answer this bridge.
         const hermesBrain = require('./hermesBrain');
+        const { ownerForWhatsApp, ownerConversation: defaultOwnerService } = require('./ownerConversation');
+        const ownerBinding = ownerForWhatsApp({
+          verifiedSelf: isSelfText,
+          selfPhone: myNumber,
+          target: targetChatId,
+          fromMe: Boolean(msg.fromMe)
+        }, this.env);
         approvalGeneration = this.invalidateApproval(approvalChatId);
         try {
-          // askHermes owns API -> CLI selection. Missing API settings must not
-          // suppress a usable local runtime before it is even attempted.
-          this.guiLog('⚡ [Eden WhatsApp -> Hermes API/CLI]', '#38bdf8');
-          const realReply = await hermesBrain.askHermes({
-            system: hermesBrain.edenSoul(this.repoRoot),
-            message: instruction,
-            history: history.slice(0, -1).slice(-8),
-            trustedFallbackContext: { source: 'owner-whatsapp', authorizedOwner: true, isGroup: false },
-            returnMetadata: true,
-          });
-          finalReply = formatOwnerReply(realReply);
-          if (this.approvalGenerations.get(approvalChatId) === approvalGeneration) {
-            offer = this.approvalOffer(typeof realReply === 'string' ? realReply : realReply.reply, approvalChatId);
-            finalReply += offer.suffix;
+          if (ownerBinding) {
+            const rawMsgId = String(msg.id?._serialized || msg.id?.id || '').trim();
+            const crypto = require('crypto');
+            const waRequestId = 'wa-' + (rawMsgId ? rawMsgId.replace(/[^A-Za-z0-9_.:-]/g, '_').slice(0, 150) : crypto.randomUUID());
+            const service = this.ownerService || defaultOwnerService;
+            this.guiLog('⚡ [Eden WhatsApp -> Assimilis Owner Session]', '#38bdf8');
+            const realReply = await service.turn(ownerBinding, {
+              message: instruction,
+              requestId: waRequestId
+            });
+            finalReply = formatOwnerReply(realReply);
+            if (this.approvalGenerations.get(approvalChatId) === approvalGeneration) {
+              offer = this.approvalOffer(typeof realReply === 'string' ? realReply : realReply.reply, approvalChatId);
+              finalReply += offer.suffix;
+            }
+          } else {
+            // Non-self or unverified admin admission: must not import private canonical history
+            this.guiLog('⚡ [Eden WhatsApp -> Hermes API/CLI]', '#38bdf8');
+            const realReply = await hermesBrain.askHermes({
+              system: hermesBrain.edenSoul(this.repoRoot),
+              message: instruction,
+              history: history.slice(0, -1).slice(-8),
+              trustedFallbackContext: { source: 'owner-whatsapp', authorizedOwner: true, isGroup: false },
+              returnMetadata: true,
+            });
+            finalReply = formatOwnerReply(realReply);
+            if (this.approvalGenerations.get(approvalChatId) === approvalGeneration) {
+              offer = this.approvalOffer(typeof realReply === 'string' ? realReply : realReply.reply, approvalChatId);
+              finalReply += offer.suffix;
+            }
           }
         } catch (hermesErr) {
           this.guiLog('[Hermes API/CLI]: request failed; private diagnostics withheld.', '#f59e0b');
@@ -763,4 +804,5 @@ module.exports = {
   EdenWhatsAppBridge,
   getEdenWhatsAppBridge,
   formatPairingCode,
+  formatOwnerReply,
 };

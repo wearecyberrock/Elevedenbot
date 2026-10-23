@@ -8,16 +8,60 @@ const { sendToHermes, checkHermesHealth } = require('./hermesAdapter');
  * Routes user messages to the real Hermes Agent engine with tool execution
  * for admins/creator, while preserving tenant isolation for staff/owners.
  */
-function createEdenDashboardChat({ getBots = () => [], getManagerStatus = () => null, ask = null, repoRoot } = {}) {
+function createEdenDashboardChat({ getBots = () => [], getManagerStatus = () => null, ask = null, repoRoot, env = process.env, ownerService } = {}) {
   return async (req, res) => {
     const actor = req.actor;
     if (!actor || actor.enabled === false || !['admin', 'owner', 'staff'].includes(actor.role)) {
       return res.status(401).json({ error: 'Login required', backend_route: 'error' });
     }
 
+    const { ownerForDashboard, ownerConversation: defaultOwnerService } = require('./ownerConversation');
+    const owner = ownerForDashboard(actor, env);
+
+    if (req.body?.action === 'owner-transcript') {
+      if (!owner) {
+        return res.status(403).json({ error: 'Private owner access required', backend_route: 'error' });
+      }
+      const service = ownerService || defaultOwnerService;
+      try {
+        const result = await service.transcript(owner, req.body || {});
+        return res.json(result);
+      } catch (err) {
+        return res.status(err.code === 'OWNER_BUSY' ? 423 : 503).json({ error: err.message, code: err.code, backend_route: 'error' });
+      }
+    }
+
     const message = String(req.body?.message || '').trim();
     if (!message || message.length > 8000) {
       return res.status(400).json({ error: 'Use a message between 1 and 8,000 characters.', backend_route: 'error' });
+    }
+
+    if (owner) {
+      const service = ownerService || defaultOwnerService;
+      try {
+        const requestId = req.headers['x-request-id'] || req.body?.requestId || null;
+        // Strict owner binding: never trust client history, client conversationId or client ownerSession
+        const result = await service.turn(owner, {
+          message,
+          ...(requestId ? { requestId } : {}),
+        });
+        return res.json({
+          reply: result.reply,
+          backend_route: result.route || 'hermes-http',
+          model: result.model || 'hermes-agent',
+          provider: result.provider || 'unknown',
+          requestId,
+          clearance: { role: actor.role, isCreator: false, canManageSystem: true }
+        });
+      } catch (err) {
+        const status = err.code === 'OWNER_BUSY' ? 423 : (err.code === 'OWNER_REQUEST_CONFLICT' ? 409 : 503);
+        return res.status(status).json({
+          error: err.message,
+          code: err.code,
+          backend_route: 'error',
+          clearance: { role: actor.role, isCreator: false, canManageSystem: true }
+        });
+      }
     }
 
     const history = (Array.isArray(req.body?.history) ? req.body.history : []).slice(-8)

@@ -81,7 +81,7 @@
 </head>
 <body>
 <header>
-  <a class="brand" href="/hermes-ui">Eden Brain <b> / workspace</b></a>
+  <a class="brand" href="/hermes-ui">Assimilis <b> / workspace</b></a>
   <span class="badge" id="hermesVerBadge">Hermes · Nous Research</span>
   <span class="badge" id="hermesModelBadge">MODEL: hermes-agent</span>
   <span class="badge" id="hermesModeBadge">SCHEDULE: UNKNOWN</span>
@@ -98,10 +98,10 @@
   <!-- Hero Section -->
   <section class="hero">
     <div>
-      <div class="eyebrow">ELEV EDEN / PERSONAL WORKSPACE</div>
+      <div class="eyebrow">ASSIMILIS / PERSONAL WORKSPACE</div>
       <h1>What are we working on?</h1>
       <p style="color:var(--muted);max-width:760px">
-        Think it through with Eden. Plan your next step, navigate your apps, or check reported status. Your server keeps running when you leave.
+        Think it through with Assimilis. Plan your next step, navigate your apps, or check reported status. Your server keeps running when you leave.
       </p>
       <div class="row" style="margin-top:14px">
         <button class="btn" id="askSelfBtn">What can you help with?</button>
@@ -116,13 +116,13 @@
   </section>
 
   <!-- Primary conversation surface -->
-  <section class="card chat-card" aria-label="Chat with Eden">
-    <h2><span>Conversation</span><span class="badge">EDEN / CHAT</span></h2>
-    <p class="chat-note">This web conversation is separate from your terminal session. Chat does not execute server commands; explicit tools are in the inspectors below.</p>
+  <section class="card chat-card" aria-label="Chat with Assimilis">
+    <h2><span>Conversation</span><span class="badge" id="conversationBadge">ASSIMILIS / CHAT</span></h2>
+    <p class="chat-note" id="chatNote">Canonical owner conversation synced across authenticated WebUI and verified private WhatsApp. Standalone root CLI is a separate conversation; terminal sessions do not auto-sync here.</p>
     <div class="chat-box" id="chatBox" role="log" aria-live="polite"></div>
     <button type="button" class="btn btn-sm" id="brainJumpLatest" aria-controls="chatBox" hidden>Jump to latest ↓</button>
     <form id="chatForm" style="display:flex;gap:10px;margin-top:12px">
-      <input id="chatInput" aria-label="Message Eden" placeholder="What would you like to work on?" autocomplete="off">
+      <input id="chatInput" aria-label="Message Assimilis" placeholder="What would you like to work on?" autocomplete="off">
       <button class="btn p" type="submit" id="brainSendBtn">Send ↑</button>
     </form>
   </section>
@@ -196,7 +196,7 @@
   <div class="grid2">
     <section class="card">
       <h2><span>Scan scheduling</span><span id="ctlStateText" style="color:var(--muted)">UNKNOWN</span></h2>
-      <p style="color:var(--muted);font-size:13px">These modes control background scans, not Eden's identity or chat availability. Off disables scheduled scans; Auto schedules scans; 24/7 schedules more frequent scans. None of these modes starts or proves availability of a persistent Hermes daemon. Chat still depends on the agent service and provider being available.</p>
+      <p style="color:var(--muted);font-size:13px">These modes control background scans, not Assimilis's identity or chat availability. Off disables scheduled scans; Auto schedules scans; 24/7 schedules more frequent scans. None of these modes starts or proves availability of a persistent Hermes daemon. Chat still depends on the agent service and provider being available.</p>
       <div class="row">
         <button class="btn" data-mode="off" id="modeOff">Off · no scheduled scans</button>
         <button class="btn" data-mode="auto" id="modeAuto">Auto · scheduled scans</button>
@@ -253,7 +253,7 @@
   </section>
 
   </details>
-  <footer class="brain-footer">Eden Brain · powered by <a href="https://github.com/NousResearch/hermes-agent" target="_blank" rel="noopener">Hermes Agent, Nous Research (MIT)</a>. Code changes: propose → review → approve.</footer>
+  <footer class="brain-footer">Assimilis Brain · powered by <a href="https://github.com/NousResearch/hermes-agent" target="_blank" rel="noopener">Hermes Agent, Nous Research (MIT)</a>. Code changes: propose → review → approve.</footer>
 </main>
 
 <script>
@@ -266,7 +266,7 @@
   const scoreText = value => typeof value === 'number' && Number.isFinite(value) ? value + '/100' : 'Not reported';
   const transcriptScroll = EdenBrain.followTranscript($('chatBox'), $('brainJumpLatest'));
 
-  function addMsg(role, text, toolSteps = [], brain = '', model = '') {
+  function addMsg(role, text, toolSteps = [], brain = '', model = '', autoScroll = true) {
     $('chatEmptyState')?.remove();
     const d = document.createElement('div');
     d.className = 'msg ' + (role === 'me' ? 'me' : 'eden');
@@ -275,7 +275,12 @@
       w.className = 'who';
       const isBackup = brain === 'antigravity';
       const modelDisplay = model ? (isBackup ? `${model} (Backup)` : model) : (isBackup ? 'gemini-3.8-flash-low (Backup)' : 'hermes-agent');
-      w.innerHTML = `Eden <span class="badge btn-sm" style="font-size:10px;padding:2px 7px;margin-left:6px;vertical-align:middle;display:inline-block;letter-spacing:0.3px;">${modelDisplay}</span>`;
+      w.textContent = 'Assimilis ';
+      const badge = document.createElement('span');
+      badge.className = 'badge btn-sm';
+      badge.style.cssText = 'font-size:10px;padding:2px 7px;margin-left:6px;vertical-align:middle;display:inline-block;letter-spacing:0.3px;';
+      badge.textContent = modelDisplay;
+      w.append(badge);
       d.append(w);
     }
 
@@ -298,9 +303,13 @@
 
     const textDiv = document.createElement('div');
     textDiv.style.marginTop = toolSteps.length > 0 ? '6px' : '0';
-    textDiv.append(document.createTextNode(text));
+    textDiv.append(document.createTextNode(String(text || '')));
     d.append(textDiv);
-    transcriptScroll.update(() => $('chatBox').append(d));
+    if (autoScroll) {
+      transcriptScroll.update(() => $('chatBox').append(d));
+    } else {
+      $('chatBox').append(d);
+    }
   }
 
   // Load Host Telemetry
@@ -639,32 +648,83 @@
 
   let chatHistory = [];
   let chatBusy = false;
+  let isOwnerCanonical = false;
+
+  async function loadTranscript() {
+    try {
+      const d = await EdenBrain.requestJSON('/api/eden/chat', {
+        method: 'POST', headers,
+        body: JSON.stringify({ action: 'owner-transcript' })
+      });
+      if (d && Array.isArray(d.messages)) {
+        isOwnerCanonical = true;
+        const box = $('chatBox');
+        const wasAtBottom = box.scrollHeight - box.clientHeight <= box.scrollTop + 40;
+        const previousScrollTop = box.scrollTop;
+        box.replaceChildren();
+        if (d.messages.length === 0) {
+          const empty = document.createElement('p');
+          empty.className = 'chat-note';
+          empty.id = 'chatEmptyState';
+          empty.textContent = 'Start with a question or task. No message is sent until you choose to send one.';
+          box.append(empty);
+        } else {
+          for (const m of d.messages) {
+            addMsg(m.role === 'user' ? 'me' : 'eden', m.content, [], 'hermes', 'hermes-agent', false);
+          }
+        }
+        if (wasAtBottom) {
+          box.scrollTop = box.scrollHeight;
+        } else {
+          box.scrollTop = previousScrollTop;
+        }
+      }
+    } catch {
+      // Non-owner actor gets 403; retain standard conversation
+    }
+  }
 
   async function askBrain(q) {
     if (chatBusy || !q) return;
     chatBusy = true;
     $('brainSendBtn').disabled = true;
     $('askSelfBtn').disabled = true;
-    $('brainRunStatus').textContent = 'Waiting for Eden…';
+    $('brainRunStatus').textContent = 'Waiting for Assimilis…';
     core?.setState('thinking', 'WAITING');
+    if (isOwnerCanonical) {
+      await loadTranscript().catch(() => {});
+    }
     addMsg('me', q);
-    const outgoingHistory = chatHistory.slice(-8);
+    const body = isOwnerCanonical ? { message: q } : { message: q, history: chatHistory.slice(-8) };
     try {
       const d = await EdenBrain.requestJSON('/api/eden/chat', {
         method: 'POST', headers,
-        body: JSON.stringify({ message: q, history: outgoingHistory })
+        body: JSON.stringify(body)
       });
-      if (typeof d.reply !== 'string' || !d.reply.trim()) throw new Error('Eden returned an empty reply. Please try again.');
-      chatHistory.push({ role: 'user', content: q }, { role: 'assistant', content: d.reply });
-      chatHistory = chatHistory.slice(-8);
+      if (d.error) {
+        throw Object.assign(new Error(d.error), { code: d.code });
+      }
+      if (typeof d.reply !== 'string' || !d.reply.trim()) throw new Error('Assimilis returned an empty reply. Please try again.');
+      if (!isOwnerCanonical) {
+        chatHistory.push({ role: 'user', content: q }, { role: 'assistant', content: d.reply });
+        chatHistory = chatHistory.slice(-8);
+      }
       const modelName = d.model || (d.backend_route === 'antigravity' ? 'gemini-3.8-flash-low' : 'hermes-agent');
       if ($('hermesModelBadge')) $('hermesModelBadge').textContent = 'MODEL: ' + modelName;
       addMsg('eden', d.reply, d.toolSteps || [], d.backend_route || d.brain, modelName);
       $('brainRunStatus').textContent = 'Ready';
       core?.setState('idle', 'READY');
+      if (isOwnerCanonical) {
+        await loadTranscript().catch(() => {});
+      }
     } catch (e) {
-      addMsg('eden', 'Connection error: ' + e.message);
-      $('brainRunStatus').textContent = 'Connection error';
+      const errMsg = e.code === 'OWNER_BUSY'
+        ? 'Owner execution is active or uncertain. It was not replayed; reconcile the saved receipt before another turn.'
+        : (e.code === 'OWNER_REQUEST_CONFLICT'
+          ? 'Request identifier conflict: request was previously sent with different content.'
+          : (e.message || 'Connection error'));
+      addMsg('eden', errMsg);
+      $('brainRunStatus').textContent = e.code === 'OWNER_BUSY' ? 'Owner busy / uncertain' : 'Connection error';
       core?.setState('error', 'ATTENTION');
       if (!$('chatInput').value) $('chatInput').value = q;
     } finally {
@@ -684,11 +744,18 @@
 
   $('askSelfBtn').onclick = () => askBrain('What can you help me with in this workspace, and which tools are available right now?');
 
+  window.addEventListener('focus', () => {
+    if (!chatBusy && isOwnerCanonical) loadTranscript().catch(() => {});
+  });
+
   loadStatus();
   loadSystemInfo();
   loadComposioStatus();
   loadWhatsAppBridgeStatus();
   loadDir('.');
+  if (typeof window.requests === 'undefined') {
+    loadTranscript();
+  }
   const empty = document.createElement('p');
   empty.className = 'chat-note';
   empty.id = 'chatEmptyState';

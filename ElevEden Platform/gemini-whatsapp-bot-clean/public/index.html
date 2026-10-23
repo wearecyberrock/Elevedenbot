@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><script src="/eden/route.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EDEN META-AGENT ORCHESTRATOR — PROTOTYPE</title>
+<title>ASSIMILIS — META-AGENT ORCHESTRATOR</title>
 <link rel="icon" href="/logo.png">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("eleveden-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){document.documentElement.dataset.theme="light"}</script>
 <style>
@@ -242,10 +242,23 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .ucard .left{font-size:13px;font-weight:700;margin-top:8px}
 .ubar{height:6px;border-radius:9px;background:color-mix(in srgb,var(--muted) 20%,transparent);margin-top:6px;overflow:hidden}
 .ubar i{display:block;height:100%;background:var(--good)}
-.uchart{display:flex;align-items:flex-end;gap:6px;height:90px;padding-top:6px}
-.uchart div{flex:1;max-width:44px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%;font-size:10px;color:var(--muted)}
-.uchart span.o{display:block;width:100%;background:var(--blue);border-radius:4px 4px 0 0;min-height:1px}
-.uchart span.g{display:block;width:100%;background:var(--orange);min-height:0}
+:root{--uchart-openai:#2563eb;--uchart-gemini:#ea580c;--uchart-bg:rgba(40,55,110,.05);--uchart-floor:rgba(40,55,110,.18);--uchart-ink:var(--ink)}
+[data-theme=dark]{--uchart-openai:#3b82f6;--uchart-gemini:#fb923c;--uchart-bg:rgba(255,255,255,.04);--uchart-floor:rgba(140,160,255,.2);--uchart-ink:#e9eeff}
+.uchart-wrap{background:var(--uchart-bg);border:1px solid var(--line);border-radius:14px;padding:14px 16px 12px;margin:6px 0 12px}
+.uchart-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.uchart-legend{display:inline-flex;align-items:center;gap:14px;font-size:12px;font-weight:600}
+.uchart-pill{display:inline-flex;align-items:center;gap:6px;color:var(--uchart-ink)}
+.uchart-pill i{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
+.uchart-pill.o i{background:var(--uchart-openai);box-shadow:0 0 6px rgba(37,99,235,.35)}
+.uchart-pill.g i{background:var(--uchart-gemini);box-shadow:0 0 6px rgba(234,88,12,.35)}
+.uchart{display:flex;align-items:flex-end;gap:8px;height:100px;border-bottom:2px solid var(--uchart-floor);padding-bottom:4px}
+.uchart div{flex:1;max-width:48px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;height:100%;cursor:default;transition:transform .15s ease}
+.uchart div:hover{transform:translateY(-2px)}
+.uchart span.bar-stack{display:flex;flex-direction:column;justify-content:flex-end;width:100%;min-height:3px}
+.uchart span.o{display:block;width:100%;background:var(--uchart-openai);min-height:0}
+.uchart span.g{display:block;width:100%;background:var(--uchart-gemini);min-height:0}
+.uchart .day-label{font-size:10.5px;font-family:var(--mono,monospace);font-weight:700;color:var(--muted);margin-top:4px}
+.uchart div:hover .day-label{color:var(--uchart-ink)}
 .utable{width:100%;border-collapse:collapse;font-size:13px}
 .utable th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line)}
 .utable td{padding:7px 8px;border-bottom:1px solid var(--line);color:var(--ink);font-variant-numeric:tabular-nums}
@@ -322,8 +335,8 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
 <body><script>document.body.dataset.workspace=location.pathname==="/burmonte"?"burmonte":"platform";</script><div class="shell">
 <aside class="rail">
   <div class="brand">
-    <div class="mark"><img src="/logo-mark.png" alt="ElevEden logo" onerror="this.onerror=null;this.src='/logo.png'"></div>
-    <div><h1>EDEN META-AGENT ORCHESTRATOR <em>— PROTOTYPE</em></h1><p>Multi-Agent Swarm & Tool Controller · Powered by Hermes & Angel</p></div>
+    <div class="mark"><img src="/logo-mark.png" alt="Assimilis logo" onerror="this.onerror=null;this.src='/logo.png'"></div>
+    <div><h1>ASSIMILIS <em>— META-AGENT ORCHESTRATOR</em></h1><p>Multi-Agent Swarm & Tool Controller · Powered by Hermes & Assimilis Angel</p></div>
   </div>
   <nav class="tabs" role="tablist" aria-label="Dashboard sections" aria-orientation="horizontal">
     <div class="grp-wrap" role="presentation"><span class="grp" aria-hidden="true">Conversations</span>
@@ -349,7 +362,7 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
     <button type="button" class="rail-btn" id="themeToggle" data-eden-global aria-label="Switch between day and night mode" title="Day / night"><span class="ico"><svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span><span><span class="to-dark">Dark mode</span><span class="to-light">Light mode</span></span></button>
     <button type="button" class="rail-btn" id="powerSaveBtn" title="Toggle SuperPowerSave Mode for overnight running"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span><span id="powerSaveLabel">SuperPowerSave</span></button>
     <button type="button" class="rail-btn" id="masterHelpBtn" title="Open Master Platform guide &amp; FAQs"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg></span><span>Help &amp; guide</span></button>
-    <button type="button" class="rail-btn eden-replay" data-eden-replay data-eden-global><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span><span>Replay Eden intro</span></button>
+    <button type="button" class="rail-btn eden-replay" data-eden-replay data-eden-global><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span><span>Replay Assimilis intro</span></button>
   </div>
 </aside>
 <div class="col">
@@ -371,7 +384,16 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
   <div class="kpi" id="kpiCost"><small>AI cost today</small><b id="kCost">$0.00</b><em id="kCostSub">waiting for data</em></div>
 </div>
 
+<script src="/eden/hermes-dashboard.js" defer></script>
 <main>
+<section id="hermesSettings" class="panel tab-off" data-tab="settings" hidden style="grid-column:span 12;min-width:0">
+  <header><h2>Hermes</h2><button id="hermesOpen" type="button" aria-expanded="false" aria-controls="hermesContent">Open Hermes dashboard</button></header>
+  <div id="hermesContent" hidden style="padding:16px;min-width:0">
+    <p id="hermesStatus" role="status" aria-live="polite"></p>
+    <p style="display:flex;gap:12px;flex-wrap:wrap"><button id="hermesRetry" type="button" hidden>Retry Hermes dashboard</button><a id="hermesFallback" href="/hermes-dashboard/?profile=default" target="_blank" rel="noopener noreferrer">Open Hermes in a new tab</a></p>
+    <iframe id="hermesFrame" title="Hermes dashboard" hidden style="display:block;width:100%;height:70vh;max-height:900px;min-height:240px;border:1px solid var(--line);border-radius:12px;box-sizing:border-box"></iframe>
+  </div>
+</section>
 <section class="panel tab-off" data-tab="platform" style="grid-column:span 12;padding:0"><iframe data-eden-autoheight data-src="/platform" title="Eden platform jobs and resources" style="width:100%;border:0"></iframe></section>
 <section class="panel tab-off" data-tab="health" style="grid-column:span 12;padding:20px"><h2>System health · 2.1.0</h2><p>Actual queues, phone state, provider checks, tool binaries and the practice account.</p><div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap"><button id="refreshHealth" type="button">Refresh system health</button><button id="runDiagnosticsBtn" type="button" style="background:#2f7cf6;color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;font-weight:600">Run Full Diagnostic Check & Auto-Evolution</button></div><pre id="systemHealth" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
 <section class="panel tab-off" data-tab="customers" style="grid-column:span 12;padding:0"><iframe data-eden-autoheight data-src="/customers" title="Customer directory" style="width:100%;border:0"></iframe></section>
@@ -465,7 +487,16 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
           <div class="left" id="uGeminiLeft"></div><div class="ubar" id="uGeminiBar" hidden><i></i></div>
           <div class="bal"><input id="uGeminiBal" type="number" step="0.01" min="0" placeholder="Credit $"><button data-bal="gemini">Set manual balance</button></div></div>
       </div>
-      <div><div class="unote" style="margin-bottom:4px">Last 14 days (blue = OpenAI, orange = Gemini)</div><div class="uchart" id="uChart"></div></div>
+      <div class="uchart-wrap">
+        <div class="uchart-head">
+          <span class="unote" style="font-weight:700;color:var(--uchart-ink)">Daily AI spend · last 14 days</span>
+          <div class="uchart-legend">
+            <span class="uchart-pill o"><i></i> OpenAI (Blue)</span>
+            <span class="uchart-pill g"><i></i> Gemini (Orange)</span>
+          </div>
+        </div>
+        <div class="uchart" id="uChart"></div>
+      </div>
       <div style="overflow-x:auto"><table class="utable"><thead><tr><th>API</th><th>Model</th><th>Key</th><th>Calls</th><th>Tokens in</th><th>Tokens out</th><th>Cost</th></tr></thead><tbody id="uRows"><tr><td colspan="7" class="unote">No AI calls yet.</td></tr></tbody></table></div>
       <p class="unote">Cost = tokens used x list price per model (Whisper: per minute of audio), saved in <b>usage_prices.json</b> so you can update prices. OpenAI does not let normal keys read your remaining credit, so type your balance once from platform.openai.com/settings/organization/billing and the dashboard subtracts what the bot spends from then on.</p>
     </div>
@@ -508,24 +539,24 @@ main>.panel.log,main>.panel.cmd,main>.panel.queue,main>.panel.rec-panel{grid-col
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
         <div>
           <div style="font-weight:700; font-size:13px; color:var(--ink); display:flex; align-items:center; gap:8px;">
-            <span>🤖 Eden Agent — Brain, WhatsApp Wake-Word Bridge &amp; Chappa Sekki Defense (KVM2 Saver)</span>
+            <span>🤖 Assimilis Agent — Brain, WhatsApp Wake-Word Bridge &amp; Chappa Sekki Defense (KVM2 Saver)</span>
             <span id="hermesStateBadge" style="font:700 11px Consolas,monospace; padding:2px 8px; border-radius:999px; background:#0f766e; color:#fff;">AUTO · SLEEPING</span>
           </div>
           <div style="font-size:12px; color:var(--muted); margin-top:2px;">Powered by your existing configured AI model + <code>hermes/SOUL.md</code>. In <b>AUTO</b> mode, scheduled pulses check Git updates and run Sekki defense scans, then send code change proposals below for your <b>Yes</b>. The scheduler is idle between pulses; the Hermes daemon is managed separately.</div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <a href="/qr" target="_blank" style="background:#15803d; color:#fff; font-weight:700; font-size:12px; padding:6px 12px; border-radius:6px; text-decoration:none; display:inline-flex; align-items:center;">📱 Link Phone QR (/qr)</a>
-          <button id="hermesPulseBtn" type="button" style="background:linear-gradient(135deg,#0284c7,#2563eb); color:#fff; font-weight:700; font-size:12px; padding:6px 12px; border:0; border-radius:6px; cursor:pointer;">⚡ Wake Eden Agent Now (Git Sync + Sekki Scan)</button>
+          <button id="hermesPulseBtn" type="button" style="background:linear-gradient(135deg,#0284c7,#2563eb); color:#fff; font-weight:700; font-size:12px; padding:6px 12px; border:0; border-radius:6px; cursor:pointer;">⚡ Wake Assimilis Agent Now (Git Sync + Sekki Scan)</button>
         </div>
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">
-        <span style="font-size:12px; font-weight:600; color:var(--ink);">Eden Scan Schedule:</span>
+        <span style="font-size:12px; font-weight:600; color:var(--ink);">Assimilis Scan Schedule:</span>
         <button type="button" class="hermes-mode-btn" data-hmode="off" style="padding:5px 10px; border:1px solid var(--line); border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; background:#fff; color:var(--ink);">🛑 OFF (Scheduled Scans Off)</button>
         <button type="button" class="hermes-mode-btn" data-hmode="auto" style="padding:5px 10px; border:1px solid #0284c7; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; background:#0284c7; color:#fff;">⚡ AUTO (Scan &amp; Git Sync → Propose → Wait)</button>
         <button type="button" class="hermes-mode-btn" data-hmode="24/7" style="padding:5px 10px; border:1px solid var(--line); border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; background:#fff; color:var(--ink);">🛡️ 24/7 (Frequent Scans)</button>
       </div>
       <div id="hermesStatusMeta" style="font:12px/1.5 Consolas,monospace; color:var(--muted); background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px 10px; margin-bottom:8px;">
-        Eden Agent Brain: existing configured API model · Sekki Defense: awaiting first scan · Git Sync: standby
+        Assimilis Agent Brain: existing configured API model · Sekki Defense: awaiting first scan · Git Sync: standby
       </div>
       <div id="edenWakeBridgeBar" style="background:#fff; border:1px solid var(--line); border-radius:6px; padding:10px; font-size:12px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
@@ -2338,8 +2369,21 @@ function renderUsage(){
   });
   const max = Math.max(0.000001, ...u.days.map(d => (d.openai||0) + (d.gemini||0)));
   $('uChart').innerHTML = u.days.length ? u.days.map(d => {
-    const o = (d.openai||0) / max * 70, g = (d.gemini||0) / max * 70;
-    return '<div title="' + d.day + ': OpenAI ' + money(d.openai) + ', Gemini ' + money(d.gemini) + '"><span class="g" style="height:' + g + 'px"></span><span class="o" style="height:' + o + 'px"></span>' + d.day.slice(5) + '</div>';
+    const oVal = d.openai || 0, gVal = d.gemini || 0;
+    const o = oVal / max * 72, g = gVal / max * 72;
+    const bothZero = oVal === 0 && gVal === 0;
+    let gStyle = 'height:' + g.toFixed(1) + 'px;';
+    let oStyle = 'height:' + (oVal > 0 ? Math.max(2, o) : 0).toFixed(1) + 'px;';
+    if (gVal > 0) {
+      gStyle += 'border-radius:4px 4px 0 0;';
+      if (oVal > 0) oStyle += 'border-radius:0 0 2px 2px;box-shadow:inset 0 1px 0 rgba(255,255,255,.3);';
+    } else if (oVal > 0) {
+      oStyle += 'border-radius:4px 4px 0 0;';
+    }
+    const stack = bothZero
+      ? '<span style="display:block;width:100%;height:3px;background:var(--line);border-radius:2px;opacity:0.6;"></span>'
+      : '<span class="g" style="' + gStyle + '"></span><span class="o" style="' + oStyle + '"></span>';
+    return '<div title="' + d.day + ': OpenAI ' + money(oVal) + ', Gemini ' + money(gVal) + ' (Total ' + money(oVal + gVal) + ')"><span class="bar-stack">' + stack + '</span><span class="day-label">' + d.day.slice(5) + '</span></div>';
   }).join('') : '<div class="unote">No data yet.</div>';
   $('uRows').innerHTML = r.rows.length ? r.rows.map(x => '<tr><td>' + (x.provider === 'openai' ? 'OpenAI' : 'Gemini') + '</td><td>' + esc(x.model) + (x.estimated ? ' <span title="Price not in table, using a close estimate">*</span>' : '') + '</td><td>' + esc(x.key) + '</td><td>' + num(x.calls) + '</td><td>' + num(x.input) + '</td><td>' + (x.seconds ? Math.round(x.seconds) + 's audio' : num(x.output)) + '</td><td>' + money(x.cost) + '</td></tr>').join('') : '<tr><td colspan="7" class="unote">No AI calls in this period.</td></tr>';
   $('usageSub').textContent = '30 days: ' + money((u.month.totals.openai||0) + (free ? 0 : (u.month.totals.gemini||0))) + ' billed · ' + num(u.month.totals.calls) + ' calls';
@@ -2495,7 +2539,7 @@ function renderQueue(){
   const n = ids.length;
   $('queueSub').textContent = n + ' waiting';
   $('tabCount').textContent = n; $('tabCount').hidden = !n;
-  document.title = (n ? '(' + n + ') ' : '') + 'EDEN META-AGENT ORCHESTRATOR — PROTOTYPE';
+  document.title = (n ? '(' + n + ') ' : '') + 'ASSIMILIS — META-AGENT ORCHESTRATOR';
   $('kWait').textContent = n;
   $('kpiWait').className = 'kpi' + (n ? ' alert' : ' ok');
   $('kWaitSub').textContent = n ? 'chats paused for a person' : 'all clear';

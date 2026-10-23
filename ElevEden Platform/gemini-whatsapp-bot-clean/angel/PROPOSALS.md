@@ -4,13 +4,20 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 
 | ID | Status | By | Title | Files | Task |
 | --- | --- | --- | --- | --- | --- |
+| P-024 | approved | hermes | Assimilis owner WhatsApp-WebUI continuity and identity | `modules/platform/ownerConversation.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenDashboardChat.js`, `modules/platform/router.js`, `public/hermes-ui.html`, `tests/test_owner_conversation.js`, `tests/test_hermes_cli_bridge.js`, `docs/ASSIMILIS_CONTINUITY.md` | - |
+| P-023 | approved | hermes | Unname agent product rebuild: Eden Memory and multi-client Wahgwan | `edenweb.md`, `modules/access`, `modules/business`, `modules/instances`, `modules/platform`, `modules/vigil`, `modules/whatsapp`, `public`, `tests`, `docs`, `skills`, `hermes/skills`, `.agents/skills` | T-039 |
+| P-022 | approved | hermes | Deploy hardened Vigil in private shadow mode | `index.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/access/accessService.js`, `modules/vigil`, `modules/chappa-bot/scripts/defense_guard.py`, `modules/chappa-bot/tools/defense_guard.json`, `tests/test_vigil.js`, `tests/test_vigil_hardening.js` | - |
+| P-021 | approved | hermes | Harden Vigil approvals before shadow activation | `modules/vigil/riskRating.js`, `modules/vigil/approvals.js`, `modules/vigil/mcp.js`, `modules/vigil/findings.js`, `modules/vigil/notifier.js`, `modules/vigil/index.js`, `tests/test_vigil.js`, `tests/test_vigil_hardening.js` | - |
+| P-020 | approved | hermes | Two-number WhatsApp rehearsal gate before model spend and before sends | `index.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/instances/instanceService.js`, `modules/access/businessRoutes.js`, `modules/whatsapp/testModeGate.js`, `tests/test_whatsapp_test_mode_gate.js` | - |
+| P-019 | approved | hermes | Burmonte question-first replies and provider-independent client output checks | `modules/business/primaryBot.js`, `modules/business/salesPlaybook.js`, `modules/business/clientResponsePolicy.js`, `knowledge/burmonte-response-policy.json`, `skills/burmonte-response-check/SKILL.md`, `tests/test_burmonte_response_policy.js`, `tests/test_burmonte_sales.js`, `tests/test_burmonte_provider_fallback.js` | - |
+| P-018 | approved | hermes | Embed Hermes dashboard in Eden Settings using existing administrator login | `index.js`, `modules/access/accessService.js`, `modules/platform/hermesDashboardProxy.js`, `public/index.html`, `public/eden/hermes-dashboard.js`, `tests/test_hermes_dashboard_proxy.js`, `tests/test_hermes_dashboard_ui.js`, `docs/HERMES_DASHBOARD_ACCESS.md` | - |
 | P-017 | approved | hermes | Fix Wahgwan scrolling first, Eden chat UX and scoped Burmonte fallback | `public/index.html`, `public/eden/wa-theme.css`, `public/eden/console.js`, `public/eden/conversation.css`, `public/hermes-ui.html`, `public/eden/brain-workspace.js`, `public/eden/brain-workspace.css`, `modules/business/primaryBot.js`, `modules/platform/createPlatform.js`, `modules/platform/router.js`, `modules/platform/hermesAdapter.js`, `modules/platform/antigravityFallback.js`, `modules/instances/providerPool.js`, `tests/test_chat_scrolling.js`, `tests/test_burmonte_provider_fallback.js`, `tests/test_burmonte_sales.js`, `tests/test_eden_brain_ui.js`, `docs/CHAT_RELIABILITY.md` | - |
 | P-016 | approved | hermes | Repair WhatsApp approval context and truthful request errors; accept Eden yes | `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesProposals.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js`, `tests/test_hermes_hardening.js` | - |
 | P-015 | approved | hermes | Use Betta File Explorer as the current app title | `modules/apps/registry.js`, `modules/apps/public/apps.html`, `tests/test_eden_apps.js`, `tests/run_all_tests.js` | T-023 |
 | P-014 | approved | hermes | Reconcile VPS and GitHub without discarding either history | `index.js`, `customerService.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesScheduler.js`, `modules/platform/productionReadiness.js`, `scripts/setup_production_systemd.sh`, `scripts/deploy_cloud.sh`, `tests`, `docs`, `.gitignore`, `angel/PROPOSALS.md`, `angel/TASKS.md` | T-021 |
-| P-013 | pending | hermes | Show verified responding model on Eden WhatsApp replies | `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/antigravityFallback.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js`, `tests/test_antigravity_fallback.js` | T-020 |
+| P-013 | failed | hermes | Show verified responding model on Eden WhatsApp replies | `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/antigravityFallback.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js`, `tests/test_antigravity_fallback.js` | T-020 |
 | P-012 | approved | hermes | Owner-only Antigravity fallback for Eden when Hermes inference is unavailable | `modules/platform/antigravityFallback.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenDashboardChat.js`, `modules/platform/edenWhatsAppBridge.js`, `tests/test_antigravity_fallback.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_dashboard_clearance.js`, `docs/ANTIGRAVITY_FALLBACK.md` | - |
-| P-011 | pending | hermes | Angel Git-coordinated agent team and evidence-backed command network | `AGENTS.md`, `angel/lib.js`, `angel/server.js`, `angel/cloudsync.js`, `angel/runner.js`, `angel/network.js`, `angel/hermes_run.js`, `angel/coordination.js`, `angel/public/index.html`, `angel/public/network.html`, `angel/cloud/README.md`, `angel/COORDINATION.md`, `modules/platform/liveHardeningGuard.js`, `tests/test_angel_coordination.js`, `tests/test_angel_network.js`, `tests/test_angel_runner.js`, `tests/test_angel_server.js` | - |
+| P-011 | failed | hermes | Angel Git-coordinated agent team and evidence-backed command network | `AGENTS.md`, `angel/lib.js`, `angel/server.js`, `angel/cloudsync.js`, `angel/runner.js`, `angel/network.js`, `angel/hermes_run.js`, `angel/coordination.js`, `angel/public/index.html`, `angel/public/network.html`, `angel/cloud/README.md`, `angel/COORDINATION.md`, `modules/platform/liveHardeningGuard.js`, `tests/test_angel_coordination.js`, `tests/test_angel_network.js`, `tests/test_angel_runner.js`, `tests/test_angel_server.js` | - |
 | P-010 | pending | hermes | Link owner CLI and WhatsApp through controlled shared memory | `modules/platform/hermesBrain.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/ownerContinuity.js`, `tests/test_owner_continuity.js` | T-016 |
 | P-009 | approved | hermes | Platform release hardening: Burmonte service funnel, safe providers and cross-app verification | `index.js`, `customerService.js`, `modules/business/primaryBot.js`, `modules/business/salesPlaybook.js`, `modules/business/customerJourney.js`, `modules/broadcast/checkupService.js`, `modules/platform/hermesBrain.js`, `modules/platform/edenDashboardChat.js`, `modules/chappa-bot/nose/fusion.js`, `modules/chappa-bot/public/nose.js`, `knowledge/playbook.md`, `knowledge/business.md`, `prompts/system_prompt.txt`, `tests/test_burmonte_sales.js`, `tests/test_customer_service_and_learning.js`, `tests/test_customer_journey.js`, `tests/test_hermes_brain.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_gods_eye_fusion.js`, `docs/PRODUCT_READINESS.md` | - |
 | P-008 | approved | hermes | Repair Eden Brain chat errors and modernize the Eden workspace | `public/hermes-ui.html`, `public/eden/brain-workspace.css`, `public/eden/brain-workspace.js`, `public/eden/shell.js`, `public/eden/workspace.js`, `modules/access/public/hub.html`, `angel/public/index.html`, `angel/public/network.html`, `index.js`, `modules/platform/edenDashboardChat.js`, `modules/platform/hermesBrain.js`, `tests/test_eden_brain_ui.js`, `tests/test_eden_dashboard_clearance.js`, `tests/test_hermes_cli_bridge.js` | T-012 |
@@ -21,6 +28,118 @@ _Before Hermes changes any code on the server, its plan is written here and in t
 | P-003 | approved | hermes | Chat-scoped cmdtalk/cmdshut and clear Eden identity/UI | `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesBrain.js`, `hermes/SOUL.md`, `public/hermes-ui.html`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js` | T-005 |
 | P-002 | approved | hermes | Repair real Hermes connection for existing WhatsApp | `modules/platform/hermesBrain.js`, `modules/platform/edenWhatsAppBridge.js`, `tests/test_hermes_cli_bridge.js`, `scripts/setup_hermes.sh` | T-003 |
 | P-001 | approved | hermes | Fix Permission Denied Errors | `index.js` | T-001 |
+
+## P-024 — Assimilis owner WhatsApp-WebUI continuity and identity
+
+- **Status:** `approved` (by owner via explicit CLI confirmation at 2026-10-23T20:31:29.077Z)
+- **Proposed by:** `hermes` at 2026-10-23T20:28:16.821Z
+- **Angel task:** none
+- **Files to change:** `modules/platform/ownerConversation.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenDashboardChat.js`, `modules/platform/router.js`, `public/hermes-ui.html`, `tests/test_owner_conversation.js`, `tests/test_hermes_cli_bridge.js`, `docs/ASSIMILIS_CONTINUITY.md`
+- **Tests to run:** `node tests/test_owner_conversation.js && node tests/test_hermes_cli_bridge.js; existing WhatsApp/dashboard/isolation suites; live owner marker and unauthorized denial`
+
+### What Hermes plans to do
+
+Fix audited owner continuity with a stable server-derived canonical session, supported Hermes continuity headers, one execution owner and authorized WebUI transcript/session navigation. Preserve existing sessions; no database merge. Bind trusted owner identities, prevent forged session IDs and group/customer access, duplicate execution and unsafe retries. Keep Assimilis identity consistent without breaking legacy automation loop guards. Back up exact source, test candidate/service-user routes, deploy verified scoped changes with controlled eleveden restart if needed, then verify readiness and a harmless owner continuity marker. No customer history, keys, provider billing changes or automatic assimilation promotion.
+
+### Owner note
+
+Owner selected Approve P-024: implement, test and deploy in the interactive approval form, including controlled restart.
+
+## P-023 — Unname agent product rebuild: Eden Memory and multi-client Wahgwan
+
+- **Status:** `approved` (by owner-cli-explicit-approval at 2026-10-23T05:09:04.650Z)
+- **Proposed by:** `hermes` at 2026-10-23T05:08:55.157Z
+- **Angel task:** T-039
+- **Files to change:** `edenweb.md`, `modules/access`, `modules/business`, `modules/instances`, `modules/platform`, `modules/vigil`, `modules/whatsapp`, `public`, `tests`, `docs`, `skills`, `hermes/skills`, `.agents/skills`
+- **Tests to run:** `TDD;20-tenant REST/WebSocket/data/provider/budget isolation;service-user startup;Burmonte baseline hashes;mobile/keyboard bounded chat;memory identity/archive/approval tests;AGY review;deploy/rollback and notification readback`
+
+### What Hermes plans to do
+
+Owner explicitly granted full staged rebuild approval in this CLI and corrected placeholder name to unname agent. Build original product using Hermes execution core, scoped AGY workers and Vigil defensive review. ANANSI becomes Eden Memory component with compatible aliases, not the product name. Product blueprint edenweb.md. Prioritize Wahgwan managing 20 isolated customer bots; preserve Burmonte as one client, including approved playbook/personality/facts/history. Use isolated source snapshots, one writer per scope, review exact revisions, test before backed-up rollout. Preserve all unrelated work and customer/credential/session stores. No live ad spending, training charges, unrestricted downloads, customer owner-tools or broad security changes. Adjacent memory-component migration is tracked separately in the product blueprint.
+
+### Owner note
+
+Owner explicitly authorized full rebuild and scoped AGY/Vigil assistance in the immediately preceding CLI messages, then corrected the product placeholder to unname agent. This records that direct approval; it is not an independent reviewer approval or a fabricated dashboard click. Stage implementation and review before deployment.
+
+## P-022 — Deploy hardened Vigil in private shadow mode
+
+- **Status:** `approved` (by owner via CLI at 2026-10-22T00:41:13.013Z)
+- **Proposed by:** `hermes` at 2026-10-22T00:41:12.945Z
+- **Angel task:** none
+- **Files to change:** `index.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/access/accessService.js`, `modules/vigil`, `modules/chappa-bot/scripts/defense_guard.py`, `modules/chappa-bot/tools/defense_guard.json`, `tests/test_vigil.js`, `tests/test_vigil_hardening.js`
+- **Tests to run:** `Vigil9 hardening + original suite; offline defense; cold startup; business access/CSRF; P020 gate; post-start admin status/modes; Docker private binds and health; no remediation; original accounts ready`
+
+### What Hermes plans to do
+
+Owner explicitly requested activate vigil and push after P021 was verified. Push the hardened branch without merging dirty main. Deploy a scoped combined-source overlay preserving P019/P020 and all unrelated edits, wire owner-only approvals and admin-only status/audit routes. Keep dry-run, force-approval and auto-response ON in both adapter and SOC; do not execute remediation. Generate credentials privately, never print them or commit runtime state. Install Docker/Compose dependency, clone only the pinned upstream SOC revision, keep API/UI/daemon/storage ports loopback and MCP loopback or private Docker gateway, cap resource usage, and verify actual health and original WhatsApp identities. No third-party scans, customer chat export, public exposure, firewall default/SSH changes, key rotation or unrelated service restart. Audit notification destination from verified private metadata and preserve two-number rehearsal allowlist. Real provider integration requires a supported authorised provider and a non-sensitive test; do not claim inference if not verified. Record partial activation blockers separately. Back up before root-owned config/scoped source changes and provide rollback.
+
+### Owner note
+
+Explicit owner request: activate vigil and push. Authorised safe shadow deployment only; all safety modes remain on.
+
+## P-021 — Harden Vigil approvals before shadow activation
+
+- **Status:** `approved` (by owner via CLI at 2026-10-21T21:40:40.114Z)
+- **Proposed by:** `hermes` at 2026-10-21T20:17:19.483Z
+- **Angel task:** none
+- **Files to change:** `modules/vigil/riskRating.js`, `modules/vigil/approvals.js`, `modules/vigil/mcp.js`, `modules/vigil/findings.js`, `modules/vigil/notifier.js`, `modules/vigil/index.js`, `tests/test_vigil.js`, `tests/test_vigil_hardening.js`
+- **Tests to run:** `node tests/test_vigil.js && node tests/test_vigil_hardening.js; actual approval bypass/expiry/payload/mode/IP/dedup/bind regressions; owner auth and CSRF; source isolation; no real sends`
+
+### What Hermes plans to do
+
+Owner requested Vigil activation and error review. Independent isolated review and parent reproduction found seven real defects: dangerous action kinds can claim readOnly and bypass default approval/dry-run; approval fingerprints do not bind the full action; misspelled safety modes fail open; approved decisions outlive expiry; invalid IPv4 addresses enter block suggestions; generic owner alerts duplicate. Also enforce loopback/private MCP bind addresses. Repair using RED/GREEN tests in isolated pinned source; preserve live WhatsApp tests, P019/P020 overlays and every unrelated dirty edit. Bind immutable canonical action payload and verified owner identity to an expiring decision; do not present already consumed/replaced/expired approvals as executable. Deny contradictory safety labels, reject invalid mode values, validate IPv4 octets and deduplicate generic alerts. Full exact-source independent review and existing suites required. No automatic firewall/SSH/service/data/code remediation, real customer exports or changed notification destination. This proposal authorizes the scoped repair and verification only; full SOC activation remains blocked by missing Docker and requires a separate bounded deployment/resource/network review. Keep all three safety modes ON for any later shadow activation.
+
+### Owner note
+
+Owner replied aprove to P021 scoped Vigil security repairs and verification. Not approval for full SOC deployment or disabling safety modes.
+
+## P-020 — Two-number WhatsApp rehearsal gate before model spend and before sends
+
+- **Status:** `approved` (by owner via CLI at 2026-10-21T15:38:23.285Z)
+- **Proposed by:** `hermes` at 2026-10-21T15:35:18.491Z
+- **Angel task:** none
+- **Files to change:** `index.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/instances/instanceService.js`, `modules/access/businessRoutes.js`, `modules/whatsapp/testModeGate.js`, `tests/test_whatsapp_test_mode_gate.js`
+- **Tests to run:** `node tests/test_whatsapp_test_mode_gate.js; blocked inbound/media/fallback cause zero calls; allowed phone/LID role separation; queued-send revalidation; groups/spoofing/alias failures; existing owner and business regressions`
+
+### What Hermes plans to do
+
+Owner requests only the two already verified rehearsal numbers may chat during testing. Add a server-side authenticated, persisted test-mode allowlist for those two identities using runtime-only configuration, not committed phone numbers or prompt instructions. Resolve phone/LID aliases using trusted WhatsApp metadata and existing verified mappings. Restrict primary/business-instance inbound routes BEFORE history imports, profiling, media downloads/transcription/vision, provider selection, fallbacks or paid calls. Also revalidate exact sending-account and destination at final outbound/queued/follow-up sends, so stale queued or in-flight work cannot message outsiders after activation. Unknown identities, groups, statuses and spoofed message-body claims must fail closed; no rejection AI calls or broadcasts. Keep caller roles separate from allowlisting: the test customer sender must not gain creator/admin access because it is permitted to converse. Preserve owner Eden vs Burmonte business identities, tool isolation, budgets and existing handoffs. Test-mode switch must be authorised server-side and restored explicitly before public launch. No global memory wipe, customer history mutation, paid overages or current price changes. Work in isolated combined-source staging, preserve all unrelated dirty production edits, use synthetic blocked/allowed tests and independent review before authorised rollout. This proposal does not yet fix the separately observed multi-question pricing shortcut, excessive name use, image download/vision failure or broader sales-tone issues; those remain recorded review findings.
+
+### Owner note
+
+Owner explicitly replied approve after P020 two-number test gate was presented. Preserve customer/admin role separation and unrelated edits.
+
+## P-019 — Burmonte question-first replies and provider-independent client output checks
+
+- **Status:** `approved` (by owner via CLI at 2026-10-21T14:26:11.010Z)
+- **Proposed by:** `hermes` at 2026-10-21T13:07:09.926Z
+- **Angel task:** none
+- **Files to change:** `modules/business/primaryBot.js`, `modules/business/salesPlaybook.js`, `modules/business/clientResponsePolicy.js`, `knowledge/burmonte-response-policy.json`, `skills/burmonte-response-check/SKILL.md`, `tests/test_burmonte_response_policy.js`, `tests/test_burmonte_sales.js`, `tests/test_burmonte_provider_fallback.js`
+- **Tests to run:** `node tests/test_burmonte_response_policy.js; node tests/test_burmonte_sales.js; node tests/test_customer_journey.js; node tests/test_burmonte_provider_fallback.js; node tests/test_skills.js; authorised non-sending inference and live role-play`
+
+### What Hermes plans to do
+
+Fix observed rehearsal failure: mixed setup-completed plus explain-more request is bypassed by stage3_verification with known-name context. Add shared Burmonte question-first policy and bounded final-output checks across deterministic early returns, primary API, native business fallback, repair and final formatting. Avoid unsolicited earnings-disclaimer boilerplate in ordinary explanations; preserve truthful direct guarantee/risk answers, no profit promises, safeguarding, opt-outs, support, client facts, continuity, tenant budgets and tool-free customer inference. Hermes coordinates policy; do not expose privileged owner tools to customer chat. Canonical policy and skill must be injected into every backend through the shared application, not assumed from root-local skills. Client Google Doc 1LUZnx3EKA7iDEi3xsA1tfqfRa39ywXRC requires sign-in and remains UNREAD: obtain authorised readable export before reconciliation or claiming full document compliance. Do not overwrite approved knowledge/baselines from an unread document. After owner approval use isolated worktree, one writer, preserve unrelated live edits, TDD and independent exact-head review. Guarded deploy/rollback and authorised live rehearsal required. No paid overages or provider/account switching implied. Acceptance covers mixed requests, informal information requests without question marks, follow-up references, all output routes, factual accuracy, safety and no duplicate sends.
+
+### Owner note
+
+Owner explicitly replied approve after P-019 was presented. Hermes integrates; Antigravity helps under isolated review/write scopes. Client Google Doc remains unreadable (HTTP401); full document compliance cannot be claimed until an authorised readable copy is supplied.
+
+## P-018 — Embed Hermes dashboard in Eden Settings using existing administrator login
+
+- **Status:** `approved` (by you at 2026-10-21T04:05:48.251Z)
+- **Proposed by:** `hermes` at 2026-10-21T04:03:47.976Z
+- **Angel task:** none
+- **Files to change:** `index.js`, `modules/access/accessService.js`, `modules/platform/hermesDashboardProxy.js`, `public/index.html`, `public/eden/hermes-dashboard.js`, `tests/test_hermes_dashboard_proxy.js`, `tests/test_hermes_dashboard_ui.js`, `docs/HERMES_DASHBOARD_ACCESS.md`
+- **Tests to run:** `node tests/test_hermes_dashboard_proxy.js; node tests/test_hermes_dashboard_ui.js; access regression suites; cold-start/readiness checks; authenticated browser plus live WebSocket verification`
+
+### What Hermes plans to do
+
+Add an owner/admin-only Hermes tab within Eden Settings, reusing the existing eleveden_session login; no separate password and no customer/staff access. Mount a fixed loopback reverse proxy under /hermes-dashboard/ to the existing Hermes dashboard on 127.0.0.1:9119. Use its supported X-Forwarded-Prefix to preserve SPA assets, API calls and navigation. Authorize every HTTP request and WebSocket upgrade through Eden AccessService, validate same-origin browser requests, adapt Eden CSRF handling for proxied writes without weakening other routes, and terminate upgraded sockets on session expiry/logout/revocation. Do not forward Eden cookies or client-supplied proxy headers upstream. Keep dashboard port private and retain upstream token checks. Embed lazily with a bounded responsive frame, clear connection/login errors and open-in-new-tab fallback. Preserve unrelated live work and other agent claims; implement from an isolated branch with strict test-first coverage and independent review before guarded deployment. Existing Git skills safe-production-deployment and security-and-hardening are being used. No secret/customer/session files will be edited. Acceptance: existing admin login opens actual dashboard without second sign-in, anonymous/customer/staff and expired sessions are denied for HTML/assets/API/WebSockets, real assets/navigation/streaming work and Eden health remains unchanged.
+
+### Owner note
+
+Owner approved in CLI: approve and continue implementation, testing and deployment automatically without routine reapproval.
 
 ## P-017 — Fix Wahgwan scrolling first, Eden chat UX and scoped Burmonte fallback
 
@@ -88,7 +207,7 @@ Owner replied yes in this CLI session to P-014. Execution performed by this sess
 
 ## P-013 — Show verified responding model on Eden WhatsApp replies
 
-- **Status:** `pending`
+- **Status:** `failed` (by shakiradmin at 2026-10-20T03:07:46.244Z)
 - **Proposed by:** `hermes` at 2026-10-18T19:04:56.329Z
 - **Angel task:** T-020
 - **Files to change:** `modules/platform/hermesBrain.js`, `modules/platform/hermesAdapter.js`, `modules/platform/edenWhatsAppBridge.js`, `modules/platform/antigravityFallback.js`, `tests/test_hermes_cli_bridge.js`, `tests/test_eden_chat_modes.js`, `tests/test_antigravity_fallback.js`
@@ -97,6 +216,14 @@ Owner replied yes in this CLI session to P-014. Execution performed by this sess
 ### What Hermes plans to do
 
 Attach model and provider metadata from the actual completed Hermes or Antigravity inference, not model-generated identity claims or a configured default. Format generated WhatsApp replies as [Eden] [model-name] text, preserving the exact [Eden] automation prefix. If runtime metadata cannot establish the model, label model unknown rather than guess. Preserve backup identity and do not silently substitute providers. Update self-reply filtering and prefix normalization to prevent duplicate tags and loops; distinguish non-model system acknowledgements. Preserve owner/group isolation and existing uncommitted work. No changes to credentials, customer playbooks, or other profiles.
+
+### Owner note
+
+Approved in Eden Brain
+
+### Execution result
+
+Hermes execution failed: Hermes HTTP request aborted
 
 ## P-012 — Owner-only Antigravity fallback for Eden when Hermes inference is unavailable
 
@@ -116,7 +243,7 @@ Owner approved P-012 explicitly in CLI.
 
 ## P-011 — Angel Git-coordinated agent team and evidence-backed command network
 
-- **Status:** `pending`
+- **Status:** `failed` (by shakiradmin at 2026-10-20T03:08:00.473Z)
 - **Proposed by:** `hermes` at 2026-10-18T13:05:57.220Z
 - **Angel task:** none
 - **Files to change:** `AGENTS.md`, `angel/lib.js`, `angel/server.js`, `angel/cloudsync.js`, `angel/runner.js`, `angel/network.js`, `angel/hermes_run.js`, `angel/coordination.js`, `angel/public/index.html`, `angel/public/network.html`, `angel/cloud/README.md`, `angel/COORDINATION.md`, `modules/platform/liveHardeningGuard.js`, `tests/test_angel_coordination.js`, `tests/test_angel_network.js`, `tests/test_angel_runner.js`, `tests/test_angel_server.js`
@@ -125,6 +252,14 @@ Owner approved P-012 explicitly in CLI.
 ### What Hermes plans to do
 
 Implement owner-described Send to team workflow: Hermes as goal planner/coordinator; Claude Code, Codex and Antigravity as independently claimable builders/reviewers communicating through GitHub. Replace Codex-only sync and contradictory shared-checkout/no-commit runner behavior with opt-in isolated task branches, immutable actor-validated events, single-writer transactional claims, revision/token receipts, overlap/dependency enforcement, replay-safe sync and stale-claim fencing. Workers must await accepted grants; independent exact-head reviews precede serialized integration and approved deployments. Publish sanitized plan snapshots and evidence, never credentials/customer memory. Deterministic polling/backoff avoids idle model spend; explicit budgets, retry caps and pause/stop. Discover actual supported client capabilities and authorization; never pretend remote agents run when their client is closed. Upgrade Angel web/node view to restrained graphite/cyan technical command center with real typed routes, agent/service/provider/session/skill/memory/job/task/PR/deploy nodes, source timestamps/freshness, explicit unknowns and server-side tenant filtering. Selected node opens evidence/actions; no cartoon effects or fake pulses. Preserve approval/auth controls. Fix atomic metadata preservation so root tools cannot make service-owned state unreadable again. Existing main is divergent with unrelated work; implement in isolated branches without reset/force-push and reconcile integration explicitly. Full draft protocol will be published on a separate proposal branch; this request is not claimed implemented.
+
+### Owner note
+
+Approved in Eden Brain
+
+### Execution result
+
+Hermes execution failed: Hermes HTTP request aborted
 
 ## P-010 — Link owner CLI and WhatsApp through controlled shared memory
 

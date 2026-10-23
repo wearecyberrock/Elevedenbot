@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Angel · agent control</title>
+<title>Assimilis · Agent Control</title>
 <style>
   :root{color-scheme:dark;--bg:#070b18;--panel:#0e1430;--panel2:#121a3b;--line:#ffffff16;--line2:#ffffff2c;--ink:#eaf0ff;--muted:#93a0c8;--faint:#66739b;
     --brand:#2f7cf6;--violet:#7c5cff;--cyan:#33c3f0;--good:#2fcb92;--warn:#f2a33a;--bad:#ff6b5b;--mono:ui-monospace,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -57,15 +57,15 @@
 </head>
 <body>
 <header>
-  <div class="brand">Angel <b>· agent control</b></div>
-  <a class="btn" href="/angel/network" title="Live map of every part of Eden and what flows between them">◎ Network</a>
-  <a class="btn p" href="/hermes-ui" id="hermesUiBtn" title="Open Eden Brain, powered by Hermes Agent">🧠 Eden Brain</a>
-  <a class="btn" href="/system" title="Return to ElevEden System Hub">⚙ System</a>
+  <div class="brand">Assimilis <b>· Agent Control</b></div>
+  <a class="btn" href="/angel/network" title="Live map of every part of Assimilis and what flows between them">◎ Network</a>
+  <a class="btn p" href="/hermes-ui" id="hermesUiBtn" title="Open Assimilis Brain, powered by Hermes Agent">🧠 Assimilis Brain</a>
+  <a class="btn" href="/system" title="Return to Assimilis System Hub">⚙ System</a>
   <span class="chip" id="repoBranch">repo …</span>
   <span class="chip" id="repoChanged"></span>
   <span class="sp"></span>
   <span class="chip" id="synced">connecting…</span>
-  <button class="btn r" id="stopAll" title="Stop every agent Angel started">■ Stop all agents</button>
+  <button class="btn r" id="stopAll" title="Stop every agent Assimilis started">■ Stop all agents</button>
   <button class="btn p" id="newBtn">+ New task</button>
 </header>
 <main>
@@ -150,7 +150,7 @@
     if (!map.hermes) {
       map.hermes = {
         id: 'hermes',
-        name: 'Hermes (Eden Brain)',
+        name: 'Hermes (Assimilis Brain)',
         role: 'Brain node & co-auditor · NousResearch v0.22.2',
         device: 'this server (KVM2)',
         status: 'idle',

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Angel · Network</title>
+<title>Assimilis · Angel · Network</title>
 <style>
   :root{color-scheme:dark;--bg:#070b18;--panel:#0e1430;--panel2:#121a3b;--line:#ffffff16;--line2:#ffffff2c;--ink:#eaf0ff;--muted:#93a0c8;--faint:#66739b;
     --brand:#2f7cf6;--violet:#7c5cff;--cyan:#33c3f0;--good:#2fcb92;--warn:#f2a33a;--bad:#ff6b5b;--up:#c5a3ff;--gold:#f2c14e;--mono:ui-monospace,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -57,6 +57,17 @@
   .node .core{fill:#0c1330;stroke:#ffffff26;stroke-width:1}
   .node text{fill:var(--ink);font:600 17px var(--sans);paint-order:stroke;stroke:#070b18;stroke-width:5px;stroke-linejoin:round;pointer-events:none}
   .node text.l1{font:700 21px var(--sans)}.node text.l3,.node text.inner{font:500 14px var(--sans);fill:var(--muted)}
+  .node text.node-doing{font:500 11px var(--mono);fill:#7fe3ff;paint-order:stroke;stroke:#070b18;stroke-width:4px;stroke-linejoin:round;pointer-events:none;opacity:.92}
+  .node.s-active text.node-doing{fill:var(--good);font-weight:700}
+  .node.s-upgrading text.node-doing{fill:var(--up);font-weight:700}
+  .node.s-warning text.node-doing{fill:var(--warn)}
+  .node.s-down text.node-doing{fill:var(--bad)}
+  .live-pulse-dot{animation:alarm 1.2s ease-in-out infinite}
+  .doing-card{background:linear-gradient(135deg,#0a192f,#0e2744);border:1px solid #33c3f066;border-radius:12px;padding:12px 14px;margin:10px 0 14px;box-shadow:0 4px 20px #0007}
+  .doing-hdr{font:700 10.5px var(--mono);letter-spacing:1.5px;text-transform:uppercase;color:var(--cyan);display:flex;align-items:center;gap:6px;margin-bottom:6px}
+  .doing-body{font:600 13px var(--sans);color:var(--ink);line-height:1.45}
+  .doing-live{display:inline-flex;align-items:center;gap:6px;font:700 10.5px var(--mono);color:var(--good);background:#2fcb921f;border:1px solid #2fcb9255;border-radius:999px;padding:2px 8px;margin-top:8px}
+  .pulse-dot{width:7px;height:7px;border-radius:50%;background:var(--good);display:inline-block;box-shadow:0 0 6px var(--good);animation:alarm 1s infinite}
   .node .glyph{font:800 18px var(--mono);fill:var(--ink);stroke:none;text-anchor:middle;dominant-baseline:central}
   .node.ghost .core{fill:none;stroke-dasharray:3 4}.node.ghost text{fill:var(--faint);font-style:italic}
   .node.sel .halo{stroke-width:4}.node:focus{outline:none}.node:focus-visible .core{stroke:var(--cyan);stroke-width:2}
@@ -155,8 +166,8 @@
 </head>
 <body>
 <header>
-  <a class="brand" href="/angel" title="Back to the Angel board">Angel <b>· Network</b></a>
-  <a class="btn p" href="/hermes-ui" title="Open Eden Brain, powered by Hermes Agent">🧠 Eden Brain</a>
+  <a class="brand" href="/angel" title="Back to the Assimilis board">Assimilis <b>· Network</b></a>
+  <a class="btn p" href="/hermes-ui" title="Open Assimilis Brain, powered by Hermes Agent">🧠 Assimilis Brain</a>
   <button class="btn g" id="autoDecideGlobalBtn" title="Autonomous Decision Engine: reads docs, makes decisions, and self-heals across all graph nodes">⚡ Auto-Decide & Fix</button>
   <nav class="crumbs" id="crumbs" aria-label="Layer path"></nav>
   <span class="sp"></span>
@@ -164,6 +175,7 @@
     <label class="menu">Layers <select id="depthSel" aria-label="Layers shown">
       <option value="1">1 · domains</option><option value="2">2 · components</option><option value="3" selected>3 · everything</option></select></label>
     <label class="menu">Focus <select id="focusSel" aria-label="Focus on"></select></label>
+    <label class="menu" style="text-transform:none;letter-spacing:0;font-size:12px;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:5px"><input type="checkbox" id="doingToggle" checked style="accent-color:var(--cyan)"> What they're doing</label>
     <div class="dd"><button class="btn" id="showBtn" aria-haspopup="true" aria-expanded="false">Show ▾</button>
       <div class="ddmenu" id="showMenu" hidden>
         <label><input type="checkbox" data-show="core" checked> Modules and components</label>
@@ -189,7 +201,7 @@
 <main>
   <div id="col">
     <div id="stage">
-      <svg id="svg" role="group" aria-label="Eden system network">
+      <svg id="svg" role="group" aria-label="Assimilis system network">
         <defs>
           <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
           <radialGradient id="coreFill"><stop offset="0" stop-color="#9fd3ff"/><stop offset=".45" stop-color="#2f7cf6"/><stop offset="1" stop-color="#1a2c6b"/></radialGradient>
@@ -210,7 +222,7 @@
       <div class="term" id="term" aria-hidden="true"></div>
       <div class="zoom"><button class="btn" id="zin" aria-label="Zoom in">+</button><button class="btn" id="zout" aria-label="Zoom out">−</button><button class="btn" id="zfit">Fit</button></div>
       <div id="legend" hidden>
-        <h4>Eden (centre)</h4>
+        <h4>Assimilis (centre)</h4>
         <div class="row">Reactor green: work being delegated. Halo pulsing: upgrading. Red rings: something is down. Fast beads: thinking about your message.</div>
         <h4>Nodes</h4>
         <div class="row"><span class="sw" style="border-color:var(--good)"></span>Working now</div>
@@ -236,10 +248,10 @@
     <div id="convo" hidden><div id="msgs"></div></div>
     <form id="composer" autocomplete="off">
       <div class="modes" role="group" aria-label="Where your message goes">
-        <button type="button" data-mode="ask" aria-pressed="true" title="Ask Eden and get an answer here">Ask Eden</button>
+        <button type="button" data-mode="ask" aria-pressed="true" title="Ask Assimilis and get an answer here">Ask Assimilis</button>
         <button type="button" data-mode="goal" aria-pressed="false" title="Post it as a goal on the Angel board; the manager agent plans and delegates it">Send to the team</button>
       </div>
-      <textarea id="prompt" rows="1" placeholder="Message Eden…   (Enter to send, Shift+Enter for a new line)" aria-label="Message Eden"></textarea>
+      <textarea id="prompt" rows="1" placeholder="Message Assimilis…   (Enter to send, Shift+Enter for a new line)" aria-label="Message Assimilis"></textarea>
       <button class="btn p" id="send" type="submit">Send</button>
       <button class="btn" id="convoBtn" type="button" hidden>Hide chat</button>
     </form>
@@ -259,10 +271,10 @@
   const RADII = [0, 300, 460, 610], INNER_R = 178, R_NODE = [36, 23, 13, 8], FACE_SCALE = 1;
   const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const st = { data: null, byId: new Map(), kids: new Map(), parentOf: new Map(), tab: 'map', depth: 3, focus: 'eden', show: { core: true, agents: true, models: true, tools: true, external: true, hierarchy: true },
+  const st = { data: null, byId: new Map(), kids: new Map(), parentOf: new Map(), tab: 'map', depth: 3, focus: 'eden', show: { core: true, agents: true, models: true, tools: true, external: true, hierarchy: true }, showDoing: true,
     selected: null, search: '', paused: false, zoom: 1, panX: 0, panY: 0, lastOk: 0, global: new Map(), thinking: false, mode: 'ask', history: [], board: null, faceBuilt: false };
-  try { const saved = JSON.parse(localStorage.getItem('angel-network') || '{}'); if (['map', 'delegation', 'flows', 'proposals', 'activity'].includes(saved.tab)) st.tab = saved.tab; if (saved.depth) st.depth = saved.depth; if (saved.show) Object.assign(st.show, saved.show); } catch { /* defaults */ }
-  const remember = () => { try { localStorage.setItem('angel-network', JSON.stringify({ tab: st.tab, depth: st.depth, show: st.show })); } catch { /* private mode */ } };
+  try { const saved = JSON.parse(localStorage.getItem('angel-network') || '{}'); if (['map', 'delegation', 'flows', 'proposals', 'activity'].includes(saved.tab)) st.tab = saved.tab; if (saved.depth) st.depth = saved.depth; if (saved.show) Object.assign(st.show, saved.show); if (typeof saved.showDoing === 'boolean') st.showDoing = saved.showDoing; } catch { /* defaults */ }
+  const remember = () => { try { localStorage.setItem('angel-network', JSON.stringify({ tab: st.tab, depth: st.depth, show: st.show, showDoing: st.showDoing })); } catch { /* private mode */ } };
   const mapTab = () => ['map', 'delegation', 'flows'].includes(st.tab);
 
   // ---------- data
@@ -365,9 +377,9 @@
       + '<rect x="18" y="-5" width="2" height="10" rx="1" fill="#7c5cff"><animate attributeName="height" values="6;16;8;6" dur="1.0s" repeatCount="indefinite"/><animate attributeName="y" values="-3;-8;-4;-3" dur="1.0s" repeatCount="indefinite"/></rect>'
       + '<rect x="24" y="-3" width="2" height="6" rx="1" fill="#33c3f0"><animate attributeName="height" values="4;12;6;4" dur="1.5s" repeatCount="indefinite"/><animate attributeName="y" values="-2;-6;-3;-2" dur="1.5s" repeatCount="indefinite"/></rect>'
       + '</g>'
-      + '<text class="core-tag" y="-6">EDEN\'S ANGEL</text>'
+      + '<text class="core-tag" y="-6">ASSIMILIS</text>'
       + '<text class="core-status" y="11">ONLINE</text>'
-      + '<text class="flabel" y="142">EDEN\'S ANGEL</text><title>Eden\'s Angel</title></g>';
+      + '<text class="flabel" y="142">ASSIMILIS</text><title>Assimilis</title></g>';
   }
   function updateFace(visible) {
     const layer = $('faceLayer');
@@ -381,7 +393,7 @@
       stEl.textContent = m.alarm ? 'ATTENTION' : m.upgrading ? 'UPGRADING' : m.delegating ? 'DELEGATING' : st.thinking ? 'THINKING' : 'ONLINE';
     }
     const mood = [m.alarm && 'something is down', m.upgrading && 'upgrading', m.delegating && 'delegating work', st.thinking && 'thinking'].filter(Boolean).join(', ');
-    f.setAttribute('aria-label', 'Eden\'s Angel' + (mood ? ': ' + mood : ''));
+    f.setAttribute('aria-label', 'Assimilis' + (mood ? ': ' + mood : ''));
   }
 
   // ---------- HUD panels: system status, network latency, delegation, proposals, diagnostic terminal (all real)
@@ -405,7 +417,7 @@
     gauge($('gProps'), 'Proposals', String(props), props ? 1 : 0, props ? 'waiting for you' : 'none waiting', props ? 'warn' : '');
     const eden = st.byId.get('eden') || {}, det = eden.details || {};
     const t = (at) => { const x = new Date(at); return [x.getHours(), x.getMinutes(), x.getSeconds()].map((v) => String(v).padStart(2, '0')).join(':'); };
-    const lines = ['> E.D.E.N. ' + (d.inEden ? 'ONLINE' : 'NOT REPORTED') + (det.Version ? ' · v' + det.Version : ''), '> BRAIN: ' + (det.Brain || 'not reported').toUpperCase(), '> ' + (m.alarm ? 'ALERT: SOMETHING IS DOWN' : m.upgrading ? 'UPGRADE IN PROGRESS' : m.delegating ? 'DELEGATING WORK' : 'ALL QUIET')]
+    const lines = ['> ASSIMILIS · E.D.E.N. ' + (d.inEden ? 'ONLINE' : 'NOT REPORTED') + (det.Version ? ' · v' + det.Version : ''), '> BRAIN: ' + (det.Brain || 'not reported').toUpperCase(), '> ' + (m.alarm ? 'ALERT: SOMETHING IS DOWN' : m.upgrading ? 'UPGRADE IN PROGRESS' : m.delegating ? 'DELEGATING WORK' : 'ALL QUIET')]
       .concat((d.recent || []).slice(0, 4).map((e) => '> [' + t(e.at) + '] ' + [e.by, e.action, e.task].filter(Boolean).join(' ')));
     $('term').innerHTML = '<b>DIAGNOSTIC TERMINAL</b>' + lines.map((l) => '<div class="ln">' + esc(l) + '</div>').join('');
   }
@@ -453,12 +465,17 @@
       const lx = p.d === 0 || anchor === 'middle' ? 0 : ca * (r + 10), ly = p.d === 0 ? r + 30 : anchor === 'middle' ? (sa > 0 ? r + 22 : -r - 10) : sa * (r + 10) + 6;
       const label = p.ghost ? '→ ' + n.label : n.label;
       const showLabel = lay < 3 || p.ghost || p.inner || pos.size < 70 || sel || match || st.zoom > 1.4;
-      nh += '<g class="node s-' + esc(n.state) + (p.ghost ? ' ghost' : '') + sel + match + '" data-id="' + esc(id) + '" transform="translate(' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ')" tabindex="0" role="button" aria-label="' + esc(n.label + ', ' + (KIND[n.kind] || n.kind) + ', ' + (STATE[n.state] || STATE.unknown)[0]) + '">'
+      const doingText = n.doing || n.summary || '';
+      const showDoing = st.showDoing && doingText && !p.ghost && (lay <= 2 || sel || match || ['active', 'upgrading'].includes(n.state) || st.zoom > 1.35);
+      const dyDoing = ly + (anchor === 'middle' && sa <= 0 ? -15 : 15);
+      nh += '<g class="node s-' + esc(n.state) + (p.ghost ? ' ghost' : '') + sel + match + '" data-id="' + esc(id) + '" transform="translate(' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ')" tabindex="0" role="button" aria-label="' + esc(n.label + ', ' + (KIND[n.kind] || n.kind) + ', ' + (STATE[n.state] || STATE.unknown)[0] + ' · ' + doingText) + '">'
         + '<circle class="halo" r="' + (r + 4) + '" stroke="' + color + '"' + (['active', 'ok', 'upgrading'].includes(n.state) ? ' filter="url(#glow)"' : '') + (n.state === 'unknown' ? ' stroke-dasharray="2 3"' : '') + '/>'
         + '<circle class="core" r="' + r + '"/>'
+        + (['active', 'upgrading'].includes(n.state) && !p.ghost ? '<circle class="live-pulse-dot" cx="' + (r + 2) + '" cy="' + (-(r + 2)) + '" r="3" fill="' + (n.state === 'upgrading' ? 'var(--up)' : 'var(--good)') + '"/>' : '')
         + (GLYPH[id] && !p.ghost && lay < 2 ? '<text class="glyph" y="1">' + GLYPH[id] + '</text>' : '')
         + (showLabel ? '<text class="' + (p.inner ? 'inner' : 'l' + lay) + '" x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anchor + '">' + esc(label.length > 34 ? label.slice(0, 33) + '…' : label) + '</text>' : '')
-        + '<title>' + esc(n.label + ': ' + (n.summary || '')) + '</title></g>';
+        + (showDoing ? '<text class="node-doing" x="' + lx.toFixed(1) + '" y="' + dyDoing.toFixed(1) + '" text-anchor="' + anchor + '">' + esc(doingText.length > 38 ? doingText.slice(0, 37) + '…' : doingText) + '</text>' : '')
+        + '<title>' + esc(n.label + (doingText ? ' · ' + doingText : (n.summary ? ': ' + n.summary : ''))) + '</title></g>';
     }
     $('nodes').innerHTML = nh;
     updateFace(faceHere); updateHud();
@@ -504,7 +521,15 @@
       const n = st.byId.get(sel.id);
       const kids = st.kids.get(n.id) || [];
       const conns = d.edges.filter((e) => e.kind !== 'contains' && (e.from === n.id || e.to === n.id));
-      let h = '<span class="kind">' + esc(KIND[n.kind] || n.kind) + '</span>' + pill(n.state) + '<h2>' + esc(n.label) + '</h2><p>' + esc(n.summary || '') + '</p>';
+      const doingText = n.doing || n.summary || 'Idle';
+      const isWorking = ['active', 'upgrading'].includes(n.state);
+      let h = '<span class="kind">' + esc(KIND[n.kind] || n.kind) + '</span>' + pill(n.state) + '<h2>' + esc(n.label) + '</h2>';
+      h += '<div class="doing-card">'
+        + '<div class="doing-hdr">⚡ WHAT IT IS DOING</div>'
+        + '<div class="doing-body">' + esc(doingText) + '</div>'
+        + (isWorking ? '<div class="doing-live"><span class="pulse-dot"></span> LIVE ACTIVITY NOW</div>' : '')
+        + '</div>';
+      h += '<p>' + esc(n.summary || '') + '</p>';
       if (n.id === 'eden') h += moodPills(d.mood || {});
       const det = Object.entries(n.details || {});
       if (det.length) h += '<h3>Details</h3><table>' + det.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table>';
@@ -536,9 +561,14 @@
     const counts = {}; for (const n of d.nodes) counts[n.state] = (counts[n.state] || 0) + 1;
     const review = d.nodes.filter((n) => n.kind === 'task' && n.state === 'warning');
     const attention = d.nodes.filter((n) => ['down', 'warning'].includes(n.state) && n.kind !== 'task');
-    let h = '<h2>Eden network</h2><p>Every part of Eden and what flows between them, from live state. Double-click a node to open its inner layer; click any line to see what travels on it. Talk to Eden in the bar below.</p>'
+    const activeNodes = d.nodes.filter((n) => ['active', 'upgrading'].includes(n.state) && n.id !== 'eden');
+    let h = '<h2>Assimilis Network</h2><p>Every part of Assimilis and what flows between them, from live state. Double-click a node to open its inner layer; click any line to see what travels on it. Talk to Assimilis in the bar below.</p>'
       + moodPills(d.mood || {})
       + '<div class="stats" style="margin-top:12px"><div class="stat"><b>' + d.nodes.length + '</b><span>nodes</span></div><div class="stat"><b>' + d.edges.filter((e) => e.kind !== 'contains').length + '</b><span>connections</span></div><div class="stat"><b>' + ((counts.active || 0) + (counts.upgrading || 0)) + '</b><span>working now</span></div></div>';
+    if (activeNodes.length) {
+      h += '<h3>What parts are doing right now (' + activeNodes.length + ')</h3><div class="list">'
+        + activeNodes.map((n) => '<button class="item" data-sel-node="' + esc(n.id) + '"><span class="dot" style="background:' + ((STATE[n.state] || STATE.unknown)[1]) + '"></span><span><span class="t">' + esc(n.label) + '</span><br><span class="s" style="color:var(--good);font-weight:600">' + esc(n.doing || n.summary) + '</span></span></button>').join('') + '</div>';
+    }
     if (review.length) h += '<h3>Waiting for your approval (' + review.length + ')</h3><div class="list">' + review.map((n) => item(n.id, n.summary)).join('') + '</div><div class="acts"><button class="btn g" data-tab-go="proposals">Open Proposals</button></div>';
     if (attention.length) h += '<h3>Needs attention (' + attention.length + ')</h3><div class="list">' + attention.map((n) => item(n.id, n.summary)).join('') + '</div><div class="acts"><button class="btn g" data-autofix-node="all">⚡ Auto-Fix All Issues</button></div>';
     box.innerHTML = h;
@@ -593,10 +623,10 @@
   function bubble(role, text) {
     $('convo').hidden = false; $('convoBtn').hidden = false; $('convoBtn').textContent = 'Hide chat';
     const row = document.createElement('div'); row.className = 'msgrow ' + role;
-    row.innerHTML = '<div class="bubble">' + (role === 'eden' ? '<span class="who">EDEN</span>' : '') + esc(text) + '</div>';
+    row.innerHTML = '<div class="bubble">' + (role === 'eden' ? '<span class="who">ASSIMILIS</span>' : '') + esc(text) + '</div>';
     $('msgs').append(row); $('convo').scrollTop = $('convo').scrollHeight;
   }
-  function setMode(mode) { st.mode = mode; document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode))); $('prompt').placeholder = mode === 'ask' ? 'Message Eden…   (Enter to send, Shift+Enter for a new line)' : 'Describe what you want done; Eden\'s team plans and delegates it…'; }
+  function setMode(mode) { st.mode = mode; document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode))); $('prompt').placeholder = mode === 'ask' ? 'Message Assimilis…   (Enter to send, Shift+Enter for a new line)' : 'Describe what you want done; Assimilis\'s team plans and delegates it…'; }
   document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => setMode(b.dataset.mode); });
   const grow = () => { const p = $('prompt'); p.style.height = 'auto'; p.style.height = Math.min(160, p.scrollHeight) + 'px'; };
   $('prompt').addEventListener('input', grow);
@@ -716,6 +746,10 @@
   });
   $('depthSel').onchange = () => { st.depth = Number($('depthSel').value); remember(); render(); };
   $('focusSel').onchange = () => focus($('focusSel').value);
+  if ($('doingToggle')) {
+    $('doingToggle').checked = !!st.showDoing;
+    $('doingToggle').onchange = () => { st.showDoing = $('doingToggle').checked; remember(); render(); };
+  }
   $('showBtn').onclick = (ev) => { ev.stopPropagation(); const m = $('showMenu'); m.hidden = !m.hidden; $('showBtn').setAttribute('aria-expanded', String(!m.hidden)); };
   document.querySelectorAll('[data-show]').forEach((c) => { c.checked = !!st.show[c.dataset.show]; c.onchange = () => { st.show[c.dataset.show] = c.checked; remember(); render(); }; });
   $('search').oninput = () => { st.search = $('search').value.trim().toLowerCase(); if (!mapTab()) st.tab = 'map'; render(); };

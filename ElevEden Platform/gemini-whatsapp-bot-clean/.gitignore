@@ -24,6 +24,9 @@ devices.json
 error_log.json
 evolution.json
 latest_qr.png
+latest_eden_qr.png
+.backups/
+hi.txt
 knowledge/rule_sim_history.json
 work/
 
