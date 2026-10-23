@@ -1,0 +1,10 @@
+{
+  "name": "the-consumer",
+  "private": true,
+  "description": "The Consumer + ANANSI: safe intake, layered skill memory, users, observability, triggers, RAM paging and survive for a Hermes agent.",
+  "scripts": {
+    "test": "node --test test/consumer.test.mjs test/parts.test.mjs && python -I hermes-plugin/anansi/test_plugin.py",
+    "bench": "node bench/run.mjs",
+    "dna": "node consumer.mjs dna"
+  }
+}

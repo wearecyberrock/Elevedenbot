@@ -1,0 +1,5 @@
+name: anansi
+version: 1.0.0
+description: "ANANSI memory for Hermes: recalls the right skills before the model thinks, learns from how each task went, and keeps a private memory per user (chats link with /link <code>)."
+author: owner
+kind: standalone
