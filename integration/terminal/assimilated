@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Assimilated agents: the original/back-up agents Assimilis is built from or delegates to.
+set -euo pipefail
+state=/root/.local/state/hermes-terminal; socket="$state/tmux.sock"
+legacy=/root/.local/share/assimilis/legacy-bin
+list(){ cat <<'EOF'
+Assimilated agents (backups — Assimilis is the main agent)
+
+  assimilated hermes        original Hermes classic chat (protected conversation)
+  assimilated hermes ARGS   run the Hermes engine CLI directly, e.g. "assimilated hermes doctor"
+  assimilated vigil         Vigil defensive monitor — saved status (read-only)
+  assimilated agy [ARGS]    AGY / Antigravity CLI — external Google backend, not open source
+  assimilated workers       worker activity view (AGY + Vigil)
+
+  hermes = open-source engine (MIT) · vigil = Assimilis defence integration · agy = optional proprietary worker
+EOF
+}
+case ${1:-} in
+  ''|-h|--help|list) list ;;
+  hermes) shift
+    if [[ $# -eq 0 ]]; then exec "$legacy/eden"; else exec /root/.local/bin/hermes "$@"; fi ;;
+  vigil) shift
+    exec /usr/bin/python3 - "$@" <<'PY'
+import json
+p='/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/data/vigil/state.json'
+try:
+    s=json.load(open(p)); a=s.get('lastAudit') or {}
+    print('VIGIL · saved evidence, not a fresh scan')
+    print(' last audit :', a.get('at','unknown'))
+    print(' complete   :', 'yes' if a.get('complete') is True else 'NO — incomplete coverage')
+    print(' score      :', a.get('score','unknown'), '(not a safety certificate)')
+    print(' approvals  :', len(s.get('approvals') or []) if isinstance(s.get('approvals'), (list,dict)) else 'unknown')
+    print('Server-changing actions still need the verified-owner approval gate. Ask Assimilis: "Vigil status".')
+except Exception as e:
+    print('Vigil saved status unavailable:', type(e).__name__)
+PY
+    ;;
+  agy) shift; exec /home/eleveden/.local/bin/agy "$@" ;;
+  workers) shift; exec "$legacy/eden-agents" "$@" ;;
+  *) list >&2; exit 2 ;;
+esac

@@ -1,0 +1,35 @@
+{
+  "milestone": "eden_to_assimilis",
+  "destination_branch": "main",
+  "source_base": "61675f1c0ccd9615934e2d88e585576c954752d5",
+  "source_root": "/opt/assimilis",
+  "preserves_legacy_tree": true,
+  "tracked_engine_overlays": [
+    "hermes_cli/cli_tui_mixin.py",
+    "tui_gateway/server.py",
+    "ui-tui/src/app/useMainApp.ts",
+    "ui-tui/src/components/appLayout.tsx",
+    "ui-tui/src/gatewayTypes.ts",
+    "ui-tui/src/app/catalogStore.ts",
+    "ui-tui/src/lib/usageSummary.ts",
+    "ui-tui/src/__tests__/usageSummary.test.ts",
+    "ui-tui/src/unnameFx.json"
+  ],
+  "exclusions": [
+    "credentials",
+    "private sessions/memories/customer uploads",
+    "vault key/database",
+    "runtime images and downloaded caches",
+    "rollback archives"
+  ],
+  "verification": {
+    "controlplane_tests": 27,
+    "wahgwan_fixture_tests": 2,
+    "webui_regression_tests": 16,
+    "live_install_checks": 8,
+    "physical_device_install": "not tested",
+    "independent_scoped_review": "passed; no blocking security or logic findings",
+    "terminal_patch_reverse_check": "passed"
+  },
+  "secret_review": "Static high-signal scan; matches reviewed as upstream tests/documentation examples. Not an exhaustive security audit."
+}

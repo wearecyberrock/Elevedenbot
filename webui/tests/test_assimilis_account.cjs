@@ -1,0 +1,97 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const puppeteer = require('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer');
+const root = path.resolve(__dirname, '..');
+const evidence = process.env.ASSIMILIS_EVIDENCE || '/root/.hermes/cache/scratch';
+async function harness(run, prefix = '') {
+ const browser = await puppeteer.launch({headless:true, executablePath:'/usr/bin/google-chrome', args:['--no-sandbox','--disable-dev-shm-usage']});
+ try {
+  const page = await browser.newPage();
+  await page.setViewport({width:1024,height:640});
+  await page.setRequestInterception(true);
+  let identity = {logged_in:true, user:'owner-fixture', auth_type:'trusted'};
+  const shell = fs.readFileSync(path.join(root,'static/index.html'),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
+  page.on('request', r => {
+   const u = new URL(r.url());
+   if (prefix && !u.pathname.startsWith(prefix+'/')) return r.respond({status:404,body:''});
+   const localPath = prefix ? u.pathname.slice(prefix.length) : u.pathname;
+   if(localPath === '/') return r.respond({status:200,contentType:'text/html',body:shell});
+   if(localPath === '/api/auth/status') return r.respond({status:200,contentType:'application/json',body:JSON.stringify(identity)});
+   const asset = path.join(root,localPath);
+   if(localPath.startsWith('/static/') && fs.existsSync(asset) && fs.statSync(asset).isFile()) return r.respond({status:200,body:fs.readFileSync(asset),contentType:asset.endsWith('.css')?'text/css':'text/plain'});
+   return r.respond({status:404,body:''});
+  });
+  await page.goto('http://account.test'+prefix+'/',{waitUntil:'load'});
+  await page.evaluate(()=>{window.S={activeProfile:'research-fixture',session:{profile:'session-fixture'}};window.nativeCalls=[];window.switchPanel=(p)=>window.nativeCalls.push(p);document.querySelector('#msg').value='Unsent fixture draft';});
+  await page.addScriptTag({content:fs.readFileSync(path.join(root,'static/assimilis.js'),'utf8')});
+  await run(page, value=>{identity=value;});
+ } finally {await browser.close();}
+}
+test('account dialog trusts logged-in user, traps focus, preserves drafts and routes native settings',()=>harness(async (page,setIdentity)=>{
+ const open = async selector=>{await page.click(selector);await page.waitForSelector('#assimilisAccountMenu',{timeout:1500});await page.waitForFunction(()=>!document.querySelector('[data-account-user]').textContent.includes('Loading'));};
+ const anchor='.rail > [data-panel="settings"]';
+ await open(anchor);
+ assert.equal(await page.$eval('[data-account-user]',e=>e.textContent),'owner-fixture');
+ assert.equal(await page.$eval('[data-account-profile]',e=>e.textContent),'research-fixture');
+ assert.deepEqual(await page.evaluate(()=>nativeCalls),[]);
+ assert.match(await page.$eval('#assimilisAccountMenu',e=>e.textContent),/Trusted proxy/);
+ await page.focus('#assimilisAccountMenu button:last-child');await page.keyboard.press('Tab');
+ assert.equal(await page.$eval('#assimilisAccountMenu button',e=>e===document.activeElement),true);
+ await page.keyboard.down('Shift');await page.keyboard.press('Tab');await page.keyboard.up('Shift');
+ assert.equal(await page.$eval('#assimilisAccountMenu button:last-child',e=>e===document.activeElement),true);
+ await page.keyboard.press('Escape');assert.equal(await page.$('#assimilisAccountMenu'),null);
+ assert.equal(await page.$eval(anchor,e=>e===document.activeElement),true);
+ await open(anchor);await page.mouse.click(900,100);assert.equal(await page.$('#assimilisAccountMenu'),null);
+ await open(anchor);await page.click('[data-account-action="settings"]');
+ assert.deepEqual(await page.evaluate(()=>nativeCalls),['settings']);
+ await open(anchor);await page.click('[data-account-action="profiles"]');
+ assert.deepEqual(await page.evaluate(()=>nativeCalls),['settings','profiles']);
+ await open(anchor);await page.click('[data-account-action="appearance"]');
+ assert.deepEqual(await page.evaluate(()=>nativeCalls),['settings','profiles','settings']);
+ setIdentity({logged_in:false,user:'must-not-display',username:'also-wrong'});
+ await open(anchor);assert.equal(await page.$eval('[data-account-user]',e=>e.textContent),'Not signed in');await page.keyboard.press('Escape');
+ setIdentity({logged_in:true,username:'must-not-display'});
+ await page.evaluate(()=>{S.activeProfile='';S.session.profile='session-fallback';});
+ await open(anchor);assert.equal(await page.$eval('[data-account-user]',e=>e.textContent),'Account unavailable');
+ assert.equal(await page.$eval('[data-account-profile]',e=>e.textContent),'session-fallback');await page.keyboard.press('Escape');
+ for(const width of [1440,320,280]) {
+  await page.setViewport({width,height:640});
+  if(width<641) await page.evaluate(()=>document.querySelector('.sidebar').classList.add('mobile-open'));
+  const selector=width<641?'.sidebar-nav > [data-panel="settings"]':anchor;
+  await open(selector);
+  assert.equal(await page.$eval('#assimilisAccountMenu',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;}),true);
+  await page.screenshot({path:path.join(evidence,`assimilis-account-after-${width}.png`)});
+  await page.keyboard.press('Escape');
+ }
+ assert.equal(await page.$eval('#msg',e=>e.value),'Unsent fixture draft');
+}));
+test('identity lookup stays within the deployed Assimilis prefix',()=>harness(async page=>{
+ await page.click('.rail > [data-panel="settings"]');
+ await page.waitForSelector('#assimilisAccountMenu');
+ await page.waitForFunction(()=>!document.querySelector('[data-account-user]').textContent.includes('Loading'));
+ assert.equal(await page.$eval('[data-account-user]',e=>e.textContent),'owner-fixture');
+},'/assimilis'));
+
+test('short rail keeps settings reachable while native navigation scrolls without shrinking',()=>harness(async page=>{
+ await page.screenshot({path:path.join(evidence,`assimilis-account-${process.env.EVIDENCE_PHASE || 'after'}-desktop.png`)});
+ const bounds = await page.$eval('.rail [data-panel="settings"]', e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height};});
+ assert.ok(bounds.bottom<=640 && bounds.top>=0,`Settings clipped: ${JSON.stringify(bounds)}`);
+ assert.ok(await page.$eval('.rail .as-nav-scroll',e=>e.scrollHeight>e.clientHeight),'Navigation scrolls internally');
+ assert.ok(await page.$eval('.rail [data-panel="chat"]',e=>e.getBoundingClientRect().height)>=44);
+ await page.$eval('.rail [data-panel="logs"]',e=>e.scrollIntoView());
+ await page.click('.rail [data-panel="logs"]');
+ assert.deepEqual(await page.evaluate(()=>nativeCalls),['logs']);
+ // Simulate native _applyTabOrder moving a button back into its container.
+ await page.evaluate(()=>{const rail=document.querySelector('.rail');rail.insertBefore(rail.querySelector('[data-panel="skills"]'),rail.querySelector('.rail-spacer'));});
+ await new Promise(r=>setTimeout(r,30));
+ assert.ok(await page.$('.rail .as-nav-scroll [data-panel="skills"]'));
+ await page.$eval('.rail .as-tools-btn',e=>e.scrollIntoView());
+ await page.click('.rail .as-tools-btn');await page.waitForSelector('#assimilisToolsMenu');
+ await page.keyboard.press('Escape');assert.equal(await page.$('#assimilisToolsMenu'),null);
+ await page.click('.rail .advanced-toggle');await page.waitForSelector('.as-navigation input');
+ await page.type('.as-navigation input','skills');
+ assert.equal(await page.$$eval('.as-navigation-results button',es=>es.map(e=>e.textContent).join(',')),'Skills');
+ await page.keyboard.press('Escape');assert.equal(await page.$('.as-navigation'),null);
+}));

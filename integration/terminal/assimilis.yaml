@@ -1,0 +1,61 @@
+name: assimilis
+description: "Assimilis — Spider-Verse red/cyan glitch on near-black (design ref: Elevedenbot glitch-reveal-video @83750d96)"
+colors:
+  background: "#07040a"
+  ui_accent: "#ff1f3d"
+  banner_accent: "#ff1f3d"
+  banner_title: "#ffffff"
+  banner_text: "#ece4e6"
+  ui_text: "#ece4e6"
+  ui_primary: "#ffffff"
+  ui_label: "#19d3f2"
+  ui_tool: "#ff5a6e"
+  ui_thinking: "#a39aa6"
+  completion_menu_bg: "#12070b"
+  completion_menu_current_bg: "#4a0f1a"
+  completion_menu_meta_bg: "#1a0a10"
+  completion_menu_meta_current_bg: "#4a0f1a"
+  status_bar_strong: "#ffffff"
+  status_bar_dim: "#a39aa6"
+  status_bar_bad: "#ff6b6b"
+  syntax_keyword: "#ff1f3d"
+  syntax_string: "#7ee0a8"
+  syntax_number: "#ff9a3d"
+  syntax_comment: "#a39aa6"
+  diff_added: "#7ee0a8"
+  diff_removed: "#ff6b6b"
+  banner_dim: "#a39aa6"
+  banner_border: "#4a1c26"
+  ui_border: "#4a1c26"
+  ui_ok: "#7ee0a8"
+  ui_warn: "#ffb347"
+  ui_error: "#ff6b6b"
+  prompt: "#ff1f3d"
+  input_rule: "#4a1c26"
+  response_border: "#4a1c26"
+  status_bar_bg: "#12070b"
+  status_bar_text: "#ece4e6"
+  status_bar_good: "#7ee0a8"
+  status_bar_warn: "#ffb347"
+  status_bar_critical: "#ff6b6b"
+  session_label: "#a39aa6"
+  session_border: "#4a1c26"
+branding:
+  agent_name: Assimilis
+  prompt_symbol: "›"
+  response_label: " › Assimilis "
+  help_header: "Assimilis · commands"
+  welcome: "Assimilis · owner workspace · runs on Hermes · /help commands · F2 controls · F6 scroll"
+  goodbye: "Workspace saved. Reconnect with assimilis."
+banner_logo: |-
+  [bold #ff1f3d] █████   ██████  ██████ ██ ███    ███ ██ ██      ██  ██████[/]
+  [bold #ff1f3d]██   ██ ██      ██      ██ ████  ████ ██ ██      ██ ██     [/]
+  [bold #19d3f2]███████  █████   █████  ██ ██ ████ ██ ██ ██      ██  █████ [/]
+  [bold #ff1f3d]██   ██      ██      ██ ██ ██  ██  ██ ██ ██      ██      ██[/]
+  [bold #ff1f3d]██   ██ ██████  ██████  ██ ██      ██ ██ ███████ ██ ██████ [/]
+  [#a39aa6]controlled assimilation · runs on Hermes[/]
+banner_hero: |-
+  [bold #ff1f3d]  ▌▌ ASSIMILIS[/]
+  [#19d3f2]  ▌▌ controlled assimilation[/]
+  [#a39aa6]  runs on Hermes Agent[/]
+tool_prefix: "│"

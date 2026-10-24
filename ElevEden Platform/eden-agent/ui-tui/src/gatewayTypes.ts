@@ -258,7 +258,7 @@ export interface SessionUsageResponse {
   context_estimated?: boolean
   context_source?: string
   context_used?: number
-  cost_status?: 'estimated' | 'exact'
+  cost_status?: 'estimated' | 'exact' | 'included'
   cost_usd?: number
   credits_lines?: string[]
   input?: number

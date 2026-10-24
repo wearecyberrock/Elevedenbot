@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Assimilis — the main terminal. Runs on the Hermes engine (MIT, Nous Research).
+set -euo pipefail
+state=/root/.local/state/hermes-terminal
+socket="$state/tmux.sock"
+S=assimilis
+pane=/root/.local/share/assimilis/tui-pane
+usage(){ printf '%s\n' 'Assimilis' \
+ 'Usage: assimilis [--status|--help]' \
+ '       assimilis engine ...        assimilation engine (status/show/verify)' \
+ '       assimilis assimilate DIR --name NAME' \
+ '       assimilated [hermes|vigil|agy|workers]   backup/original agents' \
+ 'Keys: F2 controls · F3 workers · F4 Assimilis · F6 scroll · F10 detach (keeps running)'; }
+case ${1:-} in
+  engine) shift; exec /usr/bin/node /opt/assimilis-engine/cli.mjs "$@" ;;
+  assimilate) shift; exec /usr/bin/node /opt/assimilis-engine/cli.mjs assimilate "$@" ;;
+  --help|-h) usage; exit 0 ;;
+  --status) exec /usr/bin/tmux -S "$socket" list-panes -t "=$S" -F 'workspace=#{session_name} program=#{pane_current_command} pid=#{pane_pid} exited=#{pane_dead}' ;;
+  '') ;;
+  *) usage >&2; exit 2 ;;
+esac
+mkdir -p "$state"; chmod 700 "$state"
+/usr/bin/systemctl start eden-terminal.service   # supervisor: keeps tmux server + key map alive
+exec 9>"$state/assimilis-launch.lock"; flock 9
+T(){ /usr/bin/tmux -S "$socket" "$@"; }
+# One-time migration of the old workspace name (keeps the running conversation).
+if T has-session -t '=unname' 2>/dev/null && ! T has-session -t "=$S" 2>/dev/null; then T rename-session -t '=unname' "$S"; fi
+if ! T has-session -t "=$S" 2>/dev/null; then
+  T new-session -d -s "$S" -n assimilis -c /root -x 140 -y 36 "$pane"
+fi
+for o in 'remain-on-exit on' 'destroy-unattached off' 'history-limit 50000' 'automatic-rename off'; do T set-option -t "$S" $o; done
+if [[ $(T display-message -p -t "$S:0.0" '#{pane_dead}') == 1 ]]; then
+  T capture-pane -p -S - -t "$S:0.0" > "$state/assimilis-last-exit.txt"; chmod 600 "$state/assimilis-last-exit.txt"
+  T respawn-pane -t "$S:0.0" "$pane"
+fi
+flock -u 9
+if [[ ${TMUX:-} && ${TMUX%%,*} == "$socket" ]]; then exec /usr/bin/tmux -S "$socket" switch-client -t "=$S"; fi
+TMUX= exec /usr/bin/tmux -S "$socket" attach-session -t "=$S"

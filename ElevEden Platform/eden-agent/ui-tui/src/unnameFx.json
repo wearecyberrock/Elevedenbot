@@ -1,0 +1,9 @@
+{
+  "base": "USD",
+  "quote": "JMD",
+  "rate": 158.776236,
+  "asOf": "2026-10-23",
+  "source": "https://open.er-api.com/v6/latest/USD",
+  "provider": "ExchangeRate-API",
+  "note": "Indicative snapshot, not a bank/card settlement rate; refresh before using for a later billing period."
+}

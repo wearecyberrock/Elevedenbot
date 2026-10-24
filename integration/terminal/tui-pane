@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Assimilis TUI pane: a fresh session, never an implicit takeover of another conversation.
+set -euo pipefail
+export HERMES_HOME=/root/.hermes
+export COLORTERM=truecolor
+unset HERMES_SESSION_ID HERMES_PARENT_SESSION_ID HERMES_TUI_GATEWAY_URL HERMES_TUI_RESUME HERMES_TUI_QUERY HERMES_TUI_IMAGE HERMES_KANBAN_TASK
+cd /root
+exec /root/.local/bin/hermes --tui

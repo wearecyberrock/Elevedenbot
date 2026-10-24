@@ -1,0 +1,49 @@
+{
+  "source": "/opt/assimilis/ASSIMILATION_QUEUE.md",
+  "tools": [
+    {
+      "id": "wahgwan",
+      "name": "Wahqwan Bot",
+      "icon": "WG",
+      "desc": "WhatsApp sales & communication engine",
+      "status": "queued",
+      "label": "queued",
+      "legacy_url": "https://elevedenbot.tech/studio"
+    },
+    {
+      "id": "memory",
+      "name": "Assimilis Memory",
+      "icon": "MM",
+      "desc": "Multi-user isolated memory (ANANSI, harnessDNA)",
+      "status": "queued"
+    },
+    {
+      "id": "vigil",
+      "name": "Vigil",
+      "icon": "VG",
+      "desc": "Defensive monitoring, approval-gated",
+      "status": "queued"
+    },
+    {
+      "id": "angel",
+      "name": "Angel",
+      "icon": "AN",
+      "desc": "Delegation, task board, network map",
+      "status": "queued"
+    },
+    {
+      "id": "chappa",
+      "name": "Chappa",
+      "icon": "CH",
+      "desc": "Defensive security & authorized OSINT",
+      "status": "queued"
+    },
+    {
+      "id": "quantgent",
+      "name": "Quantgent",
+      "icon": "QG",
+      "desc": "Trading research, paper mode",
+      "status": "queued"
+    }
+  ]
+}

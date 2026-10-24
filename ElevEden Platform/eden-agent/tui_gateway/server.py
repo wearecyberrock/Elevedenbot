@@ -2199,6 +2199,27 @@ def _get_usage(agent) -> dict:
         "completion": g("session_completion_tokens"), "total": g("session_total_tokens"),
         "calls": g("session_api_calls"),
     }
+    # Expose only priced usage; unknown pricing must not masquerade as $0.
+    with contextlib.suppress(TypeError, ValueError, OverflowError):
+        import math
+        cost_status = getattr(agent, "session_cost_status", "unknown")
+        cost = float(getattr(agent, "session_estimated_cost_usd", None))
+        if cost_status == "unknown" and cost == 0:
+            # Local route policy, not a fabricated price or a provider API call.
+            with contextlib.suppress(Exception):
+                from agent.usage_pricing import resolve_billing_route
+                route = resolve_billing_route(
+                    getattr(agent, "model", ""), provider=getattr(agent, "provider", None),
+                    base_url=getattr(agent, "base_url", None))
+                if route.billing_mode == "subscription_included":
+                    cost_status = "included"
+        if cost_status == "actual":
+            cost_status = "exact"
+        elif cost_status == "included" and cost > 0:
+            cost_status = "estimated"  # e.g. priced external subagent work
+        if cost_status in {"estimated", "exact", "included"} and math.isfinite(cost) and cost >= 0:
+            usage["cost_usd"] = cost
+            usage["cost_status"] = cost_status
     comp = getattr(agent, "context_compressor", None)
     if comp:
         from agent.context_breakdown import context_usage_fields

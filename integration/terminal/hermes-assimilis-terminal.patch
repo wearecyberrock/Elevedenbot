@@ -1,0 +1,264 @@
+diff --git a/ElevEden Platform/eden-agent/hermes_cli/cli_tui_mixin.py b/ElevEden Platform/eden-agent/hermes_cli/cli_tui_mixin.py
+index d3112761..76995f2b 100644
+--- a/ElevEden Platform/eden-agent/hermes_cli/cli_tui_mixin.py	
++++ b/ElevEden Platform/eden-agent/hermes_cli/cli_tui_mixin.py	
+@@ -2234,8 +2234,8 @@ class CLITuiMixin:
+             # would stall the render loop per keystroke (WSL2/slow FS). ThreadedCompleter moves
+             # it off the UI event loop.
+             completer=ThreadedCompleter(_completer),
+-            complete_while_typing=True,
+-            auto_suggest=SlashCommandAutoSuggest(history_suggest=AutoSuggestFromHistory(), completer=_completer),
++            complete_while_typing=False,
++            auto_suggest=None,
+         )
+         # Keep prompt_toolkit on its simple tempfile path: buffer.tempfile = "prompt.md" takes
+         # the complex-tempfile branch that re-mkdir()s the mkdtemp() dir and raises EEXIST.
+diff --git a/ElevEden Platform/eden-agent/tui_gateway/server.py b/ElevEden Platform/eden-agent/tui_gateway/server.py
+index 83b1ff52..194ddb48 100644
+--- a/ElevEden Platform/eden-agent/tui_gateway/server.py	
++++ b/ElevEden Platform/eden-agent/tui_gateway/server.py	
+@@ -2199,6 +2199,27 @@ def _get_usage(agent) -> dict:
+         "completion": g("session_completion_tokens"), "total": g("session_total_tokens"),
+         "calls": g("session_api_calls"),
+     }
++    # Expose only priced usage; unknown pricing must not masquerade as $0.
++    with contextlib.suppress(TypeError, ValueError, OverflowError):
++        import math
++        cost_status = getattr(agent, "session_cost_status", "unknown")
++        cost = float(getattr(agent, "session_estimated_cost_usd", None))
++        if cost_status == "unknown" and cost == 0:
++            # Local route policy, not a fabricated price or a provider API call.
++            with contextlib.suppress(Exception):
++                from agent.usage_pricing import resolve_billing_route
++                route = resolve_billing_route(
++                    getattr(agent, "model", ""), provider=getattr(agent, "provider", None),
++                    base_url=getattr(agent, "base_url", None))
++                if route.billing_mode == "subscription_included":
++                    cost_status = "included"
++        if cost_status == "actual":
++            cost_status = "exact"
++        elif cost_status == "included" and cost > 0:
++            cost_status = "estimated"  # e.g. priced external subagent work
++        if cost_status in {"estimated", "exact", "included"} and math.isfinite(cost) and cost >= 0:
++            usage["cost_usd"] = cost
++            usage["cost_status"] = cost_status
+     comp = getattr(agent, "context_compressor", None)
+     if comp:
+         from agent.context_breakdown import context_usage_fields
+diff --git a/ElevEden Platform/eden-agent/ui-tui/src/app/useMainApp.ts b/ElevEden Platform/eden-agent/ui-tui/src/app/useMainApp.ts
+index 7fffb4c8..72659c2e 100644
+--- a/ElevEden Platform/eden-agent/ui-tui/src/app/useMainApp.ts	
++++ b/ElevEden Platform/eden-agent/ui-tui/src/app/useMainApp.ts	
+@@ -12,6 +12,7 @@ import type { SessionControlSnapshot } from '@hermes/shared/gateway-events'
+ import { JSON_RPC_METHOD_NOT_FOUND, type ServerRequest } from '@hermes/shared/json-rpc-channel'
+ import { useStore } from '@nanostores/react'
+ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
++import { $slashCatalog } from './catalogStore.js'
+ 
+ import { DASHBOARD_TUI_MODE, NATIVE_MODE, STARTUP_RESUME_ID } from '../config/env.js'
+ import { WHEEL_SCROLL_STEP } from '../config/limits.js'
+@@ -217,6 +218,7 @@ export function useMainApp(gw: GatewayClient) {
+   const [lastUserMsg, setLastUserMsg] = useState('')
+   const [stickyPrompt, setStickyPrompt] = useState('')
+   const [catalog, setCatalog] = useState<null | SlashCatalog>(null)
++  useEffect(() => { $slashCatalog.set(catalog) }, [catalog])
+   const [voiceEnabled, setVoiceEnabled] = useState(false)
+   const [voiceTts, setVoiceTts] = useState(false)
+   const [voiceRecording, setVoiceRecording] = useState(false)
+diff --git a/ElevEden Platform/eden-agent/ui-tui/src/components/appLayout.tsx b/ElevEden Platform/eden-agent/ui-tui/src/components/appLayout.tsx
+index 2808ae5c..c595ec03 100644
+--- a/ElevEden Platform/eden-agent/ui-tui/src/components/appLayout.tsx	
++++ b/ElevEden Platform/eden-agent/ui-tui/src/components/appLayout.tsx	
+@@ -1,7 +1,7 @@
+ // Importing the apps barrel registers the reference widget apps at startup.
+ import '../sdk/apps/index.js'
+ 
+-import { AlternateScreen, Box, NoSelect, ScrollBox, Text } from '@hermes/ink'
++import { AlternateScreen, Box, NoSelect, ScrollBox, Text, useStdout } from '@hermes/ink'
+ import { useStore } from '@nanostores/react'
+ import { Fragment, memo, type MutableRefObject, useEffect, useMemo, useRef } from 'react'
+ 
+@@ -24,13 +24,18 @@ import {
+ } from '../lib/inputMetrics.js'
+ import { PerfPane } from '../lib/perfPane.js'
+ import { composerPromptText } from '../lib/prompt.js'
++import { usageSummary } from '../lib/usageSummary.js'
++import unnameFx from '../unnameFx.json' with { type: 'json' }
++import { $slashCatalog } from '../app/catalogStore.js'
++import type { SlashCategory } from '../types.js'
+ import { ActiveWidgetSlot, AmbientDock, AmbientRail, useAmbientRailWidth } from '../sdk/host.js'
+ 
+ import { AgentsOverlay } from './agentsOverlay.js'
+ import { LiveAgentsPanel } from './agentsPanel.js'
+ import { GoodVibesHeart, StatusRule, StickyPromptTracker, TranscriptScrollbar } from './appChrome.js'
+ import { FloatingOverlays, PromptZone } from './appOverlays.js'
+-import { Banner, Panel, SessionPanel } from './branding.js'
++import { Panel, SessionPanel } from './branding.js'
++import { Accordion } from './accordion.js'
+ import { FpsOverlay } from './fpsOverlay.js'
+ import { GoalBar } from './goalBar.js'
+ import { HelpHint } from './helpHint.js'
+@@ -207,22 +212,7 @@ const TranscriptPane = memo(function TranscriptPane({
+             </Box>
+           )}
+ 
+-          {row.msg.kind === 'intro' ? (
+-            nativeMode ? null : (
+-              <Box flexDirection="column" paddingTop={1}>
+-                <Banner maxWidth={Math.max(1, composer.cols - 2)} t={ui.theme} />
+-
+-                {row.msg.info && (
+-                  <SessionPanel
+-                    info={row.msg.info}
+-                    maxWidth={Math.max(1, composer.cols - 2)}
+-                    sid={ui.sid}
+-                    t={ui.theme}
+-                  />
+-                )}
+-              </Box>
+-            )
+-          ) : row.msg.kind === 'panel' && row.msg.panelData ? (
++          {row.msg.kind === 'intro' ? null : row.msg.kind === 'panel' && row.msg.panelData ? (
+             <Panel sections={row.msg.panelData.sections} t={ui.theme} title={row.msg.panelData.title} />
+           ) : (
+             <MessageLine
+@@ -414,9 +404,6 @@ const ComposerPane = memo(function ComposerPane({
+ 
+       <GoalBar cols={Math.max(1, composer.cols - 2)} />
+       <LiveAgentsPanel cols={Math.max(1, composer.cols - 2)} />
+-      <StatusRulePane at="top" composer={composer} nativeMode={nativeMode} status={status} />
+-      <AmbientDock placement="dock-top" />
+-
+       <Box
+         flexDirection="column"
+         marginTop={nativeMode || ui.statusBar === 'top' ? 0 : 1}
+@@ -524,6 +511,89 @@ const JourneyPane = memo(function JourneyPane() {
+   return <Journey gw={gw} onClose={() => patchOverlayState({ journey: false })} t={ui.theme} />
+ })
+ 
++const SystemDetailsPane = memo(function SystemDetailsPane({cols}:{cols:number}) {
++  const ui = useStore($uiState)
++  const {stdout} = useStdout()
++  const rows = stdout?.rows ?? 40
++  return (
++    <Box flexDirection="column" flexShrink={0}>
++      <Accordion title="Assimilis · system details" suffix="click to expand/collapse" t={ui.theme} defaultOpen={false}>
++        <Box height={Math.max(3,Math.min(10,Math.floor(rows/3)))} flexShrink={0}>
++          <ScrollBox flexGrow={1} flexDirection="column">
++            {ui.info ? <SessionPanel info={ui.info} maxWidth={Math.max(28,cols-4)} sid={ui.sid} t={ui.theme} /> : <Text>Loading system details…</Text>}
++          </ScrollBox>
++        </Box>
++      </Accordion>
++    </Box>
++  )
++})
++
++
++/** Fixed dropdowns: commands (click inserts into the composer) and installed skills. */
++const QuickMenusPane = memo(function QuickMenusPane({cols, updateInput}:{cols:number; updateInput:(v:string)=>void}) {
++  const ui = useStore($uiState)
++  const catalog = useStore($slashCatalog)
++  const {stdout} = useStdout()
++  const rows = stdout?.rows ?? 40
++  const h = Math.max(3, Math.min(10, Math.floor(rows / 3)))
++  const t = ui.theme
++  const cats: SlashCategory[] = catalog?.categories?.length ? catalog.categories : catalog?.pairs?.length ? [{name: 'Commands', pairs: catalog.pairs}] : []
++  const cmdCount = cats.reduce((n, c) => n + c.pairs.length, 0)
++  const skills = Object.entries((ui.info?.skills ?? {}) as Record<string, string[]>).sort()
++  const skillCount = skills.reduce((n, [, v]) => n + v.length, 0)
++  const w = Math.max(20, cols - 6)
++  return (
++    <Box flexDirection="column" flexShrink={0}>
++      <Accordion count={cmdCount} suffix="click a command to put it in the composer" t={t} title="Assimilis · commands">
++        <Box height={h} flexShrink={0}>
++          <ScrollBox flexGrow={1} flexDirection="column">
++            {cats.length === 0 ? <Text color={t.color.muted}>Loading commands…</Text> : cats.map(c => (
++              <Box flexDirection="column" key={c.name}>
++                <Text bold color={t.color.label}>{c.name}</Text>
++                {c.pairs.map(([cmd, desc]) => (
++                  <Box key={c.name + cmd} onClick={() => updateInput(cmd.startsWith('/') ? cmd + ' ' : '/' + cmd + ' ')}>
++                    <Text wrap="truncate-end"><Text color={t.color.accent}>{'  ' + cmd}</Text><Text color={t.color.muted}>{'  ' + String(desc ?? '').slice(0, w)}</Text></Text>
++                  </Box>
++                ))}
++              </Box>
++            ))}
++          </ScrollBox>
++        </Box>
++      </Accordion>
++      <Accordion count={skillCount} suffix="click a skill to ask Assimilis to load it" t={t} title="Assimilis · skills">
++        <Box height={h} flexShrink={0}>
++          <ScrollBox flexGrow={1} flexDirection="column">
++            {skills.length === 0 ? <Text color={t.color.muted}>Loading skills…</Text> : skills.map(([cat, names]) => (
++              <Box flexDirection="column" key={cat}>
++                <Text bold color={t.color.label}>{cat}</Text>
++                {names.map(n => (
++                  <Box key={cat + n} onClick={() => updateInput(`Load the ${n} skill and `)}>
++                    <Text color={t.color.text} wrap="truncate-end">{'  ' + n}</Text>
++                  </Box>
++                ))}
++              </Box>
++            ))}
++          </ScrollBox>
++        </Box>
++      </Accordion>
++    </Box>
++  )
++})
++
++const UsageSummaryPane = memo(function UsageSummaryPane() {
++  const ui = useStore($uiState)
++  const summary = usageSummary(ui.usage, unnameFx.rate)
++  return (
++    <Box flexDirection="column" flexShrink={0}>
++      <Text color={ui.theme.color.text} wrap="truncate-end">{summary.context} · {summary.cache}</Text>
++      <Text color={ui.theme.color.label} wrap="truncate-end">{summary.cost}</Text>
++      <Text color={ui.theme.color.muted} wrap="truncate-end">
++        {`FX snapshot: US$1 ≈ J$${unnameFx.rate.toFixed(2)} (${unnameFx.asOf}) · API estimates are not your subscription invoice`}
++      </Text>
++    </Box>
++  )
++})
++
+ const StatusRulePane = memo(function StatusRulePane({
+   at,
+   composer,
+@@ -558,7 +628,10 @@ const StatusRulePane = memo(function StatusRulePane({
+         sessionStartedAt={status.sessionStartedAt}
+         sessionTitle={status.sessionTitle}
+         status={ui.status}
+-        statusBarFields={ui.statusBarFields}
++        statusBarFields={new Set(
++          [...(ui.statusBarFields ?? new Set(['model', 'duration', 'latency', 'tps', 'title', 'compressions', 'bg_tasks', 'bg_subagents']))]
++            .filter(name => !['context_detail', 'context_pct', 'cache_hit'].includes(name))
++        )}
+         statusColor={status.statusColor}
+         t={ui.theme}
+         turnStartedAt={status.turnStartedAt}
+@@ -594,6 +667,14 @@ export const AppLayout = memo(function AppLayout({
+   return (
+     <Shell {...shellProps}>
+       <Box flexDirection="column" flexGrow={1} position={NATIVE_MODE ? undefined : 'relative'}>
++        {/* Fixed workspace chrome: outside the independently scrolling transcript. */}
++        <Box flexDirection="column" flexShrink={0} paddingX={1}>
++          <AmbientDock placement="dock-top" />
++          <StatusRulePane at="top" composer={composer} nativeMode={NATIVE_MODE} status={status} />
++          <UsageSummaryPane />
++          <SystemDetailsPane cols={composer.cols} />
++          <QuickMenusPane cols={composer.cols} updateInput={composer.updateInput} />
++        </Box>
+         <Box flexDirection="row" flexGrow={1}>
+           {!overlay.agents && !overlay.journey && <AmbientRail side="left" />}
+           {overlay.agents ? (
+diff --git a/ElevEden Platform/eden-agent/ui-tui/src/gatewayTypes.ts b/ElevEden Platform/eden-agent/ui-tui/src/gatewayTypes.ts
+index e82e83a4..10db32cb 100644
+--- a/ElevEden Platform/eden-agent/ui-tui/src/gatewayTypes.ts	
++++ b/ElevEden Platform/eden-agent/ui-tui/src/gatewayTypes.ts	
+@@ -258,7 +258,7 @@ export interface SessionUsageResponse {
+   context_estimated?: boolean
+   context_source?: string
+   context_used?: number
+-  cost_status?: 'estimated' | 'exact'
++  cost_status?: 'estimated' | 'exact' | 'included'
+   cost_usd?: number
+   credits_lines?: string[]
+   input?: number

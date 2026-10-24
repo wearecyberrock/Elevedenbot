@@ -1,0 +1,25 @@
+{
+  "id": "./",
+  "name": "Assimilis",
+  "short_name": "Assimilis",
+  "description": "Assimilis agent workspace",
+  "start_url": "./?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "background_color": "#07040a",
+  "theme_color": "#07040a",
+  "categories": ["productivity", "utilities"],
+  "shortcuts": [{
+    "name": "New conversation",
+    "short_name": "New chat",
+    "description": "Open Assimilis ready for a new chat",
+    "url": "./?source=pwa&action=new-chat",
+    "icons": [{"src": "static/assimilis-app-192.png", "sizes": "192x192", "type": "image/png"}]
+  }],
+  "icons": [
+    {"src": "static/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+    {"src": "static/assimilis-app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "static/assimilis-app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

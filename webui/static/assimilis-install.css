@@ -1,0 +1,14 @@
+/* Isolated from account/composer styles; inherits the active skin's tokens. */
+[data-dashboard-link].assimilis-install-control { display:inline-flex !important; align-items:center; justify-content:center; }
+[data-dashboard-link] .assimilis-install-label { display:none; }
+.assimilis-install-control svg { flex-shrink:0; }
+.assimilis-install-dialog { box-sizing:border-box; margin:auto; width:min(480px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; padding:24px; border:1px solid var(--border, #45404a); border-radius:var(--radius-lg, 12px); background:var(--surface, #18141b); color:var(--text, #eee8ef); font:14px/1.6 var(--font-ui, system-ui, sans-serif); }
+.assimilis-install-dialog::backdrop { background:rgb(0 0 0 / 65%); }
+.assimilis-install-dialog header { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.assimilis-install-dialog h2 { font-size:18px; margin:0; }
+.assimilis-install-dialog h3 { font-size:14px; margin:20px 0 4px; }
+.assimilis-install-dialog button { font:inherit; color:inherit; border:1px solid var(--border, #655a6c); border-radius:var(--radius-md, 8px); background:var(--surface-subtle, #29222e); cursor:pointer; min-height:44px; padding:8px 14px; }
+.assimilis-install-dialog .assimilis-install-close { font-size:24px; min-width:44px; padding:0; }
+.assimilis-install-dialog :focus-visible { outline:2px solid var(--accent, #ff1f3d); outline-offset:3px; }
+.assimilis-install-dialog ol { padding-left:24px; }
+.assimilis-install-dialog [hidden] { display:none !important; }

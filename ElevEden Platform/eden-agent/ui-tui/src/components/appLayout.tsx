@@ -1,7 +1,7 @@
 // Importing the apps barrel registers the reference widget apps at startup.
 import '../sdk/apps/index.js'
 
-import { AlternateScreen, Box, NoSelect, ScrollBox, Text } from '@hermes/ink'
+import { AlternateScreen, Box, NoSelect, ScrollBox, Text, useStdout } from '@hermes/ink'
 import { useStore } from '@nanostores/react'
 import { Fragment, memo, type MutableRefObject, useEffect, useMemo, useRef } from 'react'
 
@@ -24,13 +24,18 @@ import {
 } from '../lib/inputMetrics.js'
 import { PerfPane } from '../lib/perfPane.js'
 import { composerPromptText } from '../lib/prompt.js'
+import { usageSummary } from '../lib/usageSummary.js'
+import unnameFx from '../unnameFx.json' with { type: 'json' }
+import { $slashCatalog } from '../app/catalogStore.js'
+import type { SlashCategory } from '../types.js'
 import { ActiveWidgetSlot, AmbientDock, AmbientRail, useAmbientRailWidth } from '../sdk/host.js'
 
 import { AgentsOverlay } from './agentsOverlay.js'
 import { LiveAgentsPanel } from './agentsPanel.js'
 import { GoodVibesHeart, StatusRule, StickyPromptTracker, TranscriptScrollbar } from './appChrome.js'
 import { FloatingOverlays, PromptZone } from './appOverlays.js'
-import { Banner, Panel, SessionPanel } from './branding.js'
+import { Panel, SessionPanel } from './branding.js'
+import { Accordion } from './accordion.js'
 import { FpsOverlay } from './fpsOverlay.js'
 import { GoalBar } from './goalBar.js'
 import { HelpHint } from './helpHint.js'
@@ -207,22 +212,7 @@ const TranscriptPane = memo(function TranscriptPane({
             </Box>
           )}
 
-          {row.msg.kind === 'intro' ? (
-            nativeMode ? null : (
-              <Box flexDirection="column" paddingTop={1}>
-                <Banner maxWidth={Math.max(1, composer.cols - 2)} t={ui.theme} />
-
-                {row.msg.info && (
-                  <SessionPanel
-                    info={row.msg.info}
-                    maxWidth={Math.max(1, composer.cols - 2)}
-                    sid={ui.sid}
-                    t={ui.theme}
-                  />
-                )}
-              </Box>
-            )
-          ) : row.msg.kind === 'panel' && row.msg.panelData ? (
+          {row.msg.kind === 'intro' ? null : row.msg.kind === 'panel' && row.msg.panelData ? (
             <Panel sections={row.msg.panelData.sections} t={ui.theme} title={row.msg.panelData.title} />
           ) : (
             <MessageLine
@@ -414,9 +404,6 @@ const ComposerPane = memo(function ComposerPane({
 
       <GoalBar cols={Math.max(1, composer.cols - 2)} />
       <LiveAgentsPanel cols={Math.max(1, composer.cols - 2)} />
-      <StatusRulePane at="top" composer={composer} nativeMode={nativeMode} status={status} />
-      <AmbientDock placement="dock-top" />
-
       <Box
         flexDirection="column"
         marginTop={nativeMode || ui.statusBar === 'top' ? 0 : 1}
@@ -524,6 +511,89 @@ const JourneyPane = memo(function JourneyPane() {
   return <Journey gw={gw} onClose={() => patchOverlayState({ journey: false })} t={ui.theme} />
 })
 
+const SystemDetailsPane = memo(function SystemDetailsPane({cols}:{cols:number}) {
+  const ui = useStore($uiState)
+  const {stdout} = useStdout()
+  const rows = stdout?.rows ?? 40
+  return (
+    <Box flexDirection="column" flexShrink={0}>
+      <Accordion title="Assimilis · system details" suffix="click to expand/collapse" t={ui.theme} defaultOpen={false}>
+        <Box height={Math.max(3,Math.min(10,Math.floor(rows/3)))} flexShrink={0}>
+          <ScrollBox flexGrow={1} flexDirection="column">
+            {ui.info ? <SessionPanel info={ui.info} maxWidth={Math.max(28,cols-4)} sid={ui.sid} t={ui.theme} /> : <Text>Loading system details…</Text>}
+          </ScrollBox>
+        </Box>
+      </Accordion>
+    </Box>
+  )
+})
+
+
+/** Fixed dropdowns: commands (click inserts into the composer) and installed skills. */
+const QuickMenusPane = memo(function QuickMenusPane({cols, updateInput}:{cols:number; updateInput:(v:string)=>void}) {
+  const ui = useStore($uiState)
+  const catalog = useStore($slashCatalog)
+  const {stdout} = useStdout()
+  const rows = stdout?.rows ?? 40
+  const h = Math.max(3, Math.min(10, Math.floor(rows / 3)))
+  const t = ui.theme
+  const cats: SlashCategory[] = catalog?.categories?.length ? catalog.categories : catalog?.pairs?.length ? [{name: 'Commands', pairs: catalog.pairs}] : []
+  const cmdCount = cats.reduce((n, c) => n + c.pairs.length, 0)
+  const skills = Object.entries((ui.info?.skills ?? {}) as Record<string, string[]>).sort()
+  const skillCount = skills.reduce((n, [, v]) => n + v.length, 0)
+  const w = Math.max(20, cols - 6)
+  return (
+    <Box flexDirection="column" flexShrink={0}>
+      <Accordion count={cmdCount} suffix="click a command to put it in the composer" t={t} title="Assimilis · commands">
+        <Box height={h} flexShrink={0}>
+          <ScrollBox flexGrow={1} flexDirection="column">
+            {cats.length === 0 ? <Text color={t.color.muted}>Loading commands…</Text> : cats.map(c => (
+              <Box flexDirection="column" key={c.name}>
+                <Text bold color={t.color.label}>{c.name}</Text>
+                {c.pairs.map(([cmd, desc]) => (
+                  <Box key={c.name + cmd} onClick={() => updateInput(cmd.startsWith('/') ? cmd + ' ' : '/' + cmd + ' ')}>
+                    <Text wrap="truncate-end"><Text color={t.color.accent}>{'  ' + cmd}</Text><Text color={t.color.muted}>{'  ' + String(desc ?? '').slice(0, w)}</Text></Text>
+                  </Box>
+                ))}
+              </Box>
+            ))}
+          </ScrollBox>
+        </Box>
+      </Accordion>
+      <Accordion count={skillCount} suffix="click a skill to ask Assimilis to load it" t={t} title="Assimilis · skills">
+        <Box height={h} flexShrink={0}>
+          <ScrollBox flexGrow={1} flexDirection="column">
+            {skills.length === 0 ? <Text color={t.color.muted}>Loading skills…</Text> : skills.map(([cat, names]) => (
+              <Box flexDirection="column" key={cat}>
+                <Text bold color={t.color.label}>{cat}</Text>
+                {names.map(n => (
+                  <Box key={cat + n} onClick={() => updateInput(`Load the ${n} skill and `)}>
+                    <Text color={t.color.text} wrap="truncate-end">{'  ' + n}</Text>
+                  </Box>
+                ))}
+              </Box>
+            ))}
+          </ScrollBox>
+        </Box>
+      </Accordion>
+    </Box>
+  )
+})
+
+const UsageSummaryPane = memo(function UsageSummaryPane() {
+  const ui = useStore($uiState)
+  const summary = usageSummary(ui.usage, unnameFx.rate)
+  return (
+    <Box flexDirection="column" flexShrink={0}>
+      <Text color={ui.theme.color.text} wrap="truncate-end">{summary.context} · {summary.cache}</Text>
+      <Text color={ui.theme.color.label} wrap="truncate-end">{summary.cost}</Text>
+      <Text color={ui.theme.color.muted} wrap="truncate-end">
+        {`FX snapshot: US$1 ≈ J$${unnameFx.rate.toFixed(2)} (${unnameFx.asOf}) · API estimates are not your subscription invoice`}
+      </Text>
+    </Box>
+  )
+})
+
 const StatusRulePane = memo(function StatusRulePane({
   at,
   composer,
@@ -558,7 +628,10 @@ const StatusRulePane = memo(function StatusRulePane({
         sessionStartedAt={status.sessionStartedAt}
         sessionTitle={status.sessionTitle}
         status={ui.status}
-        statusBarFields={ui.statusBarFields}
+        statusBarFields={new Set(
+          [...(ui.statusBarFields ?? new Set(['model', 'duration', 'latency', 'tps', 'title', 'compressions', 'bg_tasks', 'bg_subagents']))]
+            .filter(name => !['context_detail', 'context_pct', 'cache_hit'].includes(name))
+        )}
         statusColor={status.statusColor}
         t={ui.theme}
         turnStartedAt={status.turnStartedAt}
@@ -594,6 +667,14 @@ export const AppLayout = memo(function AppLayout({
   return (
     <Shell {...shellProps}>
       <Box flexDirection="column" flexGrow={1} position={NATIVE_MODE ? undefined : 'relative'}>
+        {/* Fixed workspace chrome: outside the independently scrolling transcript. */}
+        <Box flexDirection="column" flexShrink={0} paddingX={1}>
+          <AmbientDock placement="dock-top" />
+          <StatusRulePane at="top" composer={composer} nativeMode={NATIVE_MODE} status={status} />
+          <UsageSummaryPane />
+          <SystemDetailsPane cols={composer.cols} />
+          <QuickMenusPane cols={composer.cols} updateInput={composer.updateInput} />
+        </Box>
         <Box flexDirection="row" flexGrow={1}>
           {!overlay.agents && !overlay.journey && <AmbientRail side="left" />}
           {overlay.agents ? (
