@@ -18,6 +18,7 @@ class DispatchMethods:
     _lane_paused: Any
     _lane_admits: Any
     _resume_seq: Any
+    _reply_confirmed: Any
     capacity: dict
     dispatch_capacity: dict
 
@@ -242,4 +243,5 @@ CREATE TABLE IF NOT EXISTS dispatch_audit (
             if provider_message_id is not None and db.execute('SELECT 1 FROM outbox WHERE scope=? AND account_id=? AND provider_id=? AND id<>?',(scope,row['account_id'],provider_message_id,row['id'])).fetchone():raise ConflictError('Provider identity already associated')
             db.execute('UPDATE outbox SET status=?,provider_id=?,lease_until=NULL,updated_at=? WHERE id=?',(outcome,provider_message_id,time.time(),row['id']))
             self._dispatch_event(db,scope,row['id'],outcome)
+            if outcome=='provider_accepted':self._reply_confirmed(db,scope,json.loads(row['data']))
             return self._delivery(self._operation(db,scope,row['id']))

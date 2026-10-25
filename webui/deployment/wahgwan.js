@@ -190,7 +190,8 @@
   const conversation=currentConversation();
   if(!conversation){controls.append(el('p','Choose or enter a conversation ID for handoff controls.'));return;}
   const handoff=teamData?.handoffs?.find(h=>h.bot_id===botId&&h.conversation_id===conversation);
-  const status=el('p',handoff?handoff.status+' · '+(handoff.ai_paused?'AI paused':'Future AI admission allowed')+(handoff.assignee_id?' · Staff: '+handoff.assignee_id:''):'No handoff loaded. Refresh before changing state.','notice');status.id='handoff-status';controls.append(status);
+  const waited=handoff&&Number.isInteger(handoff.wait_seconds)?' · '+(handoff.first_reply_at?'First reply after ':'Waiting ')+Math.floor(handoff.wait_seconds/60)+' min'+(handoff.overdue?' · Overdue':''):'';
+  const status=el('p',handoff?handoff.status+' · '+(handoff.ai_paused?'AI paused':'Future AI admission allowed')+(handoff.assignee_id?' · Staff: '+handoff.assignee_id:'')+waited+' (as of last refresh)':'No handoff loaded. Refresh before changing state.','notice');status.id='handoff-status';controls.append(status);
   if(handoff)controls.append(el('p',handoff.reason+' · '+new Date(handoff.updated_at*1000).toLocaleString(),'muted'));
   const reason=field(controls,'Reason for handoff change','handoff-reason');reason.maxLength=512;reason.autocomplete='off';
   const actions=handoff?.ai_paused?[["claim","Claim for myself"],["resolve","Resolve · future work only"]]:[['open','Needs human · pause AI']];

@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from hub import HubStore, ConflictError
@@ -205,6 +206,44 @@ class TeamTests(unittest.TestCase):
                     future.result()
             self.assertIsNone(self.store.claim_send(self.owner,'worker'))
         self.assertTrue(all(d['status'] == 'cancelled' for d in self.store.deliveries(self.owner)))
+
+    def test_wait_timer_overdue_and_only_confirmed_reply_marks_responded(self):
+        clock = [1000.0]
+        with mock.patch('hub.team.time.time', lambda: clock[0]), mock.patch('hub.dispatch.time.time', lambda: clock[0]):
+            self.claimed()
+            clock[0] += 479
+            view = self.store.desk(self.owner)['handoffs'][0]
+            self.assertEqual((view['wait_seconds'],view['overdue'],view['status']),(479,False,'assigned'))
+            clock[0] += 2
+            self.assertTrue(self.store.desk(self.owner)['handoffs'][0]['overdue'])
+            self.reply()
+            lease = self.store.claim_send(self.owner,'worker')
+            self.store.mark_sending(self.owner,lease['lease_token'])
+            view = self.store.desk(self.owner)['handoffs'][0]
+            self.assertEqual((view['status'],view['first_reply_at'],view['overdue']),('assigned',None,True))
+            clock[0] += 60
+            self.store.settle_send(self.owner,lease['lease_token'],outcome='provider_accepted',provider_message_id='wamid.2')
+            clock[0] += 600
+            view = HubStore(self.store.root,self.users.get).desk({'id':'staff'})['handoffs'][0]
+            self.assertEqual((view['status'],view['wait_seconds'],view['overdue']),('responded',541,False))
+            self.assertEqual(view['first_reply_at'],1541.0)
+            self.grant('peer')
+            assigned = self.store.change_handoff(self.owner,dict(bot_id=self.bot['id'],conversation_id='chat',
+                action='assign',version=view['version'],reason='Cover',assignee_id='peer'))
+            self.assertEqual(assigned['status'],'responded')
+            resolved = self.store.change_handoff(self.owner,dict(bot_id=self.bot['id'],conversation_id='chat',
+                action='resolve',version=assigned['version'],reason='Done'))
+            reopened = self.handoff('open',resolved['version'])
+            self.assertEqual((reopened['status'],reopened['first_reply_at']),('waiting',None))
+
+    def test_unconfirmed_reply_never_counts_as_response(self):
+        self.claimed()
+        self.reply()
+        lease = self.store.claim_send(self.owner,'worker')
+        self.store.mark_sending(self.owner,lease['lease_token'])
+        self.store.settle_send(self.owner,lease['lease_token'],outcome='delivery_unknown')
+        view = self.store.desk(self.owner)['handoffs'][0]
+        self.assertEqual((view['status'],view['first_reply_at']),('assigned',None))
 
     def test_inbound_events_cannot_forge_human_origin(self):
         with self.assertRaises(ValueError):

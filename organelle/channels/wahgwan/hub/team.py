@@ -85,6 +85,31 @@ class TeamMethods:
             return not self._lane_paused(db,scope,row['account_id'],row['conversation_id'])
         return self._reply_allowed(db,scope,data['bot_id'],row['conversation_id'],data['author_id'])
 
+    # Legacy handoff.js threshold: unanswered waits over eight minutes are overdue.
+    OVERDUE_SECONDS = 8 * 60
+
+    @staticmethod
+    def _reply_confirmed(db, scope, data):
+        # Only provider acceptance counts as a staff response, never queueing or
+        # delivery claims. Bookkeeping only: control version stays unchanged.
+        if data.get('origin') != 'human':
+            return
+        key = (scope,data['bot_id'],data['conversation_id'])
+        row = db.execute('SELECT data FROM handoffs WHERE scope=? AND bot_id=? AND conversation_id=?',key).fetchone()
+        handoff = json.loads(row[0]) if row else None
+        if not handoff or not handoff['ai_paused']:
+            return
+        now = time.time()
+        handoff.update(status='responded',first_reply_at=handoff.get('first_reply_at') or now,last_reply_at=now)
+        db.execute('UPDATE handoffs SET data=? WHERE scope=? AND bot_id=? AND conversation_id=?',(json.dumps(handoff),*key))
+
+    @classmethod
+    def _handoff_view(cls, handoff, now):
+        opened, replied = handoff.get('opened_at'), handoff.get('first_reply_at')
+        end = replied or (now if handoff['ai_paused'] else handoff.get('resolved_at') or now)
+        return dict(handoff,wait_seconds=max(0,int(end-opened)) if opened else 0,
+                    overdue=bool(opened and handoff['ai_paused'] and not replied and now-opened > cls.OVERDUE_SECONDS))
+
     def _fence_lane(self, db, scope, account_id, conversation_id):
         # Handoff and last-mile admission serialize on this same database lock.
         # A network send admitted earlier cannot be unsent; retain uncertainty.
@@ -140,7 +165,7 @@ class TeamMethods:
                 for conversation, raw in rows:
                     handoff = json.loads(raw)
                     if handoff.get('assignee_id') == data['user_id'] and handoff['ai_paused']:
-                        handoff.update(assignee_id=None,status='waiting',version=handoff['version']+1,updated_at=time.time())
+                        handoff.update(assignee_id=None,status='responded' if handoff.get('first_reply_at') else 'waiting',version=handoff['version']+1,updated_at=time.time())
                         db.execute('UPDATE handoffs SET data=? WHERE scope=? AND bot_id=? AND conversation_id=?',
                                    (json.dumps(handoff),scope,data['bot_id'],conversation))
                         self._fence_lane(db,scope,handoff['account_id'],conversation)
@@ -176,7 +201,8 @@ class TeamMethods:
             if action == 'open':
                 if previous and previous['ai_paused']:
                     raise ConflictError('Already open')
-                value.update(status='waiting',assignee_id=None,ai_paused=True,opened_at=now,resolved_at=None)
+                value.update(status='waiting',assignee_id=None,ai_paused=True,opened_at=now,resolved_at=None,
+                             first_reply_at=None,last_reply_at=None)
             else:
                 if not previous or not previous['ai_paused']:
                     raise ConflictError('No open handoff')
@@ -185,7 +211,7 @@ class TeamMethods:
                         raise ConflictError('Already assigned')
                     if user['role'] != 'staff':
                         raise PermissionError('Staff self-claim required')
-                    value.update(status='assigned',assignee_id=user['id'])
+                    value.update(status='responded' if previous.get('first_reply_at') else 'assigned',assignee_id=user['id'])
                 elif action == 'assign':
                     if user['role'] != 'client':
                         raise PermissionError('Business owner required')
@@ -194,7 +220,7 @@ class TeamMethods:
                     if target['role'] != 'staff' or target.get('tenant_id') != user.get('tenant_id'):
                         raise PermissionError('Staff unavailable')
                     self._team_bot(db,target,scope,bot['id'])
-                    value.update(status='assigned',assignee_id=target['id'])
+                    value.update(status='responded' if previous.get('first_reply_at') else 'assigned',assignee_id=target['id'])
                 else:
                     if user['role'] == 'staff' and previous['assignee_id'] != user['id']:
                         raise PermissionError('Assigned staff required')
@@ -283,5 +309,6 @@ class TeamMethods:
             grants = [] if user['role'] == 'staff' else [dict(bot_id=row[0],user_id=row[1]) for row in db.execute(
                 'SELECT bot_id,user_id FROM staff_grants WHERE scope=? ORDER BY bot_id,user_id',(scope,))]
             handoffs = [json.loads(row[0]) for row in db.execute('SELECT data FROM handoffs WHERE scope=?',(scope,))]
-            handoffs = [value for value in handoffs if value['bot_id'] in ids]
+            now = time.time()
+            handoffs = [self._handoff_view(value,now) for value in handoffs if value['bot_id'] in ids]
             return dict(bots=bots,accounts=accounts,messages=messages,grants=grants,handoffs=handoffs)

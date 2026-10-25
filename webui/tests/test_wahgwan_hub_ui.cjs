@@ -201,6 +201,11 @@ test('assigned staff reply sends once per composed reply and retries keep the re
   assert.notEqual(state.replies[2].request_id,state.replies[1].request_id);
  }finally{await page.close();}
 });
+test('handoff wait and overdue state are shown from the server snapshot',async()=>{
+ const desk=staffDesk('staff-1');Object.assign(desk.handoffs[0],{wait_seconds:545,overdue:true,first_reply_at:null});
+ const {page}=await fixture({user:staffUser,desk});
+ try{await ready(page);await openDeskConversation(page);assert.match(await page.$eval('#handoff-status',e=>e.textContent),/Waiting 9 min · Overdue \(as of last refresh\)/);}finally{await page.close();}
+});
 test('staff without the assignment get no reply or claim controls',async()=>{
  const {page,calls}=await fixture({user:staffUser,desk:staffDesk('peer')});
  try{await ready(page);await openDeskConversation(page);assert.equal(await page.$('#send-reply'),null);assert.equal(await page.$('#claim-handoff'),null);assert.equal(await page.$('#resolve-handoff'),null);assert.ok(calls.every(c=>!c.path.endsWith('/handoff-replies')));}finally{await page.close();}
