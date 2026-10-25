@@ -198,4 +198,15 @@ class HubHttpTests(unittest.TestCase):
   self.assertEqual(self.call(2,'GET','team-members')[0],403)
   self.assertEqual(self.call(0,'POST','team-members')[0],405)
 
+ def test_system_overview_is_developer_only_and_content_free(self):
+  self.server.set_app(self.app.application)
+  account,bot,message,payload=self.create(0)
+  self.assertEqual(self.call(0,'GET','system')[0],403)
+  self.tokens.append(self.store.session(self.store.developer()['id']))
+  status,data=self.call(2,'GET','system')
+  self.assertEqual(status,200)
+  self.assertEqual((data['system']['totals']['accounts'],data['system']['totals']['bots']),(1,1))
+  self.assertNotIn('Private fixture',json.dumps(data))
+  self.assertEqual(self.call(2,'POST','system')[0],405)
+
 if __name__=='__main__':unittest.main()

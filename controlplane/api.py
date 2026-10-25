@@ -209,6 +209,13 @@ class Application:
         if hub is None:
             return 404,{'error':'not_found'}
         resource=path[len('/v1/wahgwan/'):]
+        if resource=='system':
+            # Platform totals only; the hub checks developer/admin clearance itself.
+            if env.get('QUERY_STRING'):
+                raise ValueError('System query fields prohibited')
+            if method!='GET':
+                return 405,{'error':'method_not_allowed'}
+            return 200,{'system':hub.system_overview(actor)}
         if resource in ('desk','staff-grants','handoffs','handoff-replies','team-members'):
             if env.get('QUERY_STRING'):
                 raise ValueError('Team query fields prohibited')

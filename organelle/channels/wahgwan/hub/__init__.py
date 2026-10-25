@@ -28,8 +28,9 @@ from .holding import HoldingMethods
 from .media import MediaMethods
 from .customers import CustomerMethods
 from .policy import PolicyMethods
+from .system import SystemMethods
 
-class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, HoldingMethods, MediaMethods, CustomerMethods, PolicyMethods):
+class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, HoldingMethods, MediaMethods, CustomerMethods, PolicyMethods, SystemMethods):
     def __init__(self, root, resolve_user, *, has_credential=None, max_accounts=64, max_bots=256,
                  max_pending=256, max_payload_bytes=65536, max_inbound_per_hour=3600,
                  max_active_per_scope=4, max_active_per_account=1):
