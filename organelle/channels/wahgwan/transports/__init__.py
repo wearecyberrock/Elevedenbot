@@ -14,6 +14,8 @@ from typing import Any, Dict, List, Optional, Tuple
 GRAPH_API_VERSION = "v23.0"
 FACEBOOK_GRAPH_HOST = "graph.facebook.com"
 GMAIL_API_HOST = "gmail.googleapis.com"
+# Meta serves Cloud API media downloads only from this host.
+WHATSAPP_MEDIA_HOST = "lookaside.fbsbx.com"
 GOOGLE_OAUTH_AUTH_HOST = "accounts.google.com"
 GOOGLE_OAUTH_TOKEN_HOST = "oauth2.googleapis.com"
 GOOGLE_TOKEN_URL = f"https://{GOOGLE_OAUTH_TOKEN_HOST}/token"
@@ -40,12 +42,12 @@ class HTTPClient:
     """Strict standard library HTTP client enforcing pinned hosts and no redirects."""
     def _connection(self, host: str, timeout: float) -> http.client.HTTPConnection:
         # Pinned production hosts only over HTTPS
-        allowed = (FACEBOOK_GRAPH_HOST, GMAIL_API_HOST, GOOGLE_OAUTH_TOKEN_HOST)
+        allowed = (FACEBOOK_GRAPH_HOST, GMAIL_API_HOST, GOOGLE_OAUTH_TOKEN_HOST, WHATSAPP_MEDIA_HOST)
         if host not in allowed:
             raise TransportError(f"Prohibited host: {host}")
         return http.client.HTTPSConnection(host, timeout=timeout)
 
-    def request(self, method: str, host: str, path: str, headers: Dict[str, str], body: Optional[bytes] = None, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> Tuple[int, bytes]:
+    def request(self, method: str, host: str, path: str, headers: Dict[str, str], body: Optional[bytes] = None, timeout: float = DEFAULT_TIMEOUT_SECONDS, max_bytes: int = MAX_RESPONSE_BYTES) -> Tuple[int, bytes]:
         conn = None
         try:
             conn = self._connection(host, timeout)
@@ -53,8 +55,8 @@ class HTTPClient:
             resp = conn.getresponse()
             if 300 <= resp.status < 400:
                 raise TransportError("HTTP redirect forbidden", is_uncertain=method=="POST")
-            data = resp.read(MAX_RESPONSE_BYTES + 1)
-            if len(data) > MAX_RESPONSE_BYTES:
+            data = resp.read(max_bytes + 1)
+            if len(data) > max_bytes:
                 raise TransportError("Response size exceeded safe limit")
             return resp.status, data
         except TransportError:
@@ -106,6 +108,8 @@ def parse_whatsapp_events(payload: Dict[str, Any], expected_phone_number_id: str
                 continue
             # Messages (inbound)
             for msg in value.get("messages", []):
+                kind = msg.get("type")
+                body = msg.get(kind) if kind in ("image", "document", "audio", "video", "sticker") else None
                 events.append({
                     "event_type": "inbound_message",
                     "phone_number_id": claimed_id,
@@ -113,7 +117,9 @@ def parse_whatsapp_events(payload: Dict[str, Any], expected_phone_number_id: str
                     "from": msg.get("from"),
                     "timestamp": msg.get("timestamp"),
                     "type": msg.get("type"),
-                    "text": msg.get("text", {}).get("body") if msg.get("type") == "text" else None
+                    "text": msg.get("text", {}).get("body") if msg.get("type") == "text" else None,
+                    # Provider metadata only; content is fetched and verified separately.
+                    "media": {key: body.get(key) for key in ("id", "mime_type", "sha256", "caption", "filename")} if isinstance(body, dict) else None
                 })
             # Statuses (receipts)
             for st in value.get("statuses", []):

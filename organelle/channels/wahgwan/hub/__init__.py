@@ -24,8 +24,9 @@ from .team import TeamMethods
 from .config import ConfigMethods
 from .ingress import IngressMethods
 from .holding import HoldingMethods
+from .media import MediaMethods
 
-class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, HoldingMethods):
+class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, HoldingMethods, MediaMethods):
     def __init__(self, root, resolve_user, *, has_credential=None, max_accounts=64, max_bots=256,
                  max_pending=256, max_payload_bytes=65536,
                  max_active_per_scope=4, max_active_per_account=1):

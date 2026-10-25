@@ -122,4 +122,28 @@ class HubHttpTests(unittest.TestCase):
   self.assertEqual((status,data['delivery']['status']),(200,'confirmed_delivered'))
   self.assertEqual(self.call(0,'GET','deliveries')[1]['deliveries'][0]['status'],'confirmed_delivered')
 
+ def test_media_downloads_are_scoped_and_sandboxed(self):
+  import hashlib
+  account,bot,message,payload=self.create(0)
+  hub=self.app.application.hub
+  jpeg=b'\xff\xd8\xff\xe0fixture'
+  hub.ingest_whatsapp(account['id'],[dict(event_type='inbound_message',message_id='wamid.M',**{'from':'18765550101'},type='image',text=None,
+   media=dict(id='media-1',mime_type='image/jpeg',sha256=hashlib.sha256(jpeg).hexdigest(),caption='Receipt'))])
+  stored=[m for m in hub.messages(self.users[0]) if m['event_id']=='wa:wamid.M'][0]
+  self.server.set_app(self.app.application)
+  path='/v1/wahgwan/messages/'+stored['id']+'/attachments/0'
+  def raw(user,suffix=''):
+   connection=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=10)
+   try:
+    connection.request('GET',path+suffix,headers={'Host':'elevedenbot.tech','Cookie':'__Host-assimilis_account='+self.tokens[user]})
+    response=connection.getresponse();return response.status,dict(response.getheaders()),response.read()
+   finally:connection.close()
+  self.assertEqual(raw(0)[0],409)
+  hub.store_media(account['id'],stored['id'],0,jpeg,'image/jpeg')
+  status,headers,data=raw(0)
+  self.assertEqual((status,data,headers['Content-Type'],headers['Content-Disposition'],headers['X-Content-Type-Options']),(200,jpeg,'image/jpeg','attachment','nosniff'))
+  self.assertIn('sandbox',headers['Content-Security-Policy'])
+  self.assertEqual(raw(1)[0],404)
+  self.assertEqual(raw(0,'?download=1')[0],404)
+
 if __name__=='__main__':unittest.main()

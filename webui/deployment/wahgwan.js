@@ -47,7 +47,7 @@
   if(conversations.length&&!matches.length) $('conversation-list').append(el('p','No matching local conversation IDs. Search only covers loaded records for this account and selected bot.'));
   if(!conversations.length) $('conversation-list').append(el('p','No local conversations yet. A local conversation ID does not create a customer connection.'));
   const visible=messages.filter(m=>(!botId || m.bot_id===botId) && (!currentConversation() || m.conversation_id===currentConversation()));
-  for(const message of visible) {const row=el('article',undefined,'message'); row.append(el('p',message.text || ''),el('small',message.status==='queued_local' ? 'Local queue · Not delivered · No inference' : 'Local record · Status: ' + (message.status || 'unknown') + ' · Delivery not verified')); $('messages').append(row);}
+  for(const message of visible) {const row=el('article',undefined,'message'); row.append(el('p',message.text || ''),el('small',message.status==='queued_local' ? 'Local queue · Not delivered · No inference' : 'Local record · Status: ' + (message.status || 'unknown') + ' · Delivery not verified')); renderAttachments(row,message); $('messages').append(row);}
   if(!visible.length) {const empty=el('div',undefined,'empty'); empty.append(el('span','↗','empty-mark'),el('h2',selected ? 'Your local conversation starts here' : 'All your channels. One workspace.'),el('p','No live customer transport or inference is connected. Local records will appear here.')); $('messages').append(empty);}
   $('thread-title').textContent=accounts.find(a=>a.id===selected)?.label || 'A quieter place for every conversation';
   document.querySelector('.thread-heading .avatar').textContent=initials(bots.find(b=>b.id===botId)?.label||accounts.find(a=>a.id===selected)?.label||'Wha Gwan');
@@ -63,6 +63,15 @@
   try {await Promise.all([loadMessages(),loadConnection()]);} catch(error) {report(error);}
  }
  function changeBot(id) {saveDraft(); invalidate(); busy=false; botId=bots.some(b=>b.id===id&&b.account_id===selected)?id:''; renderBots(); restoreDraft(); renderMessages(); renderSetup();loadConnection();loadMessages().catch(report);loadBotConfig();}
+ const attachmentText={pending:'downloading',failed:'could not be downloaded',unsupported:'unsupported type, not read'};
+ function renderAttachments(row,message) {
+  if(message.unsupported_type)row.append(el('small',' · Unsupported '+message.unsupported_type+' message, content not read','attachment'));
+  (message.attachments||[]).forEach((attachment,index)=>{
+   const label=(attachment.kind||'Attachment')+' · ';
+   if(attachment.status==='stored'){const link=el('a',label+'download');link.className='attachment';link.href=base+'wahgwan/messages/'+encodeURIComponent(message.id)+'/attachments/'+index;link.setAttribute('download','');row.append(link);}
+   else if(attachment.status in attachmentText)row.append(el('small',label+attachmentText[attachment.status],'attachment'));
+  });
+ }
  function buildEditor() {
   const filters=el('div'),channelFilter=field(filters,'Filter owned accounts by channel','channel-filter','select');
   channelFilter.required=false;option(channelFilter,'','All channels');

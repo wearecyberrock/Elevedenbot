@@ -16,6 +16,7 @@ class IngressMethods:
     _budget: Any
     _apply_receipt: Any
     _maybe_hold: Any
+    _attachment: Any
 
     @staticmethod
     def _ingress_init(db):
@@ -72,7 +73,8 @@ class IngressMethods:
                     continue
                 address = '+' + sender
                 conversation = 'wa:' + address
-                body = event.get('text') if event.get('type') == 'text' else None
+                media = event.get('media') if isinstance(event.get('media'), dict) else None
+                body = event.get('text') if event.get('type') == 'text' else (media or {}).get('caption')
                 if body is not None and (not isinstance(body, str) or len(body) > 65536):
                     result['rejected'] += 1
                     continue
@@ -82,11 +84,13 @@ class IngressMethods:
                     continue
                 self._budget(db, scope, 'messages', 'max_pending')
                 data = dict(account_id=account_id, bot_id=bot_id, conversation_id=conversation, event_id=key[3],
-                            text=body or '', attachments=[], origin='inbound', sender=address,
+                            text=body or '', origin='inbound', sender=address,
+                            # Video and stickers stay explicitly unsupported.
+                            attachments=[self._attachment(event['type'], media)] if media and event['type'] not in ('video', 'sticker') else [],
                             provider_timestamp=event.get('timestamp') if isinstance(event.get('timestamp'), str) else None,
                             id=uuid.uuid4().hex, status='received')
-                if body is None:
-                    # Media handling is a separate gate; never pretend content was read.
+                if event.get('type') != 'text' and not data['attachments']:
+                    # Never pretend content was read.
                     data['unsupported_type'] = str(event.get('type') or 'unknown')[:32]
                 payload = json.dumps({k: data[k] for k in ('account_id', 'bot_id', 'conversation_id', 'event_id', 'text', 'sender')}, sort_keys=True)
                 db.execute('INSERT INTO messages (id,scope,account_id,conversation_id,event_id,payload,data) VALUES (?,?,?,?,?,?,?)',

@@ -98,6 +98,15 @@ class Application:
                 action = '/'.join(connector_parts[4:])
                 status,payload = self.connectors.response(actor,method,connector_parts[3],action,body)
                 return self.reply(start_response,status,payload,headers)
+            media=path.strip('/').split('/')
+            if (self.hub is not None and method=='GET' and len(media)==6 and media[:3]==['v1','wahgwan','messages']
+                    and media[4]=='attachments' and media[5].isdigit() and not env.get('QUERY_STRING')):
+                media_type,data=self.hub.media_blob(actor,media[3],int(media[5]))
+                # Verified bytes only; served as a sandboxed download, never rendered inline.
+                start_response('200 OK',[('Content-Type',media_type),('Content-Length',str(len(data))),('Cache-Control','no-store'),
+                               ('X-Content-Type-Options','nosniff'),('Content-Disposition','attachment'),
+                               ('Content-Security-Policy',"default-src 'none'; sandbox")])
+                return [data]
             if self.hub is not None and path.startswith('/v1/wahgwan/'):
                 status,payload=self.hub_response(env,actor,method,path,body)
                 return self.reply(start_response,status,payload,headers)

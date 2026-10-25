@@ -225,6 +225,16 @@ test('verified customer is fixed and never typed into the reply',async()=>{
   await page.waitForFunction(()=>document.querySelector('#team-status').dataset.loaded==='true');
   assert.deepEqual(Object.keys(state.replies[0]).sort(),['bot_id','conversation_id','request_id','text']);}finally{await page.close();}
 });
+test('attachments show honest status and only stored media is downloadable',async()=>{
+ const desk=staffDesk('staff-1');desk.messages[0]={...deskMessage,attachments:[{kind:'image',status:'stored'},{kind:'document',status:'pending'},{kind:'audio',status:'failed'}]};
+ desk.messages.push({...deskMessage,id:'m2',text:'',unsupported_type:'video',attachments:[]});
+ const {page}=await fixture({user:staffUser,desk});
+ try{await ready(page);await openDeskConversation(page);
+  const text=await page.$eval('#messages',e=>e.textContent);
+  assert.match(text,/document · downloading/);assert.match(text,/audio · could not be downloaded/);assert.match(text,/Unsupported video message, content not read/);
+  assert.deepEqual(await page.$$eval('#messages a.attachment',as=>as.map(a=>a.getAttribute('href'))),['/assimilis-api/v1/wahgwan/messages/m1/attachments/0']);
+ }finally{await page.close();}
+});
 test('staff without the assignment get no reply or claim controls',async()=>{
  const {page,calls}=await fixture({user:staffUser,desk:staffDesk('peer')});
  try{await ready(page);await openDeskConversation(page);assert.equal(await page.$('#bot-readiness'),null);assert.ok(calls.every(c=>!/\/bots\//.test(c.path)));assert.equal(await page.$('#send-reply'),null);assert.equal(await page.$('#claim-handoff'),null);assert.equal(await page.$('#resolve-handoff'),null);assert.ok(calls.every(c=>!c.path.endsWith('/handoff-replies')));}finally{await page.close();}
