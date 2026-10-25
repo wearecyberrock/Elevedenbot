@@ -10,10 +10,13 @@ from http.cookies import SimpleCookie
 from urllib.parse import urlsplit,parse_qs
 
 COOKIE = 'assimilis_session'
+REASONS = {200:'OK',201:'Created',400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',405:'Method Not Allowed',409:'Conflict',413:'Payload Too Large',415:'Unsupported Media Type',429:'Too Many Requests',500:'Internal Server Error',503:'Service Unavailable'}
 
 class Application:
-    def __init__(self, store, *, origin, cookie_name=COOKIE, hub=None, connectors=None):
+    def __init__(self, store, *, origin, cookie_name=COOKIE, hub=None, connectors=None, ingress=None):
         self.hub = hub
+        # Provider-authenticated webhook ingress; trusted injection only.
+        self.ingress = ingress
         # Trusted server injection only. Deployment does not supply this manager.
         self.connectors = connectors
         parsed = urlsplit(origin)
@@ -35,6 +38,12 @@ class Application:
                 return self.reply(start_response,403,{'error':'forbidden'},headers)
             method = env.get('REQUEST_METHOD','')
             path = env.get('PATH_INFO','')
+            hook = '/v1/wahgwan/webhooks/whatsapp/'
+            if self.ingress is not None and path.startswith(hook) and '/' not in path[len(hook):]:
+                status,content_type,payload = self.ingress.response(env,path[len(hook):])
+                start_response(f'{status} {REASONS[status]}',[('Content-Type',content_type),('Cache-Control','no-store'),
+                               ('X-Content-Type-Options','nosniff'),('Content-Length',str(len(payload)))])
+                return [payload]
             if method not in ('GET','POST','DELETE'):
                 return self.reply(start_response,405,{'error':'method_not_allowed'},headers)
             body = {}
@@ -232,6 +241,5 @@ class Application:
     @staticmethod
     def reply(start_response,status,body,headers):
         payload = json.dumps(body,ensure_ascii=False).encode()
-        names={200:'OK',201:'Created',400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',405:'Method Not Allowed',409:'Conflict',413:'Payload Too Large',415:'Unsupported Media Type',429:'Too Many Requests',500:'Internal Server Error',503:'Service Unavailable'}
-        start_response(f'{status} {names[status]}',headers+[('Content-Length',str(len(payload)))])
+        start_response(f'{status} {REASONS[status]}',headers+[('Content-Length',str(len(payload)))])
         return [payload]

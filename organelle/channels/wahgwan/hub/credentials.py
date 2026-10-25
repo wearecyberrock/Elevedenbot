@@ -312,6 +312,17 @@ class ConnectorVault:
             result['updated_at'] = row[0]
         return result
 
+    def read_for_ingress(self, scope, account_id, channel):
+        """Internal: provider-request verification material for one account.
+        The ciphertext AAD binds scope/account/channel, so a mismatched scope
+        cannot decrypt another tenant's record. Never exposed over HTTP."""
+        with self._tx() as db:
+            row = db.execute('SELECT ciphertext FROM credentials WHERE scope=? AND account=? AND channel=?',
+                             (scope, account_id, channel)).fetchone()
+        if not row:
+            raise LookupError('Credential unavailable')
+        return self._decrypt(row[0], self._aad(scope, account_id, channel))
+
     def read_for_transport(self, actor, account_id):
         """Internal raw config; HTTP exposure forbidden; coordinator lease required."""
         _, scope, account = self._authorize(actor, account_id)

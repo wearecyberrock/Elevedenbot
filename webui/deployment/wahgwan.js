@@ -268,23 +268,25 @@
    const button=el('button','Assign · cancels unsent replies');button.id='assign-handoff';button.type='button';button.disabled=teamBusy||!teamData;
    button.onclick=()=>{const assignee_id=assignee.value.trim();if(reason.value.trim()&&assignee_id)runTeam('handoffs',{bot_id:botId,conversation_id:conversation,action:'assign',version:handoff.version,reason:reason.value.trim(),assignee_id});};controls.append(button);
   }
-  if(handoff?.ai_paused&&(user?.role==='staff'?handoff.assignee_id===user.id:!handoff.assignee_id))renderReply(controls,conversation);
+  if(handoff?.ai_paused&&(user?.role==='staff'?handoff.assignee_id===user.id:!handoff.assignee_id))renderReply(controls,conversation,handoff.customer);
   controls.append(el('p','Handoff cancels unstarted lane work; started sends remain uncertain. Resolve waits for pending human replies and never replays held work.','muted'));
  }
- function renderReply(controls,conversation) {
+ function renderReply(controls,conversation,customer) {
   const lane=botId+'\n'+conversation;
   if(reply.lane!==lane)Object.assign(reply,{lane,request:'',recipient:'',text:''});
-  const recipient=field(controls,'Customer address (fixed for this conversation)','reply-recipient');recipient.autocomplete='off';recipient.value=reply.recipient;
+  // A provider-verified sender is fixed server-side; the field is only for unverified lanes.
+  const recipient=customer?null:field(controls,'Customer address (fixed for this conversation)','reply-recipient');
+  if(customer){const fixed=el('p','Replying to verified customer '+customer,'muted');fixed.id='reply-customer';controls.append(fixed);}
+  else{recipient.autocomplete='off';recipient.value=reply.recipient;recipient.oninput=()=>{reply.recipient=recipient.value;reply.request='';};}
   const text=field(controls,'Human reply','reply-text','textarea');text.maxLength=4096;text.value=reply.text;
   // Editing after a failed attempt is a different reply and needs a new identity.
-  recipient.oninput=()=>{reply.recipient=recipient.value;reply.request='';};
   text.oninput=()=>{reply.text=text.value;reply.request='';};
   const button=el('button','Approve & queue reply');button.id='send-reply';button.type='button';button.disabled=teamBusy||!teamData;
   button.onclick=()=>{
-   if(!reply.recipient.trim()||!reply.text.trim())return;
+   if((!customer&&!reply.recipient.trim())||!reply.text.trim())return;
    if(!reply.request)reply.request=crypto.randomUUID();
    const sent={...reply};
-   runTeam('handoff-replies',{bot_id:botId,conversation_id:conversation,request_id:sent.request,recipient:sent.recipient.trim(),text:sent.text},
+   runTeam('handoff-replies',{bot_id:botId,conversation_id:conversation,request_id:sent.request,...(customer?{}:{recipient:sent.recipient.trim()}),text:sent.text},
     ()=>{if(reply.request===sent.request)Object.assign(reply,{request:'',text:''});});
   };
   controls.append(button,el('p','Queued for a verified connector; not a delivery confirmation. Reassignment or revoked access before sending cancels it.','muted'));

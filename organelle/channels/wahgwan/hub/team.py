@@ -19,6 +19,7 @@ class TeamMethods:
     _recipient: Any
     _payload: Any
     _budget: Any
+    conversation_address: Any
     capacity: dict
     resolve_user: Any
 
@@ -204,7 +205,8 @@ class TeamMethods:
                 if previous and previous['ai_paused']:
                     raise ConflictError('Already open')
                 value.update(status='waiting',assignee_id=None,ai_paused=True,opened_at=now,resolved_at=None,
-                             first_reply_at=None,last_reply_at=None)
+                             first_reply_at=None,last_reply_at=None,
+                             customer=self.conversation_address(db,scope,bot['account_id'],data['conversation_id']))
             else:
                 if not previous or not previous['ai_paused']:
                     raise ConflictError('No open handoff')
@@ -240,11 +242,11 @@ class TeamMethods:
 
     def human_reply(self, actor, data):
         from . import ConflictError, CapacityError
-        self._fields(data,('bot_id','conversation_id','request_id','recipient','text'))
+        self._fields(data,('bot_id','conversation_id','request_id','text'),('recipient',))
         for key in ('bot_id','conversation_id'):
             self._text(data[key],512)
         self._text(data['request_id'],128); self._text(data['text'],4096)
-        if not isinstance(data['recipient'],str):
+        if not isinstance(data.get('recipient',''),str):
             raise ValueError('Recipient required')
         scope = self._desk_scope(actor)
         with self._tx() as db:
@@ -252,6 +254,13 @@ class TeamMethods:
             user = self._identity(actor)
             account_id, conversation = bot['account_id'], data['conversation_id']
             account = json.loads(db.execute('SELECT data FROM accounts WHERE scope=? AND id=?',(scope,account_id)).fetchone()[0])
+            # A provider-verified sender address always wins over a typed one.
+            verified = self.conversation_address(db,scope,account_id,conversation)
+            if verified and data.get('recipient',verified) != verified:
+                raise ValueError('Recipient differs from verified customer')
+            data = dict(data,recipient=verified or data.get('recipient'))
+            if not data['recipient']:
+                raise ValueError('Recipient required')
             self._recipient(account['channel'],data['recipient'])
             message = dict(account_id=account_id,bot_id=bot['id'],conversation_id=conversation,
                            event_id='human:'+data['request_id'],text=data['text'],attachments=[],
@@ -266,7 +275,7 @@ class TeamMethods:
                 return self._delivery(self._operation(db,scope,operation[0]))
             if not self._reply_allowed(db,scope,bot['id'],conversation,user['id']):
                 raise PermissionError('Open handoff assigned to you required')
-            # One customer per lane until verified inbound routing supplies it.
+            # Without verified ingress, one typed customer per lane.
             if any(d['recipient'] != data['recipient'] for d in self._lane_human(db,scope,account_id,conversation,
                     ('approved','leased','sending','provider_accepted','sent','delivered','read','failed','delivery_unknown'))):
                 raise ConflictError('Recipient differs from this conversation')

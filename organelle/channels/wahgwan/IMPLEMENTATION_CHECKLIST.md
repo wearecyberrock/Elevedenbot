@@ -31,7 +31,7 @@ Already separately verified: staged dispatch core, encrypted vault/OAuth state, 
   - State: PARTIAL — branch claude/r08-bot-config (stacked on R07). Staged: owner-only revision-checked playbook drafts with explicit approval/restore (legacy bots read as approved v1), provider/model/enabled/allowance settings, clean disabled clones (no grants/history/drafts/keys), capability reasons that never claim ready, disabled bot stops AI proposals and unsent AI work. Fixture/HTTP/browser regressions only. Remaining: F04 template wizard, F07 logo store, F08 spend reservation (R14), F09 usage/health, F10 run history.
   - Acceptance: Scoped edit/clone/version rules, provider selection and truthful capability states; never clone credentials/history or overwrite approved client behavior.
 - [ ] **R09 — Verified WhatsApp and Gmail inbound routing**
-  - State: QUEUED — t_229d944c.
+  - State: PARTIAL — branch claude/r09-inbound (stacked on R08). Staged WhatsApp Cloud webhook: per-account verify-token challenge and X-Hub-Signature-256 with that account's own app secret (missing secret fails closed), foreign phone-number events ignored, durable per-conversation dedupe, atomic batch with capacity backpressure, verified sender address per conversation (replaces the R07 first-reply pin), recipient-bound monotonic receipts, explicit unsupported media. Not on the public allowlist; no live Meta subscription. Remaining: Gmail mailbox ingress, F31 linked-phone echo (R12).
   - Acceptance: Account-specific challenge/signature or approved mailbox ingress, durable dedupe, wrong-phone/foreign-scope rejection and private customer history.
 - [ ] **R10 — Text, images and supported media in one scoped turn**
   - State: QUEUED — t_229d944c.

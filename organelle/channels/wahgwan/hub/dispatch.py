@@ -217,17 +217,23 @@ CREATE TABLE IF NOT EXISTS dispatch_audit (
         self._text(provider_message_id,512);scope=self._scope(actor)
         with self._tx() as db:
             self._dispatch_scope(actor,scope)
-            found=db.execute('SELECT id FROM outbox WHERE scope=? AND account_id=? AND provider_id=?',(scope,account_id,provider_message_id)).fetchone()
-            if not found:raise LookupError('Provider operation unavailable')
-            row=self._operation(db,scope,found[0]);data=self._delivery(row)
-            if data['channel']!='whatsapp':raise ValueError('Delivery receipt semantics unavailable for this channel')
-            current=row['status']
-            if current not in ranks and current!='failed':raise ValueError('Receipt before provider acceptance')
-            if current in ('read','failed') or (status=='failed' and current=='delivered'):return data
-            if status!='failed' and ranks[status]<=ranks[current]:return data
-            db.execute('UPDATE outbox SET status=?,updated_at=? WHERE id=?',(status,time.time(),row['id']))
-            self._dispatch_event(db,scope,row['id'],'receipt_'+status)
-            return self._delivery(self._operation(db,scope,row['id']))
+            result=self._apply_receipt(db,scope,account_id,provider_message_id,status)
+            if result is None:raise LookupError('Provider operation unavailable')
+            return result
+
+    def _apply_receipt(self,db,scope,account_id,provider_message_id,status):
+        ranks={'provider_accepted':0,'sent':1,'delivered':2,'read':3}
+        found=db.execute('SELECT id FROM outbox WHERE scope=? AND account_id=? AND provider_id=?',(scope,account_id,provider_message_id)).fetchone()
+        if not found:return None
+        row=self._operation(db,scope,found[0]);data=self._delivery(row)
+        if data['channel']!='whatsapp':raise ValueError('Delivery receipt semantics unavailable for this channel')
+        current=row['status']
+        if current not in ranks and current!='failed':raise ValueError('Receipt before provider acceptance')
+        if current in ('read','failed') or (status=='failed' and current=='delivered'):return data
+        if status!='failed' and ranks[status]<=ranks[current]:return data
+        db.execute('UPDATE outbox SET status=?,updated_at=? WHERE id=?',(status,time.time(),row['id']))
+        self._dispatch_event(db,scope,row['id'],'receipt_'+status)
+        return self._delivery(self._operation(db,scope,row['id']))
 
     def settle_send(self,actor,lease_token,*,outcome,provider_message_id=None):
         from . import ConflictError

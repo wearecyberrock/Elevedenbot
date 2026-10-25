@@ -214,6 +214,15 @@ test('handoff wait and overdue state are shown from the server snapshot',async()
  const {page}=await fixture({user:staffUser,desk});
  try{await ready(page);await openDeskConversation(page);assert.match(await page.$eval('#handoff-status',e=>e.textContent),/Waiting 9 min · Overdue \(as of last refresh\)/);}finally{await page.close();}
 });
+test('verified customer is fixed and never typed into the reply',async()=>{
+ const desk=staffDesk('staff-1');desk.handoffs[0].customer='+18765550101';
+ const {page,state}=await fixture({user:staffUser,desk});
+ try{await ready(page);await openDeskConversation(page);assert.equal(await page.$('#reply-recipient'),null);
+  assert.match(await page.$eval('#reply-customer',e=>e.textContent),/\+18765550101/);
+  await page.type('#reply-text','Hello');await page.click('#send-reply');
+  await page.waitForFunction(()=>document.querySelector('#team-status').dataset.loaded==='true');
+  assert.deepEqual(Object.keys(state.replies[0]).sort(),['bot_id','conversation_id','request_id','text']);}finally{await page.close();}
+});
 test('staff without the assignment get no reply or claim controls',async()=>{
  const {page,calls}=await fixture({user:staffUser,desk:staffDesk('peer')});
  try{await ready(page);await openDeskConversation(page);assert.equal(await page.$('#bot-readiness'),null);assert.ok(calls.every(c=>!/\/bots\//.test(c.path)));assert.equal(await page.$('#send-reply'),null);assert.equal(await page.$('#claim-handoff'),null);assert.equal(await page.$('#resolve-handoff'),null);assert.ok(calls.every(c=>!c.path.endsWith('/handoff-replies')));}finally{await page.close();}
