@@ -19,6 +19,7 @@ class DispatchMethods:
     _lane_admits: Any
     _resume_seq: Any
     _reply_confirmed: Any
+    _require_window: Any
     capacity: dict
     dispatch_capacity: dict
 
@@ -86,6 +87,7 @@ CREATE TABLE IF NOT EXISTS dispatch_audit (
             if self._lane_paused(db,scope,message['account_id'],message['conversation_id']):raise ConflictError('Human handoff active')
             bot=db.execute('SELECT data FROM bots WHERE scope=? AND id=?',(scope,message['bot_id'])).fetchone()
             if not bot or not json.loads(bot[0]).get('enabled',True):raise ConflictError('Bot disabled')
+            self._require_window(db,scope,message['account_id'],message['conversation_id'])
             seq=db.execute('SELECT seq FROM messages WHERE id=?',(message_id,)).fetchone()[0]
             # Resume is future-only: work held or unproposed at resolve never replays.
             if seq<=self._resume_seq(db,scope,message['account_id'],message['conversation_id']):raise ConflictError('Held backlog is not replayed')

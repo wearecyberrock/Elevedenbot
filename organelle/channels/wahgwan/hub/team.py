@@ -21,6 +21,8 @@ class TeamMethods:
     _budget: Any
     conversation_address: Any
     _cancel_holds: Any
+    _policy_admits: Any
+    _require_window: Any
     capacity: dict
     resolve_user: Any
 
@@ -82,6 +84,8 @@ class TeamMethods:
         return handoff['assignee_id'] is None and owner_scope == scope
 
     def _lane_admits(self, db, scope, row):
+        if not self._policy_admits(db,scope,row['account_id'],row['conversation_id']):
+            return False
         data = json.loads(row['data'])
         if data.get('origin') == 'hold':
             handoff = db.execute('SELECT data FROM handoffs WHERE scope=? AND bot_id=? AND conversation_id=?',
@@ -281,6 +285,7 @@ class TeamMethods:
                 return self._delivery(self._operation(db,scope,operation[0]))
             if not self._reply_allowed(db,scope,bot['id'],conversation,user['id']):
                 raise PermissionError('Open handoff assigned to you required')
+            self._require_window(db,scope,account_id,conversation)
             # Without verified ingress, one typed customer per lane.
             if any(d['recipient'] != data['recipient'] for d in self._lane_human(db,scope,account_id,conversation,
                     ('approved','leased','sending','provider_accepted','sent','delivered','read','failed','delivery_unknown',

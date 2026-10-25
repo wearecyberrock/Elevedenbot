@@ -163,21 +163,26 @@ class CustomerMethods:
                 raise ValueError('Type the customer address exactly to confirm')
             if db.execute("SELECT 1 FROM outbox WHERE scope=? AND account_id=? AND conversation_id=? AND status IN ('sending','delivery_unknown')", key).fetchone():
                 raise ConflictError('A send is in progress or uncertain; resolve it first')
-            now = time.time()
-            for operation, in db.execute("SELECT id FROM outbox WHERE scope=? AND account_id=? AND conversation_id=? AND status IN ('pending_approval','approved','leased')", key).fetchall():
-                self._dispatch_event(db, scope, operation, 'customer_deleted_cancelled')
-            events = db.execute('SELECT event_id,data FROM messages WHERE scope=? AND account_id=? AND conversation_id=?', key).fetchall()
-            digests = {a['sha256'] for _, raw in events for a in json.loads(raw).get('attachments', []) if a.get('sha256')}
-            for event_id, _ in events:
-                db.execute('INSERT OR IGNORE INTO deleted_events VALUES(?,?,?,?)',
-                           (scope, data['account_id'], self._event_hash(data['conversation_id'], event_id), now))
-            for table in ('outbox', 'messages', 'handoffs', 'customer_profiles', 'conversation_addresses'):
-                db.execute(f'DELETE FROM {table} WHERE scope=? AND account_id=? AND conversation_id=?', key)
-            # Remove blobs no remaining message in this scope still references.
-            remaining = {a.get('sha256') for row in db.execute('SELECT data FROM messages WHERE scope=?', (scope,))
-                         for a in json.loads(row[0]).get('attachments', [])}
-            for digest in digests - remaining:
-                _, path = self._blob_path(scope, digest)
-                path.unlink(missing_ok=True)
-            self._customer_audit(db, scope, actor, 'customer_deleted', dict(conversation_id=data['conversation_id'], messages=len(events)))
-            return dict(messages_deleted=len(events), local_only=True)
+            count = self._delete_conversation(db, scope, data['account_id'], data['conversation_id'])
+            self._customer_audit(db, scope, actor, 'customer_deleted', dict(conversation_id=data['conversation_id'], messages=count))
+            return dict(messages_deleted=count, local_only=True)
+
+    def _delete_conversation(self, db, scope, account_id, conversation_id):
+        """Caller has excluded in-progress/uncertain sends. Returns messages removed."""
+        key = (scope, account_id, conversation_id)
+        now = time.time()
+        for operation, in db.execute("SELECT id FROM outbox WHERE scope=? AND account_id=? AND conversation_id=? AND status IN ('pending_approval','approved','leased')", key).fetchall():
+            self._dispatch_event(db, scope, operation, 'customer_deleted_cancelled')
+        events = db.execute('SELECT event_id,data FROM messages WHERE scope=? AND account_id=? AND conversation_id=?', key).fetchall()
+        digests = {a['sha256'] for _, raw in events for a in json.loads(raw).get('attachments', []) if a.get('sha256')}
+        for event_id, _ in events:
+            db.execute('INSERT OR IGNORE INTO deleted_events VALUES(?,?,?,?)', (scope, account_id, self._event_hash(conversation_id, event_id), now))
+        for table in ('outbox', 'messages', 'handoffs', 'customer_profiles', 'conversation_addresses'):
+            db.execute(f'DELETE FROM {table} WHERE scope=? AND account_id=? AND conversation_id=?', key)
+        # Remove blobs no remaining message in this scope still references.
+        remaining = {a.get('sha256') for row in db.execute('SELECT data FROM messages WHERE scope=?', (scope,))
+                     for a in json.loads(row[0]).get('attachments', [])}
+        for digest in digests - remaining:
+            _, path = self._blob_path(scope, digest)
+            path.unlink(missing_ok=True)
+        return len(events)

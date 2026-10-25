@@ -29,7 +29,7 @@ async function fixture(options = {}) {
  const calls = [], unexpected = [], pageErrors = [];
  page.setDefaultTimeout(5000);
  page.on('pageerror',error=>pageErrors.push(error.message));
- const state = {accounts: options.accounts || [], bots: options.bots || [], messages: options.messages || [], replies: [], configs: options.configs || {}, configWrites: [], deliveries: options.deliveries || [], confirms: [], customers: options.customers || [], customerQueries: [], customerWrites: [],
+ const state = {accounts: options.accounts || [], bots: options.bots || [], messages: options.messages || [], replies: [], configs: options.configs || {}, configWrites: [], deliveries: options.deliveries || [], confirms: [], customers: options.customers || [], customerQueries: [], customerWrites: [], policy: options.policy || {paused:false,retention_days:null,global_kill:false}, policyWrites: [],
   desk: options.desk || {bots:options.bots||[],accounts:options.accounts||[],messages:options.messages||[],grants:[],handoffs:[]}};
  await page.setRequestInterception(true);
  page.on('request', async req => {
@@ -61,6 +61,8 @@ async function fixture(options = {}) {
    else data={bot:config};
   } else if(url.pathname.endsWith('/customers')) {state.customerQueries.push(url.search);data={total:state.customers.length,customers:state.customers.filter(c=>!url.searchParams.get('query')||c.address.includes(url.searchParams.get('query')))};}
   else if(/\/customers\/(correct|delete)$/.test(url.pathname)) {state.customerWrites.push({path:url.pathname.split('/').pop(),body});if(url.pathname.endsWith('delete'))state.customers=[];data={};}
+  else if(url.pathname.endsWith('/policy')) {if(body){state.policyWrites.push(body);Object.assign(state.policy,body);}data={policy:state.policy};}
+  else if(url.pathname.endsWith('/policy/purge')) {state.policyWrites.push('purge');data={retention:{purged:0,held:0}};}
   else if(url.pathname.endsWith('/deliveries')) data={deliveries:state.deliveries};
   else if(/\/deliveries\/[^/]+\/confirm$/.test(url.pathname)) {state.confirms.push({path:url.pathname,body});data={delivery:{}};}
   else if(url.pathname.endsWith('/desk')) data={desk:state.desk};
@@ -315,6 +317,19 @@ test('owner customer directory corrects details and deletes only after typed con
   assert.deepEqual(state.customerWrites[1],{path:'delete',body:{account_id:'a',conversation_id:'wa:+18765550101',confirm:'+18765550101'}});
   assert.equal(await page.$eval('#export-csv',e=>e.getAttribute('href')),'/assimilis-api/v1/wahgwan/customers.csv');
   assert.ok(calls.every(c=>!c.query.includes('tenant')));
+ }finally{await page.close();}
+});
+test('workspace sending controls save pause and retention and show the platform stop',async()=>{
+ const {page,state}=await fixture({accounts:[deskAccount],bots:[deskBot],policy:{paused:false,retention_days:null,global_kill:true}});
+ try{
+  await ready(page);await page.waitForFunction(()=>!!document.querySelector('#save-policy'));
+  assert.match(await page.$eval('#workspace-controls',e=>e.textContent),/stopped platform-wide/);
+  assert.equal(await page.$eval('#purge-retention',e=>e.disabled),true);
+  await page.click('#workspace-paused');await page.select('#retention-days','90');await page.click('#save-policy');
+  await page.waitForFunction(()=>!document.querySelector('#purge-retention').disabled);
+  assert.deepEqual(state.policyWrites,[{paused:true,retention_days:90}]);
+  await page.click('#purge-retention');await page.waitForFunction(()=>!!document.querySelector('#purge-retention')&&!document.querySelector('#purge-retention').disabled);
+  assert.equal(state.policyWrites[1],'purge');
  }finally{await page.close();}
 });
 test('unknown role fails closed despite client-side developer hints',async()=>{

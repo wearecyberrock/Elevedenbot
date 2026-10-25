@@ -26,8 +26,9 @@ from .ingress import IngressMethods
 from .holding import HoldingMethods
 from .media import MediaMethods
 from .customers import CustomerMethods
+from .policy import PolicyMethods
 
-class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, HoldingMethods, MediaMethods, CustomerMethods):
+class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, HoldingMethods, MediaMethods, CustomerMethods, PolicyMethods):
     def __init__(self, root, resolve_user, *, has_credential=None, max_accounts=64, max_bots=256,
                  max_pending=256, max_payload_bytes=65536,
                  max_active_per_scope=4, max_active_per_account=1):
@@ -65,6 +66,7 @@ class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, Hold
             self._config_init(db)
             self._ingress_init(db)
             self._customers_init(db)
+            self._policy_init(db)
 
     def _safe_paths(self):
         for path in (*reversed(self.root.parents), self.root):

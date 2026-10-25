@@ -46,7 +46,7 @@ Already separately verified: staged dispatch core, encrypted vault/OAuth state, 
   - State: PARTIAL — branch claude/r13-customers (stacked on R10). Staged owner-only directory from verified ingress (search/paging/account filter, unknown stays unknown), audited checked corrections (name/stage/notes), consistent secret-free JSON export, formula-safe CSV ledger, typed-confirmation local deletion that refuses in-progress/uncertain sends, cancels unstarted ones, removes unreferenced blobs and tombstones event keys against replay, with a local-only disclaimer. Remaining: F21 history import, F41 Sheets/webhook sync, retention schedule (R14).
   - Acceptance: Scoped CRM/search/correction and safe exports/retention, deletion tombstones; source-backed original F01–F64 acceptance stays open until evidenced.
 - [ ] **R14 — Consent, provider windows/templates, budgets, fairness and storage bounds**
-  - State: QUEUED — t_229d944c and release gates.
+  - State: PARTIAL — branch claude/r14-policy (stacked on R13). Staged at proposal and last-mile admission: WhatsApp 24-hour customer-service window for verified conversations, tenant-wide pause, Creator-only platform kill switch; owner retention (30-3650 days) purging expired conversations like an owner deletion but never one with a send in progress or uncertain. Remaining: template messages outside the window, inference spend reservation (needs wired inference), consented follow-ups (F53-F55 off), sustained load tests.
   - Acceptance: Global/tenant/account admission limits, pause/kill switches, opted-in follow-ups, pagination/retention and sustained tests; no hidden autonomous spend.
 - [ ] **R15 — Independent full security/compatibility review**
   - State: QUEUED — t_bbfe033c.

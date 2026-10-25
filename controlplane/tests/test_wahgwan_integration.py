@@ -173,4 +173,16 @@ class HubHttpTests(unittest.TestCase):
   self.assertEqual(self.call(0,'POST','customers/delete',dict(target,confirm='+18765550101'))[1]['deleted']['local_only'],True)
   self.assertEqual(self.call(0,'GET','customers')[1]['total'],0)
 
+ def test_policy_routes_are_owner_scoped_and_kill_switch_is_creator_only(self):
+  self.server.set_app(self.app.application)
+  self.assertEqual(self.call(0,'GET','policy')[1]['policy'],{'paused':False,'retention_days':None,'global_kill':False})
+  self.assertEqual(self.call(0,'POST','policy',{'paused':True,'retention_days':90})[1]['policy']['paused'],True)
+  self.assertEqual(self.call(1,'GET','policy')[1]['policy']['paused'],False)
+  self.assertEqual(self.call(0,'POST','policy',{'retention_days':1})[0],400)
+  self.assertEqual(self.call(0,'POST','policy/purge',{})[1]['retention'],{'purged':0,'held':0})
+  self.assertEqual(self.call(0,'POST','global-kill',{'killed':True})[0],403)
+  self.tokens.append(self.store.session(self.store.developer()['id']))
+  self.assertEqual(self.call(2,'POST','global-kill',{'killed':True})[1],{'global_kill':True})
+  self.assertEqual(self.call(1,'GET','policy')[1]['policy']['global_kill'],True)
+
 if __name__=='__main__':unittest.main()

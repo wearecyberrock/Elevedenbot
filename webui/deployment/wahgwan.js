@@ -193,7 +193,32 @@
   const list=el('div',undefined,'list');list.id='customer-list';const detail=el('div');detail.id='customer-detail';
   const exports=el('p','Exports: ','muted');
   for(const [id,label,path]of [['export-json','Full export (JSON)','wahgwan/export'],['export-csv','Customer ledger (CSV)','wahgwan/customers.csv']]){const link=el('a',label);link.id=id;link.href=base+path;link.setAttribute('download','');exports.append(link,' ');}
-  panel.append(list,detail,exports);document.querySelector('.accounts').append(panel);
+  const controls=el('div');controls.id='workspace-controls';
+  panel.append(list,detail,exports,controls);document.querySelector('.accounts').append(panel);
+  loadPolicy();
+ }
+ let policyBusy=false;
+ async function loadPolicy() {
+  const generation=epoch;
+  try{const {policy}=await api('wahgwan/policy');if(generation!==epoch)return;renderPolicy(policy);}catch(error){report(error);}
+ }
+ function renderPolicy(policy) {
+  const box=$('workspace-controls');if(!box)return;box.replaceChildren();box.append(el('h2','Workspace sending controls'));
+  if(policy.global_kill)box.append(el('p','All sending is stopped platform-wide by the operator.','notice'));
+  const pauseLabel=el('label');const pause=el('input');pause.type='checkbox';pause.id='workspace-paused';pause.checked=policy.paused;pauseLabel.append(pause,' Pause all sending for this workspace');box.append(pauseLabel);
+  const keep=field(box,'Keep conversations for','retention-days','select');keep.required=false;
+  for(const [value,label]of [['','Until deleted'],['30','30 days'],['90','90 days'],['365','1 year'],['1095','3 years']])option(keep,value,label);
+  keep.value=policy.retention_days?String(policy.retention_days):'';
+  const save=el('button','Save sending controls');save.id='save-policy';save.type='button';save.disabled=policyBusy;
+  save.onclick=()=>policyAction('policy',{paused:pause.checked,retention_days:keep.value?Number(keep.value):null});
+  const purge=el('button','Remove expired conversations now');purge.id='purge-retention';purge.type='button';purge.disabled=policyBusy||!policy.retention_days;
+  purge.onclick=()=>policyAction('policy/purge',{});
+  box.append(save,purge,el('p','WhatsApp only allows free-form replies within 24 hours of the customer\u2019s last message. Conversations with an uncertain send are kept until you confirm it.','muted'));
+ }
+ async function policyAction(path,body) {
+  if(policyBusy)return;const generation=epoch;policyBusy=true;
+  try{await api('wahgwan/'+path,'POST',body);}catch(error){report(error);}
+  finally{if(generation===epoch){policyBusy=false;await loadPolicy();if(path==='policy/purge')await loadCustomers();}}
  }
  async function loadCustomers() {
   const generation=epoch,query=$('customer-search')?.value.trim()||'';

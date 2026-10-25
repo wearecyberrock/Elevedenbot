@@ -251,6 +251,16 @@ class Application:
         if resource in ('customers/correct','customers/delete') and method=='POST':
             action=hub.correct_customer if resource.endswith('correct') else hub.delete_customer
             return 200,{'customer' if resource.endswith('correct') else 'deleted':action(actor,body)}
+        if resource=='policy':
+            if env.get('QUERY_STRING'):raise ValueError('Policy query fields prohibited')
+            if method=='GET':return 200,{'policy':hub.policy(actor)}
+            if method=='POST':return 200,{'policy':hub.set_policy(actor,body)}
+        if resource=='policy/purge' and method=='POST':
+            if body:raise ValueError('Purge takes no fields')
+            return 200,{'retention':hub.purge_retention(actor)}
+        if resource=='global-kill' and method=='POST':
+            if set(body)!={'killed'}:raise ValueError('Only killed may be set')
+            return 200,hub.set_global_kill(actor,body['killed'])
         if resource=='export' and method=='GET' and not env.get('QUERY_STRING'):
             return 200,{'export':hub.export_snapshot(actor)}
         if len(parts)==3 and parts[0]=='deliveries' and parts[2]=='confirm':
