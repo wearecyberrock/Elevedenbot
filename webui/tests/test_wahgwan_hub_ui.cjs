@@ -247,7 +247,7 @@ test('owner reassigns an assigned handoff and replies only while it is unassigne
  }
 });
 test('owner bot settings approve drafts explicitly and save validated settings',async()=>{
- const configs={'bot-a':{id:'bot-a',account_id:'a',label:'Reception',revision:3,playbook_version:2,approved_version:1,playbook:'Draft text',approved_playbook:'Live text',provider:null,model:'',enabled:true,daily_allowance_usd:5,task_allowance_usd:1}};
+ const configs={'bot-a':{id:'bot-a',account_id:'a',label:'Reception',revision:3,playbook_version:2,approved_version:1,playbook:'Draft text',approved_playbook:'Live text',provider:null,model:'',enabled:true,daily_allowance_usd:5,task_allowance_usd:1,hold_enabled:true,hold_minutes:10,hold_text:null}};
  const {page,state}=await fixture({accounts:[deskAccount],bots:[deskBot],messages:[deskMessage],configs});
  try{
   await ready(page);await page.select('#account-select','a');
@@ -260,9 +260,10 @@ test('owner bot settings approve drafts explicitly and save validated settings',
   await page.waitForFunction(()=>!!document.querySelector('#save-settings')&&!document.querySelector('#save-settings').disabled);
   assert.deepEqual(state.configWrites.find(w=>w.action==='approve').body,{revision:3,version:2});
   await page.select('#bot-provider','anthropic');await page.type('#bot-model','fixture-model');
+  await page.$eval('#bot-hold-minutes',e=>{e.value='15';});await page.type('#bot-hold-text','Hold on ({ref})');
   await page.click('#save-settings');
   await page.waitForFunction(()=>!!document.querySelector('#save-settings')&&!document.querySelector('#save-settings').disabled);
-  assert.deepEqual(state.configWrites.find(w=>w.action==='settings').body,{revision:3,provider:'anthropic',model:'fixture-model',enabled:true,daily_allowance_usd:5,task_allowance_usd:1});
+  assert.deepEqual(state.configWrites.find(w=>w.action==='settings').body,{revision:3,provider:'anthropic',model:'fixture-model',enabled:true,daily_allowance_usd:5,task_allowance_usd:1,hold_enabled:true,hold_minutes:15,hold_text:'Hold on ({ref})'});
   await page.type('#clone-label','Night shift');await page.click('#clone-bot');
   await page.waitForFunction(()=>document.querySelector('#config-status')?.textContent.includes('switched off'));
   assert.deepEqual(state.configWrites.find(w=>w.action==='clone').body,{label:'Night shift',account_id:'a'});

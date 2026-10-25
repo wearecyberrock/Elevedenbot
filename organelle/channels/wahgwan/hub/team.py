@@ -20,6 +20,7 @@ class TeamMethods:
     _payload: Any
     _budget: Any
     conversation_address: Any
+    _cancel_holds: Any
     capacity: dict
     resolve_user: Any
 
@@ -82,6 +83,11 @@ class TeamMethods:
 
     def _lane_admits(self, db, scope, row):
         data = json.loads(row['data'])
+        if data.get('origin') == 'hold':
+            handoff = db.execute('SELECT data FROM handoffs WHERE scope=? AND bot_id=? AND conversation_id=?',
+                                 (scope,data['bot_id'],row['conversation_id'])).fetchone()
+            handoff = json.loads(handoff[0]) if handoff else None
+            return bool(handoff and handoff['ai_paused'] and not handoff.get('first_reply_at'))
         if data.get('origin') != 'human':
             bot = db.execute('SELECT data FROM bots WHERE scope=? AND id=?',(scope,data['bot_id'])).fetchone()
             return (bot is not None and json.loads(bot[0]).get('enabled',True)
@@ -287,6 +293,7 @@ class TeamMethods:
                           (scope,)).fetchone()[0] >= self.capacity['max_pending']:
                 raise CapacityError('Outbound proposal capacity reached')
             message_id, identifier, now = uuid.uuid4().hex, uuid.uuid4().hex, time.time()
+            self._cancel_holds(db,scope,account_id,conversation,now)
             db.execute('INSERT INTO messages (id,scope,account_id,conversation_id,event_id,payload,data) VALUES (?,?,?,?,?,?,?)',
                        (message_id,*key,payload,json.dumps(dict(message,id=message_id,status='human_reply'))))
             operation = {k:message[k] for k in ('account_id','bot_id','conversation_id','text','recipient','origin','author_id')}

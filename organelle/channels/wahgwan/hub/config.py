@@ -8,9 +8,12 @@ import uuid
 from typing import Any
 
 PROVIDERS = ('openai', 'anthropic', 'openrouter', 'gemini')
-SETTINGS = ('provider', 'model', 'enabled', 'daily_allowance_usd', 'task_allowance_usd')
+SETTINGS = ('provider', 'model', 'enabled', 'daily_allowance_usd', 'task_allowance_usd',
+            'hold_enabled', 'hold_minutes', 'hold_text')
+# Holding defaults preserve legacy instance behaviour (10 minutes, built-in text).
 DEFAULTS = dict(revision=0, playbook_version=1, approved_version=1, provider=None, model='',
-                enabled=True, daily_allowance_usd=0, task_allowance_usd=0)
+                enabled=True, daily_allowance_usd=0, task_allowance_usd=0,
+                hold_enabled=True, hold_minutes=10, hold_text=None)
 
 
 class ConfigMethods:
@@ -117,8 +120,14 @@ class ConfigMethods:
             raise ValueError('Unsupported provider')
         if 'model' in data and (not isinstance(data['model'], str) or len(data['model']) > 128):
             raise ValueError('Invalid model')
-        if 'enabled' in data and type(data['enabled']) is not bool:
-            raise ValueError('Enabled must be Boolean')
+        for key in ('enabled', 'hold_enabled'):
+            if key in data and type(data[key]) is not bool:
+                raise ValueError('Switches must be Boolean')
+        if 'hold_minutes' in data and (type(data['hold_minutes']) is not int or not 1 <= data['hold_minutes'] <= 1440):
+            raise ValueError('Holding interval must be 1 to 1440 minutes')
+        if 'hold_text' in data and data['hold_text'] is not None and (
+                not isinstance(data['hold_text'], str) or not data['hold_text'].strip() or len(data['hold_text']) > 1000):
+            raise ValueError('Holding text must be 1 to 1000 characters')
         merged = dict(current, **data)
         if merged['task_allowance_usd'] > merged['daily_allowance_usd']:
             raise ValueError('Task allowance cannot exceed daily allowance')

@@ -15,6 +15,7 @@ class IngressMethods:
     _tx: Any
     _budget: Any
     _apply_receipt: Any
+    _maybe_hold: Any
 
     @staticmethod
     def _ingress_init(db):
@@ -94,6 +95,8 @@ class IngressMethods:
                     ON CONFLICT(scope,account_id,conversation_id) DO UPDATE SET last_seen=excluded.last_seen''',
                            (scope, account_id, conversation, address, now, now))
                 result['stored'] += 1
+                if bot_id:
+                    self._maybe_hold(db, scope, account_id, bot_id, conversation, address, now)
             db.execute('INSERT INTO ingress_audit(scope,account_id,event,at) VALUES(?,?,?,?)',
                        (scope, account_id, json.dumps(result, sort_keys=True), now))
         return result

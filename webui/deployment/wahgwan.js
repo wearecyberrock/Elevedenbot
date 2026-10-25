@@ -225,9 +225,12 @@
   const model=field(panel,'Model name','bot-model');model.required=false;model.maxLength=128;model.value=bot.model||'';
   const daily=field(panel,'Daily allowance (USD, limit only; spend tracking not connected)','bot-daily');daily.type='number';daily.min='0';daily.step='0.01';daily.value=String(bot.daily_allowance_usd);
   const task=field(panel,'Per-task allowance (USD)','bot-task');task.type='number';task.min='0';task.step='0.01';task.value=String(bot.task_allowance_usd);
+  const holdLabel=el('label');const hold=el('input');hold.type='checkbox';hold.id='bot-hold';hold.checked=bot.hold_enabled;holdLabel.append(hold,' Send a holding message while customers wait for staff');panel.append(holdLabel);
+  const holdMinutes=field(panel,'Minutes between holding messages','bot-hold-minutes');holdMinutes.type='number';holdMinutes.min='1';holdMinutes.max='1440';holdMinutes.value=String(bot.hold_minutes);
+  const holdText=field(panel,'Holding message wording ({ref} = reference; empty = built-in message)','bot-hold-text','textarea');holdText.required=false;holdText.maxLength=1000;holdText.value=bot.hold_text||'';
   const enabledLabel=el('label');const enabled=el('input');enabled.type='checkbox';enabled.id='bot-enabled';enabled.checked=bot.enabled;enabledLabel.append(enabled,' Bot switched on (off stops unsent AI replies)');panel.append(enabledLabel);
   const settings=el('button','Save settings');settings.id='save-settings';settings.type='button';settings.disabled=disabled;
-  settings.onclick=()=>saveBotConfig('settings',{revision,provider:provider.value||null,model:model.value.trim(),enabled:enabled.checked,daily_allowance_usd:Number(daily.value),task_allowance_usd:Number(task.value)});panel.append(settings);
+  settings.onclick=()=>saveBotConfig('settings',{revision,provider:provider.value||null,model:model.value.trim(),enabled:enabled.checked,daily_allowance_usd:Number(daily.value),task_allowance_usd:Number(task.value),hold_enabled:hold.checked,hold_minutes:Number(holdMinutes.value),hold_text:holdText.value.trim()||null});panel.append(settings);
   const cloneLabel=field(panel,'Duplicate as (new bot name)','clone-label');cloneLabel.required=false;
   const cloneAccount=field(panel,'Duplicate onto account','clone-account','select');cloneAccount.required=false;
   for(const account of accounts)option(cloneAccount,account.id,account.label||account.id);cloneAccount.value=selected;
