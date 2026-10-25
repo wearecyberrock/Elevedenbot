@@ -185,4 +185,17 @@ class HubHttpTests(unittest.TestCase):
   self.assertEqual(self.call(2,'POST','global-kill',{'killed':True})[1],{'global_kill':True})
   self.assertEqual(self.call(1,'GET','policy')[1]['policy']['global_kill'],True)
 
+ def test_team_members_lists_only_same_business_staff_for_the_owner(self):
+  self.server.set_app(self.app.application)
+  staff=self.store.create_user(self.store.developer(),dict(username='picker-staff',role='staff',tenant_id='business-0',password='Disposable-fixture-password'))
+  foreign=self.store.create_user(self.store.developer(),dict(username='other-staff',role='staff',tenant_id='business-1',password='Disposable-fixture-password'))
+  self.tokens.append(self.store.session(staff['id']))
+  members=self.call(0,'GET','team-members')
+  self.assertEqual(members[0],200)
+  self.assertEqual(members[1]['members'],[dict(id=staff['id'],display_name=staff['display_name'],enabled=True)])
+  self.assertNotIn(foreign['id'],json.dumps(members[1]))
+  self.assertNotIn(staff['id'],json.dumps(self.call(1,'GET','team-members')[1]))
+  self.assertEqual(self.call(2,'GET','team-members')[0],403)
+  self.assertEqual(self.call(0,'POST','team-members')[0],405)
+
 if __name__=='__main__':unittest.main()

@@ -17,29 +17,33 @@ async function page(who=''){
  await p.goto(info.origin+'/__fixture/login'+(who?'?'+who:''));await p.goto(info.origin+'/wahgwan');
  await p.waitForFunction(()=>document.body.dataset.ready==='true');return p;
 }
-async function choose(p){await p.select('#account-select',info.cloud);await p.select('#bot-select',info.bot);}
-async function refresh(p){await p.click('#refresh-team');await p.waitForFunction(()=>document.querySelector('#team-status')?.dataset.loaded==='true');}
+// Owners pick from the composer select; staff pick from their assigned bot list.
+async function choose(p){await p.select('#account-select',info.cloud);if(await p.$('#bot-select'))await p.select('#bot-select',info.bot);else await p.click('#bot-list button');}
+async function refresh(p){await p.waitForFunction(()=>{const b=document.querySelector('#refresh-team');return !!b&&!b.disabled;});await p.evaluate(()=>document.querySelector('#refresh-team').click());await p.waitForFunction(()=>document.querySelector('#team-status')?.dataset.loaded==='true');}
 async function mutation(p,id){await p.click(id);await p.waitForFunction(()=>document.querySelector('#team-status')?.dataset.loaded==='true');}
 test('owner grants exact bot; staff claims handoff; revoke clears canonical desk and logout fences UI',async()=>{
  const owner=await page(),staff=await page('staff');
  await choose(owner);await refresh(owner);
- await owner.type('#staff-user-id',info.staff);await mutation(owner,'#grant-staff');
+ assert.deepEqual(await owner.$$eval('#staff-user-id option',es=>es.filter(e=>e.value).map(e=>e.textContent)),['staff']);
+ await owner.select('#staff-user-id',info.staff);await mutation(owner,'#grant-staff');
  await refresh(staff);await choose(staff);
  assert.equal(await staff.$('#cloud-credentials'),null);
  assert.equal(await staff.$('#staff-user-id'),null);
  assert.match(await staff.$eval('#messages',e=>e.textContent),/Synthetic support/);
  await owner.$eval('#conversation',e=>{e.value='support-chat';e.dispatchEvent(new Event('change'));});
  await owner.type('#handoff-reason','Payment needs review');await mutation(owner,'#open-handoff');
- await staff.$eval('#conversation',e=>{e.value='support-chat';e.dispatchEvent(new Event('change'));});
+ // Staff have no composer; they open conversations from their assigned list.
+ await staff.waitForFunction(()=>[...document.querySelectorAll('#conversation-list button')].some(b=>b.textContent.includes('support-chat')));
+ await staff.evaluate(()=>[...document.querySelectorAll('#conversation-list button')].find(b=>b.textContent.includes('support-chat')).click());
  await refresh(staff);await staff.type('#handoff-reason','Taking over');await mutation(staff,'#claim-handoff');
  assert.match(await staff.$eval('#handoff-status',e=>e.textContent),/assigned.*AI paused/i);
- assert.equal(await staff.$eval('#queue',e=>e.disabled),true);
+ assert.equal(await staff.$('#queue'),null,'staff never get the AI queue composer');
  for(const [width,height,name] of [[1440,1000,'desktop'],[375,812,'mobile']]){
   await staff.setViewport({width,height});
   assert.equal(await staff.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await staff.screenshot({path:'/root/.local/state/assimilis-build/wahgwan/04-team-'+name+'.png',fullPage:true});
  }
- await owner.type('#staff-user-id',info.staff);await mutation(owner,'#revoke-staff');
+ await owner.select('#staff-user-id',info.staff);await mutation(owner,'#revoke-staff');
  await refresh(staff);
  assert.equal(await staff.$$eval('#bot-list button',es=>es.length),0);
  assert.doesNotMatch(await staff.$eval('#messages',e=>e.textContent),/Synthetic support/);

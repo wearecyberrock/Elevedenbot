@@ -333,4 +333,13 @@ class TeamMethods:
             handoffs = [json.loads(row[0]) for row in db.execute('SELECT data FROM handoffs WHERE scope=?',(scope,))]
             now = time.time()
             handoffs = [self._handoff_view(value,now) for value in handoffs if value['bot_id'] in ids]
-            return dict(bots=bots,accounts=accounts,messages=messages,grants=grants,handoffs=handoffs)
+            audit = []
+            # Bounded recent audit projection. No staff grant/user directory leakage.
+            for row in db.execute('SELECT seq,actor_id,event,data,at FROM team_audit WHERE scope=? ORDER BY seq DESC LIMIT 100',(scope,)):
+                data = json.loads(row[3])
+                if data.get('bot_id') not in ids or (user['role']=='staff' and not row[2].startswith('handoff_')):
+                    continue
+                audit.append(dict(seq=row[0],actor_id=row[1],event=row[2],bot_id=data['bot_id'],
+                                  conversation_id=data.get('conversation_id'),at=row[4]))
+            return dict(bots=bots,accounts=accounts,messages=messages,grants=grants,handoffs=handoffs,
+                        audit=list(reversed(audit)))

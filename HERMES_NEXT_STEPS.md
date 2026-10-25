@@ -32,7 +32,7 @@ export TMPDIR=/tmp/wg && mkdir -p $TMPDIR
 python3 -m unittest discover -s controlplane/tests -p 'test_*.py'             # expect 89 OK (1 skipped)
 python3 -m unittest discover -s organelle/channels/wahgwan/tests -p 'test_*.py' # expect 113 OK
 for t in runtime/test_*.py; do python3 $t; done   # test_containment needs the excluded hermes-release tree
-node --test webui/tests/test_wahgwan_hub_ui.cjs webui/tests/test_wahgwan_setup.cjs webui/tests/test_owner_gate.mjs  # expect 58 pass
+node --test webui/tests/test_wahgwan_hub_ui.cjs webui/tests/test_wahgwan_setup.cjs webui/tests/test_owner_gate.mjs webui/tests/test_wahgwan_team.cjs  # expect 59 pass
 ```
 
 Save the results against the exact merged commit hash. Don't reuse Claude's numbers as evidence.

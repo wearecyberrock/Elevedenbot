@@ -209,11 +209,13 @@ class Application:
         if hub is None:
             return 404,{'error':'not_found'}
         resource=path[len('/v1/wahgwan/'):]
-        if resource in ('desk','staff-grants','handoffs','handoff-replies'):
+        if resource in ('desk','staff-grants','handoffs','handoff-replies','team-members'):
             if env.get('QUERY_STRING'):
                 raise ValueError('Team query fields prohibited')
             if resource=='desk' and method=='GET':
                 return 200,{'desk':hub.desk(actor)}
+            if resource=='team-members' and method=='GET':
+                return 200,{'members':self.store.team_members(actor)}
             if resource=='staff-grants' and method=='POST':
                 return 200,{'grant':hub.set_staff_grant(actor,body)}
             if resource=='handoffs' and method=='POST':

@@ -112,7 +112,7 @@
  function invalidate() {epoch++; teamRevision++; teamBusy=false; clearSecrets(); for (const controller of pending) controller.abort(); pending.clear();}
  function closeSession(preserveOAuth=false) {
   invalidate(); if(!preserveOAuth)sessionStorage.removeItem('wahgwan.oauth.context'); user=null; accounts=[];bots=[];messages=[];selected='';botId='';busy=false;drafts.clear();conversationDrafts.clear();
-  teamData=null; $('team-panel')?.remove();
+  teamData=null; teamMembers=[]; $('team-panel')?.remove();
   $('workspace').hidden=true; delete document.body.dataset.ready;
   for(const id of ['account-list','bot-list','conversation-list','messages','account-setup','bot-setup','composer-slot','connection-setup']) $(id)?.replaceChildren();
   $('account-select').replaceChildren(); $('identity').textContent='Session closed in this view.';
@@ -173,7 +173,7 @@
   } catch(error) {report(error);}
  }
  // Team state is an explicitly refreshed canonical snapshot, not a live subscription.
- let teamData=null,teamBusy=false,teamRevision=0;
+ let teamData=null,teamBusy=false,teamRevision=0,teamMembers=[];
  // One request identity per composed reply: retries and double clicks stay idempotent server-side.
  const reply={lane:'',request:'',recipient:'',text:''};
  function buildTeam() {
@@ -342,7 +342,10 @@
   const controls=$('team-controls');controls.replaceChildren();
   if(!botId){controls.append(el('p','Select a bot to manage its team and handoffs.'));return;}
   if(user?.role==='client') {
-   const input=field(controls,'Canonical staff account ID (same business only)','staff-user-id');input.required=false;input.autocomplete='off';
+   // Same-business staff from the server; ids are never typed or taken from the browser.
+   const input=field(controls,'Staff member (same business only)','staff-user-id','select');input.required=false;
+   option(input,'',teamMembers.length?'Choose a staff member':'No enrolled staff loaded · refresh team access');
+   for(const member of teamMembers)option(input,member.id,member.display_name+(member.enabled?'':' · Disabled (remove only)'));
    controls.append(el('p','Staff must first enroll through the private account invitation flow. This does not create users or change roles.','muted'));
    for(const [id,label,enabled]of [['grant-staff','Grant bot access',true],['revoke-staff','Remove bot access',false]]){
     const button=el('button',label);button.id=id;button.type='button';button.disabled=teamBusy;
@@ -400,9 +403,10 @@
   $('team-status').dataset.loaded='false';$('team-status').textContent='Checking canonical team access…';renderTeam();$('refresh-team').disabled=true;
   try {
    if(action){await api('wahgwan/'+action,'POST',body);if(!current())return;done?.();}
-   const {desk}=await api('wahgwan/desk');if(!current())return;
+   const [{desk},memberData]=await Promise.all([api('wahgwan/desk'),user.role==='client'?api('wahgwan/team-members'):Promise.resolve({members:[]})]);if(!current())return;
    if(!desk||!['bots','accounts','messages','grants','handoffs'].every(k=>Array.isArray(desk[k])))throw Error('Team state could not be verified. Refresh before retrying.');
-   teamData=desk;
+   if(!Array.isArray(memberData.members)||!memberData.members.every(m=>typeof m.id==='string'&&typeof m.display_name==='string'&&typeof m.enabled==='boolean'))throw Error('Staff list could not be verified. Refresh before retrying.');
+   teamData=desk;teamMembers=memberData.members;
    if(user.role==='staff'){
     saveDraft();accounts=desk.accounts;bots=desk.bots;
     if(!accounts.some(a=>a.id===selected))selected='';
@@ -412,7 +416,7 @@
    $('team-status').textContent='Canonical team snapshot verified · Not a live subscription or delivery confirmation.';
    $('team-status').dataset.loaded='true';
   }catch(error){if(current()&&error.name!=='AbortError'){
-   teamData=null;
+   teamData=null;teamMembers=[];
    if(user.role==='staff'){accounts=[];bots=[];messages=[];selected='';botId='';drafts.clear();conversationDrafts.clear();renderAccounts();renderBots();restoreDraft();renderMessages();}
    $('team-status').textContent='Team change/read not confirmed. Refresh access before retrying. '+error.message;
   }}finally{if(current()){teamBusy=false;$('refresh-team').disabled=false;renderTeam();}}

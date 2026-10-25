@@ -67,6 +67,7 @@ async function fixture(options = {}) {
   else if(url.pathname.endsWith('/deliveries')) data={deliveries:state.deliveries};
   else if(/\/deliveries\/[^/]+\/confirm$/.test(url.pathname)) {state.confirms.push({path:url.pathname,body});data={delivery:{}};}
   else if(url.pathname.endsWith('/desk')) data={desk:state.desk};
+  else if(url.pathname.endsWith('/team-members')) data={members:options.members||[]};
   else if(url.pathname.endsWith('/handoffs')) data={handoff:{...body}};
   else if(url.pathname.endsWith('/handoff-replies')) {
    state.replies.push(body);await sleep(options.replyDelay||0);
