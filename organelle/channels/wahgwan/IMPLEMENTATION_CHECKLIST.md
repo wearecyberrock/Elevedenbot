@@ -132,6 +132,14 @@ Each item below maps to source and an acceptance oracle in ORIGINAL_FEATURE_PARI
 
 ## Execution ownership and safety
 
+### t_0bbcb2ef recovery verification (current source, not full parity closure)
+
+- R04/R05: current real temporary HTTPS setup/callback tests pass, including same-account stale-response ordering, fresh canonical identity, one-time OAuth exchange and logout. Private operator-app provision/load and actual disposable nginx query-log suppression tests pass. The nginx snippet is staged only and still requires independent configuration review and ingress-log policy before real authorization; production wiring was not changed.
+- R06/R07: 70 serialized browser/gate checks, 146 control-plane tests, 149 hub tests and 28 auth checks pass on the recovered deploy source (backend rerun after fd9dc3c6). Team HTTPS tests now additionally prove transcript-free staff handoff navigation, resolve/archive reopening, grant removal, and a delayed canonical desk response after logout. Dark desktop and 320px screenshots were inspected. Full product parity remains unchecked.
+- F32: staged UI now includes Needs human / Resolved archive, preserves correct account/bot selection even without a transcript, and labels resolved waits as ended. Backend future-only/uncertain-lane behavior is unchanged and covered by passing existing suites. No real send/receipt or worker resume is claimed.
+- F01–F64: see the current-source verification addendum in ORIGINAL_FEATURE_PARITY.md. Remaining original-feature gaps are explicit, not authorized omissions. Broader configuration/customer UI is currently tested with intercepted API fixtures, not all exercised against actual HTTP.
+- Evidence: `04-setup-ui-result.md`, `04-recovery-source.sha256`, `04-recovery-browser-verified.log`, `04-recovery-controlplane-final.log`, `04-recovery-hub-final.log`, `04-recovery-auth.log` in the authorized private build evidence directory. This card is not marked done solely from suite counts. No deployment, account authorization, production restart, billing, commit or publication was performed by this run.
+
 - Broker worker owns runtime/authority/broker implementation; frontend worker owns its named UI assets/browser fixtures only. Shared backend changes remain serialized at integration.
 - Downstream full UI integration waits for both broker and frontend review acceptance. Routing, review, deployment and real acceptance remain explicit queue gates.
 - No account authorization, existing client session migration, real message send, billing change or owner-key fallback is implied by this checklist.

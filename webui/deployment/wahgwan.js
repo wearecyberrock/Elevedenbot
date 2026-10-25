@@ -33,11 +33,11 @@
   if(!scoped.length) $('bot-list').append(el('p',selected ? 'No bot metadata for this account.' : 'Choose an account to view its bots.'));
   renderStudio();
  }
- // Staff have no composer; their selection must name a loaded conversation of the selected bot.
+ // Staff selection must name a loaded message or canonical handoff for the selected bot/account.
  let deskConversation='';
  function currentConversation() {
   if($('conversation'))return $('conversation').value.trim();
-  return messages.some(m=>m.bot_id===botId&&m.conversation_id===deskConversation)?deskConversation:'';
+  return messages.some(m=>m.account_id===selected&&m.bot_id===botId&&m.conversation_id===deskConversation)||teamData?.handoffs?.some(h=>h.account_id===selected&&h.bot_id===botId&&h.conversation_id===deskConversation)?deskConversation:'';
  }
  function renderMessages() {
   $('messages').replaceChildren(); $('conversation-list').replaceChildren();
@@ -390,7 +390,7 @@
   const conversation=currentConversation();
   if(!conversation){controls.append(el('p','Choose or enter a conversation ID for handoff controls.'));return;}
   const handoff=teamData?.handoffs?.find(h=>h.bot_id===botId&&h.conversation_id===conversation);
-  const waited=handoff&&Number.isInteger(handoff.wait_seconds)?' · '+(handoff.first_reply_at?'First reply after ':'Waiting ')+Math.floor(handoff.wait_seconds/60)+' min'+(handoff.overdue?' · Overdue':''):'';
+  const waited=handoff&&Number.isInteger(handoff.wait_seconds)?' · '+waitText(handoff):'';
   const status=el('p',handoff?handoff.status+' · '+(handoff.ai_paused?'AI paused':'Future AI admission allowed')+(handoff.assignee_id?' · Staff: '+handoff.assignee_id:'')+waited+' (as of last refresh)':'No handoff loaded. Refresh before changing state.','notice');status.id='handoff-status';controls.append(status);
   if(handoff)controls.append(el('p',handoff.reason+' · '+new Date(handoff.updated_at*1000).toLocaleString(),'muted'));
   const reason=field(controls,'Reason for handoff change','handoff-reason');reason.maxLength=512;reason.autocomplete='off';
@@ -537,7 +537,7 @@
    article.append(header,el('h3',bot.label||bot.id),el('p',(account?.label||'Unknown account')+' · '+channelName(account?.channel),'muted'),open);box.append(article);
   }
  }
- function waitText(h){return Number.isInteger(h.wait_seconds)?(h.first_reply_at?'First reply after ':'Waiting ')+Math.floor(h.wait_seconds/60)+' min'+(h.overdue?' · Overdue':''):'';}
+ function waitText(h){return Number.isInteger(h.wait_seconds)?(h.first_reply_at?'First reply after ':h.status==='resolved'?'Wait ended after ':'Waiting ')+Math.floor(h.wait_seconds/60)+' min'+(h.overdue?' · Overdue':''):'';}
  async function openHandoff(h){
   const bot=bots.find(b=>b.id===h.bot_id);if(!bot)return;
   await openBot(bot);
@@ -545,11 +545,14 @@
   show('inbox');
  }
  function renderHandoffList(){
-  const list=$('handoff-list');if(!list)return;list.replaceChildren();
+  const list=$('handoff-list');if(!list)return;
+  const filter=$('handoff-filter')?.value||'active';list.replaceChildren();
   if(off.has('team')){list.append(el('p','Handoffs: '+offText,'muted'));return;}
   if(!teamData){list.append(el('p','Refresh to load the handoffs your account can see.','muted'));return;}
-  const rows=(teamData.handoffs||[]).filter(h=>h.ai_paused);
-  if(!rows.length){list.append(el('p','No conversations are waiting for a person.','muted'));return;}
+  const select=field(list,'Handoff view','handoff-filter','select');select.required=false;
+  option(select,'active','Needs human');option(select,'resolved','Resolved archive');select.value=filter;select.onchange=renderHandoffList;
+  const rows=(teamData.handoffs||[]).filter(h=>filter==='resolved'?h.status==='resolved':h.ai_paused);
+  if(!rows.length){list.append(el('p',filter==='resolved'?'No resolved handoffs in the loaded team snapshot.':'No conversations are waiting for a person.','muted'));return;}
   for(const h of rows)card(list,h.conversation_id,[h.status,bots.find(b=>b.id===h.bot_id)?.label,h.assignee_id?'Staff: '+h.assignee_id:'Unassigned',waitText(h)].filter(Boolean).join(' · '),false,()=>openHandoff(h).catch(report));
  }
  $('refresh-handoffs').addEventListener('click',()=>runTeam());

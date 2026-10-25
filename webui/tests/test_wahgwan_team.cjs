@@ -50,3 +50,55 @@ test('owner grants exact bot; staff claims handoff; revoke clears canonical desk
  await staff.click('#logout');await staff.waitForFunction(()=>location.pathname==='/assimilis-login');
  await owner.close();await staff.close();
 });
+test('staff opens a transcript-free handoff and finds its resolved archive',async()=>{
+ const owner=await page(),staff=await page('staff');
+ await choose(owner);await refresh(owner);
+ await owner.select('#staff-user-id',info.staff);await mutation(owner,'#grant-staff');
+ await owner.$eval('#conversation',e=>{e.value='no-transcript';e.dispatchEvent(new Event('change'));});
+ await owner.type('#handoff-reason','Review without a local transcript');await mutation(owner,'#open-handoff');
+ await refresh(staff);
+ await staff.click('nav button[data-view="handoffs"]');
+ await staff.waitForSelector('#handoff-list button');
+ await staff.evaluate(()=>[...document.querySelectorAll('#handoff-list button')].find(b=>b.textContent.includes('no-transcript')).click());
+ await staff.waitForSelector('#claim-handoff');
+ assert.doesNotMatch(await staff.$eval('#messages',e=>e.textContent),/Synthetic support/,'does not show a different conversation');
+ await staff.type('#handoff-reason','Taking this request');await mutation(staff,'#claim-handoff');
+ await staff.type('#handoff-reason','Resolved offline');await mutation(staff,'#resolve-handoff');
+ await staff.click('nav button[data-view="handoffs"]');
+ await staff.select('#handoff-filter','resolved');
+ await staff.waitForFunction(()=>[...document.querySelectorAll('#handoff-list button')].some(b=>b.textContent.includes('no-transcript')));
+ assert.doesNotMatch(await staff.$eval('#handoff-list',e=>e.textContent),/Waiting \d/,'resolved work is not still waiting');
+ await staff.emulateMediaFeatures([{name:'prefers-color-scheme',value:'dark'}]);
+ for(const [width,height,name]of [[1440,1000,'desktop'],[320,812,'mobile']]){
+  await staff.setViewport({width,height});
+  await staff.$eval('#handoff-filter',e=>e.scrollIntoView({block:'center'}));
+  assert.equal(await staff.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(await staff.$eval('#handoff-filter',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}),true);
+  await staff.screenshot({path:require('node:os').tmpdir()+'/wahgwan-archive-'+name+'.png',fullPage:true});
+ }
+ await staff.evaluate(()=>[...document.querySelectorAll('#handoff-list button')].find(b=>b.textContent.includes('no-transcript')).click());
+ assert.match(await staff.$eval('#handoff-status',e=>e.textContent),/resolved.*Future AI admission allowed/);
+ await owner.close();await staff.close();
+});
+test('delayed canonical desk cannot repopulate handoffs after logout',async()=>{
+ const p=await page('staff');await refresh(p);
+ await p.evaluate(()=>{
+  const original=window.fetch.bind(window);let release;
+  const gate=new Promise(r=>release=r);window.releaseDesk=release;
+  window.fetch=async(url,options)=>{
+   const response=await original(url,options);
+   if(String(url).endsWith('/wahgwan/desk')){await response.clone().text();window.deskHeld=true;await gate;window.deskReturned=true;}
+   return response;
+  };
+ });
+ await p.click('#refresh-team');await p.waitForFunction(()=>window.deskHeld);
+ // Hold navigation only so the old document's continuation can be examined.
+ await p.setRequestInterception(true);p.on('request',r=>r.isNavigationRequest()&&r.url().endsWith('/assimilis-login')?r.respond({status:204}):r.continue());
+ await p.click('#logout');await p.waitForFunction(()=>document.querySelector('#workspace').hidden);
+ await p.evaluate(()=>window.releaseDesk());await p.waitForFunction(()=>window.deskReturned);
+ await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+ assert.equal(await p.$$eval('#handoff-list button',es=>es.length),0);
+ assert.equal(await p.$('#team-panel'),null);
+ assert.equal(await p.$eval('#workspace',e=>e.hidden),true);
+ await p.close();
+});

@@ -104,6 +104,36 @@ Each row is an OPEN acceptance item, not a checked/implemented feature. Six colu
 
 ## Three-source compatible capability map
 
+### t_0bbcb2ef current-source verification addendum
+
+The discovery rows above intentionally retain their original snapshot and source citations. They are not a current absence inventory. Recovery against deploy HEAD 81906e5c preserved later committed R07–R14/UI/engine work. This run changed only handoff selection/archive presentation and its browser tests, plus acceptance documentation. No deployment or live account action occurred. Detailed commands, failures, hashes and limitations: private evidence `04-setup-ui-result.md` and `04-recovery-source.sha256` under the authorized build evidence directory.
+
+Current independently executed evidence: 146 control-plane tests, 149 hub tests, 70 serialized browser/gate tests, 28 neighboring auth checks; all pass. Backend suites were rerun after another process committed fd9dc3c6 during verification; the 14 setup/team manifest files were unchanged. Browser evidence is mixed: setup/team use a real disposable HTTPS Application/Store/HubStore/vault and local synthetic provider; broader inbox controls use intercepted API fixtures. Neither category proves live provider behavior. Actual disposable nginx log-policy and masked operator-app provisioning tests are included in the control-plane run. No full F-row acceptance is silently closed by these suite totals.
+
+| IDs | Tested status / remaining acceptance |
+|---|---|
+| F01–F03 | Staged cards/initials, role navigation, system-preference light/dark, errors/logout and bounded layouts pass current browser tests. Dark desktop/320px archive screenshots inspected. Logo/live counts and full contextual help remain open. |
+| F04, F07 | Quick-create industry/company template and sanitized logo upload/apply remain implementation gaps; not owner-approved deferments. |
+| F05–F06, F47 | Clean clone, revision-checked settings, approved playbook versions/restore are covered by current hub/control-plane and intercepted UI tests. Actual configuration UI against real HTTP and full knowledge-asset workflow still need acceptance. |
+| F08–F10 | Settings/capability reasons and admission tests pass; measured spend reservation, provider usage/cooldown and complete run-history product remain open. |
+| F11–F12 | Canonical grants/staff picker, scoped desk, claim/revoke and logout pass real HTTPS/browser tests. Existing scope/Origin/disabled/revocation/race suites pass. Invitations use canonical accounts; no legacy credentials imported. Live subscription revocation is not claimed. |
+| F13–F21 | Scoped metadata/setup/switching and connector races pass. Real active phones, start/stop/reconnect/QR/history and backup/restore remain routing/release/authorization gates. No fake connected badge or QR. |
+| F22–F23, F27 | Local scoped ID search, selection/drafts, stale fencing and desktop/mobile internal scrolling pass browser tests. Full paged provider history/counts remain open. |
+| F24–F26 | Later source has customer stage/flags and directory UI; only scoped source paths and existing suites exercised. Full conversation filter matrix, unread/recency, day grouping and staff-label rendering not accepted. |
+| F28–F30, F33, F35 | Persisted wait/overdue/response, atomic grant/claim/reassignment, human-reply/AI fencing, pause and holding-policy tests pass current hub/control-plane suites. Live worker integration and actual recipient delivery remain downstream. |
+| F31 | Linked-phone human/echo recognition remains gated on an approved isolated linked adapter; no existing client auth copied. |
+| F32 | New real HTTPS regression opens a staff handoff without any transcript, claims/resolves it, finds it in Resolved archive and reopens correct controls. Resolved wait labels no longer say still waiting. Backend future-only resume/restart/uncertain-lane tests pass. Live runtime resume remains downstream. |
+| F34, F36–F40 | Later source implements checked customer data, export/deletion/tombstones and handoff controls; hub/control-plane and intercepted UI checks pass. Complete escalation/notifications, playbook-inclusive backup and real-HTTP customer UI acceptance remain open. |
+| F41–F46 | External sync, policy/inference continuity, transcription/classification and payment evidence workflow remain open or routing-gated. Stored media/ingress fixture tests do not satisfy these whole features. |
+| F48–F50 | Learning/simulation/evaluation product acceptance remains open; automatic spending/promotion remains off and needs D3 authorization. |
+| F51–F52 | Later committed engine command/verified-number source preserved; this run does not independently accept its engine suite. No phone-name or command grants creator authority. |
+| F53–F55, F60 | Campaign/follow-up scheduling stays unaccepted; consent, scoped approval, policy/budget and D2/D3 gates remain. No root cron or arbitrary-send passthrough added. |
+| F56–F57 | Current dispatch/coordinator/window/fairness/recovery suites pass offline. Actual send/receipt throughput, spending and sustained load remain downstream. |
+| F58–F59, F62 | Canonical role/Host/Origin tests pass; no root-token route, global transcript editor or Prime bridge imported. Scoped system UI is not host power control. |
+| F61, F63–F64 | Optional audible attention alerts, full abuse-policy UX and durable authorized rollout cohort acceptance remain open. No automatic notifications, model spend or cohort expansion was authorized here. |
+
+All 64 IDs remain in the finite contract. Partial staged evidence is not a product-ready badge or an owner-approved omission. Independent review must resolve remaining card scope and query-log configuration before enabling authorization; broader feature acceptance remains explicit in IMPLEMENTATION_CHECKLIST.md.
+
 Original Wha Gwan obligations are F01–F64 above; the following are source options/new product requirements, not proof the original supported every transport.
 
 | Capability | Reviewed source and current seam | Integration / acceptance gate | Provenance |
