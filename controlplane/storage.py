@@ -112,6 +112,15 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
  def users(self,actor):
   self.require_developer(actor)
   with self.db() as d:return [self.public(r) for r in d.execute('SELECT * FROM users ORDER BY created_at')]
+ def team_members(self,actor):
+  """Business-owner staff picker, never the platform user/credential directory."""
+  with self.db() as d:
+   d.execute('BEGIN IMMEDIATE')
+   user=d.execute('SELECT role,tenant_id,enabled FROM users WHERE id=?',(actor.get('id'),)).fetchone()
+   if not user or user['enabled']!=1 or user['role']!='client' or not user['tenant_id']:
+    raise PermissionError('Business owner required')
+   return [dict(id=row['id'],display_name=row['display_name'],enabled=row['enabled']==1)
+           for row in d.execute("SELECT id,display_name,enabled FROM users WHERE role='staff' AND tenant_id=? ORDER BY created_at",(user['tenant_id'],))]
  def authenticate(self,username,password):
   with self.db() as d:r=d.execute('SELECT * FROM users WHERE username=?',(str(username),)).fetchone()
   valid_password=isinstance(password,str) and 12<=len(password)<=128

@@ -29,8 +29,7 @@ async function fixture(options = {}) {
  const calls = [], unexpected = [], pageErrors = [];
  page.setDefaultTimeout(5000);
  page.on('pageerror',error=>pageErrors.push(error.message));
- const state = {accounts: options.accounts || [], bots: options.bots || [], messages: options.messages || [], replies: [],
-  desk: options.desk || {bots:options.bots||[],accounts:options.accounts||[],messages:options.messages||[],grants:[],handoffs:[]}};
+ const state = {accounts: options.accounts || [], bots: options.bots || [], messages: options.messages || []};
  await page.setRequestInterception(true);
  page.on('request', async req => {
   const url = new URL(req.url());
@@ -51,11 +50,6 @@ async function fixture(options = {}) {
   } else if(url.pathname.endsWith('/messages')) {
    if(body) {const message={id:'local-message',...body,status:'queued_local'};state.messages.push(message);data={message};}
    else {if(options.delayAccount === url.searchParams.get('account_id')) await sleep(400);data={messages:state.messages.filter(m => m.account_id === url.searchParams.get('account_id'))};}
-  } else if(url.pathname.endsWith('/desk')) data={desk:state.desk};
-  else if(url.pathname.endsWith('/handoffs')) data={handoff:{...body}};
-  else if(url.pathname.endsWith('/handoff-replies')) {
-   state.replies.push(body);await sleep(options.replyDelay||0);
-   if(state.replies.length<=(options.rejectReplies||0)) {status=409;data={error:'conflict'};} else data={delivery:{id:'op-1',status:'approved',origin:'human'}};
   } else if(url.pathname.endsWith('/logout')) data={ok:true};
   else {status=404;data={error:'Unexpected fixture API'};}
   if(options.delayPost && body && url.pathname.endsWith('/messages')) await sleep(400);
@@ -156,78 +150,10 @@ test('anonymous session redirects before any workspace API is requested',async()
  const {page,calls}=await fixture({anonymous:true});try{await page.waitForFunction(()=>location.pathname==='/assimilis-login');assert.deepEqual(calls.map(c=>c.path),['/assimilis-api/v1/me']);}finally{await page.close();}
 });
 test('staff readiness has no hidden creator grants or account CRUD requests',async()=>{
- const {page,calls}=await fixture({user:{username:'Staff',role:'staff',enabled:true,status:'Display label',tenant_id:'staff-tenant',is_creator:true,workspace:{role:'developer'}}});try{await ready(page);assert.equal(await page.$('#account-form'),null);assert.equal(await page.$('#bot-form'),null);assert.equal(await page.$('#composer'),null);assert.equal(await page.$eval('#staff-notice',e=>e.hidden),false);assert.deepEqual(calls.map(c=>c.path.split('/').pop()),['me','status','desk']);assert.match(await page.$eval('#identity',e=>e.textContent),/staff-tenant/);assert.doesNotMatch(await page.$eval('#identity',e=>e.textContent),/attacker/);}finally{await page.close();}
+ const {page,calls}=await fixture({user:{username:'Staff',role:'staff',enabled:true,status:'Display label',tenant_id:'staff-tenant',is_creator:true,workspace:{role:'developer'}}});try{await ready(page);assert.equal(await page.$('#account-form'),null);assert.equal(await page.$('#bot-form'),null);assert.equal(await page.$('#composer'),null);assert.equal(await page.$eval('#staff-notice',e=>e.hidden),false);assert.deepEqual(calls.map(c=>c.path),['/assimilis-api/v1/me','/assimilis-api/v1/wahgwan/status','/assimilis-api/v1/wahgwan/desk']);assert.match(await page.$eval('#staff-notice',e=>e.textContent),/not enabled/);assert.match(await page.$eval('#identity',e=>e.textContent),/staff-tenant/);assert.doesNotMatch(await page.$eval('#identity',e=>e.textContent),/attacker/);}finally{await page.close();}
 });
 for(const role of ['client','admin','developer']) test(`${role} uses only server-derived tenant scope without creator tools`,async()=>{
  const {page,calls}=await fixture({user:{username:'Scoped',role,enabled:true,status:'Display label',tenant_id:role==='admin'?null:'server-'+role,workspace:{tenant_id:'not-authority'}}});try{await ready(page);const identity=await page.$eval('#identity',e=>e.textContent);assert.match(identity,role==='admin'?/Personal workspace \(server-scoped\)/:new RegExp('server-'+role));assert.doesNotMatch(identity,/attacker|not-authority/);assert.equal(await page.$('[name=tenant_id]'),null);assert.ok(calls.every(c=>!c.query.includes('tenant')&&!c.path.includes('invites')));assert.equal(await page.$('[data-creator]'),null);}finally{await page.close();}
-});
-const deskAccount={id:'a',label:'Phone',channel:'whatsapp',connection_mode:'cloud'};
-const deskBot={id:'bot-a',account_id:'a',label:'Reception'};
-const deskMessage={id:'m1',account_id:'a',bot_id:'bot-a',conversation_id:'chat-1',text:'Need a person',status:'queued_local'};
-const held=(assignee_id)=>({bot_id:'bot-a',account_id:'a',conversation_id:'chat-1',status:assignee_id?'assigned':'waiting',assignee_id,ai_paused:true,version:2,reason:'Help',updated_at:1});
-const staffDesk=(assignee_id)=>({bots:[deskBot],accounts:[deskAccount],messages:[deskMessage],grants:[],handoffs:[held(assignee_id)]});
-async function openDeskConversation(page){
- await page.select('#account-select','a');
- await page.waitForFunction(()=>[...document.querySelectorAll('#bot-list button')].some(b=>b.textContent.includes('Reception')));
- await page.evaluate(()=>[...document.querySelectorAll('#bot-list button')].find(b=>b.textContent.includes('Reception')).click());
- await page.waitForFunction(()=>[...document.querySelectorAll('#conversation-list button')].some(b=>b.textContent.includes('chat-1')));
- await page.evaluate(()=>[...document.querySelectorAll('#conversation-list button')].find(b=>b.textContent.includes('chat-1')).click());
- await page.waitForFunction(()=>document.querySelector('#handoff-status')?.textContent.includes('assigned'));
-}
-const staffUser={id:'staff-1',username:'Staff',role:'staff',enabled:true,status:'Display label',tenant_id:'t'};
-test('assigned staff reply sends once per composed reply and retries keep the request identity',async()=>{
- const {page,state}=await fixture({user:staffUser,desk:staffDesk('staff-1'),replyDelay:300,rejectReplies:1});
- try{
-  await ready(page);await openDeskConversation(page);
-  await page.type('#reply-recipient','+18765550101');await page.type('#reply-text','On it <b>now</b>');
-  await page.$eval('#send-reply',b=>{b.click();b.click();});
-  await page.waitForFunction(()=>document.querySelector('#team-status').textContent.includes('not confirmed'));
-  assert.equal(state.replies.length,1);
-  assert.match(state.replies[0].request_id,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
-  assert.equal(await page.$('#send-reply'),null,'failed change must not leave controls on an unverified snapshot');
-  await page.click('#refresh-team');await page.waitForFunction(()=>document.querySelector('#team-status').dataset.loaded==='true');
-  await openDeskConversation(page);
-  assert.equal(await page.$eval('#reply-text',e=>e.value),'On it <b>now</b>');
-  await page.click('#send-reply');
-  await page.waitForFunction(()=>document.querySelector('#team-status').dataset.loaded==='true');
-  assert.equal(state.replies.length,2);
-  assert.deepEqual(state.replies[1],{...state.replies[0]});
-  assert.deepEqual(Object.keys(state.replies[1]).sort(),['bot_id','conversation_id','recipient','request_id','text']);
-  assert.equal(state.replies[1].text,'On it <b>now</b>');
-  assert.equal(await page.$eval('#reply-text',e=>e.value),'');
-  assert.equal(await page.$eval('#reply-recipient',e=>e.value),'+18765550101');
-  await page.type('#reply-text','Second answer');await page.click('#send-reply');
-  await page.waitForFunction(()=>document.querySelector('#team-status').dataset.loaded==='true'&&document.querySelector('#reply-text').value==='');
-  assert.notEqual(state.replies[2].request_id,state.replies[1].request_id);
- }finally{await page.close();}
-});
-test('handoff wait and overdue state are shown from the server snapshot',async()=>{
- const desk=staffDesk('staff-1');Object.assign(desk.handoffs[0],{wait_seconds:545,overdue:true,first_reply_at:null});
- const {page}=await fixture({user:staffUser,desk});
- try{await ready(page);await openDeskConversation(page);assert.match(await page.$eval('#handoff-status',e=>e.textContent),/Waiting 9 min · Overdue \(as of last refresh\)/);}finally{await page.close();}
-});
-test('staff without the assignment get no reply or claim controls',async()=>{
- const {page,calls}=await fixture({user:staffUser,desk:staffDesk('peer')});
- try{await ready(page);await openDeskConversation(page);assert.equal(await page.$('#send-reply'),null);assert.equal(await page.$('#claim-handoff'),null);assert.equal(await page.$('#resolve-handoff'),null);assert.ok(calls.every(c=>!c.path.endsWith('/handoff-replies')));}finally{await page.close();}
-});
-test('owner reassigns an assigned handoff and replies only while it is unassigned',async()=>{
- for(const [assignee,replyVisible] of [['staff-1',false],[null,true]]){
-  const {page,calls}=await fixture({accounts:[deskAccount],bots:[deskBot],messages:[deskMessage],desk:staffDesk(assignee)});
-  try{
-   await ready(page);await page.click('#refresh-team');await page.waitForFunction(()=>document.querySelector('#team-status').dataset.loaded==='true');
-   await page.select('#account-select','a');
-   await page.waitForFunction(()=>!!document.querySelector('#conversation'));
-   await page.evaluate(()=>[...document.querySelectorAll('#bot-list button')].find(b=>b.textContent.includes('Reception')).click());
-   await page.waitForFunction(()=>[...document.querySelectorAll('#conversation-list button')].some(b=>b.textContent.includes('chat-1')));
-   await page.evaluate(()=>[...document.querySelectorAll('#conversation-list button')].find(b=>b.textContent.includes('chat-1')).click());
-   await page.waitForFunction(()=>!!document.querySelector('#assign-handoff'));
-   assert.equal(!!await page.$('#send-reply'),replyVisible);
-   await page.type('#handoff-reason','Peer covers this');await page.type('#assign-staff-id','peer');await page.click('#assign-handoff');
-   await page.waitForFunction(()=>document.querySelector('#team-status').dataset.loaded==='true');
-   const change=calls.find(c=>c.path.endsWith('/handoffs')&&c.body);
-   assert.deepEqual(change.body,{bot_id:'bot-a',conversation_id:'chat-1',action:'assign',version:2,reason:'Peer covers this',assignee_id:'peer'});
-  }finally{await page.close();}
- }
 });
 test('unknown role fails closed despite client-side developer hints',async()=>{
  const {page,calls}=await fixture({user:{username:'Unknown',role:'owner',enabled:true,status:'Display label',tenant_id:'t'}});try{await page.waitForFunction(()=>document.querySelector('#error').textContent.length>0);assert.equal(await page.$eval('#workspace',e=>e.hidden),true);assert.equal(calls.length,1);assert.equal(await page.$('#account-form'),null);}finally{await page.close();}

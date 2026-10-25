@@ -66,7 +66,7 @@ def main():
             raise LookupError('Account unavailable')
         vault = ConnectorVault(root / 'vault', store.user, account)
         controls = {'disabled': False, 'delay': 0, 'provider_failure': False}
-        counts = {'cloud': 0, 'exchange': 0, 'profile': 0}
+        counts = {'cloud': 0, 'exchange': 0, 'profile': 0, 'landing_with_cookie': 0, 'landing_without_cookie': 0}
         class Provider(BaseHTTPRequestHandler):
             def log_message(self, *args): pass
             def do_GET(self): self.respond()
@@ -119,6 +119,8 @@ def main():
             if env.get('HTTP_HOST') != expected or (env.get('HTTP_ORIGIN') not in (None, local)):
                 return reply(start, '403 Forbidden', {'error': 'fixture origin denied'})
             path = env['PATH_INFO']
+            if path == CALLBACK:
+                counts['landing_with_cookie' if env.get('HTTP_COOKIE') else 'landing_without_cookie'] += 1
             if path == '/__fixture/login':
                 idx = 1 if env['QUERY_STRING'] == 'bob' else 0
                 identity = staff if env['QUERY_STRING'] == 'staff' else users[idx]

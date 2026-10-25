@@ -151,22 +151,24 @@ test('foreign accounts are absent and cannot configure; stale verification canno
  await select(p,info.cloud);await p.click('#verify-connection');await p.click('#logout');await p.waitForFunction(()=>location.pathname==='/assimilis-login');await sleep(700);
  assert.equal(await p.$('#connection-setup'),null);
 });
-test('callback scrubs auth query, requires fresh canonical login and uses real manager exchange only once',async()=>{
+test('Strict-cookie cross-site callback lands without cookie, scrubs query and exchanges once using fresh same-origin auth',async()=>{
  const p=await page();
  await select(p,info.mail);
  let authorization;
  // Synthetic Google landing only: no request ever reaches Google.
  await p.setRequestInterception(true);
- p.on('request',r=>{if(new URL(r.url()).origin===info.origin)return r.continue();if(r.isNavigationRequest()&&new URL(r.url()).origin==='https://accounts.google.com'){authorization=r.url();return r.respond({status:200,contentType:'text/html',body:'<title>Synthetic authorization landing</title>'});}return r.abort();});
+ p.on('request',r=>{if(new URL(r.url()).origin===info.origin)return r.continue();if(r.isNavigationRequest()&&new URL(r.url()).origin==='https://accounts.google.com'){authorization=r.url();const target=info.origin+'/wahgwan-oauth-callback?code=synthetic-code&state='+new URL(authorization).searchParams.get('state');return r.respond({status:200,contentType:'text/html',body:'<title>Synthetic authorization landing</title><a id="return-to-app" href="'+target+'">Return to first-party setup</a>'});}return r.abort();});
  await Promise.all([p.waitForNavigation(),p.click('#start-oauth')]);
- const state=new URL(authorization).searchParams.get('state');
-
- await p.goto(info.origin+'/wahgwan-oauth-callback?code=synthetic-code&state='+state);
+ assert.equal(new URL(authorization).origin,'https://accounts.google.com');
+ const landings=await (await fetch(info.origin+'/__fixture/counts')).json();
+ await Promise.all([p.waitForNavigation(),p.click('#return-to-app')]);
  await p.waitForFunction(()=>document.querySelector('#callback-status')?.textContent.includes('Account identity verified'));
  assert.equal(new URL(p.url()).search,'');
  assert.equal(await p.evaluate(()=>sessionStorage.getItem('wahgwan.oauth.context')),null);
  assert.doesNotMatch(await p.$eval('body',e=>e.innerText),/synthetic-code|SYNTHETIC|state=/);
  const before=await (await fetch(info.origin+'/__fixture/counts')).json();
+ assert.equal(before.landing_without_cookie,landings.landing_without_cookie+1,'Strict cookie must not be needed for the cross-site landing document');
+ assert.equal(before.landing_with_cookie,landings.landing_with_cookie);
  await p.reload();await p.waitForFunction(()=>document.querySelector('#callback-status').textContent.includes('Restart'));
  const after=await (await fetch(info.origin+'/__fixture/counts')).json();assert.equal(after.exchange,before.exchange);
 });

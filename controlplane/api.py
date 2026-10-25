@@ -186,17 +186,29 @@ class Application:
         if hub is None:
             return 404,{'error':'not_found'}
         resource=path[len('/v1/wahgwan/'):]
-        if resource in ('desk','staff-grants','handoffs','handoff-replies'):
+        if resource in ('bot-edit','bot-clone','bot-versions'):
+            if env.get('QUERY_STRING'):
+                raise ValueError('Bot query fields prohibited')
+            if method!='POST':
+                return 405,{'error':'method_not_allowed'}
+            if resource=='bot-edit':
+                return 200,{'bot':hub.edit_bot(actor,body)}
+            if resource=='bot-clone':
+                return 201,{'bot':hub.clone_bot(actor,body)}
+            hub._fields(body,('bot_id',))
+            hub._text(body['bot_id'])
+            return 200,{'versions':hub.bot_versions(actor,body['bot_id'])}
+        if resource in ('desk','staff-grants','handoffs','team-members'):
             if env.get('QUERY_STRING'):
                 raise ValueError('Team query fields prohibited')
             if resource=='desk' and method=='GET':
                 return 200,{'desk':hub.desk(actor)}
+            if resource=='team-members' and method=='GET':
+                return 200,{'members':self.store.team_members(actor)}
             if resource=='staff-grants' and method=='POST':
                 return 200,{'grant':hub.set_staff_grant(actor,body)}
             if resource=='handoffs' and method=='POST':
                 return 200,{'handoff':hub.change_handoff(actor,body)}
-            if resource=='handoff-replies' and method=='POST':
-                return 201,{'delivery':hub.human_reply(actor,body)}
             return 405,{'error':'method_not_allowed'}
         readers={'status':hub.status,'accounts':hub.accounts,'bots':hub.bots}
         if method=='GET' and resource in readers:
