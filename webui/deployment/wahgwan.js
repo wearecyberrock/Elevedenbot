@@ -31,6 +31,53 @@
   for(const bot of scoped) {if($('bot-select')) option($('bot-select'),bot.id,bot.label || bot.id); card($('bot-list'),bot.label || bot.id,'Bot metadata · Runtime unavailable',bot.id===botId,()=>changeBot(bot.id),true);}
   if($('bot-select')) $('bot-select').value=botId;
   if(!scoped.length) $('bot-list').append(el('p',selected ? 'No bot metadata for this account.' : 'Choose an account to view its bots.'));
+  renderBotSettings();
+ }
+ let metadataBusy=false;
+ function renderBotSettings() {
+  $('bot-settings')?.remove();
+  const bot=bots.find(b=>b.id===botId&&b.account_id===selected);
+  if(!canEdit()||!bot)return;
+  const box=el('details');box.id='bot-settings';box.append(el('summary','Bot metadata · versions & clean copy'));
+  const status=el('p','Metadata only. No runtime starts or provider changes. Settle pending local/send work before editing.','muted');status.id='bot-metadata-status';status.setAttribute('role','status');box.append(status);
+  const form=el('form');form.id='edit-bot-form';
+  const label=field(form,'Reviewed bot label','edit-bot-label'),playbook=field(form,'Reviewed instructions · no credentials','edit-bot-playbook','textarea');
+  label.value=bot.label;playbook.value=bot.playbook;playbook.maxLength=65536;playbook.required=false;
+  const save=el('button','Save reviewed metadata');save.type='submit';save.id='save-bot-edit';form.append(save);box.append(form);
+  const history=el('button','Load checked version history');history.id='load-bot-versions';history.type='button';box.append(history);
+  const versions=el('div');versions.id='bot-version-list';box.append(versions);
+  const cloneForm=el('form'),cloneLabel=field(cloneForm,'New clean copy label','clone-label');
+  const clone=el('button','Create clean disconnected copy');clone.id='clone-bot';clone.type='submit';cloneForm.append(clone);box.append(cloneForm);
+  box.append(el('p','A clean copy gets a new disconnected account. Credentials, conversations, grants and handoffs are never copied. History selection only fills the review form; Save is required.','muted'));
+  $('bot-setup').append(box);
+  const run=async(action,body)=>{
+   if(metadataBusy)return;const generation=epoch,id=bot.id;metadataBusy=true;
+   const current=()=>generation===epoch&&id===botId&&!!user;
+   for(const button of box.querySelectorAll('button'))button.disabled=true;
+   status.textContent='Checking metadata…';
+   try {
+    const result=await api('wahgwan/'+action,'POST',body);if(!current())return;
+    if(action==='bot-versions'){
+     if(!Array.isArray(result.versions)||!result.versions.every(v=>v.id===id&&Number.isInteger(v.version)&&typeof v.playbook==='string'&&typeof v.label==='string'))throw Error('Version history not verified.');
+     versions.replaceChildren();for(const version of result.versions){const button=el('button','Review version '+version.version);button.type='button';button.onclick=()=>{label.value=version.label;playbook.value=version.playbook;status.textContent='Version '+version.version+' loaded for review only. Save explicitly to make a new metadata version.';};versions.append(button);}status.textContent='Checked version history verified. No active runtime changes.';
+    }else{
+     const [accountData,botData]=await Promise.all([api('wahgwan/accounts'),api('wahgwan/bots')]);if(!current())return;
+     const saved=botData.bots?.find(b=>b.id===result.bot?.id);
+     if(!saved||!Array.isArray(accountData.accounts)||!accountData.accounts.some(a=>a.id===saved.account_id)||saved.label!==result.bot.label||saved.playbook!==result.bot.playbook||saved.version!==result.bot.version)throw Error('Metadata write not verified. Refresh before retrying.');
+     accounts=accountData.accounts;bots=botData.bots;
+     if(action==='bot-clone'){
+      const navigation=changeAccount(saved.account_id),navigationEpoch=epoch;
+      await navigation;if(!user||navigationEpoch!==epoch||selected!==saved.account_id)return;
+      changeBot(saved.id);
+     }else renderBots();
+     $('bot-settings').open=true;$('bot-metadata-status').textContent='Metadata version '+saved.version+' verified · Not connected; no runtime started.';
+    }
+   }catch(error){if(current()&&error.name!=='AbortError')status.textContent='Metadata change/read not confirmed. Refresh before retrying. '+error.message;}
+   finally{if(current()){metadataBusy=false;for(const button of box.querySelectorAll('button'))button.disabled=false;}}
+  };
+  form.onsubmit=event=>{event.preventDefault();if(form.reportValidity())run('bot-edit',{bot_id:bot.id,version:bot.version||1,label:label.value.trim(),playbook:playbook.value});};
+  cloneForm.onsubmit=event=>{event.preventDefault();if(cloneForm.reportValidity())run('bot-clone',{bot_id:bot.id,label:cloneLabel.value.trim()});};
+  history.onclick=()=>run('bot-versions',{bot_id:bot.id});
  }
  function renderMessages() {
   $('messages').replaceChildren(); $('conversation-list').replaceChildren();
@@ -94,10 +141,19 @@
  }
  $('account-select').addEventListener('change',event=>changeAccount(event.target.value));
  const pending = new Set();
- function invalidate() {epoch++; teamRevision++; teamBusy=false; clearSecrets(); for (const controller of pending) controller.abort(); pending.clear();}
+ function invalidate() {
+  epoch++;
+  if(metadataBusy){
+   for(const button of document.querySelectorAll('#bot-settings button'))button.disabled=false;
+   if($('bot-metadata-status'))$('bot-metadata-status').textContent='Context changed. Previous metadata change/read not confirmed; refresh before retrying.';
+  }
+  metadataBusy=false;teamRevision++;teamBusy=false;
+  if($('refresh-team'))$('refresh-team').disabled=false;
+  clearSecrets();for(const controller of pending)controller.abort();pending.clear();
+ }
  function closeSession(preserveOAuth=false) {
   invalidate(); if(!preserveOAuth)sessionStorage.removeItem('wahgwan.oauth.context'); user=null; accounts=[];bots=[];messages=[];selected='';botId='';busy=false;drafts.clear();conversationDrafts.clear();
-  teamData=null; $('team-panel')?.remove();
+  teamData=null; teamMembers=[]; $('team-panel')?.remove();
   $('workspace').hidden=true; delete document.body.dataset.ready;
   for(const id of ['account-list','bot-list','conversation-list','messages','account-setup','bot-setup','composer-slot','connection-setup']) $(id)?.replaceChildren();
   $('account-select').replaceChildren(); $('identity').textContent='Session closed in this view.';
@@ -118,7 +174,7 @@
    }
    const data = response.status === 204 ? {} : await response.json();
    if (generation !== epoch) throw new DOMException('Stale request','AbortError');
-   if (!response.ok) throw Error((response.status === 429 ? 'Configured local capacity reached. ' : response.status === 409 ? 'Local event conflict. Refresh before retrying. ' : '') + (typeof data.error === 'string' ? data.error : 'Request failed (' + response.status + ').'));
+   if (!response.ok) throw Object.assign(Error((response.status === 429 ? 'Configured local capacity reached. ' : response.status === 409 ? 'Local event conflict. Refresh before retrying. ' : '') + (typeof data.error === 'string' ? data.error : 'Request failed (' + response.status + ').')),{status:response.status});
    return data;
   } finally {pending.delete(controller);}
  }
@@ -141,12 +197,17 @@
     if(!Array.isArray(accountData.accounts)||!Array.isArray(botData.bots)) throw Error('Workspace response could not be verified.');
     accounts=accountData.accounts; bots=botData.bots; buildEditor(); renderAccounts(); renderBots(); updateQueue();
    } else {
-    const {desk}=await api('wahgwan/desk');
+    let desk;
+    try {desk=(await api('wahgwan/desk')).desk;}catch(error){if(![404,503].includes(error.status))throw error;}
+    if(!desk){
+     $('staff-notice').hidden=false;$('staff-notice').textContent='Readiness only: team desk is not enabled on this server. No bot access is confirmed.';$('account-select').disabled=true;
+    }else{
     if(!desk||!Array.isArray(desk.bots)||!Array.isArray(desk.accounts)||!Array.isArray(desk.messages))throw Error('Staff desk could not be verified.');
     teamData=desk;accounts=desk.accounts;bots=desk.bots;buildEditor();
     $('account-setup').replaceChildren();$('bot-setup').replaceChildren();
     $('staff-notice').hidden=false;$('staff-notice').textContent='Assigned bots only. Read and handoff controls; no connector setup, bot changes or customer sends. Refresh team access to check revocation.';
     renderAccounts();renderBots();updateQueue();
+    }
    }
    buildTeam();renderTeam();
    $('readiness').textContent = 'Not connected · ' + status.status.transports_active + ' active transports. Customer runtime: ' + (status.status.customer_runtime_available ? 'reported available; local queue only here.' : 'unavailable.');
@@ -158,7 +219,7 @@
   } catch(error) {report(error);}
  }
  // Team state is an explicitly refreshed canonical snapshot, not a live subscription.
- let teamData=null,teamBusy=false,teamRevision=0;
+ let teamData=null,teamBusy=false,teamRevision=0,teamMembers=[];
  function buildTeam() {
   const panel=el('section');panel.id='team-panel';panel.append(el('h2','Team & human handoff'));
   const status=el('p','Refresh team access to load canonical grants and handoffs.','muted');status.id='team-status';status.setAttribute('role','status');panel.append(status);
@@ -170,7 +231,9 @@
   const controls=$('team-controls');controls.replaceChildren();
   if(!botId){controls.append(el('p','Select a bot to manage its team and handoffs.'));return;}
   if(user?.role==='client') {
-   const input=field(controls,'Canonical staff account ID (same business only)','staff-user-id');input.required=false;input.autocomplete='off';
+   const input=field(controls,'Staff member · this business only','staff-user-id','select');input.required=false;
+   option(input,'','Choose enrolled staff');
+   for(const member of teamMembers)option(input,member.id,member.display_name+(member.enabled?'':' · Disabled (remove only)'));
    controls.append(el('p','Staff must first enroll through the private account invitation flow. This does not create users or change roles.','muted'));
    for(const [id,label,enabled]of [['grant-staff','Grant bot access',true],['revoke-staff','Remove bot access',false]]){
     const button=el('button',label);button.id=id;button.type='button';button.disabled=teamBusy;
@@ -184,7 +247,12 @@
   const handoff=teamData?.handoffs?.find(h=>h.bot_id===botId&&h.conversation_id===conversation);
   const status=el('p',handoff?handoff.status+' · '+(handoff.ai_paused?'AI paused':'Future AI admission allowed')+(handoff.assignee_id?' · Staff: '+handoff.assignee_id:''):'No handoff loaded. Refresh before changing state.','notice');status.id='handoff-status';controls.append(status);
   if(handoff)controls.append(el('p',handoff.reason+' · '+new Date(handoff.updated_at*1000).toLocaleString(),'muted'));
+  if(handoff){const timer=el('p',(handoff.ai_paused?'Waiting: ':'Resolved after: ')+handoff.wait_seconds+' seconds'+(handoff.overdue?' · Overdue (8 minutes)':'')+' · Refresh snapshot; no confirmed staff delivery is recorded.','muted');timer.id='handoff-timer';controls.append(timer);}
   const reason=field(controls,'Reason for handoff change','handoff-reason');reason.maxLength=512;reason.autocomplete='off';
+  if(handoff?.ai_paused&&user?.role==='client'){
+   const assign=el('button','Assign / reassign selected staff');assign.type='button';assign.id='assign-handoff';assign.disabled=teamBusy;
+   assign.onclick=()=>{const assignee_id=$('staff-user-id').value;if(assignee_id&&reason.value.trim())runTeam('handoffs',{bot_id:botId,conversation_id:conversation,action:'assign',assignee_id,version:handoff.version,reason:reason.value.trim()});};controls.append(assign);
+  }
   const actions=handoff?.ai_paused?[["claim","Claim for myself"],["resolve","Resolve · future work only"]]:[['open','Needs human · pause AI']];
   for(const [action,label]of actions){
    if(action==='claim'&&(user?.role!=='staff'||handoff?.assignee_id))continue;
@@ -193,6 +261,9 @@
    button.onclick=()=>{if(reason.value.trim())runTeam('handoffs',{bot_id:botId,conversation_id:conversation,action,version:handoff?.version||0,reason:reason.value.trim()});};controls.append(button);
   }
   controls.append(el('p','Handoff cancels unstarted lane work; started sends remain uncertain. Resolve never replays held work. No human reply is sent by these controls.','muted'));
+  const audit=el('details');audit.id='team-audit';audit.append(el('summary','Recent scoped handoff audit'));
+  for(const entry of (teamData?.audit||[]).filter(a=>a.bot_id===botId&&a.conversation_id===conversation))audit.append(el('p',entry.event+' · '+new Date(entry.at*1000).toLocaleString()+' · Actor: '+entry.actor_id,'muted'));
+  controls.append(audit);
  }
  async function runTeam(action,body) {
   if(teamBusy)return;
@@ -201,13 +272,16 @@
   $('team-status').dataset.loaded='false';$('team-status').textContent='Checking canonical team access…';renderTeam();$('refresh-team').disabled=true;
   try {
    if(action){await api('wahgwan/'+action,'POST',body);if(!current())return;}
-   const {desk}=await api('wahgwan/desk');if(!current())return;
+   const [deskData,memberData]=await Promise.all([api('wahgwan/desk'),user.role==='client'?api('wahgwan/team-members'):Promise.resolve({members:[]})]);if(!current())return;
+   const {desk}=deskData;
    if(!desk||!['bots','accounts','messages','grants','handoffs'].every(k=>Array.isArray(desk[k])))throw Error('Team state could not be verified. Refresh before retrying.');
+   if(!Array.isArray(memberData.members)||!memberData.members.every(m=>typeof m.id==='string'&&typeof m.display_name==='string'&&typeof m.enabled==='boolean'))throw Error('Staff membership could not be verified.');
+   teamMembers=memberData.members;
    teamData=desk;
    if(user.role==='staff'){
     saveDraft();accounts=desk.accounts;bots=desk.bots;
     if(!accounts.some(a=>a.id===selected))selected='';
-    if(!bots.some(b=>b.id===botId))botId='';
+    if(!bots.some(b=>b.id===botId)){botId='';drafts.clear();conversationDrafts.clear();}
     messages=desk.messages.filter(m=>m.account_id===selected);renderAccounts();renderBots();restoreDraft();renderMessages();
    }
    $('team-status').textContent='Canonical team snapshot verified · Not a live subscription or delivery confirmation.';

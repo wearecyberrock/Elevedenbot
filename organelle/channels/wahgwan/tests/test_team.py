@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import sqlite3
+import threading
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -103,6 +105,77 @@ class TeamTests(unittest.TestCase):
                 self.grant(who)
         with self.assertRaises(PermissionError):
             self.store.set_staff_grant(self.staff, dict(bot_id=self.bot['id'],user_id='peer',enabled=True))
+
+    def test_real_lock_wait_rechecks_staff_disable_tenant_and_grant_revocation(self):
+        self.grant()
+        self.handoff()
+        for change in ('disable','tenant','grant'):
+            with self.subTest(change=change):
+                self.users['staff'].update(enabled=True,tenant_id='one')
+                self.grant()
+                preflight = threading.Event()
+                def resolve(uid):
+                    result = dict(self.users[uid])
+                    if uid == 'staff': preflight.set()
+                    return result
+                self.store.resolve_user = resolve
+                lock = sqlite3.connect(self.store.path)
+                lock.execute('BEGIN IMMEDIATE')
+                pool = concurrent.futures.ThreadPoolExecutor(1)
+                try:
+                    future = pool.submit(self.store.change_handoff,self.staff,dict(bot_id=self.bot['id'],
+                        conversation_id='chat',action='claim',version=1,reason='Race'))
+                    self.assertTrue(preflight.wait(3))
+                    if change == 'disable': self.users['staff']['enabled'] = False
+                    elif change == 'tenant': self.users['staff']['tenant_id'] = 'two'
+                    else: lock.execute('DELETE FROM staff_grants WHERE user_id=?',('staff',))
+                    lock.commit()
+                    with self.assertRaises(PermissionError): future.result(5)
+                finally:
+                    lock.close(); pool.shutdown(wait=True)
+                    self.store.resolve_user = self.users.get
+        self.assertEqual(self.store.desk(self.owner)['handoffs'][0]['version'],1)
+
+    def test_foreign_bots_unknown_fields_bool_versions_and_assignee_escalation_denied(self):
+        self.grant()
+        opened = self.handoff()
+        base = dict(bot_id=self.bot['id'],conversation_id='chat',action='assign',version=opened['version'],reason='Reassign')
+        for who in ('foreign','admin','owner'):
+            with self.assertRaises(PermissionError):
+                self.store.change_handoff(self.owner,dict(base,assignee_id=who))
+        with self.assertRaises((PermissionError, LookupError)):
+            self.store.change_handoff({'id':'other'},dict(base,assignee_id='staff'))
+        for field in ({'verified':True},{'version':True},{'ai_paused':False},{'tenant_id':'one'}):
+            with self.assertRaises(ValueError):
+                self.store.change_handoff(self.owner,dict(base,assignee_id='staff',**field))
+        assigned = self.store.change_handoff(self.owner,dict(base,assignee_id='staff'))
+        self.assertEqual(assigned['assignee_id'],'staff')
+        self.users['staff']['enabled'] = False
+        with self.assertRaises(PermissionError):self.store.desk(self.staff)
+
+    def test_grants_exclude_sibling_bot_history_and_account_settings(self):
+        sibling = self.store.create_bot(self.owner,dict(label='Secret bot',account_id=self.account['id'],playbook='Never staff'))
+        self.store.enqueue(self.owner,dict(account_id=self.account['id'],bot_id=sibling['id'],conversation_id='chat',event_id='secret',text='SIBLING PRIVATE'))
+        self.grant()
+        self.assertEqual(self.store.desk(self.staff)['messages'],[])
+        with self.assertRaises(PermissionError):self.store.accounts(self.staff)
+        with self.assertRaises(PermissionError):self.store.enqueue(self.staff,dict())
+
+    def test_wait_timer_and_audit_are_scoped_and_survive_restart(self):
+        from unittest.mock import patch
+        self.grant()
+        with patch('hub.team.time.time',return_value=1000):opened=self.handoff()
+        with patch('hub.team.time.time',return_value=1481):
+            desk=self.store.desk(self.owner)
+        self.assertEqual(desk['handoffs'][0]['wait_seconds'],481)
+        self.assertTrue(desk['handoffs'][0]['overdue'])
+        self.assertEqual(desk['audit'][-1]['event'],'handoff_open')
+        self.assertEqual(self.store.desk({'id':'other'})['audit'],[])
+        self.assertTrue(all(row['event'].startswith('handoff_') for row in self.store.desk(self.staff)['audit']))
+        self.handoff('resolve',opened['version'])
+        reopened=HubStore(self.store.root,self.users.get).desk(self.owner)
+        self.assertFalse(reopened['handoffs'][0]['overdue'])
+        self.assertEqual(reopened['audit'][-1]['event'],'handoff_resolve')
 
 
 if __name__ == '__main__':

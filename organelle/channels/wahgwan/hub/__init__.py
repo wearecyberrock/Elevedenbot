@@ -21,8 +21,9 @@ class CapacityError(ValueError):
 
 from .dispatch import DispatchMethods
 from .team import TeamMethods
+from .bot_config import BotConfigMethods
 
-class HubStore(DispatchMethods, TeamMethods):
+class HubStore(DispatchMethods, TeamMethods, BotConfigMethods):
     def __init__(self, root, resolve_user, *, max_accounts=64, max_bots=256,
                  max_pending=256, max_payload_bytes=65536,
                  max_active_per_scope=4, max_active_per_account=1):
@@ -56,6 +57,7 @@ class HubStore(DispatchMethods, TeamMethods):
                 UNIQUE(scope, account_id, conversation_id, event_id))''')
             self._dispatch_init(db)
             self._team_init(db)
+            self._bot_config_init(db)
 
     def _safe_paths(self):
         for path in (*reversed(self.root.parents), self.root):

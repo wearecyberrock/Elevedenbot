@@ -19,16 +19,16 @@ Already separately verified: staged dispatch core, encrypted vault/OAuth state, 
   - State: PASS staged UI — frontend independent review completed; parent browser/backend regressions exited 0. No live authorization or production deployment.
   - Acceptance: Owned-account save/verify/disconnect and OAuth start/complete use real authenticated backend contracts; secrets never returned or stored in browser.
 - [x] **R05 — First-party OAuth callback landing**
-  - State: PASS staged callback — authenticated completion and security regressions passed. Operator configuration/deployment and real authorization remain separate gates.
+  - State: PASS staged callback snapshot — real-browser cross-site Strict-cookie landing verified without the cookie; authenticated same-origin exchange passed. Private operator provisioning and scoped nginx log-policy fixtures pass. Independent config review, public routing and real authorization remain separate gates. See 04-setup-ui-result.md.
   - Acceptance: Strip callback query, verify fresh login/account binding, complete with authenticated same-origin POST; no anonymous exchange/open redirect.
 - [ ] **R06 — Original inbox ergonomics and accessible mobile layout**
   - State: PARTIAL — setup/mobile/draft regressions passed; broader inbox integration remains open.
   - Acceptance: Preserve green/dark style, account/bot switching, scoped search, drafts, independent scrolling, keyboard access and reachable composer; real screenshots.
 - [ ] **R07 — Staff grants, assignments and human handoff**
-  - State: ACTIVE — gateway-owned worker t_0bbcb2ef, run 153; finite staff-grants/handoff slice first, with actual permission/revocation/race tests.
+  - State: PARTIAL, t_0bbcb2ef — canonical staff picker/grants, projected desk, atomic claim/reassignment, overdue/audit and future-only resolve implemented and fixture-tested. Human reply/delivery-confirmed timer and generation-coordinator integration remain open. Final regression rerun blocked by host memory pressure; see 04-setup-ui-result.md.
   - Acceptance: Backend-enforced business/bot grants, atomic claim/reassignment, removal/revocation, human-reply-versus-AI race and resume-without-backlog-replay.
 - [ ] **R08 — Bot configuration, approved playbook/version and business controls**
-  - State: QUEUED — t_0bbcb2ef.
+  - State: PARTIAL, t_0bbcb2ef — scoped metadata edit, clean disconnected clone, hash-checked version history and explicit review/save restore implemented. Unsettled local/send work blocks edits. Provider/model, money budgets, operational toggles and broader business controls remain open; no active-runtime edits are enabled.
   - Acceptance: Scoped edit/clone/version rules, provider selection and truthful capability states; never clone credentials/history or overwrite approved client behavior.
 - [ ] **R09 — Verified WhatsApp and Gmail inbound routing**
   - State: QUEUED — t_229d944c.
