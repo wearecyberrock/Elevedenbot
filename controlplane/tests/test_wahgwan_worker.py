@@ -281,7 +281,19 @@ class WorkerTests(unittest.TestCase):
     @unittest.skipUnless(os.geteuid() == 0, 'Root-owned configuration boundary fixture')
     def test_server_owned_configuration_is_disabled_by_default_and_has_no_adapter_fallback(self):
         from wahgwan_worker import load_config, build_from_config
-        config = self.root / 'worker.json'
+        # TMPDIR sits under world-writable /tmp, which the boundary rightly
+        # refuses; the fixture needs a root-owned chain with no writable ancestor.
+        def server_owned(path):
+            return all(p.lstat().st_uid == 0 and not p.lstat().st_mode & 0o022
+                       for p in (path, *path.parents))
+        base = next((Path(c) for c in ('/run', '/root') if Path(c).is_dir() and server_owned(Path(c))), None)
+        if base is None:
+            self.skipTest('No server-owned directory for the configuration fixture')
+        owned = tempfile.TemporaryDirectory(dir=base)
+        self.addCleanup(owned.cleanup)
+        root = Path(owned.name)
+        root.chmod(0o700)
+        config = root / 'worker.json'
         config.write_text(json.dumps(dict(enabled=False, adapter=None, scopes=[])))
         config.chmod(0o600)
         with self.assertRaisesRegex(ValueError, 'disabled'):
@@ -295,7 +307,7 @@ class WorkerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'server-owned'):
             load_config(config)
         config.chmod(0o600)
-        link = self.root / 'linked.json'
+        link = root / 'linked.json'
         link.symlink_to(config)
         with self.assertRaises(ValueError):
             load_config(link)
