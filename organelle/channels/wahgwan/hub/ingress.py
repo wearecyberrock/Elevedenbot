@@ -17,6 +17,7 @@ class IngressMethods:
     _apply_receipt: Any
     _maybe_hold: Any
     _attachment: Any
+    _tombstoned: Any
 
     @staticmethod
     def _ingress_init(db):
@@ -79,7 +80,8 @@ class IngressMethods:
                     result['rejected'] += 1
                     continue
                 key = (scope, account_id, conversation, 'wa:' + identifier)
-                if db.execute('SELECT 1 FROM messages WHERE scope=? AND account_id=? AND conversation_id=? AND event_id=?', key).fetchone():
+                if (db.execute('SELECT 1 FROM messages WHERE scope=? AND account_id=? AND conversation_id=? AND event_id=?', key).fetchone()
+                        or self._tombstoned(db, scope, account_id, conversation, key[3])):
                     result['duplicates'] += 1
                     continue
                 self._budget(db, scope, 'messages', 'max_pending')

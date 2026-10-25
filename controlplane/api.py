@@ -98,6 +98,11 @@ class Application:
                 action = '/'.join(connector_parts[4:])
                 status,payload = self.connectors.response(actor,method,connector_parts[3],action,body)
                 return self.reply(start_response,status,payload,headers)
+            if self.hub is not None and method=='GET' and path=='/v1/wahgwan/customers.csv' and not env.get('QUERY_STRING'):
+                data=self.hub.customers_csv(actor).encode()
+                start_response('200 OK',[('Content-Type','text/csv; charset=utf-8'),('Content-Length',str(len(data))),('Cache-Control','no-store'),
+                               ('X-Content-Type-Options','nosniff'),('Content-Disposition','attachment; filename="customers.csv"')])
+                return [data]
             media=path.strip('/').split('/')
             if (self.hub is not None and method=='GET' and len(media)==6 and media[:3]==['v1','wahgwan','messages']
                     and media[4]=='attachments' and media[5].isdigit() and not env.get('QUERY_STRING')):
@@ -233,6 +238,21 @@ class Application:
             if action in {*getters,*posters,'clone'}:
                 return 405,{'error':'method_not_allowed'}
             return 404,{'error':'not_found'}
+        if resource=='customers' and method=='GET':
+            query=parse_qs(env.get('QUERY_STRING',''),keep_blank_values=True,max_num_fields=8)
+            if set(query)-{'query','account_id','offset','limit'} or any(len(v)>1 for v in query.values()):
+                raise ValueError('Invalid customer filter')
+            filters={key:values[0] for key,values in query.items()}
+            for key in ('offset','limit'):
+                if key in filters:
+                    if not filters[key].isdigit():raise ValueError('Invalid page')
+                    filters[key]=int(filters[key])
+            return 200,hub.customers(actor,filters)
+        if resource in ('customers/correct','customers/delete') and method=='POST':
+            action=hub.correct_customer if resource.endswith('correct') else hub.delete_customer
+            return 200,{'customer' if resource.endswith('correct') else 'deleted':action(actor,body)}
+        if resource=='export' and method=='GET' and not env.get('QUERY_STRING'):
+            return 200,{'export':hub.export_snapshot(actor)}
         if len(parts)==3 and parts[0]=='deliveries' and parts[2]=='confirm':
             if method!='POST':
                 return 405,{'error':'method_not_allowed'}

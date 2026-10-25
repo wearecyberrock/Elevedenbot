@@ -29,7 +29,7 @@ async function fixture(options = {}) {
  const calls = [], unexpected = [], pageErrors = [];
  page.setDefaultTimeout(5000);
  page.on('pageerror',error=>pageErrors.push(error.message));
- const state = {accounts: options.accounts || [], bots: options.bots || [], messages: options.messages || [], replies: [], configs: options.configs || {}, configWrites: [], deliveries: options.deliveries || [], confirms: [],
+ const state = {accounts: options.accounts || [], bots: options.bots || [], messages: options.messages || [], replies: [], configs: options.configs || {}, configWrites: [], deliveries: options.deliveries || [], confirms: [], customers: options.customers || [], customerQueries: [], customerWrites: [],
   desk: options.desk || {bots:options.bots||[],accounts:options.accounts||[],messages:options.messages||[],grants:[],handoffs:[]}};
  await page.setRequestInterception(true);
  page.on('request', async req => {
@@ -59,7 +59,9 @@ async function fixture(options = {}) {
    else if(action==='versions') data={versions:Array.from({length:config.playbook_version},(_,n)=>({version:n+1}))};
    else if(action==='clone') {const bot={...config,...body,id:'clone-bot',enabled:false};state.bots.push(bot);status=201;data={bot};}
    else data={bot:config};
-  } else if(url.pathname.endsWith('/deliveries')) data={deliveries:state.deliveries};
+  } else if(url.pathname.endsWith('/customers')) {state.customerQueries.push(url.search);data={total:state.customers.length,customers:state.customers.filter(c=>!url.searchParams.get('query')||c.address.includes(url.searchParams.get('query')))};}
+  else if(/\/customers\/(correct|delete)$/.test(url.pathname)) {state.customerWrites.push({path:url.pathname.split('/').pop(),body});if(url.pathname.endsWith('delete'))state.customers=[];data={};}
+  else if(url.pathname.endsWith('/deliveries')) data={deliveries:state.deliveries};
   else if(/\/deliveries\/[^/]+\/confirm$/.test(url.pathname)) {state.confirms.push({path:url.pathname,body});data={delivery:{}};}
   else if(url.pathname.endsWith('/desk')) data={desk:state.desk};
   else if(url.pathname.endsWith('/handoffs')) data={handoff:{...body}};
@@ -237,7 +239,7 @@ test('attachments show honest status and only stored media is downloadable',asyn
 });
 test('staff without the assignment get no reply or claim controls',async()=>{
  const {page,calls}=await fixture({user:staffUser,desk:staffDesk('peer')});
- try{await ready(page);await openDeskConversation(page);assert.equal(await page.$('#bot-readiness'),null);assert.ok(calls.every(c=>!/\/bots\//.test(c.path)));assert.equal(await page.$('#send-reply'),null);assert.equal(await page.$('#claim-handoff'),null);assert.equal(await page.$('#resolve-handoff'),null);assert.ok(calls.every(c=>!c.path.endsWith('/handoff-replies')));}finally{await page.close();}
+ try{await ready(page);await openDeskConversation(page);assert.equal(await page.$('#bot-readiness'),null);assert.ok(calls.every(c=>!/\/bots\/|\/customers/.test(c.path)));assert.equal(await page.$('#customers-panel'),null);assert.equal(await page.$('#send-reply'),null);assert.equal(await page.$('#claim-handoff'),null);assert.equal(await page.$('#resolve-handoff'),null);assert.ok(calls.every(c=>!c.path.endsWith('/handoff-replies')));}finally{await page.close();}
 });
 test('owner reassigns an assigned handoff and replies only while it is unassigned',async()=>{
  for(const [assignee,replyVisible] of [['staff-1',false],[null,true]]){
@@ -295,6 +297,24 @@ test('recent sends show honest outcomes and uncertain sends need a person to con
   await page.click('.confirm-delivery[data-delivered=false]');
   await page.waitForFunction(()=>!!document.querySelector('#save-settings')&&!document.querySelector('#save-settings').disabled);
   assert.deepEqual(state.confirms,[{path:'/assimilis-api/v1/wahgwan/deliveries/d2/confirm',body:{delivered:false}}]);
+ }finally{await page.close();}
+});
+test('owner customer directory corrects details and deletes only after typed confirmation',async()=>{
+ const customers=[{account_id:'a',conversation_id:'wa:+18765550101',address:'+18765550101',first_seen:1,last_seen:2,message_count:3,name:null,stage:null,notes:null}];
+ const {page,state,calls}=await fixture({accounts:[deskAccount],bots:[deskBot],customers});
+ try{
+  await ready(page);await page.waitForFunction(()=>document.querySelectorAll('#customer-list button').length===1);
+  assert.match(await page.$eval('#customer-list',e=>e.textContent),/\+18765550101.*3 messages/);
+  await page.click('#customer-list button');await page.type('#customer-name','Ann Brown');await page.select('#customer-stage','won');
+  await page.click('#save-customer');await page.waitForFunction(()=>!!document.querySelector('#save-customer')&&!document.querySelector('#save-customer').disabled);
+  assert.deepEqual(state.customerWrites[0],{path:'correct',body:{account_id:'a',conversation_id:'wa:+18765550101',notes:'',name:'Ann Brown',stage:'won'}});
+  await page.type('#delete-confirm','+1876');await page.click('#delete-customer');
+  assert.equal(state.customerWrites.length,1,'partial confirmation must not delete');
+  await page.type('#delete-confirm','5550101');await page.click('#delete-customer');
+  await page.waitForFunction(()=>document.querySelector('#customer-list').textContent.includes('No customers yet'));
+  assert.deepEqual(state.customerWrites[1],{path:'delete',body:{account_id:'a',conversation_id:'wa:+18765550101',confirm:'+18765550101'}});
+  assert.equal(await page.$eval('#export-csv',e=>e.getAttribute('href')),'/assimilis-api/v1/wahgwan/customers.csv');
+  assert.ok(calls.every(c=>!c.query.includes('tenant')));
  }finally{await page.close();}
 });
 test('unknown role fails closed despite client-side developer hints',async()=>{

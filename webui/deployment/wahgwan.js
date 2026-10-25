@@ -163,7 +163,7 @@
     $('staff-notice').hidden=false;$('staff-notice').textContent='Assigned bots only. Read, handoff and assigned human-reply controls; no connector setup or bot changes. Refresh team access to check revocation.';
     renderAccounts();renderBots();updateQueue();
    }
-   buildTeam();renderTeam();
+   buildTeam();renderTeam();if(canEdit()){buildCustomers();loadCustomers();}
    $('readiness').textContent = 'Not connected · ' + status.status.transports_active + ' active transports. Customer runtime: ' + (status.status.customer_runtime_available ? 'reported available; local queue only here.' : 'unavailable.');
    const limits=status.status.capacity || {};
    const names={max_accounts:'Account slots',max_bots:'Bot slots',max_pending:'Local pending records',max_payload_bytes:'Bytes per local envelope'};
@@ -182,6 +182,54 @@
   const refresh=el('button','Refresh team access');refresh.id='refresh-team';refresh.type='button';refresh.onclick=()=>runTeam();panel.append(refresh);
   const controls=el('div');controls.id='team-controls';panel.append(controls);$('bot-setup').after(panel);
   const config=el('section');config.id='bot-config';$('bot-setup').after(config);
+ }
+ // Owner-only customer directory; facts are verified or owner-checked, never inferred.
+ let customerData=null,customerKey='',customerBusy=false;
+ const customerId=c=>c.account_id+'\n'+c.conversation_id;
+ function buildCustomers() {
+  const panel=el('section');panel.id='customers-panel';panel.append(el('h2','Customers'));
+  const search=field(panel,'Search customers by number, name or message','customer-search');search.type='search';search.required=false;search.autocomplete='off';
+  search.oninput=()=>loadCustomers();
+  const list=el('div',undefined,'list');list.id='customer-list';const detail=el('div');detail.id='customer-detail';
+  const exports=el('p','Exports: ','muted');
+  for(const [id,label,path]of [['export-json','Full export (JSON)','wahgwan/export'],['export-csv','Customer ledger (CSV)','wahgwan/customers.csv']]){const link=el('a',label);link.id=id;link.href=base+path;link.setAttribute('download','');exports.append(link,' ');}
+  panel.append(list,detail,exports);document.querySelector('.accounts').append(panel);
+ }
+ async function loadCustomers() {
+  const generation=epoch,query=$('customer-search')?.value.trim()||'';
+  try{
+   const data=await api('wahgwan/customers?limit=50&query='+encodeURIComponent(query));
+   if(generation!==epoch||(($('customer-search')?.value.trim()||'')!==query))return;
+   if(!Array.isArray(data.customers))throw Error('Customer list could not be verified.');
+   customerData=data;renderCustomers();
+  }catch(error){report(error);}
+ }
+ function renderCustomers() {
+  const list=$('customer-list'),detail=$('customer-detail');if(!list)return;list.replaceChildren();detail.replaceChildren();
+  const rows=customerData?.customers||[];
+  if(!rows.length){list.append(el('p','No customers yet. Customers appear after verified inbound messages.','muted'));return;}
+  for(const c of rows)card(list,c.name||c.address,[c.name?c.address:null,c.stage,c.message_count+' messages'].filter(Boolean).join(' · '),customerId(c)===customerKey,()=>{customerKey=customerId(c);renderCustomers();});
+  if(customerData.total>rows.length)list.append(el('p','Showing '+rows.length+' of '+customerData.total+'. Search to narrow down.','muted'));
+  const c=rows.find(r=>customerId(r)===customerKey);if(!c)return;
+  detail.append(el('h2',c.address));
+  detail.append(el('p','First seen '+new Date(c.first_seen*1000).toLocaleString()+' · '+(c.corrected_by?'Details checked by '+c.corrected_by:'No checked details yet'),'muted'));
+  const name=field(detail,'Name (checked by you)','customer-name');name.required=false;name.maxLength=120;name.value=c.name||'';
+  const stage=field(detail,'Stage','customer-stage','select');stage.required=false;
+  for(const [value,label]of [['','Not set'],['new','New'],['interested','Interested'],['won','Won'],['lost','Lost'],['support','Support']])option(stage,value,label);stage.value=c.stage||'';
+  const notes=field(detail,'Notes','customer-notes','textarea');notes.required=false;notes.maxLength=2000;notes.value=c.notes||'';
+  const save=el('button','Save customer details');save.id='save-customer';save.type='button';save.disabled=customerBusy;
+  save.onclick=()=>{const body={account_id:c.account_id,conversation_id:c.conversation_id,notes:notes.value};if(name.value.trim())body.name=name.value.trim();if(stage.value)body.stage=stage.value;customerAction('customers/correct',body);};
+  detail.append(save);
+  const confirm=field(detail,'To delete, type '+c.address,'delete-confirm');confirm.required=false;confirm.autocomplete='off';
+  const remove=el('button','Delete this customer\u2019s local records');remove.id='delete-customer';remove.type='button';remove.disabled=customerBusy;
+  remove.onclick=()=>{if(confirm.value.trim()===c.address)customerAction('customers/delete',{account_id:c.account_id,conversation_id:c.conversation_id,confirm:confirm.value.trim()});};
+  detail.append(remove,el('p','Deletes records in this workspace only. Copies on the customer\u2019s phone, at WhatsApp/Meta and in earlier backups are not affected. Uncertain sends must be confirmed first.','muted'));
+ }
+ async function customerAction(path,body) {
+  if(customerBusy)return;const generation=epoch;customerBusy=true;renderCustomers();
+  try{await api('wahgwan/'+path,'POST',body);if(generation!==epoch)return;if(path.endsWith('delete'))customerKey='';}
+  catch(error){report(error);}
+  finally{if(generation===epoch){customerBusy=false;await loadCustomers();}}
  }
  // Owner-only bot policy. Edits are revision-checked; drafts never go live until approved.
  let botConfig=null,configBusy=false,configNotice='';

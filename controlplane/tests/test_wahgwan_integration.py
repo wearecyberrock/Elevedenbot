@@ -146,4 +146,31 @@ class HubHttpTests(unittest.TestCase):
   self.assertEqual(raw(1)[0],404)
   self.assertEqual(raw(0,'?download=1')[0],404)
 
+ def test_customer_directory_exports_and_deletion_over_http(self):
+  account,bot,message,payload=self.create(0)
+  hub=self.app.application.hub
+  hub.ingest_whatsapp(account['id'],[dict(event_type='inbound_message',message_id='wamid.C',**{'from':'18765550101'},type='text',text='=cmd')])
+  self.server.set_app(self.app.application)
+  status,data=self.call(0,'GET','customers?query=0101&limit=10')
+  self.assertEqual((status,data['total']),(200,1))
+  conversation=data['customers'][0]['conversation_id']
+  self.assertEqual(self.call(0,'GET','customers?tenant_id=x')[0],400)
+  self.assertEqual(self.call(0,'GET','customers?limit=abc')[0],400)
+  self.assertEqual(self.call(1,'GET','customers')[1]['total'],0)
+  target={'account_id':account['id'],'conversation_id':conversation}
+  self.assertEqual(self.call(0,'POST','customers/correct',dict(target,stage='won'))[1]['customer']['stage'],'won')
+  self.assertEqual(self.call(1,'POST','customers/correct',dict(target,stage='won'))[0],404)
+  exported=self.call(0,'GET','export')[1]['export']
+  self.assertNotIn('lease_token',json.dumps(exported))
+  connection=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=10)
+  try:
+   connection.request('GET','/v1/wahgwan/customers.csv',headers={'Host':'elevedenbot.tech','Cookie':'__Host-assimilis_account='+self.tokens[0]})
+   response=connection.getresponse();body=response.read().decode()
+   self.assertEqual((response.status,response.getheader('Content-Disposition')),(200,'attachment; filename="customers.csv"'))
+   self.assertIn("'=cmd",body)
+  finally:connection.close()
+  self.assertEqual(self.call(0,'POST','customers/delete',dict(target,confirm='wrong'))[0],400)
+  self.assertEqual(self.call(0,'POST','customers/delete',dict(target,confirm='+18765550101'))[1]['deleted']['local_only'],True)
+  self.assertEqual(self.call(0,'GET','customers')[1]['total'],0)
+
 if __name__=='__main__':unittest.main()

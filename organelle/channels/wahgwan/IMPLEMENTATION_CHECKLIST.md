@@ -43,7 +43,7 @@ Already separately verified: staged dispatch core, encrypted vault/OAuth state, 
   - State: QUEUED — t_229d944c.
   - Acceptance: Scoped start/stop/auth/QR readiness, reviewed isolated bridge and bounded recovery; never reuse client auth, fake QR, or present metadata as connected.
 - [ ] **R13 — Customer directory, conversation filters, exports and deletion**
-  - State: QUEUED — t_229d944c and full parity integration.
+  - State: PARTIAL — branch claude/r13-customers (stacked on R10). Staged owner-only directory from verified ingress (search/paging/account filter, unknown stays unknown), audited checked corrections (name/stage/notes), consistent secret-free JSON export, formula-safe CSV ledger, typed-confirmation local deletion that refuses in-progress/uncertain sends, cancels unstarted ones, removes unreferenced blobs and tombstones event keys against replay, with a local-only disclaimer. Remaining: F21 history import, F41 Sheets/webhook sync, retention schedule (R14).
   - Acceptance: Scoped CRM/search/correction and safe exports/retention, deletion tombstones; source-backed original F01–F64 acceptance stays open until evidenced.
 - [ ] **R14 — Consent, provider windows/templates, budgets, fairness and storage bounds**
   - State: QUEUED — t_229d944c and release gates.
