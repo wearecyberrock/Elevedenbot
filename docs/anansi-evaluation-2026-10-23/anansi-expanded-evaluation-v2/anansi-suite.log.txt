@@ -1,0 +1,118 @@
+
+> test
+> node --test test/*.test.mjs bench/path.test.mjs && python -I hermes-plugin/anansi/test_plugin.py && python -I hermes-plugin/anansi/test_security.py
+
+✔ benchmark entry point loads tasks from a path containing spaces and URL escapes (262.74958ms)
+✔ clean MIT skill: green, staged with provenance and its licence (22.350122ms)
+✔ poisoned skill: injection, hidden text, credential theft and raw IP are caught (7.542824ms)
+✔ MCP server with curl|sh install script: critical finding, env vars, source-run snippet (9.249578ms)
+✔ GPL command-line tool: fine to run as its own program, needs review to copy in (8.471136ms)
+✔ no licence: red, and approving without an override is refused (4.805679ms)
+✔ --mine skips the licence gate but not the scan (4.108668ms)
+✔ a leaked key is reported but never written out in full (8.492646ms)
+✔ approve -> verify -> tamper -> verify -> remove (6.397963ms)
+✔ harnessDNA: every @skill tag sits on code and every link resolves (21.644929ms)
+✔ ANANSI: recall routes, record merges, sleep surfaces, need gates, slice trims (12.993464ms)
+✔ users: passwords, chat linking, private memory and bridges (588.30094ms)
+✔ installation refuses copy-time substitution instead of recording it as verified (22.157431ms)
+✔ inspection refuses source changes while file contents are being scanned (4.194458ms)
+✔ verification detects added files even inside directories the old walk skipped (13.208185ms)
+✔ repository licence copied into a nested skill is security-scanned (3.208586ms)
+✔ intake entry points reject traversal identifiers before accessing artifacts (2.163503ms)
+✔ configured intake size limit is enforced again at adaptation and installation (5.20458ms)
+✔ unscanned repository licence carried into nested skills blocks intake (17.102872ms)
+✔ MCP adaptation stays offline and references only the reviewed local copy (5.701481ms)
+✔ approval refuses install-plan drift during owner confirmation (4.833109ms)
+✔ vendoring refuses source paths escaping the inspected tree (2.265334ms)
+✔ approval refuses destination symlink escape without touching the outside directory (5.423911ms)
+✔ inspection has complete coverage beyond the old 20000-file walk cap (3214.266236ms)
+✔ oversized actionable content is explicitly incomplete and cannot be staged (33.404993ms)
+✔ adaptation refuses source changes since inspection (3.015735ms)
+✔ approval refuses substituted staged content before writing any destination (5.748301ms)
+✔ identifier rejection: "../escape" (5.39543ms)
+✔ identifier rejection: "../../escape" (0.916762ms)
+✔ identifier rejection: "/absolute" (1.267122ms)
+✔ identifier rejection: "a/b" (0.931392ms)
+✔ identifier rejection: "a\\b" (1.051102ms)
+✔ identifier rejection: "." (1.102521ms)
+✔ identifier rejection: ".." (0.774752ms)
+✔ identifier rejection: "" (0.667101ms)
+✔ identifier rejection: "__proto__" (1.084032ms)
+✔ identifier rejection: "constructor" (0.794922ms)
+✔ identifier rejection: "bad\u0000id" (0.529881ms)
+✔ identifier rejection: undefined (0.437961ms)
+✔ page reference rejection: "p../escape" (0.473771ms)
+✔ page reference rejection: "../escape" (0.40531ms)
+✔ page reference rejection: "p1/../../escape" (0.343701ms)
+✔ page reference rejection: "p1#s../x" (0.344011ms)
+✔ page reference rejection: "p0" (0.36429ms)
+✔ page reference rejection: "p1#s0" (0.369231ms)
+✔ page reference rejection: "p1#s1#s2" (0.37054ms)
+✔ page reference rejection: "" (0.525101ms)
+✔ page reference rejection: undefined (1.418213ms)
+✔ valid identifiers preserve lossless private RAM and handoffs (8.893527ms)
+✔ RAM refuses symlink escape: anansi (1.127392ms)
+✔ RAM refuses symlink escape: anansi/ram (0.826161ms)
+✔ RAM refuses symlink escape: anansi/ram/safe (0.922772ms)
+✔ RAM refuses symlink escape: anansi/ram/safe/meta.json (1.055202ms)
+✔ RAM refuses symlink escape: anansi/ram/safe/p1.json (1.379072ms)
+✔ RAM refuses symlink escape: anansi/ram/safe/ram.md (1.485343ms)
+✔ RAM refuses symlink escape: anansi/users (0.715031ms)
+✔ RAM refuses symlink escape: anansi/users/alice (1.156853ms)
+✔ RAM refuses symlink escape: anansi/users/alice/ram (1.245042ms)
+✔ RAM refuses symlink escape: anansi/users/alice/ram/safe/meta.json (1.686873ms)
+✔ handoffs refuse symlink escape: anansi (0.795301ms)
+✔ handoffs refuse symlink escape: anansi/survive (0.714611ms)
+✔ handoffs refuse symlink escape: anansi/survive/safe.md (0.954611ms)
+✔ handoffs refuse symlink escape: anansi/survive/state.json (2.080094ms)
+✔ handoffs refuse symlink escape: anansi/survive.md (1.506132ms)
+✔ auto handoff refuses linked RAM metadata reads (1.134532ms)
+✔ user paths and profile regeneration refuse symlinks including dangling targets (145.605654ms)
+✔ user authorization rejects invalid identity: "../escape" (0.604852ms)
+✔ user authorization rejects invalid identity: "../../escape" (0.33706ms)
+✔ user authorization rejects invalid identity: "/absolute" (0.249111ms)
+✔ user authorization rejects invalid identity: "a/b" (0.23823ms)
+✔ user authorization rejects invalid identity: "a\\b" (0.25587ms)
+✔ user authorization rejects invalid identity: "." (0.241471ms)
+✔ user authorization rejects invalid identity: ".." (0.231681ms)
+✔ user authorization rejects invalid identity: "" (0.22621ms)
+✔ user authorization rejects invalid identity: "__proto__" (0.27006ms)
+✔ user authorization rejects invalid identity: "constructor" (0.26025ms)
+✔ user authorization rejects invalid identity: "bad\u0000id" (0.239989ms)
+✔ scoped rw authorization refuses absent evidence and checks every known skill group (214.913793ms)
+✔ CLI scoped rw accepts an email-only chain resolved from the actual index (214.142879ms)
+✔ CLI scoped rw denies outside/mixed/unknown/empty chain: "email-code" (222.578886ms)
+✔ CLI scoped rw denies outside/mixed/unknown/empty chain: "mail,email-code" (239.771818ms)
+✔ CLI scoped rw denies outside/mixed/unknown/empty chain: "missing" (234.870449ms)
+✔ CLI scoped rw denies outside/mixed/unknown/empty chain: "mail,missing" (239.415618ms)
+✔ CLI scoped rw denies outside/mixed/unknown/empty chain: "" (228.138307ms)
+✔ CLI rejected scoped chain leaves existing owner memory unchanged (231.225421ms)
+✔ observe: features, money, rephrase = silent failure, what works, rating, report (31.219108ms)
+✔ triggers: schedules, budget, quiet-hour digest, cheap event gate, debounce, chains, predicted habits (11.561012ms)
+✔ ram: instant lossless page switch, readable old steps, tree of pages; identity switches only on topic change (7.806396ms)
+✔ survive: levels, handoffs, resume after a crash, STOP wins, work saved without touching files (85.439469ms)
+ℹ tests 89
+ℹ suites 0
+ℹ pass 89
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6903.734472
+plugin ok: 7 checks passed; real recall 0.13s; real RAM page switch 0.20s (81 -> 9 messages, no model call)
+test_admission_refreshes_external_relink_without_prior_user_state (__main__.Security.test_admission_refreshes_external_relink_without_prior_user_state) ... ok
+test_initialized_failure_preserves_transcript (__main__.Security.test_initialized_failure_preserves_transcript) ... ok
+test_lifecycle_isolated_real_paging_and_readback (__main__.Security.test_lifecycle_isolated_real_paging_and_readback) ... ok
+test_malformed_or_unarchived_consumer_output_preserves_history (__main__.Security.test_malformed_or_unarchived_consumer_output_preserves_history) ... ok
+test_paging_refuses_identity_changed_since_admission (__main__.Security.test_paging_refuses_identity_changed_since_admission) ... ok
+test_relink_cannot_overtake_inflight_record (__main__.Security.test_relink_cannot_overtake_inflight_record) ... ok
+test_relinked_session_refuses_to_archive_previous_transcript_as_new_user (__main__.Security.test_relinked_session_refuses_to_archive_previous_transcript_as_new_user) ... ok
+test_reset_end_and_clone_require_fresh_lifecycle (__main__.Security.test_reset_end_and_clone_require_fresh_lifecycle) ... ok
+test_successful_relink_invalidates_and_refreshes_identity (__main__.Security.test_successful_relink_invalidates_and_refreshes_identity) ... ok
+test_uninitialized_engine_preserves_all_messages (__main__.Security.test_uninitialized_engine_preserves_all_messages) ... ok
+test_unknown_identity_never_uses_unscoped_memory (__main__.Security.test_unknown_identity_never_uses_unscoped_memory) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 8.911s
+
+OK

@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/root/.local/state/eden-orchestrator/anansi-expanded-worker.py", line 39, in <module>
+    if not ready:raise RuntimeError('Dedicated inference proxy did not become ready')
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: Dedicated inference proxy did not become ready

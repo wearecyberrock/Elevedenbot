@@ -1,0 +1,94 @@
+ANANSI versus nearest Hermes equivalents: bounded expanded evaluation
+
+Status: completed-with-test-failures
+
+Live task comparison
+{
+  "baseline": {
+    "runs": 12,
+    "passed": 7,
+    "seconds": 151.729,
+    "input_including_cached": 70350,
+    "cached": 12832,
+    "output": 3105
+  },
+  "anansi": {
+    "runs": 12,
+    "passed": 8,
+    "seconds": 134.52,
+    "input_including_cached": 72569,
+    "cached": 18016,
+    "output": 4600
+  }
+}
+
+Hermes native suite
+{}
+
+Stage receipts
+{
+  "anansi-suite": {
+    "exit": 0,
+    "seconds": 16.792,
+    "log": "/root/.local/state/eden-orchestrator/anansi-expanded-evaluation-v2/anansi-suite.log"
+  },
+  "retrieval-cold-audit": {
+    "exit": 0,
+    "seconds": 1.881,
+    "log": "/root/.local/state/eden-orchestrator/anansi-expanded-evaluation-v2/retrieval-cold-audit.log"
+  },
+  "hermes-native-suite": {
+    "exit": 3,
+    "seconds": 0.919,
+    "log": "/root/.local/state/eden-orchestrator/anansi-expanded-evaluation-v2/hermes-native-suite.log"
+  },
+  "live-comparison": {
+    "exit": 0,
+    "seconds": 563.144,
+    "log": "/root/.local/state/eden-orchestrator/anansi-expanded-evaluation-v2/live-comparison.log"
+  }
+}
+
+Coverage and interpretation
+
+Recall/routing
+  ANANSI L0-L3 versus native full skill catalog
+  cold audit and same-catalog live calls; native plugin adds recall, does not replace catalog
+
+Experience/learning/sleep
+  ANANSI cases/promotion versus Hermes skills/curator
+  deterministic existing tests, not real months of learning
+
+Working memory
+  ANANSI RAM versus native context engine/compression
+  archive/readback/failure-preservation tests; no real long-window inference quality certification
+
+Identity/private memory/bridges
+  ANANSI user/channel bridges versus Hermes profile/session memory
+  isolation/admission/relink/path tests; not remote authentication penetration certification
+
+Growth/intake/evolution
+  Consumer quarantine/approval/provenance versus native skill/plugin install flows
+  intake security suite; no executing untrusted packages, no live updates
+
+harnessDNA
+  ANANSI capability-to-code map versus native source search/skills
+  source-tag/link/hash regression; no direct equivalent or evidence of improved autonomous debugging
+
+Triggers
+  ANANSI trigger queue versus native cron
+  deterministic trigger/job tests; no outward sends or active production schedule
+
+Survive/resume
+  ANANSI checkpoint/handoff versus Hermes stored sessions
+  fixture STOP/checkpoint tests and native context lifecycle; no reboot/crash chaos test
+
+Observability
+  ANANSI trace/cost versus Hermes session usage
+  actual provider-reported tokens for live tasks; free endpoint pricing not paid-dollar savings
+
+Agent loop/tools/channels
+  Hermes inherited on both sides
+  not independently supplied by ANANSI; live tasks skills-only, not full coding/web/customer-channel E2E
+
+Limits: same free model poolside/laguna-xs-2.1:free; fixed task budget; tiny synthetic fixture set; no paid-model or full-production certification. Harness-only trusted owner admission required for CLI ANANSI recall, RAM disabled in live calls. Include failures and missing stage results, never treat suite counts as comparable architecture scores. Caching/reasoning/provider variation prevents causal latency claims. No production profile/source/services changed. Native source tests may use mocks; passing them is not live channel verification. See raw logs, source hashes and per-run CSV.

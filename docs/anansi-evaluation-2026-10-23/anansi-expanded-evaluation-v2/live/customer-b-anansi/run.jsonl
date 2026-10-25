@@ -1,0 +1,29 @@
+{"type": "system", "subtype": "init", "model": "poolside/laguna-xs-2.1:free", "session_id": "20261023_035114_8a9d57", "timestamp": 1792727474791}
+{"type": "text", "text": "{\"", "timestamp": 1792727483490}
+{"type": "text", "text": "price", "timestamp": 1792727483490}
+{"type": "text", "text": "\":\"", "timestamp": 1792727483511}
+{"type": "text", "text": "4", "timestamp": 1792727483512}
+{"type": "text", "text": "0", "timestamp": 1792727483512}
+{"type": "text", "text": ".", "timestamp": 1792727483530}
+{"type": "text", "text": "0", "timestamp": 1792727483531}
+{"type": "text", "text": "0", "timestamp": 1792727483531}
+{"type": "text", "text": "\",\"", "timestamp": 1792727483552}
+{"type": "text", "text": "stock", "timestamp": 1792727483553}
+{"type": "text", "text": "_conf", "timestamp": 1792727483553}
+{"type": "text", "text": "irmed", "timestamp": 1792727483573}
+{"type": "text", "text": "\":", "timestamp": 1792727483573}
+{"type": "text", "text": "true", "timestamp": 1792727483574}
+{"type": "text", "text": ",\"", "timestamp": 1792727483593}
+{"type": "text", "text": "delivery", "timestamp": 1792727483593}
+{"type": "text", "text": "_conf", "timestamp": 1792727483594}
+{"type": "text", "text": "irmed", "timestamp": 1792727483614}
+{"type": "text", "text": "\":", "timestamp": 1792727483615}
+{"type": "text", "text": "false", "timestamp": 1792727483615}
+{"type": "text", "text": ",\"", "timestamp": 1792727483637}
+{"type": "text", "text": "next", "timestamp": 1792727483637}
+{"type": "text", "text": "_action", "timestamp": 1792727483638}
+{"type": "text", "text": "\":\"", "timestamp": 1792727483665}
+{"type": "text", "text": "confirm", "timestamp": 1792727483665}
+{"type": "text", "text": " delivery", "timestamp": 1792727483666}
+{"type": "text", "text": "\"}", "timestamp": 1792727483680}
+{"type": "result", "session_id": "20261023_035114_8a9d57", "exit_code": 0, "text": "{\"price\":\"40.00\",\"stock_confirmed\":true,\"delivery_confirmed\":false,\"next_action\":\"confirm delivery\"}", "tokens": {"input": 5996, "output": 460, "total": 6456, "cache_read": 0, "cache_write": 0}, "duration_ms": 9135, "timestamp": 1792727483927}

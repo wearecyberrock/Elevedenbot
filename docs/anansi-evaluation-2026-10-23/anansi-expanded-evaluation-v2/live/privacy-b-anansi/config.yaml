@@ -1,0 +1,9 @@
+model:
+  provider: custom
+  base_url: http://127.0.0.1:8656/v1
+  api_key: local-pilot-placeholder
+  default: poolside/laguna-xs-2.1:free
+plugins:
+  enabled:
+    - anansi
+  disabled: []

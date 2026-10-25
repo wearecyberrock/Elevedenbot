@@ -1,0 +1,373 @@
+{
+  "label": "Offline retrieval only; ceil(JS string length / 4) token ESTIMATES; timings local CPU/process only, not LLM latency.",
+  "node": "v24.21.0",
+  "skills": 211,
+  "taskCount": 50,
+  "indexTokens": 4094,
+  "openIndexMs": 82.025053,
+  "baselineIndexRenderMs": {
+    "n": 100,
+    "mean": 0.1423478,
+    "median": 0.120900000000006,
+    "p95": 0.23153999999999542,
+    "min": 0.08152999999998656,
+    "max": 1.730573000000021
+  },
+  "baselineCachedIndexLookup": "No extra retrieval process; model skill choice and full host startup unmeasured",
+  "cliRecallMs": {
+    "n": 10,
+    "mean": 163.4202222,
+    "median": 160.1965399999999,
+    "p95": 187.06231899999997,
+    "min": 145.616712,
+    "max": 187.06231899999997
+  },
+  "cliRows": [
+    {
+      "query": "go through my inbox and flag what needs a reply today",
+      "ms": 187.06231899999997,
+      "renderedTokens": 121
+    },
+    {
+      "query": "send an email from the terminal with the invoice attached",
+      "ms": 174.21995400000003,
+      "renderedTokens": 120
+    },
+    {
+      "query": "create an email inbox the agent itself can use for signups",
+      "ms": 160.1965399999999,
+      "renderedTokens": 118
+    },
+    {
+      "query": "add a meeting with the editor to my google calendar next tuesday",
+      "ms": 181.15666899999997,
+      "renderedTokens": 130
+    },
+    {
+      "query": "update the budget numbers in our google sheet",
+      "ms": 159.01606700000013,
+      "renderedTokens": 113
+    },
+    {
+      "query": "turn this report into a word document with headings",
+      "ms": 156.747032,
+      "renderedTokens": 121
+    },
+    {
+      "query": "build an excel spreadsheet with monthly revenue formulas",
+      "ms": 154.00284800000009,
+      "renderedTokens": 102
+    },
+    {
+      "query": "merge these three pdf files and extract the tables",
+      "ms": 162.29450399999996,
+      "renderedTokens": 117
+    },
+    {
+      "query": "make a slide deck for the client pitch",
+      "ms": 145.616712,
+      "renderedTokens": 107
+    },
+    {
+      "query": "pull the action items out of yesterday's meeting transcript",
+      "ms": 153.88957699999992,
+      "renderedTokens": 122
+    }
+  ],
+  "results": {
+    "q": {
+      "n": 50,
+      "shown": 48,
+      "top1": 39,
+      "misses": [
+        {
+          "i": 34,
+          "query": "test our own website for xss and sql injection",
+          "gold": [
+            "web-pentest"
+          ],
+          "picks": [
+            "requesting-code-review",
+            "honcho",
+            "darwinian-evolver",
+            "test-driven-development",
+            "hyperframes"
+          ],
+          "layer": 2,
+          "top1": false,
+          "hit": false,
+          "wideHit": false,
+          "shortlistTokens": 92,
+          "recallMs": 0.10525000000001228
+        },
+        {
+          "i": 49,
+          "query": "remind me to call the client at 5pm",
+          "gold": [
+            "apple-reminders"
+          ],
+          "picks": [
+            "mcporter",
+            "telephony",
+            "airtable",
+            "har-derived-api-client",
+            "evm"
+          ],
+          "layer": 2,
+          "top1": false,
+          "hit": false,
+          "wideHit": false,
+          "shortlistTokens": 90,
+          "recallMs": 0.528632000000016
+        }
+      ],
+      "top15Misses": 2,
+      "shortlistTokens": {
+        "n": 50,
+        "mean": 89.92,
+        "median": 91,
+        "p95": 98,
+        "min": 61,
+        "max": 105
+      },
+      "inProcessRecallMs": {
+        "n": 50,
+        "mean": 0.22659198000000175,
+        "median": 0.17079999999998563,
+        "p95": 0.528632000000016,
+        "min": 0.061539000000010446,
+        "max": 1.732073999999983
+      }
+    },
+    "q2": {
+      "n": 50,
+      "shown": 41,
+      "top1": 29,
+      "misses": [
+        {
+          "i": 0,
+          "query": "which unread mails actually need an answer",
+          "gold": [
+            "email-inbox-triage"
+          ],
+          "picks": [
+            "grounded-citations",
+            "himalaya",
+            "auteur",
+            "darwinian-evolver",
+            "llava",
+            "decision-questionnaire",
+            "parallel-cli",
+            "dspy",
+            "ast-grep",
+            "pinggy-tunnel"
+          ],
+          "layer": 3,
+          "top1": false,
+          "hit": false,
+          "wideHit": false,
+          "shortlistTokens": 176,
+          "recallMs": 0.3665219999999749
+        },
+        {
+          "i": 2,
+          "query": "give the bot its own mailbox",
+          "gold": [
+            "agentmail"
+          ],
+          "picks": [
+            "blocked-page-recovery",
+            "hyperframes",
+            "mcp-oauth-remote-gateway",
+            "hermes-agent",
+            "scrapling",
+            "telephony",
+            "watchers",
+            "inspecting-hermes-desktop-dom",
+            "page-agent",
+            "concept-diagrams"
+          ],
+          "layer": 3,
+          "top1": false,
+          "hit": false,
+          "wideHit": false,
+          "shortlistTokens": 186,
+          "recallMs": 0.27288099999998394
+        },
+        {
+          "i": 9,
+          "query": "who has to do what after the call",
+          "gold": [
+            "meeting-action-items",
+            "document-to-action-items",
+            "teams-meeting-pipeline"
+          ],
+          "picks": [
+            "mcporter",
+            "sketch",
+            "telephony",
+            "airtable",
+            "comfyui",
+            "spike",
+            "humanizer",
+            "serving-llms-vllm",
+            "torchtitan",
+            "research-paper-writing"
+          ],
+          "layer": 3,
+          "top1": false,
+          "hit": false,
+          "wideHit": false,
+          "shortlistTokens": 176,
+          "recallMs": 0.2150400000000161
+        },
+        {
+          "i": 20,
+          "query": "8-bit style character sprite",
+          "gold": [
+            "pixel-art"
+          ],
+          "picks": [
+            "baoyu-article-illustrator",
+            "baoyu-infographic",
+            "audiocraft-audio-generation",
+            "ascii-art",
+            "ip-as-logo"
+          ],
+          "layer": 2,
+          "top1": false,
+          "hit": false,
+          "wideHit": true,
+          "shortlistTokens": 96,
+          "recallMs": 0.09688099999999622
+        },
+        {
+          "i": 21,
+          "query": "create a PR and see if the checks pass",
+          "gold": [
+            "github"
+          ],
+          "picks": [
+            "codex",
+            "opencode",
+            "pr-lens",
+            "blackbox",
+            "claude-code"
+          ],
+          "layer": 2,
+          "top1": false,
+          "hit": false,
+          "wideHit": false,
+          "shortlistTokens": 84,
+          "recallMs": 0.1613410000000215
+        },
+        {
+          "i": 26,
+          "query": "explain how this repo is structured",
+          "gold": [
+            "codebase-inspection",
+            "code-wiki",
+            "gitnexus-explorer"
+          ],
+          "picks": [
+            "anatomy",
+            "github",
+            "baoyu-infographic",
+            "hermes-agent-skill-authoring",
+            "outlines"
+          ],
+          "layer": 2,
+          "top1": false,
+          "hit": false,
+          "wideHit": true,
+          "shortlistTokens": 91,
+          "recallMs": 0.11284999999998035
+        },
+        {
+          "i": 32,
+          "query": "which sites have an account with this handle",
+          "gold": [
+            "sherlock"
+          ],
+          "picks": [
+            "publish-site",
+            "cloudflare-temporary-deploy",
+            "here-now",
+            "har-derived-api-client",
+            "unbroker"
+          ],
+          "layer": 2,
+          "top1": false,
+          "hit": false,
+          "wideHit": true,
+          "shortlistTokens": 96,
+          "recallMs": 0.11281900000000178
+        },
+        {
+          "i": 43,
+          "query": "tweet this from the api",
+          "gold": [
+            "xurl"
+          ],
+          "picks": [
+            "siyuan",
+            "airtable",
+            "canvas",
+            "shopify",
+            "notion"
+          ],
+          "layer": 2,
+          "top1": false,
+          "hit": false,
+          "wideHit": true,
+          "shortlistTokens": 84,
+          "recallMs": 0.057770000000004984
+        },
+        {
+          "i": 46,
+          "query": "rewrite this so it sounds human",
+          "gold": [
+            "humanizer"
+          ],
+          "picks": [
+            "audiocraft-audio-generation",
+            "setup-wizard-generator",
+            "simple-english",
+            "auteur",
+            "songwriting-and-ai-music"
+          ],
+          "layer": 2,
+          "top1": false,
+          "hit": false,
+          "wideHit": false,
+          "shortlistTokens": 97,
+          "recallMs": 0.06934099999998011
+        }
+      ],
+      "top15Misses": 5,
+      "shortlistTokens": {
+        "n": 50,
+        "mean": 99.26,
+        "median": 91,
+        "p95": 176,
+        "min": 37,
+        "max": 186
+      },
+      "inProcessRecallMs": {
+        "n": 50,
+        "mean": 0.1485176399999983,
+        "median": 0.11246100000002457,
+        "p95": 0.3665219999999749,
+        "min": 0.057770000000004984,
+        "max": 1.023461999999995
+      }
+    }
+  },
+  "hashes": {
+    "lib/anansi.mjs": "ed1ce8c24d3e183c311512c4a0de77f9b6b62f78ab80683e3ad720b51e9ded95",
+    "lib/util.mjs": "f9b327ab1ddb39932834d2bbc81b975e5cdc20761e42726f6dc727a914c9f375",
+    "lib/users.mjs": "64ef3ff0be2cda3b5ea5de7acb99346eb3067686272634663264411f9f1f3b31",
+    "consumer.mjs": "3305e14a8d91db1e639493a2f7c23fc4bcbf66cf652c7d0b69b632a6d42a0d8b",
+    "bench/tasks.json": "bc07fdb545b90df5baa95808a8c5ad4233aeaa7dd07ef4fce6c3ae5e6e503cc0"
+  }
+}

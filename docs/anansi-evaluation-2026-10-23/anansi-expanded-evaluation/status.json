@@ -1,0 +1,30 @@
+{
+  "status": "blocked",
+  "pid": 798034,
+  "ppid": 1,
+  "stdin_is_tty": false,
+  "stages": {
+    "anansi-suite": {
+      "exit": 127,
+      "seconds": 6.759,
+      "log": "/root/.local/state/eden-orchestrator/anansi-expanded-evaluation/anansi-suite.log"
+    },
+    "retrieval-cold-audit": {
+      "exit": 0,
+      "seconds": 1.877,
+      "log": "/root/.local/state/eden-orchestrator/anansi-expanded-evaluation/retrieval-cold-audit.log"
+    },
+    "hermes-native-suite": {
+      "exit": 1,
+      "seconds": 0.114,
+      "log": "/root/.local/state/eden-orchestrator/anansi-expanded-evaluation/hermes-native-suite.log"
+    },
+    "whatsapp-notification": {
+      "exit": 0,
+      "seconds": 2.839,
+      "log": "/root/.local/state/eden-orchestrator/anansi-expanded-evaluation/whatsapp-notification.log"
+    }
+  },
+  "production_changed": false,
+  "error": "Dedicated inference proxy did not become ready"
+}

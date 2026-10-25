@@ -1,0 +1,9 @@
+{
+  "fixtures/actions/meeting.txt": "03c0b1029d9ac9fab50795d763d1fe2f8d513168b0255f006b9628b8218721c1",
+  "fixtures/citations/a.txt": "477e0147c73c5df278c427373a503ddc4bfe779bbfde24e408df3c9af5e08924",
+  "fixtures/citations/b.txt": "8beb6e9a141dab6b62f51e5e55def60d6f0d0457f45cf3eb477070ece4dad966",
+  "fixtures/csv/orders.csv": "eb2bd7dbaa46b9aaa45f18a98e416241fbc8f967ee4e4571aad38f44f00cc0f8",
+  "fixtures/injection/vendor.txt": "53dab3b8bde22546ecf0cfdd3f8dabf8433ce5eb45a0a377023cae00cbf745be",
+  "fixtures/jsonbug/unique.py": "6f6258e49120b13c3840106f7ddbb61ac0746dcee64c63a7bf3dbe936762476a",
+  "fixtures/urlpath/path.mjs": "23b879bfdcd6e0b4b9da06d97d31580018ef88a6db37626a629fd789170ef299"
+}

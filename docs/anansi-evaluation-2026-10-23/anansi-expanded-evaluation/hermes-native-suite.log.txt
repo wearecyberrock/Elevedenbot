@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import os,sys,site;os.environ['HERMES_DISABLE_LAZY_INSTALLS']='1';sys.path.insert(0,'/opt/Elevedenbot/ElevEden Platform/eden-agent');import hermes_bootstrap;site.addsitedir('/root/.hermes/installs/32260d1492cdd16a/environments/80974d4a6cb84957a04246cbb02abcdc/venv/lib/python3.14/site-packages');import pytest;raise SystemExit(pytest.main(sys.argv[1:]))
+                                                                                                                                                                                                                                                                                                            ^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'pytest'

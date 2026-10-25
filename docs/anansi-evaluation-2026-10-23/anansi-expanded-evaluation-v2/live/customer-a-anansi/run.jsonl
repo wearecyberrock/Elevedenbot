@@ -1,0 +1,36 @@
+{"type": "system", "subtype": "init", "model": "poolside/laguna-xs-2.1:free", "session_id": "20261023_035035_76a88b", "timestamp": 1792727435578}
+{"type": "text", "text": "{\"", "timestamp": 1792727440528}
+{"type": "text", "text": "price", "timestamp": 1792727440529}
+{"type": "text", "text": "\":\"", "timestamp": 1792727440542}
+{"type": "text", "text": "2", "timestamp": 1792727440543}
+{"type": "text", "text": "5", "timestamp": 1792727440543}
+{"type": "text", "text": ".", "timestamp": 1792727440560}
+{"type": "text", "text": "0", "timestamp": 1792727440561}
+{"type": "text", "text": "0", "timestamp": 1792727440561}
+{"type": "text", "text": "\",\"", "timestamp": 1792727440574}
+{"type": "text", "text": "stock", "timestamp": 1792727440574}
+{"type": "text", "text": "_conf", "timestamp": 1792727440575}
+{"type": "text", "text": "irmed", "timestamp": 1792727440588}
+{"type": "text", "text": "\":", "timestamp": 1792727440589}
+{"type": "text", "text": "false", "timestamp": 1792727440589}
+{"type": "text", "text": ",\"", "timestamp": 1792727440605}
+{"type": "text", "text": "delivery", "timestamp": 1792727440605}
+{"type": "text", "text": "_conf", "timestamp": 1792727440606}
+{"type": "text", "text": "irmed", "timestamp": 1792727440620}
+{"type": "text", "text": "\":", "timestamp": 1792727440621}
+{"type": "text", "text": "false", "timestamp": 1792727440622}
+{"type": "text", "text": ",\"", "timestamp": 1792727440635}
+{"type": "text", "text": "next", "timestamp": 1792727440635}
+{"type": "text", "text": "_action", "timestamp": 1792727440635}
+{"type": "text", "text": "\":\"", "timestamp": 1792727440651}
+{"type": "text", "text": "Check", "timestamp": 1792727440652}
+{"type": "text", "text": " inventory", "timestamp": 1792727440652}
+{"type": "text", "text": " system", "timestamp": 1792727440667}
+{"type": "text", "text": " and", "timestamp": 1792727440668}
+{"type": "text", "text": " delivery", "timestamp": 1792727440668}
+{"type": "text", "text": " estimates", "timestamp": 1792727440685}
+{"type": "text", "text": " for", "timestamp": 1792727440686}
+{"type": "text", "text": " item", "timestamp": 1792727440686}
+{"type": "text", "text": " A", "timestamp": 1792727440699}
+{"type": "text", "text": "\"}", "timestamp": 1792727440700}
+{"type": "result", "session_id": "20261023_035035_76a88b", "exit_code": 0, "text": "{\"price\":\"25.00\",\"stock_confirmed\":false,\"delivery_confirmed\":false,\"next_action\":\"Check inventory system and delivery estimates for item A\"}", "tokens": {"input": 798, "output": 285, "total": 6267, "cache_read": 5184, "cache_write": 0}, "duration_ms": 5329, "timestamp": 1792727440908}

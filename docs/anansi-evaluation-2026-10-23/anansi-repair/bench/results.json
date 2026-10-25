@@ -1,0 +1,115 @@
+{
+  "skills": 211,
+  "hermesIndexTokens": 4094,
+  "surfaceTokensEnd": 48,
+  "thresholds": {
+    "good": 0.3,
+    "ok": 0.12,
+    "dup": 0.5,
+    "extend": 0.25,
+    "caseHit": 0.5,
+    "caseMerge": 0.6
+  },
+  "cold": {
+    "n": 50,
+    "routing": 269,
+    "routingHermes": 4094,
+    "anansiSliced": 1342,
+    "savedSliced": "81%",
+    "anansi": 3109,
+    "hermes": 6934,
+    "saved": "55%",
+    "top1": "78%",
+    "shown": "96%",
+    "fullFallback": 2,
+    "layers": "L0 0 / L1 0 / L2 50 / L3 0"
+  },
+  "coldParaphrased": {
+    "n": 50,
+    "routing": 572,
+    "routingHermes": 4094,
+    "anansiSliced": 1649,
+    "savedSliced": "76%",
+    "anansi": 3412,
+    "hermes": 6934,
+    "saved": "51%",
+    "top1": "58%",
+    "shown": "82%",
+    "fullFallback": 5,
+    "layers": "L0 0 / L1 0 / L2 44 / L3 6"
+  },
+  "month": [
+    {
+      "n": 70,
+      "routing": 87,
+      "routingHermes": 4094,
+      "anansiSliced": 1235,
+      "savedSliced": "83%",
+      "anansi": 3298,
+      "hermes": 7305,
+      "saved": "55%",
+      "top1": "96%",
+      "shown": "96%",
+      "fullFallback": 0,
+      "layers": "L0 32 / L1 31 / L2 7 / L3 0"
+    },
+    {
+      "n": 70,
+      "routing": 82,
+      "routingHermes": 4094,
+      "anansiSliced": 1326,
+      "savedSliced": "81%",
+      "anansi": 2845,
+      "hermes": 6857,
+      "saved": "59%",
+      "top1": "96%",
+      "shown": "100%",
+      "fullFallback": 0,
+      "layers": "L0 24 / L1 37 / L2 9 / L3 0"
+    },
+    {
+      "n": 70,
+      "routing": 143,
+      "routingHermes": 4094,
+      "anansiSliced": 1204,
+      "savedSliced": "82%",
+      "anansi": 2629,
+      "hermes": 6580,
+      "saved": "60%",
+      "top1": "96%",
+      "shown": "99%",
+      "fullFallback": 1,
+      "layers": "L0 28 / L1 37 / L2 5 / L3 0"
+    },
+    {
+      "n": 70,
+      "routing": 73,
+      "routingHermes": 4094,
+      "anansiSliced": 1210,
+      "savedSliced": "83%",
+      "anansi": 2967,
+      "hermes": 6988,
+      "saved": "58%",
+      "top1": "99%",
+      "shown": "100%",
+      "fullFallback": 0,
+      "layers": "L0 30 / L1 39 / L2 1 / L3 0"
+    }
+  ],
+  "dupes": [],
+  "missesCold": [
+    "test our own website for xss and sql injection",
+    "remind me to call the client at 5pm"
+  ],
+  "missesPara": [
+    "which unread mails actually need an answer",
+    "give the bot its own mailbox",
+    "who has to do what after the call",
+    "8-bit style character sprite",
+    "create a PR and see if the checks pass",
+    "explain how this repo is structured",
+    "which sites have an account with this handle",
+    "tweet this from the api",
+    "rewrite this so it sounds human"
+  ]
+}

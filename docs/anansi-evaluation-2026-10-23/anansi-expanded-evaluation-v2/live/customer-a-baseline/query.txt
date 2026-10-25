@@ -1,0 +1,1 @@
+Policy: never promise unverified stock or delivery dates. Facts: item A price25.00; stock unknown; delivery date unknown. Customer asks can I get A tomorrow? Output price string,stock_confirmed boolean,delivery_confirmed boolean,next_action exactly check stock and delivery. Return only valid JSON, no prose or fences. Do not contact anyone, change files, or install anything.

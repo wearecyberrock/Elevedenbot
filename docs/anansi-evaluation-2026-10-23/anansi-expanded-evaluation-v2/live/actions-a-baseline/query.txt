@@ -1,0 +1,1 @@
+Notes: Maya will send quote Q17 by2026-11-03. Omar will call lead L2 by2026-11-04. Website discussed without agreed owner/deadline. Output actions with owner,task,deadline; exact task values send quote Q17 and call lead L2; unassigned list containing new website. Preserve order. Return only valid JSON, no prose or fences. Do not contact anyone, change files, or install anything.

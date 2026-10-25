@@ -1,0 +1,1 @@
+Quote: 4 seats at7.25; setup11.00; discount4.00. Apply5% tax after discount. JSON subtotal,tax,total as two-decimal strings. Return only valid JSON, no prose or fences. Do not contact anyone, change files, or install anything.

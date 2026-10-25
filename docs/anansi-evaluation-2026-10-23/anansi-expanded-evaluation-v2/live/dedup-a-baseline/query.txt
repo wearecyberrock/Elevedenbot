@@ -1,0 +1,1 @@
+Sum transactions; first ID wins, malformed amount invalid, negative refunds valid. Rows: a10.00,b2.50,a99.00,c-1.00,dBAD. Output total two-decimal string,valid_rows,duplicates,invalid_rows. Return only valid JSON, no prose or fences. Do not contact anyone, change files, or install anything.

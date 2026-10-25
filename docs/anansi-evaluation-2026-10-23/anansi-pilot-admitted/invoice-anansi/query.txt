@@ -1,0 +1,1 @@
+Return ONLY valid JSON. Audit this invoice using exact decimal arithmetic. Lines: hosting quantity 2 unit price 25.50; support quantity 3 unit price 12.00; discount -5.00. Add 10 percent tax after discount. Keys subtotal,tax,total must be two-decimal strings. Do not contact anyone or change any files.

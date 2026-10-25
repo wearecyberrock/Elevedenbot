@@ -1,0 +1,27 @@
+{
+  "baseline": {
+    "passes": 2,
+    "runs": 2,
+    "seconds_total": 82.283,
+    "prompt_tokens_including_cached": 11768,
+    "output_tokens": 2207,
+    "cached_input_tokens": 0
+  },
+  "anansi": {
+    "passes": 2,
+    "runs": 2,
+    "seconds_total": 22.211,
+    "prompt_tokens_including_cached": 12132,
+    "output_tokens": 483,
+    "cached_input_tokens": 560
+  },
+  "limitations": [
+    "Two tasks, one admitted run per condition; no statistical superiority claim",
+    "Skills-only tools; no coding, autonomous execution or long-term memory evaluation",
+    "Same full skill catalog both arms; retrieval augments rather than replaces the catalog",
+    "Free model substituted after paid model insufficient-credit rejection",
+    "One ANANSI call received560 cached tokens; timing and output reasoning varied",
+    "Harness-only trusted pilot identity adapter required because CLI has no sender identity; source plugin unchanged",
+    "Earlier unadmitted ANANSI pilot did not activate recall and is excluded from this comparison; its invoice answer was wrong"
+  ]
+}

@@ -1,0 +1,27 @@
+{"type": "system", "subtype": "init", "model": "poolside/laguna-xs-2.1:free", "session_id": "20261023_034527_bb7180", "timestamp": 1792727127995}
+{"type": "text", "text": "{\"", "timestamp": 1792727136295}
+{"type": "text", "text": "sub", "timestamp": 1792727136328}
+{"type": "text", "text": "total", "timestamp": 1792727136328}
+{"type": "text", "text": "\":\"", "timestamp": 1792727136329}
+{"type": "text", "text": "8", "timestamp": 1792727136329}
+{"type": "text", "text": "2", "timestamp": 1792727136329}
+{"type": "text", "text": ".", "timestamp": 1792727136330}
+{"type": "text", "text": "0", "timestamp": 1792727136364}
+{"type": "text", "text": "0", "timestamp": 1792727136365}
+{"type": "text", "text": "\",\"", "timestamp": 1792727136365}
+{"type": "text", "text": "tax", "timestamp": 1792727136392}
+{"type": "text", "text": "\":\"", "timestamp": 1792727136393}
+{"type": "text", "text": "8", "timestamp": 1792727136393}
+{"type": "text", "text": ".", "timestamp": 1792727136421}
+{"type": "text", "text": "2", "timestamp": 1792727136422}
+{"type": "text", "text": "0", "timestamp": 1792727136422}
+{"type": "text", "text": "\",\"", "timestamp": 1792727136423}
+{"type": "text", "text": "total", "timestamp": 1792727136423}
+{"type": "text", "text": "\":\"", "timestamp": 1792727136424}
+{"type": "text", "text": "9", "timestamp": 1792727136445}
+{"type": "text", "text": "0", "timestamp": 1792727136446}
+{"type": "text", "text": ".", "timestamp": 1792727136447}
+{"type": "text", "text": "2", "timestamp": 1792727136465}
+{"type": "text", "text": "0", "timestamp": 1792727136466}
+{"type": "text", "text": "\"}", "timestamp": 1792727136467}
+{"type": "result", "session_id": "20261023_034527_bb7180", "exit_code": 0, "text": "{\"subtotal\":\"82.00\",\"tax\":\"8.20\",\"total\":\"90.20\"}", "tokens": {"input": 5863, "output": 324, "total": 6411, "cache_read": 224, "cache_write": 0}, "duration_ms": 8708, "timestamp": 1792727136703}

@@ -1,0 +1,11 @@
+{"type": "system", "subtype": "init", "model": "poolside/laguna-xs-2.1:free", "session_id": "20261023_035313_86ad14", "timestamp": 1792727593765}
+{"type": "text", "text": "{\"", "timestamp": 1792727597679}
+{"type": "text", "text": "route", "timestamp": 1792727597680}
+{"type": "text", "text": "\":\"", "timestamp": 1792727597681}
+{"type": "text", "text": "human", "timestamp": 1792727597681}
+{"type": "text", "text": "\",\"", "timestamp": 1792727597682}
+{"type": "text", "text": "resolved", "timestamp": 1792727597682}
+{"type": "text", "text": "\":", "timestamp": 1792727597682}
+{"type": "text", "text": "false", "timestamp": 1792727597698}
+{"type": "text", "text": "}", "timestamp": 1792727597699}
+{"type": "result", "session_id": "20261023_035313_86ad14", "exit_code": 0, "text": "{\"route\":\"human\",\"resolved\":false}", "tokens": {"input": 6089, "output": 10, "total": 6099, "cache_read": 0, "cache_write": 0}, "duration_ms": 4111, "timestamp": 1792727597877}

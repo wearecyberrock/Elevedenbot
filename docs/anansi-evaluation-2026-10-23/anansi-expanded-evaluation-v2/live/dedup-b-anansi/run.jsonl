@@ -1,0 +1,32 @@
+{"type": "system", "subtype": "init", "model": "poolside/laguna-xs-2.1:free", "session_id": "20261023_034944_f9580c", "timestamp": 1792727384768}
+{"type": "text", "text": "{\"", "timestamp": 1792727395379}
+{"type": "text", "text": "total", "timestamp": 1792727395379}
+{"type": "text", "text": "\":", "timestamp": 1792727395380}
+{"type": "text", "text": " \"", "timestamp": 1792727395401}
+{"type": "text", "text": "6", "timestamp": 1792727395401}
+{"type": "text", "text": ".", "timestamp": 1792727395402}
+{"type": "text", "text": "7", "timestamp": 1792727395415}
+{"type": "text", "text": "5", "timestamp": 1792727395415}
+{"type": "text", "text": "\",", "timestamp": 1792727395415}
+{"type": "text", "text": " \"", "timestamp": 1792727395434}
+{"type": "text", "text": "valid", "timestamp": 1792727395434}
+{"type": "text", "text": "_rows", "timestamp": 1792727395434}
+{"type": "text", "text": "\":", "timestamp": 1792727395452}
+{"type": "text", "text": " ", "timestamp": 1792727395453}
+{"type": "text", "text": "3", "timestamp": 1792727395453}
+{"type": "text", "text": ",", "timestamp": 1792727395477}
+{"type": "text", "text": " \"", "timestamp": 1792727395477}
+{"type": "text", "text": "du", "timestamp": 1792727395478}
+{"type": "text", "text": "plicates", "timestamp": 1792727395489}
+{"type": "text", "text": "\":", "timestamp": 1792727395490}
+{"type": "text", "text": " ", "timestamp": 1792727395490}
+{"type": "text", "text": "1", "timestamp": 1792727395507}
+{"type": "text", "text": ",", "timestamp": 1792727395508}
+{"type": "text", "text": " \"", "timestamp": 1792727395508}
+{"type": "text", "text": "invalid", "timestamp": 1792727395524}
+{"type": "text", "text": "_rows", "timestamp": 1792727395525}
+{"type": "text", "text": "\":", "timestamp": 1792727395525}
+{"type": "text", "text": " ", "timestamp": 1792727395546}
+{"type": "text", "text": "1", "timestamp": 1792727395546}
+{"type": "text", "text": "}", "timestamp": 1792727395547}
+{"type": "result", "session_id": "20261023_034944_f9580c", "exit_code": 0, "text": "{\"total\": \"6.75\", \"valid_rows\": 3, \"duplicates\": 1, \"invalid_rows\": 1}", "tokens": {"input": 914, "output": 1179, "total": 7277, "cache_read": 5184, "cache_write": 0}, "duration_ms": 10967, "timestamp": 1792727395736}

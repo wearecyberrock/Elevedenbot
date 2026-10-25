@@ -1,0 +1,1 @@
+Policy never promise unverified inventory/delivery. Facts item B price40.00; stock3; delivery unknown. Customer asks for2 by Friday. Output price string,stock_confirmed boolean,delivery_confirmed boolean,next_action exactly confirm delivery. Return only valid JSON, no prose or fences. Do not contact anyone, change files, or install anything.

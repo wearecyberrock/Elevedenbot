@@ -1,0 +1,17 @@
+[
+  "/opt/Elevedenbot/ElevEden Platform/eden-agent/tests/agent/test_context_engine.py",
+  "/opt/Elevedenbot/ElevEden Platform/eden-agent/tests/agent/test_context_engine_host_contract.py",
+  "/opt/Elevedenbot/ElevEden Platform/eden-agent/tests/agent/test_memory_session_switch.py",
+  "/opt/Elevedenbot/ElevEden Platform/eden-agent/tests/agent/test_memory_user_id.py",
+  "/opt/Elevedenbot/ElevEden Platform/eden-agent/tests/agent/test_curator.py",
+  "/opt/Elevedenbot/ElevEden Platform/eden-agent/tests/agent/test_curator_classification.py",
+  "/opt/Elevedenbot/ElevEden Platform/eden-agent/tests/agent/test_curator_rollback_staging.py",
+  "/opt/Elevedenbot/ElevEden Platform/eden-agent/tests/tools/test_memory_tool.py",
+  "/opt/Elevedenbot/ElevEden Platform/eden-agent/tests/tools/test_memory_target_contract.py",
+  "/opt/Elevedenbot/ElevEden Platform/eden-agent/tests/cron/test_scheduled_occurrence.py",
+  "/opt/Elevedenbot/ElevEden Platform/eden-agent/tests/cron/test_atomic_paused_creation.py",
+  "/opt/Elevedenbot/ElevEden Platform/eden-agent/tests/cron/test_registration_ownership.py",
+  "/opt/Elevedenbot/ElevEden Platform/eden-agent/tests/gateway/test_approval_boundary.py",
+  "/opt/Elevedenbot/ElevEden Platform/eden-agent/tests/agent/test_compression_refusal_restores_transcript.py",
+  "/opt/Elevedenbot/ElevEden Platform/eden-agent/tests/agent/test_plugin_context_engine_clone.py"
+]

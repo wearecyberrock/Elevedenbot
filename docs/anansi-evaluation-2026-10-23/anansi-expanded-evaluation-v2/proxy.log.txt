@@ -1,0 +1,8 @@
+  ⚠ dashboard [default] pid 511269: manual restart still pending; this process may still serve pre-update code.
+    Ask its owner to relaunch `hermes serve` / `hermes dashboard` (reconnect Desktop for an SSH backend).
+Starting Hermes proxy for Nous Portal
+  Listening on:  http://127.0.0.1:8656/v1
+  Forwarding to: (resolved per-request from your subscription)
+  Use any bearer token in the client — the proxy attaches your real credential.
+
+Press Ctrl+C to stop.

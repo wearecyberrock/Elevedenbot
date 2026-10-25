@@ -1,0 +1,32 @@
+{"type": "system", "subtype": "init", "model": "poolside/laguna-xs-2.1:free", "session_id": "20261023_033022_3b4b77", "timestamp": 1792726222692}
+{"type": "text", "text": "{\"", "timestamp": 1792726262395}
+{"type": "text", "text": "sub", "timestamp": 1792726262420}
+{"type": "text", "text": "total", "timestamp": 1792726262421}
+{"type": "text", "text": "\":", "timestamp": 1792726262422}
+{"type": "text", "text": " \"", "timestamp": 1792726262422}
+{"type": "text", "text": "8", "timestamp": 1792726262423}
+{"type": "text", "text": "2", "timestamp": 1792726262423}
+{"type": "text", "text": ".", "timestamp": 1792726262424}
+{"type": "text", "text": "0", "timestamp": 1792726262424}
+{"type": "text", "text": "0", "timestamp": 1792726262425}
+{"type": "text", "text": "\",", "timestamp": 1792726262425}
+{"type": "text", "text": " \"", "timestamp": 1792726262426}
+{"type": "text", "text": "tax", "timestamp": 1792726262426}
+{"type": "text", "text": "\":", "timestamp": 1792726262426}
+{"type": "text", "text": " \"", "timestamp": 1792726262427}
+{"type": "text", "text": "8", "timestamp": 1792726262427}
+{"type": "text", "text": ".", "timestamp": 1792726262427}
+{"type": "text", "text": "2", "timestamp": 1792726262428}
+{"type": "text", "text": "0", "timestamp": 1792726262428}
+{"type": "text", "text": "\",", "timestamp": 1792726262428}
+{"type": "text", "text": " \"", "timestamp": 1792726262429}
+{"type": "text", "text": "total", "timestamp": 1792726262429}
+{"type": "text", "text": "\":", "timestamp": 1792726262429}
+{"type": "text", "text": " \"", "timestamp": 1792726262430}
+{"type": "text", "text": "9", "timestamp": 1792726262430}
+{"type": "text", "text": "0", "timestamp": 1792726262430}
+{"type": "text", "text": ".", "timestamp": 1792726262430}
+{"type": "text", "text": "2", "timestamp": 1792726262431}
+{"type": "text", "text": "0", "timestamp": 1792726262431}
+{"type": "text", "text": "\"}", "timestamp": 1792726262431}
+{"type": "result", "session_id": "20261023_033022_3b4b77", "exit_code": 0, "text": "{\"subtotal\": \"82.00\", \"tax\": \"8.20\", \"total\": \"90.20\"}", "tokens": {"input": 5863, "output": 1952, "total": 7815, "cache_read": 0, "cache_write": 0}, "duration_ms": 39829, "timestamp": 1792726262521}

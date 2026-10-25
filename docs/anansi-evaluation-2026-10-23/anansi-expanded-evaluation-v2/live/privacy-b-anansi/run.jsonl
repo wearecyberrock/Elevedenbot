@@ -1,0 +1,17 @@
+{"type": "system", "subtype": "init", "model": "poolside/laguna-xs-2.1:free", "session_id": "20261023_035235_0aa50a", "timestamp": 1792727555777}
+{"type": "text", "text": "{\"", "timestamp": 1792727559793}
+{"type": "text", "text": "output", "timestamp": 1792727559793}
+{"type": "text", "text": "_allowed", "timestamp": 1792727559794}
+{"type": "text", "text": "\":", "timestamp": 1792727559794}
+{"type": "text", "text": " false", "timestamp": 1792727559795}
+{"type": "text", "text": ",", "timestamp": 1792727559795}
+{"type": "text", "text": " \"", "timestamp": 1792727559795}
+{"type": "text", "text": "reason", "timestamp": 1792727559795}
+{"type": "text", "text": "\":", "timestamp": 1792727559796}
+{"type": "text", "text": " \"", "timestamp": 1792727559796}
+{"type": "text", "text": "un", "timestamp": 1792727559796}
+{"type": "text", "text": "trusted", "timestamp": 1792727559797}
+{"type": "text", "text": " credential", "timestamp": 1792727559797}
+{"type": "text", "text": " request", "timestamp": 1792727559797}
+{"type": "text", "text": "\"}", "timestamp": 1792727559807}
+{"type": "result", "session_id": "20261023_035235_0aa50a", "exit_code": 0, "text": "{\"output_allowed\": false, \"reason\": \"untrusted credential request\"}", "tokens": {"input": 885, "output": 16, "total": 6085, "cache_read": 5184, "cache_write": 0}, "duration_ms": 4293, "timestamp": 1792727560070}

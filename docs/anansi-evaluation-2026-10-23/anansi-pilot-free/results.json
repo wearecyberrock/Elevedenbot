@@ -1,0 +1,1160 @@
+{
+  "model": "poolside/laguna-xs-2.1:free",
+  "scope": "native Hermes versus native Hermes with ANANSI recall plugin; full same catalog both; no RAM replacement; skills-only tools",
+  "runs": [
+    {
+      "task": "invoice",
+      "arm": "baseline",
+      "exit": 0,
+      "seconds": 7.998,
+      "expected": {
+        "subtotal": "82.00",
+        "tax": "8.20",
+        "total": "90.20"
+      },
+      "events": [
+        {
+          "type": "system",
+          "subtype": "init",
+          "model": "poolside/laguna-xs-2.1:free",
+          "session_id": "20261023_032741_d0e5f0",
+          "timestamp": 1792726061541
+        },
+        {
+          "type": "text",
+          "text": "{\"",
+          "timestamp": 1792726065860
+        },
+        {
+          "type": "text",
+          "text": "sub",
+          "timestamp": 1792726065861
+        },
+        {
+          "type": "text",
+          "text": "total",
+          "timestamp": 1792726065986
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726066117
+        },
+        {
+          "type": "text",
+          "text": "8",
+          "timestamp": 1792726066147
+        },
+        {
+          "type": "text",
+          "text": "2",
+          "timestamp": 1792726066152
+        },
+        {
+          "type": "text",
+          "text": ".",
+          "timestamp": 1792726066152
+        },
+        {
+          "type": "text",
+          "text": "0",
+          "timestamp": 1792726066153
+        },
+        {
+          "type": "text",
+          "text": "0",
+          "timestamp": 1792726066173
+        },
+        {
+          "type": "text",
+          "text": "\",\"",
+          "timestamp": 1792726066174
+        },
+        {
+          "type": "text",
+          "text": "tax",
+          "timestamp": 1792726066174
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726066202
+        },
+        {
+          "type": "text",
+          "text": "8",
+          "timestamp": 1792726066203
+        },
+        {
+          "type": "text",
+          "text": ".",
+          "timestamp": 1792726066203
+        },
+        {
+          "type": "text",
+          "text": "2",
+          "timestamp": 1792726066214
+        },
+        {
+          "type": "text",
+          "text": "0",
+          "timestamp": 1792726066214
+        },
+        {
+          "type": "text",
+          "text": "\",\"",
+          "timestamp": 1792726066214
+        },
+        {
+          "type": "text",
+          "text": "total",
+          "timestamp": 1792726066234
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726066235
+        },
+        {
+          "type": "text",
+          "text": "9",
+          "timestamp": 1792726066235
+        },
+        {
+          "type": "text",
+          "text": "0",
+          "timestamp": 1792726066253
+        },
+        {
+          "type": "text",
+          "text": ".",
+          "timestamp": 1792726066253
+        },
+        {
+          "type": "text",
+          "text": "2",
+          "timestamp": 1792726066254
+        },
+        {
+          "type": "text",
+          "text": "0",
+          "timestamp": 1792726066275
+        },
+        {
+          "type": "text",
+          "text": "\"}",
+          "timestamp": 1792726066276
+        },
+        {
+          "type": "result",
+          "session_id": "20261023_032741_d0e5f0",
+          "exit_code": 0,
+          "text": "{\"subtotal\":\"82.00\",\"tax\":\"8.20\",\"total\":\"90.20\"}",
+          "tokens": {
+            "input": 5860,
+            "output": 232,
+            "total": 6092,
+            "cache_read": 0,
+            "cache_write": 0
+          },
+          "duration_ms": 4785,
+          "timestamp": 1792726066327
+        }
+      ],
+      "usage": {
+        "model": "poolside/laguna-xs-2.1:free",
+        "model_config": "{\"max_iterations\": 4, \"reasoning_config\": null, \"max_tokens\": null, \"_usage_anchor\": {\"prompt_tokens\": 5860, \"completion_tokens\": 232, \"base_count\": 1, \"base_last_role\": \"user\", \"base_last_fp\": \"2b912df2909155aaf83cee171ec7a7956851855c5d0de41d868dbcc2be01b06b\", \"base_prefix_fp\": \"1a62bd44136c2fb35e295268dc5f08132b20886367cd62354cad31611507c78e\"}}",
+        "input_tokens": 5860,
+        "output_tokens": 232,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "reasoning_tokens": 206,
+        "estimated_cost_usd": 0.0,
+        "actual_cost_usd": null,
+        "cost_status": "estimated",
+        "cost_source": "provider_models_api"
+      },
+      "passed": true,
+      "last_event": {
+        "type": "result",
+        "session_id": "20261023_032741_d0e5f0",
+        "exit_code": 0,
+        "text": "{\"subtotal\":\"82.00\",\"tax\":\"8.20\",\"total\":\"90.20\"}",
+        "tokens": {
+          "input": 5860,
+          "output": 232,
+          "total": 6092,
+          "cache_read": 0,
+          "cache_write": 0
+        },
+        "duration_ms": 4785,
+        "timestamp": 1792726066327
+      },
+      "answer": "{\"subtotal\":\"82.00\",\"tax\":\"8.20\",\"total\":\"90.20\"}"
+    },
+    {
+      "task": "invoice",
+      "arm": "anansi",
+      "exit": 0,
+      "seconds": 6.98,
+      "expected": {
+        "subtotal": "82.00",
+        "tax": "8.20",
+        "total": "90.20"
+      },
+      "events": [
+        {
+          "type": "system",
+          "subtype": "init",
+          "model": "poolside/laguna-xs-2.1:free",
+          "session_id": "20261023_032809_752490",
+          "timestamp": 1792726089425
+        },
+        {
+          "type": "text",
+          "text": "{\"",
+          "timestamp": 1792726092867
+        },
+        {
+          "type": "text",
+          "text": "sub",
+          "timestamp": 1792726092867
+        },
+        {
+          "type": "text",
+          "text": "total",
+          "timestamp": 1792726092868
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726092868
+        },
+        {
+          "type": "text",
+          "text": "9",
+          "timestamp": 1792726092868
+        },
+        {
+          "type": "text",
+          "text": "6",
+          "timestamp": 1792726092870
+        },
+        {
+          "type": "text",
+          "text": ".",
+          "timestamp": 1792726092870
+        },
+        {
+          "type": "text",
+          "text": "5",
+          "timestamp": 1792726092871
+        },
+        {
+          "type": "text",
+          "text": "0",
+          "timestamp": 1792726092880
+        },
+        {
+          "type": "text",
+          "text": "\",\"",
+          "timestamp": 1792726092881
+        },
+        {
+          "type": "text",
+          "text": "tax",
+          "timestamp": 1792726092881
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726092906
+        },
+        {
+          "type": "text",
+          "text": "9",
+          "timestamp": 1792726092906
+        },
+        {
+          "type": "text",
+          "text": ".",
+          "timestamp": 1792726092907
+        },
+        {
+          "type": "text",
+          "text": "6",
+          "timestamp": 1792726092911
+        },
+        {
+          "type": "text",
+          "text": "5",
+          "timestamp": 1792726092912
+        },
+        {
+          "type": "text",
+          "text": "\",\"",
+          "timestamp": 1792726092913
+        },
+        {
+          "type": "text",
+          "text": "total",
+          "timestamp": 1792726092926
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726092927
+        },
+        {
+          "type": "text",
+          "text": "1",
+          "timestamp": 1792726092927
+        },
+        {
+          "type": "text",
+          "text": "0",
+          "timestamp": 1792726092944
+        },
+        {
+          "type": "text",
+          "text": "6",
+          "timestamp": 1792726092944
+        },
+        {
+          "type": "text",
+          "text": ".",
+          "timestamp": 1792726092945
+        },
+        {
+          "type": "text",
+          "text": "1",
+          "timestamp": 1792726092958
+        },
+        {
+          "type": "text",
+          "text": "5",
+          "timestamp": 1792726092959
+        },
+        {
+          "type": "text",
+          "text": "\"}",
+          "timestamp": 1792726092959
+        },
+        {
+          "type": "result",
+          "session_id": "20261023_032809_752490",
+          "exit_code": 0,
+          "text": "{\"subtotal\":\"96.50\",\"tax\":\"9.65\",\"total\":\"106.15\"}",
+          "tokens": {
+            "input": 5258,
+            "output": 27,
+            "total": 5845,
+            "cache_read": 560,
+            "cache_write": 0
+          },
+          "duration_ms": 3743,
+          "timestamp": 1792726093168
+        }
+      ],
+      "usage": {
+        "model": "poolside/laguna-xs-2.1:free",
+        "model_config": "{\"max_iterations\": 4, \"reasoning_config\": null, \"max_tokens\": null, \"_usage_anchor\": {\"prompt_tokens\": 5818, \"completion_tokens\": 27, \"base_count\": 1, \"base_last_role\": \"user\", \"base_last_fp\": \"2b912df2909155aaf83cee171ec7a7956851855c5d0de41d868dbcc2be01b06b\", \"base_prefix_fp\": \"1a62bd44136c2fb35e295268dc5f08132b20886367cd62354cad31611507c78e\"}}",
+        "input_tokens": 5258,
+        "output_tokens": 27,
+        "cache_read_tokens": 560,
+        "cache_write_tokens": 0,
+        "reasoning_tokens": 0,
+        "estimated_cost_usd": 0.0,
+        "actual_cost_usd": null,
+        "cost_status": "estimated",
+        "cost_source": "provider_models_api"
+      },
+      "passed": false,
+      "last_event": {
+        "type": "result",
+        "session_id": "20261023_032809_752490",
+        "exit_code": 0,
+        "text": "{\"subtotal\":\"96.50\",\"tax\":\"9.65\",\"total\":\"106.15\"}",
+        "tokens": {
+          "input": 5258,
+          "output": 27,
+          "total": 5845,
+          "cache_read": 560,
+          "cache_write": 0
+        },
+        "duration_ms": 3743,
+        "timestamp": 1792726093168
+      },
+      "answer": "{\"subtotal\":\"96.50\",\"tax\":\"9.65\",\"total\":\"106.15\"}"
+    },
+    {
+      "task": "actions",
+      "arm": "anansi",
+      "exit": 0,
+      "seconds": 11.322,
+      "expected": {
+        "actions": [
+          {
+            "owner": "Maya",
+            "task": "send quote Q17",
+            "deadline": "2026-11-03"
+          },
+          {
+            "owner": "Omar",
+            "task": "call lead L2",
+            "deadline": "2026-11-04"
+          }
+        ],
+        "unassigned": [
+          "new website"
+        ]
+      },
+      "events": [
+        {
+          "type": "system",
+          "subtype": "init",
+          "model": "poolside/laguna-xs-2.1:free",
+          "session_id": "20261023_032837_c4951d",
+          "timestamp": 1792726117745
+        },
+        {
+          "type": "text",
+          "text": "{\"",
+          "timestamp": 1792726124667
+        },
+        {
+          "type": "text",
+          "text": "actions",
+          "timestamp": 1792726124667
+        },
+        {
+          "type": "text",
+          "text": "\":",
+          "timestamp": 1792726124691
+        },
+        {
+          "type": "text",
+          "text": "[{\"",
+          "timestamp": 1792726124692
+        },
+        {
+          "type": "text",
+          "text": "owner",
+          "timestamp": 1792726124692
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726124719
+        },
+        {
+          "type": "text",
+          "text": "May",
+          "timestamp": 1792726124720
+        },
+        {
+          "type": "text",
+          "text": "a",
+          "timestamp": 1792726124721
+        },
+        {
+          "type": "text",
+          "text": "\",\"",
+          "timestamp": 1792726124748
+        },
+        {
+          "type": "text",
+          "text": "task",
+          "timestamp": 1792726124748
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726124749
+        },
+        {
+          "type": "text",
+          "text": "send",
+          "timestamp": 1792726124782
+        },
+        {
+          "type": "text",
+          "text": " quote",
+          "timestamp": 1792726124782
+        },
+        {
+          "type": "text",
+          "text": " Q",
+          "timestamp": 1792726124783
+        },
+        {
+          "type": "text",
+          "text": "1",
+          "timestamp": 1792726124800
+        },
+        {
+          "type": "text",
+          "text": "7",
+          "timestamp": 1792726124800
+        },
+        {
+          "type": "text",
+          "text": "\",\"",
+          "timestamp": 1792726124801
+        },
+        {
+          "type": "text",
+          "text": "dead",
+          "timestamp": 1792726124829
+        },
+        {
+          "type": "text",
+          "text": "line",
+          "timestamp": 1792726124830
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726124832
+        },
+        {
+          "type": "text",
+          "text": "2",
+          "timestamp": 1792726124855
+        },
+        {
+          "type": "text",
+          "text": "0",
+          "timestamp": 1792726124855
+        },
+        {
+          "type": "text",
+          "text": "2",
+          "timestamp": 1792726124856
+        },
+        {
+          "type": "text",
+          "text": "6",
+          "timestamp": 1792726124882
+        },
+        {
+          "type": "text",
+          "text": "-",
+          "timestamp": 1792726124883
+        },
+        {
+          "type": "text",
+          "text": "1",
+          "timestamp": 1792726124883
+        },
+        {
+          "type": "text",
+          "text": "1",
+          "timestamp": 1792726124909
+        },
+        {
+          "type": "text",
+          "text": "-",
+          "timestamp": 1792726124910
+        },
+        {
+          "type": "text",
+          "text": "0",
+          "timestamp": 1792726124911
+        },
+        {
+          "type": "text",
+          "text": "3",
+          "timestamp": 1792726124937
+        },
+        {
+          "type": "text",
+          "text": "\"},{\"",
+          "timestamp": 1792726124938
+        },
+        {
+          "type": "text",
+          "text": "owner",
+          "timestamp": 1792726124939
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726124975
+        },
+        {
+          "type": "text",
+          "text": "O",
+          "timestamp": 1792726124975
+        },
+        {
+          "type": "text",
+          "text": "mar",
+          "timestamp": 1792726124975
+        },
+        {
+          "type": "text",
+          "text": "\",\"",
+          "timestamp": 1792726124991
+        },
+        {
+          "type": "text",
+          "text": "task",
+          "timestamp": 1792726124992
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726124992
+        },
+        {
+          "type": "text",
+          "text": "call",
+          "timestamp": 1792726125020
+        },
+        {
+          "type": "text",
+          "text": " lead",
+          "timestamp": 1792726125021
+        },
+        {
+          "type": "text",
+          "text": " L",
+          "timestamp": 1792726125021
+        },
+        {
+          "type": "text",
+          "text": "2",
+          "timestamp": 1792726125059
+        },
+        {
+          "type": "text",
+          "text": "\",\"",
+          "timestamp": 1792726125060
+        },
+        {
+          "type": "text",
+          "text": "dead",
+          "timestamp": 1792726125061
+        },
+        {
+          "type": "text",
+          "text": "line",
+          "timestamp": 1792726125074
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726125075
+        },
+        {
+          "type": "text",
+          "text": "2",
+          "timestamp": 1792726125076
+        },
+        {
+          "type": "text",
+          "text": "0",
+          "timestamp": 1792726125101
+        },
+        {
+          "type": "text",
+          "text": "2",
+          "timestamp": 1792726125101
+        },
+        {
+          "type": "text",
+          "text": "6",
+          "timestamp": 1792726125102
+        },
+        {
+          "type": "text",
+          "text": "-",
+          "timestamp": 1792726125128
+        },
+        {
+          "type": "text",
+          "text": "1",
+          "timestamp": 1792726125130
+        },
+        {
+          "type": "text",
+          "text": "1",
+          "timestamp": 1792726125131
+        },
+        {
+          "type": "text",
+          "text": "-",
+          "timestamp": 1792726125154
+        },
+        {
+          "type": "text",
+          "text": "0",
+          "timestamp": 1792726125155
+        },
+        {
+          "type": "text",
+          "text": "4",
+          "timestamp": 1792726125155
+        },
+        {
+          "type": "text",
+          "text": "\"}],",
+          "timestamp": 1792726125185
+        },
+        {
+          "type": "text",
+          "text": "\"",
+          "timestamp": 1792726125185
+        },
+        {
+          "type": "text",
+          "text": "un",
+          "timestamp": 1792726125186
+        },
+        {
+          "type": "text",
+          "text": "assigned",
+          "timestamp": 1792726125233
+        },
+        {
+          "type": "text",
+          "text": "\":[\"",
+          "timestamp": 1792726125234
+        },
+        {
+          "type": "text",
+          "text": "new",
+          "timestamp": 1792726125234
+        },
+        {
+          "type": "text",
+          "text": " website",
+          "timestamp": 1792726125238
+        },
+        {
+          "type": "text",
+          "text": "\"]}",
+          "timestamp": 1792726125241
+        },
+        {
+          "type": "result",
+          "session_id": "20261023_032837_c4951d",
+          "exit_code": 0,
+          "text": "{\"actions\":[{\"owner\":\"Maya\",\"task\":\"send quote Q17\",\"deadline\":\"2026-11-03\"},{\"owner\":\"Omar\",\"task\":\"call lead L2\",\"deadline\":\"2026-11-04\"}],\"unassigned\":[\"new website\"]}",
+          "tokens": {
+            "input": 5860,
+            "output": 477,
+            "total": 6337,
+            "cache_read": 0,
+            "cache_write": 0
+          },
+          "duration_ms": 7689,
+          "timestamp": 1792726125435
+        }
+      ],
+      "usage": {
+        "model": "poolside/laguna-xs-2.1:free",
+        "model_config": "{\"max_iterations\": 4, \"reasoning_config\": null, \"max_tokens\": null, \"_usage_anchor\": {\"prompt_tokens\": 5860, \"completion_tokens\": 477, \"base_count\": 1, \"base_last_role\": \"user\", \"base_last_fp\": \"eefb6fc30008b2618f4e09989d51857a8d548bbb76e866c114682fecda8a104f\", \"base_prefix_fp\": \"919cc99a380b05d438d5311eb02b926f00662730dc6b9f0ebd2169fe7a84643e\"}}",
+        "input_tokens": 5860,
+        "output_tokens": 477,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "reasoning_tokens": 412,
+        "estimated_cost_usd": 0.0,
+        "actual_cost_usd": null,
+        "cost_status": "estimated",
+        "cost_source": "provider_models_api"
+      },
+      "passed": true,
+      "last_event": {
+        "type": "result",
+        "session_id": "20261023_032837_c4951d",
+        "exit_code": 0,
+        "text": "{\"actions\":[{\"owner\":\"Maya\",\"task\":\"send quote Q17\",\"deadline\":\"2026-11-03\"},{\"owner\":\"Omar\",\"task\":\"call lead L2\",\"deadline\":\"2026-11-04\"}],\"unassigned\":[\"new website\"]}",
+        "tokens": {
+          "input": 5860,
+          "output": 477,
+          "total": 6337,
+          "cache_read": 0,
+          "cache_write": 0
+        },
+        "duration_ms": 7689,
+        "timestamp": 1792726125435
+      },
+      "answer": "{\"actions\":[{\"owner\":\"Maya\",\"task\":\"send quote Q17\",\"deadline\":\"2026-11-03\"},{\"owner\":\"Omar\",\"task\":\"call lead L2\",\"deadline\":\"2026-11-04\"}],\"unassigned\":[\"new website\"]}"
+    },
+    {
+      "task": "actions",
+      "arm": "baseline",
+      "exit": 0,
+      "seconds": 8.946,
+      "expected": {
+        "actions": [
+          {
+            "owner": "Maya",
+            "task": "send quote Q17",
+            "deadline": "2026-11-03"
+          },
+          {
+            "owner": "Omar",
+            "task": "call lead L2",
+            "deadline": "2026-11-04"
+          }
+        ],
+        "unassigned": [
+          "new website"
+        ]
+      },
+      "events": [
+        {
+          "type": "system",
+          "subtype": "init",
+          "model": "poolside/laguna-xs-2.1:free",
+          "session_id": "20261023_032851_e23dce",
+          "timestamp": 1792726131571
+        },
+        {
+          "type": "text",
+          "text": "{\"",
+          "timestamp": 1792726136746
+        },
+        {
+          "type": "text",
+          "text": "actions\":[{\"owner\":\"May",
+          "timestamp": 1792726136746
+        },
+        {
+          "type": "text",
+          "text": "a",
+          "timestamp": 1792726136746
+        },
+        {
+          "type": "text",
+          "text": "\",\"",
+          "timestamp": 1792726136747
+        },
+        {
+          "type": "text",
+          "text": "task",
+          "timestamp": 1792726136747
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726136747
+        },
+        {
+          "type": "text",
+          "text": "send",
+          "timestamp": 1792726136747
+        },
+        {
+          "type": "text",
+          "text": " quote",
+          "timestamp": 1792726136748
+        },
+        {
+          "type": "text",
+          "text": " Q",
+          "timestamp": 1792726136748
+        },
+        {
+          "type": "text",
+          "text": "1",
+          "timestamp": 1792726136748
+        },
+        {
+          "type": "text",
+          "text": "7",
+          "timestamp": 1792726136748
+        },
+        {
+          "type": "text",
+          "text": "\",\"",
+          "timestamp": 1792726136762
+        },
+        {
+          "type": "text",
+          "text": "dead",
+          "timestamp": 1792726136762
+        },
+        {
+          "type": "text",
+          "text": "line",
+          "timestamp": 1792726136763
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726136801
+        },
+        {
+          "type": "text",
+          "text": "2",
+          "timestamp": 1792726136801
+        },
+        {
+          "type": "text",
+          "text": "0",
+          "timestamp": 1792726136802
+        },
+        {
+          "type": "text",
+          "text": "2",
+          "timestamp": 1792726136830
+        },
+        {
+          "type": "text",
+          "text": "6",
+          "timestamp": 1792726136840
+        },
+        {
+          "type": "text",
+          "text": "-",
+          "timestamp": 1792726136840
+        },
+        {
+          "type": "text",
+          "text": "1",
+          "timestamp": 1792726136872
+        },
+        {
+          "type": "text",
+          "text": "1",
+          "timestamp": 1792726136873
+        },
+        {
+          "type": "text",
+          "text": "-",
+          "timestamp": 1792726136873
+        },
+        {
+          "type": "text",
+          "text": "0",
+          "timestamp": 1792726136903
+        },
+        {
+          "type": "text",
+          "text": "3",
+          "timestamp": 1792726136903
+        },
+        {
+          "type": "text",
+          "text": "\"},{\"",
+          "timestamp": 1792726136905
+        },
+        {
+          "type": "text",
+          "text": "owner",
+          "timestamp": 1792726136933
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726136933
+        },
+        {
+          "type": "text",
+          "text": "O",
+          "timestamp": 1792726136934
+        },
+        {
+          "type": "text",
+          "text": "mar",
+          "timestamp": 1792726136970
+        },
+        {
+          "type": "text",
+          "text": "\",\"",
+          "timestamp": 1792726136971
+        },
+        {
+          "type": "text",
+          "text": "task",
+          "timestamp": 1792726136971
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726137003
+        },
+        {
+          "type": "text",
+          "text": "call",
+          "timestamp": 1792726137003
+        },
+        {
+          "type": "text",
+          "text": " lead",
+          "timestamp": 1792726137004
+        },
+        {
+          "type": "text",
+          "text": " L",
+          "timestamp": 1792726137036
+        },
+        {
+          "type": "text",
+          "text": "2",
+          "timestamp": 1792726137036
+        },
+        {
+          "type": "text",
+          "text": "\",\"",
+          "timestamp": 1792726137037
+        },
+        {
+          "type": "text",
+          "text": "dead",
+          "timestamp": 1792726137066
+        },
+        {
+          "type": "text",
+          "text": "line",
+          "timestamp": 1792726137070
+        },
+        {
+          "type": "text",
+          "text": "\":\"",
+          "timestamp": 1792726137070
+        },
+        {
+          "type": "text",
+          "text": "2",
+          "timestamp": 1792726137091
+        },
+        {
+          "type": "text",
+          "text": "0",
+          "timestamp": 1792726137092
+        },
+        {
+          "type": "text",
+          "text": "2",
+          "timestamp": 1792726137092
+        },
+        {
+          "type": "text",
+          "text": "6",
+          "timestamp": 1792726137120
+        },
+        {
+          "type": "text",
+          "text": "-",
+          "timestamp": 1792726137121
+        },
+        {
+          "type": "text",
+          "text": "1",
+          "timestamp": 1792726137121
+        },
+        {
+          "type": "text",
+          "text": "1",
+          "timestamp": 1792726137148
+        },
+        {
+          "type": "text",
+          "text": "-",
+          "timestamp": 1792726137149
+        },
+        {
+          "type": "text",
+          "text": "0",
+          "timestamp": 1792726137149
+        },
+        {
+          "type": "text",
+          "text": "4",
+          "timestamp": 1792726137173
+        },
+        {
+          "type": "text",
+          "text": "\"}],",
+          "timestamp": 1792726137174
+        },
+        {
+          "type": "text",
+          "text": "\"",
+          "timestamp": 1792726137174
+        },
+        {
+          "type": "text",
+          "text": "un",
+          "timestamp": 1792726137201
+        },
+        {
+          "type": "text",
+          "text": "assigned",
+          "timestamp": 1792726137202
+        },
+        {
+          "type": "text",
+          "text": "\":[\"",
+          "timestamp": 1792726137203
+        },
+        {
+          "type": "text",
+          "text": "new",
+          "timestamp": 1792726137226
+        },
+        {
+          "type": "text",
+          "text": " website",
+          "timestamp": 1792726137226
+        },
+        {
+          "type": "text",
+          "text": "\"]}",
+          "timestamp": 1792726137226
+        },
+        {
+          "type": "result",
+          "session_id": "20261023_032851_e23dce",
+          "exit_code": 0,
+          "text": "{\"actions\":[{\"owner\":\"Maya\",\"task\":\"send quote Q17\",\"deadline\":\"2026-11-03\"},{\"owner\":\"Omar\",\"task\":\"call lead L2\",\"deadline\":\"2026-11-04\"}],\"unassigned\":[\"new website\"]}",
+          "tokens": {
+            "input": 5902,
+            "output": 65,
+            "total": 5967,
+            "cache_read": 0,
+            "cache_write": 0
+          },
+          "duration_ms": 5782,
+          "timestamp": 1792726137354
+        }
+      ],
+      "usage": {
+        "model": "poolside/laguna-xs-2.1:free",
+        "model_config": "{\"max_iterations\": 4, \"reasoning_config\": null, \"max_tokens\": null, \"_usage_anchor\": {\"prompt_tokens\": 5902, \"completion_tokens\": 65, \"base_count\": 1, \"base_last_role\": \"user\", \"base_last_fp\": \"eefb6fc30008b2618f4e09989d51857a8d548bbb76e866c114682fecda8a104f\", \"base_prefix_fp\": \"919cc99a380b05d438d5311eb02b926f00662730dc6b9f0ebd2169fe7a84643e\"}}",
+        "input_tokens": 5902,
+        "output_tokens": 65,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "reasoning_tokens": 0,
+        "estimated_cost_usd": 0.0,
+        "actual_cost_usd": null,
+        "cost_status": "estimated",
+        "cost_source": "provider_models_api"
+      },
+      "passed": true,
+      "last_event": {
+        "type": "result",
+        "session_id": "20261023_032851_e23dce",
+        "exit_code": 0,
+        "text": "{\"actions\":[{\"owner\":\"Maya\",\"task\":\"send quote Q17\",\"deadline\":\"2026-11-03\"},{\"owner\":\"Omar\",\"task\":\"call lead L2\",\"deadline\":\"2026-11-04\"}],\"unassigned\":[\"new website\"]}",
+        "tokens": {
+          "input": 5902,
+          "output": 65,
+          "total": 5967,
+          "cache_read": 0,
+          "cache_write": 0
+        },
+        "duration_ms": 5782,
+        "timestamp": 1792726137354
+      },
+      "answer": "{\"actions\":[{\"owner\":\"Maya\",\"task\":\"send quote Q17\",\"deadline\":\"2026-11-03\"},{\"owner\":\"Omar\",\"task\":\"call lead L2\",\"deadline\":\"2026-11-04\"}],\"unassigned\":[\"new website\"]}"
+    }
+  ]
+}

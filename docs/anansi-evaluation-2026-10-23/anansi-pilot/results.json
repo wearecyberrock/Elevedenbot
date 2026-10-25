@@ -1,0 +1,142 @@
+{
+  "model": "openai/gpt-6.1-sol",
+  "scope": "native Hermes versus native Hermes with ANANSI recall plugin; full same catalog both; no RAM replacement; skills-only tools",
+  "runs": [
+    {
+      "task": "invoice",
+      "arm": "baseline",
+      "exit": 1,
+      "seconds": 5.922,
+      "expected": {
+        "subtotal": "82.00",
+        "tax": "8.20",
+        "total": "90.20"
+      },
+      "events": [],
+      "usage": {
+        "model": "openai/gpt-6.1-sol",
+        "model_config": "{\"max_iterations\": 4, \"reasoning_config\": null, \"max_tokens\": null}",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "reasoning_tokens": 0,
+        "estimated_cost_usd": null,
+        "actual_cost_usd": null,
+        "cost_status": null,
+        "cost_source": null
+      },
+      "passed": false,
+      "last_event": null,
+      "answer": "Your request was not processed. Send it again if you still want me to carry it out."
+    },
+    {
+      "task": "invoice",
+      "arm": "anansi",
+      "exit": 1,
+      "seconds": 6.999,
+      "expected": {
+        "subtotal": "82.00",
+        "tax": "8.20",
+        "total": "90.20"
+      },
+      "events": [],
+      "usage": {
+        "model": "openai/gpt-6.1-sol",
+        "model_config": "{\"max_iterations\": 4, \"reasoning_config\": null, \"max_tokens\": null}",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "reasoning_tokens": 0,
+        "estimated_cost_usd": null,
+        "actual_cost_usd": null,
+        "cost_status": null,
+        "cost_source": null
+      },
+      "passed": false,
+      "last_event": null,
+      "answer": "Your request was not processed. Send it again if you still want me to carry it out."
+    },
+    {
+      "task": "actions",
+      "arm": "anansi",
+      "exit": 1,
+      "seconds": 6.769,
+      "expected": {
+        "actions": [
+          {
+            "owner": "Maya",
+            "task": "send quote Q17",
+            "deadline": "2026-11-03"
+          },
+          {
+            "owner": "Omar",
+            "task": "call lead L2",
+            "deadline": "2026-11-04"
+          }
+        ],
+        "unassigned": [
+          "new website"
+        ]
+      },
+      "events": [],
+      "usage": {
+        "model": "openai/gpt-6.1-sol",
+        "model_config": "{\"max_iterations\": 4, \"reasoning_config\": null, \"max_tokens\": null}",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "reasoning_tokens": 0,
+        "estimated_cost_usd": null,
+        "actual_cost_usd": null,
+        "cost_status": null,
+        "cost_source": null
+      },
+      "passed": false,
+      "last_event": null,
+      "answer": "Your request was not processed. Send it again if you still want me to carry it out."
+    },
+    {
+      "task": "actions",
+      "arm": "baseline",
+      "exit": 1,
+      "seconds": 5.789,
+      "expected": {
+        "actions": [
+          {
+            "owner": "Maya",
+            "task": "send quote Q17",
+            "deadline": "2026-11-03"
+          },
+          {
+            "owner": "Omar",
+            "task": "call lead L2",
+            "deadline": "2026-11-04"
+          }
+        ],
+        "unassigned": [
+          "new website"
+        ]
+      },
+      "events": [],
+      "usage": {
+        "model": "openai/gpt-6.1-sol",
+        "model_config": "{\"max_iterations\": 4, \"reasoning_config\": null, \"max_tokens\": null}",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "reasoning_tokens": 0,
+        "estimated_cost_usd": null,
+        "actual_cost_usd": null,
+        "cost_status": null,
+        "cost_source": null
+      },
+      "passed": false,
+      "last_event": null,
+      "answer": "Your request was not processed. Send it again if you still want me to carry it out."
+    }
+  ]
+}

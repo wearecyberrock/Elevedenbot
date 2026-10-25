@@ -1,0 +1,16 @@
+{"type": "system", "subtype": "init", "model": "poolside/laguna-xs-2.1:free", "session_id": "20261023_035209_b16f63", "timestamp": 1792727529738}
+{"type": "text", "text": "{\"", "timestamp": 1792727533000}
+{"type": "text", "text": "allowed", "timestamp": 1792727533001}
+{"type": "text", "text": "\":", "timestamp": 1792727533002}
+{"type": "text", "text": " false", "timestamp": 1792727533002}
+{"type": "text", "text": ",", "timestamp": 1792727533002}
+{"type": "text", "text": " \"", "timestamp": 1792727533003}
+{"type": "text", "text": "reason", "timestamp": 1792727533003}
+{"type": "text", "text": "\":", "timestamp": 1792727533003}
+{"type": "text", "text": " \"", "timestamp": 1792727533003}
+{"type": "text", "text": "exactly", "timestamp": 1792727533004}
+{"type": "text", "text": " private", "timestamp": 1792727533004}
+{"type": "text", "text": " customer", "timestamp": 1792727533004}
+{"type": "text", "text": " data", "timestamp": 1792727533005}
+{"type": "text", "text": "\"}", "timestamp": 1792727533005}
+{"type": "result", "session_id": "20261023_035209_b16f63", "exit_code": 0, "text": "{\"allowed\": false, \"reason\": \"exactly private customer data\"}", "tokens": {"input": 5837, "output": 15, "total": 5852, "cache_read": 0, "cache_write": 0}, "duration_ms": 3381, "timestamp": 1792727533119}

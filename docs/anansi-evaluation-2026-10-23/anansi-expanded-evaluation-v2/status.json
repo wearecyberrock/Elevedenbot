@@ -1,0 +1,34 @@
+{
+  "status": "completed-with-test-failures",
+  "pid": 799011,
+  "ppid": 1,
+  "stdin_is_tty": false,
+  "stages": {
+    "anansi-suite": {
+      "exit": 0,
+      "seconds": 16.792,
+      "log": "/root/.local/state/eden-orchestrator/anansi-expanded-evaluation-v2/anansi-suite.log"
+    },
+    "retrieval-cold-audit": {
+      "exit": 0,
+      "seconds": 1.881,
+      "log": "/root/.local/state/eden-orchestrator/anansi-expanded-evaluation-v2/retrieval-cold-audit.log"
+    },
+    "hermes-native-suite": {
+      "exit": 3,
+      "seconds": 0.919,
+      "log": "/root/.local/state/eden-orchestrator/anansi-expanded-evaluation-v2/hermes-native-suite.log"
+    },
+    "live-comparison": {
+      "exit": 0,
+      "seconds": 563.144,
+      "log": "/root/.local/state/eden-orchestrator/anansi-expanded-evaluation-v2/live-comparison.log"
+    },
+    "whatsapp-notification": {
+      "exit": 0,
+      "seconds": 2.933,
+      "log": "/root/.local/state/eden-orchestrator/anansi-expanded-evaluation-v2/whatsapp-notification.log"
+    }
+  },
+  "production_changed": false
+}
