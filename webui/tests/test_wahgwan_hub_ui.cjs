@@ -41,6 +41,8 @@ async function fixture(options = {}) {
   calls.push({path:url.pathname, query:url.search, method:req.method(), body});
   let status=200, data;
   if(url.pathname.endsWith('/me')) {status=options.anonymous?401:200;data={user:options.user || {username:'Asha',role:'client',enabled:true,status:'Display label',tenant_id:'tenant-server'}};}
+  else if((options.missing||[]).some(pattern=>pattern.test(url.pathname))) {status=404;data={error:'not_found'};}
+  else if(url.pathname.endsWith('/wahgwan/system')) {if(options.system){data={system:options.system};}else{status=404;data={error:'not_found'};}}
   else if(options.failLogout && url.pathname.endsWith('/logout')) {status=503;data={error:'Logout fixture unavailable'};}
   else if(options.fail) {status=503;data={error:'Fixture unavailable'};}
   else if(options.rejectPost && body && !url.pathname.endsWith('/logout')) {status=options.rejectPost;data={error:'Fixture write rejected'};}
@@ -82,6 +84,8 @@ async function fixture(options = {}) {
  return {page,calls,state};
 }
 async function ready(page) {await page.waitForFunction(() => document.body.dataset.ready === 'true', {timeout:5000});}
+// Views are real navigation: open the one a step needs, the way a person would.
+async function go(page,view) {await page.click('#nav [data-view="'+view+'"]');await page.waitForFunction(v=>document.body.dataset.view===v,{},view);}
 
 test('metadata setup creates scoped accounts and bots, then queues a local record without delivery claims', async () => {
  const {page,calls} = await fixture();
@@ -408,3 +412,70 @@ for(const width of [1440,320])test(`long conversation list ${width}px scrolls in
   assert.equal(await page.$eval('#conversation',e=>e.value),'Local-ID-59');
  }finally{await page.close();}
 });
+
+// Redesign: menu per role, staged-route gating, channels and system overview.
+const visibleViews=page=>page.$$eval('#nav [data-view]',es=>es.filter(e=>!e.hidden).map(e=>e.dataset.view));
+test('staged routes that answer 404 hide their panels instead of showing an error',async()=>{
+ const {page,state}=await fixture({accounts:sampleAccounts,bots:sampleBots,missing:[/\/wahgwan\/(desk|policy|customers|deliveries|team-members)$/,/\/bots\/[^/]+\/(config|capability|versions)$/]});
+ try{
+  await ready(page);await page.select('#account-select','a');
+  await page.evaluate(()=>[...document.querySelectorAll('#bot-list button')].find(b=>b.textContent.includes('Reception')).click());
+  await page.waitForFunction(()=>document.querySelector('#nav [data-view=customers]').hidden);
+  await page.click('#refresh-team');
+  await page.waitForFunction(()=>document.querySelector('#nav [data-view=handoffs]').hidden);
+  assert.equal(await page.$eval('#error',e=>e.textContent),'','no red bar for routes the server has not switched on');
+  assert.equal(await page.$eval('#team-panel',e=>e.hidden),true);
+  await go(page,'bots');
+  assert.match(await page.$eval('#bot-config',e=>e.textContent),/not switched on/i);
+  await go(page,'settings');
+  assert.equal(await page.$('#workspace-controls button'),null);
+  await go(page,'inbox');
+  await page.type('#conversation','chat-9');await page.type('#draft','Still works');await page.click('#queue');
+  await page.waitForFunction(()=>document.querySelector('#messages').textContent.includes('Still works'));
+  assert.equal(state.messages.at(-1).text,'Still works');
+  assert.equal(await page.$eval('#error',e=>e.textContent),'');
+ }finally{await page.close();}
+});
+for(const [role,views] of [
+ ['staff',['inbox','handoffs']],
+ ['client',['inbox','handoffs','customers','bots','phones','channels','settings']],
+ ['admin',['inbox','handoffs','customers','bots','phones','channels','settings','system']],
+ ['developer',['inbox','handoffs','customers','bots','phones','channels','settings','system']],
+])test(`${role} menu shows only the views its role allows`,async()=>{
+ const user={id:role+'-1',username:role,role,enabled:true,status:'Display label',tenant_id:'t'};
+ const {page,calls}=await fixture({user,accounts:sampleAccounts,bots:sampleBots,system:{tenants:[],totals:{},daily:[]}});
+ try{
+  await ready(page);
+  assert.deepEqual(await visibleViews(page),views);
+  assert.equal(await page.evaluate(()=>document.body.dataset.view),'inbox');
+  if(!views.includes('system'))assert.equal(calls.some(c=>c.path.endsWith('/wahgwan/system')),false,'no system request below admin');
+ }finally{await page.close();}
+});
+test('channels page shows WhatsApp and Gmail live and labels the rest coming soon',async()=>{
+ const {page}=await fixture({accounts:[...sampleAccounts,{id:'c',label:'Second phone',channel:'whatsapp',connection_mode:'qr'}],bots:sampleBots});
+ try{
+  await ready(page);await go(page,'channels');
+  const cards=await page.$$eval('#channel-cards article',es=>es.map(e=>({name:e.querySelector('h3').textContent,badge:e.querySelector('.tag').textContent,text:e.textContent})));
+  assert.deepEqual(cards.slice(0,2).map(c=>c.name),['WhatsApp','Gmail']);
+  assert.match(cards[0].text,/2 phones/);assert.match(cards[1].text,/1 mailbox/);
+  const soon=cards.slice(2);
+  assert.deepEqual(soon.map(c=>c.name),['Telegram','Discord','Slack','Signal','Matrix','Microsoft Teams','Web chat']);
+  assert.ok(soon.every(c=>c.badge==='Coming soon'),'unbuilt channels never claim to be connected');
+  assert.equal(await page.$$eval('#channel-cards button',es=>es.length),0,'coming-soon cards have no setup buttons');
+ }finally{await page.close();}
+});
+test('system overview shows server totals and charts for developers only',async()=>{
+ const system={totals:{tenants:2,accounts:3,bots:4,handoffs_waiting:1,handoffs_overdue:1,sends_failed:1,sends_uncertain:0},
+  tenants:[{tenant_id:'alpha',label:'Alpha Ltd',accounts:2,bots:3,connected:1,handoffs_waiting:1,sends_failed:1,sends_uncertain:0,playbook_versions:[2,1,1]},{tenant_id:'beta',label:'Beta',accounts:1,bots:1,connected:0,handoffs_waiting:0,sends_failed:0,sends_uncertain:0,playbook_versions:[1]}],
+  daily:[{day:'2026-10-24',messages:5,handoffs:1,sends_sent:3,sends_failed:1,first_response_seconds:240},{day:'2026-10-25',messages:9,handoffs:0,sends_sent:6,sends_failed:0,first_response_seconds:null}]};
+ const {page}=await fixture({user:{id:'dev-1',username:'Dev',role:'developer',enabled:true,status:'x',tenant_id:'t'},system});
+ try{
+  await ready(page);await go(page,'system');
+  await page.waitForFunction(()=>document.querySelectorAll('#system-tenants tbody tr').length===2);
+  assert.match(await page.$eval('#system-totals',e=>e.textContent),/2\s*clients/);
+  assert.match(await page.$eval('#system-tenants',e=>e.textContent),/Alpha Ltd/);
+  assert.equal(await page.$$eval('#system-charts svg',es=>es.length)>=3,true);
+  assert.doesNotMatch(await page.$eval('#system',e=>e.textContent),/Need a person|Synthetic/,'aggregates only, never message text');
+ }finally{await page.close();}
+});
+
