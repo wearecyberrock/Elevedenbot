@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 from storage import Store
 
-DEFAULT_STATE='/root/.local/state/assimilis-controlplane'
+DEFAULT_STATE='/var/lib/assimilis-controlplane'
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description='Assimilis local creator account controls (staged)')

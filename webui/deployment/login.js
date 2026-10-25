@@ -17,6 +17,10 @@
   if (!show) byId('register').reset();
   (show ? byId('register-heading') : byId('username')).focus();
  }
+ // keygenerate links carry the key in the fragment, which never reaches the server or its logs.
+ const invite = new URLSearchParams(location.hash.slice(1)).get('invite');
+ if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+ if (invite) { showRegistration(true); byId('invite-token').value = invite; }
  byId('show-register').addEventListener('click', () => showRegistration(true));
  byId('show-signin').addEventListener('click', () => showRegistration(false));
  byId('register').addEventListener('submit', async event => {

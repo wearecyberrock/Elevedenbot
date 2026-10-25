@@ -67,6 +67,15 @@ test('invitation registration is redeemed only with full details then signs in',
  assert.equal(f.errors.length,0);
  }finally{await f.close();}
 });
+test('invite link prefills registration and clears the key from the address bar',async()=>{
+ const f=await fixture(); try {
+ await f.page.goto('https://fixture.test/assimilis-login#invite=fixture-link-key',{waitUntil:'networkidle0'});
+ assert.equal(await f.page.$eval('#register-panel',e=>e.hidden),false);
+ assert.equal(await f.page.$eval('#invite-token',e=>e.value),'fixture-link-key');
+ assert.equal(await f.page.evaluate(()=>location.href),'https://fixture.test/assimilis-login');
+ assert.equal(f.calls.length,0,'key must not be prevalidated');
+ }finally{await f.close();}
+});
 test('registration and sign-in errors are accessible text without redirect',async()=>{
  const f=await fixture({fail:{login:401,register:400}}); try {
  await f.open('login'); await f.fill('#username','fixture-user'); await f.fill('#password','wrong'); await f.page.click('#submit');
