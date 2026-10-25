@@ -30,8 +30,9 @@ from .customers import CustomerMethods
 from .policy import PolicyMethods
 from .system import SystemMethods
 from .engine_state import EngineStateMethods
+from .legacy import LegacyImportMethods
 
-class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, HoldingMethods, MediaMethods, CustomerMethods, PolicyMethods, SystemMethods, EngineStateMethods):
+class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, HoldingMethods, MediaMethods, CustomerMethods, PolicyMethods, SystemMethods, EngineStateMethods, LegacyImportMethods):
     def __init__(self, root, resolve_user, *, has_credential=None, max_accounts=64, max_bots=256,
                  max_pending=256, max_payload_bytes=65536, max_inbound_per_hour=3600,
                  max_active_per_scope=4, max_active_per_account=1):
