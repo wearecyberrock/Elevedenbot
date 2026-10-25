@@ -1,10 +1,10 @@
 'use strict';
 (() => {
  const byId = id => document.getElementById(id);
- async function api(endpoint, body) {
+ async function api(endpoint, body, session) {
   const response = await fetch('/assimilis-api/v1/' + endpoint, {
    method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store',
-   headers: {'Content-Type': 'application/json'}, ...(body === undefined ? {} : {body: JSON.stringify(body)})
+   headers: {'Content-Type': 'application/json', ...(session ? {'X-Assimilis-Session': session} : {})}, ...(body === undefined ? {} : {body: JSON.stringify(body)})
   });
   let data; try { data = await response.json(); } catch { throw Error('The server could not complete this request. Please try again.'); }
   if (!response.ok) throw Error(typeof data.error === 'string' ? data.error : 'Request failed. Please try again.');
@@ -44,9 +44,10 @@
  byId('login').addEventListener('submit', async event => {
   event.preventDefault(); const button = byId('submit'); button.disabled = true; byId('error').textContent = '';
   try {
-   await api('login', {username: byId('username').value.trim(), password: byId('password').value});
+   const {session} = await api('login', {username: byId('username').value.trim(), password: byId('password').value});
    byId('password').value = '';
-   const {user} = await api('me');
+   // The creator and a client each get their own cookie; ask about the one just set.
+   const {user} = await api('me', undefined, session === 'creator' ? 'creator' : 'account');
    if (!user || typeof user.role !== 'string') throw Error('Unable to verify your account. Please sign in again.');
    location.replace(user.role === 'developer' ? '/assimilis/' : '/assimilis-account');
   } catch (error) { byId('error').textContent = error.message || 'Connection failed. Please try again.'; }

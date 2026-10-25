@@ -13,7 +13,7 @@ COOKIE = 'assimilis_session'
 REASONS = {200:'OK',201:'Created',400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',405:'Method Not Allowed',409:'Conflict',413:'Payload Too Large',415:'Unsupported Media Type',429:'Too Many Requests',500:'Internal Server Error',503:'Service Unavailable'}
 
 class Application:
-    def __init__(self, store, *, origin, cookie_name=COOKIE, hub=None, connectors=None, ingress=None):
+    def __init__(self, store, *, origin, cookie_name=COOKIE, creator_cookie_name=None, hub=None, connectors=None, ingress=None):
         self.hub = hub
         # Provider-authenticated webhook ingress; trusted injection only.
         self.ingress = ingress
@@ -22,9 +22,12 @@ class Application:
         parsed = urlsplit(origin)
         if parsed.scheme != 'https' or not parsed.netloc or parsed.path or parsed.query or parsed.fragment or parsed.username:
             raise ValueError('An exact HTTPS origin is required')
-        if cookie_name not in (COOKIE,'__Host-assimilis_account'):
+        if cookie_name not in (COOKIE,'__Host-assimilis_account') or creator_cookie_name not in (None,'__Host-assimilis_creator'):
             raise ValueError('Unsupported session cookie')
         self.cookie_name = cookie_name
+        # Optional second cookie so the creator and a client can be signed in
+        # in one browser. Each cookie still carries its own server-side session.
+        self.creator_cookie_name = creator_cookie_name
         self.store = store
         self.origin = origin
         self.host = parsed.netloc
@@ -75,18 +78,19 @@ class Application:
                         raise ValueError('Unsupported registration field')
                     self.store.redeem_invite(body.get('token'),body.get('username'),body.get('password'),body.get('display_name'))
                     return self.reply(start_response,201,{'registered':True},headers)
+                if set(body)-{'username','password'}:
+                    raise ValueError('Unsupported login field')
                 user = self.store.authenticate(body.get('username'),body.get('password'))
                 if not user:
                     return self.reply(start_response,401,{'error':'authentication_required'},headers)
                 token = self.store.session(user['id'])
-                headers.append(('Set-Cookie',f'{self.cookie_name}={token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800'))
-                return self.reply(start_response,200,{'authenticated':True},headers)
-            raw_cookie = env.get('HTTP_COOKIE','')
-            if sum(part.strip().partition('=')[0] == self.cookie_name for part in raw_cookie.split(';')) > 1:
+                creator = self.creator_cookie_name is not None and user['role'] == 'developer'
+                headers.append(('Set-Cookie',f'{self.creator_cookie_name if creator else self.cookie_name}={token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800'))
+                return self.reply(start_response,200,{'authenticated':True,'session':'creator' if creator else 'account'},headers)
+            selected = self.session_cookie(env)
+            if selected is None:
                 return self.reply(start_response,401,{'error':'authentication_required'},headers)
-            cookie = SimpleCookie()
-            cookie.load(raw_cookie)
-            token = cookie[self.cookie_name].value if self.cookie_name in cookie else ''
+            cookie_name,token = selected
             actor = self.store.resolve_session(token)
             if not actor:
                 return self.reply(start_response,401,{'error':'authentication_required'},headers)
@@ -126,7 +130,7 @@ class Application:
                 return self.reply(start_response,200,{'invite':invite},headers)
             if method == 'POST' and path == '/v1/logout':
                 self.store.logout(token)
-                headers.append(('Set-Cookie',f'{self.cookie_name}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'))
+                headers.append(('Set-Cookie',f'{cookie_name}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'))
                 return self.reply(start_response,200,{'authenticated':False},headers)
             if env.get('REQUEST_METHOD') == 'GET' and env.get('PATH_INFO') == '/v1/me':
                 actor['status'] = {'developer':'Prime · Developer/Creator','admin':'Administrator','client':'Client','staff':'Staff — '+str(actor.get('tenant_id') or '')}[actor['role']]
@@ -193,6 +197,29 @@ class Application:
         except Exception as exc:
             code,error=self.exception_status(exc)
             return self.reply(start_response,code,{'error':error},headers)
+
+    def session_cookie(self, env):
+        """Return (cookie name, token) for this request, or None when ambiguous.
+
+        X-Assimilis-Session only chooses between cookies this browser already
+        holds; it grants nothing. Without it, the client cookie wins.
+        """
+        names = [self.cookie_name] + ([self.creator_cookie_name] if self.creator_cookie_name else [])
+        raw_cookie = env.get('HTTP_COOKIE','')
+        for name in names:
+            if sum(part.strip().partition('=')[0] == name for part in raw_cookie.split(';')) > 1:
+                return None
+        cookie = SimpleCookie()
+        cookie.load(raw_cookie)
+        wanted = env.get('HTTP_X_ASSIMILIS_SESSION')
+        if wanted is not None:
+            if wanted not in ('account','creator') or (wanted == 'creator' and not self.creator_cookie_name):
+                return None
+            names = [self.creator_cookie_name if wanted == 'creator' else self.cookie_name]
+        for name in names:
+            if name in cookie:
+                return name, cookie[name].value
+        return names[0], ''
 
     @staticmethod
     def exception_status(exc):

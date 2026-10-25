@@ -4,10 +4,17 @@ import {pathToFileURL} from 'node:url';
 // Native http.request preserves the exact Host boundary. Node fetch may silently
 // replace Host with the loopback URL host; that fails the canonical API policy.
 export async function resolveCanonicalActor(headers,{url='http://127.0.0.1:8793/v1/me',timeout=3000}={}){
- const cookies=(headers.cookie||'').split(';').map(part=>part.trim()).filter(part=>part.startsWith('__Host-assimilis_account='));
- if(cookies.length!==1||!/^__Host-assimilis_account=[A-Za-z0-9_-]{1,256}$/.test(cookies[0]))return null;
+ // Prime reads the creator cookie. Sessions from before it existed sit in the
+ // account cookie; that is used only when no creator cookie is present.
+ const parts=(headers.cookie||'').split(';').map(part=>part.trim());
+ let session,cookies;
+ for(session of ['creator','account']){
+  cookies=parts.filter(part=>part.startsWith(`__Host-assimilis_${session}=`));
+  if(cookies.length)break;
+ }
+ if(cookies.length!==1||!new RegExp(`^__Host-assimilis_${session}=[A-Za-z0-9_-]{1,256}$`).test(cookies[0]))return null;
  return new Promise((resolve,reject)=>{
-  const request=http.request(url,{method:'GET',headers:{Host:'elevedenbot.tech',Cookie:cookies[0]},signal:AbortSignal.timeout(timeout)},response=>{
+  const request=http.request(url,{method:'GET',headers:{Host:'elevedenbot.tech',Cookie:cookies[0],'X-Assimilis-Session':session},signal:AbortSignal.timeout(timeout)},response=>{
    if(response.statusCode===401){response.resume();resolve(null);return;}
    if(response.statusCode!==200){response.resume();reject(Error('Identity service unavailable'));return;}
    let body='';

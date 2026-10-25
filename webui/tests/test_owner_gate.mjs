@@ -37,6 +37,15 @@ test('actual HTTP transport preserves canonical Host and forwards only the host-
  assert.deepEqual(await resolveCanonicalActor({cookie:'assimilis_session=other; '+cookie+'; unrelated=x'},{url:b.url}),creator);
  assert.equal(b.requests.length,1);assert.equal(b.requests[0].headers.host,'elevedenbot.tech');assert.equal(b.requests[0].headers.cookie,cookie);assert.equal(b.requests[0].url,'/v1/me');
 }));
+test('creator cookie is preferred over a client account cookie in the same browser',()=>backend(async b=>{
+ const creatorCookie='__Host-assimilis_creator=fixture-creator';
+ assert.deepEqual(await resolveCanonicalActor({cookie:cookie+'; '+creatorCookie},{url:b.url}),creator);
+ assert.equal(b.requests[0].headers.cookie,creatorCookie);assert.equal(b.requests[0].headers['x-assimilis-session'],'creator');
+ await resolveCanonicalActor({cookie},{url:b.url});
+ assert.equal(b.requests[1].headers.cookie,cookie);assert.equal(b.requests[1].headers['x-assimilis-session'],'account');
+ assert.equal(await resolveCanonicalActor({cookie:creatorCookie+'; '+creatorCookie+'; '+cookie},{url:b.url}),null,'a duplicate creator cookie does not fall back');
+ assert.equal(b.requests.length,2);
+}));
 test('missing legacy lookalike empty duplicate and malformed cookies make no upstream request',()=>backend(async b=>{
  for(const value of [undefined,'','assimilis_session=old','assimilis_account=old','not___Host-assimilis_account=x','__Host-assimilis_account=',cookie+'; '+cookie,'__Host-assimilis_account=x\r\nHeader: bad'])assert.equal(await resolveCanonicalActor({cookie:value},{url:b.url}),null);
  assert.equal(b.requests.length,0);

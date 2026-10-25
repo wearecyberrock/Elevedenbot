@@ -10,9 +10,10 @@ from storage import Store
 STATE='/var/lib/assimilis-controlplane'
 ORIGIN='https://elevedenbot.tech'
 COOKIE='__Host-assimilis_account'
+CREATOR_COOKIE='__Host-assimilis_creator'
 
 class AccountDeployment:
- def __init__(self,store,hub=None):self.application=Application(store,origin=ORIGIN,cookie_name=COOKIE,hub=hub)
+ def __init__(self,store,hub=None):self.application=Application(store,origin=ORIGIN,cookie_name=COOKIE,creator_cookie_name=CREATOR_COOKIE,hub=hub)
  def __call__(self,env,start_response):
   path=env.get('PATH_INFO','');method=env.get('REQUEST_METHOD','')
   if path=='/__health' and method=='GET':

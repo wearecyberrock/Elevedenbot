@@ -35,7 +35,7 @@ class DeploymentTests(unittest.TestCase):
    status,_,headers=request('POST','/v1/login',{'username':'SHAKIRCREATOR','password':'Disposable-fixture-password'})
    self.assertEqual(status,200)
    cookie=next(v.split(';')[0] for k,v in headers if k=='Set-Cookie')
-   self.assertTrue(cookie.startswith('__Host-assimilis_account='))
+   self.assertTrue(cookie.startswith('__Host-assimilis_creator='))
    self.assertEqual(request('GET','/v1/me',cookie=cookie)[1]['user']['role'],'developer')
    self.assertEqual(request('GET','/v1/credentials',cookie=cookie)[0],404)
    self.assertEqual(request('POST','/v1/contexts',cookie=cookie)[0],404)

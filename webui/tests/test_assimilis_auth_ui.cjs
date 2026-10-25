@@ -23,6 +23,7 @@ async function fixture({role='client', width=1280, anonymous=false, fail={}, use
       calls.push({endpoint, method:req.method(), body, headers:req.headers()});
       let status=200, data={};
       if(fail[endpoint]) { status=fail[endpoint]; data={error:'Request could not be completed.'}; }
+      else if(endpoint==='login') data={authenticated:true,session:role==='developer'?'creator':'account'};
       else if(endpoint==='me') {status=anonymous?401:200; data={user:{username:'fixture-user',role,tenant_id:role==='developer'||role==='admin'?null:'business-a',status:'active',...user}};}
       else if(endpoint==='invites' && req.method()==='GET') data={invites:rows};
       else if(endpoint==='invites' && req.method()==='POST') data={invite:{token:'fixture-'+'secret-once',id:'new-id',...body}};
@@ -47,6 +48,7 @@ for(const role of ['developer','admin','client','staff']) test(`sign in routes t
  assert.equal(new URL(f.page.url()).pathname,role==='developer'?'/assimilis/':'/assimilis-account');
  assert.deepEqual(f.calls.slice(0,2).map(x=>x.endpoint),['login','me']);
  assert.deepEqual(f.calls[0].body,{username:'fixture-user',password:'fixture-password-123'});
+ assert.equal(f.calls[1].headers['x-assimilis-session'],role==='developer'?'creator':'account','asks about the cookie just set');
  assert.match(f.calls[0].headers['content-type'],/application\/json/);
  assert(!f.requests.some(x=>x.includes('/static/favicon'))); assert.equal(f.errors.length,0);
  } finally {await f.close();}
