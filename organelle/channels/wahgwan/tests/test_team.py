@@ -167,10 +167,10 @@ class TeamTests(unittest.TestCase):
             conversation_id='chat',event_id='inbound-during-hold',text='Customer asked again'))
         self.reply()
         resolve = dict(bot_id=self.bot['id'],conversation_id='chat',action='resolve',version=claimed['version'],reason='Done')
-        with self.assertRaises(ConflictError):
-            self.store.change_handoff({'id':'staff'},resolve)
         lease = self.store.claim_send(self.owner,'worker')
         self.store.mark_sending(self.owner,lease['lease_token'])
+        with self.assertRaises(ConflictError):
+            self.store.change_handoff({'id':'staff'},resolve)
         self.store.settle_send(self.owner,lease['lease_token'],outcome='provider_accepted',provider_message_id='wamid.1')
         self.assertFalse(self.store.change_handoff({'id':'staff'},resolve)['ai_paused'])
         with self.assertRaises(ConflictError):

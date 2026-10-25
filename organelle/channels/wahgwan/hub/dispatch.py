@@ -20,6 +20,8 @@ class DispatchMethods:
     _resume_seq: Any
     _reply_confirmed: Any
     _require_window: Any
+    _bot_row: Any
+    _outbound_full: Any
     capacity: dict
     dispatch_capacity: dict
 
@@ -85,14 +87,12 @@ CREATE TABLE IF NOT EXISTS dispatch_audit (
                 if data['recipient']!=recipient:raise ConflictError('Recipient differs from original proposal')
                 return data
             if self._lane_paused(db,scope,message['account_id'],message['conversation_id']):raise ConflictError('Human handoff active')
-            bot=db.execute('SELECT data FROM bots WHERE scope=? AND id=?',(scope,message['bot_id'])).fetchone()
-            if not bot or not json.loads(bot[0]).get('enabled',True):raise ConflictError('Bot disabled')
+            if not self._bot_row(db,scope,message['bot_id'])['enabled']:raise ConflictError('Bot disabled')
             self._require_window(db,scope,message['account_id'],message['conversation_id'])
             seq=db.execute('SELECT seq FROM messages WHERE id=?',(message_id,)).fetchone()[0]
             # Resume is future-only: work held or unproposed at resolve never replays.
             if seq<=self._resume_seq(db,scope,message['account_id'],message['conversation_id']):raise ConflictError('Held backlog is not replayed')
-            count=db.execute("SELECT COUNT(*) FROM outbox WHERE scope=? AND status IN ('pending_approval','approved','leased','sending')",(scope,)).fetchone()[0]
-            if count>=self.capacity['max_pending']:raise CapacityError('Outbound proposal capacity reached')
+            if self._outbound_full(db,scope):raise CapacityError('Outbound proposal capacity reached')
             data={k:message[k] for k in ('account_id','bot_id','conversation_id','text')}
             data.update(recipient=recipient,channel=channel,connection_mode=account['connection_mode'])
             identifier=uuid.uuid4().hex;now=time.time()
@@ -150,7 +150,12 @@ CREATE TABLE IF NOT EXISTS dispatch_audit (
             for identifier, in ids:
                 row=self._operation(db,scope,identifier)
                 if self._paused(db,scope,row['account_id']):continue
-                if not self._lane_admits(db,scope,row):continue
+                if not self._lane_admits(db,scope,row):
+                    if json.loads(row['data']).get('origin')=='hold':
+                        # A hold that can no longer go out is stale; never send it late.
+                        db.execute("UPDATE outbox SET status='cancelled',updated_at=? WHERE id=?",(time.time(),identifier))
+                        self._dispatch_event(db,scope,identifier,'hold_expired')
+                    continue
                 active=db.execute("SELECT COUNT(*) FROM outbox WHERE scope=? AND account_id=? AND status IN ('leased','sending')",(scope,row['account_id'])).fetchone()[0]
                 if active>=self.dispatch_capacity['account']:continue
                 older=db.execute("SELECT 1 FROM outbox WHERE scope=? AND account_id=? AND conversation_id=? AND seq<? AND status IN ('pending_approval','approved','leased','sending','delivery_unknown') LIMIT 1",(scope,row['account_id'],row['conversation_id'],row['seq'])).fetchone()
@@ -207,6 +212,7 @@ CREATE TABLE IF NOT EXISTS dispatch_audit (
             status='confirmed_delivered' if delivered else 'confirmed_not_delivered'
             db.execute('UPDATE outbox SET status=?,updated_at=? WHERE id=?',(status,time.time(),operation_id))
             self._dispatch_event(db,scope,operation_id,'owner_'+status)
+            if delivered:self._reply_confirmed(db,scope,json.loads(row['data']))
             return self._delivery(self._operation(db,scope,operation_id))
 
     def recover_expired(self,actor):

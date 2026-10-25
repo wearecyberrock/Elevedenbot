@@ -18,6 +18,7 @@ class IngressMethods:
     _maybe_hold: Any
     _attachment: Any
     _tombstoned: Any
+    capacity: dict
 
     @staticmethod
     def _ingress_init(db):
@@ -58,11 +59,14 @@ class IngressMethods:
 
     def ingest_whatsapp(self, account_id, events):
         """Store verified Cloud API events atomically; capacity rejects the batch for provider retry."""
+        from . import CapacityError
         result = dict(stored=0, duplicates=0, rejected=0, receipts=0)
         with self._tx() as db:
             scope, _ = self._ingress_account(db, account_id, 'whatsapp')
             bot_id = self._routed_bot(db, scope, account_id)
             now = time.time()
+            recent = db.execute('''SELECT COUNT(*) FROM messages WHERE scope=? AND json_extract(data,'$.origin')='inbound'
+                AND json_extract(data,'$.received_at')>?''', (scope, now - 3600)).fetchone()[0]
             for event in events:
                 if event.get('event_type') == 'receipt':
                     result['receipts'] += self._ingest_receipt(db, scope, account_id, event)
@@ -84,13 +88,19 @@ class IngressMethods:
                         or self._tombstoned(db, scope, account_id, conversation, key[3])):
                     result['duplicates'] += 1
                     continue
-                self._budget(db, scope, 'messages', 'max_pending')
+                if recent >= self.capacity['max_inbound_per_hour']:
+                    raise CapacityError('Inbound rate bound reached')
+                recent += 1
+                stamp = event.get('timestamp')
+                # The customer-service window runs from when the customer wrote,
+                # not when a (possibly retried) webhook reached us.
+                seen = min(now, float(stamp)) if isinstance(stamp, str) and stamp.isdigit() else now
                 data = dict(account_id=account_id, bot_id=bot_id, conversation_id=conversation, event_id=key[3],
                             text=body or '', origin='inbound', sender=address,
                             # Video and stickers stay explicitly unsupported.
                             attachments=[self._attachment(event['type'], media)] if media and event['type'] not in ('video', 'sticker') else [],
                             provider_timestamp=event.get('timestamp') if isinstance(event.get('timestamp'), str) else None,
-                            id=uuid.uuid4().hex, status='received')
+                            id=uuid.uuid4().hex, status='received', received_at=now)
                 if event.get('type') != 'text' and not data['attachments']:
                     # Never pretend content was read.
                     data['unsupported_type'] = str(event.get('type') or 'unknown')[:32]
@@ -98,8 +108,8 @@ class IngressMethods:
                 db.execute('INSERT INTO messages (id,scope,account_id,conversation_id,event_id,payload,data) VALUES (?,?,?,?,?,?,?)',
                            (data['id'], *key, payload, json.dumps(data)))
                 db.execute('''INSERT INTO conversation_addresses VALUES(?,?,?,?,?,?)
-                    ON CONFLICT(scope,account_id,conversation_id) DO UPDATE SET last_seen=excluded.last_seen''',
-                           (scope, account_id, conversation, address, now, now))
+                    ON CONFLICT(scope,account_id,conversation_id) DO UPDATE SET last_seen=MAX(last_seen,excluded.last_seen)''',
+                           (scope, account_id, conversation, address, seen, seen))
                 result['stored'] += 1
                 if bot_id:
                     self._maybe_hold(db, scope, account_id, bot_id, conversation, address, now)

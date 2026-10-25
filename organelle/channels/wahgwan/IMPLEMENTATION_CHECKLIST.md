@@ -49,7 +49,7 @@ Already separately verified: staged dispatch core, encrypted vault/OAuth state, 
   - State: PARTIAL — branch claude/r14-policy (stacked on R13). Staged at proposal and last-mile admission: WhatsApp 24-hour customer-service window for verified conversations, tenant-wide pause, Creator-only platform kill switch; owner retention (30-3650 days) purging expired conversations like an owner deletion but never one with a send in progress or uncertain. Remaining: template messages outside the window, inference spend reservation (needs wired inference), consented follow-ups (F53-F55 off), sustained load tests.
   - Acceptance: Global/tenant/account admission limits, pause/kill switches, opted-in follow-ups, pagination/retention and sustained tests; no hidden autonomous spend.
 - [ ] **R15 — Independent full security/compatibility review**
-  - State: QUEUED — t_bbfe033c.
+  - State: PARTIAL — automated review of R07-R14 found 10 issues, all fixed with regression tests on claude/r15-review-fixes (inbound no longer consumes outbound capacity, hourly inbound bound; owner-confirmed staff reply counts as a response; holds obey policy, never stack and expire; resolve cancels unsent replies; deletion redacts audit rows; window uses provider message time; retention covers lanes without verified ingress; checked facts can be cleared; single-pass directory and debounced search; shared handoff/capacity helpers). An independent human security review and dependency/artifact review remain required before promotion.
   - Acceptance: Review integrated source and artifacts, reproduce/fix findings, rerun final test revision; fixture success is not a security guarantee.
 - [ ] **R16 — Backup, migration, restore and rollback**
   - State: QUEUED — t_bbfe033c.

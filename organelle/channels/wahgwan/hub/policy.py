@@ -91,17 +91,34 @@ class PolicyMethods:
             db.execute("INSERT INTO hub_policy VALUES('global_kill',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", ('1' if killed else '0',))
             return dict(global_kill=killed)
 
+    @staticmethod
+    def _expired_lanes(db, scope, cutoff, result):
+        """Lanes whose latest known activity is before cutoff. Verified lanes use
+        customer time; others the newest message/outbox time. Legacy rows with
+        no time are counted as undated and kept, never guessed."""
+        latest = {(a, c): t for a, c, t in db.execute(
+            'SELECT account_id,conversation_id,last_seen FROM conversation_addresses WHERE scope=?', (scope,))}
+        verified = set(latest)
+        for a, c, t in db.execute('''SELECT account_id,conversation_id,MAX(COALESCE(json_extract(data,'$.created_at'),json_extract(data,'$.received_at')))
+                                     FROM messages WHERE scope=? GROUP BY account_id,conversation_id''', (scope,)):
+            if (a, c) not in verified:
+                latest[(a, c)] = t
+        for a, c, t in db.execute('SELECT account_id,conversation_id,MAX(updated_at) FROM outbox WHERE scope=? GROUP BY account_id,conversation_id', (scope,)):
+            if (a, c) not in verified:
+                latest[(a, c)] = max(t, latest.get((a, c)) or 0)
+        result['undated'] = sum(1 for t in latest.values() if t is None)
+        return [key for key, t in latest.items() if t is not None and t < cutoff]
+
     def purge_retention(self, actor):
         scope = self._scope(actor)
-        result = dict(purged=0, held=0)
+        result = dict(purged=0, held=0, undated=0)
         with self._tx() as db:
             self._dispatch_scope(actor, scope)
             days = self._scope_policy(db, scope)['retention_days']
             if days is None:
                 return result
             cutoff = time.time() - days * DAY
-            for account_id, conversation in db.execute('SELECT account_id,conversation_id FROM conversation_addresses WHERE scope=? AND last_seen<?',
-                                                       (scope, cutoff)).fetchall():
+            for account_id, conversation in self._expired_lanes(db, scope, cutoff, result):
                 if db.execute("SELECT 1 FROM outbox WHERE scope=? AND account_id=? AND conversation_id=? AND status IN ('sending','delivery_unknown')",
                               (scope, account_id, conversation)).fetchone():
                     result['held'] += 1

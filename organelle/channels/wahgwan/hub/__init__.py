@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import sqlite3
 import stat
+import time
 import uuid
 
 
@@ -30,13 +31,14 @@ from .policy import PolicyMethods
 
 class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, HoldingMethods, MediaMethods, CustomerMethods, PolicyMethods):
     def __init__(self, root, resolve_user, *, has_credential=None, max_accounts=64, max_bots=256,
-                 max_pending=256, max_payload_bytes=65536,
+                 max_pending=256, max_payload_bytes=65536, max_inbound_per_hour=3600,
                  max_active_per_scope=4, max_active_per_account=1):
         if type(max_active_per_scope) is not int or not 1 <= max_active_per_scope <= 64 or type(max_active_per_account) is not int or not 1 <= max_active_per_account <= max_active_per_scope:
             raise ValueError('Invalid active dispatch bounds')
         self.dispatch_capacity = dict(scope=max_active_per_scope, account=max_active_per_account)
         self.capacity = dict(max_accounts=max_accounts, max_bots=max_bots,
-                             max_pending=max_pending, max_payload_bytes=max_payload_bytes)
+                             max_pending=max_pending, max_payload_bytes=max_payload_bytes,
+                             max_inbound_per_hour=max_inbound_per_hour)
         if any(type(value) is not int or value < 1 for value in self.capacity.values()):
             raise ValueError('Capacity limits must be positive integers')
         self.root = Path(os.path.abspath(root))
@@ -133,12 +135,24 @@ class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, Hold
     @staticmethod
     def _pending_count(db, scope):
         # Retain original metadata/idempotency rows, but release admission slots
-        # after a terminal explicit operation. Unproposed preview rows still count.
+        # after a terminal explicit operation. Unproposed preview rows still count;
+        # verified inbound is bounded by its own hourly rate and retention instead.
         return db.execute('''SELECT COUNT(*) FROM messages m WHERE m.scope=?
+            AND COALESCE(json_extract(m.data,'$.origin'),'') != 'inbound'
             AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.scope=m.scope
             AND o.message_id=m.id AND o.status IN
             ('provider_accepted','sent','delivered','read','failed','cancelled','delivery_unknown',
              'confirmed_delivered','confirmed_not_delivered'))''', (scope,)).fetchone()[0]
+
+    @staticmethod
+    def _handoff(db, scope, bot_id, conversation_id):
+        row = db.execute('SELECT data FROM handoffs WHERE scope=? AND bot_id=? AND conversation_id=?',
+                         (scope, bot_id, conversation_id)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def _outbound_full(self, db, scope):
+        return db.execute("SELECT COUNT(*) FROM outbox WHERE scope=? AND status IN ('pending_approval','approved','leased','sending')",
+                          (scope,)).fetchone()[0] >= self.capacity['max_pending']
 
     def _budget(self, db, scope, table, limit):
         # Table names are internal constants, never user input.
@@ -223,7 +237,7 @@ class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, Hold
                     raise ConflictError('Idempotency key has different payload')
                 return json.loads(existing[1])
             self._budget(db, scope, 'messages', 'max_pending')
-            result = dict(normalized, id=uuid.uuid4().hex, status='queued_local')
+            result = dict(normalized, id=uuid.uuid4().hex, status='queued_local', created_at=time.time())
             db.execute('INSERT INTO messages (id,scope,account_id,conversation_id,event_id,payload,data) VALUES (?,?,?,?,?,?,?)', (result['id'], *key, payload, json.dumps(result)))
             return result
 

@@ -27,7 +27,9 @@ class HoldingMethods:
     _bot_row: Any
     _lane_human: Any
     _dispatch_event: Any
-    capacity: dict
+    _handoff: Any
+    _outbound_full: Any
+    _policy_admits: Any
 
     @staticmethod
     def _hold_text(bot, handoff, ref):
@@ -37,9 +39,7 @@ class HoldingMethods:
         return TEMPLATE.format(company=bot['label'], ref=ref) + (PAYMENT if payment else '')
 
     def _maybe_hold(self, db, scope, account_id, bot_id, conversation, address, now):
-        row = db.execute('SELECT data FROM handoffs WHERE scope=? AND bot_id=? AND conversation_id=?',
-                         (scope, bot_id, conversation)).fetchone()
-        handoff = json.loads(row[0]) if row else None
+        handoff = self._handoff(db, scope, bot_id, conversation)
         if not handoff or not handoff['ai_paused'] or handoff.get('first_reply_at'):
             return
         bot = self._bot_row(db, scope, bot_id)
@@ -49,8 +49,12 @@ class HoldingMethods:
             return
         if self._lane_human(db, scope, account_id, conversation, ('approved', 'leased', 'sending')):
             return
-        if db.execute("SELECT COUNT(*) FROM outbox WHERE scope=? AND status IN ('pending_approval','approved','leased','sending')",
-                      (scope,)).fetchone()[0] >= self.capacity['max_pending']:
+        if self._outbound_full(db, scope) or not self._policy_admits(db, scope, account_id, conversation):
+            return
+        # At most one outstanding hold per conversation.
+        if any(json.loads(raw).get('origin') == 'hold' for raw, in db.execute(
+                "SELECT data FROM outbox WHERE scope=? AND account_id=? AND conversation_id=? AND status IN ('approved','leased','sending')",
+                (scope, account_id, conversation))):
             return
         ref = handoff.get('ref') or 'EV-' + address[-4:] + '-' + _base36(int((handoff.get('opened_at') or now) // 60))[-3:].upper()
         data = dict(account_id=account_id, bot_id=bot_id, conversation_id=conversation, recipient=address,

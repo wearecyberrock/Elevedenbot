@@ -59,18 +59,24 @@ class CustomerMethods:
 
     def _customer_rows(self, db, scope):
         labels = {row[0]: json.loads(row[1])['label'] for row in db.execute('SELECT id,data FROM accounts WHERE scope=?', (scope,))}
+        # One pass each over messages and profiles, not a query per customer.
+        counts, last_text = {}, {}
+        for account_id, conversation, text in db.execute(
+                "SELECT account_id,conversation_id,json_extract(data,'$.text') FROM messages WHERE scope=? ORDER BY seq", (scope,)):
+            counts[(account_id, conversation)] = counts.get((account_id, conversation), 0) + 1
+            if text:
+                last_text[(account_id, conversation)] = text
+        profiles = {(a, c): json.loads(d) for a, c, d in db.execute(
+            'SELECT account_id,conversation_id,data FROM customer_profiles WHERE scope=?', (scope,))}
         rows = []
         for account_id, conversation, address, first, last in db.execute(
                 'SELECT account_id,conversation_id,address,first_seen,last_seen FROM conversation_addresses WHERE scope=? ORDER BY last_seen DESC',
                 (scope,)).fetchall():
-            messages = [json.loads(row[0]) for row in db.execute(
-                'SELECT data FROM messages WHERE scope=? AND account_id=? AND conversation_id=? ORDER BY seq', (scope, account_id, conversation))]
-            profile = db.execute('SELECT data FROM customer_profiles WHERE scope=? AND account_id=? AND conversation_id=?',
-                                 (scope, account_id, conversation)).fetchone()
-            profile = json.loads(profile[0]) if profile else {}
+            key = (account_id, conversation)
+            profile = profiles.get(key, {})
             rows.append(dict(account_id=account_id, account=labels.get(account_id), conversation_id=conversation, address=address,
-                             first_seen=first, last_seen=last, message_count=len(messages),
-                             last_message=next((m['text'] for m in reversed(messages) if m.get('text')), None),
+                             first_seen=first, last_seen=last, message_count=counts.get(key, 0),
+                             last_message=last_text.get(key),
                              name=profile.get('name'), stage=profile.get('stage'), notes=profile.get('notes'),
                              corrected_by=profile.get('corrected_by'), corrected_at=profile.get('corrected_at')))
         return rows
@@ -96,11 +102,12 @@ class CustomerMethods:
 
     def correct_customer(self, actor, data):
         self._fields(data, ('account_id', 'conversation_id'), ('name', 'stage', 'notes'))
-        if 'name' in data:
+        # None clears a checked fact back to unknown.
+        if data.get('name') is not None:
             self._text(data['name'], 120)
         if 'notes' in data:
             self._text(data['notes'], 2000, empty=True)
-        if 'stage' in data and data['stage'] not in STAGES:
+        if data.get('stage') is not None and data['stage'] not in STAGES:
             raise ValueError('Unknown stage')
         scope = self._scope(actor)
         with self._tx() as db:
@@ -164,7 +171,7 @@ class CustomerMethods:
             if db.execute("SELECT 1 FROM outbox WHERE scope=? AND account_id=? AND conversation_id=? AND status IN ('sending','delivery_unknown')", key).fetchone():
                 raise ConflictError('A send is in progress or uncertain; resolve it first')
             count = self._delete_conversation(db, scope, data['account_id'], data['conversation_id'])
-            self._customer_audit(db, scope, actor, 'customer_deleted', dict(conversation_id=data['conversation_id'], messages=count))
+            self._customer_audit(db, scope, actor, 'customer_deleted', dict(messages=count))
             return dict(messages_deleted=count, local_only=True)
 
     def _delete_conversation(self, db, scope, account_id, conversation_id):
@@ -179,6 +186,11 @@ class CustomerMethods:
             db.execute('INSERT OR IGNORE INTO deleted_events VALUES(?,?,?,?)', (scope, account_id, self._event_hash(conversation_id, event_id), now))
         for table in ('outbox', 'messages', 'handoffs', 'customer_profiles', 'conversation_addresses'):
             db.execute(f'DELETE FROM {table} WHERE scope=? AND account_id=? AND conversation_id=?', key)
+        # Audit rows keep the event, never the deleted customer's identity or content.
+        for table in ('team_audit', 'customer_audit'):
+            for seq, raw in db.execute(f'SELECT seq,data FROM {table} WHERE scope=?', (scope,)).fetchall():
+                if json.loads(raw).get('conversation_id') == conversation_id:
+                    db.execute(f'UPDATE {table} SET data=? WHERE seq=?', ('{"redacted": true}', seq))
         # Remove blobs no remaining message in this scope still references.
         remaining = {a.get('sha256') for row in db.execute('SELECT data FROM messages WHERE scope=?', (scope,))
                      for a in json.loads(row[0]).get('attachments', [])}

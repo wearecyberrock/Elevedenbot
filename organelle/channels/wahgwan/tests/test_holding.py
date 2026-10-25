@@ -15,7 +15,7 @@ CONVERSATION = 'wa:+' + CUSTOMER
 
 def text(message_id):
     return dict(event_type='inbound_message', phone_number_id='111', message_id=message_id,
-                **{'from': CUSTOMER}, timestamp='1', type='text', text='Anyone there?')
+                **{'from': CUSTOMER}, timestamp=None, type='text', text='Anyone there?')
 
 
 class HoldingTests(unittest.TestCase):
@@ -48,6 +48,9 @@ class HoldingTests(unittest.TestCase):
         self.assertEqual((hold['status'],hold['recipient']),('approved','+'+CUSTOMER))
         self.assertRegex(hold['text'], r'^Thanks for your patience\. Your request is with the Sunrise Tours team \(ref EV-0101-[0-9A-Z]{1,3}\)\.')
         self.assertIn('payment receipt or transfer reference', hold['text'])
+        lease = self.store.claim_send(self.owner,'worker')
+        self.store.mark_sending(self.owner,lease['lease_token'])
+        self.store.settle_send(self.owner,lease['lease_token'],outcome='provider_accepted',provider_message_id='wamid.H1')
         self.clock[0] += 599
         self.store.ingest_whatsapp(self.account['id'], [text('third')])
         self.assertEqual(len(self.holds()), 1)

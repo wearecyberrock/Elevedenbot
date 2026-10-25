@@ -13,7 +13,7 @@ CUSTOMER = '1876' + '5550101'
 
 def text(message_id, sender=CUSTOMER, body='Hello'):
     return dict(event_type='inbound_message', phone_number_id='111', message_id=message_id,
-                **{'from': sender}, timestamp='1700000000', type='text', text=body)
+                **{'from': sender}, timestamp=None, type='text', text=body)
 
 
 class IngressTests(unittest.TestCase):
@@ -63,7 +63,7 @@ class IngressTests(unittest.TestCase):
         self.assertIsNone(unrouted[0]['bot_id'])
 
     def test_capacity_rejects_the_whole_batch_for_provider_retry(self):
-        self.store.capacity['max_pending'] = 1
+        self.store.capacity['max_inbound_per_hour'] = 1
         with self.assertRaises(CapacityError):
             self.ingest(text('wamid.J'), text('wamid.K'))
         self.assertEqual(self.store.messages(self.owner), [])

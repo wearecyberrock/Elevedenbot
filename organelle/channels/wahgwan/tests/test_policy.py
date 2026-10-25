@@ -90,12 +90,12 @@ class PolicyTests(unittest.TestCase):
         self.store.mark_sending(self.owner, lease['lease_token'])
         self.store.settle_send(self.owner, lease['lease_token'], outcome='delivery_unknown')
         self.clock[0] += 29 * DAY
-        self.assertEqual(self.store.purge_retention(self.owner), dict(purged=0, held=0))
+        self.assertEqual(self.store.purge_retention(self.owner), dict(purged=0, held=0, undated=0))
         self.clock[0] += 2 * DAY
-        self.assertEqual(self.store.purge_retention(self.owner), dict(purged=1, held=1))
+        self.assertEqual(self.store.purge_retention(self.owner), dict(purged=1, held=1, undated=0))
         self.assertEqual([c['address'] for c in self.store.customers(self.owner, {})['customers']], ['+18765550102'])
         self.assertEqual(self.store.ingest_whatsapp(self.account['id'], [text('in-1')])['stored'], 0)
-        self.assertEqual(self.store.purge_retention({'id':'other'}), dict(purged=0, held=0))
+        self.assertEqual(self.store.purge_retention({'id':'other'}), dict(purged=0, held=0, undated=0))
 
 
 if __name__ == '__main__':

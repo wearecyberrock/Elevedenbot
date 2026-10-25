@@ -22,6 +22,9 @@ class TeamMethods:
     conversation_address: Any
     _cancel_holds: Any
     _policy_admits: Any
+    _handoff: Any
+    _bot_row: Any
+    _outbound_full: Any
     _require_window: Any
     capacity: dict
     resolve_user: Any
@@ -66,9 +69,7 @@ class TeamMethods:
     def _reply_allowed(self, db, scope, bot_id, conversation_id, author_id):
         # Recomputed from canonical identity, grant and handoff on every use,
         # including the last-mile send gate; approval alone never suffices.
-        row = db.execute('SELECT data FROM handoffs WHERE scope=? AND bot_id=? AND conversation_id=?',
-                         (scope,bot_id,conversation_id)).fetchone()
-        handoff = json.loads(row[0]) if row else None
+        handoff = self._handoff(db,scope,bot_id,conversation_id)
         author = self.resolve_user(author_id)
         if not handoff or not handoff['ai_paused'] or not author or author.get('enabled') is not True:
             return False
@@ -88,28 +89,25 @@ class TeamMethods:
             return False
         data = json.loads(row['data'])
         if data.get('origin') == 'hold':
-            handoff = db.execute('SELECT data FROM handoffs WHERE scope=? AND bot_id=? AND conversation_id=?',
-                                 (scope,data['bot_id'],row['conversation_id'])).fetchone()
-            handoff = json.loads(handoff[0]) if handoff else None
-            return bool(handoff and handoff['ai_paused'] and not handoff.get('first_reply_at'))
+            handoff = self._handoff(db,scope,data['bot_id'],row['conversation_id'])
+            bot = self._bot_row(db,scope,data['bot_id'])
+            return bool(handoff and handoff['ai_paused'] and not handoff.get('first_reply_at')
+                        and time.time() - row['created_at'] <= bot['hold_minutes'] * 60)
         if data.get('origin') != 'human':
-            bot = db.execute('SELECT data FROM bots WHERE scope=? AND id=?',(scope,data['bot_id'])).fetchone()
-            return (bot is not None and json.loads(bot[0]).get('enabled',True)
+            return (self._bot_row(db,scope,data['bot_id'])['enabled']
                     and not self._lane_paused(db,scope,row['account_id'],row['conversation_id']))
         return self._reply_allowed(db,scope,data['bot_id'],row['conversation_id'],data['author_id'])
 
     # Legacy handoff.js threshold: unanswered waits over eight minutes are overdue.
     OVERDUE_SECONDS = 8 * 60
 
-    @staticmethod
-    def _reply_confirmed(db, scope, data):
-        # Only provider acceptance counts as a staff response, never queueing or
-        # delivery claims. Bookkeeping only: control version stays unchanged.
+    def _reply_confirmed(self, db, scope, data):
+        # Only provider acceptance (or the owner confirming an uncertain send)
+        # counts as a staff response. Bookkeeping only: control version unchanged.
         if data.get('origin') != 'human':
             return
         key = (scope,data['bot_id'],data['conversation_id'])
-        row = db.execute('SELECT data FROM handoffs WHERE scope=? AND bot_id=? AND conversation_id=?',key).fetchone()
-        handoff = json.loads(row[0]) if row else None
+        handoff = self._handoff(db,*key)
         if not handoff or not handoff['ai_paused']:
             return
         now = time.time()
@@ -203,8 +201,7 @@ class TeamMethods:
             bot = self._team_bot(db,actor,scope,data['bot_id'])
             user = self._identity(actor)
             key = (scope,bot['id'],data['conversation_id'])
-            row = db.execute('SELECT data FROM handoffs WHERE scope=? AND bot_id=? AND conversation_id=?',key).fetchone()
-            previous = json.loads(row[0]) if row else None
+            previous = self._handoff(db,*key)
             if data['version'] != (previous['version'] if previous else 0):
                 raise ConflictError('Handoff changed')
             now = time.time()
@@ -238,8 +235,10 @@ class TeamMethods:
                 else:
                     if user['role'] == 'staff' and previous['assignee_id'] != user['id']:
                         raise PermissionError('Assigned staff required')
-                    if self._lane_human(db,scope,bot['account_id'],data['conversation_id'],('approved','leased','sending')):
-                        raise ConflictError('Human reply still pending')
+                    # Unsent replies are cancelled by the fence below; one already
+                    # being sent must settle first.
+                    if self._lane_human(db,scope,bot['account_id'],data['conversation_id'],('leased','sending')):
+                        raise ConflictError('Human reply still sending')
                     resume = db.execute('SELECT COALESCE(MAX(seq),0) FROM messages WHERE scope=? AND account_id=? AND conversation_id=?',
                                         (scope,bot['account_id'],data['conversation_id'])).fetchone()[0]
                     value.update(status='resolved',ai_paused=False,resolved_at=now,resume_after_seq=resume)
@@ -295,8 +294,7 @@ class TeamMethods:
                           (scope,account_id,conversation)).fetchone():
                 raise ConflictError('Earlier delivery uncertain; confirm it before replying')
             self._budget(db,scope,'messages','max_pending')
-            if db.execute("SELECT COUNT(*) FROM outbox WHERE scope=? AND status IN ('pending_approval','approved','leased','sending')",
-                          (scope,)).fetchone()[0] >= self.capacity['max_pending']:
+            if self._outbound_full(db,scope):
                 raise CapacityError('Outbound proposal capacity reached')
             message_id, identifier, now = uuid.uuid4().hex, uuid.uuid4().hex, time.time()
             self._cancel_holds(db,scope,account_id,conversation,now)

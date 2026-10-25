@@ -189,7 +189,7 @@
  function buildCustomers() {
   const panel=el('section');panel.id='customers-panel';panel.append(el('h2','Customers'));
   const search=field(panel,'Search customers by number, name or message','customer-search');search.type='search';search.required=false;search.autocomplete='off';
-  search.oninput=()=>loadCustomers();
+  let timer=0;search.oninput=()=>{clearTimeout(timer);timer=setTimeout(loadCustomers,250);};
   const list=el('div',undefined,'list');list.id='customer-list';const detail=el('div');detail.id='customer-detail';
   const exports=el('p','Exports: ','muted');
   for(const [id,label,path]of [['export-json','Full export (JSON)','wahgwan/export'],['export-csv','Customer ledger (CSV)','wahgwan/customers.csv']]){const link=el('a',label);link.id=id;link.href=base+path;link.setAttribute('download','');exports.append(link,' ');}
@@ -243,7 +243,7 @@
   for(const [value,label]of [['','Not set'],['new','New'],['interested','Interested'],['won','Won'],['lost','Lost'],['support','Support']])option(stage,value,label);stage.value=c.stage||'';
   const notes=field(detail,'Notes','customer-notes','textarea');notes.required=false;notes.maxLength=2000;notes.value=c.notes||'';
   const save=el('button','Save customer details');save.id='save-customer';save.type='button';save.disabled=customerBusy;
-  save.onclick=()=>{const body={account_id:c.account_id,conversation_id:c.conversation_id,notes:notes.value};if(name.value.trim())body.name=name.value.trim();if(stage.value)body.stage=stage.value;customerAction('customers/correct',body);};
+  save.onclick=()=>customerAction('customers/correct',{account_id:c.account_id,conversation_id:c.conversation_id,notes:notes.value,name:name.value.trim()||null,stage:stage.value||null});
   detail.append(save);
   const confirm=field(detail,'To delete, type '+c.address,'delete-confirm');confirm.required=false;confirm.autocomplete='off';
   const remove=el('button','Delete this customer\u2019s local records');remove.id='delete-customer';remove.type='button';remove.disabled=customerBusy;
@@ -371,7 +371,7 @@
    button.onclick=()=>{const assignee_id=assignee.value.trim();if(reason.value.trim()&&assignee_id)runTeam('handoffs',{bot_id:botId,conversation_id:conversation,action:'assign',version:handoff.version,reason:reason.value.trim(),assignee_id});};controls.append(button);
   }
   if(handoff?.ai_paused&&(user?.role==='staff'?handoff.assignee_id===user.id:!handoff.assignee_id))renderReply(controls,conversation,handoff.customer);
-  controls.append(el('p','Handoff cancels unstarted lane work; started sends remain uncertain. Resolve waits for pending human replies and never replays held work.','muted'));
+  controls.append(el('p','Handoff cancels unstarted lane work; started sends remain uncertain. Resolve cancels replies not yet sending, waits for one being sent, and never replays held work.','muted'));
  }
  function renderReply(controls,conversation,customer) {
   const lane=botId+'\n'+conversation;

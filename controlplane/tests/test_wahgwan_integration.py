@@ -179,7 +179,7 @@ class HubHttpTests(unittest.TestCase):
   self.assertEqual(self.call(0,'POST','policy',{'paused':True,'retention_days':90})[1]['policy']['paused'],True)
   self.assertEqual(self.call(1,'GET','policy')[1]['policy']['paused'],False)
   self.assertEqual(self.call(0,'POST','policy',{'retention_days':1})[0],400)
-  self.assertEqual(self.call(0,'POST','policy/purge',{})[1]['retention'],{'purged':0,'held':0})
+  self.assertEqual(self.call(0,'POST','policy/purge',{})[1]['retention'],{'purged':0,'held':0,'undated':0})
   self.assertEqual(self.call(0,'POST','global-kill',{'killed':True})[0],403)
   self.tokens.append(self.store.session(self.store.developer()['id']))
   self.assertEqual(self.call(2,'POST','global-kill',{'killed':True})[1],{'global_kill':True})
