@@ -34,6 +34,7 @@ run_tests() {
   # This function is called in an OR-list: Bash disables errexit throughout
   # its body. Every stage must therefore propagate failure explicitly.
   ( cd "$tree" || exit 1
+    export TMPDIR=${TMPDIR:-/tmp}
     python3 -m unittest discover -s controlplane/tests -p 'test_*.py' || exit 1
     python3 -m unittest discover -s organelle/channels/wahgwan/tests -p 'test_*.py' || exit 1
     for t in runtime/test_*.py; do python3 "$t" >/dev/null || exit 1; done
@@ -43,7 +44,10 @@ run_tests() {
 }
 
 # Test the exact target commit in a disposable worktree, never in the live tree.
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/assimilis-deploy-XXXXXX")
+# Repo code only, under a world-traversable parent: the worker test runs a
+# step as a non-root user that must read it. Test temp files go to $TMPDIR.
+scratch=$(mktemp -d "${ASSIMILIS_SCRATCH:-/tmp}/assimilis-deploy-XXXXXX")
+chmod 755 "$scratch"
 trap 'git -C "$LIVE" worktree remove --force "$scratch" 2>/dev/null || true; rm -rf -- "$scratch"' EXIT
 git worktree add -q --detach "$scratch" "$next"
 ln -s "$LIVE/runtime/hermes-release" "$scratch/runtime/hermes-release"

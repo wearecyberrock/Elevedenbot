@@ -102,7 +102,7 @@ class DeployLiveTests(unittest.TestCase):
         self.env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ["PATH"],
                         DEPLOY_FIXTURE=str(self.root), ASSIMILIS_LIVE=str(self.live),
                         ASSIMILIS_STATE=str(self.root / "state"), ASSIMILIS_BACKUPS=str(self.root / "backups"),
-                        TMPDIR=str(self.root))
+                        ASSIMILIS_SCRATCH=str(self.root), TMPDIR=str(self.root))
 
     def run_deploy(self, *args, **env):
         return subprocess.run(["bash", str(SCRIPT), *args], env=dict(self.env, **env),
