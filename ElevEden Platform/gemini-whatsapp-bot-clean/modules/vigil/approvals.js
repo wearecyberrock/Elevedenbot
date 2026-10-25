@@ -14,18 +14,18 @@ function createApprovals({ store, modes, now = Date.now }) {
   const label = (a) => `V-${a.n}`;
   const expireOld = () => {
     let changed = false;
-    for (const a of Object.values(st.approvals)) if (a.status === 'pending' && a.expiresAt <= now()) { a.status = 'expired'; a.decidedAt = now(); changed = true; store.audit('approval_expired', { id: label(a) }); }
+    for (const a of Object.values(st.approvals)) if ((a.status === 'pending' || a.status === 'approved') && (!Number.isFinite(a.expiresAt) || a.expiresAt <= now())) { a.status = 'expired'; a.decidedAt = now(); changed = true; store.audit('approval_expired', { id: label(a) }); }
     if (changed) store.save();
   };
 
-  function request({ title, summary, recommended, rating, decision, action, fingerprint }) {
+  function request({ title, summary, recommended, rating, decision, action, fingerprint, scope }) {
     expireOld();
     // Same question already open, or the owner answered it less than 24 hours ago: do not ask again.
-    const existing = Object.values(st.approvals).find((a) => fingerprint && a.fingerprint === fingerprint && (a.status === 'pending' || ((a.status === 'approved' || a.status === 'denied') && (a.decidedAt || 0) > now() - TTL_MS)));
+    const existing = Object.values(st.approvals).find((a) => fingerprint && a.fingerprint === fingerprint && (a.status === 'pending' || ((a.status === 'approved' || a.status === 'denied' || a.status === 'consumed') && (a.decidedAt || 0) > now() - TTL_MS)));
     if (existing) return { ...existing, id: label(existing), reused: true };
     const n = st.nextApproval++;
     const a = { n, status: 'pending', createdAt: now(), expiresAt: now() + TTL_MS, title: String(title || '').slice(0, 160), summary: String(summary || '').slice(0, 400), recommended: String(recommended || '').slice(0, 300),
-      score: rating?.score, tier: rating?.tier, reasons: decision?.reasons || [], action: action || {}, fingerprint: fingerprint || null, dryRun: modes.dryRun };
+      score: rating?.score, tier: rating?.tier, reasons: decision?.reasons || [], action: JSON.parse(JSON.stringify(action || {})), scope: scope ? JSON.parse(JSON.stringify(scope)) : null, fingerprint: fingerprint || null, dryRun: modes.dryRun };
     st.approvals[n] = a;
     store.audit('approval_requested', { id: label(a), title: a.title, tier: a.tier, score: a.score });
     store.prune(); store.save();
@@ -38,8 +38,22 @@ function createApprovals({ store, modes, now = Date.now }) {
     expireOld();
     const a = find(id);
     if (!a) return null;
-    // `proceed` is the one flag the agent obeys: only an approved action, and only when dry-run is off.
-    return { id: label(a), status: a.status, title: a.title, tier: a.tier, score: a.score, proceed: a.status === 'approved' && !modes.dryRun, dryRun: modes.dryRun, decidedAt: a.decidedAt || null, expiresAt: a.expiresAt };
+    // Status reads never grant execution; consume is the only one-use grant.
+    return { id: label(a), status: a.status, title: a.title, tier: a.tier, score: a.score, proceed: false, dryRun: modes.dryRun, decidedAt: a.decidedAt || null, expiresAt: a.expiresAt,
+      fingerprint: a.fingerprint, scope: a.scope ? JSON.parse(JSON.stringify(a.scope)) : null };
+  }
+
+  function consume(id, fingerprint) {
+    expireOld();
+    const a = find(id);
+    if (!a) return { status: 'not-found', proceed: false };
+    if (a.status !== 'approved' || modes.dryRun || !a.scope || !fingerprint || fingerprint !== a.fingerprint) return get(id);
+    // Synchronous state transition and persistence precede the grant. No await
+    // allows concurrent calls in this process to obtain the same authorization.
+    a.status = 'consumed'; a.consumedAt = now();
+    store.audit('approval_consumed', { id: label(a), fingerprint: a.fingerprint });
+    store.save();
+    return { ...get(id), proceed: true };
   }
 
   function list(status) {
@@ -56,7 +70,7 @@ function createApprovals({ store, modes, now = Date.now }) {
     a.status = verdict; a.decidedAt = now(); a.decidedVia = via;
     store.audit('approval_decided', { id: label(a), verdict, via });
     store.save();
-    return { ok: true, id: label(a), status: verdict, title: a.title, dryRun: modes.dryRun, proceed: verdict === 'approved' && !modes.dryRun };
+    return { ok: true, id: label(a), status: verdict, title: a.title, dryRun: modes.dryRun, proceed: false };
   }
 
   const parseCommand = (text) => {
@@ -83,7 +97,7 @@ function createApprovals({ store, modes, now = Date.now }) {
       : `Approved ${r.id}: ${r.title}\nVigil may carry it out now and will report back here.`);
   }
 
-  return { request, get, list, decide, parseCommand, handleOwnerText, expireOld, TTL_MS };
+  return { request, get, consume, list, decide, parseCommand, handleOwnerText, expireOld, TTL_MS };
 }
 
 module.exports = { createApprovals, TTL_MS };

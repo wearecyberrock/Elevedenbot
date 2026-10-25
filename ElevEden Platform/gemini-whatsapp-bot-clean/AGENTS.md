@@ -50,7 +50,6 @@ Angel stops agents doing the same task. Git still decides whose commit lands fir
 - Do not commit `angel/board.json` (it is local state and git-ignored). `node angel/angel.js export` writes a readable `angel/TASKS.md` snapshot if another agent needs to read it from the repo.
 - If a command prints an error, read it; it says what to do. Do not edit `board.json` by hand.
 - The dashboard the user watches is `node angel/server.js` (http://localhost:3000/angel). It shows what each agent is doing, so keep your claims and notes accurate.
-- **Spend tokens carefully** (`skills/token-efficiency`): one task per session, compact or restart before about 80% full, read narrowly, and cache stable prompt prefixes in code that calls a model.
 
 ## Cloud agents (Codex / GPT Pro in ChatGPT)
 
@@ -102,17 +101,11 @@ tests it, commits/pushes to `main`, and restarts `eleveden`.
 ## Vigil (security operations on the server)
 
 Vigil (an open-source agentic AI SOC, Apache-2.0, our fork `wearecyberrock/vigil`) runs on the server next to Eden as its
-own Docker stack. Agent id: `vigil`. It lives in this repo as the git submodule `vigil/`. Setup, safe settings, the
-rating and update steps are in `docs/VIGIL.md`. Its skill is `skills/vigil-server-defender`.
+own Docker stack. Agent id: `vigil`. It lives in this repo as the git submodule `vigil/`. Setup, safe settings and
+update steps are in `docs/VIGIL.md`.
 
-- **Three safety modes, all on to start:** auto-response, force-approval and dry-run (`DAEMON_AUTO_RESPONSE=true`,
-  `DAEMON_FORCE_APPROVAL=true`, `DAEMON_DRY_RUN=true`; Eden's mirrors are `VIGIL_AUTO_RESPONSE/FORCE_APPROVAL/DRY_RUN`).
-  Only the owner turns one off, one step at a time (`docs/VIGIL.md`). No agent may change them.
-- **Chappa + a rating decide who approves:** Vigil runs Chappa's read-only defence check through the `eden-defense` tools,
-  rates every finding 0-100, and a person must approve any change that is rated MEDIUM or higher, hard to undo, on a protected
-  asset, low-confidence or force-approved. The rating code is `modules/vigil/riskRating.js`.
-- **The owner hears everything on WhatsApp** (`[Eden] [Vigil] ...`): alerts, approval questions (`approve V-3` / `deny V-3`),
-  `vigil pending`, and a daily report. Never put secrets or customer data in these messages.
+- **Watch and propose, never act alone:** auto-response off, every action needs the owner's approval, dry-run on until
+  the owner lifts it (`DAEMON_AUTO_RESPONSE=false`, `DAEMON_FORCE_APPROVAL=true`, `DAEMON_DRY_RUN=true`).
 - **Doesn't touch Eden:** no edits to ElevEden code, `.env` files, systemd, the firewall or SSH. A fix it recommends goes
   through `node angel/angel.js propose vigil ...` and waits for **Yes**, like Hermes.
 - **Defensive only, local only:** it binds to 127.0.0.1 (console through an SSH tunnel), protects only systems we own or are

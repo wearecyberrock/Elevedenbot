@@ -6,7 +6,7 @@ const puppeteer = require('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bo
 const root = path.resolve(__dirname, '..');
 const evidence = process.env.ASSIMILIS_EVIDENCE || '/root/.hermes/cache/scratch';
 async function harness(run, prefix = '') {
- const browser = await puppeteer.launch({headless:true, executablePath:'/usr/bin/google-chrome', args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser = await puppeteer.launch({headless:true, executablePath:'/usr/bin/google-chrome', timeout:120000, args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1']});
  try {
   const page = await browser.newPage();
   await page.setViewport({width:1024,height:640});
@@ -15,6 +15,7 @@ async function harness(run, prefix = '') {
   const shell = fs.readFileSync(path.join(root,'static/index.html'),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
   page.on('request', r => {
    const u = new URL(r.url());
+   if (u.hostname !== 'account.test') return r.abort();
    if (prefix && !u.pathname.startsWith(prefix+'/')) return r.respond({status:404,body:''});
    const localPath = prefix ? u.pathname.slice(prefix.length) : u.pathname;
    if(localPath === '/') return r.respond({status:200,contentType:'text/html',body:shell});
@@ -74,6 +75,20 @@ test('identity lookup stays within the deployed Assimilis prefix',()=>harness(as
  assert.equal(await page.$eval('[data-account-user]',e=>e.textContent),'owner-fixture');
 },'/assimilis'));
 
+test('navigation names are readable without hover at desktop and mobile sizes',()=>harness(async page=>{
+ for (const width of [1440,800,390,320]) {
+  await page.setViewport({width,height:500});
+  if(width<641) await page.evaluate(()=>document.querySelector('.sidebar').classList.add('mobile-open'));
+  const nav=width<641?'.sidebar-nav':'.rail';
+  await page.screenshot({path:path.join(evidence,`assimilis-nav-${process.env.EVIDENCE_PHASE || 'after'}-${width}.png`)});
+  for(const panel of ['chat','profiles','settings']) {
+   const selector=`${nav} [data-panel="${panel}"] .as-nav-label`;
+   assert.ok(await page.$(selector), `Visible text missing: ${panel} at ${width}`);
+   assert.ok(await page.$eval(selector,e=>{const r=e.getBoundingClientRect(),b=e.parentElement.getBoundingClientRect();return r.width>0&&r.left>=b.left&&r.right<=b.right;}),`Label clipped: ${panel} at ${width}`);
+  }
+  assert.ok(await page.$eval(`${nav} > [data-panel="settings"]`,e=>e.getBoundingClientRect().bottom<=innerHeight),'Settings stays above viewport bottom');
+ }
+}));
 test('short rail keeps settings reachable while native navigation scrolls without shrinking',()=>harness(async page=>{
  await page.screenshot({path:path.join(evidence,`assimilis-account-${process.env.EVIDENCE_PHASE || 'after'}-desktop.png`)});
  const bounds = await page.$eval('.rail [data-panel="settings"]', e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height};});

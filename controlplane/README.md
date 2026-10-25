@@ -1,80 +1,53 @@
-# Assimilis staged tenancy control plane
+# Assimilis account control plane
 
-**Not deployed. Customer access remains closed.** This is an implementation of
-scoped account/storage and HTTP policy boundaries, not a claim that a contained
-Hermes customer runtime or account migration is complete.
+## Current deployment
 
-Assimilis is Shakir Russell's integration/product. Hermes Agent by Nous Research
-remains the execution foundation; this directory does not replace its attribution
-or licenses. The existing owner WebUI and WhatsApp service are not modified by
-this component.
+**Login, invite-only registration and the role-scoped account portal are deployed. Customer AI execution is NOT released.** A disconnected Wha Gwan metadata/queue preview is also live at `https://elevedenbot.tech/wahgwan`; see `../organelle/channels/wahgwan/README.md`. No channel is connected by that preview.
 
-## Files and verification
+- Sign in / invitation registration: `https://elevedenbot.tech/assimilis-login`
+- Account and creator invitation controls: `https://elevedenbot.tech/assimilis-account`
+- Creator-only Hermes workspace: `https://elevedenbot.tech/assimilis/`
+- Public account API: `/assimilis-api/v1/`, backed by `assimilis-accounts.service` on loopback 8793.
 
-- `storage.py`: identity/session authority, encrypted credentials, scoped records.
-- `api.py`: WSGI application, explicit operator-configured HTTPS origin and Host,
-  opaque secure cookie sessions, origin checks for writes, bounded JSON requests,
-  generic errors, no browser-claimed roles or user IDs used for authority.
-- `tests/`: disposable fixtures, including real threaded loopback HTTP clients.
+The immutable `SHAKIRCREATOR` account has internal role `developer` and server-derived status **Prime · Developer/Creator**. Administrators, clients and staff cannot enter the root-powered owner workspace. Calling a chat Prime or supplying identity headers grants no authority. Prime naming is deployed; forwarding WebUI images/messages into the exact live CLI chat is **pending**, not active.
 
-Run with an interpreter that already provides `cryptography`:
+Assimilis is Shakir Russell's integration/product. Hermes Agent by Nous Research remains the execution foundation; preserve its attribution and licenses. Waitress retains its ZPL-2.1 license and upstream notices under `vendor/`.
 
+## State and operator controls
+
+Canonical deployed state is `/var/lib/assimilis-controlplane`, private to the dedicated `assimilis-account` OS account. The owner launcher drops to that account for `assimilis accounts ...`. The earlier `/root/.local/state/assimilis-controlplane` store was preserved for recovery; it is **not** a second synchronized live store.
+
+The configured creator ID, username, password salt/hash and vault key were preserved during the copy and compared without printing secrets. No old client/WhatsApp account database was deleted or rewritten. Existing legacy client logins no longer authorize the Assimilis owner workspace.
+
+Use `assimilis accounts --help` for local masked password setup/rotation, invitation issue/list/revoke. New invitation output files must be in a directory writable by the service account, not `/root`. Never put passwords or invitation secrets in argv, logs or chat. The authenticated creator portal offers one-time key display/copy without writing raw keys to the database or browser storage.
+
+See [LOGIN_ROLLOUT.md](LOGIN_ROLLOUT.md) for current evidence, fallback and limits. [OWNER_ONBOARDING.md](OWNER_ONBOARDING.md) preserves the original staged contract; its historical deployment/state instructions are superseded by this document.
+
+## Released HTTP boundary
+
+`deployment_app.py` exposes `/v1/login`, `/v1/register`, `/v1/logout`, `/v1/me`, `/v1/invites`, creator-only invitation revocation, and the explicitly enabled `/v1/wahgwan/{status,accounts,bots,messages}` metadata/local-queue preview. Other staged resources return **404** through this deployment wrapper, including contexts, credentials and inference.
+
+- Anonymous registration requires a pending single-use invitation. Role/business are recovered server-side; registration cannot choose authority. Registration does not log in automatically.
+- Password login sets `__Host-assimilis_account` with `Path=/; Secure; HttpOnly; SameSite=Strict`, no Domain and eight-hour expiry. This is distinct from the owner WebUI's internal `assimilis_session` cookie. Duplicate account cookies are denied.
+- Creator binding is checked on every developer session resolution. The owner gate requires canonical username, developer role and an actual Boolean enabled flag. It forwards only the host-scoped account cookie, never caller role headers or legacy credentials.
+- Logout revokes the account session and clears both cookie names. The native owner sign-out endpoint is routed through this same account logout.
+- Exact configured HTTPS Host/Origin and JSON writes are required. Nginx supplies trusted client IP and bounds request bodies. Per-process admission is five attempts/address per 300 seconds; Nginx additionally limits login/registration. This is not distributed/global brute-force protection.
+- Unknown/disabled accounts still perform password derivation to reduce the obvious enumeration timing difference; this is not a constant-time end-to-end guarantee.
+
+The account service runs non-root with a read-only system, protected home directories, no capabilities, no-new-privileges, bounded resources and denied outbound `connect` syscall. It does not load the Hermes engine or the owner's profile. The gate uses native Node HTTP to preserve the exact Host header; Node fetch replaced it with the loopback host during the live integration test.
+
+## Staged functionality not publicly released
+
+`api.py` and `storage.py` also implement scoped users, contexts, private/context notes, audited developer inspection and encrypted selected-provider BYOK. Skills remain quarantined data. Authorized staged run admission returns `503 contained_runtime_not_available`; it never forwards a customer into the root owner runtime. Those routes are not exposed by the current public deployment.
+
+Remaining runtime gates include selected-user provider inference, controlled egress, tool policy, persistent-state boundaries, concurrency/revocation/cancellation/stream tests, password recovery, and full migration/backup/restore and security review. Offline worker import success is not production inference.
+
+## Verification
+
+```sh
+/usr/bin/python3 -m unittest discover -s /opt/assimilis/controlplane/tests -v
+node /opt/assimilis/webui/tests/test_assimilis_auth_ui.cjs
+node --test /opt/assimilis/webui/tests/test_owner_gate.mjs /opt/assimilis/webui/tests/test_assimilis_prime.cjs /opt/assimilis/webui/tests/test_assimilis_account.cjs
 ```
-python3 -m unittest discover -s /opt/assimilis/controlplane/tests -v
-```
 
-Tests use `TemporaryDirectory` under `TMPDIR`, not real customer or owner state.
-Dummy passwords/keys in tests are fixtures, never usable provider credentials.
-The loopback HTTP server exists only for the duration of the test and stops on
-completion. It is not a production server or an externally exposed preview.
-
-## HTTP contract (staged)
-
-All routes are under `/v1`. Every route except `POST /login` requires the
-`assimilis_session` cookie. No header such as `X-Assimilis-Role`, request body
-`user_id`, username display text or model-generated role grants authority.
-
-- `POST /login`: username/password, generic authentication result, HttpOnly Secure
-  SameSite=Strict cookie. Creator login is intentionally **not** enabled here.
-- `POST /logout`: revokes the token and expires the cookie.
-- `GET /me`: trusted account role and display status.
-- `GET|POST /users`: developer-only listing/provisioning.
-- `POST /users/{id}/enabled`: developer-only disable/re-enable, never creator.
-- `GET|POST /contexts`: own contexts; `isolated` must be an actual JSON boolean.
-- `GET /contexts/{id}`: own context only, not tenant-wide or admin-wide access.
-- `GET|POST /notes/{memory|skills}`: own private records. Skills are quarantined
-  data, not installed executable capabilities.
-- `GET|POST /contexts/{id}/notes/{memory|skills}`: strictly context-scoped records;
-  no automatic import from personal or neighboring context records.
-- `POST /inspection/notes`: separate developer-only targeted inspection, requiring
-  target user, scope and reason; records an audit before returning the response.
-  Inspected data is never merged into the developer's personal notes.
-- `GET /credentials`: labels/provider/status only, never decrypted keys.
-- `POST|DELETE /credentials/{provider}`: own encrypted key save/revoke. A saved
-  key is explicitly `not_inference_tested`; save success is not API entitlement.
-- `POST /contexts/{id}/runs`: ownership checked, then **503
-  contained_runtime_not_available**. There is no fallback into the root owner
-  WebUI and no synthetic model response.
-
-Non-GET requests require exact configured Origin and JSON content type. The
-application does not trust forwarded-host or forwarded-role headers. TLS must be
-provided by an approved reverse proxy before real credential submission.
-The per-process login limiter is deliberately limited: edge/distributed rate
-limiting and constant-time account-enumeration hardening remain release gates.
-Do not deploy behind a proxy that lets callers replace trusted identity fields.
-
-## Remaining release gates
-
-1. Approved, backed-up legacy account migration and trusted immutable creator
-   binding; this module's creator fixture does not prove legacy sign-in.
-2. Shared pinned read-only runtime with enforced OS/process/filesystem/network
-   isolation, resource limits, scoped capabilities and credentials.
-3. Real Hermes inference using the selected user's credential with no fallback,
-   including overlapping users, cancellation, revocation and stream lifecycle.
-4. Context construction honoring strict isolation through memory, skill loading,
-   search, export, jobs, attachments, caches and provider transmission.
-5. Production WebUI routing and account settings, full lifecycle/security review,
-   encrypted-state backup/recovery and tested rollback.
-
-No deployment unit is installed. Rollback for this staging work is simply to keep
-routing to the unchanged owner-gated WebUI; existing customer data is untouched.
+The current run passed 44 backend tests, 28 auth-UI fixture tests and 14 combined gate/Prime/account regressions. Seven real HTTPS browser checks additionally exercised creator invitation issuance, disposable customer registration/password login, root/creator-API denial, logout revocation and desktop/mobile Prime rendering. The disposable account/invitation were removed and the ephemeral creator verification session revoked. The creator password was preserved, not read or typed by automation.

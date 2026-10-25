@@ -26,6 +26,24 @@ const FINDING_PROPS = {
 const toInput = (a = {}) => ({ severity: a.severity, confidence: a.confidence, asset: a.asset, exposure: a.exposure,
   action: { kind: a.action_kind, readOnly: a.read_only === true, reversibility: a.reversibility, protectedAsset: a.protected_asset === true } });
 
+// Validate before coercion or truncation. Only bounded primitive semantic fields
+// are accepted, so canonicalisation cannot hide cycles, nested commands or NaN.
+function approvalPayload(a) {
+  if (!a || Object.getPrototypeOf(a) !== Object.prototype) throw new Error('Invalid approval payload');
+  const out = {};
+  for (const key of Object.keys(a).sort()) {
+    const spec = FINDING_PROPS[key];
+    const value = a[key];
+    if (!Object.hasOwn(FINDING_PROPS, key) || !spec || typeof value !== spec.type ||
+        (spec.type === 'string' && value.length > 4096) ||
+        (spec.type === 'number' && (!Number.isFinite(value) || value < 0 || value > 1)) ||
+        (spec.enum && !spec.enum.includes(value))) throw new Error('Invalid approval field');
+    out[key] = value;
+  }
+  for (const key of ['title', 'severity', 'confidence', 'recommended']) if (!Object.hasOwn(out, key)) throw new Error('Invalid approval: missing field');
+  return out;
+}
+
 function buildTools({ service, approvals, notifier, modes, store }) {
   const rated = (a) => { const rating = rateFinding(toInput(a)); return { rating, decision: decide(rating, modes) }; };
   const brief = (rating, decision) => ({ score: rating.score, tier: rating.tier, needs_human: decision.needsHuman, proceed: decision.proceed, dry_run: decision.dryRun, reasons: decision.reasons });
@@ -40,19 +58,20 @@ function buildTools({ service, approvals, notifier, modes, store }) {
     { name: 'request_approval', description: 'Ask the owner to approve an action that changes the server. Rates it first. If a person must decide, it is sent to the owner on WhatsApp and you get an id. Act only when proceed is true; poll check_approval.',
       inputSchema: { type: 'object', properties: FINDING_PROPS, required: ['title', 'severity', 'confidence', 'recommended'], additionalProperties: false },
       run: async (a) => {
+        a = approvalPayload(a);
         const { rating, decision } = rated(a);
         if (!decision.needsHuman) { store.audit('agent_action_cleared', { title: s(a.title, 120), tier: rating.tier, proceed: decision.proceed }); return { ...brief(rating, decision), status: 'not-needed' }; }
         const action = toInput(a).action;
-        const fp = fingerprint('agent', s(a.title, 120), action.kind);
-        const approval = approvals.request({ title: s(a.title, 160), summary: s(a.summary, 400), recommended: s(a.recommended, 300), rating: { score: rating.score, tier: rating.tier }, decision, action, fingerprint: fp });
+        const fp = crypto.createHash('sha256').update(JSON.stringify(a)).digest('hex');
+        const approval = approvals.request({ title: s(a.title, 160), summary: s(a.summary, 400), recommended: s(a.recommended, 300), rating: { score: rating.score, tier: rating.tier }, decision, action, fingerprint: fp, scope: a });
         const f = { title: s(a.title, 160), detail: s(a.summary, 300), recommended: s(a.recommended, 300), rating: { score: rating.score, tier: rating.tier, reasons: rating.reasons }, decision };
         const sent = approval.reused ? { sent: false, why: 'already-asked' } : await notifier.deliver(notifier.formatFinding(f, approval), { critical: rating.tier === 'CRITICAL', kind: 'approval' });
         const cur = approvals.get(approval.id) || { status: 'pending', proceed: false };
         return { ...brief(rating, decision), proceed: cur.proceed, status: cur.status, approval_id: approval.id, owner_notified: sent.sent, note: 'Do not act until proceed is true.' };
       } },
-    { name: 'check_approval', description: 'Check an approval id. proceed is true only when the owner approved it and dry-run is off.',
-      inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'e.g. V-12' } }, required: ['id'], additionalProperties: false },
-      run: async (a) => approvals.get(s(a.id, 12)) || { status: 'not-found', proceed: false } },
+    { name: 'check_approval', description: 'Read status without consuming. To obtain a one-use proceed grant, pass consume:true and the exact fingerprint after checking scope. Approved records expire at expiresAt; dry-run never grants execution.',
+      inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'e.g. V-12' }, consume: { type: 'boolean' }, fingerprint: { type: 'string' } }, required: ['id'], additionalProperties: false },
+      run: async (a) => (a.consume === true ? approvals.consume(s(a.id, 12), a.fingerprint) : approvals.get(s(a.id, 12))) || { status: 'not-found', proceed: false } },
     { name: 'notify_owner', description: 'Tell the owner what you did or found. level "alert" is sent on WhatsApp now (limited and de-duplicated); "info" goes into the daily report. Never put secrets in the message.',
       inputSchema: { type: 'object', properties: { message: { type: 'string' }, level: { type: 'string', enum: ['info', 'alert'] } }, required: ['message'], additionalProperties: false },
       run: async (a) => {

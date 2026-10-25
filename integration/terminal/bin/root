@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Used as !root in the local Assimilis composer; no model turn required.
+exec /root/.local/bin/assimilis-root "$@"

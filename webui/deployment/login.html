@@ -1,1 +1,42 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Assimilis · Sign in</title><link rel="icon" href="/assimilis/static/favicon.svg"><link rel="stylesheet" href="/assimilis-login.css"></head><body><main><div class="wordmark">ASSIMILIS<span>AGENT WORKSPACE</span></div><p class="eyebrow">YOUR WORKSPACE. YOUR TOOLS.</p><h1>Pick up where<br>you left off.</h1><p class="intro">Chat, inspect your sessions and work with your tools in one agent workspace.</p><form id="login"><label for="username">Owner username</label><input id="username" name="username" autocomplete="username" required maxlength="48"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128"><button id="submit" type="submit">Enter Assimilis →</button><p id="error" role="alert" aria-live="polite"></p></form><p class="note">Use your existing owner account. Customer and staff accounts cannot enter this private workspace.</p><footer>Assimilis by Shakir Russell · Built on Hermes Agent by Nous Research</footer></main><aside aria-hidden="true"><div class="plate">A</div><p>CONTROLLED<br>ASSIMILATION</p></aside><script src="/assimilis-login.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ <title>Assimilis · Sign in</title><link rel="icon" href="data:,">
+ <link rel="stylesheet" href="/assimilis-login.css"><script defer src="/assimilis-login.js"></script>
+</head>
+<body>
+ <main>
+  <div class="wordmark">ASSIMILIS<span>AGENT WORKSPACE</span></div>
+  <p class="eyebrow">YOUR ACCOUNT. YOUR WORKSPACE.</p>
+  <h1>Pick up where<br>you left off.</h1>
+  <p class="intro">Sign in to your account, or create one with an invitation from your creator.</p>
+  <p id="registration-status" role="status" aria-live="polite"></p>
+  <section id="signin-panel" aria-label="Sign in">
+   <form id="login">
+    <label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="48" autocapitalize="none" spellcheck="false">
+    <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128">
+    <button id="submit" type="submit">Sign in →</button>
+    <p id="error" role="alert"></p>
+   </form>
+   <button class="secondary" id="show-register" type="button">Have an invitation? Create an account</button>
+  </section>
+  <section id="register-panel" aria-labelledby="register-heading" hidden>
+   <h2 id="register-heading" tabindex="-1">Create your account</h2>
+   <p class="intro" id="invitation-help">Your invitation sets your role and business. It is checked and redeemed only when you create the account.</p>
+   <form id="register">
+    <label for="invite-token">Invitation key</label><input id="invite-token" name="token" required autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="invitation-help">
+    <label for="register-username">Username</label><input id="register-username" name="username" autocomplete="username" required maxlength="48" autocapitalize="none" spellcheck="false">
+    <label for="register-password">Password</label><input id="register-password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" aria-describedby="password-help">
+    <p class="note" id="password-help">Use 12–128 characters. Do not reuse another account's password.</p>
+    <label for="display-name">Display name <span class="muted">(optional)</span></label><input id="display-name" name="display_name" autocomplete="nickname" maxlength="80">
+    <button id="register-submit" type="submit">Create account</button><p id="register-error" role="alert"></p>
+   </form>
+   <button id="show-signin" class="secondary" type="button">Back to sign in</button>
+  </section>
+  <p class="note">Access follows your verified server account. Customer workspaces remain unavailable until isolated runtime access is ready.</p>
+  <footer>Assimilis by Shakir Russell · Built on Hermes Agent by Nous Research</footer>
+ </main>
+ <aside aria-hidden="true"><div class="plate">A</div><p>CONTROLLED<br>ASSIMILATION</p></aside>
+</body>
+</html>

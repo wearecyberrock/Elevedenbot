@@ -92,6 +92,8 @@ function nextStep({ message, history, journey, playbook, s }) {
  */
 function fastReply({ message = '', history = [], journey = {}, playbook = '', env = process.env }) {
   if (salesBlocked({ message, history, journey })) return null;
+  // Information requests take precedence even when this turn also completes setup.
+  if (require('./clientResponsePolicy').requestsInformation(message)) return null;
   const s = scriptFrom(playbook);
   if (!s) return null;
   const facts = journey.facts || {};

@@ -1,0 +1,994 @@
+{
+  "purpose": "Quarantine binary wheel plan only; no install or package execution",
+  "target_python": "3.14.7",
+  "requirements_sha256": "32a3d56da1338b6b0fb6c916141617a9e4141621c7f85dc3b475c8e812e7ed4e",
+  "requirements": 66,
+  "planned": 66,
+  "blocked": 0,
+  "results": [
+    {
+      "name": "annotated-doc",
+      "version": "0.0.5",
+      "filename": "annotated_doc-0.0.5-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/3e/30/e900b21425a860e195f32e37657aa1f7c7f2b1bfb26f03ca209b90933c06/annotated_doc-0.0.5-py3-none-any.whl",
+      "sha256": "117bac03a25ede5df5440e855b32d556049ca169ead221505badf432fed4b101",
+      "bytes": 5302,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "annotated-types",
+      "version": "0.8.0",
+      "filename": "annotated_types-0.8.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl",
+      "sha256": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0",
+      "bytes": 13427,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": [
+          "License :: OSI Approved :: MIT License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "anyio",
+      "version": "4.14.2",
+      "filename": "anyio-4.14.2-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/da/35/f2287558c17e29fafc8ef3daf819bb9834061cfa43bff8014f7df7f63bdc/anyio-4.14.2-py3-none-any.whl",
+      "sha256": "9f505dda5ac9f0c8309b5e8bd445a8c2bf7246f3ce950121e45ea15bc41d1494",
+      "bytes": 125813,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "browser-harness",
+      "version": "0.1.13",
+      "filename": "browser_harness-0.1.13-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/4a/bd/f166cf9a465eff436048d25851ab28b0d798af02b56998127a4165227fc4/browser_harness-0.1.13-py3-none-any.whl",
+      "sha256": "2491459e4bfc0ee8aea22dc6c4680fc0f791b7ba553446323c50d2883449d769",
+      "bytes": 121123,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "cdp-use",
+      "version": "1.4.5",
+      "filename": "cdp_use-1.4.5-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/56/12/386d8c6bf0448c43674e24d6194c3b57d62e5361e90bca3d58108819ad32/cdp_use-1.4.5-py3-none-any.whl",
+      "sha256": "8f8e2435e3a20e4009d2974144192cf3c132f6c2971338e156198814d9b91ecb",
+      "bytes": 350504,
+      "license_metadata": {
+        "expression": null,
+        "text": "MIT",
+        "classifiers": [
+          "License :: OSI Approved :: MIT License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "certifi",
+      "version": "2026.5.20",
+      "filename": "certifi-2026.5.20-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/59/8c/57e832b7af6d7c5abe66eb3fbe3a3a32f4d11ea23a1aa7131371035be991/certifi-2026.5.20-py3-none-any.whl",
+      "sha256": "3c52e209ba0a4ad7aebe60436a4ab349c39e1e602e8c134221e546902ad25897",
+      "bytes": 134134,
+      "license_metadata": {
+        "expression": null,
+        "text": "MPL-2.0",
+        "classifiers": [
+          "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "cffi",
+      "version": "2.1.1",
+      "filename": "cffi-2.1.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/e9/02/4e7d553a7ac4b4238b38b3c1b80d486e9d4436f8d2acbf87a0997fe3f402/cffi-2.1.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "sha256": "b0431303acaea1089ad4b3e9ce4e6518193def1118d4073ca848635ee4ea2e96",
+      "bytes": 221525,
+      "license_metadata": {
+        "expression": "MIT-0",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "charset-normalizer",
+      "version": "3.5.1",
+      "filename": "charset_normalizer-3.5.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/e0/91/39c3af510b0aa32bbda03374259200f28430febfd1bf5e511fe765282ce5/charset_normalizer-3.5.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "15f024313246a4ed976c60f440bb8d257815513a681d212ff74fd46f7d715a90",
+      "bytes": 251240,
+      "license_metadata": {
+        "expression": null,
+        "text": "MIT",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "click",
+      "version": "8.4.2",
+      "filename": "click-8.4.2-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/fb/e2/79c688af8b210d232694e31e59da9f6ec747bae31c3f5946e4e9b98860d5/click-8.4.2-py3-none-any.whl",
+      "sha256": "e6f9f66136c816745b9d65817da91d61d957fb16e02e4dcd0552553c5a197b76",
+      "bytes": 119243,
+      "license_metadata": {
+        "expression": "BSD-3-Clause",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "croniter",
+      "version": "6.0.0",
+      "filename": "croniter-6.0.0-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/07/4b/290b4c3efd6417a8b0c284896de19b1d5855e6dbdb97d2a35e68fa42de85/croniter-6.0.0-py2.py3-none-any.whl",
+      "sha256": "2f878c3856f17896979b2a4379ba1f09c83e374931ea15cc835c5dd2eee9b368",
+      "bytes": 25468,
+      "license_metadata": {
+        "expression": null,
+        "text": "MIT License",
+        "classifiers": [
+          "License :: OSI Approved :: MIT License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "cryptography",
+      "version": "50.0.1",
+      "filename": "cryptography-50.0.1-cp311-abi3-manylinux_2_34_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/85/66/6ccca4722987ddedaa7fc9c3f4708af7431f5535666c174350830888c6b7/cryptography-50.0.1-cp311-abi3-manylinux_2_34_x86_64.whl",
+      "sha256": "51afcfceb15597cf2635068e4ac9a56b2abde622edde17f37d85fd7b5306497a",
+      "bytes": 4746230,
+      "license_metadata": {
+        "expression": "Apache-2.0 OR BSD-3-Clause",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "distro",
+      "version": "1.9.0",
+      "filename": "distro-1.9.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/12/b3/231ffd4ab1fc9d679809f356cebee130ac7daa00d6d6f3206dd4fd137e9e/distro-1.9.0-py3-none-any.whl",
+      "sha256": "7bffd925d65168f85027d8da9af6bddab658135b840670a223589bc0c8ef02b2",
+      "bytes": 20277,
+      "license_metadata": {
+        "expression": null,
+        "text": "Apache License, Version 2.0",
+        "classifiers": [
+          "License :: OSI Approved :: Apache Software License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "fastapi",
+      "version": "0.133.1",
+      "filename": "fastapi-0.133.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/d2/c9/a175a7779f3599dfa4adfc97a6ce0e157237b3d7941538604aadaf97bfb6/fastapi-0.133.1-py3-none-any.whl",
+      "sha256": "658f34ba334605b1617a65adf2ea6461901bdb9af3a3080d63ff791ecf7dc2e2",
+      "bytes": 109029,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "fetch-use",
+      "version": "0.4.0",
+      "filename": "fetch_use-0.4.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/57/97/d4104692aa5c99a30fea22b5adffd2ce35b1ad86ae5236766cfc1ae468f1/fetch_use-0.4.0-py3-none-any.whl",
+      "sha256": "b7885f2907e7920373fa75dcdb00afd6e603a25a9ee2151aa2881f5465e1a2c0",
+      "bytes": 9468,
+      "license_metadata": {
+        "expression": null,
+        "text": "MIT",
+        "classifiers": [
+          "License :: OSI Approved :: MIT License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "fire",
+      "version": "0.7.1",
+      "filename": "fire-0.7.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/e5/4c/93d0f85318da65923e4b91c1c2ff03d8a458cbefebe3bc612a6693c7906d/fire-0.7.1-py3-none-any.whl",
+      "sha256": "e43fd8a5033a9001e7e2973bab96070694b9f12f2e0ecf96d4683971b5ab1882",
+      "bytes": 115945,
+      "license_metadata": {
+        "expression": null,
+        "text": "Apache-2.0",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "firecrawl-anydoc",
+      "version": "0.2.4",
+      "filename": "firecrawl_anydoc-0.2.4-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/fc/16/feeca9705bfdb237f1cb69ede0b373b144c0d51df4297e595a74b815557e/firecrawl_anydoc-0.2.4-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "0e5aed01bf6d4e5c588d3363888293f2ceeb9feb00449a32e0ba993797cf0bd3",
+      "bytes": 3506751,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "h11",
+      "version": "0.16.0",
+      "filename": "h11-0.16.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl",
+      "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+      "bytes": 37515,
+      "license_metadata": {
+        "expression": null,
+        "text": "MIT",
+        "classifiers": [
+          "License :: OSI Approved :: MIT License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "httpcore",
+      "version": "1.0.9",
+      "filename": "httpcore-1.0.9-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/7e/f5/f66802a942d491edb555dd61e3a9961140fd64c90bce1eafd741609d334d/httpcore-1.0.9-py3-none-any.whl",
+      "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+      "bytes": 78784,
+      "license_metadata": {
+        "expression": "BSD-3-Clause",
+        "text": "",
+        "classifiers": [
+          "License :: OSI Approved :: BSD License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "httptools",
+      "version": "0.8.0",
+      "filename": "httptools-0.8.0-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/ba/53/771bd891eb0f236f32145d6a1775777ec85745f3cc983a1f23d1a3b8ddfe/httptools-0.8.0-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl",
+      "sha256": "c4a9f1707e4823d54dfec6c33fa3697d302aed536ed352a7ebb5a061ddb869d0",
+      "bytes": 481596,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "httpx",
+      "version": "0.28.1",
+      "filename": "httpx-0.28.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/2a/39/e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2/httpx-0.28.1-py3-none-any.whl",
+      "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+      "bytes": 73517,
+      "license_metadata": {
+        "expression": null,
+        "text": "BSD-3-Clause",
+        "classifiers": [
+          "License :: OSI Approved :: BSD License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "idna",
+      "version": "3.19",
+      "filename": "idna-3.19-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/57/b0/0e52c878c53f245edd3a11020f20979b3f490f245af532c7cae3027754b5/idna-3.19-py3-none-any.whl",
+      "sha256": "815e7be7a7806d54abb586dc943addc79e8b2ee16915059658cbeff4b1b43bf4",
+      "bytes": 68550,
+      "license_metadata": {
+        "expression": "BSD-3-Clause",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "jinja2",
+      "version": "3.1.6",
+      "filename": "jinja2-3.1.6-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl",
+      "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+      "bytes": 134899,
+      "license_metadata": {
+        "expression": null,
+        "text": "",
+        "classifiers": [
+          "License :: OSI Approved :: BSD License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "jiter",
+      "version": "0.16.0",
+      "filename": "jiter-0.16.0-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/49/2e/ffbc3f254e4d8a66da3062c624a7df4b7c2b2cf9e1fe43cf394b3e104041/jiter-0.16.0-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "49060fd70737fad59d33ba9dcc0d83247dc9e77187de26053a19c16c9f32bd69",
+      "bytes": 344927,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "markdown",
+      "version": "3.10.2",
+      "filename": "markdown-3.10.2-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/de/1f/77fa3081e4f66ca3576c896ae5d31c3002ac6607f9747d2e3aa49227e464/markdown-3.10.2-py3-none-any.whl",
+      "sha256": "e91464b71ae3ee7afd3017d9f358ef0baf158fd9a298db92f1d4761133824c36",
+      "bytes": 108180,
+      "license_metadata": {
+        "expression": "BSD-3-Clause",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "markdown-it-py",
+      "version": "4.2.0",
+      "filename": "markdown_it_py-4.2.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/b3/81/4da04ced5a082363ecfa159c010d200ecbd959ae410c10c0264a38cac0f5/markdown_it_py-4.2.0-py3-none-any.whl",
+      "sha256": "9f7ebbcd14fe59494226453aed97c1070d83f8d24b6fc3a3bcf9a38092641c4a",
+      "bytes": 91687,
+      "license_metadata": {
+        "expression": null,
+        "text": "",
+        "classifiers": [
+          "License :: OSI Approved :: MIT License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "markupsafe",
+      "version": "3.0.3",
+      "filename": "markupsafe-3.0.3-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/41/3c/a36c2450754618e62008bf7435ccb0f88053e07592e6028a34776213d877/markupsafe-3.0.3-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "457a69a9577064c05a97c41f4e65148652db078a3a509039e64d3467b9e7ef97",
+      "bytes": 23005,
+      "license_metadata": {
+        "expression": "BSD-3-Clause",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "mdurl",
+      "version": "0.1.2",
+      "filename": "mdurl-0.1.2-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl",
+      "sha256": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8",
+      "bytes": 9979,
+      "license_metadata": {
+        "expression": null,
+        "text": "",
+        "classifiers": [
+          "License :: OSI Approved :: MIT License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "nemo-relay",
+      "version": "0.10.0",
+      "filename": "nemo_relay-0.10.0-cp311-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/f8/06/666fc09ec22ab62ef7bd039f4b62d2d73af1ca23b31429381a330be492bf/nemo_relay-0.10.0-cp311-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "e8825df39896dd4370803a1c14f6229a9ad6c4cc07d354554b4d856ad0f6afd1",
+      "bytes": 10615006,
+      "license_metadata": {
+        "expression": "Apache-2.0",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "openai",
+      "version": "2.24.0",
+      "filename": "openai-2.24.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/c9/30/844dc675ee6902579b8eef01ed23917cc9319a1c9c0c14ec6e39340c96d0/openai-2.24.0-py3-none-any.whl",
+      "sha256": "fed30480d7d6c884303287bde864980a4b137b60553ffbcf9ab4a233b7a73d94",
+      "bytes": 1120122,
+      "license_metadata": {
+        "expression": null,
+        "text": "Apache-2.0",
+        "classifiers": [
+          "License :: OSI Approved :: Apache Software License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "packaging",
+      "version": "26.0",
+      "filename": "packaging-26.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/b7/b9/c538f279a4e237a006a2c98387d081e9eb060d203d8ed34467cc0f0b9b53/packaging-26.0-py3-none-any.whl",
+      "sha256": "b36f1fef9334a5588b4166f8bcd26a14e521f2b55e6b9de3aaa80d3ff7a37529",
+      "bytes": 74366,
+      "license_metadata": {
+        "expression": "Apache-2.0 OR BSD-2-Clause",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "pathspec",
+      "version": "1.1.1",
+      "filename": "pathspec-1.1.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/f1/d9/7fb5aa316bc299258e68c73ba3bddbc499654a07f151cba08f6153988714/pathspec-1.1.1-py3-none-any.whl",
+      "sha256": "a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189",
+      "bytes": 57328,
+      "license_metadata": {
+        "expression": null,
+        "text": "",
+        "classifiers": [
+          "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "pillow",
+      "version": "12.3.0",
+      "filename": "pillow-12.3.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/5c/44/c85361f65dbe00eea8576ee467c768d25129989efb76e94f205e9ca9bb46/pillow-12.3.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "251bf95b67017e27b13d82f5b326234ca62d70f9cf4c2b9032de2358a3b12c7b",
+      "bytes": 6936962,
+      "license_metadata": {
+        "expression": "MIT-CMU",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "pillow-heif",
+      "version": "1.6.0",
+      "filename": "pillow_heif-1.6.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/58/f3/bcb6d734192211d5354ada0fd39c0b362d601da9c899bf9f76436808e614/pillow_heif-1.6.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "abf0333681ed6af37fa5085dd93c11046ada83cc0d5cbe13856923bccffdc42a",
+      "bytes": 5611308,
+      "license_metadata": {
+        "expression": null,
+        "text": "BSD-3-Clause",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "prompt-toolkit",
+      "version": "3.0.52",
+      "filename": "prompt_toolkit-3.0.52-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/84/03/0d3ce49e2505ae70cf43bc5bb3033955d2fc9f932163e84dc0779cc47f48/prompt_toolkit-3.0.52-py3-none-any.whl",
+      "sha256": "9aac639a3bbd33284347de5ad8d68ecc044b91a762dc39b7c21095fcd6a19955",
+      "bytes": 391431,
+      "license_metadata": {
+        "expression": null,
+        "text": "",
+        "classifiers": [
+          "License :: OSI Approved :: BSD License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "psutil",
+      "version": "7.2.2",
+      "filename": "psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/b5/70/5d8df3b09e25bce090399cf48e452d25c935ab72dad19406c77f4e828045/psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "076a2d2f923fd4821644f5ba89f059523da90dc9014e85f8e45a5774ca5bc6f9",
+      "bytes": 155560,
+      "license_metadata": {
+        "expression": null,
+        "text": "BSD-3-Clause",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "ptyprocess",
+      "version": "0.7.0",
+      "filename": "ptyprocess-0.7.0-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/22/a6/858897256d0deac81a172289110f31629fc4cee19b6f01283303e18c8db3/ptyprocess-0.7.0-py2.py3-none-any.whl",
+      "sha256": "4b41f3967fce3af57cc7e94b888626c18bf37a083e3651ca8feeb66d492fef35",
+      "bytes": 13993,
+      "license_metadata": {
+        "expression": null,
+        "text": "",
+        "classifiers": [
+          "License :: OSI Approved :: ISC License (ISCL)"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "pycparser",
+      "version": "3.0",
+      "filename": "pycparser-3.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/0c/c3/44f3fbbfa403ea2a7c779186dc20772604442dde72947e7d01069cbe98e3/pycparser-3.0-py3-none-any.whl",
+      "sha256": "b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992",
+      "bytes": 48172,
+      "license_metadata": {
+        "expression": "BSD-3-Clause",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "pydantic",
+      "version": "2.13.4",
+      "filename": "pydantic-2.13.4-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/fd/7b/122376b1fd3c62c1ed9dc80c931ace4844b3c55407b6fb2d199377c9736f/pydantic-2.13.4-py3-none-any.whl",
+      "sha256": "45a282cde31d808236fd7ea9d919b128653c8b38b393d1c4ab335c62924d9aba",
+      "bytes": 472262,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "pydantic-core",
+      "version": "2.46.4",
+      "filename": "pydantic_core-2.46.4-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/89/1d/8eff589b45bb8190a9d12c49cfad0f176a5cbd1534908a6b5125e2886239/pydantic_core-2.46.4-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "7a5f930472650a82629163023e630d160863fce524c616f4e5186e5de9d9a49b",
+      "bytes": 2099732,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "pygments",
+      "version": "2.21.0",
+      "filename": "pygments-2.21.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl",
+      "sha256": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9",
+      "bytes": 1250147,
+      "license_metadata": {
+        "expression": "BSD-2-Clause",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "pyjwt",
+      "version": "2.13.0",
+      "filename": "pyjwt-2.13.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/a3/5e/ecf12fdb62546d64385c158514e9b2b671f7832108ef2ecd2020ce0af2d1/pyjwt-2.13.0-py3-none-any.whl",
+      "sha256": "66adcc2aff09b3f1bbd95fc1e1577df8ac8723c978552fd43304c8a290ac5728",
+      "bytes": 31274,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "python-dateutil",
+      "version": "2.9.0.post0",
+      "filename": "python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/ec/57/56b9bcc3c9c6a792fcbaf139543cee77261f3651ca9da0c93f5c1221264b/python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+      "sha256": "a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427",
+      "bytes": 229892,
+      "license_metadata": {
+        "expression": null,
+        "text": "Dual License",
+        "classifiers": [
+          "License :: OSI Approved :: Apache Software License",
+          "License :: OSI Approved :: BSD License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "python-dotenv",
+      "version": "1.2.2",
+      "filename": "python_dotenv-1.2.2-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/0b/d7/1959b9648791274998a9c3526f6d0ec8fd2233e4d4acce81bbae76b44b2a/python_dotenv-1.2.2-py3-none-any.whl",
+      "sha256": "1d8214789a24de455a8b8bd8ae6fe3c6b69a5e3d64aa8a8e5d68e694bbcb285a",
+      "bytes": 22101,
+      "license_metadata": {
+        "expression": null,
+        "text": "BSD-3-Clause",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "python-multipart",
+      "version": "0.0.32",
+      "filename": "python_multipart-0.0.32-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/e1/04/e8135ebd1ad02c56ec633277529b2602ff99ff634be76cdba5744cf554fd/python_multipart-0.0.32-py3-none-any.whl",
+      "sha256": "ff6d3f776f16878c894e52e107296ffc890e913c611b1a4ec6c44e2821fe2e23",
+      "bytes": 30042,
+      "license_metadata": {
+        "expression": "Apache-2.0",
+        "text": "",
+        "classifiers": [
+          "License :: OSI Approved :: Apache Software License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "pytz",
+      "version": "2026.3.post1",
+      "filename": "pytz-2026.3.post1-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/0f/7b/39c34ca613b0b198cb866466651b26b045e2009864c5183c979a3b83f383/pytz-2026.3.post1-py2.py3-none-any.whl",
+      "sha256": "dd95840dd199baea12d9cc096a1d452caa6596a1c1e4b5f3dbd1541855d5e815",
+      "bytes": 508283,
+      "license_metadata": {
+        "expression": null,
+        "text": "MIT",
+        "classifiers": [
+          "License :: OSI Approved :: MIT License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "requests",
+      "version": "2.33.0",
+      "filename": "requests-2.33.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/56/5d/c814546c2333ceea4ba42262d8c4d55763003e767fa169adc693bd524478/requests-2.33.0-py3-none-any.whl",
+      "sha256": "3324635456fa185245e24865e810cecec7b4caf933d7eb133dcde67d48cee69b",
+      "bytes": 65017,
+      "license_metadata": {
+        "expression": null,
+        "text": "Apache-2.0",
+        "classifiers": [
+          "License :: OSI Approved :: Apache Software License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "resvg-py",
+      "version": "0.4.0",
+      "filename": "resvg_py-0.4.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/ca/99/058b1188f980116787b9c189f1bc15f4000b8148665f22fbd4c619d62ffb/resvg_py-0.4.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "fa319c50a1cf11ec868faff88b06233cc4e6959251657cbc809a90e459aabb05",
+      "bytes": 1345682,
+      "license_metadata": {
+        "expression": null,
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "rich",
+      "version": "14.3.3",
+      "filename": "rich-14.3.3-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/14/25/b208c5683343959b670dc001595f2f3737e051da617f66c31f7c4fa93abc/rich-14.3.3-py3-none-any.whl",
+      "sha256": "793431c1f8619afa7d3b52b2cdec859562b950ea0d4b6b505397612db8d5362d",
+      "bytes": 310458,
+      "license_metadata": {
+        "expression": null,
+        "text": "MIT",
+        "classifiers": [
+          "License :: OSI Approved :: MIT License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "ruamel-yaml",
+      "version": "0.18.16",
+      "filename": "ruamel.yaml-0.18.16-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl",
+      "sha256": "048f26d64245bae57a4f9ef6feb5b552a386830ef7a826f235ffb804c59efbba",
+      "bytes": 119858,
+      "license_metadata": {
+        "expression": null,
+        "text": "",
+        "classifiers": [
+          "License :: OSI Approved :: MIT License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "six",
+      "version": "1.17.0",
+      "filename": "six-1.17.0-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl",
+      "sha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274",
+      "bytes": 11050,
+      "license_metadata": {
+        "expression": null,
+        "text": "MIT",
+        "classifiers": [
+          "License :: OSI Approved :: MIT License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "sniffio",
+      "version": "1.3.1",
+      "filename": "sniffio-1.3.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/e9/44/75a9c9421471a6c4805dbf2356f7c181a29c1879239abab1ea2cc8f38b40/sniffio-1.3.1-py3-none-any.whl",
+      "sha256": "2f6da418d1f1e0fddd844478f41680e794e6051915791a034ff65e5f100525a2",
+      "bytes": 10235,
+      "license_metadata": {
+        "expression": null,
+        "text": "MIT OR Apache-2.0",
+        "classifiers": [
+          "License :: OSI Approved :: Apache Software License",
+          "License :: OSI Approved :: MIT License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "snowballstemmer",
+      "version": "3.1.1",
+      "filename": "snowballstemmer-3.1.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/4c/07/2ebca9b11fb9be7340a818d8d6f63feaebb146be2c4afbd6061701d6df6e/snowballstemmer-3.1.1-py3-none-any.whl",
+      "sha256": "7e207fa178741da09cdee59d3ecec3827ad5f92b1fc5c9ff3755b639f71f5752",
+      "bytes": 104164,
+      "license_metadata": {
+        "expression": null,
+        "text": "BSD-3-Clause",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "socksio",
+      "version": "1.0.0",
+      "filename": "socksio-1.0.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/37/c3/6eeb6034408dac0fa653d126c9204ade96b819c936e136c5e8a6897eee9c/socksio-1.0.0-py3-none-any.whl",
+      "sha256": "95dc1f15f9b34e8d7b16f06d74b8ccf48f609af32ab33c608d08761c5dcbb1f3",
+      "bytes": 12763,
+      "license_metadata": {
+        "expression": null,
+        "text": "",
+        "classifiers": [
+          "License :: OSI Approved :: MIT License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "starlette",
+      "version": "1.3.1",
+      "filename": "starlette-1.3.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/ec/bb/2799cc2ede3ed41131f8975621e7213dfc7ef4acbbaadfa440f32500c370/starlette-1.3.1-py3-none-any.whl",
+      "sha256": "c7372aae11c3c3f26a42df7bd626cec2f47d03483d261d369516a615a53714c6",
+      "bytes": 73632,
+      "license_metadata": {
+        "expression": "BSD-3-Clause",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "tenacity",
+      "version": "9.1.4",
+      "filename": "tenacity-9.1.4-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/d7/c1/eb8f9debc45d3b7918a32ab756658a0904732f75e555402972246b0b8e71/tenacity-9.1.4-py3-none-any.whl",
+      "sha256": "6095a360c919085f28c6527de529e76a06ad89b23659fa881ae0649b867a9d55",
+      "bytes": 28926,
+      "license_metadata": {
+        "expression": null,
+        "text": "Apache 2.0",
+        "classifiers": [
+          "License :: OSI Approved :: Apache Software License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "termcolor",
+      "version": "3.3.0",
+      "filename": "termcolor-3.3.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/33/d1/8bb87d21e9aeb323cc03034f5eaf2c8f69841e40e4853c2627edf8111ed3/termcolor-3.3.0-py3-none-any.whl",
+      "sha256": "cf642efadaf0a8ebbbf4bc7a31cec2f9b5f21a9f726f4ccbb08192c9c26f43a5",
+      "bytes": 7734,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "tomli-w",
+      "version": "1.2.0",
+      "filename": "tomli_w-1.2.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/c7/18/c86eb8e0202e32dd3df50d43d7ff9854f8e0603945ff398974c1d91ac1ef/tomli_w-1.2.0-py3-none-any.whl",
+      "sha256": "188306098d013b691fcadc011abd66727d3c414c571bb01b1a174ba8c983cf90",
+      "bytes": 6675,
+      "license_metadata": {
+        "expression": null,
+        "text": "",
+        "classifiers": [
+          "License :: OSI Approved :: MIT License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "tqdm",
+      "version": "4.70.0",
+      "filename": "tqdm-4.70.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/f9/1c/01bfd571a64e7f270e6bab5e33777debe0edc56759233ce84f27dec92d14/tqdm-4.70.0-py3-none-any.whl",
+      "sha256": "7f585706bfddbdebf89daac705b2dfcc16890130727d3197ca62c732b4310953",
+      "bytes": 80184,
+      "license_metadata": {
+        "expression": null,
+        "text": "MPL-2.0 AND MIT",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "truststore",
+      "version": "0.10.4",
+      "filename": "truststore-0.10.4-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/19/97/56608b2249fe206a67cd573bc93cd9896e1efb9e98bce9c163bcdc704b88/truststore-0.10.4-py3-none-any.whl",
+      "sha256": "adaeaecf1cbb5f4de3b1959b42d41f6fab57b2b1666adb59e89cb0b53361d981",
+      "bytes": 18660,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "typing-extensions",
+      "version": "4.16.0",
+      "filename": "typing_extensions-4.16.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+      "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+      "bytes": 45571,
+      "license_metadata": {
+        "expression": "PSF-2.0",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "typing-inspection",
+      "version": "0.4.4",
+      "filename": "typing_inspection-0.4.4-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/67/81/4add07e5172b7ac40d8ed5ff580409a7801a4fe26d529bdd915401dabfbe/typing_inspection-0.4.4-py3-none-any.whl",
+      "sha256": "65b8397ba37ccbce054456aaccddfc91e6e3083c92824df348d96ca832f3f147",
+      "bytes": 14750,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "urllib3",
+      "version": "2.7.0",
+      "filename": "urllib3-2.7.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/7f/3e/5db95bcf282c52709639744ca2a8b149baccf648e39c8cc87553df9eae0c/urllib3-2.7.0-py3-none-any.whl",
+      "sha256": "9fb4c81ebbb1ce9531cce37674bbc6f1360472bc18ca9a553ede278ef7276897",
+      "bytes": 131087,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "uvicorn",
+      "version": "0.41.0",
+      "filename": "uvicorn-0.41.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/83/e4/d04a086285c20886c0daad0e026f250869201013d18f81d9ff5eada73a88/uvicorn-0.41.0-py3-none-any.whl",
+      "sha256": "29e35b1d2c36a04b9e180d4007ede3bcb32a85fbdfd6c6aeb3f26839de088187",
+      "bytes": 68783,
+      "license_metadata": {
+        "expression": "BSD-3-Clause",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "watchfiles",
+      "version": "1.2.0",
+      "filename": "watchfiles-1.2.0-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/7c/8a/3076c496ca8dafe0e8cd03fcebdfc47be4b1174b4e5b24ff6e396e6b3af2/watchfiles-1.2.0-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "054dc20fd2e3132b4c3883b4a00d72fd6e1f56fdaf89fccd12e8057d74cd74d7",
+      "bytes": 453181,
+      "license_metadata": {
+        "expression": null,
+        "text": "MIT",
+        "classifiers": [
+          "License :: OSI Approved :: MIT License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "wcwidth",
+      "version": "0.8.2",
+      "filename": "wcwidth-0.8.2-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/96/42/3e5985a0a7e57de470b320c6d6a1a67c844f6737a587f3d44dd13d1819e7/wcwidth-0.8.2-py3-none-any.whl",
+      "sha256": "d63947694a0539a1d51e01eda7caf800c291020e6cdd7e28ad7b14dd33ad4f85",
+      "bytes": 323166,
+      "license_metadata": {
+        "expression": "MIT",
+        "text": "",
+        "classifiers": []
+      },
+      "status": "planned-not-downloaded"
+    },
+    {
+      "name": "websockets",
+      "version": "15.0.1",
+      "filename": "websockets-15.0.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/fa/a8/5b41e0da817d64113292ab1f8247140aac61cbf6cfd085d6a0fa77f4984f/websockets-15.0.1-py3-none-any.whl",
+      "sha256": "f7a866fbc1e97b5c617ee4116daaa09b722101d4a3c170c787450ba409f9736f",
+      "bytes": 169743,
+      "license_metadata": {
+        "expression": null,
+        "text": "BSD-3-Clause",
+        "classifiers": [
+          "License :: OSI Approved :: BSD License"
+        ]
+      },
+      "status": "planned-not-downloaded"
+    }
+  ]
+}

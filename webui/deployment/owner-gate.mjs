@@ -1,7 +1,25 @@
 import http from 'node:http';
 import {pathToFileURL} from 'node:url';
-// AccessService normalizes the built-in owner to an enabled admin with no tenant assignments.
-// Managed administrators always have tenant assignments; no customer roles are admitted.
+
+// Native http.request preserves the exact Host boundary. Node fetch may silently
+// replace Host with the loopback URL host; that fails the canonical API policy.
+export async function resolveCanonicalActor(headers,{url='http://127.0.0.1:8793/v1/me',timeout=3000}={}){
+ const cookies=(headers.cookie||'').split(';').map(part=>part.trim()).filter(part=>part.startsWith('__Host-assimilis_account='));
+ if(cookies.length!==1||!/^__Host-assimilis_account=[A-Za-z0-9_-]{1,256}$/.test(cookies[0]))return null;
+ return new Promise((resolve,reject)=>{
+  const request=http.request(url,{method:'GET',headers:{Host:'elevedenbot.tech',Cookie:cookies[0]},signal:AbortSignal.timeout(timeout)},response=>{
+   if(response.statusCode===401){response.resume();resolve(null);return;}
+   if(response.statusCode!==200){response.resume();reject(Error('Identity service unavailable'));return;}
+   let body='';
+   response.setEncoding('utf8');
+   response.on('data',chunk=>{body+=chunk;if(body.length>16384)response.destroy(Error('Identity response too large'));});
+   response.on('error',reject);
+   response.on('end',()=>{try{resolve(JSON.parse(body).user||null);}catch{reject(Error('Invalid identity response'));}});
+  });
+  request.on('error',reject);request.end();
+ });
+}
+// Immutable creator ID/role binding is enforced by the backend on every session.
 export async function authorize(headers,{resolveActor}={}){
  const host=headers.host;
  if(!['elevedenbot.tech','www.elevedenbot.tech'].includes(host))return {status:403};
@@ -9,14 +27,9 @@ export async function authorize(headers,{resolveActor}={}){
  const topLevelNavigation=!unsafe&&['GET','HEAD'].includes(headers['x-original-method']||'GET')&&headers['sec-fetch-mode']==='navigate'&&headers['sec-fetch-dest']==='document';
  if((headers['sec-fetch-site']==='cross-site'&&!topLevelNavigation)||(headers.origin&&headers.origin!==`https://${host}`)||(unsafe&&!headers.origin))return {status:403};
  try{
-  const actor=await (resolveActor||(async()=>{
-   const r=await fetch('http://127.0.0.1:3000/api/auth/me',{headers:{cookie:headers.cookie||''},redirect:'manual',signal:AbortSignal.timeout(3000)});
-   if(r.status===401||r.status===302)return null;
-   if(r.status!==200)throw Error('Identity service unavailable');
-   return r.json();
-  }))();
+  const actor=await (resolveActor?resolveActor():resolveCanonicalActor(headers));
   if(!actor)return {status:401};
-  if(actor.enabled===false||actor.role!=='admin'||!Array.isArray(actor.instances)||actor.instances.length||!/^[-_a-zA-Z0-9]{2,48}$/.test(actor.username||''))return {status:403};
+  if(actor.enabled!==true||actor.role!=='developer'||actor.username!=='SHAKIRCREATOR')return {status:403};
   return {status:204,username:actor.username};
  }catch{return {status:503};}
 }

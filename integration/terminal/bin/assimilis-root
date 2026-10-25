@@ -1,0 +1,50 @@
+#!/usr/bin/python3
+"""Owner-local root shell switch. Never a remote/customer execution endpoint."""
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+SOCKET='/root/.local/state/hermes-terminal/tmux.sock'
+SESSION='assimilis-root'
+SHELL='/root/.local/share/assimilis/root-shell'
+
+def main():
+    parser=argparse.ArgumentParser(description='Open a separate plain root shell; return with F4 or assimilis')
+    parser.add_argument('--socket',default=SOCKET)
+    parser.add_argument('--prepare',action='store_true',help='create/reuse the shell without changing your current view')
+    args=parser.parse_args()
+    if os.geteuid()!=0:
+        print('This command is only for the existing root owner terminal; it does not elevate privileges.',file=sys.stderr);return 1
+    socket=Path(args.socket)
+    if not socket.is_absolute() or socket.parent.is_symlink():raise ValueError('Invalid protected tmux socket')
+    def tmux(*arguments,check=True):
+        return subprocess.run(['/usr/bin/tmux','-S',str(socket),*arguments],check=check,capture_output=True,text=True)
+    lock=os.open(str(socket)+'.root-lock',os.O_WRONLY|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    try:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        if tmux('has-session','-t','='+SESSION,check=False).returncode:
+            tmux('new-session','-d','-s',SESSION,'-n','root','-c','/root','-e','BASH_ENV=','-e','ENV=',SHELL)
+        tmux('set-option','-t',SESSION,'destroy-unattached','off')
+        if tmux('display-message','-p','-t',SESSION+':0.0','#{pane_dead}').stdout.strip()=='1':
+            tmux('respawn-pane','-t',SESSION+':0.0',SHELL)
+    finally:os.close(lock)
+    if args.prepare:
+        print('Plain root shell is ready; your current conversation view is unchanged.');return 0
+    clients=tmux('list-clients','-F','#{client_name} #{session_name}').stdout.splitlines()
+    pane=os.environ.get('TMUX_PANE')
+    if pane:
+        source=tmux('display-message','-p','-t',pane,'#{session_name}',check=False).stdout.strip()
+        relevant=[line.split()[0] for line in clients if len(line.split())==2 and line.split()[1]==source]
+    else:relevant=[line.split()[0] for line in clients if len(line.split())==2]
+    if len(relevant)!=1:
+        print('Root shell is prepared, but no single owner terminal could be selected. Attach it from a shell with tmux -S '+str(socket)+' attach -t '+SESSION,file=sys.stderr);return 1
+    tmux('switch-client','-c',relevant[0],'-t',SESSION)
+    print('Opened plain root shell. Return with F4 or the assimilis command.');return 0
+
+if __name__=='__main__':
+    try:raise SystemExit(main())
+    except (OSError,ValueError,subprocess.CalledProcessError):
+        print('Could not open the protected root shell; no privilege escalation was attempted.',file=sys.stderr);raise SystemExit(1)

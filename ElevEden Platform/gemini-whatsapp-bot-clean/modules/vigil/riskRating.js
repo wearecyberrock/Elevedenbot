@@ -30,7 +30,12 @@ const pick = (table, value, fallback) => (Object.prototype.hasOwnProperty.call(t
 function normalize(input = {}) {
   const action = input.action || {};
   const confidenceRaw = Number(input.confidence);
-  const readOnly = action.readOnly === true || action.reversibility === 'readonly';
+  // Only an explicit, recognised read-only label (or an omitted label with a
+  // read-only claim) is safe. A conflicting change/unknown label wins.
+  const kind = String(action.kind || '').toLowerCase();
+  const readOnly = (!kind || kind === 'read_only') &&
+    (action.readOnly === true || action.reversibility === 'readonly') &&
+    (action.reversibility === undefined || action.reversibility === 'readonly');
   return {
     severity: pick(SEVERITY_POINTS, String(input.severity || '').toLowerCase(), 'medium'),
     confidence: Number.isFinite(confidenceRaw) ? clamp(confidenceRaw, 0, 1) : 0.5,
@@ -40,7 +45,8 @@ function normalize(input = {}) {
       kind: String(action.kind || (readOnly ? 'read_only' : 'unspecified')).toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 48),
       readOnly,
       // An action we do not recognise is treated as hard to undo.
-      reversibility: readOnly ? 'readonly' : pick(ACTION_POINTS, String(action.reversibility || '').toLowerCase(), 'hard'),
+      reversibility: readOnly ? 'readonly' : action.reversibility === 'irreversible' ? 'irreversible' : (['block_ip', 'change_firewall'].includes(kind) || NEVER_AUTO_KINDS.has(kind)) && action.reversibility !== 'readonly'
+        ? pick(ACTION_POINTS, String(action.reversibility || '').toLowerCase(), 'hard') : 'hard',
       protectedAsset: action.protectedAsset === true,
     },
   };
@@ -74,7 +80,12 @@ function rateFinding(input) {
 }
 
 function modesFromEnv(env = process.env) {
-  const on = (v, dflt) => (v === undefined || v === '' ? dflt : /^(1|true|yes|on)$/i.test(String(v)));
+  const on = (v, dflt) => {
+    if (v === undefined || v === '') return dflt;
+    if (/^(1|true|yes|on)$/i.test(String(v))) return true;
+    if (/^(0|false|no|off)$/i.test(String(v))) return false;
+    throw new Error('Invalid Vigil safety boolean');
+  };
   // All three default to ON: nothing is applied until the owner turns them off on purpose.
   return {
     autoResponse: on(env.VIGIL_AUTO_RESPONSE, true),

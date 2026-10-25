@@ -141,12 +141,13 @@ const REPORT = {
     const r2 = a.request({ title: 'Other', fingerprint: 'fp2' }); assert.equal(r2.id, 'V-2'); assert(/Denied V-2/.test(a.handleOwnerText('no V-2')));
     const r3 = a.request({ title: 'Stale', fingerprint: 'fp3' }); clock += a.TTL_MS + 1;
     assert.equal(a.get(r3.id).status, 'expired', 'an unanswered question expires after 24 hours'); assert(/already expired/.test(a.handleOwnerText(`approve ${r3.id}`)), 'an expired approval cannot be approved late');
-    const reopen = JSON.parse(JSON.stringify(v.store.state)); assert.equal(reopen.approvals[1].status, 'approved', 'decisions are saved to disk');
+    const reopen = JSON.parse(JSON.stringify(v.store.state)); assert.equal(reopen.approvals[1].status, 'expired', 'approved decisions expire at the original deadline too');
   }
   {
     const live = make({ dryRun: false, forceApproval: false }); const a = live.approvals;
     const r = a.request({ title: 'Live one', fingerprint: 'live' }); a.handleOwnerText(`approve ${r.id}`);
-    assert.equal(a.get(r.id).proceed, true, 'approved and dry-run off: the agent may proceed');
+    assert.equal(a.get(r.id).proceed, false, 'status reads never grant execution');
+    assert.equal(a.consume(r.id, 'live').proceed, false, 'legacy unscoped records cannot grant execution');
   }
 
   // ---------- 6. the defence cycle ----------

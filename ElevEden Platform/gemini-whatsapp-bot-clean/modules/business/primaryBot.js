@@ -6,6 +6,7 @@ const { syncBusiness } = require("../platform/createPlatform");
 const { approvedFactualReply } = require("../instances/providerPool");
 const { getCustomerContext, priorityReply, SERVICE_GUIDANCE } = require("../../customerService");
 const { fastReply, ensureLink } = require('./salesPlaybook');
+const { policyInstructions, policyViolation, finalizeReply } = require('./clientResponsePolicy');
 const { MAX_INSTRUCTIONS } = require('../platform/contracts');
 
 const LINK = /https?:\/\/track\.deriv\.com\/\S+/i;
@@ -22,7 +23,7 @@ const PLAYBOOK_FIRST = '=== THE CLIENT\'S PLAYBOOK COMES FIRST ===\n' +
 // Burmonte is a business module. It knows nothing about HTTP, dashboard layout,
 // WhatsApp startup, Eden's private memory, or another bot's credentials.
 function approvedPricingReply(config, message) {
-  if (getCustomerContext(message).intent !== 'pricing') return null;
+  if (getCustomerContext(message).intent !== 'pricing' && !/\b(?:what (?:are|is).{0,20}prices?|price list|pricing|your prices)\b/i.test(message)) return null;
   const rows = ['Starter', 'Pro', 'Elite'].map(name => {
     const row = String(config.businessFacts || '').split('\n').find(line => new RegExp(`^- ${name}:`, 'i').test(line));
     const amounts = row?.match(/\$([\d,]+) JMD \(or \$([\d,]+) USD\)/);
@@ -54,17 +55,20 @@ class PrimaryBusinessBot {
     const journey = deriveJourney(fullHistory, message, this.getJourney(chatId), config.customerProfile);
     this.saveJourney(chatId, journey);
     const service = priorityReply(message, { history: fullHistory, journey });
-    if (service) return this.format(service.text);
+    const policyContext = { message, config, history: fullHistory, protectedContext: Boolean(service || journey.service?.hold) };
+    // All routes, including zero-token shortcuts, share this final output boundary.
+    const finish = text => finalizeReply(this.format(text), policyContext);
+    if (service) return finish(service.text);
     const pricing = approvedPricingReply(config, message);
-    if (pricing) return this.format(pricing);
+    if (pricing) return finish(pricing);
     const factual = approvedFactualReply(config, message);
-    if (factual) return this.format(factual.text);
+    if (factual) return finish(factual.text);
     const bot = this.sync();
 
     // Client rule #1: a new lead gets the Deriv setup link on the first reply, in the playbook's own words.
     // Greetings, sign-up requests and "send the link" are answered here with no AI call (zero tokens).
     const scripted = fastReply({ message, history: fullHistory, journey, playbook: config.playbook });
-    if (scripted) return this.format(scripted.text);
+    if (scripted) return finish(scripted.text);
 
     // Order matters: the platform keeps the first MAX_INSTRUCTIONS characters, so the playbook goes first and is
     // never cut; context follows; the style notes and this turn's plan come last. (Before, a long chat history
@@ -79,8 +83,9 @@ class PrimaryBusinessBot {
     const playbook = PLAYBOOK_FIRST + once;
     const need = "\nCURRENT CUSTOMER NEED: " + getCustomerContext(message).instruction + "\n";
     const voice = voiceContext(fullHistory,{company:config.brand?.company||config.label});
+    const clientPolicy = policyInstructions(config);
     const finalPlan=turnPlan(journey);
-    const context = progress.length + business.length + SERVICE_GUIDANCE.length + need.length + voice.length + finalPlan.length;
+    const context = progress.length + business.length + SERVICE_GUIDANCE.length + clientPolicy.length + need.length + voice.length + finalPlan.length;
     // The saved-history summary has a fixed size, so an oversized playbook can never squeeze out what the customer
     // said earlier (follow-ups like "what day and time was that?" need it). It grows only when they ask about the past.
     const recall = getCustomerContext(message).intent==='history_recall';
@@ -88,7 +93,7 @@ class PrimaryBusinessBot {
     const historyAuditContext = buildHistoryContext(fullHistory, message, config.timeZone || 'America/Jamaica', historyBudget);
     // A playbook that fits (Burmonte's does) goes in whole; only one too large for the limit loses its tail.
     const playbookRoom = Math.max(0, MAX_INSTRUCTIONS - context - historyAuditContext.length - 100);
-    const instructions = (playbook.slice(0, playbookRoom) + progress + business + SERVICE_GUIDANCE + historyAuditContext + need + voice).slice(0, MAX_INSTRUCTIONS - finalPlan.length) + finalPlan;
+    const instructions = (playbook.slice(0, playbookRoom) + progress + business + SERVICE_GUIDANCE + clientPolicy + historyAuditContext + need + voice).slice(0, MAX_INSTRUCTIONS - finalPlan.length) + finalPlan;
     const input = {
       text: message,
       history: fullHistory.slice(-40).map((h) => ({
@@ -152,7 +157,7 @@ class PrimaryBusinessBot {
       }
     };
     let result=await completeWithoutRepeating(extra=>complete(bot.id,input,{...options,instructions:extra?instructions.slice(0,MAX_INSTRUCTIONS-extra.length)+extra:instructions,temperature:SALES_TEMPERATURE}),fullHistory,message,{allowRepeat:text=>LINK.test(text),fallback:()=>continuationFallback(journey,message)});
-    const violation=continuationViolation(result.text,journey,message);
+    const violation=continuationViolation(result.text,journey,message) || policyViolation(result.text,policyContext);
     if(violation){
       try {
         const repair='\nREPAIR REQUIRED: '+violation+' Answer the current customer question using the saved progress. Do not repeat the prohibited step.\n'+finalPlan;
@@ -161,7 +166,7 @@ class PrimaryBusinessBot {
       if(continuationViolation(result.text,journey,message))result={text:continuationFallback(journey,message)};
     }
     // If the AI answered a question on an early turn but forgot the link the playbook requires now, add it.
-    return this.format(ensureLink(result.text, { history: fullHistory, journey, playbook: config.playbook, message }));
+    return finish(ensureLink(result.text, { history: fullHistory, journey, playbook: config.playbook, message }));
   }
 }
 module.exports = { PrimaryBusinessBot };

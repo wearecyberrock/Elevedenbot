@@ -185,7 +185,10 @@
 
 /* ── Responsive Bounded Chat & Composer ── */
 .layout {
-  height: 100dvh;
+  /* The titlebar already occupies space in body's flex column. */
+  height: auto;
+  flex: 1 1 0;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -291,3 +294,27 @@
 
 .rail > [data-panel="settings"], .sidebar-nav > [data-panel="settings"] { flex:0 0 44px; }
 
+/* Names are persistent content, not tooltips clipped by a scrolling ancestor. */
+.rail { width:176px; padding:8px; box-sizing:border-box; }
+.rail .rail-btn, .sidebar-nav .nav-tab {
+  width:100%; max-width:100%; min-height:44px; height:auto;
+  justify-content:flex-start; gap:10px; padding:10px 12px;
+  color:var(--text); font:500 13px/1.35 var(--font-ui);
+  letter-spacing:normal; text-align:left; white-space:normal;
+}
+.rail .rail-btn svg, .sidebar-nav .nav-tab svg { flex:0 0 20px; }
+.as-nav-label { display:block; min-width:0; overflow-wrap:anywhere; }
+.rail .rail-btn::after, .sidebar-nav .nav-tab::after { content:none !important; }
+.rail .rail-btn.active { color:var(--accent-text); }
+.rail > [data-panel="settings"], .sidebar-nav > [data-panel="settings"] {
+  margin-top:4px; border-top:1px solid var(--border2); border-radius:6px;
+}
+@media(max-width:640px) {
+  .sidebar > .sidebar-nav { width:128px; padding:8px 4px; box-sizing:border-box; }
+  .sidebar-nav .nav-tab { padding:10px 8px; gap:7px; font-size:12px; flex:0 0 auto; }
+  .sidebar .panel-view { margin-left:128px; }
+}
+
+
+/* Safe product-preview links preserve the native tool-card presentation. */
+a.as-tool{color:inherit;text-decoration:none}a.as-tool:focus-visible{outline:2px solid var(--as-cyan);outline-offset:2px}

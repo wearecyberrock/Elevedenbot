@@ -167,7 +167,12 @@
         headers: { 'content-type': 'application/json', 'X-Eleveden-Request': '1' },
         body: JSON.stringify({ message, history: history.slice(-8) })
       });
-      const data = await r.json().catch(() => ({}));
+      const data = await r.json().catch(() => null);
+      if (!r.ok || !data || typeof data.reply !== 'string' || !data.reply.trim()) {
+        const error = typeof data?.error === 'string' && data.error.trim()
+          ? data.error : 'Eden could not complete that request: the server did not return a valid reply.';
+        return say(error, 'error');
+      }
       history.push({ role: 'user', content: message }, { role: 'assistant', content: data.reply });
       const modelTag = data.model ? `\n\n[Model: ${data.model}]` : '';
       return say(data.reply + modelTag, 'ai');

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Assimilis · Your account</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/assimilis-account.css"><script defer src="/assimilis-account.js"></script></head>
+<body><main>
+ <header><div class="wordmark">ASSIMILIS<span>ACCOUNT PORTAL</span></div><button id="logout" class="secondary" type="button">Sign out</button></header>
+ <p class="eyebrow">YOUR ACCOUNT. VERIFIED ACCESS.</p><h1>Your Assimilis account</h1>
+ <p id="verification-status" role="status">Verifying your account…</p><p id="account-error" role="alert"></p>
+ <section id="account-panel" aria-labelledby="account-heading" hidden>
+  <h2 id="account-heading">Account details</h2>
+  <dl><div><dt>Username</dt><dd id="account-username"></dd></div><div><dt>Role</dt><dd id="account-role"></dd></div><div><dt>Business</dt><dd id="account-tenant"></dd></div><div><dt>Account status</dt><dd id="account-status"></dd></div></dl>
+  <p><a class="button" href="/wahgwan">Open Wha Gwan · Communications preview →</a></p>
+  <section class="runtime" aria-labelledby="runtime-heading"><h2 id="runtime-heading">Customer workspace</h2><p id="runtime-status">Customer runtime unavailable. Isolated customer workspaces are not ready yet. This portal does not connect customers to the creator's private runtime.</p></section>
+ </section>
+ <section id="creator-panel" aria-labelledby="creator-heading" hidden>
+  <h2 id="creator-heading">Creator controls</h2><p>Manage invitations and access your private creator workspace.</p>
+  <a id="launch-workspace" class="button" href="/assimilis/">Launch creator workspace →</a>
+  <h3>Invite someone</h3><p class="note">Choose the assigned role and business ID. Invitations cannot grant creator access. Business IDs are validated by the server.</p>
+  <form id="invite-form"><div class="form-grid">
+   <div><label for="invite-role">Account role</label><select id="invite-role" name="role"><option value="client">Client</option><option value="staff">Staff</option><option value="admin">Administrator</option></select></div>
+   <div id="tenant-field"><label for="invite-tenant">Business ID</label><input id="invite-tenant" name="tenant_id" required maxlength="128" autocomplete="off" placeholder="Business identifier"></div>
+   <div><label for="invite-ttl">Invitation expires in</label><select id="invite-ttl" name="ttl_seconds"><option value="3600">1 hour</option><option value="86400" selected>24 hours</option><option value="604800">7 days</option></select></div>
+  </div><button id="issue-invite" type="submit">Issue invitation</button></form>
+  <p id="invite-error" role="alert"></p><p id="invite-status" role="status"></p>
+  <h3>Invitations</h3><button id="refresh-invites" type="button" class="secondary">Refresh invitations</button><ul id="invite-list" aria-label="Issued invitations"></ul>
+  <dialog id="token-dialog" aria-labelledby="token-heading" aria-describedby="token-help"><h2 id="token-heading">Save this invitation key</h2><p id="token-help">Shown only now. Copy it and share it securely. Closing this window removes the key from this page. It cannot be recovered here.</p><label for="issued-token">One-time invitation key</label><input id="issued-token" readonly autocomplete="off" spellcheck="false"><div class="dialog-actions"><button id="copy-token" type="button">Copy key</button><button id="close-token" class="secondary" type="button">Close and clear key</button></div><p id="copy-status" role="status"></p></dialog>
+ </section>
+ <p class="note">Account information comes from your authenticated server session. Server authorization—not these controls—is the access boundary.</p>
+ <footer>Assimilis by Shakir Russell · Built on Hermes Agent by Nous Research</footer>
+</main></body></html>

@@ -4,7 +4,7 @@ const puppeteer=require('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-
 const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
-test('Assimilis is the workspace; tools stay queued and menu supports keyboard and mobile',async()=>{
+test('Assimilis tools open only the scoped communications preview and preserve keyboard/mobile behavior',async()=>{
  const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const page=await browser.newPage();await page.setViewport({width:1440,height:900});await page.setExtraHTTPHeaders({'X-Assimilis-Owner':'owner-browser-regression'});
@@ -12,9 +12,11 @@ test('Assimilis is the workspace; tools stay queued and menu supports keyboard a
   await page.waitForSelector('.as-tools-btn');
   assert.equal(await page.title(),'Assimilis');
   const tools=JSON.parse(fs.readFileSync(path.join(root,'static/assimilis-tools.json'),'utf8'));
-  const w=tools.tools.find(t=>t.id==='wahgwan');assert.equal(w.status,'queued');assert.ok(!w.url,'Unfinished tool must not launch old dashboard');
+  const w=tools.tools.find(t=>t.id==='wahgwan');assert.equal(w.status,'preview');assert.equal(w.url,'/wahgwan');assert.match(w.label,/not connected/);
   await page.click('.rail .as-tools-btn');await page.waitForSelector('#assimilisToolsMenu');
   assert.equal(await page.$eval('.rail .as-tools-btn',e=>e.getAttribute('aria-expanded')),'true');
+  assert.equal(await page.$eval('#assimilisToolsMenu a.as-tool',e=>e.getAttribute('href')),'/wahgwan');
+  assert.equal(await page.$eval('#assimilisToolsMenu a.as-tool',e=>e.target),'_blank');
   assert.equal(await page.$eval('#assimilisToolsMenu',e=>e.contains(document.activeElement)),true);
   await page.keyboard.press('Escape');assert.equal(await page.$('#assimilisToolsMenu'),null);
   assert.equal(await page.$eval('.rail .as-tools-btn',e=>e===document.activeElement),true);

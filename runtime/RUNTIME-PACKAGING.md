@@ -51,9 +51,28 @@ Two sequential disposable workers, each UID/GID 65532, each exited 0 without OOM
 
 Docker readback verified non-root, read-only root, network `none`, no privileged flag, no published ports, no host PID/IPC mode, cap-drop ALL, and exactly one read-only source bind mount. The runner also applies memory/CPU/PID/file descriptor limits, init reaping, and size-bounded noexec/nosuid/nodev tmpfs mounts. These are configuration and focused functional probes, not an adversarial sandbox escape audit or proof of VM-grade isolation.
 
-## Exact remaining blockers
+## Current dependency/import milestone
 
-The actual pinned engine import in both workers returned:
+The later core-wheel staging resolved the baseline import blocker below:
+
+- `wheel-download-receipt.json` records 66 hash-matched compatible wheels.
+- `sealed-deps-quarantine/` contains 4,336 extracted files (138,103,837 uncompressed bytes), plus its hash inventory. No package install hooks or `.pth` processing were run.
+- Extraction ran non-root, read-only-root and network-none with a private tmpfs. The extracted tree was streamed as a tar archive **while the container was running**, then unpacked with the standard-library data filter. Copying `/deps` after container exit does not preserve tmpfs contents; that earlier attempt left an empty host directory and was not a usable dependency export.
+- `verify_dependency_runtime.py` revalidates engine/dependency hashes, launches two concurrent non-root workers with code and dependencies mounted read-only, checks Docker configuration, and removes both workers.
+- `dependency-import-results.json` records `engine_import: ok`, `containment_passed: true`, and exit code 0 for both workers. Neither worker made a provider call; both lacked network access and real credentials.
+- `python3 -m unittest discover -s /opt/assimilis/runtime -p 'test_wheel*.py' -v` passes four planner/extraction tests.
+
+Rerun the current import gate:
+
+```sh
+python3 /opt/assimilis/runtime/verify_dependency_runtime.py
+```
+
+These are local quarantine artifacts, not an installed customer runtime. Licensing/security review, protected deployment inventories, controlled provider egress, real selected-BYOK inference, tool policy, lifecycle revocation, persistent-state isolation and public integration remain release gates. Keep customer runs fail-closed.
+
+## Historical baseline blocker (resolved by the milestone above)
+
+The original dependency-free pinned engine import in both workers returned:
 
 ```text
 ModuleNotFoundError: No module named 'dotenv'

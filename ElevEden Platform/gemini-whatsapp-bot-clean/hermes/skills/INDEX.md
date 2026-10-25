@@ -13,6 +13,7 @@ Read this list first. Open a skill's `SKILL.md` only when it matches the job. Su
 - **angel-propose-and-apply** (hermes): Use before changing any server code on the VPS.
 - **bot-reply-audit** (claude): Use after any change to prompts, playbooks, memory or reply code, or before showing the bot to a client.
 - **burmonte-customer-communication**: Sales closing SOP and high-conversion communication playbook for BURMONTE Blueprint Academy.
+- **burmonte-response-check**: Use when checking Burmonte sales bot replies.
 - **chappa-defensive-triage** (antigravity): Use when running Chappa Super OSINT or defense scans (God's Red Eye, defense guard, nmap, exiftool).
 - **code-review-and-quality**: Conducts multi-axis code review.
 - **context-and-skills-playbook** (all): Use when setting up or tuning an AI agent, deciding what belongs in AGENTS.md versus a skill, or when an agent keeps getting a workflow wrong.

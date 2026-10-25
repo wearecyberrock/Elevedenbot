@@ -63,7 +63,27 @@ function createNotifier({ send, recipients = () => [], store, modes, now = Date.
     return r;
   }
 
-  const notifyText = (message, { critical = false, kind = 'note' } = {}) => deliver(String(message), { critical, kind });
+  const textInflight = new Set();
+  const TEXT_COOLDOWN_MS = 5 * 60e3;
+  async function notifyText(message, { critical = false, kind = 'note' } = {}) {
+    if (kind === 'digest') return deliver(String(message), { critical, kind });
+    const key = require('crypto').createHash('sha256').update(JSON.stringify([kind, critical, clip(PREFIX + redact(message))])).digest('hex');
+    st.textSent ||= {};
+    for (const [id, at] of Object.entries(st.textSent)) if (!Number.isFinite(at) || stamp() - at >= TEXT_COOLDOWN_MS) delete st.textSent[id];
+    if (textInflight.has(key)) return { sent: false, why: 'duplicate-inflight' };
+    if (Object.prototype.hasOwnProperty.call(st.textSent, key)) return { sent: false, why: 'cooldown' };
+    textInflight.add(key);
+    try {
+      const result = await deliver(String(message), { critical, kind });
+      if (result.sent) {
+        st.textSent[key] = stamp();
+        const keys = Object.keys(st.textSent);
+        for (const id of keys.slice(0, Math.max(0, keys.length - 200))) delete st.textSent[id];
+        store.save();
+      }
+      return result;
+    } finally { textInflight.delete(key); }
+  }
 
   // Forget findings that no longer show up, so a return is announced again.
   function clearResolved(activeFingerprints) {

@@ -30,6 +30,50 @@ class ApiTests(unittest.TestCase):
         def start(s,h):status.append(int(s.split()[0]));response_headers.extend(h)
         result=b''.join(self.app(env,start))
         return status[0],json.loads(result),dict(response_headers)
+    def test_deployed_cookie_is_separate_from_owner_runtime_cookie(self):
+        from api import Application
+        self.app=Application(self.store,origin='https://fixture.invalid',cookie_name='__Host-assimilis_account')
+        status,_,headers=self.request('POST','/v1/login',{'username':'alice','password':'Fixture-password-123'})
+        self.assertEqual(status,200)
+        from http.cookies import SimpleCookie
+        cookie=SimpleCookie(headers['Set-Cookie'])
+        self.assertIn('__Host-assimilis_account',cookie)
+        token=cookie['__Host-assimilis_account'].value
+        self.assertEqual(self.request('GET','/v1/me',token=token)[0],401)
+        good='__Host-assimilis_account='+token
+        self.assertEqual(self.request('GET','/v1/me',HTTP_COOKIE=good+'; assimilis_session=unrelated')[0],200)
+        self.assertEqual(self.request('GET','/v1/me',HTTP_COOKIE=good+'; '+good)[0],401)
+        self.assertEqual(self.request('POST','/v1/logout',HTTP_COOKIE=good)[0],200)
+        self.assertEqual(self.request('GET','/v1/me',HTTP_COOKIE=good)[0],401)
+
+    def test_prime_status_is_only_assigned_to_the_bound_creator(self):
+        creator_token=self.store.session(self.owner['id'])
+        status,body,_=self.request('GET','/v1/me',token=creator_token)
+        self.assertEqual(status,200)
+        self.assertIs(body['user']['enabled'],True)
+        self.assertEqual(body['user']['workspace']['label'],'Prime')
+        self.assertEqual(body['user']['workspace']['chat_link'],'pending')
+        self.assertIn('Prime',body['user']['status'])
+        for token in [self.token,self.other]:
+            _,member,_=self.request('GET','/v1/me',token=token,HTTP_X_ASSIMILIS_PRIME='true')
+            self.assertNotIn('workspace',member['user'])
+
+    def test_unknown_and_disabled_logins_still_run_password_derivation(self):
+        from unittest.mock import patch
+        import storage
+        with patch('storage.password_hash',wraps=storage.password_hash) as kdf:
+            self.assertIsNone(self.store.authenticate('missing-user','Disposable-wrong-password'))
+            self.assertEqual(kdf.call_count,1)
+        self.store.set_enabled(self.owner,self.a['id'],False)
+        with patch('storage.password_hash',wraps=storage.password_hash) as kdf:
+            self.assertIsNone(self.store.authenticate('alice','Disposable-wrong-password'))
+            self.assertEqual(kdf.call_count,1)
+
+    def test_forged_developer_session_is_rejected_by_binding(self):
+        with self.store.db() as db:
+            db.execute("UPDATE users SET role='developer' WHERE id=?",(self.a['id'],))
+        self.assertEqual(self.request('GET','/v1/me',token=self.token)[0],401)
+
     def test_authenticated_identity_ignores_client_role_claims(self):
         status,body,_=self.request('GET','/v1/me',token=self.token,HTTP_X_ASSIMILIS_ROLE='developer')
         self.assertEqual(status,200)

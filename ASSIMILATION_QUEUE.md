@@ -15,6 +15,19 @@ Rules
 Owner decision 2026-10-23: client tenants (Burmonte/Jahtaria) are not in active use, so the
 whole website/system may be redesigned. Their data stays archived, not deleted.
 
+## Current owner direction
+
+Wha Gwan is now the active unified communications product: integrate compatible
+Hermes communication capabilities, the existing Wha Gwan WhatsApp tool and the
+supplied LangBot repository behind one scoped interface, while keeping Wha Gwan's
+WhatsApp-style design. See `digestion/WAHGWAN_UNIFIED_COMMUNICATIONS.md`.
+Client bots and the owner's private Prime route remain separate. A phone used to
+test client bots is not an owner-authority binding. New account/bot metadata and local queues are live as a disconnected preview at `/wahgwan`; live transport fusion remains staged. No live transport migration, customer send or Gmail authorization has occurred.
+
+The canonical login/account/invitation rollout is live; its current evidence is
+`controlplane/LOGIN_ROLLOUT.md`. Customer AI execution remains gated. Older status
+notes below are historical baseline evidence, not current deployment assertions.
+
 ## Done / in place
 
 | # | Part | Status | Evidence |
@@ -26,8 +39,8 @@ whole website/system may be redesigned. Their data stays archived, not deleted.
 
 | # | Part | Today lives in | Status | Notes |
 |---|------|----------------|--------|-------|
-| 1 | **Assimilis WebUI shell** (chat, sessions, tools list, login, intro) | hermes-webui fork → `/opt/assimilis/webui`, service `assimilis-webui` on 127.0.0.1:8790; owner-gated public preview https://elevedenbot.tech/assimilis/ | ACTIVE | Base: hermes-webui (MIT, nesquena upstream @543252f). Red brand layer `static/assimilis.{css,js}`, tools list `static/assimilis-tools.json`, red login page. REA evidence ev_bd1136b1… (intake `assimilis-webui-static-v1`, coverage truncated → engine state blocked; reference only). Public owner gate and branded login deployed; native panels retained, GO/Alt+G navigation search and TL tool search implemented. Browser and access-policy suites pass. Remaining: owner sign-in/public inference acceptance, streaming/terminal lifecycle, full root cutover. Evidence: `webui/docs/ASSIMILIS_PREVIEW.md`. |
-| 2 | **Wha Gwan Bot** (WhatsApp sales/communication engine: bots, handoffs, customers, phones, broadcast, playbooks, learning/evolution) | `gemini-whatsapp-bot-clean/modules/{whatsapp,business,handoff,broadcast,instances,gateway,simulation}` + `/burmonte`, `/studio` | queued — WebUI first | Tool of Assimilis, not the main app. Inventory completed; service implementation paused by owner. First tool to assimilate after the WebUI foundation. Messaging reference: LangBot (Apache-2.0). Report: `digestion/reports/wahgwan-inventory.md`, `digestion/reports/langbot-triage.md`. REA evidence ev_ea921ce5… (intake `wahgwan-modules-v1`: 23 JS files parsed, 306 findings, graph truncated → blocked for promotion; used as analysis input). |
+| 1 | **Assimilis WebUI shell** (chat, sessions, tools list, login, intro) | hermes-webui fork → `/opt/assimilis/webui`, service `assimilis-webui` on 127.0.0.1:8790; owner-gated public preview https://elevedenbot.tech/assimilis/ | owner foundation live; tenant execution gated | Base: hermes-webui (MIT, nesquena upstream @543252f). Red brand layer `static/assimilis.{css,js}`, tools list `static/assimilis-tools.json`, red login page. REA evidence ev_bd1136b1… (intake `assimilis-webui-static-v1`, coverage truncated → engine state blocked; reference only). Public owner gate and branded login deployed; native panels retained, GO/Alt+G navigation search and TL tool search implemented. Browser and access-policy suites pass. Remaining: owner sign-in/public inference acceptance, streaming/terminal lifecycle, full root cutover. Evidence: `webui/docs/ASSIMILIS_PREVIEW.md`. |
+| 2 | **Wha Gwan Bot** (WhatsApp sales/communication engine: bots, handoffs, customers, phones, broadcast, playbooks, learning/evolution) | `gemini-whatsapp-bot-clean/modules/{whatsapp,business,handoff,broadcast,instances,gateway,simulation}` + `/burmonte`, `/studio` | ACTIVE — staged unified communications | Main communications product within Assimilis: compatible Hermes channels + Wha Gwan phone/business engine + LangBot reference/adapters. Preserve the WhatsApp-style UI and client playbooks; no live transport migration yet. Current contract: `digestion/WAHGWAN_UNIFIED_COMMUNICATIONS.md`. Prior inventory: `digestion/reports/wahgwan-inventory.md`, `digestion/reports/langbot-triage.md`. REA evidence ev_ea921ce5… (intake `wahgwan-modules-v1`: 23 JS files parsed, 306 findings, graph truncated → blocked for promotion; used as analysis input). |
 | 3 | Access & login (users, roles, tenant isolation) | `modules/access`, `/login` | required before multi-user release | Canonical Developer/Creator (Shakir only) must be separate from Admin; staff/client membership and private skills/memory/history resolved server-side. All WebUIs use the Hermes backend agent loop, never direct provider calls. Strict session isolation and audited developer inspection required. Full contract: `webui/docs/ASSIMILIS_TENANCY_CONTRACT.md`. Owner WebUI must remain closed to customer accounts until tested. |
 | 4 | Assimilis Memory (formerly Eden Memory / ANANSI) — multi-user isolated memory, harnessDNA, system understanding | `/opt/anansi-agent-upgrade`, `/opt/unname-agent-production` (tenant-isolation tests) | queued | ANANSI tested OK in review; keep its multi-user memory + harnessDNA design. Needs migration plan before swapping memory. |
 | 5 | Vigil (defence) | `modules/vigil`, `/opt/eden-vigil-soc` | queued | Approval-gated changes stay. Already reachable via `assimilated vigil`. |

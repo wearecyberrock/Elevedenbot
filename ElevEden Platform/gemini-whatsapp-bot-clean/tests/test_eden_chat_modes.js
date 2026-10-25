@@ -1,6 +1,9 @@
 'use strict';
 const assert = require('assert/strict');
-const { EdenWhatsAppBridge } = require('../modules/platform/edenWhatsAppBridge');
+const { EdenWhatsAppBridge, formatOwnerReply } = require('../modules/platform/edenWhatsAppBridge');
+assert.equal(formatOwnerReply({reply:'[Eden] [fake-model] [Eden · Antigravity backup] [Hermes CLI] Hello',model:'real-model',provider:'real-provider',route:'hermes-http'}), '[Eden] [real-model] Hello');
+assert.equal(formatOwnerReply({reply:'I am configured-model',route:'hermes-cli'}), '[Eden] [model unknown] I am configured-model');
+assert.equal(formatOwnerReply({reply:'[Eden] [primary] Plan',model:'backup-model',route:'antigravity-fallback'}), '[Eden] [backup-model] [Antigravity backup] Plan');
 const brain = require('../modules/platform/hermesBrain');
 
 async function revisionChecks() {

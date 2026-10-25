@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Plain owner shell, intentionally no .bashrc/login auto-launch or agent secrets.
+set -euo pipefail
+if [[ $(id -u) != 0 ]]; then printf '%s\n' 'Existing root owner terminal required.' >&2; exit 1; fi
+printf '\n%s\n\n' 'Root shell · Back to Assimilis: F4 or type assimilis'
+exec /usr/bin/env -i HOME=/root USER=root LOGNAME=root SHELL=/bin/bash \
+ PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+ TERM="${TERM:-xterm-256color}" TMUX="${TMUX:-}" TMUX_PANE="${TMUX_PANE:-}" \
+ PS1='\u@\h:\w\$ ' /bin/bash --noprofile --norc -i

@@ -1,0 +1,48 @@
+'use strict';
+// Real frontend + disposable HTTPS WSGI backend. No live accounts/providers.
+const {test,before,after}=require('node:test');
+const assert=require('node:assert/strict');
+const {spawn}=require('node:child_process');
+const readline=require('node:readline');
+const puppeteer=require('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer');
+let fixture,browser,info;
+before(async()=>{
+ fixture=spawn('/usr/bin/python3',['-B',__dirname+'/wahgwan_setup_fixture.py'],{env:process.env,stdio:['ignore','pipe','pipe']});
+ info=await new Promise((resolve,reject)=>{readline.createInterface({input:fixture.stdout}).once('line',line=>resolve(JSON.parse(line)));fixture.once('exit',code=>reject(Error('fixture exit '+code)));});
+ browser=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--ignore-certificate-errors']});
+});
+after(async()=>{if(browser)await browser.close();if(fixture){const exit=new Promise(r=>fixture.once('exit',r));fixture.kill('SIGTERM');await exit;}});
+async function page(who=''){
+ const context=await browser.createBrowserContext();const p=await context.newPage();p.setDefaultTimeout(5000);
+ await p.goto(info.origin+'/__fixture/login'+(who?'?'+who:''));await p.goto(info.origin+'/wahgwan');
+ await p.waitForFunction(()=>document.body.dataset.ready==='true');return p;
+}
+async function choose(p){await p.select('#account-select',info.cloud);await p.select('#bot-select',info.bot);}
+async function refresh(p){await p.click('#refresh-team');await p.waitForFunction(()=>document.querySelector('#team-status')?.dataset.loaded==='true');}
+async function mutation(p,id){await p.click(id);await p.waitForFunction(()=>document.querySelector('#team-status')?.dataset.loaded==='true');}
+test('owner grants exact bot; staff claims handoff; revoke clears canonical desk and logout fences UI',async()=>{
+ const owner=await page(),staff=await page('staff');
+ await choose(owner);await refresh(owner);
+ await owner.type('#staff-user-id',info.staff);await mutation(owner,'#grant-staff');
+ await refresh(staff);await choose(staff);
+ assert.equal(await staff.$('#cloud-credentials'),null);
+ assert.equal(await staff.$('#staff-user-id'),null);
+ assert.match(await staff.$eval('#messages',e=>e.textContent),/Synthetic support/);
+ await owner.$eval('#conversation',e=>{e.value='support-chat';e.dispatchEvent(new Event('change'));});
+ await owner.type('#handoff-reason','Payment needs review');await mutation(owner,'#open-handoff');
+ await staff.$eval('#conversation',e=>{e.value='support-chat';e.dispatchEvent(new Event('change'));});
+ await refresh(staff);await staff.type('#handoff-reason','Taking over');await mutation(staff,'#claim-handoff');
+ assert.match(await staff.$eval('#handoff-status',e=>e.textContent),/assigned.*AI paused/i);
+ assert.equal(await staff.$eval('#queue',e=>e.disabled),true);
+ for(const [width,height,name] of [[1440,1000,'desktop'],[375,812,'mobile']]){
+  await staff.setViewport({width,height});
+  assert.equal(await staff.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await staff.screenshot({path:'/root/.local/state/assimilis-build/wahgwan/04-team-'+name+'.png',fullPage:true});
+ }
+ await owner.type('#staff-user-id',info.staff);await mutation(owner,'#revoke-staff');
+ await refresh(staff);
+ assert.equal(await staff.$$eval('#bot-list button',es=>es.length),0);
+ assert.doesNotMatch(await staff.$eval('#messages',e=>e.textContent),/Synthetic support/);
+ await staff.click('#logout');await staff.waitForFunction(()=>location.pathname==='/assimilis-login');
+ await owner.close();await staff.close();
+});

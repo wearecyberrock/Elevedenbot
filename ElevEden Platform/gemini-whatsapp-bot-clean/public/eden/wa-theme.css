@@ -211,6 +211,21 @@ html.wa :is(#helpModal,#masterHelpModal)>div{max-height:none!important;overflow:
 html.wa :is(#ruleSimDialogueBox,#ruleSimHistoryList){max-height:none!important;overflow:visible!important}
 html.wa #broadcastRecipientsList{max-height:none!important;overflow:visible!important}
 
+/* AI credit bar chart in WhatsApp console: explicit vibrant blue (OpenAI) & orange (Gemini) */
+html.wa .uchart-wrap{background:var(--wa-panel-2)!important;border-color:var(--wa-line)!important}
+html.wa .uchart{border-bottom-color:var(--wa-line-2)!important}
+html.wa .uchart span.o{background:#2563eb!important}
+html.wa .uchart span.g{background:#ea580c!important}
+html.wa[data-theme=dark] .uchart span.o{background:#3b82f6!important}
+html.wa[data-theme=dark] .uchart span.g{background:#fb923c!important}
+html.wa .uchart-pill.o i{background:#2563eb!important}
+html.wa .uchart-pill.g i{background:#ea580c!important}
+html.wa[data-theme=dark] .uchart-pill.o i{background:#3b82f6!important}
+html.wa[data-theme=dark] .uchart-pill.g i{background:#fb923c!important}
+html.wa .uchart div .day-label{color:var(--wa-muted)!important}
+html.wa .uchart div:hover .day-label{color:var(--wa-ink)!important}
+
+
 @media(max-width:1000px){
   html.wa .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
   html.wa .rail{grid-template-columns:1fr;gap:14px}

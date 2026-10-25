@@ -3,12 +3,13 @@
   "tools": [
     {
       "id": "wahgwan",
-      "name": "Wahqwan Bot",
+      "name": "Wha Gwan",
       "icon": "WG",
-      "desc": "WhatsApp sales & communication engine",
-      "status": "queued",
-      "label": "queued",
-      "legacy_url": "https://elevedenbot.tech/studio"
+      "desc": "Unified communications workspace \u00b7 local metadata and queue preview",
+      "status": "preview",
+      "label": "preview \u00b7 not connected",
+      "legacy_url": "https://elevedenbot.tech/studio",
+      "url": "/wahgwan"
     },
     {
       "id": "memory",

@@ -1,17 +1,4 @@
-# Secrets that live on this Desktop but must never enter the repository
-/openai_key_for_vps.txt
-/.env
-
-# Dependencies & caches
-node_modules/
-**/node_modules/
-.smart-env/dist/
-
-# Temporary files
-*.tmp
-*.lnk
-
-# Assimilis source checkpoint: never include private runtime state or downloads.
+# Runtime state, credentials and downloaded/build artifacts are not source backups.
 .env
 .env.*
 !.env.example
@@ -20,6 +7,7 @@ node_modules/
 **/*.py[cod]
 **/.pytest_cache/
 **/.venv/
+**/node_modules/
 **/*.log
 **/*.sqlite*
 **/*.db*
@@ -44,4 +32,5 @@ node_modules/
 !/runtime/engine-files.sha256.json
 !/runtime/containment-results.json
 /webui/deployment/evidence/
-
+/webui/.local-review/
+.DS_Store

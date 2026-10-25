@@ -13,7 +13,8 @@ def password_hash(password,salt=None):
  if not isinstance(password,str) or not 12<=len(password)<=128:raise ValueError('Password must be 12–128 characters')
  salt=salt or secrets.token_bytes(16)
  return salt,hashlib.scrypt(password.encode(),salt=salt,n=16384,r=8,p=1,dklen=32)
-class Store:
+from invitations import InviteMethods
+class Store(InviteMethods):
  def __init__(self,root,owner_username):
   self.root=Path(root).absolute()
   for path in (self.root,*self.root.parents):
@@ -64,6 +65,7 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
     existing=d.execute("SELECT * FROM users WHERE role='developer'").fetchone()
    self.creator_id=existing['id']
    if not binding:d.execute('INSERT INTO creator_binding VALUES(1,?,?)',(self.creator_id,self.owner_username))
+   self._init_invites(d)
   os.chmod(self.db_path,0o600)
  @staticmethod
  def _private_path(path,directory=False):
@@ -77,7 +79,10 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
   except: d.rollback();raise
   finally:d.close()
  @staticmethod
- def public(row):return {k:row[k] for k in ['id','username','display_name','role','tenant_id','enabled']}
+ def public(row):
+  result={k:row[k] for k in ['id','username','display_name','role','tenant_id','enabled']}
+  result['enabled']=row['enabled']==1
+  return result
  def user(self,uid):
   with self.db() as d:r=d.execute('SELECT * FROM users WHERE id=?',(uid,)).fetchone()
   if not r or not r['enabled']:raise PermissionError('Account unavailable')
@@ -109,9 +114,15 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
   with self.db() as d:return [self.public(r) for r in d.execute('SELECT * FROM users ORDER BY created_at')]
  def authenticate(self,username,password):
   with self.db() as d:r=d.execute('SELECT * FROM users WHERE username=?',(str(username),)).fetchone()
-  if not r or not r['enabled'] or r['role']=='developer' or not r['password_hash']:return None
-  try:_,candidate=password_hash(password,r['salt'])
-  except ValueError:return None
+  valid_password=isinstance(password,str) and 12<=len(password)<=128
+  # Spend the same KDF work for unknown/disabled accounts; generic errors alone
+  # do not remove the most obvious username-enumeration timing difference.
+  salt=r['salt'] if r and r['salt'] else b'\x00'*16
+  _,candidate=password_hash(password if valid_password else 'Invalid-input-placeholder',salt)
+  if not valid_password or not r or not r['enabled'] or not r['password_hash']:return None
+  if r['role']=='developer':
+   try:self.require_developer(self.public(r))
+   except PermissionError:return None
   return self.public(r) if hmac.compare_digest(candidate,r['password_hash']) else None
  def session(self,uid):
   self.user(uid);token=secrets.token_urlsafe(40)
@@ -121,7 +132,10 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
   if not isinstance(token,str) or len(token)>256:return None
   with self.db() as d:r=d.execute('SELECT user_id FROM sessions WHERE token_hash=? AND expires>?',(hashlib.sha256(token.encode()).hexdigest(),time.time())).fetchone()
   if not r:return None
-  try:return self.user(r['user_id'])
+  try:
+   actor=self.user(r['user_id'])
+   if actor['role']=='developer':self.require_developer(actor)
+   return actor
   except PermissionError:return None
  def logout(self,token):
   with self.db() as d:d.execute('DELETE FROM sessions WHERE token_hash=?',(hashlib.sha256(str(token).encode()).hexdigest(),))

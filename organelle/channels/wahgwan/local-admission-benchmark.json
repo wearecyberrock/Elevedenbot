@@ -1,0 +1,26 @@
+{
+  "purpose": "Synthetic local durable queue admission; NOT provider delivery throughput",
+  "hub_source_sha256": "2973f1d7195ef3c5c3feaea15861d1bb58cad04709ecbfc8d55616ff6d6931f8",
+  "tenants": 4,
+  "account_metadata_per_tenant": 8,
+  "new_local_messages": 256,
+  "concurrent_threads": 8,
+  "elapsed_seconds": 0.8391186000080779,
+  "local_admissions_per_second": 305.08202296735595,
+  "latency_ms": {
+    "median": 2.7189714601263404,
+    "p95": 106.93969670683146,
+    "max": 633.5881589911878
+  },
+  "replayed_duplicate_operations": 32,
+  "cross_scope_and_dedup_checks": "passed",
+  "configured_capacity": {
+    "max_accounts": 64,
+    "max_bots": 256,
+    "max_pending": 256,
+    "max_payload_bytes": 65536
+  },
+  "external_messages_sent": 0,
+  "real_phone_sessions_connected": 0,
+  "inference_calls": 0
+}

@@ -18,8 +18,20 @@ const digits = (p) => String(p || '').replace(/[^0-9]/g, '');
 const WILDCARD_HOSTS = new Set(['', '0.0.0.0', '::', '*', '[::]']);
 
 function parseListen(value) {
-  const m = /^\[?([^\]]*?)\]?:(\d{2,5})$/.exec(String(value || '127.0.0.1:3979').trim());
-  return m ? { host: m[1], port: Number(m[2]) } : null;
+  const text = value === undefined || value === '' ? '127.0.0.1:3979' : String(value).trim();
+  const bracketed = text.startsWith('[');
+  const m = (bracketed ? /^\[([^\]]+)\]:(\d{1,5})$/ : /^([^:]+):(\d{1,5})$/).exec(text);
+  if (!m) return null;
+  const host = m[1], port = Number(m[2]), family = require('net').isIP(host);
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || !family || (bracketed && family !== 6)) return null;
+  if (family === 4) {
+    const [a,b] = host.split('.').map(Number);
+    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ? {host,port} : null;
+  }
+  // Only IPv6 loopback or unique-local literals; never DNS names, wildcards,
+  // public/link-local addresses or IPv4-mapped spellings.
+  const expandedLoopback = /^(?:0*:){7}0*1$/i.test(host);
+  return host === '::1' || expandedLoopback || /^f[cd][0-9a-f]{2}:/i.test(host) ? {host,port} : null;
 }
 
 function build({ repoRoot, env = process.env, send, now = Date.now, runAudit, spawnFn, dataDir }) {

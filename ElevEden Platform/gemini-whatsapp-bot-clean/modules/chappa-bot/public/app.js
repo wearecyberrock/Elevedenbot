@@ -482,18 +482,41 @@ function selectTool(tool) {
     const launchBtn = document.createElement('button');
     launchBtn.className = 'web-tool-launch-btn';
     launchBtn.style.cssText = 'margin-left:14px; padding:6px 14px; background:linear-gradient(135deg, #00acc1, #7c4dff); color:#fff; border:none; border-radius:8px; font-weight:700; cursor:pointer; font-size:12px; box-shadow:0 2px 10px rgba(0,172,193,0.3); vertical-align:middle;';
-    launchBtn.innerHTML = '🚀 Boot Up & Open in New Tab ↗';
-    launchBtn.onclick = async () => {
+    launchBtn.innerHTML = '🚀 Show 3D Map in New Tab ↗';
+    launchBtn.title = 'Open God’s Eye View in a new tab with full GUI controls and pins';
+    launchBtn.onclick = () => {
       launchBtn.disabled = true;
-      launchBtn.innerText = '⏳ Booting God\'s Eye View...';
-      try {
-        const response=await fetch('/api/godeye/boot',{method:'POST'});const data=await response.json();
-        if(!response.ok||!data.running||!data.url)throw new Error(data.error||'The viewer needs a reachable server URL.');
-        window.open(data.url,'_blank','noopener');
-        syncGodEyeViewerState();
-      }catch(e){if(window.showToast)showToast(e.message,'error');else alert(e.message);}
-      launchBtn.disabled = false;
-      launchBtn.innerHTML = '🚀 Boot Up & Open in New Tab ↗';
+      launchBtn.innerText = '⏳ Opening God\'s Eye View...';
+      const targetWindow = window.open ? window.open('', '_blank') : null;
+      if (targetWindow) {
+        try { targetWindow.opener = null; } catch (_) {}
+      }
+      (async () => {
+        try {
+          const response=await fetch('/api/godeye/boot',{method:'POST'});const data=await response.json();
+          if(!response.ok||!data.running||!data.url)throw new Error(data.error||'The viewer needs a reachable server URL.');
+          let targetUrl = data.url;
+          const scan = window.__chappaNose?.getScan?.();
+          if (scan?.id && scan?.result) {
+            try {
+              const fRes = await fetch('/api/chappa/fusion/' + encodeURIComponent(scan.id) + '/view');
+              if (fRes.ok) {
+                const fData = await fRes.json();
+                if (fData.views?.[0]?.url) targetUrl = fData.views[0].url;
+              }
+            } catch (_) {}
+          }
+          if (targetWindow) targetWindow.location.href = targetUrl;
+          else if (window.open) window.open(targetUrl,'_blank','noopener');
+          syncGodEyeViewerState();
+        }catch(e){
+          if (targetWindow) targetWindow.close();
+          if(window.showToast)showToast(e.message,'error');else alert(e.message);
+        } finally {
+          launchBtn.disabled = false;
+          launchBtn.innerHTML = '🚀 Show 3D Map in New Tab ↗';
+        }
+      })();
     };
     activeToolTitleEl.appendChild(launchBtn);
   }
@@ -556,6 +579,10 @@ function selectCommand(cmd, tabBtnEl) {
   const stdForm = document.getElementById('standard-form-container');
   const godeyeViewer = document.getElementById('godeye-viewer-container');
   if (activeTool && activeTool.id === 'gods_eye_view') {
+    if (cmd.id === 'boot_server') {
+      const newTab = document.getElementById('godeye-newtab-btn');
+      if (newTab) { newTab.click(); return; }
+    }
     if (cmd.id === 'embedded_view') {
       if (stdForm) stdForm.classList.add('hidden');
       if (godeyeViewer) godeyeViewer.classList.remove('hidden');
@@ -2649,16 +2676,34 @@ function initGodEyeViewer() {
   }
 
   if (newTabBtn) {
-    newTabBtn.onclick = async () => {
-      try {
-        const res = await fetch('/api/godeye/status');
-        const data = await res.json();
-        const url = validatedGodEyeUrl(data.url);
-        if (!res.ok || !data.running || !url) throw new Error(data.reason || 'A reachable viewer is not configured.');
-        window.open(url, '_blank', 'noopener');
-      } catch (e) {
-        if (window.showToast) showToast(e.message, 'error');
+    newTabBtn.onclick = () => {
+      const targetWindow = window.open ? window.open('', '_blank') : null;
+      if (targetWindow) {
+        try { targetWindow.opener = null; } catch (_) {}
       }
+      (async () => {
+        try {
+          const res = await fetch('/api/godeye/status');
+          const data = await res.json();
+          let url = validatedGodEyeUrl(data.url);
+          if (!res.ok || !data.running || !url) throw new Error(data.reason || 'A reachable viewer is not configured.');
+          const scan = window.__chappaNose?.getScan?.();
+          if (scan?.id && scan?.result) {
+            try {
+              const fRes = await fetch('/api/chappa/fusion/' + encodeURIComponent(scan.id) + '/view');
+              if (fRes.ok) {
+                const fData = await fRes.json();
+                if (fData.views?.[0]?.url) url = fData.views[0].url;
+              }
+            } catch (_) {}
+          }
+          if (targetWindow) targetWindow.location.href = url;
+          else if (window.open) window.open(url, '_blank', 'noopener');
+        } catch (e) {
+          if (targetWindow) targetWindow.close();
+          if (window.showToast) showToast(e.message, 'error');
+        }
+      })();
     };
   }
 

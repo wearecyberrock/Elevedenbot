@@ -1,0 +1,271 @@
+{
+  "purpose": "Fixture-only actual Hermes loop plumbing; NOT real inference, broker acceptance, promotion or complete containment security",
+  "passed": true,
+  "remaining_gates": [
+    "reviewed real broker and controlled egress",
+    "license/security promotion approval",
+    "selected real provider inference",
+    "revocation/cancellation/lifecycle and adversarial containment review"
+  ],
+  "preflight": {
+    "image_id": "sha256:fcb07a58bf2475aab1928cb7868e44027feb342b16f3ca36c72a8f28a858bb19",
+    "hash_counts": {
+      "hermes-agent": 6200,
+      "sealed-deps-quarantine": 4336
+    },
+    "code_sha256": {
+      "tenant_worker.py": "e2f4c2d96d69e4d6a417d66df4deda1cdf951d45a2bc6e6498aa6b1b237acdb5",
+      "test_tenant_worker.py": "84d99d5f383ed8e00eb8488ac6c14a9586a695d21fc94654f51800386879cc74",
+      "verify_tenant_turn.py": "616f3f1c3af4a47a46cecbfd2ff34b90fb95cd081f9cd8f8b03ebd88178fef31"
+    },
+    "native_runtime": {
+      "status": "sandbox-only; promotion not approved",
+      "source_kind": "existing installed Ubuntu package, no download or installation",
+      "package": "libgcc-s1",
+      "version": "14.2.0-4ubuntu2~24.04.1",
+      "architecture": "amd64",
+      "source_path": "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1",
+      "sha256": "d93224d2b0dab4247598be683adca02f5cf00586f99c187579cd7e92058fb7cb",
+      "installed_dpkg_checksum_verified": true,
+      "upstream_signature_refetched": false,
+      "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
+      "notices": [
+        "libgcc-s1-COPYRIGHT",
+        "GPL-3"
+      ],
+      "static_elf_needed": [
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ],
+      "use": "read-only single-file mount in network-none UID65532 tenant-turn fixture only",
+      "limitations": [
+        "Installed-package checksum is not a proof of harmlessness or a fresh upstream signature check",
+        "No production promotion or distribution approval",
+        "Other dependency license gates remain open"
+      ]
+    }
+  },
+  "workers": [
+    {
+      "tenant": "tenant-a",
+      "started": 1792875926.2016094,
+      "finished": 1792875958.793491,
+      "uid": 65532,
+      "result": {
+        "status": "ok",
+        "final_text": "fixture-response-tenant-a"
+      },
+      "provider_failure": {
+        "status": "error",
+        "code": "PROVIDER_FAILED"
+      },
+      "malformed": [
+        {
+          "status": "error",
+          "code": "INVALID_JOB"
+        },
+        {
+          "status": "error",
+          "code": "ROUTE_DENIED"
+        },
+        {
+          "status": "error",
+          "code": "INVALID_JOB"
+        },
+        {
+          "status": "error",
+          "code": "INVALID_JOB"
+        }
+      ],
+      "outbound": [
+        {
+          "path": "/v1/chat/completions",
+          "authorization_matches_selected_key": true,
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask \u2014 a one-line question gets a one-line answer, and finished work gets a short report of what changed, what's verified, and what's left, never a replay of the process. No filler (\"Great question,\" \"I'd be happy to\"), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it's right, not because the user said it. Depth is earned \u2014 give it when the user asks for detail, teaches, or the stakes demand it, not by default.\n\nYou run on Hermes Agent (by Nous Research). When the user needs help with Hermes itself \u2014 configuring, setting up, using, extending, or troubleshooting it \u2014 or when you need to understand your own features, tools, or capabilities, the documentation at https://hermes-agent.nousresearch.com/docs is the authoritative reference and always holds the latest, most up-to-date information. Point the user there (or read it yourself if you have a way to fetch web content).\n\nAPPROVED-CONTEXT-tenant-a\n\nActive Hermes profile: default. Other profiles (if any) live under /state/turn-a35uo7ox/hermes/profiles/<name>/. Each profile has its own skills/, plugins/, cron/, and memories/ that affect a different session than this one. Do not modify another profile's skills/plugins/cron/memories unless the user explicitly directs you to.\n\nConversation started: Saturday, October 24, 2026 (UTC, UTC+00:00)\nModel: fixture-tenant-a\nProvider: custom\n\n# Hermes runtime environment\n\nHost: Linux (6.8.0-147-generic)\nUser home directory: /state/turn-a35uo7ox\nCurrent working directory: /state/turn-a35uo7ox\nScratch directory: /state/turn-a35uo7ox/hermes/cache/scratch (TMPDIR points here; write temporary files and probes there, never under the system temp dir; entries idle for 24h are pruned)\n\n<!-- End Hermes runtime environment -->"
+              },
+              {
+                "role": "user",
+                "content": "HISTORY-USER-tenant-a"
+              },
+              {
+                "role": "assistant",
+                "content": "HISTORY-ASSISTANT-tenant-a"
+              },
+              {
+                "role": "user",
+                "content": "SENTINEL-tenant-a"
+              }
+            ],
+            "model": "fixture-tenant-a",
+            "max_tokens": 512,
+            "reasoning_effort": "medium",
+            "stream": true,
+            "stream_options": {
+              "include_usage": true
+            }
+          }
+        },
+        {
+          "path": "/v1/chat/completions",
+          "authorization_matches_selected_key": true,
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask \u2014 a one-line question gets a one-line answer, and finished work gets a short report of what changed, what's verified, and what's left, never a replay of the process. No filler (\"Great question,\" \"I'd be happy to\"), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it's right, not because the user said it. Depth is earned \u2014 give it when the user asks for detail, teaches, or the stakes demand it, not by default.\n\nYou run on Hermes Agent (by Nous Research). When the user needs help with Hermes itself \u2014 configuring, setting up, using, extending, or troubleshooting it \u2014 or when you need to understand your own features, tools, or capabilities, the documentation at https://hermes-agent.nousresearch.com/docs is the authoritative reference and always holds the latest, most up-to-date information. Point the user there (or read it yourself if you have a way to fetch web content).\n\nAPPROVED-CONTEXT-tenant-a\n\nActive Hermes profile: default. Other profiles (if any) live under /state/turn-q_8pi2fg/hermes/profiles/<name>/. Each profile has its own skills/, plugins/, cron/, and memories/ that affect a different session than this one. Do not modify another profile's skills/plugins/cron/memories unless the user explicitly directs you to.\n\nConversation started: Saturday, October 24, 2026 (UTC, UTC+00:00)\nModel: fixture-tenant-a-failure\nProvider: custom\n\n# Hermes runtime environment\n\nHost: Linux (6.8.0-147-generic)\nUser home directory: /state/turn-q_8pi2fg\nCurrent working directory: /state/turn-q_8pi2fg\nScratch directory: /state/turn-q_8pi2fg/hermes/cache/scratch (TMPDIR points here; write temporary files and probes there, never under the system temp dir; entries idle for 24h are pruned)\n\n<!-- End Hermes runtime environment -->"
+              },
+              {
+                "role": "user",
+                "content": "HISTORY-USER-tenant-a"
+              },
+              {
+                "role": "assistant",
+                "content": "HISTORY-ASSISTANT-tenant-a"
+              },
+              {
+                "role": "user",
+                "content": "SENTINEL-tenant-a"
+              }
+            ],
+            "model": "fixture-tenant-a-failure",
+            "max_tokens": 512,
+            "reasoning_effort": "medium",
+            "stream": true,
+            "stream_options": {
+              "include_usage": true
+            }
+          }
+        }
+      ],
+      "checks": {
+        "exact_model_key_history": true,
+        "empty_tools": true,
+        "no_protocol_chatter": true,
+        "no_fake_failure_reply": true,
+        "malformed_no_provider_requests": true
+      },
+      "passed": true,
+      "docker_config_verified": true,
+      "exit_code": 0
+    },
+    {
+      "tenant": "tenant-b",
+      "started": 1792875926.194193,
+      "finished": 1792875958.8854542,
+      "uid": 65532,
+      "result": {
+        "status": "ok",
+        "final_text": "fixture-response-tenant-b"
+      },
+      "provider_failure": {
+        "status": "error",
+        "code": "PROVIDER_FAILED"
+      },
+      "malformed": [
+        {
+          "status": "error",
+          "code": "INVALID_JOB"
+        },
+        {
+          "status": "error",
+          "code": "ROUTE_DENIED"
+        },
+        {
+          "status": "error",
+          "code": "INVALID_JOB"
+        },
+        {
+          "status": "error",
+          "code": "INVALID_JOB"
+        }
+      ],
+      "outbound": [
+        {
+          "path": "/v1/chat/completions",
+          "authorization_matches_selected_key": true,
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask \u2014 a one-line question gets a one-line answer, and finished work gets a short report of what changed, what's verified, and what's left, never a replay of the process. No filler (\"Great question,\" \"I'd be happy to\"), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it's right, not because the user said it. Depth is earned \u2014 give it when the user asks for detail, teaches, or the stakes demand it, not by default.\n\nYou run on Hermes Agent (by Nous Research). When the user needs help with Hermes itself \u2014 configuring, setting up, using, extending, or troubleshooting it \u2014 or when you need to understand your own features, tools, or capabilities, the documentation at https://hermes-agent.nousresearch.com/docs is the authoritative reference and always holds the latest, most up-to-date information. Point the user there (or read it yourself if you have a way to fetch web content).\n\nAPPROVED-CONTEXT-tenant-b\n\nActive Hermes profile: default. Other profiles (if any) live under /state/turn-zy3563ts/hermes/profiles/<name>/. Each profile has its own skills/, plugins/, cron/, and memories/ that affect a different session than this one. Do not modify another profile's skills/plugins/cron/memories unless the user explicitly directs you to.\n\nConversation started: Saturday, October 24, 2026 (UTC, UTC+00:00)\nModel: fixture-tenant-b\nProvider: custom\n\n# Hermes runtime environment\n\nHost: Linux (6.8.0-147-generic)\nUser home directory: /state/turn-zy3563ts\nCurrent working directory: /state/turn-zy3563ts\nScratch directory: /state/turn-zy3563ts/hermes/cache/scratch (TMPDIR points here; write temporary files and probes there, never under the system temp dir; entries idle for 24h are pruned)\n\n<!-- End Hermes runtime environment -->"
+              },
+              {
+                "role": "user",
+                "content": "HISTORY-USER-tenant-b"
+              },
+              {
+                "role": "assistant",
+                "content": "HISTORY-ASSISTANT-tenant-b"
+              },
+              {
+                "role": "user",
+                "content": "SENTINEL-tenant-b"
+              }
+            ],
+            "model": "fixture-tenant-b",
+            "max_tokens": 512,
+            "reasoning_effort": "medium",
+            "stream": true,
+            "stream_options": {
+              "include_usage": true
+            }
+          }
+        },
+        {
+          "path": "/v1/chat/completions",
+          "authorization_matches_selected_key": true,
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask \u2014 a one-line question gets a one-line answer, and finished work gets a short report of what changed, what's verified, and what's left, never a replay of the process. No filler (\"Great question,\" \"I'd be happy to\"), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it's right, not because the user said it. Depth is earned \u2014 give it when the user asks for detail, teaches, or the stakes demand it, not by default.\n\nYou run on Hermes Agent (by Nous Research). When the user needs help with Hermes itself \u2014 configuring, setting up, using, extending, or troubleshooting it \u2014 or when you need to understand your own features, tools, or capabilities, the documentation at https://hermes-agent.nousresearch.com/docs is the authoritative reference and always holds the latest, most up-to-date information. Point the user there (or read it yourself if you have a way to fetch web content).\n\nAPPROVED-CONTEXT-tenant-b\n\nActive Hermes profile: default. Other profiles (if any) live under /state/turn-psiw08er/hermes/profiles/<name>/. Each profile has its own skills/, plugins/, cron/, and memories/ that affect a different session than this one. Do not modify another profile's skills/plugins/cron/memories unless the user explicitly directs you to.\n\nConversation started: Saturday, October 24, 2026 (UTC, UTC+00:00)\nModel: fixture-tenant-b-failure\nProvider: custom\n\n# Hermes runtime environment\n\nHost: Linux (6.8.0-147-generic)\nUser home directory: /state/turn-psiw08er\nCurrent working directory: /state/turn-psiw08er\nScratch directory: /state/turn-psiw08er/hermes/cache/scratch (TMPDIR points here; write temporary files and probes there, never under the system temp dir; entries idle for 24h are pruned)\n\n<!-- End Hermes runtime environment -->"
+              },
+              {
+                "role": "user",
+                "content": "HISTORY-USER-tenant-b"
+              },
+              {
+                "role": "assistant",
+                "content": "HISTORY-ASSISTANT-tenant-b"
+              },
+              {
+                "role": "user",
+                "content": "SENTINEL-tenant-b"
+              }
+            ],
+            "model": "fixture-tenant-b-failure",
+            "max_tokens": 512,
+            "reasoning_effort": "medium",
+            "stream": true,
+            "stream_options": {
+              "include_usage": true
+            }
+          }
+        }
+      ],
+      "checks": {
+        "exact_model_key_history": true,
+        "empty_tools": true,
+        "no_protocol_chatter": true,
+        "no_fake_failure_reply": true,
+        "malformed_no_provider_requests": true
+      },
+      "passed": true,
+      "docker_config_verified": true,
+      "exit_code": 0
+    }
+  ],
+  "documentation": {
+    "source": "pinned executable AIAgent constructor/run_conversation",
+    "official_url": "https://hermes-agent.nousresearch.com/docs/developer-guide/programmatic-integration",
+    "live_fetch": "web extraction backend unsupported; existing reference HTML inspected as data",
+    "signature_divergence": "not established; pinned executable signature used"
+  },
+  "metadata_note": "Six existing generated egg-info metadata files were data-inspected and separately hash-pinned in verifier; original inventories unchanged",
+  "overlap_verified": true,
+  "containers_removed": true
+}

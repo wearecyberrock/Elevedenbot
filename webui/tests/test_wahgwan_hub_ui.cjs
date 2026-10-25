@@ -1,0 +1,231 @@
+'use strict';
+// Isolated HTTP fixtures only. Never contacts the canonical service or legacy UI.
+const {test, before, after, afterEach} = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs');
+const puppeteer = require('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer');
+const root = '/opt/assimilis/webui/deployment/';
+let server, browser, origin;
+const fixtureLogs=[];
+afterEach(()=>{for(const log of fixtureLogs.splice(0)){assert.deepEqual(log.unexpected,[],'no legacy or external resources');assert.deepEqual(log.pageErrors,[],'no browser exceptions');}});
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+before(async () => {
+ server = http.createServer((req,res) => {
+  const pathname = new URL(req.url, 'http://localhost').pathname;
+  if (pathname === '/assimilis-login') {res.end('Fixture login'); return;}
+  const file = pathname === '/wahgwan' ? 'wahgwan.html' : pathname.slice(1);
+  if (!['wahgwan.html','wahgwan.css','wahgwan.js'].includes(file) || !fs.existsSync(root + file)) {res.writeHead(404);res.end('Not found');return;}
+  res.setHeader('Content-Type', file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html');
+  res.end(fs.readFileSync(root + file));
+ });
+ await new Promise(r => server.listen(0,'127.0.0.1',r));
+ origin = `http://127.0.0.1:${server.address().port}`;
+ browser = await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+});
+after(async () => {if(browser) await browser.close();if(server) await new Promise(r => server.close(r));});
+async function fixture(options = {}) {
+ const page = await browser.newPage();
+ const calls = [], unexpected = [], pageErrors = [];
+ page.setDefaultTimeout(5000);
+ page.on('pageerror',error=>pageErrors.push(error.message));
+ const state = {accounts: options.accounts || [], bots: options.bots || [], messages: options.messages || []};
+ await page.setRequestInterception(true);
+ page.on('request', async req => {
+  const url = new URL(req.url());
+  if(url.origin!==origin || (!url.pathname.startsWith('/assimilis-api/') && !['/wahgwan','/wahgwan.js','/wahgwan.css','/assimilis-login','/favicon.ico'].includes(url.pathname))) {unexpected.push(req.url());return req.abort();}
+  if (!url.pathname.startsWith('/assimilis-api/')) return req.continue();
+  const body = req.postData() ? JSON.parse(req.postData()) : null;
+  calls.push({path:url.pathname, query:url.search, method:req.method(), body});
+  let status=200, data;
+  if(url.pathname.endsWith('/me')) {status=options.anonymous?401:200;data={user:options.user || {username:'Asha',role:'client',enabled:true,status:'Display label',tenant_id:'tenant-server'}};}
+  else if(options.failLogout && url.pathname.endsWith('/logout')) {status=503;data={error:'Logout fixture unavailable'};}
+  else if(options.fail) {status=503;data={error:'Fixture unavailable'};}
+  else if(options.rejectPost && body && !url.pathname.endsWith('/logout')) {status=options.rejectPost;data={error:'Fixture write rejected'};}
+  else if(url.pathname.endsWith('/status')) data={status:{transports_active:0,customer_runtime_available:false,capacity:{max_accounts:64,max_bots:256,max_pending:256,max_payload_bytes:65536}}};
+  else if(url.pathname.endsWith('/accounts')) {
+   if(body) {const account={id:'new-account',...body,connection_status:'not_connected'};state.accounts.push(account);data={account};} else data={accounts:state.accounts};
+  } else if(url.pathname.endsWith('/bots')) {
+   if(body) {const bot={id:'new-bot',...body};state.bots.push(bot);data={bot};} else data={bots:state.bots};
+  } else if(url.pathname.endsWith('/messages')) {
+   if(body) {const message={id:'local-message',...body,status:'queued_local'};state.messages.push(message);data={message};}
+   else {if(options.delayAccount === url.searchParams.get('account_id')) await sleep(400);data={messages:state.messages.filter(m => m.account_id === url.searchParams.get('account_id'))};}
+  } else if(url.pathname.endsWith('/logout')) data={ok:true};
+  else {status=404;data={error:'Unexpected fixture API'};}
+  if(options.delayPost && body && url.pathname.endsWith('/messages')) await sleep(400);
+  try {await req.respond({status,contentType:'application/json',body:JSON.stringify(data)});} catch {}
+ });
+ await page.evaluateOnNewDocument(() => {localStorage.setItem('role','developer');localStorage.setItem('tenant_id','attacker-tenant');localStorage.setItem('isCreator','true');});
+ await page.goto(origin + '/wahgwan?role=developer&tenant_id=attacker-tenant');
+ return {page,calls,state};
+}
+async function ready(page) {await page.waitForFunction(() => document.body.dataset.ready === 'true', {timeout:5000});}
+
+test('metadata setup creates scoped accounts and bots, then queues a local record without delivery claims', async () => {
+ const {page,calls} = await fixture();
+ try {
+  await ready(page);
+  await page.click('#account-setup summary');
+  await page.type('#account-label','My phone');
+  await page.select('#channel','gmail');
+  assert.equal(await page.$eval('#connection-mode',e=>e.value),'oauth');
+  assert.match(await page.$eval('#connection-help',e=>e.textContent),/OAuth required/);
+  await page.select('#channel','whatsapp');
+  await page.select('#connection-mode','cloud');
+  await page.click('#account-form button[type=submit]');
+  await page.waitForFunction(()=>document.querySelector('#account-select').value==='new-account');
+  const creation = calls.find(c=>c.path.endsWith('/accounts')&&c.body);
+  assert.deepEqual(creation.body,{label:'My phone',channel:'whatsapp',connection_mode:'cloud'});
+  assert.equal(await page.$eval('#queue',e=>e.disabled),true);
+  await page.click('#bot-setup summary');
+  await page.type('#bot-label','Reception');
+  await page.type('#playbook','Be helpful.');
+  await page.click('#bot-form button[type=submit]');
+  await page.waitForFunction(()=>document.querySelector('#bot-select').value==='new-bot');
+  await page.type('#conversation','local-example');
+  await page.type('#draft','Hello <img src=x onerror=alert(1)>');
+  await page.click('#queue');
+  await page.waitForFunction(()=>document.querySelector('#messages').textContent.includes('Local queue · Not delivered'));
+  const queued = calls.find(c=>c.path.endsWith('/messages')&&c.body).body;
+  assert.equal(queued.account_id,'new-account'); assert.equal(queued.bot_id,'new-bot');
+  assert.equal(queued.conversation_id,'local-example');
+  assert.match(queued.event_id,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+  assert.equal(await page.$('#messages img'),null);
+  assert.match(await page.$eval('#composer',e=>e.textContent),/No customer delivery or inference/);
+  assert.equal(await page.$$eval('input[type=password]',es=>es.every(e=>e.value==='')),true);
+  assert.equal(await page.$eval('#save-credentials',e=>e.disabled),true,'missing connector backend must not permit configuration');
+ } finally {await page.close();}
+});
+
+test('configured capacity is readable without raw JSON or horizontal clipping',async()=>{
+ const {page}=await fixture();try{await ready(page);const text=await page.$eval('#readiness + p',e=>e.textContent);assert.match(text,/Account slots: 64/);assert.doesNotMatch(text,/[{}]/);assert.equal(await page.$eval('#readiness + p',e=>e.scrollWidth<=e.clientWidth),true);}finally{await page.close();}
+});
+test('channel metadata options match the server registry and exclude unsupported Other',async()=>{
+ const {page}=await fixture();try{await ready(page);assert.deepEqual(await page.$$eval('#channel option',es=>es.map(e=>e.value).sort()),['whatsapp','telegram','discord','slack','email','gmail','signal','matrix','teams','webchat'].sort());}finally{await page.close();}
+});
+const sampleAccounts=[{id:'a',label:'Alpha phone',channel:'whatsapp'},{id:'b',label:'Beta mail',channel:'gmail'}];
+const sampleBots=[{id:'bot-a',account_id:'a',label:'Reception'},{id:'bot-a2',account_id:'a',label:'Support'},{id:'bot-b',account_id:'b',label:'Mail desk'}];
+
+test('Studio initials, channel selection and scoped case-insensitive conversation search work by keyboard',async()=>{
+ const {page}=await fixture({accounts:sampleAccounts,bots:sampleBots,messages:[
+  {account_id:'a',bot_id:'bot-a',conversation_id:'Alpha-Chat',text:'Local record'},
+  {account_id:'a',bot_id:'bot-a2',conversation_id:'Other-Bot',text:'Not in selected bot'},
+  {account_id:'b',bot_id:'bot-b',conversation_id:'Alpha-Foreign',text:'Not in selected account'}]});
+ try {
+  await ready(page);await page.select('#channel-filter','whatsapp');
+  assert.deepEqual(await page.$$eval('#account-select option',es=>es.map(e=>e.value)),['','a']);
+  await page.select('#account-select','a');await page.select('#bot-select','bot-a');
+  assert.equal(await page.$eval('#bot-list .avatar',e=>e.textContent),'R');
+  await page.type('#conversation-search','aLPHa');
+  assert.match(await page.$eval('#conversation-list',e=>e.textContent),/Alpha-Chat/);
+  assert.doesNotMatch(await page.$eval('#conversation-list',e=>e.textContent),/Other-Bot|Foreign/);
+  await page.focus('#conversation-list button');await page.keyboard.press('Enter');
+  assert.equal(await page.$eval('#conversation',e=>e.value),'Alpha-Chat');
+  await page.$eval('#conversation-search',e=>{e.value='missing';e.dispatchEvent(new Event('input',{bubbles:true}));});
+  assert.match(await page.$eval('#conversation-list',e=>e.textContent),/No matching local conversation IDs/);
+  await page.select('#channel-filter','gmail');
+  assert.equal(await page.$eval('#account-select',e=>e.value),'');
+  assert.equal(await page.$eval('#conversation-search',e=>e.value),'');
+  assert.equal(await page.$('#messages .message'),null);
+ }finally{await page.close();}
+});
+
+test('bot switching fences delayed queue responses and preserves each unsent draft',async()=>{
+ const {page,calls}=await fixture({accounts:sampleAccounts,bots:sampleBots,delayPost:true});
+ try {
+  await ready(page);await page.select('#account-select','a');await page.select('#bot-select','bot-a');
+  await page.type('#conversation','first');await page.type('#draft','First draft');await page.click('#queue');
+  await page.waitForFunction(()=>document.querySelector('#queue').disabled);
+  await page.select('#bot-select','bot-a2');await page.type('#conversation','second');await page.type('#draft','Second draft');
+  assert.equal(await page.$eval('#queue',e=>e.disabled),false,'switching bot releases old request ownership immediately');
+  await sleep(600);
+  assert.equal(await page.$eval('#draft',e=>e.value),'Second draft');
+  assert.equal(await page.$eval('#queue',e=>e.disabled),false);
+  await page.select('#bot-select','bot-a');assert.equal(await page.$eval('#draft',e=>e.value),'First draft');
+  assert.equal(calls.filter(c=>c.path.endsWith('/messages')&&c.body).length,1);
+ } finally {await page.close();}
+});
+
+test('anonymous session redirects before any workspace API is requested',async()=>{
+ const {page,calls}=await fixture({anonymous:true});try{await page.waitForFunction(()=>location.pathname==='/assimilis-login');assert.deepEqual(calls.map(c=>c.path),['/assimilis-api/v1/me']);}finally{await page.close();}
+});
+test('staff readiness has no hidden creator grants or account CRUD requests',async()=>{
+ const {page,calls}=await fixture({user:{username:'Staff',role:'staff',enabled:true,status:'Display label',tenant_id:'staff-tenant',is_creator:true,workspace:{role:'developer'}}});try{await ready(page);assert.equal(await page.$('#account-form'),null);assert.equal(await page.$('#bot-form'),null);assert.equal(await page.$('#composer'),null);assert.equal(await page.$eval('#staff-notice',e=>e.hidden),false);assert.equal(calls.length,2);assert.match(await page.$eval('#identity',e=>e.textContent),/staff-tenant/);assert.doesNotMatch(await page.$eval('#identity',e=>e.textContent),/attacker/);}finally{await page.close();}
+});
+for(const role of ['client','admin','developer']) test(`${role} uses only server-derived tenant scope without creator tools`,async()=>{
+ const {page,calls}=await fixture({user:{username:'Scoped',role,enabled:true,status:'Display label',tenant_id:role==='admin'?null:'server-'+role,workspace:{tenant_id:'not-authority'}}});try{await ready(page);const identity=await page.$eval('#identity',e=>e.textContent);assert.match(identity,role==='admin'?/Personal workspace \(server-scoped\)/:new RegExp('server-'+role));assert.doesNotMatch(identity,/attacker|not-authority/);assert.equal(await page.$('[name=tenant_id]'),null);assert.ok(calls.every(c=>!c.query.includes('tenant')&&!c.path.includes('invites')));assert.equal(await page.$('[data-creator]'),null);}finally{await page.close();}
+});
+test('unknown role fails closed despite client-side developer hints',async()=>{
+ const {page,calls}=await fixture({user:{username:'Unknown',role:'owner',enabled:true,status:'Display label',tenant_id:'t'}});try{await page.waitForFunction(()=>document.querySelector('#error').textContent.length>0);assert.equal(await page.$eval('#workspace',e=>e.hidden),true);assert.equal(calls.length,1);assert.equal(await page.$('#account-form'),null);}finally{await page.close();}
+});
+test('API failure never exposes ghost-ready metadata or creation controls',async()=>{
+ const {page}=await fixture({fail:true});try{await page.waitForFunction(()=>document.querySelector('#error').textContent.includes('Fixture unavailable'));assert.equal(await page.$eval('#workspace',e=>e.hidden),true);assert.equal(await page.$('#account-form'),null);}finally{await page.close();}
+});
+for(const status of [403,409,429]) test(`write ${status} is honest, retains draft and creates no fake queued record`,async()=>{
+ const {page,calls}=await fixture({accounts:sampleAccounts,bots:sampleBots,rejectPost:status});try{await ready(page);await page.select('#account-select','a');await page.select('#bot-select','bot-a');await page.type('#conversation','example');await page.type('#draft','Keep this unsent');await page.click('#queue');await page.waitForFunction(()=>document.querySelector('#error').textContent.length>0);const error=await page.$eval('#error',e=>e.textContent);assert.match(error,/Fixture write rejected/);if(status===429)assert.match(error,/Configured local capacity/);if(status===409)assert.match(error,/conflict/);assert.equal(await page.$eval('#draft',e=>e.value),'Keep this unsent');assert.equal(await page.$('#messages .message'),null);assert.equal(calls.filter(c=>c.body).length,1);}finally{await page.close();}
+});
+test('account switching aborts delayed history and restores bot-specific unsent draft',async()=>{
+ const {page}=await fixture({accounts:sampleAccounts,bots:sampleBots,delayAccount:'a',messages:[{account_id:'a',bot_id:'bot-a',conversation_id:'private',text:'ALPHA PRIVATE',status:'queued_local'},{account_id:'b',bot_id:'bot-b',conversation_id:'mail',text:'BETA RECORD',status:'queued_local'}]});try{await ready(page);await page.select('#account-select','a');await page.select('#bot-select','bot-a');await page.type('#conversation','draft-a');await page.type('#draft','Alpha unsent');await page.select('#account-select','b');await sleep(600);assert.doesNotMatch(await page.$eval('#messages',e=>e.textContent),/ALPHA PRIVATE/);assert.match(await page.$eval('#messages',e=>e.textContent),/BETA RECORD/);await page.select('#account-select','a');await page.select('#bot-select','bot-a');assert.equal(await page.$eval('#draft',e=>e.value),'Alpha unsent');assert.equal(await page.$eval('#conversation',e=>e.value),'draft-a');}finally{await page.close();}
+});
+test('canonical logout fences delayed history and redirects only after logout API',async()=>{
+ const {page,calls}=await fixture({accounts:sampleAccounts,bots:sampleBots,delayAccount:'a'});try{await ready(page);await page.select('#account-select','a');await page.click('#logout');await page.waitForFunction(()=>location.pathname==='/assimilis-login');assert.ok(calls.some(c=>c.path==='/assimilis-api/v1/logout'&&c.method==='POST'));await sleep(500);assert.equal(await page.$('#workspace'),null);}finally{await page.close();}
+});
+test('conversation changes preserve independent unsent drafts',async()=>{
+ const {page}=await fixture({accounts:sampleAccounts,bots:sampleBots,messages:[{account_id:'a',bot_id:'bot-a',conversation_id:'one',text:'One record',status:'queued_local'},{account_id:'a',bot_id:'bot-a',conversation_id:'two',text:'Two record',status:'queued_local'}]});
+ try{await ready(page);await page.select('#account-select','a');await page.waitForFunction(()=>document.querySelector('#conversation-list').textContent.includes('one'));await page.select('#bot-select','bot-a');await page.waitForFunction(()=>document.querySelector('#conversation-list').textContent.includes('one'));await page.evaluate(()=>[...document.querySelectorAll('#conversation-list button')].find(b=>b.textContent.startsWith('one')).click());await page.type('#draft','Draft for one');await page.evaluate(()=>[...document.querySelectorAll('#conversation-list button')].find(b=>b.textContent.startsWith('two')).click());assert.equal(await page.$eval('#draft',e=>e.value),'');await page.type('#draft','Draft for two');await page.evaluate(()=>[...document.querySelectorAll('#conversation-list button')].find(b=>b.textContent.startsWith('one')).click());assert.equal(await page.$eval('#draft',e=>e.value),'Draft for one');}finally{await page.close();}
+});
+
+for(const width of [1440,768,320]) test(`layout ${width}px has independent transcript scroll, no horizontal overflow and reachable composer`,async()=>{
+ const messages=Array.from({length:80},(_,i)=>({account_id:'a',bot_id:'bot-a',conversation_id:'fixture-thread',text:`Fixture local record ${i+1}. A sample message, not a live customer conversation.`,status:'queued_local'}));
+ const {page}=await fixture({accounts:sampleAccounts,bots:sampleBots,messages});
+ try{
+  await page.setViewport({width,height:900});await ready(page);await page.select('#account-select','a');await page.select('#bot-select','bot-a');
+  await page.waitForFunction(()=>document.querySelectorAll('.message').length===80);
+  const geometry=await page.evaluate(()=>{const m=document.querySelector('#messages'),q=document.querySelector('#composer');return{overflow:document.documentElement.scrollWidth>innerWidth,scroll:m.scrollHeight>m.clientHeight,composerHeight:q.getBoundingClientRect().height,composerBottom:q.getBoundingClientRect().bottom,bodyHeight:innerHeight};});
+  assert.equal(geometry.overflow,false);assert.equal(geometry.scroll,true);assert.ok(geometry.composerHeight>0);
+  if(width>760) assert.ok(geometry.composerBottom<=geometry.bodyHeight,'composer must stay in desktop viewport');
+  await page.$eval('#composer',e=>e.scrollIntoView({block:'end'}));
+  assert.ok(await page.$eval('#queue',e=>{const r=e.getBoundingClientRect();return r.top>=0 && r.bottom<=innerHeight;}));
+  assert.equal(await page.$$eval('input,select,textarea',fields=>fields.every(f=>f.labels.length>0)),true);
+  await page.$eval('#messages',e=>{e.scrollTop=e.scrollHeight;});
+  assert.ok(await page.$eval('#messages',e=>e.scrollTop>0));
+  if(process.env.WAHGWAN_SCREENSHOT_DIR){fs.mkdirSync(process.env.WAHGWAN_SCREENSHOT_DIR,{recursive:true});const screenshot=process.env.WAHGWAN_SCREENSHOT_DIR+`/wahgwan-${width}.png`;await page.screenshot({path:screenshot,fullPage:true});console.log('Screenshot: '+screenshot);}
+ }finally{await page.close();}
+});
+
+test('failed logout scrubs sensitive drafts and records without claiming a successful sign-out',async()=>{
+ const {page}=await fixture({accounts:sampleAccounts,bots:sampleBots,failLogout:true});
+ try{await ready(page);await page.select('#account-select','a');await page.select('#bot-select','bot-a');await page.type('#draft','Sensitive unsent');await page.click('#logout');await page.waitForFunction(()=>document.querySelector('#error').textContent.includes('Logout fixture unavailable'));assert.equal(new URL(page.url()).pathname,'/wahgwan');assert.equal(await page.$eval('#workspace',e=>e.hidden),true);assert.equal(await page.$('#draft'),null);assert.equal(await page.$eval('#account-list',e=>e.childElementCount),0);assert.match(await page.$eval('#identity',e=>e.textContent),/not confirmed/);}finally{await page.close();}
+});
+
+test('editing conversation ownership fences a pending local queue response',async()=>{
+ const {page}=await fixture({accounts:sampleAccounts,bots:sampleBots,delayPost:true});try{await ready(page);await page.select('#account-select','a');await page.select('#bot-select','bot-a');await page.type('#conversation','original');await page.type('#draft','Unsent text');await page.click('#queue');await page.$eval('#conversation',e=>{e.value='replacement';e.dispatchEvent(new Event('input',{bubbles:true}));});await sleep(600);assert.equal(await page.$eval('#draft',e=>e.value),'Unsent text');assert.doesNotMatch(await page.$eval('#messages',e=>e.textContent),/Unsent text/);}finally{await page.close();}
+});
+
+test('authenticated workspace uses server identity, honest readiness and canonical APIs', async () => {
+ const {page,calls} = await fixture();
+ try {
+  await ready(page);
+  assert.equal(await page.$eval('h1', e => e.textContent), 'Wha Gwan');
+  assert.match(await page.$eval('#identity',e=>e.textContent), /tenant-server/);
+  assert.match(await page.$eval('#readiness',e=>e.textContent), /not connected/i);
+  assert.equal(calls[0].path,'/assimilis-api/v1/me');
+  assert.ok(calls.some(c=>c.path==='/assimilis-api/v1/wahgwan/accounts'));
+  assert.match(await page.$eval('footer',e=>e.textContent),/Hermes.*Nous/);
+ } finally {await page.close();}
+});
+
+for(const width of [1440,320])test(`long conversation list ${width}px scrolls independently without moving thread`,async()=>{
+ const messages=Array.from({length:60},(_,i)=>({account_id:'a',bot_id:'bot-a',conversation_id:'Local-ID-'+i,text:'Synthetic local record',status:'queued_local'}));
+ const {page}=await fixture({accounts:sampleAccounts,bots:sampleBots,messages});
+ try{
+  await page.setViewport({width,height:900});await ready(page);await page.select('#account-select','a');
+  await page.waitForFunction(()=>document.querySelectorAll('#conversation-list button').length===60);
+  const before=await page.$eval('.thread',e=>e.getBoundingClientRect().top);
+  const scroll=await page.$eval('.inbox',e=>{const overflow=e.scrollHeight>e.clientHeight;e.scrollTop=e.scrollHeight;return {overflow,top:e.scrollTop};});
+  assert.equal(scroll.overflow,true);assert.ok(scroll.top>0);
+  assert.equal(await page.$eval('.thread',e=>e.getBoundingClientRect().top),before);
+  await page.focus('#conversation-list button:last-child');await page.keyboard.press('Enter');
+  assert.equal(await page.$eval('#conversation',e=>e.value),'Local-ID-59');
+ }finally{await page.close();}
+});

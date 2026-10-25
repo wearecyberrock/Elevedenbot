@@ -1,0 +1,436 @@
+{
+  "schema_version": 1,
+  "reviewed_at_utc": "2026-10-24T14:37:41.291035+00:00",
+  "status": "source-reviewed; no deployment; full LangBot adoption blocked",
+  "report_path": "/opt/assimilis/digestion/reports/wahgwan-unified-source-review.md",
+  "report_sha256": "fc0f0fa5a0f71397baf51b2aa7233ab69cad4b1367190c540cdcedc0e36cf261",
+  "sources": [
+    {
+      "name": "Hermes / Eden agent",
+      "path": "/opt/Elevedenbot/ElevEden Platform/eden-agent",
+      "git_head": "61675f1c0ccd9615934e2d88e585576c954752d5",
+      "license": "MIT",
+      "scoped_diff": "none in reviewed gateway, platform plugins and LICENSE"
+    },
+    {
+      "name": "legacy Wha Gwan",
+      "path": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "git_head": "61675f1c0ccd9615934e2d88e585576c954752d5",
+      "license": "proprietary notices conflict with package ISC metadata",
+      "preexisting_reviewed_modifications": [
+        "modules/instances/instanceService.js",
+        "public/eden/wa-theme.css"
+      ]
+    },
+    {
+      "name": "LangBot",
+      "remote": "https://github.com/wearecyberrock/LangBot.git",
+      "path": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "git_sha": "b8f7b295ba9efbfcbd4557161cd53ab9231be72b",
+      "pin_ref": "FETCH_HEAD",
+      "version": "4.11.2",
+      "direct_runtime_dependencies": 78,
+      "external_unreviewed_sdk": "langbot-plugin==0.7.16",
+      "licenses": {
+        "LICENSE": "Apache-2.0",
+        "src/langbot/libs/LICENSE": "GPL-3.0; blanket scope stated by libs README",
+        "src/langbot/libs/wechatpad_api/LICENSE": "Apache-2.0; resolve overlapping scope",
+        "packaging/fnos/LICENSE": "custom fnOS User License Agreement"
+      },
+      "acquisition": {
+        "depth": 1,
+        "no_tags": true,
+        "archive_bytes": 30341120,
+        "extracted_entries": 2675,
+        "skipped_symlinks": [
+          {
+            "path": "CLAUDE.md",
+            "target": "AGENTS.md"
+          }
+        ],
+        "target_executed": false,
+        "dependencies_installed": false
+      }
+    }
+  ],
+  "channel_capability_migration_map": [
+    {
+      "surface": "WhatsApp linked phone",
+      "hermes_source": "`plugins/platforms/whatsapp/adapter.py`: local Node **Baileys** bridge, profile session/bridge ownership, policy gates, media and text debounce",
+      "legacy_wahgwan": "`instanceService.js:249-284`: **whatsapp-web.js**, Puppeteer/Chromium LocalAuth, QR/code pairing, staff-phone echo/handoff; separate older primary engine",
+      "langbot_reference": "**No direct WhatsApp adapter**; README:116 advertises Matrix bridges only",
+      "migration_boundary": "Do not move/copy live browser auth into Baileys. New connector pairing requires approval; keep unofficial-account restriction/ban risk explicit. Test identity must not become creator authorization."
+    },
+    {
+      "surface": "WhatsApp official Cloud API",
+      "hermes_source": "`gateway/platforms/whatsapp_cloud.py`, enum/requirements in `gateway/config.py:224,564`; Graph + signed webhook, text, interactive controls and media",
+      "legacy_wahgwan": "`modules/whatsapp/cloudApiClient.js`: instance transport, Graph text send, verify/HMAC; no QR or history API",
+      "langbot_reference": "No direct Cloud API adapter",
+      "migration_boundary": "Prefer extending Hermes adapter over importing another core. Enforce template/session-window policy in hub before business-initiated sends. Not a production-complete campaign API."
+    },
+    {
+      "surface": "Telegram, Discord, Slack, Matrix, LINE, Mattermost",
+      "hermes_source": "Shipped `plugins/platforms/{telegram,discord,slack,matrix,line,mattermost}/adapter.py` with plugin registration",
+      "legacy_wahgwan": "No comparable general channel layer in the inspected Wha Gwan engine",
+      "langbot_reference": "Corresponding `src/langbot/pkg/platform/sources/*.py` and newer adapter packages",
+      "migration_boundary": "Native Hermes first; preserve threads/replies, mentions, media and channel account identity rather than flattening everything into a phone number."
+    },
+    {
+      "surface": "Feishu/Lark, DingTalk, WeCom",
+      "hermes_source": "Hermes plugins `feishu`, `dingtalk`, `wecom`",
+      "legacy_wahgwan": "Not native Wha Gwan customer transports",
+      "langbot_reference": "Lark, DingTalk, WeCom/AI bot/customer-service variants",
+      "migration_boundary": "Variant-specific feature and legal review. LangBot Slack/DingTalk/WeCom wrappers import GPL `libs`; root Apache label is not a safe dependency boundary."
+    },
+    {
+      "surface": "Email, Teams, Google Chat, SMS",
+      "hermes_source": "Hermes plugins `email`, `teams`, `google_chat`, `sms`",
+      "legacy_wahgwan": "Not native in inspected Wha Gwan instance engine",
+      "langbot_reference": "Not established as direct LangBot adapters by this source list; Matrix bridges are indirect",
+      "migration_boundary": "Expose provider-specific capabilities; email/SMS do not inherit WhatsApp handoff/receipt semantics automatically."
+    },
+    {
+      "surface": "Signal and iMessage surfaces",
+      "hermes_source": "Hermes core `gateway/platforms/{signal,bluebubbles}.py`; `photon` plugin also shipped",
+      "legacy_wahgwan": "Not native Wha Gwan",
+      "langbot_reference": "README Matrix bridging is indirect, not a direct reviewed account connector",
+      "migration_boundary": "External transport/runtime prerequisites remain; not “one login connects all channels.”"
+    },
+    {
+      "surface": "QQ, KOOK, OneBot, Satori, personal WeChat/Official Account",
+      "hermes_source": "Hermes has core `qqbot`, `weixin`, `yuanbao`; equivalence to LangBot variants **not established**",
+      "legacy_wahgwan": "Not native Wha Gwan",
+      "langbot_reference": "QQ official/OneBot, KOOK, Satori, WeChatpad, OpenClaw Weixin, Official Account source files",
+      "migration_boundary": "Reference-only gaps. Validate actual protocol/account type, platform terms and nested GPL dependencies before new adapters. Do not claim parity from similar names."
+    },
+    {
+      "surface": "Generic HTTP / WS / web",
+      "hermes_source": "Hermes core API/webhook surfaces: `api_server.py`, `webhook.py`; messaging plugin interface",
+      "legacy_wahgwan": "Express + Socket.IO business/instance UI routes; admin console too broad for tenants",
+      "langbot_reference": "`http_bot.py`, signing utility, WebSocket and web-page bot",
+      "migration_boundary": "Narrow BFF/event contract, not a public passthrough to the owner gateway or legacy admin socket."
+    }
+  ],
+  "file_manifest": [
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/eden-agent",
+      "path": "LICENSE",
+      "sha256": "821556e6336796450ab852d375117b48a4887e71d255794fd6318d99982a5ab6",
+      "bytes": 1070
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/eden-agent",
+      "path": "AGENTS.md",
+      "sha256": "a8948f7bf162528ec9f2a9ca5f007e77f0c5f0901a428c92d0f77ef1185cfb38",
+      "bytes": 11952
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/eden-agent",
+      "path": "gateway/AGENTS.md",
+      "sha256": "df5dd2ca31ec04ee03312fb16d0df6dde73fd8c01b4b2407177b4995220c07b6",
+      "bytes": 17231
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/eden-agent",
+      "path": "gateway/config.py",
+      "sha256": "0b0afcd42648fcea652c19655d899427672d3cebf29cc8dd3d5539780f45631a",
+      "bytes": 47083
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/eden-agent",
+      "path": "gateway/platforms/whatsapp_cloud.py",
+      "sha256": "f951b5f5d39c1b011620af434e8961ef08e19d1b219f858b2cc247778e01ef4f",
+      "bytes": 61856
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/eden-agent",
+      "path": "gateway/platforms/whatsapp_common.py",
+      "sha256": "6f5f5d56ab7d115cd13b9b176dfa26e40d242a7fd5d19bf6c334ff47ba022711",
+      "bytes": 14735
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/eden-agent",
+      "path": "gateway/platforms/base.py",
+      "sha256": "96d2f0f680e796232b6d70353c475cf6a0a81b6ebf8ba36de18ad8cb91525fce",
+      "bytes": 278542
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/eden-agent",
+      "path": "gateway/session_identity.py",
+      "sha256": "3f6d05e4d5eed6bfc6e9bacd7db9a28939ee55ed03124864128a6ec15497c0ab",
+      "bytes": 13768
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/eden-agent",
+      "path": "gateway/run_busy.py",
+      "sha256": "a6247d2862216543ff1a2bcb2a97a0f51c40fa02604849e0c1f50f8546f64e59",
+      "bytes": 77205
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/eden-agent",
+      "path": "gateway/run_inbound.py",
+      "sha256": "f399c90076668e8745e19b640fdcd9a467bd07cc1217a33b38aca00cd38191c1",
+      "bytes": 116729
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/eden-agent",
+      "path": "plugins/platforms/whatsapp/adapter.py",
+      "sha256": "7a874472eabbeee233a7597764c79f6d3c97453d60f4c4177361d828910bc489",
+      "bytes": 72532
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/eden-agent",
+      "path": "plugins/platforms/whatsapp/plugin.yaml",
+      "sha256": "074b8bc74bc7fb037c4847dd31814aea43836911f7c97e17e158783c45bcdd02",
+      "bytes": 1265
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "AGENTS.md",
+      "sha256": "6abf3a7fc2769ea387b21c5116a40acf6d03db56e4759600e8ace889448cebbe",
+      "bytes": 10412
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "LICENSE.md",
+      "sha256": "dce1d30feba68a682977d9e2d3ded7974f83bdb06ffe3151b406f9d2e3c02944",
+      "bytes": 1750
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "PROPRIETARY_LICENSE_AND_IP_TERMS.md",
+      "sha256": "ab9e6c0eb399e1183ab73d426a9b3797df62ac1fcb637832ca21ff83548847d6",
+      "bytes": 8561
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "THIRD_PARTY_NOTICES.md",
+      "sha256": "17205a13f97bf0bf9e235db67559f4c2a6ecffa80afc5e627f00f658f6f200a7",
+      "bytes": 1507
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "package.json",
+      "sha256": "4652151333311da1fa3f8348b6852b364c8136c7ba4c8ac6ba78501b52606ab0",
+      "bytes": 2990
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "modules/instances/instanceService.js",
+      "sha256": "da5138b1dc0aec0e24aa88755d8fbcc0ccbc67737c3de54b665c1b1304ad7068",
+      "bytes": 43755
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "modules/gateway/gatewayEngine.js",
+      "sha256": "17f5bc368e7dd2554dc18b73c5334d643a4f8e32fc595dc65a597d8a962451e1",
+      "bytes": 6041
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "modules/whatsapp/cloudApiClient.js",
+      "sha256": "e8e340d046c509366a7b8c865821ec094ba25f9082ca395525a55c9d685e531f",
+      "bytes": 5115
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "public/eden/wa-theme.css",
+      "sha256": "39da8de77b3674f8e268230717a853707ec4cd06203183eed683faba3f30b2b9",
+      "bytes": 20182
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "public/eden/wa-theme.js",
+      "sha256": "86f0e7a78d841980f1a3a5bca7e738c30293d9fe9d715490cc07c9becb4477b6",
+      "bytes": 4021
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "public/eden/wa-doodles.svg",
+      "sha256": "5d7d4eff80f87f679976bc86bdbd47e017f71b17b0c5adb070b77814e6406031",
+      "bytes": 3077
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "public/eden/wa-logo.svg",
+      "sha256": "a71ef1b8abce8e97ee940031ff1d4cd8bde81def1b182b2596f805f4bc27e963",
+      "bytes": 1298
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "modules/access/public/business.html",
+      "sha256": "4bef2bcd6aa3247d3fcb5fe8d4e6f77817f7ec0b6992e84a2d85da26855ddfad",
+      "bytes": 25178
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "modules/access/public/studio.html",
+      "sha256": "9549415980a4b4e269a8246b55d98959dc9fb6aa5d3e578560fd26645d005770",
+      "bytes": 7343
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "modules/access/public/bot.html",
+      "sha256": "74ed569b64036c185aa4e822aa590a46a85265338ff6281eb5b4d62c4243bd3f",
+      "bytes": 8774
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "modules/instances/public/index.html",
+      "sha256": "250c25ea79e8d13f73cdd095beaace6b2ee70f6498e24e7ffb079fbc63670f31",
+      "bytes": 33663
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "modules/instances/public/launch.js",
+      "sha256": "d0f2899bb9800a280d339086544f5828e1c1ce21c462757434084c889c0976df",
+      "bytes": 14946
+    },
+    {
+      "root": "/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean",
+      "path": "public/customers.html",
+      "sha256": "c61d511fe17ba0ea06c9a71484fe2d0b3bef93793ec411357f0e96121998b6cc",
+      "bytes": 5231
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "LICENSE",
+      "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
+      "bytes": 11356
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "src/langbot/libs/LICENSE",
+      "sha256": "8b1ba204bb69a0ade2bfcf65ef294a920f6bb361b317dba43c7ef29d96332b9b",
+      "bytes": 35148
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "src/langbot/libs/README.md",
+      "sha256": "6c290b2ea33e4639f1f3e8fa6f225b17bf9be1416bc378f74f787e527f34e716",
+      "bytes": 205
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "src/langbot/libs/wechatpad_api/LICENSE",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "bytes": 11357
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "packaging/fnos/LICENSE",
+      "sha256": "7820cebf5a8807c66a199418be950329b5faecf64f370e7c67c5489037441d54",
+      "bytes": 8427
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "pyproject.toml",
+      "sha256": "330f1896f527696057439483023307dec2fcff6ea12e1d9e9edbe6a03e5ff3ec",
+      "bytes": 6258
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "src/langbot/templates/config.yaml",
+      "sha256": "3bbe578dc82feb8a71e81714b0fa531169b4b0eaa1572aa7687fd5c342ee1632",
+      "bytes": 24062
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "src/langbot/pkg/core/bootutils/deps.py",
+      "sha256": "5ab69ba176630839569ae9804ab2a3163c6ac9b0c923ddbd4977fae23c4a9ea8",
+      "bytes": 2488
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "src/langbot/pkg/pipeline/controller.py",
+      "sha256": "6029b965cb60ae49bef80806506ed4e53a9d3d74529e90cdb70b9b8b96a4f6d5",
+      "bytes": 10775
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "src/langbot/pkg/platform/sources/http_bot.py",
+      "sha256": "02e796b4458c6c075b922874be2bb51f0ab91a413af305277a31b2b6726ff0bf",
+      "bytes": 27788
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "src/langbot/pkg/platform/sources/http_bot_signing.py",
+      "sha256": "9bbd0e218036215348a98abfd06d28c95bc7eb2162a7d7c3adc32dfdcebc588c",
+      "bytes": 3062
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "src/langbot/pkg/telemetry/telemetry.py",
+      "sha256": "b9f1daf4160900a2c8fe3eb048335c22e5dc37ff1f02a349b38284ae404ff903",
+      "bytes": 10215
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "src/langbot/pkg/telemetry/execution.py",
+      "sha256": "de2ce9ad6bdad82c6394df9cc522e7d7cda82168019ef8b471ba714ab14868fd",
+      "bytes": 24937
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "src/langbot/pkg/telemetry/heartbeat.py",
+      "sha256": "38eb54b95728e7ca55f892be3d9ae70cbab65f4a5e0aef7758ddc907230bf765",
+      "bytes": 14709
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "web/src/app/home/plugins/components/plugin-market/marketplace-likes.ts",
+      "sha256": "9c8924cc4f9f60fcd0499675c5bf0386ed137a5edf11e566d6d801ee36fd0a3b",
+      "bytes": 3212
+    },
+    {
+      "root": "/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e",
+      "path": "README.md",
+      "sha256": "270a00c479b19c2244469a16121052ed94220a5805eefe84c0ffd09157afe3cc",
+      "bytes": 12678
+    }
+  ],
+  "historical_reports": [
+    {
+      "path": "/opt/assimilis/digestion/reports/wahgwan-inventory.md",
+      "sha256": "dc19380703c7b388489f0d24c59039474d8987533520725fad27dacef1fa7473"
+    },
+    {
+      "path": "/opt/assimilis/digestion/reports/langbot-triage.md",
+      "sha256": "b9e3a09e912012a4edce7126c9c20a8829f2d778f97aaf2c6f8307a48a85ddf9"
+    }
+  ],
+  "sections": {
+    "Decision and scope": "**Use Hermes's existing adapters behind a narrow, tenant-aware communication hub; preserve Wha Gwan's inbox/phone-management UX and business handoff semantics. LangBot is a reference, not a new imported core.** This is source-reviewed architecture, not a deployed or benchmarked multi-channel implementation.\n\nThe user's “long bot” resolves to **LangBot**, the actual repository in the existing queue/triage. A phone is a client test identity, not the product identity or an authorization source. Eden/Elevedenbot, Wha Gwan, Burmonte and other client personas must remain separate. A shared hub must not silently share prompts, transcripts, credentials, memory, recipient permissions or sending accounts.\n\nInspection used the existing `wahgwan-inventory.md` and `langbot-triage.md`, then current local gateway, adapter, instance-engine and UI source. No credentials, contacts, live chat stores, customer knowledge/playbooks or service logs were opened. No repository code, tests, install scripts, build, application import or message send was executed. No production source, configuration or service was changed. Existing test/REA results in the older reports are historical evidence only, not rerun results.",
+    "1. Provenance and reproducibility": "| Stack | Source and exact revision | Working-source caveat / license |\n|---|---|---|\n| Hermes / Eden agent | `/opt/Elevedenbot/ElevEden Platform/eden-agent`; Git HEAD `61675f1c0ccd9615934e2d88e585576c954752d5` | Scoped `git diff --name-only HEAD` showed no changes in gateway, platform plugins or LICENSE. Root LICENSE: MIT, Nous Research. Native adapters means shipped source, not enabled accounts. |\n| Legacy Wha Gwan | `/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean`; Git HEAD `61675f1c0ccd9615934e2d88e585576c954752d5` | **Working modifications exist** in reviewed `modules/instances/instanceService.js` and `public/eden/wa-theme.css`; never reset or edited. JSON binds reviewed files with SHA-256. `package.json` says ISC, but `LICENSE.md` and `PROPRIETARY_LICENSE_AND_IP_TERMS.md` explicitly say proprietary/no open-source grant. Do not repeat the older inventory's ISC-only conclusion. |\n| LangBot owner's fork | `https://github.com/wearecyberrock/LangBot.git`; fetched exact `b8f7b295ba9efbfcbd4557161cd53ab9231be72b` | `langbot` 4.11.2; root Apache-2.0, **nested `src/langbot/libs/` GPL v3**. `langbot-plugin==0.7.16` is external/unreviewed. |\n\nRecovered LangBot into `/opt/assimilis/digestion/quarantine/langbot-unified-b8f7b295ba9e/` using a depth-one, no-tags exact-SHA fetch with prompting disabled and isolated Git configuration. Blob extraction used `git archive`, not checkout filters, imports or hooks. Bounds: fetch 150 seconds; archive 150 MiB; expanded total 200 MiB; maximum 15,000 archive entries. Actual archive: 30,341,120 bytes; 2,675 regular/directory entries extracted. `CLAUDE.md` is a symlink to `AGENTS.md`; the first preflight rejected it before extraction, then extraction explicitly skipped that link. No link was followed or extracted. `.git/FETCH_HEAD` is the pin; unborn local HEAD is not claimed as a checkout pin. History/fork divergence and every transitive dependency license remain unverified.\n\nThe adjacent JSON is the machine-readable companion: source pins, file hashes, channel map, license blockers, capacity facts and proposed interfaces. It does not certify the complete LangBot source as safe.",
+    "2. Channel capability and migration map": "All “present” entries below mean **source present**. Account configuration, successful authentication, channel authorization, inbound handling, inference, correct sending account and confirmed delivery are separate acceptance gates; none were live-tested here.\n\n| Channel / surface | Present native Hermes source | Legacy Wha Gwan | LangBot reference | Migration boundary |\n|---|---|---|---|---|\n| WhatsApp linked phone | `plugins/platforms/whatsapp/adapter.py`: local Node **Baileys** bridge, profile session/bridge ownership, policy gates, media and text debounce | `instanceService.js:249-284`: **whatsapp-web.js**, Puppeteer/Chromium LocalAuth, QR/code pairing, staff-phone echo/handoff; separate older primary engine | **No direct WhatsApp adapter**; README:116 advertises Matrix bridges only | Do not move/copy live browser auth into Baileys. New connector pairing requires approval; keep unofficial-account restriction/ban risk explicit. Test identity must not become creator authorization. |\n| WhatsApp official Cloud API | `gateway/platforms/whatsapp_cloud.py`, enum/requirements in `gateway/config.py:224,564`; Graph + signed webhook, text, interactive controls and media | `modules/whatsapp/cloudApiClient.js`: instance transport, Graph text send, verify/HMAC; no QR or history API | No direct Cloud API adapter | Prefer extending Hermes adapter over importing another core. Enforce template/session-window policy in hub before business-initiated sends. Not a production-complete campaign API. |\n| Telegram, Discord, Slack, Matrix, LINE, Mattermost | Shipped `plugins/platforms/{telegram,discord,slack,matrix,line,mattermost}/adapter.py` with plugin registration | No comparable general channel layer in the inspected Wha Gwan engine | Corresponding `src/langbot/pkg/platform/sources/*.py` and newer adapter packages | Native Hermes first; preserve threads/replies, mentions, media and channel account identity rather than flattening everything into a phone number. |\n| Feishu/Lark, DingTalk, WeCom | Hermes plugins `feishu`, `dingtalk`, `wecom` | Not native Wha Gwan customer transports | Lark, DingTalk, WeCom/AI bot/customer-service variants | Variant-specific feature and legal review. LangBot Slack/DingTalk/WeCom wrappers import GPL `libs`; root Apache label is not a safe dependency boundary. |\n| Email, Teams, Google Chat, SMS | Hermes plugins `email`, `teams`, `google_chat`, `sms` | Not native in inspected Wha Gwan instance engine | Not established as direct LangBot adapters by this source list; Matrix bridges are indirect | Expose provider-specific capabilities; email/SMS do not inherit WhatsApp handoff/receipt semantics automatically. |\n| Signal and iMessage surfaces | Hermes core `gateway/platforms/{signal,bluebubbles}.py`; `photon` plugin also shipped | Not native Wha Gwan | README Matrix bridging is indirect, not a direct reviewed account connector | External transport/runtime prerequisites remain; not “one login connects all channels.” |\n| QQ, KOOK, OneBot, Satori, personal WeChat/Official Account | Hermes has core `qqbot`, `weixin`, `yuanbao`; equivalence to LangBot variants **not established** | Not native Wha Gwan | QQ official/OneBot, KOOK, Satori, WeChatpad, OpenClaw Weixin, Official Account source files | Reference-only gaps. Validate actual protocol/account type, platform terms and nested GPL dependencies before new adapters. Do not claim parity from similar names. |\n| Generic HTTP / WS / web | Hermes core API/webhook surfaces: `api_server.py`, `webhook.py`; messaging plugin interface | Express + Socket.IO business/instance UI routes; admin console too broad for tenants | `http_bot.py`, signing utility, WebSocket and web-page bot | Narrow BFF/event contract, not a public passthrough to the owner gateway or legacy admin socket. |\n\nOther shipped Hermes platform plugin directories inspected: a2a, buzz, irc, ntfy, raft and simplex. They are not substitutes for customer channels or evidence of paid-client readiness. Notifications/broadcast-like transports need explicit semantics.\n\n### WhatsApp feature mismatches that matter\n\n* Cloud has no browser pairing or general previous-chat history endpoint; legacy `cloudApiClient.js:50,59-60` explicitly refuses these. Preserve previous-context-unavailable rather than fabricate imported history.\n* Legacy Cloud `sendMessage` truncates text to 4096 (`:53-55`); Hermes shared WhatsApp behavior uses a 4096 adapter chunk ceiling (`whatsapp_common.py:58,88`). These are source constants, **not throughput** or a claim about every platform payload type.\n* Hermes Cloud statuses `sent/delivered/read/failed` are **only logged**, not consumed as agent receipts (`whatsapp_cloud.py:770-771,804`). A successful `SendResult`/Graph ID must not render as “delivered.” A hub delivery ledger and status-event mapping are additional work.\n* No `send_template` implementation was established in the reviewed Hermes Cloud adapter. Ordinary text/media methods do not prove approved-template sending or customer-service-window enforcement. Advertising “no ban risk” from legacy UI text is overbroad even for official APIs; compliance/quality restrictions still apply.\n* Signed Cloud ingress checks account/phone identity (`whatsapp_cloud.py:252,734-788`); preserve it and reject bad signatures. Phone identity alone is not actor/tenant authorization.",
+    "3. Capacity boundaries: configuration is not throughput": "| Stack | Verified source fact | Meaning / missing measurement |\n|---|---|---|\n| Legacy instance engine | `instanceService.js:96-109`: default `maxActive=3`, accepts 1–32; per-bot lanes default concurrency 8, queue 500, 20/minute admission option, queue cost cap Infinity | Active client limit is **not** customers/bots per second. Per-bot lanes multiply across instances; there is no proven host-wide aggregate compute cap here. Cloud clients count as active entries too. |\n| Legacy queue | `gatewayEngine.js:14-18,65-122`: default queue wait 120000 ms, finite queue, sender serialization, priority/FIFO and free-slot filling | Protects ordering/overload, not durable delivery. 20/minute is a software admission setting, not Meta entitlement. Explicit local budget precheck can race concurrent calls; estimates are not provider billing limits. |\n| Legacy primary | Older inventory cites `index.js:2498` as 4 concurrent / 200 queue / 20 per minute / Infinity queue cost cap | Historical source observation, not newly measured capacity; divergent primary behavior must not be silently merged into instance behavior. |\n| Hermes gateway | `gateway/config.py:604,783-810`: optional positive `max_concurrent_sessions`; runner busy/inbound admission in `run_busy.py:213-223`, `run_inbound.py:1345` | Optional default `None` is not a hard numerical fleet bound. Existing per-session busy/queue guards are not a tenant scheduler or a service-level guarantee. Configure and fixture-test explicit limits in a staged hub. |\n| Hermes linked WhatsApp | `adapter.py:386`: `asyncio.Queue()` without maxsize at this declaration; debounce follows | Review admission/retention at the boundary; do not claim every buffering layer is bounded merely because a core session cap exists. Bridge can auto-run `npm install` (`:415-451`) when connecting: static review did **not** connect it. |\n| LangBot | `src/langbot/templates/config.yaml:48-53`: pipeline 20, session 1, pending 1000, per-workspace pending 100 | Defaults in a template, not observed throughput. Controller semaphores (`pkg/pipeline/controller.py:25,168-181`) express scheduling policy, not independent tenant containment. |\n| LangBot cache | Same template `:151-157`: 2000 entries, 200/workspace, idle TTL 86400 seconds, 20 conversations/session, 100 messages/conversation | Bounded process-local cache; not permission to merge durable customer transcripts or discard retention policy. |\n| LangBot HTTP bridge | `http_bot.py:198-225,269,474-488`: bounded idempotency reservation, signatures default required, per-session outbound queue; **drops oldest when full** | Useful pattern, but do not port loss semantics into customer support; require observable failure/dead-letter handling and durable retry policy. |\n\nNo load test, CPU/RAM/browser measurement, provider bill test, account-tier check or current official platform-limit verification was performed. No messages-per-second or maximum customer-count promise is supportable. Hermes official messaging documentation returned HTTP 200 via bounded direct retrieval after the configured web extractor rejected extraction; pinned local source is the evidence for this report. Current platform limits were not needed because no external quota figures are asserted. Before deployment, consult the relevant official account/API-version documentation and inspect the actual account tier rather than copy defaults from comments.",
+    "4. License, dependency and safety blockers": "1. **LangBot mixed licensing:** root `LICENSE` is Apache-2.0; `src/langbot/libs/README.md:3-4` explicitly covers all code below that directory with its nested license, whose header is GPL v3. A deeper `src/langbot/libs/wechatpad_api/LICENSE` contains Apache-2.0, creating a scope conflict that needs file-level provenance review rather than a blanket GPL or Apache clearance. `packaging/fnos/LICENSE` is a separate custom fnOS user agreement (personal/internal-use grant and restrictions at :23-29; main-source Apache statement at :15). Do not reuse the fnOS distribution package or assume its terms replace upstream open-source grants. Platform wrappers outside `libs` import it (Slack, DingTalk, QQ official, WeCom variants, Official Account, WeChatpad, OpenClaw Weixin). Removing the directory alone breaks those paths; copying wrappers is not a clean dependency closure. Distribution/derivative obligations need qualified legal review, not a claim that GPL automatically licenses unrelated processes or that private evaluation is forbidden.\n2. **Permitted reuse path:** independently implement abstract patterns—typed message envelope, account-scoped adapter lifecycle/capabilities, per-conversation ordering, signed ingress, bounded dedupe, backpressure and cache retention. Do not paste GPL SDK code. Any later Apache source reuse needs exact path/revision, file headers, retained license/NOTICE where applicable, dependency closure and attribution; MIT reuse retains copyright/license. This review copies no source into the hub.\n3. **Wha Gwan license conflict:** owner-directed internal review is within the requested task, but no public ISC redistribution license for the whole legacy application can be inferred from `package.json`. Preserve UI assets in place; owner/licensing approval is needed before exporting or redistributing proprietary assets. Existing consumer ISC classification does not override the explicit proprietary notices.\n4. **Dependency cost:** parsed `pyproject.toml` contains **78 direct runtime requirements**, including RAG/vector stores, pandas, litellm/langchain/langsmith, platform SDKs and development/package tools (`pip`, `uv`, `ruff`, `mypy`, pre-commit). External `langbot-plugin==0.7.16` owns critical entities/runtime interfaces. No requirements were installed and wheel compatibility/transitive licenses were not re-audited. Do not co-install into Hermes or import LangBot's Application/core just to obtain an adapter contract.\n5. **Execution surfaces:** LangBot `pkg/core/bootutils/deps.py:63-83` can pip-install dependencies and plugin requirements. Marketplace/plugin/runtime/Box security is not established by a static frontend scan. Hermes's native WhatsApp connector can also provision Node dependencies at connect time; use reviewed immutable provisioning later, not an accidental install during discovery.\n6. **Telemetry/cloud:** LangBot template `:483-500` enables product telemetry by default (`disable_telemetry: false`, execution trace all, 180-second flush); telemetry sender posts to configured `/api/v1/telemetry` (`pkg/telemetry/telemetry.py:67-74`). Template also configures Space/cloud model services. Browser marketplace likes compute FingerprintJS visitorId (`web/.../marketplace-likes.ts:23-45`). Do not import this UI/backend cloud coupling into a client hub. Disabling one telemetry flag is not a complete outbound-network audit; cloud-only runtime ops are separate.\n7. **Legacy hazards retained as migration blockers:** older inventory documents cosmetic global shutdown, arbitrary-recipient admin send, proactive follow-up/broadcast paths, global socket transcript pushes and primary/instance divergence. These were not exercised or fixed. Do not preserve them as compatibility requirements. A real pause must stop admitted queued work and block last-mile sending, not only flip a UI flag.\n8. **Static scan limits:** previous REA frontend analysis omitted TSX and truncated semantic coverage; Wha Gwan analysis omitted major server/access paths. A passing scan is not a safety proof. **Full LangBot adoption remains blocked**, regardless of successful source recovery. Nothing here authorizes promotion, live tests or production deployment.",
+    "5. Read-only UI assets to preserve": "Paths relative to the legacy Wha Gwan root:\n\n* `public/eden/wa-theme.css`: WhatsApp palette, bubbles/wallpaper mapping, responsive split inbox, navigation and credits. Reviewed file has pre-existing working changes: preserve exactly, bind hash before later extraction.\n* `public/eden/wa-theme.js`: WhatsApp mode activation, bot-avatar fallback and navigation labels.\n* `public/eden/wa-doodles.svg`, `public/eden/wa-logo.svg`: wallpaper/mark assets; check trademark and proprietary redistribution rights before copying.\n* `modules/access/public/studio.html`: bot/account cards and entry points.\n* `modules/access/public/business.html`: handoff list, assignee/claim, transcript, reply and resolve UX. Source has wording equating send with delivery; replace that wording in a future approved UI, not in this read-only task.\n* `modules/instances/public/index.html`, `modules/instances/public/launch.js`: phone/account management, QR vs Cloud differentiation, budgets and quick creation. Keep powerful setup functions administrator-only.\n* `modules/access/public/bot.html`, `public/customers.html`: bot-readiness/team and customer-directory layout reference. Customer data and stores were not read.\n* Shared visual dependencies include `public/eden/{app,workspace,conversation,embed}.css`, `icons.js` and local `fonts/`. Audit dependencies before extraction. Do not carry `shell.js`/`console.js` wholesale: the older inventory identifies owner/admin app coupling and broad socket actions.\n\n`public/index.html` is a primary/Burmonte admin console reference, not a safe tenant inbox template. Preserve visuals selectively; do not preserve Quantgent/Chappa/Hermes privileged controls or global `memory_data` socket wiring.",
+    "6. Proposed backend/frontend boundary (not implemented)": "**Backend:** tenant-authenticated BFF + channel registry + transport workers. Reuse Hermes transport APIs, not LangBot core. Keep worker credentials server-side and account-scoped. Customer workers must not inherit root owner tools/state; Hermes profiles alone are not OS containment.\n\nProposed normalized inbound envelope:\n\n`{eventId, tenantId, botId, channel, accountId, transportProfile, runtimeProfile, conversationId, threadId?, platformMessageId, senderId, direction, occurredAt, receivedAt, parts[], replyTo?, provenance}`.\n\nDerive tenant/actor/account scope from authenticated server bindings and verified ingress, never browser fields, phone display names or a `[Eden]` text marker. Canonical Hermes identity/intake/delivery rules in `gateway/AGENTS.md:87-165` are load-bearing: the bot receiving an event determines its transport/delivery account even when a different runtime profile answers. Never fall back to the default owner's adapter when an account disappears.\n\nProposed resource contracts:\n\n* `GET /channels`, `GET /accounts`, `GET /accounts/:id/capabilities`: source-present/configured/connected/verified separately; pairing mode; groups/threads/media/streaming/edit/template support; enforcement policy; operational limits with units and provenance. Unknown capability is unknown/disabled, not true.\n* `GET /conversations?accountId&cursor`, `GET /conversations/:id/messages?cursor`, `GET /handoffs`: authorized projections only; no credentials, QR sessions, bulk global transcript or owner memory.\n* Draft reply → authorized human approval/proposal → durable enqueue with `idempotencyKey` → account-bound send → delivery ledger. Return `{operationId, state: queued|accepted|sent|delivered|read|failed|delivery_unknown, platformMessageId?, errorCode?}`; only set delivered/read from verified receipts. Deduplicate retries and never re-send merely to obtain a receipt.\n* `POST /handoffs/:id/claim`, `/assign`, `/resolve`; `POST /conversations/:id/pause` and `/resume`: enforce assignment, expected state/version and audit. Re-check pause/test recipient/business policy at final send after generation; phone-origin human replies should pause AI where transport supports them.\n* Pair/start/stop/Cloud setup are separate admin proposals using vault references, not browser-visible tokens. QR/pair codes are short-lived protected operations; never global broadcast events.\n* Rate/budget admission: per-account + per-tenant + global concurrency, per-conversation serial order, bounded queues/deadlines, budget reservations and reconciliation, retry-after, cancellation and dead letters. Default proactive broadcasts/follow-ups off; explicit audience and account approval required. Preserve client-approved Burmonte strategy/config as separate migration input, not global defaults.\n\n**Frontend:** retain Wha Gwan Studio → Handoffs → Customers → Phones information architecture and WhatsApp-style CSS, while showing selected tenant/bot/channel/account explicitly. Use scoped SSE/WS events `{eventId, tenantId, accountId, conversationId?, type, version, payload}` for message/handoff/account/budget/delivery changes. Authenticate subscriptions server-side; authorize every target, support cursor resumption, redact secrets, preserve unsent drafts on switching/navigation and show stale/disconnected/unknown states truthfully. Capability flags hide unsupported history, pairing, templates or groups rather than claiming universal parity.\n\n**Release gates:** schema/identity fixtures, cross-tenant negative tests, two different sending accounts and restart ownership, handoff/send race and idempotent retries, forged/cross-account webhook rejection, queue overload/cancellation, budget reservation races, receipt semantics, retained drafts/mobile geometry, immutable dependency/license closure and contained workers. Then obtain separate approval for a bounded real test using only the authorized test identity. No service change or real send is authorized by this report."
+  },
+  "verification_limits": {
+    "production_code_written": false,
+    "services_changed": false,
+    "messages_sent": false,
+    "credentials_or_live_customer_stores_read": false,
+    "source_review_is_safety_proof": false,
+    "license_dependency_closure": "incomplete",
+    "throughput_benchmark": "not performed",
+    "provider_quota_numbers": "not asserted"
+  },
+  "backend_interface_suggestions": [
+    "tenant/account scoped channel registry and capability projection",
+    "typed event envelope with transport/runtime identity",
+    "draft/approve/idempotent enqueue/send/delivery ledger",
+    "handoff state/version and last-mile pause gate",
+    "admin-only vault-backed connector lifecycle",
+    "bounded queues, tenant/global admission and budget reservations"
+  ],
+  "frontend_interface_suggestions": [
+    "preserve WhatsApp-style Studio/Handoffs/Customers/Phones",
+    "server-authenticated scoped SSE/WS with cursor replay",
+    "explicit selected tenant/bot/channel/account",
+    "accepted distinct from delivered/read",
+    "capability-gated actions and preserved drafts"
+  ]
+}

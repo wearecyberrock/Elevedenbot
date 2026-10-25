@@ -7,15 +7,21 @@ import json
 import threading
 import time
 from http.cookies import SimpleCookie
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit,parse_qs
 
 COOKIE = 'assimilis_session'
 
 class Application:
-    def __init__(self, store, *, origin):
+    def __init__(self, store, *, origin, cookie_name=COOKIE, hub=None, connectors=None):
+        self.hub = hub
+        # Trusted server injection only. Deployment does not supply this manager.
+        self.connectors = connectors
         parsed = urlsplit(origin)
         if parsed.scheme != 'https' or not parsed.netloc or parsed.path or parsed.query or parsed.fragment or parsed.username:
             raise ValueError('An exact HTTPS origin is required')
+        if cookie_name not in (COOKIE,'__Host-assimilis_account'):
+            raise ValueError('Unsupported session cookie')
+        self.cookie_name = cookie_name
         self.store = store
         self.origin = origin
         self.host = parsed.netloc
@@ -45,7 +51,7 @@ class Application:
                     if not isinstance(body,dict): raise ValueError()
                 except (ValueError, UnicodeError):
                     return self.reply(start_response,400,{'error':'invalid_json'},headers)
-            if method == 'POST' and path == '/v1/login':
+            if method == 'POST' and path in ('/v1/login','/v1/register'):
                 # This per-process admission limiter is not a distributed edge limiter.
                 address = env.get('REMOTE_ADDR','unknown')
                 now = time.monotonic()
@@ -55,24 +61,55 @@ class Application:
                     if count >= 5 or len(self._login_attempts) >= 10000:
                         return self.reply(start_response,429,{'error':'retry_later'},headers)
                     self._login_attempts[address] = (count+1,until)
+                if path == '/v1/register':
+                    if set(body)-{'token','username','password','display_name'}:
+                        raise ValueError('Unsupported registration field')
+                    self.store.redeem_invite(body.get('token'),body.get('username'),body.get('password'),body.get('display_name'))
+                    return self.reply(start_response,201,{'registered':True},headers)
                 user = self.store.authenticate(body.get('username'),body.get('password'))
                 if not user:
                     return self.reply(start_response,401,{'error':'authentication_required'},headers)
                 token = self.store.session(user['id'])
-                headers.append(('Set-Cookie',f'{COOKIE}={token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800'))
+                headers.append(('Set-Cookie',f'{self.cookie_name}={token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800'))
                 return self.reply(start_response,200,{'authenticated':True},headers)
+            raw_cookie = env.get('HTTP_COOKIE','')
+            if sum(part.strip().partition('=')[0] == self.cookie_name for part in raw_cookie.split(';')) > 1:
+                return self.reply(start_response,401,{'error':'authentication_required'},headers)
             cookie = SimpleCookie()
-            cookie.load(env.get('HTTP_COOKIE',''))
-            token = cookie[COOKIE].value if COOKIE in cookie else ''
+            cookie.load(raw_cookie)
+            token = cookie[self.cookie_name].value if self.cookie_name in cookie else ''
             actor = self.store.resolve_session(token)
             if not actor:
                 return self.reply(start_response,401,{'error':'authentication_required'},headers)
+            connector_parts = path.strip('/').split('/')
+            if (self.connectors is not None and len(connector_parts) in (5,6)
+                    and connector_parts[:3] == ['v1','wahgwan','accounts']):
+                if env.get('QUERY_STRING'):
+                    raise ValueError('Connector query fields prohibited')
+                action = '/'.join(connector_parts[4:])
+                status,payload = self.connectors.response(actor,method,connector_parts[3],action,body)
+                return self.reply(start_response,status,payload,headers)
+            if self.hub is not None and path.startswith('/v1/wahgwan/'):
+                status,payload=self.hub_response(env,actor,method,path,body)
+                return self.reply(start_response,status,payload,headers)
+            if path == '/v1/invites' and method in ('GET','POST'):
+                if method == 'GET':
+                    return self.reply(start_response,200,{'invites':self.store.list_invites(actor)},headers)
+                if set(body)-{'role','tenant_id','ttl_seconds'}:raise ValueError('Unsupported invitation field')
+                invite=self.store.issue_invite(actor,body.get('role'),body.get('tenant_id'),body.get('ttl_seconds',86400))
+                return self.reply(start_response,201,{'invite':invite},headers)
+            if method == 'DELETE' and path.startswith('/v1/invites/'):
+                invite=self.store.revoke_invite(actor,path[len('/v1/invites/'):])
+                return self.reply(start_response,200,{'invite':invite},headers)
             if method == 'POST' and path == '/v1/logout':
                 self.store.logout(token)
-                headers.append(('Set-Cookie',f'{COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'))
+                headers.append(('Set-Cookie',f'{self.cookie_name}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'))
                 return self.reply(start_response,200,{'authenticated':False},headers)
             if env.get('REQUEST_METHOD') == 'GET' and env.get('PATH_INFO') == '/v1/me':
-                actor['status'] = {'developer':'Developer/Creator','admin':'Administrator','client':'Client','staff':'Staff — '+str(actor.get('tenant_id') or '')}[actor['role']]
+                actor['status'] = {'developer':'Prime · Developer/Creator','admin':'Administrator','client':'Client','staff':'Staff — '+str(actor.get('tenant_id') or '')}[actor['role']]
+                if actor['role']=='developer':
+                    self.store.require_developer(actor)
+                    actor['workspace']={'label':'Prime','chat_link':'pending'}
                 return self.reply(start_response,200,{'user':actor},headers)
             if method == 'POST' and path == '/v1/inspection/notes':
                 notes = self.store.inspect_notes(actor,body.get('target_user_id'),body.get('kind'),context_id=body.get('context_id'),reason=body.get('reason',''))
@@ -130,12 +167,48 @@ class Application:
             if method == 'GET' and path.startswith('/v1/contexts/'):
                 return self.reply(start_response,200,{'context':self.store.context(actor,path[len('/v1/contexts/'):])},headers)
             return self.reply(start_response,404,{'error':'not_found'},headers)
-        except PermissionError:
-            return self.reply(start_response,403,{'error':'forbidden'},headers)
-        except (ValueError,TypeError,KeyError):
-            return self.reply(start_response,400,{'error':'invalid_request'},headers)
-        except Exception:
-            return self.reply(start_response,500,{'error':'internal_error'},headers)
+        except Exception as exc:
+            code,error=self.exception_status(exc)
+            return self.reply(start_response,code,{'error':error},headers)
+
+    @staticmethod
+    def exception_status(exc):
+        if isinstance(exc,PermissionError):return 403,'forbidden'
+        if isinstance(exc,(ValueError,TypeError,KeyError)):
+            code=getattr(exc,'status',400)
+            if type(code) is not int or code not in (409,429):code=400
+            return code,{400:'invalid_request',409:'conflict',429:'capacity_exceeded'}[code]
+        if isinstance(exc,LookupError):return 404,'not_found'
+        return 500,'internal_error'
+
+    def hub_response(self,env,actor,method,path,body):
+        hub=self.hub
+        if hub is None:
+            return 404,{'error':'not_found'}
+        resource=path[len('/v1/wahgwan/'):]
+        if resource in ('desk','staff-grants','handoffs'):
+            if env.get('QUERY_STRING'):
+                raise ValueError('Team query fields prohibited')
+            if resource=='desk' and method=='GET':
+                return 200,{'desk':hub.desk(actor)}
+            if resource=='staff-grants' and method=='POST':
+                return 200,{'grant':hub.set_staff_grant(actor,body)}
+            if resource=='handoffs' and method=='POST':
+                return 200,{'handoff':hub.change_handoff(actor,body)}
+            return 405,{'error':'method_not_allowed'}
+        readers={'status':hub.status,'accounts':hub.accounts,'bots':hub.bots}
+        if method=='GET' and resource in readers:
+            return 200,{resource:readers[resource](actor)}
+        writers={'accounts':('account',hub.create_account),'bots':('bot',hub.create_bot),'messages':('message',hub.enqueue)}
+        if method=='POST' and resource in writers:
+            name,action=writers[resource]
+            return 201,{name:action(actor,body)}
+        if method=='GET' and resource=='messages':
+            query=parse_qs(env.get('QUERY_STRING',''),keep_blank_values=True,max_num_fields=4)
+            if set(query)-{'account_id'} or len(query.get('account_id',[]))>1:
+                raise ValueError('Invalid message filter')
+            return 200,{'messages':hub.messages(actor,query.get('account_id',[None])[0])}
+        return 404,{'error':'not_found'}
 
     @staticmethod
     def reply(start_response,status,body,headers):

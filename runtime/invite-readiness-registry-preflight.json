@@ -1,0 +1,30 @@
+{
+  "purpose": "Exact pinned-package availability preflight only; no install or code execution",
+  "pinned_count": 77,
+  "results": [
+    {
+      "package": "annotated-doc",
+      "version": "0.0.5",
+      "registry_status": "found",
+      "wheel_count": 1
+    },
+    {
+      "package": "annotated-types",
+      "version": "0.8.0",
+      "registry_status": "found",
+      "wheel_count": 1
+    },
+    {
+      "package": "openai",
+      "version": "2.24.0",
+      "registry_status": "found",
+      "wheel_count": 1
+    },
+    {
+      "package": "python-dotenv",
+      "version": "1.2.2",
+      "registry_status": "found",
+      "wheel_count": 1
+    }
+  ]
+}
