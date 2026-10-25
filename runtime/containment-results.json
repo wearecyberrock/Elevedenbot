@@ -1,6 +1,6 @@
 {
   "purpose": "containment and import feasibility; no inference performed",
-  "image": "sha256:fcb07a58bf2475aab1928cb7868e44027feb342b16f3ca36c72a8f28a858bb19",
+  "image": "sha256:09d79548264d49f3fb0303c910eb4b853d5ed245791880b4137854373561d0a9",
   "workers": [
     {
       "checks": {

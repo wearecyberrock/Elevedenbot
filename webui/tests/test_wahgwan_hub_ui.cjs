@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
 const puppeteer = require('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer');
-const root = '/opt/assimilis/webui/deployment/';
+// Test the checkout under review, never the live deploy tree.
+const root = require('node:path').join(__dirname, '..', 'deployment') + '/';
 let server, browser, origin;
 const fixtureLogs=[];
 afterEach(()=>{for(const log of fixtureLogs.splice(0)){assert.deepEqual(log.unexpected,[],'no legacy or external resources');assert.deepEqual(log.pageErrors,[],'no browser exceptions');}});

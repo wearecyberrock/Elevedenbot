@@ -7549,7 +7549,9 @@
   },
   "glibc_copyright": "licenses/glibc-copyright in rootfs.tar",
   "rootfs_sha256": "e27e1925d206b4422c665f38705e40e9f1141ae30045ec51814384d9c6d01a21",
-  "docker_image_id": "sha256:fcb07a58bf2475aab1928cb7868e44027feb342b16f3ca36c72a8f28a858bb19",
+  "docker_image_id": "sha256:09d79548264d49f3fb0303c910eb4b853d5ed245791880b4137854373561d0a9",
   "official_bundle_complete": false,
-  "third_party_distribution_review": "required before distribution; local probe only"
+  "third_party_distribution_review": "required before distribution; local probe only",
+  "previous_docker_image_id": "sha256:fcb07a58bf2475aab1928cb7868e44027feb342b16f3ca36c72a8f28a858bb19",
+  "reimport_note": "Re-imported 2026-10-25 from the unchanged rootfs tar (same sha256) after an accidental docker image prune removed the untagged original."
 }
