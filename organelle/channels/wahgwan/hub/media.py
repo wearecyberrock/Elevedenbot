@@ -5,10 +5,12 @@ bytes, never from provider ids, filenames or URLs. Bytes must match the
 declared type's signature, a size bound and the provider-supplied hash before
 they are kept. Caption and media stay one message (one customer turn).
 """
+from contextlib import contextmanager, nullcontext
 import base64
 import hashlib
 import json
 import os
+import uuid
 from typing import Any
 
 # Supported inbound types and their leading signatures.
@@ -56,6 +58,43 @@ class MediaMethods:
             raise LookupError('Message unavailable')
         return json.loads(row[0])
 
+    @staticmethod
+    def _claim_token(db, message_id, index):
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='media_claims'").fetchone():
+            return None
+        row = db.execute('SELECT token FROM media_claims WHERE message_id=? AND attachment_index=?', (message_id, index)).fetchone()
+        return row[0] if row else None
+
+    def claim_media(self, account_id, *, actor=None, scope=None):
+        """Durable one-shot ownership. No automatic expiry/retry after crashes."""
+        with self._tx() as db:
+            current_scope, _ = self._ingress_account(db, account_id, 'whatsapp')
+            if actor is not None:
+                self._dispatch_scope(actor, scope)
+                if scope != current_scope:
+                    raise PermissionError('Media account authority changed')
+            scope = current_scope
+            db.execute('''CREATE TABLE IF NOT EXISTS media_claims (
+                message_id TEXT NOT NULL, attachment_index INTEGER NOT NULL,
+                token TEXT NOT NULL UNIQUE, PRIMARY KEY(message_id,attachment_index))''')
+            for row in db.execute('SELECT data FROM messages WHERE scope=? AND account_id=? ORDER BY seq', (scope, account_id)):
+                message = json.loads(row[0])
+                for index, attachment in enumerate(message.get('attachments', [])):
+                    if attachment.get('status') == 'pending' and not self._claim_token(db, message['id'], index):
+                        token = uuid.uuid4().hex
+                        db.execute('INSERT INTO media_claims VALUES (?,?,?)', (message['id'], index, token))
+                        return dict(item=(message['id'], index, attachment['provider_media_id']), token=token)
+        return None
+
+    def media_claim_current(self, account_id, item, token):
+        from . import ConflictError
+        try:
+            with self._tx() as db:
+                _, _, attachment = self._pending(db, account_id, item[0], item[1], claim_token=token)
+                return attachment['provider_media_id'] == item[2]
+        except (ConflictError, LookupError):
+            return False
+
     def pending_media(self, account_id, limit=10):
         """Internal: (message id, index, provider media id) awaiting download."""
         with self._tx() as db:
@@ -64,11 +103,11 @@ class MediaMethods:
             found = []
             for data in (json.loads(row[0]) for row in rows):
                 for index, attachment in enumerate(data.get('attachments', [])):
-                    if attachment.get('status') == 'pending':
+                    if attachment.get('status') == 'pending' and not self._claim_token(db, data['id'], index):
                         found.append((data['id'], index, attachment['provider_media_id']))
             return found[:limit]
 
-    def _pending(self, db, account_id, message_id, index):
+    def _pending(self, db, account_id, message_id, index, *, claim_token=None):
         from . import ConflictError
         scope, _ = self._ingress_account(db, account_id, 'whatsapp')
         message = self._message(db, scope, account_id, message_id)
@@ -77,19 +116,33 @@ class MediaMethods:
             raise LookupError('Attachment unavailable')
         if attachments[index].get('status') != 'pending':
             raise ConflictError('Attachment already settled')
+        if self._claim_token(db, message_id, index) != claim_token:
+            raise ConflictError('Attachment claim unavailable')
         return scope, message, attachments[index]
 
     def _save_message(self, db, scope, message):
         db.execute('UPDATE messages SET data=? WHERE scope=? AND id=?', (json.dumps(message), scope, message['id']))
 
-    def store_media(self, account_id, message_id, index, data, media_type):
-        """Internal: keep verified bytes fetched for a pending attachment."""
+    @contextmanager
+    def _media_commit_tx(self, authority):
+        # The authority context holds canonical identity and credential write
+        # locks until AFTER the hub transaction commits. Check after lock wait.
+        with authority() if authority else nullcontext(None) as check:
+            with self._tx() as db:
+                if check:
+                    check(db)
+                yield db
+
+    def store_media(self, account_id, message_id, index, data, media_type, *, authority=None, claim_token=None):
+        """Internal offline API; transports must supply a commit authority fence."""
+        if claim_token is not None and authority is None:
+            raise PermissionError('Claimed media requires commit authority')
         if not isinstance(data, bytes) or not 0 < len(data) <= self.max_media_bytes:
             raise ValueError('Media size outside the allowed bound')
         media_type = normalize_type(media_type)
         digest = hashlib.sha256(data).digest()
-        with self._tx() as db:
-            scope, message, attachment = self._pending(db, account_id, message_id, index)
+        with self._media_commit_tx(authority) as db:
+            scope, message, attachment = self._pending(db, account_id, message_id, index, claim_token=claim_token)
             if media_type != attachment['media_type'] or not data.startswith(SIGNATURES[media_type]):
                 raise ValueError('Media bytes do not match the declared type')
             if attachment['provider_sha256'] not in (digest.hex(), base64.b64encode(digest).decode()):
@@ -110,12 +163,12 @@ class MediaMethods:
             self._save_message(db, scope, message)
             return dict(attachment)
 
-    def fail_media(self, account_id, message_id, index, reason):
+    def fail_media(self, account_id, message_id, index, reason, *, claim_token=None):
         """Internal: record an explicit, non-retried media failure."""
         if reason not in FAILURES:
             raise ValueError('Unknown media failure')
         with self._tx() as db:
-            scope, message, attachment = self._pending(db, account_id, message_id, index)
+            scope, message, attachment = self._pending(db, account_id, message_id, index, claim_token=claim_token)
             attachment.update(status='failed', failure=reason)
             self._save_message(db, scope, message)
 

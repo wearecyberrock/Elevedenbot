@@ -94,6 +94,23 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(turn['text'], 'Receipt attached')
         self.assertEqual(turn['attachments'], [dict(kind='image', media_type='image/jpeg', sha256=hashlib.sha256(JPEG).hexdigest(), size=len(JPEG))])
 
+    def test_claim_is_durable_and_offline_api_cannot_bypass_authority(self):
+        message = self.ingest(media('wamid.A'))
+        claim = self.store.claim_media(self.account['id'])
+        self.assertEqual(claim['item'], (message['id'], 0, 'media-wamid.A'))
+        reopened = HubStore(self.store.root, self.users.get)
+        self.assertIsNone(reopened.claim_media(self.account['id']))
+        self.assertEqual(reopened.pending_media(self.account['id']), [])
+        with self.assertRaises(ConflictError):
+            reopened.fail_media(self.account['id'], message['id'], 0, 'download_failed')
+        with self.assertRaises(ConflictError):
+            reopened.store_media(self.account['id'], message['id'], 0, JPEG, 'image/jpeg')
+        with self.assertRaises(PermissionError):
+            reopened.store_media(self.account['id'], message['id'], 0, JPEG, 'image/jpeg', claim_token=claim['token'])
+        reopened.fail_media(self.account['id'], message['id'], 0, 'download_failed', claim_token=claim['token'])
+        self.assertIsNone(self.store.claim_media(self.account['id']))
+        self.assertFalse(self.store.media_claim_current(self.account['id'], claim['item'], claim['token']))
+
     def test_failed_download_is_explicit_and_not_turn_input(self):
         message = self.ingest(media('wamid.A'))
         self.assertEqual(self.store.pending_media(self.account['id']), [(message['id'], 0, 'media-wamid.A')])
