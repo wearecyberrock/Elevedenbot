@@ -25,7 +25,7 @@ Already separately verified: staged dispatch core, encrypted vault/OAuth state, 
   - State: PARTIAL — setup/mobile/draft regressions passed; broader inbox integration remains open.
   - Acceptance: Preserve green/dark style, account/bot switching, scoped search, drafts, independent scrolling, keyboard access and reachable composer; real screenshots.
 - [ ] **R07 — Staff grants, assignments and human handoff**
-  - State: ACTIVE — gateway-owned worker t_0bbcb2ef, run 153; finite staff-grants/handoff slice first, with actual permission/revocation/race tests.
+  - State: PARTIAL — owner moved this slice from VPS worker t_0bbcb2ef to branch claude/r07-staff-handoff. Staged: assigned human desk reply (idempotent request identity, one recipient per conversation, uncertain-send refusal), last-mile reauthorization of grant/assignment/identity, AI proposals refused during a hold, resolve waits for pending replies and never replays held backlog, owner reassignment and staff reply UI. Fixture/HTTP/browser regressions only; independent review open. Remaining: F28 responded/overdue timer, F31 linked-phone staff replies (needs R09/R12), verified customer address from inbound routing replacing the first-reply recipient pin.
   - Acceptance: Backend-enforced business/bot grants, atomic claim/reassignment, removal/revocation, human-reply-versus-AI race and resume-without-backlog-replay.
 - [ ] **R08 — Bot configuration, approved playbook/version and business controls**
   - State: QUEUED — t_0bbcb2ef.

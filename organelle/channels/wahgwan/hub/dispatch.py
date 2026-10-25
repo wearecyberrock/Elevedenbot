@@ -16,6 +16,8 @@ class DispatchMethods:
     _tx: Any
     _text: Any
     _lane_paused: Any
+    _lane_admits: Any
+    _resume_seq: Any
     capacity: dict
     dispatch_capacity: dict
 
@@ -73,18 +75,17 @@ CREATE TABLE IF NOT EXISTS dispatch_audit (
             if not account_row:raise LookupError('Account unavailable')
             account=json.loads(account_row[0]);channel=account['channel']
             if message.get('attachments'):raise ValueError('Resolved media transport required')
-            if channel=='whatsapp':
-                valid=re.fullmatch(r'\+[1-9][0-9]{7,14}',recipient)
-            elif channel in ('gmail','email'):
-                valid=re.fullmatch(r'[A-Za-z0-9_.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+',recipient)
-            else:raise ValueError('Transport not enabled for outbound proposals')
-            if not valid:raise ValueError('Invalid explicit recipient')
+            self._recipient(channel,recipient)
             if not message['text'].strip():raise ValueError('Message text required')
             existing=db.execute('SELECT id FROM outbox WHERE scope=? AND message_id=?',(scope,message_id)).fetchone()
             if existing:
                 operation=self._operation(db,scope,existing[0]);data=self._delivery(operation)
                 if data['recipient']!=recipient:raise ConflictError('Recipient differs from original proposal')
                 return data
+            if self._lane_paused(db,scope,message['account_id'],message['conversation_id']):raise ConflictError('Human handoff active')
+            seq=db.execute('SELECT seq FROM messages WHERE id=?',(message_id,)).fetchone()[0]
+            # Resume is future-only: work held or unproposed at resolve never replays.
+            if seq<=self._resume_seq(db,scope,message['account_id'],message['conversation_id']):raise ConflictError('Held backlog is not replayed')
             count=db.execute("SELECT COUNT(*) FROM outbox WHERE scope=? AND status IN ('pending_approval','approved','leased','sending')",(scope,)).fetchone()[0]
             if count>=self.capacity['max_pending']:raise CapacityError('Outbound proposal capacity reached')
             data={k:message[k] for k in ('account_id','bot_id','conversation_id','text')}
@@ -94,6 +95,15 @@ CREATE TABLE IF NOT EXISTS dispatch_audit (
                        (identifier,scope,message_id,message['account_id'],message['conversation_id'],'pending_approval',json.dumps(data),now,now))
             self._dispatch_event(db,scope,identifier,'proposed')
             return self._delivery(self._operation(db,scope,identifier))
+
+    @staticmethod
+    def _recipient(channel,recipient):
+        if channel=='whatsapp':
+            valid=re.fullmatch(r'\+[1-9][0-9]{7,14}',recipient)
+        elif channel in ('gmail','email'):
+            valid=re.fullmatch(r'[A-Za-z0-9_.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+',recipient)
+        else:raise ValueError('Transport not enabled for outbound proposals')
+        if not valid:raise ValueError('Invalid explicit recipient')
 
     def approve_send(self,actor,operation_id):
         from . import ConflictError
@@ -135,7 +145,7 @@ CREATE TABLE IF NOT EXISTS dispatch_audit (
             for identifier, in ids:
                 row=self._operation(db,scope,identifier)
                 if self._paused(db,scope,row['account_id']):continue
-                if self._lane_paused(db,scope,row['account_id'],row['conversation_id']):continue
+                if not self._lane_admits(db,scope,row):continue
                 active=db.execute("SELECT COUNT(*) FROM outbox WHERE scope=? AND account_id=? AND status IN ('leased','sending')",(scope,row['account_id'])).fetchone()[0]
                 if active>=self.dispatch_capacity['account']:continue
                 older=db.execute("SELECT 1 FROM outbox WHERE scope=? AND account_id=? AND conversation_id=? AND seq<? AND status IN ('pending_approval','approved','leased','sending','delivery_unknown') LIMIT 1",(scope,row['account_id'],row['conversation_id'],row['seq'])).fetchone()
@@ -153,7 +163,7 @@ CREATE TABLE IF NOT EXISTS dispatch_audit (
             self._dispatch_scope(actor,scope);row=self._lease(db,scope,lease_token)
             if row['status']!='leased' or row['lease_until']<=time.time():raise ConflictError('Lease no longer sendable')
             if self._paused(db,scope,row['account_id']):raise ConflictError('Account paused')
-            if self._lane_paused(db,scope,row['account_id'],row['conversation_id']):raise ConflictError('Human handoff active')
+            if not self._lane_admits(db,scope,row):raise ConflictError('Lane admission revoked')
             db.execute("UPDATE outbox SET status='sending',updated_at=? WHERE id=?",(time.time(),row['id']))
             self._dispatch_event(db,scope,row['id'],'sending')
             return self._delivery(self._operation(db,scope,row['id']))

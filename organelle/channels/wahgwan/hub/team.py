@@ -1,6 +1,7 @@
 """Bot-specific team desk. Grants never authorize connector or owner APIs."""
 import json
 import time
+import uuid
 from typing import Any
 
 
@@ -13,6 +14,12 @@ class TeamMethods:
     _tx: Any
     _dispatch_scope: Any
     _dispatch_event: Any
+    _delivery: Any
+    _operation: Any
+    _recipient: Any
+    _payload: Any
+    _budget: Any
+    capacity: dict
     resolve_user: Any
 
     @staticmethod
@@ -38,6 +45,45 @@ class TeamMethods:
         rows = db.execute('SELECT data FROM handoffs WHERE scope=? AND account_id=? AND conversation_id=?',
                           (scope,account_id,conversation_id))
         return any(json.loads(row[0])['ai_paused'] for row in rows)
+
+    @staticmethod
+    def _resume_seq(db, scope, account_id, conversation_id):
+        rows = db.execute('SELECT data FROM handoffs WHERE scope=? AND account_id=? AND conversation_id=?',
+                          (scope,account_id,conversation_id))
+        return max((json.loads(row[0]).get('resume_after_seq',0) for row in rows), default=0)
+
+    @staticmethod
+    def _lane_human(db, scope, account_id, conversation_id, statuses):
+        marks = ','.join('?'*len(statuses))
+        rows = db.execute(f'SELECT data FROM outbox WHERE scope=? AND account_id=? AND conversation_id=? AND status IN ({marks})',
+                          (scope,account_id,conversation_id,*statuses))
+        return [data for data in (json.loads(row[0]) for row in rows) if data.get('origin') == 'human']
+
+    def _reply_allowed(self, db, scope, bot_id, conversation_id, author_id):
+        # Recomputed from canonical identity, grant and handoff on every use,
+        # including the last-mile send gate; approval alone never suffices.
+        row = db.execute('SELECT data FROM handoffs WHERE scope=? AND bot_id=? AND conversation_id=?',
+                         (scope,bot_id,conversation_id)).fetchone()
+        handoff = json.loads(row[0]) if row else None
+        author = self.resolve_user(author_id)
+        if not handoff or not handoff['ai_paused'] or not author or author.get('enabled') is not True:
+            return False
+        if author.get('role') == 'staff':
+            return (handoff['assignee_id'] == author_id and bool(author.get('tenant_id'))
+                    and json.dumps(['business',author['tenant_id']]) == scope
+                    and db.execute('SELECT 1 FROM staff_grants WHERE scope=? AND bot_id=? AND user_id=?',
+                                   (scope,bot_id,author_id)).fetchone() is not None)
+        try:
+            owner_scope = self._user_scope(author)
+        except PermissionError:
+            return False
+        return handoff['assignee_id'] is None and owner_scope == scope
+
+    def _lane_admits(self, db, scope, row):
+        data = json.loads(row['data'])
+        if data.get('origin') != 'human':
+            return not self._lane_paused(db,scope,row['account_id'],row['conversation_id'])
+        return self._reply_allowed(db,scope,data['bot_id'],row['conversation_id'],data['author_id'])
 
     def _fence_lane(self, db, scope, account_id, conversation_id):
         # Handoff and last-mile admission serialize on this same database lock.
@@ -152,13 +198,67 @@ class TeamMethods:
                 else:
                     if user['role'] == 'staff' and previous['assignee_id'] != user['id']:
                         raise PermissionError('Assigned staff required')
-                    value.update(status='resolved',ai_paused=False,resolved_at=now)
+                    if self._lane_human(db,scope,bot['account_id'],data['conversation_id'],('approved','leased','sending')):
+                        raise ConflictError('Human reply still pending')
+                    resume = db.execute('SELECT COALESCE(MAX(seq),0) FROM messages WHERE scope=? AND account_id=? AND conversation_id=?',
+                                        (scope,bot['account_id'],data['conversation_id'])).fetchone()[0]
+                    value.update(status='resolved',ai_paused=False,resolved_at=now,resume_after_seq=resume)
             # Also cancel work proposed during the hold; resume is future-only.
             self._fence_lane(db,scope,bot['account_id'],data['conversation_id'])
             db.execute('INSERT INTO handoffs VALUES(?,?,?,?,?) ON CONFLICT(scope,bot_id,conversation_id) DO UPDATE SET data=excluded.data',
                        (*key[:2],bot['account_id'],key[2],json.dumps(value)))
             self._team_event(db,scope,actor,'handoff_'+action,value)
             return value
+
+    def human_reply(self, actor, data):
+        from . import ConflictError, CapacityError
+        self._fields(data,('bot_id','conversation_id','request_id','recipient','text'))
+        for key in ('bot_id','conversation_id'):
+            self._text(data[key],512)
+        self._text(data['request_id'],128); self._text(data['text'],4096)
+        if not isinstance(data['recipient'],str):
+            raise ValueError('Recipient required')
+        scope = self._desk_scope(actor)
+        with self._tx() as db:
+            bot = self._team_bot(db,actor,scope,data['bot_id'])
+            user = self._identity(actor)
+            account_id, conversation = bot['account_id'], data['conversation_id']
+            account = json.loads(db.execute('SELECT data FROM accounts WHERE scope=? AND id=?',(scope,account_id)).fetchone()[0])
+            self._recipient(account['channel'],data['recipient'])
+            message = dict(account_id=account_id,bot_id=bot['id'],conversation_id=conversation,
+                           event_id='human:'+data['request_id'],text=data['text'],attachments=[],
+                           recipient=data['recipient'],origin='human',author_id=user['id'])
+            payload = self._payload(message)
+            key = (scope,account_id,conversation,message['event_id'])
+            existing = db.execute('SELECT id,payload FROM messages WHERE scope=? AND account_id=? AND conversation_id=? AND event_id=?',key).fetchone()
+            if existing:
+                if existing[1] != payload:
+                    raise ConflictError('Request identity has different reply')
+                operation = db.execute('SELECT id FROM outbox WHERE scope=? AND message_id=?',(scope,existing[0])).fetchone()
+                return self._delivery(self._operation(db,scope,operation[0]))
+            if not self._reply_allowed(db,scope,bot['id'],conversation,user['id']):
+                raise PermissionError('Open handoff assigned to you required')
+            # One customer per lane until verified inbound routing supplies it.
+            if any(d['recipient'] != data['recipient'] for d in self._lane_human(db,scope,account_id,conversation,
+                    ('approved','leased','sending','provider_accepted','sent','delivered','read','failed','delivery_unknown'))):
+                raise ConflictError('Recipient differs from this conversation')
+            if db.execute("SELECT 1 FROM outbox WHERE scope=? AND account_id=? AND conversation_id=? AND status='delivery_unknown'",
+                          (scope,account_id,conversation)).fetchone():
+                raise ConflictError('Earlier delivery uncertain; confirm it before replying')
+            self._budget(db,scope,'messages','max_pending')
+            if db.execute("SELECT COUNT(*) FROM outbox WHERE scope=? AND status IN ('pending_approval','approved','leased','sending')",
+                          (scope,)).fetchone()[0] >= self.capacity['max_pending']:
+                raise CapacityError('Outbound proposal capacity reached')
+            message_id, identifier, now = uuid.uuid4().hex, uuid.uuid4().hex, time.time()
+            db.execute('INSERT INTO messages (id,scope,account_id,conversation_id,event_id,payload,data) VALUES (?,?,?,?,?,?,?)',
+                       (message_id,*key,payload,json.dumps(dict(message,id=message_id,status='human_reply'))))
+            operation = {k:message[k] for k in ('account_id','bot_id','conversation_id','text','recipient','origin','author_id')}
+            operation.update(channel=account['channel'],connection_mode=account['connection_mode'])
+            db.execute('INSERT INTO outbox(id,scope,message_id,account_id,conversation_id,status,data,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)',
+                       (identifier,scope,message_id,account_id,conversation,'approved',json.dumps(operation),now,now))
+            self._dispatch_event(db,scope,identifier,'human_reply_approved')
+            self._team_event(db,scope,actor,'human_reply',dict(operation_id=identifier,bot_id=bot['id'],conversation_id=conversation))
+            return self._delivery(self._operation(db,scope,identifier))
 
     def desk(self, actor):
         scope = self._desk_scope(actor)

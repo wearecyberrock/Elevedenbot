@@ -185,6 +185,8 @@ class HubStore(DispatchMethods, TeamMethods):
         self._fields(data, ('account_id', 'bot_id', 'conversation_id', 'event_id', 'text'), ('attachments',))
         for field in ('account_id', 'bot_id', 'conversation_id', 'event_id'):
             self._text(data[field])
+        if data['event_id'].startswith('human:'):
+            raise ValueError('Reserved event namespace')
         self._text(data['text'], 65536, empty=True)
         attachments = data.get('attachments', [])
         if not isinstance(attachments, list) or len(attachments) > 16:

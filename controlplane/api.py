@@ -186,7 +186,7 @@ class Application:
         if hub is None:
             return 404,{'error':'not_found'}
         resource=path[len('/v1/wahgwan/'):]
-        if resource in ('desk','staff-grants','handoffs'):
+        if resource in ('desk','staff-grants','handoffs','handoff-replies'):
             if env.get('QUERY_STRING'):
                 raise ValueError('Team query fields prohibited')
             if resource=='desk' and method=='GET':
@@ -195,6 +195,8 @@ class Application:
                 return 200,{'grant':hub.set_staff_grant(actor,body)}
             if resource=='handoffs' and method=='POST':
                 return 200,{'handoff':hub.change_handoff(actor,body)}
+            if resource=='handoff-replies' and method=='POST':
+                return 201,{'delivery':hub.human_reply(actor,body)}
             return 405,{'error':'method_not_allowed'}
         readers={'status':hub.status,'accounts':hub.accounts,'bots':hub.bots}
         if method=='GET' and resource in readers:
