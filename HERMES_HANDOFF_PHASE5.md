@@ -2,7 +2,19 @@
 
 Shakir approved Phase 5. Work in your own clone on a branch, merge only when every suite passes, and deploy only with `controlplane/deploy_live.sh`. **Never edit `/opt/assimilis` directly.** It is a git checkout on branch `deploy`, and the script refuses to deploy over a dirty tree.
 
-## 0. First, clean up the live tree
+## Status 2026-10-25 23:50 UTC (Claude, after Hermes ran out of API credit)
+Done and on `main` (`ef44e741`), **not yet deployed** (deploy needs Shakir's go-ahead):
+- **0.** Hermes' live-tree edits (resolved handoff archive) are committed. `/opt/assimilis` is clean again.
+- **A.** `keygenerate` is done (`controlplane/keygen.py`, plus `#invite=` on the login page).
+- **B, broker part.** Broker routes and the server-side bridge, from Hermes' run: see `docs/WAHGWAN_BROKER.md`.
+- **Two logins in one browser.** The creator and a client can stay signed in together (this was the 403).
+- **deploy_live.sh.** Fixed the fail-open test gate, added a consistent SQLite state backup, and set TMPDIR for the suites.
+- `/opt/assimilis-reviews/{broker-completion,browser-session-isolation,release-finishing}` are superseded. Don't merge them.
+  `wahgwan_linked.py` in broker-completion is unfinished (1 of 3 tests fails) and was not taken.
+
+Still open: B items 1–5 (egress service, `ASSIMILIS_WAHGWAN_CONNECT`, worker, test allowlist, nginx) and all of C.
+
+## 0. First, clean up the live tree (done)
 `/opt/assimilis` has uncommitted edits (resolved-handoff archive) in `webui/deployment/wahgwan.js` and `webui/tests/test_wahgwan_team.cjs`. They are saved on branch `live/wip-2026-10-25-handoff-archive` (`23a432af`).
 1. Review and test that branch, then merge it into `main`.
 2. Make the live files match `main` again: run `git -C /opt/assimilis status` and only proceed once the edits are in `main`.
