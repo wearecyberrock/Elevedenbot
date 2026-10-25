@@ -161,7 +161,7 @@
   if(!allowedViews().includes(view))view='inbox';
   document.body.dataset.view=view;
   for(const button of document.querySelectorAll('#nav [data-view]'))button.setAttribute('aria-current',button.dataset.view===view?'page':'false');
-  if(view==='channels')renderChannels();
+  if(view==='channels'){channelsGeneration=-1;renderChannels();}
   if(view==='settings')renderWizard();
   if(view==='handoffs')renderHandoffList();
   if(view==='bots')renderStudio();
@@ -556,9 +556,21 @@
  // Channel catalogue. Only WhatsApp and Gmail have connectors; the rest never claim one.
  const channelCatalog=[['whatsapp','WhatsApp',true],['gmail','Gmail',true],['telegram','Telegram'],['discord','Discord'],['slack','Slack'],['signal','Signal'],['matrix','Matrix'],['teams','Microsoft Teams'],['webchat','Web chat']];
  function channelName(id){return channelCatalog.find(c=>c[0]===id)?.[1]||id||'Channel';}
+ // The server's adapter registry when that route is on; otherwise the same truthful built-in list.
+ let serverChannels=null,channelsGeneration=-1;
+ async function loadChannels(){
+  if(channelsGeneration===epoch||off.has('channels'))return;
+  const generation=epoch;
+  try{const {channels}=await api('wahgwan/channels');if(generation!==epoch)return;
+   if(!Array.isArray(channels)||!channels.every(c=>typeof c.id==='string'&&typeof c.name==='string'&&['live','coming_soon'].includes(c.status)))throw Error('Channel list could not be verified.');
+   serverChannels=channels;channelsGeneration=generation;renderChannels();}
+  catch(error){if(!staged(error,'channels'))report(error);}
+ }
  function renderChannels(){
   const box=$('channel-cards');if(!box)return;box.replaceChildren();
-  for(const [id,name,live]of channelCatalog){
+  loadChannels();
+  const catalog=serverChannels?serverChannels.map(c=>[c.id,c.name,c.status==='live']):channelCatalog;
+  for(const [id,name,live]of catalog){
    const article=el('article',undefined,live?'':'soon'),header=el('header');header.append(el('h3',name),el('span',live?'Available':'Coming soon',live?'tag live':'tag'));article.append(header);
    if(live){
     const count=accounts.filter(a=>a.channel===id).length,noun=id==='gmail'?(count===1?'mailbox':'mailboxes'):(count===1?'phone':'phones');

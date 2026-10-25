@@ -1,6 +1,6 @@
 """New Wah Gwan local hub core; no legacy state or upstream code imported.
 Conceptual credits: Nous Research Hermes native messaging, Wah Gwan Bot
-multi-session UX, and LangBot channel/bot separation. No LangBot GPL code used.
+multi-session UX, and channel/bot separation (design studied clean-room, docs/langbot-study).
 """
 from contextlib import contextmanager
 import json

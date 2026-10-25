@@ -209,6 +209,14 @@ class Application:
         if hub is None:
             return 404,{'error':'not_found'}
         resource=path[len('/v1/wahgwan/'):]
+        if resource=='channels':
+            # The engine's adapter registry: what is live and what is honestly not built.
+            if env.get('QUERY_STRING'):
+                raise ValueError('Channel query fields prohibited')
+            if method!='GET':
+                return 405,{'error':'method_not_allowed'}
+            from engine import adapters
+            return 200,{'channels':adapters.channels()}
         if resource=='system':
             # Platform totals only; the hub checks developer/admin clearance itself.
             if env.get('QUERY_STRING'):

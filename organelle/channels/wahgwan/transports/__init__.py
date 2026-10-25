@@ -109,6 +109,7 @@ def parse_whatsapp_events(payload: Dict[str, Any], expected_phone_number_id: str
             # Messages (inbound)
             for msg in value.get("messages", []):
                 kind = msg.get("type")
+                context = msg.get("context") if isinstance(msg.get("context"), dict) else {}
                 body = msg.get(kind) if kind in ("image", "document", "audio", "video", "sticker") else None
                 events.append({
                     "event_type": "inbound_message",
@@ -119,7 +120,9 @@ def parse_whatsapp_events(payload: Dict[str, Any], expected_phone_number_id: str
                     "type": msg.get("type"),
                     "text": msg.get("text", {}).get("body") if msg.get("type") == "text" else None,
                     # Provider metadata only; content is fetched and verified separately.
-                    "media": {key: body.get(key) for key in ("id", "mime_type", "sha256", "caption", "filename")} if isinstance(body, dict) else None
+                    "media": {key: body.get(key) for key in ("id", "mime_type", "sha256", "caption", "filename")} if isinstance(body, dict) else None,
+                    # Forwarded content is someone else's words: never a command.
+                    "forwarded": context.get("forwarded") is True or context.get("frequently_forwarded") is True
                 })
             # Statuses (receipts)
             for st in value.get("statuses", []):

@@ -209,4 +209,12 @@ class HubHttpTests(unittest.TestCase):
   self.assertNotIn('Private fixture',json.dumps(data))
   self.assertEqual(self.call(2,'POST','system')[0],405)
 
+ def test_channels_lists_the_engine_adapters_truthfully(self):
+  self.server.set_app(self.app.application)
+  status,data=self.call(0,'GET','channels')
+  self.assertEqual(status,200)
+  self.assertEqual([(c['id'],c['status']) for c in data['channels'][:2]],[('whatsapp','live'),('gmail','live')])
+  self.assertTrue(all(c['status']=='coming_soon' for c in data['channels'][2:]))
+  self.assertEqual(self.call(0,'POST','channels')[0],405)
+
 if __name__=='__main__':unittest.main()

@@ -42,6 +42,7 @@ async function fixture(options = {}) {
   let status=200, data;
   if(url.pathname.endsWith('/me')) {status=options.anonymous?401:200;data={user:options.user || {username:'Asha',role:'client',enabled:true,status:'Display label',tenant_id:'tenant-server'}};}
   else if((options.missing||[]).some(pattern=>pattern.test(url.pathname))) {status=404;data={error:'not_found'};}
+  else if(url.pathname.endsWith('/wahgwan/channels')&&options.channels) data={channels:options.channels};
   else if(url.pathname.endsWith('/wahgwan/system')) {if(options.system){data={system:options.system};}else{status=404;data={error:'not_found'};}}
   else if(options.failLogout && url.pathname.endsWith('/logout')) {status=503;data={error:'Logout fixture unavailable'};}
   else if(options.fail) {status=503;data={error:'Fixture unavailable'};}
@@ -495,3 +496,15 @@ test('staff whose desk is not switched on see a notice, not an error bar',async(
   assert.deepEqual(await visibleViews(page),['inbox']);
  }finally{await page.close();}
 });
+test('channels page follows the server adapter list when the route is switched on',async()=>{
+ const channels=[{id:'whatsapp',name:'WhatsApp',status:'live',capabilities:['send_text']},{id:'gmail',name:'Gmail',status:'live',capabilities:['send_text']},{id:'telegram',name:'Telegram',status:'coming_soon',capabilities:[]}];
+ const {page,calls}=await fixture({accounts:sampleAccounts,bots:sampleBots,channels});
+ try{
+  await ready(page);await go(page,'channels');
+  await page.waitForFunction(()=>document.querySelectorAll('#channel-cards article').length===3);
+  assert.deepEqual(await page.$$eval('#channel-cards h3',es=>es.map(e=>e.textContent)),['WhatsApp','Gmail','Telegram']);
+  assert.equal(await page.$eval('#channel-cards article.soon .tag',e=>e.textContent),'Coming soon');
+  assert.ok(calls.some(c=>c.path.endsWith('/wahgwan/channels')));
+ }finally{await page.close();}
+});
+
