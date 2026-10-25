@@ -37,7 +37,7 @@ Already separately verified: staged dispatch core, encrypted vault/OAuth state, 
   - State: QUEUED — t_229d944c.
   - Acceptance: Safe tenant blob identity, bounded type/size, caption/media atomicity, no arbitrary URL/path or cross-sender mutable slot; unsupported media explicit.
 - [ ] **R11 — Actual live send coordinator and delivery ledger**
-  - State: QUEUED — t_229d944c.
+  - State: PARTIAL — branch claude/r11-sender (stacked on F35). Staged SendCoordinator.run_once: lease, vault snapshot, hub last-mile admission, credential-revision recheck, exactly one provider call with the leased recipient/text, settle; never retries; possibly-reached-provider errors settle delivery_unknown and keep the conversation blocked until the owner confirms delivered/not delivered (no resend). Gmail verifies the mailbox identity first and refuses expired grants. Owner recent-sends list with honest statuses. Not started by deployment; no real provider send. Remaining: worker process/supervision, Gmail token refresh, real-account acceptance (R18).
   - Acceptance: Approved immutable recipient/text/account; private lease, last-mile authorization and credential revision; verified receipts; no retry or overtaking uncertain sends.
 - [ ] **R12 — Phone/account lifecycle, reconnect and linked-phone support**
   - State: QUEUED — t_229d944c.

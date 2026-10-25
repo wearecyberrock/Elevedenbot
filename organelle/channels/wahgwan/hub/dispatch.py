@@ -9,7 +9,7 @@ import uuid
 from typing import Any
 
 PENDING=('pending_approval','approved','leased','sending')
-TERMINAL=('provider_accepted','sent','delivered','read','failed','cancelled','delivery_unknown')
+TERMINAL=('provider_accepted','sent','delivered','read','failed','cancelled','delivery_unknown','confirmed_delivered','confirmed_not_delivered')
 
 class DispatchMethods:
     _scope: Any
@@ -191,6 +191,20 @@ CREATE TABLE IF NOT EXISTS dispatch_audit (
             status='delivery_unknown' if row['status']=='sending' else 'cancelled'
             db.execute('UPDATE outbox SET status=?,lease_until=NULL,updated_at=? WHERE id=?',(status,time.time(),operation_id))
             self._dispatch_event(db,scope,operation_id,'cancel_requested_unknown' if status=='delivery_unknown' else 'cancelled')
+            return self._delivery(self._operation(db,scope,operation_id))
+
+    def confirm_unknown(self,actor,operation_id,delivered):
+        """A person records what happened to an uncertain send. Unblocks the
+        conversation; never resends. A late provider result is refused after."""
+        from . import ConflictError
+        if type(delivered) is not bool:raise ValueError('Delivered must be Boolean')
+        scope=self._scope(actor)
+        with self._tx() as db:
+            self._dispatch_scope(actor,scope);row=self._operation(db,scope,operation_id)
+            if row['status']!='delivery_unknown':raise ConflictError('Only uncertain sends can be confirmed')
+            status='confirmed_delivered' if delivered else 'confirmed_not_delivered'
+            db.execute('UPDATE outbox SET status=?,updated_at=? WHERE id=?',(status,time.time(),operation_id))
+            self._dispatch_event(db,scope,operation_id,'owner_'+status)
             return self._delivery(self._operation(db,scope,operation_id))
 
     def recover_expired(self,actor):

@@ -283,7 +283,8 @@ class TeamMethods:
                 raise PermissionError('Open handoff assigned to you required')
             # Without verified ingress, one typed customer per lane.
             if any(d['recipient'] != data['recipient'] for d in self._lane_human(db,scope,account_id,conversation,
-                    ('approved','leased','sending','provider_accepted','sent','delivered','read','failed','delivery_unknown'))):
+                    ('approved','leased','sending','provider_accepted','sent','delivered','read','failed','delivery_unknown',
+                     'confirmed_delivered','confirmed_not_delivered'))):
                 raise ConflictError('Recipient differs from this conversation')
             if db.execute("SELECT 1 FROM outbox WHERE scope=? AND account_id=? AND conversation_id=? AND status='delivery_unknown'",
                           (scope,account_id,conversation)).fetchone():

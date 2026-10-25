@@ -132,7 +132,8 @@ class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, Hold
         return db.execute('''SELECT COUNT(*) FROM messages m WHERE m.scope=?
             AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.scope=m.scope
             AND o.message_id=m.id AND o.status IN
-            ('provider_accepted','sent','delivered','read','failed','cancelled','delivery_unknown'))''', (scope,)).fetchone()[0]
+            ('provider_accepted','sent','delivered','read','failed','cancelled','delivery_unknown',
+             'confirmed_delivered','confirmed_not_delivered'))''', (scope,)).fetchone()[0]
 
     def _budget(self, db, scope, table, limit):
         # Table names are internal constants, never user input.

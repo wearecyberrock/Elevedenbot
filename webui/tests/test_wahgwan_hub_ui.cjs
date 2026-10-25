@@ -29,7 +29,7 @@ async function fixture(options = {}) {
  const calls = [], unexpected = [], pageErrors = [];
  page.setDefaultTimeout(5000);
  page.on('pageerror',error=>pageErrors.push(error.message));
- const state = {accounts: options.accounts || [], bots: options.bots || [], messages: options.messages || [], replies: [], configs: options.configs || {}, configWrites: [],
+ const state = {accounts: options.accounts || [], bots: options.bots || [], messages: options.messages || [], replies: [], configs: options.configs || {}, configWrites: [], deliveries: options.deliveries || [], confirms: [],
   desk: options.desk || {bots:options.bots||[],accounts:options.accounts||[],messages:options.messages||[],grants:[],handoffs:[]}};
  await page.setRequestInterception(true);
  page.on('request', async req => {
@@ -59,7 +59,9 @@ async function fixture(options = {}) {
    else if(action==='versions') data={versions:Array.from({length:config.playbook_version},(_,n)=>({version:n+1}))};
    else if(action==='clone') {const bot={...config,...body,id:'clone-bot',enabled:false};state.bots.push(bot);status=201;data={bot};}
    else data={bot:config};
-  } else if(url.pathname.endsWith('/desk')) data={desk:state.desk};
+  } else if(url.pathname.endsWith('/deliveries')) data={deliveries:state.deliveries};
+  else if(/\/deliveries\/[^/]+\/confirm$/.test(url.pathname)) {state.confirms.push({path:url.pathname,body});data={delivery:{}};}
+  else if(url.pathname.endsWith('/desk')) data={desk:state.desk};
   else if(url.pathname.endsWith('/handoffs')) data={handoff:{...body}};
   else if(url.pathname.endsWith('/handoff-replies')) {
    state.replies.push(body);await sleep(options.replyDelay||0);
@@ -268,6 +270,21 @@ test('owner bot settings approve drafts explicitly and save validated settings',
   await page.waitForFunction(()=>document.querySelector('#config-status')?.textContent.includes('switched off'));
   assert.deepEqual(state.configWrites.find(w=>w.action==='clone').body,{label:'Night shift',account_id:'a'});
   assert.ok([...await page.$$eval('#bot-list button',bs=>bs.map(b=>b.textContent))].some(t=>t.includes('Night shift')));
+ }finally{await page.close();}
+});
+test('recent sends show honest outcomes and uncertain sends need a person to confirm',async()=>{
+ const deliveries=[{id:'d1',bot_id:'bot-a',text:'Booked',status:'provider_accepted',origin:'human'},{id:'d2',bot_id:'bot-a',text:'Where?',status:'delivery_unknown'},{id:'d3',bot_id:'other',text:'Not mine',status:'failed'}];
+ const {page,state}=await fixture({accounts:[deskAccount],bots:[deskBot],messages:[deskMessage],deliveries});
+ try{
+  await ready(page);await page.select('#account-select','a');await page.waitForFunction(()=>!!document.querySelector('#conversation'));
+  await page.evaluate(()=>[...document.querySelectorAll('#bot-list button')].find(b=>b.textContent.includes('Reception')).click());
+  await page.waitForFunction(()=>document.querySelectorAll('#delivery-list article').length===2);
+  const rows=await page.$$eval('#delivery-list article',rs=>rs.map(r=>r.textContent));
+  assert.match(rows[0],/AI reply · Outcome unknown/);assert.match(rows[1],/Staff reply · Accepted by provider · not yet confirmed delivered/);
+  assert.ok(rows.every(r=>!r.includes('Not mine')));
+  await page.click('.confirm-delivery[data-delivered=false]');
+  await page.waitForFunction(()=>!!document.querySelector('#save-settings')&&!document.querySelector('#save-settings').disabled);
+  assert.deepEqual(state.confirms,[{path:'/assimilis-api/v1/wahgwan/deliveries/d2/confirm',body:{delivered:false}}]);
  }finally{await page.close();}
 });
 test('unknown role fails closed despite client-side developer hints',async()=>{

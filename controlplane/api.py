@@ -224,9 +224,14 @@ class Application:
             if action in {*getters,*posters,'clone'}:
                 return 405,{'error':'method_not_allowed'}
             return 404,{'error':'not_found'}
-        readers={'status':hub.status,'accounts':hub.accounts,'bots':hub.bots}
-        if method=='GET' and resource in readers:
-            return 200,{resource:readers[resource](actor)}
+        if len(parts)==3 and parts[0]=='deliveries' and parts[2]=='confirm':
+            if method!='POST':
+                return 405,{'error':'method_not_allowed'}
+            if set(body)!={'delivered'}:
+                raise ValueError('Only delivered may be confirmed')
+            return 200,{'delivery':hub.confirm_unknown(actor,parts[1],body['delivered'])}
+        if method=='GET' and resource in ('status','accounts','bots','deliveries'):
+            return 200,{resource:getattr(hub,resource)(actor)}
         writers={'accounts':('account',hub.create_account),'bots':('bot',hub.create_bot),'messages':('message',hub.enqueue)}
         if method=='POST' and resource in writers:
             name,action=writers[resource]

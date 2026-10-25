@@ -106,4 +106,20 @@ class HubHttpTests(unittest.TestCase):
   self.assertEqual(self.call(0,'POST',path+'config',{})[0],405)
   self.assertEqual(self.call(0,'GET',path+'config?tenant_id=business-1')[0],400)
 
+ def test_deliveries_are_scoped_and_only_uncertain_sends_can_be_confirmed(self):
+  account,bot,message,payload=self.create(0)
+  hub=self.app.application.hub
+  operation=hub.propose_send(self.users[0],message['id'],'+'+'1876'+'5550101');hub.approve_send(self.users[0],operation['id'])
+  lease=hub.claim_send(self.users[0],'worker');hub.mark_sending(self.users[0],lease['lease_token'])
+  self.server.set_app(self.app.application)
+  path='deliveries/'+operation['id']+'/confirm'
+  self.assertEqual(self.call(0,'POST',path,{'delivered':True})[0],409)
+  hub.settle_send(self.users[0],lease['lease_token'],outcome='delivery_unknown')
+  self.assertEqual(self.call(1,'GET','deliveries')[1]['deliveries'],[])
+  self.assertEqual(self.call(1,'POST',path,{'delivered':True})[0],404)
+  self.assertEqual(self.call(0,'POST',path,{'delivered':True,'resend':True})[0],400)
+  status,data=self.call(0,'POST',path,{'delivered':True})
+  self.assertEqual((status,data['delivery']['status']),(200,'confirmed_delivered'))
+  self.assertEqual(self.call(0,'GET','deliveries')[1]['deliveries'][0]['status'],'confirmed_delivered')
+
 if __name__=='__main__':unittest.main()

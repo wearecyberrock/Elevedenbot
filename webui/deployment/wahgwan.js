@@ -183,17 +183,17 @@
   const generation=epoch,target=botId;
   try{
    const path='wahgwan/bots/'+encodeURIComponent(target)+'/';
-   const [{bot},{capability},{versions}]=await Promise.all([api(path+'config'),api(path+'capability'),api(path+'versions')]);
+   const [{bot},{capability},{versions},{deliveries}]=await Promise.all([api(path+'config'),api(path+'capability'),api(path+'versions'),api('wahgwan/deliveries')]);
    if(generation!==epoch||target!==botId)return;
-   if(bot?.id!==target||!Array.isArray(capability?.reasons)||!Array.isArray(versions))throw Error('Bot settings could not be verified. Reselect the bot.');
-   botConfig={bot,capability,versions};renderBotConfig();
+   if(bot?.id!==target||!Array.isArray(capability?.reasons)||!Array.isArray(versions)||!Array.isArray(deliveries))throw Error('Bot settings could not be verified. Reselect the bot.');
+   botConfig={bot,capability,versions,deliveries:deliveries.filter(d=>d.bot_id===target).slice(-20).reverse()};renderBotConfig();
   }catch(error){report(error);}
  }
  async function saveBotConfig(action,body) {
   if(configBusy||!botConfig)return;
   const generation=epoch,target=botId;configBusy=true;renderBotConfig();let notice='';
   try{
-   const result=await api('wahgwan/bots/'+encodeURIComponent(target)+'/'+action,'POST',body);
+   const result=await api(action.startsWith('deliveries/')?'wahgwan/'+action:'wahgwan/bots/'+encodeURIComponent(target)+'/'+action,'POST',body);
    if(generation!==epoch)return;
    if(action==='clone'){const data=await api('wahgwan/bots');if(generation!==epoch)return;if(Array.isArray(data.bots))bots=data.bots;renderBots();notice='Duplicated as '+result.bot.label+' · switched off until you enable it.';}
   }catch(error){report(error);}
@@ -237,6 +237,23 @@
   const clone=el('button','Duplicate live version');clone.id='clone-bot';clone.type='button';clone.disabled=disabled;
   clone.onclick=()=>{if(cloneLabel.value.trim())saveBotConfig('clone',{label:cloneLabel.value.trim(),account_id:cloneAccount.value});};panel.append(clone);
   panel.append(el('p','Duplicates copy the live playbook and settings only: no keys, chats, staff access or drafts.','muted'));
+  renderDeliveries(panel,botConfig.deliveries,disabled);
+ }
+ const deliveryText={pending_approval:'Waiting for approval',approved:'Approved · not sent yet',leased:'Preparing to send',sending:'Sending',provider_accepted:'Accepted by provider · not yet confirmed delivered',sent:'Sent',delivered:'Delivered',read:'Read',failed:'Failed · not delivered',cancelled:'Cancelled · not sent',delivery_unknown:'Outcome unknown · check with the customer',confirmed_delivered:'You confirmed the customer received it',confirmed_not_delivered:'You confirmed it did not arrive'};
+ function renderDeliveries(panel,deliveries,disabled) {
+  panel.append(el('h2','Recent sends'));
+  const list=el('div');list.id='delivery-list';panel.append(list);
+  if(!deliveries.length){list.append(el('p','No sends recorded for this bot.','muted'));return;}
+  for(const delivery of deliveries){
+   const row=el('article',undefined,'message');row.dataset.status=delivery.status;
+   row.append(el('p',delivery.text||''),el('small',(delivery.origin==='human'?'Staff reply':delivery.origin==='hold'?'Holding message':'AI reply')+' · '+(deliveryText[delivery.status]||'Unknown status')));
+   if(delivery.status==='delivery_unknown')for(const [delivered,label]of [[true,'Customer got it'],[false,'Customer did not get it']]){
+    const button=el('button',label);button.type='button';button.disabled=disabled;button.className='confirm-delivery';button.dataset.delivered=String(delivered);
+    button.onclick=()=>saveBotConfig('deliveries/'+encodeURIComponent(delivery.id)+'/confirm',{delivered});row.append(button);
+   }
+   list.append(row);
+  }
+  panel.append(el('p','Uncertain sends are never retried automatically. Confirming one unblocks the conversation; it does not resend.','muted'));
  }
  function renderTeam() {
   if(!$('team-controls'))return;
