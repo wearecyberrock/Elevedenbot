@@ -50,3 +50,24 @@ test('owner grants exact bot; staff claims handoff; revoke clears canonical desk
  await staff.click('#logout');await staff.waitForFunction(()=>location.pathname==='/assimilis-login');
  await owner.close();await staff.close();
 });
+test('staff opens a transcript-free handoff and finds its resolved archive',async()=>{
+ const owner=await page(),staff=await page('staff');
+ await choose(owner);await refresh(owner);
+ await owner.select('#staff-user-id',info.staff);await mutation(owner,'#grant-staff');
+ await owner.$eval('#conversation',e=>{e.value='no-transcript';e.dispatchEvent(new Event('change'));});
+ await owner.type('#handoff-reason','Review without a local transcript');await mutation(owner,'#open-handoff');
+ await refresh(staff);
+ await staff.click('nav button[data-view="handoffs"]');
+ await staff.waitForSelector('#handoff-list button');
+ await staff.evaluate(()=>[...document.querySelectorAll('#handoff-list button')].find(b=>b.textContent.includes('no-transcript')).click());
+ await staff.waitForSelector('#claim-handoff');
+ assert.doesNotMatch(await staff.$eval('#messages',e=>e.textContent),/Synthetic support/,'does not show a different conversation');
+ await staff.type('#handoff-reason','Taking this request');await mutation(staff,'#claim-handoff');
+ await staff.type('#handoff-reason','Resolved offline');await mutation(staff,'#resolve-handoff');
+ await staff.click('nav button[data-view="handoffs"]');
+ await staff.select('#handoff-filter','resolved');
+ await staff.waitForFunction(()=>[...document.querySelectorAll('#handoff-list button')].some(b=>b.textContent.includes('no-transcript')));
+ await staff.evaluate(()=>[...document.querySelectorAll('#handoff-list button')].find(b=>b.textContent.includes('no-transcript')).click());
+ assert.match(await staff.$eval('#handoff-status',e=>e.textContent),/resolved.*Future AI admission allowed/);
+ await owner.close();await staff.close();
+});
