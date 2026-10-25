@@ -82,7 +82,9 @@ class TeamMethods:
     def _lane_admits(self, db, scope, row):
         data = json.loads(row['data'])
         if data.get('origin') != 'human':
-            return not self._lane_paused(db,scope,row['account_id'],row['conversation_id'])
+            bot = db.execute('SELECT data FROM bots WHERE scope=? AND id=?',(scope,data['bot_id'])).fetchone()
+            return (bot is not None and json.loads(bot[0]).get('enabled',True)
+                    and not self._lane_paused(db,scope,row['account_id'],row['conversation_id']))
         return self._reply_allowed(db,scope,data['bot_id'],row['conversation_id'],data['author_id'])
 
     # Legacy handoff.js threshold: unanswered waits over eight minutes are overdue.

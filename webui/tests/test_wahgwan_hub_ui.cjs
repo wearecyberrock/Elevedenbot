@@ -29,7 +29,7 @@ async function fixture(options = {}) {
  const calls = [], unexpected = [], pageErrors = [];
  page.setDefaultTimeout(5000);
  page.on('pageerror',error=>pageErrors.push(error.message));
- const state = {accounts: options.accounts || [], bots: options.bots || [], messages: options.messages || [], replies: [],
+ const state = {accounts: options.accounts || [], bots: options.bots || [], messages: options.messages || [], replies: [], configs: options.configs || {}, configWrites: [],
   desk: options.desk || {bots:options.bots||[],accounts:options.accounts||[],messages:options.messages||[],grants:[],handoffs:[]}};
  await page.setRequestInterception(true);
  page.on('request', async req => {
@@ -51,6 +51,14 @@ async function fixture(options = {}) {
   } else if(url.pathname.endsWith('/messages')) {
    if(body) {const message={id:'local-message',...body,status:'queued_local'};state.messages.push(message);data={message};}
    else {if(options.delayAccount === url.searchParams.get('account_id')) await sleep(400);data={messages:state.messages.filter(m => m.account_id === url.searchParams.get('account_id'))};}
+  } else if(/\/bots\/[^/]+\/(config|capability|versions|settings|playbook|approve|clone)$/.test(url.pathname)) {
+   const [,id,action]=url.pathname.match(/\/bots\/([^/]+)\/([a-z]+)$/);
+   const config=state.configs[id]||={id,account_id:'a',label:id,revision:0,playbook_version:1,approved_version:1,playbook:'',approved_playbook:'',provider:null,model:'',enabled:true,daily_allowance_usd:0,task_allowance_usd:0};
+   state.configWrites.push({action,body});
+   if(action==='capability') data={capability:{bot_id:id,ready:false,reasons:state.reasons||['provider_not_selected','contained_runtime_unavailable']}};
+   else if(action==='versions') data={versions:Array.from({length:config.playbook_version},(_,n)=>({version:n+1}))};
+   else if(action==='clone') {const bot={...config,...body,id:'clone-bot',enabled:false};state.bots.push(bot);status=201;data={bot};}
+   else data={bot:config};
   } else if(url.pathname.endsWith('/desk')) data={desk:state.desk};
   else if(url.pathname.endsWith('/handoffs')) data={handoff:{...body}};
   else if(url.pathname.endsWith('/handoff-replies')) {
@@ -208,7 +216,7 @@ test('handoff wait and overdue state are shown from the server snapshot',async()
 });
 test('staff without the assignment get no reply or claim controls',async()=>{
  const {page,calls}=await fixture({user:staffUser,desk:staffDesk('peer')});
- try{await ready(page);await openDeskConversation(page);assert.equal(await page.$('#send-reply'),null);assert.equal(await page.$('#claim-handoff'),null);assert.equal(await page.$('#resolve-handoff'),null);assert.ok(calls.every(c=>!c.path.endsWith('/handoff-replies')));}finally{await page.close();}
+ try{await ready(page);await openDeskConversation(page);assert.equal(await page.$('#bot-readiness'),null);assert.ok(calls.every(c=>!/\/bots\//.test(c.path)));assert.equal(await page.$('#send-reply'),null);assert.equal(await page.$('#claim-handoff'),null);assert.equal(await page.$('#resolve-handoff'),null);assert.ok(calls.every(c=>!c.path.endsWith('/handoff-replies')));}finally{await page.close();}
 });
 test('owner reassigns an assigned handoff and replies only while it is unassigned',async()=>{
  for(const [assignee,replyVisible] of [['staff-1',false],[null,true]]){
@@ -228,6 +236,29 @@ test('owner reassigns an assigned handoff and replies only while it is unassigne
    assert.deepEqual(change.body,{bot_id:'bot-a',conversation_id:'chat-1',action:'assign',version:2,reason:'Peer covers this',assignee_id:'peer'});
   }finally{await page.close();}
  }
+});
+test('owner bot settings approve drafts explicitly and save validated settings',async()=>{
+ const configs={'bot-a':{id:'bot-a',account_id:'a',label:'Reception',revision:3,playbook_version:2,approved_version:1,playbook:'Draft text',approved_playbook:'Live text',provider:null,model:'',enabled:true,daily_allowance_usd:5,task_allowance_usd:1}};
+ const {page,state}=await fixture({accounts:[deskAccount],bots:[deskBot],messages:[deskMessage],configs});
+ try{
+  await ready(page);await page.select('#account-select','a');
+  await page.waitForFunction(()=>!!document.querySelector('#conversation'));
+  await page.evaluate(()=>[...document.querySelectorAll('#bot-list button')].find(b=>b.textContent.includes('Reception')).click());
+  await page.waitForFunction(()=>!!document.querySelector('#bot-readiness'));
+  assert.match(await page.$eval('#bot-readiness',e=>e.textContent),/Not ready: No AI provider selected · Customer AI runtime is not available yet/);
+  assert.equal(await page.$eval('#playbook-draft',e=>e.value),'Draft text');
+  await page.click('#approve-playbook');
+  await page.waitForFunction(()=>!!document.querySelector('#save-settings')&&!document.querySelector('#save-settings').disabled);
+  assert.deepEqual(state.configWrites.find(w=>w.action==='approve').body,{revision:3,version:2});
+  await page.select('#bot-provider','anthropic');await page.type('#bot-model','fixture-model');
+  await page.click('#save-settings');
+  await page.waitForFunction(()=>!!document.querySelector('#save-settings')&&!document.querySelector('#save-settings').disabled);
+  assert.deepEqual(state.configWrites.find(w=>w.action==='settings').body,{revision:3,provider:'anthropic',model:'fixture-model',enabled:true,daily_allowance_usd:5,task_allowance_usd:1});
+  await page.type('#clone-label','Night shift');await page.click('#clone-bot');
+  await page.waitForFunction(()=>document.querySelector('#config-status')?.textContent.includes('switched off'));
+  assert.deepEqual(state.configWrites.find(w=>w.action==='clone').body,{label:'Night shift',account_id:'a'});
+  assert.ok([...await page.$$eval('#bot-list button',bs=>bs.map(b=>b.textContent))].some(t=>t.includes('Night shift')));
+ }finally{await page.close();}
 });
 test('unknown role fails closed despite client-side developer hints',async()=>{
  const {page,calls}=await fixture({user:{username:'Unknown',role:'owner',enabled:true,status:'Display label',tenant_id:'t'}});try{await page.waitForFunction(()=>document.querySelector('#error').textContent.length>0);assert.equal(await page.$eval('#workspace',e=>e.hidden),true);assert.equal(calls.length,1);assert.equal(await page.$('#account-form'),null);}finally{await page.close();}

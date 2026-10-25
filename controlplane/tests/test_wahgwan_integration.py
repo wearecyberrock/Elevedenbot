@@ -85,4 +85,25 @@ class HubHttpTests(unittest.TestCase):
   self.store.logout(self.tokens[2])
   self.assertEqual(self.call(2,'GET','desk')[0],401)
 
+ def test_bot_configuration_routes_are_owner_scoped_and_revision_checked(self):
+  # Staged routes, like the team routes, are not on the public allowlist.
+  self.server.set_app(self.app.application)
+  account,bot,message,payload=self.create(0)
+  path='bots/'+bot['id']+'/'
+  status,data=self.call(0,'GET',path+'config');self.assertEqual(status,200);self.assertEqual(data['bot']['approved_version'],1)
+  self.assertEqual(self.call(1,'GET',path+'config')[0],404)
+  draft=self.call(0,'POST',path+'playbook',{'revision':0,'playbook':'Draft'});self.assertEqual(draft[0],200)
+  self.assertEqual(self.call(0,'POST',path+'playbook',{'revision':0,'playbook':'Stale'})[0],409)
+  self.assertEqual(self.call(0,'POST',path+'settings',{'revision':1,'provider':'owner-env'})[0],400)
+  self.assertEqual(self.call(0,'POST',path+'settings',{'revision':1,'provider':'openai'})[1]['bot']['approved_playbook'],'Private fixture 0')
+  capability=self.call(0,'GET',path+'capability')[1]['capability']
+  self.assertIn('provider_credential_missing',capability['reasons']);self.assertFalse(capability['ready'])
+  self.store.save_credential(self.users[0],'openai','sk-fixture-only-not-real')
+  self.assertNotIn('provider_credential_missing',self.call(0,'GET',path+'capability')[1]['capability']['reasons'])
+  clone=self.call(0,'POST',path+'clone',{'label':'Copy','account_id':account['id']});self.assertEqual(clone[0],201)
+  self.assertEqual((clone[1]['bot']['approved_playbook'],clone[1]['bot']['enabled']),('Private fixture 0',False))
+  self.assertEqual(self.call(0,'GET',path+'unknown')[0],404)
+  self.assertEqual(self.call(0,'POST',path+'config',{})[0],405)
+  self.assertEqual(self.call(0,'GET',path+'config?tenant_id=business-1')[0],400)
+
 if __name__=='__main__':unittest.main()

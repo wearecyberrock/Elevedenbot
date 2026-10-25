@@ -21,9 +21,10 @@ class CapacityError(ValueError):
 
 from .dispatch import DispatchMethods
 from .team import TeamMethods
+from .config import ConfigMethods
 
-class HubStore(DispatchMethods, TeamMethods):
-    def __init__(self, root, resolve_user, *, max_accounts=64, max_bots=256,
+class HubStore(DispatchMethods, TeamMethods, ConfigMethods):
+    def __init__(self, root, resolve_user, *, has_credential=None, max_accounts=64, max_bots=256,
                  max_pending=256, max_payload_bytes=65536,
                  max_active_per_scope=4, max_active_per_account=1):
         if type(max_active_per_scope) is not int or not 1 <= max_active_per_scope <= 64 or type(max_active_per_account) is not int or not 1 <= max_active_per_account <= max_active_per_scope:
@@ -35,6 +36,7 @@ class HubStore(DispatchMethods, TeamMethods):
             raise ValueError('Capacity limits must be positive integers')
         self.root = Path(os.path.abspath(root))
         self.resolve_user = resolve_user
+        self.has_credential = has_credential
         self._safe_paths()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         self._safe_paths()
@@ -56,6 +58,7 @@ class HubStore(DispatchMethods, TeamMethods):
                 UNIQUE(scope, account_id, conversation_id, event_id))''')
             self._dispatch_init(db)
             self._team_init(db)
+            self._config_init(db)
 
     def _safe_paths(self):
         for path in (*reversed(self.root.parents), self.root):

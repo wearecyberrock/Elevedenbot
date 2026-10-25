@@ -59,10 +59,10 @@
   saveDraft(); invalidate(); selected=accounts.some(a=>a.id===id)?id:''; botId=''; busy=false; messages=[]; $('error').textContent='';
   if($('conversation-search'))$('conversation-search').value='';
   renderAccounts(); renderBots(); restoreDraft(); renderMessages();
-  renderSetup();
+  renderSetup();loadBotConfig();
   try {await Promise.all([loadMessages(),loadConnection()]);} catch(error) {report(error);}
  }
- function changeBot(id) {saveDraft(); invalidate(); busy=false; botId=bots.some(b=>b.id===id&&b.account_id===selected)?id:''; renderBots(); restoreDraft(); renderMessages(); renderSetup();loadConnection();loadMessages().catch(report);}
+ function changeBot(id) {saveDraft(); invalidate(); busy=false; botId=bots.some(b=>b.id===id&&b.account_id===selected)?id:''; renderBots(); restoreDraft(); renderMessages(); renderSetup();loadConnection();loadMessages().catch(report);loadBotConfig();}
  function buildEditor() {
   const filters=el('div'),channelFilter=field(filters,'Filter owned accounts by channel','channel-filter','select');
   channelFilter.required=false;option(channelFilter,'','All channels');
@@ -172,6 +172,68 @@
   const status=el('p','Refresh team access to load canonical grants and handoffs.','muted');status.id='team-status';status.setAttribute('role','status');panel.append(status);
   const refresh=el('button','Refresh team access');refresh.id='refresh-team';refresh.type='button';refresh.onclick=()=>runTeam();panel.append(refresh);
   const controls=el('div');controls.id='team-controls';panel.append(controls);$('bot-setup').after(panel);
+  const config=el('section');config.id='bot-config';$('bot-setup').after(config);
+ }
+ // Owner-only bot policy. Edits are revision-checked; drafts never go live until approved.
+ let botConfig=null,configBusy=false,configNotice='';
+ const reasonText={bot_disabled:'Bot is switched off',provider_not_selected:'No AI provider selected',provider_credential_missing:'Your key for this provider is not saved',account_not_connected:'Account is not connected',contained_runtime_unavailable:'Customer AI runtime is not available yet'};
+ async function loadBotConfig(notice='') {
+  botConfig=null;configNotice=notice;renderBotConfig();
+  if(!canEdit()||!botId)return;
+  const generation=epoch,target=botId;
+  try{
+   const path='wahgwan/bots/'+encodeURIComponent(target)+'/';
+   const [{bot},{capability},{versions}]=await Promise.all([api(path+'config'),api(path+'capability'),api(path+'versions')]);
+   if(generation!==epoch||target!==botId)return;
+   if(bot?.id!==target||!Array.isArray(capability?.reasons)||!Array.isArray(versions))throw Error('Bot settings could not be verified. Reselect the bot.');
+   botConfig={bot,capability,versions};renderBotConfig();
+  }catch(error){report(error);}
+ }
+ async function saveBotConfig(action,body) {
+  if(configBusy||!botConfig)return;
+  const generation=epoch,target=botId;configBusy=true;renderBotConfig();let notice='';
+  try{
+   const result=await api('wahgwan/bots/'+encodeURIComponent(target)+'/'+action,'POST',body);
+   if(generation!==epoch)return;
+   if(action==='clone'){const data=await api('wahgwan/bots');if(generation!==epoch)return;if(Array.isArray(data.bots))bots=data.bots;renderBots();notice='Duplicated as '+result.bot.label+' · switched off until you enable it.';}
+  }catch(error){report(error);}
+  finally{if(generation===epoch){configBusy=false;await loadBotConfig(notice);}}
+ }
+ function renderBotConfig() {
+  const panel=$('bot-config');if(!panel)return;panel.replaceChildren();
+  if(!canEdit()||!botId)return;
+  panel.append(el('h2','Bot settings & playbook'));
+  const status=el('p',botConfig?configNotice:'Loading bot settings…','muted');status.id='config-status';status.setAttribute('role','status');panel.append(status);
+  if(!botConfig)return;
+  const {bot,capability,versions}=botConfig,revision=bot.revision,disabled=configBusy;
+  const ready=el('p',capability.ready?'Ready':'Not ready: '+capability.reasons.map(r=>reasonText[r]||r).join(' · '),'notice');ready.id='bot-readiness';panel.append(ready);
+  panel.append(el('p','Live playbook: version '+bot.approved_version+(bot.playbook_version!==bot.approved_version?' · Draft version '+bot.playbook_version+' waiting for approval':''),'muted'));
+  const text=field(panel,'Playbook draft (saved as a new version, not live until approved)','playbook-draft','textarea');text.maxLength=65536;text.required=false;text.value=bot.playbook;
+  const save=el('button','Save as new draft');save.id='save-playbook';save.type='button';save.disabled=disabled;
+  save.onclick=()=>saveBotConfig('playbook',{revision,playbook:text.value});panel.append(save);
+  if(bot.playbook_version!==bot.approved_version){const approve=el('button','Approve draft v'+bot.playbook_version);approve.id='approve-playbook';approve.type='button';approve.disabled=disabled;approve.onclick=()=>saveBotConfig('approve',{revision,version:bot.playbook_version});panel.append(approve);}
+  const older=versions.filter(v=>v.version!==bot.approved_version);
+  if(older.length){
+   const pick=field(panel,'Restore an earlier version','restore-version','select');pick.required=false;
+   for(const v of older)option(pick,String(v.version),'Version '+v.version);
+   const restore=el('button','Make this version live');restore.id='restore-playbook';restore.type='button';restore.disabled=disabled;
+   restore.onclick=()=>saveBotConfig('approve',{revision,version:Number(pick.value)});panel.append(restore);
+  }
+  const provider=field(panel,'AI provider (uses your own saved key)','bot-provider','select');provider.required=false;
+  for(const [value,label]of [['','None'],['openai','OpenAI'],['anthropic','Anthropic'],['openrouter','OpenRouter'],['gemini','Gemini']])option(provider,value,label);
+  provider.value=bot.provider||'';
+  const model=field(panel,'Model name','bot-model');model.required=false;model.maxLength=128;model.value=bot.model||'';
+  const daily=field(panel,'Daily allowance (USD, limit only; spend tracking not connected)','bot-daily');daily.type='number';daily.min='0';daily.step='0.01';daily.value=String(bot.daily_allowance_usd);
+  const task=field(panel,'Per-task allowance (USD)','bot-task');task.type='number';task.min='0';task.step='0.01';task.value=String(bot.task_allowance_usd);
+  const enabledLabel=el('label');const enabled=el('input');enabled.type='checkbox';enabled.id='bot-enabled';enabled.checked=bot.enabled;enabledLabel.append(enabled,' Bot switched on (off stops unsent AI replies)');panel.append(enabledLabel);
+  const settings=el('button','Save settings');settings.id='save-settings';settings.type='button';settings.disabled=disabled;
+  settings.onclick=()=>saveBotConfig('settings',{revision,provider:provider.value||null,model:model.value.trim(),enabled:enabled.checked,daily_allowance_usd:Number(daily.value),task_allowance_usd:Number(task.value)});panel.append(settings);
+  const cloneLabel=field(panel,'Duplicate as (new bot name)','clone-label');cloneLabel.required=false;
+  const cloneAccount=field(panel,'Duplicate onto account','clone-account','select');cloneAccount.required=false;
+  for(const account of accounts)option(cloneAccount,account.id,account.label||account.id);cloneAccount.value=selected;
+  const clone=el('button','Duplicate live version');clone.id='clone-bot';clone.type='button';clone.disabled=disabled;
+  clone.onclick=()=>{if(cloneLabel.value.trim())saveBotConfig('clone',{label:cloneLabel.value.trim(),account_id:cloneAccount.value});};panel.append(clone);
+  panel.append(el('p','Duplicates copy the live playbook and settings only: no keys, chats, staff access or drafts.','muted'));
  }
  function renderTeam() {
   if(!$('team-controls'))return;

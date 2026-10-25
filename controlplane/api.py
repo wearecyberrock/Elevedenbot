@@ -198,6 +198,23 @@ class Application:
             if resource=='handoff-replies' and method=='POST':
                 return 201,{'delivery':hub.human_reply(actor,body)}
             return 405,{'error':'method_not_allowed'}
+        parts=resource.split('/')
+        if len(parts)==3 and parts[0]=='bots' and parts[1]:
+            if env.get('QUERY_STRING'):
+                raise ValueError('Bot query fields prohibited')
+            bot_id,action=parts[1],parts[2]
+            getters={'config':('bot',hub.bot_config),'versions':('versions',hub.bot_versions),'capability':('capability',hub.capability)}
+            posters={'settings':hub.update_bot_settings,'playbook':hub.propose_playbook,'approve':hub.approve_playbook}
+            if method=='GET' and action in getters:
+                name,reader=getters[action]
+                return 200,{name:reader(actor,bot_id)}
+            if method=='POST' and action in posters:
+                return 200,{'bot':posters[action](actor,bot_id,body)}
+            if method=='POST' and action=='clone':
+                return 201,{'bot':hub.clone_bot(actor,bot_id,body)}
+            if action in {*getters,*posters,'clone'}:
+                return 405,{'error':'method_not_allowed'}
+            return 404,{'error':'not_found'}
         readers={'status':hub.status,'accounts':hub.accounts,'bots':hub.bots}
         if method=='GET' and resource in readers:
             return 200,{resource:readers[resource](actor)}

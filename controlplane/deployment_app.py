@@ -51,7 +51,9 @@ def build_application(store=None,hub=None,*,enable_wahgwan=False):
   if hub is not None:raise ValueError('Choose one hub configuration')
   sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'organelle/channels/wahgwan'))
   from hub import HubStore
-  hub=HubStore(store.root/'wahgwan',store.user)
+  # Presence only: provider keys stay in the canonical encrypted store.
+  hub=HubStore(store.root/'wahgwan',store.user,
+               has_credential=lambda uid,provider:any(c['provider']==provider for c in store.credentials({'id':uid})))
  return AccountDeployment(store,hub=hub)
 
 if __name__=='__main__':
