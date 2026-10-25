@@ -234,5 +234,129 @@ class BrokerTests(unittest.TestCase):
                 server.shutdown(); server.server_close(); thread.join(3)
 
 
+    # Phase 5 routes: real sends, media and Gmail refresh. Every destination,
+    # recipient and body is bound when the grant is issued, never by the worker.
+    def authority(self, broker, calls, response=(200,'application/json',b'{"messages":[{"id":"wamid.X"}]}')):
+        def sender(*args):
+            calls.append(args)
+            return response
+        return broker.Authority(check=lambda _:True, sender=sender,
+            oauth_app={'client_id':'platform-id','client_secret':'platform-secret',
+                       'redirect_uri':'https://fixture.invalid/callback'})
+
+    scope = dict(tenant_id='a',user_id='u',account_id='a',context_id='c',request_id='r',revision='1')
+    cloud = {'access_token':'user-only','phone_number_id':'12345','graph_version':'v23.0'}
+
+    def test_cloud_send_binds_recipient_and_text_at_issue(self):
+        broker = load(); calls = []
+        authority = self.authority(broker, calls)
+        expected = {'to':'18765550101','text':'Hello from the owner'}
+        payload = {'method':'POST','host':'graph.facebook.com','path':'/v23.0/12345/messages','body':expected}
+        authority.exchange(authority.issue(self.scope,'cloud_send',self.cloud,expected=expected),payload)
+        method,host,path,headers,body = calls[-1][:5]
+        self.assertEqual((method,host,path),('POST','graph.facebook.com','/v23.0/12345/messages'))
+        self.assertEqual(headers['Authorization'],'Bearer user-only')
+        self.assertEqual(json.loads(body),{'messaging_product':'whatsapp','recipient_type':'individual',
+            'to':'18765550101','type':'text','text':{'preview_url':False,'body':'Hello from the owner'}})
+        for changed in ({'body':{'to':'18765550199','text':'Hello from the owner'}},
+                        {'body':{'to':'18765550101','text':'Different words'}},
+                        {'path':'/v23.0/99999/messages'},{'host':'evil.invalid'}):
+            grant = authority.issue(self.scope,'cloud_send',self.cloud,expected=expected)
+            with self.assertRaises(broker.Denied):authority.exchange(grant,payload|changed)
+        for bad in ({'to':'+18765550101','text':'x'},{'to':'123','text':'x'},{'to':'18765550101','text':''},
+                    {'to':'18765550101','text':'x'*4097},{'to':'18765550101','text':'x','extra':1}):
+            with self.assertRaises(broker.Denied):authority.issue(self.scope,'cloud_send',self.cloud,expected=bad)
+        self.assertEqual(len(calls),1)
+
+    def test_cloud_media_meta_and_download_are_exact(self):
+        broker = load(); calls = []
+        authority = self.authority(broker, calls)
+        authority.exchange(authority.issue(self.scope,'cloud_media_meta',self.cloud,expected={'media_id':'987654'}),
+            {'method':'GET','host':'graph.facebook.com','path':'/v23.0/987654','body':{'media_id':'987654'}})
+        self.assertEqual(calls[-1][:3],('GET','graph.facebook.com','/v23.0/987654'))
+        url = 'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=987654&ext=1729&hash=AbC-_1'
+        authority.exchange(authority.issue(self.scope,'cloud_media_download',{'access_token':'user-only'},expected={'url':url}),
+            {'method':'GET','host':'lookaside.fbsbx.com','path':'/whatsapp_business/attachments/?mid=987654&ext=1729&hash=AbC-_1','body':{'url':url}})
+        self.assertEqual(calls[-1][:3],('GET','lookaside.fbsbx.com','/whatsapp_business/attachments/?mid=987654&ext=1729&hash=AbC-_1'))
+        self.assertEqual(calls[-1][3]['Authorization'],'Bearer user-only')
+        for bad in ('https://evil.invalid/whatsapp_business/attachments/?mid=1','http://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1',
+                    'https://lookaside.fbsbx.com/other/?mid=1','https://lookaside.fbsbx.com/whatsapp_business/attachments/',
+                    'https://user@lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1','https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1#x'):
+            with self.assertRaises(broker.Denied):
+                authority.issue(self.scope,'cloud_media_download',{'access_token':'user-only'},expected={'url':bad})
+        with self.assertRaises(broker.Denied):
+            authority.issue(self.scope,'cloud_media_meta',self.cloud,expected={'media_id':'../me'})
+
+    def test_gmail_send_and_refresh_use_only_bound_values(self):
+        broker = load(); calls = []
+        import base64, urllib.parse
+        authority = self.authority(broker, calls, (200,'application/json',b'{"id":"m1"}'))
+        raw = base64.urlsafe_b64encode(b'To: me@example.com\r\nSubject: test\r\n\r\nhello').decode().rstrip('=')
+        authority.exchange(authority.issue(self.scope,'gmail_send',{'access_token':'user-only'},expected={'raw':raw}),
+            {'method':'POST','host':'gmail.googleapis.com','path':'/gmail/v1/users/me/messages/send','body':{'raw':raw}})
+        self.assertEqual(calls[-1][:3],('POST','gmail.googleapis.com','/gmail/v1/users/me/messages/send'))
+        self.assertEqual(json.loads(calls[-1][4]),{'raw':raw})
+        grant = authority.issue(self.scope,'gmail_send',{'access_token':'user-only'},expected={'raw':raw})
+        with self.assertRaises(broker.Denied):
+            authority.exchange(grant,{'method':'POST','host':'gmail.googleapis.com','path':'/gmail/v1/users/me/messages/send','body':{'raw':raw+'AA'}})
+        for bad in ({'raw':'not base64!'},{'raw':''},{'raw':'A'*200001}):
+            with self.assertRaises(broker.Denied):authority.issue(self.scope,'gmail_send',{'access_token':'user-only'},expected=bad)
+        authority.exchange(authority.issue(self.scope,'gmail_refresh',{'refresh_token':'user-refresh'},expected={}),
+            {'method':'POST','host':'oauth2.googleapis.com','path':'/token','body':None})
+        fields = urllib.parse.parse_qs(calls[-1][4].decode())
+        self.assertEqual(fields,{'client_id':['platform-id'],'client_secret':['platform-secret'],
+                                 'refresh_token':['user-refresh'],'grant_type':['refresh_token']})
+        no_app = broker.Authority(check=lambda _:True,sender=lambda *a:(200,'application/json',b'{}'))
+        with self.assertRaises(broker.Denied):no_app.issue(self.scope,'gmail_refresh',{'refresh_token':'r'},expected={})
+
+    def test_route_policy_allows_only_the_exact_new_destinations(self):
+        broker = load()
+        allowed = [('POST','graph.facebook.com','/v23.0/12345/messages'),('GET','graph.facebook.com','/v23.0/987654'),
+                   ('GET','lookaside.fbsbx.com','/whatsapp_business/attachments/?mid=1&ext=2&hash=a-b_c'),
+                   ('POST','gmail.googleapis.com','/gmail/v1/users/me/messages/send'),('POST','oauth2.googleapis.com','/token'),
+                   ('GET','gmail.googleapis.com','/gmail/v1/users/me/profile'),('POST','api.openai.com','/v1/chat/completions'),
+                   ('GET','graph.facebook.com','/v23.0/12345?fields=verified_name,display_phone_number,id')]
+        for route in allowed:self.assertIsNotNone(broker.route_policy(*route),route)
+        denied = [('GET','graph.facebook.com','/v23.0/12345/messages'),('POST','graph.facebook.com','/v23.0/12345/media'),
+                  ('DELETE','graph.facebook.com','/v23.0/987654'),('GET','graph.facebook.com','/v23.0/me/accounts'),
+                  ('POST','graph.facebook.com','/v23.0/12345/messages?x=1'),('GET','lookaside.fbsbx.com','/other'),
+                  ('GET','gmail.googleapis.com','/gmail/v1/users/me/messages'),('POST','gmail.googleapis.com','/gmail/v1/users/me/drafts'),
+                  ('POST','gmail.googleapis.com','/gmail/v1/users/other/messages/send'),('GET','evil.invalid','/token')]
+        for route in denied:self.assertIsNone(broker.route_policy(*route),route)
+        media = broker.route_policy('GET','lookaside.fbsbx.com','/whatsapp_business/attachments/?mid=1')
+        self.assertIn('audio/ogg',media['content_types']);self.assertEqual(media['max_bytes'],broker.MAX_MEDIA)
+        self.assertTrue(broker.route_policy('POST','graph.facebook.com','/v23.0/12345/messages')['report_errors'])
+        self.assertFalse(broker.route_policy('POST','api.openai.com','/v1/chat/completions')['report_errors'])
+
+    def test_send_errors_are_reported_without_provider_bodies(self):
+        broker = load()
+        class Response:
+            def __init__(self,status,body,ctype='application/json'):self.status,self._body,self.ctype=status,body,ctype
+            def read(self,n):return self._body[:n]
+            def getheader(self,name,default=''):return self.ctype
+        class Conn:
+            sock=None
+            def __init__(self,response):self.response=response
+            def request(self,*a,**k):pass
+            def getresponse(self):return self.response
+            def close(self):pass
+        def run(response,route=('POST','graph.facebook.com','/v23.0/12345/messages')):
+            https = broker.HTTPS(); https.connection = lambda host:Conn(response)
+            return https(route[0],route[1],route[2],{},b'{}',threading.Event(),policy=broker.route_policy(*route))
+        secret_body = b'{"error":{"message":"token EAAsecret leaked","type":"OAuthException","code":190,"fbtrace_id":"x"}}'
+        status,ctype,raw = run(Response(401,secret_body))
+        self.assertEqual(status,401)
+        self.assertEqual(json.loads(raw),{'error':{'code':190,'type':'OAuthException'}})
+        self.assertNotIn(b'EAAsecret',raw)
+        with self.assertRaises(broker.Denied):
+            run(Response(401,secret_body),route=('POST','api.openai.com','/v1/chat/completions'))
+        status,ctype,raw = run(Response(200,b'OggS'+b'\0'*10,'audio/ogg'),route=('GET','lookaside.fbsbx.com','/whatsapp_business/attachments/?mid=1'))
+        self.assertEqual((status,ctype),(200,'audio/ogg'))
+        with self.assertRaises(broker.Denied):
+            run(Response(200,b'<html>','text/html'),route=('GET','lookaside.fbsbx.com','/whatsapp_business/attachments/?mid=1'))
+        with self.assertRaises(broker.Denied):
+            run(Response(200,b'x'*(broker.MAX_MEDIA+1),'image/jpeg'),route=('GET','lookaside.fbsbx.com','/whatsapp_business/attachments/?mid=1'))
+
+
 if __name__ == '__main__':
     unittest.main()

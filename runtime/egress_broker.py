@@ -22,7 +22,14 @@ import urllib.parse
 
 MAX_REQUEST = 196608
 MAX_RESPONSE = 1048576
+MAX_MEDIA = 5242880
+# Base64 framing of the largest permitted body, plus JSON overhead.
+WIRE_MAX = 2*MAX_MEDIA
 TURN_SECONDS = 20
+MEDIA_TYPES = ('image/jpeg','image/png','image/webp','audio/ogg','audio/mpeg','audio/mp4','audio/aac',
+               'audio/amr','video/mp4','video/3gpp','application/pdf')
+GRAPH_NODE = r'/v[1-9][0-9]{0,2}\.[0-9]{1,2}/[0-9]{1,32}'
+LOOKASIDE_PATH = r'/whatsapp_business/attachments/\?[A-Za-z0-9=&_.%-]{1,2048}'
 
 
 class Denied(Exception):
@@ -81,6 +88,52 @@ def transmit(sock, value, maximum, *, timeout=2):
         remaining = remaining[sent:]
 
 
+def route_policy(method, host, path):
+    """The only destinations egress may reach, with per-route body limits.
+
+    report_errors: a provider rejection after a send is returned as a sanitized
+    status/code so it is not mistaken for an uncertain delivery.
+    """
+    if not all(isinstance(v,str) for v in (method,host,path)):
+        return None
+    def policy(types=('application/json',), max_bytes=MAX_RESPONSE, report_errors=False):
+        return {'content_types':types,'max_bytes':max_bytes,'report_errors':report_errors}
+    streaming = ('application/json','text/event-stream')
+    if (host,method,path) in (('api.openai.com','POST','/v1/chat/completions'),
+                              ('openrouter.ai','POST','/api/v1/chat/completions'),
+                              ('gmail.googleapis.com','GET','/gmail/v1/users/me/profile'),
+                              ('oauth2.googleapis.com','POST','/token')):
+        return policy(streaming)
+    if (host,method,path) == ('gmail.googleapis.com','POST','/gmail/v1/users/me/messages/send'):
+        return policy(report_errors=True)
+    if host == 'graph.facebook.com':
+        if method == 'GET' and re.fullmatch(GRAPH_NODE+r'\?fields=verified_name,display_phone_number,id',path):
+            return policy(streaming)
+        if method == 'POST' and re.fullmatch(GRAPH_NODE+'/messages',path):
+            return policy(report_errors=True)
+        if method == 'GET' and re.fullmatch(GRAPH_NODE,path):
+            return policy()
+    if host == 'lookaside.fbsbx.com' and method == 'GET' and re.fullmatch(LOOKASIDE_PATH,path):
+        return policy(MEDIA_TYPES,MAX_MEDIA)
+    return None
+
+
+def sanitized_error(raw):
+    """Keep only a numeric code and a short type/status word, never messages or ids."""
+    out = {}
+    try:
+        error = json.loads(raw[:65536]).get('error')
+    except Exception:
+        error = None
+    if isinstance(error,dict):
+        if type(error.get('code')) is int and 0 <= error['code'] < 10**7:
+            out['code'] = error['code']
+        for key,pattern in (('type',r'[A-Za-z_]{1,40}'),('status',r'[A-Z_]{1,40}')):
+            if isinstance(error.get(key),str) and re.fullmatch(pattern,error[key]):
+                out[key] = error[key]
+    return packed({'error':out})
+
+
 class HTTPS:
     """Pinned HTTPS only. No proxy environment, redirects, retries or cookies."""
     deadline_seconds = TURN_SECONDS
@@ -88,7 +141,10 @@ class HTTPS:
     def connection(self, host):
         return http.client.HTTPSConnection(host, timeout=2)
 
-    def __call__(self, method, host, path, headers, body, stop):
+    def __call__(self, method, host, path, headers, body, stop, *, policy=None):
+        # Callers without a policy keep the original JSON/SSE, 1 MiB, 2xx-only rules.
+        policy = policy or {'content_types':('application/json','text/event-stream'),
+                            'max_bytes':MAX_RESPONSE,'report_errors':False}
         conn = self.connection(host)
         deadline = time.monotonic() + self.deadline_seconds
         finished = threading.Event()
@@ -113,12 +169,14 @@ class HTTPS:
             active_socket[0] = conn.sock
             response = conn.getresponse()
             if not 200 <= response.status < 300:
+                if not policy['report_errors'] or not 400 <= response.status < 600:
+                    raise Denied('egress_denied')
+                return response.status, 'application/json', sanitized_error(response.read(65536))
+            data = response.read(policy['max_bytes'] + 1)
+            if len(data) > policy['max_bytes'] or stop.is_set() or time.monotonic() >= deadline:
                 raise Denied('egress_denied')
-            data = response.read(MAX_RESPONSE + 1)
-            if len(data) > MAX_RESPONSE or stop.is_set() or time.monotonic() >= deadline:
-                raise Denied('egress_denied')
-            content_type = response.getheader('Content-Type', '').split(';')[0]
-            if content_type not in ('application/json', 'text/event-stream'):
+            content_type = response.getheader('Content-Type', '').split(';')[0].strip().lower()
+            if content_type not in policy['content_types']:
                 raise Denied('egress_denied')
             return response.status, content_type, data
         except Exception:
@@ -159,7 +217,8 @@ class Authority:
                 for v in scope.values()) or not 0 < ttl <= 30):
             raise Denied('egress_denied')
         scope = json.loads(packed(scope))
-        if not self.check(scope) or operation not in ('inference','cloud_profile','gmail_profile','oauth_exchange'):
+        if not self.check(scope) or operation not in ('inference','cloud_profile','gmail_profile','oauth_exchange',
+                'cloud_send','cloud_media_meta','cloud_media_download','gmail_send','gmail_refresh'):
             raise Denied('egress_denied')
         if operation == 'inference' and (type(credential) is not dict or set(credential) != {'provider','model','key'}
                 or credential['provider'] not in ('openai','openrouter')
@@ -168,17 +227,38 @@ class Authority:
                 or not isinstance(credential['key'], str) or not 1 <= len(credential['key']) <= 8192
                 or any(ord(c) < 33 or ord(c) > 126 for c in credential['key'])):
             raise Denied('egress_denied')
-        if operation == 'cloud_profile':
+        if operation in ('cloud_profile','cloud_send','cloud_media_meta'):
             if (type(credential) is not dict or set(credential) != {'access_token','phone_number_id','graph_version'}
                     or not re.fullmatch(r'[0-9]{1,32}',credential.get('phone_number_id',''))
                     or not re.fullmatch(r'v[1-9][0-9]{0,2}\.[0-9]{1,2}',credential.get('graph_version',''))):
                 raise Denied('egress_denied')
-        if operation == 'gmail_profile' and (type(credential) is not dict or set(credential) != {'access_token'}):
+        if operation in ('gmail_profile','gmail_send','cloud_media_download') and (
+                type(credential) is not dict or set(credential) != {'access_token'}):
             raise Denied('egress_denied')
-        if operation in ('cloud_profile','gmail_profile'):
-            value = credential['access_token']
+        if operation == 'gmail_refresh' and (type(credential) is not dict or set(credential) != {'refresh_token'}
+                or self.oauth_app is None or expected != {}):
+            raise Denied('egress_denied')
+        if operation not in ('inference','oauth_exchange'):
+            value = credential['refresh_token' if operation == 'gmail_refresh' else 'access_token']
             if not isinstance(value,str) or not 1 <= len(value) <= 16384 or any(ord(c)<33 or ord(c)>126 for c in value):
                 raise Denied('egress_denied')
+        if operation == 'cloud_send' and (type(expected) is not dict or set(expected) != {'to','text'}
+                or not isinstance(expected['to'],str) or not re.fullmatch(r'[1-9][0-9]{6,14}',expected['to'])
+                or not isinstance(expected['text'],str) or not 1 <= len(expected['text']) <= 4096):
+            raise Denied('egress_denied')
+        if operation == 'cloud_media_meta' and (type(expected) is not dict or set(expected) != {'media_id'}
+                or not isinstance(expected['media_id'],str) or not re.fullmatch(r'[0-9]{1,32}',expected['media_id'])):
+            raise Denied('egress_denied')
+        if operation == 'cloud_media_download':
+            if type(expected) is not dict or set(expected) != {'url'} or not isinstance(expected['url'],str):
+                raise Denied('egress_denied')
+            url = urllib.parse.urlsplit(expected['url'])
+            if (url.scheme != 'https' or url.netloc != 'lookaside.fbsbx.com' or url.fragment
+                    or route_policy('GET',url.netloc,url.path+'?'+url.query) is None):
+                raise Denied('egress_denied')
+        if operation == 'gmail_send' and (type(expected) is not dict or set(expected) != {'raw'}
+                or not isinstance(expected['raw'],str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100000}={0,2}',expected['raw'])):
+            raise Denied('egress_denied')
         if operation == 'oauth_exchange' and (credential != {} or self.oauth_app is None
                 or type(expected) is not dict or set(expected) != {'code'}
                 or not isinstance(expected['code'],str) or not 1 <= len(expected['code']) <= 8192
@@ -290,6 +370,8 @@ class Authority:
         elif entry['operation'] == 'gmail_profile':
             host,path = 'gmail.googleapis.com','/gmail/v1/users/me/profile'
             headers['Authorization'] = 'Bearer '+credential['access_token']
+        elif entry['operation'] in ('cloud_send','cloud_media_meta','cloud_media_download','gmail_send','gmail_refresh'):
+            return self.delivery_route(entry,payload,headers)
         else:
             method,host,path = 'POST','oauth2.googleapis.com','/token'
             body = urllib.parse.urlencode(self.oauth_app | {'code':entry['expected']['code'],
@@ -298,6 +380,37 @@ class Authority:
         wanted = {'method':method,'host':host,'path':path,
                   'body':{'code':entry['expected']['code']} if entry['operation']=='oauth_exchange' else None}
         if payload != wanted:
+            raise Denied('egress_denied')
+        return method,host,path,headers,body
+
+    def delivery_route(self, entry, payload, headers):
+        credential, expected, operation = entry['credential'], entry['expected'], entry['operation']
+        body = None
+        if operation == 'cloud_send':
+            method,host = 'POST','graph.facebook.com'
+            path = '/'+credential['graph_version']+'/'+credential['phone_number_id']+'/messages'
+            body = packed({'messaging_product':'whatsapp','recipient_type':'individual','to':expected['to'],
+                           'type':'text','text':{'preview_url':False,'body':expected['text']}})
+            headers['Content-Type'] = 'application/json'
+        elif operation == 'cloud_media_meta':
+            method,host,path = 'GET','graph.facebook.com','/'+credential['graph_version']+'/'+expected['media_id']
+        elif operation == 'cloud_media_download':
+            url = urllib.parse.urlsplit(expected['url'])
+            method,host,path = 'GET',url.netloc,url.path+'?'+url.query
+        elif operation == 'gmail_send':
+            method,host,path = 'POST','gmail.googleapis.com','/gmail/v1/users/me/messages/send'
+            body = packed({'raw':expected['raw']})
+            headers['Content-Type'] = 'application/json'
+        else:
+            method,host,path = 'POST','oauth2.googleapis.com','/token'
+            body = urllib.parse.urlencode({'client_id':self.oauth_app['client_id'],
+                'client_secret':self.oauth_app['client_secret'],'refresh_token':credential['refresh_token'],
+                'grant_type':'refresh_token'}).encode()
+            headers['Content-Type'] = 'application/x-www-form-urlencoded'
+        if operation != 'gmail_refresh':
+            headers['Authorization'] = 'Bearer '+credential['access_token']
+        wanted = {'method':method,'host':host,'path':path,'body':expected or None}
+        if payload != wanted or route_policy(method,host,path) is None:
             raise Denied('egress_denied')
         return method,host,path,headers,body
 
@@ -313,7 +426,7 @@ class Handler(socketserver.BaseRequestHandler):
                 raise Denied('egress_denied')
             status, content_type, raw = self.server.authority.exchange(value['grant'], value['payload'])
             transmit(self.request, {'status':status,'content_type':content_type,
-                                   'data':base64.b64encode(raw).decode()}, 2*MAX_RESPONSE)
+                                   'data':base64.b64encode(raw).decode()}, WIRE_MAX)
         except Exception:
             try:
                 transmit(self.request, {'error':'egress_denied'}, MAX_REQUEST)
@@ -360,11 +473,11 @@ class Client:
                 conn.settimeout(2)
                 conn.connect(self.path)
                 transmit(conn, {'grant':self.grant, 'payload':payload}, MAX_REQUEST)
-                value = receive(conn, 2*MAX_RESPONSE)
+                value = receive(conn, WIRE_MAX)
             if type(value) is not dict or set(value) != {'status','content_type','data'}:
                 raise Denied('egress_denied')
             raw = base64.b64decode(value['data'], validate=True)
-            if len(raw) > MAX_RESPONSE:
+            if len(raw) > MAX_MEDIA:
                 raise Denied('egress_denied')
             return value['status'], value['content_type'], raw
         except Exception:
@@ -437,11 +550,12 @@ class BoundedHTTPS:
                     break
                 except subprocess.TimeoutExpired:
                     first = False
-            if process.returncode != 0 or len(raw)>2*MAX_RESPONSE:
+            if process.returncode != 0 or len(raw)>WIRE_MAX:
                 raise Denied('egress_denied')
             value = json.loads(raw)
             body = base64.b64decode(value['data'],validate=True)
-            if len(body)>MAX_RESPONSE:raise Denied('egress_denied')
+            policy = route_policy(method,host,path)
+            if policy is None or len(body)>policy['max_bytes']:raise Denied('egress_denied')
             return value['status'],value['content_type'],body
         except Exception:
             raise Denied('egress_denied') from None
@@ -459,16 +573,10 @@ def https_child():
     resource.setrlimit(resource.RLIMIT_CORE,(0,0))
     value = json.loads(sys.stdin.buffer.read(MAX_REQUEST+1))
     host,path,method = value['host'],value['path'],value['method']
-    allowed = ((host,method,path) in (
-        ('api.openai.com','POST','/v1/chat/completions'),
-        ('openrouter.ai','POST','/api/v1/chat/completions'),
-        ('gmail.googleapis.com','GET','/gmail/v1/users/me/profile'),
-        ('oauth2.googleapis.com','POST','/token')) or
-        (host=='graph.facebook.com' and method=='GET' and re.fullmatch(
-            r'/v[1-9][0-9]{0,2}\.[0-9]{1,2}/[0-9]{1,32}\?fields=verified_name,display_phone_number,id',path)))
-    if not allowed:raise Denied('egress_denied')
+    policy = route_policy(method,host,path)
+    if policy is None:raise Denied('egress_denied')
     body = base64.b64decode(value['body'],validate=True) if value['body'] is not None else None
-    status,content_type,raw = HTTPS()(method,host,path,value['headers'],body,threading.Event())
+    status,content_type,raw = HTTPS()(method,host,path,value['headers'],body,threading.Event(),policy=policy)
     sys.stdout.buffer.write(packed({'status':status,'content_type':content_type,'data':base64.b64encode(raw).decode()}))
 
 
