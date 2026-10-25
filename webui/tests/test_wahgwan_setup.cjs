@@ -24,7 +24,9 @@ async function page(user='alice'){
  const p=await browser.newPage();pages.push(p);p.setDefaultTimeout(5000);
  const errors=[];p.on('pageerror',e=>errors.push(e.message));p.fixtureErrors=errors;
  await p.goto(info.origin+'/__fixture/login'+(user==='bob'?'?bob':''));await p.goto(info.origin+'/wahgwan');
- await p.waitForFunction(()=>document.body.dataset.ready==='true');return p;
+ await p.waitForFunction(()=>document.body.dataset.ready==='true');
+ // Private setup lives under Phones & mailboxes; open it the way a person would.
+ await p.click('#nav [data-view="phones"]');await p.waitForFunction(()=>document.body.dataset.view==='phones');return p;
 }
 async function select(p,id){await p.select('#account-select',id);await p.waitForFunction(()=>document.querySelector('#connection-status')?.dataset.loaded==='true');await p.click('#private-setup summary');}
 async function fillCloud(p){for(const [id,value]of Object.entries({'access-token':'SYNTHETIC_ACCESS_ONLY','phone-number-id':'12345','graph-version':'v23.0','app-secret':'SYNTHETIC_APP_ONLY','verify-token':'SYNTHETIC_VERIFY_ONLY'})){await p.$eval('#'+id,(e,v)=>{e.value=v;},value);}}

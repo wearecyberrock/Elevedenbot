@@ -31,6 +31,7 @@
   for(const bot of scoped) {if($('bot-select')) option($('bot-select'),bot.id,bot.label || bot.id); card($('bot-list'),bot.label || bot.id,'Bot metadata · Runtime unavailable',bot.id===botId,()=>changeBot(bot.id),true);}
   if($('bot-select')) $('bot-select').value=botId;
   if(!scoped.length) $('bot-list').append(el('p',selected ? 'No bot metadata for this account.' : 'Choose an account to view its bots.'));
+  renderStudio();
  }
  // Staff have no composer; their selection must name a loaded conversation of the selected bot.
  let deskConversation='';
@@ -47,11 +48,13 @@
   if(conversations.length&&!matches.length) $('conversation-list').append(el('p','No matching local conversation IDs. Search only covers loaded records for this account and selected bot.'));
   if(!conversations.length) $('conversation-list').append(el('p','No local conversations yet. A local conversation ID does not create a customer connection.'));
   const visible=messages.filter(m=>(!botId || m.bot_id===botId) && (!currentConversation() || m.conversation_id===currentConversation()));
-  for(const message of visible) {const row=el('article',undefined,'message'); row.append(el('p',message.text || ''),el('small',message.status==='queued_local' ? 'Local queue · Not delivered · No inference' : 'Local record · Status: ' + (message.status || 'unknown') + ' · Delivery not verified')); renderAttachments(row,message); $('messages').append(row);}
+  for(const message of visible) {const row=el('article',undefined,message.origin==='inbound'?'message in':'message'); row.append(el('p',message.text || ''),el('small',message.status==='queued_local' ? 'Local queue · Not delivered · No inference' : 'Local record · Status: ' + (message.status || 'unknown') + ' · Delivery not verified')); renderAttachments(row,message); $('messages').append(row);}
   if(!visible.length) {const empty=el('div',undefined,'empty'); empty.append(el('span','↗','empty-mark'),el('h2',selected ? 'Your local conversation starts here' : 'All your channels. One workspace.'),el('p','No live customer transport or inference is connected. Local records will appear here.')); $('messages').append(empty);}
   $('thread-title').textContent=accounts.find(a=>a.id===selected)?.label || 'A quieter place for every conversation';
   document.querySelector('.thread-heading .avatar').textContent=initials(bots.find(b=>b.id===botId)?.label||accounts.find(a=>a.id===selected)?.label||'Wha Gwan');
   $('thread-context').textContent=selected ? (accounts.find(a=>a.id===selected)?.channel || 'Channel') + ' · Not connected · Local records only' : 'Select an account and bot to inspect local records.';
+  const channel=accounts.find(a=>a.id===selected)?.channel;$('thread-badge').textContent=channel?channelName(channel)+' · Not connected':'Not connected';
+  $('inbox-channel').textContent=channel?channelName(channel):'All channels';
   renderTeam();
  }
  async function loadMessages() {if(!selected) {messages=[]; renderMessages(); return;} const account=selected, generation=epoch; const data=user?.role==='staff' ? (await api('wahgwan/desk')).desk : await api('wahgwan/messages?account_id='+encodeURIComponent(account)); if(generation!==epoch || account!==selected) return; if(!Array.isArray(data.messages)) throw Error('Local messages could not be verified.'); messages=data.messages.filter(m=>m.account_id===account); renderMessages();}
@@ -114,7 +117,7 @@
   invalidate(); if(!preserveOAuth)sessionStorage.removeItem('wahgwan.oauth.context'); user=null; accounts=[];bots=[];messages=[];selected='';botId='';busy=false;drafts.clear();conversationDrafts.clear();
   teamData=null; teamMembers=[]; $('team-panel')?.remove();
   $('workspace').hidden=true; delete document.body.dataset.ready;
-  for(const id of ['account-list','bot-list','conversation-list','messages','account-setup','bot-setup','composer-slot','connection-setup']) $(id)?.replaceChildren();
+  for(const id of ['account-list','bot-list','conversation-list','messages','account-setup','bot-setup','composer-slot','connection-setup','studio','handoff-list','channel-cards','wizard','system','settings-slot','customers-slot','handoff-bar','bot-config-slot']) $(id)?.replaceChildren();
   $('account-select').replaceChildren(); $('identity').textContent='Session closed in this view.';
   if($('conversation-search'))$('conversation-search').value='';
   if($('channel-filter')){$('channel-filter').replaceChildren();$('channel-filter').disabled=true;}
@@ -133,11 +136,38 @@
    }
    const data = response.status === 204 ? {} : await response.json();
    if (generation !== epoch) throw new DOMException('Stale request','AbortError');
-   if (!response.ok) throw Error((response.status === 429 ? 'Configured local capacity reached. ' : response.status === 409 ? 'Local event conflict. Refresh before retrying. ' : '') + (typeof data.error === 'string' ? data.error : 'Request failed (' + response.status + ').'));
+   if (!response.ok) throw Object.assign(Error((response.status === 429 ? 'Configured local capacity reached. ' : response.status === 409 ? 'Local event conflict. Refresh before retrying. ' : '') + (typeof data.error === 'string' ? data.error : 'Request failed (' + response.status + ').')),{status:response.status});
    return data;
   } finally {pending.delete(controller);}
  }
  function report(error) {if(error.name !== 'AbortError') $('error').textContent = error.message || 'Request unavailable. Reload to try again.';}
+ // Staged routes answer 404 until deployment switches them on: hide that part, never raise an error.
+ const off=new Set();
+ const offText='Not switched on for this server yet.';
+ function staged(error,feature){if(error?.status!==404)return false;off.add(feature);applyNav();applyFeatures();return true;}
+ function applyFeatures(){
+  if(off.has('customers')&&$('customers-panel'))$('customers-panel').hidden=true;
+  if(off.has('team')&&$('team-panel'))$('team-panel').hidden=true;
+  if(off.has('policy')&&$('workspace-controls')){$('workspace-controls').replaceChildren(el('h2','Workspace sending controls'),el('p','Sending controls: '+offText,'muted'));}
+  if(off.has('botConfig'))renderBotConfig();
+ }
+ // Menu per role; the server still enforces every route.
+ const roleViews={staff:['inbox','handoffs'],client:['inbox','handoffs','customers','bots','phones','channels','settings']};
+ roleViews.admin=roleViews.developer=[...roleViews.client,'system'];
+ const featureViews={customers:'customers',team:'handoffs'};
+ function allowedViews(){return (roleViews[user?.role]||['inbox']).filter(view=>!Object.entries(featureViews).some(([feature,name])=>name===view&&off.has(feature)));}
+ function applyNav(){const allowed=allowedViews();for(const button of document.querySelectorAll('#nav [data-view]'))button.hidden=!allowed.includes(button.dataset.view);if(!allowed.includes(document.body.dataset.view))show('inbox');}
+ function show(view){
+  if(!allowedViews().includes(view))view='inbox';
+  document.body.dataset.view=view;
+  for(const button of document.querySelectorAll('#nav [data-view]'))button.setAttribute('aria-current',button.dataset.view===view?'page':'false');
+  if(view==='channels')renderChannels();
+  if(view==='settings')renderWizard();
+  if(view==='handoffs')renderHandoffList();
+  if(view==='bots')renderStudio();
+  if(view==='system')loadSystem();
+ }
+ $('nav').addEventListener('click',event=>{const button=event.target.closest('button[data-view]');if(button&&!button.hidden)show(button.dataset.view);});
  $('logout').addEventListener('click', async () => {
   closeSession(); $('identity').textContent = 'Signing out…';
   $('logout').disabled = true;
@@ -156,11 +186,12 @@
     if(!Array.isArray(accountData.accounts)||!Array.isArray(botData.bots)) throw Error('Workspace response could not be verified.');
     accounts=accountData.accounts; bots=botData.bots; buildEditor(); renderAccounts(); renderBots(); updateQueue();
    } else {
-    const {desk}=await api('wahgwan/desk');
-    if(!desk||!Array.isArray(desk.bots)||!Array.isArray(desk.accounts)||!Array.isArray(desk.messages))throw Error('Staff desk could not be verified.');
-    teamData=desk;accounts=desk.accounts;bots=desk.bots;buildEditor();
+    let desk=null;
+    try{desk=(await api('wahgwan/desk')).desk;}catch(error){if(error.status!==404)throw error;off.add('team');}
+    if(desk&&(!Array.isArray(desk.bots)||!Array.isArray(desk.accounts)||!Array.isArray(desk.messages)))throw Error('Staff desk could not be verified.');
+    teamData=desk;accounts=desk?.accounts||[];bots=desk?.bots||[];buildEditor();
     $('account-setup').replaceChildren();$('bot-setup').replaceChildren();$('composer-slot').replaceChildren();
-    $('staff-notice').hidden=false;$('staff-notice').textContent='Assigned bots only. Read, handoff and assigned human-reply controls; no connector setup or bot changes. Refresh team access to check revocation.';
+    $('staff-notice').hidden=false;$('staff-notice').textContent=desk?'Assigned bots only. Read, handoff and assigned human-reply controls; no connector setup or bot changes. Refresh team access to check revocation.':'Your team desk: '+offText+' No bot access is confirmed.';
     renderAccounts();renderBots();updateQueue();
    }
    buildTeam();renderTeam();if(canEdit()){buildCustomers();loadCustomers();}
@@ -169,7 +200,7 @@
    const names={max_accounts:'Account slots',max_bots:'Bot slots',max_pending:'Local pending records',max_payload_bytes:'Bytes per local envelope'};
    const summary=Object.entries(names).map(([key,label])=>label+': '+(Number.isInteger(limits[key])?limits[key]:'unknown')).join(' · ');
    const capacity=el('p','Configured local limits, not connected phones or delivery throughput. '+summary+'.','muted'); $('readiness').after(capacity);
-   $('workspace').hidden = false; document.body.dataset.ready = 'true';
+   $('workspace').hidden = false; applyNav(); applyFeatures(); show('inbox'); document.body.dataset.ready = 'true';
   } catch(error) {report(error);}
  }
  // Team state is an explicitly refreshed canonical snapshot, not a live subscription.
@@ -180,8 +211,8 @@
   const panel=el('section');panel.id='team-panel';panel.append(el('h2','Team & human handoff'));
   const status=el('p','Refresh team access to load canonical grants and handoffs.','muted');status.id='team-status';status.setAttribute('role','status');panel.append(status);
   const refresh=el('button','Refresh team access');refresh.id='refresh-team';refresh.type='button';refresh.onclick=()=>runTeam();panel.append(refresh);
-  const controls=el('div');controls.id='team-controls';panel.append(controls);$('bot-setup').after(panel);
-  const config=el('section');config.id='bot-config';$('bot-setup').after(config);
+  const controls=el('div');controls.id='team-controls';panel.append(controls);$('handoff-bar').append(panel);
+  const config=el('section');config.id='bot-config';$('bot-config-slot').append(config);
  }
  // Owner-only customer directory; facts are verified or owner-checked, never inferred.
  let customerData=null,customerKey='',customerBusy=false;
@@ -194,13 +225,13 @@
   const exports=el('p','Exports: ','muted');
   for(const [id,label,path]of [['export-json','Full export (JSON)','wahgwan/export'],['export-csv','Customer ledger (CSV)','wahgwan/customers.csv']]){const link=el('a',label);link.id=id;link.href=base+path;link.setAttribute('download','');exports.append(link,' ');}
   const controls=el('div');controls.id='workspace-controls';
-  panel.append(list,detail,exports,controls);document.querySelector('.accounts').append(panel);
+  panel.append(list,detail,exports);$('customers-slot').append(panel);$('settings-slot').append(controls);
   loadPolicy();
  }
  let policyBusy=false;
  async function loadPolicy() {
   const generation=epoch;
-  try{const {policy}=await api('wahgwan/policy');if(generation!==epoch)return;renderPolicy(policy);}catch(error){report(error);}
+  try{const {policy}=await api('wahgwan/policy');if(generation!==epoch)return;renderPolicy(policy);}catch(error){if(!staged(error,'policy'))report(error);}
  }
  function renderPolicy(policy) {
   const box=$('workspace-controls');if(!box)return;box.replaceChildren();box.append(el('h2','Workspace sending controls'));
@@ -227,7 +258,7 @@
    if(generation!==epoch||(($('customer-search')?.value.trim()||'')!==query))return;
    if(!Array.isArray(data.customers))throw Error('Customer list could not be verified.');
    customerData=data;renderCustomers();
-  }catch(error){report(error);}
+  }catch(error){if(!staged(error,'customers'))report(error);}
  }
  function renderCustomers() {
   const list=$('customer-list'),detail=$('customer-detail');if(!list)return;list.replaceChildren();detail.replaceChildren();
@@ -261,7 +292,7 @@
  const reasonText={bot_disabled:'Bot is switched off',provider_not_selected:'No AI provider selected',provider_credential_missing:'Your key for this provider is not saved',account_not_connected:'Account is not connected',contained_runtime_unavailable:'Customer AI runtime is not available yet'};
  async function loadBotConfig(notice='') {
   botConfig=null;configNotice=notice;renderBotConfig();
-  if(!canEdit()||!botId)return;
+  if(!canEdit()||!botId||off.has('botConfig'))return;
   const generation=epoch,target=botId;
   try{
    const path='wahgwan/bots/'+encodeURIComponent(target)+'/';
@@ -269,7 +300,7 @@
    if(generation!==epoch||target!==botId)return;
    if(bot?.id!==target||!Array.isArray(capability?.reasons)||!Array.isArray(versions)||!Array.isArray(deliveries))throw Error('Bot settings could not be verified. Reselect the bot.');
    botConfig={bot,capability,versions,deliveries:deliveries.filter(d=>d.bot_id===target).slice(-20).reverse()};renderBotConfig();
-  }catch(error){report(error);}
+  }catch(error){if(!staged(error,'botConfig'))report(error);}
  }
  async function saveBotConfig(action,body) {
   if(configBusy||!botConfig)return;
@@ -285,6 +316,7 @@
   const panel=$('bot-config');if(!panel)return;panel.replaceChildren();
   if(!canEdit()||!botId)return;
   panel.append(el('h2','Bot settings & playbook'));
+  if(off.has('botConfig')){panel.append(el('p','Bot settings and playbook versions: '+offText,'muted'));return;}
   const status=el('p',botConfig?configNotice:'Loading bot settings…','muted');status.id='config-status';status.setAttribute('role','status');panel.append(status);
   if(!botConfig)return;
   const {bot,capability,versions}=botConfig,revision=bot.revision,disabled=configBusy;
@@ -338,6 +370,7 @@
   panel.append(el('p','Uncertain sends are never retried automatically. Confirming one unblocks the conversation; it does not resend.','muted'));
  }
  function renderTeam() {
+  renderHandoffList();
   if(!$('team-controls'))return;
   const controls=$('team-controls');controls.replaceChildren();
   if(!botId){controls.append(el('p','Select a bot to manage its team and handoffs.'));return;}
@@ -417,6 +450,7 @@
    $('team-status').dataset.loaded='true';
   }catch(error){if(current()&&error.name!=='AbortError'){
    teamData=null;teamMembers=[];
+   if(error.status===404){off.add('team');$('team-status').textContent='Team desk and handoffs: '+offText;applyNav();applyFeatures();renderHandoffList();return;}
    if(user.role==='staff'){accounts=[];bots=[];messages=[];selected='';botId='';drafts.clear();conversationDrafts.clear();renderAccounts();renderBots();restoreDraft();renderMessages();}
    $('team-status').textContent='Team change/read not confirmed. Refresh access before retrying. '+error.message;
   }}finally{if(current()){teamBusy=false;$('refresh-team').disabled=false;renderTeam();}}
@@ -488,6 +522,107 @@
    });
   }
   const disconnect=el('button','Remove local credentials');disconnect.type='button';disconnect.id='disconnect-connection';disconnect.onclick=()=>run('disconnect',{},()=>{sessionStorage.removeItem('wahgwan.oauth.context');setupStatus('Local credentials removed · Not connected. This is not provider revocation; revoke access separately with the provider if needed.');});box.append(disconnect);
+ }
+ // Studio: every bot as a card; opening one selects its phone or mailbox and loads its settings.
+ async function openBot(bot){if(selected!==bot.account_id)await changeAccount(bot.account_id);if(botId!==bot.id)changeBot(bot.id);}
+ function renderStudio(){
+  const box=$('studio');if(!box)return;box.replaceChildren();
+  if(!canEdit())return;
+  if(!bots.length){box.append(el('p','No bots yet. Choose a phone or mailbox in the inbox, then add a bot below.','muted'));return;}
+  for(const bot of bots){
+   const account=accounts.find(a=>a.id===bot.account_id),article=el('article');article.setAttribute('aria-current',String(bot.id===botId));
+   const header=el('header'),avatar=el('span',initials(bot.label||bot.id),'avatar');avatar.setAttribute('aria-hidden','true');
+   header.append(avatar,el('span',bot.id===botId?'Selected':'',bot.id===botId?'tag live':'tag'));
+   const open=el('button',bot.id===botId?'Settings below':'Open settings');open.type='button';open.className='open-bot';open.onclick=()=>openBot(bot).catch(report);
+   article.append(header,el('h3',bot.label||bot.id),el('p',(account?.label||'Unknown account')+' · '+channelName(account?.channel),'muted'),open);box.append(article);
+  }
+ }
+ function waitText(h){return Number.isInteger(h.wait_seconds)?(h.first_reply_at?'First reply after ':'Waiting ')+Math.floor(h.wait_seconds/60)+' min'+(h.overdue?' · Overdue':''):'';}
+ async function openHandoff(h){
+  const bot=bots.find(b=>b.id===h.bot_id);if(!bot)return;
+  await openBot(bot);
+  if($('conversation'))changeConversation(h.conversation_id);else{deskConversation=h.conversation_id;renderMessages();}
+  show('inbox');
+ }
+ function renderHandoffList(){
+  const list=$('handoff-list');if(!list)return;list.replaceChildren();
+  if(off.has('team')){list.append(el('p','Handoffs: '+offText,'muted'));return;}
+  if(!teamData){list.append(el('p','Refresh to load the handoffs your account can see.','muted'));return;}
+  const rows=(teamData.handoffs||[]).filter(h=>h.ai_paused);
+  if(!rows.length){list.append(el('p','No conversations are waiting for a person.','muted'));return;}
+  for(const h of rows)card(list,h.conversation_id,[h.status,bots.find(b=>b.id===h.bot_id)?.label,h.assignee_id?'Staff: '+h.assignee_id:'Unassigned',waitText(h)].filter(Boolean).join(' · '),false,()=>openHandoff(h).catch(report));
+ }
+ $('refresh-handoffs').addEventListener('click',()=>runTeam());
+ // Channel catalogue. Only WhatsApp and Gmail have connectors; the rest never claim one.
+ const channelCatalog=[['whatsapp','WhatsApp',true],['gmail','Gmail',true],['telegram','Telegram'],['discord','Discord'],['slack','Slack'],['signal','Signal'],['matrix','Matrix'],['teams','Microsoft Teams'],['webchat','Web chat']];
+ function channelName(id){return channelCatalog.find(c=>c[0]===id)?.[1]||id||'Channel';}
+ function renderChannels(){
+  const box=$('channel-cards');if(!box)return;box.replaceChildren();
+  for(const [id,name,live]of channelCatalog){
+   const article=el('article',undefined,live?'':'soon'),header=el('header');header.append(el('h3',name),el('span',live?'Available':'Coming soon',live?'tag live':'tag'));article.append(header);
+   if(live){
+    const count=accounts.filter(a=>a.channel===id).length,noun=id==='gmail'?(count===1?'mailbox':'mailboxes'):(count===1?'phone':'phones');
+    article.append(el('p',count+' '+noun+' in your workspace','muted'),el('p',id==='gmail'?'Connect with Google sign-in (OAuth). Your password is never asked for.':'Connect with the WhatsApp Cloud API through private setup.','muted'));
+    if(canEdit()){const setup=el('button','Set up '+name);setup.type='button';setup.onclick=()=>show('phones');article.append(setup);}
+   }else article.append(el('p','Not built yet. Nothing is received or sent on this channel.','muted'));
+   box.append(article);
+  }
+ }
+ function renderWizard(){
+  const list=$('wizard');if(!list)return;list.replaceChildren();
+  if(!canEdit())return;
+  const steps=[['Add a phone or mailbox','Create the WhatsApp number or Gmail address this workspace answers on.',accounts.length>0,'phones'],
+   ['Connect it with private setup','Type the provider details into private setup yourself. They are never shown again.',false,'phones'],
+   ['Create a bot','A bot answers on one phone or mailbox with your playbook.',bots.length>0,'bots'],
+   ['Review and approve the playbook','Drafts never go live until you approve a version.',false,'bots'],
+   ['Choose sending controls','Pause sending or set how long conversations are kept, below.',false,null]];
+  for(const [title,text,done,view]of steps){
+   const item=el('li');item.dataset.done=String(done);const body=el('div');body.append(el('h3',title),el('p',text,'muted'));item.append(body);
+   if(view){const go=el('button',done?'Review':'Open');go.type='button';go.onclick=()=>show(view);item.append(go);}else item.append(el('span',''));
+   list.append(item);
+  }
+ }
+ // System overview: server-side aggregates across clients, never message text.
+ let systemGeneration=-1;
+ async function loadSystem(){
+  const box=$('system');if(!box||!['developer','admin'].includes(user?.role))return;
+  if(off.has('system')){box.replaceChildren(el('h2','Wha Gwan System'),el('p','System overview: '+offText,'muted'));return;}
+  if(systemGeneration===epoch)return;
+  const generation=epoch;box.replaceChildren(el('h2','Wha Gwan System'),el('p','Loading the system overview…','muted'));
+  try{const {system}=await api('wahgwan/system');if(generation!==epoch)return;systemGeneration=generation;renderSystem(system);}
+  catch(error){if(staged(error,'system'))loadSystem();else{box.replaceChildren(el('h2','Wha Gwan System'));report(error);}}
+ }
+ function bars(title,rows,key,{bad=false,format=v=>String(v)}={}){
+  const figure=el('figure');figure.append(el('figcaption',title));
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 300 120');svg.setAttribute('role','img');
+  const values=rows.map(r=>Number.isFinite(r[key])?r[key]:0),max=Math.max(1,...values),width=300/Math.max(1,rows.length);
+  svg.setAttribute('aria-label',title+': '+rows.map(r=>r.day+' '+(Number.isFinite(r[key])?format(r[key]):'none')).join(', '));
+  rows.forEach((r,i)=>{const h=Math.round(values[i]/max*92),rect=document.createElementNS(ns,'rect');rect.setAttribute('x',String(i*width+2));rect.setAttribute('y',String(100-h));rect.setAttribute('width',String(Math.max(2,width-4)));rect.setAttribute('height',String(h));rect.setAttribute('class',bad?'bar bad':'bar');svg.append(rect);
+   const label=document.createElementNS(ns,'text');label.setAttribute('x',String(i*width+2));label.setAttribute('y','114');label.setAttribute('class','axis');label.textContent=String(r.day).slice(5);svg.append(label);});
+  figure.append(svg);return figure;
+ }
+ function renderSystem(system){
+  const box=$('system');box.replaceChildren();
+  const head=el('div',undefined,'pane-heading');head.append(el('h2','Wha Gwan System'),el('span','All clients · totals only','tag'));box.append(head);
+  box.append(el('p','Totals and health per client. Message text is never shown here; opening a client’s chats needs their grant or a support request.','muted'));
+  const totals=system?.totals||{},metrics=el('div',undefined,'metrics');metrics.id='system-totals';
+  for(const [key,label]of [['tenants','clients'],['accounts','phones & mailboxes'],['bots','bots'],['handoffs_waiting','handoffs waiting'],['handoffs_overdue','overdue'],['sends_failed','failed sends'],['sends_uncertain','uncertain sends']]){
+   const tile=el('div');tile.append(el('strong',String(Number.isInteger(totals[key])?totals[key]:0)),el('span',label,'muted'));metrics.append(tile);
+  }
+  box.append(metrics);
+  const daily=Array.isArray(system?.daily)?system.daily:[],charts=el('div',undefined,'charts');charts.id='system-charts';
+  charts.append(bars('Messages per day',daily,'messages'),bars('Handoffs per day',daily,'handoffs'),bars('Sends accepted by the provider',daily,'sends_sent'),bars('Failed sends',daily,'sends_failed',{bad:true}),
+   bars('First human response (minutes)',daily.map(r=>({...r,first_response_minutes:Number.isFinite(r.first_response_seconds)?Math.round(r.first_response_seconds/60):null})),'first_response_minutes'));
+  box.append(charts);
+  const wrap=el('div',undefined,'table-wrap'),table=el('table');table.id='system-tenants';
+  const headRow=el('tr');for(const label of ['Client','Phones & mailboxes','Connected','Bots','Live playbook versions','Handoffs waiting','Failed / uncertain sends'])headRow.append(el('th',label));
+  const thead=el('thead');thead.append(headRow);const tbody=el('tbody');
+  for(const t of Array.isArray(system?.tenants)?system.tenants:[]){
+   const row=el('tr');for(const value of [t.label||t.tenant_id,t.accounts,t.connected,t.bots,(t.playbook_versions||[]).map(v=>'v'+v).join(', ')||'none',t.handoffs_waiting,(t.sends_failed||0)+' / '+(t.sends_uncertain||0)])row.append(el('td',String(value??0)));
+   tbody.append(row);
+  }
+  table.append(thead,tbody);wrap.append(table);box.append(wrap);
+  if(!tbody.children.length)box.append(el('p','No client workspaces yet.','muted'));
  }
  initialize();
 })();

@@ -91,6 +91,7 @@ test('metadata setup creates scoped accounts and bots, then queues a local recor
  const {page,calls} = await fixture();
  try {
   await ready(page);
+  await go(page,'phones');
   await page.click('#account-setup summary');
   await page.type('#account-label','My phone');
   await page.select('#channel','gmail');
@@ -103,11 +104,13 @@ test('metadata setup creates scoped accounts and bots, then queues a local recor
   const creation = calls.find(c=>c.path.endsWith('/accounts')&&c.body);
   assert.deepEqual(creation.body,{label:'My phone',channel:'whatsapp',connection_mode:'cloud'});
   assert.equal(await page.$eval('#queue',e=>e.disabled),true);
+  await go(page,'bots');
   await page.click('#bot-setup summary');
   await page.type('#bot-label','Reception');
   await page.type('#playbook','Be helpful.');
   await page.click('#bot-form button[type=submit]');
   await page.waitForFunction(()=>document.querySelector('#bot-select').value==='new-bot');
+  await go(page,'inbox');
   await page.type('#conversation','local-example');
   await page.type('#draft','Hello <img src=x onerror=alert(1)>');
   await page.click('#queue');
@@ -278,6 +281,7 @@ test('owner bot settings approve drafts explicitly and save validated settings',
   await page.waitForFunction(()=>!!document.querySelector('#bot-readiness'));
   assert.match(await page.$eval('#bot-readiness',e=>e.textContent),/Not ready: No AI provider selected · Customer AI runtime is not available yet/);
   assert.equal(await page.$eval('#playbook-draft',e=>e.value),'Draft text');
+  await go(page,'bots');
   await page.click('#approve-playbook');
   await page.waitForFunction(()=>!!document.querySelector('#save-settings')&&!document.querySelector('#save-settings').disabled);
   assert.deepEqual(state.configWrites.find(w=>w.action==='approve').body,{revision:3,version:2});
@@ -302,6 +306,7 @@ test('recent sends show honest outcomes and uncertain sends need a person to con
   const rows=await page.$$eval('#delivery-list article',rs=>rs.map(r=>r.textContent));
   assert.match(rows[0],/AI reply · Outcome unknown/);assert.match(rows[1],/Staff reply · Accepted by provider · not yet confirmed delivered/);
   assert.ok(rows.every(r=>!r.includes('Not mine')));
+  await go(page,'bots');
   await page.click('.confirm-delivery[data-delivered=false]');
   await page.waitForFunction(()=>!!document.querySelector('#save-settings')&&!document.querySelector('#save-settings').disabled);
   assert.deepEqual(state.confirms,[{path:'/assimilis-api/v1/wahgwan/deliveries/d2/confirm',body:{delivered:false}}]);
@@ -313,6 +318,7 @@ test('owner customer directory corrects details and deletes only after typed con
  try{
   await ready(page);await page.waitForFunction(()=>document.querySelectorAll('#customer-list button').length===1);
   assert.match(await page.$eval('#customer-list',e=>e.textContent),/\+18765550101.*3 messages/);
+  await go(page,'customers');
   await page.click('#customer-list button');await page.type('#customer-name','Ann Brown');await page.select('#customer-stage','won');
   await page.click('#save-customer');await page.waitForFunction(()=>!!document.querySelector('#save-customer')&&!document.querySelector('#save-customer').disabled);
   assert.deepEqual(state.customerWrites[0],{path:'correct',body:{account_id:'a',conversation_id:'wa:+18765550101',notes:'',name:'Ann Brown',stage:'won'}});
@@ -331,7 +337,7 @@ test('workspace sending controls save pause and retention and show the platform 
   await ready(page);await page.waitForFunction(()=>!!document.querySelector('#save-policy'));
   assert.match(await page.$eval('#workspace-controls',e=>e.textContent),/stopped platform-wide/);
   assert.equal(await page.$eval('#purge-retention',e=>e.disabled),true);
-  await page.click('#workspace-paused');await page.select('#retention-days','90');await page.click('#save-policy');
+  await go(page,'settings');  await page.click('#workspace-paused');await page.select('#retention-days','90');await page.click('#save-policy');
   await page.waitForFunction(()=>!document.querySelector('#purge-retention').disabled);
   assert.deepEqual(state.policyWrites,[{paused:true,retention_days:90}]);
   await page.click('#purge-retention');await page.waitForFunction(()=>!!document.querySelector('#purge-retention')&&!document.querySelector('#purge-retention').disabled);
@@ -461,7 +467,8 @@ test('channels page shows WhatsApp and Gmail live and labels the rest coming soo
   const soon=cards.slice(2);
   assert.deepEqual(soon.map(c=>c.name),['Telegram','Discord','Slack','Signal','Matrix','Microsoft Teams','Web chat']);
   assert.ok(soon.every(c=>c.badge==='Coming soon'),'unbuilt channels never claim to be connected');
-  assert.equal(await page.$$eval('#channel-cards button',es=>es.length),0,'coming-soon cards have no setup buttons');
+  assert.equal(await page.$$eval('#channel-cards article.soon button',es=>es.length),0,'coming-soon cards have no setup buttons');
+  assert.deepEqual(await page.$$eval('#channel-cards article:not(.soon) button',es=>es.map(e=>e.textContent)),['Set up WhatsApp','Set up Gmail']);
  }finally{await page.close();}
 });
 test('system overview shows server totals and charts for developers only',async()=>{
@@ -479,3 +486,12 @@ test('system overview shows server totals and charts for developers only',async(
  }finally{await page.close();}
 });
 
+test('staff whose desk is not switched on see a notice, not an error bar',async()=>{
+ const {page}=await fixture({user:{id:'staff-1',username:'Staff',role:'staff',enabled:true,status:'x',tenant_id:'t'},missing:[/\/wahgwan\/desk$/]});
+ try{
+  await ready(page);
+  assert.equal(await page.$eval('#error',e=>e.textContent),'');
+  assert.match(await page.$eval('#staff-notice',e=>e.textContent),/not switched on/i);
+  assert.deepEqual(await visibleViews(page),['inbox']);
+ }finally{await page.close();}
+});
