@@ -280,7 +280,13 @@ class ConnectorVault:
     def put(self, actor, account_id, config):
         return self._put(actor, account_id, config)
 
-    def _put(self, actor, account_id, config, snapshot=None):
+    def refresh_if_current(self, actor, account_id, config, snapshot):
+        """Internal refresh CAS; return the exact saved private snapshot under lock."""
+        if type(snapshot) is not dict:
+            raise PermissionError('Connector snapshot required')
+        return self._put(actor, account_id, config, snapshot, refreshing=True)
+
+    def _put(self, actor, account_id, config, snapshot=None, *, refreshing=False):
         _, scope, account = self._authorize(actor, account_id)
         config = self._config(account, config)
         channel = account['channel']
@@ -289,14 +295,22 @@ class ConnectorVault:
                                                   self._aad(scope, account_id, channel))
         updated = time.time()
         with self._tx() as db:
-            _, current_scope, current_account = self._authorize(actor, account_id)
+            user, current_scope, current_account = self._authorize(actor, account_id)
             if current_scope != scope or current_account['channel'] != account['channel']:
                 raise PermissionError('Connector authority changed')
             if snapshot is not None:
                 self._check_snapshot(db, actor, account_id, snapshot)
+            if refreshing:
+                if (channel != 'gmail' or self._snapshot(db, user, scope, account_id, current_account) != snapshot
+                        or snapshot['config'] is None or config['email'] != snapshot['config']['email']):
+                    raise PermissionError('Gmail refresh binding changed')
+                if config['expires_at'] <= time.time():
+                    raise LookupError('Gmail refresh expired')
             db.execute('INSERT OR REPLACE INTO credentials VALUES (?,?,?,?,?)',
                        (scope, account_id, channel, encrypted, updated))
             self._advance(db, scope, account_id)
+            if refreshing:
+                return self._snapshot(db, user, scope, account_id, current_account)
         return dict(configured=True, channel=channel, validation='not_verified', updated_at=updated)
 
     def metadata(self, actor, account_id):

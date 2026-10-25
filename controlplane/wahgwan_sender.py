@@ -13,12 +13,15 @@ from wahgwan_connectors import transport
 
 
 class SendCoordinator:
-    def __init__(self, hub, vault, *, worker_id, http_client=None, lease_seconds=60):
+    def __init__(self, hub, vault, *, worker_id, http_client=None, lease_seconds=60,
+                 gmail_refresher=None):
         self.hub = hub
         self.vault = vault
         self.worker_id = worker_id
         self.http_client = http_client
         self.lease_seconds = lease_seconds
+        # Trusted offline/staged injection only; deployment supplies no refresher.
+        self.gmail_refresher = gmail_refresher
 
     def _transport(self, channel, config):
         if config is None:
@@ -28,7 +31,7 @@ class SendCoordinator:
                 {key: config[key] for key in ('access_token', 'phone_number_id', 'graph_version')},
                 http_client=self.http_client)
         if config['expires_at'] <= time.time():
-            # Token refresh is a separate reviewed gate; never send on a stale grant.
+            # No refresher is configured by default; never send on a stale grant.
             raise LookupError('Gmail access expired')
         return transport.GmailTransport({key: config[key] for key in ('access_token', 'email')},
                                         http_client=self.http_client)
@@ -44,10 +47,21 @@ class SendCoordinator:
             return None
         try:
             snapshot = self.vault.snapshot(actor, lease['account_id'])
+            if (lease['channel'] == 'gmail' and snapshot['config'] is not None
+                    and snapshot['config']['expires_at'] <= time.time()
+                    and self.gmail_refresher is not None):
+                refreshed = self.gmail_refresher.refresh(actor, lease['account_id'], snapshot)
+                # Read again, but never silently adopt a later reconfiguration.
+                snapshot = self.vault.snapshot(actor, lease['account_id'])
+                if snapshot != refreshed:
+                    raise PermissionError('Gmail refresh snapshot changed')
             client = self._transport(lease['channel'], snapshot['config'])
             if lease['channel'] == 'gmail':
                 # Read-only identity probe before admission; a mismatch sends nothing.
                 client.verify_connection()
+                self.vault.check_snapshot(actor, lease['account_id'], snapshot)
+                if snapshot['config']['expires_at'] <= time.time():
+                    raise LookupError('Gmail access expired')
         except (LookupError, ValueError, PermissionError, transport.TransportError):
             return self._settle(actor, lease, 'failed')
         try:
@@ -58,6 +72,8 @@ class SendCoordinator:
             return self._settle(actor, lease, 'failed')
         try:
             self.vault.check_snapshot(actor, lease['account_id'], snapshot)
+            if lease['channel'] == 'gmail' and snapshot['config']['expires_at'] <= time.time():
+                raise LookupError('Gmail access expired')
         except (PermissionError, LookupError):
             return self._settle(actor, lease, 'failed')
         try:

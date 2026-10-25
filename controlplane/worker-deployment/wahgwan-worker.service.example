@@ -1,0 +1,49 @@
+# SOURCE TEMPLATE ONLY. Do not install/start without separate approval.
+# Assimilis on Hermes Agent by Nous Research; retain upstream notices.
+# No enablement section: this artifact cannot enable itself.
+[Unit]
+Description=Assimilis Wha Gwan broker-only worker (UNCONFIGURED)
+ConditionPathExists=/etc/assimilis/wahgwan-worker.enabled
+ConditionPathExists=/etc/assimilis/wahgwan-worker.json
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=assimilis-wahgwan-worker
+Group=assimilis-wahgwan-worker
+# Operator must select a reviewed immutable release, never the live owner tree.
+WorkingDirectory=/opt/assimilis-release
+ExecStart=/usr/bin/python3 -B -E -s /opt/assimilis-release/controlplane/wahgwan_worker.py --config /etc/assimilis/wahgwan-worker.json
+UMask=0077
+Restart=on-failure
+RestartSec=10
+RestartPreventExitStatus=78
+KillSignal=SIGTERM
+KillMode=control-group
+TimeoutStopSec=90
+SendSIGKILL=yes
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+# Adapter must use accepted/passed broker IPC, not connect(), even for Unix IPC.
+SystemCallFilter=~connect
+IPAddressDeny=any
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/var/lib/assimilis-wahgwan-worker
+TemporaryFileSystem=/tmp:ro /var/tmp:ro
+MemoryMax=256M
+TasksMax=16
+LimitNOFILE=128
+CPUQuota=50%
