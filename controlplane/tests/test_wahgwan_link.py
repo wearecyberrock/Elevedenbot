@@ -583,6 +583,9 @@ class FakeParallel(FakeLink):
                 self.inferred.append(message)
                 if message['type'] == 'agent_turn':
                     self.write(type='agent_done', req=message['req'], result=dict(ok=True, text='Here is your spending sheet.', files=['spending.xlsx']))
+                elif message['type'].startswith('google_'):
+                    connected = message['type'] == 'google_exchange'
+                    self.write(type='google_done', req=message['req'], ok=True, connected=connected, scopes=['drive.file'] if connected else [])
                 elif message['type'] == 'agent_file':
                     import base64
                     self.write(type='agent_file_done', req=message['req'], ok=True, mimetype='application/vnd.ms-excel',
@@ -646,6 +649,33 @@ class AgentTests(LinkEngineTests):
         self.assertIn('Here is your spending sheet.', link.sent[0]['text'])
         self.assertIn('spending.xlsx', link.sent[0]['text'])
         self.assertEqual([m['source'] for m in self.hub.agent_messages(self.client)], ['whatsapp', 'whatsapp'])
+
+    def test_google_sign_in_is_bound_to_the_person_who_started_it(self):
+        from urllib.parse import urlparse, parse_qs
+        fake = self.parallel()
+        self.assertEqual(self.service.agent_response(self.client, 'GET', 'agent/google', {}, {})[1]['google']['configured'], False)
+        with self.assertRaises(LookupError):
+            self.service.agent_response(self.client, 'POST', 'agent/google/start', {}, {})
+        secret = self.path.parent / 'google-client.json'
+        secret.write_text(json.dumps(dict(client_id='cid.apps.googleusercontent.com', client_secret='csecret')))
+        self.service.google_client_path = str(secret)
+        url = self.service.agent_response(self.client, 'POST', 'agent/google/start', {}, {})[1]['authorization_url']
+        query = parse_qs(urlparse(url).query)
+        self.assertEqual((urlparse(url).netloc, query['code_challenge_method'], query['access_type']), ('accounts.google.com', ['S256'], ['offline']))
+        self.assertIn('https://www.googleapis.com/auth/spreadsheets', query['scope'][0])
+        state = query['state'][0]
+        self.assertEqual(len(state), 43, 'the callback page accepts exactly this shape')
+        intruder = self.store.create_user(self.store.developer(), dict(username='intruder', role='client', tenant_id='other', password='Fixture-password-only'))
+        with self.assertRaises(PermissionError):
+            self.service.agent_response(intruder, 'POST', 'agent/google/finish', {}, dict(code='c', state=state))
+        with self.assertRaises(PermissionError):
+            self.service.agent_response(self.client, 'POST', 'agent/google/finish', {}, dict(code='c', state=state)), 'a state is used once'
+        state = parse_qs(urlparse(self.service.agent_response(self.client, 'POST', 'agent/google/start', {}, {})[1]['authorization_url']).query)['state'][0]
+        status, data = self.service.agent_response(self.client, 'POST', 'agent/google/finish', {}, dict(code='c0de', state=state))
+        self.assertEqual((status, data['google']['connected']), (200, True))
+        [exchange] = [m for m in fake.inferred if m['type'] == 'google_exchange']
+        self.assertEqual((exchange['tenant'], exchange['code'], exchange['client_secret']), ('burmonte', 'c0de', 'csecret'))
+        self.assertNotIn('csecret', json.dumps(data), 'the client secret never goes back to the browser')
 
     def test_without_keys_or_when_switched_off_nothing_runs(self):
         fake = self.parallel()

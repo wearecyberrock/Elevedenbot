@@ -64,6 +64,14 @@ def main(agent_dir):
     with contextlib.redirect_stdout(io.StringIO()):
         from run_agent import AIAgent
     stage(root, 'agent core loaded')
+    try:
+        # Hermes' bundled skills (Google Workspace, Word, Excel, PowerPoint, PDF, …) into this
+        # workspace's own home; skills the agent has edited are left as they are.
+        from tools.skills_sync import sync_skills
+        with contextlib.redirect_stdout(io.StringIO()):
+            sync_skills(quiet=True)
+    except Exception as error:
+        stage(root, 'skill sync skipped: %s' % type(error).__name__)
     failures = []
     for attempt in keys[:3]:
         # Tools such as image generation read the provider key from the environment.

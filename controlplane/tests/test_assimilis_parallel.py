@@ -54,6 +54,28 @@ class FileTests(unittest.TestCase):
                 self.assertFalse(parallel.read_file(tenant, name, Path(root))['ok'], (tenant, name))
 
 
+class GoogleTests(unittest.TestCase):
+    def test_exchange_writes_the_token_only_into_the_workspace_home(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
+            calls = []
+            post = lambda url, form: calls.append((url, form)) or (200, dict(access_token='at', refresh_token='rt', expires_in=3600,
+                                                                               scope='openid https://www.googleapis.com/auth/drive.file'))
+            message = dict(code='c0de', verifier='v' * 50, client_id='cid', client_secret='csecret', redirect_uri='https://x/cb')
+            result = parallel.google_exchange('acme', message, Path(root), post)
+            self.assertEqual(result['ok'], True)
+            self.assertEqual((calls[0][1]['code_verifier'], calls[0][1]['grant_type']), ('v' * 50, 'authorization_code'))
+            token = json.loads(Path(root, 'acme', 'hermes', 'google_token.json').read_text())
+            self.assertEqual((token['refresh_token'], token['client_id'], token['token_uri']), ('rt', 'cid', parallel.GOOGLE_TOKEN_URL))
+            self.assertEqual(Path(root, 'acme', 'hermes', 'google_token.json').stat().st_mode & 0o777, 0o600)
+            self.assertEqual(parallel.google_status('acme', Path(root))['connected'], True)
+            self.assertEqual(parallel.google_status('other', Path(root))['connected'], False)
+            parallel.google_disconnect('acme', Path(root))
+            self.assertEqual(parallel.google_status('acme', Path(root))['connected'], False)
+            denied = parallel.google_exchange('acme', message, Path(root), lambda url, form: (400, {}))
+            self.assertEqual(denied['ok'], False)
+            self.assertFalse(parallel.google_exchange('../x', message, Path(root), post)['ok'])
+
+
 class JailTests(unittest.TestCase):
     def test_jail_hides_owner_state_and_blocks_local_services(self):
         command = parallel.jail('burmonte')

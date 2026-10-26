@@ -11,7 +11,9 @@
   const raw=sessionStorage.getItem('wahgwan.oauth.context');
   sessionStorage.removeItem('wahgwan.oauth.context');
   context=JSON.parse(raw);
-  valid=valid&&context&&Object.keys(context).sort().join(',')==='account_id,principal_id'&&typeof context.principal_id==='string'&&context.principal_id.length>0&&typeof context.account_id==='string'&&context.account_id.length>0&&context.account_id.length<=256;
+  // Assimilis Google sign-in (Gmail, Calendar, Drive, Docs, Sheets, Slides for the workspace's agent).
+  if(context&&context.flow==='assimilis-google')valid=valid&&Object.keys(context).sort().join(',')==='flow,principal_id'&&typeof context.principal_id==='string';
+  else valid=valid&&context&&Object.keys(context).sort().join(',')==='account_id,principal_id'&&typeof context.principal_id==='string'&&context.principal_id.length>0&&typeof context.account_id==='string'&&context.account_id.length>0&&context.account_id.length<=256;
  } catch {valid=false;try{history.replaceState(null,'',location.pathname);sessionStorage.removeItem('wahgwan.oauth.context');}catch{}}
  window.addEventListener('pagehide',()=>{controller.abort();code='';state='';context=null;});
  async function api(path,body) {
@@ -25,6 +27,12 @@
    if(!valid||!context)throw Error('Missing context');
    const {user}=await api('me');
    if(!user||user.id!==context.principal_id||user.enabled!==true||!['developer','admin','client'].includes(user.role))throw Error('Changed identity');
+   if(context.flow==='assimilis-google'){
+    const result=await api('assimilis/agent/google/finish',{code,state});code='';state='';
+    if(result.google?.connected!==true)throw Error('Not connected');
+    status.textContent='Google is connected to your Assimilis. You can close this page and ask Assimilis to work with your Gmail, Calendar, Drive, Docs, Sheets and Slides.';
+    return;
+   }
    const path='wahgwan/accounts/'+encodeURIComponent(context.account_id)+'/';
    const result=await api(path+'oauth/complete',{code,state});code='';state='';
    if(result.verification?.status!=='verified'||result.connection?.configured!==true||result.connection?.channel!=='gmail')throw Error('Unverified result');

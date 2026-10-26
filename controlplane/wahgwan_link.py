@@ -34,6 +34,13 @@ SEND_TIMEOUT = 45
 INFER_TIMEOUT = 150   # Hermes may try a main provider and two fallbacks
 OWNER_TIMEOUT = 600   # Hermes, agy and Claude Code in turn
 CLIENT_MARK = 'Wha Gwan · '
+# Google for each workspace's Assimilis: Gmail, Calendar, Drive, Docs, Sheets and Slides.
+GOOGLE_CLIENT = '/var/lib/assimilis-controlplane/google-client.json'
+GOOGLE_REDIRECT = 'https://elevedenbot.tech/wahgwan-oauth-callback'
+GOOGLE_SCOPES = ('openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send',
+                 'https://www.googleapis.com/auth/calendar', 'https://www.googleapis.com/auth/drive.file',
+                 'https://www.googleapis.com/auth/documents', 'https://www.googleapis.com/auth/spreadsheets',
+                 'https://www.googleapis.com/auth/presentations')
 # The old ElevEden bot may share a line while it is retired: its replies and its
 # cmd… commands are never requests to us (and answering them would ping-pong).
 # Assimilis is the identity; which agent or model answered is shown only when asked.
@@ -160,7 +167,7 @@ class Channel:
                     message = json.loads(line)
                     if not isinstance(message, dict) or not isinstance(message.get('type'), str):
                         raise ValueError('Malformed link message')
-                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] in ('inferred', 'owner_done', 'media_done', 'agent_file_done') else None
+                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] in ('inferred', 'owner_done', 'media_done', 'agent_file_done', 'google_done') else None
                     if reply is not None:
                         box = self.waiters.get(reply)
                         if box:
@@ -195,6 +202,8 @@ class LinkService:
         self.agents_socket_path = Path(agents_socket_path) if agents_socket_path else None
         self.channel = self.owner_channel = self.agents_channel = None
         self.agent_jobs = {}
+        self.google_pending = {}
+        self.google_client_path = GOOGLE_CLIENT
         self.channel_lock = threading.Lock()
         self.qr = {}
         self.stop_event = threading.Event()
@@ -378,8 +387,66 @@ class LinkService:
         import base64
         return result['mimetype'], base64.b64decode(result['data'])
 
+    def google_client(self):
+        """The operator's Google OAuth client (created once in Google Cloud), or None."""
+        try:
+            data = json.loads(Path(self.google_client_path).read_text())
+            if isinstance(data.get('client_id'), str) and isinstance(data.get('client_secret'), str):
+                return data
+        except (OSError, ValueError):
+            pass
+        return None
+
+    def runner(self, kind, actor, **extra):
+        with self.channel_lock:
+            channel = self.agents_channel
+        if not channel:
+            raise LookupError('Assimilis is offline')
+        return channel.request(dict(extra, type=kind, tenant=self.tenant_id(self.hub._scope(actor))), 'req', 30)
+
+    def google_response(self, actor, method, action, body):
+        import base64
+        import hashlib
+        import urllib.parse
+        client = self.google_client()
+        if action == '' and method == 'GET':
+            status = self.runner('google_status', actor) if client and self.agents_channel else {}
+            return 200, {'google': dict(configured=bool(client), connected=bool(status.get('connected')), scopes=status.get('scopes') or [])}
+        if method != 'POST':
+            return 405, {'error': 'method_not_allowed'}
+        if not client:
+            raise LookupError('Google is not set up on this server yet')
+        now = time.time()
+        self.google_pending = {k: v for k, v in self.google_pending.items() if v['expires'] > now}
+        if action == 'start':
+            state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
+            challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')
+            self.google_pending[state] = dict(user=actor['id'], scope=self.hub._scope(actor), verifier=verifier, expires=now + 600)
+            url = 'https://accounts.google.com/o/oauth2/v2/auth?' + urllib.parse.urlencode(dict(
+                client_id=client['client_id'], redirect_uri=GOOGLE_REDIRECT, response_type='code', scope=' '.join(GOOGLE_SCOPES),
+                state=state, code_challenge=challenge, code_challenge_method='S256', access_type='offline', prompt='consent',
+                include_granted_scopes='true'))
+            return 200, {'authorization_url': url}
+        if action == 'finish':
+            if set(body) != {'code', 'state'} or not all(isinstance(body[k], str) and 0 < len(body[k]) <= 8192 for k in body):
+                raise ValueError('Code and state required')
+            pending = self.google_pending.pop(body['state'], None)
+            # Only the same person, in the same workspace, within ten minutes.
+            if not pending or pending['user'] != actor['id'] or pending['scope'] != self.hub._scope(actor):
+                raise PermissionError('This Google sign-in was not started here; start again')
+            result = self.runner('google_exchange', actor, code=body['code'], verifier=pending['verifier'], client_id=client['client_id'],
+                                 client_secret=client['client_secret'], redirect_uri=GOOGLE_REDIRECT)
+            return (200 if result.get('ok') else 502), {'google': dict(connected=bool(result.get('ok')), scopes=result.get('scopes') or [],
+                                                                     error=result.get('error'))}
+        if action == 'disconnect':
+            self.runner('google_disconnect', actor)
+            return 200, {'google': dict(configured=True, connected=False, scopes=[])}
+        return 404, {'error': 'not_found'}
+
     def agent_response(self, actor, method, resource, query, body):
         """Browser routes under /v1/assimilis/."""
+        if resource == 'agent/google' or resource.startswith('agent/google/'):
+            return self.google_response(actor, method, resource[len('agent/google'):].lstrip('/'), body)
         if resource == 'agent/settings':
             scope = query.get('scope', [None])[0]
             if method == 'GET':

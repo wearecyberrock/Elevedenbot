@@ -125,6 +125,71 @@ def read_file(tenant, name, state=STATE):
         return dict(ok=False, error='file unavailable')
 
 
+GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
+
+
+def google_files(tenant, state=STATE):
+    home = state / tenant / 'hermes'
+    return home, home / 'google_token.json', home / 'google_client_secret.json'
+
+
+def google_exchange(tenant, message, state=STATE, post=None):
+    """Trade a one-time Google code for this workspace's token, kept only in its jailed agent home."""
+    if not TENANT.fullmatch(tenant):
+        return dict(ok=False, error='invalid workspace')
+    form = dict(code=message['code'], code_verifier=message['verifier'], client_id=message['client_id'],
+                client_secret=message['client_secret'], redirect_uri=message['redirect_uri'], grant_type='authorization_code')
+    if post is None:
+        import urllib.parse
+        import urllib.request
+
+        def post(url, data):
+            request = urllib.request.Request(url, data=urllib.parse.urlencode(data).encode(), method='POST',
+                                             headers={'Content-Type': 'application/x-www-form-urlencoded'})
+            try:
+                with urllib.request.urlopen(request, timeout=20) as response:
+                    return response.status, json.loads(response.read(65536))
+            except urllib.error.HTTPError as error:
+                return error.code, {}
+    status, token = post(GOOGLE_TOKEN_URL, form)
+    if status != 200 or not token.get('access_token') or not token.get('refresh_token'):
+        return dict(ok=False, error='Google did not grant access (HTTP %s)' % status)
+    home, token_path, secret_path = google_files(tenant, state)
+    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # The format Hermes' google-workspace skill reads (google.oauth2 authorized-user file).
+    expiry = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() + int(token.get('expires_in') or 3600)))
+    for path, content in ((token_path, dict(token=token['access_token'], refresh_token=token['refresh_token'], token_uri=GOOGLE_TOKEN_URL,
+                                            client_id=message['client_id'], client_secret=message['client_secret'],
+                                            scopes=str(token.get('scope') or '').split(), expiry=expiry)),
+                          (secret_path, dict(web=dict(client_id=message['client_id'], client_secret=message['client_secret'],
+                                                      auth_uri='https://accounts.google.com/o/oauth2/v2/auth', token_uri=GOOGLE_TOKEN_URL,
+                                                      redirect_uris=[message['redirect_uri']])))):
+        temp = path.with_suffix('.tmp')
+        temp.write_text(json.dumps(content))
+        os.chmod(temp, 0o600)
+        temp.replace(path)
+    return dict(ok=True, scopes=str(token.get('scope') or '').split())
+
+
+def google_status(tenant, state=STATE):
+    if not TENANT.fullmatch(tenant):
+        return dict(ok=False, error='invalid workspace')
+    _, token_path, _ = google_files(tenant, state)
+    try:
+        token = json.loads(token_path.read_text())
+        return dict(ok=True, connected=bool(token.get('refresh_token')), scopes=token.get('scopes') or [])
+    except (OSError, ValueError):
+        return dict(ok=True, connected=False, scopes=[])
+
+
+def google_disconnect(tenant, state=STATE):
+    if not TENANT.fullmatch(tenant):
+        return dict(ok=False, error='invalid workspace')
+    for path in google_files(tenant, state)[1:]:
+        path.unlink(missing_ok=True)
+    return dict(ok=True, connected=False)
+
+
 def serve(path, limit, runner=run_turn):
     while True:
         try:
@@ -167,6 +232,11 @@ def serve(path, limit, runner=run_turn):
                         scheduler.submit(tenant, message)
                     elif message.get('type') == 'agent_file':
                         send(dict(read_file(tenant, str(message.get('name') or '')), type='agent_file_done', req=message.get('req')))
+                    elif message.get('type') in ('google_exchange', 'google_status', 'google_disconnect'):
+                        kind = message['type']
+                        result = (google_exchange(tenant, message) if kind == 'google_exchange'
+                                  else google_status(tenant) if kind == 'google_status' else google_disconnect(tenant))
+                        send(dict(result, type='google_done', req=message.get('req')))
         except (OSError, ValueError):
             pass
         finally:
