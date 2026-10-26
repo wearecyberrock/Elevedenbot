@@ -63,7 +63,7 @@ def owner_turn(request, workdir):
         prompt = ('%s approved this request in the Wha Gwan workspace. Carry it out carefully, then reply with a short '
                   'WhatsApp-sized report of what you did.\n\nRequest: %s' % (request['who'], request['text']))
     else:
-        prompt = ('You are Eden, %s\'s own assistant, answering in their WhatsApp chat with themselves. Reply in a '
+        prompt = ('You are Assimilis, %s\'s own agent (never call yourself Hermes, Claude, agy or a model name unless asked), answering in their WhatsApp chat with themselves. Reply in a '
                   'few short lines suitable for WhatsApp. Answer and advise; do not change systems, files or '
                   'services in this turn (changes need approval in Wha Gwan).\n\nRecent chat:\n%s\n\nNew message: %s'
                   % (request['who'], history or '(none)', request['text']))

@@ -36,6 +36,8 @@ OWNER_TIMEOUT = 600   # Hermes, agy and Claude Code in turn
 CLIENT_MARK = 'Wha Gwan · '
 # The old ElevEden bot may share a line while it is retired: its replies and its
 # cmd… commands are never requests to us (and answering them would ping-pong).
+# Assimilis is the identity; which agent or model answered is shown only when asked.
+ASKS_ENGINE = re.compile(r'(?i)\b(?:what|which|who)\b.{0,40}\b(?:agent|model|engine|ai|llm|answered|running)\b')
 OLD_BOT = re.compile(r'(?is)^\s*(?:\[eden\]|\[hermes\]|cmd[a-z]*\b)')
 QR_TTL = 60
 NUMBER = re.compile(r'\+[1-9][0-9]{6,14}')
@@ -177,6 +179,7 @@ class LinkService:
         self.locks_lock = threading.Lock()
         self.workers = workers
         self.own_sends = {}
+        self.engines = {}
 
     # Lifecycle.
 
@@ -417,14 +420,16 @@ class LinkService:
         wake = pipeline.OWNER_WAKE.match(text)
         request = (wake[1].strip() if wake else text.strip()) or 'Status report, please.'
         if self.owner_line(state):
-            if commands.is_system_request(request):
+            if ASKS_ENGINE.search(request) and len(request) < 120:
+                reply = pipeline.OWNER_MARK + self.engine_note(account_id)
+            elif commands.is_system_request(request):
                 self.hub.add_owner_request(account_id, request)
                 reply = pipeline.OWNER_MARK + 'Saved. Approve it in Wha Gwan → Wha Gwan System → Requests. Nothing has run yet.'
             else:
                 history = self.hub.conversation_turns(account_id, conversation)[:-1]
                 result = self.owner_agent('owner_turn', text=request, history=history,
                                           who=self.store.user(state['owner_id'])['username'], act=False)
-                reply = self.owner_text(result)
+                reply = self.owner_text(result, account_id)
         else:
             if not state['bot']:
                 return None
@@ -436,13 +441,23 @@ class LinkService:
                 reply = CLIENT_MARK + 'I could not answer just now: ' + str(error)[:200]
         return self.send_text(actor, state, conversation, number, 'self:' + identifier, reply)
 
-    @staticmethod
-    def owner_text(result):
+    def owner_text(self, result, account_id):
+        # Remember who answered; say it only when asked.
+        self.engines[account_id] = dict(engine=result.get('engine'), failed=result.get('failed') or [],
+                                        error=result.get('error'), at=time.time())
         if result.get('ok'):
-            failed = result.get('failed') or []
-            note = ' (after %s failed)' % ', '.join(f.split(':')[0] for f in failed) if failed else ''
-            return pipeline.OWNER_MARK + str(result.get('engine')) + note + '\n' + str(result.get('text'))[:3500]
-        return pipeline.OWNER_ERROR + str(result.get('error') or 'no agent answered')[:300]
+            return pipeline.OWNER_MARK + str(result.get('text'))[:3500]
+        return pipeline.OWNER_ERROR + 'none of my agents could answer just now. Ask "which agent?" for details.'
+
+    def engine_note(self, account_id):
+        last = self.engines.get(account_id)
+        if not last:
+            return 'I am Assimilis. Nothing has run in this chat since I last restarted.'
+        when = time.strftime('%H:%M UTC', time.gmtime(last['at']))
+        if last['engine']:
+            failed = '; '.join(last['failed'])
+            return 'Last answer (%s) came from %s.%s' % (when, last['engine'], ' Before that: ' + failed if failed else '')
+        return 'Last attempt (%s) failed: %s' % (when, str(last['error'])[:300])
 
     def assistant_prompt(self, actor, state):
         """A client's own assistant in their self chat: their business at a glance, nothing else."""
@@ -484,7 +499,7 @@ class LinkService:
             if number:
                 conversation = 'wa:' + number
                 state = self.hub.engine_context(decided['account_id'], conversation)
-                self.send_text(actor, state, conversation, number, 'approved:' + decided['id'], self.owner_text(result))
+                self.send_text(actor, state, conversation, number, 'approved:' + decided['id'], self.owner_text(result, decided['account_id']))
         except Exception:
             log.exception('approved request failed')
 

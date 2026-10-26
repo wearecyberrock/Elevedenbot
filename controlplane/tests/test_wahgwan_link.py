@@ -346,9 +346,14 @@ class OwnerLineTests(LinkEngineTests):
         [request] = agents.inferred
         self.assertEqual((request['type'], request['text'], request['who'], request['act']), ('owner_turn', 'how are the servers?', 'SHAKIRCREATOR', False))
         self.assertEqual(fake.sent[0]['to'], '18765550100')
-        self.assertEqual(fake.sent[0]['text'], 'Assimilis · claude (after hermes, agy failed)\nAll services are up.')
+        self.assertEqual(fake.sent[0]['text'], 'Assimilis · All services are up.')
+        self.own(fake, 'which agent answered that?', 'self-ask')
+        wait(lambda: len(fake.sent) == 2)
+        self.assertIn('came from claude', fake.sent[1]['text'])
+        self.assertIn('hermes: quota', fake.sent[1]['text'])
+        self.assertEqual(len(agents.inferred), 1, 'answered from memory, no agent run')
         # Our reply coming back into the self chat is not a new request, and neither is the old bot.
-        self.own(fake, fake.sent[0]['text'], 'self-echo')
+        self.own(fake, fake.sent[1]['text'], 'self-echo')
         self.own(fake, '[Eden] [Hermes] Received.', 'old-bot')
         self.own(fake, 'cmdshut', 'old-bot-command')
         time.sleep(0.4)
@@ -365,7 +370,7 @@ class OwnerLineTests(LinkEngineTests):
         self.assertEqual((waiting['text'], waiting['status']), ('restart the webui service', 'waiting'))
         self.service.owner_requests_response(self.client, 'POST', waiting['id'], {'approve': True})
         wait(lambda: len(fake.sent) == 2)
-        self.assertEqual((agents.inferred[0]['act'], fake.sent[1]['text']), (True, 'Assimilis · hermes\nRestarted.'))
+        self.assertEqual((agents.inferred[0]['act'], fake.sent[1]['text']), (True, 'Assimilis · Restarted.'))
         with self.assertRaises(ValueError):
             self.service.owner_requests_response(self.client, 'POST', waiting['id'], {'approve': True})
 
