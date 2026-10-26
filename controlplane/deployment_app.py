@@ -24,7 +24,9 @@ class AccountDeployment:
   # Release only enrollment and account controls, never the staged runtime APIs.
   # Every scoped hub route the workspace uses; provider webhooks stay off (no ingress here).
   hub_path=self.application.hub is not None and path.startswith('/v1/wahgwan/') and not path.startswith('/v1/wahgwan/webhooks/')
-  if path not in {'/v1/login','/v1/register','/v1/logout','/v1/me','/v1/invites'} and not (method=='DELETE' and path.startswith('/v1/invites/')) and not hub_path:
+  # Clients save their own AI key; it is encrypted at rest and never returned.
+  key_path=path=='/v1/credentials' or (path.startswith('/v1/credentials/') and method in ('POST','DELETE'))
+  if path not in {'/v1/login','/v1/register','/v1/logout','/v1/me','/v1/invites'} and not (method=='DELETE' and path.startswith('/v1/invites/')) and not hub_path and not key_path:
    return Application.reply(start_response,404,{'error':'not_found'},[('Content-Type','application/json'),('Cache-Control','no-store')])
   forwarded=env.get('HTTP_X_REAL_IP')
   if env.get('REMOTE_ADDR')=='127.0.0.1' and forwarded:

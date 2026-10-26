@@ -261,12 +261,14 @@ class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, Hold
     def status(self, actor):
         user = self._identity(actor)
         scope = None if user.get('role') == 'staff' else self._user_scope(user)
-        count = 0
+        count = linked = 0
         if scope is not None:
             with self._tx() as db:
                 self._dispatch_scope(actor, scope)
                 count = self._pending_count(db, scope)
-        return dict(transports_active=0, customer_runtime_available=False,
+                # Only a linked phone the link service reported as connected counts.
+                linked = db.execute("SELECT COUNT(*) FROM link_state WHERE scope=? AND state='connected'", (scope,)).fetchone()[0]
+        return dict(transports_active=linked, customer_runtime_available=linked > 0,
                     queue_count=count, scope_access=scope is not None,
                     capacity=dict(self.capacity), capacity_basis='configured_not_benchmarked')
 

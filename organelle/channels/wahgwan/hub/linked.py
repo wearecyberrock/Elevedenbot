@@ -303,8 +303,8 @@ class LinkedMethods:
                 raise LookupError('Account unavailable')
             rows = db.execute('''SELECT seq,id,data FROM messages WHERE scope=? AND account_id=? AND conversation_id=? AND seq>?
                                  ORDER BY seq DESC LIMIT ?''', (scope, account_id, conversation_id, after, CHAT_PAGE)).fetchall()
-            delivery = {m: (s, p) for m, s, p in db.execute(
-                'SELECT message_id,status,provider_id FROM outbox WHERE scope=? AND account_id=? AND conversation_id=?',
+            delivery = {m: (s, o) for m, s, o in db.execute(
+                'SELECT message_id,status,id FROM outbox WHERE scope=? AND account_id=? AND conversation_id=?',
                 (scope, account_id, conversation_id))}
             row = db.execute('SELECT data FROM customer_profiles WHERE scope=? AND account_id=? AND conversation_id=?',
                              (scope, account_id, conversation_id)).fetchone()
@@ -314,9 +314,9 @@ class LinkedMethods:
         messages = []
         for seq, identifier, raw in reversed(rows):
             data = json.loads(raw)
-            status = delivery.get(identifier, (None,))[0]
+            status, operation = delivery.get(identifier, (None, None))
             messages.append(dict(seq=seq, id=identifier, origin=_origin(data), text=data.get('text') or '',
-                                 at=data.get('received_at') or data.get('created_at'), delivery=status,
+                                 at=data.get('received_at') or data.get('created_at'), delivery=status, operation_id=operation,
                                  attachments=data.get('attachments') or [], unsupported_type=data.get('unsupported_type')))
         return dict(account_id=account_id, conversation_id=conversation_id, address=address, bot_id=bot_id,
                     messages=messages, profile=self._profile_view(json.loads(row[0]) if row else {}),

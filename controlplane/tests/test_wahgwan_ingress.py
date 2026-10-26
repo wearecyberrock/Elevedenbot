@@ -104,7 +104,13 @@ class IngressHTTPTests(unittest.TestCase):
         self.vault.put(self.users[0], self.accounts[0]['id'], {k: v for k, v in CLOUD.items() if k != 'app_secret'})
         body = json.dumps(inbound('wamid.C')).encode()
         self.assertEqual(self.call('POST', body=body)[0], 403)
-        self.assertEqual(self.call('POST', body=b'x' * (1024 * 1024 + 1))[0], 413)
+        # The server may answer 413 and close before the client has sent the whole
+        # body; a reset connection is the same refusal, seen from the client side.
+        try:
+            status = self.call('POST', body=b'x' * (1024 * 1024 + 1))[0]
+        except (BrokenPipeError, ConnectionResetError):
+            status = 413
+        self.assertEqual(status, 413)
         self.assertEqual(self.hub.messages(self.users[0]), [])
 
     def test_unconfigured_account_and_disabled_ingress_are_not_found(self):

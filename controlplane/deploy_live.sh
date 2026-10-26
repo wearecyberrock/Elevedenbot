@@ -40,7 +40,8 @@ run_tests() {
     for t in runtime/test_*.py; do python3 "$t" >/dev/null || exit 1; done
     node --test webui/tests/test_wahgwan_hub_ui.cjs webui/tests/test_wahgwan_setup.cjs \
       webui/tests/test_owner_gate.mjs webui/tests/test_wahgwan_team.cjs \
-      webui/tests/test_assimilis_auth_ui.cjs organelle/channels/wahgwan/link/test_link.cjs >/dev/null )
+      webui/tests/test_assimilis_auth_ui.cjs webui/tests/test_wahgwan_live.cjs \
+      organelle/channels/wahgwan/link/test_link.cjs >/dev/null )
 }
 
 # Test the exact target commit in a disposable worktree, never in the live tree.

@@ -19,7 +19,9 @@ class DeploymentTests(unittest.TestCase):
    self.assertEqual(request(enabled,'/v1/wahgwan/status',cookie=False)[0],401)
    self.assertEqual(request(enabled,'/v1/wahgwan/status')[0],200)
    self.assertEqual(request(enabled,'/v1/wahgwan/send')[0],404)
-   self.assertEqual(request(enabled,'/v1/credentials')[0],404)
+   # Clients manage their own AI key; other account-service routes stay closed.
+   self.assertEqual(request(enabled,'/v1/credentials')[0],200)
+   self.assertEqual(request(enabled,'/v1/contexts')[0],404)
 
  def test_only_host_scoped_account_cookie_is_admitted_and_logout_closes_both_surfaces(self):
   from deployment_app import build_application
@@ -37,7 +39,8 @@ class DeploymentTests(unittest.TestCase):
    cookie=next(v.split(';')[0] for k,v in headers if k=='Set-Cookie')
    self.assertTrue(cookie.startswith('__Host-assimilis_creator='))
    self.assertEqual(request('GET','/v1/me',cookie=cookie)[1]['user']['role'],'developer')
-   self.assertEqual(request('GET','/v1/credentials',cookie=cookie)[0],404)
+   self.assertEqual(request('GET','/v1/credentials',cookie=cookie)[0],200)
+   self.assertEqual(request('GET','/v1/users',cookie=cookie)[0],404)
    self.assertEqual(request('POST','/v1/contexts',cookie=cookie)[0],404)
    self.assertEqual(request('POST','/v1/logout',cookie=cookie)[1]['trusted_logout_url'],'/assimilis-login')
    self.assertEqual(request('GET','/v1/me',cookie=cookie)[0],401)

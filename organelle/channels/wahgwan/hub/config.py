@@ -190,8 +190,9 @@ class ConfigMethods:
             reasons.append('provider_credential_missing')
         if account.get('connection_status') != 'connected':
             reasons.append('account_not_connected')
-        # No contained customer runtime is wired yet; never report ready.
-        reasons.append('contained_runtime_unavailable')
+        # Linked (QR) lines answer through the link service; other modes have no runtime yet.
+        if account.get('connection_mode') != 'qr':
+            reasons.append('contained_runtime_unavailable')
         return dict(bot_id=bot['id'], ready=not reasons, reasons=reasons)
 
     def runtime_config(self, actor, bot_id):

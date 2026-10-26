@@ -1,0 +1,130 @@
+'use strict';
+// Live chat for a linked phone: real Application, HubStore and LinkService; no network.
+const {test,before,after}=require('node:test');
+const assert=require('node:assert/strict');
+const {spawn}=require('node:child_process');
+const readline=require('node:readline');
+const puppeteer=require('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer');
+let fixture,browser,info;
+before(async()=>{
+ fixture=spawn('/usr/bin/python3',['-B',__dirname+'/wahgwan_live_fixture.py'],{env:process.env,stdio:['ignore','pipe','inherit']});
+ info=await new Promise((resolve,reject)=>{readline.createInterface({input:fixture.stdout}).once('line',line=>resolve(JSON.parse(line)));fixture.once('exit',code=>reject(Error('fixture exit '+code)));});
+ browser=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--ignore-certificate-errors']});
+});
+after(async()=>{if(browser)await browser.close();if(fixture){const exit=new Promise(r=>fixture.once('exit',r));fixture.kill('SIGTERM');await exit;}});
+async function post(path,body){const p=await browser.newPage();await p.goto(info.origin+'/__fixture/login');const result=await p.evaluate(async(path,body)=>(await fetch(path,{method:'POST',body:JSON.stringify(body)})).status,path,body);await p.close();return result;}
+async function state(){const p=await browser.newPage();await p.goto(info.origin+'/__fixture/login');const data=await p.evaluate(async()=>(await fetch('/__fixture/state')).json());await p.close();return data;}
+async function page(width=1440,height=900){
+ const context=await browser.createBrowserContext();const p=await context.newPage();p.setDefaultTimeout(6000);await p.setViewport({width,height});
+ const errors=[];p.on('pageerror',e=>errors.push(e.message));p.errors=errors;
+ await p.goto(info.origin+'/__fixture/login');await p.goto(info.origin+'/wahgwan');
+ await p.waitForFunction(()=>document.body.dataset.ready==='true');
+ await p.select('#account-select',info.account);
+ await p.waitForFunction(()=>document.body.dataset.live==='true'&&document.querySelectorAll('#conversation-list .chat-row').length>=2);
+ return p;
+}
+const open=(p,name)=>p.evaluate(name=>[...document.querySelectorAll('#conversation-list .chat-row')].find(b=>b.textContent.includes(name)).click(),name);
+const bubbles=p=>p.$$eval('#messages .message',es=>es.map(e=>({origin:e.dataset.origin,text:e.querySelector('p').textContent})));
+
+test('chat list shows customers by name with previews, and a chat reads both sides',async()=>{
+ const p=await page();
+ const rows=await p.$$eval('#conversation-list .chat-row',es=>es.map(e=>e.querySelector('.title').textContent+' | '+e.querySelector('.preview').textContent+' | '+e.querySelector('.badges').textContent));
+ assert.deepEqual(rows,['Keisha | AI: Hi! How can we help? | ','Andre | AI: Answer 13 from the AI | Hunt']);
+ await open(p,'Andre');await p.waitForFunction(()=>document.querySelectorAll('#messages .message').length===28);
+ const all=await bubbles(p);
+ assert.deepEqual(all.slice(-2),[{origin:'inbound',text:'Question 13 about the mentorship'},{origin:'ai',text:'Answer 13 from the AI'}]);
+ assert.equal(await p.$eval('#thread-context',e=>e.textContent),'+18765550000 · Jamaica');
+ assert.equal(await p.$eval('#messages .message:last-child .tick',e=>e.getAttribute('aria-label')),'sent');
+ assert.equal(await p.$eval('#messages',e=>Math.abs(e.scrollHeight-e.scrollTop-e.clientHeight)<4),true,'opens at the newest message');
+ assert.deepEqual(p.errors,[]);
+ await p.close();
+});
+
+test('new messages appear without reloading and never yank a reader who scrolled up',async()=>{
+ const p=await page();
+ await open(p,'Andre');await p.waitForFunction(()=>document.querySelectorAll('#messages .message').length>=28);
+ await p.$eval('#messages',e=>{e.scrollTop=0;});
+ assert.equal(await post('/__fixture/inbound',{number:'+18765550000',text:'Are you still there?'}),200);
+ await p.waitForFunction(()=>[...document.querySelectorAll('#messages .message p')].some(e=>e.textContent==='Are you still there?'),{timeout:8000});
+ assert.equal(await p.$eval('#messages',e=>e.scrollTop),0,'stays where the reader is');
+ await p.waitForSelector('#new-messages');await p.click('#new-messages');
+ assert.equal(await p.$eval('#messages',e=>Math.abs(e.scrollHeight-e.scrollTop-e.clientHeight)<4),true);
+ await p.close();
+});
+
+test('owner reply pauses AI, shows as You, and AI can be switched back on',async()=>{
+ const p=await page();
+ await open(p,'Keisha');await p.waitForSelector('#live-text');
+ assert.match(await p.$eval('#live-ai',e=>e.textContent),/AI on/);
+ await p.type('#live-text','Hi Keisha, Shakir here. Calling you now.');
+ await p.keyboard.press('Enter');
+ await p.waitForFunction(()=>[...document.querySelectorAll('#messages .message.human p')].some(e=>e.textContent==='Hi Keisha, Shakir here. Calling you now.'));
+ assert.match(await p.$eval('#live-ai',e=>e.textContent),/AI off/);
+ assert.equal(await p.$eval('#live-text',e=>e.value),'');
+ assert.match(await p.$eval('#conversation-list .chat-row[aria-current=true] .badges',e=>e.textContent),/Human/);
+ assert.ok((await state()).deliveries.includes('approved'),'queued for the send loop');
+ await p.click('#live-ai');
+ await p.waitForFunction(()=>/AI on/.test(document.querySelector('#live-ai').textContent));
+ await p.close();
+});
+
+test('hunt switch and profile edits are saved per customer',async()=>{
+ const p=await page();
+ await open(p,'Keisha');await p.waitForSelector('#live-hunt');
+ assert.equal(await p.$eval('#live-hunt',e=>e.textContent),'Hunt off');
+ await p.click('#live-hunt');await p.waitForFunction(()=>document.querySelector('#live-hunt')?.textContent==='Hunt on');
+ await p.waitForFunction(()=>/Hunt/.test(document.querySelector('#conversation-list .chat-row[aria-current=true] .badges').textContent));
+ await p.click('#live-profile');await p.waitForSelector('#profile-panel');
+ const facts=await p.$$eval('#profile-panel dd',es=>es.map(e=>e.textContent));
+ assert.deepEqual(facts.slice(0,2),['Keisha','United Kingdom']);
+ await p.select('#profile-stage','interested');await p.type('#profile-notes','Wants a callback');
+ await p.click('#profile-form button[type=submit]');
+ await p.waitForFunction(()=>[...document.querySelectorAll('#profile-panel dd')].some(e=>e.textContent==='interested'));
+ assert.equal(await p.$eval('#live-send',e=>{const r=e.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e;}),true,'the profile never covers Send');
+ await p.close();
+});
+
+test('phone layout: chat list, then a full-screen chat with a back button',async()=>{
+ const p=await page(390,844);
+ assert.equal(await p.$eval('.thread',e=>getComputedStyle(e).display),'none');
+ await open(p,'Andre');await p.waitForSelector('#live-text');
+ assert.equal(await p.$eval('.inbox',e=>getComputedStyle(e).display),'none');
+ for(const id of ['#live-send','#live-text','#live-ai'])assert.equal(await p.$eval(id,e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}),true,id+' visible');
+ assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await p.click('#live-actions .back');
+ await p.waitForFunction(()=>getComputedStyle(document.querySelector('.inbox')).display!=='none');
+ await p.close();
+});
+
+test('phones view shows the QR to scan, then the linked number',async()=>{
+ const qr='data:image/png;base64,'+'iVBORw0KGgo'.padEnd(200,'A');
+ const p=await page();
+ await p.evaluate(()=>document.querySelector('#nav [data-view=phones]').click());
+ await p.waitForSelector('#link-start');
+ assert.match(await p.$eval('#link-status',e=>e.textContent),/Not linked/);
+ await p.click('#link-start');
+ await p.waitForFunction(()=>!!document.querySelector('#link-stop'));
+ assert.equal((await state()).link.enabled,true);
+ await post('/__fixture/link',{state:'waiting_for_scan',qr});
+ await p.waitForSelector('#link-qr',{timeout:8000});
+ assert.equal(await p.$eval('#link-qr',e=>e.getAttribute('src')),qr);
+ assert.match(await p.$eval('#link-status',e=>e.textContent),/Scan the QR code/);
+ await post('/__fixture/link',{state:'connected',number:'+18765550100'});
+ await p.waitForFunction(()=>/Linked as \+18765550100/.test(document.querySelector('#link-status')?.textContent||''),{timeout:8000});
+ assert.equal(await p.$('#link-qr'),null,'the QR is gone once linked');
+ await p.close();
+});
+
+test('the client saves their own AI key; it is sent once and never shown again',async()=>{
+ const p=await page();
+ await p.evaluate(()=>document.querySelector('#nav [data-view=bots]').click());
+ await p.waitForSelector('#bot-key');
+ await p.select('#bot-provider','openai');
+ await p.type('#bot-key','sk-fixture-only-key-123');
+ await p.click('#save-key');
+ await p.waitForFunction(()=>/Saved keys: openai/.test(document.querySelector('#key-status')?.textContent||''));
+ assert.equal(await p.$eval('#bot-key',e=>e.value),'');
+ assert.equal(await p.evaluate(()=>document.body.innerHTML.includes('sk-fixture-only-key-123')),false);
+ assert.deepEqual((await state()).credentials.map(c=>c.provider),['openai']);
+ await p.close();
+});

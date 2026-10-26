@@ -299,7 +299,7 @@ class TeamMethods:
             message_id, identifier, now = uuid.uuid4().hex, uuid.uuid4().hex, time.time()
             self._cancel_holds(db,scope,account_id,conversation,now)
             db.execute('INSERT INTO messages (id,scope,account_id,conversation_id,event_id,payload,data) VALUES (?,?,?,?,?,?,?)',
-                       (message_id,*key,payload,json.dumps(dict(message,id=message_id,status='human_reply'))))
+                       (message_id,*key,payload,json.dumps(dict(message,id=message_id,status='human_reply',created_at=now))))
             operation = {k:message[k] for k in ('account_id','bot_id','conversation_id','text','recipient','origin','author_id')}
             operation.update(channel=account['channel'],connection_mode=account['connection_mode'])
             db.execute('INSERT INTO outbox(id,scope,message_id,account_id,conversation_id,status,data,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)',
