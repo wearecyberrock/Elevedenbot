@@ -316,7 +316,8 @@ class Link {
       // The echo of our own send can arrive before sendMessage resolves.
       const queue = this.pending.get(account) || [];
       const index = queue.findIndex(p => p.text === record.body && p.to === record.pn);
-      if (index >= 0) { const [marker] = queue.splice(index, 1); this.ours.add(record.id); marker.seen?.(record.id); return; }
+      if (index >= 0) { const [marker] = queue.splice(index, 1); this.ours.add(record.id); marker.seen?.(record.id); log('echo', {account}); return; }
+      if (queue.length) log('echo_unmatched', {account, pending: queue.length, sameText: queue.some(p => p.text === record.body), samePn: queue.some(p => p.to === record.pn)});
     }
     if (!DIGITS.test(record.pn || '')) { log('inbound_skipped', {account, reason: 'no phone number', via: record.via}); return; }
     if (['ptt', 'audio', 'image'].includes(record.type) && !(record.fromMe && !record.self)) {
@@ -375,6 +376,7 @@ class Link {
       // For @lid chats (self chat and many contacts) sendMessage returns nothing; the echo carries the id.
       if (!sent?.id?._serialized) sent = await Promise.race([echoed, new Promise(resolve => setTimeout(resolve, ECHO_WAIT).unref())]);
       const id = sent?.id?._serialized;
+      log('send', {account, confirmed: !!id});
       if (!id) return {ok: false, definite: false, error: 'no message id'};
       this.ours.add(id);
       if (this.ours.size > 5000) this.ours = new Set([...this.ours].slice(-2500));
