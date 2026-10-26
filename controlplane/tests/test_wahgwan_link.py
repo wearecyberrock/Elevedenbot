@@ -708,6 +708,29 @@ class AgentTests(LinkEngineTests):
         self.assertEqual((exchange['tenant'], exchange['code'], exchange['client_secret']), ('burmonte', 'c0de', 'csecret'))
         self.assertNotIn('csecret', json.dumps(data), 'the client secret never goes back to the browser')
 
+    def test_tool_keys_and_mcp_servers_reach_only_this_workspaces_run(self):
+        fake = self.parallel()
+        self.store.save_credential(self.client, 'openai', 'sk-fixture-agent-key-0000')
+        self.hub.set_agent_settings(self.client, dict(provider='openai', model='gpt-4.1-mini'))
+        status, data = self.service.agent_response(self.client, 'POST', 'agent/tool-keys', {}, dict(name='AGENTMAIL_API_KEY', key='am_fixture_key_123'))
+        self.assertEqual(status, 200)
+        listed = self.service.agent_response(self.client, 'GET', 'agent/tool-keys', {}, {})[1]['tool_keys']
+        self.assertEqual([k['name'] for k in listed if k['saved']], ['AGENTMAIL_API_KEY'])
+        self.assertNotIn('am_fixture_key_123', json.dumps(listed), 'keys are never shown again')
+        with self.assertRaises(ValueError):
+            self.service.agent_response(self.client, 'POST', 'agent/settings', {}, dict(mcp_servers={'x': dict(command='bash')}))
+        self.service.agent_response(self.client, 'POST', 'agent/settings', {}, dict(mcp_servers={'notes': dict(npm='@acme/notes-mcp')}))
+        self.service.agent_turn(self.client, 'Email my supplier')
+        wait(lambda: any(m['type'] == 'agent_turn' for m in fake.inferred))
+        [turn] = [m for m in fake.inferred if m['type'] == 'agent_turn']
+        job = turn['job']
+        self.assertEqual(job['tool_env'], {'AGENTMAIL_API_KEY': 'am_fixture_key_123'})
+        self.assertEqual(job['mcp_servers'], {'notes': dict(command='npx', args=['-y', '@acme/notes-mcp'])})
+        self.assertIn('email/agentmail', job['optional_skills'])
+        self.assertIn('mcp', job['toolsets'])
+        self.service.agent_response(self.client, 'DELETE', 'agent/tool-keys/AGENTMAIL_API_KEY', {}, {})
+        self.assertEqual(self.store.tool_env(self.client['id']), {})
+
     def test_schedule_times_are_local_and_move_forward(self):
         import datetime
         nxt = self.hub.next_run

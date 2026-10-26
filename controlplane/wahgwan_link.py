@@ -27,6 +27,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'organelle/channels/wahgwan'))
 from engine import commands, pipeline  # noqa: E402
+import assimilis_tools  # noqa: E402
 
 log = logging.getLogger('wahgwan.link')
 MAX_LINE = 2 * 1024 * 1024
@@ -374,7 +375,11 @@ class LinkService:
         primary, fallbacks = attempts[0], attempts[1:]
         job = dict(provider=primary['provider'], model=primary['model'], key=primary['key'], fallbacks=fallbacks,
                    toolsets=settings['toolsets'], system=self.agent_prompt(actor, scope, settings), history=history,
-                   text=text, identity=self.tenant_id(scope), max_iterations=12)
+                   text=text, identity=self.tenant_id(scope), max_iterations=12,
+                   # This person's tool keys (AgentMail, fal.ai, Notion, …), the workspace's MCP servers and the
+                   # Hermes optional skills Assimilis adds: they exist only inside this sandboxed run.
+                   tool_env=self.store.tool_env(actor['id']), optional_skills=list(assimilis_tools.OPTIONAL_SKILLS),
+                   mcp_servers=assimilis_tools.hermes_mcp_config(settings.get('mcp_servers') or {}))
         req = secrets.token_hex(12)
         self.agent_jobs[req] = dict(scope=scope, source=source, notify=notify, at=time.time())
         channel.send(dict(type='agent_turn', req=req, tenant=self.tenant_id(scope), job=job))
@@ -492,6 +497,24 @@ class LinkService:
 
     def agent_response(self, actor, method, resource, query, body):
         """Browser routes under /v1/assimilis/."""
+        if resource == 'agent/tool-keys':
+            if method == 'GET':
+                saved = {k['name']: k['updated_at'] for k in self.store.tool_keys(actor)}
+                catalog = [dict(name=name, label=label, use=use, url=url, saved=name in saved)
+                           for name, (label, use, url) in assimilis_tools.TOOL_KEYS.items()]
+                extra = [dict(name=name, label=name, use='Key for your own MCP server', url=None, saved=True)
+                         for name in saved if name not in assimilis_tools.TOOL_KEYS]
+                return 200, {'tool_keys': catalog + extra}
+            if method == 'POST':
+                if not isinstance(body, dict) or set(body) != {'name', 'key'}:
+                    raise ValueError('Name and key required')
+                self.store.save_tool_key(actor, body['name'], body['key'])
+                return 200, {'tool_key': dict(name=body['name'], saved=True)}
+        if resource.startswith('agent/tool-keys/') and method == 'DELETE':
+            self.store.delete_tool_key(actor, resource[len('agent/tool-keys/'):])
+            return 200, {'tool_key': dict(name=resource[len('agent/tool-keys/'):], saved=False)}
+        if resource == 'agent/settings' and method == 'POST' and isinstance(body, dict) and 'mcp_servers' in body:
+            body = dict(body, mcp_servers=assimilis_tools.mcp_servers(body['mcp_servers']))
         if resource == 'agent/google-client':
             return self.google_client_response(actor, method, body)
         if resource == 'agent/google' or resource.startswith('agent/google/'):

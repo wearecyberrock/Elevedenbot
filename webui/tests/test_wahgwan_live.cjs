@@ -201,3 +201,21 @@ test('the creator saves the Google client once, then a client chooses what Assim
  assert.equal(await c.$eval('#agent-google-section', e => e.open && e.getBoundingClientRect().height > 0), true, 'Google is visible without opening Model and keys');
  await c.close();
 });
+
+test('a client saves a tool key (never shown again) and adds an MCP server', async () => {
+ const p = await browser.createBrowserContext().then(c => c.newPage());
+ p.setDefaultTimeout(8000); await p.setViewport({width: 1280, height: 1000});
+ await p.goto(info.origin + '/__fixture/login'); await p.goto(info.origin + '/wahgwan');
+ await p.waitForFunction(() => document.body.dataset.ready === 'true');
+ await p.click('#nav [data-view=agent]');
+ await p.waitForSelector('#tool-list [data-tool=AGENTMAIL_API_KEY] input');
+ await p.evaluate(() => { document.getElementById('agent-tools').open = true; document.getElementById('agent-mcp').open = true; });
+ await p.type('#tool-list [data-tool=AGENTMAIL_API_KEY] input', 'am_fixture_browser_key');
+ await p.click('#tool-list [data-tool=AGENTMAIL_API_KEY] button');
+ await p.waitForFunction(() => /Saved/.test(document.querySelector('#tool-list [data-tool=AGENTMAIL_API_KEY]').textContent));
+ assert.doesNotMatch(await p.content(), /am_fixture_browser_key/);
+ await p.type('#mcp-name', 'everything'); await p.select('#mcp-kind', 'npm'); await p.type('#mcp-target', '@modelcontextprotocol/server-everything');
+ await p.click('#mcp-form button[type=submit]');
+ await p.waitForFunction(() => /npm @modelcontextprotocol\/server-everything/.test(document.querySelector('#mcp-list').textContent));
+ await p.close();
+});

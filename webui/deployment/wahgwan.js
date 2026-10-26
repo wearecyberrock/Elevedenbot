@@ -738,7 +738,7 @@
   if(!canEdit()||off.has('agent'))return;
   const generation=epoch;
   try{
-   if(full){agentMessages=[];agentCursor=0;const {settings}=await api('assimilis/agent/settings');if(generation!==epoch)return;agentSettings=settings;renderAgentSettings();loadSchedules();}
+   if(full){agentMessages=[];agentCursor=0;const {settings}=await api('assimilis/agent/settings');if(generation!==epoch)return;agentSettings=settings;renderAgentSettings();loadSchedules();loadToolKeys();renderMcp();}
    const {messages}=await api('assimilis/agent/messages?after='+agentCursor);if(generation!==epoch)return;
    if(messages.length){agentMessages.push(...messages);agentCursor=messages[messages.length-1].seq;}
    agentWaiting=agentMessages.length>0&&agentMessages[agentMessages.length-1].role==='user';
@@ -775,6 +775,63 @@
    fallbacks:fb.filter(([p,m])=>p.value&&m.value.trim()).map(([p,m])=>({provider:p.value,model:m.value.trim()}))});agentSettings=settings;renderAgentSettings();renderAgent();}catch(error){report(error);}};
   box.append(save,el('p','Keys are saved once in Bots → your API key, and are never shown again.','muted'));
   const google=el('section',undefined,'google-card');google.id='agent-google';$('agent-google-body').replaceChildren(google);loadGoogle();
+ }
+ // Tools and keys: a saved key switches that Hermes tool or skill on for this person's Assimilis.
+ async function loadToolKeys(){
+  const box=$('agent-tools-body');if(!box)return;
+  try{const {tool_keys}=await api('assimilis/agent/tool-keys');box.replaceChildren(el('p','Save a key and Assimilis can use that service straight away. Keys are encrypted, used only inside your own sandbox, and never shown again.','muted'));
+   const list=el('div',undefined,'tool-list');list.id='tool-list';
+   for(const tool of tool_keys){
+    const row=el('article',undefined,'tool-row');row.dataset.tool=tool.name;
+    const info=el('div');info.append(el('strong',tool.label),el('small',' '+tool.use,'muted'));
+    if(tool.url){const link=el('a','Get a key');link.href=tool.url;link.target='_blank';link.rel='noopener noreferrer';info.append(' · ',link);}
+    row.append(info);
+    if(tool.saved){
+     const off=el('button','Remove');off.type='button';off.onclick=async()=>{try{await api('assimilis/agent/tool-keys/'+encodeURIComponent(tool.name),'DELETE',{});loadToolKeys();}catch(error){report(error);}};
+     row.append(el('span','Saved','tag'),off);
+    }else{
+     const input=el('input');input.type='password';input.autocomplete='new-password';input.maxLength=8192;input.placeholder=tool.name;input.setAttribute('aria-label',tool.label+' key');input.setAttribute('data-lpignore','true');
+     const save=el('button','Save');save.type='button';save.onclick=async()=>{const key=input.value.trim();if(!key)return;try{await api('assimilis/agent/tool-keys','POST',{name:tool.name,key});input.value='';loadToolKeys();}catch(error){input.value='';report(error);}};
+     row.append(input,save);
+    }
+    list.append(row);
+   }
+   box.append(list);
+   const custom=el('form');custom.id='tool-custom';
+   const name=field(custom,'Key for your own MCP server (name starts with MCP_)','tool-custom-name');name.placeholder='MCP_NOTES';name.pattern='MCP_[A-Z0-9_]{1,40}';
+   const value=field(custom,'Value','tool-custom-value');value.type='password';value.autocomplete='new-password';
+   const add=el('button','Save key');add.type='submit';custom.append(add);
+   custom.onsubmit=async event=>{event.preventDefault();try{await api('assimilis/agent/tool-keys','POST',{name:name.value.trim(),key:value.value.trim()});value.value='';name.value='';loadToolKeys();}catch(error){value.value='';report(error);}};
+   box.append(custom);
+  }catch(error){if(error.status!==404)report(error);}
+ }
+ // MCP servers: online (https) servers, or npm packages run with npx inside the sandbox.
+ function renderMcp(){
+  const box=$('agent-mcp-body');if(!box||!agentSettings)return;
+  const servers=Object.assign({},agentSettings.mcp_servers||{});
+  box.replaceChildren(el('p','Add MCP servers to give Assimilis new tools. An online server is an https address; a package is an npm name such as @modelcontextprotocol/server-everything. Use ${MCP_NAME} in a header for a key saved in Tools and keys.','muted'));
+  if(!(agentSettings.toolsets||[]).includes('mcp'))box.append(el('p','MCP is switched off for this workspace by an administrator.','muted'));
+  const list=el('div',undefined,'schedule-list');list.id='mcp-list';
+  const save=async next=>{try{const {settings}=await api('assimilis/agent/settings','POST',{mcp_servers:next});agentSettings=settings;renderMcp();}catch(error){report(error);}};
+  for(const [name,server] of Object.entries(servers)){
+   const row=el('article',undefined,'schedule');row.append(el('strong',name),el('p',server.url||('npm '+server.npm+' '+(server.args||[]).join(' ')),'muted'));
+   const del=el('button','Remove');del.type='button';del.className='delete-schedule';del.onclick=()=>{const next=Object.assign({},servers);delete next[name];save(next);};
+   row.append(del);list.append(row);
+  }
+  if(!Object.keys(servers).length)list.append(el('p','No MCP servers yet.','muted'));
+  box.append(list);
+  const form=el('form');form.id='mcp-form';
+  const name=field(form,'Name','mcp-name');name.pattern='[a-z0-9][a-z0-9_-]{0,31}';name.placeholder='notes';
+  const kind=field(form,'Type','mcp-kind','select');option(kind,'url','Online server (https)');option(kind,'npm','npm package');
+  const target=field(form,'Address or package','mcp-target');target.maxLength=500;
+  const extra=field(form,'Header (optional, for example Authorization: Bearer ${MCP_NOTES})','mcp-extra');extra.required=false;extra.maxLength=520;
+  kind.onchange=()=>{form.querySelector('label[for=mcp-extra]').textContent=kind.value==='url'?'Header (optional, for example Authorization: Bearer ${MCP_NOTES})':'Arguments (optional, separated by spaces)';};
+  const add=el('button','Add MCP server','primary');add.type='submit';form.append(add);
+  form.onsubmit=event=>{event.preventDefault();const next=Object.assign({},servers);let server;
+   if(kind.value==='url'){server={url:target.value.trim()};const h=extra.value.trim();if(h){const i=h.indexOf(':');if(i<1)return report(Error('Write the header as Name: value'));server.headers={[h.slice(0,i).trim()]:h.slice(i+1).trim()};}}
+   else{server={npm:target.value.trim()};const a=extra.value.trim();if(a)server.args=a.split(/\s+/);}
+   next[name.value.trim()]=server;save(next);};
+  box.append(form);
  }
  // Schedules: at a set time, ask Assimilis something, or send a WhatsApp message to someone in your chats.
  const weekdays=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
@@ -844,7 +901,7 @@
  });
  $('agent-text')?.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();$('agent-form').requestSubmit();}});
  // Creators and admins: which tools each workspace's agent may use.
- const agentTools=['web','file','code_execution','terminal','vision','image_gen','video_gen','tts','stt','skills','todo','memory','session_search','cronjob'];
+ const agentTools=['web','browser','file','code_execution','terminal','vision','image_gen','video_gen','tts','stt','skills','todo','memory','session_search','cronjob','mcp'];  // same as hub AGENT_TOOLSETS
  async function loadAgentPolicy(box){
   try{const {workspaces}=await api('assimilis/agent/workspaces');box.replaceChildren(el('h2','Client agents'),el('p','Tools each workspace’s Assimilis may use. Every agent runs in its own locked-down sandbox and can never change this server.','muted'));
    for(const w of workspaces){

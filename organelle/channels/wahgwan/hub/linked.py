@@ -23,11 +23,12 @@ AUTO_FIELDS = {
 CHAT_PAGE = 300
 # Assimilis agent for clients: the tools they get unless an admin changes it. Host and
 # owner powers (computer use, delegation, connections) are never offered to clients.
-AGENT_TOOLSETS = ('web', 'file', 'code_execution', 'terminal', 'vision', 'image_gen', 'video_gen', 'tts', 'stt',
-                  'skills', 'todo', 'memory', 'session_search', 'cronjob')
-AGENT_DEFAULTS = dict(enabled=True, provider=None, model='', fallbacks=[],
-                      toolsets=['web', 'file', 'code_execution', 'terminal', 'vision', 'image_gen', 'skills', 'todo',
-                                'memory', 'session_search'])
+# 'mcp' = the workspace's own MCP servers.
+AGENT_TOOLSETS = ('web', 'browser', 'file', 'code_execution', 'terminal', 'vision', 'image_gen', 'video_gen', 'tts', 'stt',
+                  'skills', 'todo', 'memory', 'session_search', 'cronjob', 'mcp')
+AGENT_DEFAULTS = dict(enabled=True, provider=None, model='', fallbacks=[], mcp_servers={},
+                      toolsets=['web', 'browser', 'file', 'code_execution', 'terminal', 'vision', 'image_gen', 'video_gen',
+                                'tts', 'stt', 'skills', 'todo', 'memory', 'session_search', 'mcp'])
 
 
 # The lead went away or ended the chat: never chase (rules from the old bot's check-ups).
@@ -351,7 +352,8 @@ class LinkedMethods:
         from .config import PROVIDERS
         scope = self._agent_scope(actor, scope)
         admin = self._identity(actor).get('role') in ('developer', 'admin')
-        allowed = {'provider', 'model', 'fallbacks'} | ({'toolsets', 'enabled'} if admin else set())
+        # mcp_servers is validated by the accounts service (controlplane/assimilis_tools.py) before it reaches here.
+        allowed = {'provider', 'model', 'fallbacks', 'mcp_servers'} | ({'toolsets', 'enabled'} if admin else set())
         if not isinstance(data, dict) or set(data) - allowed:
             raise ValueError('Unknown or not permitted agent setting')
         if data.get('provider') not in (None, *PROVIDERS) or not isinstance(data.get('model', ''), str) or len(data.get('model', '')) > 128:
@@ -363,6 +365,8 @@ class LinkedMethods:
             raise ValueError('Up to two fallbacks, each a provider and a model')
         if 'toolsets' in data and (not isinstance(data['toolsets'], list) or set(data['toolsets']) - set(AGENT_TOOLSETS)):
             raise ValueError('Unknown tool')
+        if 'mcp_servers' in data and (not isinstance(data['mcp_servers'], dict) or len(data['mcp_servers']) > 8):
+            raise ValueError('At most 8 MCP servers')
         if 'enabled' in data and type(data['enabled']) is not bool:
             raise ValueError('Enabled must be Boolean')
         with self._tx() as db:

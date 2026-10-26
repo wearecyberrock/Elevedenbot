@@ -166,14 +166,14 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
   self.audit(a,'credential.save',provider)
  def credentials(self,actor):
   a=self.user(actor['id'])
-  with self.db() as d:return [dict(r) for r in d.execute('SELECT provider,label,updated_at FROM credentials WHERE user_id=?',(a['id'],))]
+  with self.db() as d:return [dict(r) for r in d.execute("SELECT provider,label,updated_at FROM credentials WHERE user_id=? AND provider NOT LIKE 'tool:%'",(a['id'],))]
  def credential_env(self,uid,provider=None):
   """Request-local selected key. Legacy calls infer only an unambiguous key."""
   self.user(uid)
   if provider is not None and provider not in PROVIDERS:raise ValueError('Unsupported provider')
   with self.db() as d:
    if provider is None:
-    rows=d.execute('SELECT provider FROM credentials WHERE user_id=?',(uid,)).fetchall()
+    rows=d.execute("SELECT provider FROM credentials WHERE user_id=? AND provider NOT LIKE 'tool:%'",(uid,)).fetchall()
     if not rows:return {}
     if len(rows)!=1:raise ValueError('Select a provider explicitly')
     provider=rows[0]['provider']
@@ -181,6 +181,27 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
   if not r:raise PermissionError('Selected provider credential unavailable')
   cipher=r['cipher']
   return {PROVIDERS[provider]:self.aes.decrypt(cipher[:12],cipher[12:],f'{uid}:{provider}'.encode()).decode()}
+ # Assimilis tool keys (AgentMail, fal.ai, Notion, …): same vault, rows named tool:<ENV NAME>.
+ def save_tool_key(self,actor,name,key):
+  from assimilis_tools import tool_key_name
+  a=self.user(actor['id']);row='tool:'+tool_key_name(name)
+  if not isinstance(key,str) or not 1<=len(key.strip())<=8192 or any(c in key for c in '\r\n\x00'):raise ValueError('Invalid key')
+  nonce=secrets.token_bytes(12);cipher=nonce+self.aes.encrypt(nonce,key.strip().encode(),f'{a["id"]}:{row}'.encode())
+  with self.db() as d:d.execute('INSERT OR REPLACE INTO credentials VALUES(?,?,?,?,?)',(a['id'],row,'',cipher,time.time()))
+  self.audit(a,'tool_key.save',name)
+ def tool_keys(self,actor):
+  a=self.user(actor['id'])
+  with self.db() as d:return [dict(name=r['provider'][5:],updated_at=r['updated_at']) for r in d.execute("SELECT provider,updated_at FROM credentials WHERE user_id=? AND provider LIKE 'tool:%' ORDER BY provider",(a['id'],))]
+ def tool_env(self,uid):
+  """Trusted: every tool key this person saved, for their own sandboxed agent run only."""
+  self.user(uid)
+  with self.db() as d:rows=d.execute("SELECT provider,cipher FROM credentials WHERE user_id=? AND provider LIKE 'tool:%'",(uid,)).fetchall()
+  return {r['provider'][5:]:self.aes.decrypt(r['cipher'][:12],r['cipher'][12:],f'{uid}:{r["provider"]}'.encode()).decode() for r in rows}
+ def delete_tool_key(self,actor,name):
+  from assimilis_tools import tool_key_name
+  a=self.user(actor['id'])
+  with self.db() as d:d.execute('DELETE FROM credentials WHERE user_id=? AND provider=?',(a['id'],'tool:'+tool_key_name(name)))
+  self.audit(a,'tool_key.delete',name)
  def delete_credential(self,actor,provider):
   a=self.user(actor['id'])
   with self.db() as d:d.execute('DELETE FROM credentials WHERE user_id=? AND provider=?',(a['id'],provider))

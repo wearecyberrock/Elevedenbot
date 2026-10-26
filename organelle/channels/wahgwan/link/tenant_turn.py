@@ -15,6 +15,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import shutil
 import sys
 import time
 
@@ -24,6 +25,10 @@ KEY_ENV = {'openai': 'OPENAI_API_KEY', 'openrouter': 'OPENROUTER_API_KEY', 'anth
            'gemini': 'GEMINI_API_KEY'}
 # Never available to a client, whatever the policy says: host and owner powers.
 DENIED = {'computer_use', 'delegation', 'kanban', 'connections', 'yuanbao', 'x_search'}
+# Tool keys never override how this sandbox itself runs.
+RESERVED_ENV = ('HOME', 'HERMES_', 'XDG_', 'PATH', 'PYTHON', 'LD_', 'TMPDIR', 'SUDO', 'TOOL_GATEWAY', 'CONNECTOR_GATEWAY')
+# Command-line tools Assimilis installs for skills (agentmail, …), read-only inside the sandbox.
+TOOLS_BIN = '/opt/assimilis-tools/node/bin'
 
 
 def route(provider):
@@ -45,18 +50,26 @@ def main(agent_dir):
     home, workspace = root / 'hermes', root / 'workspace'
     for path in (home, workspace, home / 'memories'):
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    toolsets = [t for t in job.get('toolsets', []) if t not in DENIED]
+    toolsets = [t for t in job.get('toolsets', []) if t not in DENIED and t != 'mcp']
+    servers = (job.get('mcp_servers') or {}) if 'mcp' in job.get('toolsets', []) else {}
+    tool_env = {k: v for k, v in (job.get('tool_env') or {}).items()
+                if isinstance(k, str) and isinstance(v, str) and k.isupper() and not k.startswith(RESERVED_ENV)}
+    secrets_ = [v for v in (job['key'], *(f['key'] for f in job.get('fallbacks') or []), *tool_env.values()) if len(v) >= 8]
     # The client's own config: their tools, memory on, commands run in their workspace only.
     (home / 'config.yaml').write_text(
         'memory:\n  memory_enabled: true\n  user_profile_enabled: true\n'
         'compression:\n  enabled: true\n'
         'agent:\n  max_api_retries: 1\n'
-        'terminal:\n  backend: local\n  cwd: %s\n' % workspace)
+        'terminal:\n  backend: local\n  cwd: %s\n' % workspace
+        # The workspace's own MCP servers; JSON is valid YAML. ${KEY} in headers comes from its tool keys.
+        + ('mcp_servers: %s\n' % json.dumps(servers) if servers else ''))
     before = {p.name for p in workspace.iterdir()}
     keys = [dict(provider=job['provider'], model=job['model'], key=job['key'])] + list(job.get('fallbacks') or [])
     os.environ.clear()
+    os.environ.update(tool_env)
     os.environ.update(HOME=str(root), HERMES_HOME=str(home), XDG_CACHE_HOME=str(root / 'cache'), TMPDIR='/tmp',
-                      PATH='/usr/bin:/bin', HERMES_NONINTERACTIVE='1', HERMES_SKIP_ENV='1', PYTHONDONTWRITEBYTECODE='1')
+                      PATH=TOOLS_BIN + ':/usr/bin:/bin', HERMES_NONINTERACTIVE='1', HERMES_SKIP_ENV='1',
+                      PYTHONDONTWRITEBYTECODE='1', npm_config_cache=str(root / 'cache' / 'npm'), npm_config_update_notifier='false')
     os.chdir(workspace)
     sys.path.insert(0, agent_dir)
     logging.disable(logging.CRITICAL)
@@ -72,6 +85,21 @@ def main(agent_dir):
             sync_skills(quiet=True)
     except Exception as error:
         stage(root, 'skill sync skipped: %s' % type(error).__name__)
+    optional = Path(agent_dir) / 'optional-skills'
+    for name in job.get('optional_skills') or []:
+        # Assimilis' chosen Hermes optional skills (AgentMail, Excel and PowerPoint authoring, …), once each.
+        source, target = optional / name, home / 'skills' / name
+        if source.is_dir() and not target.exists() and '..' not in name:
+            shutil.copytree(source, target)
+    if servers:
+        try:
+            from tools.mcp_tool_discovery import discover_mcp_tools
+            with contextlib.redirect_stdout(io.StringIO()):
+                found = discover_mcp_tools()
+            toolsets += ['mcp-' + name for name in servers]
+            stage(root, 'mcp: %d tools from %d servers' % (len(found), len(servers)))
+        except Exception as error:
+            stage(root, 'mcp unavailable: %s' % type(error).__name__)
     failures = []
     for attempt in keys[:3]:
         # Tools such as image generation read the provider key from the environment.
@@ -93,14 +121,14 @@ def main(agent_dir):
             text = result.get('final_response') if isinstance(result, dict) else None
             if result.get('failed') or not isinstance(text, str) or not text.strip():
                 raise RuntimeError(str(result.get('error') or 'no reply'))
-            for key in (k['key'] for k in keys):
+            for key in secrets_:
                 text = text.replace(key, '***')
             made = sorted(p.name for p in workspace.iterdir() if p.name not in before and p.is_file())
             return dict(ok=True, text=text.strip(), engine='%s/%s' % (attempt['provider'], attempt['model']),
                         files=made, failed=failures)
         except Exception as error:
             message = str(error) or type(error).__name__
-            for key in (k['key'] for k in keys):
+            for key in secrets_:
                 message = message.replace(key, '***')
             failures.append('%s/%s: %s' % (attempt['provider'], attempt['model'], message[:160]))
         finally:

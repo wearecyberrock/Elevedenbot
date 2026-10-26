@@ -225,3 +225,6 @@ body[data-view=agent] .agent-view{display:flex;flex-direction:column;max-width:9
 .setup-steps{display:grid;gap:6px;padding-left:20px;margin:10px 0}.copy-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.copy-row code{overflow-wrap:anywhere;background:var(--raised);padding:3px 8px;border-radius:6px}
 .copy-row button{min-height:30px;padding:2px 12px;font-size:12px}.google-parts{border:1px solid var(--line,#ffffff22);border-radius:12px;padding:10px 14px;display:grid;gap:6px;margin:10px 0}.google-parts label{display:flex;gap:8px;align-items:center}
 #google-client-form .primary,#agent-google .primary{background:var(--green);border-color:var(--green);color:#fff;margin-top:10px}
+.tool-list{display:grid;gap:8px;margin:10px 0}.tool-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;background:var(--raised);border-radius:12px;padding:8px 12px}
+.tool-row input{min-width:0;width:220px}.tool-row small{display:inline}.tool-row button{min-height:32px;padding:2px 12px;font-size:12px}#mcp-form .primary{background:var(--green);border-color:var(--green);color:#fff;margin-top:10px}
+@media(max-width:640px){.tool-row{grid-template-columns:1fr}.tool-row input{width:100%}}

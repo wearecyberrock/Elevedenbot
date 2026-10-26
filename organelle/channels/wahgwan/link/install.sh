@@ -34,6 +34,17 @@ install -m 644 "$here/deploy/assimilis-owner-agent.service" /etc/systemd/system/
 install -m 644 "$here/deploy/assimilis-parallel.service" /etc/systemd/system/assimilis-parallel.service
 # Document, spreadsheet and slide libraries for the agents' skills (Assimilis runtime).
 "$venv/bin/python" -m pip install -q --disable-pip-version-check python-docx openpyxl python-pptx pypdf reportlab >/dev/null
+# Hermes optional tools for client agents, at the versions Hermes pins: MCP, web search backends,
+# image/video generation, voices, YouTube transcripts, plus the AgentMail SDK. A constraints file
+# from the current environment keeps everything already installed exactly as it is.
+"$venv/bin/python" -m pip freeze --exclude-editable > /tmp/assimilis-constraints.txt
+"$venv/bin/python" -m pip install -q --disable-pip-version-check -c /tmp/assimilis-constraints.txt \
+  mcp==2.0.0 httpx2==2.12.0 starlette==1.3.1 exa-py==2.10.2 firecrawl-py==4.17.0 parallel-web==0.4.2 ddgs==9.16.0 \
+  fal-client==0.13.1 edge-tts==7.2.7 elevenlabs==1.59.0 youtube-transcript-api==1.2.4 agentmail==2.0.18 >/dev/null
+rm -f /tmp/assimilis-constraints.txt
+# Command-line tools skills call (read-only inside the sandboxes): AgentMail CLI, MCP helper.
+install -d -m 755 /opt/assimilis-tools/node
+npm install -g --silent --no-fund --no-audit --prefix /opt/assimilis-tools/node agentmail-cli@1.9.0 mcporter@0.14.3 >/dev/null
 # Google Workspace skill (Gmail, Calendar, Drive, Docs, Sheets, Slides): the versions Hermes pins.
 "$venv/bin/python" -m pip install -q --disable-pip-version-check google-api-python-client==2.194.0 google-auth==2.55.1 \
   google-auth-oauthlib==1.3.1 google-auth-httplib2==0.3.1 >/dev/null
