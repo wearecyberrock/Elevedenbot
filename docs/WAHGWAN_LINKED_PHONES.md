@@ -27,6 +27,18 @@ Incoming messages: the link service puts its own listener in the WhatsApp Web pa
 
 While the old ElevEden bot shares a number, the engine ignores `[Eden]` replies and `cmd…` commands. Send `cmdshut` in the self chat so the old bot stops answering on that number.
 
+## Voice, images, follow-ups and agent sends
+
+- **Voice notes and images** are read before replying, with the line owner's own keys in fallback order. Voice uses
+  OpenAI Whisper or Gemini; images use OpenAI, OpenRouter, Anthropic or Gemini. They are stored as `[Voice note] …` or
+  `[Image] …`. Without a usable key they say they were not read.
+- **Follow-ups** are per bot and off by default (Bots → "Follow up quiet leads after N minutes"). There is one follow-up
+  after N quiet minutes. In hunt mode there are two: the first at N/2, the second 3N later. Never after bye, no thanks or
+  stop, never after sleep, busy or later, never in quiet or ignored chats or during a handoff, and only within 12 hours.
+- **Agent sends:** `assimilis-send --to +number --text "…" [--image file]` (root) sends from the creator's or an admin's
+  own connected line. Scheduling is left to the agents' own cron.
+- **Identity:** owner replies say `Assimilis · …`. Ask "which agent/model answered?" to see the engine and what failed.
+
 ## Link a phone
 
 1. Sign in to https://elevedenbot.tech/wahgwan as the owner of that line (a client, or the creator for their own line).
