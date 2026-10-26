@@ -1,0 +1,11 @@
+{
+  "name": "assimilis-wahgwan-link",
+  "private": true,
+  "description": "Wha Gwan linked phones: WhatsApp Web sessions and AI calls for the accounts service",
+  "license": "UNLICENSED",
+  "main": "link.cjs",
+  "dependencies": {
+    "qrcode": "1.5.4",
+    "whatsapp-web.js": "1.34.7"
+  }
+}

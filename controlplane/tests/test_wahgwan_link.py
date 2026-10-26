@@ -63,7 +63,7 @@ class FakeLink:
         self.sock.close()
 
 
-def wait(condition, timeout=5):
+def wait(condition, timeout=10):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if condition():
@@ -233,6 +233,23 @@ class LinkEngineTests(unittest.TestCase):
         self.assertEqual(call('POST', '/v1/wahgwan/hunt', dict(account_id=account, conversation_id='wa:+18765550000', on=True))[1]['hunt']['hunt'], True)
         self.assertEqual(call('GET', '/v1/wahgwan/chat', query='account_id=' + account)[0], 400)
         self.assertEqual(call('GET', '/v1/wahgwan/webhooks/whatsapp/x')[0], 404)
+
+    def test_end_to_end_with_the_real_node_link_service(self):
+        import subprocess
+        script = ROOT / 'organelle/channels/wahgwan/link/fixture_link.cjs'
+        process = subprocess.Popen(['node', str(script), str(self.path), str(self.path.parent)], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(process.wait, 5)
+        self.addCleanup(process.terminate)
+        lines = []
+        reader = threading.Thread(target=lambda: lines.extend(line for line in process.stdout), daemon=True)
+        reader.start()
+        wait(lambda: any('"sent"' in line for line in lines), timeout=15)
+        sent = json.loads(next(line for line in lines if '"sent"' in line))['sent']
+        self.assertEqual(sent, dict(to='18765550000@c.us', text='It is USD 150 for four weeks. Want to start?'))
+        wait(lambda: [m['delivery'] for m in self.chat()['messages']] == [None, 'provider_accepted'])
+        wait(lambda: self.chat()['profile']['interest'] == 'mentorship')
+        self.assertEqual(self.hub.link_status(self.client, self.account['id'])['number'], '+18765550100')
 
     def test_country_comes_from_the_longest_calling_code(self):
         self.assertEqual(country_for('+18765550000'), 'Jamaica')

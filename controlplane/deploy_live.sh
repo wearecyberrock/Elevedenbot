@@ -40,7 +40,7 @@ run_tests() {
     for t in runtime/test_*.py; do python3 "$t" >/dev/null || exit 1; done
     node --test webui/tests/test_wahgwan_hub_ui.cjs webui/tests/test_wahgwan_setup.cjs \
       webui/tests/test_owner_gate.mjs webui/tests/test_wahgwan_team.cjs \
-      webui/tests/test_assimilis_auth_ui.cjs >/dev/null )
+      webui/tests/test_assimilis_auth_ui.cjs organelle/channels/wahgwan/link/test_link.cjs >/dev/null )
 }
 
 # Test the exact target commit in a disposable worktree, never in the live tree.
@@ -85,6 +85,7 @@ services() {
   local list=()
   grep -qE '^(controlplane|organelle)/' <<<"$changed" && list+=(assimilis-accounts)
   grep -qE '^webui/deployment/owner-gate' <<<"$changed" && list+=(assimilis-webui-gate)
+  grep -qE '^organelle/channels/wahgwan/link/' <<<"$changed" && systemctl cat assimilis-wahgwan-link >/dev/null 2>&1 && list+=(assimilis-wahgwan-link)
   # Static UI files and tests are read per request; anything else in webui/ needs a restart.
   [ -n "$(grep -E '^webui/' <<<"$changed" | grep -vE '^webui/(deployment/[^/]+\.(js|css|html)|deployment/owner-gate\.mjs|tests/)' || true)" ] && list+=(assimilis-webui)
   printf '%s\n' "${list[@]}"

@@ -1,0 +1,44 @@
+# Wha Gwan linked phones: WhatsApp Web sessions and AI calls.
+# Installed by organelle/channels/wahgwan/link/install.sh. Its own user; it can
+# reach the network but not the account store, the vault or anyone's home.
+[Unit]
+Description=Wha Gwan linked phones (WhatsApp Web sessions and AI calls)
+After=network-online.target assimilis-accounts.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=assimilis-link
+Group=assimilis-link
+StateDirectory=assimilis-wahgwan-link
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/assimilis-wahgwan-link
+Environment=HOME=/var/lib/assimilis-wahgwan-link
+Environment=LINK_STATE=/var/lib/assimilis-wahgwan-link
+Environment=LINK_SOCKET=/run/assimilis-wahgwan-link/accounts.sock
+Environment=NODE_PATH=/opt/assimilis-wahgwan-link/node_modules
+Environment=PUPPETEER_SKIP_DOWNLOAD=1
+Environment=CHROME=/usr/bin/google-chrome
+UnsetEnvironment=OPENAI_API_KEY ANTHROPIC_API_KEY OPENROUTER_API_KEY GEMINI_API_KEY GOOGLE_API_KEY
+ExecStart=/usr/bin/node /opt/assimilis/organelle/channels/wahgwan/link/link.cjs
+Restart=always
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/assimilis-wahgwan-link
+InaccessiblePaths=-/var/lib/assimilis-controlplane -/opt/Elevedenbot -/root -/var/backups
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+MemoryMax=2G
+TasksMax=1024
+
+[Install]
+WantedBy=multi-user.target

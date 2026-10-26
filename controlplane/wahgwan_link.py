@@ -406,7 +406,8 @@ class LinkService:
             self.hub.set_link_state(account_id, 'connected', detail=str(error)[:200])
             return None
         operation = self.reply(actor, state, conversation, number, 'ai:' + identifier, text[:4096], approve=bot.get('auto_reply', True))
-        threading.Thread(target=self.update_profile, args=(actor, state, conversation, turns), daemon=True).start()
+        # The reply is already queued for the send loop; the profile can follow on this worker.
+        self.update_profile(actor, state, conversation, turns + [dict(role='assistant', text=text)])
         return operation
 
     def update_profile(self, actor, state, conversation, turns):
