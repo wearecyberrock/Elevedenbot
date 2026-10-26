@@ -10,6 +10,7 @@ const path = require('node:path');
 const MAX_LINE = 2 * 1024 * 1024;
 const INFER_TIMEOUT = 60000;   // one Hermes turn
 const RESTART_DELAY = 15000;
+const CHECK_INTERVAL = 15000;
 const ACCOUNT = /^[0-9a-f]{32}$/;
 const DIGITS = /^[1-9][0-9]{6,14}$/;
 
@@ -82,8 +83,8 @@ async function infer(request, hermes) {
 // isNewMsg, which current WhatsApp Web no longer sets, so we watch new messages
 // by time, resolve @lid ids to phone numbers and recognise the owner's self chat.
 const WATCH = async since => {
-  const existing = window.__wahgwanWatch;
-  if (existing) { existing.since = since; return 'already'; }
+  // Re-checks must not move the window forward past messages still being handled.
+  if (window.__wahgwanWatch) return 'already';
   const collections = window.require('WAWebCollections'), me = window.require('WAWebUserPrefsMeUser');
   const state = window.__wahgwanWatch = {since, seen: new Set()};
   const kinds = new Set(['chat', 'image', 'video', 'document', 'audio', 'ptt', 'sticker', 'location', 'vcard']);
@@ -193,6 +194,9 @@ class Link {
     });
     // Clients without a browser page (tests) report the same records directly.
     client.on('wahgwan_record', record => this.record(account, record));
+    // The library's 'ready' event is not reliable on current WhatsApp Web, and a page
+    // reload drops our listener. Check the page itself and (re)attach as needed.
+    entry.timer = setInterval(() => this.check(account, entry).catch(() => {}), CHECK_INTERVAL);
     client.initialize().catch(error => {
       log('initialize_failed', {account, error: error.message});
       this.write({type: 'state', account, state: 'failed', detail: 'Could not start WhatsApp Web. Retrying.'});
@@ -213,12 +217,31 @@ class Link {
     const entry = this.clients.get(account);
     if (entry) {
       entry.stopping = true;
+      clearInterval(entry.timer);
       this.clients.delete(account);
       try { if (logout && entry.ready) await entry.client.logout(); } catch (error) { log('logout_failed', {account, error: error.message}); }
       try { await entry.client.destroy(); } catch {}
     }
     if (logout) fs.rmSync(path.join(this.stateDir, 'sessions', 'session-' + account), {recursive: true, force: true});
     this.write({type: 'state', account, state: 'disconnected', detail: logout ? 'Unlinked' : 'Stopped'});
+  }
+
+  async check(account, entry) {
+    const page = entry.client.pupPage;
+    if (entry.stopping || !page || page.isClosed()) return;
+    const me = await page.evaluate(() => {
+      try {
+        if (window.require('WAWebSocketModel').Socket.state !== 'CONNECTED') return null;
+        return window.require('WAWebUserPrefsMeUser').getMaybeMePnUser()?.user || null;
+      } catch { return null; }
+    });
+    if (!me) return;
+    if (!entry.ready) {
+      entry.ready = true; entry.number = me;
+      this.write({type: 'state', account, state: 'connected', ...(DIGITS.test(me) ? {number: '+' + me} : {})});
+      log('ready', {account, via: 'check'});
+    }
+    await this.watch(account, entry);
   }
 
   async watch(account, entry) {
@@ -229,7 +252,8 @@ class Link {
       entry.exposed = true;
     }
     // A minute of overlap so nothing sent during startup is missed; ids are de-duplicated.
-    log('watch', {account, result: await page.evaluate(WATCH, Math.floor(Date.now() / 1000) - 60)});
+    const result = await page.evaluate(WATCH, Math.floor(Date.now() / 1000) - 60);
+    if (result !== 'already') log('watch', {account, result});
   }
 
   record(account, record) {

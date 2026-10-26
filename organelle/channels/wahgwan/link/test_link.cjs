@@ -149,3 +149,20 @@ test('a send counts as accepted as soon as its echo appears, even if sendMessage
     assert.equal(h.received.filter(m => m.type === 'inbound').length, 0, 'the echo is not forwarded as a message');
   } finally { await h.close(); }
 });
+
+test('a connected page is noticed and watched even when the library never says ready', async () => {
+  const h = await harness();
+  try {
+    const calls = [];
+    h.send({type: 'accounts', accounts: [ACCOUNT]});
+    const client = await until(() => h.clients[0]);
+    client.pupPage = {isClosed: () => false, exposeFunction: async name => calls.push('expose:' + name),
+      evaluate: async (fn, arg) => { calls.push(arg === undefined ? 'check' : 'watch'); return arg === undefined ? '18765550100' : (calls.filter(c => c === 'watch').length > 1 ? 'already' : 'attached'); }};
+    const entry = h.link.clients.get(ACCOUNT);
+    await h.link.check(ACCOUNT, entry);
+    await h.link.check(ACCOUNT, entry);
+    assert.deepEqual(await until(() => h.received.find(m => m.state === 'connected')), {type: 'state', account: ACCOUNT, state: 'connected', number: '+18765550100'});
+    assert.equal(h.received.filter(m => m.state === 'connected').length, 1, 'connected is reported once');
+    assert.deepEqual(calls, ['check', 'expose:onWahgwanRecord', 'watch', 'check', 'watch'], 'exposed once, re-attached on every check');
+  } finally { await h.close(); }
+});
