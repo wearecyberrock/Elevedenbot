@@ -146,15 +146,17 @@ const WATCH = async since => {
     try { const found = await window.WWebJS.enforceLidAndPnRetrieval(value); return found?.phone ? user(found.phone) : null; }
     catch { return null; }
   };
+  // Current WhatsApp Web message ids have no _serialized; their string form is the id.
+  const key = message => message.id._serialized || String(message.id);
   const handle = async message => {
     try {
-      if (!message?.id || message.t < state.since || state.seen.has(message.id._serialized)) return;
+      if (!message?.id || message.t < state.since || state.seen.has(key(message))) return;
       if (message.type === 'ciphertext') { message.once('change:type', () => handle(message)); return; }
       if (!kinds.has(message.type)) return;
       const fromMe = !!message.id.fromMe, chat = fromMe ? message.to : message.from, chatId = id(chat);
       if (!chatId || !/@(c\.us|lid)$/.test(chatId) || message.isStatusV3 || message.broadcast) return;
-      state.seen.add(message.id._serialized);
-      await window.onWahgwanRecord({id: message.id._serialized, fromMe, self: fromMe && isMe(chat), pn: await phone(chat),
+      state.seen.add(key(message));
+      await window.onWahgwanRecord({id: key(message), fromMe, self: fromMe && isMe(chat), pn: await phone(chat),
         via: chatId.split('@')[1], body: message.type === 'chat' ? (message.body || '') : (message.caption || ''),
         type: message.type, t: message.t, name: fromMe ? null : (message.notifyName || null), forwarded: !!message.isForwarded});
     } catch (error) { window.onWahgwanRecord({error: String(error).slice(0, 120)}); }

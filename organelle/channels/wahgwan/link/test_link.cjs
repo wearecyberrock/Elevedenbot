@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
-const {Link, infer, turns, mediaText} = require('./link.cjs');
+const {Link, infer, turns, mediaText, WATCH} = require('./link.cjs');
 const rec = (id, pn, body, extra = {}) => ({id, pn, body, type: 'chat', t: Math.floor(Date.now() / 1000), via: 'c.us', fromMe: false, self: false, ...extra});
 
 const ACCOUNT = 'a'.repeat(32);
@@ -213,4 +213,25 @@ test('when sendMessage returns nothing (an @lid chat), the echo provides the id'
     h.send({type: 'send', op: 'lid', account: ACCOUNT, to: '18765550100', text: 'hello me'});
     assert.deepEqual(await until(() => h.received.find(m => m.op === 'lid')), {type: 'sent', op: 'lid', ok: true, provider_id: 'lid-echo'});
   } finally { await h.close(); }
+});
+
+test('the page listener handles current WhatsApp ids (no _serialized), @lid senders and the self chat', async () => {
+  let handler; const records = [];
+  const wid = (user, server) => ({_serialized: user + '@' + server, user});
+  const msgId = text => ({fromMe: false, toString: () => 'false_' + text});
+  global.window = {require: name => name === 'WAWebCollections' ? {Msg: {on: (event, fn) => { handler = fn; }}}
+    : {getMaybeMeLidUser: () => wid('999', 'lid'), getMaybeMePnUser: () => wid('18765550100', 'c.us')},
+    WWebJS: {enforceLidAndPnRetrieval: async () => ({phone: wid('18768127690', 'c.us')})},
+    onWahgwanRecord: async record => { records.push(record); }};
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    assert.equal(await WATCH(now - 60), 'attached');
+    await handler({id: msgId('a'), t: now, type: 'chat', body: 'hi', from: wid('555', 'lid'), to: wid('999', 'lid'), notifyName: 'Dre'});
+    await handler({id: {...msgId('b'), fromMe: true, toString: () => 'true_b'}, t: now, type: 'chat', body: 'note', from: wid('999', 'lid'), to: wid('999', 'lid')});
+    await handler({id: msgId('a'), t: now, type: 'chat', body: 'hi', from: wid('555', 'lid')});
+    await handler({id: msgId('c'), t: now - 600, type: 'chat', body: 'old', from: wid('555', 'lid')});
+    await handler({id: msgId('d'), t: now, type: 'gp2', from: wid('1', 'g.us')});
+    assert.deepEqual(records.map(r => [r.id, r.pn, r.self, r.body]), [['false_a', '18768127690', false, 'hi'], ['true_b', '18765550100', true, 'note']]);
+    assert.equal(await WATCH(now), 'already');
+  } finally { delete global.window; }
 });
