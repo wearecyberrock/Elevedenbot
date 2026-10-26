@@ -774,7 +774,7 @@
   save.onclick=async()=>{try{const {settings}=await api('assimilis/agent/settings','POST',{provider:provider.value||null,model:model.value.trim(),
    fallbacks:fb.filter(([p,m])=>p.value&&m.value.trim()).map(([p,m])=>({provider:p.value,model:m.value.trim()}))});agentSettings=settings;renderAgentSettings();renderAgent();}catch(error){report(error);}};
   box.append(save,el('p','Keys are saved once in Bots → your API key, and are never shown again.','muted'));
-  const google=el('section',undefined,'google-card');google.id='agent-google';box.append(google);loadGoogle();
+  const google=el('section',undefined,'google-card');google.id='agent-google';$('agent-google-body').replaceChildren(google);loadGoogle();
  }
  // Schedules: at a set time, ask Assimilis something, or send a WhatsApp message to someone in your chats.
  const weekdays=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
@@ -816,7 +816,7 @@
  }
  async function loadGoogle(){
   const box=$('agent-google');if(!box)return;
-  try{const {google}=await api('assimilis/agent/google');box.replaceChildren(el('h3','Google'));
+  try{const {google}=await api('assimilis/agent/google');box.replaceChildren();
    if(!google.configured){box.append(el('p','Google is not set up on this server yet. Ask your administrator.','muted'));return;}
    const names={files:'Docs, Sheets and Slides that Assimilis makes',documents:'all your Docs, Sheets and Slides',gmail:'Gmail (read and send)',calendar:'Calendar'};
    box.append(el('p',google.connected?'Connected. Assimilis can use: '+(google.parts.length?google.parts.map(p=>names[p]).join(', '):'your Google files')+'.':'Choose what Assimilis may use in your Google account. You can change it later.','muted'));

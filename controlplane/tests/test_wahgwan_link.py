@@ -193,6 +193,7 @@ class LinkEngineTests(unittest.TestCase):
         wait(lambda: self.chat()['profile']['memory'].get('stage') == 'pricing')
         memory_call = [m for m in fake.inferred if 'JSON only' in m['system']][0]
         self.assertEqual([t['role'] for t in memory_call['messages']], ['user'], 'one transcript message ending with the customer')
+        wait(lambda: len(self.chat()['messages']) >= 2)  # the first reply is in the chat history before the customer answers
         self.inbound(fake, 'ok', identifier='m2')
         wait(lambda: len(fake.sent) == 2)
         replies = [m for m in fake.inferred if 'JSON only' not in m['system']]

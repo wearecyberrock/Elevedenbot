@@ -35,7 +35,6 @@ INFER_TIMEOUT = 150   # Hermes may try a main provider and two fallbacks
 OWNER_TIMEOUT = 600   # Hermes, agy and Claude Code in turn
 CLIENT_MARK = 'Wha Gwan · '
 # Google for each workspace's Assimilis: Gmail, Calendar, Drive, Docs, Sheets and Slides.
-GOOGLE_CLIENT = '/var/lib/assimilis-controlplane/google-client.json'
 GOOGLE_REDIRECT = 'https://elevedenbot.tech/wahgwan-oauth-callback'
 GOOGLE_ORIGIN = 'https://elevedenbot.tech'
 _G = 'https://www.googleapis.com/auth/'
@@ -217,7 +216,8 @@ class LinkService:
         self.channel = self.owner_channel = self.agents_channel = None
         self.agent_jobs = {}
         self.google_pending = {}
-        self.google_client_path = GOOGLE_CLIENT
+        # Beside the account store (/var/lib/assimilis-controlplane in production), so tests never touch it.
+        self.google_client_path = str(Path(store.root) / 'google-client.json')
         self.channel_lock = threading.Lock()
         self.qr = {}
         self.stop_event = threading.Event()

@@ -198,5 +198,6 @@ test('the creator saves the Google client once, then a client chooses what Assim
  await c.waitForSelector('#agent-google input[data-part=gmail]');
  assert.deepEqual(await c.$$eval('#agent-google input[data-part]', es => es.map(e => e.dataset.part)), ['documents', 'gmail', 'calendar']);
  assert.equal(await c.$('#google-setup'), null, 'clients never see the Google client setup');
+ assert.equal(await c.$eval('#agent-google-section', e => e.open && e.getBoundingClientRect().height > 0), true, 'Google is visible without opening Model and keys');
  await c.close();
 });
