@@ -2,7 +2,7 @@
 
 HES is a manhwa-style life "System" for Assimilis users: stats graded E to SSS and beyond, quests, abilities and a profile card. It fills itself from WhatsApp, the web UI and agent turns. It grows through **modules**, which are data, not code, so the agent can add trackers ("stop eating X") at runtime.
 
-Design plan: `C:\Users\shaki\.claude\plans\twinkly-seeking-crown.md`. The rest of this file is the **contract** shared by the store (`organelle/hes`), the accounts-service wiring (`controlplane/hes_api.py`, `wahgwan_link.py`) and the page (`webui/deployment/hes.*`).
+Design plan: `PLAN.md` (approved; start there). Build status and what is left: `HANDOFF.md`. The rest of this file is the **contract** shared by the store (`organelle/hes`), the accounts-service wiring (`controlplane/hes_api.py`, `wahgwan_link.py`) and the page (`webui/deployment/hes.*`).
 
 ## Rules
 - **Dependencies:** standard-library Python 3.12 only. The accounts service is sandboxed: no network, `connect()` blocked, `TasksMax=32`, `MemoryMax=256M`.
