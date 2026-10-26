@@ -7,7 +7,8 @@
  const canEdit = () => user && ['developer','admin','client'].includes(user.role);
  const el = (tag, text, className) => {const node = document.createElement(tag); if(text !== undefined) node.textContent = text; if(className) node.className = className; return node;};
  function option(select, value, label) {const node = el('option',label); node.value = value; select.append(node);}
- function field(form, label, id, type = 'input') {const caption = el('label',label); caption.htmlFor = id; const input = el(type); input.id = id; input.required = true; if(type === 'input') input.maxLength = 160; form.append(caption,input); return input;}
+ // autocomplete off everywhere: the API-key box made browsers pour the saved login (SHAKIRCREATOR) into nearby fields.
+ function field(form, label, id, type = 'input') {const caption = el('label',label); caption.htmlFor = id; const input = el(type); input.id = id; input.required = true; if(type === 'input') input.maxLength = 160; if(type !== 'select') input.autocomplete = 'off'; input.setAttribute('data-lpignore','true'); form.append(caption,input); return input;}
  function details(target, title) {const box=el('details'), form=el('form'); box.append(el('summary',title),form); $(target).append(box); return form;}
  function saveDraft() {if($('draft') && selected) {const value={conversation:$('conversation').value,text:$('draft').value}; drafts.set(JSON.stringify([selected,botId]),value); conversationDrafts.set(JSON.stringify([selected,botId,value.conversation]),value.text);}}
  function changeConversation(id) {saveDraft(); invalidate(); busy=false; $('conversation').value=id; $('draft').value=conversationDrafts.get(JSON.stringify([selected,botId,id])) || ''; saveDraft();updateQueue();renderMessages();renderSetup();loadConnection();}
@@ -323,62 +324,75 @@
   const status=el('p',botConfig?configNotice:'Loading bot settings…','muted');status.id='config-status';status.setAttribute('role','status');panel.append(status);
   if(!botConfig)return;
   const {bot,capability,versions}=botConfig,revision=bot.revision,disabled=configBusy;
-  const ready=el('p',capability.ready?'Ready':'Not ready: '+capability.reasons.map(r=>reasonText[r]||r).join(' · '),'notice');ready.id='bot-readiness';panel.append(ready);
-  panel.append(el('p','Live playbook: version '+bot.approved_version+(bot.playbook_version!==bot.approved_version?' · Draft version '+bot.playbook_version+' waiting for approval':''),'muted'));
-  const text=field(panel,'Playbook draft (saved as a new version, not live until approved)','playbook-draft','textarea');text.maxLength=65536;text.required=false;text.value=bot.playbook;
+  // Grouped, collapsible sections; which ones you closed is remembered in this browser only.
+  const closed=(()=>{try{return JSON.parse(localStorage.getItem('wahgwan.closedSections')||'[]');}catch{return [];}})();
+  const section=title=>{const box=el('details',undefined,'settings-section');box.open=!closed.includes(title);box.append(el('summary',title));
+   box.ontoggle=()=>{const now=new Set(closed);box.open?now.delete(title):now.add(title);try{localStorage.setItem('wahgwan.closedSections',JSON.stringify([...now]));}catch{}};
+   panel.append(box);return box;};
+  let target=panel;
+  target=section('Status & playbook');
+  const ready=el('p',capability.ready?'Ready':'Not ready: '+capability.reasons.map(r=>reasonText[r]||r).join(' · '),'notice');ready.id='bot-readiness';target.append(ready);
+  target.append(el('p','Live playbook: version '+bot.approved_version+(bot.playbook_version!==bot.approved_version?' · Draft version '+bot.playbook_version+' waiting for approval':''),'muted'));
+  const text=field(target,'Playbook draft (saved as a new version, not live until approved)','playbook-draft','textarea');text.maxLength=65536;text.required=false;text.value=bot.playbook;
   const save=el('button','Save as new draft');save.id='save-playbook';save.type='button';save.disabled=disabled;
-  save.onclick=()=>saveBotConfig('playbook',{revision,playbook:text.value});panel.append(save);
-  if(bot.playbook_version!==bot.approved_version){const approve=el('button','Approve draft v'+bot.playbook_version);approve.id='approve-playbook';approve.type='button';approve.disabled=disabled;approve.onclick=()=>saveBotConfig('approve',{revision,version:bot.playbook_version});panel.append(approve);}
+  save.onclick=()=>saveBotConfig('playbook',{revision,playbook:text.value});target.append(save);
+  if(bot.playbook_version!==bot.approved_version){const approve=el('button','Approve draft v'+bot.playbook_version);approve.id='approve-playbook';approve.type='button';approve.disabled=disabled;approve.onclick=()=>saveBotConfig('approve',{revision,version:bot.playbook_version});target.append(approve);}
   const older=versions.filter(v=>v.version!==bot.approved_version);
   if(older.length){
-   const pick=field(panel,'Restore an earlier version','restore-version','select');pick.required=false;
+   const pick=field(target,'Restore an earlier version','restore-version','select');pick.required=false;
    for(const v of older)option(pick,String(v.version),'Version '+v.version);
    const restore=el('button','Make this version live');restore.id='restore-playbook';restore.type='button';restore.disabled=disabled;
-   restore.onclick=()=>saveBotConfig('approve',{revision,version:Number(pick.value)});panel.append(restore);
+   restore.onclick=()=>saveBotConfig('approve',{revision,version:Number(pick.value)});target.append(restore);
   }
-  const provider=field(panel,'AI provider (uses your own saved key)','bot-provider','select');provider.required=false;
+  target=section('AI provider, keys & fallbacks');
+  const provider=field(target,'AI provider (uses your own saved key)','bot-provider','select');provider.required=false;
   for(const [value,label]of [['','None'],['openai','OpenAI'],['anthropic','Anthropic'],['openrouter','OpenRouter'],['gemini','Gemini']])option(provider,value,label);
   provider.value=bot.provider||'';
-  const model=field(panel,'Model name','bot-model');model.required=false;model.maxLength=128;model.value=bot.model||'';model.placeholder='for example gpt-4.1-mini, claude-haiku-4-5 or gemini-2.5-flash';
+  const model=field(target,'Model name','bot-model');model.required=false;model.maxLength=128;model.value=bot.model||'';model.placeholder='for example gpt-4.1-mini, claude-haiku-4-5 or gemini-2.5-flash';
   if(botConfig.keys){
    const saved=botConfig.keys;
-   const keyStatus=el('p',saved.length?'Saved keys: '+saved.join(', ')+'. Keys are encrypted and never shown again.':'No AI key saved yet. The bot cannot answer until you save one.','muted');keyStatus.id='key-status';panel.append(keyStatus);
-   const key=field(panel,'Your API key for the provider above (replaces any saved one)','bot-key');key.type='password';key.required=false;key.autocomplete='off';key.spellcheck=false;key.maxLength=8192;
+   const keyStatus=el('p',saved.length?'Saved keys: '+saved.join(', ')+'. Keys are encrypted and never shown again.':'No AI key saved yet. The bot cannot answer until you save one.','muted');keyStatus.id='key-status';target.append(keyStatus);
+   const key=field(target,'Your API key for the provider above (replaces any saved one)','bot-key');key.type='password';key.required=false;key.autocomplete='new-password';key.name='provider-api-key';key.spellcheck=false;key.maxLength=8192;
    const saveKey=el('button','Save key');saveKey.id='save-key';saveKey.type='button';saveKey.disabled=disabled;
    saveKey.onclick=async()=>{const value=key.value.trim(),name=provider.value;key.value='';if(!value||!name){report(Error('Choose the provider, then paste its key.'));return;}
     configBusy=true;renderBotConfig();try{await api('credentials/'+encodeURIComponent(name),'POST',{key:value,label:'Wha Gwan'});}catch(error){report(error);}finally{configBusy=false;await loadBotConfig('Key saved for '+name+'.');}};
-   panel.append(saveKey);
+   target.append(saveKey);
   }
   // Fallbacks run in order through Hermes when the main provider fails, each with your own saved key.
   const fallbackFields=[0,1].map(index=>{
    const current=(bot.fallbacks||[])[index]||{};
-   const fp=field(panel,'Fallback '+(index+1)+' provider','bot-fallback-provider-'+index,'select');fp.required=false;
+   const fp=field(target,'Fallback '+(index+1)+' provider','bot-fallback-provider-'+index,'select');fp.required=false;
    for(const [value,label]of [['','None'],['openai','OpenAI'],['anthropic','Anthropic'],['openrouter','OpenRouter'],['gemini','Gemini']])option(fp,value,label);fp.value=current.provider||'';
-   const fm=field(panel,'Fallback '+(index+1)+' model','bot-fallback-model-'+index);fm.required=false;fm.maxLength=128;fm.value=current.model||'';
+   const fm=field(target,'Fallback '+(index+1)+' model','bot-fallback-model-'+index);fm.required=false;fm.maxLength=128;fm.value=current.model||'';
    return [fp,fm];
   });
-  const followUp=field(panel,'Follow up quiet leads after this many minutes (0 = off; hunt mode follows up sooner, twice)','bot-follow-up');followUp.type='number';followUp.min='0';followUp.max='1440';followUp.required=false;followUp.value=String(bot.follow_up_minutes||0);
-  const testNumbers=field(panel,'Testing: reply only to these numbers (one per line, +country code; empty = everyone)','bot-test-numbers','textarea');testNumbers.required=false;testNumbers.value=(bot.reply_only_to||[]).join('\n');
-  const autoLabel=el('label');const auto=el('input');auto.type='checkbox';auto.id='bot-auto-reply';auto.checked=bot.auto_reply!==false;autoLabel.append(auto,' Send AI replies automatically (off: each reply waits for your approval)');panel.append(autoLabel);
-  const huntText=field(panel,'Hunt mode playbook (used in chats where Hunt is on; empty = built-in closer style)','bot-hunt','textarea');huntText.required=false;huntText.maxLength=20000;huntText.value=bot.hunt_playbook||'';
-  const daily=field(panel,'Daily allowance (USD, limit only; spend tracking not connected)','bot-daily');daily.type='number';daily.min='0';daily.step='0.01';daily.value=String(bot.daily_allowance_usd);
-  const task=field(panel,'Per-task allowance (USD)','bot-task');task.type='number';task.min='0';task.step='0.01';task.value=String(bot.task_allowance_usd);
-  const holdLabel=el('label');const hold=el('input');hold.type='checkbox';hold.id='bot-hold';hold.checked=bot.hold_enabled;holdLabel.append(hold,' Send a holding message while customers wait for staff');panel.append(holdLabel);
-  const holdMinutes=field(panel,'Minutes between holding messages','bot-hold-minutes');holdMinutes.type='number';holdMinutes.min='1';holdMinutes.max='1440';holdMinutes.value=String(bot.hold_minutes);
-  const holdText=field(panel,'Holding message wording ({ref} = reference; empty = built-in message)','bot-hold-text','textarea');holdText.required=false;holdText.maxLength=1000;holdText.value=bot.hold_text||'';
-  const enabledLabel=el('label');const enabled=el('input');enabled.type='checkbox';enabled.id='bot-enabled';enabled.checked=bot.enabled;enabledLabel.append(enabled,' Bot switched on (off stops unsent AI replies)');panel.append(enabledLabel);
+  target=section('Follow-ups, hunt & replies');
+  const followUp=field(target,'Follow up quiet leads after this many minutes (0 = off; hunt mode follows up sooner, twice)','bot-follow-up');followUp.type='number';followUp.min='0';followUp.max='1440';followUp.required=false;followUp.value=String(bot.follow_up_minutes||0);
+  const testNumbers=field(target,'Testing: reply only to these numbers (one per line, +country code; empty = everyone)','bot-test-numbers','textarea');testNumbers.required=false;testNumbers.value=(bot.reply_only_to||[]).join('\n');
+  const autoLabel=el('label');const auto=el('input');auto.type='checkbox';auto.id='bot-auto-reply';auto.checked=bot.auto_reply!==false;autoLabel.append(auto,' Send AI replies automatically (off: each reply waits for your approval)');target.append(autoLabel);
+  const huntText=field(target,'Hunt mode playbook (used in chats where Hunt is on; empty = built-in closer style)','bot-hunt','textarea');huntText.required=false;huntText.maxLength=20000;huntText.value=bot.hunt_playbook||'';
+  target=section('Budget, holding message & on/off');
+  const daily=field(target,'Daily allowance (USD, limit only; spend tracking not connected)','bot-daily');daily.type='number';daily.min='0';daily.step='0.01';daily.value=String(bot.daily_allowance_usd);
+  const task=field(target,'Per-task allowance (USD)','bot-task');task.type='number';task.min='0';task.step='0.01';task.value=String(bot.task_allowance_usd);
+  const holdLabel=el('label');const hold=el('input');hold.type='checkbox';hold.id='bot-hold';hold.checked=bot.hold_enabled;holdLabel.append(hold,' Send a holding message while customers wait for staff');target.append(holdLabel);
+  const holdMinutes=field(target,'Minutes between holding messages','bot-hold-minutes');holdMinutes.type='number';holdMinutes.min='1';holdMinutes.max='1440';holdMinutes.value=String(bot.hold_minutes);
+  const holdText=field(target,'Holding message wording ({ref} = reference; empty = built-in message)','bot-hold-text','textarea');holdText.required=false;holdText.maxLength=1000;holdText.value=bot.hold_text||'';
+  const enabledLabel=el('label');const enabled=el('input');enabled.type='checkbox';enabled.id='bot-enabled';enabled.checked=bot.enabled;enabledLabel.append(enabled,' Bot switched on (off stops unsent AI replies)');target.append(enabledLabel);
   const settings=el('button','Save settings');settings.id='save-settings';settings.type='button';settings.disabled=disabled;
   settings.onclick=()=>saveBotConfig('settings',{revision,provider:provider.value||null,model:model.value.trim(),enabled:enabled.checked,daily_allowance_usd:Number(daily.value),task_allowance_usd:Number(task.value),hold_enabled:hold.checked,hold_minutes:Number(holdMinutes.value),hold_text:holdText.value.trim()||null,auto_reply:auto.checked,hunt_playbook:huntText.value,
    fallbacks:fallbackFields.filter(([fp,fm])=>fp.value&&fm.value.trim()).map(([fp,fm])=>({provider:fp.value,model:fm.value.trim()})),
    follow_up_minutes:Math.max(0,Math.min(1440,Number(followUp.value)||0)),
-   reply_only_to:testNumbers.value.split(/\s+/).map(n=>n.trim()).filter(Boolean)});panel.append(settings);
-  const cloneLabel=field(panel,'Duplicate as (new bot name)','clone-label');cloneLabel.required=false;
-  const cloneAccount=field(panel,'Duplicate onto account','clone-account','select');cloneAccount.required=false;
+   reply_only_to:testNumbers.value.split(/\s+/).map(n=>n.trim()).filter(Boolean)});
+  const bar=el('div',undefined,'save-bar');bar.append(settings,el('span','Saves every section above.','muted'));panel.append(bar);
+  target=section('Duplicate this bot');
+  const cloneLabel=field(target,'Duplicate as (new bot name)','clone-label');cloneLabel.required=false;
+  const cloneAccount=field(target,'Duplicate onto account','clone-account','select');cloneAccount.required=false;
   for(const account of accounts)option(cloneAccount,account.id,account.label||account.id);cloneAccount.value=selected;
   const clone=el('button','Duplicate live version');clone.id='clone-bot';clone.type='button';clone.disabled=disabled;
-  clone.onclick=()=>{if(cloneLabel.value.trim())saveBotConfig('clone',{label:cloneLabel.value.trim(),account_id:cloneAccount.value});};panel.append(clone);
-  panel.append(el('p','Duplicates copy the live playbook and settings only: no keys, chats, staff access or drafts.','muted'));
-  renderDeliveries(panel,botConfig.deliveries,disabled);
+  clone.onclick=()=>{if(cloneLabel.value.trim())saveBotConfig('clone',{label:cloneLabel.value.trim(),account_id:cloneAccount.value});};target.append(clone);
+  target.append(el('p','Duplicates copy the live playbook and settings only: no keys, chats, staff access or drafts.','muted'));
+  target=section('Recent sends');
+  renderDeliveries(target,botConfig.deliveries,disabled);
  }
  const deliveryText={pending_approval:'Waiting for approval',approved:'Approved · not sent yet',leased:'Preparing to send',sending:'Sending',provider_accepted:'Accepted by provider · not yet confirmed delivered',sent:'Sent',delivered:'Delivered',read:'Read',failed:'Failed · not delivered',cancelled:'Cancelled · not sent',delivery_unknown:'Outcome unknown · check with the customer',confirmed_delivered:'You confirmed the customer received it',confirmed_not_delivered:'You confirmed it did not arrive'};
  function renderDeliveries(panel,deliveries,disabled) {
@@ -691,6 +705,9 @@
 
  // ---- Live chat for linked phones: server chat list, two-sided bubbles, live refresh. ----
  const LIVE_POLL=3000;
+ let menuOpen=false;
+ document.addEventListener('click',event=>{if(menuOpen&&!event.target.closest('.menu-wrap')){menuOpen=false;const l=$('live-menu-list');if(l){l.hidden=true;$('live-menu')?.setAttribute('aria-expanded','false');}}});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&menuOpen){menuOpen=false;const l=$('live-menu-list');if(l){l.hidden=true;$('live-menu')?.focus();}}});
  let liveChats=null,liveChat=null,liveConversation='',liveBusy=false,liveTimer=0,liveSignature='',linkState=null,linkBusy=false,profileOpen=false;
  const currentAccount=()=>accounts.find(a=>a.id===selected);
  function isLive(){const a=currentAccount();return !!(a&&canEdit()&&a.channel==='whatsapp'&&a.connection_mode==='qr'&&!off.has('live'));}
@@ -755,7 +772,13 @@
   hunt.onclick=()=>liveAction(()=>api('wahgwan/hunt','POST',{account_id:selected,conversation_id:liveConversation,on:!liveChat.profile.hunt}));
   const profile=el('button','Profile','switch');profile.type='button';profile.id='live-profile';profile.setAttribute('aria-pressed',String(profileOpen));profile.onclick=()=>{profileOpen=!profileOpen;renderLive();};
   const team=el('button','Team','switch');team.type='button';team.id='live-team';team.setAttribute('aria-pressed',String(document.body.dataset.team==='open'));team.onclick=()=>{document.body.dataset.team=document.body.dataset.team==='open'?'closed':'open';renderLiveHeader();};
-  actions.append(ai,hunt,profile,team);
+  // AI stays one tap away; the rest sit in a dropdown menu.
+  const more=el('button','','menu-button');more.type='button';more.id='live-menu';more.setAttribute('aria-label','Chat options');more.setAttribute('aria-haspopup','menu');
+  const list=el('div',undefined,'menu');list.id='live-menu-list';list.setAttribute('role','menu');list.hidden=!menuOpen;more.setAttribute('aria-expanded',String(menuOpen));
+  for(const item of [hunt,profile,team]){item.setAttribute('role','menuitem');item.addEventListener('click',()=>{menuOpen=false;});list.append(item);}
+  more.onclick=event=>{event.stopPropagation();menuOpen=!menuOpen;list.hidden=!menuOpen;more.setAttribute('aria-expanded',String(menuOpen));};
+  const wrap=el('div',undefined,'menu-wrap');wrap.append(more,list);
+  actions.append(ai,wrap);
  }
  function renderLiveMessages(){
   const box=$('messages');
@@ -788,7 +811,7 @@
   if(!liveConversation||!liveChat){form?.remove();return;}
   if(!form){
    form=el('form',undefined,'live-composer');form.id='live-composer';
-   const text=el('textarea');text.id='live-text';text.rows=1;text.maxLength=4096;text.placeholder='Type a message';text.setAttribute('aria-label','Message');
+   const text=el('textarea');text.id='live-text';text.rows=1;text.autocomplete='off';text.maxLength=4096;text.placeholder='Type a message';text.setAttribute('aria-label','Message');
    text.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();form.requestSubmit();}});
    text.addEventListener('input',()=>{text.style.height='auto';text.style.height=Math.min(text.scrollHeight,140)+'px';});
    const send=el('button','Send');send.id='live-send';send.type='submit';

@@ -170,3 +170,38 @@ body[data-live=true] label[for=channel-filter],body[data-live=true] #channel-fil
 }
 #owner-requests{margin:16px 0}#owner-requests .request{background:var(--raised);border-radius:12px;padding:12px;margin:8px 0;display:grid;gap:6px;justify-items:start}
 #owner-requests .request button{min-height:34px}#owner-requests .approve-request{background:var(--green);border-color:var(--green);color:#fff}
+/* Premium pass (2026-10-26): the sidebar keeps its controls at the top and gives the chat list
+   all the remaining height; menus, grouped settings and a sticky save bar. */
+.inbox{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+.inbox>*{flex:none}
+.inbox #conversation-list{flex:1 1 auto;min-height:120px;overflow-y:auto;margin:8px -16px 0;padding:0 8px 12px;overscroll-behavior:contain}
+.inbox label{margin-top:6px}
+.inbox select,.inbox input[type=search]{border-radius:20px;min-height:40px;padding:8px 14px}
+.chat-row{border-radius:12px!important;border-bottom:0!important;transition:background .12s}
+.chat-row:hover{background:var(--raised)}
+.thread-heading{box-shadow:0 1px 0 var(--line),0 2px 8px #0000000f;z-index:2}
+.message{border-radius:12px;box-shadow:0 1px 2px #0b141a26}
+.message.in{border-top-left-radius:4px}.message.out{border-top-right-radius:4px}
+.live-actions .switch.on{box-shadow:0 0 0 3px #00a88422}
+.menu-wrap{position:relative}
+.menu-button{width:40px;min-width:40px;min-height:32px;padding:0;border-radius:16px;background:var(--raised) center/4px 18px no-repeat radial-gradient(circle,var(--ink) 1.6px,transparent 2px);background-size:4px 6px;background-repeat:repeat-y;background-position:center 7px}
+.menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:200px;background:var(--panel);border:1px solid var(--line-2);border-radius:12px;padding:6px;box-shadow:0 12px 32px #0000004d;display:grid;gap:2px}
+.menu button{border:0;border-radius:8px;background:transparent;text-align:left;justify-content:flex-start;width:100%;min-height:38px;padding:8px 12px;font-size:13px;box-shadow:none!important}
+.menu button:hover,.menu button:focus-visible{background:var(--raised)}
+.menu button[aria-pressed=true],.menu .switch.on{color:var(--accent)}
+.settings-section{border:1px solid var(--line);border-radius:14px;padding:0 16px;margin:12px 0;background:var(--panel);box-shadow:0 1px 3px #0000000d}
+.settings-section>summary{list-style:none;cursor:pointer;padding:14px 0;font-weight:600;color:var(--ink);display:flex;align-items:center;justify-content:space-between}
+.settings-section>summary::-webkit-details-marker{display:none}
+.settings-section>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s;margin-right:4px}
+.settings-section:not([open])>summary::after{transform:rotate(-45deg)}
+.settings-section[open]{padding-bottom:16px}
+.settings-section button{margin:8px 8px 0 0}
+.save-bar{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;gap:12px;padding:12px 16px;margin:12px 0;background:var(--raised);border:1px solid var(--line-2);border-radius:14px;box-shadow:0 -4px 16px #00000014}
+.save-bar #save-settings{background:var(--green);border-color:var(--green);color:#fff;font-weight:600;margin:0}
+.view.pane{scroll-padding-bottom:80px}
+@media(max-width:760px){
+ .inbox{max-height:none!important;height:72dvh;min-height:420px}
+ body[data-live=true] .inbox{height:calc(100dvh - 150px)}
+ .inbox #conversation-list{min-height:260px}
+ .menu{right:-8px}
+}

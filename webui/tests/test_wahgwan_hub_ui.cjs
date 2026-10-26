@@ -412,7 +412,8 @@ for(const width of [1440,320])test(`long conversation list ${width}px scrolls in
   await page.setViewport({width,height:900});await ready(page);await page.select('#account-select','a');
   await page.waitForFunction(()=>document.querySelectorAll('#conversation-list button').length===60);
   const before=await page.$eval('.thread',e=>e.getBoundingClientRect().top);
-  const scroll=await page.$eval('.inbox',e=>{const overflow=e.scrollHeight>e.clientHeight;e.scrollTop=e.scrollHeight;return {overflow,top:e.scrollTop};});
+  // The chat list scrolls inside the sidebar; the controls above it stay put.
+  const scroll=await page.$eval('#conversation-list',e=>{const overflow=e.scrollHeight>e.clientHeight;e.scrollTop=e.scrollHeight;return {overflow,top:e.scrollTop};});
   assert.equal(scroll.overflow,true);assert.ok(scroll.top>0);
   assert.equal(await page.$eval('.thread',e=>e.getBoundingClientRect().top),before);
   await page.focus('#conversation-list button:last-child');await page.keyboard.press('Enter');

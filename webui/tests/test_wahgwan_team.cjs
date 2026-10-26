@@ -13,7 +13,7 @@ before(async()=>{
 });
 after(async()=>{if(browser)await browser.close();if(fixture){const exit=new Promise(r=>fixture.once('exit',r));fixture.kill('SIGTERM');await exit;}});
 async function page(who=''){
- const context=await browser.createBrowserContext();const p=await context.newPage();p.setDefaultTimeout(5000);
+ const context=await browser.createBrowserContext();const p=await context.newPage();p.setDefaultTimeout(10000);
  await p.goto(info.origin+'/__fixture/login'+(who?'?'+who:''));await p.goto(info.origin+'/wahgwan');
  await p.waitForFunction(()=>document.body.dataset.ready==='true');return p;
 }

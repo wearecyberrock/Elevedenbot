@@ -72,9 +72,9 @@ test('hunt switch and profile edits are saved per customer',async()=>{
  const p=await page();
  await open(p,'Keisha');await p.waitForSelector('#live-hunt');
  assert.equal(await p.$eval('#live-hunt',e=>e.textContent),'Hunt off');
- await p.click('#live-hunt');await p.waitForFunction(()=>document.querySelector('#live-hunt')?.textContent==='Hunt on');
+ await p.click('#live-menu');await p.click('#live-hunt');await p.waitForFunction(()=>document.querySelector('#live-hunt')?.textContent==='Hunt on');
  await p.waitForFunction(()=>/Hunt/.test(document.querySelector('#conversation-list .chat-row[aria-current=true] .badges').textContent));
- await p.click('#live-profile');await p.waitForSelector('#profile-panel');
+ await p.click('#live-menu');await p.click('#live-profile');await p.waitForSelector('#profile-panel');
  const facts=await p.$$eval('#profile-panel dd',es=>es.map(e=>e.textContent));
  assert.deepEqual(facts.slice(0,2),['Keisha','United Kingdom']);
  await p.select('#profile-stage','interested');await p.type('#profile-notes','Wants a callback');
