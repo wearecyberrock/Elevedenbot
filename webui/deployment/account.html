@@ -10,6 +10,14 @@
   <p><a class="button" href="/wahgwan">Open Wha Gwan · Communications preview →</a></p>
   <section class="runtime" aria-labelledby="runtime-heading"><h2 id="runtime-heading">Customer workspace</h2><p id="runtime-status">Customer runtime unavailable. Isolated customer workspaces are not ready yet. This portal does not connect customers to the creator's private runtime.</p></section>
  </section>
+ <section id="team-panel" aria-labelledby="team-heading" hidden>
+  <h2 id="team-heading">Your team</h2><p>Invite staff to your business. They sign in with their own account and see only your business.</p>
+  <form id="team-form"><div class="form-grid">
+   <div><label for="team-ttl">Invitation expires in</label><select id="team-ttl"><option value="3600">1 hour</option><option value="86400" selected>24 hours</option><option value="604800">7 days</option></select></div>
+  </div><button id="issue-team-invite" type="submit">Invite a staff member</button></form>
+  <p id="team-error" role="alert"></p>
+  <h3>Staff invitations</h3><ul id="team-list" aria-label="Staff invitations"></ul>
+ </section>
  <section id="creator-panel" aria-labelledby="creator-heading" hidden>
   <h2 id="creator-heading">Creator controls</h2><p>Manage invitations and access your private creator workspace.</p>
   <a id="launch-workspace" class="button" href="/assimilis/">Launch creator workspace →</a>
@@ -21,8 +29,8 @@
   </div><button id="issue-invite" type="submit">Issue invitation</button></form>
   <p id="invite-error" role="alert"></p><p id="invite-status" role="status"></p>
   <h3>Invitations</h3><button id="refresh-invites" type="button" class="secondary">Refresh invitations</button><ul id="invite-list" aria-label="Issued invitations"></ul>
-  <dialog id="token-dialog" aria-labelledby="token-heading" aria-describedby="token-help"><h2 id="token-heading">Save this invitation key</h2><p id="token-help">Shown only now. Copy it and share it securely. Closing this window removes the key from this page. It cannot be recovered here.</p><label for="issued-token">One-time invitation key</label><input id="issued-token" readonly autocomplete="off" spellcheck="false"><div class="dialog-actions"><button id="copy-token" type="button">Copy key</button><button id="close-token" class="secondary" type="button">Close and clear key</button></div><p id="copy-status" role="status"></p></dialog>
  </section>
+ <dialog id="token-dialog" aria-labelledby="token-heading" aria-describedby="token-help"><h2 id="token-heading">Save this invitation key</h2><p id="token-help">Shown only now. Copy it and share it securely. Closing this window removes the key from this page. It cannot be recovered here.</p><label for="issued-token">One-time invitation key</label><input id="issued-token" readonly autocomplete="off" spellcheck="false"><div class="dialog-actions"><button id="copy-token" type="button">Copy key</button><button id="close-token" class="secondary" type="button">Close and clear key</button></div><p id="copy-status" role="status"></p></dialog>
  <p class="note">Account information comes from your authenticated server session. Server authorization—not these controls—is the access boundary.</p>
  <footer>Assimilis by Shakir Russell · Built on Hermes Agent by Nous Research</footer>
 </main></body></html>

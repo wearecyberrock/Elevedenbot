@@ -16,7 +16,7 @@ from storage import Store
 from api import Application
 
 class RegistrationHttpTests(unittest.TestCase):
-    def test_real_http_single_use_registration_and_creator_only_admission(self):
+    def test_real_http_single_use_registration_and_scoped_admission(self):
         with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
             store=Store(root,'SHAKIRCREATOR');store.set_creator_password(store.developer(),'Disposable-creator-http-pass')
             app=Application(store,origin='https://fixture.invalid')
@@ -47,7 +47,13 @@ class RegistrationHttpTests(unittest.TestCase):
                 status,me,_=request('GET','/v1/me',cookie=client_cookie)
                 self.assertEqual((status,me['user']['role'],me['user']['tenant_id']),(200,'client','fixture-business'))
                 self.assertEqual(request('POST','/v1/invites',dict(role='admin'),client_cookie)[0],403)
-                self.assertEqual(request('GET','/v1/invites',cookie=client_cookie)[0],403)
+                self.assertEqual(request('POST','/v1/invites',dict(role='client',tenant_id='other-business'),client_cookie)[0],403)
+                self.assertEqual(request('POST','/v1/invites',dict(role='staff',tenant_id='other-business'),client_cookie)[0],403)
+                # A business owner sees only staff invitations for their own business, never the creator's list.
+                status,body,_=request('GET','/v1/invites',cookie=client_cookie)
+                self.assertEqual((status,body['invites']),(200,[]))
+                status,body,_=request('POST','/v1/invites',dict(role='staff',tenant_id='fixture-business'),client_cookie)
+                self.assertEqual((status,body['invite']['role'],body['invite']['tenant_id']),(201,'staff','fixture-business'))
             finally:
                 server.shutdown();thread.join(5);server.server_close()
 

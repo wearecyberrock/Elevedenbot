@@ -33,6 +33,15 @@ CREATE TABLE IF NOT EXISTS businesses (
             raise PermissionError('Developer authority required')
         return row
 
+    def _issuer(self,db,actor,role=None,tenant_id=None):
+        """The creator may issue any invite. A business owner (enabled client) may issue staff invites for their own business only."""
+        try:return self._invite_authority(db,actor)
+        except PermissionError:pass
+        uid=actor.get('id') if isinstance(actor,dict) else None
+        row=db.execute("SELECT u.* FROM users u JOIN businesses b ON b.owner_user_id=u.id AND b.id=u.tenant_id WHERE u.id=? AND u.role='client' AND u.enabled=1",(uid,)).fetchone()
+        if not row or (role is not None and (role!='staff' or tenant_id!=row['tenant_id'])):raise PermissionError('Developer authority required')
+        return row
+
     @staticmethod
     def _active_business(db,tenant_id):
         row=db.execute("SELECT u.id FROM businesses b JOIN users u ON u.id=b.owner_user_id WHERE b.id=? AND u.tenant_id=b.id AND u.role='client' AND u.enabled=1",(tenant_id,)).fetchone()
@@ -52,7 +61,7 @@ CREATE TABLE IF NOT EXISTS businesses (
         token=secrets.token_urlsafe(32);iid=uuid.uuid4().hex;now=time.time()
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
-            creator=self._invite_authority(db,actor)
+            creator=self._issuer(db,actor,role,tenant_id)
             if role=='staff':self._active_business(db,tenant_id)
             db.execute('INSERT INTO invites(id,token_hash,role,tenant_id,issued_by,issued_at,expires_at) VALUES(?,?,?,?,?,?,?)',(iid,hashlib.sha256(token.encode()).hexdigest(),role,tenant_id,creator['id'],now,now+ttl_seconds))
             db.execute('INSERT INTO audit(at,actor,event,target) VALUES(?,?,?,?)',(now,creator['id'],'invite.issue',iid))
@@ -61,8 +70,11 @@ CREATE TABLE IF NOT EXISTS businesses (
 
     def list_invites(self,actor):
         with self.db() as db:
-            self._invite_authority(db,actor)
-            return [self._public_invite(row) for row in db.execute('SELECT * FROM invites ORDER BY issued_at,rowid')]
+            issuer=self._issuer(db,actor)
+            if issuer['role']=='developer':
+                return [self._public_invite(row) for row in db.execute('SELECT * FROM invites ORDER BY issued_at,rowid')]
+            # A business owner sees only the staff invitations for their own business.
+            return [self._public_invite(row) for row in db.execute("SELECT * FROM invites WHERE role='staff' AND tenant_id=? ORDER BY issued_at,rowid",(issuer['tenant_id'],))]
 
     def set_creator_password(self,actor,password):
         """Out-of-band operator setup only; no HTTP bootstrap endpoint."""
@@ -78,9 +90,9 @@ CREATE TABLE IF NOT EXISTS businesses (
     def revoke_invite(self,actor,invite_id):
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
-            creator=self._invite_authority(db,actor)
+            creator=self._issuer(db,actor)
             row=db.execute('SELECT * FROM invites WHERE id=?',(invite_id,)).fetchone()
-            if not row:raise PermissionError('Invitation unavailable')
+            if not row or (creator['role']!='developer' and (row['role']!='staff' or row['tenant_id']!=creator['tenant_id'])):raise PermissionError('Invitation unavailable')
             if row['redeemed_at'] is None and row['revoked_at'] is None:
                 now=time.time()
                 db.execute('UPDATE invites SET revoked_at=? WHERE id=?',(now,invite_id))
@@ -101,7 +113,7 @@ CREATE TABLE IF NOT EXISTS businesses (
                 now=time.time()
                 row=db.execute('SELECT * FROM invites WHERE token_hash=?',(hashlib.sha256(token.encode()).hexdigest(),)).fetchone()
                 if not row or row['revoked_at'] is not None or row['redeemed_at'] is not None or row['expires_at']<=now:raise PermissionError('Invitation unavailable')
-                self._invite_authority(db,{'id':row['issued_by']})
+                self._issuer(db,{'id':row['issued_by']},row['role'],row['tenant_id'])
                 if row['role']=='staff':self._active_business(db,row['tenant_id'])
                 db.execute('INSERT INTO users VALUES(?,?,?,?,?,1,?,?,?)',(uid,username,display.strip(),row['role'],row['tenant_id'],salt,pw,now))
                 if row['role']=='client':db.execute('INSERT INTO businesses VALUES(?,?)',(row['tenant_id'],uid))

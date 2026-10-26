@@ -67,6 +67,24 @@ class InviteTests(unittest.TestCase):
         with self.assertRaises(PermissionError):self.s.redeem_invite(pending['token'],'staff_b',PASSWORD)
         with self.assertRaises(PermissionError):self.s.issue_invite(self.creator,'staff','business-a')
 
+    def test_business_owner_invites_only_staff_for_their_own_business(self):
+        alice=self.s.redeem_invite(self.s.issue_invite(self.creator,'client','business-a')['token'],'alice',PASSWORD)
+        bob=self.s.redeem_invite(self.s.issue_invite(self.creator,'client','business-b')['token'],'bob',PASSWORD)
+        for role,tenant in (('client','business-a'),('admin',None),('staff','business-b')):
+            with self.assertRaises(PermissionError):self.s.issue_invite(alice,role,tenant)
+        mine=self.s.issue_invite(alice,'staff','business-a')
+        theirs=self.s.issue_invite(bob,'staff','business-b')
+        self.assertEqual([i['id'] for i in self.s.list_invites(alice)],[mine['id']])
+        self.assertEqual(len(self.s.list_invites(self.creator)),4)
+        with self.assertRaises(PermissionError):self.s.revoke_invite(alice,theirs['id'])
+        user=self.s.redeem_invite(mine['token'],'alice_staff',PASSWORD)
+        self.assertEqual((user['role'],user['tenant_id']),('staff','business-a'))
+        with self.assertRaises(PermissionError):self.s.issue_invite(user,'staff','business-a')  # staff cannot invite
+        pending=self.s.issue_invite(alice,'staff','business-a')
+        self.s.set_enabled(self.creator,alice['id'],False)
+        with self.assertRaises(PermissionError):self.s.redeem_invite(pending['token'],'late_staff',PASSWORD)
+        with self.assertRaises(PermissionError):self.s.list_invites(alice)
+
     def test_revoked_or_expired_invites_cannot_create_accounts(self):
         invite=self.s.issue_invite(self.creator,'admin')
         admin=self.s.create_user(self.creator,dict(username='manager',role='admin',password=PASSWORD))

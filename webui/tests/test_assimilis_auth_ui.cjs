@@ -94,6 +94,7 @@ for(const role of ['developer','admin','client','staff','unknown']) test(`accoun
  assert.equal(await f.page.$eval('#account-status',e=>e.textContent),'active');
  assert.equal(await f.page.$('#account-username img'),null);
  assert.equal(await f.page.$eval('#creator-panel',e=>e.hidden),role!=='developer');
+ assert.equal(await f.page.$eval('#team-panel',e=>e.hidden),role!=='client','only business owners see their team panel');
  assert.equal(await f.page.$$eval('a[href="/assimilis/"]',es=>es.filter(e=>e.getClientRects().length).length),role==='developer'?1:0);
  assert.match(await f.page.$eval('#runtime-status',e=>e.textContent),/unavailable/i);
  assert.equal(f.calls[0].endpoint,'me'); assert.equal(f.errors.length,0);
@@ -188,3 +189,14 @@ test('failed verification after login cannot route to owner workspace',async()=>
  }finally{await f.close();}
 });
 (async()=>{browser=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage'],env:{...process.env,TMPDIR:process.env.TMPDIR||'/root/.hermes/cache/scratch'}});let failures=0;try{for(const t of tests){try{await t.fn();console.log(`PASS ${t.name}`);}catch(e){failures++;console.log(`FAIL ${t.name}: ${e.message.split('\n')[0]}`);}}}finally{await browser.close();}console.log(`${tests.length-failures}/${tests.length} passed; ${failures} failed`);process.exitCode=failures?1:0;})();
+
+test('a business owner invites staff for their own business only',async()=>{
+ const f=await fixture({role:'client',user:{tenant_id:'business-a'}}); try{
+ await f.open('account'); await f.page.waitForSelector('#team-panel:not([hidden])',{timeout:2000});
+ await f.page.click('#issue-team-invite'); await f.wait(()=>document.getElementById('token-dialog').open);
+ const issued=f.calls.find(x=>x.endpoint==='invites'&&x.method==='POST');
+ assert.deepEqual(issued.body,{role:'staff',tenant_id:'business-a',ttl_seconds:86400});
+ assert.equal(await f.page.$eval('#issued-token',e=>e.value),'fixture-secret-once');
+ await f.page.click('#close-token'); assert.equal(await f.page.$eval('#issued-token',e=>e.value),'');
+ }finally{await f.close();}
+});
