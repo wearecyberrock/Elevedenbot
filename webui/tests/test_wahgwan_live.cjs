@@ -141,3 +141,21 @@ test('bot settings save fallbacks and the testing number list',async()=>{
  assert.equal(await p.$eval('#bot-fallback-provider-1',e=>e.value),'');
  await p.close();
 });
+
+test('Assimilis tab: the client picks a model and gets a clear message until a key is saved', async () => {
+ const p = await browser.createBrowserContext().then(c => c.newPage());
+ p.setDefaultTimeout(8000); await p.setViewport({width: 1280, height: 900});
+ await p.goto(info.origin + '/__fixture/login'); await p.goto(info.origin + '/wahgwan');
+ await p.waitForFunction(() => document.body.dataset.ready === 'true');
+ assert.equal(await p.$eval('#nav button[data-view]:not([hidden])', e => e.dataset.view), 'agent', 'Assimilis is first in the menu');
+ await p.click('#nav [data-view=agent]');
+ await p.waitForSelector('#agent-provider');
+ await p.select('#agent-provider', 'gemini'); await p.type('#agent-model', 'gemini-3.5-flash');
+ await p.click('#agent-save');
+ await p.waitForFunction(() => /Choose a provider|Runs on your own key/.test(document.querySelector('#agent-note').textContent));
+ await p.type('#agent-text', 'Make me a spending sheet');
+ await p.keyboard.press('Enter');
+ await p.waitForFunction(() => /saved in Bots\. Nothing was sent/.test(document.querySelector('#agent-note').textContent));
+ assert.equal(await p.$$eval('#agent-log .message', es => es.length), 0, 'nothing is queued without a key');
+ await p.close();
+});

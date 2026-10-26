@@ -10,7 +10,7 @@ from http.cookies import SimpleCookie
 from urllib.parse import urlsplit,parse_qs
 
 COOKIE = 'assimilis_session'
-REASONS = {200:'OK',201:'Created',400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',405:'Method Not Allowed',409:'Conflict',413:'Payload Too Large',415:'Unsupported Media Type',429:'Too Many Requests',500:'Internal Server Error',503:'Service Unavailable'}
+REASONS = {200:'OK',201:'Created',202:'Accepted',400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',405:'Method Not Allowed',409:'Conflict',413:'Payload Too Large',415:'Unsupported Media Type',429:'Too Many Requests',500:'Internal Server Error',503:'Service Unavailable'}
 
 class Application:
     def __init__(self, store, *, origin, cookie_name=COOKIE, creator_cookie_name=None, hub=None, connectors=None, ingress=None, link=None):
@@ -103,6 +103,21 @@ class Application:
                     raise ValueError('Connector query fields prohibited')
                 action = '/'.join(connector_parts[4:])
                 status,payload = self.connectors.response(actor,method,connector_parts[3],action,body)
+                return self.reply(start_response,status,payload,headers)
+            if self.link is not None and path.startswith('/v1/assimilis/'):
+                resource = path[len('/v1/assimilis/'):]
+                if method == 'GET' and resource.startswith('agent/files/') and not env.get('QUERY_STRING'):
+                    from urllib.parse import unquote
+                    media_type, data = self.link.agent_file(actor, unquote(resource[len('agent/files/'):]))
+                    # Files the agent made: always a download, never rendered here.
+                    start_response('200 OK',[('Content-Type',media_type),('Content-Length',str(len(data))),('Cache-Control','no-store'),
+                                   ('X-Content-Type-Options','nosniff'),('Content-Disposition','attachment'),
+                                   ('Content-Security-Policy',"default-src 'none'; sandbox")])
+                    return [data]
+                query = parse_qs(env.get('QUERY_STRING',''),keep_blank_values=True,max_num_fields=4)
+                if any(len(v)>1 for v in query.values()) or set(query)-{'after','scope'}:
+                    raise ValueError('Invalid query')
+                status,payload = self.link.agent_response(actor,method,resource,query,body)
                 return self.reply(start_response,status,payload,headers)
             if self.hub is not None and method=='GET' and path=='/v1/wahgwan/customers.csv' and not env.get('QUERY_STRING'):
                 data=self.hub.customers_csv(actor).encode()

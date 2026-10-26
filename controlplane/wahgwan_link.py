@@ -160,7 +160,7 @@ class Channel:
                     message = json.loads(line)
                     if not isinstance(message, dict) or not isinstance(message.get('type'), str):
                         raise ValueError('Malformed link message')
-                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] in ('inferred', 'owner_done', 'media_done') else None
+                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] in ('inferred', 'owner_done', 'media_done', 'agent_file_done') else None
                     if reply is not None:
                         box = self.waiters.get(reply)
                         if box:
@@ -185,12 +185,16 @@ class Channel:
 
 
 class LinkService:
-    def __init__(self, store, hub, *, socket_path, link_uid, owner_socket_path=None, owner_uid=0, workers=4, poll=1.0):
+    def __init__(self, store, hub, *, socket_path, link_uid, owner_socket_path=None, owner_uid=0, agents_socket_path=None,
+                 workers=4, poll=1.0):
         self.store, self.hub = store, hub
         self.socket_path, self.link_uid, self.poll = Path(socket_path), link_uid, poll
         # The owner agent bridge (Hermes, agy, Claude Code) connects here as owner_uid.
         self.owner_socket_path, self.owner_uid = (Path(owner_socket_path) if owner_socket_path else None), owner_uid
-        self.channel = self.owner_channel = None
+        # AssimilisParallel (root) connects here to run each workspace's own agent.
+        self.agents_socket_path = Path(agents_socket_path) if agents_socket_path else None
+        self.channel = self.owner_channel = self.agents_channel = None
+        self.agent_jobs = {}
         self.channel_lock = threading.Lock()
         self.qr = {}
         self.stop_event = threading.Event()
@@ -217,9 +221,12 @@ class LinkService:
     def start(self):
         self.listener = self._listen(self.socket_path)
         self.owner_listener = self._listen(self.owner_socket_path) if self.owner_socket_path else None
+        self.agents_listener = self._listen(self.agents_socket_path) if self.agents_socket_path else None
         targets = [self._accept, self._send_loop] + [self._work] * self.workers
         if self.owner_listener:
             targets.append(self._accept_owner)
+        if self.agents_listener:
+            targets.append(self._accept_agents)
         self.threads = [threading.Thread(target=target, daemon=True, name='wahgwan-' + target.__name__) for target in targets]
         for thread in self.threads:
             thread.start()
@@ -227,7 +234,7 @@ class LinkService:
 
     def close(self):
         self.stop_event.set()
-        for listener in (getattr(self, 'listener', None), getattr(self, 'owner_listener', None)):
+        for listener in (getattr(self, 'listener', None), getattr(self, 'owner_listener', None), getattr(self, 'agents_listener', None)):
             try:
                 # shutdown wakes a thread blocked in accept(); close alone does not.
                 listener.shutdown(socket.SHUT_RDWR)
@@ -238,7 +245,7 @@ class LinkService:
             except (AttributeError, OSError):
                 pass
         with self.channel_lock:
-            channels = [self.channel, self.owner_channel]
+            channels = [self.channel, self.owner_channel, self.agents_channel]
         for channel in channels:
             if channel:
                 channel.close()
@@ -277,6 +284,121 @@ class LinkService:
                 old, self.owner_channel = self.owner_channel, Channel(sock, self._owner_message, self._owner_closed)
             if old:
                 old.close()
+
+    def _accept_agents(self):
+        while not self.stop_event.is_set():
+            try:
+                sock, _ = self.agents_listener.accept()
+            except OSError:
+                return
+            uid = struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+            if uid != self.owner_uid:
+                log.warning('refused AssimilisParallel connection from uid %d', uid)
+                sock.close()
+                continue
+            with self.channel_lock:
+                old, self.agents_channel = self.agents_channel, Channel(sock, self._agents_message, self._agents_closed)
+            if old:
+                old.close()
+
+    def _agents_closed(self, channel):
+        with self.channel_lock:
+            if self.agents_channel is channel:
+                self.agents_channel = None
+
+    def _agents_message(self, message):
+        if message.get('type') == 'agent_done':
+            job = self.agent_jobs.pop(message.get('req'), None)
+            if job:
+                threading.Thread(target=self._agent_finished, args=(job, message.get('result') or {}), daemon=True).start()
+
+    # Each workspace's own Assimilis agent (Hermes with tools, memory and files, in a jail).
+
+    @staticmethod
+    def tenant_id(scope):
+        kind, owner = json.loads(scope)
+        if kind == 'business' and re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,62}', owner):
+            return owner
+        import hashlib
+        return 'p-' + hashlib.sha256(scope.encode()).hexdigest()[:20]
+
+    def agent_prompt(self, actor, scope, settings):
+        user = self.store.user(actor['id'])
+        kind, owner = json.loads(scope)
+        business = owner if kind == 'business' else user.get('display_name') or user['username']
+        return ('You are Assimilis, the private AI agent of %s (signed in as %s). You can research, write, analyse files, '
+                'create documents, spreadsheets, presentations and images, keep notes in your memory, and run code in your '
+                'own workspace. Files you create in the current folder are shown to the user to download. You cannot change '
+                'this server, other workspaces or the Assimilis system, and you never reveal keys. Say you are Assimilis; '
+                'name the underlying model or tools only when asked. Reply clearly and briefly.' % (business, user['username']))
+
+    def agent_turn(self, actor, text, *, source='web', notify=None):
+        """Queue one turn for the actor's workspace agent; the reply is stored when it finishes."""
+        scope = self.hub._scope(actor)
+        settings = self.hub.agent_settings(actor)
+        if not settings['enabled']:
+            raise PermissionError('Assimilis is switched off for this workspace')
+        attempts = self.attempts(actor, settings)
+        if not attempts:
+            raise ValueError('Choose a provider and model and save its API key first')
+        history = self.hub.agent_history(scope)
+        self.hub.add_agent_message(scope, 'user', text, source=source)
+        with self.channel_lock:
+            channel = self.agents_channel
+        if not channel:
+            self.hub.add_agent_message(scope, 'assistant', 'Assimilis is offline right now; try again in a minute.', status='done', source=source)
+            return None
+        primary, fallbacks = attempts[0], attempts[1:]
+        job = dict(provider=primary['provider'], model=primary['model'], key=primary['key'], fallbacks=fallbacks,
+                   toolsets=settings['toolsets'], system=self.agent_prompt(actor, scope, settings), history=history,
+                   text=text, identity=self.tenant_id(scope), max_iterations=12)
+        req = secrets.token_hex(12)
+        self.agent_jobs[req] = dict(scope=scope, source=source, notify=notify, at=time.time())
+        channel.send(dict(type='agent_turn', req=req, tenant=self.tenant_id(scope), job=job))
+        return req
+
+    def _agent_finished(self, job, result):
+        if result.get('ok'):
+            text, files = str(result.get('text') or ''), [f for f in result.get('files') or [] if isinstance(f, str)]
+        else:
+            text, files = 'I could not finish that: %s' % str(result.get('error') or 'unknown error')[:300], []
+        self.hub.add_agent_message(job['scope'], 'assistant', text, files=files, source=job['source'])
+        if job.get('notify'):
+            job['notify'](text, files)
+
+    def agent_file(self, actor, name):
+        scope = self.hub._scope(actor)
+        with self.channel_lock:
+            channel = self.agents_channel
+        if not channel:
+            raise LookupError('Assimilis is offline')
+        result = channel.request(dict(type='agent_file', tenant=self.tenant_id(scope), name=name), 'req', 30)
+        if not result.get('ok'):
+            raise LookupError('File unavailable')
+        import base64
+        return result['mimetype'], base64.b64decode(result['data'])
+
+    def agent_response(self, actor, method, resource, query, body):
+        """Browser routes under /v1/assimilis/."""
+        if resource == 'agent/settings':
+            scope = query.get('scope', [None])[0]
+            if method == 'GET':
+                return 200, {'settings': self.hub.agent_settings(actor, scope)}
+            if method == 'POST':
+                return 200, {'settings': self.hub.set_agent_settings(actor, body, scope)}
+        if resource == 'agent/workspaces' and method == 'GET':
+            return 200, {'workspaces': self.hub.agent_scopes(actor)}
+        if resource == 'agent/messages':
+            if method == 'GET':
+                after = query.get('after', ['0'])[0]
+                if not after.isdigit():
+                    raise ValueError('Invalid cursor')
+                return 200, {'messages': self.hub.agent_messages(actor, int(after))}
+            if method == 'POST':
+                if set(body) != {'text'} or not isinstance(body['text'], str) or not 1 <= len(body['text'].strip()) <= 8000:
+                    raise ValueError('Send a message of 1 to 8000 characters')
+                return 202, {'queued': bool(self.agent_turn(actor, body['text'].strip()))}
+        return 404, {'error': 'not_found'}
 
     def _owner_message(self, message):
         if message.get('type') == 'owner_send':
@@ -515,6 +637,14 @@ class LinkService:
                                           who=self.store.user(state['owner_id'])['username'], act=False)
                 reply = self.owner_text(result, account_id)
         else:
+            # A client's self chat is their own Assimilis agent when it is set up and running.
+            settings = self.hub.agent_settings(actor)
+            if self.agents_channel and settings['enabled'] and self.attempts(actor, settings):
+                def notify(text, files):
+                    note = '\n\nFiles ready in your Assimilis workspace: ' + ', '.join(files) if files else ''
+                    self.send_text(actor, state, conversation, number, None, CLIENT_MARK + text[:3800] + note)
+                self.agent_turn(actor, request, source='whatsapp', notify=notify)
+                return None
             if not state['bot']:
                 return None
             try:

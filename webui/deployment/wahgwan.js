@@ -155,9 +155,9 @@
   if(off.has('botConfig'))renderBotConfig();
  }
  // Menu per role; the server still enforces every route.
- const roleViews={staff:['inbox','handoffs'],client:['inbox','handoffs','customers','bots','phones','channels','settings']};
+ const roleViews={staff:['inbox','handoffs'],client:['agent','inbox','handoffs','customers','bots','phones','channels','settings']};
  roleViews.admin=roleViews.developer=[...roleViews.client,'system'];
- const featureViews={customers:'customers',team:'handoffs'};
+ const featureViews={customers:'customers',team:'handoffs',agent:'agent'};
  function allowedViews(){return (roleViews[user?.role]||['inbox']).filter(view=>!Object.entries(featureViews).some(([feature,name])=>name===view&&off.has(feature)));}
  function applyNav(){const allowed=allowedViews();for(const button of document.querySelectorAll('#nav [data-view]'))button.hidden=!allowed.includes(button.dataset.view);if(!allowed.includes(document.body.dataset.view))show('inbox');}
  function show(view){
@@ -170,6 +170,7 @@
   if(view==='bots')renderStudio();
   if(view==='system')loadSystem();
   if(view==='phones')loadLink();
+  if(view==='agent')loadAgent(true);
  }
  $('nav').addEventListener('click',event=>{const button=event.target.closest('button[data-view]');if(button&&!button.hidden)show(button.dataset.view);});
  $('logout').addEventListener('click', async () => {
@@ -701,8 +702,73 @@
   table.append(thead,tbody);wrap.append(table);box.append(wrap);
   if(!tbody.children.length)box.append(el('p','No client workspaces yet.','muted'));
   const requests=el('section');requests.id='owner-requests';box.prepend(requests);loadRequests();
+  const policy=el('section');policy.id='agent-policy';requests.after(policy);loadAgentPolicy(policy);
  }
 
+
+ // ---- Assimilis: the workspace's own agent (run by AssimilisParallel). ----
+ let agentMessages=[],agentCursor=0,agentWaiting=false,agentSettings=null,agentTimer=0;
+ async function loadAgent(full=false){
+  if(!canEdit()||off.has('agent'))return;
+  const generation=epoch;
+  try{
+   if(full){agentMessages=[];agentCursor=0;const {settings}=await api('assimilis/agent/settings');if(generation!==epoch)return;agentSettings=settings;renderAgentSettings();}
+   const {messages}=await api('assimilis/agent/messages?after='+agentCursor);if(generation!==epoch)return;
+   if(messages.length){agentMessages.push(...messages);agentCursor=messages[messages.length-1].seq;}
+   agentWaiting=agentMessages.length>0&&agentMessages[agentMessages.length-1].role==='user';
+   renderAgent();
+  }catch(error){if(staged(error,'agent')){applyNav();return;}report(error);}
+  clearTimeout(agentTimer);if(agentWaiting&&document.body.dataset.view==='agent')agentTimer=setTimeout(()=>loadAgent(),2500);
+ }
+ function renderAgent(){
+  const log=$('agent-log');if(!log)return;
+  const atBottom=log.scrollHeight-log.scrollTop-log.clientHeight<80;log.replaceChildren();
+  if(!agentMessages.length)log.append(el('div','Say hello. For example: “Make a spreadsheet of these expenses”, “Write a proposal for…”, or “Summarise this PDF”.','agent-empty'));
+  for(const m of agentMessages){
+   const row=el('article',undefined,'message '+(m.role==='user'?'out human':'in'));row.append(el('span',m.role==='user'?'You':'Assimilis','who'),el('p',m.text));
+   for(const name of m.files||[]){const a=el('a','⬇ '+name,'attachment');a.href=base+'assimilis/agent/files/'+encodeURIComponent(name);a.setAttribute('download',name);row.append(a);}
+   row.append(el('small',clock(m.at)+(m.source==='whatsapp'?' · WhatsApp':'')));log.append(row);
+  }
+  if(agentWaiting)log.append(el('div','Assimilis is working on it…','agent-thinking'));
+  if(atBottom||agentWaiting)log.scrollTop=log.scrollHeight;
+  $('agent-send').disabled=agentWaiting;
+  const ready=agentSettings&&agentSettings.enabled&&agentSettings.provider&&agentSettings.model;
+  $('agent-note').textContent=!agentSettings?'':!agentSettings.enabled?'Assimilis is switched off for this workspace by an administrator.':!ready?'Choose a provider and model below, and save your API key in Bots, to start.':'Runs on your own key. Tools: '+agentSettings.toolsets.join(', ')+'.';
+ }
+ function renderAgentSettings(){
+  const box=$('agent-settings-body');if(!box||!agentSettings)return;box.replaceChildren();
+  if(!(agentSettings.provider&&agentSettings.model))$('agent-settings').open=true;  // nothing works until this is set
+  const provider=field(box,'Provider (uses your saved key)','agent-provider','select');provider.required=false;
+  for(const [v,l]of [['','None'],['openai','OpenAI'],['anthropic','Anthropic'],['openrouter','OpenRouter'],['gemini','Gemini']])option(provider,v,l);provider.value=agentSettings.provider||'';
+  const model=field(box,'Model','agent-model');model.required=false;model.value=agentSettings.model||'';model.placeholder='for example gpt-4.1, claude-sonnet-4-5, gemini-3.5-flash';
+  const fb=[0,1].map(i=>{const c=(agentSettings.fallbacks||[])[i]||{};const fp=field(box,'Fallback '+(i+1)+' provider','agent-fb-provider-'+i,'select');fp.required=false;
+   for(const [v,l]of [['','None'],['openai','OpenAI'],['anthropic','Anthropic'],['openrouter','OpenRouter'],['gemini','Gemini']])option(fp,v,l);fp.value=c.provider||'';
+   const fm=field(box,'Fallback '+(i+1)+' model','agent-fb-model-'+i);fm.required=false;fm.value=c.model||'';return [fp,fm];});
+  const save=el('button','Save');save.type='button';save.id='agent-save';
+  save.onclick=async()=>{try{const {settings}=await api('assimilis/agent/settings','POST',{provider:provider.value||null,model:model.value.trim(),
+   fallbacks:fb.filter(([p,m])=>p.value&&m.value.trim()).map(([p,m])=>({provider:p.value,model:m.value.trim()}))});agentSettings=settings;renderAgentSettings();renderAgent();}catch(error){report(error);}};
+  box.append(save,el('p','Keys are saved once in Bots → your API key, and are never shown again.','muted'));
+ }
+ $('agent-form')?.addEventListener('submit',async event=>{
+  event.preventDefault();const text=$('agent-text').value.trim();if(!text||agentWaiting)return;
+  try{await api('assimilis/agent/messages','POST',{text});$('agent-text').value='';await loadAgent();}
+  catch(error){if(error.status===400){$('agent-note').textContent='Assimilis needs a provider and model here, and your API key for that provider saved in Bots. Nothing was sent.';$('agent-settings').open=true;}
+   else if(error.status===403)$('agent-note').textContent='Assimilis is switched off for this workspace by an administrator.';else report(error);}
+ });
+ $('agent-text')?.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();$('agent-form').requestSubmit();}});
+ // Creators and admins: which tools each workspace's agent may use.
+ const agentTools=['web','file','code_execution','terminal','vision','image_gen','video_gen','tts','stt','skills','todo','memory','session_search','cronjob'];
+ async function loadAgentPolicy(box){
+  try{const {workspaces}=await api('assimilis/agent/workspaces');box.replaceChildren(el('h2','Client agents'),el('p','Tools each workspace’s Assimilis may use. Every agent runs in its own locked-down sandbox and can never change this server.','muted'));
+   for(const w of workspaces){
+    const card=el('article',undefined,'policy-card');const name=JSON.parse(w.scope);card.append(el('h3',(name[0]==='business'?name[1]:'Personal workspace')+(w.enabled?'':' · switched off')));
+    const grid=el('div',undefined,'policy-tools');
+    for(const tool of agentTools){const label=el('label');const box2=el('input');box2.type='checkbox';box2.checked=w.toolsets.includes(tool);box2.dataset.tool=tool;label.append(box2,' '+tool);grid.append(label);}
+    const on=el('label');const onBox=el('input');onBox.type='checkbox';onBox.checked=w.enabled;on.append(onBox,' Agent switched on');
+    const save=el('button','Save tools');save.type='button';save.onclick=async()=>{try{await api('assimilis/agent/settings?scope='+encodeURIComponent(w.scope),'POST',{enabled:onBox.checked,toolsets:[...grid.querySelectorAll('input:checked')].map(i=>i.dataset.tool)});await loadAgentPolicy(box);}catch(error){report(error);}};
+    card.append(grid,on,save);box.append(card);
+   }}catch(error){if(error.status!==404)report(error);}
+ }
  // ---- Live chat for linked phones: server chat list, two-sided bubbles, live refresh. ----
  const LIVE_POLL=3000;
  let menuOpen=false;

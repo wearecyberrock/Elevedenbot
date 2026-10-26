@@ -1,0 +1,92 @@
+"""AssimilisParallel: fair scheduling, safe workspace files, and the jail's settings."""
+import base64
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import assimilis_parallel as parallel
+
+
+class SchedulerTests(unittest.TestCase):
+    def test_limit_and_round_robin_across_workspaces(self):
+        order, running, peak, lock = [], [0], [0], threading.Lock()
+        release = threading.Event()
+
+        def run(tenant, item):
+            with lock:
+                running[0] += 1
+                peak[0] = max(peak[0], running[0])
+                order.append((tenant, item))
+            release.wait(2)
+            with lock:
+                running[0] -= 1
+        scheduler = parallel.Scheduler(2, run)
+        for item in range(4):
+            scheduler.submit('busy', item)
+        scheduler.submit('quiet', 0)
+        threading.Thread(target=scheduler.loop, daemon=True).start()
+        time.sleep(0.3)
+        self.assertEqual(peak[0], 2, 'never more than the limit at once')
+        self.assertIn(('quiet', 0), order, 'a quiet workspace is not stuck behind a busy one')
+        release.set()
+        deadline = time.time() + 5
+        while len(order) < 5 and time.time() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(len(order), 5)
+
+
+class FileTests(unittest.TestCase):
+    def test_only_plain_files_in_the_workspace_are_returned(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
+            workspace = Path(root, 'acme', 'workspace')
+            workspace.mkdir(parents=True)
+            (workspace / 'Spending 2026.xlsx').write_bytes(b'PK sheet')
+            (workspace / 'link').symlink_to('/etc/passwd')
+            result = parallel.read_file('acme', 'Spending 2026.xlsx', Path(root))
+            self.assertEqual((result['ok'], base64.b64decode(result['data'])), (True, b'PK sheet'))
+            for tenant, name in (('acme', '../acme/workspace/x'), ('acme', 'link'), ('../etc', 'passwd'), ('acme', '.'), ('Acme', 'x')):
+                self.assertFalse(parallel.read_file(tenant, name, Path(root))['ok'], (tenant, name))
+
+
+class JailTests(unittest.TestCase):
+    def test_jail_hides_owner_state_and_blocks_local_services(self):
+        command = parallel.jail('burmonte')
+        joined = ' '.join(command)
+        for needle in ('DynamicUser=yes', 'StateDirectory=assimilis-tenants/burmonte', 'ProtectSystem=strict', 'ProtectHome=yes',
+                       'NoNewPrivileges=yes', '-/var/lib/assimilis-controlplane', '-/run/assimilis-wahgwan-link', '-/root',
+                       'IPAddressAllow=127.0.0.53/32', 'MemoryMax=', 'RuntimeMaxSec='):
+            self.assertIn(needle, joined)
+        self.assertIn('127.0.0.0/8', command[command.index('-p', command.index('IPAddressDeny=' + parallel.PRIVATE_NETS) - 1) + 1])
+
+
+class ServeTests(unittest.TestCase):
+    def test_turns_and_files_over_the_socket(self):
+        import socket
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
+            path = str(Path(root, 'agents.sock'))
+            listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            listener.bind(path)
+            listener.listen(1)
+            seen = []
+            runner = lambda tenant, job: seen.append((tenant, job['text'])) or dict(ok=True, text='done', files=['a.pdf'])
+            threading.Thread(target=parallel.serve, args=(path, 2, runner), daemon=True).start()
+            connection, _ = listener.accept()
+            connection.settimeout(10)
+            self.assertEqual(json.loads(connection.recv(4096))['role'], 'assimilis_parallel')
+            connection.sendall(json.dumps(dict(type='agent_turn', req='r1', tenant='acme', job=dict(text='make a pdf'))).encode() + b'\n')
+            connection.sendall(json.dumps(dict(type='agent_turn', req='bad', tenant='../x', job=dict(text='x'))).encode() + b'\n')
+            reply = json.loads(connection.recv(65536))
+            self.assertEqual((reply['type'], reply['req'], reply['result']['files']), ('agent_done', 'r1', ['a.pdf']))
+            self.assertEqual(seen, [('acme', 'make a pdf')], 'an invalid workspace id is never run')
+            connection.close()
+            listener.close()
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -32,17 +32,18 @@ function turns(messages) {
   return merged;
 }
 
-// AI turns run in the Hermes agent core (organelle/channels/wahgwan/link/hermes_turn.py):
-// no tools, no memory, a fresh home per turn, and the caller's own key.
+// AssimilisParallel: customer turns run in the Hermes agent core (link/hermes_turn.py)
+// with no tools, no memory and the caller's own key. Each worker process answers many
+// turns at once on threads, because a turn mostly waits on the AI provider.
 class HermesPool {
-  constructor({python, script, agentDir, size = 2}) {
-    Object.assign(this, {python, script, agentDir, size});
+  constructor({python, script, agentDir, size = 2, threads = 8}) {
+    Object.assign(this, {python, script, agentDir, size, threads});
     this.workers = []; this.next = 0; this.serial = 0;
   }
   spawnWorker() {
     const {spawn} = require('node:child_process');
     const readline = require('node:readline');
-    const child = spawn(this.python, ['-I', this.script, this.agentDir], {stdio: ['pipe', 'pipe', 'ignore'], env: {PATH: '/usr/bin:/bin'}});
+    const child = spawn(this.python, ['-I', this.script, this.agentDir, String(this.threads)], {stdio: ['pipe', 'pipe', 'ignore'], env: {PATH: '/usr/bin:/bin'}});
     const worker = {child, waiters: new Map(), dead: false};
     readline.createInterface({input: child.stdout}).on('line', line => {
       let result; try { result = JSON.parse(line); } catch { return; }
@@ -412,8 +413,9 @@ if (require.main === module) {
     hermes: new HermesPool({python: process.env.HERMES_PYTHON || '/opt/assimilis-wahgwan-hermes/bin/python',
       script: path.join(__dirname, 'hermes_turn.py'),
       agentDir: process.env.HERMES_AGENT || '/opt/assimilis/runtime/hermes-release/hermes-agent',
-      // Concurrent AI turns across all lines; each worker is about 150 MB.
-      size: Number(process.env.HERMES_WORKERS) || 3}),
+      // AssimilisParallel: processes × threads = customer replies in flight at once.
+      // A process is about 185 MB; a thread adds little, since turns wait on the provider.
+      size: Number(process.env.HERMES_WORKERS) || 2, threads: Number(process.env.HERMES_THREADS) || 8}),
     makeClient: (account, dataPath) => new Client({
       authStrategy: new LocalAuth({clientId: account, dataPath}),
       puppeteer: {headless: true, executablePath: process.env.CHROME || '/usr/bin/google-chrome',

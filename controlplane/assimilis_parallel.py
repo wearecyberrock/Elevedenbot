@@ -1,0 +1,180 @@
+"""AssimilisParallel: runs every workspace's own Assimilis agent, side by side and fenced off.
+
+Assimilis custom runtime on the Hermes agent core. Root on purpose (it starts
+systemd jails); it connects to the accounts service's agents socket, which decides
+who may ask what.
+
+Each agent turn runs in a throwaway-user systemd jail whose only writable place is
+that workspace's state directory (/var/lib/private/assimilis-tenants/<id>: Hermes
+home with its memory, skills and history, plus a workspace for files). Host services,
+other workspaces, owner files and local networks are out of reach, and memory,
+processes and time are capped. Turns from different workspaces run in parallel up to
+ASSIMILIS_PARALLEL_AGENTS at once; waiting work is taken round-robin per workspace
+so one busy client cannot hold the others up.
+
+  accounts -> here: agent_turn {req, tenant, job}, agent_file {req, tenant, name}
+  here -> accounts: agent_done {req, result}, agent_file_done {req, ok, mimetype, data}
+"""
+import base64
+from collections import OrderedDict, deque
+import json
+import logging
+import mimetypes
+import os
+from pathlib import Path
+import re
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+SOCKET = '/run/assimilis-wahgwan-link/agents.sock'
+STATE = Path('/var/lib/private/assimilis-tenants')
+TURN = Path(__file__).resolve().parents[1] / 'organelle/channels/wahgwan/link/tenant_turn.py'
+PYTHON = '/opt/assimilis-wahgwan-hermes/bin/python'
+AGENT = Path(__file__).resolve().parents[1] / 'runtime/hermes-release/hermes-agent'
+TENANT = re.compile(r'[a-z0-9][a-z0-9_-]{0,62}')
+FILE = re.compile(r'[\w][\w .()-]{0,120}')
+MAX_FILE = 15 * 1024 * 1024
+log = logging.getLogger('assimilis.parallel')
+
+# The jail. Everything not listed stays read-only; these are hidden outright.
+HIDDEN = ['/var/lib/assimilis-controlplane', '/var/lib/assimilis-wahgwan-link', '/run/assimilis-wahgwan-link',
+          '/var/run/docker.sock', '/run/docker.sock', '/opt/Elevedenbot', '/opt/assimilis-reviews', '/var/backups',
+          '/etc/eleveden', '/root', '/home']
+# Other workspaces need no entry: systemd exposes only this workspace's state directory.
+PRIVATE_NETS = '127.0.0.0/8 ::1/128 169.254.0.0/16 fe80::/10 224.0.0.0/4 ff00::/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7'
+
+
+def jail(tenant, memory='900M', seconds=240):
+    return ['systemd-run', '--quiet', '--wait', '--pipe', '--collect', '--unit', 'assimilis-agent-%s-%d' % (tenant, time.time_ns() % 10**9),
+            '-p', 'DynamicUser=yes', '-p', 'StateDirectory=assimilis-tenants/' + tenant, '-p', 'StateDirectoryMode=0700',
+            '-p', 'ProtectSystem=strict', '-p', 'ProtectHome=yes', '-p', 'PrivateTmp=yes', '-p', 'PrivateDevices=yes',
+            '-p', 'NoNewPrivileges=yes', '-p', 'ProtectKernelTunables=yes', '-p', 'ProtectKernelModules=yes',
+            '-p', 'ProtectControlGroups=yes', '-p', 'ProtectClock=yes', '-p', 'ProtectProc=invisible', '-p', 'RestrictSUIDSGID=yes',
+            '-p', 'LockPersonality=yes', '-p', 'RestrictNamespaces=yes', '-p', 'RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX',
+            # Internet yes; this server's services and private networks no. 127.0.0.53 is the DNS resolver.
+            '-p', 'IPAddressDeny=' + PRIVATE_NETS, '-p', 'IPAddressAllow=127.0.0.53/32',
+            '-p', 'InaccessiblePaths=' + ' '.join('-' + p for p in HIDDEN),
+            '-p', 'MemoryMax=' + memory, '-p', 'TasksMax=128', '-p', 'CPUQuota=100%', '-p', 'RuntimeMaxSec=%d' % seconds,
+            PYTHON, '-I', str(TURN), str(AGENT)]
+
+
+class Scheduler:
+    """Round-robin across workspaces, at most `limit` jails at once."""
+
+    def __init__(self, limit, run):
+        self.limit, self.run = limit, run
+        self.queues = OrderedDict()
+        self.active = 0
+        self.lock = threading.Condition()
+
+    def submit(self, tenant, item):
+        with self.lock:
+            self.queues.setdefault(tenant, deque()).append(item)
+            self.lock.notify()
+
+    def next(self):
+        with self.lock:
+            while self.active >= self.limit or not any(self.queues.values()):
+                self.lock.wait()
+            for tenant in list(self.queues):
+                queue = self.queues[tenant]
+                if queue:
+                    item = queue.popleft()
+                    self.queues.move_to_end(tenant)  # this workspace waits behind the others now
+                    self.active += 1
+                    return tenant, item
+
+    def done(self):
+        with self.lock:
+            self.active -= 1
+            self.lock.notify()
+
+    def loop(self):
+        while True:
+            tenant, item = self.next()
+            threading.Thread(target=self._run, args=(tenant, item), daemon=True).start()
+
+    def _run(self, tenant, item):
+        try:
+            self.run(tenant, item)
+        finally:
+            self.done()
+
+
+def run_turn(tenant, job, command=jail):
+    try:
+        done = subprocess.run(command(tenant), input=json.dumps(job), capture_output=True, text=True, timeout=300)
+        return json.loads(done.stdout) if done.stdout.strip() else dict(ok=False, error='agent stopped (time or memory limit)')
+    except (subprocess.TimeoutExpired, ValueError) as error:
+        return dict(ok=False, error=type(error).__name__)
+
+
+def read_file(tenant, name, state=STATE):
+    if not TENANT.fullmatch(tenant) or not FILE.fullmatch(name) or name in ('.', '..'):
+        return dict(ok=False, error='invalid file')
+    path = state / tenant / 'workspace' / name
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_FILE:
+            return dict(ok=False, error='file unavailable')
+        return dict(ok=True, mimetype=mimetypes.guess_type(name)[0] or 'application/octet-stream',
+                    data=base64.b64encode(path.read_bytes()).decode())
+    except OSError:
+        return dict(ok=False, error='file unavailable')
+
+
+def serve(path, limit, runner=run_turn):
+    while True:
+        try:
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.connect(path)
+        except OSError:
+            time.sleep(2)
+            continue
+        log.info('connected; up to %d agents at once', limit)
+        lock = threading.Lock()
+
+        def send(value):
+            with lock:
+                try:
+                    sock.sendall(json.dumps(value).encode() + b'\n')
+                except OSError:
+                    pass
+
+        def finish(tenant, item):
+            started = time.time()
+            result = runner(tenant, item['job'])
+            log.info('agent turn for %s: %s in %.0fs', tenant, 'ok' if result.get('ok') else 'failed', time.time() - started)
+            send(dict(type='agent_done', req=item['req'], result=result))
+
+        scheduler = Scheduler(limit, finish)
+        threading.Thread(target=scheduler.loop, daemon=True).start()
+        buffer = b''
+        try:
+            send(dict(type='hello', role='assimilis_parallel', limit=limit))
+            while True:
+                chunk = sock.recv(1 << 20)
+                if not chunk:
+                    break
+                buffer += chunk
+                while b'\n' in buffer:
+                    line, buffer = buffer.split(b'\n', 1)
+                    message = json.loads(line)
+                    tenant = str(message.get('tenant') or '')
+                    if message.get('type') == 'agent_turn' and TENANT.fullmatch(tenant):
+                        scheduler.submit(tenant, message)
+                    elif message.get('type') == 'agent_file':
+                        send(dict(read_file(tenant, str(message.get('name') or '')), type='agent_file_done', req=message.get('req')))
+        except (OSError, ValueError):
+            pass
+        finally:
+            sock.close()
+        log.info('disconnected')
+        time.sleep(2)
+
+
+if __name__ == '__main__':
+    logging.basicConfig(level=logging.INFO, format='%(name)s %(levelname)s %(message)s')
+    serve(sys.argv[1] if len(sys.argv) > 1 else SOCKET, int(os.environ.get('ASSIMILIS_PARALLEL_AGENTS') or 2))

@@ -21,6 +21,13 @@ AUTO_FIELDS = {
     'interest': None,
 }
 CHAT_PAGE = 300
+# Assimilis agent for clients: the tools they get unless an admin changes it. Host and
+# owner powers (computer use, delegation, connections) are never offered to clients.
+AGENT_TOOLSETS = ('web', 'file', 'code_execution', 'terminal', 'vision', 'image_gen', 'video_gen', 'tts', 'stt',
+                  'skills', 'todo', 'memory', 'session_search', 'cronjob')
+AGENT_DEFAULTS = dict(enabled=True, provider=None, model='', fallbacks=[],
+                      toolsets=['web', 'file', 'code_execution', 'terminal', 'vision', 'image_gen', 'skills', 'todo',
+                                'memory', 'session_search'])
 
 
 # The lead went away or ended the chat: never chase (rules from the old bot's check-ups).
@@ -51,6 +58,11 @@ class LinkedMethods:
 
     @staticmethod
     def _linked_init(db):
+        db.execute('''CREATE TABLE IF NOT EXISTS agent_settings (
+            scope TEXT PRIMARY KEY, data TEXT NOT NULL)''')
+        db.execute('''CREATE TABLE IF NOT EXISTS agent_messages (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL,
+            files TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL, source TEXT NOT NULL, at REAL NOT NULL)''')
         db.execute('''CREATE TABLE IF NOT EXISTS owner_requests (
             id TEXT PRIMARY KEY, scope TEXT NOT NULL, account_id TEXT NOT NULL, text TEXT NOT NULL,
             status TEXT NOT NULL, created_at REAL NOT NULL, decided_at REAL, decided_by TEXT)''')
@@ -308,6 +320,84 @@ class LinkedMethods:
             db.execute('INSERT INTO owner_requests VALUES (?,?,?,?,?,?,?,?)',
                        (identifier, scope, account_id, text, 'waiting', time.time(), None, None))
         return identifier
+
+    # Assimilis agent: settings and chat per workspace.
+
+    def _agent_settings(self, db, scope):
+        row = db.execute('SELECT data FROM agent_settings WHERE scope=?', (scope,)).fetchone()
+        return dict(AGENT_DEFAULTS, **(json.loads(row[0]) if row else {}))
+
+    def agent_settings(self, actor, scope=None):
+        """A workspace's agent settings; creators and admins may name another workspace."""
+        scope = self._agent_scope(actor, scope)
+        with self._tx() as db:
+            return dict(self._agent_settings(db, scope), scope=scope)
+
+    def _agent_scope(self, actor, scope):
+        own = self._scope(actor)
+        if scope is None or scope == own:
+            return own
+        if self._identity(actor).get('role') not in ('developer', 'admin'):
+            raise PermissionError('Only admins manage another workspace')
+        if not isinstance(scope, str) or len(scope) > 200:
+            raise ValueError('Invalid workspace')
+        return scope
+
+    def set_agent_settings(self, actor, data, scope=None):
+        """Owners choose provider, model and fallbacks; only admins change tools or switch an agent off."""
+        from .config import PROVIDERS
+        scope = self._agent_scope(actor, scope)
+        admin = self._identity(actor).get('role') in ('developer', 'admin')
+        allowed = {'provider', 'model', 'fallbacks'} | ({'toolsets', 'enabled'} if admin else set())
+        if not isinstance(data, dict) or set(data) - allowed:
+            raise ValueError('Unknown or not permitted agent setting')
+        if data.get('provider') not in (None, *PROVIDERS) or not isinstance(data.get('model', ''), str) or len(data.get('model', '')) > 128:
+            raise ValueError('Invalid provider or model')
+        fallbacks = data.get('fallbacks', [])
+        if not isinstance(fallbacks, list) or len(fallbacks) > 2 or any(
+                not isinstance(f, dict) or set(f) != {'provider', 'model'} or f['provider'] not in PROVIDERS
+                or not isinstance(f['model'], str) or not f['model'] for f in fallbacks):
+            raise ValueError('Up to two fallbacks, each a provider and a model')
+        if 'toolsets' in data and (not isinstance(data['toolsets'], list) or set(data['toolsets']) - set(AGENT_TOOLSETS)):
+            raise ValueError('Unknown tool')
+        if 'enabled' in data and type(data['enabled']) is not bool:
+            raise ValueError('Enabled must be Boolean')
+        with self._tx() as db:
+            merged = dict(self._agent_settings(db, scope), **data)
+            db.execute('INSERT OR REPLACE INTO agent_settings VALUES (?,?)', (scope, json.dumps(merged)))
+            self._team_event(db, scope, actor, 'agent_settings', sorted(data))
+        return dict(merged, scope=scope)
+
+    def agent_scopes(self, actor):
+        """Every workspace with its agent settings, for the creator's and admins' policy view."""
+        if self._identity(actor).get('role') not in ('developer', 'admin'):
+            raise PermissionError('Admins only')
+        with self._tx() as db:
+            scopes = sorted({r[0] for r in db.execute('SELECT scope FROM accounts')} | {r[0] for r in db.execute('SELECT scope FROM agent_settings')})
+            return [dict(self._agent_settings(db, scope), scope=scope) for scope in scopes]
+
+    def add_agent_message(self, scope, role, text, *, files=(), status='done', source='web'):
+        """Trusted: the engine records the conversation with a workspace's agent."""
+        if role not in ('user', 'assistant') or source not in ('web', 'whatsapp', 'schedule'):
+            raise ValueError('Invalid agent message')
+        with self._tx() as db:
+            cursor = db.execute('INSERT INTO agent_messages(scope,role,text,files,status,source,at) VALUES (?,?,?,?,?,?,?)',
+                                (scope, role, str(text)[:20000], json.dumps(list(files)[:20]), status, source, time.time()))
+            return cursor.lastrowid
+
+    def agent_history(self, scope, limit=20):
+        with self._tx() as db:
+            rows = db.execute("SELECT role,text FROM agent_messages WHERE scope=? AND status='done' ORDER BY seq DESC LIMIT ?",
+                              (scope, limit)).fetchall()
+        return [dict(role=r, text=t) for r, t in reversed(rows)]
+
+    def agent_messages(self, actor, after=0):
+        scope = self._scope(actor)
+        with self._tx() as db:
+            self._dispatch_scope(actor, scope)
+            rows = db.execute('SELECT seq,role,text,files,status,source,at FROM agent_messages WHERE scope=? AND seq>? ORDER BY seq DESC LIMIT 200',
+                              (scope, after)).fetchall()
+        return [dict(seq=q, role=r, text=t, files=json.loads(f), status=st, source=so, at=a) for q, r, t, f, st, so, a in reversed(rows)]
 
     # Owner views and switches.
 

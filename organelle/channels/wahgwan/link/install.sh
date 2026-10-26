@@ -31,6 +31,9 @@ chown -R root:root "$venv"
 
 install -m 644 "$here/deploy/assimilis-wahgwan-link.service" /etc/systemd/system/assimilis-wahgwan-link.service
 install -m 644 "$here/deploy/assimilis-owner-agent.service" /etc/systemd/system/assimilis-owner-agent.service
+install -m 644 "$here/deploy/assimilis-parallel.service" /etc/systemd/system/assimilis-parallel.service
+# Document, spreadsheet and slide libraries for the agents' skills (Assimilis runtime).
+"$venv/bin/pip" install -q --disable-pip-version-check python-docx openpyxl python-pptx pypdf reportlab >/dev/null
 install -d -m 755 /etc/systemd/system/assimilis-accounts.service.d
 { cat "$here/deploy/accounts-link.conf"; echo "Environment=ASSIMILIS_WAHGWAN_LINK_UID=$(id -u assimilis-link)"; } > /etc/systemd/system/assimilis-accounts.service.d/wahgwan-link.conf
 chmod 644 /etc/systemd/system/assimilis-accounts.service.d/wahgwan-link.conf
@@ -39,6 +42,6 @@ printf '#!/bin/sh\nexec /usr/bin/python3 -I %s/controlplane/assimilis_send.py "$
 chmod 700 /usr/local/bin/assimilis-send
 systemctl daemon-reload
 systemctl restart assimilis-accounts
-systemctl enable --now assimilis-wahgwan-link assimilis-owner-agent
-systemctl restart assimilis-wahgwan-link assimilis-owner-agent
+systemctl enable --now assimilis-wahgwan-link assimilis-owner-agent assimilis-parallel
+systemctl restart assimilis-wahgwan-link assimilis-owner-agent assimilis-parallel
 echo "link service installed: systemctl status assimilis-wahgwan-link"

@@ -562,5 +562,101 @@ class ClientAssistantTests(LinkEngineTests):
                          [('openai', 'fixture-model'), ('anthropic', 'claude-haiku')], 'no gemini key saved, so no gemini attempt')
 
 
+class FakeParallel(FakeLink):
+    """Plays AssimilisParallel: answers agent turns and file requests."""
+
+    def __init__(self, path):
+        super().__init__(path)
+
+    def read(self):
+        while True:
+            try:
+                chunk = self.sock.recv(1 << 20)
+            except OSError:
+                return
+            if not chunk:
+                return
+            self.buffer += chunk
+            while b'\n' in self.buffer:
+                line, self.buffer = self.buffer.split(b'\n', 1)
+                message = json.loads(line)
+                self.inferred.append(message)
+                if message['type'] == 'agent_turn':
+                    self.write(type='agent_done', req=message['req'], result=dict(ok=True, text='Here is your spending sheet.', files=['spending.xlsx']))
+                elif message['type'] == 'agent_file':
+                    import base64
+                    self.write(type='agent_file_done', req=message['req'], ok=True, mimetype='application/vnd.ms-excel',
+                               data=base64.b64encode(b'sheet').decode())
+
+
+class AgentTests(LinkEngineTests):
+    """Each workspace's own Assimilis agent, run by AssimilisParallel."""
+
+    def setUp(self):
+        super().setUp()
+        self.service.close()
+        self.agents_path = self.path.parent / 'agents.sock'
+        self.service = LinkService(self.store, self.hub, socket_path=self.path, link_uid=os.getuid(), owner_uid=os.getuid(),
+                                   agents_socket_path=self.agents_path, workers=2, poll=0.05).start()
+        self.addCleanup(self.service.close)
+
+    def parallel(self):
+        fake = FakeParallel(self.agents_path)
+        self.addCleanup(fake.close)
+        wait(lambda: self.service.agents_channel is not None)
+        return fake
+
+    def test_settings_owners_pick_models_admins_pick_tools(self):
+        with self.assertRaises(ValueError):
+            self.hub.set_agent_settings(self.client, dict(toolsets=['terminal']))
+        self.hub.set_agent_settings(self.client, dict(provider='openai', model='gpt-4.1-mini'))
+        creator = self.store.developer()
+        with self.assertRaises(ValueError):
+            self.hub.set_agent_settings(creator, dict(toolsets=['computer_use']), scope='["business", "burmonte"]')
+        settings = self.hub.set_agent_settings(creator, dict(toolsets=['web', 'file']), scope='["business", "burmonte"]')
+        self.assertEqual((settings['provider'], settings['toolsets']), ('openai', ['web', 'file']))
+        other = self.store.create_user(creator, dict(username='other', role='client', tenant_id='other', password='Fixture-password-only'))
+        with self.assertRaises(PermissionError):
+            self.hub.agent_settings(other, '["business", "burmonte"]')
+
+    def test_web_chat_runs_a_jailed_turn_and_returns_files(self):
+        fake = self.parallel()
+        self.hub.set_agent_settings(self.client, dict(provider='openai', model='gpt-4.1-mini'))
+        status, data = self.service.agent_response(self.client, 'POST', 'agent/messages', {}, {'text': 'Make a spending sheet'})
+        self.assertEqual((status, data['queued']), (202, True))
+        wait(lambda: len(self.hub.agent_messages(self.client)) == 2)
+        [turn] = [m for m in fake.inferred if m['type'] == 'agent_turn']
+        job = turn['job']
+        self.assertEqual((turn['tenant'], job['key'], job['text']), ('burmonte', 'sk-fixture-only-123456', 'Make a spending sheet'))
+        self.assertIn('You are Assimilis', job['system'])
+        self.assertIn('memory', job['toolsets'])
+        reply = self.hub.agent_messages(self.client)[-1]
+        self.assertEqual((reply['role'], reply['files']), ('assistant', ['spending.xlsx']))
+        media_type, body = self.service.agent_file(self.client, 'spending.xlsx')
+        self.assertEqual(body, b'sheet')
+
+    def test_client_self_chat_goes_to_their_agent(self):
+        fake = self.parallel()
+        link = self.link()
+        self.hub.set_agent_settings(self.client, dict(provider='openai', model='gpt-4.1-mini'))
+        link.write(type='inbound', account=self.account['id'], message=dict(id='self-a', number='+18765550100', text='Scan my receipts',
+                                                                            timestamp=int(time.time()), self=True))
+        wait(lambda: link.sent)
+        self.assertEqual(link.sent[0]['to'], '18765550100')
+        self.assertIn('Here is your spending sheet.', link.sent[0]['text'])
+        self.assertIn('spending.xlsx', link.sent[0]['text'])
+        self.assertEqual([m['source'] for m in self.hub.agent_messages(self.client)], ['whatsapp', 'whatsapp'])
+
+    def test_without_keys_or_when_switched_off_nothing_runs(self):
+        fake = self.parallel()
+        with self.assertRaises(ValueError):
+            self.service.agent_response(self.client, 'POST', 'agent/messages', {}, {'text': 'hi'})
+        self.hub.set_agent_settings(self.client, dict(provider='openai', model='gpt-4.1-mini'))
+        self.hub.set_agent_settings(self.store.developer(), dict(enabled=False), scope='["business", "burmonte"]')
+        with self.assertRaises(PermissionError):
+            self.service.agent_response(self.client, 'POST', 'agent/messages', {}, {'text': 'hi'})
+        self.assertEqual([m for m in fake.inferred if m['type'] == 'agent_turn'], [])
+
+
 if __name__ == '__main__':
     unittest.main()

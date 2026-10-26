@@ -14,6 +14,7 @@ CREATOR_COOKIE='__Host-assimilis_creator'
 
 LINK_SOCKET='/run/assimilis-wahgwan-link/accounts.sock'
 OWNER_SOCKET='/run/assimilis-wahgwan-link/owner.sock'
+AGENTS_SOCKET='/run/assimilis-wahgwan-link/agents.sock'
 
 class AccountDeployment:
  def __init__(self,store,hub=None,link=None):self.application=Application(store,origin=ORIGIN,cookie_name=COOKIE,creator_cookie_name=CREATOR_COOKIE,hub=hub,link=link)
@@ -23,7 +24,8 @@ class AccountDeployment:
    return Application.reply(start_response,200,{'ready':True,'customer_runtime':False},[('Content-Type','application/json'),('Cache-Control','no-store')])
   # Release only enrollment and account controls, never the staged runtime APIs.
   # Every scoped hub route the workspace uses; provider webhooks stay off (no ingress here).
-  hub_path=self.application.hub is not None and path.startswith('/v1/wahgwan/') and not path.startswith('/v1/wahgwan/webhooks/')
+  hub_path=self.application.hub is not None and ((path.startswith('/v1/wahgwan/') and not path.startswith('/v1/wahgwan/webhooks/'))
+                                                  or path.startswith('/v1/assimilis/'))
   # Clients save their own AI key; it is encrypted at rest and never returned.
   key_path=path=='/v1/credentials' or (path.startswith('/v1/credentials/') and method in ('POST','DELETE'))
   if path not in {'/v1/login','/v1/register','/v1/logout','/v1/me','/v1/invites'} and not (method=='DELETE' and path.startswith('/v1/invites/')) and not hub_path and not key_path:
@@ -70,7 +72,9 @@ def build_application(store=None,hub=None,*,enable_wahgwan=False,enable_link=Fal
   uid=os.environ.get('ASSIMILIS_WAHGWAN_LINK_UID','')
   if not uid.isdigit() or int(uid)==0:raise RuntimeError('ASSIMILIS_WAHGWAN_LINK_UID must be the link user uid')
   # The owner agent bridge runs as root (its agents' logins live there).
-  link=LinkService(store,hub,socket_path=LINK_SOCKET,link_uid=int(uid),owner_socket_path=OWNER_SOCKET,owner_uid=0).start()
+  # AssimilisParallel (root) runs each workspace's own agent; it connects on AGENTS_SOCKET.
+  link=LinkService(store,hub,socket_path=LINK_SOCKET,link_uid=int(uid),owner_socket_path=OWNER_SOCKET,owner_uid=0,
+                   agents_socket_path=AGENTS_SOCKET).start()
  return AccountDeployment(store,hub=hub,link=link)
 
 if __name__=='__main__':
