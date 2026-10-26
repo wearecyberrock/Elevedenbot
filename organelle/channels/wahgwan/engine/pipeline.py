@@ -46,6 +46,7 @@ class Context:
     recent_inbound: int = 0
     strikes: int = 0
     assigned_handoff: bool = False
+    owner_agents: bool = False  # this line belongs to a creator or admin
 
 
 @dataclass(frozen=True)
@@ -153,7 +154,8 @@ def handoff_stage(turn, ctx):
 
 def runtime_stage(turn, ctx):
     # A client's bot answers only with that client's own key; never the owner's.
-    if not ctx.bot.get('provider') or not ctx.has_byok_key:
+    # Only a creator or admin line may fall back to that owner's own agents.
+    if not ctx.owner_agents and (not ctx.bot.get('provider') or not ctx.has_byok_key):
         return Decision('not_configured', 'no client key', alert='owner')
     return Decision('ai_turn', 'client bot', runtime='client_byok')
 

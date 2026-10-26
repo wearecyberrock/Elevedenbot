@@ -43,6 +43,9 @@ class LinkedMethods:
 
     @staticmethod
     def _linked_init(db):
+        db.execute('''CREATE TABLE IF NOT EXISTS owner_requests (
+            id TEXT PRIMARY KEY, scope TEXT NOT NULL, account_id TEXT NOT NULL, text TEXT NOT NULL,
+            status TEXT NOT NULL, created_at REAL NOT NULL, decided_at REAL, decided_by TEXT)''')
         db.execute('''CREATE TABLE IF NOT EXISTS link_state (
             account_id TEXT PRIMARY KEY, scope TEXT NOT NULL, state TEXT NOT NULL,
             number TEXT, detail TEXT, updated_at REAL NOT NULL)''')
@@ -213,7 +216,44 @@ class LinkedMethods:
                     hunt=bool(profile.get('hunt')), checked=sorted(k for k in ('name', 'stage', 'notes') if profile.get(k)))
         return view
 
+    def add_owner_request(self, account_id, text):
+        """A system-changing request from the owner's self chat, held for approval in the web workspace."""
+        self._text(text, 4000)
+        with self._tx() as db:
+            scope, _ = self._qr_account(db, account_id)
+            identifier = uuid.uuid4().hex
+            db.execute('INSERT INTO owner_requests VALUES (?,?,?,?,?,?,?,?)',
+                       (identifier, scope, account_id, text, 'waiting', time.time(), None, None))
+        return identifier
+
     # Owner views and switches.
+
+    def owner_requests(self, actor):
+        scope = self._scope(actor)
+        with self._tx() as db:
+            self._dispatch_scope(actor, scope)
+            rows = db.execute('SELECT id,account_id,text,status,created_at,decided_at FROM owner_requests WHERE scope=? ORDER BY created_at DESC LIMIT 50',
+                              (scope,)).fetchall()
+        return [dict(id=i, account_id=a, text=t, status=s, created_at=c, decided_at=d) for i, a, t, s, c, d in rows]
+
+    def decide_owner_request(self, actor, request_id, approve):
+        from . import ConflictError
+        if type(approve) is not bool:
+            raise ValueError('Approve must be Boolean')
+        user = self._identity(actor)
+        if user.get('role') not in ('developer', 'admin'):
+            raise PermissionError('Only the creator and admins approve system requests')
+        scope = self._scope(actor)
+        with self._tx() as db:
+            self._dispatch_scope(actor, scope)
+            row = db.execute('SELECT account_id,text,status FROM owner_requests WHERE id=? AND scope=?', (request_id, scope)).fetchone()
+            if not row:
+                raise LookupError('Request unavailable')
+            if row[2] != 'waiting':
+                raise ConflictError('Request already decided')
+            db.execute('UPDATE owner_requests SET status=?,decided_at=?,decided_by=? WHERE id=?',
+                       ('approved' if approve else 'declined', time.time(), user['id'], request_id))
+        return dict(id=request_id, account_id=row[0], text=row[1], status='approved' if approve else 'declined')
 
     def set_link_enabled(self, actor, account_id, enabled):
         if type(enabled) is not bool:

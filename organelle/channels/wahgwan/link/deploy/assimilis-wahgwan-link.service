@@ -19,6 +19,8 @@ Environment=LINK_SOCKET=/run/assimilis-wahgwan-link/accounts.sock
 Environment=NODE_PATH=/opt/assimilis-wahgwan-link/node_modules
 Environment=PUPPETEER_SKIP_DOWNLOAD=1
 Environment=CHROME=/usr/bin/google-chrome
+Environment=HERMES_PYTHON=/opt/assimilis-wahgwan-hermes/bin/python
+Environment=HERMES_AGENT=/opt/assimilis/runtime/hermes-release/hermes-agent
 UnsetEnvironment=OPENAI_API_KEY ANTHROPIC_API_KEY OPENROUTER_API_KEY GEMINI_API_KEY GOOGLE_API_KEY
 ExecStart=/usr/bin/node /opt/assimilis/organelle/channels/wahgwan/link/link.cjs
 Restart=always

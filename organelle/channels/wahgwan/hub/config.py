@@ -3,19 +3,24 @@ operational settings, clean clones and truthful capability states.
 Provider selection names a tenant BYOK slot only; no credential is stored here.
 """
 import json
+import re
 import time
 import uuid
 from typing import Any
 
 PROVIDERS = ('openai', 'anthropic', 'openrouter', 'gemini')
 SETTINGS = ('provider', 'model', 'enabled', 'daily_allowance_usd', 'task_allowance_usd',
-            'hold_enabled', 'hold_minutes', 'hold_text', 'auto_reply', 'hunt_playbook')
+            'hold_enabled', 'hold_minutes', 'hold_text', 'auto_reply', 'hunt_playbook', 'fallbacks', 'reply_only_to')
 # Holding defaults preserve legacy instance behaviour (10 minutes, built-in text).
 DEFAULTS = dict(revision=0, playbook_version=1, approved_version=1, provider=None, model='',
                 enabled=True, daily_allowance_usd=0, task_allowance_usd=0,
                 hold_enabled=True, hold_minutes=10, hold_text=None,
                 # Owner decision 2026-10-25: AI replies go out without per-message approval.
-                auto_reply=True, hunt_playbook='')
+                auto_reply=True, hunt_playbook='',
+                # Tried in order when the main provider fails; each uses the owner's own key.
+                fallbacks=[],
+                # Testing: when set, AI answers only these numbers.
+                reply_only_to=[])
 
 
 class ConfigMethods:
@@ -122,6 +127,17 @@ class ConfigMethods:
             raise ValueError('Unsupported provider')
         if 'model' in data and (not isinstance(data['model'], str) or len(data['model']) > 128):
             raise ValueError('Invalid model')
+        if 'fallbacks' in data:
+            fallbacks = data['fallbacks']
+            if (not isinstance(fallbacks, list) or len(fallbacks) > 2 or any(
+                    not isinstance(f, dict) or set(f) != {'provider', 'model'} or f['provider'] not in PROVIDERS
+                    or not isinstance(f['model'], str) or not 1 <= len(f['model']) <= 128 for f in fallbacks)):
+                raise ValueError('Up to two fallbacks, each a provider and a model')
+        if 'reply_only_to' in data:
+            numbers = data['reply_only_to']
+            if not isinstance(numbers, list) or len(numbers) > 20 or any(
+                    not isinstance(n, str) or not re.fullmatch(r'\+[1-9][0-9]{6,14}', n) for n in numbers):
+                raise ValueError('Test numbers must be up to 20 numbers in +E.164 form')
         if 'hunt_playbook' in data and (not isinstance(data['hunt_playbook'], str) or len(data['hunt_playbook']) > 20000):
             raise ValueError('Hunt playbook must be at most 20000 characters')
         for key in ('enabled', 'hold_enabled', 'auto_reply'):

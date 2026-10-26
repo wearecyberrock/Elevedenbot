@@ -116,6 +116,8 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual((decision.action, decision.reply), ('not_configured', None))
         self.assertEqual(decision.alert, 'owner')
         self.assertEqual(self.decide('hello', bot=dict(BOT, provider=None)).action, 'not_configured')
+        # Only a creator or admin line may use that owner's own agents instead.
+        self.assertEqual(self.decide('hello', bot=dict(BOT, provider=None), owner_agents=True).action, 'ai_turn')
         self.assertEqual(self.decide('hello', bot=None).action, 'drop')
         self.assertEqual(self.decide('hello', bot=dict(BOT, enabled=False)).action, 'drop')
 

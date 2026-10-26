@@ -15,12 +15,27 @@ if ! cmp -s "$here/package-lock.json" "$prefix/package-lock.json"; then
 fi
 chown -R root:root "$prefix"
 
+# Hermes agent core for client AI turns: the pinned release with its hash-locked dependencies.
+repo=$(cd "$here/../../../.." && pwd)
+venv=/opt/assimilis-wahgwan-hermes
+stamp="$(sha256sum "$repo/runtime/core-requirements.txt" | cut -c1-16)-anthropic-0.87.0"
+if [ "$(cat "$venv/.stamp" 2>/dev/null)" != "$stamp" ]; then
+  rm -rf "$venv.new"
+  "$repo/runtime/hermes-release/pm-runtime/bin/python3" -m venv "$venv.new"
+  "$venv.new/bin/pip" install -q --disable-pip-version-check --require-hashes --no-deps -r "$repo/runtime/core-requirements.txt"
+  "$venv.new/bin/pip" install -q --disable-pip-version-check anthropic==0.87.0
+  echo "$stamp" > "$venv.new/.stamp"
+  rm -rf "$venv" && mv "$venv.new" "$venv"
+fi
+chown -R root:root "$venv"
+
 install -m 644 "$here/deploy/assimilis-wahgwan-link.service" /etc/systemd/system/assimilis-wahgwan-link.service
+install -m 644 "$here/deploy/assimilis-owner-agent.service" /etc/systemd/system/assimilis-owner-agent.service
 install -d -m 755 /etc/systemd/system/assimilis-accounts.service.d
 { cat "$here/deploy/accounts-link.conf"; echo "Environment=ASSIMILIS_WAHGWAN_LINK_UID=$(id -u assimilis-link)"; } > /etc/systemd/system/assimilis-accounts.service.d/wahgwan-link.conf
 chmod 644 /etc/systemd/system/assimilis-accounts.service.d/wahgwan-link.conf
 systemctl daemon-reload
 systemctl restart assimilis-accounts
-systemctl enable --now assimilis-wahgwan-link
-systemctl restart assimilis-wahgwan-link
+systemctl enable --now assimilis-wahgwan-link assimilis-owner-agent
+systemctl restart assimilis-wahgwan-link assimilis-owner-agent
 echo "link service installed: systemctl status assimilis-wahgwan-link"

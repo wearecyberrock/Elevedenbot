@@ -26,12 +26,14 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'organelle/channels/wahgwan'))
-from engine import pipeline  # noqa: E402
+from engine import commands, pipeline  # noqa: E402
 
 log = logging.getLogger('wahgwan.link')
 MAX_LINE = 2 * 1024 * 1024
 SEND_TIMEOUT = 45
-INFER_TIMEOUT = 60
+INFER_TIMEOUT = 150   # Hermes may try a main provider and two fallbacks
+OWNER_TIMEOUT = 600   # Hermes, agy and Claude Code in turn
+CLIENT_MARK = 'Wha Gwan · '
 QR_TTL = 60
 NUMBER = re.compile(r'\+[1-9][0-9]{6,14}')
 QR_IMAGE = re.compile(r'data:image/png;base64,[A-Za-z0-9+/=]{100,90000}')
@@ -133,7 +135,7 @@ class Channel:
                     message = json.loads(line)
                     if not isinstance(message, dict) or not isinstance(message.get('type'), str):
                         raise ValueError('Malformed link message')
-                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] == 'inferred' else None
+                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] in ('inferred', 'owner_done') else None
                     if reply is not None:
                         box = self.waiters.get(reply)
                         if box:
@@ -158,10 +160,12 @@ class Channel:
 
 
 class LinkService:
-    def __init__(self, store, hub, *, socket_path, link_uid, workers=4, poll=1.0):
+    def __init__(self, store, hub, *, socket_path, link_uid, owner_socket_path=None, owner_uid=0, workers=4, poll=1.0):
         self.store, self.hub = store, hub
         self.socket_path, self.link_uid, self.poll = Path(socket_path), link_uid, poll
-        self.channel = None
+        # The owner agent bridge (Hermes, agy, Claude Code) connects here as owner_uid.
+        self.owner_socket_path, self.owner_uid = (Path(owner_socket_path) if owner_socket_path else None), owner_uid
+        self.channel = self.owner_channel = None
         self.channel_lock = threading.Lock()
         self.qr = {}
         self.stop_event = threading.Event()
@@ -173,35 +177,44 @@ class LinkService:
 
     # Lifecycle.
 
-    def start(self):
-        self.socket_path.unlink(missing_ok=True)
+    @staticmethod
+    def _listen(path):
+        path.unlink(missing_ok=True)
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        listener.bind(str(self.socket_path))
+        listener.bind(str(path))
         # Anyone may connect; SO_PEERCRED decides who is answered.
-        os.chmod(self.socket_path, 0o666)
+        os.chmod(path, 0o666)
         listener.listen(4)
-        self.listener = listener
-        self.threads = [threading.Thread(target=target, daemon=True, name='wahgwan-' + target.__name__)
-                        for target in [self._accept, self._send_loop] + [self._work] * self.workers]
+        return listener
+
+    def start(self):
+        self.listener = self._listen(self.socket_path)
+        self.owner_listener = self._listen(self.owner_socket_path) if self.owner_socket_path else None
+        targets = [self._accept, self._send_loop] + [self._work] * self.workers
+        if self.owner_listener:
+            targets.append(self._accept_owner)
+        self.threads = [threading.Thread(target=target, daemon=True, name='wahgwan-' + target.__name__) for target in targets]
         for thread in self.threads:
             thread.start()
         return self
 
     def close(self):
         self.stop_event.set()
-        try:
-            # shutdown wakes a thread blocked in accept(); close alone does not.
-            self.listener.shutdown(socket.SHUT_RDWR)
-        except (AttributeError, OSError):
-            pass
-        try:
-            self.listener.close()
-        except (AttributeError, OSError):
-            pass
+        for listener in (getattr(self, 'listener', None), getattr(self, 'owner_listener', None)):
+            try:
+                # shutdown wakes a thread blocked in accept(); close alone does not.
+                listener.shutdown(socket.SHUT_RDWR)
+            except (AttributeError, OSError):
+                pass
+            try:
+                listener.close()
+            except (AttributeError, OSError):
+                pass
         with self.channel_lock:
-            channel = self.channel
-        if channel:
-            channel.close()
+            channels = [self.channel, self.owner_channel]
+        for channel in channels:
+            if channel:
+                channel.close()
         for thread in getattr(self, 'threads', ()):
             if thread is not threading.current_thread():
                 thread.join(INFER_TIMEOUT)
@@ -221,6 +234,34 @@ class LinkService:
                 old, self.channel = self.channel, Channel(sock, self._message, self._closed)
             if old:
                 old.close()
+
+    def _accept_owner(self):
+        while not self.stop_event.is_set():
+            try:
+                sock, _ = self.owner_listener.accept()
+            except OSError:
+                return
+            uid = struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+            if uid != self.owner_uid:
+                log.warning('refused owner agent connection from uid %d', uid)
+                sock.close()
+                continue
+            with self.channel_lock:
+                old, self.owner_channel = self.owner_channel, Channel(sock, lambda message: None, self._owner_closed)
+            if old:
+                old.close()
+
+    def _owner_closed(self, channel):
+        with self.channel_lock:
+            if self.owner_channel is channel:
+                self.owner_channel = None
+
+    def owner_agent(self, kind, **request):
+        with self.channel_lock:
+            channel = self.owner_channel
+        if not channel:
+            return dict(ok=False, error='owner agent bridge not connected')
+        return channel.request(dict(request, type=kind), 'req', OWNER_TIMEOUT)
 
     def _closed(self, channel):
         with self.channel_lock:
@@ -302,6 +343,8 @@ class LinkService:
             return
         conversation = 'wa:' + number
         with self._lock(account_id, conversation):
+            if message.get('self'):
+                return self.self_chat(account_id, conversation, number, identifier, text, message.get('timestamp'))
             if message.get('from_me'):
                 if identifier not in self.own_sends:
                     self.hub.record_phone_message(account_id, conversation, text, identifier)
@@ -325,16 +368,19 @@ class LinkService:
         actor = self.scope_actor(state['scope'])
         bot = state['bot']
         flags = self.hub.chat_flags(account_id, conversation)
-        has_key = bool(actor and bot and bot.get('provider') and bot.get('model') and any(
-            c['provider'] == bot['provider'] for c in self.store.credentials(actor)))
+        has_key = bool(actor and bot and self.attempts(actor, bot))
         context = pipeline.Context(
             bot=bot, identity=self.hub.identity_for_number(number), account_scope_kind=state['scope_kind'],
             account_tenant=state['tenant'], account_owner_id=state['owner_id'], quiet=flags['quiet'],
             ignored=flags['ignored'], handoff_active=state['handoff_active'], own_provider_ids=state['own_provider_ids'],
-            has_byok_key=has_key, recent_inbound=state['recent_inbound'], assigned_handoff=state['assigned'])
+            has_byok_key=has_key, recent_inbound=state['recent_inbound'], assigned_handoff=state['assigned'],
+            owner_agents=bool(actor and bot and self.owner_line(state)))
         turn = pipeline.Turn(channel='whatsapp', account_id=account_id, conversation_id=conversation, sender=number,
                              text=text, provider_message_id=identifier, forwarded=forwarded)
         decision = pipeline.run(turn, context)
+        allow = (bot or {}).get('reply_only_to') or []
+        if decision.action == 'ai_turn' and allow and number not in allow:
+            return pipeline.Decision('drop', 'not on the test list')
         if decision.action == 'ai_turn':
             self.ai_reply(actor, state, conversation, number, identifier)
         elif decision.action == 'not_configured':
@@ -350,6 +396,94 @@ class LinkService:
             self.reply(actor, state, conversation, number, 'cmd:' + identifier,
                        pipeline.OWNER_MARK + 'Open Prime in Wha Gwan to run or approve this request. Nothing was run from WhatsApp.')
         return decision
+
+    # The line owner's chat with themselves.
+
+    def self_chat(self, account_id, conversation, number, identifier, text, timestamp=None):
+        if not text.strip() or text.startswith((pipeline.OWNER_MARK, pipeline.OWNER_ERROR, CLIENT_MARK)):
+            return None  # empty, or one of our own replies coming back
+        event = dict(event_type='message', type='text', message_id=identifier, text=text,
+                     timestamp=str(int(timestamp or time.time())), **{'from': number[1:]})
+        if self.hub.ingest_whatsapp(account_id, [event])['stored'] != 1:
+            return None
+        self.hub.merge_auto_profile(account_id, conversation, {'name': 'You (notes to self)'}, 'whatsapp_name')
+        state = self.hub.engine_context(account_id, conversation)
+        actor = self.scope_actor(state['scope'])
+        if not actor:
+            return None
+        wake = pipeline.OWNER_WAKE.match(text)
+        request = (wake[1].strip() if wake else text.strip()) or 'Status report, please.'
+        if self.owner_line(state):
+            if commands.is_system_request(request):
+                self.hub.add_owner_request(account_id, request)
+                reply = pipeline.OWNER_MARK + 'Saved. Approve it in Wha Gwan → Wha Gwan System → Requests. Nothing has run yet.'
+            else:
+                history = self.hub.conversation_turns(account_id, conversation)[:-1]
+                result = self.owner_agent('owner_turn', text=request, history=history,
+                                          who=self.store.user(state['owner_id'])['username'], act=False)
+                reply = self.owner_text(result)
+        else:
+            if not state['bot']:
+                return None
+            try:
+                answer, _ = self.infer(actor, state['bot'], self.assistant_prompt(actor, state),
+                                       self.hub.conversation_turns(account_id, conversation))
+                reply = CLIENT_MARK + answer
+            except (LinkError, PermissionError, ValueError) as error:
+                reply = CLIENT_MARK + 'I could not answer just now: ' + str(error)[:200]
+        return self.send_text(actor, state, conversation, number, 'self:' + identifier, reply)
+
+    @staticmethod
+    def owner_text(result):
+        if result.get('ok'):
+            failed = result.get('failed') or []
+            note = ' (after %s failed)' % ', '.join(f.split(':')[0] for f in failed) if failed else ''
+            return pipeline.OWNER_MARK + str(result.get('engine')) + note + '\n' + str(result.get('text'))[:3500]
+        return pipeline.OWNER_ERROR + str(result.get('error') or 'no agent answered')[:300]
+
+    def assistant_prompt(self, actor, state):
+        """A client's own assistant in their self chat: their business at a glance, nothing else."""
+        rows = [c for c in self.hub.chats(actor, state['account']['id']) if c['address'] != state['account'].get('linked_number')]
+        lines = ['%s (%s): last %s "%s"%s%s' % (c['name'] or c['address'], c['country'] or 'unknown country',
+                 'from them' if c['last_origin'] == 'inbound' else 'from us', c['last_text'][:80],
+                 ' · waiting for a person' if c['ai_paused'] else '', ' · hunt on' if c['hunt'] else '') for c in rows[:15]]
+        return ('You are the private assistant of the owner of %s, answering in their WhatsApp chat with themselves. '
+                'Answer questions about their customers and chats from the summary below, in a few short lines. You '
+                'cannot send messages to customers or change settings from here.\n\nChats (%d total, newest first):\n%s'
+                % (state['bot']['label'], len(rows), '\n'.join(lines) or '(none yet)'))
+
+    def send_text(self, actor, state, conversation, number, event, text):
+        """Through the outbox when the line has a bot; otherwise a direct send (owner self chat only)."""
+        if state['bot']:
+            return self.reply(actor, state, conversation, number, event, text[:4096])
+        channel = self.connected()
+        if channel:
+            channel.request(dict(type='send', account=state['account']['id'], to=number[1:], text=text[:4096]), 'op', SEND_TIMEOUT)
+        return None
+
+    # Approvals for system requests from the owner's self chat.
+
+    def owner_requests_response(self, actor, method, request_id, body):
+        if method == 'GET' and request_id is None:
+            return 200, {'requests': self.hub.owner_requests(actor)}
+        if method != 'POST' or request_id is None or set(body) != {'approve'}:
+            raise ValueError('Send approve: true or false')
+        decided = self.hub.decide_owner_request(actor, request_id, body['approve'])
+        if decided['status'] == 'approved':
+            threading.Thread(target=self.run_approved, args=(actor, decided), daemon=True).start()
+        return 200, {'request': decided}
+
+    def run_approved(self, actor, decided):
+        try:
+            number = self.hub.link_status(actor, decided['account_id'])['number']
+            result = self.owner_agent('owner_turn', text=decided['text'], history=[],
+                                      who=self.store.user(actor['id'])['username'], act=True)
+            if number:
+                conversation = 'wa:' + number
+                state = self.hub.engine_context(decided['account_id'], conversation)
+                self.send_text(actor, state, conversation, number, 'approved:' + decided['id'], self.owner_text(result))
+        except Exception:
+            log.exception('approved request failed')
 
     def command(self, actor, state, conversation, number, identifier, command):
         name, account_id = command['name'], state['account']['id']
@@ -386,22 +520,50 @@ class LinkService:
             parts.append('=== HUNT MODE ===\n' + ((bot.get('hunt_playbook') or '').strip() or DEFAULT_HUNT))
         return '\n\n'.join(parts)
 
-    def infer(self, actor, bot, system, turns, *, json_mode=False, max_tokens=400):
+    def attempts(self, actor, bot):
+        """Main provider then fallbacks, each with the owner's own saved key; never anyone else's."""
+        saved = {c['provider'] for c in self.store.credentials(actor)}
+        routes = [dict(provider=bot.get('provider'), model=bot.get('model'))] + list(bot.get('fallbacks') or [])
+        result = []
+        for route in routes:
+            if route['provider'] in saved and route.get('model'):
+                key = next(iter(self.store.credential_env(actor['id'], route['provider']).values()))
+                result.append(dict(route, key=key))
+        return result
+
+    def owner_line(self, state):
+        if state['scope_kind'] != 'personal':
+            return False
+        try:
+            return self.store.user(state['owner_id'])['role'] in ('developer', 'admin')
+        except PermissionError:
+            return False
+
+    def infer(self, actor, bot, system, turns, *, max_tokens=400, state=None):
+        """Hermes with the owner's keys in order; on a creator or admin line, then Claude Code without tools."""
+        errors = []
         channel = self.connected()
-        if not channel:
-            raise LinkError('Link service not connected', definite=True)
-        key = self.store.credential_env(actor['id'], bot['provider'])
-        result = channel.request(dict(type='infer', provider=bot['provider'], model=bot['model'], key=next(iter(key.values())),
-                                      system=system, messages=turns, max_tokens=max_tokens, json=json_mode), 'req', INFER_TIMEOUT)
-        if not result.get('ok') or not isinstance(result.get('text'), str) or not result['text'].strip():
-            raise LinkError('AI call failed: ' + str(result.get('error') or 'empty reply')[:160])
-        return result['text'].strip()
+        attempts = self.attempts(actor, bot) if actor else []
+        if attempts and channel:
+            result = channel.request(dict(type='infer', attempts=attempts, system=system, messages=turns,
+                                          max_tokens=max_tokens), 'req', INFER_TIMEOUT)
+            if result.get('ok') and isinstance(result.get('text'), str) and result['text'].strip():
+                return result['text'].strip(), 'hermes · %s/%s' % (result.get('provider'), result.get('model'))
+            errors.append(str(result.get('error') or 'no reply'))
+        elif attempts:
+            errors.append('link service not connected')
+        if state is not None and self.owner_line(state):
+            result = self.owner_agent('customer_turn', system=system, messages=turns)
+            if result.get('ok') and str(result.get('text') or '').strip():
+                return result['text'].strip(), result.get('engine') or 'owner agent'
+            errors.append(str(result.get('error') or 'no reply'))
+        raise LinkError('AI call failed: ' + ('; '.join(errors) or 'no AI provider with a saved key')[:200])
 
     def ai_reply(self, actor, state, conversation, number, identifier):
         account_id, bot = state['account']['id'], state['bot']
         turns = self.hub.conversation_turns(account_id, conversation)
         try:
-            text = self.infer(actor, bot, self.system_prompt(state), turns)
+            text, _ = self.infer(actor, bot, self.system_prompt(state), turns, state=state)
         except (LinkError, PermissionError, ValueError) as error:
             self.hub.set_link_state(account_id, 'connected', detail=str(error)[:200])
             return None
@@ -411,8 +573,10 @@ class LinkService:
         return operation
 
     def update_profile(self, actor, state, conversation, turns):
+        if not self.attempts(actor, state['bot']):
+            return  # profiles use the owner's own keys only, never the owner agents
         try:
-            raw = self.infer(actor, state['bot'], PROFILE_PROMPT, turns[-16:], json_mode=True, max_tokens=200)
+            raw, _ = self.infer(actor, state['bot'], PROFILE_PROMPT, turns[-16:], max_tokens=200)
             facts = json.loads(raw[raw.find('{'):raw.rfind('}') + 1])
             if isinstance(facts, dict):
                 self.hub.merge_auto_profile(state['account']['id'], conversation,

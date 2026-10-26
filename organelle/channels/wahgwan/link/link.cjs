@@ -8,7 +8,7 @@ const net = require('node:net');
 const path = require('node:path');
 
 const MAX_LINE = 2 * 1024 * 1024;
-const INFER_TIMEOUT = 45000;
+const INFER_TIMEOUT = 60000;   // one Hermes turn
 const RESTART_DELAY = 15000;
 const ACCOUNT = /^[0-9a-f]{32}$/;
 const DIGITS = /^[1-9][0-9]{6,14}$/;
@@ -30,44 +30,95 @@ function turns(messages) {
   return merged;
 }
 
-async function infer(request, fetchImpl = fetch) {
-  const {provider, model, key, system, json} = request;
-  const history = turns(request.messages);
-  const maxTokens = Math.min(Number(request.max_tokens) || 400, 2000);
-  if (!history.length) throw Error('nothing to answer');
-  let url, headers = {'Content-Type': 'application/json'}, body, pick;
-  if (provider === 'openai' || provider === 'openrouter') {
-    url = provider === 'openai' ? 'https://api.openai.com/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions';
-    headers.Authorization = 'Bearer ' + key;
-    body = {model, messages: [{role: 'system', content: system}, ...history.map(m => ({role: m.role, content: m.text}))],
-      ...(provider === 'openai' ? {max_completion_tokens: maxTokens} : {max_tokens: maxTokens}),
-      ...(json ? {response_format: {type: 'json_object'}} : {})};
-    pick = data => data.choices?.[0]?.message?.content;
-  } else if (provider === 'anthropic') {
-    url = 'https://api.anthropic.com/v1/messages';
-    Object.assign(headers, {'x-api-key': key, 'anthropic-version': '2023-06-01'});
-    body = {model, system, max_tokens: maxTokens, messages: history.map(m => ({role: m.role, content: m.text}))};
-    pick = data => (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
-  } else if (provider === 'gemini') {
-    url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
-    headers['x-goog-api-key'] = key;
-    body = {systemInstruction: {parts: [{text: system}]},
-      contents: history.map(m => ({role: m.role === 'assistant' ? 'model' : 'user', parts: [{text: m.text}]})),
-      generationConfig: {maxOutputTokens: maxTokens, ...(json ? {responseMimeType: 'application/json'} : {})}};
-    pick = data => (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
-  } else throw Error('unsupported provider');
-  const response = await fetchImpl(url, {method: 'POST', headers, body: JSON.stringify(body), redirect: 'error',
-    signal: AbortSignal.timeout(INFER_TIMEOUT)});
-  let data; try { data = await response.json(); } catch { data = {}; }
-  if (!response.ok) throw Error(provider + ' HTTP ' + response.status + (data.error?.message ? ': ' + String(data.error.message).slice(0, 120) : ''));
-  const text = pick(data);
-  if (typeof text !== 'string' || !text.trim()) throw Error(provider + ' returned no text');
-  return text.trim();
+// AI turns run in the Hermes agent core (organelle/channels/wahgwan/link/hermes_turn.py):
+// no tools, no memory, a fresh home per turn, and the caller's own key.
+class HermesPool {
+  constructor({python, script, agentDir, size = 2}) {
+    Object.assign(this, {python, script, agentDir, size});
+    this.workers = []; this.next = 0; this.serial = 0;
+  }
+  spawnWorker() {
+    const {spawn} = require('node:child_process');
+    const readline = require('node:readline');
+    const child = spawn(this.python, ['-I', this.script, this.agentDir], {stdio: ['pipe', 'pipe', 'ignore'], env: {PATH: '/usr/bin:/bin'}});
+    const worker = {child, waiters: new Map(), dead: false};
+    readline.createInterface({input: child.stdout}).on('line', line => {
+      let result; try { result = JSON.parse(line); } catch { return; }
+      const done = worker.waiters.get(result.id); if (done) { worker.waiters.delete(result.id); done(result); }
+    });
+    child.on('exit', () => { worker.dead = true; for (const done of worker.waiters.values()) done({ok: false, error: 'Hermes worker stopped'}); worker.waiters.clear(); });
+    child.stdin.on('error', () => {});
+    return worker;
+  }
+  turn(request) {
+    let index = this.next++ % this.size;
+    if (!this.workers[index] || this.workers[index].dead) this.workers[index] = this.spawnWorker();
+    const worker = this.workers[index], id = String(++this.serial);
+    return new Promise(resolve => {
+      const timer = setTimeout(() => { worker.waiters.delete(id); resolve({ok: false, error: 'Hermes turn timed out'}); }, INFER_TIMEOUT);
+      worker.waiters.set(id, result => { clearTimeout(timer); resolve(result); });
+      worker.child.stdin.write(JSON.stringify({...request, id}) + '\n');
+    });
+  }
+  close() { for (const worker of this.workers) worker?.child.kill(); }
 }
 
+// Main provider first, then each fallback, all through Hermes.
+async function infer(request, hermes) {
+  const messages = turns(request.messages), failed = [];
+  if (!messages.length) return {ok: false, error: 'nothing to answer'};
+  for (const attempt of (request.attempts || []).slice(0, 3)) {
+    const result = await hermes.turn({provider: attempt.provider, model: attempt.model, key: attempt.key,
+      system: request.system, messages, max_tokens: request.max_tokens});
+    if (result.ok && typeof result.text === 'string' && result.text.trim())
+      return {ok: true, text: result.text.trim(), provider: attempt.provider, model: attempt.model, failed};
+    failed.push(attempt.provider + '/' + attempt.model + ': ' + String(result.error || 'no reply').slice(0, 120));
+    log('infer_failed', {provider: attempt.provider});
+  }
+  return {ok: false, error: failed.join('; ') || 'no AI provider configured'};
+}
+
+// Installed in the WhatsApp Web page. The library only reports messages flagged
+// isNewMsg, which current WhatsApp Web no longer sets, so we watch new messages
+// by time, resolve @lid ids to phone numbers and recognise the owner's self chat.
+const WATCH = async since => {
+  const existing = window.__wahgwanWatch;
+  if (existing) { existing.since = since; return 'already'; }
+  const collections = window.require('WAWebCollections'), me = window.require('WAWebUserPrefsMeUser');
+  const state = window.__wahgwanWatch = {since, seen: new Set()};
+  const kinds = new Set(['chat', 'image', 'video', 'document', 'audio', 'ptt', 'sticker', 'location', 'vcard']);
+  const id = w => String(w?._serialized || w || '');
+  const user = w => id(w).split('@')[0].split(':')[0];
+  const isMe = w => [me.getMaybeMeLidUser()?.user, me.getMaybeMePnUser()?.user].filter(Boolean).includes(user(w));
+  const phone = async w => {
+    const value = id(w);
+    if (value.endsWith('@c.us')) return user(w);
+    if (!value.endsWith('@lid')) return null;
+    if (isMe(w)) return me.getMaybeMePnUser()?.user || null;
+    try { const found = await window.WWebJS.enforceLidAndPnRetrieval(value); return found?.phone ? user(found.phone) : null; }
+    catch { return null; }
+  };
+  const handle = async message => {
+    try {
+      if (!message?.id || message.t < state.since || state.seen.has(message.id._serialized)) return;
+      if (message.type === 'ciphertext') { message.once('change:type', () => handle(message)); return; }
+      if (!kinds.has(message.type)) return;
+      const fromMe = !!message.id.fromMe, chat = fromMe ? message.to : message.from, chatId = id(chat);
+      if (!chatId || !/@(c\.us|lid)$/.test(chatId) || message.isStatusV3 || message.broadcast) return;
+      state.seen.add(message.id._serialized);
+      await window.onWahgwanRecord({id: message.id._serialized, fromMe, self: fromMe && isMe(chat), pn: await phone(chat),
+        via: chatId.split('@')[1], body: message.type === 'chat' ? (message.body || '') : (message.caption || ''),
+        type: message.type, t: message.t, name: fromMe ? null : (message.notifyName || null), forwarded: !!message.isForwarded});
+    } catch (error) { window.onWahgwanRecord({error: String(error).slice(0, 120)}); }
+  };
+  collections.Msg.on('add', handle);
+  return 'attached';
+};
+
 class Link {
-  constructor({socketPath, stateDir, makeClient, toDataURL, fetchImpl = fetch}) {
-    Object.assign(this, {socketPath, stateDir, makeClient, toDataURL, fetchImpl});
+  constructor({socketPath, stateDir, makeClient, toDataURL, hermes}) {
+    Object.assign(this, {socketPath, stateDir, makeClient, toDataURL, hermes});
+    this.seen = new Set();      // message ids already forwarded
     this.clients = new Map();   // account -> {client, ready, number, stopping}
     this.pending = new Map();   // account -> [{to, text}] sends not yet echoed
     this.ours = new Set();      // provider ids of messages we sent
@@ -115,8 +166,7 @@ class Link {
     } else if (message.type === 'send') {
       this.write({type: 'sent', op: message.op, ...await this.send(message)});
     } else if (message.type === 'infer') {
-      try { this.write({type: 'inferred', req: message.req, ok: true, text: await infer(message, this.fetchImpl)}); }
-      catch (error) { log('infer_failed', {provider: message.provider, error: error.message}); this.write({type: 'inferred', req: message.req, ok: false, error: error.message}); }
+      this.write({type: 'inferred', req: message.req, ...await infer(message, this.hermes)});
     }
   }
 
@@ -129,10 +179,11 @@ class Link {
       try { this.write({type: 'qr', account, image: await this.toDataURL(qr, {margin: 1, width: 320})}); log('qr', {account}); }
       catch (error) { log('qr_failed', {account, error: error.message}); }
     });
-    client.on('ready', () => {
+    client.on('ready', async () => {
       entry.ready = true; entry.number = client.info?.wid?.user || null;
       this.write({type: 'state', account, state: 'connected', ...(DIGITS.test(entry.number || '') ? {number: '+' + entry.number} : {})});
       log('ready', {account});
+      await this.watch(account, entry).catch(error => log('watch_failed', {account, error: error.message}));
     });
     client.on('auth_failure', () => this.write({type: 'state', account, state: 'failed', detail: 'WhatsApp refused the saved login. Unlink and scan again.'}));
     client.on('disconnected', reason => {
@@ -140,10 +191,8 @@ class Link {
       this.write({type: 'state', account, state: 'disconnected', detail: String(reason || '').slice(0, 80)});
       if (!entry.stopping) this.restart(account, entry);
     });
-    client.on('message', msg => this.inbound(account, msg, false).catch(error => log('inbound_error', {account, error: error.message})));
-    client.on('message_create', msg => {
-      if (msg.fromMe) this.inbound(account, msg, true).catch(error => log('inbound_error', {account, error: error.message}));
-    });
+    // Clients without a browser page (tests) report the same records directly.
+    client.on('wahgwan_record', record => this.record(account, record));
     client.initialize().catch(error => {
       log('initialize_failed', {account, error: error.message});
       this.write({type: 'state', account, state: 'failed', detail: 'Could not start WhatsApp Web. Retrying.'});
@@ -172,31 +221,36 @@ class Link {
     this.write({type: 'state', account, state: 'disconnected', detail: logout ? 'Unlinked' : 'Stopped'});
   }
 
-  async number(msg, chatId) {
-    if (chatId.endsWith('@c.us')) return chatId.split('@')[0];
-    // Newer WhatsApp hides numbers behind @lid ids; ask for the contact's number.
-    try { const contact = await msg.getContact(); return contact?.number || null; } catch { return null; }
+  async watch(account, entry) {
+    const page = entry.client.pupPage;
+    if (!page) return;
+    if (!entry.exposed) {
+      await page.exposeFunction('onWahgwanRecord', record => this.record(account, record));
+      entry.exposed = true;
+    }
+    // A minute of overlap so nothing sent during startup is missed; ids are de-duplicated.
+    log('watch', {account, result: await page.evaluate(WATCH, Math.floor(Date.now() / 1000) - 60)});
   }
 
-  async inbound(account, msg, fromMe) {
-    const chatId = fromMe ? msg.to : msg.from;
-    if (typeof chatId !== 'string' || chatId.endsWith('@g.us') || chatId === 'status@broadcast' || msg.isStatus || msg.broadcast) return;
-    if (!chatId.endsWith('@c.us') && !chatId.endsWith('@lid')) return;
-    const id = msg.id?._serialized;
-    if (!id) return;
-    if (fromMe) {
-      if (this.ours.has(id)) return;
+  record(account, record) {
+    if (!record || record.error) { log('watch_error', {account, error: record?.error}); return; }
+    if (typeof record.id !== 'string' || this.seen.has(record.id)) return;
+    this.seen.add(record.id);
+    if (this.seen.size > 10000) this.seen = new Set([...this.seen].slice(-5000));
+    if (record.fromMe) {
+      if (this.ours.has(record.id)) return;
       // The echo of our own send can arrive before sendMessage resolves.
       const queue = this.pending.get(account) || [];
-      const index = queue.findIndex(p => p.text === msg.body && chatId.startsWith(p.to + '@'));
-      if (index >= 0) { queue.splice(index, 1); this.ours.add(id); return; }
+      const index = queue.findIndex(p => p.text === record.body && p.to === record.pn);
+      if (index >= 0) { queue.splice(index, 1); this.ours.add(record.id); return; }
     }
-    const digits = await this.number(msg, chatId);
-    if (!DIGITS.test(digits || '')) { log('inbound_skipped', {account, reason: 'no phone number'}); return; }
+    if (!DIGITS.test(record.pn || '')) { log('inbound_skipped', {account, reason: 'no phone number', via: record.via}); return; }
+    const kind = record.self ? 'self' : record.fromMe ? 'phone' : 'inbound';
+    log('forwarded', {account, kind, via: record.via});
     this.write({type: 'inbound', account, message: {
-      id, number: '+' + digits, text: typeof msg.body === 'string' ? msg.body : '', timestamp: msg.timestamp,
-      name: fromMe ? undefined : (msg._data?.notifyName || undefined), from_me: fromMe || undefined,
-      media_type: msg.hasMedia ? msg.type : undefined, forwarded: msg.isForwarded || undefined}});
+      id: record.id, number: '+' + record.pn, text: typeof record.body === 'string' ? record.body : '', timestamp: record.t,
+      name: record.name || undefined, from_me: kind === 'phone' || undefined, self: kind === 'self' || undefined,
+      media_type: record.type !== 'chat' ? record.type : undefined, forwarded: record.forwarded || undefined}});
   }
 
   async send({account, to, text}) {
@@ -225,10 +279,11 @@ class Link {
     this.closed = true;
     for (const account of [...this.clients.keys()]) await this.stop(account);
     this.socket?.destroy();
+    this.hermes?.close?.();
   }
 }
 
-module.exports = {Link, infer, turns};
+module.exports = {Link, HermesPool, infer, turns, WATCH};
 
 if (require.main === module) {
   const {Client, LocalAuth} = require('whatsapp-web.js');
@@ -237,6 +292,9 @@ if (require.main === module) {
   const link = new Link({
     socketPath: process.env.LINK_SOCKET || '/run/assimilis-wahgwan-link/accounts.sock',
     stateDir, toDataURL: QRCode.toDataURL,
+    hermes: new HermesPool({python: process.env.HERMES_PYTHON || '/opt/assimilis-wahgwan-hermes/bin/python',
+      script: path.join(__dirname, 'hermes_turn.py'),
+      agentDir: process.env.HERMES_AGENT || '/opt/assimilis/runtime/hermes-release/hermes-agent'}),
     makeClient: (account, dataPath) => new Client({
       authStrategy: new LocalAuth({clientId: account, dataPath}),
       puppeteer: {headless: true, executablePath: process.env.CHROME || '/usr/bin/google-chrome',

@@ -168,3 +168,5 @@ body[data-live=true] label[for=channel-filter],body[data-live=true] #channel-fil
  .profile-panel{top:0;width:100%}
  .message{max-width:85%}
 }
+#owner-requests{margin:16px 0}#owner-requests .request{background:var(--raised);border-radius:12px;padding:12px;margin:8px 0;display:grid;gap:6px;justify-items:start}
+#owner-requests .request button{min-height:34px}#owner-requests .approve-request{background:var(--green);border-color:var(--green);color:#fff}

@@ -48,8 +48,10 @@ class FakeLink:
                 message = json.loads(line)
                 if message['type'] == 'infer':
                     self.inferred.append(message)
-                    text = '{"name":"Andre","experience_level":"beginner","country":"unknown","communication_style":"brief"}' if message['json'] else self.reply
-                    self.write(type='inferred', req=message['req'], ok=True, text=text)
+                    profile = 'Return JSON' in message['system']
+                    text = '{"name":"Andre","experience_level":"beginner","country":"unknown","communication_style":"brief"}' if profile else self.reply
+                    first = message['attempts'][0]
+                    self.write(type='inferred', req=message['req'], ok=True, text=text, provider=first['provider'], model=first['model'])
                 elif message['type'] == 'send':
                     self.sent.append(message)
                     if self.send_ok is None:
@@ -115,7 +117,7 @@ class LinkEngineTests(unittest.TestCase):
         self.assertEqual((send['account'], send['to']), (self.account['id'], '18765550000'))
         self.assertEqual(send['text'], 'Hi! The mentorship is four weeks. Want the details?')
         infer = fake.inferred[0]
-        self.assertEqual((infer['provider'], infer['model'], infer['key']), ('openai', 'fixture-model', 'sk-fixture-only-123456'))
+        self.assertEqual(infer['attempts'], [dict(provider='openai', model='fixture-model', key='sk-fixture-only-123456')])
         self.assertIn('Mentorship is USD 150', infer['system'])
         self.assertEqual(infer['messages'][-1], dict(role='user', text='Hi my name is Andre, how much is the mentorship?'))
         wait(lambda: [m['delivery'] for m in self.chat()['messages']] == [None, 'provider_accepted'])
@@ -191,7 +193,7 @@ class LinkEngineTests(unittest.TestCase):
         count = len(fake.inferred)
         self.inbound(fake, 'Tell me more', identifier='wamid-b')
         wait(lambda: any('HUNT MODE' in i['system'] for i in fake.inferred[count:]))
-        self.assertIn('Close on the Starter plan.', [i for i in fake.inferred[count:] if not i['json']][0]['system'])
+        self.assertIn('Close on the Starter plan.', [i for i in fake.inferred[count:] if 'Return JSON' not in i['system']][0]['system'])
 
     def test_switching_linking_off_tells_the_link_service(self):
         fake = self.link()
@@ -269,6 +271,161 @@ class LinkEngineTests(unittest.TestCase):
         self.assertEqual(country_for('+12125550000'), 'United States or Canada')
         self.assertEqual(country_for('+447700900000'), 'United Kingdom')
         self.assertEqual(country_for('+2348012345678'), 'Nigeria')
+
+
+class FakeOwner(FakeLink):
+    """Plays the root owner-agent bridge."""
+
+    def __init__(self, path, result):
+        self.result = result
+        super().__init__(path)
+
+    def read(self):
+        while True:
+            try:
+                chunk = self.sock.recv(65536)
+            except OSError:
+                return
+            if not chunk:
+                return
+            self.buffer += chunk
+            while b'\n' in self.buffer:
+                line, self.buffer = self.buffer.split(b'\n', 1)
+                message = json.loads(line)
+                self.inferred.append(message)
+                self.write(type='owner_done', req=message['req'], **self.result(message))
+
+
+class OwnerLineTests(LinkEngineTests):
+    """The creator's own line: self chat goes to the owner agents, customers to the bot."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.store = Store(root / 'store', 'SHAKIRCREATOR')
+        self.client = self.store.developer()
+        self.store.set_creator_password(self.client, 'Disposable-cli-pass-123')
+        self.hub = HubStore(root / 'hub', self.store.user)
+        self.account = self.hub.create_account(self.client, dict(label='Shakir', channel='whatsapp', connection_mode='qr'))
+        self.hub.set_link_enabled(self.client, self.account['id'], True)
+        self.path = root / 'link.sock'
+        self.service = LinkService(self.store, self.hub, socket_path=self.path, link_uid=os.getuid(), owner_socket_path=root / 'owner.sock',
+                                   owner_uid=os.getuid(), workers=2, poll=0.05).start()
+        self.addCleanup(self.service.close)
+        self.owner_path = root / 'owner.sock'
+
+    # The business-line tests from the parent class do not apply here.
+    test_customer_message_gets_an_automatic_ai_reply_through_the_outbox = None
+    test_qr_is_shown_only_to_the_owner_scope_and_only_while_fresh = None
+    test_reply_typed_on_the_phone_pauses_ai_for_that_chat = None
+    test_our_own_sends_echoed_back_are_not_treated_as_phone_replies = None
+    test_without_a_client_key_nothing_is_sent_and_the_owner_sees_why = None
+    test_unanswered_send_becomes_delivery_unknown_and_is_never_retried = None
+    test_hunt_mode_adds_the_bots_hunt_playbook = None
+    test_switching_linking_off_tells_the_link_service = None
+    test_browser_routes_for_link_chats_chat_and_hunt = None
+    test_end_to_end_with_the_real_node_link_service = None
+    test_deployment_needs_the_numeric_link_uid = None
+
+    def owner(self, result):
+        fake = FakeOwner(self.owner_path, result)
+        self.addCleanup(fake.close)
+        wait(lambda: self.service.owner_channel is not None)
+        return fake
+
+    def own(self, fake, text, identifier):
+        fake.write(type='inbound', account=self.account['id'],
+                   message=dict(id=identifier, number='+18765550100', text=text, timestamp=int(time.time()), self=True))
+
+    def test_self_chat_goes_to_the_owner_agents_and_the_answer_comes_back(self):
+        agents = self.owner(lambda m: dict(ok=True, engine='claude', text='All services are up.', failed=['hermes: quota', 'agy: timeout']))
+        fake = self.link()
+        self.own(fake, 'hey Eden how are the servers?', 'self-1')
+        wait(lambda: fake.sent)
+        [request] = agents.inferred
+        self.assertEqual((request['type'], request['text'], request['who'], request['act']), ('owner_turn', 'how are the servers?', 'SHAKIRCREATOR', False))
+        self.assertEqual(fake.sent[0]['to'], '18765550100')
+        self.assertEqual(fake.sent[0]['text'], 'Assimilis · claude (after hermes, agy failed)\nAll services are up.')
+        # Our reply coming back into the self chat is not a new request.
+        self.own(fake, fake.sent[0]['text'], 'self-echo')
+        time.sleep(0.3)
+        self.assertEqual(len(agents.inferred), 1)
+
+    def test_system_requests_wait_for_approval_in_the_workspace(self):
+        agents = self.owner(lambda m: dict(ok=True, engine='hermes', text='Restarted.'))
+        fake = self.link()
+        self.own(fake, 'restart the webui service', 'self-2')
+        wait(lambda: fake.sent)
+        self.assertIn('Approve it in Wha Gwan', fake.sent[0]['text'])
+        self.assertEqual(agents.inferred, [], 'nothing runs before approval')
+        [waiting] = self.service.owner_requests_response(self.client, 'GET', None, {})[1]['requests']
+        self.assertEqual((waiting['text'], waiting['status']), ('restart the webui service', 'waiting'))
+        self.service.owner_requests_response(self.client, 'POST', waiting['id'], {'approve': True})
+        wait(lambda: len(fake.sent) == 2)
+        self.assertEqual((agents.inferred[0]['act'], fake.sent[1]['text']), (True, 'Assimilis · hermes\nRestarted.'))
+        with self.assertRaises(ValueError):
+            self.service.owner_requests_response(self.client, 'POST', waiting['id'], {'approve': True})
+
+    def test_customers_on_the_owner_line_use_the_bot_then_tool_free_claude(self):
+        agents = self.owner(lambda m: dict(ok=True, engine='claude', text='Hi! Shakir will get back to you.'))
+        bot = self.hub.create_bot(self.client, dict(account_id=self.account['id'], label='Eden', playbook='Be friendly.'))
+        config = self.hub.bot_config(self.client, bot['id'])
+        self.hub.update_bot_settings(self.client, bot['id'], dict(revision=config['revision'], reply_only_to=['+18768127690']))
+        fake = self.link()
+        self.inbound(fake, 'Hello?', identifier='c1', number='+18761112222')
+        time.sleep(0.4)
+        self.assertEqual((agents.inferred, fake.sent), ([], []), 'numbers off the test list get no AI reply')
+        self.inbound(fake, 'Yo Shakir, you there?', identifier='c2', number='+18768127690')
+        wait(lambda: fake.sent)
+        [request] = agents.inferred
+        self.assertEqual(request['type'], 'customer_turn')
+        self.assertIn('Be friendly.', request['system'])
+        self.assertEqual((fake.sent[0]['to'], fake.sent[0]['text']), ('18768127690', 'Hi! Shakir will get back to you.'))
+
+
+    def test_requests_route_through_the_http_application(self):
+        import io
+        from deployment_app import AccountDeployment
+        app = AccountDeployment(self.store, hub=self.hub, link=self.service)
+        token = self.store.session(self.client['id'])
+        def call(method, path, body=None):
+            raw = json.dumps(body or {}).encode()
+            env = dict(REQUEST_METHOD=method, PATH_INFO=path, HTTP_HOST='elevedenbot.tech', HTTP_ORIGIN='https://elevedenbot.tech',
+                       CONTENT_TYPE='application/json', CONTENT_LENGTH=str(len(raw)), HTTP_COOKIE='__Host-assimilis_creator=' + token,
+                       REMOTE_ADDR='127.0.0.1', **{'wsgi.input': io.BytesIO(raw)})
+            status = []
+            data = json.loads(b''.join(app(env, lambda s, h: status.append(int(s.split()[0])))))
+            return status[0], data
+        identifier = self.hub.add_owner_request(self.account['id'], 'deploy the update')
+        status, data = call('GET', '/v1/wahgwan/owner-requests')
+        self.assertEqual((status, [r['id'] for r in data['requests']]), (200, [identifier]))
+        self.assertEqual(call('POST', '/v1/wahgwan/owner-requests/' + identifier, {'approve': False})[1]['request']['status'], 'declined')
+
+
+class ClientAssistantTests(LinkEngineTests):
+    def test_client_self_chat_answers_from_their_business_on_their_own_keys(self):
+        fake = self.link(reply='Two chats today; Dre is waiting on a price.')
+        self.inbound(fake, 'Hi my name is Andre, how much?', identifier='c1')
+        wait(lambda: len(fake.sent) == 1)
+        fake.write(type='inbound', account=self.account['id'], message=dict(id='self-1', number='+18765550100', text='Who wrote today?',
+                                                                            timestamp=int(time.time()), self=True))
+        wait(lambda: len(fake.sent) == 2)
+        self.assertEqual((fake.sent[1]['to'], fake.sent[1]['text']), ('18765550100', 'Wha Gwan · Two chats today; Dre is waiting on a price.'))
+        prompt = [i for i in fake.inferred if 'private assistant' in i['system']][0]['system']
+        self.assertIn('Andre', prompt)
+        self.assertNotIn('18765550100', prompt.split('Chats')[1], 'the self chat is not listed as a customer')
+
+    def test_fallbacks_are_tried_with_the_clients_own_keys_only(self):
+        self.store.save_credential(self.client, 'anthropic', 'sk-ant-fixture-only-1234')
+        config = self.hub.bot_config(self.client, self.bot['id'])
+        self.hub.update_bot_settings(self.client, self.bot['id'], dict(revision=config['revision'], fallbacks=[
+            dict(provider='anthropic', model='claude-haiku'), dict(provider='gemini', model='gemini-flash')]))
+        fake = self.link()
+        self.inbound(fake, 'Hello?')
+        wait(lambda: fake.inferred)
+        self.assertEqual([(a['provider'], a['model']) for a in fake.inferred[0]['attempts']],
+                         [('openai', 'fixture-model'), ('anthropic', 'claude-haiku')], 'no gemini key saved, so no gemini attempt')
 
 
 if __name__ == '__main__':

@@ -349,6 +349,15 @@
     configBusy=true;renderBotConfig();try{await api('credentials/'+encodeURIComponent(name),'POST',{key:value,label:'Wha Gwan'});}catch(error){report(error);}finally{configBusy=false;await loadBotConfig('Key saved for '+name+'.');}};
    panel.append(saveKey);
   }
+  // Fallbacks run in order through Hermes when the main provider fails, each with your own saved key.
+  const fallbackFields=[0,1].map(index=>{
+   const current=(bot.fallbacks||[])[index]||{};
+   const fp=field(panel,'Fallback '+(index+1)+' provider','bot-fallback-provider-'+index,'select');fp.required=false;
+   for(const [value,label]of [['','None'],['openai','OpenAI'],['anthropic','Anthropic'],['openrouter','OpenRouter'],['gemini','Gemini']])option(fp,value,label);fp.value=current.provider||'';
+   const fm=field(panel,'Fallback '+(index+1)+' model','bot-fallback-model-'+index);fm.required=false;fm.maxLength=128;fm.value=current.model||'';
+   return [fp,fm];
+  });
+  const testNumbers=field(panel,'Testing: reply only to these numbers (one per line, +country code; empty = everyone)','bot-test-numbers','textarea');testNumbers.required=false;testNumbers.value=(bot.reply_only_to||[]).join('\n');
   const autoLabel=el('label');const auto=el('input');auto.type='checkbox';auto.id='bot-auto-reply';auto.checked=bot.auto_reply!==false;autoLabel.append(auto,' Send AI replies automatically (off: each reply waits for your approval)');panel.append(autoLabel);
   const huntText=field(panel,'Hunt mode playbook (used in chats where Hunt is on; empty = built-in closer style)','bot-hunt','textarea');huntText.required=false;huntText.maxLength=20000;huntText.value=bot.hunt_playbook||'';
   const daily=field(panel,'Daily allowance (USD, limit only; spend tracking not connected)','bot-daily');daily.type='number';daily.min='0';daily.step='0.01';daily.value=String(bot.daily_allowance_usd);
@@ -358,7 +367,9 @@
   const holdText=field(panel,'Holding message wording ({ref} = reference; empty = built-in message)','bot-hold-text','textarea');holdText.required=false;holdText.maxLength=1000;holdText.value=bot.hold_text||'';
   const enabledLabel=el('label');const enabled=el('input');enabled.type='checkbox';enabled.id='bot-enabled';enabled.checked=bot.enabled;enabledLabel.append(enabled,' Bot switched on (off stops unsent AI replies)');panel.append(enabledLabel);
   const settings=el('button','Save settings');settings.id='save-settings';settings.type='button';settings.disabled=disabled;
-  settings.onclick=()=>saveBotConfig('settings',{revision,provider:provider.value||null,model:model.value.trim(),enabled:enabled.checked,daily_allowance_usd:Number(daily.value),task_allowance_usd:Number(task.value),hold_enabled:hold.checked,hold_minutes:Number(holdMinutes.value),hold_text:holdText.value.trim()||null,auto_reply:auto.checked,hunt_playbook:huntText.value});panel.append(settings);
+  settings.onclick=()=>saveBotConfig('settings',{revision,provider:provider.value||null,model:model.value.trim(),enabled:enabled.checked,daily_allowance_usd:Number(daily.value),task_allowance_usd:Number(task.value),hold_enabled:hold.checked,hold_minutes:Number(holdMinutes.value),hold_text:holdText.value.trim()||null,auto_reply:auto.checked,hunt_playbook:huntText.value,
+   fallbacks:fallbackFields.filter(([fp,fm])=>fp.value&&fm.value.trim()).map(([fp,fm])=>({provider:fp.value,model:fm.value.trim()})),
+   reply_only_to:testNumbers.value.split(/\s+/).map(n=>n.trim()).filter(Boolean)});panel.append(settings);
   const cloneLabel=field(panel,'Duplicate as (new bot name)','clone-label');cloneLabel.required=false;
   const cloneAccount=field(panel,'Duplicate onto account','clone-account','select');cloneAccount.required=false;
   for(const account of accounts)option(cloneAccount,account.id,account.label||account.id);cloneAccount.value=selected;
@@ -622,6 +633,26 @@
   try{const {system}=await api('wahgwan/system');if(generation!==epoch)return;systemGeneration=generation;renderSystem(system);}
   catch(error){if(staged(error,'system'))loadSystem();else{box.replaceChildren(el('h2','Wha Gwan System'));report(error);}}
  }
+ // System requests sent from the owner's WhatsApp self chat wait here for approval.
+ async function loadRequests(){
+  const box=$('owner-requests');if(!box)return;const generation=epoch;
+  try{const {requests}=await api('wahgwan/owner-requests');if(generation!==epoch)return;renderRequests(requests);}
+  catch(error){if(error.status===404){box.replaceChildren();return;}report(error);}
+ }
+ function renderRequests(requests){
+  const box=$('owner-requests');box.replaceChildren(el('h2','Requests from your WhatsApp'));
+  const waiting=requests.filter(r=>r.status==='waiting');
+  box.append(el('p',waiting.length?'These change systems, so they wait for you. Approving lets your agents (Hermes, then agy, then Claude) carry it out and report back in your self chat.':'Nothing waiting. Requests that would change systems appear here.','muted'));
+  for(const r of requests.slice(0,10)){
+   const row=el('article',undefined,'request');row.dataset.status=r.status;
+   row.append(el('p',r.text),el('small',(r.status==='waiting'?'Waiting':r.status==='approved'?'Approved':'Declined')+' · '+new Date(r.created_at*1000).toLocaleString(),'muted'));
+   if(r.status==='waiting')for(const [approve,label]of [[true,'Approve and run'],[false,'Decline']]){
+    const button=el('button',label);button.type='button';button.className=approve?'approve-request':'decline-request';
+    button.onclick=async()=>{button.disabled=true;try{await api('wahgwan/owner-requests/'+encodeURIComponent(r.id),'POST',{approve});}catch(error){report(error);}await loadRequests();};row.append(button);
+   }
+   box.append(row);
+  }
+ }
  function bars(title,rows,key,{bad=false,format=v=>String(v)}={}){
   const figure=el('figure');figure.append(el('figcaption',title));
   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 300 120');svg.setAttribute('role','img');
@@ -653,6 +684,7 @@
   }
   table.append(thead,tbody);wrap.append(table);box.append(wrap);
   if(!tbody.children.length)box.append(el('p','No client workspaces yet.','muted'));
+  const requests=el('section');requests.id='owner-requests';box.prepend(requests);loadRequests();
  }
 
  // ---- Live chat for linked phones: server chat list, two-sided bubbles, live refresh. ----

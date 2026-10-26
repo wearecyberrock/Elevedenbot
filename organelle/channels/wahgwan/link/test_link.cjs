@@ -8,6 +8,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const {Link, infer, turns} = require('./link.cjs');
+const rec = (id, pn, body, extra = {}) => ({id, pn, body, type: 'chat', t: Math.floor(Date.now() / 1000), via: 'c.us', fromMe: false, self: false, ...extra});
 
 const ACCOUNT = 'a'.repeat(32);
 const until = async (check, ms = 3000) => {
@@ -26,7 +27,7 @@ class FakeClient extends EventEmitter {
     if (this.fail) throw Error('page crashed');
     const id = {_serialized: 'true_' + to + '_' + this.sent.length};
     // WhatsApp Web echoes our own message before sendMessage resolves.
-    this.emit('message_create', {fromMe: true, to, body: text, id: {_serialized: id._serialized}});
+    this.emit('wahgwan_record', rec(id._serialized, to.split('@')[0], text, {fromMe: true, self: to.startsWith('18765550100')}));
     return {id};
   }
 }
@@ -45,7 +46,7 @@ async function harness() {
   const clients = [];
   const link = new Link({socketPath, stateDir: dir, toDataURL: async qr => 'data:image/png;base64,' + Buffer.from(qr).toString('base64'),
     makeClient: () => { const c = new FakeClient(); clients.push(c); return c; },
-    fetchImpl: async () => { throw Error('no network in tests'); }}).start();
+    hermes: {turn: async () => ({ok: false, error: 'no Hermes in this test'})}}).start();
   const send = value => peer.write(JSON.stringify(value) + '\n');
   await until(() => received.find(m => m.type === 'hello'));
   const close = async () => { await link.close(); server.close(); fs.rmSync(dir, {recursive: true, force: true}); };
@@ -68,17 +69,19 @@ test('accounts start a session that reports its QR and connected number', async 
   } finally { await h.close(); }
 });
 
-test('customer messages are forwarded with their number; groups and status are not', async () => {
+test('customer, @lid and self-chat records are forwarded once; records without a number are not', async () => {
   const h = await harness();
   try {
     h.send({type: 'accounts', accounts: [ACCOUNT]});
     const client = await until(() => h.clients[0]);
-    client.emit('message', {from: '120363000000@g.us', body: 'group', id: {_serialized: 'g1'}});
-    client.emit('message', {from: 'status@broadcast', body: 'status', id: {_serialized: 's1'}});
-    client.emit('message', {from: '18765550000@c.us', body: 'Hi there', id: {_serialized: 'm1'}, timestamp: 1700000000, _data: {notifyName: 'Dre'}});
-    client.emit('message', {from: '99999@lid', body: 'Via lid', id: {_serialized: 'm2'}, getContact: async () => ({number: '447700900000'})});
-    const inbound = await until(() => h.received.filter(m => m.type === 'inbound').length === 2 && h.received.filter(m => m.type === 'inbound'));
-    assert.deepEqual(inbound.map(m => [m.message.id, m.message.number, m.message.text]), [['m1', '+18765550000', 'Hi there'], ['m2', '+447700900000', 'Via lid']]);
+    client.emit('wahgwan_record', rec('m1', '18765550000', 'Hi there', {name: 'Dre'}));
+    client.emit('wahgwan_record', rec('m1', '18765550000', 'Hi there', {name: 'Dre'}));
+    client.emit('wahgwan_record', rec('m2', '18768127690', 'Via lid', {via: 'lid'}));
+    client.emit('wahgwan_record', rec('m3', null, 'Unknown', {via: 'lid'}));
+    client.emit('wahgwan_record', rec('m4', '18765550100', 'Note to self', {fromMe: true, self: true}));
+    const inbound = await until(() => h.received.filter(m => m.type === 'inbound').length === 3 && h.received.filter(m => m.type === 'inbound'));
+    assert.deepEqual(inbound.map(m => [m.message.id, m.message.number, m.message.text, !!m.message.self]),
+      [['m1', '+18765550000', 'Hi there', false], ['m2', '+18768127690', 'Via lid', false], ['m4', '+18765550100', 'Note to self', true]]);
     assert.equal(inbound[0].message.name, 'Dre');
   } finally { await h.close(); }
 });
@@ -95,8 +98,8 @@ test('sends report the provider id and their echo is not a phone reply', async (
     const sent = await until(() => h.received.find(m => m.op === 'op1'));
     assert.deepEqual(sent, {type: 'sent', op: 'op1', ok: true, provider_id: 'true_18765550000@c.us_1'});
     assert.deepEqual(client.sent, [{to: '18765550000@c.us', text: 'Hello from the bot'}]);
-    client.emit('message_create', {fromMe: true, to: '18765550000@c.us', body: 'Hello from the bot', id: {_serialized: 'true_18765550000@c.us_1'}});
-    client.emit('message_create', {fromMe: true, to: '18765550000@c.us', body: 'Typed on the phone', id: {_serialized: 'phone-1'}});
+    client.emit('wahgwan_record', rec('true_18765550000@c.us_1', '18765550000', 'Hello from the bot', {fromMe: true}));
+    client.emit('wahgwan_record', rec('phone-1', '18765550000', 'Typed on the phone', {fromMe: true}));
     const inbound = await until(() => h.received.find(m => m.type === 'inbound'));
     assert.deepEqual([inbound.message.id, inbound.message.from_me, inbound.message.text], ['phone-1', true, 'Typed on the phone']);
     assert.equal(h.received.filter(m => m.type === 'inbound').length, 1);
@@ -120,29 +123,16 @@ test('logout removes the saved WhatsApp session', async () => {
   } finally { await h.close(); }
 });
 
-test('AI calls use each provider\'s own request shape', async () => {
-  const calls = [];
-  const fetchImpl = async (url, options) => {
-    calls.push({url, headers: options.headers, body: JSON.parse(options.body)});
-    const reply = url.includes('anthropic') ? {content: [{type: 'text', text: 'claude says hi'}]}
-      : url.includes('googleapis') ? {candidates: [{content: {parts: [{text: 'gemini says hi'}]}}]}
-      : {choices: [{message: {content: 'gpt says hi'}}]};
-    return {ok: true, status: 200, json: async () => reply};
-  };
-  const base = {model: 'm', key: 'sk-fixture', system: 'Be brief.', messages: [{role: 'assistant', text: 'old greeting'}, {role: 'user', text: 'Hi'}, {role: 'user', text: 'Price?'}]};
-  assert.equal(await infer({...base, provider: 'openai', json: true}, fetchImpl), 'gpt says hi');
-  assert.equal(calls[0].url, 'https://api.openai.com/v1/chat/completions');
-  assert.equal(calls[0].headers.Authorization, 'Bearer sk-fixture');
-  assert.deepEqual(calls[0].body.messages, [{role: 'system', content: 'Be brief.'}, {role: 'user', content: 'Hi\nPrice?'}]);
-  assert.deepEqual(calls[0].body.response_format, {type: 'json_object'});
-  assert.equal(await infer({...base, provider: 'anthropic'}, fetchImpl), 'claude says hi');
-  assert.equal(calls[1].headers['x-api-key'], 'sk-fixture');
-  assert.equal(calls[1].body.system, 'Be brief.');
-  assert.equal(await infer({...base, provider: 'gemini'}, fetchImpl), 'gemini says hi');
-  assert.equal(calls[2].headers['x-goog-api-key'], 'sk-fixture');
-  assert.ok(!calls[2].url.includes('sk-fixture'), 'the key never goes in a URL');
-  assert.equal(await infer({...base, provider: 'openrouter'}, fetchImpl), 'gpt says hi');
-  await assert.rejects(infer({...base, provider: 'openai'}, async () => ({ok: false, status: 401, json: async () => ({error: {message: 'bad key'}})})), /HTTP 401: bad key/);
-  await assert.rejects(infer({...base, provider: 'local'}, fetchImpl), /unsupported provider/);
+test('AI turns go through Hermes: main provider, then fallbacks, reporting which answered', async () => {
+  const asked = [];
+  const hermes = {turn: async request => { asked.push([request.provider, request.model, request.key, request.messages]);
+    return request.provider === 'openai' ? {ok: false, error: 'HTTP 429: quota'} : {ok: true, text: ' answered by ' + request.provider + ' '}; }};
+  const request = {system: 'Be brief.', messages: [{role: 'assistant', text: 'old greeting'}, {role: 'user', text: 'Hi'}, {role: 'user', text: 'Price?'}],
+    attempts: [{provider: 'openai', model: 'gpt', key: 'k1'}, {provider: 'anthropic', model: 'claude', key: 'k2'}, {provider: 'gemini', model: 'g', key: 'k3'}]};
+  assert.deepEqual(await infer(request, hermes), {ok: true, text: 'answered by anthropic', provider: 'anthropic', model: 'claude', failed: ['openai/gpt: HTTP 429: quota']});
+  assert.deepEqual(asked.map(a => a.slice(0, 3)), [['openai', 'gpt', 'k1'], ['anthropic', 'claude', 'k2']]);
+  assert.deepEqual(asked[0][3], [{role: 'user', text: 'Hi\nPrice?'}], 'roles alternate and start with the customer');
+  const none = await infer({...request, attempts: []}, hermes);
+  assert.equal(none.ok, false);
   assert.deepEqual(turns([{role: 'assistant', text: 'x'}]), []);
 });

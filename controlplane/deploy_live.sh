@@ -87,6 +87,7 @@ services() {
   grep -qE '^(controlplane|organelle)/' <<<"$changed" && list+=(assimilis-accounts)
   grep -qE '^webui/deployment/owner-gate' <<<"$changed" && list+=(assimilis-webui-gate)
   grep -qE '^organelle/channels/wahgwan/link/' <<<"$changed" && systemctl cat assimilis-wahgwan-link >/dev/null 2>&1 && list+=(assimilis-wahgwan-link)
+  grep -qE '^controlplane/owner_agent\.py$' <<<"$changed" && systemctl cat assimilis-owner-agent >/dev/null 2>&1 && list+=(assimilis-owner-agent)
   # Static UI files and tests are read per request; anything else in webui/ needs a restart.
   [ -n "$(grep -E '^webui/' <<<"$changed" | grep -vE '^webui/(deployment/[^/]+\.(js|css|html)|deployment/owner-gate\.mjs|tests/)' || true)" ] && list+=(assimilis-webui)
   printf '%s\n' "${list[@]}"

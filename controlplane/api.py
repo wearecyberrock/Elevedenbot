@@ -242,6 +242,9 @@ class Application:
         if len(parts)==2 and parts[0]=='link' and parts[1]:
             if self.link is None or env.get('QUERY_STRING'):return 404,{'error':'not_found'}
             return self.link.response(actor,method,parts[1],body)
+        if parts[0]=='owner-requests' and len(parts)<=2:
+            if self.link is None or env.get('QUERY_STRING'):return 404,{'error':'not_found'}
+            return self.link.owner_requests_response(actor,method,parts[1] if len(parts)==2 else None,body)
         if resource in ('chats','chat') and method=='GET':
             query=parse_qs(env.get('QUERY_STRING',''),keep_blank_values=True,max_num_fields=4)
             allowed={'account_id'} if resource=='chats' else {'account_id','conversation_id','after'}

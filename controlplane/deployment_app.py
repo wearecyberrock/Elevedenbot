@@ -13,6 +13,7 @@ COOKIE='__Host-assimilis_account'
 CREATOR_COOKIE='__Host-assimilis_creator'
 
 LINK_SOCKET='/run/assimilis-wahgwan-link/accounts.sock'
+OWNER_SOCKET='/run/assimilis-wahgwan-link/owner.sock'
 
 class AccountDeployment:
  def __init__(self,store,hub=None,link=None):self.application=Application(store,origin=ORIGIN,cookie_name=COOKIE,creator_cookie_name=CREATOR_COOKIE,hub=hub,link=link)
@@ -68,7 +69,8 @@ def build_application(store=None,hub=None,*,enable_wahgwan=False,enable_link=Fal
   # which this service's syscall filter forbids.
   uid=os.environ.get('ASSIMILIS_WAHGWAN_LINK_UID','')
   if not uid.isdigit() or int(uid)==0:raise RuntimeError('ASSIMILIS_WAHGWAN_LINK_UID must be the link user uid')
-  link=LinkService(store,hub,socket_path=LINK_SOCKET,link_uid=int(uid)).start()
+  # The owner agent bridge runs as root (its agents' logins live there).
+  link=LinkService(store,hub,socket_path=LINK_SOCKET,link_uid=int(uid),owner_socket_path=OWNER_SOCKET,owner_uid=0).start()
  return AccountDeployment(store,hub=hub,link=link)
 
 if __name__=='__main__':

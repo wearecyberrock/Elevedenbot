@@ -128,3 +128,16 @@ test('the client saves their own AI key; it is sent once and never shown again',
  assert.deepEqual((await state()).credentials.map(c=>c.provider),['openai']);
  await p.close();
 });
+
+test('bot settings save fallbacks and the testing number list',async()=>{
+ const p=await page();
+ await p.evaluate(()=>document.querySelector('#nav [data-view=bots]').click());
+ await p.waitForSelector('#bot-fallback-provider-0');
+ await p.select('#bot-provider','openai');await p.type('#bot-model','gpt-4.1-mini');
+ await p.select('#bot-fallback-provider-0','anthropic');await p.type('#bot-fallback-model-0','claude-haiku-4-5');
+ await p.type('#bot-test-numbers','+18768127690');
+ await p.click('#save-settings');
+ await p.waitForFunction(()=>document.querySelector('#bot-fallback-model-0')?.value==='claude-haiku-4-5'&&document.querySelector('#bot-test-numbers')?.value==='+18768127690',{timeout:8000});
+ assert.equal(await p.$eval('#bot-fallback-provider-1',e=>e.value),'');
+ await p.close();
+});
