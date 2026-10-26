@@ -17,7 +17,8 @@ chown -R root:root "$prefix"
 
 install -m 644 "$here/deploy/assimilis-wahgwan-link.service" /etc/systemd/system/assimilis-wahgwan-link.service
 install -d -m 755 /etc/systemd/system/assimilis-accounts.service.d
-install -m 644 "$here/deploy/accounts-link.conf" /etc/systemd/system/assimilis-accounts.service.d/wahgwan-link.conf
+{ cat "$here/deploy/accounts-link.conf"; echo "Environment=ASSIMILIS_WAHGWAN_LINK_UID=$(id -u assimilis-link)"; } > /etc/systemd/system/assimilis-accounts.service.d/wahgwan-link.conf
+chmod 644 /etc/systemd/system/assimilis-accounts.service.d/wahgwan-link.conf
 systemctl daemon-reload
 systemctl restart assimilis-accounts
 systemctl enable --now assimilis-wahgwan-link

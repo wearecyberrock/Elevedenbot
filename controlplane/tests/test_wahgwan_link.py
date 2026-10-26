@@ -251,6 +251,19 @@ class LinkEngineTests(unittest.TestCase):
         wait(lambda: self.chat()['profile']['interest'] == 'mentorship')
         self.assertEqual(self.hub.link_status(self.client, self.account['id'])['number'], '+18765550100')
 
+    def test_deployment_needs_the_numeric_link_uid(self):
+        # A user-name lookup would connect() to systemd-userdb, which the accounts unit forbids.
+        import deployment_app
+        from unittest import mock
+        for value in ('', 'assimilis-link', '0'):
+            with mock.patch.dict(os.environ, {'ASSIMILIS_WAHGWAN_LINK_UID': value}), self.assertRaises(RuntimeError):
+                deployment_app.build_application(store=self.store, hub=self.hub, enable_link=True)
+        with mock.patch.dict(os.environ, {'ASSIMILIS_WAHGWAN_LINK_UID': str(os.getuid() or 1)}), \
+                mock.patch.object(deployment_app, 'LINK_SOCKET', str(self.path.parent / 'deploy.sock')):
+            app = deployment_app.build_application(store=self.store, hub=self.hub, enable_link=True)
+            self.addCleanup(app.application.link.close)
+            self.assertTrue((self.path.parent / 'deploy.sock').exists())
+
     def test_country_comes_from_the_longest_calling_code(self):
         self.assertEqual(country_for('+18765550000'), 'Jamaica')
         self.assertEqual(country_for('+12125550000'), 'United States or Canada')

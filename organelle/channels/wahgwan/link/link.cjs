@@ -96,7 +96,8 @@ class Link {
     socket.on('error', error => log('socket_error', {error: error.code || error.message}));
     socket.on('close', () => {
       if (this.socket === socket) this.socket = null;
-      if (!this.closed) setTimeout(() => this.connect(), 2000).unref();
+      // Keeps the process alive while the accounts service is restarting.
+      if (!this.closed) setTimeout(() => this.connect(), 2000);
     });
   }
 
