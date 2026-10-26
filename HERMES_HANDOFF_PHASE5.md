@@ -2,6 +2,13 @@
 
 Shakir approved Phase 5. Work in your own clone on a branch, merge only when every suite passes, and deploy only with `controlplane/deploy_live.sh`. **Never edit `/opt/assimilis` directly.** It is a git checkout on branch `deploy`, and the script refuses to deploy over a dirty tree.
 
+## Status 2026-10-26 01:20 UTC (Claude): linked phones are live
+Deployed `f309c3e5`. The `assimilis-wahgwan-link` service is running. See `docs/WAHGWAN_LINKED_PHONES.md`.
+Owner decisions (2026-10-25): AI replies are automatic; "hey Eden" approvals happen in the web UI; retire the old bot
+only once Wha Gwan is better (chat layout, live chats, hunt mode and profiles are now in Wha Gwan).
+Next: Shakir/Jordon link the BURMONTE phone, save a key, switch off old-bot replies for that number, and test.
+Still open: media reading, the owner "hey Eden" runtime, Cloud/Gmail activation (B1–B5), campaigns and follow-ups.
+
 ## Status 2026-10-25 23:50 UTC (Claude, after Hermes ran out of API credit)
 Done and on `main` (`ef44e741`), **not yet deployed** (deploy needs Shakir's go-ahead):
 - **0.** Hermes' live-tree edits (resolved handoff archive) are committed. `/opt/assimilis` is clean again.

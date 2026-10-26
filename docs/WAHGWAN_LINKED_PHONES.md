@@ -1,0 +1,49 @@
+# Wha Gwan linked phones: runbook
+
+Live since 2026-10-26. A WhatsApp number is linked by scanning a QR code, like WhatsApp Web.
+
+## How it fits together
+
+- `assimilis-wahgwan-link` (user `assimilis-link`, Node, `organelle/channels/wahgwan/link/link.cjs`)
+  runs one WhatsApp Web session per linked account. Sessions live in `/var/lib/assimilis-wahgwan-link/sessions/`.
+  It holds no keys and stores no messages.
+- `assimilis-accounts` runs the engine (`controlplane/wahgwan_link.py`) when `ASSIMILIS_WAHGWAN_LINK=1`.
+  It listens on `/run/assimilis-wahgwan-link/accounts.sock` and answers only uid `ASSIMILIS_WAHGWAN_LINK_UID`.
+- For each customer message, the engine stores it, runs the pipeline, asks the client's own model (their saved key,
+  read for that one call) and sends the reply through the outbox. Replies go out automatically unless the bot's
+  "Send AI replies automatically" switch is off.
+- A reply typed on the phone, or sent from the Wha Gwan chat, pauses AI in that chat until someone turns it back on.
+
+## Link a phone
+
+1. Sign in to https://elevedenbot.tech/wahgwan as the owner of that line (a client, or the creator for their own line).
+2. Phones & mailboxes → Add account → WhatsApp → **Linked phone** (skip this for an existing line such as BURMONTE).
+3. **Link this phone**, then on the phone: WhatsApp → Settings → Linked devices → Link a device → scan the code.
+4. Bots → open the bot → choose provider and model, paste the API key, then Save key and Save settings.
+   Until then the line receives and shows messages but does not answer.
+
+## Before turning AI on for a line the old bot also serves
+
+The old `eleveden` bot keeps its own link. If both answer the same number, customers get two replies.
+Turn off the old bot's auto-replies for that number first (for Shakir's own number: send `cmdshut` in his self chat).
+
+## Operations
+
+- Status: `systemctl status assimilis-wahgwan-link assimilis-accounts`. Logs show event names only:
+  `journalctl -u assimilis-wahgwan-link`.
+- Install or update dependencies and units: `organelle/channels/wahgwan/link/install.sh` (idempotent).
+  `deploy_live.sh` restarts the link service when its code changes.
+- Turn the engine off: remove `/etc/systemd/system/assimilis-accounts.service.d/wahgwan-link.conf`,
+  `systemctl daemon-reload`, then restart `assimilis-accounts` and stop `assimilis-wahgwan-link`.
+  Chats stay in the hub.
+- Never resolve the link uid by name inside `assimilis-accounts`. Its syscall filter forbids `connect`, and
+  nss-systemd connects to systemd-userdb, so the service is killed with SIGSYS (seen on 2026-10-26).
+
+## Known limits
+
+- Images, voice notes and documents are stored as "media message" and not read. AI does not answer media
+  without a caption.
+- "hey Eden" and system requests from WhatsApp only point to the web workspace; nothing runs from WhatsApp.
+- A send with no answer becomes "Not sure it arrived" and is never retried. Confirm it in the chat.
+- `npm audit` flags puppeteer's browser-download and proxy dependencies and a zod issue in WebDriver BiDi.
+  The service uses the system Chrome over CDP, so neither path runs.
