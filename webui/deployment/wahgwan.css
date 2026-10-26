@@ -205,3 +205,5 @@ body[data-live=true] label[for=channel-filter],body[data-live=true] #channel-fil
  .inbox #conversation-list{min-height:260px}
  .menu{right:-8px}
 }
+.profile-panel .memory{background:var(--raised);border-radius:12px;padding:12px;margin:0 0 14px}.profile-panel .memory h3{margin-bottom:6px}
+.profile-panel .memory ul{margin:4px 0 0;padding-left:18px}.profile-panel .memory li{margin:2px 0}

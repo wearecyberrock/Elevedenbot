@@ -67,12 +67,32 @@ COUNTRIES = {
 DEFAULT_HUNT = ('Be a proactive, warm sales closer. Answer the question in one or two short sentences, connect it to '
                 'the result the customer wants, and end with exactly one easy question that moves them to the next step. '
                 'Never end on a passive line such as "let me know if you have questions".')
-PROFILE_PROMPT = (
-    'From the conversation, record only what the CUSTOMER explicitly said about themselves. Never guess from tone, '
-    'language, name or number. Use "unknown" when they did not say it. communication_style describes how they write in '
-    'this chat only. Return JSON only: {"name":"","country":"","experience_level":"beginner|intermediate|advanced|unknown",'
-    '"budget_tier":"low|medium|high|unknown","communication_style":"brief|analytical|emotional|skeptical|friendly|unknown",'
-    '"interest":"what they want, a few words"}')
+MEMORY_PROMPT = (
+    'You keep the memory of one WhatsApp sales or support chat so the business never repeats itself. Read the transcript '
+    'and return JSON only: {"summary":"three short sentences: who the customer is, what they want, what has been covered '
+    'and promised","stage":"where the chat is now, a few words (for example: greeting, asked name, qualifying, '
+    'account setup, pricing, payment, onboarding, support, closed)","next_step":"the single next thing the business '
+    'should do","answered":["each question the customer has already answered, with the answer, e.g. name: Andre"],'
+    '"name":"","country":"","experience_level":"beginner|intermediate|advanced|unknown","budget_tier":"low|medium|high|unknown",'
+    '"communication_style":"brief|analytical|emotional|skeptical|friendly|unknown","interest":"a few words"}. Facts only '
+    'from what the customer explicitly said; never guess from tone, language, name or number; use "unknown" when not said.')
+# Old-bot mistakes found in BURMONTE's history (2026-10-26): the opener sent twice, the same
+# handoff or sympathy line repeated, name and budget asked again after being answered.
+NAME_ASK = re.compile(r"(?i)\b(?:your name|what(?:'s| is) your name|who (?:am i|i'm) (?:speaking|chatting) (?:to|with)|what should i call you|may i (?:have|get|know) your name)\b")
+BUDGET_ASK = re.compile(r"(?i)\b(?:what(?:'s| is) your (?:budget|capital)|how much (?:are you|can you|do you)\b.{0,25}\b(?:invest|start|put|spend|budget))")
+EXPERIENCE_ASK = re.compile(r"(?i)\b(?:have you (?:ever )?traded|are you (?:currently )?(?:trading|new to trading)|how long have you been trading|your (?:trading )?experience)\b")
+OPENER = re.compile(r"(?i)\b(?:thank you for reaching out|thanks for reaching out|welcome to|reaching out from)\b")
+ALREADY = re.compile(r"(?i)\b(?:you (?:already )?ask(?:ed)? (?:this|that|me)|already (?:told|said|answered|sent)|i told you|same (?:question|thing|message))\b")
+SIMILAR = 0.8
+
+
+
+def _same(a, b):
+    """Near-identical texts, ignoring case, punctuation and spacing."""
+    import difflib
+    clean = lambda t: re.sub(r'[^a-z0-9 ]', '', t.lower()).split()
+    a, b = ' '.join(clean(a)), ' '.join(clean(b))
+    return bool(a and b) and difflib.SequenceMatcher(None, a, b).ratio() > SIMILAR
 
 
 def country_for(number):
@@ -621,7 +641,7 @@ class LinkService:
                     sent += 1
         return sent
 
-    def system_prompt(self, state):
+    def system_prompt(self, state, turns=None):
         bot = state['bot']
         profile = {k: v for k, v in state['profile'].items() if v and k in (
             'name', 'country', 'experience_level', 'budget_tier', 'communication_style', 'interest')}
@@ -632,6 +652,18 @@ class LinkService:
                  '=== Playbook ===\n' + (bot.get('approved_playbook') or '').strip()]
         if profile:
             parts.append('=== What this customer told us ===\n' + json.dumps(profile, ensure_ascii=False))
+        memory = state['profile'].get('memory') or {}
+        if memory.get('summary') or memory.get('answered'):
+            parts.append('=== What you already know about this customer (never ask these again) ===\n'
+                         + memory.get('summary', '') + ('\nAlready answered: ' + '; '.join(memory['answered']) if memory.get('answered') else '')
+                         + ('\nWhere the chat is: ' + memory['stage'] if memory.get('stage') else '')
+                         + ('\nNext step: ' + memory['next_step'] if memory.get('next_step') else ''))
+        if turns is not None:
+            ours = [t['text'] for t in turns if t['role'] == 'assistant'][-5:]
+            rules = ['Never repeat or closely reword any of your earlier messages.', 'Never ask something the customer already answered.',
+                     'Continue from where the chat is; do not restart the script.'] + self.chat_notes(turns)
+            parts.append('=== Reply rules for this message ===\n- ' + '\n- '.join(rules)
+                         + ('\nYour recent messages (do not repeat them):\n' + '\n'.join('* ' + o[:200] for o in ours) if ours else ''))
         if state['profile'].get('hunt'):
             parts.append('=== HUNT MODE ===\n' + ((bot.get('hunt_playbook') or '').strip() or DEFAULT_HUNT))
         return '\n\n'.join(parts)
@@ -675,30 +707,81 @@ class LinkService:
             errors.append(str(result.get('error') or 'no reply'))
         raise LinkError('AI call failed: ' + ('; '.join(errors) or 'no AI provider with a saved key')[:200])
 
+    @staticmethod
+    def chat_notes(turns):
+        """What this turn needs to know about how the chat is going."""
+        notes, customer = [], [t['text'] for t in turns if t['role'] == 'user']
+        ours = [t['text'] for t in turns if t['role'] == 'assistant']
+        if not ours:
+            notes.append('This is the first reply in this chat: greet once.')
+        else:
+            notes.append('You have already greeted this customer: do not greet or introduce the business again.')
+        if len(customer) >= 2 and _same(customer[-1], customer[-2]):
+            notes.append('The customer sent the same message again, so your last reply did not answer it. Answer it directly now.')
+        if customer and ALREADY.search(customer[-1]):
+            notes.append('The customer says you already asked or they already answered. Apologise in a few words and move to the next step.')
+        if customer and re.search(r'(?i)\b(?:more info|information|details|tell me (?:more|about))\b', customer[-1]):
+            notes.append('They asked for information: give real information from the playbook first, then ask at most one question.')
+        return notes
+
+    def repetition_problem(self, draft, turns, profile):
+        """Why a draft would repeat the chat, or None. Checked before anything is sent."""
+        ours = [t['text'] for t in turns if t['role'] == 'assistant'][-8:]
+        for earlier in ours:
+            if _same(draft, earlier):
+                return 'it repeats your earlier message "%s"' % earlier[:80]
+        answered = ' '.join(profile.get('memory', {}).get('answered') or []).lower()
+        # A WhatsApp display name is often a nickname, so only a stated or owner-checked name counts.
+        known = [('name', NAME_ASK, 'name' in (profile.get('checked') or []) or 'name:' in answered),
+                 ('budget', BUDGET_ASK, profile.get('budget_tier') or any(w in answered for w in ('budget', 'capital'))),
+                 ('trading experience', EXPERIENCE_ASK, profile.get('experience_level') or 'experience' in answered)]
+        for label, pattern, is_known in known:
+            if is_known and pattern.search(draft):
+                return 'it asks for their %s, which they already gave' % label
+        if ours and OPENER.search(draft):
+            return 'it greets or introduces the business again'
+        return None
+
     def ai_reply(self, actor, state, conversation, number, identifier):
         account_id, bot = state['account']['id'], state['bot']
         turns = self.hub.conversation_turns(account_id, conversation)
+        system = self.system_prompt(state, turns)
         try:
-            text, _ = self.infer(actor, bot, self.system_prompt(state), turns, state=state)
+            text, _ = self.infer(actor, bot, system, turns, state=state)
+            problem = self.repetition_problem(text, turns, state['profile'])
+            if problem:
+                # One rewrite with the reason; a repeat is never sent.
+                text, _ = self.infer(actor, bot, system + '\n\n=== Your first draft was rejected ===\nIt was rejected because %s. '
+                                     'Write a different reply that moves the chat forward from where it is.' % problem, turns, state=state)
+                if self.repetition_problem(text, turns, state['profile']):
+                    log.info('reply withheld: it kept repeating the chat')
+                    self.hub.set_link_state(account_id, 'connected', detail='A reply was held back because it repeated the chat; a person should answer.')
+                    if not state['handoff_active']:
+                        self.hub.change_handoff(actor, dict(bot_id=bot['id'], conversation_id=conversation, action='open', version=0,
+                                                            reason='The AI kept repeating itself; please answer this customer.'))
+                    return None
         except (LinkError, PermissionError, ValueError) as error:
             self.hub.set_link_state(account_id, 'connected', detail=str(error)[:200])
             return None
         operation = self.reply(actor, state, conversation, number, 'ai:' + identifier, text[:4096], approve=bot.get('auto_reply', True))
-        # The reply is already queued for the send loop; the profile can follow on this worker.
+        # The reply is already queued for the send loop; the memory can follow on this worker.
         self.update_profile(actor, state, conversation, turns + [dict(role='assistant', text=text)])
         return operation
 
     def update_profile(self, actor, state, conversation, turns):
         if not self.attempts(actor, state['bot']):
-            return  # profiles use the owner's own keys only, never the owner agents
+            return  # memory uses the owner's own keys only, never the owner agents
+        # One user message holding the transcript: Hermes turns must end with the customer.
+        transcript = '\n'.join(('Customer: ' if t['role'] == 'user' else 'Business: ') + t['text'][:600] for t in turns[-24:])
         try:
-            raw, _ = self.infer(actor, state['bot'], PROFILE_PROMPT, turns[-16:], max_tokens=200)
+            raw, _ = self.infer(actor, state['bot'], MEMORY_PROMPT, [dict(role='user', text=transcript)], max_tokens=500)
             facts = json.loads(raw[raw.find('{'):raw.rfind('}') + 1])
             if isinstance(facts, dict):
                 self.hub.merge_auto_profile(state['account']['id'], conversation,
                                             {k: v for k, v in facts.items() if isinstance(v, str)}, 'customer_statement')
+                self.hub.set_memory(state['account']['id'], conversation, facts)
         except (LinkError, PermissionError, ValueError):
-            log.info('profile update skipped')
+            log.info('memory update skipped')
 
     def reply(self, actor, state, conversation, number, event, text, approve=True):
         if not actor or not state['bot']:

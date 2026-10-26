@@ -846,6 +846,15 @@
   const p=liveChat.profile,list=el('dl');
   for(const [key,label]of profileFields){list.append(el('dt',label),el('dd',p[key]||'Unknown',p[key]?'':'muted'));}
   panel.append(list,el('p','Filled in from what the customer said and their number. Nothing is guessed from tone or name.','muted'));
+  // What the AI carries into every reply, so it never repeats itself or re-asks.
+  const memory=p.memory||{};
+  if(memory.summary||(memory.answered||[]).length){
+   const box=el('section',undefined,'memory');box.id='profile-memory';box.append(el('h3','What Assimilis remembers'));
+   if(memory.summary)box.append(el('p',memory.summary));
+   const facts=el('dl');for(const [label,value]of [['Stage',memory.stage],['Next step',memory.next_step]])if(value)facts.append(el('dt',label),el('dd',value));box.append(facts);
+   if((memory.answered||[]).length){const ul=el('ul');for(const a of memory.answered)ul.append(el('li',a));box.append(el('p','Already answered (never asked again):','muted'),ul);}
+   panel.append(box);
+  }
   const form=el('form');form.id='profile-form';
   const name=field(form,'Correct name','profile-name');name.required=false;name.value=p.checked.includes('name')?p.name:'';name.placeholder=p.name||'';
   const stage=field(form,'Stage','profile-stage','select');stage.required=false;for(const [v,l]of [['','Not set'],['new','New'],['interested','Interested'],['won','Won'],['lost','Lost'],['support','Support']])option(stage,v,l);stage.value=p.stage||'';

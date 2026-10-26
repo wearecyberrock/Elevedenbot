@@ -48,8 +48,9 @@ class FakeLink:
                 message = json.loads(line)
                 if message['type'] == 'infer':
                     self.inferred.append(message)
-                    profile = 'Return JSON' in message['system']
-                    text = '{"name":"Andre","experience_level":"beginner","country":"unknown","communication_style":"brief"}' if profile else self.reply
+                    profile = 'JSON only' in message['system']
+                    memory = '{"name":"Andre","experience_level":"beginner","country":"unknown","communication_style":"brief","summary":"Andre is a beginner asking about price.","stage":"pricing","next_step":"offer the Starter plan","answered":["name: Andre","experience: beginner"]}'
+                    text = memory if profile else (self.reply(message) if callable(self.reply) else self.reply)
                     first = message['attempts'][0]
                     self.write(type='inferred', req=message['req'], ok=True, text=text, provider=first['provider'], model=first['model'])
                 elif message['type'] == 'media_text':
@@ -166,6 +167,56 @@ class LinkEngineTests(unittest.TestCase):
         self.hub.change_handoff(self.client, dict(bot_id=self.bot['id'], conversation_id='wa:+18765550004', action='open', version=0, reason='mine'))
         self.assertEqual(self.service.follow_up_pass(now=much_later + 3600), 0, 'a person took over')
 
+    def test_a_repeated_reply_is_rewritten_once_then_withheld_for_a_person(self):
+        drafts = iter(['Hi! The course is USD 150. Want to start?', 'Hi! The course is USD 150. Want to start?',
+                       'Great question: it runs four weeks with live sessions. Shall I book you in?'])
+        fake = self.link(reply=lambda message: next(drafts))
+        self.inbound(fake, 'How much?', identifier='r1')
+        wait(lambda: len(fake.sent) == 1)
+        self.inbound(fake, 'And how long is it?', identifier='r2')
+        wait(lambda: len(fake.sent) == 2)
+        retry = [m for m in fake.inferred if 'first draft was rejected' in m.get('system', '')]
+        self.assertEqual(len(retry), 1)
+        self.assertIn('repeats your earlier message', retry[0]['system'])
+        self.assertEqual(fake.sent[1]['text'], 'Great question: it runs four weeks with live sessions. Shall I book you in?')
+        # Two repeats in a row: nothing is sent and a person is asked to step in.
+        fake.reply = 'Hi! The course is USD 150. Want to start?'
+        self.inbound(fake, 'Hello??', identifier='r3')
+        wait(lambda: self.chat()['handoff'] and self.chat()['handoff']['ai_paused'])
+        self.assertEqual(len(fake.sent), 2)
+        self.assertIn('repeating itself', self.chat()['handoff']['reason'])
+
+    def test_memory_is_kept_and_known_facts_are_never_asked_again(self):
+        fake = self.link(reply=lambda message: "What's your name?" if 'rejected' not in message['system'] else 'Nice, Andre. Starter is USD 50. Want it?')
+        self.inbound(fake, 'Hi my name is Andre, how much?', identifier='m1')
+        wait(lambda: len(fake.sent) == 1)
+        wait(lambda: self.chat()['profile']['memory'].get('stage') == 'pricing')
+        memory_call = [m for m in fake.inferred if 'JSON only' in m['system']][0]
+        self.assertEqual([t['role'] for t in memory_call['messages']], ['user'], 'one transcript message ending with the customer')
+        self.inbound(fake, 'ok', identifier='m2')
+        wait(lambda: len(fake.sent) == 2)
+        replies = [m for m in fake.inferred if 'JSON only' not in m['system']]
+        self.assertIn('Already answered: name: Andre', replies[-1]['system'])
+        self.assertIn('do not greet or introduce the business again', replies[-1]['system'])
+        self.assertIn('first draft was rejected', replies[-1]['system'])
+        self.assertEqual(fake.sent[1]['text'], 'Nice, Andre. Starter is USD 50. Want it?')
+
+    def test_chat_notes_spot_repeats_and_complaints(self):
+        turns = [dict(role='user', text='Can I get more info?'), dict(role='assistant', text='Hi! May I have your name?'),
+                 dict(role='user', text='Can I get more info?')]
+        notes = ' '.join(LinkService.chat_notes(turns))
+        self.assertIn('same message again', notes)
+        self.assertIn('give real information', notes)
+        self.assertIn('You ask this already', 'You ask this already')
+        self.assertIn('Apologise', ' '.join(LinkService.chat_notes([dict(role='assistant', text='x'), dict(role='user', text='You ask this already')])))
+        check = LinkService.repetition_problem
+        turns = [dict(role='assistant', text='Hi! Welcome to BURMONTE.'), dict(role='user', text='I am Andre')]
+        self.assertIn('name', check(None, "Nice! What's your name?", turns, {'memory': {'answered': ['name: Andre']}}))
+        self.assertIsNone(check(None, "Nice! What's your name?", turns, {'name': 'Dre', 'memory': {}}), 'a display name alone is not known')
+        self.assertIn('budget', check(None, 'How much are you looking to invest?', turns, {'budget_tier': 'low', 'memory': {}}))
+        self.assertIn('greets', check(None, 'Thanks for reaching out to BURMONTE!', turns, {'memory': {}}))
+        self.assertIsNone(check(None, 'The Starter plan is USD 50 a month.', turns, {'memory': {}}))
+
     def test_qr_is_shown_only_to_the_owner_scope_and_only_while_fresh(self):
         fake = FakeLink(self.path)
         self.addCleanup(fake.close)
@@ -230,7 +281,7 @@ class LinkEngineTests(unittest.TestCase):
         count = len(fake.inferred)
         self.inbound(fake, 'Tell me more', identifier='wamid-b')
         wait(lambda: any('HUNT MODE' in i['system'] for i in fake.inferred[count:]))
-        self.assertIn('Close on the Starter plan.', [i for i in fake.inferred[count:] if 'Return JSON' not in i['system']][0]['system'])
+        self.assertIn('Close on the Starter plan.', [i for i in fake.inferred[count:] if 'JSON only' not in i['system']][0]['system'])
 
     def test_switching_linking_off_tells_the_link_service(self):
         fake = self.link()
@@ -366,6 +417,8 @@ class OwnerLineTests(LinkEngineTests):
     test_deployment_needs_the_numeric_link_uid = None
     test_voice_note_is_transcribed_with_the_clients_key_and_answered = None
     test_quiet_leads_get_follow_ups_only_when_switched_on_and_never_after_bye = None
+    test_a_repeated_reply_is_rewritten_once_then_withheld_for_a_person = None
+    test_memory_is_kept_and_known_facts_are_never_asked_again = None
 
     def owner(self, result):
         fake = FakeOwner(self.owner_path, result)

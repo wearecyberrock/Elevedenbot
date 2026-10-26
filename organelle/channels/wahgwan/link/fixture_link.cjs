@@ -17,5 +17,5 @@ class FakeClient extends EventEmitter {
   }
 }
 // Stands in for the Hermes pool: the profile request asks for JSON.
-const hermes = {turn: async request => ({ok: true, text: request.system.includes('Return JSON') ? '{"interest":"mentorship"}' : 'It is USD 150 for four weeks. Want to start?'})};
+const hermes = {turn: async request => ({ok: true, text: request.system.includes('JSON only') ? '{"interest":"mentorship"}' : 'It is USD 150 for four weeks. Want to start?'})};
 new Link({socketPath: process.argv[2], stateDir: process.argv[3], toDataURL: async () => '', makeClient: () => new FakeClient(), hermes}).start();

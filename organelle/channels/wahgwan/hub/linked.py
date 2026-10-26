@@ -268,6 +268,21 @@ class LinkedMethods:
                            (*key, json.dumps(profile)))
             return changed
 
+    def set_memory(self, account_id, conversation_id, memory):
+        """The running memory of one customer chat: summary, stage, next step and what they already answered."""
+        clean = dict(summary=str(memory.get('summary') or '')[:700], stage=str(memory.get('stage') or '')[:60],
+                     next_step=str(memory.get('next_step') or '')[:200],
+                     answered=[str(a)[:80] for a in (memory.get('answered') or []) if str(a).strip()][:20], at=time.time())
+        with self._tx() as db:
+            scope, _ = self._qr_account(db, account_id)
+            key = (scope, account_id, conversation_id)
+            row = db.execute('SELECT data FROM customer_profiles WHERE scope=? AND account_id=? AND conversation_id=?', key).fetchone()
+            profile = json.loads(row[0]) if row else {}
+            profile['memory'] = clean
+            db.execute('INSERT INTO customer_profiles VALUES(?,?,?,?) ON CONFLICT(scope,account_id,conversation_id) DO UPDATE SET data=excluded.data',
+                       (*key, json.dumps(profile)))
+        return clean
+
     def chat_profile(self, account_id, conversation_id):
         with self._tx() as db:
             scope, _ = self._qr_account(db, account_id)
@@ -280,7 +295,8 @@ class LinkedMethods:
         auto = profile.get('auto', {})
         view = {field: (auto.get(field) or {}).get('value') for field in AUTO_FIELDS}
         view.update(name=profile.get('name') or view['name'], stage=profile.get('stage'), notes=profile.get('notes'),
-                    hunt=bool(profile.get('hunt')), checked=sorted(k for k in ('name', 'stage', 'notes') if profile.get(k)))
+                    hunt=bool(profile.get('hunt')), checked=sorted(k for k in ('name', 'stage', 'notes') if profile.get(k)),
+                    memory=profile.get('memory') or {})
         return view
 
     def add_owner_request(self, account_id, text):
