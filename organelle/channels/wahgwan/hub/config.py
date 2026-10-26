@@ -9,11 +9,13 @@ from typing import Any
 
 PROVIDERS = ('openai', 'anthropic', 'openrouter', 'gemini')
 SETTINGS = ('provider', 'model', 'enabled', 'daily_allowance_usd', 'task_allowance_usd',
-            'hold_enabled', 'hold_minutes', 'hold_text')
+            'hold_enabled', 'hold_minutes', 'hold_text', 'auto_reply', 'hunt_playbook')
 # Holding defaults preserve legacy instance behaviour (10 minutes, built-in text).
 DEFAULTS = dict(revision=0, playbook_version=1, approved_version=1, provider=None, model='',
                 enabled=True, daily_allowance_usd=0, task_allowance_usd=0,
-                hold_enabled=True, hold_minutes=10, hold_text=None)
+                hold_enabled=True, hold_minutes=10, hold_text=None,
+                # Owner decision 2026-10-25: AI replies go out without per-message approval.
+                auto_reply=True, hunt_playbook='')
 
 
 class ConfigMethods:
@@ -120,7 +122,9 @@ class ConfigMethods:
             raise ValueError('Unsupported provider')
         if 'model' in data and (not isinstance(data['model'], str) or len(data['model']) > 128):
             raise ValueError('Invalid model')
-        for key in ('enabled', 'hold_enabled'):
+        if 'hunt_playbook' in data and (not isinstance(data['hunt_playbook'], str) or len(data['hunt_playbook']) > 20000):
+            raise ValueError('Hunt playbook must be at most 20000 characters')
+        for key in ('enabled', 'hold_enabled', 'auto_reply'):
             if key in data and type(data[key]) is not bool:
                 raise ValueError('Switches must be Boolean')
         if 'hold_minutes' in data and (type(data['hold_minutes']) is not int or not 1 <= data['hold_minutes'] <= 1440):

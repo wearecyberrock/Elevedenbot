@@ -139,7 +139,8 @@ CREATE TABLE IF NOT EXISTS dispatch_audit (
         if not row:raise LookupError('Lease unavailable')
         return self._operation(db,scope,row[0])
 
-    def claim_send(self,actor,worker_id,lease_seconds=30):
+    def claim_send(self,actor,worker_id,lease_seconds=30,*,accounts=None):
+        # accounts limits a transport-specific worker to the lines it can serve.
         scope=self._scope(actor);self._text(worker_id,128)
         if type(lease_seconds) is not int or not 1<=lease_seconds<=120:raise ValueError('Invalid lease duration')
         with self._tx() as db:
@@ -149,6 +150,7 @@ CREATE TABLE IF NOT EXISTS dispatch_audit (
             ids=db.execute("SELECT id FROM outbox WHERE scope=? AND status='approved' ORDER BY seq",(scope,)).fetchall()
             for identifier, in ids:
                 row=self._operation(db,scope,identifier)
+                if accounts is not None and row['account_id'] not in accounts:continue
                 if self._paused(db,scope,row['account_id']):continue
                 if not self._lane_admits(db,scope,row):
                     if json.loads(row['data']).get('origin')=='hold':

@@ -12,14 +12,18 @@ ORIGIN='https://elevedenbot.tech'
 COOKIE='__Host-assimilis_account'
 CREATOR_COOKIE='__Host-assimilis_creator'
 
+LINK_SOCKET='/run/assimilis-wahgwan-link/accounts.sock'
+LINK_USER='assimilis-link'
+
 class AccountDeployment:
- def __init__(self,store,hub=None):self.application=Application(store,origin=ORIGIN,cookie_name=COOKIE,creator_cookie_name=CREATOR_COOKIE,hub=hub)
+ def __init__(self,store,hub=None,link=None):self.application=Application(store,origin=ORIGIN,cookie_name=COOKIE,creator_cookie_name=CREATOR_COOKIE,hub=hub,link=link)
  def __call__(self,env,start_response):
   path=env.get('PATH_INFO','');method=env.get('REQUEST_METHOD','')
   if path=='/__health' and method=='GET':
    return Application.reply(start_response,200,{'ready':True,'customer_runtime':False},[('Content-Type','application/json'),('Cache-Control','no-store')])
   # Release only enrollment and account controls, never the staged runtime APIs.
-  hub_path=self.application.hub is not None and path in {'/v1/wahgwan/status','/v1/wahgwan/accounts','/v1/wahgwan/bots','/v1/wahgwan/messages'}
+  # Every scoped hub route the workspace uses; provider webhooks stay off (no ingress here).
+  hub_path=self.application.hub is not None and path.startswith('/v1/wahgwan/') and not path.startswith('/v1/wahgwan/webhooks/')
   if path not in {'/v1/login','/v1/register','/v1/logout','/v1/me','/v1/invites'} and not (method=='DELETE' and path.startswith('/v1/invites/')) and not hub_path:
    return Application.reply(start_response,404,{'error':'not_found'},[('Content-Type','application/json'),('Cache-Control','no-store')])
   forwarded=env.get('HTTP_X_REAL_IP')
@@ -40,7 +44,7 @@ class AccountDeployment:
    start_response(status,headers);return [payload]
   return self.application(env,start_response)
 
-def build_application(store=None,hub=None,*,enable_wahgwan=False):
+def build_application(store=None,hub=None,*,enable_wahgwan=False,enable_link=False):
  if store is None:
   # Refuse accidental new identity creation at deployment startup.
   if not (Path(STATE)/'accounts.sqlite').is_file():raise RuntimeError('Migrated account store missing')
@@ -55,9 +59,17 @@ def build_application(store=None,hub=None,*,enable_wahgwan=False):
   # Presence only: provider keys stay in the canonical encrypted store.
   hub=HubStore(store.root/'wahgwan',store.user,
                has_credential=lambda uid,provider:any(c['provider']==provider for c in store.credentials({'id':uid})))
- return AccountDeployment(store,hub=hub)
+ link=None
+ if enable_link:
+  if hub is None:raise ValueError('Linked phones need the Wha Gwan hub')
+  import pwd
+  from wahgwan_link import LinkService
+  link=LinkService(store,hub,socket_path=LINK_SOCKET,link_uid=pwd.getpwnam(LINK_USER).pw_uid).start()
+ return AccountDeployment(store,hub=hub,link=link)
 
 if __name__=='__main__':
  sys.path.insert(0,str(Path(__file__).resolve().parent/'vendor'))
  from waitress import serve
- serve(build_application(enable_wahgwan=os.environ.get('ASSIMILIS_WAHGWAN_HUB')=='1'),host='127.0.0.1',port=8793,threads=4,connection_limit=64,channel_timeout=30,max_request_body_size=65536,max_request_header_size=16384,clear_untrusted_proxy_headers=True)
+ import logging
+ logging.basicConfig(level=logging.INFO,format='%(name)s %(levelname)s %(message)s')
+ serve(build_application(enable_wahgwan=os.environ.get('ASSIMILIS_WAHGWAN_HUB')=='1',enable_link=os.environ.get('ASSIMILIS_WAHGWAN_LINK')=='1'),host='127.0.0.1',port=8793,threads=4,connection_limit=64,channel_timeout=30,max_request_body_size=65536,max_request_header_size=16384,clear_untrusted_proxy_headers=True)

@@ -1,0 +1,323 @@
+"""Linked-phone (QR) accounts, chat views and customer profiles for the engine.
+
+Methods without an actor are for the trusted link service only: the account id
+selects the scope, never a value from a message. Methods with an actor are the
+owner's browser views and switches, scoped like every other hub call.
+"""
+import json
+import re
+import time
+import uuid
+from typing import Any
+
+LINK_STATES = ('off', 'starting', 'waiting_for_scan', 'connected', 'disconnected', 'failed')
+# Facts the engine may fill in. Owner corrections (name, stage, notes) always win.
+AUTO_FIELDS = {
+    'name': None,
+    'country': None,
+    'experience_level': ('beginner', 'intermediate', 'advanced'),
+    'budget_tier': ('low', 'medium', 'high'),
+    'communication_style': ('brief', 'analytical', 'emotional', 'skeptical', 'friendly'),
+    'interest': None,
+}
+CHAT_PAGE = 300
+
+
+def _origin(data):
+    # inbound, human (desk), phone, hold, ai (engine reply) or bot (other local queue entries)
+    return data.get('origin') or ('ai' if data.get('event_id', '').startswith(('ai:', 'cmd:')) else 'bot')
+
+
+class LinkedMethods:
+    _scope: Any
+    _tx: Any
+    _text: Any
+    _dispatch_scope: Any
+    _handoff: Any
+    _routed_bot: Any
+    _bot_row: Any
+    _config_view: Any
+    _fence_lane: Any
+    _team_event: Any
+    conversation_address: Any
+
+    @staticmethod
+    def _linked_init(db):
+        db.execute('''CREATE TABLE IF NOT EXISTS link_state (
+            account_id TEXT PRIMARY KEY, scope TEXT NOT NULL, state TEXT NOT NULL,
+            number TEXT, detail TEXT, updated_at REAL NOT NULL)''')
+
+    @staticmethod
+    def _qr_account(db, account_id):
+        row = db.execute('SELECT scope,data FROM accounts WHERE id=?', (account_id,)).fetchone()
+        if not row:
+            raise LookupError('Account unavailable')
+        data = json.loads(row[1])
+        if data.get('channel') != 'whatsapp' or data.get('connection_mode') != 'qr':
+            raise LookupError('Account unavailable')
+        return row[0], data
+
+    # Trusted link-service calls.
+
+    def linked_accounts(self):
+        """QR accounts whose owner switched linking on."""
+        with self._tx() as db:
+            rows = db.execute('SELECT id,scope,data FROM accounts').fetchall()
+        result = []
+        for identifier, scope, raw in rows:
+            data = json.loads(raw)
+            if data.get('channel') == 'whatsapp' and data.get('connection_mode') == 'qr' and data.get('link_enabled'):
+                result.append(dict(id=identifier, scope=scope, label=data['label']))
+        return result
+
+    def set_link_state(self, account_id, state, *, number=None, detail=None):
+        if state not in LINK_STATES:
+            raise ValueError('Unknown link state')
+        if number is not None and not re.fullmatch(r'\+[1-9][0-9]{6,14}', str(number)):
+            raise ValueError('Linked number must be +E.164')
+        with self._tx() as db:
+            scope, data = self._qr_account(db, account_id)
+            previous = db.execute('SELECT number FROM link_state WHERE account_id=?', (account_id,)).fetchone()
+            number = number or (previous[0] if previous and state == 'connected' else None)
+            db.execute('INSERT OR REPLACE INTO link_state VALUES (?,?,?,?,?,?)',
+                       (account_id, scope, state, number, str(detail or '')[:200] or None, time.time()))
+            data['connection_status'] = 'connected' if state == 'connected' else 'not_connected'
+            if number:
+                data['linked_number'] = number
+            db.execute('UPDATE accounts SET data=? WHERE id=?', (json.dumps(data), account_id))
+
+    def record_phone_message(self, account_id, conversation_id, text, provider_id, at=None):
+        """A reply someone typed on the linked phone itself: store it and pause AI for that chat."""
+        self._text(text, 65536, empty=True)
+        self._text(provider_id, 256)
+        with self._tx() as db:
+            scope, _ = self._qr_account(db, account_id)
+            event = 'phone:' + provider_id
+            if db.execute('SELECT 1 FROM messages WHERE scope=? AND account_id=? AND conversation_id=? AND event_id=?',
+                          (scope, account_id, conversation_id, event)).fetchone():
+                return False
+            bot_id = self._routed_bot(db, scope, account_id)
+            data = dict(account_id=account_id, bot_id=bot_id, conversation_id=conversation_id, event_id=event,
+                        text=text, origin='phone', id=uuid.uuid4().hex, status='sent_from_phone',
+                        created_at=at or time.time())
+            payload = json.dumps({k: data[k] for k in ('account_id', 'bot_id', 'conversation_id', 'event_id', 'text')}, sort_keys=True)
+            db.execute('INSERT INTO messages (id,scope,account_id,conversation_id,event_id,payload,data) VALUES (?,?,?,?,?,?,?)',
+                       (data['id'], scope, account_id, conversation_id, event, payload, json.dumps(data)))
+            if bot_id:
+                handoff = self._handoff(db, scope, bot_id, conversation_id)
+                if not handoff or not handoff['ai_paused']:
+                    now = time.time()
+                    value = dict(handoff or {}, bot_id=bot_id, account_id=account_id, conversation_id=conversation_id,
+                                 version=(handoff or {}).get('version', 0) + 1, reason='Replied from the phone',
+                                 updated_at=now, updated_by=None, status='responded', assignee_id=None, ai_paused=True,
+                                 opened_at=now, resolved_at=None, first_reply_at=now, last_reply_at=now,
+                                 customer=self.conversation_address(db, scope, account_id, conversation_id))
+                    db.execute('INSERT OR REPLACE INTO handoffs VALUES (?,?,?,?,?)',
+                               (scope, bot_id, account_id, conversation_id, json.dumps(value)))
+                    self._fence_lane(db, scope, account_id, conversation_id)
+            return True
+
+    def engine_context(self, account_id, conversation_id):
+        """Everything the pipeline decides on for one inbound turn, read in one transaction."""
+        with self._tx() as db:
+            scope, account = self._qr_account(db, account_id)
+            bot_id = self._routed_bot(db, scope, account_id)
+            bot = self._config_view(db, scope, self._bot_row(db, scope, bot_id)) if bot_id else None
+            handoff = self._handoff(db, scope, bot_id, conversation_id) if bot_id else None
+            recent = db.execute('''SELECT COUNT(*) FROM messages WHERE scope=? AND account_id=? AND conversation_id=?
+                AND json_extract(data,'$.origin')='inbound' AND json_extract(data,'$.received_at')>?''',
+                                (scope, account_id, conversation_id, time.time() - 60)).fetchone()[0]
+            own = frozenset(row[0] for row in db.execute(
+                'SELECT provider_id FROM outbox WHERE scope=? AND account_id=? AND provider_id IS NOT NULL', (scope, account_id)))
+            row = db.execute('SELECT data FROM customer_profiles WHERE scope=? AND account_id=? AND conversation_id=?',
+                             (scope, account_id, conversation_id)).fetchone()
+        kind, owner = json.loads(scope)
+        return dict(scope=scope, scope_kind=kind, tenant=owner if kind == 'business' else None,
+                    owner_id=owner if kind == 'personal' else None, account=account, bot=bot,
+                    handoff_active=bool(handoff and handoff['ai_paused']),
+                    assigned=bool(handoff and handoff['ai_paused'] and handoff.get('assignee_id')),
+                    recent_inbound=recent, own_provider_ids=own,
+                    profile=self._profile_view(json.loads(row[0]) if row else {}))
+
+    def conversation_turns(self, account_id, conversation_id, limit=24):
+        """Recent text for the AI prompt: customer lines are 'user', ours are 'assistant'."""
+        with self._tx() as db:
+            scope, _ = self._qr_account(db, account_id)
+            rows = db.execute('SELECT id,data FROM messages WHERE scope=? AND account_id=? AND conversation_id=? ORDER BY seq DESC LIMIT ?',
+                              (scope, account_id, conversation_id, limit * 2)).fetchall()
+            sent = {row[0] for row in db.execute(
+                "SELECT message_id FROM outbox WHERE scope=? AND account_id=? AND conversation_id=? AND status IN "
+                "('provider_accepted','sent','delivered','read','confirmed_delivered')", (scope, account_id, conversation_id))}
+        turns = []
+        for identifier, raw in reversed(rows):
+            data = json.loads(raw)
+            text = (data.get('text') or '').strip()
+            if not text:
+                continue
+            if data.get('origin') == 'inbound':
+                turns.append(dict(role='user', text=text))
+            elif data.get('origin') == 'phone' or identifier in sent:
+                turns.append(dict(role='assistant', text=text))
+        return turns[-limit:]
+
+    def merge_auto_profile(self, account_id, conversation_id, fields, source):
+        """Fill unknown profile facts. Owner-checked values and earlier facts are kept."""
+        if source not in ('phone_prefix', 'whatsapp_name', 'customer_statement'):
+            raise ValueError('Unknown profile source')
+        with self._tx() as db:
+            scope, _ = self._qr_account(db, account_id)
+            key = (scope, account_id, conversation_id)
+            if not db.execute('SELECT 1 FROM conversation_addresses WHERE scope=? AND account_id=? AND conversation_id=?', key).fetchone():
+                return {}
+            row = db.execute('SELECT data FROM customer_profiles WHERE scope=? AND account_id=? AND conversation_id=?', key).fetchone()
+            profile = json.loads(row[0]) if row else {}
+            auto = profile.setdefault('auto', {})
+            changed = {}
+            for field, value in (fields or {}).items():
+                allowed = AUTO_FIELDS.get(field, False)
+                if allowed is False or not isinstance(value, str):
+                    continue
+                value = re.sub(r'\s+', ' ', value).strip()[:80]
+                if not value or value.lower() == 'unknown' or (allowed and value.lower() not in allowed):
+                    continue
+                value = value.lower() if allowed else value
+                if field == 'name' and profile.get('name'):
+                    continue
+                current = auto.get(field)
+                if current:
+                    # A customer's own words outrank a display name or phone prefix;
+                    # name and country keep their first value, the rest follow the chat.
+                    weaker = current['source'] == 'customer_statement' and source != 'customer_statement'
+                    fixed = field in ('name', 'country') and current['source'] == source
+                    if weaker or fixed or current['value'] == value:
+                        continue
+                auto[field] = dict(value=value, source=source, at=time.time())
+                changed[field] = value
+            if changed:
+                db.execute('INSERT INTO customer_profiles VALUES(?,?,?,?) ON CONFLICT(scope,account_id,conversation_id) DO UPDATE SET data=excluded.data',
+                           (*key, json.dumps(profile)))
+            return changed
+
+    def chat_profile(self, account_id, conversation_id):
+        with self._tx() as db:
+            scope, _ = self._qr_account(db, account_id)
+            row = db.execute('SELECT data FROM customer_profiles WHERE scope=? AND account_id=? AND conversation_id=?',
+                             (scope, account_id, conversation_id)).fetchone()
+        return self._profile_view(json.loads(row[0]) if row else {})
+
+    @staticmethod
+    def _profile_view(profile):
+        auto = profile.get('auto', {})
+        view = {field: (auto.get(field) or {}).get('value') for field in AUTO_FIELDS}
+        view.update(name=profile.get('name') or view['name'], stage=profile.get('stage'), notes=profile.get('notes'),
+                    hunt=bool(profile.get('hunt')), checked=sorted(k for k in ('name', 'stage', 'notes') if profile.get(k)))
+        return view
+
+    # Owner views and switches.
+
+    def set_link_enabled(self, actor, account_id, enabled):
+        if type(enabled) is not bool:
+            raise ValueError('Enabled must be Boolean')
+        scope = self._scope(actor)
+        with self._tx() as db:
+            self._dispatch_scope(actor, scope)
+            found_scope, data = self._qr_account(db, account_id)
+            if found_scope != scope:
+                raise LookupError('Account unavailable')
+            data['link_enabled'] = enabled
+            db.execute('UPDATE accounts SET data=? WHERE id=?', (json.dumps(data), account_id))
+        return self.link_status(actor, account_id)
+
+    def link_status(self, actor, account_id):
+        scope = self._scope(actor)
+        with self._tx() as db:
+            self._dispatch_scope(actor, scope)
+            found_scope, data = self._qr_account(db, account_id)
+            if found_scope != scope:
+                raise LookupError('Account unavailable')
+            row = db.execute('SELECT state,number,detail,updated_at FROM link_state WHERE account_id=?', (account_id,)).fetchone()
+        state, number, detail, updated = row if row else ('off', None, None, None)
+        if not data.get('link_enabled'):
+            state = 'off'
+        return dict(account_id=account_id, enabled=bool(data.get('link_enabled')), state=state, number=number,
+                    detail=detail, updated_at=updated)
+
+    def set_hunt(self, actor, account_id, conversation_id, on):
+        if type(on) is not bool:
+            raise ValueError('Hunt must be Boolean')
+        scope = self._scope(actor)
+        with self._tx() as db:
+            self._dispatch_scope(actor, scope)
+            key = (scope, account_id, conversation_id)
+            if not db.execute('SELECT 1 FROM conversation_addresses WHERE scope=? AND account_id=? AND conversation_id=?', key).fetchone():
+                raise LookupError('Customer unavailable')
+            row = db.execute('SELECT data FROM customer_profiles WHERE scope=? AND account_id=? AND conversation_id=?', key).fetchone()
+            profile = json.loads(row[0]) if row else {}
+            profile['hunt'] = on
+            db.execute('INSERT INTO customer_profiles VALUES(?,?,?,?) ON CONFLICT(scope,account_id,conversation_id) DO UPDATE SET data=excluded.data',
+                       (*key, json.dumps(profile)))
+            self._team_event(db, scope, actor, 'hunt_on' if on else 'hunt_off', dict(conversation_id=conversation_id))
+        return dict(account_id=account_id, conversation_id=conversation_id, hunt=on)
+
+    def chats(self, actor, account_id):
+        """One row per conversation, newest first, for the chat list."""
+        scope = self._scope(actor)
+        with self._tx() as db:
+            self._dispatch_scope(actor, scope)
+            if not db.execute('SELECT 1 FROM accounts WHERE scope=? AND id=?', (scope, account_id)).fetchone():
+                raise LookupError('Account unavailable')
+            last = {}
+            for conversation, seq, raw in db.execute(
+                    '''SELECT conversation_id,seq,data FROM messages WHERE seq IN (SELECT MAX(seq) FROM messages
+                       WHERE scope=? AND account_id=? GROUP BY conversation_id)''', (scope, account_id)):
+                last[conversation] = (seq, json.loads(raw))
+            counts = dict(db.execute('SELECT conversation_id,COUNT(*) FROM messages WHERE scope=? AND account_id=? GROUP BY conversation_id',
+                                     (scope, account_id)).fetchall())
+            addresses = {c: a for c, a in db.execute('SELECT conversation_id,address FROM conversation_addresses WHERE scope=? AND account_id=?',
+                                                       (scope, account_id))}
+            profiles = {c: json.loads(d) for c, d in db.execute('SELECT conversation_id,data FROM customer_profiles WHERE scope=? AND account_id=?',
+                                                                 (scope, account_id))}
+            paused = set()
+            for raw, in db.execute('SELECT data FROM handoffs WHERE scope=? AND account_id=?', (scope, account_id)):
+                handoff = json.loads(raw)
+                if handoff['ai_paused']:
+                    paused.add(handoff['conversation_id'])
+        rows = []
+        for conversation, (seq, data) in sorted(last.items(), key=lambda item: -item[1][0]):
+            profile = self._profile_view(profiles.get(conversation, {}))
+            rows.append(dict(conversation_id=conversation, address=addresses.get(conversation), name=profile['name'],
+                             country=profile['country'], stage=profile['stage'], hunt=profile['hunt'],
+                             ai_paused=conversation in paused, message_count=counts.get(conversation, 0),
+                             last_text=(data.get('text') or '')[:160], last_origin=_origin(data),
+                             last_at=data.get('received_at') or data.get('created_at')))
+        return rows
+
+    def chat(self, actor, account_id, conversation_id, after=0):
+        """Messages of one conversation with their delivery state, profile and handoff."""
+        if type(after) is not int or after < 0:
+            raise ValueError('Invalid cursor')
+        scope = self._scope(actor)
+        with self._tx() as db:
+            self._dispatch_scope(actor, scope)
+            if not db.execute('SELECT 1 FROM accounts WHERE scope=? AND id=?', (scope, account_id)).fetchone():
+                raise LookupError('Account unavailable')
+            rows = db.execute('''SELECT seq,id,data FROM messages WHERE scope=? AND account_id=? AND conversation_id=? AND seq>?
+                                 ORDER BY seq DESC LIMIT ?''', (scope, account_id, conversation_id, after, CHAT_PAGE)).fetchall()
+            delivery = {m: (s, p) for m, s, p in db.execute(
+                'SELECT message_id,status,provider_id FROM outbox WHERE scope=? AND account_id=? AND conversation_id=?',
+                (scope, account_id, conversation_id))}
+            row = db.execute('SELECT data FROM customer_profiles WHERE scope=? AND account_id=? AND conversation_id=?',
+                             (scope, account_id, conversation_id)).fetchone()
+            bot_id = self._routed_bot(db, scope, account_id)
+            handoff = self._handoff(db, scope, bot_id, conversation_id) if bot_id else None
+            address = self.conversation_address(db, scope, account_id, conversation_id)
+        messages = []
+        for seq, identifier, raw in reversed(rows):
+            data = json.loads(raw)
+            status = delivery.get(identifier, (None,))[0]
+            messages.append(dict(seq=seq, id=identifier, origin=_origin(data), text=data.get('text') or '',
+                                 at=data.get('received_at') or data.get('created_at'), delivery=status,
+                                 attachments=data.get('attachments') or [], unsupported_type=data.get('unsupported_type')))
+        return dict(account_id=account_id, conversation_id=conversation_id, address=address, bot_id=bot_id,
+                    messages=messages, profile=self._profile_view(json.loads(row[0]) if row else {}),
+                    handoff=handoff, cursor=messages[-1]['seq'] if messages else after)

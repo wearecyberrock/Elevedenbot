@@ -1,0 +1,508 @@
+"""Wha Gwan linked-phone engine inside the accounts service.
+
+The link service (its own OS user, the only process with network access for
+linked phones and AI calls) connects to a Unix socket here. SO_PEERCRED must
+match its uid. Every decision is made here from canonical hub and account
+state; the link service only carries out sends and AI calls it is asked for.
+
+  link -> here: hello, qr, state, inbound, sent, inferred
+  here -> link: accounts, logout, send, infer
+
+A client's AI call uses only that client's own key, read for that one call and
+never stored by the link service. Replies go through the normal outbox, so a
+lost send becomes delivery_unknown and is never retried.
+"""
+import json
+import logging
+import os
+from pathlib import Path
+import queue
+import re
+import secrets
+import socket
+import struct
+import sys
+import threading
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'organelle/channels/wahgwan'))
+from engine import pipeline  # noqa: E402
+
+log = logging.getLogger('wahgwan.link')
+MAX_LINE = 2 * 1024 * 1024
+SEND_TIMEOUT = 45
+INFER_TIMEOUT = 60
+QR_TTL = 60
+NUMBER = re.compile(r'\+[1-9][0-9]{6,14}')
+QR_IMAGE = re.compile(r'data:image/png;base64,[A-Za-z0-9+/=]{100,90000}')
+WORKER = 'wahgwan-link'
+
+# Longest calling-code prefix wins. NANP area codes name the Caribbean islands.
+COUNTRIES = {
+    '1': 'United States or Canada', '1876': 'Jamaica', '1658': 'Jamaica', '1868': 'Trinidad and Tobago',
+    '1246': 'Barbados', '1242': 'Bahamas', '1441': 'Bermuda', '1345': 'Cayman Islands', '1284': 'British Virgin Islands',
+    '1758': 'Saint Lucia', '1784': 'Saint Vincent and the Grenadines', '1473': 'Grenada', '1767': 'Dominica',
+    '1268': 'Antigua and Barbuda', '1869': 'Saint Kitts and Nevis', '1664': 'Montserrat', '1649': 'Turks and Caicos',
+    '1809': 'Dominican Republic', '1829': 'Dominican Republic', '1849': 'Dominican Republic',
+    '1787': 'Puerto Rico', '1939': 'Puerto Rico', '1340': 'US Virgin Islands', '1721': 'Sint Maarten',
+    '44': 'United Kingdom', '353': 'Ireland', '33': 'France', '49': 'Germany', '31': 'Netherlands', '32': 'Belgium',
+    '34': 'Spain', '351': 'Portugal', '39': 'Italy', '41': 'Switzerland', '46': 'Sweden', '47': 'Norway', '45': 'Denmark',
+    '48': 'Poland', '7': 'Russia', '90': 'Turkey', '30': 'Greece', '52': 'Mexico', '55': 'Brazil', '54': 'Argentina',
+    '56': 'Chile', '57': 'Colombia', '58': 'Venezuela', '51': 'Peru', '592': 'Guyana', '597': 'Suriname', '501': 'Belize',
+    '509': 'Haiti', '53': 'Cuba', '507': 'Panama', '506': 'Costa Rica', '297': 'Aruba', '599': 'Curaçao',
+    '234': 'Nigeria', '233': 'Ghana', '254': 'Kenya', '27': 'South Africa', '256': 'Uganda', '255': 'Tanzania',
+    '263': 'Zimbabwe', '260': 'Zambia', '237': 'Cameroon', '221': 'Senegal', '225': "Côte d'Ivoire", '20': 'Egypt',
+    '212': 'Morocco', '251': 'Ethiopia', '250': 'Rwanda', '91': 'India', '92': 'Pakistan', '880': 'Bangladesh',
+    '94': 'Sri Lanka', '977': 'Nepal', '86': 'China', '81': 'Japan', '82': 'South Korea', '63': 'Philippines',
+    '62': 'Indonesia', '60': 'Malaysia', '65': 'Singapore', '66': 'Thailand', '84': 'Vietnam', '61': 'Australia',
+    '64': 'New Zealand', '971': 'United Arab Emirates', '966': 'Saudi Arabia', '974': 'Qatar', '972': 'Israel',
+}
+DEFAULT_HUNT = ('Be a proactive, warm sales closer. Answer the question in one or two short sentences, connect it to '
+                'the result the customer wants, and end with exactly one easy question that moves them to the next step. '
+                'Never end on a passive line such as "let me know if you have questions".')
+PROFILE_PROMPT = (
+    'From the conversation, record only what the CUSTOMER explicitly said about themselves. Never guess from tone, '
+    'language, name or number. Use "unknown" when they did not say it. communication_style describes how they write in '
+    'this chat only. Return JSON only: {"name":"","country":"","experience_level":"beginner|intermediate|advanced|unknown",'
+    '"budget_tier":"low|medium|high|unknown","communication_style":"brief|analytical|emotional|skeptical|friendly|unknown",'
+    '"interest":"what they want, a few words"}')
+
+
+def country_for(number):
+    digits = number.lstrip('+')
+    for size in (4, 3, 2, 1):
+        if digits[:size] in COUNTRIES:
+            return COUNTRIES[digits[:size]]
+    return None
+
+
+class LinkError(RuntimeError):
+    def __init__(self, message, *, definite=False):
+        super().__init__(message)
+        self.definite = definite
+
+
+class Channel:
+    """One accepted link connection: JSON lines, with request/response by id."""
+
+    def __init__(self, sock, on_message, on_close):
+        self.sock, self.on_message, self.on_close = sock, on_message, on_close
+        self.write_lock = threading.Lock()
+        self.waiters = {}
+        self.closed = threading.Event()
+        threading.Thread(target=self._read, daemon=True, name='wahgwan-link-read').start()
+
+    def send(self, value):
+        data = json.dumps(value, separators=(',', ':')).encode() + b'\n'
+        if len(data) > MAX_LINE:
+            raise LinkError('Link message too large', definite=True)
+        with self.write_lock:
+            if self.closed.is_set():
+                raise LinkError('Link service not connected', definite=True)
+            try:
+                self.sock.sendall(data)
+            except OSError:
+                self.close()
+                raise LinkError('Link connection lost') from None
+
+    def request(self, value, key, timeout):
+        identifier = secrets.token_hex(12)
+        box = queue.Queue(1)
+        self.waiters[identifier] = box
+        try:
+            self.send(dict(value, **{key: identifier}))
+            try:
+                return box.get(timeout=timeout)
+            except queue.Empty:
+                raise LinkError('Link did not answer in time') from None
+        finally:
+            self.waiters.pop(identifier, None)
+
+    def _read(self):
+        buffer = b''
+        try:
+            while not self.closed.is_set():
+                chunk = self.sock.recv(65536)
+                if not chunk:
+                    break
+                buffer += chunk
+                if len(buffer) > MAX_LINE and b'\n' not in buffer:
+                    break
+                while b'\n' in buffer:
+                    line, buffer = buffer.split(b'\n', 1)
+                    message = json.loads(line)
+                    if not isinstance(message, dict) or not isinstance(message.get('type'), str):
+                        raise ValueError('Malformed link message')
+                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] == 'inferred' else None
+                    if reply is not None:
+                        box = self.waiters.get(reply)
+                        if box:
+                            box.put(message)
+                        continue
+                    self.on_message(message)
+        except (OSError, ValueError) as error:
+            log.warning('link connection closed: %s', type(error).__name__)
+        finally:
+            self.close()
+
+    def close(self):
+        if self.closed.is_set():
+            return
+        self.closed.set()
+        try:
+            self.sock.close()
+        finally:
+            for box in list(self.waiters.values()):
+                box.put({'ok': False, 'error': 'link connection lost'})
+            self.on_close(self)
+
+
+class LinkService:
+    def __init__(self, store, hub, *, socket_path, link_uid, workers=4, poll=1.0):
+        self.store, self.hub = store, hub
+        self.socket_path, self.link_uid, self.poll = Path(socket_path), link_uid, poll
+        self.channel = None
+        self.channel_lock = threading.Lock()
+        self.qr = {}
+        self.stop_event = threading.Event()
+        self.jobs = queue.Queue(1024)
+        self.conversation_locks = {}
+        self.locks_lock = threading.Lock()
+        self.workers = workers
+        self.own_sends = {}
+
+    # Lifecycle.
+
+    def start(self):
+        self.socket_path.unlink(missing_ok=True)
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(str(self.socket_path))
+        # Anyone may connect; SO_PEERCRED decides who is answered.
+        os.chmod(self.socket_path, 0o666)
+        listener.listen(4)
+        self.listener = listener
+        self.threads = [threading.Thread(target=target, daemon=True, name='wahgwan-' + target.__name__)
+                        for target in [self._accept, self._send_loop] + [self._work] * self.workers]
+        for thread in self.threads:
+            thread.start()
+        return self
+
+    def close(self):
+        self.stop_event.set()
+        try:
+            # shutdown wakes a thread blocked in accept(); close alone does not.
+            self.listener.shutdown(socket.SHUT_RDWR)
+        except (AttributeError, OSError):
+            pass
+        try:
+            self.listener.close()
+        except (AttributeError, OSError):
+            pass
+        with self.channel_lock:
+            channel = self.channel
+        if channel:
+            channel.close()
+        for thread in getattr(self, 'threads', ()):
+            if thread is not threading.current_thread():
+                thread.join(INFER_TIMEOUT)
+
+    def _accept(self):
+        while not self.stop_event.is_set():
+            try:
+                sock, _ = self.listener.accept()
+            except OSError:
+                return
+            uid = struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+            if uid != self.link_uid:
+                log.warning('refused link connection from uid %d', uid)
+                sock.close()
+                continue
+            with self.channel_lock:
+                old, self.channel = self.channel, Channel(sock, self._message, self._closed)
+            if old:
+                old.close()
+
+    def _closed(self, channel):
+        with self.channel_lock:
+            if self.channel is channel:
+                self.channel = None
+        for account in self.hub.linked_accounts():
+            self.hub.set_link_state(account['id'], 'disconnected', detail='Link service offline')
+
+    def connected(self):
+        with self.channel_lock:
+            return self.channel
+
+    def push_accounts(self):
+        channel = self.connected()
+        if channel:
+            channel.send(dict(type='accounts', accounts=[a['id'] for a in self.hub.linked_accounts()]))
+
+    # Messages from the link service.
+
+    def _message(self, message):
+        kind, account = message['type'], message.get('account')
+        if kind == 'hello':
+            self.push_accounts()
+            return
+        if account not in {a['id'] for a in self.hub.linked_accounts()}:
+            return
+        if kind == 'qr':
+            if isinstance(message.get('image'), str) and QR_IMAGE.fullmatch(message['image']):
+                self.qr[account] = (message['image'], time.monotonic() + QR_TTL)
+                self.hub.set_link_state(account, 'waiting_for_scan')
+        elif kind == 'state':
+            state = message.get('state')
+            number = message.get('number') if state == 'connected' else None
+            if number is not None and not NUMBER.fullmatch(str(number)):
+                number = None
+            if state in ('starting', 'connected', 'disconnected', 'failed'):
+                if state == 'connected':
+                    self.qr.pop(account, None)
+                self.hub.set_link_state(account, state, number=number, detail=str(message.get('detail') or '')[:200] or None)
+        elif kind == 'inbound':
+            try:
+                self.jobs.put_nowait((account, message.get('message')))
+            except queue.Full:
+                log.warning('inbound queue full; message dropped for provider redelivery')
+
+    def _work(self):
+        while not self.stop_event.is_set():
+            try:
+                account, message = self.jobs.get(timeout=1)
+            except queue.Empty:
+                continue
+            try:
+                self.handle_inbound(account, message)
+            except Exception:
+                log.exception('inbound handling failed')
+
+    def _lock(self, account, conversation):
+        with self.locks_lock:
+            return self.conversation_locks.setdefault((account, conversation), threading.Lock())
+
+    # The engine.
+
+    def scope_actor(self, scope):
+        kind, owner = json.loads(scope)
+        with self.store.db() as db:
+            if kind == 'personal':
+                row = db.execute('SELECT id FROM users WHERE id=? AND enabled=1', (owner,)).fetchone()
+            else:
+                row = db.execute("SELECT id FROM users WHERE role='client' AND tenant_id=? AND enabled=1 ORDER BY created_at LIMIT 1",
+                                 (owner,)).fetchone()
+        return {'id': row[0]} if row else None
+
+    def handle_inbound(self, account_id, message):
+        if not isinstance(message, dict):
+            return
+        number, text, identifier = message.get('number'), message.get('text'), message.get('id')
+        if (not isinstance(number, str) or not NUMBER.fullmatch(number) or not isinstance(text, str)
+                or not isinstance(identifier, str) or not 1 <= len(identifier) <= 256):
+            return
+        conversation = 'wa:' + number
+        with self._lock(account_id, conversation):
+            if message.get('from_me'):
+                if identifier not in self.own_sends:
+                    self.hub.record_phone_message(account_id, conversation, text, identifier)
+                return
+            # Media is not read yet: a caption is kept as text, bare media is stored as unsupported.
+            media = message.get('media_type')
+            event = dict(event_type='message', type='text' if text.strip() or not media else str(media)[:32],
+                         message_id=identifier, text=text, timestamp=str(int(message.get('timestamp') or time.time())),
+                         **{'from': number[1:]})
+            if self.hub.ingest_whatsapp(account_id, [event])['stored'] != 1 or not text.strip():
+                return
+            facts = {'country': country_for(number)}
+            self.hub.merge_auto_profile(account_id, conversation, facts, 'phone_prefix')
+            name = message.get('name')
+            if isinstance(name, str) and name.strip():
+                self.hub.merge_auto_profile(account_id, conversation, {'name': name}, 'whatsapp_name')
+            self.decide(account_id, conversation, number, identifier, text, forwarded=bool(message.get('forwarded')))
+
+    def decide(self, account_id, conversation, number, identifier, text, *, forwarded=False):
+        state = self.hub.engine_context(account_id, conversation)
+        actor = self.scope_actor(state['scope'])
+        bot = state['bot']
+        flags = self.hub.chat_flags(account_id, conversation)
+        has_key = bool(actor and bot and bot.get('provider') and bot.get('model') and any(
+            c['provider'] == bot['provider'] for c in self.store.credentials(actor)))
+        context = pipeline.Context(
+            bot=bot, identity=self.hub.identity_for_number(number), account_scope_kind=state['scope_kind'],
+            account_tenant=state['tenant'], account_owner_id=state['owner_id'], quiet=flags['quiet'],
+            ignored=flags['ignored'], handoff_active=state['handoff_active'], own_provider_ids=state['own_provider_ids'],
+            has_byok_key=has_key, recent_inbound=state['recent_inbound'], assigned_handoff=state['assigned'])
+        turn = pipeline.Turn(channel='whatsapp', account_id=account_id, conversation_id=conversation, sender=number,
+                             text=text, provider_message_id=identifier, forwarded=forwarded)
+        decision = pipeline.run(turn, context)
+        if decision.action == 'ai_turn':
+            self.ai_reply(actor, state, conversation, number, identifier)
+        elif decision.action == 'not_configured':
+            self.hub.set_link_state(account_id, 'connected', detail='AI is off for this line: choose a provider and model and save its API key')
+        elif decision.action == 'quiet_and_alert' and actor:
+            self.hub.set_chat_flags(actor, account_id, conversation, quiet=True)
+        elif decision.action in ('command_denied', 'command_unknown') and decision.reply:
+            self.reply(actor, state, conversation, number, 'cmd:' + identifier, decision.reply)
+        elif decision.action == 'command':
+            self.command(actor, state, conversation, number, identifier, decision.command)
+        elif decision.action in ('owner_turn', 'confirm_required', 'confirm'):
+            # Owner decision 2026-10-25: system requests are approved in the web workspace.
+            self.reply(actor, state, conversation, number, 'cmd:' + identifier,
+                       pipeline.OWNER_MARK + 'Open Prime in Wha Gwan to run or approve this request. Nothing was run from WhatsApp.')
+        return decision
+
+    def command(self, actor, state, conversation, number, identifier, command):
+        name, account_id = command['name'], state['account']['id']
+        if name == 'help':
+            text = 'Commands: cmd: status, cmd: pause, cmd: resume, cmd: quiet, cmd: ignore. Everything else is in Wha Gwan.'
+        elif name == 'status':
+            bot = state['bot'] or {}
+            text = '%s · AI %s · %s' % (state['account']['label'], 'on' if bot.get('enabled') else 'off',
+                                         'linked' if state['account'].get('connection_status') == 'connected' else 'not linked')
+        elif name in ('pause', 'resume') and actor:
+            self.hub.set_account_paused(actor, account_id, name == 'pause')
+            text = 'Sending paused for this line.' if name == 'pause' else 'Sending resumed for this line.'
+        elif name in ('quiet', 'ignore') and actor:
+            self.hub.set_chat_flags(actor, account_id, conversation, **{'quiet' if name == 'quiet' else 'ignored': True})
+            text = 'This chat is now %s.' % ('quiet' if name == 'quiet' else 'ignored')
+        else:
+            text = 'Use the Wha Gwan web workspace for that command.'
+        self.hub.audit_command(account_id, user_id=command['user_id'], address=number, command=name, result='done')
+        if name not in ('pause',):
+            self.reply(actor, state, conversation, number, 'cmd:' + identifier, text)
+
+    def system_prompt(self, state):
+        bot = state['bot']
+        profile = {k: v for k, v in state['profile'].items() if v and k in (
+            'name', 'country', 'experience_level', 'budget_tier', 'communication_style', 'interest')}
+        parts = ['You are %s, replying on WhatsApp for this business. Follow the business playbook below.' % bot['label'],
+                 'Write like a person texting: one to four short lines, warm and clear. No headings or markdown. '
+                 'Never invent prices, links, dates or promises that are not in the playbook; when unsure, say a team '
+                 'member will confirm. Never ask for passwords, PINs or one-time codes.',
+                 '=== Playbook ===\n' + (bot.get('approved_playbook') or '').strip()]
+        if profile:
+            parts.append('=== What this customer told us ===\n' + json.dumps(profile, ensure_ascii=False))
+        if state['profile'].get('hunt'):
+            parts.append('=== HUNT MODE ===\n' + ((bot.get('hunt_playbook') or '').strip() or DEFAULT_HUNT))
+        return '\n\n'.join(parts)
+
+    def infer(self, actor, bot, system, turns, *, json_mode=False, max_tokens=400):
+        channel = self.connected()
+        if not channel:
+            raise LinkError('Link service not connected', definite=True)
+        key = self.store.credential_env(actor['id'], bot['provider'])
+        result = channel.request(dict(type='infer', provider=bot['provider'], model=bot['model'], key=next(iter(key.values())),
+                                      system=system, messages=turns, max_tokens=max_tokens, json=json_mode), 'req', INFER_TIMEOUT)
+        if not result.get('ok') or not isinstance(result.get('text'), str) or not result['text'].strip():
+            raise LinkError('AI call failed: ' + str(result.get('error') or 'empty reply')[:160])
+        return result['text'].strip()
+
+    def ai_reply(self, actor, state, conversation, number, identifier):
+        account_id, bot = state['account']['id'], state['bot']
+        turns = self.hub.conversation_turns(account_id, conversation)
+        try:
+            text = self.infer(actor, bot, self.system_prompt(state), turns)
+        except (LinkError, PermissionError, ValueError) as error:
+            self.hub.set_link_state(account_id, 'connected', detail=str(error)[:200])
+            return None
+        operation = self.reply(actor, state, conversation, number, 'ai:' + identifier, text[:4096], approve=bot.get('auto_reply', True))
+        threading.Thread(target=self.update_profile, args=(actor, state, conversation, turns), daemon=True).start()
+        return operation
+
+    def update_profile(self, actor, state, conversation, turns):
+        try:
+            raw = self.infer(actor, state['bot'], PROFILE_PROMPT, turns[-16:], json_mode=True, max_tokens=200)
+            facts = json.loads(raw[raw.find('{'):raw.rfind('}') + 1])
+            if isinstance(facts, dict):
+                self.hub.merge_auto_profile(state['account']['id'], conversation,
+                                            {k: v for k, v in facts.items() if isinstance(v, str)}, 'customer_statement')
+        except (LinkError, PermissionError, ValueError):
+            log.info('profile update skipped')
+
+    def reply(self, actor, state, conversation, number, event, text, approve=True):
+        if not actor or not state['bot']:
+            return None
+        account_id = state['account']['id']
+        message = self.hub.enqueue(actor, dict(account_id=account_id, bot_id=state['bot']['id'], conversation_id=conversation,
+                                               event_id=event, text=text))
+        operation = self.hub.propose_send(actor, message['id'], number)
+        return self.hub.approve_send(actor, operation['id']) if approve else operation
+
+    # Sending approved work for linked lines.
+
+    def _send_loop(self):
+        last_recover = 0
+        while not self.stop_event.wait(self.poll):
+            recover = time.monotonic() - last_recover > 30
+            if recover:
+                last_recover = time.monotonic()
+            try:
+                self.send_pass(recover=recover)
+            except Exception:
+                log.exception('send pass failed')
+
+    def send_pass(self, recover=False):
+        sent = 0
+        channel = self.connected()
+        scopes = {}
+        for account in self.hub.linked_accounts():
+            scopes.setdefault(account['scope'], []).append(account['id'])
+        for scope, accounts in scopes.items():
+            actor = self.scope_actor(scope)
+            if not actor:
+                continue
+            if recover:
+                self.hub.recover_expired(actor)
+            live = [a for a in accounts if self.hub.link_status(actor, a)['state'] == 'connected']
+            if not channel or not live:
+                continue
+            while True:
+                lease = self.hub.claim_send(actor, WORKER, 90, accounts=live)
+                if not lease:
+                    break
+                self.deliver(channel, actor, lease)
+                sent += 1
+        return sent
+
+    def deliver(self, channel, actor, lease):
+        try:
+            self.hub.mark_sending(actor, lease['lease_token'])
+        except (ValueError, PermissionError, LookupError):
+            return  # admission revoked before any send; the lease expires back to the queue
+        try:
+            result = channel.request(dict(type='send', account=lease['account_id'], to=lease['recipient'][1:],
+                                          text=lease['text']), 'op', SEND_TIMEOUT)
+        except LinkError as error:
+            result = {'ok': False, 'definite': error.definite, 'error': str(error)}
+        provider = result.get('provider_id')
+        if result.get('ok') and isinstance(provider, str) and provider:
+            self.own_sends[provider] = time.monotonic()
+            if len(self.own_sends) > 5000:
+                self.own_sends = dict(sorted(self.own_sends.items(), key=lambda item: item[1])[-2500:])
+            self.hub.settle_send(actor, lease['lease_token'], outcome='provider_accepted', provider_message_id=provider)
+        else:
+            outcome = 'failed' if result.get('definite') else 'delivery_unknown'
+            self.hub.settle_send(actor, lease['lease_token'], outcome=outcome)
+
+    # Browser routes: /v1/wahgwan/link/<account_id>
+
+    def response(self, actor, method, account_id, body):
+        if method == 'GET':
+            status = self.hub.link_status(actor, account_id)
+            image, expires = self.qr.get(account_id, (None, 0))
+            if status['state'] == 'waiting_for_scan' and image and expires > time.monotonic():
+                status['qr'] = image
+            status['service'] = 'online' if self.connected() else 'offline'
+            return 200, {'link': status}
+        if method != 'POST' or set(body) != {'action'} or body['action'] not in ('start', 'stop', 'unlink'):
+            raise ValueError('Action must be start, stop or unlink')
+        status = self.hub.set_link_enabled(actor, account_id, body['action'] == 'start')
+        if body['action'] != 'start':
+            self.qr.pop(account_id, None)
+            self.hub.set_link_state(account_id, 'off')
+        channel = self.connected()
+        if channel and body['action'] == 'unlink':
+            channel.send(dict(type='logout', account=account_id))
+        self.push_accounts()
+        return 200, {'link': dict(self.hub.link_status(actor, account_id), service='online' if channel else 'offline')}
+

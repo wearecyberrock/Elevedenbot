@@ -30,6 +30,7 @@ class CustomerMethods:
     _config_view: Any
     _bot_row: Any
     _blob_path: Any
+    _profile_view: Any
 
     @staticmethod
     def _customers_init(db):
@@ -74,10 +75,14 @@ class CustomerMethods:
                 (scope,)).fetchall():
             key = (account_id, conversation)
             profile = profiles.get(key, {})
+            view = self._profile_view(profile)
             rows.append(dict(account_id=account_id, account=labels.get(account_id), conversation_id=conversation, address=address,
                              first_seen=first, last_seen=last, message_count=counts.get(key, 0),
                              last_message=last_text.get(key),
-                             name=profile.get('name'), stage=profile.get('stage'), notes=profile.get('notes'),
+                             name=view['name'], stage=profile.get('stage'), notes=profile.get('notes'),
+                             country=view['country'], experience_level=view['experience_level'],
+                             budget_tier=view['budget_tier'], communication_style=view['communication_style'],
+                             interest=view['interest'], hunt=view['hunt'],
                              corrected_by=profile.get('corrected_by'), corrected_at=profile.get('corrected_at')))
         return rows
 

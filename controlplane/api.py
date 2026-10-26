@@ -13,12 +13,14 @@ COOKIE = 'assimilis_session'
 REASONS = {200:'OK',201:'Created',400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',405:'Method Not Allowed',409:'Conflict',413:'Payload Too Large',415:'Unsupported Media Type',429:'Too Many Requests',500:'Internal Server Error',503:'Service Unavailable'}
 
 class Application:
-    def __init__(self, store, *, origin, cookie_name=COOKIE, creator_cookie_name=None, hub=None, connectors=None, ingress=None):
+    def __init__(self, store, *, origin, cookie_name=COOKIE, creator_cookie_name=None, hub=None, connectors=None, ingress=None, link=None):
         self.hub = hub
         # Provider-authenticated webhook ingress; trusted injection only.
         self.ingress = ingress
         # Trusted server injection only. Deployment does not supply this manager.
         self.connectors = connectors
+        # Linked-phone engine (wahgwan_link.LinkService); trusted injection only.
+        self.link = link
         parsed = urlsplit(origin)
         if parsed.scheme != 'https' or not parsed.netloc or parsed.path or parsed.query or parsed.fragment or parsed.username:
             raise ValueError('An exact HTTPS origin is required')
@@ -236,6 +238,22 @@ class Application:
         if hub is None:
             return 404,{'error':'not_found'}
         resource=path[len('/v1/wahgwan/'):]
+        parts=resource.split('/')
+        if len(parts)==2 and parts[0]=='link' and parts[1]:
+            if self.link is None or env.get('QUERY_STRING'):return 404,{'error':'not_found'}
+            return self.link.response(actor,method,parts[1],body)
+        if resource in ('chats','chat') and method=='GET':
+            query=parse_qs(env.get('QUERY_STRING',''),keep_blank_values=True,max_num_fields=4)
+            allowed={'account_id'} if resource=='chats' else {'account_id','conversation_id','after'}
+            if set(query)-allowed or 'account_id' not in query or any(len(v)>1 for v in query.values()):
+                raise ValueError('Invalid chat filter')
+            if resource=='chats':return 200,{'chats':hub.chats(actor,query['account_id'][0])}
+            after=query.get('after',['0'])[0]
+            if not after.isdigit() or 'conversation_id' not in query:raise ValueError('Invalid chat filter')
+            return 200,{'chat':hub.chat(actor,query['account_id'][0],query['conversation_id'][0],int(after))}
+        if resource=='hunt' and method=='POST':
+            if set(body)!={'account_id','conversation_id','on'}:raise ValueError('Hunt takes account_id, conversation_id and on')
+            return 200,{'hunt':hub.set_hunt(actor,body['account_id'],body['conversation_id'],body['on'])}
         if resource=='channels':
             # The engine's adapter registry: what is live and what is honestly not built.
             if env.get('QUERY_STRING'):
@@ -265,7 +283,6 @@ class Application:
             if resource=='handoff-replies' and method=='POST':
                 return 201,{'delivery':hub.human_reply(actor,body)}
             return 405,{'error':'method_not_allowed'}
-        parts=resource.split('/')
         if len(parts)==3 and parts[0]=='bots' and parts[1]:
             if env.get('QUERY_STRING'):
                 raise ValueError('Bot query fields prohibited')
