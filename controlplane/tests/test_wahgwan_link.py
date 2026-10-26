@@ -568,6 +568,7 @@ class FakeParallel(FakeLink):
     """Plays AssimilisParallel: answers agent turns and file requests."""
 
     def __init__(self, path):
+        self.chatgpt_connected = False
         super().__init__(path)
 
     def read(self):
@@ -588,6 +589,15 @@ class FakeParallel(FakeLink):
                 elif message['type'].startswith('google_'):
                     connected = message['type'] == 'google_exchange'
                     self.write(type='google_done', req=message['req'], ok=True, connected=connected, scopes=['drive.file'] if connected else [])
+                elif message['type'] == 'chatgpt':
+                    action = message['request']['action']
+                    reply = dict(start=dict(ok=True, url='https://auth.openai.com/codex/device', user_code='ABCD-1234', device_auth_id='dev-secret', interval=5),
+                                 wait=dict(ok=True, waiting=True), status=dict(ok=True, connected=self.chatgpt_connected),
+                                 disconnect=dict(ok=True, connected=False))[action]
+                    self.write(type='chatgpt_done', req=message['req'], **reply)
+                    if action == 'wait':
+                        self.chatgpt_connected = True
+                        self.write(type='agent_event', tenant=message['tenant'], event='chatgpt', ok=True)
                 elif message['type'] == 'agent_file':
                     import base64
                     self.write(type='agent_file_done', req=message['req'], ok=True, mimetype='application/vnd.ms-excel',
@@ -740,6 +750,39 @@ class AgentTests(LinkEngineTests):
         scope = self.hub.agent_settings(self.client)['scope']
         self.hub.set_agent_settings(creator, dict(toolsets=['web', 'connections']), scope)
         self.assertEqual(self.hub.agent_settings(self.client)['toolsets'], ['web', 'connections'])
+
+    def test_chatgpt_sign_in_keeps_the_device_id_on_the_server_and_needs_no_key(self):
+        fake = self.parallel()
+        status, data = self.service.agent_response(self.client, 'POST', 'agent/chatgpt/start', {}, {})
+        self.assertEqual((status, data['chatgpt']['user_code'], data['chatgpt']['url']), (200, 'ABCD-1234', 'https://auth.openai.com/codex/device'))
+        self.assertNotIn('dev-secret', json.dumps(data))
+        [wait_] = [m for m in fake.inferred if m['type'] == 'chatgpt' and m['request']['action'] == 'wait']
+        self.assertEqual(wait_['request']['device_auth_id'], 'dev-secret')
+        scope = self.hub._scope(self.client)
+        wait(lambda: any('ChatGPT is connected' in m['text'] for m in self.hub.agent_messages(self.client, 0)))
+        self.assertEqual(self.service.agent_response(self.client, 'GET', 'agent/chatgpt', {}, {})[1]['chatgpt']['connected'], True)
+        self.hub.set_agent_settings(self.client, dict(provider='chatgpt', model='gpt-6.1-sol'))
+        self.service.agent_turn(self.client, 'Plan my week')
+        wait(lambda: any(m['type'] == 'agent_turn' for m in fake.inferred))
+        job = [m for m in fake.inferred if m['type'] == 'agent_turn'][0]['job']
+        self.assertEqual((job['provider'], job['model'], job['key']), ('chatgpt', 'gpt-6.1-sol', ''))
+        self.assertIn('assimilis/google-bridge', job['assimilis_skills'])
+        self.assertTrue(scope)
+
+    def test_payment_links_reach_the_whatsapp_bot_and_the_integrations_map(self):
+        self.parallel()
+        with self.assertRaises(ValueError):
+            self.service.agent_response(self.client, 'POST', 'agent/settings', {}, dict(payments=[dict(method='lynk', link='http://evil.example')]))
+        self.service.agent_response(self.client, 'POST', 'agent/settings', {}, dict(payments=[
+            dict(method='wipay', link='https://wipayfinancial.com/pay/burmonte'), dict(method='lynk', details='Send to @burmonte on Lynk')]))
+        state = self.hub.engine_context(self.account['id'], 'wa:+18765550000')
+        prompt = self.service.system_prompt(state)
+        self.assertIn('=== How customers pay ===', prompt)
+        self.assertIn('https://wipayfinancial.com/pay/burmonte', prompt)
+        self.assertIn('Send to @burmonte on Lynk', prompt)
+        states = {i['id']: i['state'] for i in self.service.agent_response(self.client, 'GET', 'agent/integrations', {}, {})[1]['integrations']}
+        self.assertEqual((states['payments'], states['instagram'], states['docs'], states['stripe-api'], states['agentmail']),
+                         ('live', 'planned', 'live', 'admin', 'ready'))
 
     def test_schedule_times_are_local_and_move_forward(self):
         import datetime

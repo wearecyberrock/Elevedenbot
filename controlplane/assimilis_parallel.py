@@ -32,6 +32,7 @@ import time
 SOCKET = '/run/assimilis-wahgwan-link/agents.sock'
 STATE = Path('/var/lib/private/assimilis-tenants')
 TURN = Path(__file__).resolve().parents[1] / 'organelle/channels/wahgwan/link/tenant_turn.py'
+LOGIN = Path(__file__).resolve().parents[1] / 'organelle/channels/wahgwan/link/tenant_login.py'
 PYTHON = '/opt/assimilis-wahgwan-hermes/bin/python'
 AGENT = Path(__file__).resolve().parents[1] / 'runtime/hermes-release/hermes-agent'
 TENANT = re.compile(r'[a-z0-9][a-z0-9_-]{0,62}')
@@ -47,7 +48,7 @@ HIDDEN = ['/var/lib/assimilis-controlplane', '/var/lib/assimilis-wahgwan-link', 
 PRIVATE_NETS = '127.0.0.0/8 ::1/128 169.254.0.0/16 fe80::/10 224.0.0.0/4 ff00::/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7'
 
 
-def jail(tenant, memory='900M', seconds=240):
+def jail(tenant, memory='900M', seconds=240, script=TURN):
     return ['systemd-run', '--quiet', '--wait', '--pipe', '--collect', '--unit', 'assimilis-agent-%s-%d' % (tenant, time.time_ns() % 10**9),
             '-p', 'DynamicUser=yes', '-p', 'StateDirectory=assimilis-tenants/' + tenant, '-p', 'StateDirectoryMode=0700',
             '-p', 'ProtectSystem=strict', '-p', 'ProtectHome=yes', '-p', 'PrivateTmp=yes', '-p', 'PrivateDevices=yes',
@@ -58,7 +59,7 @@ def jail(tenant, memory='900M', seconds=240):
             '-p', 'IPAddressDeny=' + PRIVATE_NETS, '-p', 'IPAddressAllow=127.0.0.53/32',
             '-p', 'InaccessiblePaths=' + ' '.join('-' + p for p in HIDDEN),
             '-p', 'MemoryMax=' + memory, '-p', 'TasksMax=128', '-p', 'CPUQuota=100%', '-p', 'RuntimeMaxSec=%d' % seconds,
-            PYTHON, '-I', str(TURN), str(AGENT)]
+            PYTHON, '-I', str(script), str(AGENT)]
 
 
 class Scheduler:
@@ -108,6 +109,18 @@ def run_turn(tenant, job, command=jail):
     try:
         done = subprocess.run(command(tenant), input=json.dumps(job), capture_output=True, text=True, timeout=300)
         return json.loads(done.stdout) if done.stdout.strip() else dict(ok=False, error='agent stopped (time or memory limit)')
+    except (subprocess.TimeoutExpired, ValueError) as error:
+        return dict(ok=False, error=type(error).__name__)
+
+
+def chatgpt(tenant, request, seconds=60, command=jail):
+    """ChatGPT sign-in for one workspace (tenant_login.py in its own jail): start, wait, status, disconnect."""
+    if not TENANT.fullmatch(tenant):
+        return dict(ok=False, error='invalid workspace')
+    try:
+        done = subprocess.run(command(tenant, memory='300M', seconds=seconds, script=LOGIN), input=json.dumps(request),
+                              capture_output=True, text=True, timeout=seconds + 30)
+        return json.loads(done.stdout) if done.stdout.strip() else dict(ok=False, error='sign-in stopped')
     except (subprocess.TimeoutExpired, ValueError) as error:
         return dict(ok=False, error=type(error).__name__)
 
@@ -232,6 +245,18 @@ def serve(path, limit, runner=run_turn):
                         scheduler.submit(tenant, message)
                     elif message.get('type') == 'agent_file':
                         send(dict(read_file(tenant, str(message.get('name') or '')), type='agent_file_done', req=message.get('req')))
+                    elif message.get('type') == 'chatgpt':
+                        request = dict(message.get('request') or {})
+                        if request.get('action') == 'wait':
+                            # The client has up to 15 minutes to approve; report back when they do.
+                            def wait(tenant=tenant, request=request):
+                                result = chatgpt(tenant, request, seconds=960)
+                                send(dict(type='agent_event', tenant=tenant, event='chatgpt', ok=bool(result.get('connected')),
+                                          error=result.get('error')))
+                            threading.Thread(target=wait, daemon=True).start()
+                            send(dict(type='chatgpt_done', req=message.get('req'), ok=True, waiting=True))
+                        else:
+                            send(dict(chatgpt(tenant, request), type='chatgpt_done', req=message.get('req')))
                     elif message.get('type') in ('google_exchange', 'google_status', 'google_disconnect'):
                         kind = message['type']
                         result = (google_exchange(tenant, message) if kind == 'google_exchange'

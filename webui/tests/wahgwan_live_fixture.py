@@ -105,11 +105,12 @@ def main():
                                                    deliveries=[d['status'] for d in hub.deliveries(client)]))
             if path.startswith('/assimilis-api/'):
                 return api(dict(env, PATH_INFO=path[len('/assimilis-api'):]), start)
-            files = {'/wahgwan': 'wahgwan.html', '/wahgwan.js': 'wahgwan.js', '/wahgwan.css': 'wahgwan.css'}
+            files = {'/wahgwan': 'wahgwan.html', '/wahgwan.js': 'wahgwan.js', '/wahgwan.css': 'wahgwan.css', '/assimilis-app': 'app.html',
+                     '/assimilis-app.js': 'app.js', '/assimilis-app.css': 'app.css', '/assimilis-google-bridge.gs': 'assimilis-google-bridge.gs'}
             if path not in files:
                 return reply(start, '404 Not Found', {})
             file = ROOT / 'webui/deployment' / files[path]
-            start('200 OK', [('Content-Type', {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css'}[file.suffix]), ('Cache-Control', 'no-store')])
+            start('200 OK', [('Content-Type', {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.gs': 'text/plain'}[file.suffix]), ('Cache-Control', 'no-store')])
             return [file.read_bytes()]
 
         server = make_server('127.0.0.1', 0, app, server_class=Threaded, handler_class=Quiet)

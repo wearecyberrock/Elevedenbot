@@ -33,6 +33,12 @@ TOOL_KEYS = {
     'SUPERMEMORY_API_KEY': ('Supermemory', 'Extra long-term memory service', 'https://console.supermemory.ai'),
     'HONCHO_API_KEY': ('Honcho', 'Extra long-term memory service', 'https://app.honcho.dev'),
 }
+# Assimilis's own keys (not Hermes'): the Google Bridge Apps Script in the client's Google account.
+ASSIMILIS_KEYS = {
+    'GOOGLE_BRIDGE_URL': ('Google Bridge address', 'Your Apps Script web app URL (Connect -> Google Bridge)', None),
+    'GOOGLE_BRIDGE_TOKEN': ('Google Bridge secret', 'The secret in your Apps Script (Connect -> Google Bridge)', None),
+}
+TOOL_KEYS.update(ASSIMILIS_KEYS)
 # Keys for the workspace's own MCP servers, referenced in a server's headers as ${MCP_NAME}.
 MCP_KEY = re.compile(r'MCP_[A-Z0-9_]{1,40}')
 
@@ -49,6 +55,8 @@ OPTIONAL_SKILLS = (
     'creative/baoyu-article-illustrator',
     'mcp/mcporter',
 )
+# Assimilis's own skills, shipped in this repo (organelle/channels/wahgwan/link/skills/<name>).
+ASSIMILIS_SKILLS = ('assimilis/google-bridge',)
 
 MCP_NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,31}')
 MCP_ENV_REF = re.compile(r'\$\{([A-Z][A-Z0-9_]*)\}')
@@ -103,3 +111,97 @@ def hermes_mcp_config(servers):
         else:
             out[name] = dict(command='npx', args=['-y', server['npm'], *server['args']])
     return out
+
+
+# Payment options a business can give its WhatsApp bot and Assimilis (links or instructions).
+PAYMENT_METHODS = {
+    'wipay': 'WiPay (cards, Caribbean)', 'lynk': 'Lynk (Jamaica)', 'paypal': 'PayPal', 'stripe': 'Stripe payment link',
+    'fygaro': 'Fygaro', 'bank': 'Bank transfer', 'cash': 'Cash or in person', 'other': 'Other',
+}
+
+
+def payments(value):
+    if not isinstance(value, list) or len(value) > 8:
+        raise ValueError('At most 8 payment options')
+    clean = []
+    for item in value:
+        if not isinstance(item, dict) or set(item) - {'method', 'label', 'link', 'details'} or item.get('method') not in PAYMENT_METHODS:
+            raise ValueError('Choose a payment method')
+        link, details = str(item.get('link') or '').strip(), str(item.get('details') or '').strip()
+        if link and not re.fullmatch(r'https://[^\s<>"]{3,500}', link):
+            raise ValueError('A payment link must start with https://')
+        if not link and not details or len(details) > 400:
+            raise ValueError('Give a payment link or short payment instructions')
+        clean.append(dict(method=item['method'], label=str(item.get('label') or PAYMENT_METHODS[item['method']]).strip()[:60],
+                          link=link, details=details))
+    return clean
+
+
+def payment_prompt(options):
+    """What the WhatsApp bot may send when a customer is ready to pay."""
+    if not options:
+        return ''
+    lines = ['- %s: %s' % (o['label'], ' '.join(x for x in (o['link'], o['details']) if x)) for o in options]
+    return ('=== How customers pay ===\n' + '\n'.join(lines) +
+            '\nWhen the customer is ready to pay, send the matching option exactly as written. Never invent other links.')
+
+
+# Everything Assimilis can connect, so owners can see what is live and what is next.
+# how: key (save a key), signin (sign in), google, bridge, chatgpt, connection (Hermes app connections),
+# payments, whatsapp, model (AI key), planned (not built yet; the note says what it needs).
+INTEGRATIONS = [
+    # AI brains
+    dict(id='chatgpt', group='AI brains', name='ChatGPT subscription', how='chatgpt', note='Sign in with ChatGPT Plus or Pro; no API key needed'),
+    dict(id='openai', group='AI brains', name='OpenAI API', how='model', provider='openai'),
+    dict(id='anthropic', group='AI brains', name='Anthropic (Claude) API', how='model', provider='anthropic'),
+    dict(id='gemini', group='AI brains', name='Google Gemini API', how='model', provider='gemini', note='Free tier available at aistudio.google.com'),
+    dict(id='openrouter', group='AI brains', name='OpenRouter (hundreds of models)', how='model', provider='openrouter'),
+    dict(id='claude-sub', group='AI brains', name='Claude subscription', how='planned', note='Anthropic does not allow subscriptions in other apps; use an API key'),
+    # Google
+    dict(id='google', group='Google', name='Google sign-in (Gmail, Calendar, Drive, Docs, Sheets, Slides)', how='google',
+         note='Uses the Google client the creator saved; Gmail needs Google review for more than 100 users'),
+    dict(id='google-bridge', group='Google', name='Google Bridge (your own Apps Script)', how='bridge', keys=['GOOGLE_BRIDGE_URL', 'GOOGLE_BRIDGE_TOKEN'],
+         note='Gmail, Sheets, Docs, Slides, Drive and Calendar through a script in your own Google account; no Google review'),
+    # Messaging
+    dict(id='whatsapp', group='Messaging', name='WhatsApp (Wha Gwan)', how='whatsapp'),
+    dict(id='agentmail', group='Messaging', name='AgentMail (its own email inbox)', how='key', keys=['AGENTMAIL_API_KEY']),
+    dict(id='slack', group='Messaging', name='Slack', how='connection'),
+    dict(id='discord', group='Messaging', name='Discord', how='connection', connector='discordbot'),
+    dict(id='sendgrid', group='Messaging', name='SendGrid email', how='connection'),
+    dict(id='resend', group='Messaging', name='Resend email', how='connection', connector='resend_mcp'),
+    dict(id='instagram', group='Messaging', name='Instagram DMs and posts', how='planned',
+         note='Needs a Meta Business account, a Meta app and Meta app review (Instagram Graph API)'),
+    dict(id='facebook', group='Messaging', name='Facebook Page and Messenger', how='planned', note='Same Meta app as Instagram'),
+    dict(id='telegram', group='Messaging', name='Telegram bot', how='planned', note='A bot token from @BotFather; Hermes already speaks Telegram'),
+    dict(id='sms', group='Messaging', name='SMS', how='planned', note='A Twilio or local SMS gateway account'),
+    # Work apps
+    dict(id='notion', group='Work apps', name='Notion', how='key', keys=['NOTION_API_KEY'], connector='notion'),
+    dict(id='airtable', group='Work apps', name='Airtable', how='key', keys=['AIRTABLE_API_KEY'], connector='airtable'),
+    dict(id='linear', group='Work apps', name='Linear', how='key', keys=['LINEAR_API_KEY'], connector='linear'),
+    dict(id='calendly', group='Work apps', name='Calendly bookings', how='connection'),
+    dict(id='todoist', group='Work apps', name='Todoist', how='connection', connector='todoist_mcp'),
+    dict(id='clickup', group='Work apps', name='ClickUp', how='connection', connector='clickup_mcp'),
+    dict(id='asana', group='Work apps', name='Asana', how='connection'),
+    dict(id='jira', group='Work apps', name='Jira and Confluence', how='connection'),
+    dict(id='canva', group='Work apps', name='Canva', how='connection', connector='canva_mcp'),
+    dict(id='box', group='Work apps', name='Box', how='connection'),
+    dict(id='microsoft', group='Work apps', name='Microsoft 365 (Outlook, Word, Excel)', how='planned', note='A Microsoft Entra app registration'),
+    # Selling and payments
+    dict(id='payments', group='Selling and payments', name='Payment links (WiPay, Lynk, PayPal, Stripe, bank)', how='payments',
+         note='The WhatsApp bot sends the right link when a customer is ready to pay'),
+    dict(id='shopify', group='Selling and payments', name='Shopify', how='key', keys=['SHOPIFY_ACCESS_TOKEN'], connector='shopify'),
+    dict(id='stripe-api', group='Selling and payments', name='Stripe account (invoices, payments)', how='connection', connector='stripe_mcp'),
+    dict(id='wipay-api', group='Selling and payments', name='WiPay checkout API', how='planned', note='WiPay merchant account and API key'),
+    # Creating
+    dict(id='images', group='Creating', name='Images and video (fal.ai)', how='key', keys=['FAL_KEY']),
+    dict(id='krea', group='Creating', name='Krea images', how='key', keys=['KREA_API_KEY']),
+    dict(id='voice', group='Creating', name='Voices (ElevenLabs)', how='key', keys=['ELEVENLABS_API_KEY']),
+    dict(id='docs', group='Creating', name='Word, Excel, PowerPoint and PDF files', how='builtin'),
+    # Research
+    dict(id='search', group='Research', name='Web search and reading', how='builtin', note='Better results with a Tavily, Exa, Firecrawl or Brave key'),
+    dict(id='tavily', group='Research', name='Tavily search', how='key', keys=['TAVILY_API_KEY']),
+    dict(id='firecrawl', group='Research', name='Firecrawl scraping', how='key', keys=['FIRECRAWL_API_KEY']),
+    dict(id='browser', group='Research', name='Cloud browser (Browserbase)', how='key', keys=['BROWSERBASE_API_KEY', 'BROWSERBASE_PROJECT_ID']),
+    dict(id='semrush', group='Research', name='Semrush and Ahrefs SEO', how='connection'),
+    dict(id='mcp', group='Research', name='Any MCP server', how='builtin', note='Add it under MCP servers'),
+]

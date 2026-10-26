@@ -43,10 +43,21 @@ class ToolKeyTests(unittest.TestCase):
         hermes = Path(__file__).resolve().parents[2] / 'runtime/hermes-release/hermes-agent'
         text = (hermes / 'hermes_cli/config_defaults.py').read_text() + ''.join(
             p.read_text(errors='ignore') for p in [*hermes.glob('skills/**/SKILL.md'), *hermes.glob('optional-skills/**/SKILL.md')])
+        ours = ''.join(p.read_text() for p in (Path(__file__).resolve().parents[2] / 'organelle/channels/wahgwan/link/skills').rglob('*.*'))
         for name in tools.TOOL_KEYS:
-            self.assertIn(name, text, name + ' is read by a Hermes tool or skill')
+            self.assertIn(name, ours if name in tools.ASSIMILIS_KEYS else text, name + ' is read by a Hermes or Assimilis tool or skill')
         for name in tools.OPTIONAL_SKILLS:
             self.assertTrue((hermes / 'optional-skills' / name / 'SKILL.md').is_file(), name)
+        for name in tools.ASSIMILIS_SKILLS:
+            self.assertTrue((Path(__file__).resolve().parents[2] / 'organelle/channels/wahgwan/link/skills' / name / 'SKILL.md').is_file(), name)
+
+    def test_payment_options_are_https_links_or_short_instructions(self):
+        ok = tools.payments([dict(method='wipay', link='https://wipayfinancial.com/pay/x'), dict(method='bank', details='NCB 123456, Burmonte Ltd')])
+        self.assertEqual([o['label'] for o in ok], ['WiPay (cards, Caribbean)', 'Bank transfer'])
+        for bad in ([dict(method='bitcoin', link='https://x.example')], [dict(method='paypal', link='javascript:alert(1)')],
+                    [dict(method='paypal')], [dict(method='cash', details='x' * 401)], [dict(method='cash', details='ok')] * 9):
+            with self.assertRaises(ValueError):
+                tools.payments(bad)
 
 
 class McpTests(unittest.TestCase):

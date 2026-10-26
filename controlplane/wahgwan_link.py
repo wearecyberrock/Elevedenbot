@@ -181,7 +181,7 @@ class Channel:
                     message = json.loads(line)
                     if not isinstance(message, dict) or not isinstance(message.get('type'), str):
                         raise ValueError('Malformed link message')
-                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] in ('inferred', 'owner_done', 'media_done', 'agent_file_done', 'google_done') else None
+                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] in ('inferred', 'owner_done', 'media_done', 'agent_file_done', 'google_done', 'chatgpt_done') else None
                     if reply is not None:
                         box = self.waiters.get(reply)
                         if box:
@@ -217,6 +217,7 @@ class LinkService:
         self.channel = self.owner_channel = self.agents_channel = None
         self.agent_jobs = {}
         self.google_pending = {}
+        self.chatgpt_pending = {}
         # Beside the account store (/var/lib/assimilis-controlplane in production), so tests never touch it.
         self.google_client_path = str(Path(store.root) / 'google-client.json')
         self.channel_lock = threading.Lock()
@@ -331,6 +332,15 @@ class LinkService:
                 self.agents_channel = None
 
     def _agents_message(self, message):
+        if message.get('type') == 'agent_event' and message.get('event') == 'chatgpt':
+            scope = self.chatgpt_pending.pop(message.get('tenant'), None)
+            if scope:
+                try:
+                    self.hub.add_agent_message(scope, 'assistant', 'ChatGPT is connected. In AI model, choose “ChatGPT (your subscription)”.'
+                                               if message.get('ok') else 'ChatGPT sign-in did not finish: %s' % str(message.get('error') or 'timed out')[:200],
+                                               source='chatgpt')
+                except (ValueError, LookupError):
+                    log.exception('could not record the ChatGPT sign-in result')
         if message.get('type') == 'agent_done':
             job = self.agent_jobs.pop(message.get('req'), None)
             if job:
@@ -362,7 +372,7 @@ class LinkService:
         settings = self.hub.agent_settings(actor)
         if not settings['enabled']:
             raise PermissionError('Assimilis is switched off for this workspace')
-        attempts = self.attempts(actor, settings)
+        attempts = self.agent_attempts(actor, settings)
         if not attempts:
             raise ValueError('Choose a provider and model and save its API key first')
         history = self.hub.agent_history(scope)
@@ -379,6 +389,7 @@ class LinkService:
                    # This person's tool keys (AgentMail, fal.ai, Notion, …), the workspace's MCP servers and the
                    # Hermes optional skills Assimilis adds: they exist only inside this sandboxed run.
                    tool_env=self.store.tool_env(actor['id']), optional_skills=list(assimilis_tools.OPTIONAL_SKILLS),
+                   assimilis_skills=list(assimilis_tools.ASSIMILIS_SKILLS),
                    mcp_servers=assimilis_tools.hermes_mcp_config(settings.get('mcp_servers') or {}))
         req = secrets.token_hex(12)
         self.agent_jobs[req] = dict(scope=scope, source=source, notify=notify, at=time.time())
@@ -405,6 +416,80 @@ class LinkService:
             raise LookupError('File unavailable')
         import base64
         return result['mimetype'], base64.b64decode(result['data'])
+
+    def agent_attempts(self, actor, settings):
+        """Like attempts(), plus 'chatgpt': the workspace's own ChatGPT sign-in, which needs no saved key."""
+        keyed = self.attempts(actor, dict(settings, provider=None if settings.get('provider') == 'chatgpt' else settings.get('provider'),
+                                          fallbacks=[f for f in settings.get('fallbacks') or [] if f['provider'] != 'chatgpt']))
+        routes = [dict(provider=settings.get('provider'), model=settings.get('model'))] + list(settings.get('fallbacks') or [])
+        result = []
+        for route in routes:
+            if route['provider'] == 'chatgpt' and route.get('model'):
+                result.append(dict(route, key=''))
+            else:
+                match = next((a for a in keyed if a['provider'] == route['provider'] and a['model'] == route.get('model')), None)
+                if match:
+                    result.append(match)
+        return result
+
+    def chatgpt_response(self, actor, method, action):
+        scope = self.hub._scope(actor)
+        if action == '' and method == 'GET':
+            status = self.runner('chatgpt', actor, request=dict(action='status')) if self.agents_channel else {}
+            return 200, {'chatgpt': dict(connected=bool(status.get('connected')), waiting=self.tenant_id(scope) in self.chatgpt_pending)}
+        if method != 'POST':
+            return 405, {'error': 'method_not_allowed'}
+        if action == 'start':
+            started = self.runner('chatgpt', actor, request=dict(action='start'))
+            if not started.get('ok'):
+                raise LookupError('ChatGPT sign-in could not start: %s' % str(started.get('error'))[:200])
+            self.chatgpt_pending[self.tenant_id(scope)] = scope
+            # The device id stays on the server; the browser only sees the code to type.
+            self.runner('chatgpt', actor, request=dict(action='wait', device_auth_id=started['device_auth_id'],
+                                                       user_code=started['user_code'], interval=started['interval']))
+            return 200, {'chatgpt': dict(url=started['url'], user_code=started['user_code'], waiting=True)}
+        if action == 'disconnect':
+            self.runner('chatgpt', actor, request=dict(action='disconnect'))
+            return 200, {'chatgpt': dict(connected=False, waiting=False)}
+        return 404, {'error': 'not_found'}
+
+    def integrations(self, actor):
+        """Every integration with its state for this person and workspace: live, ready (needs a key or sign-in), admin, planned."""
+        settings = self.hub.agent_settings(actor)
+        keys = {k['name'] for k in self.store.tool_keys(actor)}
+        models = {c['provider'] for c in self.store.credentials(actor)}
+        google = chatgpt = {}
+        if self.agents_channel:
+            try:
+                google = self.runner('google_status', actor) if self.google_client() else {}
+                chatgpt = self.runner('chatgpt', actor, request=dict(action='status'))
+            except (LinkError, LookupError):
+                pass
+        lines = [a for a in self.hub.linked_accounts() if a['scope'] == self.hub._scope(actor)]
+        whatsapp = any(self.owner_line_number(self.hub._scope(actor)) for _ in lines[:1])
+        out = []
+        for item in assimilis_tools.INTEGRATIONS:
+            how, state = item['how'], 'ready'
+            if how == 'planned':
+                state = 'planned'
+            elif how == 'builtin':
+                state = 'live'
+            elif how == 'model':
+                state = 'live' if item['provider'] in models else 'ready'
+            elif how in ('key', 'bridge'):
+                state = 'live' if set(item['keys']) <= keys else 'ready'
+            elif how == 'google':
+                state = 'live' if google.get('connected') else 'ready' if self.google_client() else 'admin'
+            elif how == 'chatgpt':
+                state = 'live' if chatgpt.get('connected') else 'ready'
+            elif how == 'connection':
+                state = 'ready' if 'connections' in settings['toolsets'] else 'admin'
+            elif how == 'payments':
+                state = 'live' if settings.get('payments') else 'ready'
+            elif how == 'whatsapp':
+                state = 'live' if whatsapp else 'ready'
+            out.append(dict(item, state=state))
+        return out
 
     def google_client(self):
         """The operator's Google OAuth client (created once in Google Cloud), or None."""
@@ -497,6 +582,11 @@ class LinkService:
 
     def agent_response(self, actor, method, resource, query, body):
         """Browser routes under /v1/assimilis/."""
+        if resource == 'agent/chatgpt' or resource.startswith('agent/chatgpt/'):
+            return self.chatgpt_response(actor, method, resource[len('agent/chatgpt'):].lstrip('/'))
+        if resource == 'agent/integrations' and method == 'GET':
+            return 200, {'integrations': self.integrations(actor),
+                         'payment_methods': assimilis_tools.PAYMENT_METHODS}
         if resource == 'agent/tool-keys':
             if method == 'GET':
                 saved = {k['name']: k['updated_at'] for k in self.store.tool_keys(actor)}
@@ -515,6 +605,8 @@ class LinkService:
             return 200, {'tool_key': dict(name=resource[len('agent/tool-keys/'):], saved=False)}
         if resource == 'agent/settings' and method == 'POST' and isinstance(body, dict) and 'mcp_servers' in body:
             body = dict(body, mcp_servers=assimilis_tools.mcp_servers(body['mcp_servers']))
+        if resource == 'agent/settings' and method == 'POST' and isinstance(body, dict) and 'payments' in body:
+            body = dict(body, payments=assimilis_tools.payments(body['payments']))
         if resource == 'agent/google-client':
             return self.google_client_response(actor, method, body)
         if resource == 'agent/google' or resource.startswith('agent/google/'):
@@ -926,6 +1018,9 @@ class LinkService:
                  'Never invent prices, links, dates or promises that are not in the playbook; when unsure, say a team '
                  'member will confirm. Never ask for passwords, PINs or one-time codes.',
                  '=== Playbook ===\n' + (bot.get('approved_playbook') or '').strip()]
+        pay = assimilis_tools.payment_prompt(self.hub.payment_options(state['scope'])) if state.get('scope') else ''
+        if pay:
+            parts.append(pay)
         if profile:
             parts.append('=== What this customer told us ===\n' + json.dumps(profile, ensure_ascii=False))
         memory = state['profile'].get('memory') or {}

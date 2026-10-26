@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Assimilis</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/assimilis-app.css"><script defer src="/assimilis-app.js"></script></head>
+<body data-ready="false" data-view="chat">
+<aside class="rail" aria-label="Assimilis">
+ <div class="brand">ASSIMILIS<span id="who">Loading…</span></div>
+ <nav id="nav">
+  <button type="button" data-view="chat" aria-current="page">Chat</button>
+  <button type="button" data-view="connect">Connect</button>
+  <button type="button" data-view="tools">Tools and keys</button>
+  <button type="button" data-view="mcp">MCP servers</button>
+  <button type="button" data-view="schedules">Schedules</button>
+  <button type="button" data-view="payments">Payments</button>
+  <button type="button" data-view="model">AI model</button>
+ </nav>
+ <div class="rail-links"><a href="/wahgwan">Wha Gwan · WhatsApp</a><a id="creator-link" href="/assimilis/" hidden>Creator workspace</a><a href="/assimilis-account">Your account</a><a href="/assimilis-privacy">Privacy</a></div>
+</aside>
+<main>
+ <p id="error" role="alert"></p>
+ <section class="view" data-for="chat" aria-label="Chat with Assimilis">
+  <header><h1>Assimilis</h1><p class="muted">Your own agent: research, email, documents, spreadsheets, slides, images, voice and more. It remembers what matters and keeps its files in your private workspace.</p></header>
+  <div id="agent-log" class="log" role="log" aria-live="polite"></div>
+  <form id="agent-form" class="composer"><label for="agent-text" class="visually-hidden">Message to Assimilis</label><textarea id="agent-text" rows="2" maxlength="8000" placeholder="Ask Assimilis…" autocomplete="off"></textarea><button id="agent-send" type="submit" class="primary">Send</button></form>
+  <p id="agent-note" class="muted"></p>
+ </section>
+ <section class="view" data-for="connect" aria-label="Connect"><header><h1>Connect</h1><p class="muted">Everything Assimilis can use. <span class="badge live">Live</span> works now, <span class="badge ready">Ready</span> needs your key or sign-in, <span class="badge admin">Admin</span> needs your administrator, <span class="badge planned">Planned</span> is coming.</p></header>
+  <div class="cards"><article class="card" id="chatgpt-card"></article><article class="card" id="google-card"></article><article class="card wide" id="bridge-card"></article></div>
+  <div id="integrations"></div>
+ </section>
+ <section class="view" data-for="tools" aria-label="Tools and keys"><header><h1>Tools and keys</h1><p class="muted">Save a key and Assimilis can use that service straight away. Keys are encrypted, used only inside your own sandbox, and never shown again.</p></header><div id="tools"></div></section>
+ <section class="view" data-for="mcp" aria-label="MCP servers"><header><h1>MCP servers</h1><p class="muted">Give Assimilis new tools from any MCP server: an online server (https) or an npm package that runs inside your sandbox. Use ${MCP_NAME} in a header for a key saved in Tools and keys.</p></header><div id="mcp"></div></section>
+ <section class="view" data-for="schedules" aria-label="Schedules"><header><h1>Schedules</h1><p class="muted">At a set time, Assimilis does a task or sends a WhatsApp message to someone already in your chats.</p></header><div id="schedules"></div></section>
+ <section class="view" data-for="payments" aria-label="Payments"><header><h1>Payments</h1><p class="muted">How your customers pay. Your WhatsApp bot sends the right option when a customer is ready, and Assimilis can use them in invoices and messages.</p></header><div id="payments"></div></section>
+ <section class="view" data-for="model" aria-label="AI model"><header><h1>AI model</h1><p class="muted">The brain behind your Assimilis. Sign in with ChatGPT (Connect), or save an API key below and choose a model.</p></header><div id="model"></div></section>
+</main>
+<dialog id="code-dialog" aria-labelledby="code-heading"><h2 id="code-heading">Sign in with ChatGPT</h2><p>1. Open <a id="code-url" target="_blank" rel="noopener noreferrer"></a></p><p>2. Enter this code:</p><p id="code-value" class="code"></p><p class="muted">Assimilis connects by itself when you finish (up to 15 minutes). You can close this.</p><button id="code-close" type="button">Close</button></dialog>
+</body></html>

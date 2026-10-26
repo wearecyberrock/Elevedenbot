@@ -34,6 +34,9 @@ TOOLS_BIN = '/opt/assimilis-tools/node/bin'
 
 
 def route(provider):
+    if provider == 'chatgpt':
+        # The workspace's own ChatGPT sign-in (tenant_login.py), saved in this Hermes home.
+        return dict(provider='openai-codex')
     return dict(provider='anthropic') if provider == 'anthropic' else dict(provider='custom', base_url=URLS[provider],
                                                                              api_mode='chat_completions')
 
@@ -93,6 +96,11 @@ def main(agent_dir):
         source, target = optional / name, home / 'skills' / name
         if source.is_dir() and not target.exists() and '..' not in name:
             shutil.copytree(source, target)
+    ours = Path(__file__).resolve().parent / 'skills'
+    for name in job.get('assimilis_skills') or []:
+        # Assimilis's own skills (Google Bridge, …): always the current version.
+        if (ours / name).is_dir() and '..' not in name:
+            shutil.copytree(ours / name, home / 'skills' / name, dirs_exist_ok=True)
     if servers:
         try:
             from tools.mcp_tool_discovery import discover_mcp_tools
@@ -105,11 +113,12 @@ def main(agent_dir):
     failures = []
     for attempt in keys[:3]:
         # Tools such as image generation read the provider key from the environment.
-        os.environ[KEY_ENV[attempt['provider']]] = attempt['key']
+        if attempt['provider'] in KEY_ENV:
+            os.environ[KEY_ENV[attempt['provider']]] = attempt['key']
         try:
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 stage(root, 'starting %s' % attempt['provider'])
-                agent = AIAgent(model=attempt['model'], api_key=attempt['key'], enabled_toolsets=toolsets,
+                agent = AIAgent(model=attempt['model'], api_key=attempt['key'] or None, enabled_toolsets=toolsets,
                                 max_iterations=int(job.get('max_iterations') or 12), max_tokens=1500, quiet_mode=True,
                                 save_trajectories=False, skip_context_files=True, load_soul_identity=False,
                                 skip_memory=False, checkpoints_enabled=False, cwd=str(workspace), platform='assimilis',
@@ -134,7 +143,7 @@ def main(agent_dir):
                 message = message.replace(key, '***')
             failures.append('%s/%s: %s' % (attempt['provider'], attempt['model'], message[:160]))
         finally:
-            os.environ.pop(KEY_ENV[attempt['provider']], None)
+            os.environ.pop(KEY_ENV.get(attempt['provider'], ''), None)
     return dict(ok=False, error='; '.join(failures) or 'no AI provider configured')
 
 

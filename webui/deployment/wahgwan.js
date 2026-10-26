@@ -155,11 +155,11 @@
   if(off.has('botConfig'))renderBotConfig();
  }
  // Menu per role; the server still enforces every route.
- const roleViews={staff:['inbox','handoffs'],client:['agent','inbox','handoffs','customers','bots','phones','channels','settings']};
+ const roleViews={staff:['inbox','handoffs'],client:['inbox','handoffs','customers','bots','phones','channels','settings']};
  roleViews.admin=roleViews.developer=[...roleViews.client,'system'];
- const featureViews={customers:'customers',team:'handoffs',agent:'agent'};
+ const featureViews={customers:'customers',team:'handoffs'};
  function allowedViews(){return (roleViews[user?.role]||['inbox']).filter(view=>!Object.entries(featureViews).some(([feature,name])=>name===view&&off.has(feature)));}
- function applyNav(){const allowed=allowedViews();for(const button of document.querySelectorAll('#nav [data-view]'))button.hidden=!allowed.includes(button.dataset.view);if(!allowed.includes(document.body.dataset.view))show('inbox');}
+ function applyNav(){const allowed=allowedViews();for(const button of document.querySelectorAll('#nav [data-view]'))button.hidden=!allowed.includes(button.dataset.view);const dash=$('assimilis-link');if(dash)dash.hidden=!['developer','admin','client'].includes(user?.role);if(!allowed.includes(document.body.dataset.view))show('inbox');}
  function show(view){
   if(!allowedViews().includes(view))view='inbox';
   document.body.dataset.view=view;
@@ -170,7 +170,6 @@
   if(view==='bots')renderStudio();
   if(view==='system')loadSystem();
   if(view==='phones')loadLink();
-  if(view==='agent')loadAgent(true);
  }
  $('nav').addEventListener('click',event=>{const button=event.target.closest('button[data-view]');if(button&&!button.hidden)show(button.dataset.view);});
  $('logout').addEventListener('click', async () => {
@@ -732,174 +731,6 @@
  }
 
 
- // ---- Assimilis: the workspace's own agent (run by AssimilisParallel). ----
- let agentMessages=[],agentCursor=0,agentWaiting=false,agentSettings=null,agentTimer=0;
- async function loadAgent(full=false){
-  if(!canEdit()||off.has('agent'))return;
-  const generation=epoch;
-  try{
-   if(full){agentMessages=[];agentCursor=0;const {settings}=await api('assimilis/agent/settings');if(generation!==epoch)return;agentSettings=settings;renderAgentSettings();loadSchedules();loadToolKeys();renderMcp();}
-   const {messages}=await api('assimilis/agent/messages?after='+agentCursor);if(generation!==epoch)return;
-   if(messages.length){agentMessages.push(...messages);agentCursor=messages[messages.length-1].seq;}
-   agentWaiting=agentMessages.length>0&&agentMessages[agentMessages.length-1].role==='user';
-   renderAgent();
-  }catch(error){if(staged(error,'agent')){applyNav();return;}report(error);}
-  clearTimeout(agentTimer);if(agentWaiting&&document.body.dataset.view==='agent')agentTimer=setTimeout(()=>loadAgent(),2500);
- }
- function renderAgent(){
-  const log=$('agent-log');if(!log)return;
-  const atBottom=log.scrollHeight-log.scrollTop-log.clientHeight<80;log.replaceChildren();
-  if(!agentMessages.length)log.append(el('div','Say hello. For example: “Make a spreadsheet of these expenses”, “Write a proposal for…”, or “Summarise this PDF”.','agent-empty'));
-  for(const m of agentMessages){
-   const row=el('article',undefined,'message '+(m.role==='user'?'out human':'in'));row.append(el('span',m.role==='user'?'You':'Assimilis','who'),el('p',m.text));
-   for(const name of m.files||[]){const a=el('a','⬇ '+name,'attachment');a.href=base+'assimilis/agent/files/'+encodeURIComponent(name);a.setAttribute('download',name);row.append(a);}
-   row.append(el('small',clock(m.at)+(m.source==='whatsapp'?' · WhatsApp':'')));log.append(row);
-  }
-  if(agentWaiting)log.append(el('div','Assimilis is working on it…','agent-thinking'));
-  if(atBottom||agentWaiting)log.scrollTop=log.scrollHeight;
-  $('agent-send').disabled=agentWaiting;
-  const ready=agentSettings&&agentSettings.enabled&&agentSettings.provider&&agentSettings.model;
-  $('agent-note').textContent=!agentSettings?'':!agentSettings.enabled?'Assimilis is switched off for this workspace by an administrator.':!ready?'Choose a provider and model below, and save your API key in Bots, to start.':'Runs on your own key. Tools: '+agentSettings.toolsets.join(', ')+'.';
- }
- function renderAgentSettings(){
-  const box=$('agent-settings-body');if(!box||!agentSettings)return;box.replaceChildren();
-  if(!(agentSettings.provider&&agentSettings.model))$('agent-settings').open=true;  // nothing works until this is set
-  const provider=field(box,'Provider (uses your saved key)','agent-provider','select');provider.required=false;
-  for(const [v,l]of [['','None'],['openai','OpenAI'],['anthropic','Anthropic'],['openrouter','OpenRouter'],['gemini','Gemini']])option(provider,v,l);provider.value=agentSettings.provider||'';
-  const model=field(box,'Model','agent-model');model.required=false;model.value=agentSettings.model||'';model.placeholder='for example gpt-4.1, claude-sonnet-4-5, gemini-3.5-flash';
-  const fb=[0,1].map(i=>{const c=(agentSettings.fallbacks||[])[i]||{};const fp=field(box,'Fallback '+(i+1)+' provider','agent-fb-provider-'+i,'select');fp.required=false;
-   for(const [v,l]of [['','None'],['openai','OpenAI'],['anthropic','Anthropic'],['openrouter','OpenRouter'],['gemini','Gemini']])option(fp,v,l);fp.value=c.provider||'';
-   const fm=field(box,'Fallback '+(i+1)+' model','agent-fb-model-'+i);fm.required=false;fm.value=c.model||'';return [fp,fm];});
-  const save=el('button','Save');save.type='button';save.id='agent-save';
-  save.onclick=async()=>{try{const {settings}=await api('assimilis/agent/settings','POST',{provider:provider.value||null,model:model.value.trim(),
-   fallbacks:fb.filter(([p,m])=>p.value&&m.value.trim()).map(([p,m])=>({provider:p.value,model:m.value.trim()}))});agentSettings=settings;renderAgentSettings();renderAgent();}catch(error){report(error);}};
-  box.append(save,el('p','Keys are saved once in Bots → your API key, and are never shown again.','muted'));
-  const google=el('section',undefined,'google-card');google.id='agent-google';$('agent-google-body').replaceChildren(google);loadGoogle();
- }
- // Tools and keys: a saved key switches that Hermes tool or skill on for this person's Assimilis.
- async function loadToolKeys(){
-  const box=$('agent-tools-body');if(!box)return;
-  try{const {tool_keys}=await api('assimilis/agent/tool-keys');box.replaceChildren(el('p','Save a key and Assimilis can use that service straight away. Keys are encrypted, used only inside your own sandbox, and never shown again.','muted'));
-   const list=el('div',undefined,'tool-list');list.id='tool-list';
-   for(const tool of tool_keys){
-    const row=el('article',undefined,'tool-row');row.dataset.tool=tool.name;
-    const info=el('div');info.append(el('strong',tool.label),el('small',' '+tool.use,'muted'));
-    if(tool.url){const link=el('a','Get a key');link.href=tool.url;link.target='_blank';link.rel='noopener noreferrer';info.append(' · ',link);}
-    row.append(info);
-    if(tool.saved){
-     const off=el('button','Remove');off.type='button';off.onclick=async()=>{try{await api('assimilis/agent/tool-keys/'+encodeURIComponent(tool.name),'DELETE',{});loadToolKeys();}catch(error){report(error);}};
-     row.append(el('span','Saved','tag'),off);
-    }else{
-     const input=el('input');input.type='password';input.autocomplete='new-password';input.maxLength=8192;input.placeholder=tool.name;input.setAttribute('aria-label',tool.label+' key');input.setAttribute('data-lpignore','true');
-     const save=el('button','Save');save.type='button';save.onclick=async()=>{const key=input.value.trim();if(!key)return;try{await api('assimilis/agent/tool-keys','POST',{name:tool.name,key});input.value='';loadToolKeys();}catch(error){input.value='';report(error);}};
-     row.append(input,save);
-    }
-    list.append(row);
-   }
-   box.append(list);
-   const custom=el('form');custom.id='tool-custom';
-   const name=field(custom,'Key for your own MCP server (name starts with MCP_)','tool-custom-name');name.placeholder='MCP_NOTES';name.pattern='MCP_[A-Z0-9_]{1,40}';
-   const value=field(custom,'Value','tool-custom-value');value.type='password';value.autocomplete='new-password';
-   const add=el('button','Save key');add.type='submit';custom.append(add);
-   custom.onsubmit=async event=>{event.preventDefault();try{await api('assimilis/agent/tool-keys','POST',{name:name.value.trim(),key:value.value.trim()});value.value='';name.value='';loadToolKeys();}catch(error){value.value='';report(error);}};
-   box.append(custom);
-  }catch(error){if(error.status!==404)report(error);}
- }
- // MCP servers: online (https) servers, or npm packages run with npx inside the sandbox.
- function renderMcp(){
-  const box=$('agent-mcp-body');if(!box||!agentSettings)return;
-  const servers=Object.assign({},agentSettings.mcp_servers||{});
-  box.replaceChildren(el('p','Add MCP servers to give Assimilis new tools. An online server is an https address; a package is an npm name such as @modelcontextprotocol/server-everything. Use ${MCP_NAME} in a header for a key saved in Tools and keys.','muted'));
-  if(!(agentSettings.toolsets||[]).includes('mcp'))box.append(el('p','MCP is switched off for this workspace by an administrator.','muted'));
-  const list=el('div',undefined,'schedule-list');list.id='mcp-list';
-  const save=async next=>{try{const {settings}=await api('assimilis/agent/settings','POST',{mcp_servers:next});agentSettings=settings;renderMcp();}catch(error){report(error);}};
-  for(const [name,server] of Object.entries(servers)){
-   const row=el('article',undefined,'schedule');row.append(el('strong',name),el('p',server.url||('npm '+server.npm+' '+(server.args||[]).join(' ')),'muted'));
-   const del=el('button','Remove');del.type='button';del.className='delete-schedule';del.onclick=()=>{const next=Object.assign({},servers);delete next[name];save(next);};
-   row.append(del);list.append(row);
-  }
-  if(!Object.keys(servers).length)list.append(el('p','No MCP servers yet.','muted'));
-  box.append(list);
-  const form=el('form');form.id='mcp-form';
-  const name=field(form,'Name','mcp-name');name.pattern='[a-z0-9][a-z0-9_-]{0,31}';name.placeholder='notes';
-  const kind=field(form,'Type','mcp-kind','select');option(kind,'url','Online server (https)');option(kind,'npm','npm package');
-  const target=field(form,'Address or package','mcp-target');target.maxLength=500;
-  const extra=field(form,'Header (optional, for example Authorization: Bearer ${MCP_NOTES})','mcp-extra');extra.required=false;extra.maxLength=520;
-  kind.onchange=()=>{form.querySelector('label[for=mcp-extra]').textContent=kind.value==='url'?'Header (optional, for example Authorization: Bearer ${MCP_NOTES})':'Arguments (optional, separated by spaces)';};
-  const add=el('button','Add MCP server','primary');add.type='submit';form.append(add);
-  form.onsubmit=event=>{event.preventDefault();const next=Object.assign({},servers);let server;
-   if(kind.value==='url'){server={url:target.value.trim()};const h=extra.value.trim();if(h){const i=h.indexOf(':');if(i<1)return report(Error('Write the header as Name: value'));server.headers={[h.slice(0,i).trim()]:h.slice(i+1).trim()};}}
-   else{server={npm:target.value.trim()};const a=extra.value.trim();if(a)server.args=a.split(/\s+/);}
-   next[name.value.trim()]=server;save(next);};
-  box.append(form);
- }
- // Schedules: at a set time, ask Assimilis something, or send a WhatsApp message to someone in your chats.
- const weekdays=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
- async function loadSchedules(){
-  const box=$('agent-schedules-body');if(!box)return;
-  try{const {schedules}=await api('assimilis/agent/schedules');renderSchedules(box,schedules);}catch(error){if(error.status!==404)report(error);}
- }
- function renderSchedules(box,schedules){
-  box.replaceChildren();
-  const list=el('div',undefined,'schedule-list');list.id='schedule-list';
-  for(const item of schedules){
-   const when=item.when.type==='daily'?'Every day at '+item.when.time:item.when.type==='weekly'?'Every '+weekdays[item.when.weekday]+' at '+item.when.time:'Once on '+item.when.date+' at '+item.when.time;
-   const row=el('article',undefined,'schedule');row.append(el('strong',when),el('p',item.kind==='agent'?'Ask Assimilis: '+item.prompt:'Send to '+item.to+': '+item.text),
-    el('small',item.enabled&&item.next_run?'Next: '+new Date(item.next_run*1000).toLocaleString():'Finished','muted'));
-   const del=el('button','Delete');del.type='button';del.className='delete-schedule';del.onclick=async()=>{try{await api('assimilis/agent/schedules/'+encodeURIComponent(item.id)+'/delete','POST',{});loadSchedules();}catch(error){report(error);}};
-   row.append(del);list.append(row);
-  }
-  if(!schedules.length)list.append(el('p','No schedules yet. For example: every weekday at 09:00, “Email me a summary of yesterday’s sales”.','muted'));
-  box.append(list);
-  const form=el('form');form.id='schedule-form';
-  const kind=field(form,'What','schedule-kind','select');option(kind,'agent','Ask Assimilis to do something');option(kind,'message','Send a WhatsApp message');
-  const repeat=field(form,'When','schedule-repeat','select');option(repeat,'daily','Every day');option(repeat,'weekly','Every week');option(repeat,'once','Once');
-  const weekday=field(form,'Weekday','schedule-weekday','select');weekdays.forEach((d,i)=>option(weekday,String(i),d));weekday.required=false;
-  const date=field(form,'Date','schedule-date');date.type='date';date.required=false;
-  const at=field(form,'Time (your local time)','schedule-time');at.type='time';at.value='09:00';
-  const prompt=field(form,'What should Assimilis do?','schedule-prompt','textarea');prompt.maxLength=4000;
-  const to=field(form,'Send to (someone already in your chats, +country code)','schedule-to');to.required=false;to.inputMode='tel';
-  const text=field(form,'Message','schedule-text','textarea');text.required=false;text.maxLength=4096;
-  const whatsappLabel=el('label');const whatsapp=el('input');whatsapp.type='checkbox';whatsapp.id='schedule-whatsapp';whatsappLabel.append(whatsapp,' Also send the result to my WhatsApp');form.append(whatsappLabel);
-  const sync=()=>{const agent=kind.value==='agent';for(const [node,show]of [[prompt,agent],[to,!agent],[text,!agent],[whatsapp,agent],[weekday,repeat.value==='weekly'],[date,repeat.value==='once']]){node.closest('form')&&(node.hidden=!show);const label=form.querySelector('label[for='+node.id+']')||node.parentElement;if(label&&label!==form)label.hidden=!show;}prompt.required=agent;};
-  kind.onchange=sync;repeat.onchange=sync;sync();
-  const add=el('button','Add schedule','primary');add.type='submit';form.append(add);
-  form.onsubmit=async event=>{event.preventDefault();
-   const when={type:repeat.value,time:at.value};if(repeat.value==='weekly')when.weekday=Number(weekday.value);if(repeat.value==='once')when.date=date.value;
-   const body=kind.value==='agent'?{kind:'agent',when,prompt:prompt.value.trim(),deliver:whatsapp.checked?['chat','whatsapp']:['chat']}:{kind:'message',when,to:to.value.trim(),text:text.value.trim()};
-   body.offset_minutes=-new Date().getTimezoneOffset();
-   try{await api('assimilis/agent/schedules','POST',body);loadSchedules();}catch(error){report(error);}};
-  box.append(form);
- }
- async function loadGoogle(){
-  const box=$('agent-google');if(!box)return;
-  try{const {google}=await api('assimilis/agent/google');box.replaceChildren();
-   if(!google.configured){box.append(el('p','Google is not set up on this server yet. Ask your administrator.','muted'));return;}
-   const names={files:'Docs, Sheets and Slides that Assimilis makes',documents:'all your Docs, Sheets and Slides',gmail:'Gmail (read and send)',calendar:'Calendar'};
-   box.append(el('p',google.connected?'Connected. Assimilis can use: '+(google.parts.length?google.parts.map(p=>names[p]).join(', '):'your Google files')+'.':'Choose what Assimilis may use in your Google account. You can change it later.','muted'));
-   const choices=el('fieldset',undefined,'google-parts');choices.append(el('legend',google.connected?'Change access':'Access'));
-   const always=el('label');const base=el('input');base.type='checkbox';base.checked=true;base.disabled=true;always.append(base,' '+names.files+' (always)');choices.append(always);
-   for(const part of ['documents','gmail','calendar']){const label=el('label');const box2=el('input');box2.type='checkbox';box2.dataset.part=part;box2.checked=google.parts.includes(part);label.append(box2,' '+names[part]);choices.append(label);}
-   choices.append(el('p','Gmail, Calendar and all-documents access show a Google “unverified app” screen until Google verifies Assimilis: choose Advanced, then continue.','muted'));
-   box.append(choices);
-   const button=el('button',google.connected?'Update access':'Connect Google','primary');button.type='button';button.id='agent-google-button';
-   button.onclick=async()=>{try{
-    const parts=['files',...[...choices.querySelectorAll('input[data-part]:checked')].map(i=>i.dataset.part)];
-    const {authorization_url}=await api('assimilis/agent/google/start','POST',{parts});const url=new URL(authorization_url);
-    if(url.origin!=='https://accounts.google.com')throw Error('Unexpected sign-in address.');
-    sessionStorage.setItem('wahgwan.oauth.context',JSON.stringify({flow:'assimilis-google',principal_id:user.id}));oauthDeparture=true;location.assign(url.href);
-   }catch(error){report(error);}};
-   box.append(button);
-   if(google.connected){const off=el('button','Disconnect Google');off.type='button';off.id='agent-google-disconnect';off.onclick=async()=>{try{await api('assimilis/agent/google/disconnect','POST',{});loadGoogle();}catch(error){report(error);}};box.append(off);}
-  }catch(error){if(error.status!==404)report(error);}
- }
- $('agent-form')?.addEventListener('submit',async event=>{
-  event.preventDefault();const text=$('agent-text').value.trim();if(!text||agentWaiting)return;
-  try{await api('assimilis/agent/messages','POST',{text});$('agent-text').value='';await loadAgent();}
-  catch(error){if(error.status===400){$('agent-note').textContent='Assimilis needs a provider and model here, and your API key for that provider saved in Bots. Nothing was sent.';$('agent-settings').open=true;}
-   else if(error.status===403)$('agent-note').textContent='Assimilis is switched off for this workspace by an administrator.';else report(error);}
- });
- $('agent-text')?.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();$('agent-form').requestSubmit();}});
  // Creators and admins: which tools each workspace's agent may use.
  const agentTools=['web','browser','file','code_execution','terminal','vision','image_gen','video_gen','tts','stt','skills','todo','memory','session_search','cronjob','mcp','connections'];  // same as hub AGENT_TOOLSETS
  async function loadAgentPolicy(box){

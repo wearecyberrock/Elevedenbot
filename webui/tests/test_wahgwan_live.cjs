@@ -142,80 +142,90 @@ test('bot settings save fallbacks and the testing number list',async()=>{
  await p.close();
 });
 
-test('Assimilis tab: the client picks a model and gets a clear message until a key is saved', async () => {
- const p = await browser.createBrowserContext().then(c => c.newPage());
- p.setDefaultTimeout(8000); await p.setViewport({width: 1280, height: 900});
- await p.goto(info.origin + '/__fixture/login'); await p.goto(info.origin + '/wahgwan');
- await p.waitForFunction(() => document.body.dataset.ready === 'true');
- assert.equal(await p.$eval('#nav button[data-view]:not([hidden])', e => e.dataset.view), 'agent', 'Assimilis is first in the menu');
- await p.click('#nav [data-view=agent]');
- await p.waitForSelector('#agent-provider');
- await p.select('#agent-provider', 'gemini'); await p.type('#agent-model', 'gemini-3.5-flash');
- await p.click('#agent-save');
- await p.waitForFunction(() => /Choose a provider|Runs on your own key/.test(document.querySelector('#agent-note').textContent));
- await p.type('#agent-text', 'Make me a spending sheet');
- await p.keyboard.press('Enter');
- await p.waitForFunction(() => /saved in Bots\. Nothing was sent/.test(document.querySelector('#agent-note').textContent));
- assert.equal(await p.$$eval('#agent-log .message', es => es.length), 0, 'nothing is queued without a key');
- await p.close();
-});
-
-test('a client adds a daily Assimilis schedule and sees when it runs next', async () => {
- const p = await browser.createBrowserContext().then(c => c.newPage());
- p.setDefaultTimeout(8000); await p.setViewport({width: 1280, height: 1000});
- await p.goto(info.origin + '/__fixture/login'); await p.goto(info.origin + '/wahgwan');
- await p.waitForFunction(() => document.body.dataset.ready === 'true');
- await p.click('#nav [data-view=agent]');
- await p.waitForSelector('#schedule-form');
- await p.evaluate(() => { document.getElementById('agent-schedules').open = true; });
- await p.type('#schedule-prompt', 'Email me a summary of yesterday');
- await p.click('#schedule-form button[type=submit]');
- await p.waitForFunction(() => /Every day at 09:00/.test(document.querySelector('#schedule-list').textContent));
- assert.match(await p.$eval('#schedule-list', e => e.textContent), /Next: /);
- await p.click('#schedule-list .delete-schedule');
- await p.waitForFunction(() => /No schedules yet/.test(document.querySelector('#schedule-list').textContent));
- await p.close();
-});
-
-test('the creator saves the Google client once, then a client chooses what Assimilis may use', async () => {
+// ---- The Assimilis dashboard (/assimilis-app) ----
+async function dashboard(login = '/__fixture/login', view) {
  const ctx = await browser.createBrowserContext(); const p = await ctx.newPage();
  p.setDefaultTimeout(8000); await p.setViewport({width: 1280, height: 1000});
- await p.goto(info.origin + '/__fixture/login-creator'); await p.goto(info.origin + '/wahgwan');
+ await p.goto(info.origin + login); await p.goto(info.origin + '/assimilis-app');
  await p.waitForFunction(() => document.body.dataset.ready === 'true');
- await p.click('#nav [data-view=system]');
- await p.waitForSelector('#google-client-form');
- assert.match(await p.$eval('#google-setup', e => e.textContent), /https:\/\/elevedenbot\.tech\/wahgwan-oauth-callback/);
- await p.type('#google-client-id', '123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com');
- await p.type('#google-client-secret', 'GOCSPX-fixture-secret-value-0001');
- await p.click('#google-client-form button[type=submit]');
- await p.waitForFunction(() => /Google is set up/.test(document.querySelector('#google-setup').textContent));
- assert.doesNotMatch(await p.content(), /GOCSPX-fixture/, 'the secret is never shown again');
- await ctx.close();
- const c = await browser.createBrowserContext().then(x => x.newPage()); c.setDefaultTimeout(8000);
- await c.goto(info.origin + '/__fixture/login'); await c.goto(info.origin + '/wahgwan');
- await c.waitForFunction(() => document.body.dataset.ready === 'true');
- await c.click('#nav [data-view=agent]');
- await c.waitForSelector('#agent-google input[data-part=gmail]');
- assert.deepEqual(await c.$$eval('#agent-google input[data-part]', es => es.map(e => e.dataset.part)), ['documents', 'gmail', 'calendar']);
- assert.equal(await c.$('#google-setup'), null, 'clients never see the Google client setup');
- assert.equal(await c.$eval('#agent-google-section', e => e.open && e.getBoundingClientRect().height > 0), true, 'Google is visible without opening Model and keys');
- await c.close();
-});
+ if (view) await p.click('#nav [data-view=' + view + ']');
+ return p;
+}
 
-test('a client saves a tool key (never shown again) and adds an MCP server', async () => {
- const p = await browser.createBrowserContext().then(c => c.newPage());
- p.setDefaultTimeout(8000); await p.setViewport({width: 1280, height: 1000});
+test('Wha Gwan links to the Assimilis dashboard instead of hosting it', async () => {
+ const p = await browser.createBrowserContext().then(c => c.newPage()); p.setDefaultTimeout(8000);
  await p.goto(info.origin + '/__fixture/login'); await p.goto(info.origin + '/wahgwan');
  await p.waitForFunction(() => document.body.dataset.ready === 'true');
- await p.click('#nav [data-view=agent]');
+ assert.equal(await p.$('#nav [data-view=agent]'), null);
+ assert.equal(await p.$eval('#assimilis-link', e => !e.hidden && e.getAttribute('href')), '/assimilis-app');
+ await p.close();
+});
+
+test('dashboard chat: nothing is sent until a model is chosen, with a clear message', async () => {
+ const p = await dashboard();
+ assert.match(await p.$eval('#agent-note', e => e.textContent), /choose an AI model/i);
+ await p.type('#agent-text', 'Make me a spending sheet'); await p.keyboard.press('Enter');
+ await p.waitForFunction(() => /Nothing was sent/.test(document.querySelector('#agent-note').textContent));
+ assert.equal(await p.$$eval('#agent-log .message', es => es.length), 0);
+ await p.click('#nav [data-view=model]');
+ await p.waitForSelector('#model-form');
+ await p.select('#agent-provider', 'chatgpt');
+ assert.equal(await p.$eval('#agent-model', e => e.value), 'gpt-6.1-sol', 'a sensible model is suggested');
+ await p.click('#agent-save');
+ await p.click('#nav [data-view=chat]');
+ await p.waitForFunction(() => /ChatGPT subscription/.test(document.querySelector('#agent-note').textContent));
+ await p.close();
+});
+
+test('dashboard: tool key never shown again, MCP server, schedule and payment link', async () => {
+ const p = await dashboard('/__fixture/login', 'tools');
  await p.waitForSelector('#tool-list [data-tool=AGENTMAIL_API_KEY] input');
- await p.evaluate(() => { document.getElementById('agent-tools').open = true; document.getElementById('agent-mcp').open = true; });
+ assert.equal(await p.$('#tool-list [data-tool=GOOGLE_BRIDGE_TOKEN]'), null, 'bridge keys live under Connect');
  await p.type('#tool-list [data-tool=AGENTMAIL_API_KEY] input', 'am_fixture_browser_key');
  await p.click('#tool-list [data-tool=AGENTMAIL_API_KEY] button');
  await p.waitForFunction(() => /Saved/.test(document.querySelector('#tool-list [data-tool=AGENTMAIL_API_KEY]').textContent));
  assert.doesNotMatch(await p.content(), /am_fixture_browser_key/);
+ await p.click('#nav [data-view=mcp]');
  await p.type('#mcp-name', 'everything'); await p.select('#mcp-kind', 'npm'); await p.type('#mcp-target', '@modelcontextprotocol/server-everything');
  await p.click('#mcp-form button[type=submit]');
  await p.waitForFunction(() => /npm @modelcontextprotocol\/server-everything/.test(document.querySelector('#mcp-list').textContent));
+ await p.click('#nav [data-view=schedules]');
+ await p.waitForSelector('#schedule-form');
+ await p.type('#schedule-prompt', 'Email me a summary of yesterday');
+ await p.click('#schedule-form button[type=submit]');
+ await p.waitForFunction(() => /Every day at 09:00/.test(document.querySelector('#schedule-list').textContent));
+ await p.click('#schedule-list .delete-schedule');
+ await p.waitForFunction(() => /No schedules yet/.test(document.querySelector('#schedule-list').textContent));
+ await p.click('#nav [data-view=payments]');
+ await p.select('#payment-method', 'lynk'); await p.type('#payment-details', 'Pay @burmonte on Lynk');
+ await p.click('#payment-form button[type=submit]');
+ await p.waitForFunction(() => /Pay @burmonte on Lynk/.test(document.querySelector('#payment-list').textContent));
+ await p.close();
+});
+
+test('dashboard Connect: integrations map, Google Bridge setup and creator-saved Google client', async () => {
+ const creator = await browser.createBrowserContext().then(c => c.newPage()); creator.setDefaultTimeout(8000);
+ await creator.goto(info.origin + '/__fixture/login-creator'); await creator.goto(info.origin + '/wahgwan');
+ await creator.waitForFunction(() => document.body.dataset.ready === 'true');
+ await creator.click('#nav [data-view=system]'); await creator.waitForSelector('#google-client-form');
+ await creator.type('#google-client-id', '123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com');
+ await creator.type('#google-client-secret', 'GOCSPX-fixture-secret-value-0001');
+ await creator.click('#google-client-form button[type=submit]');
+ await creator.waitForFunction(() => /Google is set up/.test(document.querySelector('#google-setup').textContent));
+ assert.doesNotMatch(await creator.content(), /GOCSPX-fixture/);
+ await creator.close();
+ const p = await dashboard('/__fixture/login', 'connect');
+ await p.waitForSelector('#integrations [data-integration=instagram]');
+ assert.match(await p.$eval('#integrations [data-integration=instagram]', e => e.textContent), /Planned/);
+ assert.match(await p.$eval('#integrations [data-integration=payments]', e => e.textContent), /Live|Ready/);
+ assert.match(await p.$eval('#integrations [data-integration=whatsapp]', e => e.textContent), /Live|Ready/);
+ assert.match(await p.$eval('#integrations [data-integration=stripe-api]', e => e.textContent), /Admin/, 'app connections need an admin');
+ await p.waitForSelector('#google-card input[data-part=gmail]');
+ await p.waitForSelector('#bridge-form');
+ await p.type('#bridge-url', 'https://script.google.com/macros/s/fixture/exec');
+ await p.click('#bridge-form button[type=submit]');
+ await p.waitForFunction(() => /Connected/.test(document.querySelector('#bridge-card').textContent));
+ const code = await p.evaluate(async () => (await fetch('/assimilis-google-bridge.gs')).text());
+ assert.match(code, /function doPost/); assert.match(code, /request\.token !== SECRET/);
  await p.close();
 });

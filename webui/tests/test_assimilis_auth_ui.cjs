@@ -45,7 +45,7 @@ for(const role of ['developer','admin','client','staff']) test(`sign in routes t
  await f.open('login'); await f.fill('#username','fixture-user'); await f.fill('#password','fixture-password-123'); await f.page.click('#submit');
  await sleep(150); assert.equal(f.calls[0]?.endpoint,'login','must use the new session API');
  await f.wait(()=>location.pathname!=='/assimilis-login');
- assert.equal(new URL(f.page.url()).pathname,role==='developer'?'/assimilis/':'/assimilis-account');
+ assert.equal(new URL(f.page.url()).pathname,{developer:'/assimilis/',staff:'/assimilis-account'}[role]||'/assimilis-app');
  assert.deepEqual(f.calls.slice(0,2).map(x=>x.endpoint),['login','me']);
  assert.deepEqual(f.calls[0].body,{username:'fixture-user',password:'fixture-password-123'});
  assert.equal(f.calls[1].headers['x-assimilis-session'],role==='developer'?'creator':'account','asks about the cookie just set');
@@ -65,7 +65,7 @@ test('invitation registration is redeemed only with full details then signs in',
  assert.deepEqual(f.calls[0].body,{token:'fixture-registration-key',username:'new-user',password:'fixture-password-123',display_name:'New user'});
  assert.equal(f.calls[0].endpoint,'register'); assert.equal(await f.page.$eval('#invite-token',e=>e.value),'');
  assert.equal(await f.page.$eval('#username',e=>e.value),'new-user');
- await f.fill('#password','fixture-password-123'); await f.page.click('#submit'); await f.wait(()=>location.pathname==='/assimilis-account');
+ await f.fill('#password','fixture-password-123'); await f.page.click('#submit'); await f.wait(()=>location.pathname==='/assimilis-app');
  assert.equal(f.errors.length,0);
  }finally{await f.close();}
 });
@@ -96,7 +96,8 @@ for(const role of ['developer','admin','client','staff','unknown']) test(`accoun
  assert.equal(await f.page.$eval('#creator-panel',e=>e.hidden),role!=='developer');
  assert.equal(await f.page.$eval('#team-panel',e=>e.hidden),role!=='client','only business owners see their team panel');
  assert.equal(await f.page.$$eval('a[href="/assimilis/"]',es=>es.filter(e=>e.getClientRects().length).length),role==='developer'?1:0);
- assert.match(await f.page.$eval('#runtime-status',e=>e.textContent),/unavailable/i);
+ assert.match(await f.page.$eval('#runtime-status',e=>e.textContent),/own private sandbox/i);
+ assert.equal(await f.page.$eval('#open-dashboard',e=>e.getAttribute('href')),'/assimilis-app');
  assert.equal(f.calls[0].endpoint,'me'); assert.equal(f.errors.length,0);
  await f.page.click('#logout'); await f.wait(()=>location.pathname==='/assimilis-login');
  const call=f.calls.find(x=>x.endpoint==='logout'); assert.equal(call.method,'POST'); assert.deepEqual(call.body,{});

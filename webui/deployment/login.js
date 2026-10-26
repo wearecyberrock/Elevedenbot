@@ -49,7 +49,7 @@
    // The creator and a client each get their own cookie; ask about the one just set.
    const {user} = await api('me', undefined, session === 'creator' ? 'creator' : 'account');
    if (!user || typeof user.role !== 'string') throw Error('Unable to verify your account. Please sign in again.');
-   location.replace(user.role === 'developer' ? '/assimilis/' : '/assimilis-account');
+   location.replace(user.role === 'developer' ? '/assimilis/' : user.role === 'staff' ? '/assimilis-account' : '/assimilis-app');
   } catch (error) { byId('error').textContent = error.message || 'Connection failed. Please try again.'; }
   finally { button.disabled = false; }
  });

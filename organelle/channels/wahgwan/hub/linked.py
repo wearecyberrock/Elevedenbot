@@ -27,7 +27,9 @@ CHAT_PAGE = 300
 # Shopify, Calendly, Stripe, …) through Nous, off unless an admin switches it on.
 AGENT_TOOLSETS = ('web', 'browser', 'file', 'code_execution', 'terminal', 'vision', 'image_gen', 'video_gen', 'tts', 'stt',
                   'skills', 'todo', 'memory', 'session_search', 'cronjob', 'mcp', 'connections')
-AGENT_DEFAULTS = dict(enabled=True, provider=None, model='', fallbacks=[], mcp_servers={},
+# Agent-only provider: the client's own ChatGPT subscription, signed in per workspace (no saved key).
+AGENT_PROVIDERS = ('chatgpt',)
+AGENT_DEFAULTS = dict(enabled=True, provider=None, model='', fallbacks=[], mcp_servers={}, payments=[],
                       toolsets=['web', 'browser', 'file', 'code_execution', 'terminal', 'vision', 'image_gen', 'video_gen',
                                 'tts', 'stt', 'skills', 'todo', 'memory', 'session_search', 'mcp'])
 
@@ -354,18 +356,20 @@ class LinkedMethods:
         scope = self._agent_scope(actor, scope)
         admin = self._identity(actor).get('role') in ('developer', 'admin')
         # mcp_servers is validated by the accounts service (controlplane/assimilis_tools.py) before it reaches here.
-        allowed = {'provider', 'model', 'fallbacks', 'mcp_servers'} | ({'toolsets', 'enabled'} if admin else set())
+        allowed = {'provider', 'model', 'fallbacks', 'mcp_servers', 'payments'} | ({'toolsets', 'enabled'} if admin else set())
         if not isinstance(data, dict) or set(data) - allowed:
             raise ValueError('Unknown or not permitted agent setting')
-        if data.get('provider') not in (None, *PROVIDERS) or not isinstance(data.get('model', ''), str) or len(data.get('model', '')) > 128:
+        if data.get('provider') not in (None, *PROVIDERS, *AGENT_PROVIDERS) or not isinstance(data.get('model', ''), str) or len(data.get('model', '')) > 128:
             raise ValueError('Invalid provider or model')
         fallbacks = data.get('fallbacks', [])
         if not isinstance(fallbacks, list) or len(fallbacks) > 2 or any(
-                not isinstance(f, dict) or set(f) != {'provider', 'model'} or f['provider'] not in PROVIDERS
+                not isinstance(f, dict) or set(f) != {'provider', 'model'} or f['provider'] not in (*PROVIDERS, *AGENT_PROVIDERS)
                 or not isinstance(f['model'], str) or not f['model'] for f in fallbacks):
             raise ValueError('Up to two fallbacks, each a provider and a model')
         if 'toolsets' in data and (not isinstance(data['toolsets'], list) or set(data['toolsets']) - set(AGENT_TOOLSETS)):
             raise ValueError('Unknown tool')
+        if 'payments' in data and (not isinstance(data['payments'], list) or len(data['payments']) > 8):
+            raise ValueError('At most 8 payment options')
         if 'mcp_servers' in data and (not isinstance(data['mcp_servers'], dict) or len(data['mcp_servers']) > 8):
             raise ValueError('At most 8 MCP servers')
         if 'enabled' in data and type(data['enabled']) is not bool:
@@ -375,6 +379,11 @@ class LinkedMethods:
             db.execute('INSERT OR REPLACE INTO agent_settings VALUES (?,?)', (scope, json.dumps(merged)))
             self._team_event(db, scope, actor, 'agent_settings', sorted(data))
         return dict(merged, scope=scope)
+
+    def payment_options(self, scope):
+        """Trusted: the payment links a workspace gave its WhatsApp bot."""
+        with self._tx() as db:
+            return list(self._agent_settings(db, scope).get('payments') or [])
 
     def agent_scopes(self, actor):
         """Every workspace with its agent settings, for the creator's and admins' policy view."""
@@ -386,7 +395,7 @@ class LinkedMethods:
 
     def add_agent_message(self, scope, role, text, *, files=(), status='done', source='web'):
         """Trusted: the engine records the conversation with a workspace's agent."""
-        if role not in ('user', 'assistant') or source not in ('web', 'whatsapp', 'schedule'):
+        if role not in ('user', 'assistant') or source not in ('web', 'whatsapp', 'schedule', 'chatgpt'):
             raise ValueError('Invalid agent message')
         with self._tx() as db:
             cursor = db.execute('INSERT INTO agent_messages(scope,role,text,files,status,source,at) VALUES (?,?,?,?,?,?,?)',
