@@ -2,12 +2,21 @@
   "source": "/opt/assimilis/ASSIMILATION_QUEUE.md",
   "tools": [
     {
+      "id": "dashboard",
+      "name": "Assimilis dashboard",
+      "icon": "AS",
+      "status": "live",
+      "label": "live",
+      "url": "/assimilis-app",
+      "desc": "Chat · Connect (ChatGPT, Google, Google Bridge) · Tools and keys · MCP · Schedules · Payments · AI model"
+    },
+    {
       "id": "wahgwan",
       "name": "Wha Gwan",
       "icon": "WG",
-      "desc": "Unified communications workspace \u00b7 local metadata and queue preview",
-      "status": "preview",
-      "label": "preview \u00b7 not connected",
+      "desc": "WhatsApp for your business: live chats, AI replies, hunt mode, follow-ups",
+      "status": "live",
+      "label": "live",
       "legacy_url": "https://elevedenbot.tech/studio",
       "url": "/wahgwan"
     },

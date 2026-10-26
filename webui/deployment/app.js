@@ -28,7 +28,7 @@
   if (!loaders[view]) view = 'chat';
   document.body.dataset.view = view;
   for (const b of document.querySelectorAll('#nav [data-view]')) {if (b.dataset.view === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');}
-  try {sessionStorage.setItem('assimilis.view', view);} catch {}
+  try {sessionStorage.setItem('assimilis.view', view); history.replaceState(null, '', '#' + view);} catch {}
   loaders[view]();
  }
  $('nav').addEventListener('click', event => {const b = event.target.closest('[data-view]'); if (b) show(b.dataset.view);});
@@ -328,7 +328,7 @@
    settings = (await api('assimilis/agent/settings')).settings;
    try {const {payment_methods} = await api('assimilis/agent/integrations'); if (payment_methods) paymentMethods = payment_methods;} catch {}
    document.body.dataset.ready = 'true';
-   let view = 'chat'; try {view = sessionStorage.getItem('assimilis.view') || 'chat';} catch {}
+   let view = location.hash.slice(1); if (!loaders[view]) {view = 'chat'; try {view = sessionStorage.getItem('assimilis.view') || 'chat';} catch {}}
    show(view);
   } catch (error) {report(error); document.body.dataset.ready = 'true';}
  })();

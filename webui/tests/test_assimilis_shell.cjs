@@ -12,10 +12,11 @@ test('Assimilis tools open only the scoped communications preview and preserve k
   await page.waitForSelector('.as-tools-btn');
   assert.equal(await page.title(),'Assimilis');
   const tools=JSON.parse(fs.readFileSync(path.join(root,'static/assimilis-tools.json'),'utf8'));
-  const w=tools.tools.find(t=>t.id==='wahgwan');assert.equal(w.status,'preview');assert.equal(w.url,'/wahgwan');assert.match(w.label,/not connected/);
+  const w=tools.tools.find(t=>t.id==='wahgwan');assert.equal(w.status,'live');assert.equal(w.url,'/wahgwan');
+  assert.equal(tools.tools[0].url,'/assimilis-app','the dashboard comes first');
   await page.click('.rail .as-tools-btn');await page.waitForSelector('#assimilisToolsMenu');
   assert.equal(await page.$eval('.rail .as-tools-btn',e=>e.getAttribute('aria-expanded')),'true');
-  assert.equal(await page.$eval('#assimilisToolsMenu a.as-tool',e=>e.getAttribute('href')),'/wahgwan');
+  assert.deepEqual(await page.$$eval('#assimilisToolsMenu a.as-tool',es=>es.map(e=>e.getAttribute('href'))),['/assimilis-app','/wahgwan']);
   assert.equal(await page.$eval('#assimilisToolsMenu a.as-tool',e=>e.target),'_blank');
   assert.equal(await page.$eval('#assimilisToolsMenu',e=>e.contains(document.activeElement)),true);
   await page.keyboard.press('Escape');assert.equal(await page.$('#assimilisToolsMenu'),null);
