@@ -535,13 +535,16 @@ class LinkService:
                 % (state['bot']['label'], len(rows), '\n'.join(lines) or '(none yet)'))
 
     def send_text(self, actor, state, conversation, number, event, text):
-        """Through the outbox when the line has a bot; otherwise a direct send (owner self chat only)."""
-        if state['bot']:
-            return self.reply(actor, state, conversation, number, event, text[:4096])
+        """Self-chat replies go straight out and into the chat history. The outbox's rule that one
+        uncertain send holds the whole chat protects customers, not the owner's notes to themself."""
         channel = self.connected()
-        if channel:
-            channel.request(dict(type='send', account=state['account']['id'], to=number[1:], text=text[:4096]), 'op', SEND_TIMEOUT)
-        return None
+        if not channel:
+            return None
+        result = channel.request(dict(type='send', account=state['account']['id'], to=number[1:], text=text[:4096]), 'op', SEND_TIMEOUT)
+        if result.get('ok'):
+            self.own_sends[result['provider_id']] = time.monotonic()
+            self.hub.record_agent_message(state['account']['id'], conversation, text[:4096], result['provider_id'])
+        return result
 
     # Approvals for system requests from the owner's self chat.
 
@@ -563,7 +566,7 @@ class LinkService:
             if number:
                 conversation = 'wa:' + number
                 state = self.hub.engine_context(decided['account_id'], conversation)
-                self.send_text(actor, state, conversation, number, 'approved:' + decided['id'], self.owner_text(result, decided['account_id']))
+                self.send_text(actor, state, conversation, number, None, self.owner_text(result, decided['account_id']))
         except Exception:
             log.exception('approved request failed')
 
