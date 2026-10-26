@@ -131,7 +131,7 @@
       if(!tools.length){const empty=document.createElement('p');empty.textContent='No matching tools.';list.appendChild(empty);}
     }
     search.addEventListener('input',render);render();
-    const note=document.createElement('p');note.className='as-attrib';note.textContent='Preview tools open in a new tab. Others remain queued.';pop.appendChild(note);
+    const note=document.createElement('p');note.className='as-attrib';note.textContent='Live tools open in a new tab. Queued tools are on the way.';pop.appendChild(note);
     const close=document.createElement('button');close.type='button';close.textContent='Back to Assimilis';close.addEventListener('click',closeTools);pop.appendChild(close);
     pop.addEventListener('keydown',e=>{
       if(e.key==='Escape'){e.preventDefault();closeTools();return;}
