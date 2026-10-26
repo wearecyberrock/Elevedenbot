@@ -176,6 +176,12 @@ class DeployLiveTests(unittest.TestCase):
         self.assertIn("healthy again", result.stdout)
         self.assertIn("DB state was not restored", result.stdout)
 
+    def test_health_check_uses_the_assimilis_login_not_the_retired_old_bot(self):
+        self.run_deploy()
+        script = Path(SCRIPT).read_text()
+        self.assertIn('$ORIGIN/assimilis-api/v1/login', script)
+        self.assertNotIn('"$ORIGIN/v1/login"', script)
+
     def test_success_deploys_pinned_target(self):
         result = self.run_deploy()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

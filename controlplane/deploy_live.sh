@@ -110,7 +110,7 @@ healthy() {
   case "$code" in 200|302) ;; *) return 1;; esac
   code=$(curl -sk -o /dev/null -m 10 -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
       -H "Origin: $ORIGIN" -d '{"username":"deploy-health-check","password":"not-a-real-password"}' \
-      "$ORIGIN/v1/login") || return 1
+      "$ORIGIN/assimilis-api/v1/login") || return 1
   [ "$code" = 401 ] || return 1
 }
 
