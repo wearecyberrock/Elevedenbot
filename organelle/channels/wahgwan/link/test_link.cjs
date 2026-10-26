@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
-const {Link, infer, turns} = require('./link.cjs');
+const {Link, infer, turns, mediaText} = require('./link.cjs');
 const rec = (id, pn, body, extra = {}) => ({id, pn, body, type: 'chat', t: Math.floor(Date.now() / 1000), via: 'c.us', fromMe: false, self: false, ...extra});
 
 const ACCOUNT = 'a'.repeat(32);
@@ -164,5 +164,41 @@ test('a connected page is noticed and watched even when the library never says r
     assert.deepEqual(await until(() => h.received.find(m => m.state === 'connected')), {type: 'state', account: ACCOUNT, state: 'connected', number: '+18765550100'});
     assert.equal(h.received.filter(m => m.state === 'connected').length, 1, 'connected is reported once');
     assert.deepEqual(calls, ['check', 'expose:onWahgwanRecord', 'watch', 'check', 'watch'], 'exposed once, re-attached on every check');
+  } finally { await h.close(); }
+});
+
+test('voice notes and images are read with the owner key of each provider', async () => {
+  const calls = [];
+  const fetchImpl = async (url, options) => { calls.push({url, options});
+    const reply = url.includes('transcriptions') ? {text: 'how much is it'} : url.includes('anthropic') ? {content: [{type: 'text', text: 'A receipt for JMD 5,000'}]}
+      : url.includes('googleapis') ? {candidates: [{content: {parts: [{text: 'transcript'}]}}]} : {choices: [{message: {content: 'A chart'}}]};
+    return {ok: true, status: 200, json: async () => reply}; };
+  const media = {mimetype: 'audio/ogg; codecs=opus', data: Buffer.from('fake').toString('base64')};
+  assert.equal(await mediaText('voice', media, {provider: 'openai', model: 'gpt', key: 'k1'}, fetchImpl), 'how much is it');
+  assert.ok(calls[0].options.body instanceof FormData);
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer k1');
+  assert.equal(await mediaText('voice', media, {provider: 'gemini', model: 'gemini-x', key: 'k3'}, fetchImpl), 'transcript');
+  assert.equal(JSON.parse(calls[1].options.body).contents[0].parts[1].inline_data.mime_type, 'audio/ogg');
+  await assert.rejects(mediaText('voice', media, {provider: 'anthropic', model: 'c', key: 'k'}, fetchImpl), /cannot transcribe/);
+  const image = {mimetype: 'image/jpeg', data: 'aGk='};
+  assert.equal(await mediaText('image', image, {provider: 'anthropic', model: 'claude', key: 'k2'}, fetchImpl), 'A receipt for JMD 5,000');
+  assert.equal(await mediaText('image', image, {provider: 'openrouter', model: 'm', key: 'k4'}, fetchImpl), 'A chart');
+  assert.match(JSON.parse(calls.at(-1).options.body).messages[0].content[1].image_url.url, /^data:image\/jpeg;base64,aGk=$/);
+});
+
+test('a voice note is downloaded before it is forwarded, then read on request', async () => {
+  const h = await harness();
+  try {
+    h.link.fetchImpl = async () => ({ok: true, status: 200, json: async () => ({text: 'send me the price'})});
+    h.send({type: 'accounts', accounts: [ACCOUNT]});
+    const client = await until(() => h.clients[0]);
+    client.getMessageById = async id => ({downloadMedia: async () => ({mimetype: 'audio/ogg', data: 'b2dn'})});
+    client.emit('wahgwan_record', rec('v1', '18765550000', '', {type: 'ptt'}));
+    const inbound = await until(() => h.received.find(m => m.type === 'inbound'));
+    assert.equal(inbound.message.media_type, 'ptt');
+    h.send({type: 'media_text', req: 'r1', id: 'v1', kind: 'voice', attempts: [{provider: 'openai', model: 'gpt', key: 'k'}]});
+    assert.deepEqual(await until(() => h.received.find(m => m.req === 'r1')), {type: 'media_done', req: 'r1', ok: true, text: 'send me the price'});
+    h.send({type: 'media_text', req: 'r2', id: 'v1', kind: 'voice', attempts: [{provider: 'openai', model: 'gpt', key: 'k'}]});
+    assert.equal((await until(() => h.received.find(m => m.req === 'r2'))).ok, false, 'bytes are dropped once read');
   } finally { await h.close(); }
 });

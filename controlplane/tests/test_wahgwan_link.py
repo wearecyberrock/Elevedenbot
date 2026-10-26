@@ -52,6 +52,9 @@ class FakeLink:
                     text = '{"name":"Andre","experience_level":"beginner","country":"unknown","communication_style":"brief"}' if profile else self.reply
                     first = message['attempts'][0]
                     self.write(type='inferred', req=message['req'], ok=True, text=text, provider=first['provider'], model=first['model'])
+                elif message['type'] == 'media_text':
+                    self.inferred.append(message)
+                    self.write(type='media_done', req=message['req'], ok=True, text='how much is the course')
                 elif message['type'] == 'send':
                     self.sent.append(message)
                     if self.send_ok is None:
@@ -128,6 +131,16 @@ class LinkEngineTests(unittest.TestCase):
         self.inbound(fake, 'Hi my name is Andre, how much is the mentorship?')
         time.sleep(0.3)
         self.assertEqual(len(fake.sent), 1)
+
+    def test_voice_note_is_transcribed_with_the_clients_key_and_answered(self):
+        fake = self.link()
+        self.inbound(fake, '', identifier='voice-1', media_type='ptt')
+        wait(lambda: fake.sent)
+        media = [m for m in fake.inferred if m['type'] == 'media_text'][0]
+        self.assertEqual((media['kind'], media['attempts'][0]['key']), ('voice', 'sk-fixture-only-123456'))
+        self.assertEqual(self.chat()['messages'][0]['text'], '[Voice note] how much is the course')
+        reply = [m for m in fake.inferred if m['type'] == 'infer'][0]
+        self.assertEqual(reply['messages'][-1]['text'], '[Voice note] how much is the course')
 
     def test_qr_is_shown_only_to_the_owner_scope_and_only_while_fresh(self):
         fake = FakeLink(self.path)
@@ -327,6 +340,7 @@ class OwnerLineTests(LinkEngineTests):
     test_browser_routes_for_link_chats_chat_and_hunt = None
     test_end_to_end_with_the_real_node_link_service = None
     test_deployment_needs_the_numeric_link_uid = None
+    test_voice_note_is_transcribed_with_the_clients_key_and_answered = None
 
     def owner(self, result):
         fake = FakeOwner(self.owner_path, result)

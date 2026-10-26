@@ -140,7 +140,7 @@ class Channel:
                     message = json.loads(line)
                     if not isinstance(message, dict) or not isinstance(message.get('type'), str):
                         raise ValueError('Malformed link message')
-                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] in ('inferred', 'owner_done') else None
+                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] in ('inferred', 'owner_done', 'media_done') else None
                     if reply is not None:
                         box = self.waiters.get(reply)
                         if box:
@@ -349,6 +349,10 @@ class LinkService:
             return
         conversation = 'wa:' + number
         with self._lock(account_id, conversation):
+            kind = {'ptt': 'voice', 'audio': 'voice', 'image': 'image'}.get(message.get('media_type'))
+            if kind and not message.get('from_me'):
+                text = self.media_text(account_id, conversation, identifier, kind, text)
+                message = dict(message, media_type=None)
             if message.get('self'):
                 return self.self_chat(account_id, conversation, number, identifier, text, message.get('timestamp'))
             if message.get('from_me'):
@@ -368,6 +372,19 @@ class LinkService:
             if isinstance(name, str) and name.strip():
                 self.hub.merge_auto_profile(account_id, conversation, {'name': name}, 'whatsapp_name')
             self.decide(account_id, conversation, number, identifier, text, forwarded=bool(message.get('forwarded')))
+
+    def media_text(self, account_id, conversation, identifier, kind, caption):
+        """A voice note or image as text, read with the line owner's own keys."""
+        state = self.hub.engine_context(account_id, conversation)
+        actor = self.scope_actor(state['scope'])
+        attempts = self.attempts(actor, state['bot']) if actor and state['bot'] else []
+        channel = self.connected()
+        result = (channel.request(dict(type='media_text', id=identifier, kind=kind, attempts=attempts), 'req', INFER_TIMEOUT)
+                  if channel and attempts else dict(ok=False))
+        label = 'Voice note' if kind == 'voice' else 'Image'
+        if result.get('ok'):
+            return '[%s] %s%s' % (label, result['text'], ('\n' + caption) if caption.strip() else '')
+        return '[%s, not read%s]%s' % (label, '' if attempts else ': no AI key on this line', (' ' + caption) if caption.strip() else '')
 
     def decide(self, account_id, conversation, number, identifier, text, *, forwarded=False):
         state = self.hub.engine_context(account_id, conversation)

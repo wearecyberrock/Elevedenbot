@@ -79,6 +79,52 @@ async function infer(request, hermes) {
   return {ok: false, error: failed.join('; ') || 'no AI provider configured'};
 }
 
+// Voice notes and images become text before the engine decides anything. These are
+// direct provider calls with the owner's own key (Hermes handles the conversation).
+const MEDIA_LIMIT = 12 * 1024 * 1024;   // base64 characters
+const IMAGE_PROMPT = 'Describe this image for a customer-service assistant in one to three sentences: what it shows, '
+  + 'and any text, amounts, dates or names in it (for example on a payment receipt). Do not guess what is not visible.';
+async function postJson(fetchImpl, url, headers, body) {
+  const response = await fetchImpl(url, {method: 'POST', headers: {'Content-Type': 'application/json', ...headers},
+    body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(INFER_TIMEOUT)});
+  let data; try { data = await response.json(); } catch { data = {}; }
+  if (!response.ok) throw Error('HTTP ' + response.status + (data.error?.message ? ': ' + String(data.error.message).slice(0, 100) : ''));
+  return data;
+}
+async function mediaText(kind, media, attempt, fetchImpl = fetch) {
+  const {provider, model, key} = attempt, mime = media.mimetype.split(';')[0];
+  const gemini = async prompt => (await postJson(fetchImpl, 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
+    {'x-goog-api-key': key}, {contents: [{role: 'user', parts: [{text: prompt}, {inline_data: {mime_type: mime, data: media.data}}]}]}))
+    .candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
+  if (kind === 'voice') {
+    if (provider === 'openai') {
+      const form = new FormData();
+      form.append('model', 'whisper-1');
+      form.append('file', new Blob([Buffer.from(media.data, 'base64')], {type: mime}), 'voice.ogg');
+      const response = await fetchImpl('https://api.openai.com/v1/audio/transcriptions', {method: 'POST', headers: {Authorization: 'Bearer ' + key},
+        body: form, redirect: 'error', signal: AbortSignal.timeout(INFER_TIMEOUT)});
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw Error('HTTP ' + response.status);
+      return data.text;
+    }
+    if (provider === 'gemini') return gemini('Transcribe this voice note exactly, in its own language. Return only the transcript.');
+    throw Error(provider + ' cannot transcribe voice');
+  }
+  if (provider === 'openai' || provider === 'openrouter') {
+    const url = provider === 'openai' ? 'https://api.openai.com/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions';
+    const data = await postJson(fetchImpl, url, {Authorization: 'Bearer ' + key}, {model, max_tokens: 300, messages: [{role: 'user', content: [
+      {type: 'text', text: IMAGE_PROMPT}, {type: 'image_url', image_url: {url: 'data:' + mime + ';base64,' + media.data}}]}]});
+    return data.choices?.[0]?.message?.content;
+  }
+  if (provider === 'anthropic') {
+    const data = await postJson(fetchImpl, 'https://api.anthropic.com/v1/messages', {'x-api-key': key, 'anthropic-version': '2023-06-01'},
+      {model, max_tokens: 300, messages: [{role: 'user', content: [{type: 'image', source: {type: 'base64', media_type: mime, data: media.data}}, {type: 'text', text: IMAGE_PROMPT}]}]});
+    return (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+  }
+  if (provider === 'gemini') return gemini(IMAGE_PROMPT);
+  throw Error('unsupported provider');
+}
+
 // Installed in the WhatsApp Web page. The library only reports messages flagged
 // isNewMsg, which current WhatsApp Web no longer sets, so we watch new messages
 // by time, resolve @lid ids to phone numbers and recognise the owner's self chat.
@@ -117,8 +163,9 @@ const WATCH = async since => {
 };
 
 class Link {
-  constructor({socketPath, stateDir, makeClient, toDataURL, hermes}) {
-    Object.assign(this, {socketPath, stateDir, makeClient, toDataURL, hermes});
+  constructor({socketPath, stateDir, makeClient, toDataURL, hermes, fetchImpl = fetch}) {
+    Object.assign(this, {socketPath, stateDir, makeClient, toDataURL, hermes, fetchImpl});
+    this.media = new Map();     // message id -> {mimetype, data, at}: held 10 minutes for the engine
     this.seen = new Set();      // message ids already forwarded
     this.clients = new Map();   // account -> {client, ready, number, stopping}
     this.pending = new Map();   // account -> [{to, text}] sends not yet echoed
@@ -166,6 +213,8 @@ class Link {
       await this.stop(message.account, {logout: true});
     } else if (message.type === 'send') {
       this.write({type: 'sent', op: message.op, ...await this.send(message)});
+    } else if (message.type === 'media_text') {
+      this.write({type: 'media_done', req: message.req, ...await this.describe(message)});
     } else if (message.type === 'infer') {
       this.write({type: 'inferred', req: message.req, ...await infer(message, this.hermes)});
     }
@@ -269,6 +318,38 @@ class Link {
       if (index >= 0) { const [marker] = queue.splice(index, 1); this.ours.add(record.id); marker.seen?.(record.id); return; }
     }
     if (!DIGITS.test(record.pn || '')) { log('inbound_skipped', {account, reason: 'no phone number', via: record.via}); return; }
+    if (['ptt', 'audio', 'image'].includes(record.type) && !(record.fromMe && !record.self)) {
+      // Fetch the bytes now, while WhatsApp Web still has them; forward when done.
+      this.fetchMedia(account, record.id).finally(() => this.forward(account, record));
+      return;
+    }
+    this.forward(account, record);
+  }
+
+  async fetchMedia(account, id) {
+    try {
+      const message = await this.clients.get(account)?.client.getMessageById(id);
+      const media = message && await message.downloadMedia();
+      if (media?.data && media.data.length <= MEDIA_LIMIT) this.media.set(id, {mimetype: media.mimetype || '', data: media.data, at: Date.now()});
+    } catch (error) { log('media_failed', {account, error: error.message}); }
+    for (const [key, value] of this.media) if (Date.now() - value.at > 600000) this.media.delete(key);
+  }
+
+  async describe({id, kind, attempts}) {
+    const media = this.media.get(id);
+    if (!media) return {ok: false, error: 'media not available'};
+    const failed = [];
+    for (const attempt of (attempts || []).slice(0, 3)) {
+      try {
+        const text = await mediaText(kind, media, attempt, this.fetchImpl);
+        if (typeof text === 'string' && text.trim()) { this.media.delete(id); return {ok: true, text: text.trim().slice(0, 3000)}; }
+        failed.push(attempt.provider + ': empty');
+      } catch (error) { failed.push(attempt.provider + ': ' + error.message.slice(0, 100)); }
+    }
+    return {ok: false, error: failed.join('; ') || 'no provider can read this'};
+  }
+
+  forward(account, record) {
     const kind = record.self ? 'self' : record.fromMe ? 'phone' : 'inbound';
     log('forwarded', {account, kind, via: record.via});
     this.write({type: 'inbound', account, message: {
@@ -310,7 +391,7 @@ class Link {
   }
 }
 
-module.exports = {Link, HermesPool, infer, turns, WATCH};
+module.exports = {Link, HermesPool, infer, turns, WATCH, mediaText};
 
 if (require.main === module) {
   const {Client, LocalAuth} = require('whatsapp-web.js');
