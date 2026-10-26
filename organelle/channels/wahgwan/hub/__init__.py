@@ -90,7 +90,8 @@ class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, Hold
                 info = path.lstat()
             except FileNotFoundError:
                 continue
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            # A journal SQLite is deleting right now has no links; only extra links are a risk.
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
                 raise ValueError('Database files must be regular private files without links')
 
     @contextmanager
