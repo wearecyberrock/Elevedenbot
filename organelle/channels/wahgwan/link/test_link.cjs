@@ -202,3 +202,15 @@ test('a voice note is downloaded before it is forwarded, then read on request', 
     assert.equal((await until(() => h.received.find(m => m.req === 'r2'))).ok, false, 'bytes are dropped once read');
   } finally { await h.close(); }
 });
+
+test('when sendMessage returns nothing (an @lid chat), the echo provides the id', async () => {
+  const h = await harness();
+  try {
+    h.send({type: 'accounts', accounts: [ACCOUNT]});
+    const client = await until(() => h.clients[0]);
+    client.emit('ready');
+    client.sendMessage = async (to, text) => { setTimeout(() => client.emit('wahgwan_record', rec('lid-echo', to.split('@')[0], text, {fromMe: true, self: true})), 30); return undefined; };
+    h.send({type: 'send', op: 'lid', account: ACCOUNT, to: '18765550100', text: 'hello me'});
+    assert.deepEqual(await until(() => h.received.find(m => m.op === 'lid')), {type: 'sent', op: 'lid', ok: true, provider_id: 'lid-echo'});
+  } finally { await h.close(); }
+});

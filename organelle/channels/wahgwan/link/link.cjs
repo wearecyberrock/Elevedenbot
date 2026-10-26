@@ -11,6 +11,7 @@ const MAX_LINE = 2 * 1024 * 1024;
 const INFER_TIMEOUT = 60000;   // one Hermes turn
 const RESTART_DELAY = 15000;
 const CHECK_INTERVAL = 15000;
+const ECHO_WAIT = 10000;
 const ACCOUNT = /^[0-9a-f]{32}$/;
 const DIGITS = /^[1-9][0-9]{6,14}$/;
 
@@ -370,7 +371,9 @@ class Link {
     try {
       // An attachment goes as WhatsApp media with the text as its caption.
       const body = image ? new (require('whatsapp-web.js').MessageMedia)(image.mimetype, image.data, image.filename) : text;
-      const sent = await Promise.race([entry.client.sendMessage(to + '@c.us', body, image && text ? {caption: text} : {}), echoed]);
+      let sent = await Promise.race([entry.client.sendMessage(to + '@c.us', body, image && text ? {caption: text} : {}), echoed]);
+      // For @lid chats (self chat and many contacts) sendMessage returns nothing; the echo carries the id.
+      if (!sent?.id?._serialized) sent = await Promise.race([echoed, new Promise(resolve => setTimeout(resolve, ECHO_WAIT).unref())]);
       const id = sent?.id?._serialized;
       if (!id) return {ok: false, definite: false, error: 'no message id'};
       this.ours.add(id);
@@ -414,3 +417,4 @@ if (require.main === module) {
   }).start();
   for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => link.close().finally(() => process.exit(0)));
 }
+
