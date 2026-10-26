@@ -732,6 +732,15 @@ class AgentTests(LinkEngineTests):
         self.service.agent_response(self.client, 'DELETE', 'agent/tool-keys/AGENTMAIL_API_KEY', {}, {})
         self.assertEqual(self.store.tool_env(self.client['id']), {})
 
+    def test_app_connections_are_off_until_an_admin_switches_them_on(self):
+        self.assertNotIn('connections', self.hub.agent_settings(self.client)['toolsets'])
+        with self.assertRaises(ValueError):
+            self.hub.set_agent_settings(self.client, dict(toolsets=['web', 'connections']))
+        creator = self.store.developer()
+        scope = self.hub.agent_settings(self.client)['scope']
+        self.hub.set_agent_settings(creator, dict(toolsets=['web', 'connections']), scope)
+        self.assertEqual(self.hub.agent_settings(self.client)['toolsets'], ['web', 'connections'])
+
     def test_schedule_times_are_local_and_move_forward(self):
         import datetime
         nxt = self.hub.next_run

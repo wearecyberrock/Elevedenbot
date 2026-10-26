@@ -23,9 +23,10 @@ AUTO_FIELDS = {
 CHAT_PAGE = 300
 # Assimilis agent for clients: the tools they get unless an admin changes it. Host and
 # owner powers (computer use, delegation, connections) are never offered to clients.
-# 'mcp' = the workspace's own MCP servers.
+# 'mcp' = the workspace's own MCP servers; 'connections' = Hermes' hosted app connectors (Notion, Slack,
+# Shopify, Calendly, Stripe, …) through Nous, off unless an admin switches it on.
 AGENT_TOOLSETS = ('web', 'browser', 'file', 'code_execution', 'terminal', 'vision', 'image_gen', 'video_gen', 'tts', 'stt',
-                  'skills', 'todo', 'memory', 'session_search', 'cronjob', 'mcp')
+                  'skills', 'todo', 'memory', 'session_search', 'cronjob', 'mcp', 'connections')
 AGENT_DEFAULTS = dict(enabled=True, provider=None, model='', fallbacks=[], mcp_servers={},
                       toolsets=['web', 'browser', 'file', 'code_execution', 'terminal', 'vision', 'image_gen', 'video_gen',
                                 'tts', 'stt', 'skills', 'todo', 'memory', 'session_search', 'mcp'])

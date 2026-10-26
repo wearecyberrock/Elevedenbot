@@ -23,8 +23,10 @@ URLS = {'openai': 'https://api.openai.com/v1', 'openrouter': 'https://openrouter
         'gemini': 'https://generativelanguage.googleapis.com/v1beta/openai'}
 KEY_ENV = {'openai': 'OPENAI_API_KEY', 'openrouter': 'OPENROUTER_API_KEY', 'anthropic': 'ANTHROPIC_API_KEY',
            'gemini': 'GEMINI_API_KEY'}
-# Never available to a client, whatever the policy says: host and owner powers.
-DENIED = {'computer_use', 'delegation', 'kanban', 'connections', 'yuanbao', 'x_search'}
+# Never available to a client, whatever the policy says: host and owner powers. ('connections', Hermes'
+# hosted app connectors through Nous, is allowed when an admin switches it on for the workspace; each
+# workspace's Hermes home gets its own free-tier Nous identity, so accounts never mix.)
+DENIED = {'computer_use', 'delegation', 'kanban', 'yuanbao', 'x_search'}
 # Tool keys never override how this sandbox itself runs.
 RESERVED_ENV = ('HOME', 'HERMES_', 'XDG_', 'PATH', 'PYTHON', 'LD_', 'TMPDIR', 'SUDO', 'TOOL_GATEWAY', 'CONNECTOR_GATEWAY')
 # Command-line tools Assimilis installs for skills (agentmail, …), read-only inside the sandbox.

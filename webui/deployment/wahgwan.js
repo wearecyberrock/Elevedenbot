@@ -901,7 +901,7 @@
  });
  $('agent-text')?.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();$('agent-form').requestSubmit();}});
  // Creators and admins: which tools each workspace's agent may use.
- const agentTools=['web','browser','file','code_execution','terminal','vision','image_gen','video_gen','tts','stt','skills','todo','memory','session_search','cronjob','mcp'];  // same as hub AGENT_TOOLSETS
+ const agentTools=['web','browser','file','code_execution','terminal','vision','image_gen','video_gen','tts','stt','skills','todo','memory','session_search','cronjob','mcp','connections'];  // same as hub AGENT_TOOLSETS
  async function loadAgentPolicy(box){
   try{const {workspaces}=await api('assimilis/agent/workspaces');box.replaceChildren(el('h2','Client agents'),el('p','Tools each workspace’s Assimilis may use. Every agent runs in its own locked-down sandbox and can never change this server.','muted'));
    for(const w of workspaces){
