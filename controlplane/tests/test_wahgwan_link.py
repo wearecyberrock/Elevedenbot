@@ -543,6 +543,7 @@ class ClientAssistantTests(LinkEngineTests):
         fake = self.link(reply='Two chats today; Dre is waiting on a price.')
         self.inbound(fake, 'Hi my name is Andre, how much?', identifier='c1')
         wait(lambda: len(fake.sent) == 1)
+        wait(lambda: self.chat()['profile'].get('name') == 'Andre')  # the stated name replaces the WhatsApp name 'Dre'
         fake.write(type='inbound', account=self.account['id'], message=dict(id='self-1', number='+18765550100', text='Who wrote today?',
                                                                             timestamp=int(time.time()), self=True))
         wait(lambda: len(fake.sent) == 2)
