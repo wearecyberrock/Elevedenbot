@@ -48,6 +48,7 @@ def main():
         account = hub.create_account(client, dict(label='BURMONTE line', channel='whatsapp', connection_mode='qr'))
         bot = hub.create_bot(client, dict(account_id=account['id'], label='BURMONTE sales', playbook='Synthetic playbook.'))
         link = LinkService(store, hub, socket_path=root / 'unused.sock', link_uid=os.getuid())
+        link.google_client_path = str(root / 'google-client.json')
         now, counter = int(time.time()), [0]
 
         def inbound(number, text, reply=None, name=None):
@@ -83,6 +84,10 @@ def main():
             path = env['PATH_INFO']
             if path == '/__fixture/login':
                 start('200 OK', [('Set-Cookie', 'assimilis_session=' + store.session(client['id']) + '; HttpOnly; Secure; SameSite=Strict; Path=/'),
+                                 ('Content-Type', 'application/json')])
+                return [b'{}']
+            if path == '/__fixture/login-creator':
+                start('200 OK', [('Set-Cookie', 'assimilis_session=' + store.session(store.developer()['id']) + '; HttpOnly; Secure; SameSite=Strict; Path=/'),
                                  ('Content-Type', 'application/json')])
                 return [b'{}']
             if path == '/__fixture/inbound' and env['REQUEST_METHOD'] == 'POST':

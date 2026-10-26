@@ -176,3 +176,27 @@ test('a client adds a daily Assimilis schedule and sees when it runs next', asyn
  await p.waitForFunction(() => /No schedules yet/.test(document.querySelector('#schedule-list').textContent));
  await p.close();
 });
+
+test('the creator saves the Google client once, then a client chooses what Assimilis may use', async () => {
+ const ctx = await browser.createBrowserContext(); const p = await ctx.newPage();
+ p.setDefaultTimeout(8000); await p.setViewport({width: 1280, height: 1000});
+ await p.goto(info.origin + '/__fixture/login-creator'); await p.goto(info.origin + '/wahgwan');
+ await p.waitForFunction(() => document.body.dataset.ready === 'true');
+ await p.click('#nav [data-view=system]');
+ await p.waitForSelector('#google-client-form');
+ assert.match(await p.$eval('#google-setup', e => e.textContent), /https:\/\/elevedenbot\.tech\/wahgwan-oauth-callback/);
+ await p.type('#google-client-id', '123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com');
+ await p.type('#google-client-secret', 'GOCSPX-fixture-secret-value-0001');
+ await p.click('#google-client-form button[type=submit]');
+ await p.waitForFunction(() => /Google is set up/.test(document.querySelector('#google-setup').textContent));
+ assert.doesNotMatch(await p.content(), /GOCSPX-fixture/, 'the secret is never shown again');
+ await ctx.close();
+ const c = await browser.createBrowserContext().then(x => x.newPage()); c.setDefaultTimeout(8000);
+ await c.goto(info.origin + '/__fixture/login'); await c.goto(info.origin + '/wahgwan');
+ await c.waitForFunction(() => document.body.dataset.ready === 'true');
+ await c.click('#nav [data-view=agent]');
+ await c.waitForSelector('#agent-google input[data-part=gmail]');
+ assert.deepEqual(await c.$$eval('#agent-google input[data-part]', es => es.map(e => e.dataset.part)), ['documents', 'gmail', 'calendar']);
+ assert.equal(await c.$('#google-setup'), null, 'clients never see the Google client setup');
+ await c.close();
+});

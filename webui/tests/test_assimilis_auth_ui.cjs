@@ -200,3 +200,10 @@ test('a business owner invites staff for their own business only',async()=>{
  await f.page.click('#close-token'); assert.equal(await f.page.$eval('#issued-token',e=>e.value),'');
  }finally{await f.close();}
 });
+
+test('privacy page names the Google Limited Use policy and loads with no script',async()=>{
+ const html=fs.readFileSync(path.join(root,'privacy.html'),'utf8');
+ assert.match(html,/Google API Services User Data Policy/);assert.match(html,/Limited Use/);
+ assert.doesNotMatch(html,/<script/i,'a static page: no script');
+ assert.doesNotMatch(html,/@[a-z0-9-]+\.[a-z]/i,'no personal email published without asking');
+});

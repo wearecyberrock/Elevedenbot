@@ -37,10 +37,24 @@ CLIENT_MARK = 'Wha Gwan · '
 # Google for each workspace's Assimilis: Gmail, Calendar, Drive, Docs, Sheets and Slides.
 GOOGLE_CLIENT = '/var/lib/assimilis-controlplane/google-client.json'
 GOOGLE_REDIRECT = 'https://elevedenbot.tech/wahgwan-oauth-callback'
-GOOGLE_SCOPES = ('openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send',
-                 'https://www.googleapis.com/auth/calendar', 'https://www.googleapis.com/auth/drive.file',
-                 'https://www.googleapis.com/auth/documents', 'https://www.googleapis.com/auth/spreadsheets',
-                 'https://www.googleapis.com/auth/presentations')
+GOOGLE_ORIGIN = 'https://elevedenbot.tech'
+_G = 'https://www.googleapis.com/auth/'
+# What a client may grant. 'files' is always included: Docs, Sheets and Slides that Assimilis
+# creates (Google's non-sensitive drive.file, so no warning screen). The rest are opt-in and
+# show Google's unverified-app screen until the app is verified.
+GOOGLE_PARTS = {
+    'files': ('openid', 'email', _G + 'drive.file'),
+    'documents': (_G + 'documents', _G + 'spreadsheets', _G + 'presentations'),
+    'gmail': (_G + 'gmail.readonly', _G + 'gmail.send'),
+    'calendar': (_G + 'calendar',),
+}
+GOOGLE_CLIENT_ID = re.compile(r'[0-9]{6,30}-[a-z0-9]{20,64}\.apps\.googleusercontent\.com')
+GOOGLE_SECRET = re.compile(r'[A-Za-z0-9_-]{20,80}')
+
+
+def google_parts(scopes):
+    granted = set(scopes or [])
+    return [part for part, wanted in GOOGLE_PARTS.items() if set(wanted) - {'openid', 'email'} <= granted]
 # The old ElevEden bot may share a line while it is retired: its replies and its
 # cmd… commands are never requests to us (and answering them would ping-pong).
 # Assimilis is the identity; which agent or model answered is shown only when asked.
@@ -397,6 +411,33 @@ class LinkService:
             pass
         return None
 
+    def google_client_response(self, actor, method, body):
+        """Creator only: the Google OAuth client every workspace's Connect Google uses."""
+        if self.hub._identity(actor).get('role') != 'developer':
+            raise PermissionError('Only the creator sets up Google')
+        path = Path(self.google_client_path)
+        if method == 'POST':
+            if set(body) != {'client_id', 'client_secret'} or not isinstance(body['client_id'], str) or not isinstance(body['client_secret'], str):
+                raise ValueError('Client ID and client secret required')
+            client_id, secret = body['client_id'].strip(), body['client_secret'].strip()
+            if not GOOGLE_CLIENT_ID.fullmatch(client_id):
+                raise ValueError('That does not look like a Google client ID (it ends in .apps.googleusercontent.com)')
+            if not GOOGLE_SECRET.fullmatch(secret):
+                raise ValueError('That does not look like a Google client secret')
+            temp = path.with_name('.google-client.tmp')
+            descriptor = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(descriptor, 'w') as stream:
+                json.dump(dict(client_id=client_id, client_secret=secret, saved_at=time.time()), stream)
+            os.replace(temp, path)
+        elif method == 'DELETE':
+            path.unlink(missing_ok=True)
+        elif method != 'GET':
+            return 405, {'error': 'method_not_allowed'}
+        client = self.google_client()
+        # The secret never goes back to the browser.
+        return 200, {'client': dict(configured=bool(client), client_id=(client or {}).get('client_id'),
+                                    redirect_uri=GOOGLE_REDIRECT, origin=GOOGLE_ORIGIN)}
+
     def runner(self, kind, actor, **extra):
         with self.channel_lock:
             channel = self.agents_channel
@@ -411,7 +452,9 @@ class LinkService:
         client = self.google_client()
         if action == '' and method == 'GET':
             status = self.runner('google_status', actor) if client and self.agents_channel else {}
-            return 200, {'google': dict(configured=bool(client), connected=bool(status.get('connected')), scopes=status.get('scopes') or [])}
+            scopes = status.get('scopes') or []
+            return 200, {'google': dict(configured=bool(client), connected=bool(status.get('connected')), scopes=scopes,
+                                        parts=google_parts(scopes) if status.get('connected') else [])}
         if method != 'POST':
             return 405, {'error': 'method_not_allowed'}
         if not client:
@@ -419,11 +462,15 @@ class LinkService:
         now = time.time()
         self.google_pending = {k: v for k, v in self.google_pending.items() if v['expires'] > now}
         if action == 'start':
+            parts = body.get('parts', ['files']) if isinstance(body, dict) else None
+            if not isinstance(parts, list) or not set(parts) <= set(GOOGLE_PARTS) or set(body) - {'parts'}:
+                raise ValueError('Choose files, documents, gmail and/or calendar')
+            scopes = [scope for part in GOOGLE_PARTS if part == 'files' or part in parts for scope in GOOGLE_PARTS[part]]
             state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
             challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')
             self.google_pending[state] = dict(user=actor['id'], scope=self.hub._scope(actor), verifier=verifier, expires=now + 600)
             url = 'https://accounts.google.com/o/oauth2/v2/auth?' + urllib.parse.urlencode(dict(
-                client_id=client['client_id'], redirect_uri=GOOGLE_REDIRECT, response_type='code', scope=' '.join(GOOGLE_SCOPES),
+                client_id=client['client_id'], redirect_uri=GOOGLE_REDIRECT, response_type='code', scope=' '.join(scopes),
                 state=state, code_challenge=challenge, code_challenge_method='S256', access_type='offline', prompt='consent',
                 include_granted_scopes='true'))
             return 200, {'authorization_url': url}
@@ -437,7 +484,7 @@ class LinkService:
             result = self.runner('google_exchange', actor, code=body['code'], verifier=pending['verifier'], client_id=client['client_id'],
                                  client_secret=client['client_secret'], redirect_uri=GOOGLE_REDIRECT)
             return (200 if result.get('ok') else 502), {'google': dict(connected=bool(result.get('ok')), scopes=result.get('scopes') or [],
-                                                                     error=result.get('error'))}
+                                                                     parts=google_parts(result.get('scopes')), error=result.get('error'))}
         if action == 'disconnect':
             self.runner('google_disconnect', actor)
             return 200, {'google': dict(configured=True, connected=False, scopes=[])}
@@ -445,6 +492,8 @@ class LinkService:
 
     def agent_response(self, actor, method, resource, query, body):
         """Browser routes under /v1/assimilis/."""
+        if resource == 'agent/google-client':
+            return self.google_client_response(actor, method, body)
         if resource == 'agent/google' or resource.startswith('agent/google/'):
             return self.google_response(actor, method, resource[len('agent/google'):].lstrip('/'), body)
         if resource == 'agent/settings':

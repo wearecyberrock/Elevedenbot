@@ -703,6 +703,32 @@
   if(!tbody.children.length)box.append(el('p','No client workspaces yet.','muted'));
   const requests=el('section');requests.id='owner-requests';box.prepend(requests);loadRequests();
   const policy=el('section');policy.id='agent-policy';requests.after(policy);loadAgentPolicy(policy);
+  if(user?.role==='developer'){const google=el('section');google.id='google-setup';policy.after(google);loadGoogleSetup(google);}
+ }
+ // Creator only: the Google OAuth client behind every workspace's Connect Google.
+ async function loadGoogleSetup(box){
+  try{const {client}=await api('assimilis/agent/google-client');box.replaceChildren(el('h2','Google setup'));
+   box.append(el('p',client.configured?'Google is set up. Client ID: '+client.client_id:'Not set up yet. Clients cannot connect Google until this is done.',client.configured?'':'muted'));
+   const steps=el('ol',undefined,'setup-steps');
+   for(const step of ['Open console.cloud.google.com, sign in with the Google account that should own Assimilis, and create a project (for example “Assimilis”).',
+    'APIs & Services → Library: enable Gmail API, Google Calendar API, Google Drive API, Google Docs API, Google Sheets API and Google Slides API.',
+    'Google Auth Platform → Branding: app name “Assimilis”, your support email, home page '+client.origin+'/assimilis-privacy, privacy policy '+client.origin+'/assimilis-privacy, authorised domain elevedenbot.tech.',
+    'Audience: User type External. Publish the app (In production), so tokens do not expire every 7 days.',
+    'Clients → Create client → Web application. Authorised JavaScript origin and redirect URI are below. Create, then paste the client ID and secret here.'])steps.append(el('li',step));
+   box.append(steps);
+   for(const [label,value] of [['Authorised JavaScript origin',client.origin],['Authorised redirect URI',client.redirect_uri]]){
+    const row=el('p',undefined,'copy-row');const code=el('code',value);const copy=el('button','Copy');copy.type='button';
+    copy.onclick=async()=>{try{await navigator.clipboard.writeText(value);copy.textContent='Copied';}catch{copy.textContent='Select and copy';}};
+    row.append(el('strong',label+': '),code,copy);box.append(row);
+   }
+   const form=el('form');form.id='google-client-form';
+   const id=field(form,'Client ID','google-client-id');id.maxLength=200;id.placeholder='…apps.googleusercontent.com';
+   const secret=field(form,'Client secret (saved once, never shown again)','google-client-secret');secret.type='password';secret.autocomplete='new-password';secret.maxLength=100;
+   const save=el('button',client.configured?'Replace Google client':'Save Google client','primary');save.type='submit';form.append(save);
+   form.onsubmit=async event=>{event.preventDefault();try{await api('assimilis/agent/google-client','POST',{client_id:id.value.trim(),client_secret:secret.value.trim()});secret.value='';await loadGoogleSetup(box);}catch(error){secret.value='';report(error);}};
+   box.append(form);
+   if(client.configured){const remove=el('button','Remove Google client');remove.type='button';remove.onclick=async()=>{if(!confirm('Remove the Google client? Clients will not be able to connect Google until it is set up again.'))return;try{await api('assimilis/agent/google-client','DELETE',{});await loadGoogleSetup(box);}catch(error){report(error);}};box.append(remove);}
+  }catch(error){if(error.status!==404)report(error);}
  }
 
 
@@ -792,15 +818,22 @@
   const box=$('agent-google');if(!box)return;
   try{const {google}=await api('assimilis/agent/google');box.replaceChildren(el('h3','Google'));
    if(!google.configured){box.append(el('p','Google is not set up on this server yet. Ask your administrator.','muted'));return;}
-   box.append(el('p',google.connected?'Connected. Assimilis can work with your Gmail, Calendar, Drive, Docs, Sheets and Slides.':'Connect Google so Assimilis can read and send Gmail, manage Calendar, and create Docs, Sheets and Slides in your Drive.','muted'));
-   const button=el('button',google.connected?'Disconnect Google':'Connect Google',google.connected?'':'primary');button.type='button';button.id='agent-google-button';
+   const names={files:'Docs, Sheets and Slides that Assimilis makes',documents:'all your Docs, Sheets and Slides',gmail:'Gmail (read and send)',calendar:'Calendar'};
+   box.append(el('p',google.connected?'Connected. Assimilis can use: '+(google.parts.length?google.parts.map(p=>names[p]).join(', '):'your Google files')+'.':'Choose what Assimilis may use in your Google account. You can change it later.','muted'));
+   const choices=el('fieldset',undefined,'google-parts');choices.append(el('legend',google.connected?'Change access':'Access'));
+   const always=el('label');const base=el('input');base.type='checkbox';base.checked=true;base.disabled=true;always.append(base,' '+names.files+' (always)');choices.append(always);
+   for(const part of ['documents','gmail','calendar']){const label=el('label');const box2=el('input');box2.type='checkbox';box2.dataset.part=part;box2.checked=google.parts.includes(part);label.append(box2,' '+names[part]);choices.append(label);}
+   choices.append(el('p','Gmail, Calendar and all-documents access show a Google “unverified app” screen until Google verifies Assimilis: choose Advanced, then continue.','muted'));
+   box.append(choices);
+   const button=el('button',google.connected?'Update access':'Connect Google','primary');button.type='button';button.id='agent-google-button';
    button.onclick=async()=>{try{
-    if(google.connected){await api('assimilis/agent/google/disconnect','POST',{});return loadGoogle();}
-    const {authorization_url}=await api('assimilis/agent/google/start','POST',{});const url=new URL(authorization_url);
+    const parts=['files',...[...choices.querySelectorAll('input[data-part]:checked')].map(i=>i.dataset.part)];
+    const {authorization_url}=await api('assimilis/agent/google/start','POST',{parts});const url=new URL(authorization_url);
     if(url.origin!=='https://accounts.google.com')throw Error('Unexpected sign-in address.');
     sessionStorage.setItem('wahgwan.oauth.context',JSON.stringify({flow:'assimilis-google',principal_id:user.id}));oauthDeparture=true;location.assign(url.href);
    }catch(error){report(error);}};
    box.append(button);
+   if(google.connected){const off=el('button','Disconnect Google');off.type='button';off.id='agent-google-disconnect';off.onclick=async()=>{try{await api('assimilis/agent/google/disconnect','POST',{});loadGoogle();}catch(error){report(error);}};box.append(off);}
   }catch(error){if(error.status!==404)report(error);}
  }
  $('agent-form')?.addEventListener('submit',async event=>{

@@ -650,6 +650,29 @@ class AgentTests(LinkEngineTests):
         self.assertIn('spending.xlsx', link.sent[0]['text'])
         self.assertEqual([m['source'] for m in self.hub.agent_messages(self.client)], ['whatsapp', 'whatsapp'])
 
+    def test_only_the_creator_sets_up_the_google_client_and_the_secret_never_comes_back(self):
+        import stat
+        self.service.google_client_path = str(self.path.parent / 'google-client.json')
+        creator = self.store.developer()
+        with self.assertRaises(PermissionError):
+            self.service.agent_response(self.client, 'GET', 'agent/google-client', {}, {})
+        self.assertEqual(self.service.agent_response(creator, 'GET', 'agent/google-client', {}, {})[1]['client']['configured'], False)
+        for bad in (dict(client_id='nope', client_secret='GOCSPX-abcdefghijklmnopqrstuv'),
+                    dict(client_id='123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com', client_secret='x'),
+                    dict(client_id='123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com')):
+            with self.assertRaises(ValueError):
+                self.service.agent_response(creator, 'POST', 'agent/google-client', {}, bad)
+        good = dict(client_id='123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com', client_secret='GOCSPX-abcdefghijklmnopqrstuv')
+        status, data = self.service.agent_response(creator, 'POST', 'agent/google-client', {}, good)
+        self.assertEqual((status, data['client']['configured'], data['client']['client_id']), (200, True, good['client_id']))
+        self.assertEqual(data['client']['redirect_uri'], 'https://elevedenbot.tech/wahgwan-oauth-callback')
+        self.assertNotIn('GOCSPX', json.dumps(data))
+        self.assertEqual(stat.S_IMODE(Path(self.service.google_client_path).stat().st_mode), 0o600)
+        self.assertEqual(self.service.google_client()['client_secret'], good['client_secret'])
+        self.assertEqual(self.service.agent_response(self.client, 'GET', 'agent/google', {}, {})[1]['google']['configured'], True)
+        self.service.agent_response(creator, 'DELETE', 'agent/google-client', {}, {})
+        self.assertIsNone(self.service.google_client())
+
     def test_google_sign_in_is_bound_to_the_person_who_started_it(self):
         from urllib.parse import urlparse, parse_qs
         fake = self.parallel()
@@ -662,7 +685,14 @@ class AgentTests(LinkEngineTests):
         url = self.service.agent_response(self.client, 'POST', 'agent/google/start', {}, {})[1]['authorization_url']
         query = parse_qs(urlparse(url).query)
         self.assertEqual((urlparse(url).netloc, query['code_challenge_method'], query['access_type']), ('accounts.google.com', ['S256'], ['offline']))
-        self.assertIn('https://www.googleapis.com/auth/spreadsheets', query['scope'][0])
+        self.assertEqual(query['scope'][0], 'openid email https://www.googleapis.com/auth/drive.file', 'by default only files Assimilis makes')
+        chosen = self.service.agent_response(self.client, 'POST', 'agent/google/start', {}, dict(parts=['gmail', 'documents']))[1]['authorization_url']
+        scope = parse_qs(urlparse(chosen).query)['scope'][0].split()
+        self.assertIn('https://www.googleapis.com/auth/spreadsheets', scope)
+        self.assertIn('https://www.googleapis.com/auth/gmail.send', scope)
+        self.assertNotIn('https://www.googleapis.com/auth/calendar', scope)
+        with self.assertRaises(ValueError):
+            self.service.agent_response(self.client, 'POST', 'agent/google/start', {}, dict(parts=['drive_everything']))
         state = query['state'][0]
         self.assertEqual(len(state), 43, 'the callback page accepts exactly this shape')
         intruder = self.store.create_user(self.store.developer(), dict(username='intruder', role='client', tenant_id='other', password='Fixture-password-only'))

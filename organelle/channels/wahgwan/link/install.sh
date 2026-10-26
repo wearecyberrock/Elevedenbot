@@ -34,6 +34,9 @@ install -m 644 "$here/deploy/assimilis-owner-agent.service" /etc/systemd/system/
 install -m 644 "$here/deploy/assimilis-parallel.service" /etc/systemd/system/assimilis-parallel.service
 # Document, spreadsheet and slide libraries for the agents' skills (Assimilis runtime).
 "$venv/bin/python" -m pip install -q --disable-pip-version-check python-docx openpyxl python-pptx pypdf reportlab >/dev/null
+# Google Workspace skill (Gmail, Calendar, Drive, Docs, Sheets, Slides): the versions Hermes pins.
+"$venv/bin/python" -m pip install -q --disable-pip-version-check google-api-python-client==2.194.0 google-auth==2.55.1 \
+  google-auth-oauthlib==1.3.1 google-auth-httplib2==0.3.1 >/dev/null
 install -d -m 755 /etc/systemd/system/assimilis-accounts.service.d
 { cat "$here/deploy/accounts-link.conf"; echo "Environment=ASSIMILIS_WAHGWAN_LINK_UID=$(id -u assimilis-link)"; } > /etc/systemd/system/assimilis-accounts.service.d/wahgwan-link.conf
 chmod 644 /etc/systemd/system/assimilis-accounts.service.d/wahgwan-link.conf
