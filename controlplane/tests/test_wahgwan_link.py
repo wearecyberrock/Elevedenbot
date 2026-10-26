@@ -347,9 +347,11 @@ class OwnerLineTests(LinkEngineTests):
         self.assertEqual((request['type'], request['text'], request['who'], request['act']), ('owner_turn', 'how are the servers?', 'SHAKIRCREATOR', False))
         self.assertEqual(fake.sent[0]['to'], '18765550100')
         self.assertEqual(fake.sent[0]['text'], 'Assimilis · claude (after hermes, agy failed)\nAll services are up.')
-        # Our reply coming back into the self chat is not a new request.
+        # Our reply coming back into the self chat is not a new request, and neither is the old bot.
         self.own(fake, fake.sent[0]['text'], 'self-echo')
-        time.sleep(0.3)
+        self.own(fake, '[Eden] [Hermes] Received.', 'old-bot')
+        self.own(fake, 'cmdshut', 'old-bot-command')
+        time.sleep(0.4)
         self.assertEqual(len(agents.inferred), 1)
 
     def test_system_requests_wait_for_approval_in_the_workspace(self):

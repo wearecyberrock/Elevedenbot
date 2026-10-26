@@ -136,3 +136,16 @@ test('AI turns go through Hermes: main provider, then fallbacks, reporting which
   assert.equal(none.ok, false);
   assert.deepEqual(turns([{role: 'assistant', text: 'x'}]), []);
 });
+
+test('a send counts as accepted as soon as its echo appears, even if sendMessage is slow', async () => {
+  const h = await harness();
+  try {
+    h.send({type: 'accounts', accounts: [ACCOUNT]});
+    const client = await until(() => h.clients[0]);
+    client.emit('ready');
+    client.sendMessage = (to, text) => { setTimeout(() => client.emit('wahgwan_record', rec('echo-1', to.split('@')[0], text, {fromMe: true, self: true})), 20); return new Promise(() => {}); };
+    h.send({type: 'send', op: 'slow', account: ACCOUNT, to: '18765550100', text: 'Assimilis · hermes\nok'});
+    assert.deepEqual(await until(() => h.received.find(m => m.op === 'slow')), {type: 'sent', op: 'slow', ok: true, provider_id: 'echo-1'});
+    assert.equal(h.received.filter(m => m.type === 'inbound').length, 0, 'the echo is not forwarded as a message');
+  } finally { await h.close(); }
+});

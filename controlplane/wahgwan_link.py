@@ -34,6 +34,9 @@ SEND_TIMEOUT = 45
 INFER_TIMEOUT = 150   # Hermes may try a main provider and two fallbacks
 OWNER_TIMEOUT = 600   # Hermes, agy and Claude Code in turn
 CLIENT_MARK = 'Wha Gwan · '
+# The old ElevEden bot may share a line while it is retired: its replies and its
+# cmd… commands are never requests to us (and answering them would ping-pong).
+OLD_BOT = re.compile(r'(?is)^\s*(?:\[eden\]|\[hermes\]|cmd[a-z]*\b)')
 QR_TTL = 60
 NUMBER = re.compile(r'\+[1-9][0-9]{6,14}')
 QR_IMAGE = re.compile(r'data:image/png;base64,[A-Za-z0-9+/=]{100,90000}')
@@ -400,8 +403,8 @@ class LinkService:
     # The line owner's chat with themselves.
 
     def self_chat(self, account_id, conversation, number, identifier, text, timestamp=None):
-        if not text.strip() or text.startswith((pipeline.OWNER_MARK, pipeline.OWNER_ERROR, CLIENT_MARK)):
-            return None  # empty, or one of our own replies coming back
+        if not text.strip() or text.startswith((pipeline.OWNER_MARK, pipeline.OWNER_ERROR, CLIENT_MARK)) or OLD_BOT.match(text):
+            return None  # empty, one of our own replies coming back, or the old bot
         event = dict(event_type='message', type='text', message_id=identifier, text=text,
                      timestamp=str(int(timestamp or time.time())), **{'from': number[1:]})
         if self.hub.ingest_whatsapp(account_id, [event])['stored'] != 1:

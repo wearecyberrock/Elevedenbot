@@ -242,7 +242,7 @@ class Link {
       // The echo of our own send can arrive before sendMessage resolves.
       const queue = this.pending.get(account) || [];
       const index = queue.findIndex(p => p.text === record.body && p.to === record.pn);
-      if (index >= 0) { queue.splice(index, 1); this.ours.add(record.id); return; }
+      if (index >= 0) { const [marker] = queue.splice(index, 1); this.ours.add(record.id); marker.seen?.(record.id); return; }
     }
     if (!DIGITS.test(record.pn || '')) { log('inbound_skipped', {account, reason: 'no phone number', via: record.via}); return; }
     const kind = record.self ? 'self' : record.fromMe ? 'phone' : 'inbound';
@@ -259,8 +259,11 @@ class Link {
     if (!DIGITS.test(String(to)) || typeof text !== 'string' || !text) return {ok: false, definite: true, error: 'invalid send'};
     const queue = this.pending.get(account) || []; this.pending.set(account, queue);
     const marker = {to, text}; queue.push(marker);
+    // Seeing our own message appear in WhatsApp proves it went out; sendMessage
+    // can take far longer to resolve (sends to the owner's own chat especially).
+    const echoed = new Promise(resolve => { marker.seen = id => resolve({id: {_serialized: id}}); });
     try {
-      const sent = await entry.client.sendMessage(to + '@c.us', text);
+      const sent = await Promise.race([entry.client.sendMessage(to + '@c.us', text), echoed]);
       const id = sent?.id?._serialized;
       if (!id) return {ok: false, definite: false, error: 'no message id'};
       this.ours.add(id);
