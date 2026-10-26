@@ -74,3 +74,16 @@ Turn off the old bot's auto-replies for that number first (for Shakir's own numb
 - A send with no answer becomes "Not sure it arrived" and is never retried. Confirm it in the chat.
 - `npm audit` flags puppeteer's browser-download and proxy dependencies and a zod issue in WebDriver BiDi.
   The service uses the system Chrome over CDP, so neither path runs.
+
+## Capacity (measured 2026-10-26 on the 8 GB, 2-CPU server)
+
+- A Hermes worker uses about 185 MB and handles one reply at a time (2–8 s). The default is 3 (`HERMES_WORKERS`), about 25–40 replies a minute.
+- One linked phone (WhatsApp Web) uses about 600–700 MB, counted as PSS. This is the limit: about 4–5 more phones fit on this server.
+- 20 clients with 15 customers each: chats are cheap. 20 phones need about 13–14 GB, plus about 1 GB for 6 workers, so use a 16 GB server or split the link service across two hosts.
+
+## Old bot status (2026-10-26)
+
+The `eleveden` service runs only the BURMONTE line (876-809-0451). Its Eden agent is off (drop-in
+`/etc/systemd/system/eleveden.service.d/no-eden-agent.conf`). The duplicate pm2 `eleveden-bot` was removed; its files
+remain in `/root/Elevedenbot`. To retire it: link BURMONTE in Wha Gwan, save their key, then
+`systemctl disable --now eleveden`.
