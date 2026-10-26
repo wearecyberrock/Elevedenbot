@@ -23,9 +23,17 @@ AUTO_FIELDS = {
 CHAT_PAGE = 300
 
 
+# The lead went away or ended the chat: never chase (rules from the old bot's check-ups).
+STOP = re.compile(r'(?i)\b(?:no\.?\s*thanks?|not interested|bye|goodbye|stop|unsubscribe|leave me alone|have a (?:good|great|nice) (?:day|night))\b')
+AWAY = re.compile(r'(?i)\b(?:sleep(?:ing|y)?|bed(?:time)?|good ?night|gn|tired|busy|at work|working|driving|later|tomorrow|talk soon|'
+                  r'ttyl|brb|gtg|got(?:ta)? go|in class|at church)\b|\b(?:me|mi) a go\b')
+FOLLOW_WINDOW = 12 * 3600
+
+
 def _origin(data):
-    # inbound, human (desk), phone, hold, ai (engine reply) or bot (other local queue entries)
-    return data.get('origin') or ('ai' if data.get('event_id', '').startswith(('ai:', 'cmd:')) else 'bot')
+    # inbound, human (desk), phone, hold, agent, followup, ai (engine reply) or bot (other local queue entries)
+    event = data.get('event_id', '')
+    return data.get('origin') or ('followup' if event.startswith('follow:') else 'ai' if event.startswith(('ai:', 'cmd:')) else 'bot')
 
 
 class LinkedMethods:
@@ -156,6 +164,50 @@ class LinkedMethods:
                        (data['id'], scope, account_id, conversation_id, data['event_id'], payload, json.dumps(data)))
             db.execute('''INSERT INTO conversation_addresses VALUES(?,?,?,?,?,?)
                 ON CONFLICT(scope,account_id,conversation_id) DO NOTHING''', (scope, account_id, conversation_id, address, now, now))
+
+    def follow_up_due(self, account_id, now=None):
+        """Chats on this line where the lead went quiet after our reply and a follow-up is due."""
+        now = now or time.time()
+        with self._tx() as db:
+            scope, _ = self._qr_account(db, account_id)
+            bot_id = self._routed_bot(db, scope, account_id)
+            if not bot_id:
+                return []
+            bot = self._bot_row(db, scope, bot_id)
+            wait = bot.get('follow_up_minutes') or 0
+            if not wait or not bot['enabled']:
+                return []
+            due = []
+            for conversation, in db.execute('SELECT conversation_id FROM conversation_addresses WHERE scope=? AND account_id=? AND last_seen>?',
+                                            (scope, account_id, now - FOLLOW_WINDOW)).fetchall():
+                rows = [json.loads(r[0]) for r in db.execute(
+                    'SELECT data FROM messages WHERE scope=? AND account_id=? AND conversation_id=? ORDER BY seq DESC LIMIT 12',
+                    (scope, account_id, conversation))]
+                customer = next((m for m in rows if m.get('origin') == 'inbound'), None)
+                if not rows or not customer or _origin(rows[0]) not in ('ai', 'followup'):
+                    continue
+                handoff = self._handoff(db, scope, bot_id, conversation)
+                flags = db.execute('SELECT quiet,ignored FROM chat_flags WHERE scope=? AND account_id=? AND conversation_id=?',
+                                   (scope, account_id, conversation)).fetchone()
+                if (handoff and handoff['ai_paused']) or (flags and (flags[0] or flags[1])):
+                    continue
+                text = customer.get('text') or ''
+                if STOP.search(text) or AWAY.search(text):
+                    continue
+                since = rows[:rows.index(customer)]
+                sent = [m for m in since if _origin(m) == 'followup']
+                row = db.execute('SELECT data FROM customer_profiles WHERE scope=? AND account_id=? AND conversation_id=?',
+                                 (scope, account_id, conversation)).fetchone()
+                hunt = bool(row and json.loads(row[0]).get('hunt'))
+                if len(sent) >= (2 if hunt else 1):
+                    continue
+                # Hunt mode: the first follow-up comes sooner, the second three times later.
+                needed = (wait / 2 if hunt else wait) if not sent else wait * 3
+                last_at = rows[0].get('created_at') or rows[0].get('received_at') or now
+                if now - last_at >= needed * 60:
+                    due.append(dict(conversation_id=conversation, address=self.conversation_address(db, scope, account_id, conversation),
+                                    number=len(sent) + 1, last_id=customer['id']))
+            return due
 
     def conversation_turns(self, account_id, conversation_id, limit=24):
         """Recent text for the AI prompt: customer lines are 'user', ours are 'assistant'."""

@@ -142,6 +142,30 @@ class LinkEngineTests(unittest.TestCase):
         reply = [m for m in fake.inferred if m['type'] == 'infer'][0]
         self.assertEqual(reply['messages'][-1]['text'], '[Voice note] how much is the course')
 
+    def test_quiet_leads_get_follow_ups_only_when_switched_on_and_never_after_bye(self):
+        fake = self.link(reply='Want me to send the details?')
+        for identifier, number, text in (('f1', '+18765550001', 'How much is it?'), ('f2', '+18765550002', 'Ok bye'),
+                                         ('f3', '+18765550003', 'Me a go sleep now'), ('f4', '+18765550004', 'Tell me more')):
+            self.inbound(fake, text, identifier=identifier, number=number)
+        wait(lambda: len(fake.sent) == 4)
+        later = time.time() + 3600
+        self.assertEqual(self.service.follow_up_pass(now=later), 0, 'off by default')
+        config = self.hub.bot_config(self.client, self.bot['id'])
+        self.hub.update_bot_settings(self.client, self.bot['id'], dict(revision=config['revision'], follow_up_minutes=10))
+        self.hub.set_hunt(self.client, self.account['id'], 'wa:+18765550004', True)
+        self.assertEqual(self.service.follow_up_pass(now=time.time() + 60), 0, 'not quiet long enough yet')
+        self.assertEqual(self.service.follow_up_pass(now=later), 2, 'f1 and the hunt lead f4; never bye or sleep')
+        wait(lambda: len(fake.sent) == 6)
+        self.assertEqual(sorted(m['to'] for m in fake.sent[4:]), ['18765550001', '18765550004'])
+        followups = [m for m in fake.inferred if m['type'] == 'infer' and 'Follow-up' in m['system']]
+        self.assertEqual(len(followups), 2)
+        self.assertEqual(self.chat('+18765550001')['messages'][-1]['origin'], 'followup')
+        wait(lambda: self.chat('+18765550004')['messages'][-1]['delivery'] == 'provider_accepted')
+        much_later = time.time() + 4 * 3600
+        self.assertEqual(self.service.follow_up_pass(now=much_later), 1, 'hunt mode gets one more; standard leads only one')
+        self.hub.change_handoff(self.client, dict(bot_id=self.bot['id'], conversation_id='wa:+18765550004', action='open', version=0, reason='mine'))
+        self.assertEqual(self.service.follow_up_pass(now=much_later + 3600), 0, 'a person took over')
+
     def test_qr_is_shown_only_to_the_owner_scope_and_only_while_fresh(self):
         fake = FakeLink(self.path)
         self.addCleanup(fake.close)
@@ -341,6 +365,7 @@ class OwnerLineTests(LinkEngineTests):
     test_end_to_end_with_the_real_node_link_service = None
     test_deployment_needs_the_numeric_link_uid = None
     test_voice_note_is_transcribed_with_the_clients_key_and_answered = None
+    test_quiet_leads_get_follow_ups_only_when_switched_on_and_never_after_bye = None
 
     def owner(self, result):
         fake = FakeOwner(self.owner_path, result)

@@ -10,7 +10,7 @@ from typing import Any
 
 PROVIDERS = ('openai', 'anthropic', 'openrouter', 'gemini')
 SETTINGS = ('provider', 'model', 'enabled', 'daily_allowance_usd', 'task_allowance_usd',
-            'hold_enabled', 'hold_minutes', 'hold_text', 'auto_reply', 'hunt_playbook', 'fallbacks', 'reply_only_to')
+            'hold_enabled', 'hold_minutes', 'hold_text', 'auto_reply', 'hunt_playbook', 'fallbacks', 'reply_only_to', 'follow_up_minutes')
 # Holding defaults preserve legacy instance behaviour (10 minutes, built-in text).
 DEFAULTS = dict(revision=0, playbook_version=1, approved_version=1, provider=None, model='',
                 enabled=True, daily_allowance_usd=0, task_allowance_usd=0,
@@ -20,7 +20,9 @@ DEFAULTS = dict(revision=0, playbook_version=1, approved_version=1, provider=Non
                 # Tried in order when the main provider fails; each uses the owner's own key.
                 fallbacks=[],
                 # Testing: when set, AI answers only these numbers.
-                reply_only_to=[])
+                reply_only_to=[],
+                # Minutes a lead may stay quiet before one follow-up (hunt mode: two). 0 = off.
+                follow_up_minutes=0)
 
 
 class ConfigMethods:
@@ -138,6 +140,8 @@ class ConfigMethods:
             if not isinstance(numbers, list) or len(numbers) > 20 or any(
                     not isinstance(n, str) or not re.fullmatch(r'\+[1-9][0-9]{6,14}', n) for n in numbers):
                 raise ValueError('Test numbers must be up to 20 numbers in +E.164 form')
+        if 'follow_up_minutes' in data and (type(data['follow_up_minutes']) is not int or not 0 <= data['follow_up_minutes'] <= 1440):
+            raise ValueError('Follow-up wait must be 0 (off) to 1440 minutes')
         if 'hunt_playbook' in data and (not isinstance(data['hunt_playbook'], str) or len(data['hunt_playbook']) > 20000):
             raise ValueError('Hunt playbook must be at most 20000 characters')
         for key in ('enabled', 'hold_enabled', 'auto_reply'):

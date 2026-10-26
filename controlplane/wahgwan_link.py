@@ -180,6 +180,7 @@ class LinkService:
         self.workers = workers
         self.own_sends = {}
         self.engines = {}
+        self.follow_lock = threading.Lock()
 
     # Lifecycle.
 
@@ -586,6 +587,37 @@ class LinkService:
         if name not in ('pause',):
             self.reply(actor, state, conversation, number, 'cmd:' + identifier, text)
 
+    def follow_up_pass(self, now=None):
+        """Send due follow-ups on connected linked lines (the old bot's check-ups, opt-in per bot)."""
+        sent = 0
+        for account in self.hub.linked_accounts():
+            try:
+                due = self.hub.follow_up_due(account['id'], now)
+            except LookupError:
+                continue
+            for item in due:
+                conversation, number = item['conversation_id'], item['address']
+                if not number:
+                    continue
+                with self._lock(account['id'], conversation):
+                    state = self.hub.engine_context(account['id'], conversation)
+                    actor = self.scope_actor(state['scope'])
+                    allow = state['bot'].get('reply_only_to') or []
+                    if not actor or state['account'].get('connection_status') != 'connected' or (allow and number not in allow):
+                        continue
+                    system = self.system_prompt(state) + ('\n\n=== Follow-up ===\nThe customer has gone quiet after your last message. '
+                        'Write one short, friendly follow-up that picks up exactly where the chat left off. Do not repeat your last '
+                        'message, do not apologise for writing, and ask at most one easy question.')
+                    turns = self.hub.conversation_turns(account['id'], conversation)
+                    try:
+                        text, _ = self.infer(actor, state['bot'], system, turns + [dict(role='user', text='(no reply yet)')], state=state)
+                    except (LinkError, PermissionError, ValueError):
+                        continue
+                    self.reply(actor, state, conversation, number, 'follow:%s:%d' % (item['last_id'], item['number']), text[:4096],
+                               approve=state['bot'].get('auto_reply', True))
+                    sent += 1
+        return sent
+
     def system_prompt(self, state):
         bot = state['bot']
         profile = {k: v for k, v in state['profile'].items() if v and k in (
@@ -677,7 +709,7 @@ class LinkService:
     # Sending approved work for linked lines.
 
     def _send_loop(self):
-        last_recover = 0
+        last_recover = last_follow = 0
         while not self.stop_event.wait(self.poll):
             recover = time.monotonic() - last_recover > 30
             if recover:
@@ -686,6 +718,19 @@ class LinkService:
                 self.send_pass(recover=recover)
             except Exception:
                 log.exception('send pass failed')
+            if time.monotonic() - last_follow > 60:
+                last_follow = time.monotonic()
+                threading.Thread(target=self._follow_ups, daemon=True).start()
+
+    def _follow_ups(self):
+        if not self.follow_lock.acquire(blocking=False):
+            return  # the previous pass is still writing
+        try:
+            self.follow_up_pass()
+        except Exception:
+            log.exception('follow-up pass failed')
+        finally:
+            self.follow_lock.release()
 
     def send_pass(self, recover=False):
         sent = 0

@@ -357,6 +357,7 @@
    const fm=field(panel,'Fallback '+(index+1)+' model','bot-fallback-model-'+index);fm.required=false;fm.maxLength=128;fm.value=current.model||'';
    return [fp,fm];
   });
+  const followUp=field(panel,'Follow up quiet leads after this many minutes (0 = off; hunt mode follows up sooner, twice)','bot-follow-up');followUp.type='number';followUp.min='0';followUp.max='1440';followUp.required=false;followUp.value=String(bot.follow_up_minutes||0);
   const testNumbers=field(panel,'Testing: reply only to these numbers (one per line, +country code; empty = everyone)','bot-test-numbers','textarea');testNumbers.required=false;testNumbers.value=(bot.reply_only_to||[]).join('\n');
   const autoLabel=el('label');const auto=el('input');auto.type='checkbox';auto.id='bot-auto-reply';auto.checked=bot.auto_reply!==false;autoLabel.append(auto,' Send AI replies automatically (off: each reply waits for your approval)');panel.append(autoLabel);
   const huntText=field(panel,'Hunt mode playbook (used in chats where Hunt is on; empty = built-in closer style)','bot-hunt','textarea');huntText.required=false;huntText.maxLength=20000;huntText.value=bot.hunt_playbook||'';
@@ -369,6 +370,7 @@
   const settings=el('button','Save settings');settings.id='save-settings';settings.type='button';settings.disabled=disabled;
   settings.onclick=()=>saveBotConfig('settings',{revision,provider:provider.value||null,model:model.value.trim(),enabled:enabled.checked,daily_allowance_usd:Number(daily.value),task_allowance_usd:Number(task.value),hold_enabled:hold.checked,hold_minutes:Number(holdMinutes.value),hold_text:holdText.value.trim()||null,auto_reply:auto.checked,hunt_playbook:huntText.value,
    fallbacks:fallbackFields.filter(([fp,fm])=>fp.value&&fm.value.trim()).map(([fp,fm])=>({provider:fp.value,model:fm.value.trim()})),
+   follow_up_minutes:Math.max(0,Math.min(1440,Number(followUp.value)||0)),
    reply_only_to:testNumbers.value.split(/\s+/).map(n=>n.trim()).filter(Boolean)});panel.append(settings);
   const cloneLabel=field(panel,'Duplicate as (new bot name)','clone-label');cloneLabel.required=false;
   const cloneAccount=field(panel,'Duplicate onto account','clone-account','select');cloneAccount.required=false;
@@ -699,7 +701,7 @@
  const chatTitle=c=>c.name||c.address||c.conversation_id.replace(/^wa:/,'');
  const ticks={provider_accepted:'sent',sent:'sent',delivered:'delivered',read:'read',confirmed_delivered:'delivered'};
  const pendingText={pending_approval:'Waiting for your approval',approved:'Sending…',leased:'Sending…',sending:'Sending…',failed:'Not sent',cancelled:'Not sent',delivery_unknown:'Not sure it arrived',confirmed_not_delivered:'Did not arrive'};
- const originText={ai:'AI',human:'You',phone:'From the phone',hold:'Holding message',bot:'Queued',agent:'Assimilis (scheduled or agent)'};
+ const originText={ai:'AI',human:'You',phone:'From the phone',hold:'Holding message',bot:'Queued',agent:'Assimilis (scheduled or agent)',followup:'Follow-up'};
  async function loadLive(){
   if(!isLive())return;
   const account=selected,generation=epoch,conversation=liveConversation;
