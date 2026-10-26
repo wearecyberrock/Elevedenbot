@@ -26,7 +26,8 @@ import time
 SOCKET = '/run/assimilis-wahgwan-link/owner.sock'
 SPOOL = '/var/lib/assimilis-owner-agent/outbox'
 TOOL = ('To send a WhatsApp message or picture from the owner\'s line (for example from a scheduled job), run: '
-        'assimilis-send --to +<country code><number> --text "..." [--image /path/to/file]. It prints the result.')
+        'assimilis-send --to +<country code><number> --text "..." [--image /path/to/file]. It prints the result. '
+        'To read or update the owner\'s HES life stats, run: assimilis-hes status, or assimilis-hes ops \'{"ops":[...]}\'.')
 log = logging.getLogger('wahgwan.owner')
 # Hermes can print a provider failure and still exit 0.
 FAILED = re.compile(r'(?i)billing|credits? (?:remaining|exhausted)|quota|rate.?limit|request was not processed|'
@@ -70,11 +71,15 @@ def owner_turn(request, workdir):
                   'few short lines suitable for WhatsApp. Answer and advise; do not change systems, files or '
                   'services in this turn (changes need approval in Wha Gwan).\n\nRecent chat:\n%s\n\nNew message: %s'
                   % (request['who'], history or '(none)', request['text']))
+        if isinstance(request.get('hes'), str) and request['hes'].strip():
+            # HES contract and summary from the accounts service; the reply's ```hes block is stripped there.
+            prompt += '\n\n' + request['hes'][:8000]
     failures = []
     for engine, argv in agents(bool(request.get('act'))):
         text, error = run(argv(prompt), TIMEOUT[engine], workdir)
         if text:
-            return dict(ok=True, text=text[:3500], engine=engine, failed=failures)
+            # Room for a trailing ```hes block; the accounts service strips it and trims the reply.
+            return dict(ok=True, text=text[:8000 if request.get('hes') else 3500], engine=engine, failed=failures)
         failures.append('%s: %s' % (engine, error))
         log.info('owner agent %s failed', engine)
     return dict(ok=False, error='; '.join(failures)[:400])
@@ -123,16 +128,17 @@ def serve(path):
         def finish_send(message):
             name = str(message.get('req') or '')
             if re.fullmatch(r'[0-9a-f]{32}', name):
-                Path(SPOOL, name + '.result').write_text(json.dumps({k: v for k, v in message.items() if k in ('ok', 'error', 'provider_id')}))
+                Path(SPOOL, name + '.result').write_text(json.dumps({k: v for k, v in message.items() if k in ('ok', 'error', 'provider_id', 'result')}))
 
         def spool():
-            # assimilis-send drops requests here; each is sent once.
+            # assimilis-send and assimilis-hes drop requests here; each is sent once.
             while not stop.is_set():
                 for item in sorted(Path(SPOOL).glob('*.json')):
                     try:
                         request = json.loads(item.read_text())
                         item.rename(item.with_suffix('.sent'))
-                        data = json.dumps(dict(request, type='owner_send', req=item.stem)).encode() + b'\n'
+                        kind = 'hes_call' if request.get('kind') == 'hes' else 'owner_send'
+                        data = json.dumps(dict(request, type=kind, req=item.stem)).encode() + b'\n'
                         with lock:
                             sock.sendall(data)
                     except (OSError, ValueError):
@@ -155,7 +161,7 @@ def serve(path):
                     message = json.loads(line)
                     if not isinstance(message, dict):
                         continue
-                    if message.get('type') == 'owner_send_done':
+                    if message.get('type') in ('owner_send_done', 'hes_call_done'):
                         finish_send(message)
                         continue
                     slots.acquire()

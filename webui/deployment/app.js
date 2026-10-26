@@ -325,7 +325,9 @@
    if (!user || !['developer', 'admin', 'client'].includes(user.role)) {location.replace('/wahgwan'); return;}
    $('who').textContent = user.username + (user.tenant_id ? ' · ' + user.tenant_id : '');
    $('creator-link').hidden = user.role !== 'developer';
-   settings = (await api('assimilis/agent/settings')).settings;
+   // HES link only when the server confirms HES for this account (403 = refused role, 404 = not switched on).
+   api('hes/status').then(() => {$('hes-link').hidden = false;}, () => {});
+   settings =(await api('assimilis/agent/settings')).settings;
    try {const {payment_methods} = await api('assimilis/agent/integrations'); if (payment_methods) paymentMethods = payment_methods;} catch {}
    document.body.dataset.ready = 'true';
    let view = 'chat'; try {view = sessionStorage.getItem('assimilis.view') || 'chat';} catch {}

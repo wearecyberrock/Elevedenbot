@@ -1,0 +1,325 @@
+'use strict';
+// HES page against an isolated fixture API (tests/fixtures/hes_fixture.cjs). Never contacts a real service.
+const {test, before, after, afterEach} = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const puppeteer = require('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer');
+const {createApi} = require('./fixtures/hes_fixture.cjs');
+// Test the checkout under review, never the live deploy tree.
+const root = path.join(__dirname, '..', 'deployment') + '/';
+const FILES = {'/hes': 'hes.html', '/hes.css': 'hes.css', '/hes.js': 'hes.js', '/hes.webmanifest': 'hes.webmanifest', '/hes-icon.svg': 'hes-icon.svg', '/hes-192.png': 'hes-192.png', '/hes-512.png': 'hes-512.png'};
+const TYPES = {html: 'text/html', css: 'text/css', js: 'text/javascript', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png'};
+let server, browser, origin;
+const fixtureLogs = [];
+afterEach(() => {for (const log of fixtureLogs.splice(0)) {assert.deepEqual(log.unexpected, [], 'no external or unexpected resources'); assert.deepEqual(log.pageErrors, [], 'no browser exceptions');}});
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+before(async () => {
+ server = http.createServer((req, res) => {
+  const pathname = new URL(req.url, 'http://localhost').pathname;
+  if (pathname === '/assimilis-login') {res.end('Fixture login'); return;}
+  const file = FILES[pathname];
+  if (!file || !fs.existsSync(root + file)) {res.writeHead(404); res.end('Not found'); return;}
+  res.setHeader('Content-Type', TYPES[file.split('.').pop()]);
+  res.end(fs.readFileSync(root + file));
+ });
+ await new Promise(r => server.listen(0, '127.0.0.1', r));
+ origin = `http://127.0.0.1:${server.address().port}`;
+ browser = await puppeteer.launch({executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage']});
+});
+after(async () => {if (browser) await browser.close(); if (server) await new Promise(r => server.close(r));});
+
+async function fixture(options = {}) {
+ const page = await browser.newPage();
+ const calls = [], unexpected = [], pageErrors = [];
+ fixtureLogs.push({unexpected, pageErrors});
+ page.setDefaultTimeout(6000);
+ page.on('pageerror', error => pageErrors.push(error.message));
+ await page.emulateMediaFeatures([{name: 'prefers-reduced-motion', value: 'reduce'}]);
+ if (options.viewport) await page.setViewport(options.viewport);
+ const api = createApi(options);
+ await page.setRequestInterception(true);
+ page.on('request', async req => {
+  const url = new URL(req.url());
+  if (url.protocol === 'blob:' || url.protocol === 'data:') return req.continue();
+  if (url.origin !== origin || (!url.pathname.startsWith('/assimilis-api/v1/') && !Object.keys(FILES).includes(url.pathname) && !['/assimilis-login', '/favicon.ico'].includes(url.pathname))) {unexpected.push(req.url()); return req.abort();}
+  if (!url.pathname.startsWith('/assimilis-api/v1/')) return req.continue();
+  const body = req.postData() ? JSON.parse(req.postData()) : null;
+  const rel = url.pathname.slice('/assimilis-api/v1/'.length);
+  calls.push({path: rel, query: url.search, method: req.method(), body, headers: req.headers()});
+  const {status, data} = api.handle(req.method(), rel, url.search, body);
+  try {await req.respond({status, contentType: 'application/json', body: JSON.stringify(data)});} catch {}
+ });
+ await page.goto(origin + '/hes' + (options.hash || ''));
+ return {page, calls, state: api.state};
+}
+async function ready(page) {await page.waitForFunction(() => document.body.dataset.ready === 'true');}
+async function go(page, view) {await page.click('#tabs [data-view="' + view + '"]'); await page.waitForFunction(v => document.body.dataset.view === v, {}, view);}
+const text = (page, sel) => page.$eval(sel, e => e.textContent);
+const writes = calls => calls.filter(c => c.method !== 'GET').map(c => [c.method, c.path, c.body]);
+async function setValue(page, sel, value) {await page.$eval(sel, (e, v) => {e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true}));}, value);}
+
+test('anonymous session redirects to sign-in before any HES request', async () => {
+ const {page, calls} = await fixture({anonymous: true});
+ try {await page.waitForFunction(() => location.pathname === '/assimilis-login'); assert.deepEqual(calls.map(c => c.path), ['me']);}
+ finally {await page.close();}
+});
+
+test('refused (403) and switched-off (404) accounts get a plain notice and no further requests', async () => {
+ for (const [options, pattern] of [[{forbidden: true}, /personal accounts/], [{disabled: true}, /not switched on/]]) {
+  const {page, calls} = await fixture(options);
+  try {
+   await ready(page);
+   assert.equal(await page.$eval('#notice', e => e.hidden), false);
+   assert.match(await text(page, '#notice-text'), pattern);
+   assert.equal(await page.$eval('#app', e => e.hidden), true);
+   assert.deepEqual(calls.map(c => c.path), ['me', 'hes/status']);
+  } finally {await page.close();}
+ }
+});
+
+test('onboarding wizard validates each step, covers every question type and posts the answers once', async () => {
+ const {page, calls} = await fixture({onboarded: false});
+ try {
+  await ready(page);
+  assert.equal(await page.$eval('#onboarding', e => e.hidden), false);
+  assert.deepEqual(calls.map(c => c.path), ['me', 'hes/status', 'hes/onboarding']);
+  assert.match(await text(page, '#wiz-step'), /Step 1 of 6/);
+  assert.equal(await page.$eval('#wiz-back', e => e.hidden), true);
+  await page.click('#wiz-next');
+  assert.match(await text(page, '#wiz-error'), /Answer/);
+  await page.type('#q-name', '<img src=x onerror=window.pwned=1>Shak');
+  assert.equal(await page.$eval('#q-timezone', e => e.value), 'America/Jamaica');
+  await page.click('#wiz-next');
+  // schedule
+  assert.match(await text(page, '#wiz-title'), /Your days/);
+  assert.equal(await page.$eval('#q-wake', e => e.value), '06:00');
+  await page.type('#q-commute', '30');
+  await page.click('.sched-add');
+  await page.type('.sched-title', 'COMP2130');
+  await page.select('.sched-day', 'wed');
+  await setValue(page, '.sched-start', '11:00'); await setValue(page, '.sched-end', '09:00');
+  await page.click('#wiz-next');
+  assert.match(await text(page, '#wiz-error'), /must end after it starts/);
+  await setValue(page, '.sched-start', '09:00'); await setValue(page, '.sched-end', '11:00');
+  await page.click('#wiz-next');
+  // body
+  assert.match(await text(page, '#wiz-title'), /Body/);
+  await page.type('#q-exercise_days', '9');
+  await page.click('#wiz-next');
+  assert.match(await text(page, '#wiz-error'), /between 0 and 7/);
+  await setValue(page, '#q-exercise_days', ''); await page.type('#q-exercise_days', '3');
+  await page.click('#q-sleep_quality input[value="4"]');
+  assert.match(await text(page, '#q-sleep_quality'), /Terrible[\s\S]*Great/);
+  await page.click('#q-injury input[value="false"]');
+  await page.click('#wiz-next');
+  // back keeps answers
+  await page.click('#wiz-back');
+  assert.equal(await page.$eval('#q-exercise_days', e => e.value), '3');
+  assert.equal(await page.$eval('#q-sleep_quality input[value="4"]', e => e.checked), true);
+  await page.click('#wiz-next');
+  // mind
+  await page.click('#q-hobbies-1'); await page.click('#q-hobbies-4');
+  await page.click('#q-focus input[value="5"]');
+  await page.click('#wiz-next');
+  // spirit
+  assert.equal(await page.$eval('#q-faith input[value="true"]', e => e.checked), true);
+  await page.click('#q-quit-0');
+  await page.click('#wiz-next');
+  // system + consents
+  assert.match(await text(page, '#wiz-form .consent-note'), /off unless you choose Yes/);
+  assert.match(await text(page, '[data-q="consent_writing"]'), /thrown away after scoring/);
+  assert.equal(await text(page, '#wiz-next'), 'Register');
+  assert.equal(calls.filter(c => c.method === 'POST').length, 0, 'nothing posted before the last step');
+  await page.click('#wiz-next');
+  await page.waitForFunction(() => !document.querySelector('#reveal').hidden && !document.querySelector('#reveal-close').hidden);
+  assert.match(await text(page, '#reveal-lines'), /You have been chosen\.[\s\S]*Player registration complete\./);
+  const posts = writes(calls);
+  assert.equal(posts.length, 1);
+  assert.deepEqual(posts[0].slice(0, 2), ['POST', 'hes/onboarding']);
+  assert.deepEqual(posts[0][2], {answers: {name: '<img src=x onerror=window.pwned=1>Shak', timezone: 'America/Jamaica', wake: '06:00', sleep: '23:00', commute: 30,
+   classes: [{title: 'COMP2130', day: 'wed', start: '09:00', end: '11:00'}], exercise_days: 3, sleep_quality: 4, injury: false, hobbies: ['Coding', 'combat'], focus: 5,
+   faith: true, quit: ['Soda'], difficulty: 'Hunter', pings: true, quiet_start: '22:00', consent_writing: true}});
+  assert.match(calls.find(c => c.method === 'POST').headers['content-type'], /application\/json/);
+  await page.click('#reveal-close');
+  assert.equal(await page.$eval('#reveal', e => e.hidden), true);
+  assert.equal(await text(page, '#player-name'), '<img src=x onerror=window.pwned=1>Shak');
+  assert.equal(await page.$$eval('#status-slot img', es => es.length), 0, 'server text is never parsed as HTML');
+  assert.equal(await page.evaluate(() => window.pwned), undefined);
+ } finally {await page.close();}
+});
+
+test('Status Window shows level, ranks, radars, locked stats and the phase-2 materials bar', async () => {
+ const {page, calls} = await fixture({onboarded: true, name: '<b>Shak</b>'});
+ try {
+  await ready(page);
+  assert.deepEqual(calls.map(c => c.path), ['me', 'hes/status', 'hes/profile']);
+  assert.equal(await text(page, '#player-name'), '<b>Shak</b>');
+  assert.equal(await page.$$eval('#status-slot b', es => es.length), 0);
+  assert.equal(await text(page, '#level-value'), '3');
+  assert.equal(await page.$eval('#overall-rank', e => e.className), 'rank rank-d big');
+  assert.equal(await text(page, '#total-power'), '142.5');
+  assert.equal(await text(page, '#ap'), '1');
+  assert.equal(await page.$$eval('svg.radar', es => es.length), 4);
+  assert.equal(await text(page, '[data-branch="mind"] h3'), 'Mind / Soul');
+  assert.equal(await page.$$eval('.stat.unassessed', es => es.length), 3);
+  assert.match(await text(page, '[data-stat="flesh.combat"]'), /LOCKED/);
+  assert.equal(await text(page, '[data-stat="flesh.strength"] .delta'), '▲0.4');
+  assert.equal(await text(page, '[data-stat="flesh.endurance"] .delta'), '▼0.2');
+  assert.equal(await page.$eval('[data-branch="materials"]', e => e.classList.contains('locked')), true);
+  assert.match(await text(page, '[data-branch="materials"]'), /phase 2/);
+  assert.equal(await page.$$eval('#recent-feed li', es => es.length), 2);
+  assert.match(await text(page, '#status-window'), /Today's quests 1 \/ 4/);
+ } finally {await page.close();}
+});
+
+test('module renderers draw every widget kind; disable and delete go through the API', async () => {
+ const {page, calls, state} = await fixture({onboarded: true});
+ try {
+  await ready(page); await go(page, 'modules');
+  await page.waitForSelector('[data-module="pushups"]');
+  assert.deepEqual(await page.$$eval('#modules-slot [data-widget]', es => es.map(e => e.dataset.widget)), ['bar', 'heatmap', 'streak', 'gauge', 'split', 'quiz', 'checkin', 'bar']);
+  assert.equal(await page.$$eval('[data-module="pushups"] svg.spark polyline', es => es.length), 1);
+  assert.equal(await page.$$eval('[data-module="stretch"] .heat .cell', es => es.length), 28);
+  assert.ok(await page.$$eval('[data-module="abstain-soda"] .cell.relapse', es => es.length) >= 1);
+  assert.equal(await text(page, '[data-module="abstain-soda"] .reason'), "Unlocked by agent because You said you're stopping soda");
+  assert.equal(await text(page, '[data-module="abstain-soda"] .streak-now'), '5');
+  assert.equal(await text(page, '[data-module="mood"] .gauge-text'), '7');
+  assert.match(await page.$eval('[data-module="ai-share"] .split-bar', e => e.getAttribute('aria-label')), /Do it for me 35%/);
+  assert.match(await text(page, '[data-module="spelling"] .big-line'), /Last score 70 · best 90/);
+  assert.match(await text(page, '[data-module="evening"] .big-line'), /Not checked in yet today/);
+  assert.equal(await page.$eval('[data-module="spelling"]', e => e.classList.contains('disabled')), true);
+  assert.equal(await text(page, '[data-module="spelling"] .toggle-btn'), 'Enable');
+  await page.click('[data-module="pushups"] .toggle-btn');
+  await page.waitForFunction(() => document.querySelector('[data-module="pushups"]').classList.contains('disabled'));
+  // Cancelled delete sends nothing.
+  await page.click('[data-module="mood"] .delete-btn');
+  await page.waitForSelector('#confirm[open]');
+  await page.click('#confirm-cancel');
+  await page.waitForFunction(() => !document.querySelector('#confirm').open);
+  await page.click('[data-module="stretch"] .delete-btn');
+  await page.waitForSelector('#confirm[open]');
+  assert.match(await text(page, '#confirm-title'), /Delete Stretch\?/);
+  await page.click('#confirm-ok');
+  await page.waitForFunction(() => !document.querySelector('[data-module="stretch"]'));
+  assert.deepEqual(writes(calls), [['POST', 'hes/modules/pushups', {status: 'disabled'}], ['DELETE', 'hes/modules/stretch', {}]]);
+  assert.ok(state.modules.some(m => m.id === 'mood'));
+ } finally {await page.close();}
+});
+
+test('quests show the daily panel, hide secrets and check off a quest manually', async () => {
+ const {page, calls} = await fixture({onboarded: true});
+ try {
+  await ready(page); await go(page, 'quests');
+  await page.waitForSelector('#daily-quest .mission');
+  assert.match(await text(page, '#daily-quest'), /DAILY QUEST[\s\S]*Preparation to Become Strong/);
+  assert.match(await text(page, '[data-mission="d-pushups"]'), /Do 20 push-ups[\s\S]*\[10\/20 reps\]/);
+  assert.equal(await text(page, '[data-mission="h-1"] .mission-title'), '???');
+  assert.doesNotMatch(await text(page, '#quests-slot'), /sunrise run/);
+  assert.equal(await page.$('[data-mission="h-1"] .done-btn'), null);
+  assert.equal(await page.$('[data-mission="d-wake"] .done-btn'), null);
+  await page.click('[data-mission="d-pushups"] .done-btn');
+  await page.waitForSelector('[data-mission="d-pushups"].status-done');
+  assert.deepEqual(writes(calls), [['POST', 'hes/missions/d-pushups/done', {}]]);
+ } finally {await page.close();}
+});
+
+test('quick log shows a 201 ack, polls a 202 until done, and events can be confirmed or undone', async () => {
+ const {page, calls, state} = await fixture({onboarded: true});
+ try {
+  await ready(page); await go(page, 'log');
+  await page.waitForSelector('[data-event="e2"]');
+  await page.type('#log-text', 'did 20 pushups'); await page.click('#log-send');
+  await page.waitForFunction(() => document.querySelector('#log-result').textContent.includes('+20 push-ups'));
+  await page.type('#log-text', 'studied COMP2140 for 2 hours'); await page.click('#log-send');
+  await page.waitForFunction(() => document.querySelector('#log-result').textContent === 'System is thinking…');
+  await page.waitForFunction(() => document.querySelector('#log-result').textContent.includes('Logged: studied'), {timeout: 9000});
+  assert.equal(calls.filter(c => c.path === 'hes/log/p1' && c.method === 'GET').length, 2);
+  assert.equal(state.polls, 2);
+  await page.click('[data-event="e2"] .confirm-btn');
+  await page.waitForFunction(() => document.querySelector('[data-event="e2"]').classList.contains('status-applied'));
+  await page.click('[data-event="e3"] .undo-btn');
+  await page.waitForFunction(() => document.querySelector('[data-event="e3"]').classList.contains('status-undone'));
+  assert.equal(await page.$('[data-event="e3"] .undo-btn'), null);
+  assert.deepEqual(writes(calls), [['POST', 'hes/log', {text: 'did 20 pushups'}], ['POST', 'hes/log', {text: 'studied COMP2140 for 2 hours'}], ['POST', 'hes/events/e2/confirm', {}], ['POST', 'hes/events/e3/undo', {}]]);
+ } finally {await page.close();}
+});
+
+test('abilities unlock with AP; evolution approval asks first; sleep chart draws a target line', async () => {
+ const {page, calls} = await fixture({onboarded: true});
+ try {
+  await ready(page); await go(page, 'abilities');
+  await page.waitForSelector('[data-ability="first-stance"] .unlock-btn');
+  assert.equal(await page.$('[data-ability="iron-body"] .unlock-btn'), null);
+  assert.equal(await page.$eval('[data-ability="early-riser"]', e => e.classList.contains('unlocked')), true);
+  await page.click('[data-ability="first-stance"] .unlock-btn');
+  await page.waitForSelector('[data-ability="first-stance"].unlocked');
+  await go(page, 'evolution');
+  await page.waitForSelector('[data-item="b1"] .approve-btn');
+  assert.equal(await page.$('[data-item="b2"] .approve-btn'), null);
+  await page.click('[data-item="b1"] .approve-btn');
+  await page.waitForSelector('#confirm[open]');
+  await page.click('#confirm-ok');
+  await page.waitForFunction(() => !document.querySelector('[data-item="b1"] .approve-btn'));
+  await go(page, 'sleep');
+  await page.waitForSelector('svg.sleep-chart');
+  assert.ok(await page.$$eval('svg.sleep-chart rect.night', es => es.length) >= 2);
+  assert.match(await page.$eval('svg.sleep-chart .target-label', e => e.textContent), /target 7 h/);
+  assert.deepEqual(writes(calls), [['POST', 'hes/abilities/first-stance/unlock', {}], ['POST', 'hes/backlog/b1/approve', {}]]);
+ } finally {await page.close();}
+});
+
+test('settings send only changed keys; delete-all needs DELETE typed; re-take posts reassess', async () => {
+ const {page, calls} = await fixture({onboarded: true});
+ try {
+  await ready(page); await go(page, 'settings');
+  await page.waitForSelector('#set-penalty_zone');
+  assert.match(await text(page, '[data-setting="consent.contacts_metadata"]'), /No message text is kept/);
+  assert.equal(await page.$eval('#set-difficulty', e => e.tagName), 'SELECT');
+  await page.click('#set-penalty_zone');
+  await page.click('#settings-save');
+  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Settings saved'));
+  await page.click('#export');
+  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Export ready'));
+  assert.ok(calls.some(c => c.path === 'hes/export' && c.method === 'GET'));
+  await page.click('#delete-all');
+  await page.waitForSelector('#confirm[open] #confirm-typed');
+  assert.equal(await page.$eval('#confirm-ok', e => e.disabled), true);
+  await page.type('#confirm-typed', 'delete');
+  assert.equal(await page.$eval('#confirm-ok', e => e.disabled), true);
+  await setValue(page, '#confirm-typed', ''); await page.type('#confirm-typed', 'DELETE');
+  assert.equal(await page.$eval('#confirm-ok', e => e.disabled), false);
+  await page.click('#confirm-ok');
+  await page.waitForFunction(() => !document.querySelector('#notice').hidden);
+  assert.match(await text(page, '#notice-text'), /deleted/);
+  assert.deepEqual(writes(calls), [['POST', 'hes/settings', {penalty_zone: true}], ['POST', 'hes/delete', {confirm: 'DELETE'}]]);
+ } finally {await page.close();}
+ const second = await fixture({onboarded: true, hash: '#settings'});
+ try {
+  await ready(second.page);
+  await second.page.waitForSelector('#retake');
+  await second.page.click('#retake');
+  await second.page.waitForFunction(() => !document.querySelector('#onboarding').hidden);
+  assert.equal(await text(second.page, '#wiz-back'), 'Cancel');
+  assert.equal(await second.page.$eval('#q-name', e => e.value), 'Shak');
+  for (let i = 0; i < 6; i++) {
+   if (await second.page.$('#q-exercise_days')) {await second.page.type('#q-exercise_days', '2');}
+   await second.page.click('#wiz-next');
+  }
+  await second.page.waitForFunction(() => !document.querySelector('#reveal-close').hidden);
+  assert.match(await text(second.page, '#reveal-lines'), /Re-assessment complete/);
+  const post = writes(second.calls).find(w => w[1] === 'hes/onboarding');
+  assert.equal(post[2].reassess, true);
+ } finally {await second.page.close();}
+});
+
+test('phone width keeps the Status Window inside the viewport', async () => {
+ const {page} = await fixture({onboarded: true, viewport: {width: 390, height: 844}});
+ try {
+  await ready(page);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal page scroll');
+  assert.ok(await page.$eval('#status-window', e => e.getBoundingClientRect().right <= window.innerWidth));
+  await page.screenshot({path: '/root/.hermes/cache/scratch/hes-status-mobile.png', fullPage: true}).catch(() => {});
+ } finally {await page.close();}
+});

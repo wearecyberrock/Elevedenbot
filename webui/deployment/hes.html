@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>HES · Human Efficiency System</title><meta name="description" content="HES: your personal System. Stats, quests and abilities."><meta name="theme-color" content="#03060d"><meta name="color-scheme" content="dark"><link rel="manifest" href="/hes.webmanifest"><link rel="icon" type="image/svg+xml" href="/hes-icon.svg"><link rel="icon" type="image/png" sizes="192x192" href="/hes-192.png"><link rel="apple-touch-icon" href="/hes-192.png"><link rel="stylesheet" href="/hes.css"><script src="/hes.js" defer></script></head>
+<body data-mode="loading" data-view="status">
+<header class="topbar">
+ <div class="brand"><img class="mark" src="/hes-icon.svg" alt="" width="36" height="36"><div><h1>HES</h1><span class="sub">Human Efficiency System</span></div></div>
+ <div class="session"><span id="identity">Verifying your account…</span><a href="/assimilis-app" id="dash-link">Assimilis</a><button id="logout" type="button">Sign out</button></div>
+</header>
+<p id="error" class="error" role="alert"></p>
+<div id="loading" class="loading" aria-live="polite"><span class="sys">[SYSTEM]</span> Connecting to the System…</div>
+<section id="notice" class="win notice" hidden aria-live="polite"><h2 id="notice-title">[SYSTEM]</h2><p id="notice-text"></p></section>
+
+<section id="onboarding" class="onboarding" hidden aria-labelledby="wiz-title">
+ <div class="win wizard">
+  <p class="sys-line"><span class="sys">[SYSTEM]</span> <span id="wiz-intro">A new Player has been detected. Answer honestly: the System adapts to you.</span></p>
+  <div class="wiz-progress" aria-hidden="true"><span id="wiz-bar" class="fill"></span></div>
+  <p id="wiz-step" class="muted"></p>
+  <h2 id="wiz-title">Who are you?</h2>
+  <form id="wiz-form" class="wiz-form" novalidate autocomplete="off"></form>
+  <p id="wiz-error" class="field-error" role="alert"></p>
+  <div class="wiz-actions"><button type="button" id="wiz-back">Back</button><button type="button" id="wiz-next" class="primary">Next</button></div>
+ </div>
+</section>
+
+<main id="app" hidden>
+ <nav id="tabs" class="tabs" aria-label="HES sections">
+  <button type="button" data-view="status" aria-current="page">Status</button>
+  <button type="button" data-view="quests">Quests</button>
+  <button type="button" data-view="modules">Modules</button>
+  <button type="button" data-view="abilities">Abilities</button>
+  <button type="button" data-view="log">Log</button>
+  <button type="button" data-view="sleep">Sleep</button>
+  <button type="button" data-view="evolution">Evolution</button>
+  <button type="button" data-view="settings">Settings</button>
+ </nav>
+ <section class="view" data-for="status" aria-label="Status window"><div id="status-slot"></div></section>
+ <section class="view" data-for="quests" aria-label="Quests"><div id="quests-slot"></div></section>
+ <section class="view" data-for="modules" aria-label="Modules"><div class="view-head"><h2>Modules</h2><p class="muted">Trackers the System runs for you. The agent can add one when you say things like “I’m stopping soda”. Disable keeps the history; delete removes it.</p></div><div id="modules-slot" class="grid"></div></section>
+ <section class="view" data-for="abilities" aria-label="Abilities"><div class="view-head"><h2>Abilities</h2><p class="muted" id="ap-line"></p></div><div id="abilities-slot" class="grid abilities"></div></section>
+ <section class="view" data-for="log" aria-label="Log">
+  <div class="win pad"><h2>Quick log</h2><p class="muted">Tell the System what you did: “did 20 push-ups”, “slept 11:40pm-6:30am”, “studied COMP2140 for 2 hours”.</p>
+   <form id="log-form" class="log-form" autocomplete="off"><label for="log-text" class="sr-only">What did you do?</label><textarea id="log-text" rows="2" maxlength="2000" placeholder="What did you do?"></textarea><button type="submit" id="log-send" class="primary">Log</button></form>
+   <p id="log-result" class="log-result" aria-live="polite"></p></div>
+  <div class="view-head"><h2>Recent events</h2><button type="button" id="events-refresh">Refresh</button></div>
+  <div id="events-slot" class="list"></div>
+ </section>
+ <section class="view" data-for="sleep" aria-label="Sleep"><div class="win pad"><h2>Sleep</h2><p class="muted" id="sleep-note">Hours per night over the last 30 days. Inferred from messaging gaps; correct a night on WhatsApp with “hes sleep 11:40pm-6:30am”.</p><div id="sleep-slot"></div></div></section>
+ <section class="view" data-for="evolution" aria-label="Evolution"><div class="view-head"><h2>Evolution backlog</h2><p class="muted">Things the System can’t do yet because they need new code. Approving one asks your agent to build it on its own branch, with tests. Nothing goes live without a separate go-ahead.</p></div><div id="backlog-slot" class="list"></div></section>
+ <section class="view" data-for="settings" aria-label="Settings">
+  <div class="win pad"><h2>Settings</h2><form id="settings-form" class="settings-form" autocomplete="off"></form></div>
+  <div class="win pad"><h2>Questionnaire</h2><p class="muted">Answer it again to re-assess your starting point. Earned progress is kept.</p><button type="button" id="retake">Re-take questionnaire</button></div>
+  <div class="win pad"><h2>Your data</h2><p class="muted">Export downloads everything HES holds about you as a JSON file, made in your browser. Delete all removes it for good.</p><div class="row"><button type="button" id="export">Export my data</button><button type="button" id="delete-all" class="danger">Delete all HES data</button></div></div>
+ </section>
+</main>
+
+<div id="reveal" class="reveal" hidden role="dialog" aria-modal="true" aria-labelledby="reveal-title">
+ <div class="win reveal-box"><h2 id="reveal-title" class="sys">[SYSTEM]</h2><div id="reveal-lines" class="reveal-lines" aria-live="polite"></div><button type="button" id="reveal-close" class="primary" hidden>Open Status Window</button></div>
+</div>
+<dialog id="confirm" class="win confirm" aria-labelledby="confirm-title"><form method="dialog" id="confirm-form"><h2 id="confirm-title">Confirm</h2><p id="confirm-text"></p><div id="confirm-extra"></div><div class="row end"><button value="cancel" type="submit" id="confirm-cancel">Cancel</button><button value="ok" type="submit" id="confirm-ok" class="danger">Confirm</button></div></form></dialog>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<footer>HES · Human Efficiency System · part of Assimilis · your data stays in your account</footer>
+</body></html>

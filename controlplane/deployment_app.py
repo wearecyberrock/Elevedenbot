@@ -17,7 +17,7 @@ OWNER_SOCKET='/run/assimilis-wahgwan-link/owner.sock'
 AGENTS_SOCKET='/run/assimilis-wahgwan-link/agents.sock'
 
 class AccountDeployment:
- def __init__(self,store,hub=None,link=None):self.application=Application(store,origin=ORIGIN,cookie_name=COOKIE,creator_cookie_name=CREATOR_COOKIE,hub=hub,link=link)
+ def __init__(self,store,hub=None,link=None,hes=None):self.application=Application(store,origin=ORIGIN,cookie_name=COOKIE,creator_cookie_name=CREATOR_COOKIE,hub=hub,link=link,hes=hes)
  def __call__(self,env,start_response):
   path=env.get('PATH_INFO','');method=env.get('REQUEST_METHOD','')
   if path=='/__health' and method=='GET':
@@ -28,7 +28,9 @@ class AccountDeployment:
                                                   or path.startswith('/v1/assimilis/'))
   # Clients save their own AI key; it is encrypted at rest and never returned.
   key_path=path=='/v1/credentials' or (path.startswith('/v1/credentials/') and method in ('POST','DELETE'))
-  if path not in {'/v1/login','/v1/register','/v1/logout','/v1/me','/v1/invites'} and not (method=='DELETE' and path.startswith('/v1/invites/')) and not hub_path and not key_path:
+  # HES life stats: only when the operator switched it on (ASSIMILIS_HES=1).
+  hes_path=self.application.hes is not None and path.startswith('/v1/hes/')
+  if path not in {'/v1/login','/v1/register','/v1/logout','/v1/me','/v1/invites'} and not (method=='DELETE' and path.startswith('/v1/invites/')) and not hub_path and not key_path and not hes_path:
    return Application.reply(start_response,404,{'error':'not_found'},[('Content-Type','application/json'),('Cache-Control','no-store')])
   forwarded=env.get('HTTP_X_REAL_IP')
   if env.get('REMOTE_ADDR')=='127.0.0.1' and forwarded:
@@ -48,7 +50,7 @@ class AccountDeployment:
    start_response(status,headers);return [payload]
   return self.application(env,start_response)
 
-def build_application(store=None,hub=None,*,enable_wahgwan=False,enable_link=False):
+def build_application(store=None,hub=None,*,enable_wahgwan=False,enable_link=False,enable_hes=False):
  if store is None:
   # Refuse accidental new identity creation at deployment startup.
   if not (Path(STATE)/'accounts.sqlite').is_file():raise RuntimeError('Migrated account store missing')
@@ -63,6 +65,11 @@ def build_application(store=None,hub=None,*,enable_wahgwan=False,enable_link=Fal
   # Presence only: provider keys stay in the canonical encrypted store.
   hub=HubStore(store.root/'wahgwan',store.user,
                has_credential=lambda uid,provider:any(c['provider']==provider for c in store.credentials({'id':uid})))
+ hes=None
+ if enable_hes:
+  sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'organelle'))
+  from hes import HesStore
+  hes=HesStore(store.root/'hes',store.user)
  link=None
  if enable_link:
   if hub is None:raise ValueError('Linked phones need the Wha Gwan hub')
@@ -74,12 +81,12 @@ def build_application(store=None,hub=None,*,enable_wahgwan=False,enable_link=Fal
   # The owner agent bridge runs as root (its agents' logins live there).
   # AssimilisParallel (root) runs each workspace's own agent; it connects on AGENTS_SOCKET.
   link=LinkService(store,hub,socket_path=LINK_SOCKET,link_uid=int(uid),owner_socket_path=OWNER_SOCKET,owner_uid=0,
-                   agents_socket_path=AGENTS_SOCKET).start()
- return AccountDeployment(store,hub=hub,link=link)
+                   agents_socket_path=AGENTS_SOCKET,hes=hes).start()
+ return AccountDeployment(store,hub=hub,link=link,hes=hes)
 
 if __name__=='__main__':
  sys.path.insert(0,str(Path(__file__).resolve().parent/'vendor'))
  from waitress import serve
  import logging
  logging.basicConfig(level=logging.INFO,format='%(name)s %(levelname)s %(message)s')
- serve(build_application(enable_wahgwan=os.environ.get('ASSIMILIS_WAHGWAN_HUB')=='1',enable_link=os.environ.get('ASSIMILIS_WAHGWAN_LINK')=='1'),host='127.0.0.1',port=8793,threads=4,connection_limit=64,channel_timeout=30,max_request_body_size=65536,max_request_header_size=16384,clear_untrusted_proxy_headers=True)
+ serve(build_application(enable_wahgwan=os.environ.get('ASSIMILIS_WAHGWAN_HUB')=='1',enable_link=os.environ.get('ASSIMILIS_WAHGWAN_LINK')=='1',enable_hes=os.environ.get('ASSIMILIS_HES')=='1'),host='127.0.0.1',port=8793,threads=4,connection_limit=64,channel_timeout=30,max_request_body_size=65536,max_request_header_size=16384,clear_untrusted_proxy_headers=True)

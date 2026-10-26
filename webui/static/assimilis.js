@@ -121,16 +121,17 @@
       list.replaceChildren();
       const tools=(data.tools||[]).filter(t=>(t.name+' '+t.desc).toLowerCase().includes(search.value.toLowerCase()));
       for(const t of tools){
-        const preview=t.id==='wahgwan'&&t.status==='preview'&&t.url==='/wahgwan';
-        const row=document.createElement(preview?'a':'div');row.className='as-tool';
-        if(preview){row.href='/wahgwan';row.target='_blank';row.rel='noopener';row.addEventListener('click',closeTools);}else row.setAttribute('aria-disabled','true');
+        // Only same-origin, single-segment paths (e.g. /wahgwan, /hes) become links; anything else stays queued.
+        const open=(t.status==='preview'||t.status==='live')&&typeof t.url==='string'&&/^\/[a-z0-9-]+$/.test(t.url);
+        const row=document.createElement(open?'a':'div');row.className='as-tool';
+        if(open){row.href=t.url;row.target='_blank';row.rel='noopener';row.addEventListener('click',closeTools);}else row.setAttribute('aria-disabled','true');
         row.innerHTML='<span class="as-tool-icon">'+esc(t.icon)+'</span><span><span>'+esc(t.name)+'</span><span class="as-tool-desc">'+esc(t.desc)+'</span></span><span class="as-tool-badge">'+esc(t.label||t.status)+'</span>';
         list.appendChild(row);
       }
       if(!tools.length){const empty=document.createElement('p');empty.textContent='No matching tools.';list.appendChild(empty);}
     }
     search.addEventListener('input',render);render();
-    const note=document.createElement('p');note.className='as-attrib';note.textContent='Wha Gwan opens a disconnected communications preview. Other tools remain queued.';pop.appendChild(note);
+    const note=document.createElement('p');note.className='as-attrib';note.textContent='Preview tools open in a new tab. Others remain queued.';pop.appendChild(note);
     const close=document.createElement('button');close.type='button';close.textContent='Back to Assimilis';close.addEventListener('click',closeTools);pop.appendChild(close);
     pop.addEventListener('keydown',e=>{
       if(e.key==='Escape'){e.preventDefault();closeTools();return;}

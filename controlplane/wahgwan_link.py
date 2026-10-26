@@ -27,6 +27,8 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'organelle/channels/wahgwan'))
 from engine import commands, pipeline  # noqa: E402
+# HES (organelle/hes) is imported only where it is used, so the link runs without it.
+sys.path.append(str(Path(__file__).resolve().parents[1] / 'organelle'))
 import assimilis_tools  # noqa: E402
 
 log = logging.getLogger('wahgwan.link')
@@ -35,6 +37,12 @@ SEND_TIMEOUT = 45
 INFER_TIMEOUT = 150   # Hermes may try a main provider and two fallbacks
 OWNER_TIMEOUT = 600   # Hermes, agy and Claude Code in turn
 CLIENT_MARK = 'Wha Gwan · '
+# HES (Human Efficiency System) pings and replies; never read back in as the owner's own words.
+HES_MARK = '[HES] '
+HES_PENDING_TTL = 900
+# "I'm going to stop drinking soda", "I ran 3km": life, not a system request. Such turns stay act=False.
+HES_PERSONAL = re.compile(r"(?i)^\s*(?:i|i'm|im|i've|ive|i'll|ill|i'd|me|my|today i|just|going to|gonna|want to)\b")
+HES_INFRA = re.compile(r'(?i)\b(?:server|service|deploy|nginx|systemctl|docker|git|sudo|vps|database|webui|bot|repo|branch|cron|pm2|ssh)\b')
 # Google for each workspace's Assimilis: Gmail, Calendar, Drive, Docs, Sheets and Slides.
 GOOGLE_REDIRECT = 'https://elevedenbot.tech/wahgwan-oauth-callback'
 GOOGLE_ORIGIN = 'https://elevedenbot.tech'
@@ -124,6 +132,10 @@ def country_for(number):
     return None
 
 
+class HesBusy(ValueError):
+    status = 429
+
+
 class LinkError(RuntimeError):
     def __init__(self, message, *, definite=False):
         super().__init__(message)
@@ -207,8 +219,13 @@ class Channel:
 
 class LinkService:
     def __init__(self, store, hub, *, socket_path, link_uid, owner_socket_path=None, owner_uid=0, agents_socket_path=None,
-                 workers=4, poll=1.0):
+                 workers=4, poll=1.0, hes=None):
         self.store, self.hub = store, hub
+        # HES life stats (organelle/hes HesStore): passive signals, [HES] replies, pings.
+        self.hes = hes
+        self.hes_lock = threading.Lock()  # hes_jobs
+        self.hes_tick_lock = threading.Lock()
+        self.hes_jobs = {}
         self.socket_path, self.link_uid, self.poll = Path(socket_path), link_uid, poll
         # The owner agent bridge (Hermes, agy, Claude Code) connects here as owner_uid.
         self.owner_socket_path, self.owner_uid = (Path(owner_socket_path) if owner_socket_path else None), owner_uid
@@ -366,8 +383,11 @@ class LinkService:
                 'this server, other workspaces or the Assimilis system, and you never reveal keys. Say you are Assimilis; '
                 'name the underlying model or tools only when asked. Reply clearly and briefly.' % (business, user['username']))
 
-    def agent_turn(self, actor, text, *, source='web', notify=None):
-        """Queue one turn for the actor's workspace agent; the reply is stored when it finishes."""
+    def agent_turn(self, actor, text, *, source='web', notify=None, hes=False):
+        """Queue one turn for the actor's workspace agent; the reply is stored when it finishes.
+
+        hes=True adds the person's HES contract and summary; any ```hes block in the reply is
+        applied and stripped before it is stored or sent."""
         scope = self.hub._scope(actor)
         settings = self.hub.agent_settings(actor)
         if not settings['enabled']:
@@ -383,8 +403,12 @@ class LinkService:
             self.hub.add_agent_message(scope, 'assistant', 'Assimilis is offline right now; try again in a minute.', status='done', source=source)
             return None
         primary, fallbacks = attempts[0], attempts[1:]
+        system = self.agent_prompt(actor, scope, settings)
+        hes_context = self.hes_context(actor) if hes and self.hes else ''
+        if hes_context:
+            system += '\n\n' + hes_context
         job = dict(provider=primary['provider'], model=primary['model'], key=primary['key'], fallbacks=fallbacks,
-                   toolsets=settings['toolsets'], system=self.agent_prompt(actor, scope, settings), history=history,
+                   toolsets=settings['toolsets'], system=system, history=history,
                    text=text, identity=self.tenant_id(scope), max_iterations=12,
                    # This person's tool keys (AgentMail, fal.ai, Notion, …), the workspace's MCP servers and the
                    # Hermes optional skills Assimilis adds: they exist only inside this sandboxed run.
@@ -392,7 +416,8 @@ class LinkService:
                    assimilis_skills=list(assimilis_tools.ASSIMILIS_SKILLS),
                    mcp_servers=assimilis_tools.hermes_mcp_config(settings.get('mcp_servers') or {}))
         req = secrets.token_hex(12)
-        self.agent_jobs[req] = dict(scope=scope, source=source, notify=notify, at=time.time())
+        self.agent_jobs[req] = dict(scope=scope, source=source, notify=notify, at=time.time(),
+                                    hes=actor['id'] if hes_context else None)
         channel.send(dict(type='agent_turn', req=req, tenant=self.tenant_id(scope), job=job))
         return req
 
@@ -401,6 +426,9 @@ class LinkService:
             text, files = str(result.get('text') or ''), [f for f in result.get('files') or [] if isinstance(f, str)]
         else:
             text, files = 'I could not finish that: %s' % str(result.get('error') or 'unknown error')[:300], []
+        if job.get('hes') or '```hes' in text:
+            # Always strip the block; apply it only for a turn that carried the HES contract.
+            text = self.hes_reply({'id': job['hes']}, text, 'agent_client') if job.get('hes') else self._hes_strip(text)
         self.hub.add_agent_message(job['scope'], 'assistant', text, files=files, source=job['source'])
         if job.get('notify'):
             job['notify'](text, files)
@@ -641,6 +669,32 @@ class LinkService:
     def _owner_message(self, message):
         if message.get('type') == 'owner_send':
             threading.Thread(target=self._owner_send, args=(message,), daemon=True).start()
+        elif message.get('type') == 'hes_call':
+            threading.Thread(target=self._hes_call, args=(message,), daemon=True).start()
+
+    def _hes_call(self, message):
+        try:
+            result = self.hes_call(message)
+        except Exception as error:
+            result = dict(ok=False, error=type(error).__name__)
+        with self.channel_lock:
+            channel = self.owner_channel
+        if channel:
+            channel.send(dict(result, type='hes_call_done', req=message.get('req')))
+
+    def hes_call(self, message):
+        """assimilis-hes from the owner's agents: HES ops or status for the creator only."""
+        if not self.hes:
+            return dict(ok=False, error='HES is not switched on')
+        actor = {'id': self.store.creator_id}
+        if not self.hes_enabled(actor['id']):
+            return dict(ok=False, error='HES is not set up for the owner yet')
+        action = message.get('action')
+        if action == 'status':
+            return dict(ok=True, result=dict(status=self.hes.status_text(actor)))
+        if action == 'ops' and isinstance(message.get('ops'), list):
+            return dict(ok=True, result=self.hes.apply_ops(actor, message['ops'], 'agent_owner'))
+        return dict(ok=False, error='action must be status or ops')
 
     def _owner_send(self, message):
         try:
@@ -776,6 +830,7 @@ class LinkService:
             return
         conversation = 'wa:' + number
         with self._lock(account_id, conversation):
+            self._hes_observe(account_id, conversation, identifier, message, text)
             kind = {'ptt': 'voice', 'audio': 'voice', 'image': 'image'}.get(message.get('media_type'))
             if kind and not message.get('from_me'):
                 text = self.media_text(account_id, conversation, identifier, kind, text)
@@ -784,7 +839,8 @@ class LinkService:
                 return self.self_chat(account_id, conversation, number, identifier, text, message.get('timestamp'))
             if message.get('from_me'):
                 if identifier not in self.own_sends:
-                    self.hub.record_phone_message(account_id, conversation, text, identifier)
+                    # WhatsApp's own send time: HES reads bed and wake times from it.
+                    self.hub.record_phone_message(account_id, conversation, text, identifier, at=self.provider_time(message))
                 return
             # Media is not read yet: a caption is kept as text, bare media is stored as unsupported.
             media = message.get('media_type')
@@ -799,6 +855,186 @@ class LinkService:
             if isinstance(name, str) and name.strip():
                 self.hub.merge_auto_profile(account_id, conversation, {'name': name}, 'whatsapp_name')
             self.decide(account_id, conversation, number, identifier, text, forwarded=bool(message.get('forwarded')))
+
+    @staticmethod
+    def provider_time(message, now=None):
+        """WhatsApp's timestamp when it is plausible (within three days), else now."""
+        now = time.time() if now is None else now
+        try:
+            at = float(message.get('timestamp'))
+        except (TypeError, ValueError):
+            return now
+        return at if now - 3 * 86400 <= at <= now + 300 else now
+
+    # HES: the person's life stats, fed from their own line.
+
+    def hes_subject(self, account_id):
+        """The user whose HES this linked line feeds, or None."""
+        if not self.hes:
+            return None
+        for account in self.hub.linked_accounts():
+            if account['id'] == account_id:
+                actor = self.scope_actor(account['scope'])
+                return actor['id'] if actor else None
+        return None
+
+    def _hes_observe(self, account_id, conversation, identifier, message, text):
+        """Passive signals only (times, the person's own writing); never blocks messaging."""
+        if not self.hes:
+            return
+        try:
+            user_id = self.hes_subject(account_id)
+            if not user_id or identifier in self.own_sends:
+                return
+            own = bool(message.get('self') or message.get('from_me'))
+            if own and (text.startswith((HES_MARK, pipeline.OWNER_MARK, pipeline.OWNER_ERROR, CLIENT_MARK)) or OLD_BOT.match(text)):
+                return
+            self.hes.observe(user_id, dict(kind='own_message' if own else 'contact_message', at=self.provider_time(message),
+                                           ref=identifier, conversation=conversation,
+                                           text=text if own and not message.get('media_type') else None,
+                                           self_chat=bool(message.get('self'))))
+        except Exception:
+            log.exception('HES observe failed')
+
+    def hes_enabled(self, user_id):
+        try:
+            return bool(self.hes and self.hes.subject({'id': user_id}).get('enabled'))
+        except (PermissionError, LookupError, ValueError):
+            return False
+
+    def hes_context(self, actor):
+        """HES contract plus this person's summary, for the agent prompt; '' when HES is off."""
+        if not self.hes_enabled(actor['id']):
+            return ''
+        from hes.agent import HES_INSTRUCTIONS
+        try:
+            return HES_INSTRUCTIONS + '\n\n' + self.hes.prompt_context(actor)
+        except Exception:
+            log.exception('HES prompt context failed')
+            return ''
+
+    def hes_reply(self, actor, text, source):
+        """Strip every ```hes block from an agent reply, apply its ops, and add a short [HES] footer."""
+        if not self.hes:
+            return text
+        from hes.agent import split_reply
+        clean, ops, _ = split_reply(text)
+        if not ops or not self.hes_enabled(actor['id']):
+            return clean
+        try:
+            result = self.hes.apply_ops(actor, ops, source)
+        except Exception:
+            log.exception('HES ops failed')
+            return clean
+        notes = [str(n)[:200] for n in result.get('announcements') or []][:3]
+        return clean + ('\n\n' + HES_MARK + ' · '.join(notes) if notes else '')
+
+    @staticmethod
+    def _hes_strip(text):
+        from hes.agent import split_reply
+        return split_reply(text)[0]
+
+    def hes_self_chat(self, actor, request):
+        """`hes …` commands and short logs the parser reads: answered at once, no agent call."""
+        if not self.hes_enabled(actor['id']):
+            return None
+        try:
+            answer = self.hes.command(actor, request)
+            if answer is None and len(request) < 120:
+                result = self.hes.quick_log(actor, request, 'whatsapp_self')
+                answer = result.get('ack') if result.get('parsed') else None
+        except (PermissionError, LookupError, ValueError) as error:
+            answer = 'That did not work: %s' % str(error)[:200]
+        if answer is None:
+            return None
+        return answer if answer.startswith(HES_MARK) else HES_MARK + answer
+
+    def hes_free_text(self, actor, text):
+        """A web log the parser could not read: the person's own agent reads it in the background."""
+        user = self.store.user(actor['id'])
+        with self.hes_lock:
+            now = time.time()
+            for key in [k for k, v in self.hes_jobs.items() if now - v['at'] > HES_PENDING_TTL]:
+                del self.hes_jobs[key]
+            if sum(1 for v in self.hes_jobs.values() if v['user'] == actor['id'] and v['status'] == 'running') >= 2:
+                raise HesBusy('Wait for your last log to finish')
+            req = secrets.token_hex(12)
+            self.hes_jobs[req] = dict(user=actor['id'], status='running', at=now, result=None)
+
+        def finish(reply, files=()):
+            with self.hes_lock:
+                if req in self.hes_jobs:
+                    self.hes_jobs[req].update(status='done', result=dict(reply=reply[:3500]))
+
+        def run():
+            try:
+                if user['role'] in ('developer', 'admin'):
+                    result = self.owner_agent('owner_turn', text=text, history=[], who=user['username'], act=False,
+                                              hes=self.hes_context(actor))
+                    if not result.get('ok'):
+                        raise LookupError(str(result.get('error') or 'no agent answered')[:200])
+                    finish(self.hes_reply(actor, str(result.get('text')), 'agent_owner'))
+                elif not self.agent_turn(actor, text, source='web', notify=finish, hes=True):
+                    raise LookupError('Assimilis is offline right now')
+            except Exception as error:
+                with self.hes_lock:
+                    if req in self.hes_jobs:
+                        self.hes_jobs[req].update(status='failed', result=dict(error=str(error)[:200]))
+        threading.Thread(target=run, daemon=True, name='wahgwan-hes-log').start()
+        return req
+
+    def hes_pending(self, actor, req):
+        with self.hes_lock:
+            job = self.hes_jobs.get(req)
+            if not job or job['user'] != actor['id']:
+                raise LookupError('No such log')
+            return dict(id=req, status=job['status'], **({'result': job['result']} if job['result'] else {}))
+
+    def hes_backlog_approved(self, actor, item):
+        """An approved HES evolution item becomes an owner request (owners only); it still runs only from Requests."""
+        user = self.store.user(actor['id'])
+        if user['role'] not in ('developer', 'admin') or not isinstance(item, dict):
+            return None
+        for account in self.hub.linked_accounts():
+            owner = self.scope_actor(account['scope'])
+            if owner and owner['id'] == actor['id']:
+                return self.hub.add_owner_request(account['id'], (
+                    'HES evolution: %s. %s Work on a new branch hes/backlog-%s from origin/main with tests; push it '
+                    '(no force-push) and report back. Do not deploy.' % (item.get('title'), item.get('rationale') or '', item.get('id')))[:2000])
+        return None
+
+    def _hes_tick(self):
+        if not self.hes or not self.hes_tick_lock.acquire(blocking=False):
+            return  # the previous pass is still running
+        try:
+            self.hes_pass()
+        except Exception:
+            log.exception('HES pass failed')
+        finally:
+            self.hes_tick_lock.release()
+
+    def hes_pass(self, now=None):
+        """Every enabled person: coverage, rollups, sleep, adaptations, then their due [HES] pings."""
+        now = time.time() if now is None else now
+        connected = self.connected() is not None
+        sent = 0
+        for user_id in self.hes.enabled_users():
+            try:
+                user = self.store.user(user_id)
+                line = self.owner_line_number(self.hub._user_scope(user))
+            except (PermissionError, LookupError, ValueError):
+                continue
+            if line and connected:
+                self.hes.observe(user_id, dict(kind='coverage', at=now, ref='link'))
+            for ping in self.hes.tick(user_id, now):
+                if not line or not connected:
+                    break
+                text = str(ping.get('text') or '')
+                text = text if text.startswith(HES_MARK) else HES_MARK + text
+                state = self.hub.engine_context(line[0], 'wa:' + line[1])
+                if self.send_text({'id': user_id}, state, 'wa:' + line[1], line[1], None, text):
+                    sent += 1
+        return sent
 
     def media_text(self, account_id, conversation, identifier, kind, caption):
         """A voice note or image as text, read with the line owner's own keys."""
@@ -850,7 +1086,7 @@ class LinkService:
     # The line owner's chat with themselves.
 
     def self_chat(self, account_id, conversation, number, identifier, text, timestamp=None):
-        if not text.strip() or text.startswith((pipeline.OWNER_MARK, pipeline.OWNER_ERROR, CLIENT_MARK)) or OLD_BOT.match(text):
+        if not text.strip() or text.startswith((pipeline.OWNER_MARK, pipeline.OWNER_ERROR, CLIENT_MARK, HES_MARK)) or OLD_BOT.match(text):
             return None  # empty, one of our own replies coming back, or the old bot
         event = dict(event_type='message', type='text', message_id=identifier, text=text,
                      timestamp=str(int(timestamp or time.time())), **{'from': number[1:]})
@@ -863,16 +1099,23 @@ class LinkService:
             return None
         wake = pipeline.OWNER_WAKE.match(text)
         request = (wake[1].strip() if wake else text.strip()) or 'Status report, please.'
+        quick = self.hes_self_chat(actor, request) if self.hes else None
+        if quick:
+            return self.send_text(actor, state, conversation, number, 'self:' + identifier, quick)
         if self.owner_line(state):
             if ASKS_ENGINE.search(request) and len(request) < 120:
                 reply = pipeline.OWNER_MARK + self.engine_note(account_id)
-            elif commands.is_system_request(request):
+            elif commands.is_system_request(request) and not (
+                    HES_PERSONAL.match(request) and not HES_INFRA.search(request) and self.hes_enabled(actor['id'])):
                 self.hub.add_owner_request(account_id, request)
                 reply = pipeline.OWNER_MARK + 'Saved. Approve it in Wha Gwan → Wha Gwan System → Requests. Nothing has run yet.'
             else:
                 history = self.hub.conversation_turns(account_id, conversation)[:-1]
+                extra = dict(hes=self.hes_context(actor)) if self.hes else {}
                 result = self.owner_agent('owner_turn', text=request, history=history,
-                                          who=self.store.user(state['owner_id'])['username'], act=False)
+                                          who=self.store.user(state['owner_id'])['username'], act=False, **{k: v for k, v in extra.items() if v})
+                if result.get('ok') and self.hes:
+                    result = dict(result, text=self.hes_reply(actor, str(result.get('text') or ''), 'agent_owner'))
                 reply = self.owner_text(result, account_id)
         else:
             # A client's self chat is their own Assimilis agent when it is set up and running.
@@ -881,7 +1124,7 @@ class LinkService:
                 def notify(text, files):
                     note = '\n\nFiles ready in your Assimilis workspace: ' + ', '.join(files) if files else ''
                     self.send_text(actor, state, conversation, number, None, CLIENT_MARK + text[:3800] + note)
-                self.agent_turn(actor, request, source='whatsapp', notify=notify)
+                self.agent_turn(actor, request, source='whatsapp', notify=notify, hes=True)
                 return None
             if not state['bot']:
                 return None
@@ -1179,6 +1422,8 @@ class LinkService:
                 last_follow = time.monotonic()
                 threading.Thread(target=self._follow_ups, daemon=True).start()
                 threading.Thread(target=self._schedules, daemon=True).start()
+                if self.hes:
+                    threading.Thread(target=self._hes_tick, daemon=True).start()
 
     def _schedules(self):
         try:

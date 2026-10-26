@@ -54,6 +54,9 @@ chmod 644 /etc/systemd/system/assimilis-accounts.service.d/wahgwan-link.conf
 # The owner agents' send tool (root only; it talks to the bridge's private spool).
 printf '#!/bin/sh\nexec /usr/bin/python3 -I %s/controlplane/assimilis_send.py "$@"\n' "$repo" > /usr/local/bin/assimilis-send
 chmod 700 /usr/local/bin/assimilis-send
+# The owner agents' HES tool (same spool; the accounts service decides what it may do).
+printf '#!/bin/sh\nexec /usr/bin/python3 -I %s/controlplane/assimilis_hes.py "$@"\n' "$repo" > /usr/local/bin/assimilis-hes
+chmod 700 /usr/local/bin/assimilis-hes
 systemctl daemon-reload
 systemctl restart assimilis-accounts
 systemctl enable --now assimilis-wahgwan-link assimilis-owner-agent assimilis-parallel

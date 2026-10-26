@@ -1,0 +1,249 @@
+"""HES wiring in the link engine and the account API, over real sockets with a stand-in HES."""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / 'controlplane'), str(ROOT / 'organelle/channels/wahgwan')]
+from storage import Store
+from hub import HubStore
+from wahgwan_link import LinkService, HES_MARK
+from test_wahgwan_link import FakeLink, FakeOwner, wait
+
+
+class FakeHes:
+    """Records what the link asks; answers like HesStore's contract (organelle/hes/README.md)."""
+
+    def __init__(self, enabled=('*',)):
+        self.enabled, self.observed, self.applied, self.ticks = set(enabled), [], [], []
+        self.pings = []
+
+    def subject(self, actor):
+        return dict(enabled='*' in self.enabled or actor['id'] in self.enabled, onboarded=True)
+
+    def command(self, actor, text):
+        return 'Status Window · Level 1 · Rank E' if text.lower().startswith('hes status') else None
+
+    def quick_log(self, actor, text, source):
+        if text.startswith('did 20 pushups'):
+            return dict(parsed=True, applied=[1], ack='Logged 20 push-ups · Strength +0.1')
+        return dict(parsed=False, applied=[], ack='')
+
+    def prompt_context(self, actor):
+        return 'HES summary: Level 1.'
+
+    def apply_ops(self, actor, ops, source):
+        self.applied.append((actor['id'], ops, source))
+        return dict(applied=ops, rejected=[], announcements=['New module unlocked: No Soda'])
+
+    def observe(self, user_id, signal):
+        self.observed.append((user_id, signal))
+
+    def enabled_users(self):
+        return list(self.enabled - {'*'})
+
+    def tick(self, user_id, now):
+        self.ticks.append(user_id)
+        pings, self.pings = self.pings, []
+        return pings
+
+    def status_text(self, actor):
+        return 'Level 1'
+
+
+BLOCK = 'Nice work cutting soda.\n```hes\n{"ops":[{"op":"define_tracker","module":{"id":"abstain-soda"}}]}\n```'
+
+
+class OwnerHesTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.store = Store(root / 'store', 'SHAKIRCREATOR')
+        self.owner_user = self.store.developer()
+        self.store.set_creator_password(self.owner_user, 'Disposable-cli-pass-123')
+        self.hub = HubStore(root / 'hub', self.store.user)
+        self.account = self.hub.create_account(self.owner_user, dict(label='Shakir', channel='whatsapp', connection_mode='qr'))
+        self.hub.set_link_enabled(self.owner_user, self.account['id'], True)
+        self.hes = FakeHes(enabled=(self.owner_user['id'],))
+        self.path, self.owner_path = root / 'link.sock', root / 'owner.sock'
+        self.service = LinkService(self.store, self.hub, socket_path=self.path, link_uid=os.getuid(), owner_socket_path=self.owner_path,
+                                   owner_uid=os.getuid(), workers=2, poll=0.05, hes=self.hes).start()
+        self.addCleanup(self.service.close)
+
+    def link(self):
+        fake = FakeLink(self.path)
+        self.addCleanup(fake.close)
+        fake.other.get(timeout=5)
+        fake.write(type='state', account=self.account['id'], state='connected', number='+18765550100')
+        wait(lambda: self.hub.link_status(self.owner_user, self.account['id'])['state'] == 'connected')
+        return fake
+
+    def owner(self, result):
+        fake = FakeOwner(self.owner_path, result)
+        self.addCleanup(fake.close)
+        wait(lambda: self.service.owner_channel is not None)
+        return fake
+
+    def own(self, fake, text, identifier, **extra):
+        message = dict(id=identifier, number='+18765550100', text=text, timestamp=int(time.time()), self=True)
+        message.update(extra)
+        fake.write(type='inbound', account=self.account['id'], message=message)
+
+    def test_hes_commands_and_quick_logs_answer_at_once_without_an_agent(self):
+        agents = self.owner(lambda m: dict(ok=True, engine='claude', text='unused'))
+        fake = self.link()
+        self.own(fake, 'hes status', 's1')
+        wait(lambda: fake.sent)
+        self.assertEqual(fake.sent[0]['text'], HES_MARK + 'Status Window · Level 1 · Rank E')
+        self.own(fake, 'did 20 pushups', 's2')
+        wait(lambda: len(fake.sent) == 2)
+        self.assertEqual(fake.sent[1]['text'], HES_MARK + 'Logged 20 push-ups · Strength +0.1')
+        self.assertEqual(agents.inferred, [], 'no agent run for commands or parsed logs')
+
+    def test_owner_turn_carries_hes_context_and_the_block_is_applied_and_stripped(self):
+        agents = self.owner(lambda m: dict(ok=True, engine='hermes', text=BLOCK))
+        fake = self.link()
+        self.own(fake, "I'm going to stop drinking soda", 's3')
+        wait(lambda: fake.sent)
+        [request] = agents.inferred
+        self.assertIn('HES summary: Level 1.', request['hes'])
+        self.assertNotIn('```', fake.sent[0]['text'])
+        self.assertIn('Nice work cutting soda.', fake.sent[0]['text'])
+        self.assertIn(HES_MARK + 'New module unlocked: No Soda', fake.sent[0]['text'])
+        [(user, ops, source)] = self.hes.applied
+        self.assertEqual((user, ops[0]['op'], source), (self.owner_user['id'], 'define_tracker', 'agent_owner'))
+        self.assertFalse(request['act'], 'a life statement never runs tools')
+
+    def test_system_requests_still_wait_for_approval_with_hes_on(self):
+        agents = self.owner(lambda m: dict(ok=True, engine='hermes', text='unused'))
+        fake = self.link()
+        self.own(fake, 'I want to restart the webui service', 's6')
+        wait(lambda: fake.sent)
+        self.assertIn('Approve it in Wha Gwan', fake.sent[0]['text'])
+        self.assertEqual(agents.inferred, [])
+
+    def test_our_hes_pings_coming_back_are_ignored(self):
+        agents = self.owner(lambda m: dict(ok=True, engine='claude', text='unused'))
+        fake = self.link()
+        self.own(fake, HES_MARK + 'Daily Quest: 20 push-ups', 's4')
+        time.sleep(0.4)
+        self.assertEqual((agents.inferred, fake.sent), ([], []))
+        self.assertFalse([s for _, s in self.hes.observed if s['kind'] == 'own_message'], 'not the owner\'s own words')
+
+    def test_signals_use_whatsapp_time_and_only_own_text(self):
+        fake = self.link()
+        sent_at = int(time.time()) - 3600
+        fake.write(type='inbound', account=self.account['id'], message=dict(
+            id='p1', number='+18761234567', text='i dont no wat u mean', timestamp=sent_at, from_me=True))
+        fake.write(type='inbound', account=self.account['id'], message=dict(
+            id='c1', number='+18761234567', text='Contact private words', timestamp=sent_at, name='Dre'))
+        wait(lambda: len(self.hes.observed) >= 2)
+        signals = {s['ref']: s for _, s in self.hes.observed}
+        self.assertEqual((signals['p1']['kind'], signals['p1']['at'], signals['p1']['text']), ('own_message', sent_at, 'i dont no wat u mean'))
+        self.assertEqual((signals['c1']['kind'], signals['c1']['text']), ('contact_message', None), 'contacts are never scored')
+        wait(lambda: self.hub.chat(self.owner_user, self.account['id'], 'wa:+18761234567')['messages'])
+        phone = [m for m in self.hub.chat(self.owner_user, self.account['id'], 'wa:+18761234567')['messages'] if m['origin'] == 'phone']
+        self.assertTrue(phone)
+
+    def test_pings_go_to_the_owners_own_line_and_coverage_is_recorded(self):
+        fake = self.link()
+        self.hes.pings = [dict(kind='morning', key='2026-10-27', text='[HES] Daily Quest: wake by 5:30 · 20 push-ups')]
+        self.assertEqual(self.service.hes_pass(), 1)
+        self.assertEqual((fake.sent[0]['to'], fake.sent[0]['text']), ('18765550100', '[HES] Daily Quest: wake by 5:30 · 20 push-ups'))
+        self.assertTrue([s for u, s in self.hes.observed if s['kind'] == 'coverage' and u == self.owner_user['id']])
+        self.assertEqual(self.service.hes_pass(), 0, 'nothing due twice')
+
+    def test_hes_tool_round_trip_through_the_spool_and_the_bridge(self):
+        import assimilis_hes
+        agents = self.owner(lambda m: dict(ok=True))
+        agents.write(type='hes_call', req='h1', kind='hes', action='ops', ops=[{'op': 'log_event', 'module': 'pushups', 'quantity': 20}])
+        wait(lambda: any(m.get('type') == 'hes_call_done' for m in agents.inferred))
+        done = [m for m in agents.inferred if m.get('type') == 'hes_call_done'][0]
+        self.assertTrue(done['ok'])
+        self.assertEqual(self.hes.applied[0][2], 'agent_owner')
+        spool = self.path.parent / 'spool'
+        def bridge():
+            deadline = time.time() + 5
+            while time.time() < deadline:
+                for item in spool.glob('*.json'):
+                    request = json.loads(item.read_text())
+                    (spool / (item.stem + '.result')).write_text(json.dumps(dict(ok=request['kind'] == 'hes', result={'status': 'Level 1'})))
+                    item.unlink()
+                    return
+                time.sleep(0.05)
+        threading.Thread(target=bridge, daemon=True).start()
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = assimilis_hes.main(['status'], spool=spool, wait=5)
+        self.assertEqual((code, json.loads(out.getvalue())['result']['status']), (0, 'Level 1'))
+
+    def test_hes_off_for_this_person_means_plain_agent_turns(self):
+        self.hes.enabled = set()
+        agents = self.owner(lambda m: dict(ok=True, engine='claude', text='Hello.\n```hes\n{"ops":[]}\n```'))
+        fake = self.link()
+        self.own(fake, 'hes status', 's5')
+        wait(lambda: fake.sent)
+        self.assertNotIn('hes', agents.inferred[0], 'no HES context when HES is off')
+        self.assertEqual(self.hes.applied, [])
+
+
+class HesApiTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.store = Store(root / 'store', 'SHAKIRCREATOR')
+        self.creator = self.store.developer()
+        self.store.set_creator_password(self.creator, 'Disposable-cli-pass-123')
+        self.hes = FakeHes()
+        self.hes.history = lambda actor, days: [dict(date='2026-10-27', level=1)]
+
+    def app(self, hes):
+        from deployment_app import AccountDeployment
+        return AccountDeployment(self.store, hes=hes)
+
+    def call(self, app, method, path, body=None, *, origin='https://elevedenbot.tech', cookie=True):
+        raw = json.dumps(body or {}).encode()
+        env = dict(REQUEST_METHOD=method, PATH_INFO=path.split('?')[0], QUERY_STRING=path.partition('?')[2],
+                   HTTP_HOST='elevedenbot.tech', HTTP_ORIGIN=origin, CONTENT_TYPE='application/json',
+                   CONTENT_LENGTH=str(len(raw)), REMOTE_ADDR='127.0.0.1', **{'wsgi.input': io.BytesIO(raw)})
+        if cookie:
+            env['HTTP_COOKIE'] = '__Host-assimilis_creator=' + self.store.session(self.creator['id'])
+        status = []
+        data = json.loads(b''.join(app(env, lambda s, h: status.append(int(s.split()[0])))))
+        return status[0], data
+
+    def test_routes_are_off_unless_hes_is_switched_on(self):
+        self.assertEqual(self.call(self.app(None), 'GET', '/v1/hes/status')[0], 404)
+
+    def test_sign_in_origin_and_queries_are_enforced(self):
+        app = self.app(self.hes)
+        self.assertEqual(self.call(app, 'GET', '/v1/hes/status', cookie=False)[0], 401)
+        self.assertEqual(self.call(app, 'POST', '/v1/hes/log', {'text': 'did 20 pushups'}, origin='https://evil.example')[0], 403)
+        self.assertEqual(self.call(app, 'GET', '/v1/hes/stats?days=30')[1], {'history': [dict(date='2026-10-27', level=1)]})
+        self.assertEqual(self.call(app, 'GET', '/v1/hes/stats?user=someone')[0], 400)
+        self.assertEqual(self.call(app, 'GET', '/v1/hes/status')[1]['subject']['enabled'], True)
+
+    def test_logs_parse_at_once_or_wait_for_the_agent(self):
+        class Link:
+            def hes_free_text(self, actor, text):
+                return 'job1'
+        from hes_api import HesRoutes
+        routes = HesRoutes(self.hes, Link())
+        self.assertEqual(routes.response(self.creator, 'POST', 'log', {}, {'text': 'did 20 pushups'})[0], 201)
+        self.assertEqual(routes.response(self.creator, 'POST', 'log', {}, {'text': 'I want to learn boxing'}), (202, {'pending': 'job1'}))
+        with self.assertRaises(ValueError):
+            routes.response(self.creator, 'POST', 'log', {}, {'text': 'x', 'user': 'other'})
+        with self.assertRaises(ValueError):
+            routes.response(self.creator, 'POST', 'delete', {}, {'confirm': 'yes'})
+
+
+if __name__ == '__main__':
+    unittest.main()

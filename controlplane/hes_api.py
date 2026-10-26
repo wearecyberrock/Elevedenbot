@@ -1,0 +1,121 @@
+"""HES browser routes under /v1/hes/ (Human Efficiency System).
+
+Identity is always the cookie's actor; HesStore enforces roles. Free text the
+quick parser cannot read goes to the person's own agent through LinkService
+and is answered asynchronously (202 then poll), because owner turns can take
+minutes and nginx gives this service 15 seconds.
+"""
+import re
+
+ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}')
+QUERY = {'stats': {'days'}, 'events': {'after'}}
+
+
+def _id(value):
+    if not ID.fullmatch(value or ''):
+        raise ValueError('Invalid id')
+    return value
+
+
+def _only(body, allowed, required=()):
+    if not isinstance(body, dict) or set(body) - set(allowed) or not set(required) <= set(body):
+        raise ValueError('Unsupported fields')
+    return body
+
+
+def _number(query, name, default, low, high):
+    raw = query.get(name, [str(default)])[0]
+    if not raw.isdigit() or not low <= int(raw) <= high:
+        raise ValueError('Invalid %s' % name)
+    return int(raw)
+
+
+class HesRoutes:
+    def __init__(self, hes, link=None):
+        self.hes, self.link = hes, link
+
+    def response(self, actor, method, resource, query, body):
+        parts = resource.strip('/').split('/') if resource else []
+        head = parts[0] if parts else ''
+        if set(query) - QUERY.get(head, set()) or any(len(v) > 1 for v in query.values()):
+            raise ValueError('Invalid query')
+        hes = self.hes
+        if method == 'GET' and len(parts) == 1:
+            if head == 'status':
+                return 200, {'subject': hes.subject(actor)}
+            if head == 'profile':
+                if not hes.subject(actor).get('onboarded'):
+                    return 409, {'error': 'onboarding_required'}
+                return 200, {'profile': hes.profile(actor)}
+            if head == 'onboarding':
+                return 200, {'questionnaire': hes.questionnaire(), 'subject': hes.subject(actor)}
+            if head == 'stats':
+                return 200, {'history': hes.history(actor, _number(query, 'days', 30, 1, 366))}
+            if head == 'events':
+                return 200, {'events': hes.events(actor, after=_number(query, 'after', 0, 0, 2 ** 62))}
+            readers = {'modules': hes.modules, 'missions': hes.missions, 'abilities': hes.abilities,
+                       'backlog': hes.backlog, 'settings': hes.settings, 'export': hes.export}
+            if head in readers:
+                return 200, {head: readers[head](actor)}
+        if method == 'GET' and len(parts) == 2 and head == 'log':
+            if not self.link:
+                raise LookupError('No agent bridge')
+            return 200, {'pending': self.link.hes_pending(actor, _id(parts[1]))}
+        if method == 'POST' and len(parts) == 1:
+            if head == 'onboarding':
+                _only(body, {'answers', 'reassess'}, {'answers'})
+                if not isinstance(body['answers'], dict):
+                    raise ValueError('answers must be an object')
+                if body.get('reassess') is True:
+                    return 200, {'profile': hes.reassess(actor, body['answers'])}
+                return 200, {'profile': hes.onboard(actor, body['answers'])}
+            if head == 'log':
+                _only(body, {'text'}, {'text'})
+                text = body['text']
+                if not isinstance(text, str) or not 1 <= len(text.strip()) <= 2000:
+                    raise ValueError('Write 1 to 2000 characters')
+                result = hes.quick_log(actor, text.strip(), 'web')
+                if result.get('parsed'):
+                    return 201, {'result': result}
+                if not self.link:
+                    return 201, {'result': result}
+                return 202, {'pending': self.link.hes_free_text(actor, text.strip())}
+            if head == 'ops':
+                _only(body, {'ops'}, {'ops'})
+                return 200, {'result': hes.apply_ops(actor, body['ops'], 'web')}
+            if head == 'redeem':
+                _only(body, {'item'}, {'item'})
+                return 200, {'result': hes.redeem(actor, body['item'])}
+            if head == 'settings':
+                return 200, {'settings': hes.save_settings(actor, body)}
+            if head == 'delete':
+                _only(body, {'confirm'}, {'confirm'})
+                if body['confirm'] != 'DELETE':
+                    raise ValueError('Type DELETE to confirm')
+                hes.delete_all(actor)
+                return 200, {'deleted': True}
+        if method == 'POST' and len(parts) == 3:
+            item, action = _id(parts[1]), parts[2]
+            _only(body, ())
+            if head == 'events' and action == 'undo':
+                return 200, {'event': hes.undo_event(actor, item)}
+            if head == 'events' and action == 'confirm':
+                return 200, {'event': hes.confirm_event(actor, item)}
+            if head == 'missions' and action == 'done':
+                return 200, {'mission': hes.complete_mission(actor, item)}
+            if head == 'abilities' and action == 'unlock':
+                return 200, {'ability': hes.unlock_ability(actor, item)}
+            if head == 'backlog' and action == 'approve':
+                approved = hes.approve_backlog(actor, item)
+                if self.link:
+                    self.link.hes_backlog_approved(actor, approved)
+                return 200, {'item': approved}
+        if len(parts) == 2 and head == 'modules':
+            item = _id(parts[1])
+            if method == 'POST':
+                _only(body, {'status'}, {'status'})
+                return 200, {'module': hes.set_module_status(actor, item, body['status'])}
+            if method == 'DELETE':
+                hes.delete_module(actor, item)
+                return 200, {'deleted': True}
+        return 404, {'error': 'not_found'}

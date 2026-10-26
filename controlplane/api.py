@@ -13,8 +13,13 @@ COOKIE = 'assimilis_session'
 REASONS = {200:'OK',201:'Created',202:'Accepted',502:'Bad Gateway',400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',405:'Method Not Allowed',409:'Conflict',413:'Payload Too Large',415:'Unsupported Media Type',429:'Too Many Requests',500:'Internal Server Error',503:'Service Unavailable'}
 
 class Application:
-    def __init__(self, store, *, origin, cookie_name=COOKIE, creator_cookie_name=None, hub=None, connectors=None, ingress=None, link=None):
+    def __init__(self, store, *, origin, cookie_name=COOKIE, creator_cookie_name=None, hub=None, connectors=None, ingress=None, link=None, hes=None):
         self.hub = hub
+        # HES life stats (organelle/hes HesStore); trusted injection only.
+        self.hes = None
+        if hes is not None:
+            from hes_api import HesRoutes
+            self.hes = HesRoutes(hes, link)
         # Provider-authenticated webhook ingress; trusted injection only.
         self.ingress = ingress
         # Trusted server injection only. Deployment does not supply this manager.
@@ -103,6 +108,10 @@ class Application:
                     raise ValueError('Connector query fields prohibited')
                 action = '/'.join(connector_parts[4:])
                 status,payload = self.connectors.response(actor,method,connector_parts[3],action,body)
+                return self.reply(start_response,status,payload,headers)
+            if self.hes is not None and path.startswith('/v1/hes/'):
+                query = parse_qs(env.get('QUERY_STRING',''),keep_blank_values=True,max_num_fields=4)
+                status,payload = self.hes.response(actor,method,path[len('/v1/hes/'):],query,body)
                 return self.reply(start_response,status,payload,headers)
             if self.link is not None and path.startswith('/v1/assimilis/'):
                 resource = path[len('/v1/assimilis/'):]

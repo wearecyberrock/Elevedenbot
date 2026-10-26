@@ -12,6 +12,15 @@
       "url": "/wahgwan"
     },
     {
+      "id": "hes",
+      "name": "HES",
+      "icon": "HE",
+      "desc": "Human Efficiency System · stats, quests, abilities",
+      "status": "preview",
+      "label": "preview · personal",
+      "url": "/hes"
+    },
+    {
       "id": "memory",
       "name": "Assimilis Memory",
       "icon": "MM",
