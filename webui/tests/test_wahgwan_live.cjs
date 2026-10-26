@@ -159,3 +159,20 @@ test('Assimilis tab: the client picks a model and gets a clear message until a k
  assert.equal(await p.$$eval('#agent-log .message', es => es.length), 0, 'nothing is queued without a key');
  await p.close();
 });
+
+test('a client adds a daily Assimilis schedule and sees when it runs next', async () => {
+ const p = await browser.createBrowserContext().then(c => c.newPage());
+ p.setDefaultTimeout(8000); await p.setViewport({width: 1280, height: 1000});
+ await p.goto(info.origin + '/__fixture/login'); await p.goto(info.origin + '/wahgwan');
+ await p.waitForFunction(() => document.body.dataset.ready === 'true');
+ await p.click('#nav [data-view=agent]');
+ await p.waitForSelector('#schedule-form');
+ await p.evaluate(() => { document.getElementById('agent-schedules').open = true; });
+ await p.type('#schedule-prompt', 'Email me a summary of yesterday');
+ await p.click('#schedule-form button[type=submit]');
+ await p.waitForFunction(() => /Every day at 09:00/.test(document.querySelector('#schedule-list').textContent));
+ assert.match(await p.$eval('#schedule-list', e => e.textContent), /Next: /);
+ await p.click('#schedule-list .delete-schedule');
+ await p.waitForFunction(() => /No schedules yet/.test(document.querySelector('#schedule-list').textContent));
+ await p.close();
+});

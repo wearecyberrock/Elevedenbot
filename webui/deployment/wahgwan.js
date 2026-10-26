@@ -712,7 +712,7 @@
   if(!canEdit()||off.has('agent'))return;
   const generation=epoch;
   try{
-   if(full){agentMessages=[];agentCursor=0;const {settings}=await api('assimilis/agent/settings');if(generation!==epoch)return;agentSettings=settings;renderAgentSettings();}
+   if(full){agentMessages=[];agentCursor=0;const {settings}=await api('assimilis/agent/settings');if(generation!==epoch)return;agentSettings=settings;renderAgentSettings();loadSchedules();}
    const {messages}=await api('assimilis/agent/messages?after='+agentCursor);if(generation!==epoch)return;
    if(messages.length){agentMessages.push(...messages);agentCursor=messages[messages.length-1].seq;}
    agentWaiting=agentMessages.length>0&&agentMessages[agentMessages.length-1].role==='user';
@@ -749,6 +749,44 @@
    fallbacks:fb.filter(([p,m])=>p.value&&m.value.trim()).map(([p,m])=>({provider:p.value,model:m.value.trim()}))});agentSettings=settings;renderAgentSettings();renderAgent();}catch(error){report(error);}};
   box.append(save,el('p','Keys are saved once in Bots → your API key, and are never shown again.','muted'));
   const google=el('section',undefined,'google-card');google.id='agent-google';box.append(google);loadGoogle();
+ }
+ // Schedules: at a set time, ask Assimilis something, or send a WhatsApp message to someone in your chats.
+ const weekdays=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+ async function loadSchedules(){
+  const box=$('agent-schedules-body');if(!box)return;
+  try{const {schedules}=await api('assimilis/agent/schedules');renderSchedules(box,schedules);}catch(error){if(error.status!==404)report(error);}
+ }
+ function renderSchedules(box,schedules){
+  box.replaceChildren();
+  const list=el('div',undefined,'schedule-list');list.id='schedule-list';
+  for(const item of schedules){
+   const when=item.when.type==='daily'?'Every day at '+item.when.time:item.when.type==='weekly'?'Every '+weekdays[item.when.weekday]+' at '+item.when.time:'Once on '+item.when.date+' at '+item.when.time;
+   const row=el('article',undefined,'schedule');row.append(el('strong',when),el('p',item.kind==='agent'?'Ask Assimilis: '+item.prompt:'Send to '+item.to+': '+item.text),
+    el('small',item.enabled&&item.next_run?'Next: '+new Date(item.next_run*1000).toLocaleString():'Finished','muted'));
+   const del=el('button','Delete');del.type='button';del.className='delete-schedule';del.onclick=async()=>{try{await api('assimilis/agent/schedules/'+encodeURIComponent(item.id)+'/delete','POST',{});loadSchedules();}catch(error){report(error);}};
+   row.append(del);list.append(row);
+  }
+  if(!schedules.length)list.append(el('p','No schedules yet. For example: every weekday at 09:00, “Email me a summary of yesterday’s sales”.','muted'));
+  box.append(list);
+  const form=el('form');form.id='schedule-form';
+  const kind=field(form,'What','schedule-kind','select');option(kind,'agent','Ask Assimilis to do something');option(kind,'message','Send a WhatsApp message');
+  const repeat=field(form,'When','schedule-repeat','select');option(repeat,'daily','Every day');option(repeat,'weekly','Every week');option(repeat,'once','Once');
+  const weekday=field(form,'Weekday','schedule-weekday','select');weekdays.forEach((d,i)=>option(weekday,String(i),d));weekday.required=false;
+  const date=field(form,'Date','schedule-date');date.type='date';date.required=false;
+  const at=field(form,'Time (your local time)','schedule-time');at.type='time';at.value='09:00';
+  const prompt=field(form,'What should Assimilis do?','schedule-prompt','textarea');prompt.maxLength=4000;
+  const to=field(form,'Send to (someone already in your chats, +country code)','schedule-to');to.required=false;to.inputMode='tel';
+  const text=field(form,'Message','schedule-text','textarea');text.required=false;text.maxLength=4096;
+  const whatsappLabel=el('label');const whatsapp=el('input');whatsapp.type='checkbox';whatsapp.id='schedule-whatsapp';whatsappLabel.append(whatsapp,' Also send the result to my WhatsApp');form.append(whatsappLabel);
+  const sync=()=>{const agent=kind.value==='agent';for(const [node,show]of [[prompt,agent],[to,!agent],[text,!agent],[whatsapp,agent],[weekday,repeat.value==='weekly'],[date,repeat.value==='once']]){node.closest('form')&&(node.hidden=!show);const label=form.querySelector('label[for='+node.id+']')||node.parentElement;if(label&&label!==form)label.hidden=!show;}prompt.required=agent;};
+  kind.onchange=sync;repeat.onchange=sync;sync();
+  const add=el('button','Add schedule','primary');add.type='submit';form.append(add);
+  form.onsubmit=async event=>{event.preventDefault();
+   const when={type:repeat.value,time:at.value};if(repeat.value==='weekly')when.weekday=Number(weekday.value);if(repeat.value==='once')when.date=date.value;
+   const body=kind.value==='agent'?{kind:'agent',when,prompt:prompt.value.trim(),deliver:whatsapp.checked?['chat','whatsapp']:['chat']}:{kind:'message',when,to:to.value.trim(),text:text.value.trim()};
+   body.offset_minutes=-new Date().getTimezoneOffset();
+   try{await api('assimilis/agent/schedules','POST',body);loadSchedules();}catch(error){report(error);}};
+  box.append(form);
  }
  async function loadGoogle(){
   const box=$('agent-google');if(!box)return;

@@ -677,6 +677,42 @@ class AgentTests(LinkEngineTests):
         self.assertEqual((exchange['tenant'], exchange['code'], exchange['client_secret']), ('burmonte', 'c0de', 'csecret'))
         self.assertNotIn('csecret', json.dumps(data), 'the client secret never goes back to the browser')
 
+    def test_schedule_times_are_local_and_move_forward(self):
+        import datetime
+        nxt = self.hub.next_run
+        # 2026-10-26 14:00 UTC is 09:00 in Jamaica (UTC-5).
+        base = datetime.datetime(2026, 10, 26, 13, 0, tzinfo=datetime.timezone.utc).timestamp()
+        self.assertEqual(nxt(dict(type='daily', time='09:00'), -300, base), base + 3600)
+        self.assertEqual(nxt(dict(type='daily', time='09:00'), -300, base + 3600), base + 3600 + 86400)
+        monday = nxt(dict(type='weekly', time='09:00', weekday=0), -300, base)
+        self.assertEqual(datetime.datetime.fromtimestamp(monday, datetime.timezone(datetime.timedelta(hours=-5))).strftime('%A %H:%M'), 'Monday 09:00')
+        self.assertIsNone(nxt(dict(type='once', date='2026-10-25', time='09:00'), -300, base))
+
+    def test_schedules_run_once_and_deliver(self):
+        fake = self.parallel()
+        link = self.link()
+        self.hub.set_agent_settings(self.client, dict(provider='openai', model='gpt-4.1-mini'))
+        self.inbound(link, 'Hi', identifier='known-1')  # +18765550000 is now in this workspace's chats
+        wait(lambda: link.sent)
+        with self.assertRaises(ValueError):
+            self.hub.add_schedule(self.client, dict(kind='message', when=dict(type='daily', time='09:00'), to='+18761112222', text='Promo'))
+        report = self.hub.add_schedule(self.client, dict(kind='agent', when=dict(type='daily', time='09:00'), prompt='Summarise yesterday',
+                                                         deliver=['chat', 'whatsapp']))
+        promo = self.hub.add_schedule(self.client, dict(kind='message', when=dict(type='daily', time='09:00'), to='+18765550000', text='Class at 7 tonight'))
+        later = max(report['next_run'], promo['next_run']) + 1
+        sent_before = len(link.sent)
+        self.assertEqual(self.service.run_schedules(now=later), 2)
+        self.assertEqual(self.service.run_schedules(now=later), 0, 'each schedule runs once per time')
+        wait(lambda: len(link.sent) >= sent_before + 2)
+        texts = {m['to']: m['text'] for m in link.sent[sent_before:]}
+        self.assertEqual(texts['18765550000'], 'Class at 7 tonight')
+        self.assertIn('Here is your spending sheet.', texts['18765550100'])
+        [turn] = [m for m in fake.inferred if m['type'] == 'agent_turn']
+        self.assertEqual(turn['job']['text'], '[Scheduled] Summarise yesterday')
+        self.assertEqual([s['id'] for s in self.hub.schedules(self.client) if s['next_run'] > later], [report['id'], promo['id']])
+        self.hub.delete_schedule(self.client, promo['id'])
+        self.assertEqual(len(self.hub.schedules(self.client)), 1)
+
     def test_without_keys_or_when_switched_off_nothing_runs(self):
         fake = self.parallel()
         with self.assertRaises(ValueError):

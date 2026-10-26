@@ -453,6 +453,13 @@ class LinkService:
                 return 200, {'settings': self.hub.agent_settings(actor, scope)}
             if method == 'POST':
                 return 200, {'settings': self.hub.set_agent_settings(actor, body, scope)}
+        if resource == 'agent/schedules':
+            if method == 'GET':
+                return 200, {'schedules': self.hub.schedules(actor)}
+            if method == 'POST':
+                return 201, {'schedule': self.hub.add_schedule(actor, body)}
+        if resource.startswith('agent/schedules/') and resource.endswith('/delete') and method == 'POST':
+            return 200, {'schedule': self.hub.delete_schedule(actor, resource.split('/')[2])}
         if resource == 'agent/workspaces' and method == 'GET':
             return 200, {'workspaces': self.hub.agent_scopes(actor)}
         if resource == 'agent/messages':
@@ -1004,6 +1011,61 @@ class LinkService:
             if time.monotonic() - last_follow > 60:
                 last_follow = time.monotonic()
                 threading.Thread(target=self._follow_ups, daemon=True).start()
+                threading.Thread(target=self._schedules, daemon=True).start()
+
+    def _schedules(self):
+        try:
+            self.run_schedules()
+        except Exception:
+            log.exception('schedule pass failed')
+
+    def run_schedules(self, now=None):
+        """Run every due schedule once: ask the workspace's Assimilis, or send a WhatsApp message."""
+        ran = 0
+        for item in self.hub.claim_due_schedules(now):
+            actor = {'id': item['user_id']}
+            try:
+                if item['kind'] == 'agent':
+                    deliver = self.schedule_delivery(actor, item)
+                    self.agent_turn(actor, '[Scheduled] ' + item['prompt'], source='schedule', notify=deliver)
+                else:
+                    self.scheduled_message(actor, item)
+                ran += 1
+            except (LinkError, LookupError, PermissionError, ValueError) as error:
+                self.hub.add_agent_message(item['scope'], 'assistant', 'A scheduled task could not run: %s' % str(error)[:200], source='schedule')
+        return ran
+
+    def schedule_delivery(self, actor, item):
+        if 'whatsapp' not in item.get('deliver', []):
+            return None
+        def deliver(text, files):
+            line = self.owner_line_number(item['scope'])
+            if line:
+                state = self.hub.engine_context(line[0], 'wa:' + line[1])
+                note = '\n\nFiles in your Assimilis workspace: ' + ', '.join(files) if files else ''
+                self.send_text(actor, state, 'wa:' + line[1], line[1], None, CLIENT_MARK + text[:3800] + note)
+        return deliver
+
+    def owner_line_number(self, scope):
+        """The workspace's own connected linked line: (account id, +number)."""
+        for account in self.hub.linked_accounts():
+            if account['scope'] == scope:
+                with self.hub._tx() as db:
+                    row = db.execute("SELECT number FROM link_state WHERE account_id=? AND state='connected'", (account['id'],)).fetchone()
+                if row and row[0]:
+                    return account['id'], row[0]
+        return None
+
+    def scheduled_message(self, actor, item):
+        line = self.owner_line_number(item['scope'])
+        channel = self.connected()
+        if not line or not channel:
+            raise LookupError('No connected WhatsApp line for this workspace')
+        result = channel.request(dict(type='send', account=line[0], to=item['to'][1:], text=item['text']), 'op', SEND_TIMEOUT)
+        if not result.get('ok'):
+            raise LookupError('WhatsApp did not take the message')
+        self.own_sends[result['provider_id']] = time.monotonic()
+        self.hub.record_agent_message(line[0], 'wa:' + item['to'], item['text'], result['provider_id'])
 
     def _follow_ups(self):
         if not self.follow_lock.acquire(blocking=False):

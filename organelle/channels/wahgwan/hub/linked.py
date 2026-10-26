@@ -60,6 +60,9 @@ class LinkedMethods:
     def _linked_init(db):
         db.execute('''CREATE TABLE IF NOT EXISTS agent_settings (
             scope TEXT PRIMARY KEY, data TEXT NOT NULL)''')
+        db.execute('''CREATE TABLE IF NOT EXISTS agent_schedules (
+            id TEXT PRIMARY KEY, scope TEXT NOT NULL, user_id TEXT NOT NULL, data TEXT NOT NULL,
+            next_run REAL, enabled INTEGER NOT NULL DEFAULT 1)''')
         db.execute('''CREATE TABLE IF NOT EXISTS agent_messages (
             seq INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL,
             files TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL, source TEXT NOT NULL, at REAL NOT NULL)''')
@@ -398,6 +401,97 @@ class LinkedMethods:
             rows = db.execute('SELECT seq,role,text,files,status,source,at FROM agent_messages WHERE scope=? AND seq>? ORDER BY seq DESC LIMIT 200',
                               (scope, after)).fetchall()
         return [dict(seq=q, role=r, text=t, files=json.loads(f), status=st, source=so, at=a) for q, r, t, f, st, so, a in reversed(rows)]
+
+    # Schedules: at a set time, ask the workspace's Assimilis something, or send a WhatsApp message.
+
+    @staticmethod
+    def next_run(when, offset_minutes, after):
+        """Next UTC time for a daily, weekly or one-off local time, after `after`; None when done."""
+        import datetime
+        zone = datetime.timezone(datetime.timedelta(minutes=offset_minutes))
+        hour, minute = (int(x) for x in when['time'].split(':'))
+        now = datetime.datetime.fromtimestamp(after, zone)
+        if when['type'] == 'once':
+            moment = datetime.datetime.strptime(when['date'] + ' ' + when['time'], '%Y-%m-%d %H:%M').replace(tzinfo=zone)
+            return moment.timestamp() if moment.timestamp() > after else None
+        candidate = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        for _ in range(8):
+            if candidate.timestamp() > after and (when['type'] == 'daily' or candidate.weekday() == when['weekday']):
+                return candidate.timestamp()
+            candidate += datetime.timedelta(days=1)
+        return None
+
+    def add_schedule(self, actor, data):
+        self._fields(data, ('kind', 'when'), ('prompt', 'text', 'to', 'deliver', 'offset_minutes'))
+        when, kind = data['when'], data['kind']
+        if not isinstance(when, dict) or when.get('type') not in ('daily', 'weekly', 'once') or not re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', str(when.get('time'))):
+            raise ValueError('Choose daily, weekly or once, and a time like 09:00')
+        if when['type'] == 'weekly' and when.get('weekday') not in range(7):
+            raise ValueError('Choose a weekday')
+        if when['type'] == 'once' and not re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(when.get('date'))):
+            raise ValueError('Choose a date')
+        offset = data.get('offset_minutes', -300)
+        if type(offset) is not int or not -720 <= offset <= 840:
+            raise ValueError('Invalid time zone')
+        scope = self._scope(actor)
+        if kind == 'agent':
+            self._text(data.get('prompt'), 4000)
+        elif kind == 'message':
+            self._text(data.get('text'), 4096)
+            if not isinstance(data.get('to'), str) or not re.fullmatch(r'\+[1-9][0-9]{6,14}', data['to']):
+                raise ValueError('Send to a +country-code number')
+            with self._tx() as db:
+                # Only people already in this workspace's chats (or the owner's own lines): no cold messaging.
+                known = db.execute('SELECT 1 FROM conversation_addresses WHERE scope=? AND address=?', (scope, data['to'])).fetchone() or \
+                    db.execute('SELECT 1 FROM link_state WHERE scope=? AND number=?', (scope, data['to'])).fetchone()
+            if not known:
+                raise ValueError('Scheduled messages go only to people already in your chats')
+        else:
+            raise ValueError('Unknown schedule')
+        deliver = data.get('deliver', ['chat'])
+        if not isinstance(deliver, list) or not set(deliver) <= {'chat', 'whatsapp'}:
+            raise ValueError('Deliver to chat and/or WhatsApp')
+        value = {k: data[k] for k in ('kind', 'when', 'prompt', 'text', 'to') if k in data}
+        value.update(deliver=deliver, offset_minutes=offset, created_at=time.time())
+        identifier, first = uuid.uuid4().hex, self.next_run(when, offset, time.time())
+        if first is None:
+            raise ValueError('That time has already passed')
+        with self._tx() as db:
+            self._dispatch_scope(actor, scope)
+            if db.execute('SELECT COUNT(*) FROM agent_schedules WHERE scope=? AND enabled=1', (scope,)).fetchone()[0] >= 50:
+                raise ValueError('At most 50 active schedules')
+            db.execute('INSERT INTO agent_schedules VALUES (?,?,?,?,?,1)', (identifier, scope, actor['id'], json.dumps(value), first))
+        return dict(value, id=identifier, next_run=first, enabled=True)
+
+    def schedules(self, actor):
+        scope = self._scope(actor)
+        with self._tx() as db:
+            self._dispatch_scope(actor, scope)
+            rows = db.execute('SELECT id,data,next_run,enabled FROM agent_schedules WHERE scope=? ORDER BY enabled DESC, next_run', (scope,)).fetchall()
+        return [dict(json.loads(d), id=i, next_run=n, enabled=bool(e)) for i, d, n, e in rows]
+
+    def delete_schedule(self, actor, identifier):
+        scope = self._scope(actor)
+        with self._tx() as db:
+            self._dispatch_scope(actor, scope)
+            if not db.execute('DELETE FROM agent_schedules WHERE scope=? AND id=?', (scope, identifier)).rowcount:
+                raise LookupError('Schedule unavailable')
+        return dict(id=identifier, deleted=True)
+
+    def claim_due_schedules(self, now=None):
+        """Trusted: due schedules, each moved to its next time before it runs (a crash never repeats one)."""
+        now = now or time.time()
+        with self._tx() as db:
+            rows = db.execute('SELECT id,scope,user_id,data,next_run FROM agent_schedules WHERE enabled=1 AND next_run<=?', (now,)).fetchall()
+            due = []
+            for identifier, scope, user, raw, at in rows:
+                data = json.loads(raw)
+                following = self.next_run(data['when'], data['offset_minutes'], max(now, at))
+                data['last_run'] = now
+                db.execute('UPDATE agent_schedules SET data=?,next_run=?,enabled=? WHERE id=?',
+                           (json.dumps(data), following, int(following is not None), identifier))
+                due.append(dict(data, id=identifier, scope=scope, user_id=user))
+        return due
 
     # Owner views and switches.
 
