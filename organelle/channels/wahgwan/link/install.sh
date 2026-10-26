@@ -34,6 +34,9 @@ install -m 644 "$here/deploy/assimilis-owner-agent.service" /etc/systemd/system/
 install -d -m 755 /etc/systemd/system/assimilis-accounts.service.d
 { cat "$here/deploy/accounts-link.conf"; echo "Environment=ASSIMILIS_WAHGWAN_LINK_UID=$(id -u assimilis-link)"; } > /etc/systemd/system/assimilis-accounts.service.d/wahgwan-link.conf
 chmod 644 /etc/systemd/system/assimilis-accounts.service.d/wahgwan-link.conf
+# The owner agents' send tool (root only; it talks to the bridge's private spool).
+printf '#!/bin/sh\nexec /usr/bin/python3 -I %s/controlplane/assimilis_send.py "$@"\n' "$repo" > /usr/local/bin/assimilis-send
+chmod 700 /usr/local/bin/assimilis-send
 systemctl daemon-reload
 systemctl restart assimilis-accounts
 systemctl enable --now assimilis-wahgwan-link assimilis-owner-agent

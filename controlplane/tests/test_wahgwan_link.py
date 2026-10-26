@@ -424,6 +424,41 @@ class OwnerLineTests(LinkEngineTests):
         self.assertEqual(call('POST', '/v1/wahgwan/owner-requests/' + identifier, {'approve': False})[1]['request']['status'], 'declined')
 
 
+    def test_agents_send_proactively_from_the_owner_line_only(self):
+        agents = self.owner(lambda m: dict(ok=True))
+        fake = self.link()
+        agents.write(type='owner_send', req='s1', to='+18761234567', text='Morning! New class at 7.')
+        wait(lambda: any(m.get('type') == 'owner_send_done' for m in agents.inferred))
+        done = [m for m in agents.inferred if m.get('type') == 'owner_send_done'][0]
+        self.assertEqual((done['ok'], fake.sent[0]['to'], fake.sent[0]['text']), (True, '18761234567', 'Morning! New class at 7.'))
+        chat = self.hub.chat(self.client, self.account['id'], 'wa:+18761234567')
+        self.assertEqual([(m['origin'], m['text']) for m in chat['messages']], [('agent', 'Morning! New class at 7.')])
+        self.assertIsNone(chat['handoff'], 'a proactive send does not pause AI')
+        agents.write(type='owner_send', req='s2', to='12345', text='x')
+        wait(lambda: len([m for m in agents.inferred if m.get('type') == 'owner_send_done']) == 2)
+        self.assertFalse([m for m in agents.inferred if m.get('type') == 'owner_send_done'][1]['ok'])
+
+    def test_send_tool_round_trip_through_the_spool(self):
+        import assimilis_send
+        spool = self.path.parent / 'spool'
+        def bridge():
+            deadline = time.time() + 5
+            while time.time() < deadline:
+                for item in spool.glob('*.json'):
+                    request = json.loads(item.read_text())
+                    (spool / (item.stem + '.result')).write_text(json.dumps(dict(ok=request['to'] == '+18761234567', provider_id='p1')))
+                    item.unlink()
+                    return
+                time.sleep(0.05)
+        threading.Thread(target=bridge, daemon=True).start()
+        image = self.path.parent / 'flyer.png'
+        image.write_bytes(b'\x89PNG fake')
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = assimilis_send.main(['--to', '+18761234567', '--text', 'Flyer', '--image', str(image)], spool=spool, wait=5)
+        self.assertEqual((code, json.loads(out.getvalue())['provider_id']), (0, 'p1'))
+
+
 class ClientAssistantTests(LinkEngineTests):
     def test_client_self_chat_answers_from_their_business_on_their_own_keys(self):
         fake = self.link(reply='Two chats today; Dre is waiting on a price.')

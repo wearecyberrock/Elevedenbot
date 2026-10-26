@@ -24,6 +24,9 @@ import threading
 import time
 
 SOCKET = '/run/assimilis-wahgwan-link/owner.sock'
+SPOOL = '/var/lib/assimilis-owner-agent/outbox'
+TOOL = ('To send a WhatsApp message or picture from the owner\'s line (for example from a scheduled job), run: '
+        'assimilis-send --to +<country code><number> --text "..." [--image /path/to/file]. It prints the result.')
 log = logging.getLogger('wahgwan.owner')
 # Hermes can print a provider failure and still exit 0.
 FAILED = re.compile(r'(?i)billing|credits? (?:remaining|exhausted)|quota|rate.?limit|request was not processed|'
@@ -60,8 +63,8 @@ def owner_turn(request, workdir):
     history = '\n'.join('%s: %s' % ('Owner' if m['role'] == 'user' else 'You', m['text'][:800])
                         for m in request.get('history', [])[-12:])
     if request.get('act'):
-        prompt = ('%s approved this request in the Wha Gwan workspace. Carry it out carefully, then reply with a short '
-                  'WhatsApp-sized report of what you did.\n\nRequest: %s' % (request['who'], request['text']))
+        prompt = ('You are Assimilis. %s approved this request in the Wha Gwan workspace. Carry it out carefully, then reply '
+                  'with a short WhatsApp-sized report of what you did. %s\n\nRequest: %s' % (request['who'], TOOL, request['text']))
     else:
         prompt = ('You are Assimilis, %s\'s own agent (never call yourself Hermes, Claude, agy or a model name unless asked), answering in their WhatsApp chat with themselves. Reply in a '
                   'few short lines suitable for WhatsApp. Answer and advise; do not change systems, files or '
@@ -117,6 +120,28 @@ def serve(path):
                 except OSError:
                     pass
 
+        def finish_send(message):
+            name = str(message.get('req') or '')
+            if re.fullmatch(r'[0-9a-f]{32}', name):
+                Path(SPOOL, name + '.result').write_text(json.dumps({k: v for k, v in message.items() if k in ('ok', 'error', 'provider_id')}))
+
+        def spool():
+            # assimilis-send drops requests here; each is sent once.
+            while not stop.is_set():
+                for item in sorted(Path(SPOOL).glob('*.json')):
+                    try:
+                        request = json.loads(item.read_text())
+                        item.rename(item.with_suffix('.sent'))
+                        data = json.dumps(dict(request, type='owner_send', req=item.stem)).encode() + b'\n'
+                        with lock:
+                            sock.sendall(data)
+                    except (OSError, ValueError):
+                        pass
+                stop.wait(1)
+
+        stop = threading.Event()
+        os.makedirs(SPOOL, mode=0o700, exist_ok=True)
+        threading.Thread(target=spool, daemon=True).start()
         buffer = b''
         try:
             sock.sendall(b'{"type":"hello","role":"owner_agent"}\n')
@@ -130,11 +155,15 @@ def serve(path):
                     message = json.loads(line)
                     if not isinstance(message, dict):
                         continue
+                    if message.get('type') == 'owner_send_done':
+                        finish_send(message)
+                        continue
                     slots.acquire()
                     threading.Thread(target=answer, args=(message,), daemon=True).start()
         except (OSError, ValueError):
             pass
         finally:
+            stop.set()
             sock.close()
         log.info('disconnected')
         time.sleep(2)

@@ -358,17 +358,19 @@ class Link {
       media_type: record.type !== 'chat' ? record.type : undefined, forwarded: record.forwarded || undefined}});
   }
 
-  async send({account, to, text}) {
+  async send({account, to, text, image}) {
     const entry = this.clients.get(account);
     if (!entry || !entry.ready) return {ok: false, definite: true, error: 'line not connected'};
-    if (!DIGITS.test(String(to)) || typeof text !== 'string' || !text) return {ok: false, definite: true, error: 'invalid send'};
+    if (!DIGITS.test(String(to)) || typeof text !== 'string' || (!text && !image)) return {ok: false, definite: true, error: 'invalid send'};
     const queue = this.pending.get(account) || []; this.pending.set(account, queue);
     const marker = {to, text}; queue.push(marker);
     // Seeing our own message appear in WhatsApp proves it went out; sendMessage
     // can take far longer to resolve (sends to the owner's own chat especially).
     const echoed = new Promise(resolve => { marker.seen = id => resolve({id: {_serialized: id}}); });
     try {
-      const sent = await Promise.race([entry.client.sendMessage(to + '@c.us', text), echoed]);
+      // An attachment goes as WhatsApp media with the text as its caption.
+      const body = image ? new (require('whatsapp-web.js').MessageMedia)(image.mimetype, image.data, image.filename) : text;
+      const sent = await Promise.race([entry.client.sendMessage(to + '@c.us', body, image && text ? {caption: text} : {}), echoed]);
       const id = sent?.id?._serialized;
       if (!id) return {ok: false, definite: false, error: 'no message id'};
       this.ours.add(id);
@@ -402,7 +404,9 @@ if (require.main === module) {
     stateDir, toDataURL: QRCode.toDataURL,
     hermes: new HermesPool({python: process.env.HERMES_PYTHON || '/opt/assimilis-wahgwan-hermes/bin/python',
       script: path.join(__dirname, 'hermes_turn.py'),
-      agentDir: process.env.HERMES_AGENT || '/opt/assimilis/runtime/hermes-release/hermes-agent'}),
+      agentDir: process.env.HERMES_AGENT || '/opt/assimilis/runtime/hermes-release/hermes-agent',
+      // Concurrent AI turns across all lines; each worker is about 150 MB.
+      size: Number(process.env.HERMES_WORKERS) || 3}),
     makeClient: (account, dataPath) => new Client({
       authStrategy: new LocalAuth({clientId: account, dataPath}),
       puppeteer: {headless: true, executablePath: process.env.CHROME || '/usr/bin/google-chrome',

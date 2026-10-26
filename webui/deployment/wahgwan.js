@@ -699,7 +699,7 @@
  const chatTitle=c=>c.name||c.address||c.conversation_id.replace(/^wa:/,'');
  const ticks={provider_accepted:'sent',sent:'sent',delivered:'delivered',read:'read',confirmed_delivered:'delivered'};
  const pendingText={pending_approval:'Waiting for your approval',approved:'Sending…',leased:'Sending…',sending:'Sending…',failed:'Not sent',cancelled:'Not sent',delivery_unknown:'Not sure it arrived',confirmed_not_delivered:'Did not arrive'};
- const originText={ai:'AI',human:'You',phone:'From the phone',hold:'Holding message',bot:'Queued'};
+ const originText={ai:'AI',human:'You',phone:'From the phone',hold:'Holding message',bot:'Queued',agent:'Assimilis (scheduled or agent)'};
  async function loadLive(){
   if(!isLive())return;
   const account=selected,generation=epoch,conversation=liveConversation;

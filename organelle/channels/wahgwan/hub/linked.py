@@ -142,6 +142,21 @@ class LinkedMethods:
                     recent_inbound=recent, own_provider_ids=own,
                     profile=self._profile_view(json.loads(row[0]) if row else {}))
 
+    def record_agent_message(self, account_id, conversation_id, text, provider_id):
+        """A proactive send by the owner's agents: shown in the chat, AI left as it was."""
+        self._text(provider_id, 256)
+        with self._tx() as db:
+            scope, _ = self._qr_account(db, account_id)
+            now, address = time.time(), conversation_id[3:]
+            data = dict(account_id=account_id, bot_id=self._routed_bot(db, scope, account_id), conversation_id=conversation_id,
+                        event_id='agent:' + provider_id, text=str(text)[:65536], origin='agent', id=uuid.uuid4().hex,
+                        status='sent_by_agent', created_at=now)
+            payload = json.dumps({k: data[k] for k in ('account_id', 'bot_id', 'conversation_id', 'event_id', 'text')}, sort_keys=True)
+            db.execute('INSERT OR IGNORE INTO messages (id,scope,account_id,conversation_id,event_id,payload,data) VALUES (?,?,?,?,?,?,?)',
+                       (data['id'], scope, account_id, conversation_id, data['event_id'], payload, json.dumps(data)))
+            db.execute('''INSERT INTO conversation_addresses VALUES(?,?,?,?,?,?)
+                ON CONFLICT(scope,account_id,conversation_id) DO NOTHING''', (scope, account_id, conversation_id, address, now, now))
+
     def conversation_turns(self, account_id, conversation_id, limit=24):
         """Recent text for the AI prompt: customer lines are 'user', ours are 'assistant'."""
         with self._tx() as db:
@@ -159,7 +174,7 @@ class LinkedMethods:
                 continue
             if data.get('origin') == 'inbound':
                 turns.append(dict(role='user', text=text))
-            elif data.get('origin') == 'phone' or identifier in sent:
+            elif data.get('origin') in ('phone', 'agent') or identifier in sent:
                 turns.append(dict(role='assistant', text=text))
         return turns[-limit:]
 

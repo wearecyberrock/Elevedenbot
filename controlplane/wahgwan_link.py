@@ -253,9 +253,55 @@ class LinkService:
                 sock.close()
                 continue
             with self.channel_lock:
-                old, self.owner_channel = self.owner_channel, Channel(sock, lambda message: None, self._owner_closed)
+                old, self.owner_channel = self.owner_channel, Channel(sock, self._owner_message, self._owner_closed)
             if old:
                 old.close()
+
+    def _owner_message(self, message):
+        if message.get('type') == 'owner_send':
+            threading.Thread(target=self._owner_send, args=(message,), daemon=True).start()
+
+    def _owner_send(self, message):
+        try:
+            result = self.owner_send(message)
+        except Exception as error:
+            result = dict(ok=False, error=type(error).__name__)
+        with self.channel_lock:
+            channel = self.owner_channel
+        if channel:
+            channel.send(dict(result, type='owner_send_done', req=message.get('req')))
+
+    def owner_send(self, message):
+        """A text or image the owner's agents send from the owner's own linked line."""
+        to, text, image = message.get('to'), str(message.get('text') or '')[:4096], message.get('image')
+        if not isinstance(to, str) or not NUMBER.fullmatch(to):
+            return dict(ok=False, error='to must be a +country-code number')
+        if not text.strip() and not image:
+            return dict(ok=False, error='nothing to send')
+        if image is not None and (not isinstance(image, dict) or set(image) != {'mimetype', 'data', 'filename'}
+                                  or not re.fullmatch(r'(image|video|audio|application)/[\w.+-]+', str(image['mimetype']))
+                                  or len(str(image['data'])) > 8 * 1024 * 1024):
+            return dict(ok=False, error='invalid attachment')
+        lines = []
+        for account in self.hub.linked_accounts():
+            kind, owner = json.loads(account['scope'])
+            try:
+                owner_role = self.store.user(owner)['role'] if kind == 'personal' else None
+            except PermissionError:
+                owner_role = None
+            if owner_role in ('developer', 'admin') and self.hub.link_status({'id': owner}, account['id'])['state'] == 'connected':
+                lines.append(account)
+        if not lines:
+            return dict(ok=False, error='no connected owner line')
+        channel = self.connected()
+        if not channel:
+            return dict(ok=False, error='link service not connected')
+        result = channel.request(dict(type='send', account=lines[0]['id'], to=to[1:], text=text, image=image), 'op', SEND_TIMEOUT)
+        if result.get('ok'):
+            self.own_sends[result['provider_id']] = time.monotonic()
+            self.hub.record_agent_message(lines[0]['id'], 'wa:' + to, text or '[Image sent]', result['provider_id'])
+            return dict(ok=True, provider_id=result['provider_id'])
+        return dict(ok=False, error=str(result.get('error') or 'send failed'))
 
     def _owner_closed(self, channel):
         with self.channel_lock:
