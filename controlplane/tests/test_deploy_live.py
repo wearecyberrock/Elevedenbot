@@ -64,7 +64,7 @@ elif name == 'python3':
         os.makedirs(args[3])
         sys.exit(0)
     if '-s' in args:
-        fail('controlplane' if args[args.index('-s')+1] == 'controlplane/tests' else 'channel')
+        fail({'controlplane/tests': 'controlplane', 'organelle/hes/tests': 'hes'}.get(args[args.index('-s')+1], 'channel'))
     fail(pathlib.Path(args[0]).stem)
 elif name == 'node': fail('node')
 elif name == 'systemctl':
@@ -117,7 +117,7 @@ class DeployLiveTests(unittest.TestCase):
         self.assertEqual((self.root / "head").read_text(), "prev")
 
     def test_each_failed_test_stage_stops_check_gate(self):
-        stages = ("controlplane", "channel", "test_first", "test_second", "node")
+        stages = ("controlplane", "channel", "hes", "test_first", "test_second", "node")
         for index, stage in enumerate(stages):
             with self.subTest(stage=stage):
                 (self.root / "events").write_text("")
@@ -191,7 +191,7 @@ class DeployLiveTests(unittest.TestCase):
         self.assertIn("deployed next; healthy", result.stdout)
 
     def test_each_failed_test_stage_prevents_deployment(self):
-        for stage in ("controlplane", "channel", "test_first", "test_second", "node"):
+        for stage in ("controlplane", "channel", "hes", "test_first", "test_second", "node"):
             with self.subTest(stage=stage):
                 (self.root / "events").write_text("")
                 result = self.run_deploy(FAIL_STAGE=stage)
@@ -247,7 +247,7 @@ class DeployLiveTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assert_no_deployment()
         self.assertEqual([e for e in self.events() if e.startswith("test:")],
-                         ["test:controlplane", "test:channel", "test:test_first", "test:test_second", "test:node"])
+                         ["test:controlplane", "test:channel", "test:hes", "test:test_first", "test:test_second", "test:node"])
 
     def test_initial_dirty_tree_stops_before_tests(self):
         (self.root / "dirty").touch()
