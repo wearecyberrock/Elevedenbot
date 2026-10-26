@@ -22,8 +22,8 @@ stamp="$(sha256sum "$repo/runtime/core-requirements.txt" | cut -c1-16)-anthropic
 if [ "$(cat "$venv/.stamp" 2>/dev/null)" != "$stamp" ]; then
   rm -rf "$venv.new"
   "$repo/runtime/hermes-release/pm-runtime/bin/python3" -m venv "$venv.new"
-  "$venv.new/bin/pip" install -q --disable-pip-version-check --require-hashes --no-deps -r "$repo/runtime/core-requirements.txt"
-  "$venv.new/bin/pip" install -q --disable-pip-version-check anthropic==0.87.0
+  "$venv.new/bin/python" -m pip install -q --disable-pip-version-check --require-hashes --no-deps -r "$repo/runtime/core-requirements.txt"
+  "$venv.new/bin/python" -m pip install -q --disable-pip-version-check anthropic==0.87.0
   echo "$stamp" > "$venv.new/.stamp"
   rm -rf "$venv" && mv "$venv.new" "$venv"
 fi
@@ -33,7 +33,7 @@ install -m 644 "$here/deploy/assimilis-wahgwan-link.service" /etc/systemd/system
 install -m 644 "$here/deploy/assimilis-owner-agent.service" /etc/systemd/system/assimilis-owner-agent.service
 install -m 644 "$here/deploy/assimilis-parallel.service" /etc/systemd/system/assimilis-parallel.service
 # Document, spreadsheet and slide libraries for the agents' skills (Assimilis runtime).
-"$venv/bin/pip" install -q --disable-pip-version-check python-docx openpyxl python-pptx pypdf reportlab >/dev/null
+"$venv/bin/python" -m pip install -q --disable-pip-version-check python-docx openpyxl python-pptx pypdf reportlab >/dev/null
 install -d -m 755 /etc/systemd/system/assimilis-accounts.service.d
 { cat "$here/deploy/accounts-link.conf"; echo "Environment=ASSIMILIS_WAHGWAN_LINK_UID=$(id -u assimilis-link)"; } > /etc/systemd/system/assimilis-accounts.service.d/wahgwan-link.conf
 chmod 644 /etc/systemd/system/assimilis-accounts.service.d/wahgwan-link.conf
