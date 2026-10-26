@@ -53,6 +53,7 @@ This was built on Shak's PC (Windows + WSL) and pushed so that the Claude on the
    - `test_assimilis_shell.cjs`: the hostile-registry test passes. The first test reads the live web UI on :8790, so it expects `/hes` only after deploy.
 5. **`split_reply`** strips unterminated blocks and returns `Unterminated hes block` (see `test_ops`).
 6. `test_hes_static.cjs` now expects main's wording for the Tools note ("Live tools open in a new tab…").
+7. **Gate check:** `controlplane/deploy_live.sh --check origin/feat/hes` passed on 9fefe530. `test_deploy_live.py` now knows the HES stage.
 
 ## Deploy (only with Shak's go-ahead)
 1. Merge `feat/hes` into `main`. No force-push.
