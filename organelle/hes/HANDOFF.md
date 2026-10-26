@@ -1,6 +1,6 @@
 # HES handoff (branch `feat/hes`)
 
-This was built on Shak's PC (Windows + WSL) and pushed so that the Claude on the VPS can finish it. The design is in `README.md` (the contract) and the approved plan summarised in its first lines. Nothing is merged or deployed.
+This was built on Shak's PC (Windows + WSL) and pushed so that the Claude on the VPS can finish it. Shak's own words are in `reference/PROMPTS.md`, next to the original workbook and the timetable. The approved design is `PLAN.md` (stat tree, ranks, questionnaire, quests, modules, sensors, adaptive detectors, privacy, verification); `README.md` is the code contract. Nothing is merged or deployed.
 
 ## Done and verified locally (WSL, Python 3.12, node 18)
 - **`organelle/hes/` core** (store, engine, schema, missions, onboarding, parse, adaptive, sensors, agent, built-in modules, abilities, classes, questionnaire). Every module compiles and imports.
