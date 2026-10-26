@@ -14,6 +14,19 @@ Live since 2026-10-26. A WhatsApp number is linked by scanning a QR code, like W
   "Send AI replies automatically" switch is off.
 - A reply typed on the phone, or sent from the Wha Gwan chat, pauses AI in that chat until someone turns it back on.
 
+## Who answers what
+
+| Message | Answered by |
+|---|---|
+| A customer writes to a client's line | That client's bot through **Hermes** (agent core, no tools), using their own key. If the main provider fails, it tries up to two fallbacks the client chose, each with their own key. |
+| A client writes in their own "message yourself" chat | Their private assistant (Hermes, their keys). It knows their chats, but cannot send to customers or change settings. Replies start with `Wha Gwan ·`. |
+| The creator or an admin writes in their self chat | `assimilis-owner-agent` (root): **Hermes, then agy, then Claude Code**. Replies start with `Assimilis · <engine>`. Requests that would change systems wait in Wha Gwan System → Requests, and run with tools only after approval. |
+| Someone writes to a creator or admin line | That line's bot (its own keys), then Claude Code with every tool and MCP server off. The bot setting "reply only to these numbers" limits it during testing. |
+
+Incoming messages: the link service puts its own listener in the WhatsApp Web page. The library's `message` event no longer fires on current WhatsApp Web, because the `isNewMsg` flag is gone. The listener resolves `@lid` senders to phone numbers. Each hand-off is logged as `forwarded` with its kind (inbound, self or phone) and the id type, never the text.
+
+While the old ElevEden bot shares a number, the engine ignores `[Eden]` replies and `cmd…` commands. Send `cmdshut` in the self chat so the old bot stops answering on that number.
+
 ## Link a phone
 
 1. Sign in to https://elevedenbot.tech/wahgwan as the owner of that line (a client, or the creator for their own line).
@@ -29,7 +42,9 @@ Turn off the old bot's auto-replies for that number first (for Shakir's own numb
 
 ## Operations
 
-- Status: `systemctl status assimilis-wahgwan-link assimilis-accounts`. Logs show event names only:
+- Status: `systemctl status assimilis-wahgwan-link assimilis-accounts assimilis-owner-agent`.
+- Hermes for client turns: `/opt/assimilis-wahgwan-hermes` (built by install.sh from `runtime/core-requirements.txt`
+  with hashes, plus `anthropic==0.87.0`), running the pinned `runtime/hermes-release/hermes-agent`. Logs show event names only:
   `journalctl -u assimilis-wahgwan-link`.
 - Install or update dependencies and units: `organelle/channels/wahgwan/link/install.sh` (idempotent).
   `deploy_live.sh` restarts the link service when its code changes.
