@@ -37,7 +37,7 @@ HELP = ('hes status · hes quests · hes sleep 11:40pm-6:30am · hes undo · hes
 
 
 def _authority(source):
-    if source == 'system':
+    if source in ('system', 'sensor'):
         return 'system'
     return 'user' if source in USER_SOURCES else 'agent'
 
@@ -231,6 +231,13 @@ class HesStore:
         subj.setdefault('feed', []).append(dict(at=now, text=text))
         subj['feed'] = subj['feed'][-30:]
 
+    def _sync_feed(self, db, uid, subj, now):
+        """_sync for callers that do not show its announcements themselves; they go to the profile feed."""
+        notes = self._sync(db, uid, subj, now)
+        for n in notes:
+            self._feed(subj, now, n)
+        return notes
+
     @staticmethod
     def _names(subj):
         names = {k: s['name'] for k, s in engine.stats_index().items()}
@@ -301,7 +308,7 @@ class HesStore:
                     self._put_module(db, uid, m, 'system', 'disable', now, before)
             subj['state']['reassessed_at'] = now
             self._feed(subj, now, 'Re-assessment complete')
-            self._sync(db, uid, subj, now)
+            self._sync_feed(db, uid, subj, now)
             self._put_subject(db, uid, subj)
             return self._profile(db, uid, subj, now)
 
@@ -311,7 +318,7 @@ class HesStore:
         now = self.clock()
         with self._tx() as db:
             subj = self._onboarded(db, uid)
-            self._sync(db, uid, subj, now)
+            self._sync_feed(db, uid, subj, now)
             self._put_subject(db, uid, subj)
             return self._profile(db, uid, subj, now)
 
@@ -396,7 +403,7 @@ class HesStore:
                 raise ConflictError('Event already undone')
             self._set_status(db, uid, event_id, 'undone')
             e['status'] = 'undone'
-            self._sync(db, uid, subj, now)
+            self._sync_feed(db, uid, subj, now)
             self._put_subject(db, uid, subj)
             return self._public_event(e)
 
@@ -410,7 +417,7 @@ class HesStore:
                 raise ConflictError('Event is not waiting for confirmation')
             self._set_status(db, uid, event_id, 'applied')
             e['status'] = 'applied'
-            self._sync(db, uid, subj, now)
+            self._sync_feed(db, uid, subj, now)
             self._put_subject(db, uid, subj)
             return self._public_event(e)
 
@@ -445,9 +452,13 @@ class HesStore:
             return None
         tz = self._tz(subj)
         if module_id in ('sleep', 'wake') and _authority(source) != 'system':
+            # A logged night replaces the inferred one, and a later bed-to-wake log replaces an earlier one (naps stay).
+            ranged = module_id == 'sleep' and e['data'].get('bed') is not None
             for old in self._events(db, uid, at - 2 * DAY):
-                if old['module'] == module_id and old['source'] == 'sensor' and old['status'] in ('applied', 'pending_confirm') \
-                        and day_of(old['at'], tz) == day_of(at, tz):
+                if old['id'] == e['id'] or old['module'] != module_id or old['status'] not in ('applied', 'pending_confirm') \
+                        or day_of(old['at'], tz) != day_of(at, tz):
+                    continue
+                if old['source'] == 'sensor' or (ranged and (old.get('data') or {}).get('bed') is not None):
                     self._set_status(db, uid, old['id'], 'superseded')
         if module_id == 'integrity' and q > 0 and status == 'applied':
             self._put_mission(db, uid, M.redemption(e['id'], now, tz))
@@ -715,7 +726,7 @@ class HesStore:
                 with self._tx() as db:
                     subj = self._onboarded(db, uid)
                     self._log(db, uid, subj, 'sleep', hours, 'h', wake, 'whatsapp_self', data=dict(bed=bed, wake=wake), now=now)
-                    notes = self._sync(db, uid, subj, now)
+                    notes = self._sync_feed(db, uid, subj, now)
                     self._put_subject(db, uid, subj)
                 return HES_MARK + 'Sleep logged: %s-%s (%s h).' % (local(bed, tz).strftime('%H:%M'), local(wake, tz).strftime('%H:%M'), _fmt_q(hours)) + (' ' + ' · '.join(notes) if notes else '')
             if name == 'undo':
@@ -838,7 +849,7 @@ class HesStore:
                        (uid, module_id, now, 'user', 'delete', json.dumps(dict(before=m, after=None))))
             db.execute("DELETE FROM missions WHERE user_id=? AND status='open' AND json_extract(data,'$.module')=?", (uid, module_id))
             self._feed(subj, now, 'Tracker deleted: ' + m['name'])
-            self._sync(db, uid, subj, now)
+            self._sync_feed(db, uid, subj, now)
             self._put_subject(db, uid, subj)
             return dict(deleted=True)
 
@@ -944,9 +955,8 @@ class HesStore:
                         notes.append('Quest upgraded: %s %s → %s' % (key, _fmt_q(old), _fmt_q(new)))
             state['overload_week'] = mon.isoformat()
         streak_days = self._daily_streak(db, uid, today)
-        if not db.execute("SELECT 1 FROM missions WHERE user_id=? AND day=? AND type IN ('daily','penalty')", (uid, today.isoformat())).fetchone():
-            pen = [tuple(x) for x in (state.get('penalty') or {}).get(today.isoformat(), [])] if settings.get('penalty_zone') else []
-            for m in M.daily(today, settings, mods, subj.get('overload', {}), tz, streak_days, pen):
+        if not db.execute("SELECT 1 FROM missions WHERE user_id=? AND day=? AND type='daily'", (uid, today.isoformat())).fetchone():
+            for m in M.daily(today, settings, mods, subj.get('overload', {}), tz, streak_days):
                 self._put_mission(db, uid, m)
             state['penalty'] = {k: v for k, v in (state.get('penalty') or {}).items() if k >= today.isoformat()}
         if not db.execute("SELECT 1 FROM missions WHERE user_id=? AND day=? AND type='weekly'", (uid, mon.isoformat())).fetchone():
@@ -984,12 +994,19 @@ class HesStore:
                 continue
             if expired and m['type'] != 'goal':
                 m['status'] = 'failed'
-                if m['type'] == 'daily' and settings.get('penalty_zone') and m.get('key') != 'wake' and m.get('module'):
+                if m['type'] == 'daily' and settings.get('penalty_zone') and m.get('key') != 'wake' \
+                        and mods.get(m.get('module'), {}).get('kind') in ('count', 'duration', 'amount'):
                     nxt = (date.fromisoformat(m['day']) + timedelta(days=1)).isoformat()
                     pen = state.setdefault('penalty', {}).setdefault(nxt, [])
                     if not any(p[0] == m['key'] for p in pen):
                         pen.append([m['key'], min(int(m['target']) * 2 if float(m['target']).is_integer() else m['target'] * 2, 300)])
             self._put_mission(db, uid, m)
+        # Yesterday's dailies fail in the loop above, after today's set exists, so penalties are added here.
+        pen = [tuple(x) for x in (state.get('penalty') or {}).get(today.isoformat(), [])] if settings.get('penalty_zone') else []
+        if pen:
+            for m in M.daily(today, settings, mods, subj.get('overload', {}), tz, streak_days, pen):
+                if m['type'] == 'penalty' and not db.execute('SELECT 1 FROM missions WHERE user_id=? AND id=?', (uid, m['id'])).fetchone():
+                    self._put_mission(db, uid, m)
         after = self._replay(db, uid, subj, until=now)
         if before is not None:
             if after['level'] > before['level']:
@@ -1020,7 +1037,7 @@ class HesStore:
         now = self.clock()
         with self._tx() as db:
             subj = self._onboarded(db, uid)
-            self._sync(db, uid, subj, now)
+            self._sync_feed(db, uid, subj, now)
             self._put_subject(db, uid, subj)
             return self._mission_groups(db, uid, subj, now)
 
@@ -1029,7 +1046,14 @@ class HesStore:
         today = day_of(now, tz)
         mon = M.monday(today)
         out = dict(daily=[], weekly=[], side=[], hidden=[], goals=[], plans=[])
-        for m in sorted(self._mission_rows(db, uid), key=lambda m: (m.get('due') or 9e12, m['id'])):
+        rows = []
+        # Only today's and this week's dated quests, plus the undated kinds; past days' dailies pile up otherwise.
+        for data, st in db.execute("""SELECT data, status FROM missions WHERE user_id=? AND (day IN (?, ?)
+                OR (day='' AND type IN ('goal', 'plan', 'side', 'assessment', 'redemption')))""", (uid, today.isoformat(), mon.isoformat())):
+            m = json.loads(data)
+            m['status'] = st
+            rows.append(m)
+        for m in sorted(rows, key=lambda m: (m.get('due') or 9e12, m['id'])):
             t = m['type']
             if t in ('daily', 'penalty') and m.get('day') == today.isoformat():
                 out['daily'].append(m)
@@ -1505,10 +1529,11 @@ class HesStore:
                 if lnow.hour >= sleep_sensor.FINAL_HOUR:
                     self._sleep_final(db, user_id, subj, now)
                 today = day_of(now, tz)
+                # Settle yesterday's quests first so the detectors judge a finished week.
+                notes.extend(self._sync(db, user_id, subj, now))
                 if state.get('adapt_day') != today.isoformat():
                     notes.extend(self._adapt(db, user_id, subj, now))
                     state['adapt_day'] = today.isoformat()
-                notes.extend(self._sync(db, user_id, subj, now))
                 db.execute('DELETE FROM coverage WHERE user_id=? AND bucket<?', (user_id, bucket(now - 30 * DAY)))
                 db.execute('DELETE FROM activity WHERE user_id=? AND at<?', (user_id, now - 60 * DAY))
                 db.execute('DELETE FROM writing WHERE user_id=? AND at<?', (user_id, now - 60 * DAY))
@@ -1517,13 +1542,16 @@ class HesStore:
             if woke:
                 notes.extend(self._sync(db, user_id, subj, now))
             seq = db.execute('SELECT COALESCE(MAX(seq),0) FROM events WHERE user_id=?', (user_id,)).fetchone()[0]
-            if state.get('last_seq') != seq:
+            # A pending ping is re-checked every tick: an undo changes no seq but can take the level back.
+            if state.get('last_seq') != seq or state.get('levelup_pending'):
                 r = self._replay(db, user_id, subj, until=now)
                 notified = state.setdefault('notified', {})
                 if r['level'] > notified.get('level', 1):
                     state['levelup_pending'] = 'Level up! You are now Lv %d. AP to spend: %d.' % (r['level'], r['ap'])
                 elif engine.RANKS.index(r['rank']) > engine.RANKS.index(notified.get('rank', 'E')):
                     state['levelup_pending'] = 'Rank up! Overall rank is now %s.' % r['rank']
+                else:
+                    state.pop('levelup_pending', None)
                 state['last_seq'] = seq
             levelup = state.get('levelup_pending')
             for n in notes:
@@ -1652,9 +1680,12 @@ class HesStore:
                 miss.extend(w.get('misspellings') or [])
         daily_scores = [(date.fromisoformat(d), s) for d, rows in byday.items() for s in [writing.rollup(rows)] if s is not None]
         hist = {}
-        for m in sorted(self._mission_rows(db, uid), key=lambda m: m.get('day') or ''):
-            if m['type'] == 'daily' and m.get('key') in subj.get('overload', {}) and m['status'] in ('done', 'failed') and m.get('day', '') < today.isoformat():
-                hist.setdefault(m['key'], []).append(dict(status=m['status'], progress=m.get('progress', 0), target=m['target']))
+        # The difficulty detectors judge the last 7 days only, never an older run of dailies.
+        for data, st in db.execute("SELECT data, status FROM missions WHERE user_id=? AND type='daily' AND day>=? AND day<? ORDER BY day",
+                                   (uid, (today - timedelta(days=7)).isoformat(), today.isoformat())):
+            m = json.loads(data)
+            if m.get('key') in subj.get('overload', {}) and st in ('done', 'failed'):
+                hist.setdefault(m['key'], []).append(dict(status=st, progress=m.get('progress', 0), target=m['target']))
         ctx = dict(now=now, today=today, events=events, modules=self._modules(db, uid), settings=subj['settings'],
                    writing_daily=daily_scores, misspellings=miss, daily_history=hist, bed=M.bed_target(today, subj['settings']))
         notes = []
@@ -1751,7 +1782,7 @@ class HesStore:
         return out
 
     def _morning_text(self, db, uid, subj, now):
-        self._sync(db, uid, subj, now)
+        self._sync_feed(db, uid, subj, now)
         tz = self._tz(subj)
         rows = [m for m in self._mission_rows(db, uid, day=day_of(now, tz).isoformat()) if m['type'] in ('daily', 'penalty')]
         lines = ['Daily Quest: Preparation to Become Strong']

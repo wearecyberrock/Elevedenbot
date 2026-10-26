@@ -245,7 +245,7 @@ def validate_op(op, source):
     if not isinstance(op, dict) or not isinstance(op.get('op'), str):
         raise ValueError('Each op needs an "op" name')
     name = op['op']
-    if FORBIDDEN & op.keys():
+    if (FORBIDDEN - ({'stats'} if name == 'query_stats' else set())) & op.keys():
         raise ValueError('Ops can never set baselines or stats directly')
     if name in SYSTEM_OPS and source != 'system':
         raise PermissionError('System-only op')

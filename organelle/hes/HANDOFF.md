@@ -1,6 +1,6 @@
 # HES handoff (branch `feat/hes`)
 
-This was built on Shak's PC (Windows + WSL) and pushed so that the Claude on the VPS can finish it. Shak's own words are in `reference/PROMPTS.md`, next to the original workbook and the timetable. The approved design is `PLAN.md` (stat tree, ranks, questionnaire, quests, modules, sensors, adaptive detectors, privacy, verification); `README.md` is the code contract. Nothing is merged or deployed.
+This was built on Shak's PC (Windows + WSL) and pushed so that the Claude on the VPS can finish it. Shak's own words are in `reference/PROMPTS.md`, next to the original workbook and the timetable. The approved design is `PLAN.md` (stat tree, ranks, questionnaire, quests, modules, sensors, adaptive detectors, privacy, verification); `README.md` is the code contract. Nothing is merged or deployed yet.
 
 ## Done and verified locally (WSL, Python 3.12, node 18)
 - **`organelle/hes/` core** (store, engine, schema, missions, onboarding, parse, adaptive, sensors, agent, built-in modules, abilities, classes, questionnaire). Every module compiles and imports.
@@ -33,26 +33,26 @@ This was built on Shak's PC (Windows + WSL) and pushed so that the Claude on the
   - nginx `/hes` blocks and the `app.html` rail link.
   - `webui/tests/test_hes_static.cjs` passes 10/10.
 
-## Still to do on the VPS
-1. **Write `organelle/hes/tests/`.** The core agent stopped at its usage limit before writing them. The deploy gate already runs `python3 -m unittest discover -s organelle/hes/tests -t organelle -p 'test_*.py'`, so the directory must exist and pass. Cover what the plan's Verification section lists:
-   - `test_tree_ranks`: ranks, XP curve, AP, Total Power, class
-   - `test_onboarding`:
-     - stats stay in 0–20 at Level 1
-     - declining faith gives Purpose and no faith quests
-     - an injury caps difficulty
-     - students get the school modules
-   - `test_missions`: push-ups ramp from 20 to 100, the wake check, implausible values ask for confirmation
-   - `test_modules`: caps, locked fields, disable vs delete, abstain streaks
-   - `test_ops`: the soda tracker, `split_reply` always strips (including unterminated blocks)
-   - `test_engine`, `test_adaptive`, `test_sleep`, `test_writing` (Patois not penalised), `test_ai_dependency`, `test_parse`
-   - `test_store`: isolation, staff and disabled users refused, file mode 0600, export and delete
-2. **Review three patches the core agent was about to make when it stopped:**
-   - a duplicate check between sensor and explicit events (e.g. inferred vs logged sleep);
-   - pending level-up pings;
-   - the mission scan filter.
-3. **Run the puppeteer suites:** `node --test webui/tests/test_hes_ui.cjs webui/tests/test_assimilis_shell.cjs`. They could not run locally because puppeteer isn't installed.
-4. **Check `split_reply`** with an unterminated ```` ```hes ```` block.
-5. **Gate check:** `controlplane/deploy_live.sh --check origin/feat/hes`.
+## Finished on the VPS (2026-10-26)
+1. **`organelle/hes/tests/`** has 205 tests in 12 files covering the plan's Verification list. `helpers.py` holds the fixed clock (Tuesday 27 Oct 2026, Jamaica), fake users and Shak's timetable.
+2. **Bugs the tests found, now fixed:**
+   - Sensor writes counted as agent writes (`_authority('sensor')` was `'agent'`):
+     - inferred sleep and wake events superseded themselves the moment they were written;
+     - the writing, vocabulary and social rollups were refused as "measured by a sensor". That error rolled back the whole hourly tick (no pings, no adaptation) for anyone who consented to writing analysis.
+   - Penalty Zone never fired: yesterday's dailies failed after today's set already existed.
+   - A doubled yes/no daily (devotion) could never be completed. Penalties now apply to countable trackers only.
+   - A relapse logged today still showed yesterday's streak.
+   - `query_stats` with a `stats` filter was always refused.
+   - `profile()`, `missions()`, undo, confirm, delete and `hes sleep` dropped their announcements (quest upgraded, quest complete, titles) instead of adding them to the Recent feed.
+3. **The three patches the core agent left, reviewed and made:**
+   - *Sensor and explicit duplicates:* a logged night replaces the inferred one (now that sensor writes work), and a second bed-to-wake log for the same night replaces the first. A nap without times stays separate.
+   - *Pending level-up pings:* a pending ping is re-checked every tick and dropped if an undo took the level back. Before, it was sent anyway, as "Lv 2" to someone at Lv 1.
+   - *Mission scan filter:* the difficulty detectors read only the last 7 days, and the tick settles yesterday's quests before they run. Before, a failing week from a month earlier could still ease a quest. `_mission_groups` also pre-filters in SQL; on 40 days of history it returns exactly what it did before.
+4. **Puppeteer:**
+   - `test_hes_ui.cjs` passes 20/20.
+   - `test_assimilis_shell.cjs`: the hostile-registry test passes. The first test reads the live web UI on :8790, so it expects `/hes` only after deploy.
+5. **`split_reply`** strips unterminated blocks and returns `Unterminated hes block` (see `test_ops`).
+6. `test_hes_static.cjs` now expects main's wording for the Tools note ("Live tools open in a new tab…").
 
 ## Deploy (only with Shak's go-ahead)
 1. Merge `feat/hes` into `main`. No force-push.
@@ -60,4 +60,6 @@ This was built on Shak's PC (Windows + WSL) and pushed so that the Claude on the
 3. Run `nginx -t && systemctl reload nginx`. `deploy_live.sh` does not reload nginx.
 4. Add `Environment=ASSIMILIS_HES=1` in an `assimilis-accounts.service.d` drop-in, then restart `assimilis-accounts`. Also restart `assimilis-owner-agent`.
 5. Install `/usr/local/bin/assimilis-hes`, either by re-running `organelle/channels/wahgwan/link/install.sh` or with the two lines it adds.
-6. Open Tools → HES, run the questionnaire, then try these in WhatsApp self-chat: `hes status`, `did 20 pushups`, "I'm going to stop drinking soda".
+6. Install a system word list with `apt-get install wamerican`. The VPS has no `/usr/share/dict`, so the writing sensor falls back to the bundled list of about 3,000 words, and everyday words like "met" and "told" count as misspellings.
+7. Open Tools → HES, run the questionnaire, then try these in WhatsApp self-chat: `hes status`, `did 20 pushups`, "I'm going to stop drinking soda".
+8. Re-run `node --test webui/tests/test_assimilis_shell.cjs`. It should now list `/hes`.

@@ -284,7 +284,8 @@ def day_totals(events, module_id, tz):
 
 
 def streak(totals, today, kind='count'):
-    """(current, best) runs of qualifying days. Today counts once logged; an unlogged today keeps yesterday's run."""
+    """(current, best) runs of qualifying days. Today counts once logged; an unlogged today keeps yesterday's run,
+    while a relapse or miss logged today ends it."""
     good = {d for d, (q, bad) in totals.items() if q > 0 and not (kind == 'abstain_streak' and bad)}
     best = run = 0
     prev = None
@@ -292,6 +293,8 @@ def streak(totals, today, kind='count'):
         run = run + 1 if prev and (d - prev).days == 1 else 1
         best = max(best, run)
         prev = d
+    if today in totals and today not in good:
+        return 0, best
     cur, d = 0, today if today in good else today - timedelta(days=1)
     while d in good:
         cur += 1

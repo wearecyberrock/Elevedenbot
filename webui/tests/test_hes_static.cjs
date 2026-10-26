@@ -89,7 +89,7 @@ test('tools registry lists HES right after Wha Gwan', () => {
 test('tools menu links only preview/live tools with a same-origin single-segment url', () => {
  const js = read(web, 'static', 'assimilis.js');
  assert.doesNotMatch(js, /t\.id==='wahgwan'/, 'no hardcoded tool');
- assert.match(js, /Preview tools open in a new tab\. Others remain queued\./);
+ assert.match(js, /Live tools open in a new tab\. Queued tools are on the way\./);
  const rule = /const open=([^;]+);/.exec(js);
  assert.ok(rule, 'menu rule present');
  assert.match(js, /row\.href=t\.url;row\.target='_blank';row\.rel='noopener'/);
