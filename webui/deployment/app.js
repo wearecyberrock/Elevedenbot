@@ -138,16 +138,35 @@
    if (google.connected) {const off = button('Disconnect'); off.onclick = async () => {try {await api('assimilis/agent/google/disconnect', 'POST', {}); renderGoogle();} catch (error) {report(error);}}; card.append(off);}
   } catch (error) {card.append(el('p', 'Assimilis is offline right now.', 'muted'));}
  }
+ // Made once per page load, so showing the card again never changes a secret already copied into a script.
+ const bridgeSecret = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
+ function scriptSecret(text) {
+  // Accepts the bare secret or the whole `const SECRET = '…';` line from Apps Script.
+  const value = (text.match(/['"]([^'"]*)['"]/)?.[1] ?? text).trim();
+  if (value && value.length < 24) throw Error('That secret is too short: copy all the text between the quotes on the SECRET line.');
+  return value;
+ }
  async function renderBridge() {
   const card = $('bridge-card'); card.replaceChildren(el('h2', 'Google Bridge: Gmail, Sheets, Docs, Slides, Drive and Calendar'));
   card.append(el('p', 'A small script in your own Google account that only your Assimilis can call. No Google review and no limits on users: it runs as you.', 'muted'));
   let saved = new Set(); try {saved = new Set((await api('assimilis/agent/tool-keys')).tool_keys.filter(k => k.saved).map(k => k.name));} catch {}
   if (saved.has('GOOGLE_BRIDGE_URL') && saved.has('GOOGLE_BRIDGE_TOKEN')) {
    card.append(el('p', 'Connected. Try: “Make a Google Sheet of my spending from Gmail receipts this month.”', 'ok'));
+   const change = el('form'); change.id = 'bridge-change';
+   change.append(el('p', 'Changed something in Apps Script? Save only what changed: the rest stays as it is.', 'muted'));
+   const url = field(change, 'New Web app URL (optional)', 'bridge-new-url'); url.placeholder = 'https://script.google.com/macros/s/…/exec'; url.pattern = 'https://script\\.google\\.com/.+';
+   const secret = field(change, 'Secret from your script (optional): the text between the quotes on the SECRET line', 'bridge-secret');
+   const save = el('button', 'Save', 'primary'); save.type = 'submit'; change.append(save);
+   change.onsubmit = async event => {event.preventDefault(); try {
+    const keys = {GOOGLE_BRIDGE_URL: url.value.trim(), GOOGLE_BRIDGE_TOKEN: scriptSecret(secret.value)};
+    if (!keys.GOOGLE_BRIDGE_URL && !keys.GOOGLE_BRIDGE_TOKEN) throw Error('Paste a new URL, the secret from your script, or both.');
+    for (const [name, key] of Object.entries(keys)) if (key) await api('assimilis/agent/tool-keys', 'POST', {name, key});
+    renderBridge();
+   } catch (error) {report(error);}};
    const off = button('Disconnect Google Bridge'); off.onclick = async () => {try {for (const k of ['GOOGLE_BRIDGE_URL', 'GOOGLE_BRIDGE_TOKEN']) await api('assimilis/agent/tool-keys/' + k, 'DELETE', {}); renderBridge();} catch (error) {report(error);}};
-   card.append(off); return;
+   card.append(change, off); return;
   }
-  const secret = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const secret = bridgeSecret;
   const steps = el('ol', undefined, 'steps');
   for (const step of ['Open script.google.com while signed in to your Google account and press New project.', 'Delete what is there, press Copy script below, and paste it in. Press Save.',
    'Press Deploy → New deployment → type Web app. Execute as: Me. Who has access: Anyone. Press Deploy and allow access (choose Advanced → Go to project if Google warns you: it is your own script).',
@@ -160,10 +179,12 @@
   card.append(copy, ' ', raw, el('p', 'Your secret is already inside the copied script. If you view it instead, replace PASTE-YOUR-SECRET-HERE with: ' + secret, 'hint code-line'));
   const form = el('form'); form.id = 'bridge-form';
   const url = field(form, 'Web app URL', 'bridge-url'); url.placeholder = 'https://script.google.com/macros/s/…/exec'; url.required = true; url.pattern = 'https://script\\.google\\.com/.+';
+  const own = field(form, 'Script already set up? Paste its secret here instead (optional)', 'bridge-own-secret');
   const go = el('button', 'Connect', 'primary'); go.type = 'submit'; form.append(go);
   form.onsubmit = async event => {event.preventDefault(); try {
+   const token = scriptSecret(own.value) || secret;
    await api('assimilis/agent/tool-keys', 'POST', {name: 'GOOGLE_BRIDGE_URL', key: url.value.trim()});
-   await api('assimilis/agent/tool-keys', 'POST', {name: 'GOOGLE_BRIDGE_TOKEN', key: secret}); renderBridge();
+   await api('assimilis/agent/tool-keys', 'POST', {name: 'GOOGLE_BRIDGE_TOKEN', key: token}); renderBridge();
   } catch (error) {report(error);}};
   card.append(form);
  }

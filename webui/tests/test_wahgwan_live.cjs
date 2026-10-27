@@ -227,5 +227,20 @@ test('dashboard Connect: integrations map, Google Bridge setup and creator-saved
  await p.waitForFunction(() => /Connected/.test(document.querySelector('#bridge-card').textContent));
  const code = await p.evaluate(async () => (await fetch('/assimilis-google-bridge.gs')).text());
  assert.match(code, /function doPost/); assert.match(code, /request\.token !== SECRET/);
+ // Once connected, changing only the URL must leave the saved secret alone; pasting the script's SECRET line saves just the secret.
+ const saves = []; p.on('request', r => {if (r.method() === 'POST' && r.url().endsWith('/agent/tool-keys')) saves.push(JSON.parse(r.postData()));});
+ await p.waitForSelector('#bridge-change');
+ await p.type('#bridge-new-url', 'https://script.google.com/macros/s/fixture2/exec');
+ await p.click('#bridge-change button[type=submit]');
+ await p.waitForFunction(() => document.querySelector('#bridge-new-url')?.value === '');
+ await p.type('#bridge-secret', "const SECRET = 'abcdefabcdefabcdefabcdef1234';");
+ await p.click('#bridge-change button[type=submit]');
+ await p.waitForFunction(() => document.querySelector('#bridge-secret')?.value === '');
+ assert.deepEqual(saves, [{name: 'GOOGLE_BRIDGE_URL', key: 'https://script.google.com/macros/s/fixture2/exec'},
+  {name: 'GOOGLE_BRIDGE_TOKEN', key: 'abcdefabcdefabcdefabcdef1234'}]);
+ await p.type('#bridge-secret', 'short');
+ await p.click('#bridge-change button[type=submit]');
+ await p.waitForFunction(() => /too short/.test(document.querySelector('#error').textContent));
+ assert.equal(saves.length, 2, 'a too-short secret is never saved');
  await p.close();
 });
