@@ -17,6 +17,13 @@ keep their own licence files, which must stay with any copy.
 | D3 map code (Nose map) | `…/modules/chappa-bot/public/vendor/nose-map/` | Michael Bostock | ISC (`LICENSE.txt`) |
 | Waitress web server | `controlplane/vendor/` | Zope Foundation and contributors | ZPL 2.1 |
 | Libraries bundled inside those folders (e.g. Cesium) | as marked in each file | their authors | as marked |
+| Obsidian plugins: Dataview, Calendar, Text Generator, Quiz Generator, Claudian, Math Convert | `assimilis-memory/.obsidian/plugins/` | their authors | MIT |
+| Obsidian plugin: Copilot | `assimilis-memory/.obsidian/plugins/copilot/` | Logan Yang | AGPL-3.0 |
+| Obsidian plugin: Advanced Tables | `assimilis-memory/.obsidian/plugins/table-editor-obsidian/` | Tony Grosinger | GPL-3.0 |
+| Obsidian plugin: Smart Connections | `assimilis-memory/.obsidian/plugins/smart-connections/` | Jobsi, Inc. | Smart Plugins licence (custom) |
+
+The Obsidian plugins are kept only so the vault opens with them in Obsidian;
+their code is not part of Assimilis and must not be copied into it.
 
 Assimilis's own changes inside a third-party folder (for example the Assimilis
 layer in `webui/static/assimilis*` and `webui/deployment/`) are covered by

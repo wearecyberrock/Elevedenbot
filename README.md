@@ -59,10 +59,11 @@ The full list, including smaller bundled libraries, is in [`NOTICE.md`](NOTICE.m
 | `assimilis-vault/` | Ideas and pinned outside software, before they enter the queue. |
 | `ASSIMILATION_QUEUE.md` | The ordered queue, with the status and evidence for each part. |
 
-### 4. Inputs
+### 4. Memory and inputs
 
 | Folder | What it is |
 |---|---|
+| `assimilis-memory/` | Assimilis Memory: an Obsidian vault with a note for every part of the system (graph view, levels GUI → skills, red when failing) and the owner's class notes. Plan to make it live: `assimilis-memory/PLAN.md`. |
 | `assimilis-images/` | Pictures and documents Assimilis reads, for example the university timetable used by HES. |
 
 ### 5. Shakir's other projects
@@ -77,7 +78,6 @@ The full list, including smaller bundled libraries, is in [`NOTICE.md`](NOTICE.m
 | Path | What it is |
 |---|---|
 | `docs/` | Design notes, and in `history/` and `business/` the earlier milestone, handoff and business papers. See its README. |
-| `archive/` | Personal material kept for reference (school notes). |
 | `LICENSE`, `NOTICE.md` | The licence (PolyForm Noncommercial: commercial use needs permission) and the third-party parts that keep their own licences. |
 
 ## Where it runs
