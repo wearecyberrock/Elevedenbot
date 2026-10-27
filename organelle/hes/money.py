@@ -96,6 +96,8 @@ def _title(text):
     def word(w):
         if '-' in w and all(p.isalpha() for p in w.split('-')):
             return '-'.join(p.capitalize() for p in w.split('-'))
+        if len(w) > 1 and w.endswith('.') and w[:-1].isalpha():
+            return word(w[:-1]) + '.'
         return w if w.isupper() or not w.isalpha() else (w.upper() if w in MERCHANT_WORDS and len(w) <= 4 else w.capitalize())
     return ' '.join(word(w) for w in text.split())
 
@@ -180,10 +182,20 @@ def _alert_merchant(text, direction):
     m = re.search(pat + r'(?=\s+(?:on|using|via|with|for|at|ref|reference)\b|[.,;\n]|\s*$)', text)
     if not m:
         return None
-    name = re.sub(r'\s+', ' ', m.group(1)).strip(' .-*')
-    if not name or re.fullmatch(r'(?:your|you|the|a|an|account|card|\d+)(?:\s.*)?', name, re.I):
+    return _merchant_name(m.group(1))
+
+
+def _merchant_name(raw):
+    name = re.sub(r'\s+', ' ', raw or '').strip(' .-*')
+    if not name or re.fullmatch(r'(?:your|you|the|this|our|a|an|account|card|\d+)(?:\s.*)?', name, re.I):
         return None
     return _title(name.lower()) if name.isupper() else name
+
+
+def _field(text, label):
+    """The value on the line under a label, as NCB card alerts lay them out ("Merchant\\nKFC")."""
+    m = re.search(r'(?im)^\s*\*?' + label + r'\*?\s*:?\s*\n\s*(\S.*?)\s*$', text)
+    return m.group(1) if m else None
 
 
 def parse_alert(sender, subject, body, at):
@@ -197,7 +209,8 @@ def parse_alert(sender, subject, body, at):
     receipt = not bank and RECEIPT.search(subject)
     if not bank and not receipt:
         return None
-    total = re.search(r'\b(?:order |grand )?total\b[^0-9\n]{0,20}' + ALERT_AMOUNT, text, re.I)
+    labelled = re.fullmatch(ALERT_AMOUNT, _field(text, 'Amount') or '')
+    total = labelled or re.search(r'\b(?:order |grand )?total\b[^0-9\n]{0,20}' + ALERT_AMOUNT, text, re.I)
     amounts = re.findall(ALERT_AMOUNT, text)
     hit = total.groups() if total else (amounts[0] if amounts else None)
     if not hit:
@@ -211,16 +224,25 @@ def parse_alert(sender, subject, body, at):
     direction = 'in' if sure_in and not (sure_out and sure_out.start() < sure_in.start()) else 'out'
     if bank and re.search(r'\byou sent\b', text, re.I):
         direction = 'out'
-    merchant = _alert_merchant(text, direction)
+    # A reversed card charge is money back, but its first charge may never have been logged: ask.
+    status = (_field(text, 'Status') or '').strip(' *').lower()
+    back = status in ('reversed', 'refunded')
+    if status == 'approved':
+        sure_out = True
+    if back:
+        direction = 'in'
+    seller = re.search(r'\bpurchase from\s+(.{2,60}?)\s+on\b', text, re.I)
+    merchant = (_merchant_name(_field(text, 'Merchant')) or (receipt and seller and _merchant_name(seller.group(1)))
+                or _alert_merchant(text, direction))
     if receipt and not merchant:
         name = re.sub(r'\s*<[^>]*>\s*$', '', sender).strip(' "\'')
         merchant = name[:60] or None
-    clear = bank and (sure_in or sure_out) and len({a[1] for a in amounts}) <= 2
+    clear = bank and (sure_in or sure_out) and len({a[1] for a in amounts}) <= 2 and not back
     method = 'lynk' if bank == 'lynk' else 'card' if re.search(r'\bcard\b', text, re.I) else ('transfer' if bank else 'online')
     op = dict(op='money', direction=direction, amount=value, currency=currency, merchant=merchant, method=method,
               at=at, via='gmail', confidence=0.97 if clear else 0.8)
     if direction == 'in':
-        op['category'] = 'refund' if re.search(r'refund|reversal', text, re.I) else None
+        op['category'] = 'refund' if re.search(r'refund|revers', text, re.I) else None
     return {k: v for k, v in op.items() if v is not None}
 
 

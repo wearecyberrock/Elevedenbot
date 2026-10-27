@@ -57,6 +57,33 @@ class AlertTest(unittest.TestCase):
                         'Item: USB-C charger $12.99\nShipping $4.00\nOrder Total: $16.99')
         self.assertEqual((op['amount'], op['currency'], op['merchant'], op['confidence']), (16.99, 'USD', 'Amazon.com', 0.8))
 
+    NCB_CARD = ('[image: logo]\n*Transaction*\n*%s* \nHello Cardholder,\nThank you for choosing your NCB card as your payment method of choice.\n'
+                'Reference Number\n800000001\nCard Number Ending\n1234\nCard Type\nVISA DEBIT CLASSIC\nDate\n25/OCT/2026\nTime\n12:52 AM\n'
+                'Amount\n%s\nMerchant\n%s\nStatus\n%s\n*Don’t recognize this charge? *\nContact us immediately via our 24/7 Customer Care Centre at:\n'
+                'Email ncbinfo@jncb.com \n* Continue to use your NCB card and enjoy the convenience, flexibility, \nsecurity and reward it provides! * ')
+
+    def test_ncb_card_alert_reads_its_labelled_fields(self):
+        op = self.alert('no-reply-ncbcardalerts@jncb.com', 'TRANSACTION APPROVED',
+                        self.NCB_CARD % ('Approved', 'USD 0.08', 'GOOGLE *TikTok Videos', 'APPROVED'))
+        self.assertEqual((op['direction'], op['amount'], op['currency'], op['merchant'], op['method'], op['confidence']),
+                         ('out', 0.08, 'USD', 'GOOGLE *TikTok Videos', 'card', 0.97))
+        op = self.alert('no-reply-ncbcardalerts@jncb.com', 'TRANSACTION APPROVED', self.NCB_CARD % ('Approved', 'JMD 500.00', 'JUTC KINGSTON', 'APPROVED'))
+        self.assertEqual((op['amount'], op['currency'], op['merchant']), (500, 'JMD', 'JUTC Kingston'))
+
+    def test_ncb_reversal_is_money_back_to_confirm(self):
+        op = self.alert('no-reply-ncbcardalerts@jncb.com', 'TRANSACTION REVERSED',
+                        self.NCB_CARD.replace('Thank you for choosing your NCB card as your payment method of choice.',
+                                              'Your transaction was successfully reversed.') % ('Reversed', 'USD1.00', 'ORACLE AMERICA INC', 'REVERSED'))
+        self.assertEqual((op['direction'], op['amount'], op['currency'], op['merchant'], op['category'], op['confidence']),
+                         ('in', 1, 'USD', 'Oracle America Inc', 'refund', 0.8))
+
+    def test_store_receipt_names_the_seller_not_the_footer(self):
+        op = self.alert('Google Play <googleplay-noreply@google.com>', 'Your Google Play Order Receipt from Oct 6, 2026',
+                        "Google Play\n\nThank you\n\nYou've made a purchase from TIKTOK PTE. LTD. on Google Play.\n\nOrder number: GPA.1\n\n"
+                        'Item Price\n\nMulti Quantity 5 Coins (TikTok) US$0.08\n\nTax: US$0.00\n\nTotal: US$0.08\n\nPayment method:\n\nVisa-1234\n\n'
+                        'Questions? Visit TIKTOK PTE. LTD..\n\nPlease do not reply to this message.')
+        self.assertEqual((op['amount'], op['currency'], op['merchant'], op['confidence']), (0.08, 'USD', 'Tiktok Pte. Ltd', 0.8))
+
     def test_noise_is_ignored(self):
         self.assertIsNone(self.alert('NCB <alerts@jncb.com>', 'Your one-time password', 'Your OTP is 123456 for J$500.'))
         self.assertIsNone(self.alert('NCB <alerts@jncb.com>', 'Transaction declined', 'A purchase of JMD 900 at X was declined.'))

@@ -91,6 +91,14 @@ class GmailImportTests(unittest.TestCase):
     def test_no_bridge_saved_is_a_quiet_skip(self):
         self.assertTrue(hes_gmail.run(keys=lambda: None, call=None, send=None, mark=self.mark)['skipped'])
 
+    def test_a_receipt_for_a_card_alert_already_seen_is_not_logged_twice(self):
+        card = dict(ALERT, id='m3', subject='TRANSACTION APPROVED', body='Card used.\nAmount\nUSD 0.08\nMerchant\nGOOGLE *TikTok\nStatus\nAPPROVED')
+        receipt = dict(id='m4', thread='t4', **{'from': 'Google Play <googleplay-noreply@google.com>'}, subject='Your Google Play Order Receipt',
+                       date='2026-10-27T11:00:40Z', body="You've made a purchase from TIKTOK PTE. LTD. on Google Play.\nTotal: US$0.08")
+        other = dict(receipt, id='m5', date='2026-10-20T11:00:00Z')
+        self.assertEqual([op['ref'] for op in hes_gmail.ops_for([receipt, card, other])], ['gmail:m3', 'gmail:m5'],
+                         'the matching receipt goes; one from another day stays')
+
     def test_only_read_actions_are_used(self):
         hes_gmail.run(keys=lambda: (URL, 'tok'), call=self.call({'gmail.messages': dict(ok=True, result=[ALERT])}),
                       send=self.send(), mark=self.mark, now=lambda: T)

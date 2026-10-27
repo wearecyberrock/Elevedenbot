@@ -88,6 +88,8 @@ def messages(call, since):
 
 
 def ops_for(mail):
+    """Money ops with Gmail refs. A store receipt for a card charge the bank already alerted on
+    (same amount and currency within a day) is dropped, so one purchase is not logged twice."""
     out = []
     for m in mail:
         try:
@@ -96,7 +98,9 @@ def ops_for(mail):
             continue
         if op:
             out.append(dict(op, ref='gmail:' + str(m['id'])))
-    return out
+    bank = [op for op in out if op['confidence'] >= 0.95 and op['direction'] == 'out']
+    return [op for op in out if op['method'] != 'online' or not any(
+        b['amount'] == op['amount'] and b['currency'] == op['currency'] and abs(b['at'] - op['at']) <= 86400 for b in bank)]
 
 
 def run(keys=bridge_keys, call=bridge, send=assimilis_hes.main, mark=MARK, now=time.time):
