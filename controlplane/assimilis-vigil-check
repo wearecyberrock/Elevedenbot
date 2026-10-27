@@ -1,0 +1,76 @@
+#!/usr/bin/python3 -I
+"""Vigil: read-only server check for Assimilis, sent to the owner on WhatsApp.
+
+Runs Chappa's defense_guard audit (ports, firewall, SSH logins, secret hygiene, memory); it never
+changes the server. Morning run: always reports. Midday and night: only when something is wrong
+or changed since the last report. Installed by hand on 2026-10-27 with assimilis-vigil.{service,timer}.
+
+  assimilis-vigil-check --to +18763293677 [--always]
+"""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+
+GUARD = Path('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/modules/chappa-bot/scripts/defense_guard.py')
+STATE = Path('/var/lib/assimilis-vigil/last.json')
+EXPECTED_PUBLIC = {22, 80, 443}
+
+
+def audit():
+    done = subprocess.run(['python3', '-W', 'ignore', str(GUARD), '--mode', 'audit', '--json'], cwd=GUARD.parents[3],
+                          capture_output=True, text=True, timeout=120)
+    return json.loads(done.stdout[done.stdout.index('{'):])
+
+
+def findings(report):
+    out = []
+    if report['firewall'].get('status') != 'active':
+        out.append('The firewall (UFW) is off.')
+    extra = sorted({l['port'] for l in report.get('network_listeners', []) if l.get('public')} - EXPECTED_PUBLIC - {5353})
+    if extra:
+        out.append('Open to the internet beyond web and SSH: port %s.' % ', '.join(map(str, extra)))
+    attempts = (report.get('brute_force_attacks') or {}).get('failed_attempts') or 0
+    if attempts >= 20:
+        top = ', '.join(str(i.get('ip', i)) for i in (report['brute_force_attacks'].get('top_attacker_ips') or [])[:3])
+        out.append('%d failed SSH logins%s.' % (attempts, ' (from %s)' % top if top else ''))
+    for issue in (report.get('integrity') or {}).get('issues') or []:
+        out.append('Secrets: %s' % issue)
+    memory = (report.get('resources') or {}).get('memory_mb') or {}
+    if memory.get('total') and memory.get('available', 0) < memory['total'] * 0.1:
+        out.append('Memory is low: %s MB free of %s MB.' % (memory['available'], memory['total']))
+    return out
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--to', required=True)
+    parser.add_argument('--always', action='store_true', help='report even when nothing changed (the morning run)')
+    args = parser.parse_args()
+    try:
+        report = audit()
+        found = findings(report)
+    except Exception as error:
+        report, found = {}, ['The check itself could not run: %s' % type(error).__name__]
+    try:
+        last = json.loads(STATE.read_text()).get('found')
+    except (OSError, ValueError):
+        last = None
+    STATE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(dict(found=found, at=report.get('timestamp'))))
+    if not args.always and (not found or found == last):
+        return 0
+    memory = (report.get('resources') or {}).get('memory_mb') or {}
+    attempts = (report.get('brute_force_attacks') or {}).get('failed_attempts')
+    lines = ['🛡️ *Vigil server check*']
+    lines += ['All clear.'] if not found else ['Needs your attention:'] + ['• ' + f for f in found]
+    if report:
+        lines.append('Failed SSH logins: %s · Memory free: %s of %s MB' % (attempts, memory.get('available', '?'), memory.get('total', '?')))
+    lines.append('Read-only check: Vigil changed nothing. Reply to ask Hermes to fix something (it waits for your approval).')
+    subprocess.run(['/usr/local/bin/assimilis-send', '--to', args.to, '--text', '\n'.join(lines)], timeout=150, check=False,
+                   stdout=subprocess.DEVNULL)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

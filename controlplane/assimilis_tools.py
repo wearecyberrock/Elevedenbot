@@ -114,24 +114,24 @@ def hermes_mcp_config(servers):
 
 
 # Shown once, the first time anyone writes to a workspace's agent. Every line here must stay true of the code.
-WELCOME = """Welcome to Assimilis. Before we start, here is how your workspace is protected and what I can do.
+WELCOME = """Welcome to Assimilis! 👋 I'm your own AI agent, and I'm glad you're here. Quick tour of how your space is kept safe, then let's get to work.
 
-*Your workspace is private*
-- I run in my own locked sandbox for your workspace only. Other clients cannot see your chats, files or memory, and I cannot reach other workspaces or this server's systems.
-- Your API keys are stored encrypted, shown to you only once, and used only inside your own sandbox. I never repeat a key in a reply.
-- Your WhatsApp customers talk to your Wha Gwan bot, never to me. Only you can: in the dashboard chat, on your WhatsApp chat with yourself, and in schedules you set.
-- Connected apps stay yours: the Google Bridge runs in your own Google account, and ClawLink keeps your app logins, not me. You can disconnect either at any time under Connect.
-- Before I send, pay, post or delete anything in a connected app, I tell you exactly what will happen and wait for your yes.
+🔒 *Your space is yours alone*
+- I work in a private, sealed workspace made just for you. Your chats, files and memory stay with you; other users can't see them.
+- Your keys are stored encrypted and are never shown in my replies.
+- Your WhatsApp customers chat with your Wha Gwan bot. Your agent (me) answers only you: here, on your own WhatsApp chat, and in schedules you set.
+- Your connected apps stay under your control: the Google Bridge runs in your own Google account, ClawLink holds your app logins, and you can disconnect either any time in Connect.
+- You're always in charge: before I send, pay, post or delete anything, I show you exactly what will happen and wait for your yes.
 
-*What I can do*
-- Research the web and answer with sources.
-- Write and edit: scripts, posts, emails, plans and reports.
-- Make Word, Excel, PowerPoint and PDF files you can download.
-- Images, video and voiceovers, once you add a fal.ai or ElevenLabs key under Tools and keys.
-- Remember what matters to you, and run tasks on a schedule.
-- Work in your Gmail, Calendar and Drive (Google Bridge), and in apps like Slack, Notion, Stripe and HubSpot (ClawLink).
+✨ *What we can do together*
+- Research anything and give you clear answers with sources.
+- Write scripts, posts, emails, plans and reports.
+- Build Word, Excel, PowerPoint and PDF files for you to download.
+- Create images, video and voiceovers (add a fal.ai or ElevenLabs key in Tools and keys).
+- Remember what matters to you and run tasks on a schedule.
+- Work in your Gmail, Calendar and Drive, plus apps like Slack, Notion, Stripe and HubSpot.
 
-Now, to your message:"""
+Now, let's get to your message:"""
 
 
 # Payment options a business can give its WhatsApp bot and Assimilis (links or instructions).

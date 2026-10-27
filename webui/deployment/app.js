@@ -63,7 +63,8 @@
   if (atBottom || waiting) log.scrollTop = log.scrollHeight;
   $('agent-send').disabled = waiting;
   const ready = settings && settings.enabled && settings.provider && settings.model;
-  $('agent-note').textContent = !settings ? '' : !settings.enabled ? 'Assimilis is switched off for this workspace by an administrator.'
+  $('agent-note').textContent = user && user.role === 'developer' ? 'Your owner agent, same as your WhatsApp: commands and code changes wait for your approval in Wha Gwan → Requests.'
+   : !settings ? '' : !settings.enabled ? 'Assimilis is switched off for this workspace by an administrator.'
    : !ready ? 'First choose an AI model: AI model → sign in with ChatGPT or save an API key.' : 'Runs on ' + (settings.provider === 'chatgpt' ? 'your ChatGPT subscription' : 'your own ' + settings.provider + ' key') + ' · ' + settings.model;
  }
  $('agent-form').addEventListener('submit', async event => {

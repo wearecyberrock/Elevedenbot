@@ -1,0 +1,10 @@
+[Unit]
+Description=Vigil morning check (12:00 UTC)
+
+[Timer]
+OnCalendar=*-*-* 12:00:00 UTC
+Persistent=true
+Unit=assimilis-vigil@morning.service
+
+[Install]
+WantedBy=timers.target

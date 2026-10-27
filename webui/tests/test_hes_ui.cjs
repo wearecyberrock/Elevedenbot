@@ -237,9 +237,11 @@ test('quick log shows a 201 ack, polls a 202 until done, and events can be confi
   await page.waitForFunction(() => document.querySelector('#log-result').textContent.includes('Logged: studied'), {timeout: 9000});
   assert.equal(calls.filter(c => c.path === 'hes/log/p1' && c.method === 'GET').length, 2);
   assert.equal(state.polls, 2);
-  await page.click('[data-event="e2"] .confirm-btn');
+  // The events list redraws once the log lands; click inside the page in one step so a redraw cannot detach the button.
+  const tap = sel => page.waitForFunction(s => {const b = document.querySelector(s); if (b) b.click(); return !!b;}, {}, sel);
+  await tap('[data-event="e2"] .confirm-btn');
   await page.waitForFunction(() => document.querySelector('[data-event="e2"]').classList.contains('status-applied'));
-  await page.click('[data-event="e3"] .undo-btn');
+  await tap('[data-event="e3"] .undo-btn');
   await page.waitForFunction(() => document.querySelector('[data-event="e3"]').classList.contains('status-undone'));
   assert.equal(await page.$('[data-event="e3"] .undo-btn'), null);
   assert.deepEqual(writes(calls), [['POST', 'hes/log', {text: 'did 20 pushups'}], ['POST', 'hes/log', {text: 'studied COMP2140 for 2 hours'}], ['POST', 'hes/events/e2/confirm', {}], ['POST', 'hes/events/e3/undo', {}]]);

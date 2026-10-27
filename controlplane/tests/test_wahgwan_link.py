@@ -468,6 +468,27 @@ class OwnerLineTests(LinkEngineTests):
         with self.assertRaises(ValueError):
             self.service.owner_requests_response(self.client, 'POST', waiting['id'], {'approve': True})
 
+    def test_the_creators_dashboard_chat_works_like_the_self_chat(self):
+        agents = self.owner(lambda m: dict(ok=True, engine='hermes', text='Done.' if m['act'] else 'Morning, Shakir.'))
+        fake = self.link()
+        self.own(fake, 'hi', 'self-0')  # the line reports its own number as it comes up
+        wait(lambda: fake.sent)
+        texts = lambda: [m['text'] for m in self.hub.agent_messages(self.client)]
+        status, data = self.service.agent_response(self.client, 'POST', 'agent/messages', {}, {'text': 'how is my day looking?'})
+        self.assertEqual((status, data['queued']), (202, True))
+        wait(lambda: 'Morning, Shakir.' in texts())
+        request = agents.inferred[-1]
+        self.assertEqual((request['type'], request['act'], request['who']), ('owner_turn', False, 'SHAKIRCREATOR'))
+        self.assertNotIn(assimilis_tools.WELCOME, texts(), 'the owner gets no client welcome')
+        self.service.agent_response(self.client, 'POST', 'agent/messages', {}, {'text': 'restart the webui service'})
+        wait(lambda: any('Approve it in Wha Gwan' in t for t in texts()))
+        runs = len(agents.inferred)
+        [waiting] = self.service.owner_requests_response(self.client, 'GET', None, {})[1]['requests']
+        self.assertEqual(waiting['text'], 'restart the webui service')
+        self.service.owner_requests_response(self.client, 'POST', waiting['id'], {'approve': True})
+        wait(lambda: any(t.startswith('Approved request done.') for t in texts()))
+        self.assertEqual((len(agents.inferred), agents.inferred[-1]['act']), (runs + 1, True))
+
     def test_customers_on_the_owner_line_use_the_bot_then_tool_free_claude(self):
         agents = self.owner(lambda m: dict(ok=True, engine='claude', text='Hi! Shakir will get back to you.'))
         bot = self.hub.create_bot(self.client, dict(account_id=self.account['id'], label='Eden', playbook='Be friendly.'))
@@ -675,7 +696,7 @@ class AgentTests(LinkEngineTests):
                                                                             timestamp=int(time.time()), self=True))
         wait(lambda: len(link.sent) == 2)
         self.assertEqual([m['to'] for m in link.sent], ['18765550100', '18765550100'])
-        self.assertIn('Your workspace is private', link.sent[0]['text'], 'the welcome comes first')
+        self.assertIn('Your space is yours alone', link.sent[0]['text'], 'the welcome comes first')
         self.assertIn('Here is your spending sheet.', link.sent[1]['text'])
         self.assertIn('spending.xlsx', link.sent[1]['text'])
         self.assertEqual([m['source'] for m in self.hub.agent_messages(self.client)], ['whatsapp', 'whatsapp', 'whatsapp'])

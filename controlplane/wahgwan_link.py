@@ -405,6 +405,8 @@ class LinkService:
             self.hub.add_agent_message(scope, 'assistant', assimilis_tools.WELCOME, status='done', source=source)
             if notify and source == 'whatsapp':
                 notify(assimilis_tools.WELCOME, [])
+            elif source == 'web':
+                self.welcome_on_whatsapp(actor, scope)
         with self.channel_lock:
             channel = self.agents_channel
         if not channel:
@@ -688,8 +690,59 @@ class LinkService:
             if method == 'POST':
                 if set(body) != {'text'} or not isinstance(body['text'], str) or not 1 <= len(body['text'].strip()) <= 8000:
                     raise ValueError('Send a message of 1 to 8000 characters')
+                if actor.get('id') == self.store.creator_id:
+                    return 202, {'queued': self.owner_web_turn(actor, body['text'].strip())}
                 return 202, {'queued': bool(self.agent_turn(actor, body['text'].strip()))}
         return 404, {'error': 'not_found'}
+
+    def welcome_on_whatsapp(self, actor, scope):
+        """A copy of the welcome on the workspace's own WhatsApp line, when one is linked."""
+        line = self.owner_line_number(scope)
+        if not line or not self.connected():
+            return
+        account_id, number = line
+        conversation = 'wa:' + number
+        try:
+            self.send_text(actor, self.hub.engine_context(account_id, conversation), conversation, number, None,
+                           CLIENT_MARK + assimilis_tools.WELCOME)
+        except Exception as error:
+            log.warning('welcome copy not sent: %s', type(error).__name__)
+
+    def owner_web_turn(self, actor, text):
+        """The creator's dashboard chat works like their WhatsApp self chat: HES quick logs at once, system
+        requests wait for approval in Wha Gwan System -> Requests, anything else goes to the owner agent."""
+        scope = self.hub._scope(actor)
+        history = self.hub.agent_history(scope)
+        self.hub.add_agent_message(scope, 'user', text, source='web')
+
+        def answer(reply):
+            self.hub.add_agent_message(scope, 'assistant', reply, status='done', source='web')
+
+        def run():
+            try:
+                quick = self.hes_self_chat(actor, text) if self.hes else None
+                if quick:
+                    return answer(quick)
+                if commands.is_system_request(text) and not (
+                        HES_PERSONAL.match(text) and not HES_INFRA.search(text) and self.hes_enabled(actor['id'])):
+                    line = self.owner_line_number(scope)
+                    if not line:
+                        return answer('This needs your approval, and approvals go through your linked WhatsApp line. '
+                                      'Link it in Wha Gwan, then send this again. Nothing has run.')
+                    self.hub.add_owner_request(line[0], text)
+                    return answer('Saved. Approve it in Wha Gwan → Wha Gwan System → Requests. Nothing has run yet; '
+                                  'the result will show here and on your WhatsApp.')
+                hes = self.hes_context(actor) if self.hes else ''
+                result = self.owner_agent('owner_turn', actor=actor, text=text, history=history,
+                                          who=self.store.user(actor['id'])['username'], act=False, **(dict(hes=hes) if hes else {}))
+                reply = str(result.get('text') or '') if result.get('ok') else (
+                    'None of my agents could answer just now: %s' % str(result.get('error') or 'no answer')[:200])
+                answer(self.hes_reply(actor, reply, 'agent_owner') if result.get('ok') and self.hes else reply)
+            except Exception as error:
+                answer('Something went wrong: %s' % str(error)[:200])
+
+        threading.Thread(target=run, daemon=True).start()
+        return True
 
     def _owner_message(self, message):
         if message.get('type') == 'owner_send':
@@ -1219,6 +1272,10 @@ class LinkService:
             number = self.hub.link_status(actor, decided['account_id'])['number']
             result = self.owner_agent('owner_turn', text=decided['text'], history=[],
                                       who=self.store.user(actor['id'])['username'], act=True)
+            if actor.get('id') == self.store.creator_id:
+                # Requests sent from the dashboard chat get their result there too.
+                done = str(result.get('text') or '') if result.get('ok') else 'It failed: %s' % str(result.get('error'))[:200]
+                self.hub.add_agent_message(self.hub._scope(actor), 'assistant', 'Approved request done.\n\n' + done, status='done', source='web')
             if number:
                 conversation = 'wa:' + number
                 state = self.hub.engine_context(decided['account_id'], conversation)
