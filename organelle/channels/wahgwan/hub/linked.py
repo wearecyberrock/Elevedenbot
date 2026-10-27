@@ -402,6 +402,11 @@ class LinkedMethods:
                                 (scope, role, str(text)[:20000], json.dumps(list(files)[:20]), status, source, time.time()))
             return cursor.lastrowid
 
+    def agent_started(self, scope):
+        """Trusted: whether anyone in this workspace has written to its agent yet."""
+        with self._tx() as db:
+            return db.execute("SELECT 1 FROM agent_messages WHERE scope=? AND role='user' LIMIT 1", (scope,)).fetchone() is not None
+
     def agent_history(self, scope, limit=20):
         with self._tx() as db:
             rows = db.execute("SELECT role,text FROM agent_messages WHERE scope=? AND status='done' ORDER BY seq DESC LIMIT ?",

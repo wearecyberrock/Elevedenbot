@@ -15,6 +15,7 @@ sys.path[:0] = [str(ROOT / 'controlplane'), str(ROOT / 'organelle/channels/wahgw
 from storage import Store
 from hub import HubStore
 from wahgwan_link import LinkService, country_for
+import assimilis_tools
 
 QR = 'data:image/png;base64,' + 'A' * 200
 
@@ -650,7 +651,9 @@ class AgentTests(LinkEngineTests):
         self.hub.set_agent_settings(self.client, dict(provider='openai', model='gpt-4.1-mini'))
         status, data = self.service.agent_response(self.client, 'POST', 'agent/messages', {}, {'text': 'Make a spending sheet'})
         self.assertEqual((status, data['queued']), (202, True))
-        wait(lambda: len(self.hub.agent_messages(self.client)) == 2)
+        wait(lambda: len(self.hub.agent_messages(self.client)) == 3)
+        welcome = self.hub.agent_messages(self.client)[1]
+        self.assertEqual((welcome['role'], welcome['text']), ('assistant', assimilis_tools.WELCOME), 'the first message gets the welcome')
         [turn] = [m for m in fake.inferred if m['type'] == 'agent_turn']
         job = turn['job']
         self.assertEqual((turn['tenant'], job['key'], job['text']), ('burmonte', 'sk-fixture-only-123456', 'Make a spending sheet'))
@@ -660,6 +663,9 @@ class AgentTests(LinkEngineTests):
         self.assertEqual((reply['role'], reply['files']), ('assistant', ['spending.xlsx']))
         media_type, body = self.service.agent_file(self.client, 'spending.xlsx')
         self.assertEqual(body, b'sheet')
+        self.service.agent_response(self.client, 'POST', 'agent/messages', {}, {'text': 'Thanks'})
+        wait(lambda: len(self.hub.agent_messages(self.client)) == 5)
+        self.assertEqual([m['text'] for m in self.hub.agent_messages(self.client)].count(assimilis_tools.WELCOME), 1, 'only once')
 
     def test_client_self_chat_goes_to_their_agent(self):
         fake = self.parallel()
@@ -667,11 +673,12 @@ class AgentTests(LinkEngineTests):
         self.hub.set_agent_settings(self.client, dict(provider='openai', model='gpt-4.1-mini'))
         link.write(type='inbound', account=self.account['id'], message=dict(id='self-a', number='+18765550100', text='Scan my receipts',
                                                                             timestamp=int(time.time()), self=True))
-        wait(lambda: link.sent)
-        self.assertEqual(link.sent[0]['to'], '18765550100')
-        self.assertIn('Here is your spending sheet.', link.sent[0]['text'])
-        self.assertIn('spending.xlsx', link.sent[0]['text'])
-        self.assertEqual([m['source'] for m in self.hub.agent_messages(self.client)], ['whatsapp', 'whatsapp'])
+        wait(lambda: len(link.sent) == 2)
+        self.assertEqual([m['to'] for m in link.sent], ['18765550100', '18765550100'])
+        self.assertIn('Your workspace is private', link.sent[0]['text'], 'the welcome comes first')
+        self.assertIn('Here is your spending sheet.', link.sent[1]['text'])
+        self.assertIn('spending.xlsx', link.sent[1]['text'])
+        self.assertEqual([m['source'] for m in self.hub.agent_messages(self.client)], ['whatsapp', 'whatsapp', 'whatsapp'])
 
     def test_only_the_creator_sets_up_the_google_client_and_the_secret_never_comes_back(self):
         import stat

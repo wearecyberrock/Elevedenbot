@@ -381,7 +381,9 @@ class LinkService:
                 'create documents, spreadsheets, presentations and images, keep notes in your memory, and run code in your '
                 'own workspace. Files you create in the current folder are shown to the user to download. You cannot change '
                 'this server, other workspaces or the Assimilis system, and you never reveal keys. Say you are Assimilis; '
-                'name the underlying model or tools only when asked. Reply clearly and briefly.' % (business, user['username']))
+                'name the underlying model or tools only when asked. Before you send, pay, post or delete anything outside your workspace '
+                '(email, messages, payments, changes in connected apps), say exactly what will happen and wait for the user\'s yes. '
+                'Reply clearly and briefly.' % (business, user['username']))
 
     def agent_turn(self, actor, text, *, source='web', notify=None, hes=False):
         """Queue one turn for the actor's workspace agent; the reply is stored when it finishes.
@@ -396,7 +398,13 @@ class LinkService:
         if not attempts:
             raise ValueError('Choose a provider and model and save its API key first')
         history = self.hub.agent_history(scope)
+        first = source in ('web', 'whatsapp') and not self.hub.agent_started(scope)
         self.hub.add_agent_message(scope, 'user', text, source=source)
+        if first:
+            # The first message in a workspace: say how it is protected and what it can do, before the reply.
+            self.hub.add_agent_message(scope, 'assistant', assimilis_tools.WELCOME, status='done', source=source)
+            if notify and source == 'whatsapp':
+                notify(assimilis_tools.WELCOME, [])
         with self.channel_lock:
             channel = self.agents_channel
         if not channel:

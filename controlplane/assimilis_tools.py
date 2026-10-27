@@ -113,6 +113,27 @@ def hermes_mcp_config(servers):
     return out
 
 
+# Shown once, the first time anyone writes to a workspace's agent. Every line here must stay true of the code.
+WELCOME = """Welcome to Assimilis. Before we start, here is how your workspace is protected and what I can do.
+
+*Your workspace is private*
+- I run in my own locked sandbox for your workspace only. Other clients cannot see your chats, files or memory, and I cannot reach other workspaces or this server's systems.
+- Your API keys are stored encrypted, shown to you only once, and used only inside your own sandbox. I never repeat a key in a reply.
+- Your WhatsApp customers talk to your Wha Gwan bot, never to me. Only you can: in the dashboard chat, on your WhatsApp chat with yourself, and in schedules you set.
+- Connected apps stay yours: the Google Bridge runs in your own Google account, and ClawLink keeps your app logins, not me. You can disconnect either at any time under Connect.
+- Before I send, pay, post or delete anything in a connected app, I tell you exactly what will happen and wait for your yes.
+
+*What I can do*
+- Research the web and answer with sources.
+- Write and edit: scripts, posts, emails, plans and reports.
+- Make Word, Excel, PowerPoint and PDF files you can download.
+- Images, video and voiceovers, once you add a fal.ai or ElevenLabs key under Tools and keys.
+- Remember what matters to you, and run tasks on a schedule.
+- Work in your Gmail, Calendar and Drive (Google Bridge), and in apps like Slack, Notion, Stripe and HubSpot (ClawLink).
+
+Now, to your message:"""
+
+
 # Payment options a business can give its WhatsApp bot and Assimilis (links or instructions).
 PAYMENT_METHODS = {
     'wipay': 'WiPay (cards, Caribbean)', 'lynk': 'Lynk (Jamaica)', 'paypal': 'PayPal', 'stripe': 'Stripe payment link',
