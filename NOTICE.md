@@ -1,20 +1,24 @@
-# Attribution and component licensing
+# Third-party parts and their licences
 
-Assimilis is Shakir Russell's product and integration. Rebranding does not
-transfer authorship or ownership of upstream dependencies.
+Assimilis is owned by Shakir Russell and Adriel, under the licence in `LICENSE`.
+That licence does **not** cover the parts below. They belong to their authors and
+keep their own licence files, which must stay with any copy.
 
-- **Hermes Agent** — Nous Research, MIT. Engine patches/additions are preserved
-  with the engine license at `integration/terminal/engine-additions/LICENSE`.
-  The complete pinned engine is not vendored into this source checkpoint.
-- **Hermes WebUI** — upstream authors as listed in `webui/LICENSE` and
-  `webui/CONTRIBUTORS.md`; preserve those notices and the original license.
-- Third-party assets vendored by WebUI retain their own headers/licenses and
-  attribution. This file is not a substitute for those notices or an exhaustive
-  redistribution-compliance audit.
-- **Vigil** is a defensive integration, not a claim to authorship of all its
-  dependencies. **AGY / Google Antigravity** is an optional external proprietary
-  backend and is not redistributed or assimilated source in this checkpoint.
+| Part | Where | Author | Licence |
+|---|---|---|---|
+| Hermes Agent (Eden's engine) | `ElevEden Platform/eden-agent/` | Nous Research | MIT (`LICENSE` in that folder) |
+| Hermes Agent patches | `integration/terminal/engine-additions/` | Nous Research licence kept | MIT |
+| Hermes WebUI (Assimilis WebUI base) | `webui/` | Hermes WebUI contributors (`webui/CONTRIBUTORS.md`) | MIT (`webui/LICENSE`) |
+| REA, Reverse Engineer Anything (assimilation engine) | `rea/` | morluto | MIT (`rea/LICENSE`) |
+| God's Eye View (and its build in the Chappa viewer) | `ElevEden Platform/gods-eye-view/`, `…/modules/chappa-bot/viewer/gods-eye-build/` | Bilawal Sidhu | MIT |
+| Vibe-Trading | `ElevEden Platform/gemini-whatsapp-bot-clean/third_party/vibe-trading/` | Vibe-Trading contributors | MIT |
+| D3 map code (Nose map) | `…/modules/chappa-bot/public/vendor/nose-map/` | Michael Bostock | ISC (`LICENSE.txt`) |
+| Waitress web server | `controlplane/vendor/` | Zope Foundation and contributors | ZPL 2.1 |
+| Libraries bundled inside those folders (e.g. Cesium) | as marked in each file | their authors | as marked |
 
-There is no new blanket license grant here for independently authored Assimilis
-components. Existing upstream license grants remain intact. Review component
-license/provenance before reuse or redistribution.
+Assimilis's own changes inside a third-party folder (for example the Assimilis
+layer in `webui/static/assimilis*` and `webui/deployment/`) are covered by
+`LICENSE`.
+
+External services Assimilis can call (AGY / Google Antigravity, AI providers,
+WhatsApp, Google) are used under their own terms and are not part of this code.
