@@ -65,7 +65,8 @@ Design plan: `PLAN.md` (approved; start there). Build status and what is left: `
 
 ## `organelle/hes/agent.py`
 - `HES_MARK = '[HES] '`
-- `HES_INSTRUCTIONS`: the contract text appended to agent prompts.
+- `HES_INSTRUCTIONS`: the contract text appended to agent prompts, including `HES_ACCOUNTABILITY`: firm, supportive judgement of choices, practical next steps and explicitly accepted commitments. Challenge staying up before passport errands without inventing sleep or appointment details. Scores describe recorded behaviour, not personal worth. Consequences must be evidence-based and reversible through existing rules/undo; no invented punishments, automatic deductions or silent record edits.
+- Personality-only change: no schema, scoring, sensor or stored-history changes. Contract tests cover the safeguards and temporary-store export preservation; link tests verify the instructions reach owner turns. These are not live-model behavioural evaluations or a deployment guarantee.
 - `split_reply(text)` returns `(clean_text, ops_or_None, error_or_None)`. It **always** strips every ```` ```hes … ``` ```` block, even an invalid one.
 
 ## JSON shapes

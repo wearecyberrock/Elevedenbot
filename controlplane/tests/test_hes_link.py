@@ -115,6 +115,8 @@ class OwnerHesTests(unittest.TestCase):
         wait(lambda: fake.sent)
         [request] = agents.inferred
         self.assertIn('HES summary: Level 1.', request['hes'])
+        self.assertIn('SYSTEM HES personality: firm, supportive accountability.', request['hes'])
+        self.assertIn('Only evidence-based, reversible consequences', request['hes'])
         self.assertNotIn('```', fake.sent[0]['text'])
         self.assertIn('Nice work cutting soda.', fake.sent[0]['text'])
         self.assertIn(HES_MARK + 'New module unlocked: No Soda', fake.sent[0]['text'])
