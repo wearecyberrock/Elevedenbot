@@ -25,11 +25,11 @@ created: 2026-09-05
 
 ## 📚 Courses
 
-- [[COMP2201 - Discrete Mathematics for Computer Science/COMP2201|COMP2201]] — Discrete Mathematics
-- [[COMP2130 - Systems Programming/COMP2130|COMP2130]] — Systems Programming  
-- [[COMP2140 - Software Engineering/COMP2140|COMP2140]] — Software Engineering
-- [[COMP2190 - Net-Centric Computing/COMP2190|COMP2190]] — Net-Centric Computing
-- [[FOUN1014/FOUN1014|FOUN1014]] — Foundation Course
+- [[school/computer-science/COMP2201 - Discrete Mathematics for Computer Science/COMP2201|COMP2201]] — Discrete Mathematics
+- [[school/computer-science/COMP2130 - Systems Programming/COMP2130|COMP2130]] — Systems Programming  
+- [[school/computer-science/COMP2140 - Software Engineering/COMP2140|COMP2140]] — Software Engineering
+- [[school/computer-science/COMP2190 - Net-Centric Computing/COMP2190|COMP2190]] — Net-Centric Computing
+- [[school/computer-science/FOUN1014/FOUN1014|FOUN1014]] — Foundation Course
 
 ---
 
