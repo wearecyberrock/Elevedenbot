@@ -1,7 +1,9 @@
 # Third-party parts and their licences
 
-Assimilis is owned by Shakir Russell and Adriel, under the licence in `LICENSE`.
-That licence does **not** cover the parts below. They belong to their authors and
+Assimilis is owned by Shakir Russell and Adriel and licensed under the PolyForm
+Noncommercial License 1.0.0 (`LICENSE`): free for personal, study and
+non-profit use; any commercial use needs written permission. That licence does
+**not** cover the parts below. They belong to their authors and
 keep their own licence files, which must stay with any copy.
 
 | Part | Where | Author | Licence |

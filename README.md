@@ -78,7 +78,7 @@ The full list, including smaller bundled libraries, is in [`NOTICE.md`](NOTICE.m
 |---|---|
 | `docs/` | Design notes, and in `history/` and `business/` the earlier milestone, handoff and business papers. See its README. |
 | `archive/` | Personal material kept for reference (school notes). |
-| `LICENSE`, `NOTICE.md` | The licence (proprietary, permission needed) and the third-party parts that keep their own licences. |
+| `LICENSE`, `NOTICE.md` | The licence (PolyForm Noncommercial: commercial use needs permission) and the third-party parts that keep their own licences. |
 
 ## Where it runs
 
@@ -95,5 +95,8 @@ Deploys go through `controlplane/deploy_live.sh`, which tests the target commit 
 
 ## Licence
 
-Proprietary. Nobody may use, copy, host or sell this code without written
-permission from Shakir Russell and Adriel. See [`LICENSE`](LICENSE).
+[PolyForm Noncommercial License 1.0.0](LICENSE), a standard licence listed by
+SPDX (`PolyForm-Noncommercial-1.0.0`). It is not open source: personal, study and
+non-profit use is allowed, and any commercial use needs written permission from
+Shakir Russell and Adriel. Third-party parts keep their own licences
+([`NOTICE.md`](NOTICE.md)).
