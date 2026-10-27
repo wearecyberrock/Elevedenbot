@@ -75,6 +75,23 @@ class GoogleTests(unittest.TestCase):
             self.assertEqual(denied['ok'], False)
             self.assertFalse(parallel.google_exchange('../x', message, Path(root), post)['ok'])
 
+    def test_clawlink_status_reads_the_saved_key_and_steps_run_in_the_workspace_jail(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
+            self.assertEqual(parallel.clawlink('acme', dict(action='status'), state=Path(root)), dict(ok=True, connected=False))
+            Path(root, 'acme').mkdir()
+            Path(root, 'acme', 'clawlink.json').write_text('{}')
+            self.assertEqual(parallel.clawlink('acme', dict(action='status'), state=Path(root))['connected'], True)
+            self.assertEqual(parallel.clawlink('other', dict(action='status'), state=Path(root))['connected'], False)
+        seen = []
+        def command(tenant, memory, seconds, script):
+            seen.append((tenant, script))
+            return ['/bin/sh', '-c', 'cat >/dev/null; echo \'{"ok": true, "url": "https://claw-link.dev/hermes/approve/x"}\'']
+        self.assertEqual(parallel.clawlink('acme', dict(action='begin', extra='ignored'), command=command)['url'], 'https://claw-link.dev/hermes/approve/x')
+        self.assertEqual(seen, [('acme', parallel.CLAWLINK)])
+        self.assertFalse(parallel.clawlink('../x', dict(action='begin'), command=command)['ok'])
+        self.assertFalse(parallel.clawlink('acme', dict(action='rm'), command=command)['ok'])
+        self.assertEqual(len(seen), 1)
+
 
 class JailTests(unittest.TestCase):
     def test_jail_hides_owner_state_and_blocks_local_services(self):

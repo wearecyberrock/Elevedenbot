@@ -47,6 +47,16 @@ def stage(root, text):
         log.write('%s %s\n' % (time.strftime('%H:%M:%S'), text))
 
 
+def clawlink_server(root):
+    """The MCP server entry for this workspace's ClawLink key, or None when it has not connected ClawLink."""
+    try:
+        saved = json.loads((root / 'clawlink.json').read_text())
+        return dict(url=str(saved['url']), headers={'x-clawlink-api-key': str(saved['key'])},
+                    timeout=int(saved.get('timeout') or 180), connect_timeout=int(saved.get('connect_timeout') or 60))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def main(agent_dir):
     job = json.loads(sys.stdin.read())
     root = Path(os.environ['STATE_DIRECTORY'])
@@ -59,7 +69,12 @@ def main(agent_dir):
     servers = (job.get('mcp_servers') or {}) if 'mcp' in job.get('toolsets', []) else {}
     tool_env = {k: v for k, v in (job.get('tool_env') or {}).items()
                 if isinstance(k, str) and isinstance(v, str) and k.isupper() and not k.startswith(RESERVED_ENV)}
-    secrets_ = [v for v in (job['key'], *(f['key'] for f in job.get('fallbacks') or []), *tool_env.values()) if len(v) >= 8]
+    clawlink = clawlink_server(root)
+    if clawlink:
+        # The client's own ClawLink account (tenant_clawlink.py), on whenever they have connected it.
+        servers = dict(servers, clawlink=clawlink)
+    secrets_ = [v for v in (job['key'], *(f['key'] for f in job.get('fallbacks') or []), *tool_env.values(),
+                            *((clawlink or {}).get('headers') or {}).values()) if len(v) >= 8]
     # The client's own config: their tools, memory on, commands run in their workspace only.
     (home / 'config.yaml').write_text(
         'memory:\n  memory_enabled: true\n  user_profile_enabled: true\n'

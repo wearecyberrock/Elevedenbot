@@ -14,6 +14,7 @@ so one busy client cannot hold the others up.
 
   accounts -> here: agent_turn {req, tenant, job}, agent_file {req, tenant, name}
   here -> accounts: agent_done {req, result}, agent_file_done {req, ok, mimetype, data}
+  clawlink {req, tenant, request} -> clawlink_done {req, ok, connected, url?, error?}
 """
 import base64
 from collections import OrderedDict, deque
@@ -33,6 +34,7 @@ SOCKET = '/run/assimilis-wahgwan-link/agents.sock'
 STATE = Path('/var/lib/private/assimilis-tenants')
 TURN = Path(__file__).resolve().parents[1] / 'organelle/channels/wahgwan/link/tenant_turn.py'
 LOGIN = Path(__file__).resolve().parents[1] / 'organelle/channels/wahgwan/link/tenant_login.py'
+CLAWLINK = Path(__file__).resolve().parents[1] / 'organelle/channels/wahgwan/link/tenant_clawlink.py'
 PYTHON = '/opt/assimilis-wahgwan-hermes/bin/python'
 AGENT = Path(__file__).resolve().parents[1] / 'runtime/hermes-release/hermes-agent'
 TENANT = re.compile(r'[a-z0-9][a-z0-9_-]{0,62}')
@@ -121,6 +123,23 @@ def chatgpt(tenant, request, seconds=60, command=jail):
         done = subprocess.run(command(tenant, memory='300M', seconds=seconds, script=LOGIN), input=json.dumps(request),
                               capture_output=True, text=True, timeout=seconds + 30)
         return json.loads(done.stdout) if done.stdout.strip() else dict(ok=False, error='sign-in stopped')
+    except (subprocess.TimeoutExpired, ValueError) as error:
+        return dict(ok=False, error=type(error).__name__)
+
+
+def clawlink(tenant, request, command=jail, state=STATE):
+    """ClawLink pairing for one workspace (tenant_clawlink.py in its own jail): begin, finish, disconnect.
+    status only checks for the saved key, so listing integrations never starts a jail."""
+    if not TENANT.fullmatch(tenant):
+        return dict(ok=False, error='invalid workspace')
+    if request.get('action') == 'status':
+        return dict(ok=True, connected=(state / tenant / 'clawlink.json').is_file())
+    if request.get('action') not in ('begin', 'finish', 'disconnect'):
+        return dict(ok=False, error='unknown action')
+    try:
+        done = subprocess.run(command(tenant, memory='200M', seconds=60, script=CLAWLINK), input=json.dumps(dict(action=request['action'])),
+                              capture_output=True, text=True, timeout=90)
+        return json.loads(done.stdout) if done.stdout.strip() else dict(ok=False, error='ClawLink step stopped')
     except (subprocess.TimeoutExpired, ValueError) as error:
         return dict(ok=False, error=type(error).__name__)
 
@@ -257,6 +276,11 @@ def serve(path, limit, runner=run_turn):
                             send(dict(type='chatgpt_done', req=message.get('req'), ok=True, waiting=True))
                         else:
                             send(dict(chatgpt(tenant, request), type='chatgpt_done', req=message.get('req')))
+                    elif message.get('type') == 'clawlink':
+                        def pair(tenant=tenant, message=message):
+                            send(dict(clawlink(tenant, dict(message.get('request') or {})), type='clawlink_done', req=message.get('req')))
+                        # A jail takes a few seconds; never hold up other workspaces' messages for it.
+                        threading.Thread(target=pair, daemon=True).start()
                     elif message.get('type') in ('google_exchange', 'google_status', 'google_disconnect'):
                         kind = message['type']
                         result = (google_exchange(tenant, message) if kind == 'google_exchange'

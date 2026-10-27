@@ -80,7 +80,7 @@
  // ---- Connect: ChatGPT, Google, Google Bridge, and the full integrations map ----
  const STATE = {live: 'Live', ready: 'Ready', admin: 'Admin', planned: 'Planned'};
  async function loadConnect() {
-  renderChatGPT(); renderGoogle(); renderBridge();
+  renderChatGPT(); renderGoogle(); renderBridge(); renderClawLink();
   try {
    const {integrations} = await api('assimilis/agent/integrations');
    const box = $('integrations'); box.replaceChildren();
@@ -92,7 +92,7 @@
      const tile = el('article', undefined, 'tile'); tile.dataset.integration = item.id;
      const head = el('div', undefined, 'tile-head'); head.append(el('strong', item.name), el('span', STATE[item.state], 'badge ' + item.state)); tile.append(head);
      const how = {key: 'Save its key in Tools and keys.', bridge: 'Set up below in Google Bridge.', model: 'Save its API key in AI model.', google: 'Use Connect Google above.',
-      chatgpt: 'Use Sign in with ChatGPT above.', connection: item.state === 'admin' ? 'Ask your administrator to switch on app connections.' : 'Ask Assimilis: “connect my ' + item.name.split(' ')[0] + '” and open the link it gives you.',
+      chatgpt: 'Use Sign in with ChatGPT above.', clawlink: 'Use Connect ClawLink below.', connection: item.state === 'admin' ? 'Ask your administrator to switch on app connections.' : 'Ask Assimilis: “connect my ' + item.name.split(' ')[0] + '” and open the link it gives you.',
       payments: 'Add your links in Payments.', whatsapp: 'Link a phone in Wha Gwan.', builtin: 'Built in.', planned: ''}[item.how];
      if (item.note) tile.append(el('p', item.note, 'muted')); if (how && item.state !== 'live') tile.append(el('p', how, 'hint'));
      grid.append(tile);
@@ -113,6 +113,36 @@
     const {chatgpt: started} = await api('assimilis/agent/chatgpt/start', 'POST', {});
     $('code-url').textContent = started.url; $('code-url').href = started.url; $('code-value').textContent = started.user_code; $('code-dialog').showModal(); renderChatGPT();
    } catch (error) {report(error); renderChatGPT();}};
+   card.append(go);
+  } catch (error) {card.append(el('p', error.status === 404 ? 'Not available.' : 'Assimilis is offline right now.', 'muted'));}
+ }
+ async function renderClawLink(link) {
+  const card = $('clawlink-card'); card.replaceChildren(el('h2', 'ClawLink: 1,000+ apps'));
+  try {
+   const {clawlink} = await api('assimilis/agent/clawlink');
+   if (clawlink.connected) {
+    card.append(el('p', 'Connected. Add apps (Slack, Notion, Stripe, HubSpot, …) on your ClawLink dashboard, or ask Assimilis: “connect my Slack”.', 'ok'));
+    const dash = el('a', 'Open ClawLink dashboard'); dash.href = 'https://claw-link.dev/dashboard'; dash.target = '_blank'; dash.rel = 'noopener';
+    const off = button('Disconnect ClawLink'); off.onclick = async () => {try {await api('assimilis/agent/clawlink/disconnect', 'POST', {}); renderClawLink();} catch (error) {report(error);}};
+    card.append(dash, ' ', off); return;
+   }
+   card.append(el('p', 'Lets Assimilis use your own apps through your ClawLink account. ClawLink keeps the app logins; you need an account at claw-link.dev (7-day free trial, then from US$6 a month).', 'muted'));
+   if (link) {
+    const open = el('a', 'Open the approval link'); open.href = link; open.target = '_blank'; open.rel = 'noopener'; open.id = 'clawlink-link'; open.className = 'code-line';
+    const done = button('I approved it', 'primary'); done.id = 'clawlink-finish';
+    done.onclick = async () => {try {
+     done.disabled = true; const {clawlink: result} = await api('assimilis/agent/clawlink/finish', 'POST', {});
+     if (result.connected) return renderClawLink();
+     report(Error(result.error || 'Not approved yet.')); done.disabled = false;
+    } catch (error) {report(error); done.disabled = false;}};
+    card.append(el('p', '1. Open the link and approve (sign in to ClawLink if asked). 2. Come back and press I approved it.', 'hint'), open, ' ', done); return;
+   }
+   const go = button('Connect ClawLink', 'primary'); go.id = 'clawlink-begin';
+   go.onclick = async () => {try {
+    go.disabled = true; go.textContent = 'Starting…';
+    const {clawlink: started} = await api('assimilis/agent/clawlink/begin', 'POST', {});
+    renderClawLink(started.url);
+   } catch (error) {report(error); renderClawLink();}};
    card.append(go);
   } catch (error) {card.append(el('p', error.status === 404 ? 'Not available.' : 'Assimilis is offline right now.', 'muted'));}
  }

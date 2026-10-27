@@ -56,7 +56,7 @@ OPTIONAL_SKILLS = (
     'mcp/mcporter',
 )
 # Assimilis's own skills, shipped in this repo (organelle/channels/wahgwan/link/skills/<name>).
-ASSIMILIS_SKILLS = ('assimilis/google-bridge',)
+ASSIMILIS_SKILLS = ('assimilis/google-bridge', 'assimilis/clawlink')
 
 MCP_NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,31}')
 MCP_ENV_REF = re.compile(r'\$\{([A-Z][A-Z0-9_]*)\}')
@@ -148,7 +148,7 @@ def payment_prompt(options):
 
 # Everything Assimilis can connect, so owners can see what is live and what is next.
 # how: key (save a key), signin (sign in), google, bridge, chatgpt, connection (Hermes app connections),
-# payments, whatsapp, model (AI key), planned (not built yet; the note says what it needs).
+# payments, whatsapp, model (AI key), clawlink (pair your ClawLink account), planned (not built yet; the note says what it needs).
 INTEGRATIONS = [
     # AI brains
     dict(id='chatgpt', group='AI brains', name='ChatGPT subscription', how='chatgpt', note='Sign in with ChatGPT Plus or Pro; no API key needed'),
@@ -175,6 +175,8 @@ INTEGRATIONS = [
     dict(id='telegram', group='Messaging', name='Telegram bot', how='planned', note='A bot token from @BotFather; Hermes already speaks Telegram'),
     dict(id='sms', group='Messaging', name='SMS', how='planned', note='A Twilio or local SMS gateway account'),
     # Work apps
+    dict(id='clawlink', group='Work apps', name='ClawLink (1,000+ apps: Slack, Notion, Stripe, HubSpot, QuickBooks, …)', how='clawlink',
+         note='Your own ClawLink account (claw-link.dev: 7-day free trial, then from US$6 a month); connect apps on its dashboard'),
     dict(id='notion', group='Work apps', name='Notion', how='key', keys=['NOTION_API_KEY'], connector='notion'),
     dict(id='airtable', group='Work apps', name='Airtable', how='key', keys=['AIRTABLE_API_KEY'], connector='airtable'),
     dict(id='linear', group='Work apps', name='Linear', how='key', keys=['LINEAR_API_KEY'], connector='linear'),

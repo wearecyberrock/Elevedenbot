@@ -598,6 +598,17 @@ class FakeParallel(FakeLink):
                     if action == 'wait':
                         self.chatgpt_connected = True
                         self.write(type='agent_event', tenant=message['tenant'], event='chatgpt', ok=True)
+                elif message['type'] == 'clawlink':
+                    action = message['request']['action']
+                    if action == 'finish':
+                        self.clawlink_approved = getattr(self, 'clawlink_approved', 0) + 1
+                    approved = getattr(self, 'clawlink_approved', 0) >= 2  # the first finish is before approval
+                    reply = dict(begin=dict(ok=True, connected=False, url='https://claw-link.dev/hermes/approve/hbs_1'),
+                                 finish=dict(ok=True, connected=True) if approved else dict(ok=False, waiting=True, error='Not approved yet.'),
+                                 status=dict(ok=True, connected=approved), disconnect=dict(ok=True, connected=False))[action]
+                    if action == 'disconnect':
+                        self.clawlink_approved = 0
+                    self.write(type='clawlink_done', req=message['req'], **reply)
                 elif message['type'] == 'agent_file':
                     import base64
                     self.write(type='agent_file_done', req=message['req'], ok=True, mimetype='application/vnd.ms-excel',
@@ -768,6 +779,24 @@ class AgentTests(LinkEngineTests):
         self.assertEqual((job['provider'], job['model'], job['key']), ('chatgpt', 'gpt-6.1-sol', ''))
         self.assertIn('assimilis/google-bridge', job['assimilis_skills'])
         self.assertTrue(scope)
+
+    def test_clawlink_pairs_the_workspaces_own_account(self):
+        fake = self.parallel()
+        get = lambda: self.service.agent_response(self.client, 'GET', 'agent/clawlink', {}, {})[1]['clawlink']
+        tile = lambda: [i for i in self.service.agent_response(self.client, 'GET', 'agent/integrations', {}, {})[1]['integrations']
+                        if i['id'] == 'clawlink'][0]['state']
+        self.assertEqual((get(), tile()), (dict(connected=False), 'ready'))
+        status, data = self.service.agent_response(self.client, 'POST', 'agent/clawlink/begin', {}, {})
+        self.assertEqual((status, data['clawlink']['url']), (200, 'https://claw-link.dev/hermes/approve/hbs_1'))
+        early = self.service.agent_response(self.client, 'POST', 'agent/clawlink/finish', {}, {})[1]['clawlink']
+        self.assertEqual((early['waiting'], early.get('connected')), (True, None))
+        self.assertEqual(self.service.agent_response(self.client, 'POST', 'agent/clawlink/finish', {}, {})[1]['clawlink']['connected'], True)
+        self.assertEqual((get(), tile()), (dict(connected=True), 'live'))
+        [begin] = [m for m in fake.inferred if m['type'] == 'clawlink' and m['request']['action'] == 'begin']
+        self.assertEqual(begin['tenant'], self.service.tenant_id(self.hub._scope(self.client)), 'paired in this workspace only')
+        self.service.agent_response(self.client, 'POST', 'agent/clawlink/disconnect', {}, {})
+        self.assertEqual(get(), dict(connected=False))
+        self.assertEqual(self.service.agent_response(self.client, 'POST', 'agent/clawlink/other', {}, {})[0], 404)
 
     def test_payment_links_reach_the_whatsapp_bot_and_the_integrations_map(self):
         self.parallel()

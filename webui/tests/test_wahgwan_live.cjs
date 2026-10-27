@@ -221,6 +221,8 @@ test('dashboard Connect: integrations map, Google Bridge setup and creator-saved
  assert.match(await p.$eval('#integrations [data-integration=whatsapp]', e => e.textContent), /Live|Ready/);
  assert.match(await p.$eval('#integrations [data-integration=stripe-api]', e => e.textContent), /Admin/, 'app connections need an admin');
  await p.waitForSelector('#google-card input[data-part=gmail]');
+ await p.waitForSelector('#clawlink-card #clawlink-begin');
+ assert.match(await p.$eval('#integrations [data-integration=clawlink]', e => e.textContent), /ClawLink[\s\S]*Use Connect ClawLink below/);
  await p.waitForSelector('#bridge-form');
  await p.type('#bridge-url', 'https://script.google.com/macros/s/fixture/exec');
  await p.click('#bridge-form button[type=submit]');

@@ -193,7 +193,7 @@ class Channel:
                     message = json.loads(line)
                     if not isinstance(message, dict) or not isinstance(message.get('type'), str):
                         raise ValueError('Malformed link message')
-                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] in ('inferred', 'owner_done', 'media_done', 'agent_file_done', 'google_done', 'chatgpt_done') else None
+                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] in ('inferred', 'owner_done', 'media_done', 'agent_file_done', 'google_done', 'chatgpt_done', 'clawlink_done') else None
                     if reply is not None:
                         box = self.waiters.get(reply)
                         if box:
@@ -481,16 +481,29 @@ class LinkService:
             return 200, {'chatgpt': dict(connected=False, waiting=False)}
         return 404, {'error': 'not_found'}
 
+    def clawlink_response(self, actor, method, action):
+        """The workspace's own ClawLink account: status, begin (approval link), finish, disconnect."""
+        if action == '' and method == 'GET':
+            status = self.runner('clawlink', actor, request=dict(action='status')) if self.agents_channel else {}
+            return 200, {'clawlink': dict(connected=bool(status.get('connected')))}
+        if method != 'POST' or action not in ('begin', 'finish', 'disconnect'):
+            return (404, {'error': 'not_found'}) if method == 'POST' else (405, {'error': 'method_not_allowed'})
+        result = self.runner('clawlink', actor, request=dict(action=action))
+        if not result.get('ok') and not result.get('waiting'):
+            raise LookupError('ClawLink: %s' % str(result.get('error') or 'did not answer')[:200])
+        return 200, {'clawlink': {k: result[k] for k in ('connected', 'url', 'waiting', 'error') if k in result}}
+
     def integrations(self, actor):
         """Every integration with its state for this person and workspace: live, ready (needs a key or sign-in), admin, planned."""
         settings = self.hub.agent_settings(actor)
         keys = {k['name'] for k in self.store.tool_keys(actor)}
         models = {c['provider'] for c in self.store.credentials(actor)}
-        google = chatgpt = {}
+        google = chatgpt = clawlink = {}
         if self.agents_channel:
             try:
                 google = self.runner('google_status', actor) if self.google_client() else {}
                 chatgpt = self.runner('chatgpt', actor, request=dict(action='status'))
+                clawlink = self.runner('clawlink', actor, request=dict(action='status'))
             except (LinkError, LookupError):
                 pass
         lines = [a for a in self.hub.linked_accounts() if a['scope'] == self.hub._scope(actor)]
@@ -510,6 +523,8 @@ class LinkService:
                 state = 'live' if google.get('connected') else 'ready' if self.google_client() else 'admin'
             elif how == 'chatgpt':
                 state = 'live' if chatgpt.get('connected') else 'ready'
+            elif how == 'clawlink':
+                state = 'live' if clawlink.get('connected') else 'ready'
             elif how == 'connection':
                 state = 'ready' if 'connections' in settings['toolsets'] else 'admin'
             elif how == 'payments':
@@ -612,6 +627,8 @@ class LinkService:
         """Browser routes under /v1/assimilis/."""
         if resource == 'agent/chatgpt' or resource.startswith('agent/chatgpt/'):
             return self.chatgpt_response(actor, method, resource[len('agent/chatgpt'):].lstrip('/'))
+        if resource == 'agent/clawlink' or resource.startswith('agent/clawlink/'):
+            return self.clawlink_response(actor, method, resource[len('agent/clawlink'):].lstrip('/'))
         if resource == 'agent/integrations' and method == 'GET':
             return 200, {'integrations': self.integrations(actor),
                          'payment_methods': assimilis_tools.PAYMENT_METHODS}
