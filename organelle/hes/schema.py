@@ -23,7 +23,8 @@ ID_RE = re.compile(r'^[a-z][a-z0-9_-]{1,39}$')
 DOMAIN_RE = re.compile(r'^[a-z][a-z0-9_.]{0,39}$')
 DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 OPS = ('log_event', 'define_tracker', 'propose_mission', 'plan', 'checkin', 'quiz_result', 'add_backlog',
-       'query_stats', 'ai.request')
+       'query_stats', 'ai.request', 'money', 'budget', 'query_money')
+MONEY_FIELDS = ('direction', 'amount', 'currency', 'category', 'merchant', 'items', 'method', 'note', 'at', 'confidence')
 SYSTEM_OPS = ('adjust_target', 'set_flag', 'assess')
 FORBIDDEN = {'baseline', 'baselines', 'stats', 'stat_value', 'set_stat', 'xp', 'level', 'ap', 'coins', 'power', 'rank'}
 QUIZ_TOPICS = {'selfdefence': 'self_defence_quiz', 'self_defence': 'self_defence_quiz', 'combat': 'self_defence_quiz',
@@ -323,6 +324,32 @@ def validate_op(op, source):
             raise ValueError('ai.request class must be delegate, learn or neutral')
         if op.get('topic') is not None:
             o['topic'] = text(op['topic'], 80, 'topic')
+    elif name == 'money':
+        o['entry'] = {k: op[k] for k in MONEY_FIELDS if op.get(k) is not None}
+        if 'amount' not in o['entry']:
+            raise ValueError('money needs an amount')
+        if isinstance(o['entry'].get('at'), str):
+            o['entry']['at'] = text(o['entry']['at'], 16, 'at')
+        if op.get('ref') is not None:
+            o['ref'] = text(op['ref'], 200, 'ref')
+        if op.get('via') is not None:
+            if op['via'] not in ('gmail', 'photo', 'statement'):
+                raise ValueError('via must be gmail, photo or statement')
+            o['via'] = op['via']
+    elif name == 'budget':
+        from .money import OUT, category
+        o['category'] = category(op.get('category'), 'out')
+        if o['category'] == 'savings' or (o['category'] == 'other' and str(op.get('category')).lower() != 'other'):
+            raise ValueError('Unknown budget category')
+        o['amount'] = number(op.get('amount'), 0, 1e8, 'budget amount')
+    elif name == 'query_money':
+        if op.get('month') is not None:
+            if not isinstance(op['month'], str) or not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])', op['month']):
+                raise ValueError('month must be YYYY-MM')
+            o['month'] = op['month']
+        for key in ('category', 'q'):
+            if op.get(key) is not None:
+                o[key] = text(op[key], 60, key).lower()
     elif name == 'adjust_target':
         o['key'] = text(op.get('key'), 40, 'key')
         o['factor'] = number(op.get('factor'), 0.5, 1.5, 'factor')

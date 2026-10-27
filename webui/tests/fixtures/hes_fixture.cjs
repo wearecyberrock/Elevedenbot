@@ -71,6 +71,22 @@ function profile(now, name) {
   recent: [{at: now - 3600, text: 'New module unlocked: No Soda'}, {at: now - 2 * DAY, text: 'Level up! Level 3'}]};
 }
 
+function money(now) {
+ const d = new Date(now * 1000), month = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+ const n = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+ const days = Array.from({length: n}, (_, i) => [month + '-' + String(i + 1).padStart(2, '0'), i + 1 === d.getDate() ? 1500 : i + 1 < d.getDate() && i % 3 === 0 ? 900 + i * 120 : 0]);
+ const cats = [['food', 'Food & eating out', 'out'], ['groceries', 'Groceries', 'out'], ['transport', 'Transport', 'out'], ['bills', 'Bills & utilities', 'out'], ['savings', 'Savings', 'out'], ['salary', 'Salary', 'in'], ['gift', 'Gift', 'in']];
+ return {
+  summary: {month, spent: 12400, income: 60000, saved: 47600, savings_rate: 0.793, pending: 1, count: 4, days_left: 4, last_month: {spent: 41000, income: 60000},
+   by_category: [{category: 'groceries', label: 'Groceries', spent: 8000, budget: null, pct: null}, {category: 'food', label: 'Food & eating out', spent: 3500, budget: 3000, pct: 117}, {category: 'transport', label: 'Transport', spent: 900, budget: 1000, pct: 90}],
+   top_merchants: [{merchant: 'Hi-Lo', spent: 8000, count: 1}, {merchant: 'KFC', spent: 1500, count: 1}], days},
+  entries: [
+   {id: 'm1', at: now - 600, direction: 'out', amount: 1500, currency: 'JMD', amount_jmd: 1500, category: 'food', label: 'Food & eating out', merchant: 'KFC', items: [{name: 'lunch', amount: null}], source: 'manual', status: 'applied'},
+   {id: 'm2', at: now - 3600, direction: 'out', amount: 27, currency: 'USD', amount_jmd: 4239, category: 'shopping', label: 'Shopping', merchant: 'Amazon', items: [], source: 'gmail', status: 'pending_confirm', confidence: 0.8},
+   {id: 'm3', at: now - DAY, direction: 'in', amount: 60000, currency: 'JMD', amount_jmd: 60000, category: 'salary', label: 'Salary', merchant: null, items: [], source: 'manual', status: 'applied'}],
+  budgets: {food: 3000, transport: 1000}, usd_rate: 157, categories: cats.map(([id, label, direction]) => ({id, label, direction}))};
+}
+
 function createApi(options = {}) {
  const now = Math.floor((options.now || Date.now()) / 1000);
  const state = {
@@ -120,6 +136,7 @@ function createApi(options = {}) {
   settings: {timezone: 'America/Jamaica', pings: true, quiet_hours: {start: '22:00', end: '06:30'}, difficulty: 'Hunter', penalty_zone: false,
    consent: {contacts_metadata: true, contacts_content: false, writing_analysis: true}, shop: [{item: 'gaming', name: '1 hour gaming', cost: 50}], sleep_target: {bed: '22:30', wake: '05:30'}},
   history: Array.from({length: 30}, (_, i) => ({date: isoDate(now - (29 - i) * DAY), level: 1 + Math.floor(i / 12), power: 100 + i * 1.5, rank: 'E', stats: {}})),
+  money: money(now),
   writes: [], polls: 0, deleted: false};
  if (options.onboarded) state.subject.settings = state.settings;
 
@@ -142,6 +159,7 @@ function createApi(options = {}) {
    if (path === 'hes/onboarding') return {status: 200, data: {questionnaire, subject: state.subject}};
    if (path === 'hes/stats') return {status: 200, data: {history: state.history.slice(-Number(q.get('days') || 30))}};
    if (path === 'hes/events') return {status: 200, data: {events: state.events}};
+   if (path === 'hes/money') return {status: 200, data: {money: {...state.money, month: q.get('month')}}};
    if (head === 'log' && parts[1]) {
     state.polls++;
     if (state.polls < 2) return {status: 200, data: {pending: {id: parts[1], status: 'running'}}};
@@ -164,7 +182,13 @@ function createApi(options = {}) {
     if (/push-?ups?/i.test(text)) return {status: 201, data: {result: {parsed: true, applied: [{kind: 'pushups'}], ack: '[HES] +20 push-ups · Strength +0.3 · +20 XP'}}};
     return {status: 202, data: {pending: 'p1'}};
    }
-   if (path === 'hes/settings') {Object.assign(state.settings, body || {}); return {status: 200, data: {settings: state.settings}};}
+   if (path === 'hes/settings') {Object.assign(state.settings, body || {}); if (body && body.money) {state.money.budgets = body.money.budgets || {}; for (const r of state.money.summary.by_category) {r.budget = state.money.budgets[r.category] || null; r.pct = r.budget ? Math.round(100 * r.spent / r.budget) : null;}} return {status: 200, data: {settings: state.settings}};}
+   if (path === 'hes/money') {
+    const e = {id: 'm' + (state.money.entries.length + 1), at: now, direction: body.direction, amount: body.amount, currency: body.currency, amount_jmd: body.amount, category: body.category, label: body.category, merchant: body.merchant || null, items: [], source: 'manual', status: 'applied'};
+    state.money.entries.unshift(e); if (e.direction === 'out') state.money.summary.spent += e.amount;
+    return {status: 201, data: {result: {entry: e, ack: 'Spent J$' + e.amount + ' · ' + e.category}}};
+   }
+   if (head === 'money' && parts.length === 2) {const e = find(state.money.entries, parts[1]); if (!e) return {status: 404, data: {error: 'not_found'}}; Object.assign(e, body); state.money.summary.pending = 0; return {status: 200, data: {entry: e}};}
    if (path === 'hes/redeem') {state.profile.coins -= 50; return {status: 200, data: {result: {ok: true, coins: state.profile.coins}}};}
    if (path === 'hes/delete') {
     if (!body || body.confirm !== 'DELETE') return {status: 400, data: {error: 'Type DELETE to confirm'}};
@@ -180,6 +204,7 @@ function createApi(options = {}) {
    }
    if (head === 'modules' && parts.length === 2) {const m = find(state.modules, parts[1]); if (!m) return {status: 404, data: {error: 'not_found'}}; m.status = body.status; return {status: 200, data: {module: m}};}
   }
+  if (method === 'DELETE' && head === 'money' && parts.length === 2) {state.money.entries = state.money.entries.filter(e => e.id !== parts[1]); return {status: 200, data: {deleted: true}};}
   if (method === 'DELETE' && head === 'modules' && parts.length === 2) {state.modules = state.modules.filter(m => m.id !== parts[1]); return {status: 200, data: {deleted: true}};}
   return {status: 404, data: {error: 'Unexpected fixture API'}};
  }

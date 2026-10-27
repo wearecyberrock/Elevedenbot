@@ -93,8 +93,11 @@ def amount(m, offset=0):
 
 def _title(text):
     text = text.strip(' .,')
-    return ' '.join(w if w.isupper() or not w.isalpha() else (w.upper() if w in MERCHANT_WORDS and len(w) <= 4 else w.capitalize())
-                    for w in text.split())
+    def word(w):
+        if '-' in w and all(p.isalpha() for p in w.split('-')):
+            return '-'.join(p.capitalize() for p in w.split('-'))
+        return w if w.isupper() or not w.isalpha() else (w.upper() if w in MERCHANT_WORDS and len(w) <= 4 else w.capitalize())
+    return ' '.join(word(w) for w in text.split())
 
 
 def _split(what):
@@ -124,6 +127,7 @@ def parse(text, now, tz):
         ('in', r'^(?:i\s+)?(?:got paid|received|earned|made|got)\s+' + NUM + r'(?:\s+(?:from|for)\s+(.+))?$', 0, 5, None),
         ('in', r'^(?:my\s+)?(?:salary|paycheck|pay)\s+(?:was\s+|is\s+|came in\s+|of\s+)?' + NUM + r'$', 0, None, 'salary'),
         ('out', r'^(?:i\s+)?(?:spent|spend|paid|pay)\s+' + NUM + r'\s+(?:on|for|at|to)\s+(.+)$', 0, 5, None),
+        ('out', r'^(?:i\s+)?(?:paid|pay)\s+' + NUM + r'\s+(?!(?:mins?|minutes?|h|hrs?|hours?|days?|weeks?|times?)\b)(.+)$', 0, 5, None),
         ('out', r'^(?:i\s+)?(?:bought|purchased|got)\s+(.+?)\s+(?:at|from)\s+(.+?)\s+(?:for\s+)?' + NUM + r'$', 2, (1, 2), None),
         ('out', r'^(?:i\s+)?(?:bought|purchased|got)\s+(.+?)\s+(?:for\s+)?' + NUM + r'(?:\s+(?:at|from)\s+(.+))?$', 1, (1, 6), None),
         ('out', r'^(?:i\s+)?(?:paid|pay)\s+(?:the\s+|my\s+)?(.+?)\s+(?:of\s+)?' + NUM + r'$', 1, 1, None),

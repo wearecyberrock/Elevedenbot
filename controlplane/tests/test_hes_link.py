@@ -245,5 +245,27 @@ class HesApiTests(unittest.TestCase):
             routes.response(self.creator, 'POST', 'delete', {}, {'confirm': 'yes'})
 
 
+    def test_money_routes_pass_only_known_fields(self):
+        calls = []
+        self.hes.money = lambda actor, **kw: calls.append(('list', kw)) or {}
+        self.hes.money_add = lambda actor, data, source: calls.append(('add', data, source)) or {}
+        self.hes.money_update = lambda actor, item, patch: calls.append(('update', item, patch)) or {}
+        self.hes.money_delete = lambda actor, item: calls.append(('delete', item)) or {'deleted': True}
+        from hes_api import HesRoutes
+        routes = HesRoutes(self.hes)
+        routes.response(self.creator, 'GET', 'money', {'month': ['2026-10'], 'q': ['kfc']}, None)
+        self.assertEqual(routes.response(self.creator, 'POST', 'money', {}, {'amount': 1500, 'category': 'food'})[0], 201)
+        routes.response(self.creator, 'POST', 'money/abc123', {}, {'status': 'applied'})
+        routes.response(self.creator, 'DELETE', 'money/abc123', {}, None)
+        self.assertEqual(calls, [('list', {'month': '2026-10', 'q': 'kfc'}), ('add', {'amount': 1500, 'category': 'food'}, 'manual'),
+                                 ('update', 'abc123', {'status': 'applied'}), ('delete', 'abc123')])
+        for body in ({'amount': 5, 'source': 'gmail'}, {'category': 'food'}):
+            with self.assertRaises(ValueError):
+                routes.response(self.creator, 'POST', 'money', {}, body)
+        with self.assertRaises(ValueError):
+            routes.response(self.creator, 'GET', 'money', {'user': ['other']}, None)
+        with self.assertRaises(ValueError):
+            routes.response(self.creator, 'POST', 'money/abc123', {}, {'ref': 'x'})
+
 if __name__ == '__main__':
     unittest.main()

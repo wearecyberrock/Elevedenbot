@@ -106,7 +106,7 @@ def overload_step(state, done_days, difficulty, key):
     return int(new) if float(new).is_integer() else round(new, 1)
 
 
-def weekly(mon, settings, modules, tz, classes_this_week=0):
+def weekly(mon, settings, modules, tz, classes_this_week=0, money_active=False):
     start, end = day_start(mon, tz), day_start(mon + timedelta(days=7), tz)
     base = dict(type='weekly', status='open', reward=reward('weekly'), due=end, window=[start, end], day=mon.isoformat(), progress=0)
     out = [dict(base, id='w-%s-workouts' % mon, key='workouts', title='Work out 5 of 7 days', target=5, unit='days')]
@@ -117,6 +117,9 @@ def weekly(mon, settings, modules, tz, classes_this_week=0):
                         title='Attend all %d classes' % classes_this_week, target=classes_this_week, unit='classes'))
     if settings.get('student') and modules.get('study', {}).get('status') == 'active':
         out.append(dict(base, id='w-%s-study' % mon, key='study', module='study', title='Study 6 hours', target=360, unit='min'))
+    if money_active:
+        out.append(dict(base, id='w-%s-money-days' % mon, key='money-days', title='Track your money 5 of 7 days', target=5, unit='days'))
+        out.append(dict(base, id='w-%s-no-spend' % mon, key='no-spend', title='2 no-spend days', target=2, unit='days'))
     return out
 
 

@@ -136,6 +136,10 @@ Design plan: `PLAN.md` (approved; start there). Build status and what is left: `
 | POST `redeem` | `{item}` | `{result}` |
 | GET `backlog` | | `{backlog}` |
 | POST `backlog/<id>/approve` | | `{item}` |
+| GET `money?month=YYYY-MM&q=&category=` | | `{money:{summary, entries, budgets, usd_rate, categories}}` |
+| POST `money` | `{amount, direction?, currency?, category?, merchant?, items?, method?, note?, at?}` | 201 `{result:{entry, ack}}` |
+| POST `money/<id>` | patch of the same fields, or `{status:"applied"}` to confirm | `{entry}` |
+| DELETE `money/<id>` | | `{deleted:true}` |
 | GET `settings` | | `{settings}` |
 | POST `settings` | patch | `{settings}` |
 | GET `export` | | `{export}` |

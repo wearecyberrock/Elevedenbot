@@ -6,7 +6,7 @@
  const base = '/assimilis-api/v1/';
  const SVGNS = 'http://www.w3.org/2000/svg';
  const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
- const VIEWS = ['status', 'quests', 'modules', 'abilities', 'log', 'sleep', 'evolution', 'settings'];
+ const VIEWS = ['status', 'quests', 'modules', 'abilities', 'log', 'sleep', 'money', 'evolution', 'settings'];
  const RANKS = ['E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS', 'EX', 'National', 'Monarch'];
  const BRANCH_NAMES = {flesh: 'Flesh', mind: 'Mind / Soul', spirit: 'Spirit', skills: 'Skills', materials: 'Materials'};
  const WIDGET_BY_KIND = {count: 'bar', duration: 'bar', amount: 'bar', boolean: 'heatmap', abstain_streak: 'streak', score: 'gauge', ratio: 'split', quiz: 'quiz', checkin: 'checkin'};
@@ -108,7 +108,7 @@
  }
 
  // ---- navigation ----
- const loaders = {status: loadStatus, quests: loadQuests, modules: loadModules, abilities: loadAbilities, log: loadEvents, sleep: loadSleep, evolution: loadBacklog, settings: loadSettings};
+ const loaders = {status: loadStatus, quests: loadQuests, modules: loadModules, abilities: loadAbilities, log: loadEvents, sleep: loadSleep, money: loadMoney, evolution: loadBacklog, settings: loadSettings};
  function show(view, skipLoad) {
   if (!VIEWS.includes(view)) view = 'status';
   current = view; document.body.dataset.view = view;
@@ -596,6 +596,119 @@
   slot.append(facts);
  }
 
+ // ---- money ----
+ let moneyMonth = null, moneyData = null;
+ function jmd(v, currency) {const n = num(v); return (n < 0 ? '-' : '') + (currency === 'USD' ? 'US$' : 'J$') + Math.abs(n).toLocaleString(undefined, {maximumFractionDigits: Number.isInteger(n) ? 0 : 2});}
+ function shiftMonth(ym, by) {const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + by, 1); return d.getFullYear() + '-' + pad2(d.getMonth() + 1);}
+ function thisMonth() {return localDate(Date.now() / 1000).slice(0, 7);}
+ async function loadMoney() {
+  const t = token('money');
+  if (!moneyMonth) moneyMonth = thisMonth();
+  const {money} = await api('hes/money?month=' + id(moneyMonth));
+  if (t !== tokens.money) return;
+  moneyData = isObj(money) ? money : {};
+  renderMoney();
+ }
+ function moneyChart(days) {
+  const data = arr(days).filter(p => Array.isArray(p) && typeof p[0] === 'string').map(p => [p[0], Math.max(0, num(p[1]))]);
+  if (!data.some(x => x[1] > 0)) return null;
+  const W = 640, H = 200, L = 52, B = 26, T = 12, peak = Math.max(...data.map(x => x[1]));
+  const step = Math.pow(10, Math.floor(Math.log10(peak))) * (peak / Math.pow(10, Math.floor(Math.log10(peak))) > 5 ? 2 : 1), top = Math.ceil(peak / step) * step;
+  const y = v => H - B - (v / top) * (H - B - T), bw = (W - L - 6) / data.length;
+  const chart = svg('svg', {viewBox: '0 0 ' + W + ' ' + H, class: 'sleep-chart money-chart', role: 'img', 'aria-label': 'Spending per day this month'});
+  for (let v = 0; v <= top; v += step) {chart.append(svg('line', {x1: L, x2: W - 4, y1: y(v), y2: y(v), class: 'grid'})); chart.append(svg('text', {x: L - 6, y: y(v) + 3, 'text-anchor': 'end', class: 'tick'}, v >= 1000 ? fmt(v / 1000) + 'k' : v));}
+  data.forEach(([d, v], i) => {
+   const x = L + 3 + i * bw;
+   if (v > 0) {const r = svg('rect', {x: x + 1, y: y(v), width: Math.max(2, bw - 3), height: Math.max(0, y(0) - y(v)), rx: 1.5, class: 'night'}); r.append(svg('title', {}, d + ': ' + jmd(v))); chart.append(r);}
+   if (i % 5 === 0 || i === data.length - 1) chart.append(svg('text', {x: x + bw / 2, y: H - 8, 'text-anchor': 'middle', class: 'tick'}, d.slice(8)));
+  });
+  return chart;
+ }
+ function renderMoney() {
+  const m = moneyData || {}, s = isObj(m.summary) ? m.summary : {}, budgets = isObj(m.budgets) ? m.budgets : {};
+  const cats = arr(m.categories).filter(isObj), label = c => (cats.find(x => x.id === c) || {}).label || str(c);
+  $('money-month').textContent = new Date(moneyMonth + '-01T12:00:00').toLocaleDateString([], {month: 'long', year: 'numeric'});
+  $('money-next').disabled = moneyMonth >= thisMonth();
+  const head = $('money-summary'); head.replaceChildren();
+  const facts = el('dl', undefined, 'numbers inline');
+  const rate = isNum(s.savings_rate) ? ' (' + Math.round(s.savings_rate * 100) + '%)' : '';
+  facts.append(el('dt', 'Spent'), el('dd', jmd(s.spent)), el('dt', 'Income'), el('dd', jmd(s.income)), el('dt', 'Saved'), el('dd', jmd(s.saved) + rate));
+  head.append(facts);
+  if (isObj(s.last_month) && num(s.last_month.spent)) head.append(el('p', 'Last month: spent ' + jmd(s.last_month.spent) + ', income ' + jmd(s.last_month.income) + '.', 'muted'));
+  const chart = moneyChart(s.days); if (chart) head.append(chart);
+  // categories with budgets
+  const slot = $('money-cats'); slot.replaceChildren();
+  const rows = arr(s.by_category).filter(isObj), seen = new Set(rows.map(r => r.category));
+  for (const [c, b] of Object.entries(budgets)) if (!seen.has(c)) rows.push({category: c, label: label(c), spent: 0, budget: b, pct: 0});
+  for (const r of rows) {
+   const row = el('div', undefined, 'money-cat');
+   const top = el('div', undefined, 'money-cat-head');
+   top.append(el('span', str(r.label, label(r.category))), el('span', jmd(r.spent) + (isNum(r.budget) ? ' / ' + jmd(r.budget) : ''), 'muted'));
+   row.append(top);
+   if (isNum(r.budget) && r.budget > 0) row.append(bar(num(r.spent), r.budget, num(r.pct) >= 100 ? 'over' : num(r.pct) >= 80 ? 'near' : '', str(r.label) + ' budget used'));
+   slot.append(row);
+  }
+  if (!rows.length) slot.append(empty('No spending this month.'));
+  const merchants = arr(s.top_merchants).filter(isObj);
+  if (merchants.length) slot.append(el('p', 'Top: ' + merchants.slice(0, 5).map(x => str(x.merchant) + ' ' + jmd(x.spent)).join(' · '), 'muted'));
+  // category selects
+  const fill = (select, direction, keep) => {select.replaceChildren(); for (const c of cats.filter(x => !direction || x.direction === direction)) {const o = el('option', c.label); o.value = c.id; select.append(o);} if (keep) select.value = keep;};
+  fill($('money-cat'), $('money-dir').value, $('money-cat').value);
+  fill($('budget-cat'), 'out', $('budget-cat').value);
+  [...$('budget-cat').options].filter(o => o.value === 'savings').forEach(o => o.remove());
+  renderMoneyEntries(arr(m.entries).filter(isObj));
+ }
+ function renderMoneyEntries(list) {
+  const slot = $('money-entries'); slot.replaceChildren();
+  for (const e of list) {
+   const row = el('div', undefined, 'event status-' + (e.status === 'pending_confirm' ? 'pending' : 'applied'));
+   const text = el('div', undefined, 'event-text');
+   const sign = e.direction === 'in' ? '+' : '−', what = [str(e.label), str(e.merchant)].filter(Boolean).join(' · ');
+   const amount = el('span', sign + jmd(e.amount, e.currency) + (e.currency === 'USD' ? ' (' + jmd(e.amount_jmd) + ')' : '') + '  ' + what, 'event-summary' + (e.direction === 'in' ? ' money-in' : ''));
+   text.append(amount);
+   const items = arr(e.items).filter(isObj).map(i => str(i.name) + (isNum(i.amount) ? ' ' + jmd(i.amount) : '')).filter(Boolean);
+   const meta = [when(e.at), str(e.source), e.status === 'pending_confirm' ? 'to confirm' : '', items.join(', '), str(e.note)];
+   text.append(el('span', meta.filter(Boolean).join(' · '), 'muted'));
+   row.append(text);
+   const actions = el('div', undefined, 'row');
+   if (e.status === 'pending_confirm') {
+    const ok = button('Confirm', 'small primary');
+    ok.addEventListener('click', async () => {ok.disabled = true; try {await api('hes/money/' + id(e.id), 'POST', {status: 'applied'}); await loadMoney();} catch (error) {ok.disabled = false; report(error);}});
+    actions.append(ok);
+   }
+   const del = button('Delete', 'small');
+   del.addEventListener('click', async () => {
+    if (!await confirmDialog({title: 'Delete this entry?', text: sign + jmd(e.amount, e.currency) + ' ' + what, ok: 'Delete'})) return;
+    try {await api('hes/money/' + id(e.id), 'DELETE'); await loadMoney();} catch (error) {report(error);}
+   });
+   actions.append(del); row.append(actions); slot.append(row);
+  }
+  if (!list.length) slot.append(empty('Nothing logged this month. Tell the System on WhatsApp: “spent 1500 on lunch at KFC”, “got paid 60000”.'));
+ }
+ $('money-prev').addEventListener('click', () => {moneyMonth = shiftMonth(moneyMonth || thisMonth(), -1); loadMoney().catch(report);});
+ $('money-next').addEventListener('click', () => {moneyMonth = shiftMonth(moneyMonth || thisMonth(), 1); loadMoney().catch(report);});
+ $('money-dir').addEventListener('change', () => {if (moneyData) renderMoney();});
+ $('money-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const amount = Number($('money-amount').value);
+  if (!(amount > 0)) {toast('Enter an amount.', 'error'); return;}
+  const body = {direction: $('money-dir').value, amount, currency: $('money-cur').value, category: $('money-cat').value};
+  const merchant = $('money-merchant').value.trim(); if (merchant) body.merchant = merchant;
+  const b = $('money-add'); b.disabled = true;
+  try {const {result} = await api('hes/money', 'POST', body); toast(str(isObj(result) ? result.ack : '', 'Logged.')); $('money-amount').value = ''; $('money-merchant').value = ''; moneyMonth = thisMonth(); await loadMoney();}
+  catch (error) {report(error);} finally {b.disabled = false;}
+ });
+ $('budget-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const cat = $('budget-cat').value, amount = Number($('budget-amount').value);
+  if (!cat || !(amount >= 0)) {toast('Pick a category and an amount (0 removes it).', 'error'); return;}
+  const budgets = {...(isObj(moneyData && moneyData.budgets) ? moneyData.budgets : {})};
+  if (amount > 0) budgets[cat] = amount; else delete budgets[cat];
+  const b = $('budget-save'); b.disabled = true;
+  try {const data = await api('hes/settings', 'POST', {money: {budgets}}); if (isObj(data.settings)) settings = data.settings; $('budget-amount').value = ''; toast(amount > 0 ? 'Budget saved.' : 'Budget removed.'); await loadMoney();}
+  catch (error) {report(error);} finally {b.disabled = false;}
+ });
+
  // ---- evolution backlog ----
  async function loadBacklog() {
   const t = token('backlog');
@@ -722,7 +835,7 @@
  function renderSettings() {
   const form = $('settings-form'); form.replaceChildren();
   draft = JSON.parse(JSON.stringify(settings || {}));
-  for (const key of Object.keys(draft)) settingField(form, draft, key, [key]);
+  for (const key of Object.keys(draft)) if (key !== 'money') settingField(form, draft, key, [key]); // the Money tab owns budgets
   if (!form.children.length) form.append(empty('No settings yet.'));
   const save = el('button', 'Save settings', 'primary'); save.type = 'submit'; save.id = 'settings-save'; form.append(save);
  }

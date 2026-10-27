@@ -8,7 +8,8 @@ minutes and nginx gives this service 15 seconds.
 import re
 
 ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}')
-QUERY = {'stats': {'days'}, 'events': {'after'}}
+QUERY = {'stats': {'days'}, 'events': {'after'}, 'money': {'month', 'q', 'category'}}
+MONEY_FIELDS = {'direction', 'amount', 'currency', 'category', 'merchant', 'items', 'method', 'note', 'at'}
 
 
 def _id(value):
@@ -53,6 +54,8 @@ class HesRoutes:
                 return 200, {'history': hes.history(actor, _number(query, 'days', 30, 1, 366))}
             if head == 'events':
                 return 200, {'events': hes.events(actor, after=_number(query, 'after', 0, 0, 2 ** 62))}
+            if head == 'money':
+                return 200, {'money': hes.money(actor, **{k: v[0] for k, v in query.items()})}
             readers = {'modules': hes.modules, 'missions': hes.missions, 'abilities': hes.abilities,
                        'backlog': hes.backlog, 'settings': hes.settings, 'export': hes.export}
             if head in readers:
@@ -80,6 +83,9 @@ class HesRoutes:
                 if not self.link:
                     return 201, {'result': result}
                 return 202, {'pending': self.link.hes_free_text(actor, text.strip())}
+            if head == 'money':
+                _only(body, MONEY_FIELDS, {'amount'})
+                return 201, {'result': hes.money_add(actor, body, 'manual')}
             if head == 'ops':
                 _only(body, {'ops'}, {'ops'})
                 return 200, {'result': hes.apply_ops(actor, body['ops'], 'web')}
@@ -110,6 +116,13 @@ class HesRoutes:
                 if self.link:
                     self.link.hes_backlog_approved(actor, approved)
                 return 200, {'item': approved}
+        if len(parts) == 2 and head == 'money':
+            item = _id(parts[1])
+            if method == 'POST':
+                _only(body, MONEY_FIELDS | {'status'})
+                return 200, {'entry': hes.money_update(actor, item, body)}
+            if method == 'DELETE':
+                return 200, hes.money_delete(actor, item)
         if len(parts) == 2 and head == 'modules':
             item = _id(parts[1])
             if method == 'POST':

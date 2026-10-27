@@ -7,6 +7,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import secrets as _secrets
 import sqlite3
 import stat
@@ -22,6 +23,8 @@ from .sensors import ai_dependency, sleep as sleep_sensor, social, timetable, vo
 from .sensors.wa_activity import BUCKET, bucket, is_agent_text
 
 log = logging.getLogger('hes')
+MONTH = re.compile(r'^\d{4}-(0[1-9]|1[0-2])$')
+MONEY_DATE = re.compile(r'^(?:(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?|(\d{1,2}:\d{2}))$')
 ROLES = ('developer', 'admin', 'client')
 USER_SOURCES = ('user', 'web', 'whatsapp_self', 'whatsapp', 'command')
 PING_BUDGET = 4
@@ -583,6 +586,32 @@ class HesStore:
             db.execute('INSERT INTO backlog VALUES (?,?,?)', (uid, item['id'], json.dumps(item)))
             notes.append('Added to the Evolution backlog: ' + item['title'])
             return dict(op=name, item=item)
+        if name == 'money':
+            via = o.get('via') or ('agent' if authority == 'agent' else 'manual')
+            data = dict(o['entry'])
+            data['at'] = self._money_at(data.get('at'), subj, now)
+            e = self._money_add(db, uid, subj, data, via, now, ref=o.get('ref'))
+            if e is None:
+                return dict(op=name, entry=None, duplicate=True)
+            notes.append(self._money_ack(db, uid, subj, e, now))
+            return dict(op=name, entry=self._public_money(e))
+        if name == 'budget':
+            self._money_budget(subj, o['category'], o['amount'])
+            notes.append('Budget set: %s %s a month' % (MO.LABELS[o['category']], MO.fmt(o['amount'])) if o['amount']
+                         else 'Budget removed: ' + MO.LABELS[o['category']])
+            return dict(op=name, category=o['category'], amount=o['amount'])
+        if name == 'query_money':
+            first = date(int(o['month'][:4]), int(o['month'][5:]), 1) if o.get('month') else MO.month_of(now, tz)
+            rows, summ = self._money_month(db, uid, subj, first, now)
+            if o.get('category'):
+                rows = [e for e in rows if e['category'] == o['category']]
+            if o.get('q'):
+                want = o['q'].lower()
+                rows = [e for e in rows if want in ' '.join([e.get('merchant') or '', e.get('note') or ''] + [i['name'] for i in e['items']]).lower()]
+            compact = {k: summ[k] for k in ('month', 'spent', 'income', 'saved', 'savings_rate', 'by_category', 'top_merchants', 'pending')}
+            return dict(op=name, summary=compact, entries=[dict(date=local(e['at'], tz).strftime('%Y-%m-%d'), amount=e['amount'], currency=e['currency'],
+                                                                 direction=e['direction'], category=e['category'], merchant=e.get('merchant'),
+                                                                 items=[i['name'] for i in e['items']][:6], status=e['status']) for e in rows[:20]])
         if name == 'query_stats':
             r = self._replay(db, uid, subj, until=now)
             names = self._names(subj)
@@ -671,6 +700,16 @@ class HesStore:
             subj = self._subject(db, uid)
             if not subj or not subj.get('onboarded') or not subj.get('enabled'):
                 return dict(parsed=False, applied=[], ack='')
+            spend = MO.parse(text, now, self._tz(subj))
+            if spend:
+                try:
+                    e = self._money_add(db, uid, subj, spend, 'manual', now)
+                except ValueError as exc:
+                    return dict(parsed=True, applied=[], ack=HES_MARK + str(exc)[:200])
+                for n in self._sync(db, uid, subj, now):
+                    self._feed(subj, now, n)
+                self._put_subject(db, uid, subj)
+                return dict(parsed=True, applied=[self._public_money(e)], ack=HES_MARK + self._money_ack(db, uid, subj, e, now))
             mods = {k: v for k, v in self._modules(db, uid).items()}
             entries = parse.parse(text, mods, now, self._tz(subj))
             if not entries or any(e['confidence'] < 0.9 for e in entries):
@@ -683,6 +722,7 @@ class HesStore:
                                   confidence=x['confidence'], note=x.get('note'), option=x.get('option'), data=x.get('data'), now=now)
                     if e:
                         applied.append(self._public_event(e))
+                        subj.setdefault('state', {})['last_log'] = dict(kind='event', id=e['id'], at=now)
                 except (ValueError, LookupError) as exc:
                     errors.append(str(exc))
             if not applied:
@@ -732,7 +772,42 @@ class HesStore:
                     notes = self._sync_feed(db, uid, subj, now)
                     self._put_subject(db, uid, subj)
                 return HES_MARK + 'Sleep logged: %s-%s (%s h).' % (local(bed, tz).strftime('%H:%M'), local(wake, tz).strftime('%H:%M'), _fmt_q(hours)) + (' ' + ' · '.join(notes) if notes else '')
+            if name == 'money':
+                with self._tx() as db:
+                    subj = self._onboarded(db, uid)
+                    first = MO.month_of(now, self._tz(subj))
+                    if arg.strip().lower() == 'last':
+                        first = MO.previous_month(first)
+                    elif arg.strip():
+                        if not MONTH.fullmatch(arg.strip()):
+                            return HES_MARK + 'Try: hes money · hes money last · hes money 2026-10'
+                        first = date(int(arg[:4]), int(arg[5:7]), 1)
+                    return self._money_text(db, uid, subj, first, now)
+            if name == 'budget':
+                with self._tx() as db:
+                    subj = self._onboarded(db, uid)
+                    hit = re.match(r'^(.*?)\s+(?:to\s+)?(\d[\d,]*(?:\.\d+)?)\s*(k)?$', arg.strip().lower())
+                    if not hit:
+                        _, budgets = self._money_conf(subj)
+                        if not budgets:
+                            return HES_MARK + 'No budgets yet. Try: hes budget food 15000'
+                        return HES_MARK + 'Budgets a month: ' + ' · '.join('%s %s' % (MO.LABELS[k], MO.fmt(v)) for k, v in sorted(budgets.items()))
+                    cat = MO.category(hit.group(1), 'out')
+                    if cat == 'savings' or (cat == 'other' and hit.group(1).strip() != 'other'):
+                        return HES_MARK + 'Which category? ' + ', '.join(c for c in MO.OUT if c != 'savings')
+                    value = float(hit.group(2).replace(',', '')) * (1000 if hit.group(3) else 1)
+                    self._money_budget(subj, cat, value)
+                    self._put_subject(db, uid, subj)
+                return HES_MARK + ('Budget set: %s %s a month.' % (MO.LABELS[cat], MO.fmt(value)) if value else 'Budget removed: ' + MO.LABELS[cat])
             if name == 'undo':
+                last = (subj.get('state') or {}).get('last_log') or {}
+                if last.get('kind') == 'money' and now - last.get('at', 0) <= 2 * DAY:
+                    with self._tx() as db:
+                        row = db.execute("SELECT data FROM money WHERE user_id=? AND id=? AND status!='deleted'", (uid, last['id'])).fetchone()
+                    if row:
+                        e = json.loads(row[0])
+                        self.money_delete(actor, last['id'])
+                        return HES_MARK + 'Undone: %s %s' % (MO.fmt(e['amount'], e['currency']), e.get('merchant') or MO.LABELS[e['category']])
                 with self._tx() as db:
                     row = db.execute("""SELECT id FROM events WHERE user_id=? AND status IN ('applied','pending_confirm') AND module IS NOT NULL
                         AND json_extract(data,'$.source') NOT IN ('sensor','system') AND at>=? ORDER BY seq DESC LIMIT 1""", (uid, now - 2 * DAY)).fetchone()
@@ -741,6 +816,11 @@ class HesStore:
                 e = self.undo_event(actor, row[0])
                 return HES_MARK + 'Undone: ' + e['summary']
             if name == 'confirm':
+                with self._tx() as db:
+                    money_row = db.execute("SELECT id, data FROM money WHERE user_id=? AND status='pending_confirm' ORDER BY at DESC LIMIT 1", (uid,)).fetchone()
+                if money_row:
+                    e = self.money_update(actor, money_row[0], dict(status='applied'))
+                    return HES_MARK + 'Confirmed: %s %s' % (MO.fmt(e['amount'], e['currency']), e.get('merchant') or e['label'])
                 with self._tx() as db:
                     row = db.execute("SELECT id FROM events WHERE user_id=? AND status='pending_confirm' ORDER BY seq DESC LIMIT 1", (uid,)).fetchone()
                 if not row:
@@ -929,7 +1009,7 @@ class HesStore:
         bits = ['+%d XP' % r.get('xp', 0)] + (['+%d coins' % r['coins']] if r.get('coins') else []) + (['+%d AP' % r['ap']] if r.get('ap') else [])
         notes.append('Quest complete: %s (%s)' % (m['title'] if m['type'] != 'hidden' else 'Hidden: ' + m['title'], ', '.join(bits)))
         if m['type'] == 'assessment':
-            for stat, value in M.assessment_values(m, events).items():
+            for stat, value in (m.get('assess_values') or M.assessment_values(m, events)).items():
                 self._insert_event(db, uid, dict(id=uuid.uuid4().hex, kind='assess', module=None, quantity=value, unit='value', at=now,
                                                  source='system', status='applied', confidence=1.0, summary='Assessed ' + stat,
                                                  data=dict(stat=stat, value=value)), 'assess:' + stat)
@@ -964,8 +1044,14 @@ class HesStore:
             state['penalty'] = {k: v for k, v in (state.get('penalty') or {}).items() if k >= today.isoformat()}
         if not db.execute("SELECT 1 FROM missions WHERE user_id=? AND day=? AND type='weekly'", (uid, mon.isoformat())).fetchone():
             n_classes = timetable.count_week(mon, settings.get('classes') or [])
-            for m in M.weekly(mon, settings, mods, tz, n_classes) + M.side(mon, r['stats'], r['assessed'], mods, tz, self._names(subj)) + M.hidden(mon, tz):
+            for m in M.weekly(mon, settings, mods, tz, n_classes, money_active=self._money_active(db, uid)) + M.side(mon, r['stats'], r['assessed'], mods, tz, self._names(subj)) + M.hidden(mon, tz):
                 self._put_mission(db, uid, m)
+        elif self._money_active(db, uid) and not db.execute("SELECT 1 FROM missions WHERE user_id=? AND id=?", (uid, 'w-%s-money-days' % mon)).fetchone():
+            # money tracking started mid-week: add this week's money quests now, not next Monday
+            for m in M.weekly(mon, settings, mods, tz, 0, money_active=True):
+                if m['key'] in ('money-days', 'no-spend'):
+                    self._put_mission(db, uid, m)
+        self._money_sync(db, uid, subj, now, r['assessed'])
         existing = {row[0] for row in db.execute("SELECT id FROM missions WHERE user_id=? AND type='assessment'", (uid,))}
         for m in M.assessments(r['assessed'], mods, now):
             if m['id'] not in existing:
@@ -977,9 +1063,13 @@ class HesStore:
             if win[0] is not None and win[0] > now:
                 continue
             manual = m['type'] in ('goal', 'redemption') or (m['type'] in ('side', 'plan') and not m.get('module')) or m.get('manual')
-            if m['type'] == 'assessment':
-                m['steps'] = M.assessment_steps(m, events)
-            if not manual:
+            if m.get('key') in ('materials.wealth', 'money-days', 'no-spend'):
+                m['progress'] = self._money_progress(db, uid, subj, m, now)
+                if m['key'] == 'materials.wealth':
+                    m['assess_values'] = {'materials.wealth': MO.wealth_value(self._money_rows(db, uid, now - 30 * DAY, now + 1, ('applied',)))}
+            elif not manual:
+                if m['type'] == 'assessment':
+                    m['steps'] = M.assessment_steps(m, events)
                 m['progress'] = M.progress(m, events, tz, mods, settings)
             expired = m.get('due') is not None and now > (m['due'] if m['type'] not in ('daily', 'penalty') or m.get('key') != 'wake' else win[1])
             if m['status'] == 'done' and m.get('auto'):
@@ -1326,6 +1416,8 @@ class HesStore:
                             raise ValueError('Invalid shop item')
                         items.append(dict(item=i['item'].strip().lower(), label=str(i.get('label') or i['item'])[:40], cost=i['cost']))
                     s['shop'] = items
+                elif k == 'money':
+                    s['money'] = self._money_settings(dict(s.get('money') or {}, **v) if isinstance(v, dict) else v)
                 elif k == 'dictionary':
                     if not isinstance(v, list) or len(v) > 500 or not all(isinstance(w, str) and 0 < len(w) <= 40 for w in v):
                         raise ValueError('Invalid dictionary')
@@ -1400,6 +1492,291 @@ class HesStore:
             data['result'] = result
             db.execute('UPDATE pending_logs SET status=?, data=? WHERE id=?', (status, json.dumps(data), pending_id))
 
+    # ---- money (ledger, budgets, Wealth) ----
+    @staticmethod
+    def _money_conf(subj):
+        m = subj['settings'].get('money') or {}
+        return m.get('usd_rate') or MO.RATE, {k: v for k, v in (m.get('budgets') or {}).items() if v}
+
+    @staticmethod
+    def _money_rows(db, uid, lo=None, hi=None, statuses=('applied', 'pending_confirm')):
+        q = 'SELECT data, status FROM money WHERE user_id=? AND status IN (%s)' % ','.join('?' * len(statuses))
+        args = [uid, *statuses]
+        if lo is not None:
+            q += ' AND at>=?'
+            args.append(lo)
+        if hi is not None:
+            q += ' AND at<?'
+            args.append(hi)
+        out = []
+        for data, st in db.execute(q + ' ORDER BY at DESC', args):
+            e = json.loads(data)
+            e['status'] = st
+            out.append(e)
+        return out
+
+    @staticmethod
+    def _money_active(db, uid):
+        return bool(db.execute("SELECT 1 FROM money WHERE user_id=? AND status!='deleted' LIMIT 1", (uid,)).fetchone())
+
+    @staticmethod
+    def _public_money(e):
+        out = {k: e.get(k) for k in ('id', 'at', 'direction', 'amount', 'currency', 'amount_jmd', 'category', 'merchant', 'items',
+                                     'method', 'note', 'source', 'status', 'confidence')}
+        out['label'] = MO.LABELS.get(e.get('category'), e.get('category'))
+        return out
+
+    def _money_at(self, value, subj, now):
+        """None, epoch, 'HH:MM', 'YYYY-MM-DD' (noon) or 'YYYY-MM-DD HH:MM', in the person's timezone."""
+        if value is None:
+            return now
+        if not isinstance(value, str):
+            if not engine.finite(value) or isinstance(value, bool):
+                raise ValueError('Invalid money date')
+            return float(value)
+        from datetime import datetime, time as dtime
+        tz = self._tz(subj)
+        m = MONEY_DATE.match(value.strip())
+        if not m:
+            raise ValueError('Money date must be HH:MM, YYYY-MM-DD or YYYY-MM-DD HH:MM')
+        day, hm = m.group(1), m.group(2) or m.group(3)
+        if not day:
+            return self._at(hm, subj, now)
+        h, mi = engine.hhmm(hm) if hm else (12, 0)
+        return datetime.combine(date.fromisoformat(day), dtime(h, mi), tzinfo=tz).timestamp()
+
+    def _money_add(self, db, uid, subj, data, source, now, ref=None):
+        rate, _ = self._money_conf(subj)
+        e = MO.entry(data, now=now, rate=rate, source=source)
+        threshold = 0.6 if source in ('manual', 'agent') else 0.95
+        status = 'applied' if e['confidence'] >= threshold and e['amount_jmd'] <= 1000000 else 'pending_confirm'
+        refh = self._ref('money|' + ref) if ref else None
+        if refh and db.execute('SELECT 1 FROM money WHERE user_id=? AND ref=?', (uid, refh)).fetchone():
+            return None
+        e.update(id=uuid.uuid4().hex[:16], created_at=now)
+        db.execute('INSERT INTO money VALUES (?,?,?,?,?,?)', (uid, e['id'], e['at'], status, refh, json.dumps(e)))
+        e['status'] = status
+        subj.setdefault('state', {})['last_log'] = dict(kind='money', id=e['id'], at=now)
+        return e
+
+    def _money_month(self, db, uid, subj, first, now):
+        tz = self._tz(subj)
+        lo, hi = MO.month_range(first, tz)
+        plo, phi = MO.month_range(MO.previous_month(first), tz)
+        _, budgets = self._money_conf(subj)
+        rows = self._money_rows(db, uid, lo, hi)
+        return rows, MO.summary(rows, first, budgets, tz, now, last=self._money_rows(db, uid, plo, phi))
+
+    def _money_ack(self, db, uid, subj, e, now):
+        if e['status'] != 'applied':
+            return 'Needs confirming (HES page → Money, or "hes confirm"): %s %s' % (MO.fmt(e['amount'], e['currency']), e.get('merchant') or MO.LABELS[e['category']])
+        _, s = self._money_month(db, uid, subj, MO.month_of(now, self._tz(subj)), now)
+        money = MO.fmt(e['amount'], e['currency']) + (' (%s)' % MO.fmt(e['amount_jmd']) if e['currency'] == 'USD' else '')
+        what = ' · '.join(x for x in (MO.LABELS[e['category']], e.get('merchant')) if x)
+        if e['direction'] == 'in':
+            tail = 'saved this month %s' % MO.fmt(s['saved']) + (' (%d%%)' % round(100 * s['savings_rate']) if s['savings_rate'] is not None else '')
+            return 'Income %s · %s · %s' % (money, what, tail)
+        row = next((r for r in s['by_category'] if r['category'] == e['category']), None)
+        if row and row['budget']:
+            tail = '%s %s of %s (%d%%)' % (MO.LABELS[e['category']], MO.fmt(row['spent']), MO.fmt(row['budget']), row['pct'])
+        else:
+            tail = 'spent this month %s' % MO.fmt(s['spent'])
+        return 'Spent %s · %s · %s' % (money, what, tail)
+
+    def money(self, actor, month=None, q=None, category=None):
+        """{summary, entries} for one calendar month (default this one), optionally searched."""
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            tz = self._tz(subj)
+            first = MO.month_of(now, tz)
+            if month is not None:
+                if not isinstance(month, str) or not MONTH.fullmatch(month):
+                    raise ValueError('Month must be YYYY-MM')
+                first = date(int(month[:4]), int(month[5:]), 1)
+            rows, s = self._money_month(db, uid, subj, first, now)
+            if category is not None:
+                rows = [e for e in rows if e['category'] == category]
+            if q:
+                want = q.strip().lower()[:60]
+                rows = [e for e in rows if want in ' '.join([e.get('merchant') or '', e.get('note') or ''] + [i['name'] for i in e['items']]).lower()]
+            rate, budgets = self._money_conf(subj)
+            return dict(summary=s, entries=[self._public_money(e) for e in rows[:500]], budgets=budgets, usd_rate=rate,
+                        categories=[dict(id=c, label=MO.LABELS[c], direction='out') for c in MO.OUT] +
+                                   [dict(id=c, label=MO.LABELS[c], direction='in') for c in MO.IN])
+
+    def money_add(self, actor, data, source='manual'):
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            if not isinstance(data, dict):
+                raise ValueError('Money entry must be an object')
+            data = dict(data)
+            data['at'] = self._money_at(data.get('at'), subj, now)
+            e = self._money_add(db, uid, subj, data, source, now)
+            notes = self._sync(db, uid, subj, now)
+            for n in notes:
+                self._feed(subj, now, n)
+            self._put_subject(db, uid, subj)
+            return dict(entry=self._public_money(e), ack=self._money_ack(db, uid, subj, e, now))
+
+    def money_update(self, actor, entry_id, patch):
+        uid = self._identity(actor)
+        if not isinstance(patch, dict) or not patch or set(patch) - {'direction', 'amount', 'currency', 'category', 'merchant',
+                                                                     'items', 'method', 'note', 'at', 'status'}:
+            raise ValueError('Unsupported money fields')
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            row = db.execute("SELECT data, status FROM money WHERE user_id=? AND id=? AND status!='deleted'", (uid, entry_id)).fetchone()
+            if not row:
+                raise LookupError('Money entry not found')
+            old, status = json.loads(row[0]), row[1]
+            if 'status' in patch:
+                if patch['status'] != 'applied':
+                    raise ValueError('status can only be set to applied (confirm)')
+                status = 'applied'
+            fields = {k: old.get(k) for k in ('direction', 'amount', 'currency', 'category', 'merchant', 'items', 'method', 'note', 'at')}
+            fields.update({k: v for k, v in patch.items() if k != 'status'})
+            if 'at' in patch:
+                fields['at'] = self._money_at(patch['at'], subj, now)
+            if 'direction' in patch and 'category' not in patch:
+                fields['category'] = None
+            rate = old.get('rate') if old.get('currency') == 'USD' and fields['currency'] == 'USD' else self._money_conf(subj)[0]
+            e = MO.entry(dict(fields, confidence=1.0), now=max(now, fields['at'] if engine.finite(fields['at']) else now),
+                         rate=rate, source=old.get('source', 'manual'))
+            e.update(id=old['id'], created_at=old.get('created_at'), edited_at=now)
+            db.execute('UPDATE money SET at=?, status=?, data=? WHERE user_id=? AND id=?', (e['at'], status, json.dumps(e), uid, entry_id))
+            e['status'] = status
+            self._sync_feed(db, uid, subj, now)
+            self._put_subject(db, uid, subj)
+            return self._public_money(e)
+
+    def money_delete(self, actor, entry_id):
+        """Deleted entries keep their hashed ref, so a Gmail alert is never imported twice."""
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            cur = db.execute("UPDATE money SET status='deleted' WHERE user_id=? AND id=? AND status!='deleted'", (uid, entry_id))
+            if not cur.rowcount:
+                raise LookupError('Money entry not found')
+            self._sync_feed(db, uid, subj, now)
+            self._put_subject(db, uid, subj)
+            return dict(deleted=True)
+
+    def _money_text(self, db, uid, subj, first, now):
+        rows, s = self._money_month(db, uid, subj, first, now)
+        lines = [HES_MARK + 'MONEY · ' + first.strftime('%B %Y'),
+                 'Spent %s · Income %s · Saved %s%s' % (MO.fmt(s['spent']), MO.fmt(s['income']), MO.fmt(s['saved']),
+                                                       ' (%d%%)' % round(100 * s['savings_rate']) if s['savings_rate'] is not None else '')]
+        if s['by_category']:
+            lines.append(' · '.join('%s %s%s' % (r['label'], MO.fmt(r['spent']), ' / %s' % MO.fmt(r['budget']) if r['budget'] else '')
+                                    for r in s['by_category'][:6]))
+        if s['top_merchants']:
+            lines.append('Top: ' + ' · '.join('%s %s' % (m['merchant'], MO.fmt(m['spent'])) for m in s['top_merchants'][:4]))
+        if s.get('last_month') and s['last_month']['spent']:
+            lines.append('Last month you spent %s.' % MO.fmt(s['last_month']['spent']))
+        if s['pending']:
+            lines.append('%d to confirm on the HES page (Money).' % s['pending'])
+        if not s['count'] and not s['pending']:
+            lines.append('Nothing logged yet. Try "spent 1500 on lunch at KFC" or "got paid 60000".')
+        return '\n'.join(lines)
+
+    def _money_budget(self, subj, cat, value):
+        m = dict(subj['settings'].get('money') or {})
+        budgets = dict(m.get('budgets') or {})
+        if value:
+            budgets[cat] = value
+        else:
+            budgets.pop(cat, None)
+        m['budgets'] = budgets
+        subj['settings'] = dict(subj['settings'], money=self._money_settings(m))
+
+    @staticmethod
+    def _money_settings(v):
+        if not isinstance(v, dict) or set(v) - {'usd_rate', 'budgets'}:
+            raise ValueError('Invalid money settings')
+        out = {}
+        if v.get('usd_rate') is not None:
+            if not engine.finite(v['usd_rate']) or isinstance(v['usd_rate'], bool) or not 1 <= v['usd_rate'] <= 1000:
+                raise ValueError('USD rate must be 1-1000')
+            out['usd_rate'] = v['usd_rate']
+        budgets = v.get('budgets') or {}
+        if not isinstance(budgets, dict) or set(budgets) - (set(MO.OUT) - {'savings'}):
+            raise ValueError('Budgets are per spending category')
+        for k, b in budgets.items():
+            if not engine.finite(b) or isinstance(b, bool) or not 0 <= b <= 1e8:
+                raise ValueError('Invalid budget for %s' % k)
+        out['budgets'] = {k: b for k, b in budgets.items() if b}
+        return out
+
+    def _money_sync(self, db, uid, subj, now, assessed):
+        """Daily Wealth score (from yesterday back) and the Wealth assessment quest."""
+        tz = self._tz(subj)
+        state = subj.setdefault('state', {})
+        today = day_of(now, tz)
+        if not self._money_active(db, uid):
+            return
+        _, budgets = self._money_conf(subj)
+        if state.get('wealth_day') != today.isoformat():
+            state['wealth_day'] = today.isoformat()
+            end = day_start(today, tz)
+            week, month = self._money_rows(db, uid, end - 7 * DAY, end, ('applied',)), self._money_rows(db, uid, end - 30 * DAY, end, ('applied',))
+            score = MO.wealth_score(week, month, budgets) if week else None
+            if score is not None and self._modules(db, uid).get('wealth', {}).get('status') == 'active':
+                try:
+                    self._log(db, uid, subj, 'wealth', score, None, end - 60, 'sensor', confidence=0.9,
+                              dedupe='wealth:' + (today - timedelta(days=1)).isoformat(), now=now)
+                except ValueError:
+                    pass
+        if 'materials.wealth' not in assessed and not db.execute(
+                "SELECT 1 FROM missions WHERE user_id=? AND id='a-materials-wealth'", (uid,)).fetchone():
+            self._put_mission(db, uid, dict(id='a-materials-wealth', type='assessment', key='materials.wealth', title='Assessment: Wealth',
+                                            desc='Log your income · set a monthly budget · track money on 14 days', progress=0, target=3,
+                                            unit='steps', status='open', reward=M.reward('assessment'), due=None, window=[now, None],
+                                            steps=MO.wealth_steps([], budgets, tz)))
+
+    def _money_progress(self, db, uid, subj, m, now):
+        tz = self._tz(subj)
+        if m['key'] == 'materials.wealth':
+            _, budgets = self._money_conf(subj)
+            m['steps'] = MO.wealth_steps(self._money_rows(db, uid, now - 30 * DAY, now + 1, ('applied',)), budgets, tz)
+            return sum(1 for x in m['steps'] if x['done'])
+        lo, hi = m['window']
+        rows = self._money_rows(db, uid, lo, hi, ('applied',))
+        days = {local(e['at'], tz).date() for e in rows}
+        if m['key'] == 'money-days':
+            return len(days)
+        # no-spend: finished days of the window without spending, counted only while money is being tracked
+        spent = {local(e['at'], tz).date() for e in MO.spending(rows)}
+        start, today = local(lo, tz).date(), local(now, tz).date()
+        if not rows:
+            return 0
+        return sum(1 for i in range(7) if start + timedelta(days=i) < today and start + timedelta(days=i) not in spent)
+
+    def _money_pings(self, db, uid, subj, now):
+        _, budgets = self._money_conf(subj)
+        if not budgets:
+            return []
+        tz = self._tz(subj)
+        first = MO.month_of(now, tz)
+        _, s = self._money_month(db, uid, subj, first, now)
+        out = []
+        month = first.strftime('%Y-%m')
+        for r in s['by_category']:
+            if not r['budget'] or r['pct'] is None or r['pct'] < 80:
+                continue
+            level = 100 if r['pct'] >= 100 else 80
+            if db.execute("SELECT 1 FROM notifications WHERE user_id=? AND key=?", (uid, 'budget:%s:%s:100' % (r['category'], month))).fetchone():
+                continue
+            text = ('%s budget is used up: %s of %s.' if level == 100 else '%s budget: %s of %s (%d%%) with %d days left.') % (
+                (r['label'], MO.fmt(r['spent']), MO.fmt(r['budget'])) + (() if level == 100 else (r['pct'], s['days_left'])))
+            out.append(('budget', 'budget:%s:%s:%d' % (r['category'], month, level), text))
+        return out
+
     # ---- agent context and status window ----
     def prompt_context(self, actor):
         uid = self._identity(actor)
@@ -1413,6 +1790,15 @@ class HesStore:
             tz = self._tz(subj)
             daily = [m for m in self._mission_rows(db, uid, day=day_of(now, tz).isoformat())]
             pending = db.execute("SELECT COUNT(*) FROM events WHERE user_id=? AND status='pending_confirm'", (uid,)).fetchone()[0]
+            money_line = ''
+            if self._money_active(db, uid):
+                _, ms = self._money_month(db, uid, subj, MO.month_of(now, tz), now)
+                over = [r for r in ms['by_category'] if r['pct'] is not None and r['pct'] >= 100]
+                near = [r for r in ms['by_category'] if r['pct'] is not None and 80 <= r['pct'] < 100]
+                money_line = 'Money %s: spent %s, income %s' % (ms['month'], MO.fmt(ms['spent']), MO.fmt(ms['income']))
+                for label, rows in (('over budget', over), ('near budget', near)):
+                    if rows:
+                        money_line += '; %s: %s' % (label, ', '.join('%s %d%%' % (r['category'], r['pct']) for r in rows[:3]))
         names = self._names(subj)
         s = subj['settings']
         lines = ['HES: %s · Lv %d %s · Rank %s · Power %s · %d coins' % (s.get('name', ''), r['level'], r['class'], r['rank'], r['power'], r['coins'])]
@@ -1426,6 +1812,8 @@ class HesStore:
                                             for mid, m in mods.items() if m['status'] == 'active'))
         if pending:
             lines.append('%d log(s) waiting for their confirmation.' % pending)
+        if money_line:
+            lines.append(money_line)
         out = '\n'.join(lines)
         while len(out.encode('utf-8')) > 1500:
             out = out[:-20]
@@ -1747,6 +2135,7 @@ class HesStore:
                 db.execute("UPDATE checkins SET status='expired' WHERE user_id=? AND id=?", (uid, cid))
                 continue
             cands.append(('checkin', 'checkin:' + cid, json.loads(data)['text']))
+        cands.extend(self._money_pings(db, uid, subj, now))
         for a in state.get('adaptive_pings') or ():
             if now - a['at'] < 12 * 3600:
                 cands.append(('adaptive', 'adaptive:' + a['key'], a['text']))

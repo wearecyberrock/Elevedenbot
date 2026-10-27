@@ -17,8 +17,9 @@ WHEN = r'(?:\s+(?:today|this morning|this evening|tonight))?(?:\s+(?:at|@)\s*' +
 UNIT_NORMAL = {'k': 'km', 'mile': 'mi', 'miles': 'mi', 'mins': 'min', 'minute': 'min', 'minutes': 'min', 'hrs': 'h', 'hr': 'h',
                'hour': 'h', 'hours': 'h', 'sec': 's', 'secs': 's', 'second': 's', 'seconds': 's', 'page': 'pages',
                'pg': 'pages', 'rep': 'reps', 'round': 'rounds', 'chapter': 'chapters'}
-COMMANDS = ('status', 'quests', 'sleep', 'undo', 'redeem', 'disable', 'enable', 'help', 'done', 'confirm', 'shop')
-COMMAND_ALIASES = dict(stats='status', profile='status', quest='quests', missions='quests', mission='quests', commands='help')
+COMMANDS = ('status', 'quests', 'sleep', 'undo', 'redeem', 'disable', 'enable', 'help', 'done', 'confirm', 'shop', 'money', 'budget')
+COMMAND_ALIASES = dict(stats='status', profile='status', quest='quests', missions='quests', mission='quests', commands='help',
+                       spending='money', budgets='budget')
 
 
 def _num(value):

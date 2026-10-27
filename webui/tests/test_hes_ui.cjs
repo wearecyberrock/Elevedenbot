@@ -314,6 +314,39 @@ test('settings send only changed keys; delete-all needs DELETE typed; re-take po
  } finally {await second.page.close();}
 });
 
+test('money tab: summary, budget bars, confirm an import, add an entry, set a budget', async () => {
+ const {page, calls} = await fixture({onboarded: true});
+ try {
+  await ready(page); await go(page, 'money');
+  await page.waitForSelector('#money-entries .event');
+  assert.match(await text(page, '#money-summary'), /J\$12,400.*J\$60,000.*J\$47,600 \(79%\)/);
+  assert.ok(await page.$('#money-summary svg.money-chart'), 'daily spending chart');
+  assert.ok(await page.$('#money-cats .bar.over'), 'food is over budget');
+  assert.ok(await page.$('#money-cats .bar.near'), 'transport is near budget');
+  assert.match(await text(page, '#money-entries'), /US\$27 \(J\$4,239\)/);
+  await page.click('#money-entries .status-pending .confirm-btn, #money-entries .status-pending button.primary');
+  await page.waitForFunction(() => !document.querySelector('#money-entries .status-pending'));
+  await page.select('#money-cat', 'groceries'); await page.type('#money-amount', '2500'); await page.type('#money-merchant', 'MegaMart');
+  await page.click('#money-add');
+  await page.waitForFunction(() => document.querySelector('#money-entries').textContent.includes('MegaMart'));
+  await page.select('#budget-cat', 'groceries'); await page.type('#budget-amount', '20000');
+  await page.click('#budget-save');
+  await page.waitForFunction(() => document.querySelector('#money-cats').textContent.includes('J$20,000'));
+  assert.ok(!(await page.$$eval('#budget-cat option', os => os.map(o => o.value))).includes('savings'), 'no savings budget');
+  assert.deepEqual(writes(calls), [
+   ['POST', 'hes/money/m2', {status: 'applied'}],
+   ['POST', 'hes/money', {direction: 'out', amount: 2500, currency: 'JMD', category: 'groceries', merchant: 'MegaMart'}],
+   ['POST', 'hes/settings', {money: {budgets: {food: 3000, transport: 1000, groceries: 20000}}}]]);
+  assert.ok(calls.every(c => c.path !== 'hes/money' || c.method !== 'GET' || /^\?month=\d{4}-\d{2}$/.test(c.query)));
+  await page.click('#money-prev');
+  await page.waitForFunction(() => !document.querySelector('#money-next').disabled);
+  await page.setViewport({width: 390, height: 844});
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal page scroll on a phone');
+  await page.click('#money-next');
+  await page.screenshot({path: '/root/.hermes/cache/scratch/hes-money-mobile.png', fullPage: true}).catch(() => {});
+ } finally {await page.close();}
+});
+
 test('phone width keeps the Status Window inside the viewport', async () => {
  const {page} = await fixture({onboarded: true, viewport: {width: 390, height: 844}});
  try {

@@ -12,7 +12,7 @@
   {"id": "still-water", "name": "Still Water", "desc": "Daily devotion or reflection keeps you steady.", "requires": {"streak": {"devotion|purpose_reflection": 14}}, "requires_text": "14-day devotion or reflection streak", "cost_ap": 1, "grants": {"passive": {"stat": "spirit.faith", "pct": 3}}},
   {"id": "deep-sleeper", "name": "Deep Sleeper", "desc": "Rest is training too.", "requires": {"missions": {"weekly:sleep": 2}}, "requires_text": "Two weeks averaging 7 h of sleep", "cost_ap": 1, "grants": {"passive": {"stat": "flesh.vitality", "pct": 3}}},
   {"id": "awakened-will", "name": "Awakened Will", "desc": "Reach level 10.", "requires": {"level": 10}, "requires_text": "Level 10", "cost_ap": 2, "grants": {"title": "Awakened Will", "ui_feature": "limit_break"}},
-  {"id": "steward", "name": "Steward", "desc": "Money flows where you send it. Comes with Gmail money tracking.", "requires": {"phase": 2}, "requires_text": "Phase 2 (wealth)", "cost_ap": 1, "grants": {"title": "Steward"}}
+  {"id": "steward", "name": "Steward", "desc": "Money flows where you send it. Comes with Gmail money tracking.", "requires": {"missions": {"weekly:money-days": 4}}, "requires_text": "Track your money 5 days a week, 4 weeks", "cost_ap": 1, "grants": {"title": "Steward"}}
  ],
  "titles": [
   {"id": "novice", "name": "Novice", "requires": {}},

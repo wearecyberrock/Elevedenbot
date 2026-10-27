@@ -30,6 +30,7 @@
   <button type="button" data-view="abilities">Abilities</button>
   <button type="button" data-view="log">Log</button>
   <button type="button" data-view="sleep">Sleep</button>
+  <button type="button" data-view="money">Money</button>
   <button type="button" data-view="evolution">Evolution</button>
   <button type="button" data-view="settings">Settings</button>
  </nav>
@@ -45,6 +46,14 @@
   <div id="events-slot" class="list"></div>
  </section>
  <section class="view" data-for="sleep" aria-label="Sleep"><div class="win pad"><h2>Sleep</h2><p class="muted" id="sleep-note">Hours per night over the last 30 days. Inferred from messaging gaps; correct a night on WhatsApp with “hes sleep 11:40pm-6:30am”.</p><div id="sleep-slot"></div></div></section>
+ <section class="view" data-for="money" aria-label="Money">
+  <div class="win pad"><div class="money-nav"><button type="button" id="money-prev" class="small" aria-label="Previous month">‹</button><h2 id="money-month">Money</h2><button type="button" id="money-next" class="small" aria-label="Next month">›</button></div><div id="money-summary"></div></div>
+  <div class="win pad"><h2>Categories</h2><div id="money-cats" class="list"></div>
+   <form id="budget-form" class="money-form" autocomplete="off"><label for="budget-cat">Monthly budget</label><div class="row"><select id="budget-cat"></select><input id="budget-amount" type="number" min="0" step="any" inputmode="decimal" placeholder="J$ a month" title="0 removes the budget"><button type="submit" id="budget-save">Save budget</button></div></form></div>
+  <div class="win pad"><h2>Add an entry</h2><p class="muted">Or tell the System on WhatsApp: “spent 1500 on lunch at KFC”, “got paid 60000”.</p>
+   <form id="money-form" class="money-form" autocomplete="off"><div class="row"><select id="money-dir" aria-label="Spent or received"><option value="out">Spent</option><option value="in">Received</option></select><input id="money-amount" type="number" min="0" step="any" inputmode="decimal" placeholder="Amount" aria-label="Amount"><select id="money-cur" aria-label="Currency"><option value="JMD">J$</option><option value="USD">US$</option></select></div><div class="row"><select id="money-cat" aria-label="Category"></select><input id="money-merchant" maxlength="80" placeholder="Where (optional)" aria-label="Merchant"><button type="submit" id="money-add" class="primary">Add</button></div></form></div>
+  <div class="view-head"><h2>Entries</h2></div><div id="money-entries" class="list"></div>
+ </section>
  <section class="view" data-for="evolution" aria-label="Evolution"><div class="view-head"><h2>Evolution backlog</h2><p class="muted">Things the System can’t do yet because they need new code. Approving one asks your agent to build it on its own branch, with tests. Nothing goes live without a separate go-ahead.</p></div><div id="backlog-slot" class="list"></div></section>
  <section class="view" data-for="settings" aria-label="Settings">
   <div class="win pad"><h2>Settings</h2><form id="settings-form" class="settings-form" autocomplete="off"></form></div>
