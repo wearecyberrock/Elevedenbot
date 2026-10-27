@@ -46,7 +46,7 @@ organelle/ controlplane/ webui/   fused: now part of Assimilis (old version kept
 
 | Entry | Kind | Status |
 |---|---|---|
-| [HES, Human Efficiency System](ideas/hes.md) | idea | in digestion (branch `feat/hes`) |
+| [HES, Human Efficiency System](ideas/hes.md) | idea | fused (in `organelle/hes/`, deploy pending) |
 | [Carmic, motion-comic tool for agents](ideas/carmic.md) | idea | vaulted |
 
 Outside repositories already under review are listed in the queue's

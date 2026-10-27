@@ -1,6 +1,6 @@
 # HES, Human Efficiency System
 
-**Status:** in digestion
+**Status:** fused (merged into `main`; live deploy waits for the owner's go-ahead)
 **Owner:** Shakir
 **Added:** 2026-10-26
 
@@ -20,6 +20,7 @@ and `webui/deployment/hes.*` (the page). The timetable input is in
 `../../assimilis-images/school/`.
 
 ## Evidence
-- Branch `feat/hes`: `organelle/hes/PLAN.md` (design), `HANDOFF.md` (what's left),
-  `reference/PROMPTS.md` (the owner's own words)
-- Not merged or deployed yet. The core unit tests still need to be written.
+- `organelle/hes/PLAN.md` (design), `HANDOFF.md` (status and deploy steps),
+  `reference/PROMPTS.md` (the owner's own words), `tests/` (unit tests)
+- Merged from branch `feat/hes`. The deploy gate check passed (commit 9fefe530).
+  A money ledger fed from Gmail bank alerts was added after the merge.
