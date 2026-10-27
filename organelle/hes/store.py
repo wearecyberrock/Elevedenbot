@@ -13,7 +13,7 @@ import stat
 import time
 import uuid
 
-from . import adaptive, engine, library, missions as M, onboarding, parse
+from . import adaptive, engine, library, missions as M, money as MO, onboarding, parse
 from .agent import HES_MARK
 from .engine import day_of, day_start, local, stamp
 from .schema import (CapacityError, ConflictError, MAX_ACTIVE, MAX_AGENT_MODULES_PER_DAY, check_event, ops_list,
@@ -27,13 +27,13 @@ USER_SOURCES = ('user', 'web', 'whatsapp_self', 'whatsapp', 'command')
 PING_BUDGET = 4
 DAY = 86400
 TABLES = ('subjects', 'events', 'modules', 'module_history', 'missions', 'abilities_state', 'activity', 'writing',
-          'social_daily', 'coverage', 'snapshots', 'adaptations', 'backlog', 'notifications', 'pending_logs', 'checkins')
+          'social_daily', 'coverage', 'snapshots', 'adaptations', 'backlog', 'notifications', 'pending_logs', 'checkins', 'money')
 SETTINGS_KEYS = ('name', 'pronouns', 'timezone', 'why', 'difficulty', 'pings', 'quiet_start', 'quiet_end', 'penalty_zone',
                  'consent', 'shop', 'dictionary', 'title', 'wake_time', 'sleep_time', 'commute_min', 'classes',
-                 'work_blocks', 'enabled', 'preclass_checkins')
-HELP = ('hes status · hes quests · hes sleep 11:40pm-6:30am · hes undo · hes confirm · hes done <quest> · '
-        'hes shop · hes redeem <item> · hes disable <tracker> · hes enable <tracker>\n'
-        'Or just tell me: "did 20 pushups", "ran 3km", "slept 11:30 woke 6", "studied 2h for COMP2140".')
+                 'work_blocks', 'enabled', 'preclass_checkins', 'money')
+HELP = ('hes status · hes quests · hes money · hes budget food 15000 · hes sleep 11:40pm-6:30am · hes undo · hes confirm · '
+        'hes done <quest> · hes shop · hes redeem <item> · hes disable <tracker> · hes enable <tracker>\n'
+        'Or just tell me: "did 20 pushups", "ran 3km", "slept 11:30 woke 6", "spent 1500 on lunch at KFC", "got paid 60000".')
 
 
 def _authority(source):
@@ -90,6 +90,9 @@ class HesStore:
                 status TEXT NOT NULL, data TEXT NOT NULL)''')
             db.execute('''CREATE TABLE IF NOT EXISTS checkins (user_id TEXT NOT NULL, id TEXT NOT NULL, at REAL NOT NULL,
                 status TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(user_id, id))''')
+            db.execute('''CREATE TABLE IF NOT EXISTS money (user_id TEXT NOT NULL, id TEXT NOT NULL, at REAL NOT NULL, status TEXT NOT NULL,
+                ref TEXT, data TEXT NOT NULL, PRIMARY KEY(user_id, id), UNIQUE(user_id, ref))''')
+            db.execute('CREATE INDEX IF NOT EXISTS money_user_at ON money(user_id, at)')
 
     # ---- storage safety (same as HubStore) ----
     def _safe_paths(self):
