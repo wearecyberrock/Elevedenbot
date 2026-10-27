@@ -165,6 +165,65 @@ def parse(text, now, tz):
                 at=at, method=None, note=None, confidence=0.95)
 
 
+BANKS = (('ncb', r'\bncb\b|jncb|national commercial bank'), ('lynk', r'\blynk\b'))
+ALERT_AMOUNT = r'(JMD|J\$|USD|US\$|\$)\s?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)'
+ALERT_SKIP = re.compile(r'one[- ]time (?:password|pin|code)|\botp\b|verification code|declined|unsuccessful|failed|'
+                        r'unsubscribe|promo|special offer|% off|statement is ready|e-?statement', re.I)
+ALERT_IN = re.compile(r'\b(?:received|credited|credit(?:ed)? to your|deposit(?:ed)?|sent you|paid you|incoming|refund(?:ed)?|reversal)\b', re.I)
+ALERT_OUT = re.compile(r'\b(?:used (?:for|at)|purchase|debit(?:ed)?|withdraw(?:n|al)|payment|paid|you sent|sent|charged|transfer(?:red)? to|bill)\b', re.I)
+RECEIPT = re.compile(r'\b(?:receipt|order confirm|your order|invoice|payment confirm)', re.I)
+
+
+def _alert_merchant(text, direction):
+    pat = (r'\b(?:from)\s+([A-Za-z0-9&\'.*\- ]{2,40}?)' if direction == 'in'
+           else r'\b(?:at|to|merchant:?)\s+([A-Za-z0-9&\'.*\- ]{2,40}?)')
+    m = re.search(pat + r'(?=\s+(?:on|using|via|with|for|at|ref|reference)\b|[.,;\n]|\s*$)', text)
+    if not m:
+        return None
+    name = re.sub(r'\s+', ' ', m.group(1)).strip(' .-*')
+    if not name or re.fullmatch(r'(?:your|you|the|a|an|account|card|\d+)(?:\s.*)?', name, re.I):
+        return None
+    return _title(name.lower()) if name.isupper() else name
+
+
+def parse_alert(sender, subject, body, at):
+    """A money op from a bank alert or a receipt email, or None. Bank alerts are sure enough to apply;
+    receipts and anything unclear come back below 0.95, so HES asks the person to confirm them."""
+    sender, subject, body = str(sender or ''), str(subject or ''), str(body or '')[:4000]
+    text = re.sub(r'[ \t\r\f\v]+', ' ', subject + '\n' + body)
+    if ALERT_SKIP.search(text):
+        return None
+    bank = next((name for name, pat in BANKS if re.search(pat, sender + ' ' + subject, re.I)), None)
+    receipt = not bank and RECEIPT.search(subject)
+    if not bank and not receipt:
+        return None
+    total = re.search(r'\b(?:order |grand )?total\b[^0-9\n]{0,20}' + ALERT_AMOUNT, text, re.I)
+    amounts = re.findall(ALERT_AMOUNT, text)
+    hit = total.groups() if total else (amounts[0] if amounts else None)
+    if not hit:
+        return None
+    cur, digits = hit
+    value = float(digits.replace(',', ''))
+    if not 0 < value <= 1e8:
+        return None
+    currency = 'USD' if cur.upper() in ('USD', 'US$') or (cur == '$' and receipt) else 'JMD'
+    sure_in, sure_out = ALERT_IN.search(text), ALERT_OUT.search(text)
+    direction = 'in' if sure_in and not (sure_out and sure_out.start() < sure_in.start()) else 'out'
+    if bank and re.search(r'\byou sent\b', text, re.I):
+        direction = 'out'
+    merchant = _alert_merchant(text, direction)
+    if receipt and not merchant:
+        name = re.sub(r'\s*<[^>]*>\s*$', '', sender).strip(' "\'')
+        merchant = name[:60] or None
+    clear = bank and (sure_in or sure_out) and len({a[1] for a in amounts}) <= 2
+    method = 'lynk' if bank == 'lynk' else 'card' if re.search(r'\bcard\b', text, re.I) else ('transfer' if bank else 'online')
+    op = dict(op='money', direction=direction, amount=value, currency=currency, merchant=merchant, method=method,
+              at=at, via='gmail', confidence=0.97 if clear else 0.8)
+    if direction == 'in':
+        op['category'] = 'refund' if re.search(r'refund|reversal', text, re.I) else None
+    return {k: v for k, v in op.items() if v is not None}
+
+
 def _text(value, maximum, name):
     if value is None or value == '':
         return None

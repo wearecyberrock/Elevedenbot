@@ -33,6 +33,19 @@ const ACTIONS = {
     return { thread: t.getId(), id: m.getId(), from: m.getFrom(), to: m.getTo(), subject: m.getSubject(),
              date: m.getDate().toISOString(), snippet: m.getPlainBody().slice(0, 300), unread: t.isUnread() };
   }),
+  // Every message in the matching threads since `after` (bank alerts share one thread), newest first. Read only.
+  'gmail.messages': (a) => {
+    const after = a.after ? new Date(a.after) : new Date(0), out = [];
+    for (const t of GmailApp.search(a.query || 'in:inbox', 0, limit(a.max, 50))) {
+      for (const m of t.getMessages()) {
+        if (m.getDate() < after) continue;
+        out.push({ thread: t.getId(), id: m.getId(), from: m.getFrom(), subject: m.getSubject(),
+                   date: m.getDate().toISOString(), body: m.getPlainBody().slice(0, 4000) });
+      }
+      if (out.length >= 200) break;
+    }
+    return out.sort((x, y) => (x.date < y.date ? 1 : -1)).slice(0, 200);
+  },
   'gmail.get': (a) => {
     const m = GmailApp.getMessageById(a.id);
     return { from: m.getFrom(), to: m.getTo(), subject: m.getSubject(), date: m.getDate().toISOString(),

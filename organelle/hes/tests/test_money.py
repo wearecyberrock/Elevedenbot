@@ -36,6 +36,40 @@ class ParseTest(unittest.TestCase):
             self.assertIsNone(self.parse(text), text)
 
 
+class AlertTest(unittest.TestCase):
+    def alert(self, sender, subject, body):
+        return MO.parse_alert(sender, subject, body, T0)
+
+    def test_ncb_card_purchase(self):
+        op = self.alert('NCB Alerts <alerts@jncb.com>', 'NCB Transaction Alert',
+                        'Your NCB card ending in 1234 was used for JMD 1,500.00 at KFC NEW KINGSTON on 27-Oct-2026 13:02.')
+        self.assertEqual((op['direction'], op['amount'], op['currency'], op['merchant'], op['method']), ('out', 1500, 'JMD', 'KFC New Kingston', 'card'))
+        self.assertEqual((op['via'], op['confidence']), ('gmail', 0.97))
+
+    def test_lynk_sent_and_received(self):
+        out = self.alert('Lynk <noreply@lynk.us>', 'Payment sent', 'You sent J$2,000.00 to Marcia Brown.')
+        self.assertEqual((out['direction'], out['amount'], out['merchant'], out['method']), ('out', 2000, 'Marcia Brown', 'lynk'))
+        got = self.alert('Lynk <noreply@lynk.us>', 'Money received', 'You received J$5,000 from Andre Smith.')
+        self.assertEqual((got['direction'], got['amount'], got['merchant']), ('in', 5000, 'Andre Smith'))
+
+    def test_receipts_wait_for_confirmation(self):
+        op = self.alert('"Amazon.com" <auto-confirm@amazon.com>', 'Your order confirmation',
+                        'Item: USB-C charger $12.99\nShipping $4.00\nOrder Total: $16.99')
+        self.assertEqual((op['amount'], op['currency'], op['merchant'], op['confidence']), (16.99, 'USD', 'Amazon.com', 0.8))
+
+    def test_noise_is_ignored(self):
+        self.assertIsNone(self.alert('NCB <alerts@jncb.com>', 'Your one-time password', 'Your OTP is 123456 for J$500.'))
+        self.assertIsNone(self.alert('NCB <alerts@jncb.com>', 'Transaction declined', 'A purchase of JMD 900 at X was declined.'))
+        self.assertIsNone(self.alert('NCB <news@jncb.com>', 'Special offer', 'Get 10% off loans. Unsubscribe.'))
+        self.assertIsNone(self.alert('Friend <a@b.com>', 'lunch?', 'owe you $500'))
+        self.assertIsNone(self.alert('NCB <alerts@jncb.com>', 'Login notice', 'A new device signed in.'))
+
+    def test_alert_ops_pass_validation_and_import_once(self):
+        from hes import schema
+        op = dict(self.alert('NCB <alerts@jncb.com>', 'NCB Transaction Alert', 'Your card was used for JMD 900.00 at JUTC on 27-Oct.'), ref='gmail:abc')
+        self.assertEqual(schema.validate_op(op, 'agent')['via'], 'gmail')
+
+
 class LedgerTest(StoreCase):
     def setUp(self):
         super().setUp()

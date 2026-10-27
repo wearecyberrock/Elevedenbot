@@ -34,6 +34,7 @@ python3 "$HERMES_HOME/skills/assimilis/google-bridge/scripts/gbridge.py" ACTION 
 | `ping` | — | the Google account email |
 | `gmail.search` | `query` (Gmail search, e.g. `from:bank newer_than:30d`), `max` | messages with id, from, subject, date, snippet |
 | `gmail.get` | `id` | full plain-text body |
+| `gmail.messages` | `query`, optional `after` (ISO date), `max` threads | every message in the matching threads since `after`, with bodies (needs the updated script) |
 | `gmail.send` | `to`, `subject`, `body`, optional `cc`, `html` | sent |
 | `gmail.reply` | `id`, `body` | sent |
 | `gmail.draft` | `to`, `subject`, `body` | draft id |
