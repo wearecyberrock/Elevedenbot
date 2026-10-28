@@ -101,7 +101,7 @@ Project skill: Anime motion-comic close-up of an original character (Kaito): fie
   options z=-80 font="Yu Gothic" color="#ffffff"
   - 0.7s x=-138 y=-477 scale=0 opacity=1
   - 2.95s scale=0 opacity=1
-  - 3.1s scale=1.1 [back] fx=punch uses shock(0.4s), double(0.6s)
+  - 3.1s scale=1.1 [back] fx=punch uses shock(0.4s), double(0.63s)
   - 3.9s scale=1 opacity=1
   - 4.3s opacity=0
 15. Embers [id embers] undefined
@@ -123,7 +123,7 @@ Project skill: Anime motion-comic close-up of an original character (Kaito): fie
 
 ## Web (nodes and connections)
 - effect impact "Impact glitch" [glitch x1] ==> eye@3.02s(0.5s), speedlines@3s(0.7s)
-- effect double "Pink double" [doubling x1] ==> eye@3.02s(0.9s), don@3.1s(0.6s)
+- effect double "Pink double" [doubling x1] ==> eye@3.02s(0.9s), don@3.1s(0.63s)
 - effect shock "Shock" [shake x1] ==> camera@3s(0.5s), don@3.1s(0.4s)
 - hair_back -child of-> char
 - face -child of-> char

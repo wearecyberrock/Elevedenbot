@@ -64,6 +64,7 @@ Sound: renderMix(scene) → one AudioBuffer → playback, or encodeAudio() into 
 | panel | Background and physics | `type: shape, w: 1000, h: 800, color: none, stroke: 14, strokeColor: "#121212"` | src/main.ts: shapeNode() |
 | smartfade | Smart fade | `fx: { fade: halftone }  keys: [{ t: 6.4, reveal: 1 }, { t: 7, reveal: 0 }]` | src/fx.ts: shader (uReveal, uRevealMode) |
 | key | Smart mask | `key: { color: "#ffffff", tol: 0.12, soft: 0.06 }` | src/fx.ts: shader (uKey); src/main.ts: openMenu() |
+| cutout | Smart mask | `(right-click an image > Cut out background, or /?p=<name>&do=cutout&layer=<id>)` | src/main.ts: cutoutBg() |
 | maskInvert | Smart mask | `mask: iris, maskInvert: true` | src/main.ts: syncNodes() (setMask inverse) |
 | holes | Smart mask | `holes: [[x1, y1, x2, y2, x3, y3]]` | src/main.ts: syncNodes() (Graphics cut) |
 | pen | Smart mask | `(editor tool: right-click > Draw)` | src/main.ts: pen state, commitPen() |
@@ -74,6 +75,8 @@ Sound: renderMix(scene) → one AudioBuffer → playback, or encodeAudio() into 
 | particles | Layer type | `type: particles, shape: flake, count: 80, area: [2200, 1200], vel: [-120, 140], sway: 20, spin: 60, size: [6, 14], colors: ["#ffffff"]` | src/main.ts: particlesNode(), shapeTex(), draw() |
 | cycle | Background and physics | `motion: { swing: [30, 2.2, 0.45], hop: [10, 2.2, 0] }` | src/motion.ts: motionAt() |
 | recolour | Layer option | `keys: [{ t: 0, hue: 0 }, { t: 3, hue: -70 }, { t: 6, sat: 0.2, bright: 1.4 }]` | src/fx.ts: shader (uHue, uSat, uBright) |
+| notes | Effect nodes | `notes: [{ t: 0.8, dur: 2, skill: "Ember greets his shadow, calm", layers: [ember] }]` | src/main.ts: addNote(), renderTimeline(), drawWeb() |
+| search | Effect nodes | `(editor tool)` | src/main.ts: showPalette(), TOOLS, menuItems() |
 | effect-node | Effect nodes | `effects: [{ id: impact, kind: glitch, amount: 1, dur: 0.4 }]  keys: [{ t: 3, use: [{ node: impact, dur: 0.6 }] }]` | src/fx.ts: effectLinks(); src/main.ts: renderTimeline(), drawWeb() |
 | squash | Layer option | `keys: [{ t: 1.55, sy: 1 }, { t: 1.62, sy: 0.08 }, { t: 1.72, sy: 1 }]` | src/main.ts: draw() (sx, sy) |
 | tint:keys | Layer option | `keys: [{ t: 0, tint: "#9fd8ff" }, { t: 3, tint: "#f0a35e" }]` | src/core/scene.ts: valueAt() (lerpHex) |

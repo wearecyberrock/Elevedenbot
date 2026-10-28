@@ -351,7 +351,7 @@ layers:
           - node: shock
             dur: 0.4
           - node: double
-            dur: 0.6
+            dur: 0.63
       - t: 3.9
         scale: 1
         opacity: 1

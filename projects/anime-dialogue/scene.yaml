@@ -1,0 +1,622 @@
+carmic: 1
+name: anime-dialogue
+fps: 30
+duration: 12
+format: vertical
+background: "#0b0608"
+skill: "Two-panel motion-comic dialogue: Ember (fire spirit) and his shadow
+  self. Same painted character; the shadow is mirrored, cooled and has blue fire
+  until it accepts him and warms."
+music:
+  bpm: 112
+  root: D
+  vol: 0.65
+cues:
+  - t: 0
+    kind: calm
+    skill: quiet tension
+  - t: 2.9
+    kind: build
+    skill: the shadow speaks, cold
+  - t: 5.9
+    kind: drop
+    skill: Ember's offer
+  - t: 8.6
+    kind: hit
+    skill: the shadow warms
+  - t: 9
+    kind: calm
+    skill: resolve
+  - t: 11.8
+    kind: end
+effects:
+  - id: flare
+    name: Eye flare
+    kind: flash
+    amount: 0.8
+    dur: 0.6
+  - id: quake
+    name: Quake
+    kind: shake
+    amount: 0.8
+    dur: 0.5
+  - id: cold
+    name: Cold double
+    kind: doubling
+    amount: 1
+    dur: 0.8
+  - id: warm
+    name: Warm flash
+    kind: flash
+    amount: 0.6
+    dur: 0.7
+notes:
+  - t: 0.8
+    dur: 1.9
+    skill: "Beat 1: Ember greets his shadow, calm but wary"
+    layers:
+      - ember
+      - b1
+  - t: 2.9
+    dur: 2.7
+    skill: "Beat 2: the shadow answers coldly. Blue fire, cold doubling"
+    layers:
+      - shadow
+      - b2
+  - t: 5.9
+    dur: 2
+    skill: "Beat 3: Ember makes his offer. Eyes flare, the camera punches"
+    layers:
+      - ember
+      - b3
+  - t: 8.1
+    dur: 2.3
+    skill: "Beat 4: the shadow accepts and its blue fire warms to orange"
+    layers:
+      - shadow
+      - b4
+  - t: 10.4
+    dur: 1.6
+    skill: "Ending: pull back to both panels, title card"
+    layers:
+      - title
+camera:
+  keys:
+    - t: 0
+      y: 0
+      zoom: 0.68
+    - t: 0.8
+      y: -740
+      zoom: 1.47
+    - t: 2.6
+      y: -740
+      zoom: 1.55
+    - t: 2.9
+      y: 740
+      zoom: 1.47
+      use:
+        - node: cold
+          dur: 0.8
+    - t: 5.6
+      y: 740
+      zoom: 1.55
+    - t: 5.9
+      y: -740
+      zoom: 1.6
+      use:
+        - node: quake
+          dur: 0.5
+    - t: 7.8
+      y: -740
+      zoom: 1.7
+    - t: 8.1
+      y: 740
+      zoom: 1.47
+    - t: 10.1
+      y: 740
+      zoom: 1.55
+    - t: 10.6
+      y: 0
+      zoom: 0.68
+    - t: 12
+      y: 0
+      zoom: 0.7072
+layers:
+  - id: skyA
+    name: Fire panel
+    type: rect
+    w: 1000
+    h: 1300
+    x: 0
+    y: -740
+    color: "#6a1a12"
+    color2: "#1a0506"
+    lock: true
+    keys: []
+  - id: skyB
+    name: Cold panel
+    type: rect
+    w: 1000
+    h: 1300
+    x: 0
+    y: 740
+    color: "#122a5a"
+    color2: "#050a18"
+    lock: true
+    keys:
+      - t: 0
+        tint: "#ffffff"
+      - t: 8.5
+        tint: "#ffffff"
+      - t: 9.3
+        tint: "#ff9a6a"
+  - id: maskA
+    name: Panel A mask
+    type: shape
+    w: 1000
+    h: 1300
+    x: 0
+    y: -740
+    keys: []
+  - id: maskB
+    name: Panel B mask
+    type: shape
+    w: 1000
+    h: 1300
+    x: 0
+    y: 740
+    keys: []
+  - id: embersA
+    name: Embers
+    type: particles
+    shape: dot
+    count: 50
+    area:
+      - 1000
+      - 1300
+    y: -740
+    vel:
+      - -20
+      - -120
+    size:
+      - 3
+      - 7
+    colors:
+      - "#ffd27a"
+      - "#ff7a2f"
+    blend: add
+    mask: maskA
+    keys: []
+  - id: sparksB
+    name: Cold sparks
+    type: particles
+    shape: flake
+    count: 50
+    area:
+      - 1000
+      - 1300
+    y: 740
+    vel:
+      - 20
+      - 60
+    size:
+      - 5
+      - 11
+    colors:
+      - "#bfe3ff"
+    mask: maskB
+    keys: []
+  - id: ember
+    name: Ember
+    type: group
+    x: 60
+    y: -540
+    mask: maskA
+    keys:
+      - t: 0.8
+        rot: 0
+      - t: 1.4
+        rot: -1.2
+      - t: 2.2
+        rot: 0
+      - t: 5.9
+        rot: 0
+        use:
+          - node: flare
+            dur: 0.6
+      - t: 6.6
+        rot: -1.5
+      - t: 7.5
+        rot: 0
+  - id: ember-art
+    name: Portrait
+    src: assets/sheet-cutout.png
+    crop:
+      - 330
+      - 20
+      - 486
+      - 968
+    x: 23
+    y: 200
+    scale: 1.5
+    keys: []
+    parent: ember
+    motion:
+      hop:
+        - 4
+        - 0.4
+        - 0
+  - id: ember-fireA
+    name: Fire spirit
+    src: assets/sheet-cutout.png
+    crop:
+      - 580
+      - 25
+      - 110
+      - 175
+    x: 116
+    y: -387
+    scale: 1.5
+    keys: []
+    parent: ember
+    motion:
+      pulse: 0.025
+  - id: ember-fireB
+    name: Fire spirit 2
+    src: assets/sheet-cutout.png
+    crop:
+      - 688
+      - 95
+      - 72
+      - 130
+    x: 249
+    y: -316
+    scale: 1.5
+    keys: []
+    parent: ember
+    motion:
+      pulse: 0.03
+  - id: ember-glow
+    name: Spirit glow
+    src: assets/flare.png
+    x: 115
+    y: -388
+    scale: 0.26
+    blend: add
+    keys: []
+    parent: ember
+    opacity: 0.55
+    motion:
+      pulse: 0.1
+  - id: ember-eyeL
+    name: Eye glow
+    src: assets/flare.png
+    x: 9
+    y: -11
+    scale: 0.13
+    blend: add
+    keys:
+      - t: 0
+        opacity: 0.3
+        scale: 0.13
+      - t: 5.85
+        opacity: 0.3
+        scale: 0.13
+      - t: 5.95
+        opacity: 1
+        scale: 0.24
+      - t: 7
+        opacity: 0.45
+        scale: 0.15
+    parent: ember
+    opacity: 0.3
+  - id: ember-eyeR
+    name: Eye glow 2
+    src: assets/flare.png
+    x: 209
+    y: 52
+    scale: 0.13
+    blend: add
+    keys:
+      - t: 0
+        opacity: 0.3
+        scale: 0.13
+      - t: 5.85
+        opacity: 0.3
+        scale: 0.13
+      - t: 5.95
+        opacity: 1
+        scale: 0.24
+      - t: 7
+        opacity: 0.45
+        scale: 0.15
+    parent: ember
+    opacity: 0.3
+  - id: shadow
+    name: Shadow
+    type: group
+    x: -60
+    y: 940
+    flipX: true
+    mask: maskB
+    keys:
+      - t: 2.9
+        rot: 0
+      - t: 3.8
+        rot: 1.2
+      - t: 5
+        rot: 0
+      - t: 8.6
+        rot: 0
+        use:
+          - node: warm
+            dur: 0.7
+      - t: 9.4
+        rot: 1
+  - id: shadow-art
+    name: Portrait
+    src: assets/sheet-cutout.png
+    crop:
+      - 330
+      - 20
+      - 486
+      - 968
+    x: 23
+    y: 200
+    scale: 1.5
+    keys:
+      - t: 0
+        tint: "#8fa8ff"
+        sat: 0.55
+        bright: 0.82
+      - t: 8.5
+        tint: "#8fa8ff"
+        sat: 0.55
+        bright: 0.82
+      - t: 9.3
+        tint: "#ffffff"
+        sat: 1
+        bright: 1
+        skill: "the shadow warms: it accepts"
+    parent: shadow
+    motion:
+      hop:
+        - 4
+        - 0.4
+        - 0.5
+  - id: shadow-fireA
+    name: Fire spirit
+    src: assets/sheet-cutout.png
+    crop:
+      - 580
+      - 25
+      - 110
+      - 175
+    x: 116
+    y: -387
+    scale: 1.5
+    keys:
+      - t: 0
+        hue: 195
+      - t: 8.5
+        hue: 195
+      - t: 9.3
+        hue: 0
+    parent: shadow
+    motion:
+      pulse: 0.025
+  - id: shadow-fireB
+    name: Fire spirit 2
+    src: assets/sheet-cutout.png
+    crop:
+      - 688
+      - 95
+      - 72
+      - 130
+    x: 249
+    y: -316
+    scale: 1.5
+    keys:
+      - t: 0
+        hue: 195
+      - t: 8.5
+        hue: 195
+      - t: 9.3
+        hue: 0
+    parent: shadow
+    motion:
+      pulse: 0.03
+  - id: shadow-glow
+    name: Spirit glow
+    src: assets/flare.png
+    x: 115
+    y: -388
+    scale: 0.26
+    blend: add
+    keys:
+      - t: 0
+        tint: "#7af4ff"
+      - t: 8.5
+        tint: "#7af4ff"
+      - t: 9.3
+        tint: "#ffffff"
+    parent: shadow
+    opacity: 0.55
+    motion:
+      pulse: 0.1
+  - id: shadow-eyeL
+    name: Eye glow
+    src: assets/flare.png
+    x: 9
+    y: -11
+    scale: 0.13
+    blend: add
+    keys:
+      - t: 0
+        opacity: 0.3
+        tint: "#7af4ff"
+      - t: 8.5
+        opacity: 0.3
+        tint: "#7af4ff"
+      - t: 9.3
+        opacity: 0.6
+        tint: "#ffffff"
+    parent: shadow
+    opacity: 0.3
+    tint: "#7af4ff"
+  - id: shadow-eyeR
+    name: Eye glow 2
+    src: assets/flare.png
+    x: 209
+    y: 52
+    scale: 0.13
+    blend: add
+    keys:
+      - t: 0
+        opacity: 0.3
+        tint: "#7af4ff"
+      - t: 8.5
+        opacity: 0.3
+        tint: "#7af4ff"
+      - t: 9.3
+        opacity: 0.6
+        tint: "#ffffff"
+    parent: shadow
+    opacity: 0.3
+    tint: "#7af4ff"
+  - id: borderA
+    name: borderA
+    type: shape
+    w: 1000
+    h: 1300
+    x: 0
+    y: -740
+    color: none
+    stroke: 12
+    strokeColor: "#f2e6d8"
+    keys: []
+  - id: borderB
+    name: borderB
+    type: shape
+    w: 1000
+    h: 1300
+    x: 0
+    y: 740
+    color: none
+    stroke: 12
+    strokeColor: "#f2e6d8"
+    keys: []
+  - id: b1
+    name: "Bubble: You came back."
+    type: text
+    text: You came back.
+    x: -130
+    y: -1240
+    size: 52
+    wrap: 560
+    cps: 20
+    typeAt: 1.05
+    keys:
+      - t: 0.8
+        scale: 0
+        opacity: 1
+      - t: 1.05
+        scale: 1
+        ease: back
+        sfx: tick
+      - t: 2.5
+        scale: 1
+        opacity: 1
+      - t: 2.7
+        scale: 0.9
+        opacity: 0
+    tail: right
+  - id: b2
+    name: "Bubble: I never left. I'm "
+    type: text
+    text: I never left. I'm the part of you that burns cold.
+    x: 30
+    y: 270
+    size: 52
+    wrap: 560
+    cps: 20
+    typeAt: 3.15
+    keys:
+      - t: 2.9
+        scale: 0
+        opacity: 1
+      - t: 3.15
+        scale: 1
+        ease: back
+        sfx: tick
+      - t: 5.3999999999999995
+        scale: 1
+        opacity: 1
+      - t: 5.6
+        scale: 0.9
+        opacity: 0
+    bubbleColor: "#d6e2ff"
+  - id: b3
+    name: "Bubble: Then burn with me."
+    type: text
+    text: Then burn with me.
+    x: -130
+    y: -1240
+    size: 52
+    wrap: 560
+    cps: 20
+    typeAt: 6.15
+    keys:
+      - t: 5.9
+        scale: 0
+        opacity: 1
+      - t: 6.15
+        scale: 1
+        ease: back
+        sfx: tick
+      - t: 7.7
+        scale: 1
+        opacity: 1
+      - t: 7.9
+        scale: 0.9
+        opacity: 0
+    tail: right
+  - id: b4
+    name: "Bubble: ...Together, then."
+    type: text
+    text: ...Together, then.
+    x: 130
+    y: 240
+    size: 52
+    wrap: 560
+    cps: 20
+    typeAt: 8.35
+    keys:
+      - t: 8.1
+        scale: 0
+        opacity: 1
+      - t: 8.35
+        scale: 1
+        ease: back
+        sfx: tick
+      - t: 10.200000000000001
+        scale: 1
+        opacity: 1
+      - t: 10.4
+        scale: 0.9
+        opacity: 0
+    bubbleColor: "#d6e2ff"
+  - id: title
+    name: Title
+    type: text
+    text: EMBER & ASH
+    font: Space Mono
+    size: 96
+    color: "#ffb347"
+    bubble: false
+    x: 0
+    y: 0
+    cps: 14
+    typeAt: 10.6
+    decode: true
+    keys: []

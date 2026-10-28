@@ -65,9 +65,9 @@ const PARTS = ['dot', 'flake', 'leaf', 'petal', 'tree', 'tuft', 'hill', 'post'];
 await Promise.all(['64px Bangers', '700 40px "Space Mono"'].map((f) => document.fonts.load(f).catch(() => {})));
 
 const dims = () => FORMATS[S.format] || FORMATS.vertical;
-const objOf = (id: string | null): any => (id === 'camera' ? S.camera : id === 'music' ? { keys: (S.cues ||= []) } : S.layers.find((l: any) => l.id === id));
+const objOf = (id: string | null): any => (id === 'camera' ? S.camera : id === 'music' ? { keys: (S.cues ||= []) } : id === 'notes' ? { keys: (S.notes ||= []) } : S.layers.find((l: any) => l.id === id));
 const propsOf = (id: string | null) => (id === 'camera' ? CAM_PROPS : LAYER_PROPS);
-const isLayerSel = () => !!sel && sel !== 'camera' && sel !== 'music' && !sel.startsWith('fx:');
+const isLayerSel = () => !!sel && sel !== 'camera' && sel !== 'music' && sel !== 'notes' && !sel.startsWith('fx:');
 let armed: string | null = null; // effect node being wired: clicking keyframes links or unlinks them
 // Canvas animate: camera keys can `goto` a layer (fly to wherever it is then), and `follow` tracks a layer with a little lag.
 function cam(tt = t) {
@@ -142,6 +142,7 @@ let saveTimer: any;
 function changed() { trig = computeTriggers(S); renderUI(); clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); }
 async function save() {
   if (S.cues && !S.cues.length) delete S.cues;
+  if (S.notes && !S.notes.length) delete S.notes;
   const r = await fetch('/api/scene/' + encodeURIComponent(proj), { method: 'PUT', body: JSON.stringify(S) }); status(r.ok ? 'Saved' : 'Save failed');
 }
 function snapshot() { undoStack.push(JSON.stringify(S)); if (undoStack.length > 80) undoStack.shift(); }
@@ -177,10 +178,11 @@ function textNode(l: any) {
   const tx = new Text({ text: fmtText(l, 0, true), style: { fontFamily: `${l.font ? `"${l.font}", ` : ''}Bangers, Impact, sans-serif`, fontWeight: l.font === 'Space Mono' ? '700' : 'normal', fontSize: size, fill: l.color || (bubble ? '#121212' : '#ffffff'), align: 'left', wordWrap: true, wordWrapWidth: l.wrap || 760, letterSpacing: l.font ? 0 : size * 0.03 } });
   const fw = tx.width, fh = tx.height, pad = bubble ? size * 0.45 : 0, w = fw + pad * 2, h = fh + pad * 2;
   tx.position.set(-fw / 2, -fh / 2); // typing grows from the top-left, so the text never jumps
-  if (bubble) {
-    g.roundRect(-w / 2, -h / 2, w, h, Math.min(w, h) * 0.35).fill(0xffffff).stroke({ width: 6, color: 0x121212 });
-    g.poly([-w * 0.18, h / 2 - 3, -w * 0.32, h / 2 + size * 0.7, -w * 0.02, h / 2 - 3]).fill(0xffffff).stroke({ width: 6, color: 0x121212 });
-    g.rect(-w * 0.17, h / 2 - 8, w * 0.14, 13).fill(0xffffff);
+  if (bubble) { // tail: 'right' points the tail the other way, for the speaker on the right
+    const fill = l.bubbleColor || '#ffffff', sg = l.tail === 'right' ? -1 : 1;
+    g.roundRect(-w / 2, -h / 2, w, h, Math.min(w, h) * 0.35).fill(fill).stroke({ width: 6, color: 0x121212 });
+    g.poly([-w * 0.18 * sg, h / 2 - 3, -w * 0.32 * sg, h / 2 + size * 0.7, -w * 0.02 * sg, h / 2 - 3]).fill(fill).stroke({ width: 6, color: 0x121212 });
+    g.rect(sg > 0 ? -w * 0.17 : w * 0.03, h / 2 - 8, w * 0.14, 13).fill(fill);
   }
   c.addChild(g, tx);
   return { inner: c, w, h, text: tx };
@@ -554,6 +556,29 @@ async function commitPen() {
   if (p.mode === 'bones') { const n = nodes.get(o.id), joints: number[][] = []; for (let i = 0; i < p.pts.length; i += 2) joints.push([Math.round(p.pts[i] + n.w / 2), Math.round(p.pts[i + 1] + n.h / 2)]); o.rig = { joints, soft: 40 }; }
   await syncNodes(); changed(); status(`${p.mode} saved`);
 }
+// Cut out background: flood-fill the background colour inward from the image edges. It stops at the line art,
+// so a white robe inside the outlines survives (a colour key would erase it), then saves a transparent copy.
+async function cutoutBg(o: any, tol = 22) {
+  const bm = await bitmapFor(o.src); if (!bm) return status('No image on this layer');
+  const W = bm.width, H = bm.height, c = new OffscreenCanvas(W, H), g = c.getContext('2d')!;
+  g.drawImage(bm, 0, 0);
+  const img = g.getImageData(0, 0, W, H), d = img.data, seen = new Uint8Array(W * H), q: number[] = [], [r0, g0, b0] = [d[0], d[1], d[2]];
+  const near = (i: number) => Math.abs(d[i * 4] - r0) + Math.abs(d[i * 4 + 1] - g0) + Math.abs(d[i * 4 + 2] - b0) < tol * 3;
+  for (let x = 0; x < W; x++) q.push(x, (H - 1) * W + x);
+  for (let y = 0; y < H; y++) q.push(y * W, y * W + W - 1);
+  while (q.length) {
+    const i = q.pop()!; if (seen[i] || !near(i)) continue;
+    seen[i] = 1; d[i * 4 + 3] = 0;
+    const x = i % W;
+    if (x > 0) q.push(i - 1); if (x < W - 1) q.push(i + 1); if (i >= W) q.push(i - W); if (i < W * (H - 1)) q.push(i + W);
+  }
+  for (let i = 0; i < W * H; i++) if (!seen[i] && ((i % W > 0 && seen[i - 1]) || (i % W < W - 1 && seen[i + 1]) || seen[i - W] || seen[i + W])) d[i * 4 + 3] = 140; // soften the edge
+  g.putImageData(img, 0, 0);
+  const src = await upload(`assets/${o.id}-cutout.png`, await c.convertToBlob({ type: 'image/png' }));
+  snapshot(); o.src = src; delete o.key;
+  bitmaps.delete(src); alphas.delete(src); tex.delete(src);
+  await syncNodes(); changed(); status('Background cut out: ' + src);
+}
 // Context select: measure the object in a box so agents know its geometry and colours without looking at the image.
 function describeAt(r: number[]) {
   const part = cropAt(r); if (!part) return;
@@ -757,7 +782,8 @@ const menu = mk('div', { id: 'menu' });
 document.body.append(menu);
 const closeMenu = () => (menu.style.display = 'none');
 const addLayer = async (l: any) => { S.layers.push({ keys: [], ...l }); sel = l.id; selKey = null; await syncNodes(); };
-function openMenu(x: number, y: number) {
+// Every action for the current selection, as [label, description, run]: the right-click menu and the search bar share it.
+function menuItems() {
   const o = objOf(sel), items: [string, string, () => any][] = [], isLayer = isLayerSel() && !!o;
   const sec = (title: string) => items.push(['#' + title, '', () => {}]);
   const add = (label: string, desc: string, fn: () => any) => items.push([label, desc, fn]);
@@ -781,6 +807,7 @@ function openMenu(x: number, y: number) {
       alphaAt(o, 0, 0); const d = alphas.get(o.src)!; // sample the top-left corner
       o.key = { color: '#' + [0, 1, 2].map((k) => d.data[k].toString(16).padStart(2, '0')).join(''), tol: 0.12, soft: 0.06 };
     });
+    if (!o.type) add('Cut out background (from the edges)', skillDesc('cutout'), () => cutoutBg(o));
     add('Clip pen (draw a mask)', skillDesc('pen'), () => startPen('clip'));
     add('Hole pen (fix small mask mistakes)', skillDesc('holes'), () => startPen('hole'));
     if (o.mask) add(o.maskInvert ? 'Mask: normal' : 'Mask: invert', skillDesc('maskInvert'), async () => { o.maskInvert = !o.maskInvert || undefined; await syncNodes(); });
@@ -839,6 +866,10 @@ function openMenu(x: number, y: number) {
   add('+ Mood layer', skillDesc('rect'), () => addLayer({ id: uid('mood'), name: 'Mood', type: 'rect', color: '#2a1060', color2: '#070a1f', opacity: 0.85 }));
   add('+ Ambient drone (environment)', skillDesc('sfx:drone'), () => (S.sounds ||= []).push({ t: +t.toFixed(3), sfx: 'drone', dur: 4, vol: 0.6 }));
   add('Ask AI about ' + (isLayer ? 'this layer' : 'the scene') + '…', skillDesc('ai:request'), () => aiRequest(null, isLayer ? sel! : undefined));
+  return items;
+}
+function openMenu(x: number, y: number) {
+  const items = menuItems();
   menu.innerHTML = items.map(([l, d], i) => (l.startsWith('#') ? `<h4>${esc(l.slice(1))}</h4>` : `<div class="mi" data-i="${i}">${esc(l)}${d ? `<small>${esc(d)}</small>` : ''}</div>`)).join('');
   menu.onclick = async (e: any) => {
     const i = e.target.closest('.mi')?.dataset.i; if (i === undefined) return;
@@ -848,7 +879,67 @@ function openMenu(x: number, y: number) {
   menu.style.left = Math.min(x, innerWidth - 260) + 'px';
   menu.style.top = Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8)) + 'px';
 }
-addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#menu')) closeMenu(); }, true);
+addEventListener('pointerdown', (e) => {
+  const tg = e.target as HTMLElement;
+  if (!tg.closest('#menu')) closeMenu();
+  if (!tg.closest('#palette, #search')) pal.style.display = 'none';
+}, true);
+
+// ---------- search bar (Ctrl+K): every tool and skill by name; empty = suggestions for the selection ----------
+function addNote() { // a skill note on the timeline, about the selected layer if there is one
+  const q: any = { t: +t.toFixed(2), dur: 1.5, skill: 'Describe what should happen here' };
+  if (isLayerSel()) q.layers = [sel];
+  (S.notes ||= []).push(q); sortKeys({ keys: S.notes }); sel = 'notes'; selKey = S.notes.indexOf(q);
+}
+function addEffectNode() {
+  let n = (S.effects?.length || 0) + 1;
+  while (S.effects?.some((e: any) => e.id === 'fx-' + n)) n++;
+  (S.effects ||= []).push({ id: 'fx-' + n, kind: 'glitch', amount: 1, dur: 0.4 });
+  armed = 'fx-' + n; sel = 'fx:' + armed; selKey = null;
+  status('New effect node: click keyframes to wire it, Esc to stop');
+}
+const TOOLS: [string, string, () => any][] = [
+  ['AI select', skillDesc('ai:request'), () => setBoxMode('ai')],
+  ['Variations (image change)', skillDesc('variations'), () => setBoxMode('var')],
+  ['Describe (context select)', skillDesc('describe'), () => setBoxMode('desc')],
+  ['+ Skill note on the timeline', skillDesc('notes'), addNote],
+  ['+ Effect node', skillDesc('effect-node'), addEffectNode],
+  ['Proof sheet', skillDesc('proof'), () => proofSheet()],
+  ['Export MP4', skillDesc('export'), () => exportMp4()],
+  ['Save sounds as WAV files', 'Soundtrack, music and every synth sound into sounds/.', () => saveSounds()],
+  ['Fit view (F)', 'Show the whole frame again.', () => fit()],
+  ['Clean timeline (linked only)', 'Show only what is linked to the selection.', () => (cleanTL = !cleanTL)],
+  ['Undo (Ctrl+Z)', '', () => undo()],
+];
+const pal = mk('div', { id: 'palette' });
+document.body.append(pal);
+let palItems: [string, string, () => any][] = [], palIdx = 0;
+function showPalette() {
+  const q = $('search').value.trim().toLowerCase(), ctx = menuItems().filter(([l]) => !l.startsWith('#'));
+  const skills = SKILLS.map((s) => [`skill: ${s.id}`, `${s.desc} ${s.yaml}`, () => navigator.clipboard?.writeText(s.yaml)?.then(() => status('Copied: ' + s.yaml))] as [string, string, () => any]);
+  const all = isLayerSel() ? [...ctx, ...TOOLS] : [...TOOLS, ...ctx];
+  palItems = q ? [...all, ...skills].filter(([l, d]) => (l + ' ' + d).toLowerCase().includes(q)).slice(0, 14) : all.slice(0, 10);
+  palIdx = 0;
+  pal.innerHTML = (q ? '' : `<h4>Suggested${isLayerSel() ? ' for ' + esc(objOf(sel)?.name || '') : ''}</h4>`) +
+    (palItems.map(([l, d], i) => `<div class="mi${i ? '' : ' on'}" data-i="${i}">${esc(l)}<small>${esc(d)}</small></div>`).join('') || '<p class="hint">No match</p>');
+  const r = $('search').getBoundingClientRect();
+  Object.assign(pal.style, { display: 'block', left: r.left + 'px', top: r.bottom + 4 + 'px' });
+}
+async function runPal(i: number) {
+  const it = palItems[i]; if (!it) return;
+  pal.style.display = 'none'; $('search').value = ''; $('search').blur();
+  snapshot(); await it[2](); changed();
+}
+$('search').oninput = showPalette;
+$('search').onfocus = showPalette;
+$('search').onkeydown = (e: KeyboardEvent) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); palIdx = (palIdx + (e.key === 'ArrowDown' ? 1 : -1) + palItems.length) % Math.max(1, palItems.length);
+    pal.querySelectorAll('.mi').forEach((el: Element, i: number) => el.classList.toggle('on', i === palIdx));
+  } else if (e.key === 'Enter') runPal(palIdx);
+  else if (e.key === 'Escape') { pal.style.display = 'none'; $('search').blur(); }
+};
+pal.onpointerdown = (e: any) => { const i = e.target.closest('.mi')?.dataset.i; if (i !== undefined) { e.preventDefault(); runPal(+i); } };
 addEventListener('contextmenu', (e) => {
   const tg = e.target as HTMLElement;
   if (tg.matches('input, textarea')) return;
@@ -954,6 +1045,28 @@ function renderInspector() {
       hint(skillDesc('cue:' + (q.kind || 'calm')));
       skill('Cue skill: what the music should do here', q.skill, (x) => (q.skill = x));
       button('Delete cue', () => { S.cues.splice(selKey!, 1); selKey = null; });
+    }
+    return;
+  }
+  if (sel === 'notes') {
+    h('Skills on the timeline');
+    hint('A skill note says what should happen between its start and end. The AI reads them in order in summary.md; wire it to the layers it is about.');
+    button('+ Skill note at playhead', addNote);
+    const q = selKey !== null ? S.notes?.[selKey] : null;
+    if (q) {
+      h(`Skill ${q.t}s → ${+(q.t + (q.dur || 1)).toFixed(2)}s`);
+      num('Start s', q.t, (x) => { q.t = Math.max(0, x); sortKeys({ keys: S.notes }); selKey = S.notes.indexOf(q); }, 0.05);
+      num('Lasts s', q.dur || 1, (x) => (q.dur = Math.max(0.1, x)), 0.1);
+      skill('Skill: what should happen', q.skill, (x) => (q.skill = x));
+      hint('About these layers (click to wire or unwire):');
+      const box = mk('div', { className: 'chips' });
+      for (const l of S.layers) {
+        const b = mk('button', { textContent: l.name, className: 'chip' + (q.layers?.includes(l.id) ? ' on' : '') });
+        b.onclick = () => { snapshot(); const L = new Set(q.layers || []); L.has(l.id) ? L.delete(l.id) : L.add(l.id); q.layers = L.size ? [...L] : undefined; changed(); };
+        box.append(b);
+      }
+      el.append(box);
+      button('Delete skill note', () => { S.notes.splice(selKey!, 1); selKey = null; });
     }
     return;
   }
@@ -1143,6 +1256,10 @@ function renderTimeline() {
   html += `<div class="trow env${sel?.startsWith('fx:') ? ' on' : ''}" data-id="effects"><span class="tl" data-id="effects">✦ Effects <button id="addFx" title="New effect node">+</button></span>${placed
     .map(({ e, x }: any) => `<i class="fxnode${armed === e.id ? ' on' : ''}" data-fx="${esc(e.id)}" style="left:${x}px;background:${FX_COLOR[e.kind] || '#fff'}" title="${esc(e.kind)}: click to wire it to keyframes">${esc(e.name || e.id)}</i>`)
     .join('')}</div>`;
+  // ✎ Skills: notes that say what should happen between their start and end, wired to the layers they are about
+  html += `<div class="trow env${sel === 'notes' ? ' on' : ''}" data-id="notes"><span class="tl" data-id="notes">✎ Skills <button id="addNote" title="Skill note at the playhead">+</button></span>${(S.notes || [])
+    .map((q: any, i: number) => `<b class="notebar" data-k="${i}" style="left:${tX(q.t)}px;width:${Math.max(8, tX(q.t + (q.dur || 1)) - tX(q.t))}px" title="${esc(q.skill || '')}"><span>${esc(q.skill || '')}</span><i class="noteend"></i></b><i class="kf skillk${sel === 'notes' && selKey === i ? ' on' : ''}" data-id="notes" data-k="${i}" style="left:${tX(q.t)}px"></i>`)
+    .join('')}</div>`;
   const rel = !cleanTL ? null : isLayerSel() ? related(sel!)
     : new Set(S.layers.filter((l: any) => l.keys.length || l.sounds?.length || l.link || l.path || l.react || l.motion || trig.of.has(l.id)).map((l: any) => l.id));
   const rows = [['camera', '🎥 Camera', S.camera], ...[...S.layers].reverse().map((l: any) => [l.id, tags(l) + l.name, l])]
@@ -1181,6 +1298,11 @@ function drawWeb() {
       paths += `<path d="M${nx},${ny} C${nx},${(ny + ky) / 2} ${kx},${(ny + ky) / 2} ${kx},${ky}" stroke="${FX_COLOR[e.kind] || '#fff'}"/>`;
     });
   }
+  (S.notes || []).forEach((q: any, i: number) => { // dashed wires: a skill note to the layers it is about
+    const m = tl.querySelector(`.kf[data-id="notes"][data-k="${i}"]`); if (!m || !q.layers) return;
+    const [mx, my] = pos(m);
+    for (const id of q.layers) { const row = tl.querySelector(`.trow[data-id="${CSS.escape(id)}"]`) as HTMLElement; if (row) { const ry = row.offsetTop + row.offsetHeight / 2; paths += `<path class="dash" d="M${mx},${my} C${mx + 30},${my} ${mx + 30},${ry} ${mx},${ry}" stroke="#7cf29a"/>`; } }
+  });
   if (paths) tl.insertAdjacentHTML('beforeend', `<svg class="web" width="${tl.scrollWidth}" height="${tl.scrollHeight}">${paths}</svg>`);
 }
 function updPH() { const ph = $('ph'); if (ph) ph.style.left = tX(t) + 'px'; $('time').textContent = t.toFixed(2) + 's'; }
@@ -1195,14 +1317,13 @@ $('timeline').addEventListener('pointerdown', (e: any) => {
   const tOf = (cx: number) => Math.max(0, Math.min(S.duration, Math.round((((cx - r.left - LBL) / tlW()) * S.duration) * S.fps) / S.fps));
   const tg = e.target as HTMLElement, id = tg.dataset.id;
   if (tg.id === 'clean') { cleanTL = !cleanTL; return renderTimeline(); }
-  if (tg.id === 'addFx') {
-    snapshot();
-    let n = (S.effects?.length || 0) + 1;
-    while (S.effects?.some((e: any) => e.id === 'fx-' + n)) n++;
-    (S.effects ||= []).push({ id: 'fx-' + n, kind: 'glitch', amount: 1, dur: 0.4 });
-    armed = 'fx-' + n; sel = 'fx:' + armed; selKey = null;
-    status('New effect node: click keyframes to wire it, Esc to stop'); return changed();
+  if (tg.id === 'addFx') { snapshot(); addEffectNode(); return changed(); }
+  if (tg.id === 'addNote') { snapshot(); addNote(); return changed(); }
+  if (tg.classList.contains('noteend')) { // drag the end of a skill note: how long it covers
+    const q = S.notes[+tg.parentElement!.dataset.k!];
+    snapshot(); return follow((ev) => { q.dur = Math.max(0.1, +(tOf(ev.clientX) - q.t).toFixed(2)); renderTimeline(); }, changed);
   }
+  if (tg.closest('.notebar')) { sel = 'notes'; selKey = +(tg.closest('.notebar') as HTMLElement).dataset.k!; return renderUI(); }
   if (tg.classList.contains('fxnode')) { // arm a node: clicking keyframes now wires or unwires them
     const fid = tg.dataset.fx!; armed = armed === fid ? null : fid; sel = 'fx:' + fid; selKey = null;
     status(armed ? 'Wiring: click keyframes to link or unlink them, Esc to stop' : ''); return renderUI();
@@ -1211,7 +1332,7 @@ $('timeline').addEventListener('pointerdown', (e: any) => {
     const bar = tg.parentElement!, k = objOf(bar.dataset.id!).keys[+bar.dataset.k!], u = k.use[+bar.dataset.u!];
     snapshot(); return follow((ev) => { u.dur = Math.max(0.05, +(tOf(ev.clientX) - k.t).toFixed(2)); renderTimeline(); draw(); }, changed);
   }
-  if (tg.classList.contains('kf') && armed && id !== 'music') {
+  if (tg.classList.contains('kf') && armed && id !== 'music' && id !== 'notes') {
     const k = objOf(id!).keys[+tg.dataset.k!], j = (k.use ||= []).findIndex((u: any) => u.node === armed);
     snapshot();
     if (j >= 0) k.use.splice(j, 1); else k.use.push({ node: armed, dur: S.effects.find((e: any) => e.id === armed)?.dur ?? 0.4 });
@@ -1359,7 +1480,9 @@ addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); importFiles([...(e.dataTransfer?.files || [])]); });
 addEventListener('resize', () => { fit(); renderTimeline(); });
 addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return $('search').focus(); }
   if ((e.target as HTMLElement).matches('input, textarea, select')) return;
+  if (e.key === '/') { e.preventDefault(); return $('search').focus(); }
   const o = objOf(sel);
   if (e.key === 'Enter' && pen) { e.preventDefault(); commitPen(); }
   else if (e.key === 'Escape') { closeMenu(); setBoxMode(null); pendingRects = []; pen = null; armed = null; vars.style.display = 'none'; renderUI(); }
@@ -1367,7 +1490,7 @@ addEventListener('keydown', (e) => {
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
   else if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey) fit(); // free canvas: back to the whole frame
   else if (e.key.toLowerCase() === 'c' && !e.ctrlKey && !e.metaKey && o && isLayerSel()) centerOrigin(o);
-  else if (e.key.toLowerCase() === 'k' && o && sel !== 'music') { snapshot(); setProps(o, stateAt(o, propsOf(sel), t), true); changed(); }
+  else if (e.key.toLowerCase() === 'k' && o && sel !== 'music' && sel !== 'notes') { snapshot(); setProps(o, stateAt(o, propsOf(sel), t), true); changed(); }
   else if ((e.key === 'Delete' || e.key === 'Backspace') && o) {
     snapshot();
     if (selKey !== null) { o.keys.splice(selKey, 1); selKey = null; changed(); }
@@ -1394,4 +1517,5 @@ await load(proj);
 if (job === 'proof') await proofSheet(at);
 if (job === 'export') await exportMp4();
 if (job === 'sounds') await saveSounds();
+if (job === 'cutout') { const o = objOf(qs.get('layer')); if (o) await cutoutBg(o); await new Promise((r) => setTimeout(r, 600)); } // let the autosave land
 if (job) document.title = 'carmic:done';

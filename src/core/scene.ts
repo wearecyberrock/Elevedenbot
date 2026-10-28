@@ -111,6 +111,8 @@ export function summary(raw: any) {
       ...[...(s.cues || [])].sort((a: any, b: any) => a.t - b.t).map((q: any) => `  - ${r2(q.t)}s ${q.kind || 'note'}${q.skill ? ` | skill: ${q.skill}` : ''}`));
   if (s.camera.follow) L.push(`Camera follows ${JSON.stringify(s.camera.follow)}`);
   if (s.cuts?.length) L.push('', '## Canvas changes (cuts)', ...s.cuts.map((c: any) => `- ${c.t}s show ${(c.show || []).join(', ') || '-'} hide ${(c.hide || []).join(', ') || '-'}${c.bg ? ` bg ${c.bg}` : ''}${c.fx ? ` fx=${c.fx}` : ''}`));
+  if (s.notes?.length) L.push('', '## Skills on the timeline (in order)', ...[...s.notes].sort((a: any, b: any) => a.t - b.t)
+    .map((q: any) => `- ${r2(q.t)}-${r2(q.t + (q.dur || 1))}s${q.layers ? ` [${q.layers.join(', ')}]` : ''}: ${q.skill}`));
   // The web: every node and connection in one place, so an agent can read the production as a graph.
   const all = [{ ...s.camera, id: 'camera' }, ...s.layers], web: string[] = [];
   for (const e of s.effects || []) {

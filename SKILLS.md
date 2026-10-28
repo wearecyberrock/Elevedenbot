@@ -67,6 +67,7 @@ Each line: skill id, what it does, how to write it in scene.yaml. Read this, not
 
 ## Smart mask
 - key: Remove a background colour in one click (the right-click menu samples the corner). tol = how close, soft = edge softness. `key: { color: "#ffffff", tol: 0.12, soft: 0.06 }`
+- cutout: Cut out background: flood-fills the background inward from the image edges and stops at the line art, so white clothes inside the outlines survive. Saves a transparent copy of the image. `(right-click an image > Cut out background, or /?p=<name>&do=cutout&layer=<id>)`
 - maskInvert: Invert a mask: show the layer only outside the mask layer. `mask: iris, maskInvert: true`
 - holes: Closer mask: polygons cut out of the clip to fix small mistakes. Draw them with the Hole pen. `holes: [[x1, y1, x2, y2, x3, y3]]`
 - pen: Pens: click points on the stage, Enter to finish, Esc to cancel. Clip pen (manual mask), Hole pen, Path pen (ping pong), Bone pen (smart body). `(editor tool: right-click > Draw)`
@@ -98,6 +99,8 @@ Each line: skill id, what it does, how to write it in scene.yaml. Read this, not
 - lock: Do not touch: never change it; clicks pass through it. `lock: true`
 
 ## Effect nodes (the web)
+- notes: Skills on the timeline: a note with a start and a length that says what should happen then, wired to the layers it is about. The AI reads them in order. `notes: [{ t: 0.8, dur: 2, skill: "Ember greets his shadow, calm", layers: [ember] }]`
+- search: Search bar (Ctrl+K or /): find any tool or skill by name and run it. Empty, it suggests actions for the selected layer. `(editor tool)`
 - effect-node: A reusable effect (glitch, doubling, flash, shake, punch, halftone) wired to any number of keyframes. Each wire has its own length, drawn as a bar you can drag. summary.md lists every node and wire under "Web". `effects: [{ id: impact, kind: glitch, amount: 1, dur: 0.4 }]  keys: [{ t: 3, use: [{ node: impact, dur: 0.6 }] }]`
 
 ## Canvas animate
