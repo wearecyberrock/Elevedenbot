@@ -19,6 +19,25 @@ demotion. A real client → root developer → client test preserved root-writte
 files and restored non-root containment; systemd performs the ownership migration.
 The lifecycle watcher switches worker authority after a role change (bounded polling).
 
+## Two funding sources behind one password
+
+The same 12–128-character shared password unlocks both kinds of model:
+
+- **Paid API (OpenRouter)** — metered in USD against a hard **$5/account/UTC-day**
+  admission budget, reserved atomically before dispatch.
+- **Subscription / OAuth (this owner's own sign-ins)** — Nous Portal, OpenAI Codex
+  (ChatGPT), xAI Grok, Qwen and MiniMax where present. These ride Hermes' own native
+  OAuth clients inside the root broker; the access/refresh token never leaves the
+  broker and is never copied into a worker.
+
+Subscription usage draws on the creator's own plan, so it is metered in **requests
+per account per UTC day** (creator-set, default 20), not dollars, and the UI states
+that it consumes the creator's plan quota and may be subject to provider
+account-sharing terms. A single upstream subscription call is serialized
+(one in flight) so a shared tenant cannot exhaust the creator's personal capacity.
+Subscription models are addressed as `oauth/<provider>/<model>` and are catalogued
+only when that provider actually has a usable OAuth credential.
+
 ## Shared API contract
 
 The creator configures a separate 12–128-character shared-access password and an
@@ -77,6 +96,11 @@ Staged real tests used disposable state, not live shared passwords:
   tool and returned `SHARED_TOOL_OK`; ledger recorded 236 USD micros.
 - A direct bounded provider probe returned `SHARED_MODEL_OK` and reported
   $0.000010142; conservative ledger charge was 11 USD micros.
+- **Real subscription inference**: a disposable contained native client agent
+  requested `oauth/openai-codex/gpt-6.1-sol` through the broker and returned
+  `SUBSCRIPTION_AGENT_OK`, with 0 USD charged and no owner token copied into the
+  worker. Adapters present in this build: Nous Portal and xAI; Codex reached via the
+  native Codex OAuth client.
 - Ledger concurrency/password rotation/revoke/disabled-user tests, real Unix-socket
   transport, explicit provider browser selection/draft preservation, account API,
   canonical role changes, admission revocation and login/layout regressions passed.
