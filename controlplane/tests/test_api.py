@@ -69,10 +69,15 @@ class ApiTests(unittest.TestCase):
             self.assertIsNone(self.store.authenticate('alice','Disposable-wrong-password'))
             self.assertEqual(kdf.call_count,1)
 
-    def test_forged_developer_session_is_rejected_by_binding(self):
-        with self.store.db() as db:
-            db.execute("UPDATE users SET role='developer' WHERE id=?",(self.a['id'],))
+    def test_authorized_developer_promotion_revokes_old_session_and_preserves_creator(self):
+        self.store.set_role(self.owner,self.a['id'],'developer')
         self.assertEqual(self.request('GET','/v1/me',token=self.token)[0],401)
+        fresh=self.store.session(self.a['id'])
+        status,body,_=self.request('GET','/v1/me',token=fresh)
+        self.assertEqual(status,200)
+        self.assertEqual(body['user']['role'],'developer')
+        self.assertFalse(body['user']['is_creator'])
+        self.assertEqual(self.store.developer()['id'],self.owner['id'])
 
     def test_authenticated_identity_ignores_client_role_claims(self):
         status,body,_=self.request('GET','/v1/me',token=self.token,HTTP_X_ASSIMILIS_ROLE='developer')

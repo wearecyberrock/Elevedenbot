@@ -54,10 +54,12 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
 ''')
    creators=d.execute("SELECT * FROM users WHERE role='developer'").fetchall()
    binding=d.execute('SELECT * FROM creator_binding WHERE singleton=1').fetchone()
-   if len(creators)>1:raise RuntimeError('Ambiguous creator binding; migration required')
-   existing=creators[0] if creators else None
    if binding:
-    if not existing or existing['id']!=binding['user_id'] or existing['username']!=binding['username']:raise RuntimeError('Creator binding mismatch; migration required')
+    existing=d.execute('SELECT * FROM users WHERE id=?',(binding['user_id'],)).fetchone()
+    if not existing or existing['role']!='developer' or existing['username']!=binding['username']:raise RuntimeError('Creator binding mismatch; migration required')
+   else:
+    if len(creators)>1:raise RuntimeError('Ambiguous creator binding; migration required')
+    existing=creators[0] if creators else None
    if existing and existing['username']!=self.owner_username:raise RuntimeError('Creator binding mismatch; migration required')
    if not existing:
     if d.execute('SELECT 1 FROM users LIMIT 1').fetchone():raise RuntimeError('Missing creator binding; migration required')
@@ -88,12 +90,31 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
   if not r or not r['enabled']:raise PermissionError('Account unavailable')
   return self.public(r)
  def developer(self):
-  with self.db() as d:r=d.execute("SELECT * FROM users WHERE role='developer'").fetchone()
+  with self.db() as d:r=d.execute('SELECT * FROM users WHERE id=?',(self.creator_id,)).fetchone()
   return self.public(r)
  def require_developer(self,actor):
   a=self.user(actor['id'])
-  if a['role']!='developer' or a['id']!=self.creator_id or a['username']!=self.owner_username:raise PermissionError('Developer authority required')
+  if a['role']!='developer':raise PermissionError('Developer authority required')
   return a
+ def require_creator(self,actor):
+  a=self.require_developer(actor)
+  if a['id']!=self.creator_id or a['username']!=self.owner_username:raise PermissionError('Creator authority required')
+  return a
+ def set_role(self,actor,uid,role):
+  self.require_developer(actor)
+  if role not in ('developer','admin','client','staff'):raise ValueError('Invalid role')
+  with self.db() as d:
+   d.execute('BEGIN IMMEDIATE')
+   current=d.execute('SELECT role,enabled FROM users WHERE id=?',(actor['id'],)).fetchone()
+   if not current or current['role']!='developer' or current['enabled']!=1:raise PermissionError('Developer authority required')
+   target=d.execute('SELECT * FROM users WHERE id=?',(uid,)).fetchone()
+   if not target:raise PermissionError('Account unavailable')
+   if uid==self.creator_id and role!='developer':raise PermissionError('Creator cannot be demoted')
+   if role in ('client','staff') and not target['tenant_id']:raise ValueError('Tenant membership required for this role')
+   d.execute('UPDATE users SET role=? WHERE id=?',(role,uid))
+   d.execute('DELETE FROM sessions WHERE user_id=?',(uid,))
+   d.execute('INSERT INTO audit(at,actor,event,target) VALUES(?,?,?,?)',(time.time(),actor['id'],'account.role.'+role,uid))
+  return self.public(dict(target,role=role))
  def audit(self,actor,event,target):
   with self.db() as d:d.execute('INSERT INTO audit(at,actor,event,target) VALUES(?,?,?,?)',(time.time(),actor['id'],event,target))
  def create_user(self,actor,body):
@@ -152,7 +173,7 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
   self.require_developer(actor)
   with self.db() as d:target=d.execute('SELECT * FROM users WHERE id=?',(uid,)).fetchone()
   if not target:raise PermissionError('Account unavailable')
-  if target['role']=='developer':raise PermissionError('Creator cannot be disabled through account management')
+  if target['id']==self.creator_id:raise PermissionError('Creator cannot be disabled through account management')
   with self.db() as d:
    d.execute('UPDATE users SET enabled=? WHERE id=?',(int(bool(value)),uid))
    if not value:d.execute('DELETE FROM sessions WHERE user_id=?',(uid,))

@@ -14,6 +14,7 @@
   return data;
  }
  let isCreator = false;
+ let canonicalCreator = false;
  let authEpoch = 0;
  const tokenDialog = byId('token-dialog');
  function clearToken() { byId('issued-token').value = ''; byId('copy-status').textContent = ''; }
@@ -129,6 +130,27 @@
   catch (error) { byId('account-error').textContent = 'Sign out was not confirmed. ' + error.message; }
   finally { button.disabled = false; }
  });
+ async function loadRoles() {
+  const section = document.createElement('section'); section.id = 'account-role-management';
+  const heading = document.createElement('h2'); heading.textContent = 'Account roles & shared access';
+  const warning = document.createElement('p'); warning.textContent = 'Developer grants full server/root authority. Assign it only to trusted system administrators. Shared-model passwords do not grant this role.';
+  const result = document.createElement('p'); result.setAttribute('role','status'); section.append(heading,warning,result); byId('account-panel').after(section);
+  try {
+   const data = await api('users');
+   for (const user of data.users || []) {
+    const row = document.createElement('div'), label = document.createElement('label'); label.textContent = user.username + ' ';
+    const select = document.createElement('select'); select.setAttribute('aria-label','Role for ' + user.username);
+    for (const role of ['client','staff','admin','developer']) { const option = document.createElement('option'); option.value=role; option.textContent=role; option.selected=user.role===role; select.append(option); }
+    label.append(select); const save = document.createElement('button'); save.type='button'; save.textContent='Save role';
+    if (user.is_creator === true || user.id === data.creator_id) { select.disabled=true; save.disabled=true; }
+    save.onclick = async () => { if (select.value==='developer' && !confirm('Grant this account full root/server authority? Only do this for a trusted system administrator.')) return; save.disabled=true;
+     try { await api('users/'+encodeURIComponent(user.id)+'/role','POST',{role:select.value}); result.textContent='Role saved. That account must sign in again.'; } catch(e) { result.textContent=e.message; } finally { save.disabled=false; }
+    };
+    const revoke=document.createElement('button'); revoke.type='button'; revoke.textContent='Revoke shared-model access'; revoke.onclick=async()=>{revoke.disabled=true;try {const r=await fetch('/assimilis-shared-api/revoke',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Assimilis-Session':selectedSession},body:JSON.stringify({user_id:user.id})}); if(!r.ok)throw Error('Shared access revocation failed');result.textContent='Shared-model access revoked.';}catch(e){result.textContent=e.message;}finally{revoke.disabled=false;}};
+    row.append(label,save); if(canonicalCreator)row.append(revoke); section.append(row);
+   }
+  } catch(e) { result.textContent=e.message; }
+ }
  async function initialize() {
   const epoch = authEpoch;
   try {
@@ -136,7 +158,7 @@
    if (epoch !== authEpoch) return;
    if (!user || typeof user.role !== 'string' || typeof user.username !== 'string') throw Error('Unable to verify account details. Please sign in again.');
    byId('account-username').textContent = user.username;
-   const roles = {developer: 'Developer / Creator', admin: 'Administrator', client: 'Client', staff: 'Staff'};
+   const roles = {developer: (user.is_creator === true ? 'Developer / Creator' : 'Developer / System administrator'), admin: 'Administrator', client: 'Client', staff: 'Staff'};
    byId('account-role').textContent = roles[user.role] || 'Unrecognized role';
    byId('account-tenant').textContent = typeof user.tenant_id === 'string' ? user.tenant_id : 'No business assigned';
    byId('account-status').textContent = typeof user.status === 'string' ? user.status : 'Unknown';
@@ -144,7 +166,10 @@
    if (selectedSession === 'creator' && user.role === 'developer') byId('open-dashboard').href = '/assimilis/';
    byId('verification-status').textContent = 'Account details verified with the server.';
    if (user.role === 'developer') {
+    byId('runtime-status').textContent='Trusted system-administrator workspace with full server/root authority. Its profile is separate, but it is not an OS sandbox. Treat every developer as a trusted server administrator.';
+    if(user.is_creator !== true){byId('creator-heading').textContent='Developer controls';byId('launch-workspace').href='/assimilis-client/';byId('launch-workspace').textContent='Launch developer workspace →';}
     isCreator = true; byId('creator-panel').hidden = false; await loadInvites();
+    canonicalCreator=user.is_creator === true; await loadRoles();
    } else if (user.role === 'client' && typeof user.tenant_id === 'string' && user.tenant_id) {
     business = user.tenant_id; byId('team-panel').hidden = false; await loadTeam();
    }

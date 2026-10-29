@@ -101,7 +101,7 @@ class Application:
                 if not user:
                     return self.reply(start_response,401,{'error':'authentication_required'},headers)
                 token = self.store.session(user['id'])
-                creator = self.creator_cookie_name is not None and user['role'] == 'developer'
+                creator = self.creator_cookie_name is not None and user['id'] == self.store.creator_id
                 headers.append(('Set-Cookie',f'{self.creator_cookie_name if creator else self.cookie_name}={token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800'))
                 return self.reply(start_response,200,{'authenticated':True,'session':'creator' if creator else 'account'},headers)
             selected = self.session_cookie(env)
@@ -174,10 +174,11 @@ class Application:
                 headers.append(('Set-Cookie',f'{cookie_name}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'))
                 return self.reply(start_response,200,{'authenticated':False},headers)
             if env.get('REQUEST_METHOD') == 'GET' and env.get('PATH_INFO') == '/v1/me':
-                actor['status'] = {'developer':'Prime · Developer/Creator','admin':'Administrator','client':'Client','staff':'Staff — '+str(actor.get('tenant_id') or '')}[actor['role']]
+                actor['is_creator'] = actor['id'] == self.store.creator_id
+                actor['status'] = {'developer':('Prime · Developer/Creator' if actor['is_creator'] else 'Developer · System administrator'),'admin':'Administrator','client':'Client','staff':'Staff — '+str(actor.get('tenant_id') or '')}[actor['role']]
                 if actor['role']=='developer':
                     self.store.require_developer(actor)
-                    actor['workspace']={'label':'Prime','chat_link':'pending'}
+                    actor['workspace']={'label':'Prime' if actor['is_creator'] else 'Developer workspace','chat_link':'pending'}
                 return self.reply(start_response,200,{'user':actor},headers)
             if method == 'POST' and path == '/v1/inspection/notes':
                 notes = self.store.inspect_notes(actor,body.get('target_user_id'),body.get('kind'),context_id=body.get('context_id'),reason=body.get('reason',''))
@@ -201,8 +202,13 @@ class Application:
             if path == '/v1/users' and method in ('GET','POST'):
                 self.store.require_developer(actor)
                 if method == 'GET':
-                    return self.reply(start_response,200,{'users':self.store.users(actor)},headers)
+                    return self.reply(start_response,200,{'users':self.store.users(actor),'creator_id':self.store.creator_id},headers)
                 return self.reply(start_response,201,{'user':self.store.create_user(actor,body)},headers)
+            if method == 'POST' and path.startswith('/v1/users/') and path.endswith('/role'):
+                if set(body) != {'role'}:raise ValueError('Role required')
+                uid = path[len('/v1/users/'):-len('/role')]
+                user = self.store.set_role(actor,uid,body['role'])
+                return self.reply(start_response,200,{'user':user},headers)
             if method == 'POST' and path.startswith('/v1/users/') and path.endswith('/enabled'):
                 enabled = body.get('enabled')
                 if type(enabled) is not bool: raise ValueError('enabled must be boolean')

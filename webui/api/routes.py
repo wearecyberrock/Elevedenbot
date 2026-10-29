@@ -18491,6 +18491,10 @@ def handle_post(handler, parsed) -> bool:
             return bad(handler, "provider is required")
         from api.config import invalidate_provider_models_cache
         invalidate_provider_models_cache(provider_id)
+        # Explicit refresh must also drop the active profile's live catalog,
+        # e.g. after a creator-shared grant changes from locked to unlocked.
+        with _LIVE_MODELS_CACHE_LOCK:
+            _LIVE_MODELS_CACHE.pop(_live_models_cache_key(provider_id), None)
         return j(handler, {"ok": True, "provider": provider_id})
 
     if parsed.path == "/api/reasoning":

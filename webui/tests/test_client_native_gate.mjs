@@ -11,11 +11,21 @@ import {createBroker as createNativeBroker,resolveClientActor,requestPolicy} fro
 const createBroker=options=>createNativeBroker({...options,bootstrapNativeSession:false});
 const actor={id:'fixture-client-a',username:'Fixture A',role:'client',enabled:true};
 const headers={Host:'elevedenbot.tech',Cookie:'__Host-assimilis_account=fixture-account',Origin:'https://elevedenbot.tech'};
+test('canonical developers may mutate their runtime; other roles and forged role headers cannot',async()=>{
+ const root=await fs.mkdtemp(path.join(process.env.TMPDIR||os.tmpdir(),'native-dev-authority-'));const socket=path.join(root,'worker.sock');let role='developer',dispatched=0;
+ const worker=await listen(http.createServer((q,r)=>{dispatched++;r.end('own-runtime-change');}),socket);const broker=await listen(createBroker({resolveActor:async()=>({...actor,role}),ensureWorker:async()=>socket}));
+ try{for(role of ['developer','admin','staff','client']){const status=await new Promise((resolve,reject)=>{const q=http.request({host:'127.0.0.1',port:broker.address().port,path:'/api/GATEWAY/restart',method:'POST',headers:{...headers,'X-Assimilis-Role':'developer'}},r=>{r.resume();r.on('end',()=>resolve(r.statusCode));});q.on('error',reject);q.end('{}');});assert.equal(status,role==='developer'?200:403);}assert.equal(dispatched,1);}finally{await close(broker);await close(worker);await fs.rm(root,{recursive:true,force:true});}
+});
+test('developer demoted during startup cannot dispatch a privileged mutation',async()=>{
+ const root=await fs.mkdtemp(path.join(process.env.TMPDIR||os.tmpdir(),'native-dev-demote-'));const socket=path.join(root,'worker.sock');let role='developer',dispatched=0;
+ const worker=await listen(http.createServer((q,r)=>{dispatched++;r.end();}),socket);const broker=await listen(createBroker({resolveActor:async()=>({...actor,role}),ensureWorker:async()=>{role='client';return socket;}}));
+ try{const status=await new Promise((resolve,reject)=>{const q=http.request({host:'127.0.0.1',port:broker.address().port,path:'/api/gateway/restart',method:'POST',headers},r=>{r.resume();r.on('end',()=>resolve(r.statusCode));});q.on('error',reject);q.end('{}');});assert.equal(status,403);assert.equal(dispatched,0);}finally{await close(broker);await close(worker);await fs.rm(root,{recursive:true,force:true});}
+});
 test('every enabled non-creator role receives the same native worker interface',async()=>{
  const root=await fs.mkdtemp(path.join(process.env.TMPDIR||os.tmpdir(),'native-parity-'));const socket=path.join(root,'worker.sock');let role='client';
  const worker=await listen(http.createServer((q,r)=>r.end('same-native-dashboard')),socket);
  const broker=await listen(createBroker({resolveActor:async()=>({...actor,role}),ensureWorker:async()=>socket}));
- try{for(role of ['client','admin','staff']){const r=await get(broker.address().port);assert.equal(r.status,200,role+' must receive the native dashboard');assert.equal(r.text,'same-native-dashboard');}}
+ try{for(role of ['client','admin','staff','developer']){const r=await get(broker.address().port);assert.equal(r.status,200,role+' must receive the native dashboard');assert.equal(r.text,'same-native-dashboard');}}
  finally{await close(broker);await close(worker);await fs.rm(root,{recursive:true,force:true});}
 });
 test('case-insensitive native platform routes cannot bypass non-creator command policy',()=>{
@@ -53,11 +63,11 @@ test('broker selects workspace from trusted actor and strips upstream authority 
   assert.equal(seen.headers['x-assimilis-client'],actor.id);assert.equal(r.headers['set-cookie'],undefined);assert.equal(seen.url,'/static/index.js');
  }finally{await close(broker);await close(worker);await fs.rm(root,{recursive:true,force:true});}
 });
-test('anonymous, disabled, reserved creator role and unknown roles cannot start a client workspace',async()=>{
+test('anonymous, disabled and unknown roles cannot start a client workspace',async()=>{
  let current=null,starts=0;const broker=await listen(createBroker({resolveActor:async()=>current,ensureWorker:async()=>{starts++;throw Error('must not start');}}));
  try{
   assert.equal((await get(broker.address().port,'/api/sessions')).status,401);
-  for(current of [{...actor,enabled:false},{...actor,role:'developer'},{...actor,role:'unknown'},{...actor,enabled:1}])assert.equal((await get(broker.address().port,'/api/sessions')).status,403);
+  for(current of [{...actor,enabled:false},{...actor,role:'unknown'},{...actor,enabled:1}])assert.equal((await get(broker.address().port,'/api/sessions')).status,403);
   assert.equal(starts,0);
  }finally{await close(broker);}
 });

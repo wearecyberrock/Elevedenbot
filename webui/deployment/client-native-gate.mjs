@@ -19,8 +19,8 @@ export async function resolveClientActor(headers,{url='http://127.0.0.1:8793/v1/
   });q.on('error',reject);q.end();
  });
 }
-function eligible(a){return a&&typeof a.id==='string'&&a.id.length>0&&a.id.length<=256&&a.enabled===true&&['client','admin','staff'].includes(a.role);}
-export function requestPolicy(req){
+function eligible(a){return a&&typeof a.id==='string'&&a.id.length>0&&a.id.length<=256&&a.enabled===true&&['client','admin','staff','developer'].includes(a.role);}
+export function requestPolicy(req,allowPlatform=false){
  const h=lower(req.headers);if(![HOST,'www.'+HOST].includes(h.host))return 403;
  const unsafe=!['GET','HEAD','OPTIONS'].includes(req.method);
  if(h.origin&&h.origin!=='https://'+h.host)return 403;
@@ -29,7 +29,7 @@ export function requestPolicy(req){
  let pathname;try{pathname=decodeURIComponent(new URL(req.url,'https://'+HOST).pathname);}catch{return 400;}
  if(pathname.split('/').some(s=>s==='..'||s==='.')||/[\\\u0000-\u001f]/.test(pathname))return 400;
  // Platform upgrades and host gateway lifecycle never belong to a client.
- if(unsafe&&/^\/api\/(?:updates?|gateway)(?:\/|$)/.test(pathname.toLowerCase()))return 403;
+ if(!allowPlatform&&unsafe&&/^\/api\/(?:updates?|gateway)(?:\/|$)/.test(pathname.toLowerCase()))return 403;
  return 200;
 }
 async function ensureNativeWorker(id){
@@ -49,7 +49,7 @@ function upstreamHeaders(req,actor){
 function reply(res,status,error){if(res.destroyed||res.writableEnded)return;if(res.headersSent){res.destroy();return;}res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({error}));}
 function monitor(headers,actor,resolveActor,recheckMs,onRevoke){
  let checking=false,stopped=false;
- const timer=setInterval(async()=>{if(checking||stopped)return;checking=true;try{const a=await resolveActor(headers);if(!eligible(a)||a.id!==actor.id)onRevoke();}catch{onRevoke();}finally{checking=false;}},recheckMs);timer.unref();
+ const timer=setInterval(async()=>{if(checking||stopped)return;checking=true;try{const a=await resolveActor(headers);if(!eligible(a)||a.id!==actor.id||a.role!==actor.role)onRevoke();}catch{onRevoke();}finally{checking=false;}},recheckMs);timer.unref();
  return ()=>{stopped=true;clearInterval(timer);};
 }
 export function createBroker({resolveActor=resolveClientActor,ensureWorker=ensureNativeWorker,recheckMs=2000,headerTimeoutMs=15000,bootstrapNativeSession=true}={}){
@@ -74,10 +74,12 @@ export function createBroker({resolveActor=resolveClientActor,ensureWorker=ensur
  async function worker(id){if(!starts.has(id))starts.set(id,Promise.resolve().then(()=>ensureWorker(id)).finally(()=>starts.delete(id)));return starts.get(id);}
  const server=http.createServer(async(req,res)=>{
   let disconnected=false;req.on('aborted',()=>{disconnected=true;});res.on('close',()=>{disconnected=true;});
-  const policy=requestPolicy(req);if(policy!==200){reply(res,policy,'client_policy_denied');return;}
+  const policy=requestPolicy(req,true);if(policy!==200){reply(res,policy,'client_policy_denied');return;}
   let actor;try{actor=await resolveActor(req.headers);}catch{reply(res,503,'identity_unavailable');return;}
   if(!actor){if(req.url==='/'||req.url.startsWith('/session/')){res.writeHead(302,{Location:'/assimilis-login','Cache-Control':'no-store'});res.end();}else reply(res,401,'authentication_required');return;}
   if(!eligible(actor)){reply(res,403,'client_workspace_required');return;}
+  const authorityPath=new URL(req.url,'https://'+HOST).pathname;
+  if(actor.role!=='developer'&&!['GET','HEAD','OPTIONS'].includes(req.method)&&/^\/api\/(?:updates?|gateway)(?:\/|$)/i.test(decodeURIComponent(authorityPath))){reply(res,403,'developer_authority_required');return;}
   if(req.url==='/api/auth/logout'&&req.method==='POST'){
    const cookie=accountCookie(req.headers);if(!cookie){reply(res,401,'authentication_required');return;}
    const logout=http.request('http://127.0.0.1:8793/v1/logout',{method:'POST',headers:{Host:HOST,Cookie:cookie,Origin:'https://'+HOST,'X-Assimilis-Session':'account','Content-Type':'application/json','Content-Length':'2'},signal:AbortSignal.timeout(5000)},r=>{res.writeHead(r.statusCode,{'Content-Type':'application/json','Cache-Control':'no-store',...(r.headers['set-cookie']?{'Set-Cookie':r.headers['set-cookie']}:{})});r.pipe(res);});logout.on('error',()=>reply(res,503,'logout_unavailable'));logout.end('{}');req.resume();return;
@@ -89,7 +91,7 @@ export function createBroker({resolveActor=resolveClientActor,ensureWorker=ensur
   let fresh;try{fresh=await resolveActor(req.headers);}catch{reply(res,503,'identity_unavailable');return;}
   if(disconnected||req.destroyed)return;
   if(!fresh){reply(res,401,'authentication_required');return;}
-  if(!eligible(fresh)||fresh.id!==actor.id){reply(res,403,'client_workspace_required');return;}
+  if(!eligible(fresh)||fresh.id!==actor.id||fresh.role!==actor.role){reply(res,403,'client_workspace_required');return;}
   const up=http.request({socketPath,path:req.url,method:req.method,headers:nativeHeaders(req,fresh,jar)});
   let stop=()=>{};let deadline;
   const terminate=()=>{up.destroy();res.destroy();stop();clearTimeout(deadline);};
@@ -120,7 +122,7 @@ export function createBroker({resolveActor=resolveClientActor,ensureWorker=ensur
    socketPath=await worker(actor.id);if(closed)return;
    jar=jarFor(actor,req.headers,socketPath);await prepareJar(jar,actor);if(closed)return;
    const fresh=await resolveActor(req.headers);if(closed)return;
-   if(!eligible(fresh)||fresh.id!==actor.id){deny(fresh?403:401);return;}
+   if(!eligible(fresh)||fresh.id!==actor.id||fresh.role!==actor.role){deny(fresh?403:401);return;}
    actor=fresh;
   }catch{deny(503);return;}
   q=http.request({socketPath,path:req.url,headers:{...nativeHeaders(req,actor,jar),connection:'Upgrade',upgrade:'websocket'}});

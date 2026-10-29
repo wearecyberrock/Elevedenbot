@@ -55,6 +55,15 @@ launcher from the operator's private rollout backup, and recreate idle tenant wo
 with that launcher. No state format or credential migration is involved. Owner services
 and the account broker are unaffected.
 
+## Developer authority and creator-funded models
+
+Enabled developers now have their own trusted root workspace (not a hostile-tenant
+sandbox), while the canonical creator keeps a separate profile and creator cookie.
+Client/admin/staff remain non-root. See `ASSIMILIS_SHARED_MODEL_ACCESS.md` for the
+role transition, password-protected OpenRouter sharing, $5/account/UTC-day admission
+budget, tested behavior, limitations and rollout/rollback. Sharing is off until the
+creator sets a private shared password and model allowlist.
+
 ## Corrected owner requirement
 
 Client accounts must use the same native HTML, JavaScript and CSS as the current

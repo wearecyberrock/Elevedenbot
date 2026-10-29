@@ -23,14 +23,15 @@ async function fixture({role='client', width=1280, anonymous=false, fail={}, use
       calls.push({endpoint, method:req.method(), body, headers:req.headers()});
       let status=200, data={};
       if(fail[endpoint]) { status=fail[endpoint]; data={error:'Request could not be completed.'}; }
-      else if(endpoint==='login') data={authenticated:true,session:role==='developer'?'creator':'account'};
-      else if(endpoint==='me') {status=anonymous?401:200; data={user:{username:'fixture-user',role,tenant_id:role==='developer'||role==='admin'?null:'business-a',status:'active',...user}};}
+      else if(endpoint==='login') data={authenticated:true,session:role==='developer'&&user.is_creator!==false?'creator':'account'};
+      else if(endpoint==='me') {status=anonymous?401:200; data={user:{username:'fixture-user',role,is_creator:role==='developer',tenant_id:role==='developer'||role==='admin'?null:'business-a',status:'active',...user}};}
       else if(endpoint==='invites' && req.method()==='GET') data={invites:rows};
       else if(endpoint==='invites' && req.method()==='POST') data={invite:{token:'fixture-'+'secret-once',id:'new-id',...body}};
       else if(endpoint.startsWith('invites/') && req.method()==='DELETE') rows=rows.filter(x=>x.id!==decodeURIComponent(endpoint.slice(8)));
       if(delay[req.method()+' '+endpoint]) await sleep(delay[req.method()+' '+endpoint]);
       await req.respond({status:empty.includes(endpoint)?204:status,contentType:'application/json',body:empty.includes(endpoint)?'':JSON.stringify(data)}).catch(()=>{}); return;
     }
+    if(u.pathname==='/assimilis-shared-models.js')return req.respond({status:200,contentType:'application/javascript',body:fs.readFileSync(path.join(root,'../static/assimilis-shared-models.js'))});
     const match=u.pathname.match(/^\/assimilis-(login|account)(?:\.(js|css))?$/);
     if(match) {const ext=match[2]||'html',file=path.join(root,`${match[1]}.${ext}`); await req.respond({status:200,contentType:{html:'text/html',js:'application/javascript',css:'text/css'}[ext],body:fs.existsSync(file)?fs.readFileSync(file):'<!doctype html><title>Missing shell</title>'}); return;}
     await req.respond({status:200,contentType:'text/html',body:'<!doctype html><title>Fixture destination</title>'});
@@ -64,6 +65,7 @@ for(const role of ['developer','admin','client','staff']) test(`sign in routes t
  assert(!f.requests.some(x=>x.includes('/static/favicon'))); assert.equal(f.errors.length,0);
  } finally {await f.close();}
 });
+test('non-creator developer signs into its own account workspace',async()=>{const f=await fixture({role:'developer',user:{is_creator:false}});try{await f.open('login');await f.fill('#username','fixture-dev');await f.fill('#password','fixture-password-123');await f.page.click('#submit');await f.wait(()=>location.pathname==='/assimilis-client/');assert.equal(f.calls[1].headers['x-assimilis-session'],'account');assert.equal(f.errors.length,0);}finally{await f.close();}});
 test('invitation registration is redeemed only with full details then signs in',async()=>{
  const f=await fixture({width:320}); try {
  await f.open('login'); await f.page.click('#show-register');
@@ -107,7 +109,7 @@ for(const role of ['developer','admin','client','staff','unknown']) test(`accoun
  assert.equal(await f.page.$eval('#creator-panel',e=>e.hidden),role!=='developer');
  assert.equal(await f.page.$eval('#team-panel',e=>e.hidden),role!=='client','only business owners see their team panel');
  assert.equal(await f.page.$$eval('a[href="/assimilis/"]',es=>es.filter(e=>e.getClientRects().length).length),role==='developer'?1:0);
- assert.match(await f.page.$eval('#runtime-status',e=>e.textContent),/own private sandbox/i);
+ assert.match(await f.page.$eval('#runtime-status',e=>e.textContent),role==='developer'?/full server\/root authority/i:/own private sandbox/i);
  assert.equal(await f.page.$eval('#open-dashboard',e=>e.getAttribute('href')),'/assimilis-client/');
  assert.equal(await f.page.$eval('#open-classic',e=>e.getAttribute('href')),'/assimilis-app');
  assert.equal(f.calls[0].endpoint,'me'); assert.equal(f.errors.length,0);
