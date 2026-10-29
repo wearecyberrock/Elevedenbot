@@ -29,7 +29,9 @@ Five failed attempts per account per fifteen minutes are persisted in SQLite.
 
 The service reads only the named saved OpenRouter API key for inference, never hands
 it to the browser or worker, and only sends it to the fixed HTTPS OpenRouter chat
-endpoint. Subscription/OAuth logins are not shared. Only eligible paid text/tool-chat
+endpoint; HTTP redirects and ambient proxy routing are refused on credentialed
+requests. A real local redirect test confirms no second request is sent.
+Subscription/OAuth logins are not shared. Only eligible paid text/tool-chat
 models with bounded pricing are offered; image/audio/ancillary-billed requests are
 currently refused rather than claiming unsupported cost control. Responses are
 buffered upstream and emitted in standard OpenAI SSE form; token-by-token upstream

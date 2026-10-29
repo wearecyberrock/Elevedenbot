@@ -22,7 +22,8 @@ class ProxyTests(unittest.TestCase):
    def __enter__(self):return self
    def __exit__(self,*args):pass
    def read(self,*args):return json.dumps({'id':'fixture-response','choices':[{'message':{'role':'assistant','content':'fixture answer'},'finish_reason':'stop'}],'usage':{'cost':0.00001}}).encode()
-  with patch('shared_inference.urllib.request.urlopen',return_value=R()) as call:
+  with patch('shared_inference.urllib.request.build_opener') as builder:
+   call=builder.return_value.open;call.return_value=R()
    result=e.completion('a',dict(model=MODEL['id'],messages=[{'role':'user','content':'hi'}]))
    req=call.call_args.args[0];self.assertEqual(req.full_url,'https://openrouter.ai/api/v1/chat/completions');self.assertNotIn('fixture-owner-key-not-real',json.dumps(result))
  def test_worker_transport_uses_unix_socket(self):
