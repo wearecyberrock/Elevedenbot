@@ -33,7 +33,7 @@ TABLES = ('subjects', 'events', 'modules', 'module_history', 'missions', 'abilit
           'social_daily', 'coverage', 'snapshots', 'adaptations', 'backlog', 'notifications', 'pending_logs', 'checkins', 'money')
 SETTINGS_KEYS = ('name', 'pronouns', 'timezone', 'why', 'difficulty', 'pings', 'quiet_start', 'quiet_end', 'penalty_zone',
                  'consent', 'shop', 'dictionary', 'title', 'wake_time', 'sleep_time', 'commute_min', 'classes',
-                 'work_blocks', 'enabled', 'preclass_checkins', 'money')
+                 'work_blocks', 'enabled', 'preclass_checkins', 'money', 'negative_scoring')
 HELP = ('hes status · hes quests · hes money · hes budget food 15000 · hes sleep 11:40pm-6:30am · hes undo · hes confirm · '
         'hes done <quest> · hes shop · hes redeem <item> · hes disable <tracker> · hes enable <tracker>\n'
         'Or just tell me: "did 20 pushups", "ran 3km", "slept 11:30 woke 6", "spent 1500 on lunch at KFC", "got paid 60000".')
@@ -992,6 +992,10 @@ class HesStore:
         return n
 
     def _complete(self, db, uid, m, now, notes, events):
+        failed = db.execute('SELECT id FROM events WHERE user_id=? AND dedupe_key=?',
+                            (uid, 'failure:' + m['id'])).fetchone()
+        if failed:
+            self._set_status(db, uid, failed[0], 'undone')
         r = dict(m['reward'])
         e = dict(id=uuid.uuid4().hex, kind='mission', module=None, quantity=1, unit='quest', at=now, source='system',
                  status='applied', confidence=1.0, summary='Quest complete: ' + m['title'][:60],
@@ -1090,6 +1094,20 @@ class HesStore:
                 continue
             if expired:
                 m['status'] = 'failed'
+                # Opt-in, prospective only, and deduplicated per quest. Corrected
+                # on-time wake reports undo this debit in _complete.
+                if settings.get('negative_scoring') and m['type'] in ('daily', 'weekly', 'penalty') \
+                        and m['due'] >= settings.get('negative_scoring_since', now):
+                    feeds = mods.get(m.get('module'), {}).get('feeds') or []
+                    targets = {f['stat'] for f in feeds} or {'spirit.willpower'}
+                    debit = dict(xp=-abs(m.get('reward', {}).get('xp', 20)),
+                                 coins=-abs(m.get('reward', {}).get('coins', 10)),
+                                 gains={s: -0.2 / len(targets) for s in targets}, mission=m['id'])
+                    e = dict(id=uuid.uuid4().hex, kind='mission', module=None, quantity=1, unit='quest',
+                             at=m['due'], source='system', status='applied', confidence=1.0,
+                             summary='Quest failed: ' + m['title'][:60], data=debit)
+                    if self._insert_event(db, uid, e, 'failure:' + m['id']):
+                        notes.append('Quest failed: %s (%d XP, %d coins)' % (m['title'], debit['xp'], debit['coins']))
                 if m['type'] == 'daily' and settings.get('penalty_zone') and m.get('key') != 'wake' \
                         and mods.get(m.get('module'), {}).get('kind') in ('count', 'duration', 'amount'):
                     nxt = (date.fromisoformat(m['day']) + timedelta(days=1)).isoformat()
@@ -1390,12 +1408,14 @@ class HesStore:
                     if v not in onboarding.DIFFICULTY:
                         raise ValueError('Invalid difficulty')
                     s[k] = v
-                elif k in ('pings', 'penalty_zone', 'enabled', 'preclass_checkins'):
+                elif k in ('pings', 'penalty_zone', 'enabled', 'preclass_checkins', 'negative_scoring'):
                     if not isinstance(v, bool):
                         raise ValueError('Invalid ' + k)
                     if k == 'enabled':
                         subj['enabled'] = v
                     else:
+                        if k == 'negative_scoring' and v and not s.get(k):
+                            s['negative_scoring_since'] = self.clock()
                         s[k] = v
                 elif k in ('quiet_start', 'quiet_end', 'wake_time', 'sleep_time'):
                     engine.hhmm(v)

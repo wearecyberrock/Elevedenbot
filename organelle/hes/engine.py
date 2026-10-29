@@ -101,8 +101,8 @@ def xp_to_next(level):
     return round(100 * level ** 1.5)
 
 
-def level_from(xp_total):
-    level, rest = 1, max(0, int(xp_total))
+def level_from(xp_total, allow_negative=False):
+    level, rest = 1, int(xp_total) if allow_negative else max(0, int(xp_total))
     while rest >= xp_to_next(level):
         rest -= xp_to_next(level)
         level += 1
@@ -168,6 +168,7 @@ def feed_deltas(module, event):
 def replay(baseline, modules, abilities, events, settings, until=None):
     """Recompute everything from the baseline and the applied events. Pure and deterministic."""
     tz = zone((settings or {}).get('timezone'))
+    negative = bool((settings or {}).get('negative_scoring'))
     index = stats_index()
     stats = {k: float((baseline.get('stats') or {}).get(k, 0.0)) for k in index}
     floor = dict(stats)
@@ -228,7 +229,11 @@ def replay(baseline, modules, abilities, events, settings, until=None):
                     continue
                 for s, d in feed_deltas(m, e).items():
                     per_mod[m['id']][s] += d
-                xp_mod[m['id']] += m.get('xp', 5)
+                deltas = feed_deltas(m, e)
+                if not negative or e['at'] < settings.get('negative_scoring_since', 0) or any(d > 0 for d in deltas.values()):
+                    xp_mod[m['id']] += m.get('xp', 5)
+                elif any(d < 0 for d in deltas.values()):
+                    xp_mod[m['id']] -= m.get('xp', 5)
         for mid, deltas in per_mod.items():
             cap = min(MODULE_DAILY_CAP, modules[mid].get('daily_cap', MODULE_DAILY_CAP))
             total = sum(abs(v) for v in deltas.values())
@@ -238,7 +243,7 @@ def replay(baseline, modules, abilities, events, settings, until=None):
                     raw[s] += d * scale
                     if d > 0 and s.startswith('flesh.'):
                         trained.add(s)
-        xp += int(sum(min(MODULE_XP_DAY, x) for x in xp_mod.values()))
+        xp += int(sum(clamp(x, -MODULE_XP_DAY, MODULE_XP_DAY) for x in xp_mod.values()))
         for s in index:
             if s not in assessed:
                 continue
@@ -251,8 +256,9 @@ def replay(baseline, modules, abilities, events, settings, until=None):
                 last_fed[s] = day
             elif s in last_fed and (day - last_fed[s]).days > 7:
                 d -= min(DECAY, max(0.0, v - floor[s]))
-            stats[s] = round(clamp(v + clamp(d, -DAILY_STAT_CAP, DAILY_STAT_CAP), 0, cap), 4)
-        new_level = level_from(xp)[0]
+            value = v + clamp(d, -DAILY_STAT_CAP, DAILY_STAT_CAP)
+            stats[s] = round(min(value, cap) if negative else clamp(value, 0, cap), 4)
+        new_level = level_from(xp, negative)[0]
         if new_level > level:
             level_ups.append((day.isoformat(), new_level))
             level = new_level
@@ -261,7 +267,7 @@ def replay(baseline, modules, abilities, events, settings, until=None):
         history.append(dict(date=day.isoformat(), level=level, power=power(stats, assessed), rank=rnk,
                             stats={s: round(stats[s], 2) for s in sorted(assessed)}))
         day += timedelta(days=1)
-    level, into, nxt = level_from(xp)
+    level, into, nxt = level_from(xp, negative)
     return dict(stats={k: round(v, 2) for k, v in stats.items()}, caps=caps, assessed=sorted(assessed),
                 floor=floor, level=level, xp=into, xp_next=nxt, xp_total=xp,
                 ap=ap_for_level(level) + ap_bonus - ap_spent, coins=int(math.floor(coins)),
