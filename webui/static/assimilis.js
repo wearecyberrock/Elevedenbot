@@ -177,9 +177,10 @@
       const mcp=document.createElement('button');
       mcp.type='button';mcp.className='nav-tab has-tooltip'+(nav.matches('.rail')?' rail-btn':'');
       mcp.dataset.mcpEntry='';mcp.setAttribute('aria-label','MCP connections');mcp.dataset.tooltip='MCP connections';
-      mcp.addEventListener('click',()=>{
-        if(typeof window.switchPanel==='function')window.switchPanel('settings');
+      mcp.addEventListener('click',async()=>{
+        if(typeof window.switchPanel==='function'&&await window.switchPanel('settings')===false)return;
         if(typeof window.switchSettingsSection==='function')window.switchSettingsSection('system');
+        if(window.matchMedia('(max-width:767px)').matches&&typeof window.closeMobileSidebar==='function')window.closeMobileSidebar();
         requestAnimationFrame(()=>{const search=document.getElementById('mcpToolSearch');document.getElementById('mcpServerList')?.closest('.settings-field')?.scrollIntoView({block:'start'});search?.focus({preventScroll:true});});
       });
       tool.after(mcp);
