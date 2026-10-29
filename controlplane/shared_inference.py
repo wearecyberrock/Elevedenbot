@@ -2,6 +2,10 @@
 import json,uuid,urllib.request,urllib.error,threading,time
 from decimal import Decimal,ROUND_CEILING
 MICRO=Decimal(1_000_000)
+def validate_shared_body(body):
+ """Single safe text/tool envelope shared by both transports."""
+ return Engine.shared_body(body)
+
 class NoCredentialRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,req,fp,code,msg,headers,newurl):
   # Never forward the creator Authorization header to another destination.
@@ -33,6 +37,35 @@ class Engine:
    if Decimal(str(p.get(key) or '0'))!=0:raise ValueError('Ancillary-priced models are unavailable for sharing')
   if 'text' not in m.get('architecture',{}).get('output_modalities',['text']):raise ValueError('Text models required')
   return prompt,completion,context
+ @staticmethod
+ def shared_body(body):
+  if not isinstance(body,dict):raise ValueError('JSON object required')
+  allowed={'model','messages','tools','tool_choice','temperature','top_p','max_tokens','max_completion_tokens','stream','stream_options','parallel_tool_calls','stop','seed','frequency_penalty','presence_penalty','response_format','reasoning','reasoning_effort','user'}
+  if set(body)-allowed:raise ValueError('Unsupported shared request fields')
+  messages=body.get('messages')
+  if not isinstance(messages,list) or not 1<=len(messages)<=1000:raise ValueError('Messages required')
+  for msg in messages:
+   if not isinstance(msg,dict):raise ValueError('Invalid message')
+   content=msg.get('content')
+   if isinstance(content,list) and any(not isinstance(x,dict) or x.get('type')!='text' for x in content):raise ValueError('Shared models currently support text only')
+   if content is not None and not isinstance(content,(str,list)):raise ValueError('Text content required')
+  tools=body.get('tools',[])
+  if not isinstance(tools,list) or any(not isinstance(x,dict) or x.get('type')!='function' for x in tools):raise ValueError('Only local function tools supported')
+  n=body.get('max_completion_tokens',body.get('max_tokens',4096))
+  if type(n) is not int or n<1:raise ValueError('Positive output token limit required')
+  n=min(n,4096)
+  def cache_directive(value):
+   if isinstance(value,dict):return 'cache_control' in value or any(cache_directive(v) for v in value.values())
+   if isinstance(value,list):return any(cache_directive(v) for v in value)
+   return False
+  if cache_directive(messages):raise ValueError('Explicit cache-write directives are not supported for shared access')
+  reasoning=body.get('reasoning')
+  if isinstance(reasoning,dict) and 'max_tokens' in reasoning:
+   if type(reasoning['max_tokens']) is not int or reasoning['max_tokens']<1:raise ValueError('Invalid reasoning token limit')
+   body=dict(body,reasoning=dict(reasoning,max_tokens=min(reasoning['max_tokens'],n)))
+  outgoing=dict(body);outgoing.pop('max_completion_tokens',None);outgoing.pop('stream_options',None);outgoing.pop('user',None)
+  outgoing.update(max_tokens=n,stream=False)
+  return outgoing
  def prepare(self,body):
   if not isinstance(body,dict):raise ValueError('JSON object required')
   mid=body.get('model');m=self.catalog().get(mid)

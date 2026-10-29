@@ -10,7 +10,10 @@ class Ledger:
   with self.db() as d:d.executescript('''CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1),salt BLOB,digest BLOB,models TEXT,enabled INTEGER);
 CREATE TABLE IF NOT EXISTS grants(uid TEXT PRIMARY KEY,expires REAL);
 CREATE TABLE IF NOT EXISTS attempts(uid TEXT PRIMARY KEY,n INTEGER,until REAL);
-CREATE TABLE IF NOT EXISTS charges(id TEXT PRIMARY KEY,uid TEXT,model TEXT,day INTEGER,reserved INTEGER,cost INTEGER,settled INTEGER DEFAULT 0);''')
+CREATE TABLE IF NOT EXISTS charges(id TEXT PRIMARY KEY,uid TEXT,model TEXT,day INTEGER,reserved INTEGER,cost INTEGER,settled INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS subscription_policy(id INTEGER PRIMARY KEY CHECK(id=1),daily_limit INTEGER NOT NULL);
+INSERT OR IGNORE INTO subscription_policy VALUES(1,20);
+CREATE TABLE IF NOT EXISTS subscription_requests(id TEXT PRIMARY KEY,uid TEXT NOT NULL,model TEXT NOT NULL,day INTEGER NOT NULL,status TEXT NOT NULL,input_tokens INTEGER,output_tokens INTEGER);''')
   self.path.chmod(0o600)
  @contextmanager
  def db(self):
@@ -28,20 +31,24 @@ CREATE TABLE IF NOT EXISTS charges(id TEXT PRIMARY KEY,uid TEXT,model TEXT,day I
  @staticmethod
  def digest(password,salt):
   return hashlib.scrypt(password.encode(),salt=salt,n=16384,r=8,p=1,dklen=32)
- def configure(self,uid,password,models,enabled=True):
+ def configure(self,uid,password,models,enabled=True,subscription_daily_limit=None):
   self.actor(uid,True)
   if not isinstance(password,str) or not 12<=len(password)<=128:raise ValueError('Password must be 12–128 characters')
   if type(enabled) is not bool or not isinstance(models,list) or not 1<=len(models)<=30 or any(not isinstance(x,str) or not re.fullmatch(r'[A-Za-z0-9_.:/@+\-]{1,180}',x) for x in models):raise ValueError('Select 1–30 supported models')
+  if subscription_daily_limit is not None and (type(subscription_daily_limit) is not int or not 1<=subscription_daily_limit<=1000):raise ValueError('Subscription daily request limit must be 1–1000')
   salt=secrets.token_bytes(16);digest=self.digest(password,salt)
   with self.db() as d:
    d.execute('BEGIN IMMEDIATE');d.execute('INSERT OR REPLACE INTO settings VALUES(1,?,?,?,?)',(salt,digest,json.dumps(list(dict.fromkeys(models))),int(enabled)))
    d.execute('DELETE FROM grants');d.execute('DELETE FROM attempts')
+   if subscription_daily_limit is not None:d.execute('UPDATE subscription_policy SET daily_limit=? WHERE id=1',(subscription_daily_limit,))
  def status(self,uid):
   creator=self.actor(uid);now=self.clock();day=int(now//86400)
   with self.db() as d:
    s=d.execute('SELECT models,enabled FROM settings WHERE id=1').fetchone();g=d.execute('SELECT expires FROM grants WHERE uid=?',(uid,)).fetchone()
    used=d.execute('SELECT COALESCE(SUM(CASE WHEN settled=1 THEN cost ELSE reserved END),0) FROM charges WHERE uid=? AND day=?',(uid,day)).fetchone()[0]
-  return dict(configured=bool(s),enabled=bool(s and s['enabled']),granted=bool(s and s['enabled'] and g and g[0]>now),models=json.loads(s['models']) if s else [],daily_limit_usd=5,used_micros=used,remaining_micros=max(0,LIMIT-used),is_creator=creator,expires_at=g[0] if g else None)
+   sub_limit=d.execute('SELECT daily_limit FROM subscription_policy WHERE id=1').fetchone()[0]
+   sub_used=d.execute('SELECT COUNT(*) FROM subscription_requests WHERE uid=? AND day=?',(uid,day)).fetchone()[0]
+  return dict(subscription_daily_limit=sub_limit,subscription_requests_used=sub_used,configured=bool(s),enabled=bool(s and s['enabled']),granted=bool(s and s['enabled'] and g and g[0]>now),models=json.loads(s['models']) if s else [],daily_limit_usd=5,used_micros=used,remaining_micros=max(0,LIMIT-used),is_creator=creator,expires_at=g[0] if g else None)
  def unlock(self,uid,password):
   self.actor(uid);now=self.clock();ok=False
   with self.db() as d:
@@ -69,6 +76,22 @@ CREATE TABLE IF NOT EXISTS charges(id TEXT PRIMARY KEY,uid TEXT,model TEXT,day I
    used=d.execute('SELECT COALESCE(SUM(CASE WHEN settled=1 THEN cost ELSE reserved END),0) FROM charges WHERE uid=? AND day=?',(uid,day)).fetchone()[0]
    if used+micros>LIMIT:raise PermissionError('Daily shared-model budget exhausted')
    d.execute('INSERT INTO charges(id,uid,model,day,reserved,cost) VALUES(?,?,?,?,?,?)',(rid,uid,model,day,micros,micros))
+ def reserve_subscription(self,uid,model,rid):
+  self.actor(uid);now=self.clock();day=int(now//86400)
+  if not isinstance(rid,str) or not 1<=len(rid)<=128:raise ValueError('Invalid request identifier')
+  with self.db() as d:
+   d.execute('BEGIN IMMEDIATE');s=d.execute('SELECT * FROM settings WHERE id=1').fetchone();g=d.execute('SELECT expires FROM grants WHERE uid=?',(uid,)).fetchone()
+   if not s or not s['enabled'] or not g or g[0]<=now or model not in json.loads(s['models']):raise PermissionError('Unlock an approved creator model first')
+   limit=d.execute('SELECT daily_limit FROM subscription_policy WHERE id=1').fetchone()[0]
+   used=d.execute('SELECT COUNT(*) FROM subscription_requests WHERE uid=? AND day=?',(uid,day)).fetchone()[0]
+   if used>=limit:raise PermissionError('Daily subscription/OAuth request limit reached')
+   try:d.execute('INSERT INTO subscription_requests(id,uid,model,day,status) VALUES(?,?,?,?,?)',(rid,uid,model,day,'reserved'))
+   except sqlite3.IntegrityError:raise PermissionError('Request already reserved')
+ def finish_subscription(self,uid,rid,usage=None,failed=False):
+  usage=usage or {};incoming=usage.get('prompt_tokens');outgoing=usage.get('completion_tokens')
+  incoming=incoming if type(incoming) is int and incoming>=0 else None
+  outgoing=outgoing if type(outgoing) is int and outgoing>=0 else None
+  with self.db() as d:d.execute("UPDATE subscription_requests SET status=?,input_tokens=?,output_tokens=? WHERE id=? AND uid=? AND status='reserved'",('failed' if failed else 'completed',incoming,outgoing,rid,uid))
  def settle(self,uid,rid,micros):
   if type(micros) is not int or micros<0:raise ValueError('Invalid cost')
   with self.db() as d:

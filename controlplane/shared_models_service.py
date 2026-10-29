@@ -4,6 +4,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from shared_ledger import Ledger
 from shared_inference import Engine
+from shared_subscriptions import Subscriptions
 HOST='elevedenbot.tech';ORIGIN='https://'+HOST
 STATE=Path('/var/lib/private/assimilis-shared-models')
 ACCOUNTS=Path('/var/lib/assimilis-controlplane/accounts.sqlite')
@@ -45,14 +46,19 @@ class Handler(BaseHTTPRequestHandler):
    path=self.path
    if '?' in path:raise ValueError('Query fields not supported')
    if path=='/status' and method=='GET':
-    data=ledger.status(uid);data['inference_ready']=True
-    if data['is_creator']:data['available_models']=self.server.engine.available();data['api_configured']=bool(self.server.engine.key_loader())
+    data=ledger.status(uid)
+    if data['is_creator']:
+     data['available_models']=self.server.engine.available();data['api_configured']=bool(self.server.engine.key_loader())
+     try:data['available_subscriptions']=[logical for logical,_p,_m in self.server.subscriptions.available()]
+     except Exception:data['available_subscriptions']=[]
     return self.reply(200,data)
    if path=='/configure' and method=='POST':
-    if set(body)-{'password','models','enabled'}:raise ValueError('Unsupported fields')
-    available=set(self.server.engine.available())
-    if not isinstance(body.get('models'),list) or not set(body['models'])<=available:raise ValueError('Select available creator API models')
-    ledger.configure(uid,body.get('password'),body['models'],body.get('enabled',True));return self.reply(200,ledger.status(uid))
+    if set(body)-{'password','models','enabled','subscription_daily_limit'}:raise ValueError('Unsupported fields')
+    available=set(self.server.engine.available())|{logical for logical,_p,_m in self.server.subscriptions.available()}
+    if not isinstance(body.get('models'),list) or not set(body['models'])<=available:raise ValueError('Select available creator models')
+    limit=body.get('subscription_daily_limit')
+    ledger.configure(uid,body.get('password'),body['models'],body.get('enabled',True),subscription_daily_limit=limit if limit is None else int(limit))
+    return self.reply(200,ledger.status(uid))
    if path=='/unlock' and method=='POST':
     if set(body)!={'password'}:raise ValueError('Password required')
     return self.reply(200,ledger.unlock(uid,body['password']))
@@ -69,7 +75,9 @@ class Handler(BaseHTTPRequestHandler):
   if method=='GET' and self.path=='/v1/models':
    return self.reply(200,{'object':'list','data':[{'id':m,'object':'model','owned_by':'creator-shared'} for m in status['models']]})
   if method!='POST' or self.path!='/v1/chat/completions':return self.reply(404,{'error':'not_found'})
-  body=self.body();result=engine.completion(uid,body)
+  body=self.body();model=body.get('model') if isinstance(body,dict) else None
+  if isinstance(model,str) and model.startswith('oauth/'):result=self.server.subscriptions.completion(self.server.ledger,uid,body)
+  else:result=engine.completion(uid,body)
   if not body.get('stream'):return self.reply(200,result)
   # Buffered upstream completion, emitted using standard OpenAI SSE framing.
   chunks=[]
@@ -87,7 +95,7 @@ class WorkerServer(socketserver.ThreadingMixIn,socketserver.UnixStreamServer):
   if uid not in (0,self.worker_uid):client.close();raise PermissionError('Foreign worker')
   return client,addr
 
-def serve_workers(ledger,engine):
+def serve_workers(ledger,engine,subscriptions):
  import native_workspace as native
  servers={}
  while True:
@@ -100,7 +108,7 @@ def serve_workers(ledger,engine):
     previous=servers.get(wid)
     if previous and path.exists() and path.stat().st_ino==previous[1]:continue
     if previous:previous[0].shutdown();previous[0].server_close()
-    path.unlink(missing_ok=True);server=WorkerServer(str(path),Handler);server.ledger=ledger;server.engine=engine;server.principal=uid;server.worker_uid=worker_uid;path.chmod(0o666)
+    path.unlink(missing_ok=True);server=WorkerServer(str(path),Handler);server.ledger=ledger;server.engine=engine;server.subscriptions=subscriptions;server.principal=uid;server.worker_uid=worker_uid;path.chmod(0o666)
     servers[wid]=(server,path.stat().st_ino);threading.Thread(target=server.serve_forever,daemon=True).start()
   except Exception:print('shared worker socket reconciliation failed',file=sys.stderr,flush=True)
   time.sleep(3)
@@ -108,7 +116,7 @@ def serve_workers(ledger,engine):
 def main():
  if os.geteuid()!=0:raise PermissionError('Credential broker requires its dedicated root service')
  os.umask(0o077);STATE.mkdir(parents=True,exist_ok=True,mode=0o700)
- ledger=Ledger(STATE/'usage.sqlite',ACCOUNTS);engine=Engine(ledger,saved_openrouter_key)
- threading.Thread(target=serve_workers,args=(ledger,engine),daemon=True).start()
- server=ThreadingHTTPServer(('127.0.0.1',8795),Handler);server.ledger=ledger;server.engine=engine;server.serve_forever()
+ ledger=Ledger(STATE/'usage.sqlite',ACCOUNTS);engine=Engine(ledger,saved_openrouter_key);subscriptions=Subscriptions()
+ threading.Thread(target=serve_workers,args=(ledger,engine,subscriptions),daemon=True).start()
+ server=ThreadingHTTPServer(('127.0.0.1',8795),Handler);server.ledger=ledger;server.engine=engine;server.subscriptions=subscriptions;server.serve_forever()
 if __name__=='__main__':main()
