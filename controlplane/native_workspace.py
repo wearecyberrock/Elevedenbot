@@ -20,6 +20,8 @@ import struct
 import subprocess
 import sys
 import time
+import threading
+import sqlite3
 
 PYTHON = '/opt/assimilis-wahgwan-hermes/bin/python'
 ENGINE = '/opt/assimilis/runtime/hermes-release/hermes-agent'
@@ -28,6 +30,8 @@ MODULE = '/opt/assimilis/controlplane/native_workspace.py'
 RUN = Path('/run/assimilis-native')
 ROOTS = Path('/run/assimilis-native-rootfs')
 PRIVATE = Path('/var/lib/private/assimilis-native')
+REGISTRY = PRIVATE / '.registry'
+ACCOUNTS = Path('/var/lib/assimilis-controlplane/accounts.sqlite')
 DENY = ('0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 '
         '172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 192.168.0.0/16 198.18.0.0/15 '
         '198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4 '
@@ -112,9 +116,10 @@ def _command(wid, root):
         'RestrictSUIDSGID=yes', 'LockPersonality=yes', 'RestrictNamespaces=yes',
         'RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX', 'RestrictRealtime=yes',
         'SystemCallArchitectures=native', 'SystemCallFilter=~@mount @reboot @swap @raw-io @module @debug @obsolete @privileged',
+        'SystemCallErrorNumber=EPERM',
         'IPAddressDeny=' + deny, 'SocketBindDeny=any',
         'MemoryMax=900M', 'MemorySwapMax=0', 'TasksMax=128', 'CPUQuota=100%',
-        'RuntimeMaxSec=3600', 'LimitNOFILE=1024', 'LimitCORE=0', 'LimitFSIZE=268435456',
+        'RuntimeMaxSec=infinity', 'Restart=on-failure', 'RestartSec=3', 'TimeoutStopSec=20', 'LimitNOFILE=1024', 'LimitCORE=0', 'LimitFSIZE=268435456',
         'WorkingDirectory=/state/workspace', 'StandardOutput=journal', 'StandardError=journal',
         'Environment=HOME=/state/home HERMES_HOME=/state/hermes '
         'HERMES_WEBUI_STATE_DIR=/state/webui HERMES_WEBUI_DEFAULT_WORKSPACE=/state/workspace '
@@ -183,6 +188,8 @@ def ensure_worker(principal_id):
     fd = os.open(lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
+        if account_allowed(principal_id):
+            remember_principal(principal_id)
         path = socket_directory(wid) / 'http.sock'
         if _health(path):
             return str(path)
@@ -281,6 +288,107 @@ def _containment():
         raise RuntimeError('filesystem containment failed: ' + json.dumps(evidence))
 
 
+def account_allowed(principal_id):
+    """Read canonical role/enabled metadata only; never keys or customer content."""
+    try:
+        connection = sqlite3.connect('file:' + str(ACCOUNTS) + '?mode=ro', uri=True, timeout=2)
+        try:
+            row = connection.execute('SELECT role,enabled FROM users WHERE id=?', (principal_id,)).fetchone()
+        finally:
+            connection.close()
+        return bool(row and row[0] in ('client', 'admin', 'staff') and row[1] == 1)
+    except (sqlite3.Error, OSError):
+        return False
+
+
+def remember_principal(principal_id):
+    _root_only()
+    wid = worker_id(principal_id)
+    _directory(REGISTRY)
+    target = REGISTRY / (wid + '.json')
+    temporary = REGISTRY / (wid + '.tmp')
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as stream:
+        json.dump({'principal_id': principal_id}, stream)
+    temporary.replace(target)
+
+
+def registered_principals():
+    _root_only()
+    if not REGISTRY.exists():
+        return []
+    _directory(REGISTRY)
+    result = []
+    for path in sorted(REGISTRY.glob('nw-*.json')):
+        try:
+            st = path.lstat()
+            if path.is_symlink() or st.st_uid != 0 or st.st_mode & 0o022 or st.st_size > 2048:
+                continue
+            principal = json.loads(path.read_text())['principal_id']
+            if path.stem == worker_id(principal):
+                result.append(principal)
+        except (ValueError, KeyError, OSError, TypeError):
+            continue
+    return result
+
+
+def watch_workers():
+    """Boot recovery and bounded disabled-account shutdown, owned by the broker."""
+    _root_only()
+    _directory(RUN)
+    fd = os.open(RUN / 'scheduler-watch.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        while True:
+            for principal in registered_principals():
+                try:
+                    if account_allowed(principal):
+                        ensure_worker(principal)
+                    else:
+                        stop_worker(principal)
+                except Exception as error:
+                    print('tenant supervisor check failed: ' + type(error).__name__, file=sys.stderr, flush=True)
+            time.sleep(10)
+    finally:
+        os.close(fd)
+
+
+def gateway_command(wid):
+    state_path(wid)
+    return [PYTHON, '-I', '-B', MODULE, '_gateway', wid]
+
+
+def supervise_gateway(wid, stop_event):
+    """Same sandbox, same client UID/home. No owner runtime or inherited root env."""
+    delay = 3
+    while not stop_event.is_set():
+        child = None
+        try:
+            child = subprocess.Popen(gateway_command(wid), stdin=subprocess.DEVNULL)
+            started = time.monotonic()
+            while not stop_event.wait(1):
+                if child.poll() is not None:
+                    break
+            if time.monotonic() - started > 60:
+                delay = 3
+        except OSError as error:
+            print('tenant gateway launch failed: ' + type(error).__name__, file=sys.stderr, flush=True)
+        finally:
+            if child is not None and child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait(timeout=5)
+        if stop_event.wait(delay):
+            return
+        delay = min(60, delay * 2)
+
+
 def _serve(wid):
     if os.geteuid() == 0:
         raise PermissionError('refusing root native worker')
@@ -320,19 +428,33 @@ def _serve(wid):
                 raise PermissionError('only the root authenticated broker may connect')
             return client, ('127.0.0.1', 0)
 
+    gateway_stop = threading.Event()
+    threading.Thread(target=supervise_gateway, args=(wid, gateway_stop), daemon=True, name='tenant-gateway-supervisor').start()
     path = '/ipc/http.sock'
     Path(path).unlink(missing_ok=True)
     native._ignore_sigpipe()
-    with UnixNativeServer(path, native.Handler) as server:
-        server.serve_forever(poll_interval=.25)
+    try:
+        with UnixNativeServer(path, native.Handler) as server:
+            server.serve_forever(poll_interval=.25)
+    finally:
+        gateway_stop.set()
 
 
 def main():
-    if len(sys.argv) != 3 or sys.argv[1] not in ('ensure', '_serve'):
+    if len(sys.argv) != 3 or sys.argv[1] not in ('ensure', '_serve', '_gateway', 'watch'):
         print('usage: native_workspace.py ensure <canonical-principal-id>', file=sys.stderr)
         return 2
     try:
-        if sys.argv[1] == '_serve':
+        if sys.argv[1] == 'watch':
+            watch_workers()
+        elif sys.argv[1] == '_gateway':
+            state_path(sys.argv[2])
+            if os.geteuid() == 0: raise PermissionError('refusing root tenant gateway')
+            sys.path.insert(0, ENGINE)
+            from gateway.run import main as gateway_main
+            sys.argv = [MODULE]
+            gateway_main()
+        elif sys.argv[1] == '_serve':
             _serve(sys.argv[2])
         else:
             with contextlib.redirect_stdout(sys.stderr):
