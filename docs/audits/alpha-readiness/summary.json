@@ -1,0 +1,42 @@
+{
+  "main_sha": "504e3934ce73c20233d386c498df14eef35d505a",
+  "snapshot_files": 2686,
+  "full_repo_tracked_files": 23400,
+  "python_syntax_files": 2080,
+  "python_syntax_errors": 0,
+  "javascript_syntax_files": 109,
+  "javascript_syntax_errors": 0,
+  "ruff_runtime_findings": 0,
+  "passed_test_cases": 73,
+  "passed_test_suites": 13,
+  "unimportable_test_suites": [
+    "test_subscriptions.py"
+  ],
+  "dirty_files_preserved": true,
+  "secret_findings": [
+    {
+      "path": "webui/tests/test_issue5204_redactor_memoization_contract.py",
+      "line": 12,
+      "kind": "github_token",
+      "test_or_fixture": true,
+      "classification": "synthetic token/redaction fixture"
+    },
+    {
+      "path": "webui/tests/test_security_redaction.py",
+      "line": 41,
+      "kind": "github_token",
+      "test_or_fixture": true,
+      "classification": "synthetic token/redaction fixture"
+    },
+    {
+      "path": "webui/tests/test_3866_project_context_memory_section.py",
+      "line": 109,
+      "kind": "github_token",
+      "test_or_fixture": true,
+      "classification": "synthetic token/redaction fixture"
+    }
+  ],
+  "release_blocked": true,
+  "paid_model_or_subscription_calls": 0,
+  "release_tag_created": false
+}

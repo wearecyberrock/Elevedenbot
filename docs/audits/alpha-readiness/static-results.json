@@ -1,0 +1,61 @@
+{
+  "python": {
+    "checked": 2080,
+    "errors": []
+  },
+  "javascript": {
+    "checked": 109,
+    "errors": []
+  },
+  "secrets": [
+    {
+      "path": "webui/tests/test_issue5204_redactor_memoization_contract.py",
+      "line": 12,
+      "kind": "github_token",
+      "test_or_fixture": true
+    },
+    {
+      "path": "webui/tests/test_security_redaction.py",
+      "line": 41,
+      "kind": "github_token",
+      "test_or_fixture": true
+    },
+    {
+      "path": "webui/tests/test_3866_project_context_memory_section.py",
+      "line": 109,
+      "kind": "github_token",
+      "test_or_fixture": true
+    }
+  ],
+  "patterns": [
+    {
+      "path": "webui/api/updates.py",
+      "line": 588,
+      "kind": "dynamic_exec"
+    },
+    {
+      "path": "webui/api/updates.py",
+      "line": 589,
+      "kind": "dynamic_exec"
+    },
+    {
+      "path": "webui/api/upload.py",
+      "line": 139,
+      "kind": "dynamic_exec"
+    },
+    {
+      "path": "webui/scripts/benchmark_redaction_assignments.py",
+      "line": 33,
+      "kind": "dynamic_exec"
+    }
+  ],
+  "excluded_paths": [
+    ".venv",
+    "__pycache__",
+    "build",
+    "dist",
+    "node_modules",
+    "vendor"
+  ],
+  "ruff": []
+}

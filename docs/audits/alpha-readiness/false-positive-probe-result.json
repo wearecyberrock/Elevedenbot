@@ -1,0 +1,8 @@
+{
+  "probe_file": "controlplane/tests/probe_subscription_agent.py",
+  "line": 39,
+  "test_contains_only_user_message": true,
+  "existing_success_predicate_returns": true,
+  "assistant_completion_present": false,
+  "provider_called": false
+}

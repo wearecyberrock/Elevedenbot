@@ -1,0 +1,19 @@
+======================================================================
+ERROR: test_subscriptions (unittest.loader._FailedTest.test_subscriptions)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_subscriptions
+Traceback (most recent call last):
+  File "/opt/assimilis/runtime/hermes-release/tools/python-3.14.7+20260901-linux-x64/lib/python3.14/unittest/loader.py", line 433, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "/opt/assimilis/runtime/hermes-release/tools/python-3.14.7+20260901-linux-x64/lib/python3.14/unittest/loader.py", line 374, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "/audit/source/controlplane/tests/test_subscriptions.py", line 5, in <module>
+    from shared_ledger import Ledger
+ModuleNotFoundError: No module named 'shared_ledger'
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (errors=1)

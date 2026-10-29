@@ -1,0 +1,7 @@
+{
+  "fixture_only": true,
+  "network_disabled": true,
+  "write_succeeded": false,
+  "error_type": "OSError",
+  "errno": 30
+}

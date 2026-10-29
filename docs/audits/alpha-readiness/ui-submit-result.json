@@ -1,0 +1,8 @@
+{
+  "check": "creator_shared_access_form_submit",
+  "configure_requests_sent": 0,
+  "error": "api is not a function",
+  "blocking": true,
+  "fixture_only": true,
+  "paid_calls": 0
+}
