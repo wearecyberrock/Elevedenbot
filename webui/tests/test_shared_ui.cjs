@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const puppeteer=require('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer');
-const SCRIPT=__dirname+'/assimilis-shared-models.js';
+const SCRIPT=__dirname+'/../static/assimilis-shared-models.js';
 async function page(){const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});return browser;}
 test('shared password flow preserves draft, selects explicit custom provider and never exposes keys',async()=>{
  const browser=await page();
