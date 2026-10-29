@@ -11,8 +11,17 @@ BANNED={'openrouter','openai-api','anthropic','gemini','deepseek'}
 
 def value(obj,key,default=None):return obj.get(key,default) if isinstance(obj,dict) else getattr(obj,key,default)
 
+def configure_persistence():
+ import os
+ if os.environ.get('ASSIMILIS_AUTH_PERSIST_SOCKET'):
+  sys.path.insert(0,ENGINE)
+  from hermes_cli import auth
+  from shared_auth_persistence import install
+  install(auth,os.environ['ASSIMILIS_AUTH_PERSIST_SOCKET'])
+
 def native_models():
  sys.path.insert(0,ENGINE)
+ configure_persistence()
  from hermes_cli.auth import _load_auth_store
  from hermes_cli.models import provider_model_ids
  from hermes_cli.config import load_config_readonly
@@ -33,6 +42,9 @@ def native_models():
 
 def native_factory(provider,model):
  sys.path.insert(0,ENGINE)
+ # Install only in the explicitly configured broker process, before native clients
+ # import the save function. Owner CLI/WebUI runtimes remain untouched.
+ configure_persistence()
  from agent.auxiliary_client import resolve_provider_client
  return resolve_provider_client(provider,model=model)
 

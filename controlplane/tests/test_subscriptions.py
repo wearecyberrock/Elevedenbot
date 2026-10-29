@@ -1,7 +1,7 @@
 import sys,tempfile,sqlite3,unittest,concurrent.futures
 from pathlib import Path
 from types import SimpleNamespace as N
-sys.path.insert(0,str(Path(__file__).parent))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from shared_ledger import Ledger
 from shared_subscriptions import Subscriptions
 class SubscriptionTests(unittest.TestCase):

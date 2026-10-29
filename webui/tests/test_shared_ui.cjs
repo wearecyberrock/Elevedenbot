@@ -21,5 +21,8 @@ test('creator panel lists both paid-API and subscription models with a separate 
  const groups=await p.$$eval('#assimilisSharedModels optgroup',gs=>gs.map(g=>g.label));assert.ok(groups.some(g=>/Subscription/i.test(g)));
  const cap=await p.$eval('#assimilisSharedModels input[type=number]',e=>e.value);assert.equal(cap,'20');
  const text=await p.$eval('#assimilisSharedModels',n=>n.innerText);assert.ok(/plan quota|usage consumes/i.test(text),'must disclose subscription quota use');
+ const configure=[];p.on('request',r=>{if(new URL(r.url()).pathname.endsWith('/configure'))configure.push({body:JSON.parse(r.postData()),headers:r.headers()});});
+ await p.type('input[type=password]','Disposable-fixture-password');await p.select('select[multiple]','paid/api-model','oauth/openai-codex/gpt-6.1-sol');await p.$eval('input[type=number]',e=>e.value='7');await p.click('button[type=submit]');await new Promise(r=>setTimeout(r,150));
+ assert.equal(configure.length,1,await p.$eval('#assimilisSharedModels',e=>e.innerText));assert.equal(configure[0].headers['x-assimilis-session'],'creator');assert.deepEqual(configure[0].body.models,['paid/api-model','oauth/openai-codex/gpt-6.1-sol']);assert.equal(configure[0].body.subscription_daily_limit,7);assert.equal(configure[0].body.enabled,true);assert.equal(await p.$eval('input[type=password]',e=>e.value),'');
  }finally{await browser.close();}
 });
