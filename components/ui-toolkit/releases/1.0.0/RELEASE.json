@@ -1,0 +1,45 @@
+{
+  "version": "1.0.0",
+  "status": "approved",
+  "approved_at": "2026-10-28T23:54:14.166821+00:00",
+  "authority": "owner explicitly authorized implementation and approval; exact tested scope only",
+  "scope": {
+    "engines": [
+      "native",
+      "motion",
+      "anime"
+    ],
+    "kokonut": "button/card/alert source-export only",
+    "bklit": "excluded-unconfirmed"
+  },
+  "gates": {
+    "selected_file_scan_complete": true,
+    "npm_integrity_verified": true,
+    "nonroot_network_isolated_browser_tests": true,
+    "native_registry_dispatch": true,
+    "owner_context_denials": true
+  },
+  "files": {
+    "README.md": "c07b23a6d1664c014e37d963f1b4eaae6f8e5354e2985db3bcf551666b3c336c",
+    "assets.json": "90cc0776d14b8b53483ef146b120f3daa2032ab05209a584f2c2bcf180414478",
+    "backend.py": "9e4a11682211d093a91976a801b1055639d02bf73b67b0b2888ff2c7bc6aba72",
+    "cli.py": "1ff8bf7aa7e0e27d6a76451abcef1b707f5b073b96e24e8d0baf170861c9747d",
+    "evidence/browser-result.json": "5f676966a4419952323e1a8eb06df132a14c51223ad177424cf72ba22d01d09e",
+    "evidence/selected-file-scan.json": "0e93fb9ebb4104d7056681a80c24f7275507e85636e556f803353d3bfdf06a4e",
+    "kokonut/LICENSE": "b2e018ad1fd564608cc1ee0c2ad675ce5202c8ed9f5f68e6d09e7b6bc881d5d2",
+    "kokonut/pinned/alert.tsx": "651c750796afec2c8db262239af419f5049222c415aed3baab318b31bed247a5",
+    "kokonut/pinned/button.tsx": "2fdef8458b757f74223a91853177581f2c97b2ee1b62623bed9fe50726629b38",
+    "kokonut/pinned/card.tsx": "8ad48eec6eae8d9da55463d926989c036478ec811d18f690b415159e86f0aa7a",
+    "plugin/__init__.py": "d82e6c5bc5cf5bafe7c33379175d3db6e5833f76239845adda89b20bb47bee20",
+    "plugin/plugin.yaml": "1cbe66625d183d195c2ecaa4be87b275775f1255c1a80c67da520e98159f2e82",
+    "tests/browser_job.cjs": "c3f265767fa6ffb57d4ad0d99ed11f5593f1329db67cbc62d66cce64e4bdcde0",
+    "tests/registry_dispatch.py": "ea15b0d8be5762683455dedb4015472d69d697dfa6322f217706011c207afd7f",
+    "tests/run_browser_sandbox.py": "df2382ef2a9aa1a93b953a4c6563f41203298134f13c0fd98203dce3adfe41e6",
+    "tests/test_backend.py": "875ed1b95fcc4fb618b422dc2b8000122b01baf44416de19dffdc031f90e24f7",
+    "vendor-verified/VENDOR-INTEGRITY.json": "f0025f253c82f23df6faf34e59278cd1e67039bf01faab32ec840a9ece551670",
+    "vendor-verified/anime.umd.min.js": "8d5b3a58a1f64023a04a4cedeef135a2263b18da04b35177ac13438a0bad033b",
+    "vendor-verified/animejs-LICENSE.md": "3f3e835a9952cfc2a6ca836fb95b3257c981f24fa3ef51249055acb09931897b",
+    "vendor-verified/motion-LICENSE.md": "1bf0dc3f7727723e5a032ed12164a47cf92c05204cb1a3485f123c24e2833ed1",
+    "vendor-verified/motion.js": "9d626ab329c703b3fa824651166973900fd425a84b752f2f53411ad85b3e923e"
+  }
+}

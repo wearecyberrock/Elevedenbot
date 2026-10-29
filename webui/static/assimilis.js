@@ -121,17 +121,25 @@
       list.replaceChildren();
       const tools=(data.tools||[]).filter(t=>(t.name+' '+t.desc).toLowerCase().includes(search.value.toLowerCase()));
       for(const t of tools){
-        // Only same-origin, single-segment paths (e.g. /wahgwan, /hes) become links; anything else stays queued.
-        const open=(t.status==='preview'||t.status==='live')&&typeof t.url==='string'&&/^\/[a-z0-9-]+$/.test(t.url);
-        const row=document.createElement(open?'a':'div');row.className='as-tool';
-        if(open){row.href=t.url;row.target='_blank';row.rel='noopener';row.addEventListener('click',closeTools);}else row.setAttribute('aria-disabled','true');
+        // Registry data cannot select arbitrary globals or script URLs. Native tools use this fixed dispatch table.
+        const nativeActions = {
+          'system-map': (window.AssimilisMemory || window.AssimilisSystemMap) && (() => (window.AssimilisMemory || window.AssimilisSystemMap).open()),
+          'carmic': window.AssimilisCarmic && (() => window.AssimilisCarmic.open())
+        };
+        const enabled=t.status==='preview'||t.status==='live';
+        const action=enabled && Object.prototype.hasOwnProperty.call(nativeActions,t.action) && nativeActions[t.action];
+        // Existing external tools remain same-origin, single-segment links only.
+        const open=enabled&&!t.action&&typeof t.url==='string'&&/^\/[a-z0-9-]+$/.test(t.url);
+        const row=document.createElement(action?'button':open?'a':'div');row.className='as-tool';
+        if(action){row.type='button';row.dataset.toolAction=t.action;row.addEventListener('click',()=>{closeTools();action();});}
+        else if(open){row.href=t.url;row.target='_blank';row.rel='noopener';row.addEventListener('click',closeTools);}else row.setAttribute('aria-disabled','true');
         row.innerHTML='<span class="as-tool-icon">'+esc(t.icon)+'</span><span><span>'+esc(t.name)+'</span><span class="as-tool-desc">'+esc(t.desc)+'</span></span><span class="as-tool-badge">'+esc(t.label||t.status)+'</span>';
         list.appendChild(row);
       }
       if(!tools.length){const empty=document.createElement('p');empty.textContent='No matching tools.';list.appendChild(empty);}
     }
     search.addEventListener('input',render);render();
-    const note=document.createElement('p');note.className='as-attrib';note.textContent='Live tools open in a new tab. Queued tools are on the way.';pop.appendChild(note);
+    const note=document.createElement('p');note.className='as-attrib';note.textContent='Live tools open in a new tab. Native workspace tools open here; queued tools remain unavailable.';pop.appendChild(note);
     const close=document.createElement('button');close.type='button';close.textContent='Back to Assimilis';close.addEventListener('click',closeTools);pop.appendChild(close);
     pop.addEventListener('keydown',e=>{
       if(e.key==='Escape'){e.preventDefault();closeTools();return;}
@@ -180,6 +188,11 @@
     });
   }
 
+  function accountPortalURL() {
+    const scope = location.pathname === '/assimilis' || location.pathname.startsWith('/assimilis/') ? 'creator' : 'account';
+    return '/assimilis-account?session=' + scope;
+  }
+
   // Move nodes, never clone them: native inline handlers and listeners survive.
   function initScrollableNavigation() {
     document.querySelectorAll('.rail, .sidebar-nav').forEach(nav => {
@@ -189,7 +202,7 @@
       scroll.className = 'as-nav-scroll';
       nav.prepend(scroll);
       const collect = () => {
-        const nodes = [...nav.children].filter(n => n !== scroll && n !== settings && !n.classList.contains('rail-spacer'));
+        const nodes = [...nav.children].filter(n => n !== scroll && n !== settings && !n.hasAttribute('data-account-portal') && !n.classList.contains('rail-spacer'));
         nodes.forEach(n => scroll.appendChild(n));
       };
       collect();
@@ -232,6 +245,17 @@
         try { button.click(); } finally { nativeSettings = false; }
       }
       action('Settings', 'settings', () => settings(false));
+      const accountLink = document.createElement('a');
+      accountLink.href = accountPortalURL();
+      accountLink.target = '_blank'; accountLink.rel = 'noopener';
+      accountLink.dataset.accountAction = 'account';
+      accountLink.textContent = 'My account & invitations ↗';
+      accountLink.style.cssText = 'display:block;padding:12px;color:inherit';
+      pop.appendChild(accountLink);
+      action('Models & routing', 'model-routing', () => {
+        close();
+        if (window.AssimilisModelRouting) window.AssimilisModelRouting.open(button);
+      });
       action('Agent profiles', 'profiles', () => {
         close();
         const nav = button.closest('.rail, .sidebar-nav');
@@ -251,7 +275,7 @@
       });
       pop.addEventListener('keydown', e => {
         if (e.key !== 'Tab') return;
-        const controls = [...pop.querySelectorAll('button:not(:disabled)')];
+        const controls = [...pop.querySelectorAll('button:not(:disabled), a[href]')];
         const first = controls[0], last = controls.at(-1);
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
@@ -274,6 +298,15 @@
       button.setAttribute('aria-controls', 'assimilisAccountMenu');
       button.setAttribute('aria-expanded', 'false');
       button.dataset.tooltip = 'Profile & settings';
+      const accountTab = document.createElement('a');
+      accountTab.href = accountPortalURL();
+      accountTab.target = '_blank'; accountTab.rel = 'noopener';
+      accountTab.className = button.className;
+      accountTab.dataset.accountPortal = '';
+      accountTab.setAttribute('aria-label', 'My account & invitations (opens a new tab)');
+      accountTab.style.cssText = 'flex-shrink:0;text-decoration:none;display:flex;align-items:center;justify-content:center';
+      const label = document.createElement('span'); label.className = 'as-nav-label'; label.textContent = 'Account';
+      accountTab.appendChild(label); button.after(accountTab);
       button.addEventListener('click', e => {
         if (nativeSettings) return;
         e.preventDefault(); e.stopImmediatePropagation(); open(button);

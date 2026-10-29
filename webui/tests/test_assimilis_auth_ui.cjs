@@ -40,12 +40,23 @@ async function fixture({role='client', width=1280, anonymous=false, fail={}, use
   const fill=async(selector,value)=>{await page.waitForSelector(selector,{timeout:2000}); await page.$eval(selector,(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));},value);};
   return {page,calls,errors,requests,open,wait,fill,close:()=>page.close()};
 }
+for (const session of ['creator','account']) test(`account portal binds ${session} for reads and sign-out`,async()=>{
+ const f=await fixture({role:session==='creator'?'developer':'admin'});try{
+ await f.page.goto(`https://fixture.test/assimilis-account?session=${session}`,{waitUntil:'networkidle0'});
+ await f.wait(()=>!document.getElementById('account-panel').hidden);
+ assert.equal(f.calls[0].headers['x-assimilis-session'],session);
+ assert.equal(await f.page.$eval('#open-dashboard',e=>e.getAttribute('href')),session==='creator'?'/assimilis/':'/assimilis-client/');
+ await f.page.click('#logout');await f.wait(()=>location.pathname==='/assimilis-login');
+ assert.ok(f.calls.length>=2);
+ for(const call of f.calls) assert.equal(call.headers['x-assimilis-session'],session,call.endpoint+' must not silently select another cookie');
+ }finally{await f.close();}
+});
 for(const role of ['developer','admin','client','staff']) test(`sign in routes trusted ${role} only`,async()=>{
  const f=await fixture({role}); try {
  await f.open('login'); await f.fill('#username','fixture-user'); await f.fill('#password','fixture-password-123'); await f.page.click('#submit');
  await sleep(150); assert.equal(f.calls[0]?.endpoint,'login','must use the new session API');
  await f.wait(()=>location.pathname!=='/assimilis-login');
- assert.equal(new URL(f.page.url()).pathname,{developer:'/assimilis/',staff:'/assimilis-account'}[role]||'/assimilis-app');
+ assert.equal(new URL(f.page.url()).pathname,{developer:'/assimilis/'}[role]||'/assimilis-client/','every non-creator role opens the same native dashboard');
  assert.deepEqual(f.calls.slice(0,2).map(x=>x.endpoint),['login','me']);
  assert.deepEqual(f.calls[0].body,{username:'fixture-user',password:'fixture-password-123'});
  assert.equal(f.calls[1].headers['x-assimilis-session'],role==='developer'?'creator':'account','asks about the cookie just set');
@@ -65,7 +76,7 @@ test('invitation registration is redeemed only with full details then signs in',
  assert.deepEqual(f.calls[0].body,{token:'fixture-registration-key',username:'new-user',password:'fixture-password-123',display_name:'New user'});
  assert.equal(f.calls[0].endpoint,'register'); assert.equal(await f.page.$eval('#invite-token',e=>e.value),'');
  assert.equal(await f.page.$eval('#username',e=>e.value),'new-user');
- await f.fill('#password','fixture-password-123'); await f.page.click('#submit'); await f.wait(()=>location.pathname==='/assimilis-app');
+ await f.fill('#password','fixture-password-123'); await f.page.click('#submit'); await f.wait(()=>location.pathname==='/assimilis-client/');
  assert.equal(f.errors.length,0);
  }finally{await f.close();}
 });
@@ -97,7 +108,8 @@ for(const role of ['developer','admin','client','staff','unknown']) test(`accoun
  assert.equal(await f.page.$eval('#team-panel',e=>e.hidden),role!=='client','only business owners see their team panel');
  assert.equal(await f.page.$$eval('a[href="/assimilis/"]',es=>es.filter(e=>e.getClientRects().length).length),role==='developer'?1:0);
  assert.match(await f.page.$eval('#runtime-status',e=>e.textContent),/own private sandbox/i);
- assert.equal(await f.page.$eval('#open-dashboard',e=>e.getAttribute('href')),'/assimilis-app');
+ assert.equal(await f.page.$eval('#open-dashboard',e=>e.getAttribute('href')),'/assimilis-client/');
+ assert.equal(await f.page.$eval('#open-classic',e=>e.getAttribute('href')),'/assimilis-app');
  assert.equal(f.calls[0].endpoint,'me'); assert.equal(f.errors.length,0);
  await f.page.click('#logout'); await f.wait(()=>location.pathname==='/assimilis-login');
  const call=f.calls.find(x=>x.endpoint==='logout'); assert.equal(call.method,'POST'); assert.deepEqual(call.body,{});
@@ -156,8 +168,8 @@ test('sign in ignores untrusted browser role and return URL',async()=>{
  const f=await fixture({role:'staff'});try{
  await f.page.goto('https://fixture.test/assimilis-login?return=https://example.invalid/&role=developer',{waitUntil:'networkidle0'});
  await f.page.evaluate(()=>{localStorage.setItem('role','developer');});
- await f.fill('#username','fixture-user');await f.fill('#password','fixture-password-123');await f.page.click('#submit');await f.wait(()=>location.pathname==='/assimilis-account');
- assert.equal(new URL(f.page.url()).origin,'https://fixture.test');assert.equal(await f.page.$eval('#creator-panel',e=>e.hidden),true);
+ await f.fill('#username','fixture-user');await f.fill('#password','fixture-password-123');await f.page.click('#submit');await f.wait(()=>location.pathname==='/assimilis-client/');
+ assert.equal(new URL(f.page.url()).origin,'https://fixture.test');assert.notEqual(new URL(f.page.url()).pathname,'/assimilis/');
  }finally{await f.close();}
 });
 test('successful empty logout and revoke responses are accepted',async()=>{

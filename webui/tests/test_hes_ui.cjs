@@ -150,7 +150,7 @@ test('onboarding wizard validates each step, covers every question type and post
  } finally {await page.close();}
 });
 
-test('Status Window shows level, ranks, radars, locked stats and the phase-2 materials bar', async () => {
+test('Status Window shows level, ranks, radars and actual wealth assessment state', async () => {
  const {page, calls} = await fixture({onboarded: true, name: '<b>Shak</b>'});
  try {
   await ready(page);
@@ -163,12 +163,13 @@ test('Status Window shows level, ranks, radars, locked stats and the phase-2 mat
   assert.equal(await text(page, '#ap'), '1');
   assert.equal(await page.$$eval('svg.radar', es => es.length), 4);
   assert.equal(await text(page, '[data-branch="mind"] h3'), 'Mind / Soul');
-  assert.equal(await page.$$eval('.stat.unassessed', es => es.length), 3);
+  assert.equal(await page.$$eval('.stat.unassessed', es => es.length), 4);
   assert.match(await text(page, '[data-stat="flesh.combat"]'), /LOCKED/);
   assert.equal(await text(page, '[data-stat="flesh.strength"] .delta'), '▲0.4');
   assert.equal(await text(page, '[data-stat="flesh.endurance"] .delta'), '▼0.2');
-  assert.equal(await page.$eval('[data-branch="materials"]', e => e.classList.contains('locked')), true);
-  assert.match(await text(page, '[data-branch="materials"]'), /phase 2/);
+  assert.equal(await page.$eval('[data-branch="materials"]', e => e.classList.contains('locked')), false);
+  assert.doesNotMatch(await text(page, '[data-branch="materials"]'), /phase 2/i);
+  assert.match(await text(page, '[data-stat="materials.wealth"]'), /Wealth[\s\S]*unassessed/);
   assert.equal(await page.$$eval('#recent-feed li', es => es.length), 2);
   assert.match(await text(page, '#status-window'), /Today's quests 1 \/ 4/);
  } finally {await page.close();}
@@ -222,6 +223,28 @@ test('quests show the daily panel, hide secrets and check off a quest manually',
   await page.click('[data-mission="d-pushups"] .done-btn');
   await page.waitForSelector('[data-mission="d-pushups"].status-done');
   assert.deepEqual(writes(calls), [['POST', 'hes/missions/d-pushups/done', {}]]);
+ } finally {await page.close();}
+});
+
+test('failed daily quest is visibly red, says Failed and cannot be completed', async () => {
+ const {page, state} = await fixture({onboarded: true});
+ try {
+  await ready(page);
+  state.missions.daily[1].status = 'failed';
+  await go(page, 'quests');
+  await page.waitForSelector('[data-mission="d-pushups"].status-failed');
+  const failed = await page.$eval('[data-mission="d-pushups"]', e => ({
+   title: getComputedStyle(e.querySelector('.mission-title')).color,
+   danger: getComputedStyle(document.body).getPropertyValue('--danger').trim(),
+   border: getComputedStyle(e).borderLeftWidth,
+   label: e.querySelector('.st-failed').textContent,
+   done: !!e.querySelector('.done-btn')
+  }));
+  assert.equal(failed.title, 'rgb(255, 93, 115)');
+  assert.notEqual(failed.border, '0px');
+  assert.equal(failed.label, 'Failed');
+  assert.equal(failed.done, false);
+  assert.match(await text(page, '#daily-quest > .warn-line'), /Failed/);
  } finally {await page.close();}
 });
 

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carmic</title>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<header>
+  <b class="logo">carmic</b>
+  <input id="search" placeholder="Search tools & skills (Ctrl+K)" autocomplete="off" spellcheck="false">
+  <select id="proj" title="Project"></select><button id="newProj">New</button>
+  <span class="sep"></span>
+  <button id="fmt" title="Switch vertical / horizontal">9:16</button>
+  <button id="play" title="Play / pause (Space)">▶</button><span id="time">0.00s</span>
+  <span class="sep"></span>
+  <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+  <label class="btn">Import<input id="file" type="file" accept=".png,.jpg,.jpeg,.webp,.psd,.mp3,.wav,.m4a,.ogg" multiple hidden></label>
+  <button id="addText" title="Add a speech bubble that pops and types">+ Bubble</button>
+  <button id="varSel" title="Draw a box over part of an image and pick a styled variation of it">Variations</button>
+  <button id="descSel" title="Context select: box an object and Carmic measures its shape and colours for the AI">Describe</button>
+  <button id="aiSel" title="Draw a box on the stage, then tell the AI what to change there (empty = cut that part into its own layer)">AI select</button>
+  <button id="proof" title="Save a contact sheet of frames for checking">Proof sheet</button>
+  <button id="export">Export MP4</button>
+  <span id="status"></span>
+</header>
+<main>
+  <aside id="layers"></aside>
+  <section id="view"><div id="stagebox"></div></section>
+  <aside id="inspector"></aside>
+</main>
+<footer id="timeline"></footer>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

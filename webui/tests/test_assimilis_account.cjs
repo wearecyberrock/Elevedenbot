@@ -30,6 +30,16 @@ async function harness(run, prefix = '') {
   await run(page, value=>{identity=value;});
  } finally {await browser.close();}
 }
+for (const prefix of ['/assimilis','/assimilis-client']) test(`direct account tab binds session for ${prefix}`,()=>harness(async page=>{
+ const expected=prefix==='/assimilis'?'creator':'account';
+ const selector='.rail [data-account-portal]';
+ assert.ok(await page.$(selector),'A direct account tab must exist');
+ assert.equal(await page.$eval(selector,e=>e.getAttribute('href')),`/assimilis-account?session=${expected}`);
+ await page.click('.rail [data-panel="settings"]');await page.waitForSelector('#assimilisAccountMenu');
+ assert.equal(await page.$eval('[data-account-action="account"]',e=>e.getAttribute('href')),`/assimilis-account?session=${expected}`);
+ assert.equal(await page.$eval('#msg',e=>e.value),'Unsent fixture draft');
+},prefix));
+
 test('account dialog trusts logged-in user, traps focus, preserves drafts and routes native settings',()=>harness(async (page,setIdentity)=>{
  const open = async selector=>{await page.click(selector);await page.waitForSelector('#assimilisAccountMenu',{timeout:1500});await page.waitForFunction(()=>!document.querySelector('[data-account-user]').textContent.includes('Loading'));};
  const anchor='.rail > [data-panel="settings"]';

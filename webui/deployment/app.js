@@ -13,23 +13,58 @@
  }
  function button(text, cls) {const b = el('button', text, cls); b.type = 'button'; return b;}
  async function api(path, method = 'GET', body) {
-  const response = await fetch(base + path, {method, credentials: 'same-origin', cache: 'no-store', headers: {'Content-Type': 'application/json'},
+  const response = await fetch(base + path, {method, credentials: 'same-origin', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Assimilis-Session': 'account'},
    ...(body === undefined ? {} : {body: JSON.stringify(body)})});
   if (response.status === 401) {location.replace('/assimilis-login'); throw Error('Please sign in again.');}
   let data = {}; try {data = await response.json();} catch {}
   if (!response.ok) {const error = Error(typeof data.error === 'string' ? data.error : 'Request failed (' + response.status + ').'); error.status = response.status; throw error;}
   return data;
  }
+ function fileDownload(name, cls) {
+  const b = button(name, cls); b.dataset.filename = name;
+  b.onclick = async () => {
+   b.disabled = true;
+   try {
+    const response = await fetch(base + 'assimilis/agent/files/' + encodeURIComponent(name), {credentials:'same-origin',cache:'no-store',headers:{'X-Assimilis-Session':'account'}});
+    if (response.status === 401) {location.replace('/assimilis-login'); throw Error('Please sign in again.');}
+    if (!response.ok) throw Error('File download failed (' + response.status + ').');
+    const url = URL.createObjectURL(await response.blob());
+    const a = el('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+   } catch (error) {report(error);} finally {b.disabled = false;}
+  };
+  return b;
+ }
  function report(error) {$('error').textContent = error?.message || String(error); setTimeout(() => {$('error').textContent = '';}, 8000);}
 
  // ---- Navigation ----
  const loaders = {chat: () => loadChat(true), connect: loadConnect, tools: loadTools, mcp: renderMcp, schedules: loadSchedules, payments: renderPayments, model: renderModel};
- function show(view) {
+ const menu = $('dashboard-menu'), settingsDialog = $('dashboard-settings-dialog');
+ function closeMenu() {document.body.classList.remove('menu-open'); menu.setAttribute('aria-expanded', 'false'); $('dashboard-dismiss').hidden = true;}
+ menu.onclick = () => {const open = !document.body.classList.contains('menu-open'); document.body.classList.toggle('menu-open', open); menu.setAttribute('aria-expanded', String(open)); $('dashboard-dismiss').hidden = !open;};
+ $('dashboard-dismiss').onclick = closeMenu;
+ document.addEventListener('keydown', event => {if (event.key === 'Escape' && !settingsDialog.open) closeMenu();});
+ $('dashboard-refresh').onclick = () => loadChat(true);
+ $('dashboard-conversation').onclick = () => show('chat');
+ $('dashboard-model').onclick = () => show('model');
+ $('dashboard-mcp').onclick = () => show('mcp');
+ $('dashboard-settings').onclick = () => {settingsDialog.showModal();};
+ $('dashboard-settings-close').onclick = () => settingsDialog.close();
+ settingsDialog.addEventListener('close', () => $('dashboard-settings').focus());
+ settingsDialog.addEventListener('click', event => {if (event.target === settingsDialog) {const r = settingsDialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) settingsDialog.close();}});
+ $('dashboard-settings-actions').onclick = event => {const b = event.target.closest('[data-view]'); if (b) {settingsDialog.close(); show(b.dataset.view);}};
+ $('dashboard-signout').onclick = async () => {try {await api('logout', 'POST', {}); location.replace('/assimilis-login');} catch (error) {report(error);}};
+ function closeFiles() {document.body.classList.remove('files-open'); $('dashboard-files').setAttribute('aria-expanded', 'false');}
+ $('dashboard-files').onclick = () => {const open = !document.body.classList.contains('files-open'); document.body.classList.toggle('files-open', open); $('dashboard-files').setAttribute('aria-expanded', String(open));};
+ $('workspace-close').onclick = closeFiles;
+ $('conversation-search').addEventListener('input', () => {if (document.body.dataset.view !== 'chat') show('chat', {keepNavigation:true}); else renderChat();});
+ function show(view, {keepNavigation = false} = {}) {
   if (!loaders[view]) view = 'chat';
   document.body.dataset.view = view;
   for (const b of document.querySelectorAll('#nav [data-view]')) {if (b.dataset.view === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');}
   try {sessionStorage.setItem('assimilis.view', view); history.replaceState(null, '', '#' + view);} catch {}
-  loaders[view]();
+  if (!keepNavigation) closeMenu();
+  Promise.resolve(loaders[view]()).catch(report);
  }
  $('nav').addEventListener('click', event => {const b = event.target.closest('[data-view]'); if (b) show(b.dataset.view);});
 
@@ -54,11 +89,18 @@
    }
    log.append(hello);
   }
-  for (const m of messages) {
+  const query = $('conversation-search').value.trim().toLocaleLowerCase();
+  const visible = messages.filter(m => !query || String(m.text).toLocaleLowerCase().includes(query));
+  if (query && !visible.length) log.append(el('p', 'No matching messages.', 'muted'));
+  for (const m of visible) {
    const bubble = el('div', undefined, 'message ' + (m.role === 'user' ? 'out' : 'in')); bubble.append(el('div', m.text, 'text'));
-   for (const name of m.files || []) {const a = el('a', '⬇ ' + name, 'file'); a.href = base + 'assimilis/agent/files/' + encodeURIComponent(name); a.setAttribute('download', name); bubble.append(a);}
+   for (const name of m.files || []) bubble.append(fileDownload(name, 'file'));
    log.append(bubble);
   }
+  const files = $('workspace-files'); files.replaceChildren();
+  for (const name of new Set(messages.flatMap(m => m.files || []))) files.append(fileDownload(name, 'workspace-file'));
+  if (!files.childElementCount) files.append(el('p', 'No files yet. Ask Assimilis to create a document, spreadsheet or presentation.', 'muted'));
+  $('conversation-preview').textContent = messages.length ? String(messages[messages.length - 1].text).slice(0, 80) : 'Your ongoing conversation';
   if (waiting) log.append(el('div', 'Assimilis is working on it…', 'thinking'));
   if (atBottom || waiting) log.scrollTop = log.scrollHeight;
   $('agent-send').disabled = waiting;
@@ -370,12 +412,30 @@
   box.append(keys, el('p', 'ChatGPT needs no key: sign in under Connect. Keys are encrypted and never shown again.', 'muted'));
  }
 
+ // ---- Quick chat: move one live composer; never clone handlers ----
+ const chatContent = $('chat-content'), quickDialog = $('quick-chat-dialog');
+ $('quick-chat-open').onclick = () => {
+  $('quick-chat-slot').append(chatContent); quickDialog.showModal(); $('agent-text').focus();
+  loadChat();
+ };
+ $('quick-chat-close').onclick = () => quickDialog.close();
+ quickDialog.addEventListener('close', () => {$('chat-home').append(chatContent); $('quick-chat-open').focus();});
+ quickDialog.addEventListener('click', event => {
+  const r = quickDialog.getBoundingClientRect();
+  if (event.target === quickDialog && (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom)) quickDialog.close();
+ });
+
  // ---- Start ----
  (async () => {
   try {
    const data = await api('me'); user = data.user;
    if (!user || !['developer', 'admin', 'client'].includes(user.role)) {location.replace('/wahgwan'); return;}
    $('who').textContent = user.username + (user.tenant_id ? ' · ' + user.tenant_id : '');
+   $('account-status').textContent = user.status || user.role;
+   $('dashboard-account').textContent = user.username;
+   $('dashboard-role').textContent = user.status || user.role;
+   $('dashboard-tenant').textContent = user.tenant_id || 'Personal workspace';
+   $('dashboard-scope').textContent = user.tenant_id ? 'Business · ' + user.tenant_id : 'Private workspace';
    $('creator-link').hidden = user.role !== 'developer';
    // HES link only when the server confirms HES for this account (403 = refused role, 404 = not switched on).
    api('hes/status').then(() => {$('hes-link').hidden = false;}, () => {});

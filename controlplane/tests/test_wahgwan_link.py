@@ -432,12 +432,36 @@ class OwnerLineTests(LinkEngineTests):
         fake.write(type='inbound', account=self.account['id'],
                    message=dict(id=identifier, number='+18765550100', text=text, timestamp=int(time.time()), self=True))
 
+    def test_owner_bridge_keys_are_scoped_to_trusted_creator_id(self):
+        from unittest import mock
+        bridge = dict(GOOGLE_BRIDGE_URL='https://script.google.com/fixture', GOOGLE_BRIDGE_TOKEN='fixture-token')
+        for name, value in dict(bridge, NOTION_API_KEY='not-for-owner', HERMES_HOME='/wrong').items():
+            if name != 'HERMES_HOME':
+                self.store.save_tool_key(self.client, name, value)
+        channel = mock.Mock()
+        channel.request.return_value = dict(ok=True)
+        self.service.owner_channel = channel
+        self.addCleanup(setattr, self.service, 'owner_channel', None)
+        self.service.owner_agent('owner_turn', actor=self.client, text='status', who='any display name')
+        payload = channel.request.call_args.args[0]
+        self.assertEqual(payload['tool_env'], bridge)
+        self.assertNotIn('actor', payload)
+        admin = self.store.create_user(self.client, dict(username='adminfixture', role='admin', password='Fixture-password-only'))
+        for actor in (admin, dict(self.client, id=admin['id']), None):
+            with mock.patch.object(self.store, 'tool_env', side_effect=AssertionError('must not read vault')):
+                self.service.owner_agent('owner_turn', actor=actor, text='status', who='SHAKIRCREATOR', tool_env=bridge)
+            self.assertNotIn('tool_env', channel.request.call_args.args[0])
+        self.service.owner_agent('customer_turn', actor=self.client, tool_env=bridge)
+        self.assertNotIn('tool_env', channel.request.call_args.args[0])
+
     def test_self_chat_goes_to_the_owner_agents_and_the_answer_comes_back(self):
+        self.store.save_tool_key(self.client, 'GOOGLE_BRIDGE_TOKEN', 'fixture-token')
         agents = self.owner(lambda m: dict(ok=True, engine='claude', text='All services are up.', failed=['hermes: quota', 'agy: timeout']))
         fake = self.link()
         self.own(fake, 'hey Eden how are the servers?', 'self-1')
         wait(lambda: fake.sent)
         [request] = agents.inferred
+        self.assertEqual(request.get('tool_env'), {'GOOGLE_BRIDGE_TOKEN': 'fixture-token'})
         self.assertEqual((request['type'], request['text'], request['who'], request['act']), ('owner_turn', 'how are the servers?', 'SHAKIRCREATOR', False))
         self.assertEqual(fake.sent[0]['to'], '18765550100')
         self.assertEqual(fake.sent[0]['text'], 'Assimilis · All services are up.')
@@ -453,17 +477,31 @@ class OwnerLineTests(LinkEngineTests):
         time.sleep(0.4)
         self.assertEqual(len(agents.inferred), 1)
 
+    def test_hes_free_text_supplies_trusted_actor_to_owner_bridge(self):
+        from unittest import mock
+        self.store.save_tool_key(self.client, 'GOOGLE_BRIDGE_TOKEN', 'fixture-token')
+        agents = self.owner(lambda m: dict(ok=True, engine='hermes', text='Logged.'))
+        with mock.patch.object(self.service, 'hes_context', return_value='HES contract'), mock.patch.object(
+                self.service, 'hes_reply', return_value='Logged.'):
+            req = self.service.hes_free_text(self.client, 'an unusual log')
+            wait(lambda: self.service.hes_jobs[req]['status'] != 'running')
+        self.assertEqual(self.service.hes_jobs[req]['status'], 'done')
+        self.assertEqual(agents.inferred[0].get('tool_env'), {'GOOGLE_BRIDGE_TOKEN': 'fixture-token'})
+        self.assertFalse(agents.inferred[0]['act'])
+
     def test_system_requests_wait_for_approval_in_the_workspace(self):
         agents = self.owner(lambda m: dict(ok=True, engine='hermes', text='Restarted.'))
         fake = self.link()
         self.own(fake, 'restart the webui service', 'self-2')
         wait(lambda: fake.sent)
-        self.assertIn('Approve it in Wha Gwan', fake.sent[0]['text'])
+        self.assertIn('Reply approve or yes to proceed, or no to stop.', fake.sent[0]['text'])
+        self.assertNotIn('Approve it in Wha Gwan', fake.sent[0]['text'])
         self.assertEqual(agents.inferred, [], 'nothing runs before approval')
         [waiting] = self.service.owner_requests_response(self.client, 'GET', None, {})[1]['requests']
         self.assertEqual((waiting['text'], waiting['status']), ('restart the webui service', 'waiting'))
         self.service.owner_requests_response(self.client, 'POST', waiting['id'], {'approve': True})
         wait(lambda: len(fake.sent) == 2)
+        self.assertEqual(agents.inferred[0].get('tool_env'), {})
         self.assertEqual((agents.inferred[0]['act'], fake.sent[1]['text']), (True, 'Assimilis · Restarted.'))
         with self.assertRaises(ValueError):
             self.service.owner_requests_response(self.client, 'POST', waiting['id'], {'approve': True})
@@ -723,6 +761,40 @@ class AgentTests(LinkEngineTests):
         self.assertEqual(self.service.agent_response(self.client, 'GET', 'agent/google', {}, {})[1]['google']['configured'], True)
         self.service.agent_response(creator, 'DELETE', 'agent/google-client', {}, {})
         self.assertIsNone(self.service.google_client())
+
+    def test_google_disconnect_invalidates_only_same_workspace_pending_states(self):
+        from unittest import mock
+        self.service.google_client_path = str(self.path.parent / 'google-client.json')
+        Path(self.service.google_client_path).write_text(json.dumps(dict(client_id='fixture', client_secret='fixture')))
+        now = time.time()
+        scope = self.hub._scope(self.client)
+        other_scope = self.hub._scope(self.store.developer())
+        self.service.google_pending = {
+            'mine': dict(user=self.client['id'], scope=scope, verifier='v', expires=now + 600),
+            'coworker': dict(user='someone-else', scope=scope, verifier='v', expires=now + 600),
+            'other': dict(user=self.store.creator_id, scope=other_scope, verifier='v', expires=now + 600)}
+        with mock.patch.object(self.service, 'runner', return_value=dict(ok=True)) as runner:
+            status, data = self.service.google_response(self.client, 'POST', 'disconnect', {})
+            self.assertEqual((status, data['google']['connected']), (200, False))
+            self.assertEqual(set(self.service.google_pending), {'other'})
+            with self.assertRaises(PermissionError):
+                self.service.google_response(self.client, 'POST', 'finish', dict(code='fixture', state='mine'))
+            self.assertEqual(runner.call_count, 1)
+
+    def test_google_disconnect_propagates_runner_rejection(self):
+        from unittest import mock
+        self.service.google_client_path = str(self.path.parent / 'google-client.json')
+        Path(self.service.google_client_path).write_text(json.dumps(dict(client_id='fixture', client_secret='fixture')))
+        self.service.google_pending['mine'] = dict(user=self.client['id'], scope=self.hub._scope(self.client), verifier='v', expires=time.time() + 600)
+        with mock.patch.object(self.service, 'runner', return_value=dict(ok=False, error='fixture disconnect failed')):
+            status, data = self.service.google_response(self.client, 'POST', 'disconnect', {})
+        self.assertEqual(status, 502)
+        self.assertEqual(data['google']['error'], 'fixture disconnect failed')
+        self.assertNotIn('connected', data['google'])
+        self.assertNotIn('mine', self.service.google_pending)
+        with mock.patch.object(self.service, 'runner', side_effect=LookupError('runner offline')):
+            with self.assertRaisesRegex(LookupError, 'runner offline'):
+                self.service.google_response(self.client, 'POST', 'disconnect', {})
 
     def test_google_sign_in_is_bound_to_the_person_who_started_it(self):
         from urllib.parse import urlparse, parse_qs

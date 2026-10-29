@@ -1,0 +1,65 @@
+{
+  "coverage": "All promoted adapter, catalog and selected upstream files; static pattern screen only, not proof of harmlessness",
+  "files": [
+    {
+      "path": "assets.json",
+      "sha256": "90cc0776d14b8b53483ef146b120f3daa2032ab05209a584f2c2bcf180414478",
+      "findings": []
+    },
+    {
+      "path": "backend.py",
+      "sha256": "9e4a11682211d093a91976a801b1055639d02bf73b67b0b2888ff2c7bc6aba72",
+      "findings": []
+    },
+    {
+      "path": "cli.py",
+      "sha256": "1ff8bf7aa7e0e27d6a76451abcef1b707f5b073b96e24e8d0baf170861c9747d",
+      "findings": []
+    },
+    {
+      "path": "kokonut/LICENSE",
+      "sha256": "b2e018ad1fd564608cc1ee0c2ad675ce5202c8ed9f5f68e6d09e7b6bc881d5d2",
+      "findings": []
+    },
+    {
+      "path": "kokonut/pinned/alert.tsx",
+      "sha256": "651c750796afec2c8db262239af419f5049222c415aed3baab318b31bed247a5",
+      "findings": []
+    },
+    {
+      "path": "kokonut/pinned/button.tsx",
+      "sha256": "2fdef8458b757f74223a91853177581f2c97b2ee1b62623bed9fe50726629b38",
+      "findings": []
+    },
+    {
+      "path": "kokonut/pinned/card.tsx",
+      "sha256": "8ad48eec6eae8d9da55463d926989c036478ec811d18f690b415159e86f0aa7a",
+      "findings": []
+    },
+    {
+      "path": "plugin/__init__.py",
+      "sha256": "d82e6c5bc5cf5bafe7c33379175d3db6e5833f76239845adda89b20bb47bee20",
+      "findings": []
+    },
+    {
+      "path": "vendor-verified/anime.umd.min.js",
+      "sha256": "8d5b3a58a1f64023a04a4cedeef135a2263b18da04b35177ac13438a0bad033b",
+      "findings": []
+    },
+    {
+      "path": "vendor-verified/animejs-LICENSE.md",
+      "sha256": "3f3e835a9952cfc2a6ca836fb95b3257c981f24fa3ef51249055acb09931897b",
+      "findings": []
+    },
+    {
+      "path": "vendor-verified/motion-LICENSE.md",
+      "sha256": "1bf0dc3f7727723e5a032ed12164a47cf92c05204cb1a3485f123c24e2833ed1",
+      "findings": []
+    },
+    {
+      "path": "vendor-verified/motion.js",
+      "sha256": "9d626ab329c703b3fa824651166973900fd425a84b752f2f53411ad85b3e923e",
+      "findings": []
+    }
+  ]
+}

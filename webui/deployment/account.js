@@ -1,9 +1,12 @@
 'use strict';
 (() => {
  const byId = id => document.getElementById(id);
+ // A selector chooses an existing cookie; only the server grants authority.
+ // Never fall back from an explicit creator/account surface to the other one.
+ const selectedSession = new URLSearchParams(location.search).get('session') === 'creator' ? 'creator' : 'account';
  async function api(endpoint, method = 'GET', body) {
   const response = await fetch('/assimilis-api/v1/' + endpoint, {method, credentials: 'same-origin', cache: 'no-store',
-   headers: {'Content-Type': 'application/json'}, ...(body === undefined ? {} : {body: JSON.stringify(body)})});
+   headers: {'Content-Type': 'application/json', 'X-Assimilis-Session': selectedSession}, ...(body === undefined ? {} : {body: JSON.stringify(body)})});
   if (response.status === 401) { location.replace('/assimilis-login'); throw Error('Please sign in again.'); }
   if (response.status === 204) return {};
   let data; try { data = await response.json(); } catch { throw Error('The server could not complete this request. Please try again.'); }
@@ -138,6 +141,7 @@
    byId('account-tenant').textContent = typeof user.tenant_id === 'string' ? user.tenant_id : 'No business assigned';
    byId('account-status').textContent = typeof user.status === 'string' ? user.status : 'Unknown';
    byId('account-panel').hidden = false;
+   if (selectedSession === 'creator' && user.role === 'developer') byId('open-dashboard').href = '/assimilis/';
    byId('verification-status').textContent = 'Account details verified with the server.';
    if (user.role === 'developer') {
     isCreator = true; byId('creator-panel').hidden = false; await loadInvites();

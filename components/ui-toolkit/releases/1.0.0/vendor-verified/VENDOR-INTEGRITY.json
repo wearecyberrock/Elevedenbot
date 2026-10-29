@@ -1,0 +1,50 @@
+{
+  "motion@14.7.1:motion.js": {
+    "package": "motion",
+    "version": "14.7.1",
+    "member": "package/dist/motion.js",
+    "output": "motion.js",
+    "integrity_sha512": "sha512-o+q7MExUC0RuCUF62HxF9v+fNVX7pUMYZqlyigQJJFAgAsmnnSlAOYeG41hGYkamxFR0rdBA0KXpaBJ28/GGAw==",
+    "shasum_sha1": "605106ace84172255bc804d7e2b924d1c23e4786",
+    "gitHead": "9ba8846b6819172cb829e65a9f46433a4de377ab",
+    "license": "MIT",
+    "sha256": "9d626ab329c703b3fa824651166973900fd425a84b752f2f53411ad85b3e923e",
+    "bytes": 176646
+  },
+  "animejs@4.5.0:anime.umd.min.js": {
+    "package": "animejs",
+    "version": "4.5.0",
+    "member": "package/dist/bundles/anime.umd.min.js",
+    "output": "anime.umd.min.js",
+    "integrity_sha512": "sha512-NQimYX+lz8WaXonGS9zVVoviCIAjONeJayxacUditaivYLqyXgGjFKjuyl0aUUhFKm5MriX9ty1TGovNzoJQWA==",
+    "shasum_sha1": "d0f6f5141cff15629ae02ce3c379a0846784e4d1",
+    "gitHead": "2c9cf8ea00329f6768c7d7902252ed977d75ce42",
+    "license": "MIT",
+    "sha256": "8d5b3a58a1f64023a04a4cedeef135a2263b18da04b35177ac13438a0bad033b",
+    "bytes": 118043
+  },
+  "motion@14.7.1:motion-LICENSE.md": {
+    "package": "motion",
+    "version": "14.7.1",
+    "member": "package/LICENSE.md",
+    "output": "motion-LICENSE.md",
+    "integrity_sha512": "sha512-o+q7MExUC0RuCUF62HxF9v+fNVX7pUMYZqlyigQJJFAgAsmnnSlAOYeG41hGYkamxFR0rdBA0KXpaBJ28/GGAw==",
+    "shasum_sha1": "605106ace84172255bc804d7e2b924d1c23e4786",
+    "gitHead": "9ba8846b6819172cb829e65a9f46433a4de377ab",
+    "license": "MIT",
+    "sha256": "1bf0dc3f7727723e5a032ed12164a47cf92c05204cb1a3485f123c24e2833ed1",
+    "bytes": 1100
+  },
+  "animejs@4.5.0:animejs-LICENSE.md": {
+    "package": "animejs",
+    "version": "4.5.0",
+    "member": "package/LICENSE.md",
+    "output": "animejs-LICENSE.md",
+    "integrity_sha512": "sha512-NQimYX+lz8WaXonGS9zVVoviCIAjONeJayxacUditaivYLqyXgGjFKjuyl0aUUhFKm5MriX9ty1TGovNzoJQWA==",
+    "shasum_sha1": "d0f6f5141cff15629ae02ce3c379a0846784e4d1",
+    "gitHead": "2c9cf8ea00329f6768c7d7902252ed977d75ce42",
+    "license": "MIT",
+    "sha256": "3f3e835a9952cfc2a6ca836fb95b3257c981f24fa3ef51249055acb09931897b",
+    "bytes": 1075
+  }
+}

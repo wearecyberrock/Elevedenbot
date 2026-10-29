@@ -1,0 +1,37 @@
+/* Scoped to the opt-in helper: no global theme or form overrides. */
+#assimilis-help { --ah-bg:var(--panel,#130f17); --ah-ink:var(--ink,#efe8ec); --ah-muted:var(--muted,#b3a7b0); --ah-line:var(--line,#ffffff29); --ah-accent:var(--accent,#ff4963); color:var(--ah-ink); font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif; }
+#assimilis-help { --ah-safe-top:env(safe-area-inset-top,0px); --ah-safe-right:env(safe-area-inset-right,0px); --ah-safe-bottom:env(safe-area-inset-bottom,0px); --ah-safe-left:env(safe-area-inset-left,0px); }
+#assimilis-help *, #assimilis-help *::before, #assimilis-help *::after { box-sizing:border-box; }
+#assimilis-help #assimilis-help-open, #assimilis-help #assimilis-help-move { touch-action:none; user-select:none; cursor:grab; }
+#assimilis-help #assimilis-help-open:active, #assimilis-help #assimilis-help-move:active { cursor:grabbing; }
+#assimilis-help-move { flex:1; min-width:0; }
+#assimilis-help [hidden] { display:none!important; }
+#assimilis-help button, #assimilis-help a { font:inherit; cursor:pointer; border:1px solid var(--ah-line); border-radius:12px; padding:8px 12px; min-height:40px; background:var(--raised,#241d2a); color:var(--ah-ink); text-decoration:none; width:auto; margin:0; }
+#assimilis-help :is(button,a,textarea,[tabindex]):focus-visible { outline:2px solid var(--focus,#ffb5c0); outline-offset:2px; }
+#assimilis-help #assimilis-help-open { position:fixed; z-index:1000; right:max(16px,env(safe-area-inset-right)); bottom:max(16px,env(safe-area-inset-bottom)); border-radius:999px; background:var(--ah-accent); color:#fff; font-weight:700; box-shadow:0 6px 24px #0006; max-width:calc(100vw - 32px); }
+#assimilis-help.ah-has-quick-chat #assimilis-help-open { bottom:calc(76px + env(safe-area-inset-bottom)); }
+#assimilis-help-dialog { color:var(--ah-ink); background:var(--ah-bg); border:1px solid var(--ah-line); border-radius:18px; padding:16px; position:fixed; inset:auto max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) auto; margin:0; width:min(440px,calc(100vw - 24px)); height:min(650px,calc(100vh - 24px)); height:min(650px,calc(100dvh - 24px)); max-width:calc(100vw - 24px); max-height:calc(100dvh - 24px); overflow:hidden; box-shadow:0 16px 64px #0008; }
+#assimilis-help-dialog[open] { display:flex; flex-direction:column; gap:10px; }
+#assimilis-help-dialog::backdrop { background:#0006; }
+#assimilis-help-dialog header { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin:0; flex:none; }
+#assimilis-help-dialog h2 { font-size:18px; line-height:1.2; margin:0; letter-spacing:-.02em; }
+#assimilis-help-dialog header p { margin:4px 0 0; color:var(--ah-muted); font-size:12px; }
+#assimilis-help-dialog .ah-notice { margin:0; font-size:12px; color:var(--ah-muted); flex:none; }
+#assimilis-help-log { flex:1 1 0; min-height:32px; overflow-y:auto; overscroll-behavior:contain; border:1px solid var(--ah-line); border-radius:12px; padding:10px; scrollbar-gutter:stable; }
+#assimilis-help-log p { margin:0 0 12px; padding:10px; background:var(--raised,#241d2a); border-radius:10px; white-space:pre-wrap; overflow-wrap:anywhere; }
+#assimilis-help-log p:last-child { margin-bottom:0; }
+#assimilis-help-topics, #assimilis-help-dialog .ah-handoff { display:flex; gap:6px; flex-wrap:wrap; flex:none; }
+#assimilis-help-topics button, #assimilis-help-dialog .ah-handoff :is(button,a) { font-size:12px; padding:6px 8px; min-height:36px; }
+#assimilis-help-form { margin:0; flex:none; }
+#assimilis-help-form label { display:block; color:var(--ah-muted); margin:0 0 5px; font-size:12px; }
+#assimilis-help-form .ah-compose { display:flex; gap:8px; align-items:stretch; }
+#assimilis-help-input { flex:1; width:100%; min-width:0; min-height:48px; max-height:64px; resize:none; border:1px solid var(--ah-line); border-radius:10px; padding:8px; background:var(--field,#241d2a); color:var(--ah-ink); font:16px/1.3 system-ui,sans-serif; margin:0; }
+@media(max-height:480px) {
+ #assimilis-help-dialog { padding:10px; }
+ #assimilis-help-dialog[open] { gap:5px; }
+ #assimilis-help-dialog h2 { font-size:16px; }
+ #assimilis-help-dialog .ah-notice { font-size:11px; line-height:1.2; }
+ #assimilis-help-input { min-height:40px; height:40px; }
+ #assimilis-help-topics button, #assimilis-help-dialog .ah-handoff :is(button,a) { min-height:30px; padding:4px 7px; }
+}
+@media(prefers-reduced-motion:reduce) { #assimilis-help * { scroll-behavior:auto; } }

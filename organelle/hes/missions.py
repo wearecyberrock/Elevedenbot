@@ -182,7 +182,7 @@ def progress(mission, events, tz, modules=None, settings=None):
     t, key = mission['type'], mission.get('key')
     if t in ('daily', 'penalty'):
         if key == 'wake':
-            return 1 if any(e.get('module') == 'wake' and float(e.get('quantity') or 0) > 0 and e['at'] <= mission['due'] + 60 for e in evs) else 0
+            return 1 if any(e.get('module') == 'wake' and float(e.get('quantity') or 0) > 0 and e['at'] <= mission['due'] for e in evs) else 0
         return round(sum(float(e.get('quantity') or 0) for e in evs if e.get('module') == mission.get('module')), 2)
     if t == 'weekly':
         if key == 'workouts':

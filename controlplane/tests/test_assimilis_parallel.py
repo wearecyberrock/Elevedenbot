@@ -1,6 +1,7 @@
 """AssimilisParallel: fair scheduling, safe workspace files, and the jail's settings."""
 import base64
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import sys
@@ -8,9 +9,34 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import assimilis_parallel as parallel
+
+
+def synthetic_google_message(label='fixture'):
+    return dict(code='synthetic', verifier='v' * 50, client_id=label,
+                client_secret='synthetic', redirect_uri='https://example.invalid/cb')
+
+
+def exchange_process(root, label, pipe):
+    def post(url, form):
+        pipe.send('http-started')
+        if not pipe.poll(10) or pipe.recv() != 'finish':
+            raise RuntimeError('fixture coordination timed out')
+        return 200, dict(access_token='synthetic', refresh_token='synthetic')
+    try:
+        result = parallel.google_exchange('acme', synthetic_google_message(label), Path(root), post)
+        pipe.send(bool(result['ok']))
+    finally:
+        pipe.close()
+
+
+def disconnect_process(root, pipe):
+    pipe.send('started')
+    pipe.send(bool(parallel.google_disconnect('acme', Path(root))['ok']))
+    pipe.close()
 
 
 class SchedulerTests(unittest.TestCase):
@@ -55,6 +81,213 @@ class FileTests(unittest.TestCase):
 
 
 class GoogleTests(unittest.TestCase):
+    def test_failed_second_publication_keeps_credentials_absent(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
+            state = Path(root)
+            replace = parallel.os.replace
+            publications = []
+
+            def fail_second(source, destination):
+                if Path(destination).name in ('google_token.json', 'google_client_secret.json'):
+                    publications.append(destination)
+                    if len(publications) == 2:
+                        raise OSError('synthetic write failure')
+                return replace(source, destination)
+
+            with patch.object(parallel.os, 'replace', fail_second):
+                with self.assertRaises(OSError):
+                    parallel.google_exchange('acme', synthetic_google_message(), state,
+                        lambda url, form: (200, dict(access_token='synthetic', refresh_token='synthetic')))
+            self.assertTrue(all(not path.exists() for path in parallel.google_files('acme', state)[1:]),
+                            'a failed pair publication must not retain credentials')
+            self.assertEqual(list(parallel.google_files('acme', state)[0].iterdir()), [])
+
+    def start_exchange_process(self, root, label='fixture'):
+        context = multiprocessing.get_context('spawn')
+        parent, child = context.Pipe()
+        process = context.Process(target=exchange_process, args=(root, label, child))
+        process.start()
+        child.close()
+        self.addCleanup(parent.close)
+        self.addCleanup(self.stop_process, process)
+        self.assertTrue(parent.poll(10), 'exchange must reach synthetic HTTP')
+        self.assertEqual(parent.recv(), 'http-started')
+        return process, parent
+
+    @staticmethod
+    def stop_process(process):
+        process.join(2)
+        if process.is_alive():
+            process.terminate()
+            process.join(2)
+
+    def test_separate_process_inflight_exchange_is_fenced_and_new_exchange_works(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
+            state = Path(root)
+            process, pipe = self.start_exchange_process(root)
+            self.assertTrue(parallel.google_disconnect('acme', state)['ok'])
+            pipe.send('finish')
+            self.assertTrue(pipe.poll(10))
+            self.assertFalse(pipe.recv(), 'a separate worker must observe persisted revocation')
+            process.join(10)
+            self.assertEqual(process.exitcode, 0)
+            self.assertTrue(all(not path.exists() for path in parallel.google_files('acme', state)[1:]))
+            process, pipe = self.start_exchange_process(root)
+            pipe.send('finish')
+            self.assertTrue(pipe.poll(10))
+            self.assertTrue(pipe.recv(), 'a newly started exchange may connect after disconnect')
+            process.join(10)
+            self.assertEqual(process.exitcode, 0)
+            self.assertTrue(parallel.google_status('acme', state)['connected'])
+
+    def test_cross_process_disconnect_waits_for_workspace_commit_lock(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
+            state = Path(root)
+            context = multiprocessing.get_context('spawn')
+            parent, child = context.Pipe()
+            process = context.Process(target=disconnect_process, args=(root, child))
+            self.addCleanup(parent.close)
+            self.addCleanup(self.stop_process, process)
+            with parallel.google_lock('acme', state):
+                process.start()
+                child.close()
+                self.assertTrue(parent.poll(10))
+                self.assertEqual(parent.recv(), 'started')
+                self.assertFalse(parent.poll(0.2), 'disconnect must wait while another process holds the lock')
+            self.assertTrue(parent.poll(10))
+            self.assertTrue(parent.recv())
+            process.join(10)
+            self.assertEqual(process.exitcode, 0)
+
+    def test_simultaneous_process_exchanges_publish_matching_private_files(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
+            workers = [self.start_exchange_process(root, label) for label in ('first', 'second')]
+            for process, pipe in workers:
+                pipe.send('finish')
+            for process, pipe in workers:
+                self.assertTrue(pipe.poll(10))
+                self.assertTrue(pipe.recv())
+                process.join(10)
+                self.assertEqual(process.exitcode, 0)
+            home, token_path, secret_path = parallel.google_files('acme', Path(root))
+            token = json.loads(token_path.read_text())
+            secret = json.loads(secret_path.read_text())['web']
+            self.assertTrue(token['client_id'] == secret['client_id'], 'published pair must belong to one exchange')
+            self.assertEqual(sorted(path.name for path in home.iterdir()),
+                             ['google_client_secret.json', 'google_token.json'])
+            for path in (token_path, secret_path):
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_threaded_inflight_exchanges_are_fenced_without_blocking_other_tenant(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
+            state = Path(root)
+            barrier = threading.Barrier(3)
+            release = threading.Event()
+            results = []
+            errors = []
+
+            def post(url, form):
+                barrier.wait(5)
+                if not release.wait(5):
+                    raise RuntimeError('fixture coordination timed out')
+                return 200, dict(access_token='synthetic', refresh_token='synthetic')
+
+            def exchange():
+                try:
+                    results.append(parallel.google_exchange('acme', synthetic_google_message(), state, post)['ok'])
+                except Exception as error:
+                    errors.append(type(error).__name__)
+
+            threads = [threading.Thread(target=exchange) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            try:
+                barrier.wait(5)
+                other = parallel.google_exchange('other', synthetic_google_message(), state,
+                    lambda url, form: (200, dict(access_token='synthetic', refresh_token='synthetic')))
+                self.assertTrue(other['ok'])
+                self.assertTrue(parallel.google_disconnect('acme', state)['ok'])
+            finally:
+                release.set()
+                for thread in threads:
+                    thread.join(10)
+            self.assertEqual(errors, [])
+            self.assertEqual(results, [False, False])
+            self.assertFalse(parallel.google_status('acme', state)['connected'])
+            self.assertTrue(parallel.google_status('other', state)['connected'])
+            self.assertTrue(all(not path.exists() for path in parallel.google_files('acme', state)[1:]))
+
+    def test_private_files_are_private_before_publication_even_with_open_umask(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
+            replace = parallel.os.replace
+            observed = []
+
+            def inspect(source, destination):
+                observed.append(Path(source).stat().st_mode & 0o777)
+                return replace(source, destination)
+
+            previous = os.umask(0)
+            try:
+                with patch.object(parallel.os, 'replace', inspect):
+                    parallel.google_exchange('acme', synthetic_google_message(), Path(root),
+                        lambda url, form: (200, dict(access_token='synthetic', refresh_token='synthetic')))
+                    parallel.google_disconnect('acme', Path(root))
+            finally:
+                os.umask(previous)
+            self.assertEqual(observed, [0o600, 0o600, 0o600])
+
+    def test_stale_exchange_cannot_overwrite_or_delete_a_new_connection(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
+            state = Path(root)
+
+            def post(url, form):
+                parallel.google_disconnect('acme', state)
+                fresh = parallel.google_exchange('acme', synthetic_google_message('fresh'), state,
+                    lambda url, form: (200, dict(access_token='synthetic', refresh_token='synthetic')))
+                self.assertTrue(fresh['ok'])
+                return 200, dict(access_token='synthetic', refresh_token='synthetic')
+
+            stale = parallel.google_exchange('acme', synthetic_google_message('stale'), state, post)
+            self.assertFalse(stale['ok'])
+            self.assertTrue(parallel.google_status('acme', state)['connected'])
+            for path in parallel.google_files('acme', state)[1:]:
+                content = json.loads(path.read_text())
+                self.assertTrue(content.get('web', content)['client_id'] == 'fresh')
+
+    def test_disconnect_inside_post_rejects_inflight_exchange(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
+            state = Path(root)
+            message = dict(code='synthetic', verifier='v' * 50, client_id='fixture',
+                           client_secret='fixture', redirect_uri='https://example.invalid/cb')
+
+            def post(url, form):
+                self.assertTrue(parallel.google_disconnect('acme', state)['ok'])
+                return 200, dict(access_token='synthetic', refresh_token='synthetic')
+
+            result = parallel.google_exchange('acme', message, state, post)
+            self.assertFalse(result['ok'], 'disconnect must fence the in-flight exchange')
+            self.assertFalse(parallel.google_status('acme', state)['connected'])
+            self.assertTrue(all(not path.exists() for path in parallel.google_files('acme', state)[1:]))
+
+    def test_exchange_never_follows_predictable_temporary_symlinks(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
+            state = Path(root)
+            home, token_path, secret_path = parallel.google_files('acme', state)
+            home.mkdir(parents=True)
+            victim = state / 'untouched'
+            victim.write_text('unchanged')
+            for path in (token_path, secret_path):
+                path.with_suffix('.tmp').symlink_to(victim)
+            message = dict(code='synthetic', verifier='v', client_id='fixture',
+                           client_secret='fixture', redirect_uri='https://example.invalid/cb')
+            result = parallel.google_exchange('acme', message, state,
+                lambda url, form: (200, dict(access_token='synthetic', refresh_token='synthetic')))
+            self.assertTrue(result['ok'])
+            self.assertTrue(victim.read_text() == 'unchanged', 'predictable temp symlinks must not be followed')
+            for path in (token_path, secret_path):
+                self.assertFalse(path.is_symlink())
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
     def test_exchange_writes_the_token_only_into_the_workspace_home(self):
         with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
             calls = []

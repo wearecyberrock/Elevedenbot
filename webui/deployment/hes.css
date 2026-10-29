@@ -154,6 +154,9 @@ body[data-view=status] .view[data-for=status],body[data-view=quests] .view[data-
 .mission-head{display:flex;align-items:baseline;gap:10px}
 .mission-title{flex:1;font-weight:600}
 .mission-count{font-family:var(--mono);color:var(--glow)}
+.mission.status-failed{border-left:3px solid var(--danger);padding:10px;background:#ff5d7314;border-radius:4px}
+.mission.status-failed .mission-title,.mission.status-failed .mission-count{color:var(--danger)}
+.mission.status-failed .mission-bar .fill{background:var(--danger)}
 .mission.status-done .mission-title{color:var(--muted);text-decoration:line-through;text-decoration-color:#38d6ff66}
 .mission.secret .mission-title{font-family:var(--mono);letter-spacing:.3em;color:var(--r-b)}
 .mark-open{color:var(--glow)}.mark-done{color:var(--ok)}.mark-failed{color:var(--danger)}.mark-hidden{color:var(--r-b)}

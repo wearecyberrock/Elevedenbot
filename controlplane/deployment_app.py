@@ -30,7 +30,7 @@ class AccountDeployment:
   key_path=path=='/v1/credentials' or (path.startswith('/v1/credentials/') and method in ('POST','DELETE'))
   # HES life stats: only when the operator switched it on (ASSIMILIS_HES=1).
   hes_path=self.application.hes is not None and path.startswith('/v1/hes/')
-  if path not in {'/v1/login','/v1/register','/v1/logout','/v1/me','/v1/invites'} and not (method=='DELETE' and path.startswith('/v1/invites/')) and not hub_path and not key_path and not hes_path:
+  if path not in {'/v1/login','/v1/register','/v1/logout','/v1/me','/v1/invites','/v1/recover','/v1/password/change'} and not (method=='DELETE' and path.startswith('/v1/invites/')) and not hub_path and not key_path and not hes_path:
    return Application.reply(start_response,404,{'error':'not_found'},[('Content-Type','application/json'),('Cache-Control','no-store')])
   forwarded=env.get('HTTP_X_REAL_IP')
   if env.get('REMOTE_ADDR')=='127.0.0.1' and forwarded:

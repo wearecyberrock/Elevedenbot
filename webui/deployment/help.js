@@ -1,0 +1,155 @@
+/* Local, deterministic support. No account lookups, network calls or saved messages. */
+(() => {
+ 'use strict';
+ function init() {
+  if (document.getElementById('assimilis-help-open')) return;
+  const login = /(?:^|\/)(?:assimilis-login|login)(?:\.html)?\/?$/.test(location.pathname);
+  const root = document.createElement('div');
+  root.id = 'assimilis-help';
+  root.innerHTML = `<button id="assimilis-help-open" type="button" aria-haspopup="dialog" aria-controls="assimilis-help-dialog">${login ? 'Need help signing in?' : 'Help & chat'}</button>
+   <dialog id="assimilis-help-dialog" aria-labelledby="assimilis-help-heading">
+    <header><div id="assimilis-help-move" tabindex="0" role="button" aria-label="Move help window: drag or use arrow keys" title="Drag to move · Arrow keys also move the window"><h2 id="assimilis-help-heading">${login ? 'Need help signing in?' : 'How can we help?'}</h2><p>Guided support · not AI · Drag to move</p></div><button id="assimilis-help-close" type="button" aria-label="Close help">Close</button></header>
+    <p class="ah-notice">Local guidance only. I cannot check accounts, reset passwords or access any agent. Never share passwords, invitation keys, tokens or personal details here. Messages stay in this tab until reload.</p>
+    <div id="assimilis-help-log" role="log" aria-label="Guided support conversation" aria-live="polite" tabindex="0"></div>
+    <div id="assimilis-help-topics" aria-label="Help topics"><button type="button">Sign in</button><button type="button">Invitation</button><button type="button">Password help</button></div>
+    <form id="assimilis-help-form"><label for="assimilis-help-input">Describe the issue, without private details</label><div class="ah-compose"><textarea id="assimilis-help-input" rows="2" maxlength="500" autocomplete="off" spellcheck="false" placeholder="For example: my invitation expired"></textarea><button id="assimilis-help-send" type="submit">Ask</button></div></form>
+   </dialog>`;
+  document.body.append(root);
+  const get = id => document.getElementById('assimilis-help-' + id);
+  // Positions are tab-local only; never store chat contents or coordinates in browser storage.
+  function bounds() {
+   const v = window.visualViewport;
+   const left = v ? v.offsetLeft : 0, top = v ? v.offsetTop : 0;
+   const width = v ? v.width : innerWidth, height = v ? v.height : innerHeight;
+   const style = getComputedStyle(root);
+   const safe = side => Math.max(12, parseFloat(style.getPropertyValue('--ah-safe-' + side)) || 0);
+   return {left:left + safe('left'), top:top + safe('top'), right:left + width - safe('right'), bottom:top + height - safe('bottom')};
+  }
+  function positionAt(target, x, y) {
+   const b = bounds(), r = target.getBoundingClientRect();
+   target.style.left = Math.max(b.left, Math.min(x, b.right - r.width)) + 'px';
+   target.style.top = Math.max(b.top, Math.min(y, b.bottom - r.height)) + 'px';
+   target.style.right = 'auto'; target.style.bottom = 'auto'; target.style.margin = '0';
+  }
+  function draggable(handle, target) {
+   let drag = null, suppressClick = false;
+   handle.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    suppressClick = false;
+    const r = target.getBoundingClientRect();
+    drag = {id:event.pointerId, x:event.clientX, y:event.clientY, left:r.left, top:r.top, moved:false};
+    handle.setPointerCapture(event.pointerId);
+   });
+   handle.addEventListener('pointermove', event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    drag.moved = true; target.classList.add('ah-dragged');
+    positionAt(target, drag.left + dx, drag.top + dy);
+    // touch-action:none on the drag handle owns the gesture without cancelling compatibility clicks.
+   });
+   function finish(event) {
+    if (!drag || event.pointerId !== drag.id) return;
+    const touchTap = !drag.moved && event.type === 'pointerup' && event.pointerType === 'touch';
+    suppressClick = drag.moved && event.type === 'pointerup';
+    drag = null;
+    if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+    // Explicit touch activation avoids lost taps after dragging; suppress the later compatibility click.
+    if (touchTap) { suppressClick = false; handle.click(); suppressClick = true; }
+   }
+   handle.addEventListener('pointerup', finish);
+   handle.addEventListener('pointercancel', finish);
+   handle.addEventListener('lostpointercapture', () => { drag = null; });
+   handle.addEventListener('click', event => {
+    if (!suppressClick || !event.isTrusted || event.detail === 0) return;
+    suppressClick = false; event.preventDefault(); event.stopImmediatePropagation();
+   }, true);
+   handle.addEventListener('keydown', event => {
+    const direction = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]}[event.key];
+    if (!direction) return;
+    event.preventDefault(); const r = target.getBoundingClientRect(), step = event.shiftKey ? 32 : 12;
+    target.classList.add('ah-dragged'); positionAt(target, r.left + direction[0] * step, r.top + direction[1] * step);
+   });
+  }
+  draggable(get('open'), get('open'));
+  draggable(get('move'), get('dialog'));
+  function fitViewport() {
+   const button = get('open');
+   if (button.classList.contains('ah-dragged')) {const r = button.getBoundingClientRect(); positionAt(button, r.left, r.top);}
+   if (get('dialog').open) {
+    const b = bounds(), dialog = get('dialog');
+    dialog.style.maxHeight = Math.max(0, b.bottom - b.top) + 'px';
+    dialog.style.maxWidth = Math.max(0, b.right - b.left) + 'px';
+    const r = dialog.getBoundingClientRect(); positionAt(dialog, r.left, r.top);
+   }
+  }
+  window.addEventListener('resize', fitViewport);
+  if (window.visualViewport) {
+   window.visualViewport.addEventListener('resize', fitViewport);
+   window.visualViewport.addEventListener('scroll', fitViewport);
+  }
+  function message(text) {
+   const p = document.createElement('p'); p.textContent = text; get('log').append(p);
+   get('log').scrollTop = get('log').scrollHeight;
+  }
+  let lastTopic = '';
+  function answer(text) {
+   // Never echo or keep submitted text. Treat opaque values and credential disclosures conservatively.
+   if (/(?:password|passwd|token|secret|(?:api|invitation)[ -]?key)\s*(?:is\b|[:=])|\b(?:sk-|ghp_|github_pat_|Bearer\s|eyJ)[\w.-]+|[A-Za-z0-9_+/=-]{20,}|https?:\/\//i.test(text) || /^\S+$/.test(text) && !/^(?:help|login|password|invitation|account|hes|connect|signin|hi|hello)[?!.,]*$/i.test(text)) return 'Please do not submit passwords, tokens or keys here. Use only the secure fields on the sign-in, invitation or connection page. This input was cleared and was not added to the conversation. Describe the symptom instead. If a credential was exposed elsewhere, rotate it through the service’s secure account controls.';
+   if (/owner|creator|other.*(?:business|account)|bypass|impersonat/i.test(text)) return 'I cannot access the owner agent, creator workspace or another business, or bypass server authorization. Use only your own authorized account. For an access issue, contact your inviter through your trusted channel.';
+   if (/\bhes\b|quest|life stat/i.test(text)) lastTopic = 'hes';
+   else if (/connect|oauth|integration|google/i.test(text)) lastTopic = 'connect';
+   else if (/account|role|permission/i.test(text) && !/create|register|sign/i.test(text)) lastTopic = 'account';
+   else if (/whatsapp|wah.?gwan/i.test(text)) lastTopic = 'wahgwan';
+   else if (/privacy|private|data/i.test(text)) lastTopic = 'privacy';
+   else if (/password|forgot|reset|invit|register|sign.?up|sign.?in|login/i.test(text)) lastTopic = '';
+   if (lastTopic) return guidance[lastTopic];
+   if (/password|forgot|reset/i.test(text)) return 'For a forgotten password, use the dedicated password recovery controls on the sign-in page if offered. Otherwise contact your inviter or account administrator through your usual trusted channel for the approved recovery process. Never send your password or a reset key in chat. I cannot reset it, verify an account exists or bypass sign-in.';
+   if (/invit|register|sign.?up|create.*account/i.test(text)) return 'To create an account, choose “Have an invitation? Create an account” on the sign-in page. Put the invitation key only in its secure field, not here. If it is expired, already used or rejected, ask your inviter for a fresh invitation through your usual trusted channel. I cannot validate invitations or confirm an account exists.';
+   return 'Use your username and password only in the sign-in form. Check keyboard layout, Caps Lock and your password manager. If sign-in still fails, contact your inviter through your usual trusted channel. I cannot check whether an account exists or sign in for you. What happens: a rejected sign-in, an invitation problem, or a forgotten password?';
+  }
+  get('open').addEventListener('click', () => { get('dialog').showModal(); fitViewport(); get('input').focus(); });
+  get('close').addEventListener('click', () => get('dialog').close());
+  get('dialog').addEventListener('close', () => get('open').focus());
+  get('form').addEventListener('submit', event => {
+   event.preventDefault(); const text = get('input').value.trim(); if (!text) return;
+   get('input').value = ''; message(answer(text));
+  });
+  get('topics').addEventListener('click', event => { if (event.target.tagName === 'BUTTON') message(answer(event.target.textContent)); });
+  const guidance = {
+   hes: 'HES shows your life stats, quests and evidence. Open a quest to check its own deadline and status; this guide cannot change stats or mark work complete. If access is denied, use your own authorized account, not the creator workspace.',
+   account: 'Your verified account controls your role and business access. Check the account page’s status. An invitation cannot grant creator access. If your role looks wrong, contact your inviter; this guide cannot change permissions or inspect another business.',
+   connect: 'In Connect, use the official connection buttons and secure credential fields. For a failed connection, check the displayed service status, then reconnect only through that service’s official flow. Never paste API keys or OAuth codes here. This guide cannot test or change connections.',
+   wahgwan: 'Wha Gwan connects WhatsApp through its own connection controls. Check the connection status on that page; use its secure linking flow. This guide cannot pair devices, send messages or access your chats.',
+   privacy: 'For privacy, keep credentials and personal details out of chat. This guide sends no messages and cannot access accounts, files, memories, other businesses or the owner agent.'
+  };
+  function context() {
+   if (/hes/i.test(location.pathname)) return guidance.hes;
+   if (/account/i.test(location.pathname)) return guidance.account;
+   if (/wahgwan/i.test(location.pathname)) return guidance.wahgwan;
+   if (/privacy/i.test(location.pathname)) return guidance.privacy;
+   if (!login) return guidance.connect;
+   return 'Tell me what is going wrong without sharing credentials. Choose a topic below or describe the symptom. This is guided support, not a live agent.';
+  }
+  if (!login) {
+   get('topics').innerHTML = '<button type="button">HES</button><button type="button">Account</button><button type="button">Connect</button>';
+   const handoff = document.createElement('div'); handoff.className = 'ah-handoff';
+   handoff.innerHTML = '<a id="assimilis-help-dashboard" href="/assimilis-app">Open dashboard chat</a><button id="assimilis-help-actual-chat" type="button" hidden>Open actual quick chat</button>';
+   get('topics').after(handoff);
+   function checkQuickChat() {
+    const actual = document.getElementById('quick-chat-open');
+    get('actual-chat').hidden = !actual || actual.disabled || actual.hidden || !actual.getClientRects().length;
+    root.classList.toggle('ah-has-quick-chat', !get('actual-chat').hidden);
+   }
+   get('open').addEventListener('click',checkQuickChat);
+   checkQuickChat();
+   get('actual-chat').addEventListener('click', () => {
+    const actual = document.getElementById('quick-chat-open');
+    if (!actual || actual.disabled || actual.hidden) return;
+    get('dialog').close(); actual.click();
+   });
+  }
+  message(context());
+ }
+ if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true}); else init();
+})();

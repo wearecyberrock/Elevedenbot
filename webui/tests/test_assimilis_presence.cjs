@@ -6,7 +6,7 @@ test('reactor engages inline without masking UI, stealing focus, changing draft 
   const p=await browser.newPage();await p.setViewport({width:1440,height:900});await p.setExtraHTTPHeaders({'X-Assimilis-Owner':'owner-reactor-regression'});
   await p.goto('http://127.0.0.1:8790/',{waitUntil:'domcontentloaded'});await p.waitForSelector('#assimilisPresence');
   const mounted=await p.$eval('#assimilisPresence',e=>!!e.closest('.messages-shell'));assert.equal(mounted,true,'reactor must be mounted inside output area, not on body');
-  assert.match(await p.$eval('#assimilisGreeting',e=>e.textContent),/Shakir/);
+  assert.equal(await p.$eval('#assimilisGreeting',e=>e.textContent),'Welcome back.');
   await p.$eval('#msg',e=>e.value='Keep this draft');
   await p.screenshot({path:'/root/.hermes/cache/scratch/assimilis-reactor-ambient.png'});
   const geometry=()=>p.evaluate(()=>Object.fromEntries(['.app-titlebar','.rail','#msg'].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [s,{x:r.x,y:r.y,w:r.width,h:r.height}];})));

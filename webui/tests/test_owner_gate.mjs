@@ -60,4 +60,11 @@ test('actual upstream unauthorized redirects errors malformed and oversized bodi
 test('actual HTTP deadline cancels a stalled identity response',()=>backend(async b=>{
  b.set(200,{user:creator},80);await assert.rejects(resolveCanonicalActor({cookie},{url:b.url,timeout:20}));
 }));
+test('gate reports bounded denial reasons without logging session material',async()=>{
+ const reasons=[];const o={...options,report:reason=>reasons.push(reason)};
+ assert.equal((await authorize({...h,origin:'null'},o)).status,403);
+ assert.equal((await authorize(h,{...o,resolveActor:async()=>({...creator,role:'client'})})).status,403);
+ assert.equal((await authorize(h,{...o,resolveActor:async()=>null})).status,401);
+ assert.deepEqual(reasons,['origin_denied','creator_required','sign_in_required']);
+});
 test('resolver failure returns unavailable not authorization',async()=>assert.equal((await authorize(h,{resolveActor:async()=>{throw Error('offline');}})).status,503));

@@ -8,6 +8,8 @@ them as the owner's. Gmail message ids are refs: HES never imports a message twi
 the entry is deleted. Bank alerts apply at once; receipts and unclear alerts wait for a confirm.
 """
 from datetime import datetime, timedelta, timezone
+from contextlib import redirect_stdout
+import io
 import json
 import logging
 import os
@@ -65,25 +67,82 @@ def _epoch(iso):
     return datetime.fromisoformat(iso.replace('Z', '+00:00')).timestamp()
 
 
+class IncompleteScan(RuntimeError):
+    """The bounded Bridge response cannot safely move the checkpoint."""
+
+
+def _reply(call, action, args):
+    reply = call(action, args)
+    if not isinstance(reply, dict) or type(reply.get('ok')) is not bool:
+        raise IncompleteScan('Invalid %s response envelope; checkpoint retained' % action)
+    if reply['ok'] and 'result' not in reply:
+        raise IncompleteScan('Invalid %s response: missing result; checkpoint retained' % action)
+    return reply
+
+
+def _mail_result(result, action, text_field):
+    """Reject malformed rows instead of letting ops_for silently discard them."""
+    if not isinstance(result, list):
+        raise IncompleteScan('Invalid %s result: expected list; checkpoint retained' % action)
+    seen = set()
+    for m in result:
+        valid = isinstance(m, dict)
+        if valid:
+            valid = all(isinstance(m.get(k), str) for k in ('id', 'thread', 'date', 'from', 'subject', text_field))
+        if valid:
+            valid = bool(m['id'] and m['thread']) and m['id'] not in seen
+        if valid:
+            try:
+                date = datetime.fromisoformat(m['date'].replace('Z', '+00:00'))
+                valid = date.utcoffset() is not None
+                date.timestamp()
+            except (ValueError, OverflowError, OSError):
+                valid = False
+        if not valid:
+            raise IncompleteScan('Invalid %s message row; checkpoint retained' % action)
+        seen.add(m['id'])
+    return result
+
+
 def messages(call, since):
-    """Mail since `since` (epoch). Prefers gmail.messages; an older Bridge script only shows each thread's newest."""
+    """Mail since `since` (epoch), rejecting possibly saturated bounded scans.
+
+    This is not pagination or a snapshot guarantee. Legacy scripts still expose
+    only each thread's newest message; preserve that compatibility with a note.
+    """
     query = QUERY + ' after:' + datetime.fromtimestamp(since - 86400, timezone.utc).strftime('%Y/%m/%d')
     after = datetime.fromtimestamp(since, timezone.utc).isoformat()
-    reply = call('gmail.messages', dict(query=query, max=50, after=after))
-    if reply.get('ok'):
-        return reply['result'], True
-    if reply.get('error') != 'unknown action':
+    reply = _reply(call, 'gmail.messages', dict(query=query, max=50, after=after))
+    modern = reply.get('ok')
+    mail = []
+    if modern:
+        mail = _mail_result(reply['result'], 'gmail.messages', 'body')
+        if len(mail) >= 200:
+            raise IncompleteScan('gmail.messages reached the 200-message cap; checkpoint retained (no pagination)')
+        if len({m['thread'] for m in mail}) >= 50:
+            raise IncompleteScan('gmail.messages reached the 50-thread cap; checkpoint retained (no pagination)')
+    elif reply.get('error') != 'unknown action':
         raise RuntimeError('Bridge: %s' % str(reply.get('error'))[:200])
-    reply = call('gmail.search', dict(query=query, max=50))
+    # messages filters by date, hiding scanned threads with no recent messages.
+    # Probe the same unfiltered thread search even for a modern Bridge.
+    reply = _reply(call, 'gmail.search', dict(query=query, max=50))
     if not reply.get('ok'):
         raise RuntimeError('Bridge: %s' % str(reply.get('error'))[:200])
+    threads = _mail_result(reply['result'], 'gmail.search', 'snippet')
+    if len(threads) >= 50:
+        raise IncompleteScan('gmail.search reached the 50-thread cap; checkpoint retained (no pagination)')
+    if modern:
+        return mail, True
     out = []
-    for m in reply['result']:
+    for m in threads:
         if _epoch(m['date']) < since:
             continue
-        full = call('gmail.get', dict(id=m['id']))
-        if full.get('ok'):
-            out.append(dict(m, body=full['result'].get('body', '')))
+        full = _reply(call, 'gmail.get', dict(id=m['id']))
+        if not full['ok']:
+            raise IncompleteScan('gmail.get failed; checkpoint retained')
+        if not isinstance(full['result'], dict) or not isinstance(full['result'].get('body'), str):
+            raise IncompleteScan('Invalid gmail.get result: expected body string; checkpoint retained')
+        out.append(dict(m, body=full['result']['body']))
     return out, False
 
 
@@ -103,18 +162,37 @@ def ops_for(mail):
         b['amount'] == op['amount'] and b['currency'] == op['currency'] and abs(b['at'] - op['at']) <= 86400 for b in bank)]
 
 
+def owner_status():
+    """Read readiness through the existing private owner bridge, without importing mail."""
+    output = io.StringIO()
+    with redirect_stdout(output):
+        assimilis_hes.main(['status'], wait=90)
+    reply = json.loads(output.getvalue())
+    if not isinstance(reply, dict):
+        raise RuntimeError('Invalid HES readiness response')
+    return reply
+
+
 def run(keys=bridge_keys, call=bridge, send=assimilis_hes.main, mark=MARK, now=time.time):
-    """One scan. Returns a summary dict; the mark only moves forward when HES took every batch."""
+    """One scan; move the mark only after validation, saturation checks and every HES batch."""
     found = keys()
     if not found:
         return dict(ok=True, skipped='no Google Bridge saved for the owner')
+    ready = owner_status()
+    if not ready.get('ok'):
+        if ready.get('error') == 'HES is not set up for the owner yet':
+            return dict(ok=True, blocked='hes_onboarding_required')
+        raise RuntimeError('HES readiness: %s' % str(ready.get('error', 'unknown failure'))[:200])
     url, token = found
     started = now()
     try:
         since = json.loads(mark.read_text())['at'] - OVERLAP
     except (OSError, ValueError, KeyError, TypeError):
         since = started - FIRST_DAYS * 86400
-    mail, full = messages(lambda action, args: call(url, token, action, args), since)
+    try:
+        mail, full = messages(lambda action, args: call(url, token, action, args), since)
+    except IncompleteScan as error:
+        return dict(ok=False, blocked='gmail_scan_incomplete', error=str(error))
     ops = ops_for(mail)
     for i in range(0, len(ops), 10):
         if send(['ops', json.dumps(dict(ops=ops[i:i + 10]))]) != 0:

@@ -3,12 +3,12 @@
   "tools": [
     {
       "id": "dashboard",
-      "name": "Assimilis dashboard",
+      "name": "Classic workspace",
       "icon": "AS",
       "status": "live",
       "label": "live",
       "url": "/assimilis-app",
-      "desc": "Chat · Connect (ChatGPT, Google, Google Bridge) · Tools and keys · MCP · Schedules · Payments · AI model"
+      "desc": "Previous chats and saved connections from the earlier dashboard \u00b7 Connect \u00b7 keys \u00b7 MCP \u00b7 schedules \u00b7 payments"
     },
     {
       "id": "wahgwan",
@@ -24,30 +24,34 @@
       "id": "hes",
       "name": "HES",
       "icon": "HE",
-      "desc": "Human Efficiency System · stats, quests, abilities",
+      "desc": "Human Efficiency System \u00b7 stats, quests, abilities",
       "status": "preview",
-      "label": "preview · personal",
+      "label": "preview \u00b7 personal",
       "url": "/hes"
     },
     {
       "id": "memory",
       "name": "Assimilis Memory",
       "icon": "MM",
-      "desc": "Multi-user isolated memory (ANANSI, harnessDNA)",
-      "status": "queued"
+      "desc": "Notes & recall \u00b7 Obsidian-derived system map \u00b7 coordination using existing task tools",
+      "status": "preview",
+      "label": "preview \u00b7 unified",
+      "action": "system-map"
+    },
+    {
+      "id": "carmic",
+      "name": "Carmic",
+      "icon": "CA",
+      "desc": "Scene editing \u00b7 Design Library images \u00b7 proof sheets and MP4 export",
+      "status": "preview",
+      "label": "owner \u00b7 verified",
+      "action": "carmic"
     },
     {
       "id": "vigil",
       "name": "Vigil",
       "icon": "VG",
       "desc": "Defensive monitoring, approval-gated",
-      "status": "queued"
-    },
-    {
-      "id": "angel",
-      "name": "Angel",
-      "icon": "AN",
-      "desc": "Delegation, task board, network map",
       "status": "queued"
     },
     {

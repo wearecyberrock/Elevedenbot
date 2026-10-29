@@ -1,36 +1,59 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Assimilis</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/assimilis-app.css"><script defer src="/assimilis-app.js"></script></head>
-<body data-ready="false" data-view="chat">
-<aside class="rail" aria-label="Assimilis">
- <div class="brand">ASSIMILIS<span id="who">Loading…</span></div>
- <nav id="nav">
-  <button type="button" data-view="chat" aria-current="page">Chat</button>
-  <button type="button" data-view="connect">Connect</button>
-  <button type="button" data-view="tools">Tools and keys</button>
-  <button type="button" data-view="mcp">MCP servers</button>
-  <button type="button" data-view="schedules">Schedules</button>
-  <button type="button" data-view="payments">Payments</button>
-  <button type="button" data-view="model">AI model</button>
- </nav>
- <div class="rail-links"><a href="/wahgwan">Wha Gwan · WhatsApp</a><a id="hes-link" href="/hes" target="_blank" rel="noopener" hidden>HES · Life stats</a><a id="creator-link" href="/assimilis/" hidden>Creator workspace</a><a href="/assimilis-account">Your account</a><a href="/assimilis-privacy">Privacy</a></div>
-</aside>
-<main>
+<html lang="en" class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content"><title>Assimilis</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/assimilis-shell.css?v=client-shell-v1"><link rel="stylesheet" href="/assimilis-brand.css?v=client-shell-v1"><link rel="stylesheet" href="/assimilis-app.css?v=client-shell-v1"><script defer src="/assimilis-app.js?v=client-shell-v1"></script></head>
+<body data-ready="false" data-view="chat" class="client-dashboard">
+<header class="app-titlebar" role="banner">
+ <button id="dashboard-menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="dashboard-navigation"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+ <div class="app-titlebar-inner"><span class="app-titlebar-title">Assimilis</span><span class="app-titlebar-submark">agent</span></div>
+ <span class="titlebar-scope" id="dashboard-scope">Private workspace</span>
+ <button id="dashboard-files" type="button" aria-controls="workspace-panel" aria-expanded="false">Files</button>
+</header>
+<div class="layout" id="dashboard-layout">
+<div id="dashboard-navigation">
+ <aside class="rail" aria-label="Primary navigation">
+  <nav id="nav" class="as-nav-scroll">
+   <button type="button" class="rail-btn nav-tab" data-view="chat" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Chat</span></button>
+   <button type="button" class="rail-btn nav-tab" data-view="schedules"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Tasks</span></button>
+   <button type="button" class="rail-btn nav-tab" data-view="tools"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 9-9 9-9-9z"/></svg><span>Tools</span></button>
+   <button type="button" class="rail-btn nav-tab" data-view="memory" disabled title="Not available in the client dashboard yet" aria-describedby="client-panel-limits"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Memory</span></button>
+   <button type="button" class="rail-btn nav-tab" data-view="skills" disabled title="Not available in the client dashboard yet" aria-describedby="client-panel-limits"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span>Skills</span></button>
+   <button type="button" class="rail-btn nav-tab" data-view="connect"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v18M16 3v18M3 8h18M3 16h18"/></svg><span>Connect</span></button>
+  </nav>
+  <button type="button" id="dashboard-settings" class="rail-btn nav-tab" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="m9 3-1 3-3 1-2 5 2 5 3 1 1 3h6l1-3 3-1 2-5-2-5-3-1-1-3z"/></svg><span>Settings</span></button>
+ </aside>
+ <aside class="sidebar" aria-label="Your workspace">
+  <div class="panel-head"><span>Workspace</span><button type="button" id="dashboard-refresh" aria-label="Refresh conversation">↻</button></div>
+  <div class="sidebar-content">
+   <div class="sidebar-section"><label for="conversation-search">Find in conversation</label><input id="conversation-search" type="search" placeholder="Search messages…" autocomplete="off"></div>
+   <button type="button" id="dashboard-conversation" class="session-item active"><strong>Your Assimilis</strong><span id="conversation-preview">Your ongoing conversation</span></button>
+   <p class="sidebar-hint">Your ongoing agent conversation is saved here. Separate conversation threads are not available yet.</p><p class="sidebar-hint" id="client-panel-limits">Memory and Skills panels are not available in the client dashboard yet.</p>
+   <div class="sidebar-section"><h2>Channels & apps</h2><a class="sidebar-link" href="/wahgwan">Wha Gwan · Your bots</a><a class="sidebar-link" id="hes-link" href="/hes" target="_blank" rel="noopener" hidden>HES · Life stats</a><a class="sidebar-link" id="creator-link" href="/assimilis/" hidden>Creator workspace</a></div>
+  </div>
+  <div class="sidebar-account"><span id="who">Loading…</span><span id="account-status" class="muted"></span></div>
+ </aside>
+</div>
+<button id="dashboard-dismiss" type="button" aria-label="Close menu" hidden></button>
+<main class="main" id="dashboard-main">
  <p id="error" role="alert"></p>
  <section class="view" data-for="chat" aria-label="Chat with Assimilis">
-  <header><h1>Assimilis</h1><p class="muted">Your own agent: research, email, documents, spreadsheets, slides, images, voice and more. It remembers what matters and keeps its files in your private workspace.</p></header>
-  <div id="agent-log" class="log" role="log" aria-live="polite"></div>
-  <form id="agent-form" class="composer"><label for="agent-text" class="visually-hidden">Message to Assimilis</label><textarea id="agent-text" rows="2" maxlength="8000" placeholder="Ask Assimilis…" autocomplete="off"></textarea><button id="agent-send" type="submit" class="primary">Send</button></form>
-  <p id="agent-note" class="muted"></p>
+  <header class="conversation-header"><div><h1>Your Assimilis</h1><p class="muted">Your private agent workspace</p></div><button id="dashboard-model" type="button">AI model</button></header>
+  <div id="chat-home"><div id="chat-content">
+   <div id="agent-log" class="log messages" role="log" aria-live="polite"></div>
+   <form id="agent-form" class="composer"><label for="agent-text" class="visually-hidden">Message to Assimilis</label><textarea id="agent-text" rows="2" maxlength="8000" placeholder="Message Assimilis…" autocomplete="off"></textarea><button id="agent-send" type="submit" class="primary">Send</button></form>
+   <p id="agent-note" class="muted"></p>
+  </div></div>
  </section>
- <section class="view" data-for="connect" aria-label="Connect"><header><h1>Connect</h1><p class="muted">Everything Assimilis can use. <span class="badge live">Live</span> works now, <span class="badge ready">Ready</span> needs your key or sign-in, <span class="badge admin">Admin</span> needs your administrator, <span class="badge planned">Planned</span> is coming.</p></header>
-  <div class="cards"><article class="card" id="chatgpt-card"></article><article class="card" id="google-card"></article><article class="card wide" id="bridge-card"></article><article class="card wide" id="clawlink-card"></article></div>
-  <div id="integrations"></div>
- </section>
- <section class="view" data-for="tools" aria-label="Tools and keys"><header><h1>Tools and keys</h1><p class="muted">Save a key and Assimilis can use that service straight away. Keys are encrypted, used only inside your own sandbox, and never shown again.</p></header><div id="tools"></div></section>
- <section class="view" data-for="mcp" aria-label="MCP servers"><header><h1>MCP servers</h1><p class="muted">Give Assimilis new tools from any MCP server: an online server (https) or an npm package that runs inside your sandbox. Use ${MCP_NAME} in a header for a key saved in Tools and keys.</p></header><div id="mcp"></div></section>
- <section class="view" data-for="schedules" aria-label="Schedules"><header><h1>Schedules</h1><p class="muted">At a set time, Assimilis does a task or sends a WhatsApp message to someone already in your chats.</p></header><div id="schedules"></div></section>
- <section class="view" data-for="payments" aria-label="Payments"><header><h1>Payments</h1><p class="muted">How your customers pay. Your WhatsApp bot sends the right option when a customer is ready, and Assimilis can use them in invoices and messages.</p></header><div id="payments"></div></section>
- <section class="view" data-for="model" aria-label="AI model"><header><h1>AI model</h1><p class="muted">The brain behind your Assimilis. Sign in with ChatGPT (Connect), or save an API key below and choose a model.</p></header><div id="model"></div></section>
+ <section class="view" data-for="connect" aria-label="Connect"><header><h1>Connect</h1><p class="muted">Connect your accounts and services. <span class="badge live">Live</span> works now, <span class="badge ready">Ready</span> needs your key or sign-in, <span class="badge admin">Admin</span> needs your administrator, <span class="badge planned">Planned</span> is coming.</p></header><div class="cards"><article class="card" id="chatgpt-card"></article><article class="card" id="google-card"></article><article class="card wide" id="bridge-card"></article><article class="card wide" id="clawlink-card"></article></div><div id="integrations"></div></section>
+ <section class="view" data-for="tools" aria-label="Tools and keys"><header><h1>Tools and keys</h1><p class="muted">Manage service keys for this workspace. Saved keys are never displayed again.</p><button type="button" id="dashboard-mcp">MCP servers</button></header><div id="tools"></div></section>
+ <section class="view" data-for="mcp" aria-label="MCP servers"><header><h1>MCP servers</h1><p class="muted">Connect an online server (https) or an npm package in your sandbox. Use ${MCP_NAME} in a header for a saved tool key.</p></header><div id="mcp"></div></section>
+ <section class="view" data-for="schedules" aria-label="Tasks"><header><h1>Scheduled tasks</h1><p class="muted">Schedule agent tasks or WhatsApp messages to people already in your chats.</p></header><div id="schedules"></div></section>
+ <section class="view" data-for="payments" aria-label="Payments"><header><h1>Payments</h1><p class="muted">Payment options for your customers, invoices and messages.</p></header><div id="payments"></div></section>
+ <section class="view" data-for="model" aria-label="AI model"><header><h1>AI model</h1><p class="muted">Use your own ChatGPT subscription or provider key.</p></header><div id="model"></div></section>
+ <footer class="as-attrib">Assimilis · Powered by Hermes Agent by Nous Research</footer>
 </main>
+<aside id="workspace-panel" class="workspace-panel" aria-label="Workspace files"><div class="panel-head"><span>Workspace files</span><button type="button" id="workspace-close" aria-label="Close files">×</button></div><p class="muted">Downloads from this workspace’s conversation.</p><div id="workspace-files"><p class="muted">No files yet.</p></div></aside>
+</div>
+<dialog id="dashboard-settings-dialog" class="as-account-menu" aria-labelledby="dashboard-settings-heading"><h2 id="dashboard-settings-heading">Profile & settings</h2><dl><dt>Account</dt><dd id="dashboard-account">Unavailable</dd><dt>Account role</dt><dd id="dashboard-role">Unavailable</dd><dt>Workspace</dt><dd id="dashboard-tenant">Unavailable</dd></dl><div id="dashboard-settings-actions"><button type="button" data-view="model">AI model</button><button type="button" data-view="connect">Connections</button><button type="button" data-view="mcp">MCP servers</button><button type="button" data-view="payments">Payments</button><a href="/assimilis-account">Your account & team</a><a href="/assimilis-privacy">Privacy</a></div><button id="dashboard-signout" type="button">Sign out of this account</button><button id="dashboard-settings-close" type="button">Close</button></dialog>
 <dialog id="code-dialog" aria-labelledby="code-heading"><h2 id="code-heading">Sign in with ChatGPT</h2><p>1. Open <a id="code-url" target="_blank" rel="noopener noreferrer"></a></p><p>2. Enter this code:</p><p id="code-value" class="code"></p><p class="muted">Assimilis connects by itself when you finish (up to 15 minutes). You can close this.</p><button id="code-close" type="button">Close</button></dialog>
+<button id="quick-chat-open" type="button" aria-haspopup="dialog" aria-controls="quick-chat-dialog" class="quick-launch">Quick chat</button>
+<dialog id="quick-chat-dialog" aria-labelledby="quick-chat-heading"><div class="quick-toolbar"><h2 id="quick-chat-heading">Quick chat</h2><button id="quick-chat-window" type="button">Separate window</button><button id="quick-chat-close" type="button">Close</button></div><p id="quick-chat-status" role="status" class="muted"></p><div id="quick-chat-slot"></div></dialog>
 </body></html>
