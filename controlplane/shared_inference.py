@@ -2,6 +2,10 @@
 import json,uuid,urllib.request,urllib.error,threading,time
 from decimal import Decimal,ROUND_CEILING
 MICRO=Decimal(1_000_000)
+class NoCredentialRedirect(urllib.request.HTTPRedirectHandler):
+ def redirect_request(self,req,fp,code,msg,headers,newurl):
+  # Never forward the creator Authorization header to another destination.
+  return None
 class Engine:
  def __init__(self,ledger,key_loader,catalog_loader=None):
   self.ledger=ledger;self.key_loader=key_loader;self.catalog_loader=catalog_loader or self.load_catalog;self._catalog={};self._at=0;self._lock=threading.Lock()
@@ -70,11 +74,14 @@ class Engine:
   if not key:raise PermissionError('Creator OpenRouter API is not configured')
   req=urllib.request.Request('https://openrouter.ai/api/v1/chat/completions',data=json.dumps(outgoing).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'},method='POST')
   try:
-   with urllib.request.urlopen(req,timeout=180) as r:
+   opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoCredentialRedirect())
+   with opener.open(req,timeout=180) as r:
     raw=r.read(8_000_001)
     if len(raw)>8_000_000:raise ValueError('Provider response too large')
     response=json.loads(raw)
-  except urllib.error.HTTPError as error:raise RuntimeError('Creator model provider returned HTTP '+str(error.code)) from None
+  except urllib.error.HTTPError as error:
+   code=error.code;error.close()
+   raise RuntimeError('Creator model provider returned HTTP '+str(code)) from None
   if response.get('error'):raise RuntimeError('Creator model provider rejected the request')
   cost=response.get('usage',{}).get('cost')
   if cost is not None:
