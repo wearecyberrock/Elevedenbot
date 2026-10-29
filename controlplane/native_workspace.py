@@ -87,7 +87,7 @@ def _command(wid, root):
     readonly = [runtime_python, PYTHON, '/opt/assimilis-wahgwan-hermes/pyvenv.cfg',
                 '/opt/assimilis-wahgwan-hermes/lib/python3.14/site-packages', ENGINE,
                 WEBUI + '/api', WEBUI + '/static', WEBUI + '/server.py',
-                WEBUI + '/managed_agent_startup.py', MODULE,
+                WEBUI + '/managed_agent_startup.py', MODULE, str(Path(MODULE).with_name('shared_transport.py')),
                 '/usr/lib/x86_64-linux-gnu', '/usr/lib64',
                 '/etc/ssl/certs/ca-certificates.crt', '/usr/bin/bash', '/usr/bin/env']
     # Deny this host's public interfaces too: public egress must not reach local services.
@@ -133,6 +133,35 @@ def _command(wid, root):
     for prop in props:
         result += ['--property=' + prop]
     return result + [PYTHON, '-I', '-B', MODULE, '_serve', wid]
+
+
+def canonical_developer(principal_id):
+    try:
+        with contextlib.closing(sqlite3.connect('file:' + str(ACCOUNTS) + '?mode=ro', uri=True, timeout=2)) as db:
+            row = db.execute('SELECT role,enabled FROM users WHERE id=?', (principal_id,)).fetchone()
+        return bool(row and row[0] == 'developer' and row[1] == 1)
+    except (sqlite3.Error, OSError):
+        return False
+
+
+def developer_command(wid):
+    """Explicitly trusted system administrator; private profile, NOT an OS sandbox."""
+    state = state_path(wid)
+    env = {'HOME': '/state/home', 'HERMES_HOME': '/state/hermes',
+           'HERMES_WEBUI_STATE_DIR': '/state/webui', 'HERMES_WEBUI_DEFAULT_WORKSPACE': '/state/workspace',
+           'HERMES_WEBUI_AGENT_DIR': ENGINE, 'HERMES_WEBUI_PYTHON': PYTHON,
+           'HERMES_WEBUI_TRUSTED_AUTH_HEADER': 'X-Assimilis-Client', 'HERMES_WEBUI_TRUSTED_PROXY_CIDRS': '127.0.0.1/32',
+           'ASSIMILIS_DEVELOPER_MODE': '1', 'ASSIMILIS_NATIVE_STATE': '/state',
+           'ASSIMILIS_NATIVE_SOCKET_DIR': '/ipc',
+           'ASSIMILIS_SHARED_MODELS_SOCKET': '/ipc/m.sock',
+           'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+           'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONUNBUFFERED': '1'}
+    props = ['User=root', 'UMask=0077', 'RuntimeDirectory=assimilis-native-' + wid,
+             'RuntimeDirectoryMode=0700', 'WorkingDirectory=/state/workspace', 'PrivateMounts=yes',
+             'BindPaths=' + str(state) + ':/state ' + str(socket_directory(wid)) + ':/ipc',
+             'MemoryMax=2G', 'TasksMax=256', 'CPUQuota=100%', 'Restart=on-failure', 'RestartSec=3',
+             'RuntimeMaxSec=infinity', 'Environment=' + ' '.join(k + '=' + v for k,v in env.items())]
+    return ['systemd-run', '--quiet', '--collect', '--unit=assimilis-native-' + wid] + ['--property=' + x for x in props] + [PYTHON, '-I', '-B', MODULE, '_serve', wid]
 
 
 def _prepare(wid):
@@ -191,13 +220,23 @@ def ensure_worker(principal_id):
         if account_allowed(principal_id):
             remember_principal(principal_id)
         path = socket_directory(wid) / 'http.sock'
+        desired = 'developer' if canonical_developer(principal_id) else 'client'
+        authority = RUN / (wid + '.authority')
+        previous = authority.read_text() if authority.exists() else 'client'
+        if desired != previous:
+            stop_worker(principal_id)
+            # Force systemd's StateDirectory ownership migration after a root
+            # developer wrote 0600 files into a formerly DynamicUser-owned tree.
+            if previous == 'developer' and desired == 'client' and state_path(wid).exists():
+                os.chown(state_path(wid), 0, 0, follow_symlinks=False)
         if _health(path):
             return str(path)
         unit = 'assimilis-native-' + wid + '.service'
         active = subprocess.run(['systemctl', 'is-active', '--quiet', unit]).returncode == 0
         if not active:
             root = _prepare(wid)
-            subprocess.run(_command(wid, root), check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(developer_command(wid) if desired == 'developer' else _command(wid, root), check=True, stdout=subprocess.DEVNULL)
+            authority.write_text(desired)
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
             if _health(path):
@@ -296,7 +335,7 @@ def account_allowed(principal_id):
             row = connection.execute('SELECT role,enabled FROM users WHERE id=?', (principal_id,)).fetchone()
         finally:
             connection.close()
-        return bool(row and row[0] in ('client', 'admin', 'staff') and row[1] == 1)
+        return bool(row and row[0] in ('client', 'admin', 'staff', 'developer') and row[1] == 1)
     except (sqlite3.Error, OSError):
         return False
 
@@ -390,10 +429,20 @@ def supervise_gateway(wid, stop_event):
 
 
 def _serve(wid):
-    if os.geteuid() == 0:
-        raise PermissionError('refusing root native worker')
+    developer = os.geteuid() == 0 and os.environ.get('ASSIMILIS_DEVELOPER_MODE') == '1'
+    if os.geteuid() == 0 and not developer:
+        raise PermissionError('refusing unapproved root native worker')
     os.umask(0o077)
-    _containment()
+    base = Path(os.environ.get('ASSIMILIS_NATIVE_STATE', '/state'))
+    if not developer:
+        _containment()
+    else:
+        (base / 'containment.json').write_text(json.dumps({'trusted_system_administrator': True, 'uid': 0}))
+    sys.path.insert(0, str(Path(MODULE).parent))
+    from shared_transport import install, register_provider
+    install()
+    sys.path.insert(0, ENGINE)
+    register_provider()
     sys.path.insert(0, WEBUI)
     with contextlib.redirect_stdout(sys.stderr):
         native = importlib.import_module('server')
@@ -401,7 +450,7 @@ def _serve(wid):
         # listener, dependency installer, gateway daemon, or owner discovery.
         for directory in (native.STATE_DIR, native.SESSION_DIR, native.DEFAULT_WORKSPACE):
             directory.mkdir(parents=True, exist_ok=True)
-        evidence_path = Path('/state/containment.json')
+        evidence_path = base / 'containment.json'
         evidence = json.loads(evidence_path.read_text())
         try:
             importlib.import_module('run_agent')
@@ -430,7 +479,7 @@ def _serve(wid):
 
     gateway_stop = threading.Event()
     threading.Thread(target=supervise_gateway, args=(wid, gateway_stop), daemon=True, name='tenant-gateway-supervisor').start()
-    path = '/ipc/http.sock'
+    path = str(Path(os.environ.get('ASSIMILIS_NATIVE_SOCKET_DIR', '/ipc')) / 'http.sock')
     Path(path).unlink(missing_ok=True)
     native._ignore_sigpipe()
     try:
@@ -449,7 +498,10 @@ def main():
             watch_workers()
         elif sys.argv[1] == '_gateway':
             state_path(sys.argv[2])
-            if os.geteuid() == 0: raise PermissionError('refusing root tenant gateway')
+            if os.geteuid() == 0 and os.environ.get('ASSIMILIS_DEVELOPER_MODE') != '1': raise PermissionError('refusing root tenant gateway')
+            sys.path.insert(0, str(Path(MODULE).parent))
+            from shared_transport import install
+            install()
             sys.path.insert(0, ENGINE)
             from gateway.run import main as gateway_main
             sys.argv = [MODULE]

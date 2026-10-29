@@ -111,11 +111,13 @@ class StorageTests(unittest.TestCase):
   for actor in (b,self.dev):
    with self.assertRaises(PermissionError):self.s.notes(actor,'memory',context_id=c['id'])
    with self.assertRaises(PermissionError):self.s.save_note(actor,'memory','same','overwrite',context_id=c['id'])
- def test_only_bound_creator_has_authority_even_with_injected_role(self):
+ def test_authority_follows_canonical_developer_role_not_browser_claims(self):
   a=self.account(role='admin');forged=dict(a,role='developer')
   with self.assertRaises(PermissionError):self.s.users(forged)
-  with self.s.db() as d:d.execute("UPDATE users SET role='developer' WHERE id=?",(a['id'],))
-  with self.assertRaises(PermissionError):self.s.users(forged)
+  self.s.set_role(self.dev,a['id'],'developer')
+  self.assertTrue(self.s.users(forged))
+  with self.assertRaises(PermissionError):self.s.require_creator(forged)
+  self.assertEqual(self.s.developer()['id'],self.dev['id'])
  def test_creator_binding_cannot_be_recreated_after_role_tampering(self):
   from storage import Store
   with self.s.db() as d:d.execute("UPDATE users SET role='admin' WHERE id=?",(self.dev['id'],))

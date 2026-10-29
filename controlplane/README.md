@@ -2,7 +2,7 @@
 
 ## Current deployment
 
-**Login, invite-only registration and the role-scoped account portal are deployed. Customer AI execution is NOT released.** A disconnected Wha Gwan metadata/queue preview is also live at `https://elevedenbot.tech/wahgwan`; see `../organelle/channels/wahgwan/README.md`. No channel is connected by that preview.
+**Login, invite-only registration, account controls and isolated native client execution are deployed.** See `../webui/docs/ASSIMILIS_NATIVE_CLIENTS.md` and `../webui/docs/ASSIMILIS_SHARED_MODEL_ACCESS.md` for the current native/runtime release, developer root authority and creator-funded OpenRouter setup. A disconnected Wha Gwan metadata/queue preview is also live at `https://elevedenbot.tech/wahgwan`; see `../organelle/channels/wahgwan/README.md`. No channel is connected by that preview.
 
 - Sign in / invitation registration: `https://elevedenbot.tech/assimilis-login`
 - Account and creator invitation controls: `https://elevedenbot.tech/assimilis-account`
@@ -25,12 +25,12 @@ See [LOGIN_ROLLOUT.md](LOGIN_ROLLOUT.md) for current evidence, fallback and limi
 
 ## Released HTTP boundary
 
-`deployment_app.py` exposes `/v1/login`, `/v1/register`, `/v1/logout`, `/v1/me`, `/v1/invites`, creator-only invitation revocation, and the explicitly enabled `/v1/wahgwan/{status,accounts,bots,messages}` metadata/local-queue preview. Other staged resources return **404** through this deployment wrapper, including contexts, credentials and inference.
+`deployment_app.py` exposes `/v1/login`, `/v1/register`, `/v1/logout`, `/v1/me`, `/v1/invites`, scoped invitation revocation, and the explicitly enabled `/v1/wahgwan/{status,accounts,bots,messages}` metadata/local-queue preview. The wrapper now also releases own encrypted credential management and developer-authorized account/role controls. Context/note/legacy run APIs remain staged; native execution uses the separate authenticated native broker. Creator-funded model controls live at `/assimilis-shared-api/` and never return the provider key.
 
 - Anonymous registration requires a pending single-use invitation. Role/business are recovered server-side; registration cannot choose authority. Registration does not log in automatically.
-- Password login sets `__Host-assimilis_account` with `Path=/; Secure; HttpOnly; SameSite=Strict`, no Domain and eight-hour expiry. This is distinct from the owner WebUI's internal `assimilis_session` cookie. Duplicate account cookies are denied.
-- Creator binding is checked on every developer session resolution. The owner gate requires canonical username, developer role and an actual Boolean enabled flag. It forwards only the host-scoped account cookie, never caller role headers or legacy credentials.
-- Logout revokes the account session and clears both cookie names. The native owner sign-out endpoint is routed through this same account logout.
+- Ordinary/developer password login sets `__Host-assimilis_account`; only the immutable creator receives `__Host-assimilis_creator`. Each has with `Path=/; Secure; HttpOnly; SameSite=Strict`, no Domain and eight-hour expiry. These are distinct from the native Hermes session cookie. Duplicate account cookies are denied.
+- Canonical enabled developer role is checked on every developer session resolution; the immutable creator binding remains separate. Other developers use their own root workspace/profile, never the creator process. Root administrators are trusted and cannot be promised host-file secrecy. The owner gate requires canonical username, developer role and an actual Boolean enabled flag. It forwards only the host-scoped account cookie, never caller role headers or legacy credentials.
+- Logout revokes the explicitly selected session and clears that cookie without revoking the other surface. The native owner sign-out endpoint is routed through this same account logout.
 - Exact configured HTTPS Host/Origin and JSON writes are required. Nginx supplies trusted client IP and bounds request bodies. Per-process admission is five attempts/address per 300 seconds; Nginx additionally limits login/registration. This is not distributed/global brute-force protection.
 - Unknown/disabled accounts still perform password derivation to reduce the obvious enumeration timing difference; this is not a constant-time end-to-end guarantee.
 
@@ -38,9 +38,9 @@ The account service runs non-root with a read-only system, protected home direct
 
 ## Staged functionality not publicly released
 
-`api.py` and `storage.py` also implement scoped users, contexts, private/context notes, audited developer inspection and encrypted selected-provider BYOK. Skills remain quarantined data. Authorized staged run admission returns `503 contained_runtime_not_available`; it never forwards a customer into the root owner runtime. Those routes are not exposed by the current public deployment.
+`api.py` and `storage.py` also implement contexts, private/context notes and audited developer inspection. Users/roles and encrypted selected-provider BYOK management are released separately. Those legacy context/note/run resources remain staged, not the native worker implementation. Skills remain quarantined data. Authorized staged run admission returns `503 contained_runtime_not_available`; it never forwards a customer into the root owner runtime. Those routes are not exposed by the current public deployment.
 
-Remaining runtime gates include selected-user provider inference, controlled egress, tool policy, persistent-state boundaries, concurrency/revocation/cancellation/stream tests, password recovery, and full migration/backup/restore and security review. Offline worker import success is not production inference.
+Remaining gates are path-specific: real client BYOK inference, long-duration streams, unsupported subscription delegation, broad security/backup testing and the unpublished legacy run APIs are not established by the native shared-API checks. The shared-model release document records actual contained inference/tool execution separately from fixture tests. Offline worker import success alone is not production inference.
 
 ## Verification
 

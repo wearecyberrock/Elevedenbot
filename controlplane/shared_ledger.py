@@ -1,0 +1,79 @@
+"""Creator-approved model grants. Integer USD-micro accounting; no provider credentials."""
+import sqlite3,secrets,hashlib,hmac,time,json,re
+from contextlib import closing
+from pathlib import Path
+from contextlib import contextmanager
+LIMIT=5_000_000
+class Ledger:
+ def __init__(self,path,accounts,clock=time.time):
+  self.path=Path(path);self.accounts=Path(accounts);self.clock=clock
+  with self.db() as d:d.executescript('''CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1),salt BLOB,digest BLOB,models TEXT,enabled INTEGER);
+CREATE TABLE IF NOT EXISTS grants(uid TEXT PRIMARY KEY,expires REAL);
+CREATE TABLE IF NOT EXISTS attempts(uid TEXT PRIMARY KEY,n INTEGER,until REAL);
+CREATE TABLE IF NOT EXISTS charges(id TEXT PRIMARY KEY,uid TEXT,model TEXT,day INTEGER,reserved INTEGER,cost INTEGER,settled INTEGER DEFAULT 0);''')
+  self.path.chmod(0o600)
+ @contextmanager
+ def db(self):
+  d=sqlite3.connect(self.path,timeout=20);d.row_factory=sqlite3.Row
+  try:yield d;d.commit()
+  except: d.rollback();raise
+  finally:d.close()
+ def actor(self,uid,creator=False):
+  with closing(sqlite3.connect('file:'+str(self.accounts)+'?mode=ro',uri=True)) as d:
+   row=d.execute('SELECT role,enabled FROM users WHERE id=?',(uid,)).fetchone()
+   binding=d.execute('SELECT user_id FROM creator_binding WHERE singleton=1').fetchone()
+  if not row or row[1]!=1 or row[0] not in ('developer','admin','staff','client'):raise PermissionError('Account unavailable')
+  if creator and (not binding or binding[0]!=uid or row[0]!='developer'):raise PermissionError('Creator authority required')
+  return bool(binding and binding[0]==uid)
+ @staticmethod
+ def digest(password,salt):
+  return hashlib.scrypt(password.encode(),salt=salt,n=16384,r=8,p=1,dklen=32)
+ def configure(self,uid,password,models,enabled=True):
+  self.actor(uid,True)
+  if not isinstance(password,str) or not 12<=len(password)<=128:raise ValueError('Password must be 12–128 characters')
+  if type(enabled) is not bool or not isinstance(models,list) or not 1<=len(models)<=30 or any(not isinstance(x,str) or not re.fullmatch(r'[A-Za-z0-9_.:/@+\-]{1,180}',x) for x in models):raise ValueError('Select 1–30 supported models')
+  salt=secrets.token_bytes(16);digest=self.digest(password,salt)
+  with self.db() as d:
+   d.execute('BEGIN IMMEDIATE');d.execute('INSERT OR REPLACE INTO settings VALUES(1,?,?,?,?)',(salt,digest,json.dumps(list(dict.fromkeys(models))),int(enabled)))
+   d.execute('DELETE FROM grants');d.execute('DELETE FROM attempts')
+ def status(self,uid):
+  creator=self.actor(uid);now=self.clock();day=int(now//86400)
+  with self.db() as d:
+   s=d.execute('SELECT models,enabled FROM settings WHERE id=1').fetchone();g=d.execute('SELECT expires FROM grants WHERE uid=?',(uid,)).fetchone()
+   used=d.execute('SELECT COALESCE(SUM(CASE WHEN settled=1 THEN cost ELSE reserved END),0) FROM charges WHERE uid=? AND day=?',(uid,day)).fetchone()[0]
+  return dict(configured=bool(s),enabled=bool(s and s['enabled']),granted=bool(s and s['enabled'] and g and g[0]>now),models=json.loads(s['models']) if s else [],daily_limit_usd=5,used_micros=used,remaining_micros=max(0,LIMIT-used),is_creator=creator,expires_at=g[0] if g else None)
+ def unlock(self,uid,password):
+  self.actor(uid);now=self.clock();ok=False
+  with self.db() as d:
+   d.execute('BEGIN IMMEDIATE');s=d.execute('SELECT * FROM settings WHERE id=1').fetchone();a=d.execute('SELECT * FROM attempts WHERE uid=?',(uid,)).fetchone()
+   n=a['n'] if a and a['until']>now else 0;until=a['until'] if a and a['until']>now else now+900
+   if n>=5:raise PermissionError('Too many attempts; try later')
+   valid=isinstance(password,str) and 12<=len(password)<=128
+   candidate=self.digest(password if valid else 'Invalid-password-placeholder',s['salt'] if s else b'\0'*16)
+   ok=bool(valid and s and s['enabled'] and hmac.compare_digest(candidate,s['digest']))
+   d.execute('INSERT OR REPLACE INTO attempts VALUES(?,?,?)',(uid,0 if ok else n+1,until))
+   if ok:d.execute('INSERT OR REPLACE INTO grants VALUES(?,?)',(uid,now+28800))
+  if not ok:raise PermissionError('Shared access unavailable or password incorrect')
+  return self.status(uid)
+ def revoke(self,uid,target):
+  self.actor(uid,True)
+  with self.db() as d:d.execute('DELETE FROM grants WHERE uid=?',(target,))
+ def reserve(self,uid,model,rid,micros):
+  self.actor(uid)
+  if type(micros) is not int or not 0<micros<=LIMIT or not isinstance(rid,str) or not 1<=len(rid)<=128:raise PermissionError('Request exceeds shared budget')
+  now=self.clock();day=int(now//86400)
+  with self.db() as d:
+   d.execute('BEGIN IMMEDIATE');s=d.execute('SELECT * FROM settings WHERE id=1').fetchone();g=d.execute('SELECT expires FROM grants WHERE uid=?',(uid,)).fetchone()
+   if not s or not s['enabled'] or not g or g[0]<=now or model not in json.loads(s['models']):raise PermissionError('Unlock an approved creator model first')
+   if d.execute('SELECT 1 FROM charges WHERE id=?',(rid,)).fetchone():raise PermissionError('Request already reserved')
+   used=d.execute('SELECT COALESCE(SUM(CASE WHEN settled=1 THEN cost ELSE reserved END),0) FROM charges WHERE uid=? AND day=?',(uid,day)).fetchone()[0]
+   if used+micros>LIMIT:raise PermissionError('Daily shared-model budget exhausted')
+   d.execute('INSERT INTO charges(id,uid,model,day,reserved,cost) VALUES(?,?,?,?,?,?)',(rid,uid,model,day,micros,micros))
+ def settle(self,uid,rid,micros):
+  if type(micros) is not int or micros<0:raise ValueError('Invalid cost')
+  with self.db() as d:
+   d.execute('BEGIN IMMEDIATE');r=d.execute('SELECT * FROM charges WHERE id=? AND uid=?',(rid,uid)).fetchone()
+   if not r:raise PermissionError('Unknown reservation')
+   if r['settled']:return
+   d.execute('UPDATE charges SET cost=?,settled=1 WHERE id=?',(micros,rid))
+   if micros>r['reserved']:d.execute('UPDATE settings SET enabled=0 WHERE id=1')

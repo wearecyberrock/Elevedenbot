@@ -35,8 +35,8 @@ CREATE TABLE IF NOT EXISTS businesses (
 
     def _issuer(self,db,actor,role=None,tenant_id=None):
         """The creator may issue any invite. A business owner (enabled client) may issue staff invites for their own business only."""
-        try:return self._invite_authority(db,actor)
-        except PermissionError:pass
+        developer=db.execute("SELECT * FROM users WHERE id=? AND role='developer' AND enabled=1",(actor.get('id') if isinstance(actor,dict) else None,)).fetchone()
+        if developer:return developer
         uid=actor.get('id') if isinstance(actor,dict) else None
         row=db.execute("SELECT u.* FROM users u JOIN businesses b ON b.owner_user_id=u.id AND b.id=u.tenant_id WHERE u.id=? AND u.role='client' AND u.enabled=1",(uid,)).fetchone()
         if not row or (role is not None and (role!='staff' or tenant_id!=row['tenant_id'])):raise PermissionError('Developer authority required')

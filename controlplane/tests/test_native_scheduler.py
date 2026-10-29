@@ -28,8 +28,8 @@ class SchedulerContracts(unittest.TestCase):
     c.execute('CREATE TABLE users(id TEXT,role TEXT,enabled INTEGER)')
     c.executemany('INSERT INTO users VALUES(?,?,?)',[('client','client',1),('admin','admin',1),('staff','staff',1),('owner','developer',1),('disabled','client',0)])
    with patch.object(m,'ACCOUNTS',db):
-    for uid in ('client','admin','staff'):self.assertTrue(m.account_allowed(uid))
-    for uid in ('owner','disabled','unknown'):self.assertFalse(m.account_allowed(uid))
+    for uid in ('client','admin','staff','owner'):self.assertTrue(m.account_allowed(uid))
+    for uid in ('disabled','unknown'):self.assertFalse(m.account_allowed(uid))
  def test_registry_is_root_owned_and_identity_bound(self):
   m=load()
   with tempfile.TemporaryDirectory() as d:
