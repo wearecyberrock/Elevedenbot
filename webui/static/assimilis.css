@@ -316,5 +316,21 @@
 }
 
 
+/* Composed product header: native controls and add-ons share explicit rows. */
+.app-titlebar-left,.app-titlebar-icon{flex-shrink:0}
+.app-titlebar-inner{min-width:0}
+.as-shared-models-button{min-height:44px;flex-shrink:0;font:500 12px var(--font-ui);white-space:nowrap}
+@media(max-width:760px){
+ .app-titlebar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px;gap:0 4px;height:auto;min-height:96px;box-sizing:border-box;padding:4px 8px}
+ .app-titlebar-left{grid-column:1;grid-row:1}
+ .app-titlebar-inner{grid-column:2;grid-row:1;width:100%;justify-content:flex-start;overflow:hidden}
+ .app-titlebar .app-titlebar-title{font-size:11px;min-width:0;max-width:100%;letter-spacing:.06em!important}
+ .app-titlebar .app-titlebar-submark,.app-titlebar .as-prime-badge,.app-titlebar-spacer{display:none}
+ .app-titlebar #btnTitlebarNewChat{grid-column:3;grid-row:1}
+ .app-titlebar #btnReload{grid-column:4;grid-row:1}
+ .app-titlebar .as-presence-toolbar{grid-column:1/-1;grid-row:2;justify-content:flex-end;margin:0;padding:0;min-width:0}
+ .app-titlebar .as-presence-toolbar button{min-height:44px}
+}
+
 /* Safe product-preview links preserve the native tool-card presentation. */
 a.as-tool{color:inherit;text-decoration:none}a.as-tool:focus-visible{outline:2px solid var(--as-cyan);outline-offset:2px}

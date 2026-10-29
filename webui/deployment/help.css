@@ -34,4 +34,7 @@
  #assimilis-help-input { min-height:40px; height:40px; }
  #assimilis-help-topics button, #assimilis-help-dialog .ah-handoff :is(button,a) { min-height:30px; padding:4px 7px; }
 }
+#assimilis-help.ah-docked{flex:none;-webkit-app-region:no-drag}
+#assimilis-help.ah-docked #assimilis-help-open{position:static;min-height:44px;box-shadow:none;margin:0;padding:4px 10px;max-width:none}
+#assimilis-help.ah-docked #assimilis-help-dialog{user-select:text;-webkit-app-region:no-drag}
 @media(prefers-reduced-motion:reduce) { #assimilis-help * { scroll-behavior:auto; } }

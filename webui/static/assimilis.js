@@ -174,6 +174,15 @@
       tool.textContent = nav.matches('.rail') ? 'TL' : 'Tools';
       tool.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); toggleTools(tool); });
       chat.after(tool);
+      const mcp=document.createElement('button');
+      mcp.type='button';mcp.className='nav-tab has-tooltip'+(nav.matches('.rail')?' rail-btn':'');
+      mcp.dataset.mcpEntry='';mcp.setAttribute('aria-label','MCP connections');mcp.dataset.tooltip='MCP connections';
+      mcp.addEventListener('click',()=>{
+        if(typeof window.switchPanel==='function')window.switchPanel('settings');
+        if(typeof window.switchSettingsSection==='function')window.switchSettingsSection('system');
+        requestAnimationFrame(()=>{const search=document.getElementById('mcpToolSearch');document.getElementById('mcpServerList')?.closest('.settings-field')?.scrollIntoView({block:'start'});search?.focus({preventScroll:true});});
+      });
+      tool.after(mcp);
       const toggle = document.createElement('button');
       toggle.type = 'button';
       toggle.className = 'advanced-toggle has-tooltip' + (nav.matches('.rail') ? ' rail-btn' : ' nav-tab');
@@ -181,7 +190,7 @@
       toggle.setAttribute('aria-expanded', 'false');
       toggle.dataset.tooltip = 'Advanced tools';
       toggle.textContent = '›';
-      tool.after(toggle);
+      mcp.after(toggle);
       nav.querySelectorAll('[data-panel]').forEach(btn => {
         if (advancedPanels.has(btn.dataset.panel)) btn.classList.add('nav-tab-advanced');
       });

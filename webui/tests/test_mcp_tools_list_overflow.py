@@ -21,7 +21,7 @@ def test_mcp_tool_list_has_summary_list_and_pager_mounts():
 
 
 def test_mcp_tool_rendering_is_paginated_not_full_list_rendered():
-    assert "let _mcpToolsPageSize=5" in PANELS_JS
+    assert "let _mcpToolsPageSize=20" in PANELS_JS
     assert "const MCP_TOOLS_PAGE_SIZE_OPTIONS=[5,10,20,40]" in PANELS_JS
     assert "filtered.slice((_mcpToolsPage-1)*_mcpToolsPageSize,_mcpToolsPage*_mcpToolsPageSize)" in PANELS_JS
     assert "list.innerHTML=visible.map(tool=>" in PANELS_JS

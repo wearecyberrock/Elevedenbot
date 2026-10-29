@@ -133,6 +133,42 @@ class LinkEngineTests(unittest.TestCase):
         time.sleep(0.3)
         self.assertEqual(len(fake.sent), 1)
 
+    def test_creator_self_image_requires_bound_line_and_rechecks_authority(self):
+        from unittest.mock import patch,Mock
+        creator=self.store.developer();account=self.hub.create_account(creator,dict(label='media-owner',channel='whatsapp',connection_mode='qr'))
+        self.hub.set_link_enabled(creator,account['id'],True)
+        self.hub.set_link_state(account['id'],'connected',number='+18765550100')
+        channel=Mock();channel.request.return_value={'ok':True,'media':{'mimetype':'image/png','data':'fixture'}}
+        with patch.object(self.service,'connected',return_value=channel),patch.object(self.service,'owner_agent',return_value={'ok':True,'text':'MCP screenshot'}) as owner:
+            result=self.service.media_text(account['id'],'wa:+18765550100','owner-image','image','',own=True)
+            self.assertIn('MCP screenshot',result);self.assertEqual(owner.call_args.args[0],'owner_media')
+            owner.reset_mock()
+            self.service.media_text(account['id'],'wa:+18765550999','foreign','image','',own=True)
+            owner.assert_not_called()
+            self.service.media_text(account['id'],'wa:+18765550100','forwarded','image','',own=False)
+            owner.assert_not_called()
+
+    def test_owner_prefix_is_not_duplicated(self):
+        result=self.service.owner_text({'ok':True,'text':'Assimilis · Assimilis · Hello','engine':'fixture'},self.account['id'])
+        self.assertEqual(result,'Assimilis · Hello')
+
+    def test_local_voice_route_is_requested_without_saved_api_attempts(self):
+        from unittest.mock import patch
+        fake = self.link()
+        with patch.object(self.service, 'attempts', return_value=[]):
+            result=self.service.media_text(self.account['id'],'wa:+18765550000','local-voice','voice','')
+        self.assertIn('how much is the course',result)
+        media=[m for m in fake.inferred if m['type']=='media_text'][-1]
+        self.assertEqual(media['attempts'],[])
+        self.assertEqual(media['account'],self.account['id'])
+
+    def test_client_image_never_borrows_creator_vision(self):
+        from unittest.mock import patch
+        fake=self.link()
+        with patch.object(self.service,'attempts',return_value=[]),patch.object(self.service,'owner_agent') as owner:
+            self.service.media_text(self.account['id'],'wa:+18765550000','client-image','image','')
+            owner.assert_not_called()
+
     def test_voice_note_is_transcribed_with_the_clients_key_and_answered(self):
         fake = self.link()
         self.inbound(fake, '', identifier='voice-1', media_type='ptt')
@@ -350,7 +386,9 @@ class LinkEngineTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {'ASSIMILIS_WAHGWAN_LINK_UID': value}), self.assertRaises(RuntimeError):
                 deployment_app.build_application(store=self.store, hub=self.hub, enable_link=True)
         with mock.patch.dict(os.environ, {'ASSIMILIS_WAHGWAN_LINK_UID': str(os.getuid() or 1)}), \
-                mock.patch.object(deployment_app, 'LINK_SOCKET', str(self.path.parent / 'deploy.sock')):
+                mock.patch.object(deployment_app, 'LINK_SOCKET', str(self.path.parent / 'deploy.sock')), \
+                mock.patch.object(deployment_app, 'OWNER_SOCKET', str(self.path.parent / 'deploy-owner.sock')), \
+                mock.patch.object(deployment_app, 'AGENTS_SOCKET', str(self.path.parent / 'deploy-agents.sock')):
             app = deployment_app.build_application(store=self.store, hub=self.hub, enable_link=True)
             self.addCleanup(app.application.link.close)
             self.assertTrue((self.path.parent / 'deploy.sock').exists())
@@ -648,6 +686,8 @@ class AgentTests(LinkEngineTests):
     def setUp(self):
         super().setUp()
         self.service.close()
+        # A stopped fixture must not reuse its still-live process PID guard.
+        self.path = self.path.parent / 'agents-link.sock'
         self.agents_path = self.path.parent / 'agents.sock'
         self.service = LinkService(self.store, self.hub, socket_path=self.path, link_uid=os.getuid(), owner_uid=os.getuid(),
                                    agents_socket_path=self.agents_path, workers=2, poll=0.05).start()

@@ -16,6 +16,16 @@
    </dialog>`;
   document.body.append(root);
   const get = id => document.getElementById('assimilis-help-' + id);
+  // Native workspaces have a real toolbar: do not cover settings or the composer.
+  const dock = () => {
+   const toolbar=document.querySelector('.app-titlebar .as-presence-toolbar');
+   if(!toolbar)return false;
+   root.classList.add('ah-docked');get('open').textContent='Help';get('open').setAttribute('aria-label','Help & chat');toolbar.append(root);return true;
+  };
+  if(!dock()){
+   const observer=new MutationObserver(()=>{if(document.querySelector('.app-titlebar .as-presence-toolbar')){observer.disconnect();dock();}});
+   observer.observe(document.body,{childList:true,subtree:true});
+  }
   // Positions are tab-local only; never store chat contents or coordinates in browser storage.
   function bounds() {
    const v = window.visualViewport;

@@ -775,6 +775,8 @@ class LinkService:
             channel = self.owner_channel
         if not channel:
             return dict(ok=False, error='owner agent bridge not connected')
+        if kind == 'owner_media' and (not actor or actor.get('id') != self.store.creator_id):
+            return dict(ok=False, error='Creator media authority required')
         # Only server-resolved actor IDs, never display names/roles or caller-supplied env.
         request.pop('tool_env', None)
         if kind == 'owner_turn' and actor and actor.get('id') == self.store.creator_id:
@@ -865,7 +867,9 @@ class LinkService:
             self._hes_observe(account_id, conversation, identifier, message, text)
             kind = {'ptt': 'voice', 'audio': 'voice', 'image': 'image'}.get(message.get('media_type'))
             if kind and not message.get('from_me'):
-                text = self.media_text(account_id, conversation, identifier, kind, text)
+                text = self.media_text(account_id, conversation, identifier, kind, text,
+                                       own=bool(message.get('self')) and not message.get('forwarded')
+                                       and time.time()-300 <= self.provider_time(message) <= time.time()+30)
                 message = dict(message, media_type=None)
             if message.get('self'):
                 return self.self_chat(account_id, conversation, number, identifier, text, message.get('timestamp'),
@@ -1069,18 +1073,33 @@ class LinkService:
                     sent += 1
         return sent
 
-    def media_text(self, account_id, conversation, identifier, kind, caption):
-        """A voice note or image as text, read with the line owner's own keys."""
+    def media_text(self, account_id, conversation, identifier, kind, caption, *, own=False):
+        """Local voice for every scoped line; images use own keys or verified creator vision."""
         state = self.hub.engine_context(account_id, conversation)
         actor = self.scope_actor(state['scope'])
         attempts = self.attempts(actor, state['bot']) if actor and state['bot'] else []
         channel = self.connected()
-        result = (channel.request(dict(type='media_text', id=identifier, kind=kind, attempts=attempts), 'req', INFER_TIMEOUT)
-                  if channel and attempts else dict(ok=False))
+        result = dict(ok=False)
+        creator_image = bool(own and kind == 'image' and actor and actor['id'] == self.store.creator_id
+                             and state['scope_kind'] == 'personal' and state['owner_id'] == self.store.creator_id)
+        if creator_image and channel:
+            link = self.hub.link_status(actor, account_id)
+            if link['enabled'] and link['state'] == 'connected' and conversation == 'wa:' + str(link.get('number')):
+                downloaded = channel.request(dict(type='media_fetch', account=account_id, id=identifier), 'req', 15)
+                # Re-resolve after network I/O; disabled/changed principals cannot use owner vision.
+                fresh = self.hub.engine_context(account_id, conversation)
+                current = self.scope_actor(fresh['scope'])
+                current_link=self.hub.link_status(actor,account_id)
+                if downloaded.get('ok') and current and current['id'] == self.store.creator_id and fresh['scope'] == state['scope'] and current_link['enabled'] and current_link['state']=='connected' and current_link.get('number')==link.get('number'):
+                    result = self.owner_agent('owner_media', actor=current, media=downloaded.get('media'))
+        elif channel and actor and (kind == 'voice' or attempts):
+            result = channel.request(dict(type='media_text', account=account_id, id=identifier, kind=kind, attempts=attempts), 'req', 110)
         label = 'Voice note' if kind == 'voice' else 'Image'
-        if result.get('ok'):
-            return '[%s] %s%s' % (label, result['text'], ('\n' + caption) if caption.strip() else '')
-        return '[%s, not read%s]%s' % (label, '' if attempts else ': no AI key on this line', (' ' + caption) if caption.strip() else '')
+        observation = result.get('text')
+        if result.get('ok') and isinstance(observation, str) and observation.strip():
+            return '[%s] %s%s' % (label, observation, ('\n' + caption) if caption.strip() else '')
+        detail = 'media reader unavailable' if kind == 'voice' or creator_image else 'choose a media-capable provider in this account'
+        return '[%s, not read: %s]%s' % (label, detail, (' ' + caption) if caption.strip() else '')
 
     def decide(self, account_id, conversation, number, identifier, text, *, forwarded=False):
         state = self.hub.engine_context(account_id, conversation)
@@ -1194,7 +1213,9 @@ class LinkService:
         self.engines[account_id] = dict(engine=result.get('engine'), failed=result.get('failed') or [],
                                         error=result.get('error'), at=time.time())
         if result.get('ok'):
-            return pipeline.OWNER_MARK + str(result.get('text'))[:3500]
+            text=str(result.get('text') or '').strip()
+            while text.startswith(pipeline.OWNER_MARK):text=text[len(pipeline.OWNER_MARK):].lstrip()
+            return pipeline.OWNER_MARK + text[:3500]
         return pipeline.OWNER_ERROR + 'none of my agents could answer just now. Ask "which agent?" for details.'
 
     def engine_note(self, account_id):
