@@ -18,7 +18,42 @@ login through the public form landed on the native UI, onboarding offered, own r
 (primary unset, no owner model data), native session write 200, platform update 403; real
 systemd containment/persistence/foreign-worker suite 3/3; worker Tools menu lists Classic
 workspace. Disposable account and worker were removed afterwards. NOT verified: real
-inference with a client's own key, long (>1h) streams (worker RuntimeMaxSec=3600).
+inference with a client's own key or long streams. The scheduler update below removes
+the former one-hour worker lifetime cap; a >1h stream has not been exercised.
+
+## Client scheduler update
+
+Client native workers now run a genuine Hermes gateway child inside their existing
+non-root sandbox, using only their own `/state/hermes` profile, credentials and cron
+store. With no messaging adapters configured Hermes uses its supported cron-only mode.
+No owner gateway, keys, history or cron store is shared. The gateway child is supervised
+with bounded retry backoff. Workers no longer expire after one hour and systemd restarts
+failed workers. `assimilis-client-schedulers.service` restores registered existing
+workspaces after service/server startup, without waiting for a browser connection.
+The root-only identity registry is checked against canonical enabled client/admin/staff
+accounts; disabled accounts have their worker stopped on the next lifecycle check.
+Only accounts with previously created state are restored; do not pre-provision every user.
+
+The OS restrictions remain: read-only application sources, inaccessible owner/other-tenant
+state, private-network denial, no capabilities, no namespace/privileged syscalls, bounded
+CPU/memory/tasks. Blocked syscalls return EPERM rather than killing the process, allowing
+Hermes to handle denied ownership changes. This is not a claim that arbitrary prompts
+are safe or every external integration is configured. Own-provider inference still needs
+the client's own valid key; messaging delivery needs their own connected platform.
+
+Verified with disposable workers: automatic due local script execution without Run-now,
+open browser, owner credentials or model requests; live gateway configured/running;
+owner cron-store unchanged; original real containment/session-persistence/cross-worker
+suite 3/3; scheduler contracts 4/4; broker policy suite 14/14. Long-duration streams,
+real client-provider cron inference and external message delivery remain untested.
+
+Deployment: install `deployment/assimilis-client-schedulers.service` into systemd and
+enable it after installing `controlplane/native_workspace.py`. Restart existing workers
+only after `/health` shows zero active runs/streams; keep their state directories intact.
+Rollback: disable/stop only `assimilis-client-schedulers.service`, restore the previous
+launcher from the operator's private rollout backup, and recreate idle tenant workers
+with that launcher. No state format or credential migration is involved. Owner services
+and the account broker are unaffected.
 
 ## Corrected owner requirement
 

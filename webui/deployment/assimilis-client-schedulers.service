@@ -1,0 +1,28 @@
+[Unit]
+Description=Assimilis isolated client scheduler boot recovery and account lifecycle
+After=network.target assimilis-accounts.service
+Requires=assimilis-accounts.service
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/python3 -B /opt/assimilis/controlplane/native_workspace.py watch registry
+Restart=on-failure
+RestartSec=3
+Environment=PYTHONDONTWRITEBYTECODE=1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/run /var/lib/private/assimilis-native
+MemoryMax=192M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target
