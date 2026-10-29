@@ -1,0 +1,140 @@
+{
+  "engines": {
+    "native": {
+      "version": "browser-native",
+      "license_scope": "original code by Assimilis",
+      "files": []
+    },
+    "motion": {
+      "version": "14.7.1",
+      "license_scope": "MIT",
+      "integrity_sha512": "sha512-o+q7MExUC0RuCUF62HxF9v+fNVX7pUMYZqlyigQJJFAgAsmnnSlAOYeG41hGYkamxFR0rdBA0KXpaBJ28/GGAw==",
+      "files": [
+        {
+          "path": "vendor-verified/motion.js",
+          "output": "engine.js",
+          "sha256": "9d626ab329c703b3fa824651166973900fd425a84b752f2f53411ad85b3e923e"
+        },
+        {
+          "path": "vendor-verified/motion-LICENSE.md",
+          "output": "LICENSE.motion.txt",
+          "sha256": "1bf0dc3f7727723e5a032ed12164a47cf92c05204cb1a3485f123c24e2833ed1"
+        }
+      ]
+    },
+    "anime": {
+      "version": "4.5.0",
+      "license_scope": "MIT",
+      "integrity_sha512": "sha512-NQimYX+lz8WaXonGS9zVVoviCIAjONeJayxacUditaivYLqyXgGjFKjuyl0aUUhFKm5MriX9ty1TGovNzoJQWA==",
+      "files": [
+        {
+          "path": "vendor-verified/anime.umd.min.js",
+          "output": "engine.js",
+          "sha256": "8d5b3a58a1f64023a04a4cedeef135a2263b18da04b35177ac13438a0bad033b"
+        },
+        {
+          "path": "vendor-verified/animejs-LICENSE.md",
+          "output": "LICENSE.animejs.txt",
+          "sha256": "3f3e835a9952cfc2a6ca836fb95b3257c981f24fa3ef51249055acb09931897b"
+        }
+      ]
+    }
+  },
+  "sources": [
+    {
+      "name": "Motion",
+      "package": "motion@14.7.1",
+      "license": "MIT",
+      "repository": "motiondivision/motion",
+      "globals": [
+        "Motion"
+      ],
+      "integrity": "npm tarball sha512 + sha1 verified"
+    },
+    {
+      "name": "Anime.js",
+      "package": "animejs@4.5.0",
+      "license": "MIT",
+      "repository": "juliangarnier/anime",
+      "globals": [
+        "anime"
+      ],
+      "integrity": "npm tarball sha512 + sha1 verified"
+    },
+    {
+      "name": "Kokonut UI",
+      "repository": "kokonut-labs/kokonutui",
+      "commit": "5addc310cf58330c3411dd41b0374a0d643c9fdc",
+      "mode": "source export (not compiled or rendered here)"
+    }
+  ],
+  "components": {
+    "button": {
+      "source": "https://github.com/kokonut-labs/kokonutui/blob/5addc310cf58330c3411dd41b0374a0d643c9fdc/components/ui/button.tsx",
+      "sha256": "2fdef8458b757f74223a91853177581f2c97b2ee1b62623bed9fe50726629b38",
+      "dependencies": [
+        "react",
+        "@radix-ui/react-slot",
+        "class-variance-authority",
+        "@/lib/utils (cn helper)"
+      ],
+      "runtime_render_tested": false,
+      "files": [
+        {
+          "path": "kokonut/pinned/button.tsx",
+          "output": "button.tsx",
+          "sha256": "2fdef8458b757f74223a91853177581f2c97b2ee1b62623bed9fe50726629b38"
+        },
+        {
+          "path": "kokonut/LICENSE",
+          "output": "KOKONUT-LICENSE.txt",
+          "sha256": "b2e018ad1fd564608cc1ee0c2ad675ce5202c8ed9f5f68e6d09e7b6bc881d5d2"
+        }
+      ]
+    },
+    "card": {
+      "source": "https://github.com/kokonut-labs/kokonutui/blob/5addc310cf58330c3411dd41b0374a0d643c9fdc/components/ui/card.tsx",
+      "sha256": "8ad48eec6eae8d9da55463d926989c036478ec811d18f690b415159e86f0aa7a",
+      "dependencies": [
+        "react",
+        "@/lib/utils (cn helper)"
+      ],
+      "runtime_render_tested": false,
+      "files": [
+        {
+          "path": "kokonut/pinned/card.tsx",
+          "output": "card.tsx",
+          "sha256": "8ad48eec6eae8d9da55463d926989c036478ec811d18f690b415159e86f0aa7a"
+        },
+        {
+          "path": "kokonut/LICENSE",
+          "output": "KOKONUT-LICENSE.txt",
+          "sha256": "b2e018ad1fd564608cc1ee0c2ad675ce5202c8ed9f5f68e6d09e7b6bc881d5d2"
+        }
+      ]
+    },
+    "alert": {
+      "source": "https://github.com/kokonut-labs/kokonutui/blob/5addc310cf58330c3411dd41b0374a0d643c9fdc/components/ui/alert.tsx",
+      "sha256": "651c750796afec2c8db262239af419f5049222c415aed3baab318b31bed247a5",
+      "dependencies": [
+        "react",
+        "class-variance-authority",
+        "@/lib/utils (cn helper)"
+      ],
+      "runtime_render_tested": false,
+      "files": [
+        {
+          "path": "kokonut/pinned/alert.tsx",
+          "output": "alert.tsx",
+          "sha256": "651c750796afec2c8db262239af419f5049222c415aed3baab318b31bed247a5"
+        },
+        {
+          "path": "kokonut/LICENSE",
+          "output": "KOKONUT-LICENSE.txt",
+          "sha256": "b2e018ad1fd564608cc1ee0c2ad675ce5202c8ed9f5f68e6d09e7b6bc881d5d2"
+        }
+      ]
+    }
+  },
+  "notes": "Native engine is original Assimilis code. Motion and Anime.js are MIT browser bundles verified against the npm registry. Kokonut components are exported as source only."
+}

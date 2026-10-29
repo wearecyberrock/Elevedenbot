@@ -1,0 +1,2 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+test('launcher exports callable open without touching draft',()=>{const ctx={window:{},document:{},S:{session:{session_id:'s'}}};vm.runInNewContext(fs.readFileSync('/opt/assimilis/webui/static/assimilis-carmic.js','utf8'),ctx);assert.equal(typeof ctx.window.AssimilisCarmic.open,'function');assert.equal(ctx.window.AssimilisCarmic.sessionId(),'s');});

@@ -11,6 +11,7 @@ test('initiative is opt-in, creates one zero-tool local plan job, verifies state
  };
  const c=create(api);assert.equal((await c.status()).enabled,false);assert.equal(calls.length,1);
  await c.enable([{role:'user',content:'Build Assimilis WebUI first'}]);
+ assert.ok(!jobs[0].prompt.includes('Shakir'),'a client planning prompt must not assume creator identity');
  assert.equal(jobs.length,1);assert.deepEqual(jobs[0].enabled_toolsets,[]);assert.equal(jobs[0].deliver,'local');assert.ok(jobs[0].prompt.includes('Build Assimilis WebUI first'));assert.equal(jobs[0].enabled,true);
  await c.enable([]);assert.equal(jobs.length,1);
  await c.disable();assert.equal(jobs[0].enabled,false);assert.equal((await c.status()).enabled,false);

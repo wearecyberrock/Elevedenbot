@@ -27,23 +27,29 @@ export async function resolveCanonicalActor(headers,{url='http://127.0.0.1:8793/
  });
 }
 // Immutable creator ID/role binding is enforced by the backend on every session.
-export async function authorize(headers,{resolveActor}={}){
+export async function authorize(headers,{resolveActor,report=()=>{}}={}){
+ const deny=(status,reason)=>{report(reason);return {status};};
  const host=headers.host;
- if(!['elevedenbot.tech','www.elevedenbot.tech'].includes(host))return {status:403};
+ if(!['elevedenbot.tech','www.elevedenbot.tech'].includes(host))return deny(403,'host_denied');
  const unsafe=!['GET','HEAD','OPTIONS'].includes(headers['x-original-method']||'GET');
  const topLevelNavigation=!unsafe&&['GET','HEAD'].includes(headers['x-original-method']||'GET')&&headers['sec-fetch-mode']==='navigate'&&headers['sec-fetch-dest']==='document';
- if((headers['sec-fetch-site']==='cross-site'&&!topLevelNavigation)||(headers.origin&&headers.origin!==`https://${host}`)||(unsafe&&!headers.origin))return {status:403};
+ if(headers['sec-fetch-site']==='cross-site'&&!topLevelNavigation)return deny(403,'cross_site_denied');
+ if((headers.origin&&headers.origin!==`https://${host}`)||(unsafe&&!headers.origin))return deny(403,'origin_denied');
  try{
   const actor=await (resolveActor?resolveActor():resolveCanonicalActor(headers));
-  if(!actor)return {status:401};
-  if(actor.enabled!==true||actor.role!=='developer'||actor.username!=='SHAKIRCREATOR')return {status:403};
+  if(!actor)return deny(401,'sign_in_required');
+  if(actor.enabled!==true||actor.role!=='developer'||actor.username!=='SHAKIRCREATOR')return deny(403,'creator_required');
   return {status:204,username:actor.username};
- }catch{return {status:503};}
+ }catch{return deny(503,'identity_unavailable');}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ const lastReport=new Map();
  http.createServer(async(req,res)=>{
   if(req.url!=='/auth'){res.writeHead(404).end();return;}
-  const r=await authorize(req.headers);
+  const r=await authorize(req.headers,{report:reason=>{
+   // Fixed reason codes only: never log cookies, identity, URLs or Origin values.
+   const now=Date.now();if(now-(lastReport.get(reason)||0)>=30000){lastReport.set(reason,now);console.warn('Assimilis owner gate denied:',reason);}
+  }});
   res.writeHead(r.status,{'Cache-Control':'no-store',...(r.username?{'X-Assimilis-Owner':r.username}:{})});res.end();
  }).listen(8792,'127.0.0.1',()=>console.log('Assimilis owner-session gate on loopback:8792'));
 }

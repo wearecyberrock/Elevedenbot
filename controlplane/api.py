@@ -36,6 +36,8 @@ class Application:
         # in one browser. Each cookie still carries its own server-side session.
         self.creator_cookie_name = creator_cookie_name
         self.store = store
+        from recovery import PasswordRecovery
+        self.recovery = PasswordRecovery(store)
         self.origin = origin
         self.host = parsed.netloc
         self._login_attempts = {}
@@ -70,7 +72,9 @@ class Application:
                     if not isinstance(body,dict): raise ValueError()
                 except (ValueError, UnicodeError):
                     return self.reply(start_response,400,{'error':'invalid_json'},headers)
-            if method == 'POST' and path in ('/v1/login','/v1/register'):
+            if path in ('/v1/recover','/v1/password/change') and env.get('QUERY_STRING'):
+                raise ValueError('Password query fields prohibited')
+            if method == 'POST' and path in ('/v1/login','/v1/register','/v1/recover','/v1/password/change'):
                 # This per-process admission limiter is not a distributed edge limiter.
                 address = env.get('REMOTE_ADDR','unknown')
                 now = time.monotonic()
@@ -80,11 +84,17 @@ class Application:
                     if count >= 5 or len(self._login_attempts) >= 10000:
                         return self.reply(start_response,429,{'error':'retry_later'},headers)
                     self._login_attempts[address] = (count+1,until)
+                if path == '/v1/recover':
+                    if set(body) != {'token','password'}:
+                        raise ValueError('Invalid recovery fields')
+                    self.recovery.redeem(body['token'],body['password'])
+                    return self.reply(start_response,200,{'changed':True},headers)
                 if path == '/v1/register':
                     if set(body)-{'token','username','password','display_name'}:
                         raise ValueError('Unsupported registration field')
                     self.store.redeem_invite(body.get('token'),body.get('username'),body.get('password'),body.get('display_name'))
                     return self.reply(start_response,201,{'registered':True},headers)
+            if method == 'POST' and path == '/v1/login':
                 if set(body)-{'username','password'}:
                     raise ValueError('Unsupported login field')
                 user = self.store.authenticate(body.get('username'),body.get('password'))
@@ -101,6 +111,11 @@ class Application:
             actor = self.store.resolve_session(token)
             if not actor:
                 return self.reply(start_response,401,{'error':'authentication_required'},headers)
+            if method == 'POST' and path == '/v1/password/change':
+                if set(body) != {'current_password','password'}:
+                    raise ValueError('Invalid password fields')
+                self.recovery.change(actor,body['current_password'],body['password'])
+                return self.reply(start_response,200,{'changed':True},headers)
             connector_parts = path.strip('/').split('/')
             if (self.connectors is not None and len(connector_parts) in (5,6)
                     and connector_parts[:3] == ['v1','wahgwan','accounts']):

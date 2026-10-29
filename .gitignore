@@ -34,3 +34,22 @@
 /webui/deployment/evidence/
 /webui/.local-review/
 .DS_Store
+
+# Local intake, evidence and generated/private operational state.
+/staging/
+/reports/
+/digestion/quarantine/
+/components/carmic/quarantine/
+/components/carmic/render-out/
+/components/carmic/tests/handler-state/
+/components/carmic/dist/
+/components/carmic/ffmpeg
+/components/carmic/ffprobe
+/components/carmic/published*.json
+/components/carmic/scan-*.json
+/components/system-map/seed.json
+**/.assimilis-ui/
+**/*.tgz
+**/*.tar.gz
+**/.git/
+

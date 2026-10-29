@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="referrer" content="no-referrer">
+ <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'">
  <title>Assimilis · Sign in</title><link rel="icon" href="data:,">
  <link rel="stylesheet" href="/assimilis-login.css"><script defer src="/assimilis-login.js"></script>
 </head>
@@ -34,7 +36,20 @@
    </form>
    <button id="show-signin" class="secondary" type="button">Back to sign in</button>
   </section>
-  <p class="note">Access follows your verified server account. Customer workspaces remain unavailable until isolated runtime access is ready.</p>
+  <section id="reset-panel" aria-labelledby="reset-heading" hidden>
+   <h2 id="reset-heading" tabindex="-1">Choose a new password</h2>
+   <p class="intro">Your password stays unchanged until you submit this form. Recovery links expire and can only be used once.</p>
+   <form id="reset-form">
+    <label for="reset-password">New password</label><input id="reset-password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" aria-describedby="reset-help">
+    <p id="reset-help" class="note">Use 12–128 characters. Do not reuse another account's password.</p>
+    <label for="reset-confirm">Confirm new password</label><input id="reset-confirm" type="password" autocomplete="new-password" required minlength="12" maxlength="128">
+    <button id="reset-submit" type="submit">Save new password</button>
+    <p id="reset-error" role="alert"></p>
+   </form>
+   <p id="reset-success" role="status" hidden>Password updated. All previous sign-ins have been revoked.</p>
+   <a id="reset-signin" href="/assimilis-login">Back to sign in</a>
+  </section>
+  <p class="note">Forgot your password? Ask your creator privately for a recovery link. Never share your password. Access follows your verified server account.</p>
   <footer>Assimilis by Shakir Russell · Built on Hermes Agent by Nous Research</footer>
  </main>
  <aside aria-hidden="true"><div class="plate">A</div><p>CONTROLLED<br>ASSIMILATION</p></aside>

@@ -73,6 +73,10 @@ class LinkedMethods:
         db.execute('''CREATE TABLE IF NOT EXISTS owner_requests (
             id TEXT PRIMARY KEY, scope TEXT NOT NULL, account_id TEXT NOT NULL, text TEXT NOT NULL,
             status TEXT NOT NULL, created_at REAL NOT NULL, decided_at REAL, decided_by TEXT)''')
+        db.execute('''CREATE TABLE IF NOT EXISTS owner_chat_confirmations (
+            scope TEXT NOT NULL, source TEXT NOT NULL, conversation TEXT NOT NULL,
+            request_id TEXT NOT NULL, shown_at REAL NOT NULL,
+            PRIMARY KEY(scope,source,conversation,request_id))''')
         db.execute('''CREATE TABLE IF NOT EXISTS link_state (
             account_id TEXT PRIMARY KEY, scope TEXT NOT NULL, state TEXT NOT NULL,
             number TEXT, detail TEXT, updated_at REAL NOT NULL)''')
@@ -393,11 +397,14 @@ class LinkedMethods:
             scopes = sorted({r[0] for r in db.execute('SELECT scope FROM accounts')} | {r[0] for r in db.execute('SELECT scope FROM agent_settings')})
             return [dict(self._agent_settings(db, scope), scope=scope) for scope in scopes]
 
-    def add_agent_message(self, scope, role, text, *, files=(), status='done', source='web'):
+    def add_agent_message(self, scope, role, text, *, files=(), status='done', source='web', clear_confirmation=False):
         """Trusted: the engine records the conversation with a workspace's agent."""
         if role not in ('user', 'assistant') or source not in ('web', 'whatsapp', 'schedule', 'chatgpt'):
             raise ValueError('Invalid agent message')
         with self._tx() as db:
+            if clear_confirmation:
+                db.execute('DELETE FROM owner_chat_confirmations WHERE scope=? AND source=? AND conversation=?',
+                           (scope, source, 'agent'))
             cursor = db.execute('INSERT INTO agent_messages(scope,role,text,files,status,source,at) VALUES (?,?,?,?,?,?,?)',
                                 (scope, role, str(text)[:20000], json.dumps(list(files)[:20]), status, source, time.time()))
             return cursor.lastrowid
@@ -517,7 +524,49 @@ class LinkedMethods:
                               (scope,)).fetchall()
         return [dict(id=i, account_id=a, text=t, status=s, created_at=c, decided_at=d) for i, a, t, s, c, d in rows]
 
-    def decide_owner_request(self, actor, request_id, approve):
+    def clear_owner_chat_requests(self, actor, source, conversation):
+        scope = self._scope(actor)
+        with self._tx() as db:
+            self._dispatch_scope(actor, scope)
+            db.execute('DELETE FROM owner_chat_confirmations WHERE scope=? AND source=? AND conversation=?',
+                       (scope, source, conversation))
+
+    def _owner_chat_check(self, db, actor, scope, chat):
+        user = self._identity(actor)
+        if user['id'] != chat['creator_id'] or user['role'] != 'developer':
+            raise PermissionError('Only the canonical creator can decide Requests from chat')
+        if chat['source'] not in ('web', 'whatsapp'):
+            raise PermissionError('Chat source unavailable')
+        if chat['source'] == 'whatsapp':
+            account_scope, account = self._qr_account(db, chat['account_id'])
+            link = db.execute('SELECT state,number FROM link_state WHERE account_id=? AND scope=?',
+                              (chat['account_id'], scope)).fetchone()
+            number = chat.get('number')
+            if (account_scope != scope or not account.get('link_enabled') or not number or
+                    not link or link != ('connected', number) or chat['conversation'] != 'wa:' + number):
+                raise PermissionError('Own connected self chat required')
+        return user
+
+    def show_owner_chat_requests(self, actor, *, creator_id, source, conversation, account_id=None, number=None, request_id=None):
+        """Trusted server context: show and bind current eligible Requests, never a global yes."""
+        scope = self._scope(actor)
+        with self._tx() as db:
+            self._dispatch_scope(actor, scope)
+            self._owner_chat_check(db, actor, scope, dict(creator_id=creator_id, source=source,
+                                   conversation=conversation, account_id=account_id, number=number))
+            now = time.time()
+            rows = db.execute('''SELECT id,account_id,text FROM owner_requests
+                WHERE scope=? AND status='waiting' AND created_at>=? AND created_at<=?
+                ORDER BY created_at DESC''', (scope, now - 86400, now)).fetchall()
+            rows = [r for r in rows if (account_id is None or r[1] == account_id) and
+                    (request_id is None or r[0] == request_id)]
+            db.execute('DELETE FROM owner_chat_confirmations WHERE scope=? AND source=? AND conversation=?',
+                       (scope, source, conversation))
+            db.executemany('INSERT INTO owner_chat_confirmations VALUES (?,?,?,?,?)',
+                           [(scope, source, conversation, r[0], now) for r in rows])
+        return [dict(id=i, account_id=a, text=t) for i, a, t in rows]
+
+    def decide_owner_request(self, actor, request_id, approve, *, chat=None):
         from . import ConflictError
         if type(approve) is not bool:
             raise ValueError('Approve must be Boolean')
@@ -527,9 +576,32 @@ class LinkedMethods:
         scope = self._scope(actor)
         with self._tx() as db:
             self._dispatch_scope(actor, scope)
-            row = db.execute('SELECT account_id,text,status FROM owner_requests WHERE id=? AND scope=?', (request_id, scope)).fetchone()
+            if chat is not None:
+                # Re-resolve canonical identity after the database lock, not caller role claims.
+                user = self._owner_chat_check(db, actor, scope, chat)
+                if request_id is None:
+                    refs = db.execute('''SELECT r.id,r.text,r.status,r.created_at,c.shown_at
+                        FROM owner_chat_confirmations c JOIN owner_requests r
+                        ON r.id=c.request_id AND r.scope=c.scope
+                        WHERE c.scope=? AND c.source=? AND c.conversation=?''',
+                        (scope, chat['source'], chat['conversation'])).fetchall()
+                    if not refs:
+                        return None  # An ordinary yes/no is still ordinary conversation.
+                    now = time.time()
+                    eligible = [r for r in refs if r[2] == 'waiting' and
+                                now - 86400 <= r[3] <= now and now - 300 <= r[4] <= now]
+                    if len(eligible) != 1 or len(refs) != 1:
+                        if eligible and len(refs) > 1:
+                            raise ConflictError('Which request? Use approve <ID> or reject <ID>:\n' +
+                                                '\n'.join('%s: %s' % (r[0], r[1][:120]) for r in eligible))
+                        raise ConflictError('Confirmation expired or request already decided. Send requests to review pending work.')
+                    request_id = eligible[0][0]
+            row = db.execute('SELECT account_id,text,status,created_at FROM owner_requests WHERE id=? AND scope=?', (request_id, scope)).fetchone()
             if not row:
                 raise LookupError('Request unavailable')
+            if chat is not None and (not time.time() - 86400 <= row[3] <= time.time() or
+                                     (chat.get('account_id') is not None and row[0] != chat['account_id'])):
+                raise LookupError('Request unavailable or expired; review it in Requests')
             if row[2] != 'waiting':
                 raise ConflictError('Request already decided')
             db.execute('UPDATE owner_requests SET status=?,decided_at=?,decided_by=? WHERE id=?',

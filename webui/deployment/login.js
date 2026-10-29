@@ -1,5 +1,12 @@
 'use strict';
 (() => {
+ // Capture once, before other work; fragments are never sent to the server.
+ let recoveryToken = new URLSearchParams(location.hash.slice(1)).get('recovery');
+ const invite = new URLSearchParams(location.hash.slice(1)).get('invite');
+ if (location.hash) history.replaceState(null, '', location.pathname);
+ // A reset/invitation link opened in an already-loaded tab is a same-document navigation.
+ // Reload only for a new fragment so the secure form captures it and scrubs it as at first load.
+ window.addEventListener('hashchange', () => { if (location.hash) location.reload(); });
  const byId = id => document.getElementById(id);
  async function api(endpoint, body, session) {
   const response = await fetch('/assimilis-api/v1/' + endpoint, {
@@ -18,9 +25,30 @@
   (show ? byId('register-heading') : byId('username')).focus();
  }
  // keygenerate links carry the key in the fragment, which never reaches the server or its logs.
- const invite = new URLSearchParams(location.hash.slice(1)).get('invite');
- if (location.hash) history.replaceState(null, '', location.pathname + location.search);
- if (invite) { showRegistration(true); byId('invite-token').value = invite; }
+ if (recoveryToken) {
+  byId('signin-panel').hidden = true; byId('register-panel').hidden = true;
+  byId('reset-panel').hidden = false; byId('reset-heading').focus();
+ } else if (invite) { showRegistration(true); byId('invite-token').value = invite; }
+ byId('reset-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const password = byId('reset-password').value;
+  if (password.length < 12 || password.length > 128) {
+   byId('reset-error').textContent = 'Use a password of 12–128 characters.'; return;
+  }
+  if (password !== byId('reset-confirm').value) {
+   byId('reset-error').textContent = 'The passwords must match.'; return;
+  }
+  if (!byId('reset-form').reportValidity() || !recoveryToken) return;
+  const button = byId('reset-submit'); button.disabled = true; byId('reset-error').textContent = '';
+  try {
+   const result = await api('recover', {token: recoveryToken, password});
+   if (result.changed !== true) throw Error('Invalid response');
+   recoveryToken = null; byId('reset-form').reset(); byId('reset-form').hidden = true;
+   byId('reset-success').hidden = false; byId('reset-signin').focus();
+  } catch {
+   byId('reset-error').textContent = 'Recovery link invalid or expired, or request unavailable. Ask your creator privately for a new link or try again later.';
+  } finally { button.disabled = false; }
+ });
  byId('show-register').addEventListener('click', () => showRegistration(true));
  byId('show-signin').addEventListener('click', () => showRegistration(false));
  byId('register').addEventListener('submit', async event => {
@@ -49,7 +77,8 @@
    // The creator and a client each get their own cookie; ask about the one just set.
    const {user} = await api('me', undefined, session === 'creator' ? 'creator' : 'account');
    if (!user || typeof user.role !== 'string') throw Error('Unable to verify your account. Please sign in again.');
-   location.replace(user.role === 'developer' ? '/assimilis/' : user.role === 'staff' ? '/assimilis-account' : '/assimilis-app');
+   // Same native dashboard for every non-creator role, each in its own sealed workspace.
+    location.replace(user.role === 'developer' ? '/assimilis/' : '/assimilis-client/');
   } catch (error) { byId('error').textContent = error.message || 'Connection failed. Please try again.'; }
   finally { button.disabled = false; }
  });

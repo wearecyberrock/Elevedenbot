@@ -1,0 +1,38 @@
+{
+  "uid": 62843,
+  "credentials_stripped": true,
+  "private_state_unreadable": true,
+  "engines": [
+    {
+      "engine": "native",
+      "actual_motion": true,
+      "reset_stable": true,
+      "reduced_motion": true,
+      "mobile_fits": true,
+      "holdout_320_fits": true,
+      "completion_ms": 668,
+      "errors": []
+    },
+    {
+      "engine": "motion",
+      "actual_motion": true,
+      "reset_stable": true,
+      "reduced_motion": true,
+      "mobile_fits": true,
+      "holdout_320_fits": true,
+      "completion_ms": 648,
+      "errors": []
+    },
+    {
+      "engine": "anime",
+      "actual_motion": true,
+      "reset_stable": true,
+      "reduced_motion": true,
+      "mobile_fits": true,
+      "holdout_320_fits": true,
+      "completion_ms": 631,
+      "errors": []
+    }
+  ],
+  "unexpected_requests": []
+}

@@ -1,0 +1,7 @@
+name: assimilis-ui-toolkit
+version: 1.0.0
+description: Owner-scoped offline reusable UI builders and pinned component source exports.
+author: Shakir Russell / Assimilis integration
+license: LicenseRef-Proprietary
+provides_tools:
+  - ui_toolkit

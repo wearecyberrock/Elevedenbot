@@ -171,11 +171,6 @@
  function branchCard(branch) {
   const card = el('section', undefined, 'win branch'); card.dataset.branch = str(branch.id);
   const head = el('div', undefined, 'branch-head'); head.append(el('h3', BRANCH_NAMES[branch.id] || branch.name), rankBadge(branch.rank)); card.append(head);
-  if (branch.id === 'materials') {
-   card.classList.add('locked');
-   card.append(el('p', 'Wealth arrives in phase 2 with Gmail money tracking.', 'muted'), bar(0, 100, 'locked-bar', 'Materials locked'), el('p', 'LOCKED · phase 2', 'lock'));
-   return card;
-  }
   const stats = arr(branch.stats).filter(isObj);
   if (stats.length >= 3) {const scale = radarScale(stats); card.append(radar(stats, scale), el('p', 'radar scale 0–' + scale, 'muted radar-scale'));}
   const list = el('div', undefined, 'stats'); for (const s of stats) list.append(statRow(s)); card.append(list);
@@ -257,7 +252,7 @@
   const parts = []; if (num(reward.xp)) parts.push('+' + fmt(reward.xp, 0) + ' XP'); if (num(reward.coins)) parts.push('+' + fmt(reward.coins, 0) + ' coins');
   if (parts.length) meta.append(el('span', 'Reward: ' + parts.join(' · '), 'reward'));
   if (isNum(m.due)) meta.append(el('span', 'Due ' + new Date(m.due * 1000).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}), 'muted'));
-  if (m.status && m.status !== 'open') meta.append(tag(m.status === 'hidden' ? 'hidden' : m.status, 'st-' + m.status));
+  if (m.status && m.status !== 'open') meta.append(tag(m.status === 'failed' ? 'Failed' : m.status, 'st-' + m.status));
   if (m.status === 'open' && !secret) {
    const done = button('Mark done', 'small primary done-btn');
    done.addEventListener('click', async () => {
@@ -281,7 +276,9 @@
   panel.append(daily.length ? goals : empty('No daily quest yet. It arrives each morning.'));
   if (daily.length) {
    const done = daily.filter(m => m.status === 'done').length;
-   panel.append(el('p', done === daily.length ? 'All goals complete. Rewards granted.' : (settings && settings.penalty_zone === true ? 'WARNING: Penalty Zone is on. Failing the daily quest doubles tomorrow’s.' : 'Complete every goal to claim the full reward.'), done === daily.length ? 'ok-line' : settings && settings.penalty_zone === true ? 'warn-line' : 'note-line'));
+   const failed = daily.filter(m => m.status === 'failed').length;
+   const summary = failed ? 'Failed: ' + failed + ' daily goal' + (failed === 1 ? '' : 's') + '. ' + (settings && settings.penalty_zone === true ? 'Penalty Zone applies tomorrow.' : 'Review what happened and try again tomorrow.') : done === daily.length ? 'All goals complete. Rewards granted.' : (settings && settings.penalty_zone === true ? 'WARNING: Penalty Zone is on. Failing the daily quest doubles tomorrow’s.' : 'Complete every goal to claim the full reward.');
+   panel.append(el('p', summary, failed ? 'warn-line' : done === daily.length ? 'ok-line' : settings && settings.penalty_zone === true ? 'warn-line' : 'note-line'));
   }
   slot.append(panel);
   const sections = [['weekly', 'Weekly quests'], ['side', 'Side quests'], ['hidden', 'Hidden quests'], ['goals', 'Main goals'], ['plans', 'Plans']];

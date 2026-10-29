@@ -1,0 +1,8 @@
+name: assimilis-owner-tools
+version: 1.0.0
+description: Owner-scoped Carmic editing and render tools plus unified Assimilis Memory adapters.
+author: Shakir Russell / Assimilis integration
+license: LicenseRef-Proprietary
+provides_tools:
+  - carmic
+  - assimilis_memory

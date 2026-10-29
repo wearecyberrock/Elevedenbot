@@ -17,6 +17,10 @@ so one busy client cannot hold the others up.
 """
 import base64
 from collections import OrderedDict, deque
+from contextlib import contextmanager
+import fcntl
+import tempfile
+import uuid
 import json
 import logging
 import mimetypes
@@ -146,6 +150,43 @@ def google_files(tenant, state=STATE):
     return home, home / 'google_token.json', home / 'google_client_secret.json'
 
 
+@contextmanager
+def google_lock(tenant, state):
+    # Outside the tenant's writable jail: revocations must survive home deletion,
+    # process restarts and concurrent workers. Never unlink/replace the lock inode.
+    directory = state / '.google-oauth' / tenant
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(directory / 'lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'r+') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield directory / 'revision'
+
+
+def google_atomic_write(path, content):
+    # mkstemp is exclusive and private from creation, even under a permissive umask.
+    fd, name = tempfile.mkstemp(prefix='.' + path.name + '-', dir=path.parent)
+    try:
+        with os.fdopen(fd, 'w') as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, path)
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def google_revision(path):
+    try:
+        return path.read_text()
+    except FileNotFoundError:
+        return ''
+
+
 def google_exchange(tenant, message, state=STATE, post=None):
     """Trade a one-time Google code for this workspace's token, kept only in its jailed agent home."""
     if not TENANT.fullmatch(tenant):
@@ -164,23 +205,33 @@ def google_exchange(tenant, message, state=STATE, post=None):
                     return response.status, json.loads(response.read(65536))
             except urllib.error.HTTPError as error:
                 return error.code, {}
+    with google_lock(tenant, state) as revision_path:
+        revision = google_revision(revision_path)
+    # External HTTP deliberately runs without the workspace lock.
     status, token = post(GOOGLE_TOKEN_URL, form)
     if status != 200 or not token.get('access_token') or not token.get('refresh_token'):
         return dict(ok=False, error='Google did not grant access (HTTP %s)' % status)
-    home, token_path, secret_path = google_files(tenant, state)
-    home.mkdir(mode=0o700, parents=True, exist_ok=True)
-    # The format Hermes' google-workspace skill reads (google.oauth2 authorized-user file).
-    expiry = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() + int(token.get('expires_in') or 3600)))
-    for path, content in ((token_path, dict(token=token['access_token'], refresh_token=token['refresh_token'], token_uri=GOOGLE_TOKEN_URL,
-                                            client_id=message['client_id'], client_secret=message['client_secret'],
-                                            scopes=str(token.get('scope') or '').split(), expiry=expiry)),
-                          (secret_path, dict(web=dict(client_id=message['client_id'], client_secret=message['client_secret'],
-                                                      auth_uri='https://accounts.google.com/o/oauth2/v2/auth', token_uri=GOOGLE_TOKEN_URL,
-                                                      redirect_uris=[message['redirect_uri']])))):
-        temp = path.with_suffix('.tmp')
-        temp.write_text(json.dumps(content))
-        os.chmod(temp, 0o600)
-        temp.replace(path)
+    with google_lock(tenant, state) as revision_path:
+        if google_revision(revision_path) != revision:
+            return dict(ok=False, error='Google sign-in cancelled by disconnect; start again')
+        home, token_path, secret_path = google_files(tenant, state)
+        home.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # The format Hermes' google-workspace skill reads (authorized-user file).
+        expiry = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() + int(token.get('expires_in') or 3600)))
+        contents = ((secret_path, dict(web=dict(client_id=message['client_id'], client_secret=message['client_secret'],
+                                               auth_uri='https://accounts.google.com/o/oauth2/v2/auth', token_uri=GOOGLE_TOKEN_URL,
+                                               redirect_uris=[message['redirect_uri']]))),
+                    (token_path, dict(token=token['access_token'], refresh_token=token['refresh_token'], token_uri=GOOGLE_TOKEN_URL,
+                                      client_id=message['client_id'], client_secret=message['client_secret'],
+                                      scopes=str(token.get('scope') or '').split(), expiry=expiry)))
+        try:
+            # Publish the token last; cooperating commits/disconnects are serialized.
+            for path, content in contents:
+                google_atomic_write(path, json.dumps(content))
+        except OSError:
+            for path in (token_path, secret_path):
+                path.unlink(missing_ok=True)
+            raise
     return dict(ok=True, scopes=str(token.get('scope') or '').split())
 
 
@@ -198,8 +249,10 @@ def google_status(tenant, state=STATE):
 def google_disconnect(tenant, state=STATE):
     if not TENANT.fullmatch(tenant):
         return dict(ok=False, error='invalid workspace')
-    for path in google_files(tenant, state)[1:]:
-        path.unlink(missing_ok=True)
+    with google_lock(tenant, state) as revision_path:
+        google_atomic_write(revision_path, uuid.uuid4().hex)
+        for path in google_files(tenant, state)[1:]:
+            path.unlink(missing_ok=True)
     return dict(ok=True, connected=False)
 
 

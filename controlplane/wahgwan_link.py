@@ -252,12 +252,28 @@ class LinkService:
 
     @staticmethod
     def _listen(path):
+        # The unit's seccomp filter blocks connect(), so never probe by connecting.
+        # A pid file next to each socket records the owning process: refuse to
+        # unlink a socket whose owner is still alive (a duplicate start used to
+        # replace production sockets with dead files).
+        guard = path.with_name(path.name + '.pid')
+        if guard.exists():
+            try:
+                owner = int(guard.read_text().strip())
+                # A pid directory read avoids the seccomp-blocked connect/kill probes.
+                alive = owner > 0 and os.path.isdir('/proc/%d' % owner)
+            except (OSError, ValueError):
+                alive = False
+            if alive:
+                raise RuntimeError('socket already served by pid %d: %s' % (owner, path))
+            guard.unlink(missing_ok=True)
         path.unlink(missing_ok=True)
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         listener.bind(str(path))
         # Anyone may connect; SO_PEERCRED decides who is answered.
         os.chmod(path, 0o666)
         listener.listen(4)
+        guard.write_text(str(os.getpid()))
         return listener
 
     def start(self):
@@ -389,6 +405,13 @@ class LinkService:
         hes=True adds the person's HES contract and summary; any ```hes block in the reply is
         applied and stripped before it is stored or sent."""
         scope = self.hub._scope(actor)
+        decision = self.owner_chat_decision(actor, text, source=source)
+        if decision is not None:
+            self.hub.add_agent_message(scope, 'user', text, source=source)
+            self.hub.add_agent_message(scope, 'assistant', decision, source=source)
+            if notify:
+                notify(decision, [])
+            return 'owner-decision'
         settings = self.hub.agent_settings(actor)
         if not settings['enabled']:
             raise PermissionError('Assimilis is switched off for this workspace')
@@ -429,7 +452,7 @@ class LinkService:
         if job.get('hes') or '```hes' in text:
             # Always strip the block; apply it only for a turn that carried the HES contract.
             text = self.hes_reply({'id': job['hes']}, text, 'agent_client') if job.get('hes') else self._hes_strip(text)
-        self.hub.add_agent_message(job['scope'], 'assistant', text, files=files, source=job['source'])
+        self.hub.add_agent_message(job['scope'], 'assistant', text, files=files, source=job['source'], clear_confirmation=True)
         if job.get('notify'):
             job['notify'](text, files)
 
@@ -604,7 +627,11 @@ class LinkService:
             return (200 if result.get('ok') else 502), {'google': dict(connected=bool(result.get('ok')), scopes=result.get('scopes') or [],
                                                                      parts=google_parts(result.get('scopes')), error=result.get('error'))}
         if action == 'disconnect':
-            self.runner('google_disconnect', actor)
+            scope = self.hub._scope(actor)
+            self.google_pending = {k: v for k, v in self.google_pending.items() if v['scope'] != scope}
+            result = self.runner('google_disconnect', actor)
+            if not result.get('ok'):
+                return 502, {'google': dict(configured=True, error=result.get('error') or 'Google disconnect failed')}
             return 200, {'google': dict(configured=True, connected=False, scopes=[])}
         return 404, {'error': 'not_found'}
 
@@ -743,11 +770,16 @@ class LinkService:
             if self.owner_channel is channel:
                 self.owner_channel = None
 
-    def owner_agent(self, kind, **request):
+    def owner_agent(self, kind, *, actor=None, **request):
         with self.channel_lock:
             channel = self.owner_channel
         if not channel:
             return dict(ok=False, error='owner agent bridge not connected')
+        # Only server-resolved actor IDs, never display names/roles or caller-supplied env.
+        request.pop('tool_env', None)
+        if kind == 'owner_turn' and actor and actor.get('id') == self.store.creator_id:
+            saved = self.store.tool_env(self.store.creator_id)
+            request['tool_env'] = {k: saved[k] for k in ('GOOGLE_BRIDGE_URL', 'GOOGLE_BRIDGE_TOKEN') if k in saved}
         return channel.request(dict(request, type=kind), 'req', OWNER_TIMEOUT)
 
     def _closed(self, channel):
@@ -836,7 +868,8 @@ class LinkService:
                 text = self.media_text(account_id, conversation, identifier, kind, text)
                 message = dict(message, media_type=None)
             if message.get('self'):
-                return self.self_chat(account_id, conversation, number, identifier, text, message.get('timestamp'))
+                return self.self_chat(account_id, conversation, number, identifier, text, message.get('timestamp'),
+                                      forwarded=bool(message.get('forwarded')))
             if message.get('from_me'):
                 if identifier not in self.own_sends:
                     # WhatsApp's own send time: HES reads bed and wake times from it.
@@ -969,7 +1002,7 @@ class LinkService:
         def run():
             try:
                 if user['role'] in ('developer', 'admin'):
-                    result = self.owner_agent('owner_turn', text=text, history=[], who=user['username'], act=False,
+                    result = self.owner_agent('owner_turn', actor=actor, text=text, history=[], who=user['username'], act=False,
                                               hes=self.hes_context(actor))
                     if not result.get('ok'):
                         raise LookupError(str(result.get('error') or 'no agent answered')[:200])
@@ -1085,7 +1118,7 @@ class LinkService:
 
     # The line owner's chat with themselves.
 
-    def self_chat(self, account_id, conversation, number, identifier, text, timestamp=None):
+    def self_chat(self, account_id, conversation, number, identifier, text, timestamp=None, *, forwarded=False):
         if not text.strip() or text.startswith((pipeline.OWNER_MARK, pipeline.OWNER_ERROR, CLIENT_MARK, HES_MARK)) or OLD_BOT.match(text):
             return None  # empty, one of our own replies coming back, or the old bot
         event = dict(event_type='message', type='text', message_id=identifier, text=text,
@@ -1099,6 +1132,18 @@ class LinkService:
             return None
         wake = pipeline.OWNER_WAKE.match(text)
         request = (wake[1].strip() if wake else text.strip()) or 'Status report, please.'
+        link = self.hub.link_status(actor, account_id)
+        now = time.time()
+        try:
+            fresh = now - 300 <= float(timestamp if timestamp is not None else now) <= now + 30
+        except (ValueError, TypeError):
+            fresh = False
+        trusted = (not forwarded and fresh and link['enabled'] and link['state'] == 'connected' and
+                   link['number'] == number and conversation == 'wa:' + number)
+        decision = self.owner_chat_decision(actor, request, source='whatsapp', conversation=conversation,
+                                            account_id=account_id, number=number, trusted=trusted)
+        if decision is not None:
+            return self.send_text(actor, state, conversation, number, 'self:' + identifier, pipeline.OWNER_MARK + decision)
         quick = self.hes_self_chat(actor, request) if self.hes else None
         if quick:
             return self.send_text(actor, state, conversation, number, 'self:' + identifier, quick)
@@ -1107,12 +1152,20 @@ class LinkService:
                 reply = pipeline.OWNER_MARK + self.engine_note(account_id)
             elif commands.is_system_request(request) and not (
                     HES_PERSONAL.match(request) and not HES_INFRA.search(request) and self.hes_enabled(actor['id'])):
-                self.hub.add_owner_request(account_id, request)
-                reply = pipeline.OWNER_MARK + 'Saved. Approve it in Wha Gwan → Wha Gwan System → Requests. Nothing has run yet.'
+                request_id = self.hub.add_owner_request(account_id, request)
+                reply = pipeline.OWNER_MARK + 'Saved. Nothing has run yet.'
+                if trusted and actor['id'] == self.store.creator_id:
+                    rows = self.hub.show_owner_chat_requests(actor, creator_id=self.store.creator_id,
+                        source='whatsapp', conversation=conversation, account_id=account_id,
+                        number=number, request_id=request_id)
+                    if rows:
+                        reply += '\n' + rows[0]['text'][:1200] + '\nReply approve or yes to proceed, or no to stop.'
+                else:
+                    reply += ' Review this request in your authenticated workspace.'
             else:
                 history = self.hub.conversation_turns(account_id, conversation)[:-1]
                 extra = dict(hes=self.hes_context(actor)) if self.hes else {}
-                result = self.owner_agent('owner_turn', text=request, history=history,
+                result = self.owner_agent('owner_turn', actor=actor, text=request, history=history,
                                           who=self.store.user(state['owner_id'])['username'], act=False, **{k: v for k, v in extra.items() if v})
                 if result.get('ok') and self.hes:
                     result = dict(result, text=self.hes_reply(actor, str(result.get('text') or ''), 'agent_owner'))
@@ -1179,6 +1232,46 @@ class LinkService:
 
     # Approvals for system requests from the owner's self chat.
 
+    def owner_chat_decision(self, actor, text, *, source='web', conversation='agent', account_id=None, number=None, trusted=True):
+        """Creator-only deterministic Requests control; never delegate approval to a model."""
+        value = text.strip()
+        match = re.fullmatch(r'(?i)(?:/|cmd:\s*)?(requests|approve|reject|yes|no)(?:\s+(.*))?', value)
+        if not match:
+            if source in ('web', 'whatsapp') and actor.get('id') == self.store.creator_id:
+                self.hub.clear_owner_chat_requests(actor, source, conversation)
+            return None
+        verb, identifier = match[1].lower(), match[2]
+        try:
+            self.store.require_developer(actor)
+        except (PermissionError, KeyError, TypeError):
+            return None if verb in ('yes', 'no', 'requests') else 'Only the canonical creator can decide Requests from chat.'
+        # These contexts come from the authenticated endpoint/trusted linked-line worker, not message fields.
+        if source not in ('web', 'whatsapp'):
+            return None
+        if not trusted:
+            return 'Approval refused: use a fresh, unforwarded message in your own connected self chat.'
+        context = dict(creator_id=self.store.creator_id, source=source, conversation=conversation,
+                       account_id=account_id, number=number)
+        if verb == 'requests' and identifier is None:
+            rows = self.hub.show_owner_chat_requests(actor, **context)
+            if not rows:
+                return 'No recent pending Requests. Older requests can be reviewed in Wha Gwan System → Requests.'
+            listing = '\n'.join('%s: %s' % (r['id'], r['text'][:120]) for r in rows)
+            return listing + ('\nReply approve/yes or reject/no within 5 minutes, or use an exact ID.' if len(rows) == 1 else
+                              '\nWhich request? Use approve <ID> or reject <ID>.')
+        if identifier is not None and (verb not in ('approve', 'reject') or not re.fullmatch(r'[0-9a-f]{32}', identifier)):
+            return 'Use approve <exact 32-character request ID> or reject <exact 32-character request ID>, or send requests to review pending work.'
+        try:
+            decided = self.hub.decide_owner_request(actor, identifier, verb in ('approve', 'yes'), chat=context)
+        except (PermissionError, LookupError, ValueError) as error:
+            return str(error) + '. Check Wha Gwan System → Requests.'
+        if decided is None:
+            return None if verb in ('yes', 'no') else 'No pending confirmation in this chat. Send requests to review pending work or use an exact ID.'
+        if decided['status'] == 'approved':
+            threading.Thread(target=self.run_approved, args=(actor, decided), daemon=True).start()
+        return 'Request %s %s.%s' % (decided['id'], decided['status'],
+                                    ' Execution queued.' if decided['status'] == 'approved' else '')
+
     def owner_requests_response(self, actor, method, request_id, body):
         if method == 'GET' and request_id is None:
             return 200, {'requests': self.hub.owner_requests(actor)}
@@ -1192,7 +1285,7 @@ class LinkService:
     def run_approved(self, actor, decided):
         try:
             number = self.hub.link_status(actor, decided['account_id'])['number']
-            result = self.owner_agent('owner_turn', text=decided['text'], history=[],
+            result = self.owner_agent('owner_turn', actor=actor, text=decided['text'], history=[],
                                       who=self.store.user(actor['id'])['username'], act=True)
             if number:
                 conversation = 'wa:' + number

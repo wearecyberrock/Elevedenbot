@@ -121,10 +121,55 @@ class StoreMissionTests(StoreCase):
     def test_late_wake_check_in_does_not_count(self):
         self.onboard()
         self.store.quick_log(actor('dev'), 'woke up at 9', 'whatsapp_self')
-        self.assertEqual(self.daily()['wake']['status'], 'open')
+        self.assertEqual(self.daily()['wake']['status'], 'failed')
         self.clock.set(at(2026, 10, 28, 5))
         self.store.missions(actor('dev'))
         self.assertEqual(self.mission('dev', 'd-2026-10-27-wake')['status'], 'failed')
+
+    def test_wake_closes_at_its_own_exact_deadline(self):
+        self.clock.set(at(2026, 10, 27, 4, 30))
+        self.onboard()
+        due = self.daily()['wake']['due']
+        self.clock.set(due - 1)
+        self.assertEqual(self.daily()['wake']['status'], 'open')
+        self.clock.set(due)
+        self.assertEqual(self.daily()['wake']['status'], 'failed')
+        self.assertEqual(self.daily()['pushups']['status'], 'open')
+        with self.assertRaises(Exception):
+            self.store.complete_mission(actor('dev'), 'd-2026-10-27-wake')
+        self.assertEqual(self.daily()['wake']['status'], 'failed')
+
+    def test_deadline_rejects_manual_completion_without_a_prior_read(self):
+        self.clock.set(at(2026, 10, 27, 4, 30))
+        self.onboard()
+        due = self.daily()['wake']['due']
+        self.clock.set(due + 1)
+        from hes.store import ConflictError
+        with self.assertRaises(ConflictError):
+            self.store.complete_mission(actor('dev'), 'd-2026-10-27-wake')
+        self.assertEqual(self.daily()['wake']['status'], 'failed')
+
+    def test_late_report_of_ontime_wake_corrects_failure_only_once(self):
+        self.clock.set(at(2026, 10, 27, 4, 30))
+        self.onboard()
+        due = self.daily()['wake']['due']
+        self.clock.set(due + 120)
+        self.assertEqual(self.daily()['wake']['status'], 'failed')
+        self.store.quick_log(actor('dev'), 'woke up at 7:00', 'whatsapp_self')
+        self.assertEqual(self.daily()['wake']['status'], 'done')
+        self.daily()
+        rewards = [e for e in self.event_rows() if e.get('kind') == 'mission' and (e.get('data') or {}).get('mission') == 'd-2026-10-27-wake']
+        self.assertEqual(len(rewards), 1)
+        self.assertFalse([m for m in self.daily().values() if m['type'] == 'penalty'])
+
+    def test_wake_one_second_past_deadline_cannot_correct_failure(self):
+        self.clock.set(at(2026, 10, 27, 4, 30))
+        self.onboard()
+        due = self.daily()['wake']['due']
+        self.clock.set(due + 120)
+        self.assertEqual(self.daily()['wake']['status'], 'failed')
+        self.store.apply_ops(actor('dev'), [dict(op='log_event', module='wake', quantity=1, at=due + 1)], 'owner_agent')
+        self.assertEqual(self.daily()['wake']['status'], 'failed')
 
     def test_unfinished_dailies_fail_at_four_and_penalty_zone_doubles(self):
         self.onboard(penalty_zone=True)

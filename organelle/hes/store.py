@@ -962,7 +962,8 @@ class HesStore:
     def _live_missions(db, uid, now):
         out = []
         for data, st in db.execute("""SELECT data, status FROM missions WHERE user_id=? AND (status IN ('open','hidden')
-                OR (status='done' AND json_extract(data,'$.auto') AND json_extract(data,'$.completed_at')>=?))""", (uid, now - 8 * DAY)):
+                OR (status='failed' AND json_extract(data,'$.key')='wake' AND json_extract(data,'$.due')>=?)
+                OR (status='done' AND json_extract(data,'$.auto') AND json_extract(data,'$.completed_at')>=?))""", (uid, now - 8 * DAY, now - 8 * DAY)):
             m = json.loads(data)
             m['status'] = st
             out.append(m)
@@ -1057,7 +1058,9 @@ class HesStore:
             if m['id'] not in existing:
                 self._put_mission(db, uid, m)
         for m in self._live_missions(db, uid, now):
-            if m['status'] in ('done', 'failed') and not (m['status'] == 'done' and m.get('auto')):
+            if m['status'] == 'done' and not m.get('auto'):
+                continue
+            if m['status'] == 'failed' and m.get('key') != 'wake':
                 continue
             win = m.get('window') or [None, None]
             if win[0] is not None and win[0] > now:
@@ -1071,7 +1074,7 @@ class HesStore:
                 if m['type'] == 'assessment':
                     m['steps'] = M.assessment_steps(m, events)
                 m['progress'] = M.progress(m, events, tz, mods, settings)
-            expired = m.get('due') is not None and now > (m['due'] if m['type'] not in ('daily', 'penalty') or m.get('key') != 'wake' else win[1])
+            expired = m.get('due') is not None and now >= m['due']
             if m['status'] == 'done' and m.get('auto'):
                 if m['progress'] < m['target']:
                     m['status'] = 'open'
@@ -1085,7 +1088,7 @@ class HesStore:
                 m['auto'] = True
                 self._complete(db, uid, m, now, notes, events)
                 continue
-            if expired and m['type'] != 'goal':
+            if expired:
                 m['status'] = 'failed'
                 if m['type'] == 'daily' and settings.get('penalty_zone') and m.get('key') != 'wake' \
                         and mods.get(m.get('module'), {}).get('kind') in ('count', 'duration', 'amount'):
@@ -1175,6 +1178,8 @@ class HesStore:
             m = rows[0]
             if m['status'] != 'open':
                 raise ConflictError('Quest is not open')
+            if m.get('due') is not None and now >= m['due']:
+                raise ConflictError('Quest deadline has passed')
             if m['type'] in ('weekly', 'hidden', 'assessment'):
                 raise ValueError('This quest completes from your logs')
             win = m.get('window') or [None, None]

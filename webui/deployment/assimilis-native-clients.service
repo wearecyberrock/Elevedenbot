@@ -1,0 +1,29 @@
+[Unit]
+Description=Assimilis authenticated isolated native client WebUI broker
+After=network.target assimilis-accounts.service
+Requires=assimilis-accounts.service
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/node /opt/assimilis/webui/deployment/client-native-gate.mjs
+Restart=on-failure
+RestartSec=3
+Environment=NODE_ENV=production
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+MemoryMax=256M
+TasksMax=64
+# The root broker uses systemd-run to start non-root sandboxed workers.
+# It has no provider credentials and never proxies the owner WebUI.
+
+[Install]
+WantedBy=multi-user.target
