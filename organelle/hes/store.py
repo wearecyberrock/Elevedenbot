@@ -1920,6 +1920,31 @@ class HesStore:
                         self._log(db, user_id, subj, 'ai_dependency', None, None, at, 'sensor', confidence=conf, option=label,
                                   dedupe='ai:' + ref, now=max(self.clock(), at))
 
+    def alerts(self, actor):
+        """Own-account durable notification history; generation is not delivery."""
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            notifications = [dict(key=k, kind=kind, at=at, text=text, delivery='generated')
+                             for k, kind, at, text in db.execute(
+                                 'SELECT key,kind,at,text FROM notifications WHERE user_id=? AND at>=? ORDER BY at DESC,key DESC LIMIT 50',
+                                 (uid, now - 7 * DAY))]
+            reminders = [dict(id=cid, at=at, text=json.loads(data)['text']) for cid, at, data in db.execute(
+                "SELECT id,at,data FROM checkins WHERE user_id=? AND status='pending' ORDER BY at LIMIT 64", (uid,))]
+            return dict(principal_id=uid, notifications=notifications, reminders=reminders, timezone=subj['settings'].get('timezone', 'UTC'),
+                        enabled=bool(subj.get('enabled') and subj['settings'].get('pings', True)),
+                        quiet_now=self._quiet(subj, now), daily_limit=PING_BUDGET, server_time=now)
+
+    def cancel_reminder(self, actor, reminder_id):
+        uid = self._identity(actor)
+        if not isinstance(reminder_id, str) or not 1 <= len(reminder_id) <= 128:
+            raise ValueError('Invalid reminder id')
+        with self._tx() as db:
+            self._onboarded(db, uid)
+            cur = db.execute("UPDATE checkins SET status='cancelled' WHERE user_id=? AND id=? AND status='pending'", (uid, reminder_id))
+            return dict(cancelled=bool(cur.rowcount))
+
     # ---- tick ----
     def tick(self, user_id, now):
         try:

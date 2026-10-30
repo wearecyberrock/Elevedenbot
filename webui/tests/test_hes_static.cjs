@@ -30,17 +30,20 @@ test('hes.html has no inline script, style or handlers and only same-origin reso
  // Every id the script looks up exists in the page (or is created by the script itself).
  const js = read(dep, 'hes.js');
  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
- const created = new Set(['confirm-typed', 'settings-save', 'status-window', 'player-name', 'level-value', 'overall-rank', 'total-power', 'coins', 'ap', 'daily-quest', 'recent-feed']);
+ const created = new Set(['reminders-slot','notifications-slot','alerts-state','confirm-typed', 'settings-save', 'status-window', 'player-name', 'level-value', 'overall-rank', 'total-power', 'coins', 'ap', 'daily-quest', 'recent-feed']);
  for (const m of js.matchAll(/\$\('([a-z0-9-]+)'\)/g)) assert.ok(ids.has(m[1]) || created.has(m[1]), 'missing element #' + m[1]);
 });
 
 test('hes.js never parses server text as HTML and calls only contract routes', () => {
  const js = read(dep, 'hes.js');
- for (const banned of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function', 'setAttribute(\'style\'', 'localStorage']) assert.ok(!js.includes(banned), banned);
+ for (const banned of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function', 'setAttribute(\'style\'']) assert.ok(!js.includes(banned), banned);
+ assert.equal((js.match(/localStorage\./g)||[]).length,2,'storage confined to preference wrappers');
+ assert.match(js,/localStorage\.getItem\(prefKey\(suffix\)\)/);
+ assert.match(js,/localStorage\.setItem\(prefKey\(suffix\), value\)/);
  const urls = [...js.matchAll(/https?:\/\/[^\s'"]+/g)].map(m => m[0]);
  assert.deepEqual([...new Set(urls)], ['http://www.w3.org/2000/svg'], 'only the SVG namespace');
  const heads = new Set([...js.matchAll(/'hes\/([a-z]+)/g)].map(m => m[1]));
- const contract = new Set(['status', 'profile', 'onboarding', 'stats', 'events', 'log', 'ops', 'modules', 'missions', 'abilities', 'redeem', 'backlog', 'settings', 'export', 'delete', 'money']);
+ const contract = new Set(['status', 'profile', 'onboarding', 'stats', 'events', 'log', 'ops', 'modules', 'missions', 'abilities', 'redeem', 'backlog', 'settings', 'export', 'delete', 'money', 'alerts', 'reminders']);
  for (const h of heads) assert.ok(contract.has(h), 'route not in contract: ' + h);
  for (const need of ['status', 'profile', 'onboarding', 'stats', 'events', 'log', 'modules', 'missions', 'abilities', 'backlog', 'settings', 'export', 'delete', 'redeem']) assert.ok(heads.has(need), 'route unused: ' + need);
  assert.match(js, /\/assimilis-api\/v1\//);

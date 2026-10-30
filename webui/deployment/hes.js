@@ -6,7 +6,7 @@
  const base = '/assimilis-api/v1/';
  const SVGNS = 'http://www.w3.org/2000/svg';
  const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
- const VIEWS = ['status', 'quests', 'modules', 'abilities', 'log', 'sleep', 'money', 'evolution', 'settings'];
+ const VIEWS = ['status', 'quests', 'modules', 'abilities', 'log', 'sleep', 'money', 'evolution', 'alerts', 'settings'];
  const RANKS = ['E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS', 'EX', 'National', 'Monarch'];
  const BRANCH_NAMES = {flesh: 'Flesh', mind: 'Mind / Soul', spirit: 'Spirit', skills: 'Skills', materials: 'Materials'};
  const WIDGET_BY_KIND = {count: 'bar', duration: 'bar', amount: 'bar', boolean: 'heatmap', abstain_streak: 'streak', score: 'gauge', ratio: 'split', quiz: 'quiz', checkin: 'checkin'};
@@ -108,7 +108,7 @@
  }
 
  // ---- navigation ----
- const loaders = {status: loadStatus, quests: loadQuests, modules: loadModules, abilities: loadAbilities, log: loadEvents, sleep: loadSleep, money: loadMoney, evolution: loadBacklog, settings: loadSettings};
+ const loaders = {status: loadStatus, quests: loadQuests, modules: loadModules, abilities: loadAbilities, log: loadEvents, sleep: loadSleep, money: loadMoney, evolution: loadBacklog, alerts: loadAlerts, settings: loadSettings};
  function show(view, skipLoad) {
   if (!VIEWS.includes(view)) view = 'status';
   current = view; document.body.dataset.view = view;
@@ -1059,8 +1059,51 @@
  $('reveal-close').addEventListener('click', () => {$('reveal').hidden = true; show('status', true); $('tabs').querySelector('[data-view=status]').focus();});
  $('reveal').addEventListener('keydown', e => {if (e.key === 'Escape' && !$('reveal-close').hidden) $('reveal-close').click();});
 
+ // ---- durable alerts and explicit browser alarm opt-in ----
+ let alertTimer = null, alertBusy = false, alertData = null, alertPrimed = false, audio = null, alertEpoch = 0;
+ const prefKey = suffix => 'hes-alerts:' + str(user?.id || user?.username) + ':' + suffix;
+ function pref(suffix, fallback = '') {try {return localStorage.getItem(prefKey(suffix)) || fallback;} catch {return fallback;}}
+ function savePref(suffix, value) {try {localStorage.setItem(prefKey(suffix), value);} catch {}}
+ function stopAlerts() {alertEpoch++;if (alertTimer) clearInterval(alertTimer); alertTimer = null;}
+ function tone() {if (!audio || audio.state !== 'running') return; try {const o=audio.createOscillator(),g=audio.createGain();o.connect(g);g.connect(audio.destination);o.frequency.value=740;g.gain.setValueAtTime(0.08,audio.currentTime);g.gain.exponentialRampToValueAtTime(0.001,audio.currentTime+0.5);o.start();o.stop(audio.currentTime+0.5);} catch {}}
+ async function pollAlerts() {
+  if (alertBusy || !user) return; alertBusy = true; const epoch=alertEpoch;
+  try {
+   const fresh = (await api('me')).user;if(epoch!==alertEpoch)return;
+   if (!fresh || (fresh.id || fresh.username) !== (user.id || user.username)) {stopAlerts();alertData=null;$('alerts-slot').replaceChildren();notice('Account changed','Reload HES to use the newly signed-in account.');return;}
+   const data=(await api('hes/alerts')).alerts;if(epoch!==alertEpoch)return; if (!isObj(data)) throw Error('Invalid alerts response.');if(data.principal_id&&user.id&&data.principal_id!==user.id){stopAlerts();alertData=null;$('alerts-slot').replaceChildren();notice('Account changed','Reload HES to use the newly signed-in account.');return;} alertData=data;
+   let seen; try {seen=JSON.parse(pref('seen','[]'));} catch {seen=[];} if(!Array.isArray(seen))seen=[];
+   const incoming=arr(data.notifications).filter(n=>typeof n.key==='string'&&!seen.includes(n.key));
+   const announce=alertPrimed&&data.enabled&&!data.quiet_now;
+   savePref('seen',JSON.stringify([...new Set([...seen,...incoming.map(n=>n.key)])].slice(-256)));
+   if(announce)for(const n of incoming){if(!isNum(n.at)||data.server_time-n.at>120||data.server_time<n.at)continue;toast('New HES alert — open Alerts to read it.');
+    if(pref('device')==='yes'&&'Notification' in window&&Notification.permission==='granted'){try{new Notification('HES reminder',{body:'You have a new personal reminder. Open HES to view it.',tag:'hes:'+str(user.id||user.username)+':'+n.key});}catch{}}
+    if(pref('sound')==='yes')tone();}
+   alertPrimed=true;const badge=$('alerts-badge');if(badge)badge.textContent=String(arr(data.notifications).length);
+   if(current==='alerts')renderAlertLists();
+  }catch(error){if(error.status===401||error.status===403){stopAlerts();alertData=null;$('alerts-slot').replaceChildren();}if(current==='alerts')report(error);}finally{alertBusy=false;}
+ }
+ function renderAlertLists(){if(!alertData||!$('reminders-slot'))return;const d=alertData;
+  $('alerts-state').textContent=(d.enabled?'Alerts enabled':'Pings are off — enable them in Settings')+' · '+str(d.timezone,'UTC')+' · '+str(d.daily_limit)+' alerts/day · '+(d.quiet_now?'Quiet hours now':'Outside quiet hours');
+  const reminders=$('reminders-slot');reminders.replaceChildren();if(!arr(d.reminders).length)reminders.append(empty('No scheduled reminders.'));
+  for(const r of arr(d.reminders)){const row=el('div',undefined,'win pad');row.append(el('p',r.text),el('p',when(r.at),'muted'));const cancel=button('Cancel reminder');cancel.onclick=async()=>{cancel.disabled=true;try{await api('hes/reminders/'+id(r.id)+'/cancel','POST',{});await pollAlerts();}catch(e){report(e);cancel.disabled=false;}};row.append(cancel);reminders.append(row);}
+  const list=$('notifications-slot');list.replaceChildren();if(!arr(d.notifications).length)list.append(empty('No recent alerts.'));
+  for(const n of arr(d.notifications)){const row=el('div',undefined,'win pad');row.append(el('p',n.text),el('p',when(n.at)+' · Generated by HES; this is not a delivery receipt.','muted'));list.append(row);}
+ }
+ async function loadAlerts(){const slot=$('alerts-slot');slot.replaceChildren();const info=el('div',undefined,'win pad');info.append(el('h2','Alerts & reminders'),el('p','Browser notifications and sound need this page to stay open. Closed-app push is not configured. WhatsApp uses your own linked private line when connected.','muted'));const state=el('p');state.id='alerts-state';info.append(state);
+  const device=button('Allow device notifications');device.id='alerts-enable-device';device.onclick=async()=>{if(!('Notification' in window)){toast('Device notifications are not supported in this browser.','error');return;}try{const permission=await Notification.requestPermission();savePref('device',permission==='granted'?'yes':'no');toast(permission==='granted'?'Device notifications enabled while HES is open.':'Notifications were not allowed. You can change this in browser settings.');}catch(e){report(e);}};
+  const disable=button('Turn off device alerts');disable.onclick=()=>{savePref('device','no');savePref('sound','no');if(audio)audio.suspend().catch(()=>{});toast('Device alerts and sound turned off on this browser.');};
+  const sound=button('Enable sound & test');sound.id='alerts-enable-sound';sound.onclick=async()=>{try{const A=window.AudioContext||window.webkitAudioContext;if(!A)throw Error('Sound is not supported in this browser.');audio=audio||new A();await audio.resume();savePref('sound','yes');tone();toast('Sound ready while this page is open.');}catch(e){report(e);}};info.append(device,sound,disable);slot.append(info);
+  const form=el('form',undefined,'win pad');form.id='reminder-form';form.append(el('h3','Schedule a reminder'),el('p','Use your HES timezone shown above. Quiet hours and the daily alert budget apply; reminders more than two hours late expire. Scheduling does not turn pings on.','muted'));
+  const text=el('input');text.id='reminder-text';text.required=true;text.maxLength=140;text.placeholder='What should HES remind you to do?';text.setAttribute('aria-label','Reminder text');const date=el('input');date.type='date';date.id='reminder-date';date.required=true;date.setAttribute('aria-label','Reminder date in HES timezone');const time=el('input');time.type='time';time.id='reminder-time';time.required=true;time.setAttribute('aria-label','Reminder time in HES timezone');const save=button('Schedule reminder','primary');save.type='submit';save.id='reminder-save';form.append(text,date,time,save);form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const result=(await api('hes/ops','POST',{ops:[{op:'checkin',text:text.value.trim(),date:date.value,at:time.value}]})).result;if(arr(result?.rejected).length)throw Error('Reminder was not scheduled. Check the date, time and pending reminder limit.');text.value='';await pollAlerts();toast('Reminder scheduled.');}catch(error){report(error);}finally{save.disabled=false;}};slot.append(form);
+  const pending=el('div');pending.id='reminders-slot';slot.append(el('h3','Scheduled reminders'),pending);const list=el('div');list.id='notifications-slot';slot.append(el('h3','Recent alerts — last seven days'),list);await pollAlerts();renderAlertLists();
+  if(!alertTimer)alertTimer=setInterval(pollAlerts,30000);
+ }
+ window.addEventListener('pagehide',stopAlerts);
+
  // ---- session ----
  $('logout').addEventListener('click', async () => {
+  stopAlerts();
   $('logout').disabled = true;
   try {await api('logout', 'POST', {}); location.replace('/assimilis-login');}
   catch (error) {$('logout').disabled = false; report(error);}
@@ -1085,6 +1128,7 @@
    mode('app'); show(VIEWS.includes(wanted) ? wanted : 'status', true); renderStatus();
    if (current !== 'status') loaders[current]().catch(report);
    document.body.dataset.ready = 'true';
+   if(current!=='alerts'&&(pref('device')==='yes'||pref('sound')==='yes')){pollAlerts();if(!alertTimer)alertTimer=setInterval(pollAlerts,30000);}
   } catch (error) {if (error.name === 'AbortError') return; report(error); notice('Connection failed', 'The System could not be reached. Reload to try again.');}
  }
  initialize();

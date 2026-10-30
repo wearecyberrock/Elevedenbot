@@ -5,6 +5,7 @@ response. Each request consumes a separate request quota, not API dollars.
 """
 import sys,threading,time,uuid,re
 from urllib.parse import urlsplit
+from typing import Any
 ENGINE='/opt/assimilis/runtime/hermes-release/hermes-agent'
 ORIGINS={'openai-codex':{'chatgpt.com'},'nous':{'inference-api.nousresearch.com'},'xai-oauth':{'api.x.ai'},'qwen-oauth':{'portal.qwen.ai'},'minimax-oauth':{'api.minimax.io'}}
 BANNED={'openrouter','openai-api','anthropic','gemini','deepseek'}
@@ -77,7 +78,19 @@ class Subscriptions:
   from shared_inference import validate_shared_body
   logical=body.get('model') if isinstance(body,dict) else None
   provider,model=self.approved(logical)
-  outgoing=validate_shared_body(body)
+  outgoing:dict[str,Any]=validate_shared_body(body)
+  if provider=='openai-codex':
+   # The native auxiliary converter takes only the LAST system message and
+   # drops developer messages; Chat Completions uses developer for GPT identity.
+   # Hermes chat carries durable soul/memory and ephemeral guidance separately;
+   # fold both into one instructions envelope without mutating tenant history.
+   systems=[m for m in outgoing['messages'] if m.get('role') in ('system','developer')]
+   if systems:
+    parts=[]
+    for msg in systems:
+     content=msg.get('content') or ''
+     parts.append(content if isinstance(content,str) else '\n'.join(p.get('text','') for p in content))
+    outgoing=dict(outgoing,messages=[{'role':'system','content':'\n\n'.join(parts)}]+[m for m in outgoing['messages'] if m.get('role') not in ('system','developer')])
   if not self.slot.acquire(blocking=False):raise PermissionError('Creator subscription is busy; retry after the active call finishes')
   client=None;rid=uuid.uuid4().hex;reserved=False
   try:

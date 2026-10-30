@@ -42,6 +42,8 @@ class HesRoutes:
             raise ValueError('Invalid query')
         hes = self.hes
         if method == 'GET' and len(parts) == 1:
+            if head == 'alerts':
+                return 200, {'alerts': hes.alerts(actor)}
             if head == 'status':
                 return 200, {'subject': hes.subject(actor)}
             if head == 'profile':
@@ -103,6 +105,8 @@ class HesRoutes:
         if method == 'POST' and len(parts) == 3:
             item, action = _id(parts[1]), parts[2]
             _only(body, ())
+            if head == 'reminders' and action == 'cancel':
+                return 200, hes.cancel_reminder(actor, item)
             if head == 'events' and action == 'undo':
                 return 200, {'event': hes.undo_event(actor, item)}
             if head == 'events' and action == 'confirm':

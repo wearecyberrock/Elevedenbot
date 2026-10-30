@@ -32,6 +32,7 @@
   <button type="button" data-view="sleep">Sleep</button>
   <button type="button" data-view="money">Money</button>
   <button type="button" data-view="evolution">Evolution</button>
+  <button type="button" data-view="alerts">Alerts <span id="alerts-badge" aria-label="Recent alerts"></span></button>
   <button type="button" data-view="settings">Settings</button>
  </nav>
  <section class="view" data-for="status" aria-label="Status window"><div id="status-slot"></div></section>
@@ -55,6 +56,7 @@
   <div class="view-head"><h2>Entries</h2></div><div id="money-entries" class="list"></div>
  </section>
  <section class="view" data-for="evolution" aria-label="Evolution"><div class="view-head"><h2>Evolution backlog</h2><p class="muted">Things the System can’t do yet because they need new code. Approving one asks your agent to build it on its own branch, with tests. Nothing goes live without a separate go-ahead.</p></div><div id="backlog-slot" class="list"></div></section>
+ <section class="view" data-for="alerts" aria-label="Alerts and reminders"><div id="alerts-slot" class="list"></div></section>
  <section class="view" data-for="settings" aria-label="Settings">
   <div class="win pad"><h2>Settings</h2><form id="settings-form" class="settings-form" autocomplete="off"></form></div>
   <div class="win pad"><h2>Questionnaire</h2><p class="muted">Answer it again to re-assess your starting point. Earned progress is kept.</p><button type="button" id="retake">Re-take questionnaire</button></div>

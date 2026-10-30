@@ -220,6 +220,19 @@ class HesApiTests(unittest.TestCase):
         data = json.loads(b''.join(app(env, lambda s, h: status.append(int(s.split()[0])))))
         return status[0], data
 
+    def test_alert_routes_require_identity_and_reject_foreign_selectors(self):
+        self.hes.alerts = lambda actor: {'notifications': [], 'reminders': [], 'principal': actor['id']}
+        self.hes.cancel_reminder = lambda actor, rid: {'cancelled': rid == 'fixture'}
+        app = self.app(self.hes)
+        self.assertEqual(self.call(app, 'GET', '/v1/hes/alerts', cookie=False)[0], 401)
+        code, payload = self.call(app, 'GET', '/v1/hes/alerts')
+        self.assertEqual(code, 200)
+        self.assertEqual(payload['alerts']['principal'], self.creator['id'])
+        self.assertEqual(self.call(app, 'GET', '/v1/hes/alerts?user_id=foreign')[0], 400)
+        self.assertEqual(self.call(app, 'POST', '/v1/hes/reminders/fixture/cancel', {'user_id':'foreign'})[0], 400)
+        self.assertEqual(self.call(app, 'POST', '/v1/hes/reminders/fixture/cancel', {})[1], {'cancelled':True})
+        self.assertEqual(self.call(app, 'POST', '/v1/hes/reminders/fixture/cancel', {}, origin='https://evil.example')[0], 403)
+
     def test_routes_are_off_unless_hes_is_switched_on(self):
         self.assertEqual(self.call(self.app(None), 'GET', '/v1/hes/status')[0], 404)
 
