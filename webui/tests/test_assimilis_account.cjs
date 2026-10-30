@@ -99,6 +99,27 @@ test('navigation names are readable without hover at desktop and mobile sizes',(
   assert.ok(await page.$eval(`${nav} > [data-panel="settings"]`,e=>e.getBoundingClientRect().bottom<=innerHeight),'Settings stays above viewport bottom');
  }
 }));
+test('Install Assimilis stays at the bottom outside scrolling navigation on desktop and phone',()=>harness(async page=>{
+ await page.addStyleTag({path:path.join(root,'static/assimilis-install.css')});
+ await page.addScriptTag({path:path.join(root,'static/pwa-startup.js')});
+ await page.addScriptTag({path:path.join(root,'static/assimilis-install.js')});
+ for(const [width,height] of [[1440,640],[390,700],[320,430]]){
+  await page.setViewport({width,height});
+  if(width<641)await page.evaluate(()=>document.querySelector('.sidebar').classList.add('mobile-open'));
+  const nav=width<641?'.sidebar-nav':'.rail';
+  const before=await page.$eval(nav,e=>{const install=e.querySelector('[data-dashboard-link]'),r=install.getBoundingClientRect();return {footer:install.parentElement===e,last:e.lastElementChild===install,y:r.y,bottom:r.bottom,height:r.height};});
+  assert.equal(before.footer,true,'Install must not be inside the scrolling navigation');assert.equal(before.last,true,'Install is the final footer control');assert.ok(before.y>=0&&before.bottom<=height&&before.height>=44,JSON.stringify(before));
+  await page.$eval(nav+' .as-nav-scroll',e=>e.scrollTop=e.scrollHeight);
+  assert.equal(await page.$eval(nav+' [data-dashboard-link]',e=>e.getBoundingClientRect().y),before.y,'scrolling navigation must not move Install');
+  // Native ordering can relocate nodes; the footer must repair without losing its listener.
+  await page.$eval(nav,e=>e.querySelector('.as-nav-scroll').append(e.querySelector('[data-dashboard-link]')));
+  await page.waitForFunction(sel=>{const n=document.querySelector(sel);return n.querySelector('[data-dashboard-link]')===n.lastElementChild;},{timeout:1500},nav);
+  await page.click(nav+' [data-dashboard-link]');await page.waitForSelector('.assimilis-install-dialog[open]');await page.keyboard.press('Escape');
+  assert.equal(await page.$eval('#msg',e=>e.value),'Unsent fixture draft');
+  await page.screenshot({path:path.join(evidence,`install-footer-${width}.png`)});
+ }
+},'/assimilis'));
+
 test('short rail keeps settings reachable while native navigation scrolls without shrinking',()=>harness(async page=>{
  await page.screenshot({path:path.join(evidence,`assimilis-account-${process.env.EVIDENCE_PHASE || 'after'}-desktop.png`)});
  const bounds = await page.$eval('.rail [data-panel="settings"]', e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height};});

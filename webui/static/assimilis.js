@@ -212,8 +212,11 @@
       scroll.className = 'as-nav-scroll';
       nav.prepend(scroll);
       const collect = () => {
-        const nodes = [...nav.children].filter(n => n !== scroll && n !== settings && !n.hasAttribute('data-account-portal') && !n.classList.contains('rail-spacer'));
+        const nodes = [...nav.children].filter(n => n !== scroll && n !== settings && !n.hasAttribute('data-account-portal') && !n.hasAttribute('data-dashboard-link') && !n.classList.contains('rail-spacer'));
         nodes.forEach(n => scroll.appendChild(n));
+        // Installation is a persistent footer action, not a navigation destination.
+        const install = nav.querySelector('[data-dashboard-link]');
+        if (install && nav.lastElementChild !== install) nav.appendChild(install);
       };
       collect();
       // Native tab ordering can move existing controls back to the outer nav.
