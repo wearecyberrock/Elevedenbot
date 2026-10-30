@@ -4045,7 +4045,7 @@ async function loadKanbanTask(taskId){
       preview.innerHTML = _kanbanRenderTaskDetail(data);
     }
     _closeMobileSidebarAfterPanelSelection();
-    showToast(`${t('kanban_task')}: ${title}`);
+    // The opened detail already identifies the task; avoid an overlay over navigation.
   } catch(e) { showToast(t('kanban_unavailable') + ': ' + (e.message || e), 'error'); }
 }
 

@@ -1,0 +1,18 @@
+{
+  "component": "motion",
+  "version": "14.7.1",
+  "license": "MIT",
+  "upstream_artifact": "https://unpkg.com/motion@14.7.1/dist/motion.js",
+  "reuse_source": "webui/deployment/vendor/wahgwan/motion.js",
+  "runtime_network_required": false,
+  "files": {
+    "workboard-motion.js": {
+      "bytes": 176646,
+      "sha256": "9d626ab329c703b3fa824651166973900fd425a84b752f2f53411ad85b3e923e"
+    },
+    "workboard-motion-LICENSE.md": {
+      "bytes": 1100,
+      "sha256": "1bf0dc3f7727723e5a032ed12164a47cf92c05204cb1a3485f123c24e2833ed1"
+    }
+  }
+}
