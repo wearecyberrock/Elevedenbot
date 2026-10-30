@@ -41,7 +41,7 @@ let _logsSeverityFilter = 'all';
 
 // Map of panel names → i18n keys for the app titlebar label.
 const APP_TITLEBAR_KEYS = {
-  chat: 'tab_chat', tasks: 'tab_tasks', skills: 'tab_skills',
+  chat: 'tab_chat', tasks: 'tab_tasks', skills: 'tab_skills', kanban: 'tab_kanban',
   memory: 'tab_memory', workspaces: 'tab_workspaces',
   profiles: 'tab_profiles', todos: 'tab_todos', insights: 'tab_insights', logs: 'tab_logs', settings: 'tab_settings',
 };
@@ -2432,6 +2432,7 @@ function _kanbanSetSelectOptions(el, values, allLabelKey){
 function _kanbanVisibleTasks(){
   const filters = _kanbanCurrentFilters();
   const columns = (_kanbanBoard && _kanbanBoard.columns) || [];
+  const stage = $('asWorkboardStage')?.value || '';
   return columns.map(col => {
     const tasks = (col.tasks || []).filter(task => {
       if (!filters.q) return true;
@@ -2440,7 +2441,7 @@ function _kanbanVisibleTasks(){
       return haystack.includes(filters.q);
     });
     return {...col, tasks};
-  });
+  }).filter(col => !stage || (stage === '__active__' ? col.tasks.length > 0 : col.name === stage));
 }
 
 function _kanbanRenderSidebar(columns){
@@ -2787,6 +2788,7 @@ function _kanbanHiddenByFiltersHtml(){
 }
 
 function clearKanbanFilters(){
+  const stage = $('asWorkboardStage'); if (stage) stage.value = '';
   const s = $('kanbanSearch'); if (s) s.value = '';
   const a = $('kanbanAssigneeFilter'); if (a) { a.value = ''; a.dataset.defaultValue = ''; }
   const te = $('kanbanTenantFilter'); if (te) { te.value = ''; te.dataset.defaultValue = ''; }

@@ -32,7 +32,7 @@ def test_kanban_has_native_sidebar_rail_and_mobile_tab():
     assert ('onclick="switchPanel(\'kanban\')"' in INDEX
             or "onclick=\"switchPanel('kanban',{fromRailClick:true})\"" in INDEX), \
         "kanban rail/mobile button must call switchPanel('kanban') (with or without fromRailClick opts)"
-    assert 'data-label="Kanban"' in INDEX
+    assert 'data-label="Workboard"' in INDEX
     kanban_section = INDEX[INDEX.find('id="mainKanban"'):INDEX.find('id="mainWorkspaces"')]
     assert "<iframe" not in kanban_section.lower()
 
