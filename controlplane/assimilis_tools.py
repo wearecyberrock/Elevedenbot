@@ -9,6 +9,8 @@ import re
 # name -> (label, what it unlocks, where to get it)
 TOOL_KEYS = {
     'AGENTMAIL_API_KEY': ('AgentMail', 'Its own email inbox: send, receive and reply to email', 'https://console.agentmail.to'),
+    'AGENTMAIL_INBOX_ID': ('AgentMail inbox id', 'The inbox the agent sends from (shown in the AgentMail console)', 'https://console.agentmail.to'),
+    'COMPOSIO_API_KEY': ('Composio', 'One key for 250+ apps (Gmail, Sheets, Slack, Notion and more)', 'https://app.composio.dev'),
     'FAL_KEY': ('fal.ai', 'Image and video generation', 'https://fal.ai/dashboard/keys'),
     'KREA_API_KEY': ('Krea', 'Krea image generation', 'https://www.krea.ai'),
     'ELEVENLABS_API_KEY': ('ElevenLabs', 'Premium voices and transcription', 'https://elevenlabs.io/app/settings/api-keys'),
@@ -164,7 +166,8 @@ INTEGRATIONS = [
          note='Gmail, Sheets, Docs, Slides, Drive and Calendar through a script in your own Google account; no Google review'),
     # Messaging
     dict(id='whatsapp', group='Messaging', name='WhatsApp (Wha Gwan)', how='whatsapp'),
-    dict(id='agentmail', group='Messaging', name='AgentMail (its own email inbox)', how='key', keys=['AGENTMAIL_API_KEY']),
+    dict(id='agentmail', group='Messaging', name='AgentMail (its own email inbox)', how='key', keys=['AGENTMAIL_API_KEY', 'AGENTMAIL_INBOX_ID']),
+    dict(id='composio', group='Connections', name='Composio (250+ apps)', how='key', keys=['COMPOSIO_API_KEY']),
     dict(id='slack', group='Messaging', name='Slack', how='connection'),
     dict(id='discord', group='Messaging', name='Discord', how='connection', connector='discordbot'),
     dict(id='sendgrid', group='Messaging', name='SendGrid email', how='connection'),

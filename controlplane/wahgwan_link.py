@@ -1114,26 +1114,38 @@ class LinkService:
                 sent += 1
         return sent
 
+    def send_email(self, user_id, to, subject, body):
+        """Every outbound email for Assimilis goes through Wha Gwan. A person's own AgentMail inbox when they have one;
+        otherwise the creator's Google Bridge, creator only. True when the send was accepted."""
+        keys = self.store.tool_env(user_id)
+        if keys.get('AGENTMAIL_API_KEY') and keys.get('AGENTMAIL_INBOX_ID'):
+            import agentmail
+            agentmail.send(keys['AGENTMAIL_API_KEY'], keys['AGENTMAIL_INBOX_ID'], to, subject, body)
+            return True
+        if user_id != self.store.creator_id:
+            return False
+        from hes_gmail import bridge, bridge_keys
+        bridge_key = bridge_keys()
+        if not bridge_key:
+            return False
+        reply = bridge(bridge_key[0], bridge_key[1], 'gmail.send', dict(to=to, subject=subject, body=body))
+        if not reply.get('ok'):
+            log.warning('Google Bridge refused email: %s', str(reply.get('error'))[:200])
+            return False
+        return True
+
     def hes_escalate_email(self, user_id, alarm, now):
-        """Gmail step of the alarm chain: the creator's own inbox, sent through the creator's Google Bridge."""
+        """Gmail step of the alarm chain, sent to the operator's address by send_email. Creator only."""
         target = os.environ.get('ASSIMILIS_HES_ALERT_EMAIL', '').strip()
         if user_id != self.store.creator_id or not target:
             return False
         try:
-            from hes_gmail import bridge, bridge_keys
-            keys = bridge_keys()
-            if not keys:
-                return False
-            reply = bridge(keys[0], keys[1], 'gmail.send', dict(
-                to=target, subject='HES alarm not acknowledged: ' + alarm['text'][:60],
-                body='%s\n\nNo acknowledgement after 5 minutes. Open HES Alerts, or reply "ack" on WhatsApp, to stop this alarm.' % alarm['text']))
+            sent = self.send_email(user_id, target, 'HES alarm not acknowledged: ' + alarm['text'][:60],
+                                   '%s\n\nNo acknowledgement after 5 minutes. Open HES Alerts, or reply "ack" on WhatsApp, to stop this alarm.' % alarm['text'])
         except Exception:
             log.exception('HES alarm email failed')
             return False
-        if not reply.get('ok'):
-            log.warning('HES alarm email refused: %s', str(reply.get('error'))[:200])
-            return False
-        return self.hes.mark_escalated(user_id, alarm['key'], now)
+        return sent and self.hes.mark_escalated(user_id, alarm['key'], now)
 
     def media_text(self, account_id, conversation, identifier, kind, caption, *, own=False):
         """Local voice for every scoped line; images use own keys or verified creator vision."""

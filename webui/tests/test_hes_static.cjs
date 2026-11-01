@@ -133,6 +133,16 @@ test('dashboard rail links to HES only after hes/status succeeds', () => {
  assert.match(js, /api\('hes\/status'\)\.then\(\(\) => \{\$\('hes-link'\)\.hidden = false;\}, \(\) => \{\}\)/);
 });
 
+test('Wha Gwan has a Connections view that reads the integrations map and saves keys through the tool-key route', () => {
+ const html = read(dep, 'wahgwan.html'), js = read(dep, 'wahgwan.js');
+ assert.match(html, /data-view="connections"/);
+ assert.match(html, /<div id="connections" class="connections"><\/div>/);
+ assert.match(js, /roleViews=\{staff:\['inbox','handoffs'\],client:\[[^\]]*'connections'/);
+ assert.match(js, /api\('assimilis\/agent\/integrations'\)/);
+ assert.match(js, /api\('assimilis\/agent\/tool-keys', 'POST', \{name, key\}\)/);
+ assert.doesNotMatch(js, /innerHTML/);
+});
+
 test('fixture follows the contract: 409 before onboarding, profile after', () => {
  const {createApi} = require('./fixtures/hes_fixture.cjs');
  const api = createApi({onboarded: false});

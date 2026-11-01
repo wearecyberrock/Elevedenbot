@@ -170,6 +170,46 @@ SOFTWARE.
    return data;
   } finally {pending.delete(controller);}
  }
+ // ---- Connections: the outside services Wha Gwan routes through, from the same integrations map the dashboard uses ----
+ const CONNECTION_GROUPS = ['Messaging', 'Google', 'Connections', 'Work apps'];
+ let connectionsEpoch = 0;
+ async function renderConnections() {
+  const box = $('connections'); if (!box) return;
+  const mine = ++connectionsEpoch;
+  box.replaceChildren(el('p', 'Loading connections…', 'muted'));
+  let data;
+  try { data = await api('assimilis/agent/integrations'); }
+  catch (error) { if (mine === connectionsEpoch) {box.replaceChildren(el('p', 'Connections could not be loaded.', 'muted')); report(error);} return; }
+  if (mine !== connectionsEpoch) return;
+  const items = Array.isArray(data?.integrations) ? data.integrations.filter(i => CONNECTION_GROUPS.includes(i.group)) : [];
+  box.replaceChildren();
+  for (const group of CONNECTION_GROUPS) {
+   const rows = items.filter(i => i.group === group);
+   if (!rows.length) continue;
+   box.append(el('h3', group));
+   for (const item of rows) box.append(connectionRow(item));
+  }
+ }
+ function connectionRow(item) {
+  const row = el('div', undefined, 'win pad');
+  row.append(el('p', item.name), el('p', item.state === 'live' ? 'Connected' : item.state === 'admin' ? 'Set up by the administrator' : item.state === 'planned' ? 'Not built yet' : 'Not connected', 'muted'));
+  if (item.note) row.append(el('p', item.note, 'muted'));
+  if (item.how === 'key' && item.state !== 'planned') {
+   const name = item.keys[0];
+   const input = el('input'); input.type = 'password'; input.autocomplete = 'off'; input.setAttribute('aria-label', name); input.placeholder = name;
+   const save = el('button', 'Save key'); save.type = 'button';
+   save.onclick = async () => {
+    const key = input.value.trim(); if (!key) return;
+    save.disabled = true;
+    try { await api('assimilis/agent/tool-keys', 'POST', {name, key}); input.value = ''; await renderConnections(); }
+    catch (error) { report(error); save.disabled = false; }
+   };
+   row.append(input, save);
+  } else if (item.how === 'google' || item.how === 'bridge') {
+   const link = el('a', 'Set up in the dashboard'); link.href = '/assimilis-app#connect'; row.append(link);
+  }
+  return row;
+ }
  function report(error) {if(error.name !== 'AbortError') $('error').textContent = error.message || 'Request unavailable. Reload to try again.';}
  // Staged routes answer 404 until deployment switches them on: hide that part, never raise an error.
  const off=new Set();
@@ -182,7 +222,7 @@ SOFTWARE.
   if(off.has('botConfig'))renderBotConfig();
  }
  // Menu per role; the server still enforces every route.
- const roleViews={staff:['inbox','handoffs'],client:['start','phones','bots','inbox','handoffs','customers','channels','settings']};
+ const roleViews={staff:['inbox','handoffs'],client:['start','phones','bots','inbox','handoffs','customers','channels','connections','settings']};
  roleViews.admin=roleViews.developer=[...roleViews.client,'system'];
  const featureViews={customers:'customers',team:'handoffs'};
  function allowedViews(){return (roleViews[user?.role]||['inbox']).filter(view=>!Object.entries(featureViews).some(([feature,name])=>name===view&&off.has(feature)));}
@@ -200,6 +240,7 @@ SOFTWARE.
   $('nav-more').open=false;
   for(const button of document.querySelectorAll('#nav [data-view]'))button.setAttribute('aria-current',button.dataset.view===view?'page':'false');
   if(view==='channels'){channelsGeneration=-1;renderChannels();}
+  if(view==='connections')renderConnections();
   if(view==='settings')renderWizard();
   if(view==='handoffs')renderHandoffList();
   if(view==='bots')renderStudio();

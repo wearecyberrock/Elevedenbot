@@ -14,6 +14,7 @@
  <button type="button" data-view="handoffs">Handoffs</button>
  <button type="button" data-view="customers">Customers</button>
  <button type="button" data-view="channels">Channels</button>
+ <button type="button" data-view="connections">Connections</button>
  <button type="button" data-view="settings">Settings</button>
  <button type="button" data-view="system" hidden>Wha Gwan System</button>
  <a class="nav-link" id="assimilis-link" href="/assimilis-app" hidden>Assimilis dashboard ↗</a>
@@ -37,6 +38,7 @@
  <section class="view pane" data-for="bots" aria-label="Bots"><div class="pane-heading"><h2>Bot studio</h2><span class="tag">Voice · Sales · Service</span></div><p class="muted">Choose a device and bot. Build its voice, offers and sales playbook, then review AI, follow-up and handoff controls. Each bot stays separate.</p><div id="studio" class="studio"></div><div id="bot-setup"></div><div id="bot-config-slot"></div></section>
  <section class="view pane accounts" data-for="phones" aria-label="Phones and mailboxes"><div class="pane-heading"><h2>Phones &amp; mailboxes</h2><span class="tag">Workspace</span></div><p class="muted">Only accounts returned for your session.</p><div id="account-list" class="list"></div><div id="account-setup"></div><div id="connection-setup"></div><div class="readiness"><h2>Connection readiness</h2><p id="readiness">Not connected. Checking readiness…</p><p class="muted">Gmail requires explicit OAuth. No connection is inferred from your login.</p><p class="muted">Private setup is available only when enabled by the server.</p></div></section>
  <section class="view pane" data-for="channels" aria-label="Channels"><div class="pane-heading"><h2>Channels</h2><span class="tag">Wha Gwan engine</span></div><p class="muted">Live channels connect through private setup. The rest are not built yet and never claim a connection.</p><div id="channel-cards" class="cards"></div></section>
+ <section class="view pane" data-for="connections" aria-label="Connections"><div class="pane-heading"><h2>Connections</h2><span class="tag">Wha Gwan routes through these</span></div><p class="muted">Email, calendar, files, AI and apps. Keys are saved encrypted and never shown again.</p><div id="connections" class="connections"></div></section>
  <section class="view pane" data-for="settings" aria-label="Settings"><div class="pane-heading"><h2>Settings</h2><span class="tag">Setup</span></div><ol id="wizard" class="wizard"></ol><div id="settings-slot"></div></section>
  <section class="view pane" data-for="system" aria-label="Wha Gwan System"><div id="system"></div></section>
 </div>
