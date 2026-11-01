@@ -345,3 +345,40 @@ class ServeTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class OutboundTests(unittest.TestCase):
+    """Sends the accounts service hands over because its sandbox cannot open connections."""
+
+    def test_bridge_email_posts_gmail_send_and_reports_refusals(self):
+        seen = []
+
+        class Reply:
+            def __init__(self, body): self.body = body
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return self.body
+
+        def post(request, timeout):
+            seen.append((request.full_url, json.loads(request.data)))
+            return Reply(b'{"ok": true, "result": {"sent": true}}')
+        message = dict(transport='bridge', url='https://script.google.com/macros/s/x/exec', token='t', to='a@example.test', subject='S', body='B')
+        self.assertEqual(parallel.send_email(message, post), dict(ok=True, error=None))
+        self.assertEqual(seen[0][1], dict(token='t', action='gmail.send', args=dict(to='a@example.test', subject='S', body='B')))
+        self.assertFalse(parallel.send_email(dict(message, url='https://evil.example/x'), post)['ok'])
+        self.assertFalse(parallel.send_email(dict(message, to='a@example.test, b@example.test'), post)['ok'])
+        self.assertEqual(parallel.send_email(message, lambda r, timeout: Reply(b'{"ok": false, "error": "quota"}')), dict(ok=False, error='quota'))
+        def broken(request, timeout):
+            raise OSError('network down')
+        self.assertEqual(parallel.send_email(message, broken), dict(ok=False, error='network down'))
+
+    def test_web_push_goes_only_to_public_push_services(self):
+        posted = []
+        message = dict(endpoint='https://fcm.googleapis.com/fcm/send/x', headers={'TTL': '3600', 'Authorization': 'vapid t=a, k=b'},
+                       body=base64.b64encode(b'cipher').decode())
+        ok = parallel.web_push(message, post=lambda e, h, b: posted.append((e, b)) or 201, check=lambda url: True)
+        self.assertEqual((ok, posted), (dict(status=201), [('https://fcm.googleapis.com/fcm/send/x', b'cipher')]))
+        self.assertEqual(parallel.web_push(message, post=lambda *a: 201, check=lambda url: False)['status'], 0)
+        self.assertEqual(parallel.web_push(dict(message, headers={'Host': 'x'}), post=lambda *a: 201, check=lambda url: True)['status'], 0)
+        self.assertFalse(parallel.public_https('https://127.0.0.1/x'))
+        self.assertFalse(parallel.public_https('http://example.com/x'))

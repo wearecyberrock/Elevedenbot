@@ -106,9 +106,15 @@ def mcp_servers(value):
     return clean
 
 
-def hermes_mcp_config(servers):
-    """The workspace's servers in Hermes' config.yaml shape (npm packages run through npx)."""
+CLAWLINK_MCP = dict(url='https://claw-link.dev/api/mcp', headers={'x-clawlink-api-key': '${CLAWLINK_API_KEY}'})
+
+
+def hermes_mcp_config(servers, tool_env=None):
+    """The workspace's servers in Hermes' config.yaml shape (npm packages run through npx). A saved ClawLink
+    key plugs in ClawLink's MCP server, unless the workspace added its own server under that name."""
     out = {}
+    if (tool_env or {}).get('CLAWLINK_API_KEY') and 'clawlink' not in servers:
+        out['clawlink'] = dict(CLAWLINK_MCP, headers=dict(CLAWLINK_MCP['headers']))
     for name, server in servers.items():
         if 'url' in server:
             out[name] = dict(server)

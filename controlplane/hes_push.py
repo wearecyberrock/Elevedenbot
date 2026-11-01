@@ -72,14 +72,23 @@ def encrypt(payload, ua_public, auth, salt=None, as_private=None):
     return salt + (4096).to_bytes(4, 'big') + bytes([len(as_public)]) + as_public + sealed
 
 
-def send(subscription, payload, key, now=None, timeout=20):
-    """HTTP status from the push service; 404 and 410 mean the subscription is gone."""
+def prepare(subscription, payload, key, now=None):
+    """(endpoint, headers, encrypted body) for one push; whoever may open connections posts it."""
     body = encrypt(payload, b64d(subscription['p256dh']), b64d(subscription['auth']))
-    request = urllib.request.Request(subscription['endpoint'], data=body, method='POST', headers={
+    return subscription['endpoint'], {
         'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', 'TTL': '3600', 'Urgency': 'high',
-        'Authorization': vapid_authorization(subscription['endpoint'], key, now)})
+        'Authorization': vapid_authorization(subscription['endpoint'], key, now)}, body
+
+
+def post(endpoint, headers, body, timeout=20):
+    """HTTP status from the push service; 404 and 410 mean the subscription is gone."""
+    request = urllib.request.Request(endpoint, data=body, method='POST', headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return response.status
     except urllib.error.HTTPError as error:
         return error.code
+
+
+def send(subscription, payload, key, now=None, timeout=20):
+    return post(*prepare(subscription, payload, key, now), timeout=timeout)

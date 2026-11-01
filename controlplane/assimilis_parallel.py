@@ -235,6 +235,65 @@ def google_exchange(tenant, message, state=STATE, post=None):
     return dict(ok=True, scopes=str(token.get('scope') or '').split())
 
 
+def send_email(message, post=None):
+    """One outbound email for Wha Gwan (the accounts service cannot open connections). AgentMail with the
+    person's own inbox, or Gmail through the creator's Google Bridge. Returns {ok, error}."""
+    to, subject, body = message.get('to'), message.get('subject'), message.get('body')
+    if not isinstance(to, str) or not re.fullmatch(r'[^@\s,;]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+', to) \
+            or not isinstance(subject, str) or not isinstance(body, str):
+        return dict(ok=False, error='invalid email')
+    try:
+        if message.get('transport') == 'agentmail':
+            import agentmail
+            agentmail.send(str(message.get('key') or ''), str(message.get('inbox') or ''), to, subject[:200], body[:20000],
+                           **({'opener': post} if post else {}))
+            return dict(ok=True)
+        if message.get('transport') == 'bridge':
+            url, token = str(message.get('url') or ''), str(message.get('token') or '')
+            if not url.startswith('https://script.google.com/') or not token:
+                return dict(ok=False, error='invalid Google Bridge')
+            import urllib.request
+            request = urllib.request.Request(url, data=json.dumps(dict(token=token, action='gmail.send',
+                                             args=dict(to=to, subject=subject[:200], body=body[:20000]))).encode(),
+                                             headers={'Content-Type': 'application/json'})
+            with (post or urllib.request.urlopen)(request, timeout=80) as response:
+                reply = json.loads(response.read().decode() or '{}')
+            return dict(ok=bool(isinstance(reply, dict) and reply.get('ok')), error=None if isinstance(reply, dict) and reply.get('ok')
+                        else str((reply or {}).get('error') if isinstance(reply, dict) else 'not JSON')[:200])
+        return dict(ok=False, error='unknown transport')
+    except Exception as error:  # network, HTTP or JSON failure: report, never crash the loop
+        return dict(ok=False, error=str(error)[:200])
+
+
+def public_https(url):
+    """True for an https URL whose host resolves only to public addresses (never this server or its networks)."""
+    import ipaddress
+    from urllib.parse import urlsplit
+    parts = urlsplit(url)
+    if parts.scheme != 'https' or not parts.hostname:
+        return False
+    try:
+        addresses = {info[4][0] for info in socket.getaddrinfo(parts.hostname, parts.port or 443, proto=socket.IPPROTO_TCP)}
+    except OSError:
+        return False
+    return bool(addresses) and all(ipaddress.ip_address(a.split('%')[0]).is_global for a in addresses)
+
+
+def web_push(message, post=None, check=public_https):
+    """Post one already encrypted, signed Web Push to a public push service. Returns {status}."""
+    endpoint, headers, body = message.get('endpoint'), message.get('headers'), message.get('body')
+    if not isinstance(endpoint, str) or len(endpoint) > 1024 or not check(endpoint) or not isinstance(headers, dict) \
+            or set(headers) - {'Content-Encoding', 'Content-Type', 'TTL', 'Urgency', 'Authorization'} or not isinstance(body, str):
+        return dict(status=0, error='invalid push')
+    try:
+        if post:
+            return dict(status=post(endpoint, headers, base64.b64decode(body)))
+        from hes_push import post as push_post
+        return dict(status=push_post(endpoint, {k: str(v) for k, v in headers.items()}, base64.b64decode(body)))
+    except Exception as error:
+        return dict(status=0, error=str(error)[:200])
+
+
 def google_status(tenant, state=STATE):
     if not TENANT.fullmatch(tenant):
         return dict(ok=False, error='invalid workspace')
@@ -310,6 +369,13 @@ def serve(path, limit, runner=run_turn):
                             send(dict(type='chatgpt_done', req=message.get('req'), ok=True, waiting=True))
                         else:
                             send(dict(chatgpt(tenant, request), type='chatgpt_done', req=message.get('req')))
+                    elif message.get('type') == 'send_email':
+                        # Off the read loop: an Apps Script call can take many seconds.
+                        threading.Thread(target=lambda m=message: send(dict(send_email(m), type='send_email_done', req=m.get('req'))),
+                                         daemon=True).start()
+                    elif message.get('type') == 'web_push':
+                        threading.Thread(target=lambda m=message: send(dict(web_push(m), type='web_push_done', req=m.get('req'))),
+                                         daemon=True).start()
                     elif message.get('type') in ('google_exchange', 'google_status', 'google_disconnect'):
                         kind = message['type']
                         result = (google_exchange(tenant, message) if kind == 'google_exchange'

@@ -34,9 +34,10 @@ ESCALATE_AFTER = 300
 DAY = 86400
 TABLES = ('subjects', 'events', 'modules', 'module_history', 'missions', 'abilities_state', 'activity', 'writing',
           'social_daily', 'coverage', 'snapshots', 'adaptations', 'backlog', 'notifications', 'pending_logs', 'checkins', 'money')
+EMAIL = re.compile(r'[^@\s]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+')
 SETTINGS_KEYS = ('name', 'pronouns', 'timezone', 'why', 'difficulty', 'pings', 'quiet_start', 'quiet_end', 'penalty_zone',
                  'consent', 'shop', 'dictionary', 'title', 'wake_time', 'sleep_time', 'commute_min', 'classes',
-                 'work_blocks', 'enabled', 'preclass_checkins', 'money', 'negative_scoring')
+                 'work_blocks', 'enabled', 'preclass_checkins', 'money', 'negative_scoring', 'alarm_email')
 HELP = ('hes status · hes quests · hes money · hes budget food 15000 · hes sleep 11:40pm-6:30am · hes undo · hes confirm · '
         'hes done <quest> · hes shop · hes redeem <item> · hes disable <tracker> · hes enable <tracker>\n'
         'Or just tell me: "did 20 pushups", "ran 3km", "slept 11:30 woke 6", "spent 1500 on lunch at KFC", "got paid 60000".')
@@ -1427,6 +1428,11 @@ class HesStore:
                 elif k in ('quiet_start', 'quiet_end', 'wake_time', 'sleep_time'):
                     engine.hhmm(v)
                     s[k] = v
+                elif k == 'alarm_email':
+                    # Where an unacknowledged alarm is emailed; '' turns the email step off.
+                    if not isinstance(v, str) or len(v) > 120 or (v.strip() and not EMAIL.fullmatch(v.strip())):
+                        raise ValueError('Invalid alarm email')
+                    s[k] = v.strip()
                 elif k == 'commute_min':
                     if not engine.finite(v) or isinstance(v, bool) or not 0 <= v <= 240:
                         raise ValueError('Invalid commute')
@@ -1982,6 +1988,14 @@ class HesStore:
             return [dict(key=k, kind=kind, text=text, at=at) for k, kind, text, at in db.execute(
                 'SELECT key,kind,text,created_at FROM alarms WHERE user_id=? AND acked_at IS NULL AND escalated_at IS NULL '
                 'AND created_at<=? ORDER BY created_at LIMIT 5', (user_id, now - ESCALATE_AFTER))]
+
+    def alarm_email(self, user_id):
+        """Trusted: the address this person chose for unacknowledged alarms, or ''."""
+        if not self._allowed(user_id):
+            return ''
+        with self._tx() as db:
+            subj = self._subject(db, user_id)
+            return str(((subj or {}).get('settings') or {}).get('alarm_email') or '')
 
     def save_push_subscription(self, actor, sub):
         uid = self._identity(actor)

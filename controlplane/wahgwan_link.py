@@ -199,7 +199,7 @@ class Channel:
                     message = json.loads(line)
                     if not isinstance(message, dict) or not isinstance(message.get('type'), str):
                         raise ValueError('Malformed link message')
-                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] in ('inferred', 'owner_done', 'media_done', 'agent_file_done', 'google_done', 'chatgpt_done') else None
+                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] in ('inferred', 'owner_done', 'media_done', 'agent_file_done', 'google_done', 'chatgpt_done', 'send_email_done', 'web_push_done') else None
                     if reply is not None:
                         box = self.waiters.get(reply)
                         if box:
@@ -443,14 +443,15 @@ class LinkService:
         remembered = self.memory.recall(tenant, text)
         if remembered:
             system += '\n\n' + remembered
+        tool_env = self.store.tool_env(actor['id'])
         job = dict(provider=primary['provider'], model=primary['model'], key=primary['key'], fallbacks=fallbacks,
                    toolsets=settings['toolsets'], system=system, history=history,
                    text=text, identity=self.tenant_id(scope), max_iterations=12,
                    # This person's tool keys (AgentMail, fal.ai, Notion, …), the workspace's MCP servers and the
                    # Hermes optional skills Assimilis adds: they exist only inside this sandboxed run.
-                   tool_env=self.store.tool_env(actor['id']), optional_skills=list(assimilis_tools.OPTIONAL_SKILLS),
+                   tool_env=tool_env, optional_skills=list(assimilis_tools.OPTIONAL_SKILLS),
                    assimilis_skills=list(assimilis_tools.ASSIMILIS_SKILLS),
-                   mcp_servers=assimilis_tools.hermes_mcp_config(settings.get('mcp_servers') or {}))
+                   mcp_servers=assimilis_tools.hermes_mcp_config(settings.get('mcp_servers') or {}, tool_env))
         req = secrets.token_hex(12)
         self.agent_jobs[req] = dict(scope=scope, tenant=tenant, source=source, notify=notify, at=time.time(),
                                     hes=actor['id'] if hes_context else None)
@@ -594,12 +595,12 @@ class LinkService:
         return 200, {'client': dict(configured=bool(client), client_id=(client or {}).get('client_id'),
                                     redirect_uri=GOOGLE_REDIRECT, origin=GOOGLE_ORIGIN)}
 
-    def runner(self, kind, actor, **extra):
+    def runner(self, kind, actor, timeout=30, **extra):
         with self.channel_lock:
             channel = self.agents_channel
         if not channel:
             raise LookupError('Assimilis is offline')
-        return channel.request(dict(extra, type=kind, tenant=self.tenant_id(self.hub._scope(actor))), 'req', 30)
+        return channel.request(dict(extra, type=kind, tenant=self.tenant_id(self.hub._scope(actor))), 'req', timeout)
 
     def google_response(self, actor, method, action, body):
         import base64
@@ -1156,12 +1157,16 @@ class LinkService:
         subs = self.hes.push_subscriptions(user_id)
         if not subs:
             return 0
-        from hes_push import load_or_create_key, send
+        import base64
+        from hes_push import load_or_create_key, prepare
         key = load_or_create_key(HES_VAPID_KEY)
         sent = 0
         for sub in subs:
             try:
-                status = send(sub, HES_PUSH_PAYLOAD, key)
+                # Encrypted and signed here; AssimilisParallel posts it (this service may not open connections).
+                endpoint, headers, body = prepare(sub, HES_PUSH_PAYLOAD, key)
+                status = self.runner('web_push', {'id': user_id}, endpoint=endpoint, headers=headers,
+                                     body=base64.b64encode(body).decode()).get('status') or 0
             except Exception:
                 log.exception('HES push failed')
                 continue
@@ -1172,29 +1177,33 @@ class LinkService:
         return sent
 
     def send_email(self, user_id, to, subject, body):
-        """Every outbound email for Assimilis goes through Wha Gwan. A person's own AgentMail inbox when they have one;
-        otherwise the creator's Google Bridge, creator only. True when the send was accepted."""
+        """Every outbound email for Assimilis goes through Wha Gwan: the person's own AgentMail inbox when they
+        have one, otherwise the creator's Google Bridge (Gmail) as the Assimilis sender. This service may not open
+        network connections (its seccomp filter blocks connect), so AssimilisParallel performs the send.
+        True when the send was accepted."""
         keys = self.store.tool_env(user_id)
         if keys.get('AGENTMAIL_API_KEY') and keys.get('AGENTMAIL_INBOX_ID'):
-            import agentmail
-            agentmail.send(keys['AGENTMAIL_API_KEY'], keys['AGENTMAIL_INBOX_ID'], to, subject, body)
-            return True
-        if user_id != self.store.creator_id:
-            return False
-        from hes_gmail import bridge, bridge_keys
-        bridge_key = bridge_keys()
-        if not bridge_key:
-            return False
-        reply = bridge(bridge_key[0], bridge_key[1], 'gmail.send', dict(to=to, subject=subject, body=body))
+            transport = dict(transport='agentmail', key=keys['AGENTMAIL_API_KEY'], inbox=keys['AGENTMAIL_INBOX_ID'])
+        else:
+            creator = self.store.tool_env(self.store.creator_id)
+            url, token = creator.get('GOOGLE_BRIDGE_URL', ''), creator.get('GOOGLE_BRIDGE_TOKEN', '')
+            if not url.startswith('https://script.google.com/') or not token:
+                log.warning('No email route: no AgentMail inbox and no creator Google Bridge')
+                return False
+            transport = dict(transport='bridge', url=url, token=token)
+        reply = self.runner('send_email', {'id': user_id}, timeout=90, to=to, subject=subject[:200], body=body[:20000], **transport)
         if not reply.get('ok'):
-            log.warning('Google Bridge refused email: %s', str(reply.get('error'))[:200])
+            log.warning('Email not sent (%s): %s', transport['transport'], str(reply.get('error'))[:200])
             return False
         return True
 
     def hes_escalate_email(self, user_id, alarm, now):
-        """Gmail step of the alarm chain, sent to the operator's address by send_email. Creator only."""
-        target = os.environ.get('ASSIMILIS_HES_ALERT_EMAIL', '').strip()
-        if user_id != self.store.creator_id or not target:
+        """Gmail step of the alarm chain: to the address the person set in HES (the operator's address for the
+        creator if they set none), sent by send_email."""
+        target = self.hes.alarm_email(user_id) if hasattr(self.hes, 'alarm_email') else ''
+        if not target and user_id == self.store.creator_id:
+            target = os.environ.get('ASSIMILIS_HES_ALERT_EMAIL', '').strip()
+        if not target:
             return False
         try:
             sent = self.send_email(user_id, target, 'HES alarm not acknowledged: ' + alarm['text'][:60],

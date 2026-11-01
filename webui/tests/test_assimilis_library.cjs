@@ -99,7 +99,7 @@ test('Library is a full page with group tabs, adds any file and writes a linked 
   await page.click('.rail [data-open-library]');
   await page.waitForSelector('.as-library-card');
   assert.ok(await page.$eval('#assimilisLibrary',e=>{const r=e.getBoundingClientRect();return r.width>=innerWidth-1&&r.height>=innerHeight-1;}),'the Library fills the screen like a page');
-  assert.deepEqual(await page.$$eval('[data-library-tab]',ts=>ts.map(t=>t.textContent)),['All files','Images','Documents','Burmonte']);
+  assert.deepEqual(await page.$$eval('[data-library-tab]',ts=>ts.map(t=>t.textContent)),['All files','Images','Documents','Skills','Burmonte']);
   await page.select('[data-library-group]','Burmonte');
   const input=await page.$('[data-library-file]');
   const file=path.join(fs.mkdtempSync('/tmp/library-upload-'),'Price list 2026.pdf');fs.writeFileSync(file,'%PDF-1.4 fixture');
@@ -118,6 +118,18 @@ test('Library is a full page with group tabs, adds any file and writes a linked 
   assert.deepEqual(await page.$$eval('.as-library-card h3',h=>h.map(e=>e.textContent)),['Price list 2026']);
   await page.click('[data-library-tab="images"]');
   assert.deepEqual(await page.$$eval('.as-library-card h3',h=>h.map(e=>e.textContent)),['Logo']);
+  // A skill bundle goes to its own folder in a Skills group, ready to be assimilated.
+  const skill=path.join(path.dirname(file),'scrolcraft.skill');fs.writeFileSync(skill,'PK fixture');
+  await page.click('[data-library-tab="all"]');
+  await (await page.$('[data-library-file]')).uploadFile(skill);
+  await page.waitForFunction(()=>document.querySelectorAll('.as-library-card').length===3,{timeout:5000});
+  const sent=await page.evaluate(()=>window.__uploads);
+  assert.deepEqual(sent.filter(u=>u.dir.startsWith('.assimilis-library/skills')).map(u=>[u.dir,u.name]),[['.assimilis-library/skills/scrolcraft','scrolcraft.zip']]);
+  const entry=index.items.at(-1);
+  assert.deepEqual([entry.kind,entry.group,entry.path,entry.title],['skill','Skills','.assimilis-library/skills/scrolcraft','scrolcraft']);
+  await page.click('[data-library-tab="skills"]');
+  assert.deepEqual(await page.$$eval('.as-library-card h3',h=>h.map(e=>e.textContent)),['scrolcraft']);
+  assert.equal(await page.$('.as-library-card a[download]'),null,'a skill folder has no single file to download');
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

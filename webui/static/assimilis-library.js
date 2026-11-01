@@ -5,6 +5,9 @@
   let opener = null;
   const IMAGES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
   // randomUUID exists only on secure pages; getRandomValues works everywhere.
+  const SKILL_MIME = 'application/x-assimilis-skill';
+  // Skills: a zip or .skill bundle, or a lone SKILL.md (any *skill*.md).
+  const isSkill = name => /\.(zip|skill)$/i.test(name) || /skill[^/]*\.md$/i.test(name);
   const newId = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
   function sessionId() { return typeof S !== 'undefined' && S.session ? S.session.session_id : null; }
   function fileURL(path, sid, download) {
@@ -107,8 +110,8 @@
     }
     function drawTabs() {
       const groups = design?.groups?.() || [];
-      const extra = [...new Set(items.map(i => i.group).filter(g => typeof g === 'string' && g && !groups.some(x => x.label === g)))];
-      const all = [['all', 'All files'], ['images', 'Images'], ['documents', 'Documents'], ...groups.map(g => [g.id, g.label]), ...extra.map(g => ['group:' + g, g])];
+      const extra = [...new Set(items.filter(i => i.kind !== 'skill').map(i => i.group).filter(g => typeof g === 'string' && g && !groups.some(x => x.label === g)))];
+      const all = [['all', 'All files'], ['images', 'Images'], ['documents', 'Documents'], ['skills', 'Skills'], ...groups.map(g => [g.id, g.label]), ...extra.map(g => ['group:' + g, g])];
       if (!all.some(([id]) => id === tab)) tab = 'all';
       tabs.replaceChildren(...all.map(([id, label]) => {
         const t = button(label, () => { tab = id; draw(); }); t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', String(id === tab)); t.dataset.libraryTab = id; return t;
@@ -126,9 +129,18 @@
       try {
         for (const file of files) {
           if (file.size > 25 * 1024 * 1024) { status.textContent = file.name + ' is over 25 MB and was skipped.'; continue; }
-          if (/\.(zip|tar|tgz|gz|bz2|xz|tbz2|txz)$/i.test(file.name)) { status.textContent = file.name + ': archives are not added; upload the files inside.'; continue; }
           status.textContent = 'Adding ' + file.name + '…';
           const safe = file.name.replace(/[^a-zA-Z0-9_.-]+/g, '-').replace(/^[-.]+/, '').slice(-120) || 'file';
+          if (isSkill(file.name)) {
+            // A skill (zip, .skill bundle or SKILL.md) lands in its own folder for Assimilis to assimilate.
+            const stem = safe.replace(/\.(skill|zip|md)$/i, '') || 'skill';
+            const name = /\.md$/i.test(safe) ? 'SKILL.md' : stem + '.zip';
+            await send('api/workspace/upload', new File([file], name, { type: file.type || 'application/zip' }), '.assimilis-library/skills/' + stem);
+            added.push({ id: newId(), title: stem, filename: name, path: '.assimilis-library/skills/' + stem, mime: SKILL_MIME, kind: 'skill',
+              group: 'Skills', added_at: new Date().toISOString(), source: 'upload' });
+            continue;
+          }
+          if (/\.(tar|tgz|gz|bz2|xz|tbz2|txz)$/i.test(file.name)) { status.textContent = file.name + ': archives are not added; upload the files inside, or a .zip skill.'; continue; }
           const saved = await send('api/workspace/upload', new File([file], safe, { type: file.type }), '.assimilis-library/assets');
           const stem = saved.filename.replace(/\.[^.]+$/, '');
           added.push({ id: newId(), title: file.name.replace(/\.[^.]+$/, '') || stem, filename: saved.filename,
@@ -137,7 +149,7 @@
         }
         if (!added.length) return;
         await writeIndex(added);
-        for (const item of added) await send('api/workspace/upload', new File([vaultNote(item)], item.filename.replace(/\.[^.]+$/, '') + '.md', { type: 'text/markdown' }), 'assimilis-memory/library');
+        for (const item of added) await send('api/workspace/upload', new File([vaultNote(item)], (item.kind === 'skill' ? item.title + '-skill' : item.filename.replace(/\.[^.]+$/, '')) + '.md', { type: 'text/markdown' }), 'assimilis-memory/library');
         status.textContent = added.length + (added.length === 1 ? ' file added' : ' files added') + ' and linked in your memory vault.';
         await load();
       } catch (e) { if (dialog === pop) status.textContent = e.message || 'Upload failed.'; }
@@ -169,7 +181,7 @@
       return ['---', 'type: library-file', 'title: ' + q(item.title), 'file: ' + q(item.path), 'mime: ' + q(item.mime),
         ...(item.group ? ['group: ' + q(item.group)] : []), 'added: ' + item.added_at, 'tags: [library' + (item.group ? ', ' + q('group/' + item.group.toLowerCase().replace(/[^a-z0-9]+/g, '-')) : '') + ']', '---', '',
         '# ' + item.title, '', 'Added to the [[Design Library]]' + (item.group ? ' in [[' + item.group.replace(/[\[\]|#^]/g, '') + ']]' : '') + '.', '',
-        IMAGES.has(item.mime) ? '![[' + item.filename + ']]' : 'File: `' + item.path + '`', ''].join('\n');
+        item.kind === 'skill' ? 'Skill folder: `' + item.path + '` (waiting to be assimilated into Assimilis)' : IMAGES.has(item.mime) ? '![[' + item.filename + ']]' : 'File: `' + item.path + '`', ''].join('\n');
     }
     picker.addEventListener('change', () => upload([...picker.files]));
     function draw() {
@@ -178,7 +190,8 @@
       drawTabs();
       const group = (design?.groups?.() || []).find(g => g.id === tab);
       const filtered = items.filter(item => (item.title + ' ' + item.filename).toLowerCase().includes(search.value.toLowerCase()))
-        .filter(item => tab === 'all' || (tab === 'images' ? IMAGES.has(item.mime) : tab === 'documents' ? !IMAGES.has(item.mime)
+        .filter(item => tab === 'all' || (tab === 'images' ? IMAGES.has(item.mime) : tab === 'documents' ? !IMAGES.has(item.mime) && item.kind !== 'skill'
+          : tab === 'skills' ? item.kind === 'skill'
           : group ? group.refs.has(item.id) || item.group === group.label : item.group === tab.slice(6)));
       status.textContent = filtered.length ? `${filtered.length} file${filtered.length === 1 ? '' : 's'}` : 'No files found. Finished files appear here after publishing.';
       const grid = el('div', null, 'as-library-grid');
@@ -190,12 +203,14 @@
           const p = button('', () => preview(item)); p.dataset.libraryPreview = ''; p.setAttribute('aria-label', 'Preview ' + item.title);
           const img = el('img'); img.src = fileURL(item.path, sid); img.alt = item.title; img.loading = 'eager';
           p.append(img); card.append(p);
-        } else card.append(el('div', item.mime === 'application/zip' ? 'ZIP · All panels' : (item.filename.split('.').pop() || 'File').toUpperCase().slice(0, 6), 'as-library-filetype'));
+        } else card.append(el('div', item.kind === 'skill' ? 'SKILL' : item.mime === 'application/zip' ? 'ZIP · All panels' : (item.filename.split('.').pop() || 'File').toUpperCase().slice(0, 6), 'as-library-filetype'));
         card.append(el('h3', item.title), el('p', item.filename, 'as-library-filename'));
         if (item.group) card.append(el('p', item.group, 'as-library-group'));
         const actions = el('div', null, 'as-library-actions');
         if (image) actions.append(button('Preview', () => preview(item)));
-        actions.append(downloadLink(item)); card.append(actions); grid.append(card);
+        if (item.kind === 'skill') card.append(el('p', 'Skill · saved for Assimilis to assimilate', 'as-library-filename'));
+        else actions.append(downloadLink(item));
+        card.append(actions); grid.append(card);
       }
       body.append(grid);
     }
@@ -219,7 +234,8 @@
         const index = JSON.parse(data.content);
         if (index.version !== 1 || !Array.isArray(index.items)) throw new Error('Invalid Library index.');
         items = index.items.filter(item => typeof item.title === 'string' && typeof item.filename === 'string' &&
-          typeof item.path === 'string' && /^\.assimilis-library\/assets\/[a-zA-Z0-9_.-]+$/.test(item.path)).slice(0, 500);
+          typeof item.path === 'string' && (/^\.assimilis-library\/assets\/[a-zA-Z0-9_.-]+$/.test(item.path) ||
+          (item.kind === 'skill' && /^\.assimilis-library\/skills\/[a-zA-Z0-9_.-]+$/.test(item.path)))).slice(0, 500);
         design?.refresh(items);
         draw();
       } catch (e) { if (dialog === pop && current === generation) status.textContent = e.message || 'Library unavailable.'; }

@@ -99,3 +99,11 @@ class AlertTests(StoreCase):
   self.clock.set(at(2026,10,27,15))
   self.store.apply_ops(actor('dev'),[dict(op='checkin',date='2026-10-27',at='15:00',text='Push me')],'web')
   self.assertTrue(any(p.get('alarm') for p in self.store.tick('dev',self.clock())))
+ def test_alarm_email_is_each_persons_own_and_validated(self):
+  self.onboard('dev');self.onboard('client')
+  self.assertEqual(self.store.alarm_email('dev'),'')
+  self.store.save_settings(actor('dev'),{'alarm_email':' me@example.test '})
+  self.assertEqual(self.store.alarm_email('dev'),'me@example.test');self.assertEqual(self.store.alarm_email('client'),'')
+  for bad in ('not-an-email','a@b','x@example.test, y@example.test',5):
+   with self.assertRaises(ValueError):self.store.save_settings(actor('dev'),{'alarm_email':bad})
+  self.store.save_settings(actor('dev'),{'alarm_email':''});self.assertEqual(self.store.alarm_email('dev'),'')

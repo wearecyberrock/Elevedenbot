@@ -74,5 +74,17 @@ class McpTests(unittest.TestCase):
                 tools.mcp_servers(bad)
 
 
+
+
+class ClawLinkTests(unittest.TestCase):
+    def test_a_saved_clawlink_key_plugs_in_its_mcp_server_without_exposing_the_key(self):
+        config = tools.hermes_mcp_config({}, {'CLAWLINK_API_KEY': 'cl-fixture-secret'})
+        self.assertEqual(config['clawlink'], dict(url='https://claw-link.dev/api/mcp', headers={'x-clawlink-api-key': '${CLAWLINK_API_KEY}'}))
+        self.assertNotIn('cl-fixture-secret', str(config))
+        self.assertEqual(tools.hermes_mcp_config({}, {}), {})
+        own = {'clawlink': dict(url='https://own.example/mcp')}
+        self.assertEqual(tools.hermes_mcp_config(own, {'CLAWLINK_API_KEY': 'k'}), own, 'a workspace server of that name wins')
+
+
 if __name__ == '__main__':
     unittest.main()

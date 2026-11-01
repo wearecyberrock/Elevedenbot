@@ -662,6 +662,8 @@ class FakeParallel(FakeLink):
                 self.inferred.append(message)
                 if message['type'] == 'agent_turn':
                     self.write(type='agent_done', req=message['req'], result=dict(ok=True, text='Here is your spending sheet.', files=['spending.xlsx']))
+                elif message['type'] in ('send_email', 'web_push'):
+                    self.write(type=message['type'] + '_done', req=message['req'], ok=True, status=201)
                 elif message['type'].startswith('google_'):
                     connected = message['type'] == 'google_exchange'
                     self.write(type='google_done', req=message['req'], ok=True, connected=connected, scopes=['drive.file'] if connected else [])
@@ -883,6 +885,22 @@ class AgentTests(LinkEngineTests):
         self.assertEqual(self.service.agent_response(other, 'GET', 'memory', {}, {})[1]['memory']['facts'], [])
         with self.assertRaises(LookupError):
             self.service.agent_response(other, 'POST', 'memory/%s/forget' % candidate['id'], {}, {})
+
+    def test_email_leaves_through_assimilis_parallel_never_from_this_service(self):
+        fake = self.parallel()
+        creator = self.store.developer()
+        self.assertFalse(self.service.send_email(self.client['id'], 'owner@example.test', 'Hi', 'Body'), 'no route without a Bridge or AgentMail')
+        for name, value in dict(GOOGLE_BRIDGE_URL='https://script.google.com/macros/s/fixture/exec', GOOGLE_BRIDGE_TOKEN='bridge-fixture').items():
+            self.store.save_tool_key(creator, name, value)
+        self.assertTrue(self.service.send_email(self.client['id'], 'owner@example.test', 'HES alarm', 'Body'))
+        [mail] = [m for m in fake.inferred if m['type'] == 'send_email']
+        self.assertEqual((mail['transport'], mail['url'], mail['to'], mail['tenant']),
+                         ('bridge', 'https://script.google.com/macros/s/fixture/exec', 'owner@example.test', 'burmonte'))
+        self.store.save_tool_key(self.client, 'AGENTMAIL_API_KEY', 'am_fixture_key_123')
+        self.store.save_tool_key(self.client, 'AGENTMAIL_INBOX_ID', 'inbox@agentmail.to')
+        self.assertTrue(self.service.send_email(self.client['id'], 'owner@example.test', 'Hi', 'Body'))
+        mail = [m for m in fake.inferred if m['type'] == 'send_email'][-1]
+        self.assertEqual((mail['transport'], mail['inbox']), ('agentmail', 'inbox@agentmail.to'), 'a person\'s own inbox comes first')
 
     def test_several_keys_per_provider_through_the_link(self):
         add = lambda key, label: self.service.agent_response(self.client, 'POST', 'agent/keys', {}, dict(provider='anthropic', key=key, label=label))
