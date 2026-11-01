@@ -138,6 +138,10 @@ Completed (2026-11-01, branch assimilis/os-prime).
 - Changes: a proposal that rewrites a kept fact (same sentence with a value changed, or the same
   meaning) shows "Replaces: ..." with Replace or Keep both. The person's own additions are never
   treated as replacements.
+- No approval step (2026-11-01): what the agent learns from the person's own chats is kept at once
+  ("Learned by your agent"), a learned change replaces the old fact, and Undo brings it back. The
+  person can switch on review per workspace (Memory page) to approve each fact instead. Customer
+  conversations never write to memory.
 
 #### Two memories, one rule
 | | Assimilis memory | Hermes memory (MEMORY.md, USER.md) |
@@ -145,7 +149,7 @@ Completed (2026-11-01, branch assimilis/os-prime).
 | holds | facts about the person, the business, people, decisions, standing instructions | the agent's own notepad: how this server and its tools work |
 | who sees it | every agent of that workspace (Wha Gwan, WhatsApp line, owner's main chat) | only the owner's Hermes |
 | how it is used | per message: matching facts in full (words and meaning, plus #always), headlines of the rest | always in the system prompt (small, about 3,500 characters) |
-| who writes | the agent proposes in a remember block; the person keeps or forgets | the agent writes directly with its memory tool |
+| who writes | the agent writes in a remember block (kept at once; forget or undo, or switch on review) | the agent writes directly with its memory tool |
 | proof | trace on the Memory page and the Memory strip in chat | none |
 
 Hermes profile notes (memory tool, target "user") are about the person, so they are also proposed to

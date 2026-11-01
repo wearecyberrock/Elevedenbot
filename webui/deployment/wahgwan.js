@@ -494,7 +494,8 @@ SOFTWARE.
   if (mine !== memoryEpoch) return;
   const {facts, candidates, limit} = data.memory, trace = data.trace;
   const stats = el('div', undefined, 'memory-stats');
-  for (const [n, label] of [[facts.length + ' / ' + limit, 'kept'], [candidates.length, 'waiting for you'], [trace.events.length, 'recent steps']]) {
+  const review = !!(data.memory.settings && data.memory.settings.review);
+  for (const [n, label] of [[facts.length + ' / ' + limit, 'kept'], [facts.filter(f => f.learned).length, 'learned by your agent'], [trace.events.length, 'recent steps']]) {
    const s = el('div', undefined, 'memory-stat'); s.append(el('strong', String(n)), el('span', label)); stats.append(s);
   }
   const add = el('form', undefined, 'memory-add'); add.id = 'memory-add';
@@ -523,7 +524,11 @@ SOFTWARE.
   right.append(trace.events.length ? steps : el('p', 'No steps yet. They appear as your agent works.', 'muted'));
   const layout = el('div', undefined, 'memory-layout'); layout.append(left, right);
   const mode = el('p', data.memory.meaning ? 'Recall: by words and by meaning, plus a headline of every kept memory.' : 'Recall: by words, plus a headline of every kept memory. Meaning search turns on once its model is installed.', 'muted memory-mode');
-  box.replaceChildren(stats, mode, layout, memoryGuide());
+  const reviewBox = el('label', undefined, 'memory-review'); const toggle = el('input'); toggle.type = 'checkbox'; toggle.id = 'memory-review'; toggle.checked = review;
+  reviewBox.append(toggle, el('span', 'Review what your agent learns before it is kept'));
+  toggle.onchange = async () => {toggle.disabled = true; try {await api('assimilis/memory/settings', 'POST', {review: toggle.checked}); renderMemory();} catch (error) {report(error); toggle.checked = !toggle.checked; toggle.disabled = false;}};
+  const how = el('p', review ? 'Your agent’s new facts wait under “Waiting for you” until you keep them.' : 'Your agent keeps what it learns straight away. Forget anything that is wrong, or Undo a change to bring the old memory back.', 'muted memory-mode');
+  box.replaceChildren(stats, mode, reviewBox, how, layout, memoryGuide());
  }
  // The Assimilis Memory Language in plain words, for the person (the agent has the same guide as a skill).
  function memoryGuide() {
@@ -531,10 +536,10 @@ SOFTWARE.
   guide.append(el('summary', 'How memory works'));
   const steps = [
    ['You teach it', 'Add a fact above, or just tell your agent in chat (“we deliver on Fridays”). The agent proposes it as a memory.'],
-   ['You decide', 'Proposals wait here under “Waiting for you”. Keep the ones that are right; forget the rest. Your agent only relies on kept memories.'],
+   ['It keeps what it learns', 'What your agent learns from your own chats is kept straight away and marked “Learned by your agent”. Forget anything wrong. Customers’ chats never write to memory. If you prefer to approve each one, switch on review above.'],
    ['It recalls', 'Before each answer, Assimilis picks the kept memories that match your message by words and by meaning, shortens them, and gives them to the agent with their reasons. Every other kept memory goes along as a one-line headline, so nothing you kept is out of reach. In chat you see a “Memory” note: Retrieving · Compacting · Assimilating.'],
    ['Reasons', 'A memory can say why (“clients pay in local currency”). The agent gets the reason too, so it can judge cases the fact does not cover.'],
-   ['Changes', 'When your agent learns that something changed (“the office moved to Kingston”), the proposal shows what it replaces. Choose Replace to retire the old memory, or Keep both.'],
+   ['Changes', 'When your agent learns that something changed (“the office moved to Kingston”), the new memory replaces the old one and shows “Was: …”. Undo brings the old one back. With review on, you choose Replace or Keep both.'],
    ['Pins and tags', 'A memory tagged #always is given on every answer (good for standing instructions). Other #tags help group them.'],
    ['Never secrets', 'Passwords, keys and card numbers are refused. Exact duplicates are merged into one memory.'],
    ['Assimilis or Hermes memory?', 'This memory holds what is true about you and your business, and every agent in this workspace uses it, including the main Assimilis chat. Hermes keeps its own small notepad for how the server and its tools work. Anything Hermes notes about you is sent here for you to keep or forget.']];
@@ -551,13 +556,16 @@ SOFTWARE.
    row.append(el('p', item.content));
    if (item.why) row.append(el('p', 'Why: ' + item.why, 'memory-why'));
    if (waiting && item.replaces) row.append(el('p', 'Replaces: ' + item.replaces.content, 'memory-replaces'));
-   row.append(el('span', (item.source === 'agent' ? 'Proposed by your agent' : 'Added by you') + (item.version > 1 ? ' · updated ' + item.version + '×' : ''), 'muted'));
+   if (!waiting && item.was) row.append(el('p', 'Was: ' + item.was.content, 'memory-replaces'));
+   const origin = item.learned ? 'Learned by your agent' : (item.source === 'agent' || item.source === 'hermes') ? 'Proposed by your agent' : 'Added by you';
+   row.append(el('span', origin + (item.version > 1 ? ' · updated ' + item.version + '×' : ''), 'muted'));
    const actions = el('div', undefined, 'memory-actions');
    if (waiting && item.replaces) {
     const swap = el('button', 'Replace', 'primary'); swap.type = 'button'; swap.onclick = () => memoryAction(swap, item.id, 'keep');
     const both = el('button', 'Keep both'); both.type = 'button'; both.onclick = () => memoryAction(both, item.id, 'keep-both');
     actions.append(swap, both);
    } else if (waiting) {const keep = el('button', 'Keep', 'primary'); keep.type = 'button'; keep.onclick = () => memoryAction(keep, item.id, 'keep'); actions.append(keep);}
+   if (!waiting && item.learned) {const undo = el('button', item.was ? 'Undo change' : 'Undo'); undo.type = 'button'; undo.onclick = () => memoryAction(undo, item.id, 'undo'); actions.append(undo);}
    const forget = el('button', 'Forget', 'quiet'); forget.type = 'button'; forget.onclick = () => memoryAction(forget, item.id, 'forget'); actions.append(forget);
    row.append(actions); list.append(row);
   }

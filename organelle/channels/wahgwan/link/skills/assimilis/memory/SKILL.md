@@ -1,7 +1,7 @@
 ---
 name: memory
 description: "Assimilis Memory Language: how to propose long-term memories for this workspace with ```remember blocks. Use whenever the person tells you something worth keeping."
-version: 1.1.0
+version: 1.2.0
 author: Assimilis
 license: LicenseRef-Proprietary
 platforms: [linux]
@@ -22,9 +22,10 @@ not name the fact that matters ("bill this client" when memory says "Invoices go
 read the headlines and use any that apply.
 
 You add to the memory by writing a `remember` block at the very end of your reply. Assimilis
-removes the block before the person sees your reply, stores each line as a proposal, and shows
-the person a "Memory" note under your answer. A proposal is only used in later turns after the
-person keeps it on the Memory page.
+removes the block before the person sees your reply, keeps each line straight away, and shows the
+person a "Memory" note under your answer. The person can forget or undo any memory on the Memory
+page. If they switched on review, new lines wait there until they keep them. Write only what the
+person said or confirmed.
 
 ## Syntax
 
@@ -48,8 +49,8 @@ A standing instruction that must apply to every reply. #always
   would change what you do in a case the fact does not cover ("why: clients pay in local currency"
   tells you a USD-paying client is the exception).
 - When a fact changed, write the new version as a normal line. Assimilis sees that it changes a
-  kept fact and asks the person to replace the old one or keep both. Do not write "update:" or
-  repeat the old fact.
+  kept fact and replaces the old one (the person can undo it). Do not write "update:" or repeat
+  the old fact.
 
 ## Two memories, one rule
 
@@ -108,7 +109,8 @@ The office is in Kingston. #location
 ```
 ````
 
-Assimilis shows the person "Replaces: The office is in Portmore" with Replace and Keep both.
+The Kingston fact replaces the Portmore one, and the Memory page shows "Was: The office is in
+Portmore" with Undo.
 
 Person: "We deliver to Portmore and Spanish Town on Fridays."
 

@@ -36,6 +36,7 @@ class MemoryLanguageTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_remember_block_tags_and_always_pin(self):
+        self.memory.save_settings('acme', {'review': True})
         reply, steps = self.memory.learn_steps('acme', 'Done.\n```remember\nPrices are in JMD. #always #pricing\n- We open at 9 #hours\n```')
         self.assertEqual(reply, 'Done.')
         self.assertEqual(len(steps), 2)
@@ -116,10 +117,10 @@ class MeaningIndexWhyTests(unittest.TestCase):
 
     def test_why_travels_with_the_fact(self):
         _, steps = self.memory.learn_steps('acme', 'Sure.\n```remember\nNever message clients on Sundays #always\nwhy: they complained about weekend texts\nWHY: a second reason is ignored\n```')
-        [candidate] = self.memory.items('acme')['candidates']
-        self.assertEqual((candidate['content'], candidate['why'], candidate['tags']),
-                         ('Never message clients on Sundays', 'they complained about weekend texts', ['always']))
-        self.memory.keep('acme', candidate['id'])
+        [fact] = self.memory.items('acme')['facts']
+        self.assertEqual((fact['content'], fact['why'], fact['tags'], fact['learned']),
+                         ('Never message clients on Sundays', 'they complained about weekend texts', ['always'], True))
+        self.assertTrue(steps[0]['message'].startswith('Learned: '))
         block = self.memory.recall('acme', 'Text the customer now')
         self.assertIn('- Never message clients on Sundays (why: they complained about weekend texts)', block)
         added = self.memory.add('acme', 'Quotes use the blue letterhead', source='person', trusted=True, why='  brand   rules ')
@@ -128,7 +129,29 @@ class MeaningIndexWhyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.memory.add('acme', 'Another fact', source='person', trusted=True, why=bad)
 
+    def test_learned_facts_are_kept_at_once_and_can_be_undone(self):
+        old = self.memory.add('acme', 'The office is in Portmore', source='person', trusted=True)
+        _, steps = self.memory.learn_steps('acme', 'Noted.\n```remember\nThe office is in Kingston now\nWe sell shoes\n```')
+        self.assertTrue(steps[0]['message'].startswith('Learned a change (was: The office is in Portmore)'))
+        facts = {f['content']: f for f in self.memory.items('acme')['facts']}
+        self.assertEqual(set(facts), {'The office is in Kingston now', 'We sell shoes'}, 'no approval needed; the old fact is retired')
+        self.assertEqual(facts['The office is in Kingston now']['was'], dict(id=old['id'], content='The office is in Portmore'))
+        self.assertIn('Kingston', self.memory.recall('acme', 'Where is the office?'))
+        undone = self.memory.undo('acme', facts['The office is in Kingston now']['id'])
+        self.assertEqual(undone['restored']['content'], 'The office is in Portmore')
+        self.assertEqual({f['content'] for f in self.memory.items('acme')['facts']}, {'The office is in Portmore', 'We sell shoes'})
+        with self.assertRaises(ValueError):
+            self.memory.undo('acme', old['id'])
+        undone = self.memory.undo('acme', facts['We sell shoes']['id'])
+        self.assertIsNone(undone['restored'])
+        self.assertEqual(self.memory.items('acme')['candidates'], [])
+        self.assertEqual(self.memory.items('acme')['settings'], dict(review=False))
+        for bad in ({'review': 'yes'}, {}, {'review': True, 'x': 1}, None):
+            with self.assertRaises(ValueError):
+                self.memory.save_settings('acme', bad)
+
     def test_a_changed_fact_is_offered_as_its_replacement(self):
+        self.memory.save_settings('acme', {'review': True})
         old = self.memory.add('acme', 'The office is in Portmore', source='person', trusted=True)
         _, steps = self.memory.learn_steps('acme', 'Noted.\n```remember\nThe office is in Kingston now\n```')
         self.assertTrue(steps[0]['message'].startswith('Proposed a change'))
@@ -153,7 +176,8 @@ class MeaningIndexWhyTests(unittest.TestCase):
         memory = WorkspaceMemory(Path(self.tmp.name) / 'plain', model_dir=Path(self.tmp.name) / 'no-model')
         memory.add('acme', 'Invoices go out in JMD every month', source='person', trusted=True)
         memory.learn_steps('acme', 'ok\n```remember\nInvoices go out in USD every month\n```')
-        self.assertIn('replaces', memory.items('acme')['candidates'][0])
+        [fact] = memory.items('acme')['facts']
+        self.assertEqual((fact['content'], fact['was']['content']), ('Invoices go out in USD every month', 'Invoices go out in JMD every month'))
 
 
 if __name__ == '__main__':
