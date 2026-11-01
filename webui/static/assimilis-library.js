@@ -10,6 +10,10 @@
   const MEDIA = /^(audio|video)\//;
   // Skills: a zip or .skill bundle, or a lone SKILL.md (any *skill*.md).
   const isSkill = name => /\.(zip|skill)$/i.test(name) || /skill[^/]*\.md$/i.test(name);
+  // Folders come from the path under assets/ (a folder upload keeps its folders).
+  const ASSETS = '.assimilis-library/assets/';
+  const folderOf = item => item.path.startsWith(ASSETS) ? item.path.slice(ASSETS.length).split('/').slice(0, -1).join('/') : '';
+  const within = (item, folder) => { const f = folderOf(item); return f === folder || f.startsWith(folder + '/'); };
   const newId = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
   function sessionId() { return typeof S !== 'undefined' && S.session ? S.session.session_id : null; }
   function fileURL(path, sid, download) {
@@ -42,13 +46,14 @@
     const refresh = button('Refresh', () => load());
     const done = button('Close', close);
     header.append(title, refresh, done);
-    const note = el('p', 'Your designs and files: images, documents, audio, video, whole folders and skills. Drop them here or use Add files / Add folder. Each file is linked into your memory vault.', 'as-library-note');
+    const note = el('p', 'Images, documents, audio, video, folders and skills. Drop files anywhere on this page; each one is also noted in your memory vault.', 'as-library-note');
     const search = el('input'); search.type = 'search'; search.placeholder = 'Search your files…'; search.setAttribute('aria-label', 'Search Library');
     const status = el('p', 'Loading your Library…', 'as-library-status'); status.setAttribute('role', 'status');
     const body = el('div', null, 'as-library-body');
-    // Tabs: every file, by kind, then one tab per design group (brand contexts and upload groups).
-    const tabs = el('div', null, 'as-library-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Design groups');
-    let tab = 'all';
+    // Sections: Home (the top folder), each kind across every folder, the folders, then design groups.
+    const tabs = el('nav', null, 'as-library-tabs'); tabs.setAttribute('aria-label', 'Library sections');
+    const crumbs = el('nav', null, 'as-library-crumbs'); crumbs.setAttribute('aria-label', 'Folder path'); crumbs.hidden = true;
+    let tab = 'home';
     // Add any file straight into the Library; each gets a note in the memory vault.
     const picker = el('input'); picker.type = 'file'; picker.multiple = true; picker.hidden = true; picker.setAttribute('data-library-file', '');
     const groupPick = el('select'); groupPick.setAttribute('aria-label', 'Group for new files'); groupPick.setAttribute('data-library-group', '');
@@ -56,9 +61,13 @@
     const folderPicker = el('input'); folderPicker.type = 'file'; folderPicker.multiple = true; folderPicker.hidden = true;
     folderPicker.webkitdirectory = true; folderPicker.setAttribute('data-library-folder', '');
     const addFolder = button('Add folder', () => folderPicker.click()); addFolder.setAttribute('data-library-add-folder', '');
-    const uploader = el('div', null, 'as-library-upload'); uploader.append(groupPick, addFiles, addFolder, picker, folderPicker);
+    const into = el('label', null, 'as-library-into'); into.append(el('span', 'Add to'), groupPick);
+    const uploader = el('div', null, 'as-library-upload'); uploader.append(into, addFiles, addFolder, picker, folderPicker);
     const tools = el('div', null, 'as-library-tools'); tools.append(search, uploader);
-    pop.append(header, note, tools, tabs, status, body);
+    const side = el('aside', null, 'as-library-side'); side.append(tabs);
+    const main = el('div', null, 'as-library-main'); main.append(tools, crumbs, status, body);
+    const layout = el('div', null, 'as-library-layout'); layout.append(side, main);
+    pop.append(header, note, layout);
     let items = [], sid = sessionId(), generation = 0;
     const design = window.AssimilisDesignContext?.attach({
       sid, sessionId, dialog: pop, alive: () => dialog === pop, body, search, fileURL, draw,
@@ -77,7 +86,7 @@
         close(); composer.focus();
       }
     });
-    if (design) pop.insertBefore(design.controls, status);
+    if (design) main.insertBefore(design.controls, crumbs);
     function downloadLink(item) {
       const a = el('a', 'Download', 'as-library-download');
       a.href = fileURL(item.path, sid, true); a.download = item.filename;
@@ -105,7 +114,7 @@
       if (sessionId() !== sid) { load(); return; }
       body.replaceChildren(); search.hidden = true; status.textContent = item.title;
       const section = el('section', null, 'as-library-preview');
-      const back = button('← All files', draw);
+      const back = button('← Back', draw);
       const img = el('img'); img.src = fileURL(item.path, sid); img.alt = item.title;
       const actions = el('div', null, 'as-library-actions'); actions.append(back, downloadLink(item));
       section.append(img, actions); body.append(section);
@@ -113,14 +122,40 @@
     function groupLabels() {
       return [...new Set([...(design?.groups?.() || []).map(g => g.label), ...items.map(i => i.group).filter(g => typeof g === 'string' && g)])];
     }
+    function tops() { return [...new Set(items.map(folderOf).filter(Boolean).map(f => f.split('/')[0]))].sort((a, b) => a.localeCompare(b)); }
+    function inTab(item, id) {
+      const group = (design?.groups?.() || []).find(g => g.id === id);
+      if (id === 'home') return true;
+      if (id === 'images') return IMAGES.has(item.mime);
+      if (id === 'media') return MEDIA.test(item.mime);
+      if (id === 'documents') return !IMAGES.has(item.mime) && !MEDIA.test(item.mime) && item.kind !== 'skill';
+      if (id === 'skills') return item.kind === 'skill';
+      if (id.startsWith('folder:')) return within(item, id.slice(7));
+      if (group) return group.refs.has(item.id) || item.group === group.label;
+      return item.group === id.slice(6);
+    }
     function drawTabs() {
       const groups = design?.groups?.() || [];
-      const extra = [...new Set(items.filter(i => i.kind !== 'skill').map(i => i.group).filter(g => typeof g === 'string' && g && !groups.some(x => x.label === g)))];
-      const all = [['all', 'All files'], ['images', 'Images'], ['media', 'Audio & video'], ['documents', 'Documents'], ['skills', 'Skills'], ...groups.map(g => [g.id, g.label]), ...extra.map(g => ['group:' + g, g])];
-      if (!all.some(([id]) => id === tab)) tab = 'all';
-      tabs.replaceChildren(...all.map(([id, label]) => {
-        const t = button(label, () => { tab = id; draw(); }); t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', String(id === tab)); t.dataset.libraryTab = id; return t;
-      }));
+      const folders = tops();
+      const extra = [...new Set(items.filter(i => i.kind !== 'skill').map(i => i.group).filter(g => typeof g === 'string' && g && !groups.some(x => x.label === g) && !folders.includes(g)))];
+      const sections = [['', [['home', 'Home'], ['images', 'Images'], ['media', 'Audio & video'], ['documents', 'Documents'], ['skills', 'Skills']]],
+        ['Folders', folders.map(f => ['folder:' + f, f])],
+        ['Groups', [...groups.map(g => [g.id, g.label]), ...extra.map(g => ['group:' + g, g])]]];
+      const ids = sections.flatMap(([, list]) => list.map(([id]) => id));
+      if (!ids.includes(tab) && !(tab.startsWith('folder:') && items.some(i => within(i, tab.slice(7))))) tab = 'home';
+      const nodes = [];
+      for (const [title, list] of sections) {
+        if (!list.length) continue;
+        if (title) nodes.push(el('p', title, 'as-library-side-head'));
+        for (const [id, label] of list) {
+          const selected = id === tab || (id.startsWith('folder:') && tab.startsWith(id + '/'));
+          const t = button(label, () => { tab = id; draw(); });
+          t.dataset.libraryTab = id; t.dataset.count = String(items.filter(i => inTab(i, id)).length);
+          if (selected) t.setAttribute('aria-current', 'page');
+          nodes.push(t);
+        }
+      }
+      tabs.replaceChildren(...nodes);
       const chosen = groupPick.value;
       groupPick.replaceChildren(...['', ...groupLabels(), '+'].map(g => { const o = el('option', g === '' ? 'No group' : g === '+' ? 'New group…' : g); o.value = g; return o; }));
       groupPick.value = [...groupPick.options].some(o => o.value === chosen) ? chosen : '';
@@ -221,38 +256,77 @@
       else files.push(...e.dataTransfer.files);
       upload(files);
     });
+    function card(item, showFolder) {
+      const image = IMAGES.has(item.mime), media = MEDIA.test(item.mime);
+      const box = el('article', null, 'as-library-card' + (image || media ? '' : ' as-library-row'));
+      design?.addChoice(item, box);
+      if (image) {
+        const p = button('', () => preview(item)); p.dataset.libraryPreview = ''; p.setAttribute('aria-label', 'Preview ' + item.title);
+        const img = el('img'); img.src = fileURL(item.path, sid); img.alt = item.title; img.loading = 'eager';
+        p.append(img); box.append(p);
+      } else if (media) {
+        const player = el(item.mime.startsWith('video/') ? 'video' : 'audio'); player.controls = true; player.preload = 'metadata';
+        player.src = fileURL(item.path, sid); player.className = 'as-library-media'; player.setAttribute('aria-label', item.title); box.append(player);
+      } else box.append(el('div', item.kind === 'skill' ? 'SKILL' : (item.filename.split('.').pop() || 'File').toUpperCase().slice(0, 5), 'as-library-filetype'));
+      const text = el('div', null, 'as-library-text');
+      text.append(el('h3', item.title), el('p', item.filename + (showFolder && folderOf(item) ? ' · in ' + folderOf(item) : ''), 'as-library-filename'));
+      if (item.group && !tops().includes(item.group)) text.append(el('p', item.group, 'as-library-group'));
+      if (item.kind === 'skill') text.append(el('p', 'Skill · saved for Assimilis to assimilate', 'as-library-filename'));
+      box.append(text);
+      const actions = el('div', null, 'as-library-actions');
+      if (image) actions.append(button('Preview', () => preview(item)));
+      if (item.kind !== 'skill') actions.append(downloadLink(item));
+      box.append(actions);
+      return box;
+    }
+    function drawCrumbs(folder) {
+      crumbs.hidden = !folder; crumbs.replaceChildren();
+      if (!folder) return;
+      const home = button('Home', () => { tab = 'home'; draw(); }); crumbs.append(home);
+      const parts = folder.split('/');
+      parts.forEach((part, i) => {
+        crumbs.append(el('span', '/', 'as-library-crumb-sep'));
+        const path = parts.slice(0, i + 1).join('/');
+        if (i === parts.length - 1) { const here = el('span', part, 'as-library-crumb-here'); here.setAttribute('aria-current', 'location'); crumbs.append(here); }
+        else crumbs.append(button(part, () => { tab = 'folder:' + path; draw(); }));
+      });
+    }
     function draw() {
       if (sessionId() !== sid) { load(); return; }
       body.replaceChildren(); search.hidden = false;
       drawTabs();
-      const group = (design?.groups?.() || []).find(g => g.id === tab);
-      const filtered = items.filter(item => (item.title + ' ' + item.filename).toLowerCase().includes(search.value.toLowerCase()))
-        .filter(item => tab === 'all' || (tab === 'images' ? IMAGES.has(item.mime) : tab === 'documents' ? !IMAGES.has(item.mime) && !MEDIA.test(item.mime) && item.kind !== 'skill'
-          : tab === 'skills' ? item.kind === 'skill' : tab === 'media' ? MEDIA.test(item.mime)
-          : group ? group.refs.has(item.id) || item.group === group.label : item.group === tab.slice(6)));
-      status.textContent = filtered.length ? `${filtered.length} file${filtered.length === 1 ? '' : 's'}` : 'No files found. Finished files appear here after publishing.';
-      const grid = el('div', null, 'as-library-grid');
-      for (const item of filtered) {
-        const card = el('article', null, 'as-library-card');
-        design?.addChoice(item, card);
-        const image = IMAGES.has(item.mime);
-        if (image) {
-          const p = button('', () => preview(item)); p.dataset.libraryPreview = ''; p.setAttribute('aria-label', 'Preview ' + item.title);
-          const img = el('img'); img.src = fileURL(item.path, sid); img.alt = item.title; img.loading = 'eager';
-          p.append(img); card.append(p);
-        } else if (MEDIA.test(item.mime)) {
-          const player = el(item.mime.startsWith('video/') ? 'video' : 'audio'); player.controls = true; player.preload = 'metadata';
-          player.src = fileURL(item.path, sid); player.className = 'as-library-media'; player.setAttribute('aria-label', item.title); card.append(player);
-        } else card.append(el('div', item.kind === 'skill' ? 'SKILL' : item.mime === 'application/zip' ? 'ZIP · All panels' : (item.filename.split('.').pop() || 'File').toUpperCase().slice(0, 6), 'as-library-filetype'));
-        card.append(el('h3', item.title), el('p', item.filename, 'as-library-filename'));
-        if (item.group) card.append(el('p', item.group, 'as-library-group'));
-        const actions = el('div', null, 'as-library-actions');
-        if (image) actions.append(button('Preview', () => preview(item)));
-        if (item.kind === 'skill') card.append(el('p', 'Skill · saved for Assimilis to assimilate', 'as-library-filename'));
-        else actions.append(downloadLink(item));
-        card.append(actions); grid.append(card);
+      const q = search.value.trim().toLowerCase();
+      const folder = tab === 'home' ? '' : tab.startsWith('folder:') ? tab.slice(7) : null;
+      const groups = design?.groups?.() || [];
+      if (design && !pop.dataset.designEditing) design.controls.hidden = !(tab === 'home' || tab === 'images' || groups.some(g => g.id === tab));
+      const matches = item => !q || (item.title + ' ' + item.filename + ' ' + folderOf(item)).toLowerCase().includes(q);
+      let files, subfolders = [];
+      if (folder !== null && !q) {
+        // Browsing a folder: its own files, plus one tile per folder inside it.
+        files = items.filter(item => folderOf(item) === folder);
+        const prefix = folder ? folder + '/' : '';
+        subfolders = [...new Set(items.map(folderOf).filter(f => f.startsWith(prefix) && f !== folder).map(f => f.slice(prefix.length).split('/')[0]))].sort((a, b) => a.localeCompare(b));
+      } else files = items.filter(item => (folder !== null ? (!folder || within(item, folder)) : inTab(item, tab)) && matches(item));
+      drawCrumbs(q ? '' : folder);
+      const counts = [files.length ? files.length + ' file' + (files.length === 1 ? '' : 's') : '', subfolders.length ? subfolders.length + ' folder' + (subfolders.length === 1 ? '' : 's') : ''].filter(Boolean);
+      status.textContent = counts.length ? counts.join(' · ') + (q ? ' match “' + search.value.trim() + '”' : '') : q ? 'Nothing matches “' + search.value.trim() + '”.' : items.length ? 'Nothing here yet.' : 'Your Library is empty. Drop files here, or use Add files or Add folder.';
+      if (subfolders.length) {
+        const list = el('div', null, 'as-library-folders');
+        for (const name of subfolders) {
+          const path = (folder ? folder + '/' : '') + name;
+          const tile = button('', () => { tab = 'folder:' + path; draw(); }); tile.className = 'as-library-folder'; tile.dataset.libraryOpenFolder = path;
+          tile.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4l2 2h9A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
+          const n = items.filter(i => within(i, path)).length;
+          const skill = items.some(i => within(i, path) && /(^|\/)SKILL\.md$/i.test(i.path));
+          tile.append(el('span', name, 'as-library-folder-name'), el('span', n + ' file' + (n === 1 ? '' : 's') + (skill ? ' · Skill' : ''), 'as-library-folder-count'));
+          list.append(tile);
+        }
+        body.append(list);
       }
-      body.append(grid);
+      const visual = files.filter(i => IMAGES.has(i.mime) || MEDIA.test(i.mime)), rows = files.filter(i => !visual.includes(i));
+      const showFolder = folder === null || !!q;
+      if (visual.length) { const grid = el('div', null, 'as-library-grid'); visual.forEach(i => grid.append(card(i, showFolder))); body.append(grid); }
+      if (rows.length) { const list = el('div', null, 'as-library-list'); rows.forEach(i => list.append(card(i, showFolder))); body.append(list); }
     }
     async function load() {
       if (sessionId() !== sid) { close(); return; }
@@ -294,9 +368,9 @@
       b.dataset.openLibrary = ''; b.setAttribute('aria-label', 'Design Library');
       b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
       b.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg><span class="as-nav-label">Design Library</span>';
-      const stack = nav.querySelector('.as-nav-scroll') || nav;
-      const chat = stack.querySelector('[data-panel="chat"]');
-      if (chat) chat.after(b); else stack.prepend(b);
+      // The grouped navigation (assimilis.js) files it under Create when it lands in the outer nav.
+      const chat = nav.querySelector('.as-nav-scroll') ? null : nav.querySelector('[data-panel="chat"]');
+      if (chat) chat.after(b); else nav.appendChild(b);
     });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true }); else init();
