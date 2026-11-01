@@ -930,6 +930,19 @@ class AgentTests(LinkEngineTests):
         with self.assertRaises(LookupError):
             self.service.agent_response(other, 'POST', 'memory/%s/forget' % candidate['id'], {}, {})
 
+    def test_memory_reasons_and_keep_both(self):
+        status, data = self.service.agent_response(self.client, 'POST', 'memory', {}, {'content': 'Invoices go out in JMD every month',
+                                                                                       'why': 'Clients pay locally'})
+        self.assertEqual((status, data['memory']['why']), (201, 'Clients pay locally'))
+        with self.assertRaises(ValueError):
+            self.service.agent_response(self.client, 'POST', 'memory', {}, {'content': 'Another fact', 'why': ['not', 'text']})
+        self.service.memory.learn_steps('burmonte', 'ok\n```remember\nInvoices go out in USD every month\n```')
+        [candidate] = self.service.agent_response(self.client, 'GET', 'memory', {}, {})[1]['memory']['candidates']
+        self.assertEqual(candidate['replaces']['content'], 'Invoices go out in JMD every month')
+        self.service.agent_response(self.client, 'POST', 'memory/%s/keep-both' % candidate['id'], {}, {})
+        facts = self.service.agent_response(self.client, 'GET', 'memory', {}, {})[1]['memory']['facts']
+        self.assertEqual(len(facts), 2, 'keep both leaves the older memory in place')
+
     def test_email_leaves_through_assimilis_parallel_never_from_this_service(self):
         fake = self.parallel()
         creator = self.store.developer()

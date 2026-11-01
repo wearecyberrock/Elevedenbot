@@ -268,8 +268,10 @@ test('AI model keeps several keys per provider, Memory keeps facts, and every co
   await p.waitForFunction(()=>document.querySelector('.ai-provider[data-provider=gemini] .ai-in-use')?.closest('li').textContent.includes('Home'));
   assert.doesNotMatch(await p.$eval('#ai-setup',e=>e.textContent),/gm-fixture/);
   await p.click('#nav [data-view=memory]');await p.waitForSelector('#memory-text');
-  await p.type('#memory-text','Orders over 5000 JMD ship free');await p.click('#memory-add button');
+  await p.type('#memory-text','Orders over 5000 JMD ship free');await p.type('#memory-why','big orders cover the courier');await p.click('#memory-add button');
   await p.waitForFunction(()=>document.querySelector('.memory-list')?.textContent.includes('Orders over 5000 JMD ship free'));
+  assert.equal(await p.$eval('.memory-list .memory-why',e=>e.textContent),'Why: big orders cover the courier');
+  assert.match(await p.$eval('.memory-mode',e=>e.textContent),/headline of every kept memory/);
   assert.match(await p.$eval('.trace-chips',e=>e.textContent),/Assimilating/);
   await p.click('#nav [data-view=start]');await p.waitForSelector('.connection-block[data-connection=clawlink]');
   assert.ok(await p.$('.connection-block[data-connection=composio] .connection-hero h3'));

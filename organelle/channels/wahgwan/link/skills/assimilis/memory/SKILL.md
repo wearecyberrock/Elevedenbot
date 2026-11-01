@@ -1,7 +1,7 @@
 ---
 name: memory
 description: "Assimilis Memory Language: how to propose long-term memories for this workspace with ```remember blocks. Use whenever the person tells you something worth keeping."
-version: 1.0.0
+version: 1.1.0
 author: Assimilis
 license: LicenseRef-Proprietary
 platforms: [linux]
@@ -13,8 +13,13 @@ metadata:
 # Assimilis Memory Language
 
 This workspace has a long-term memory (Assimilis Agent OS Prime). Before each turn, Assimilis
-puts the confirmed facts that match the person's message at the top of your instructions under
-"What you remember about this workspace". Treat those as true for this workspace.
+puts the confirmed facts that match the person's message, by words and by meaning, at the top of
+your instructions under "What you remember about this workspace", each with its reason when it has
+one ("(why: ...)"). Treat those as true for this workspace.
+
+Every other confirmed fact follows as a one-line headline under "Also in memory". The message may
+not name the fact that matters ("bill this client" when memory says "Invoices go out in JMD"), so
+read the headlines and use any that apply.
 
 You add to the memory by writing a `remember` block at the very end of your reply. Assimilis
 removes the block before the person sees your reply, stores each line as a proposal, and shows
@@ -27,6 +32,7 @@ person keeps it on the Memory page.
 ```remember
 One fact per line, short, in the present tense.
 Another fact. #tag #another-tag
+why: the reason behind the fact above, when it matters
 A standing instruction that must apply to every reply. #always
 ```
 ````
@@ -38,6 +44,12 @@ A standing instruction that must apply to every reply. #always
 - `#always` pins a fact: it is given to you on every turn, not only when the message matches.
   Use it only for standing instructions ("Reply in English and Patois mix") and core facts
   ("The business is BURMONTE, a mentorship programme").
+- `why:` on the line after a fact keeps its reason (up to 300 characters). Add one when the reason
+  would change what you do in a case the fact does not cover ("why: clients pay in local currency"
+  tells you a USD-paying client is the exception).
+- When a fact changed, write the new version as a normal line. Assimilis sees that it changes a
+  kept fact and asks the person to replace the old one or keep both. Do not write "update:" or
+  repeat the old fact.
 
 ## Two memories, one rule
 
@@ -76,6 +88,27 @@ Done. I will quote in JMD from now on.
 Prices are quoted in JMD; USD only when the customer asks. #always #pricing
 ```
 ````
+
+Person: "Never text clients on Sundays, a few complained."
+
+````
+Understood, no Sunday messages.
+```remember
+Never message clients on Sundays. #always #contact
+why: clients complained about weekend texts
+```
+````
+
+Person: "We moved, the office is in Kingston now."
+
+````
+Noted, I'll use the Kingston address.
+```remember
+The office is in Kingston. #location
+```
+````
+
+Assimilis shows the person "Replaces: The office is in Portmore" with Replace and Keep both.
 
 Person: "We deliver to Portmore and Spanish Town on Fridays."
 

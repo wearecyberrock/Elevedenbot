@@ -25,6 +25,7 @@ class MemoryUnit:
     created_at: str = ""
     updated_at: str = ""
     parent_id: str | None = None
+    why: str = ""
 
     @classmethod
     def new(
@@ -39,6 +40,7 @@ class MemoryUnit:
         provenance: dict[str, Any] | None = None,
         parent_id: str | None = None,
         summary: str | None = None,
+        why: str = "",
     ) -> "MemoryUnit":
         tag_list = sorted({str(tag).strip() for tag in (tags or []) if str(tag).strip()})
         summary_text = summary or _summarize_text(content)
@@ -58,6 +60,7 @@ class MemoryUnit:
             created_at=stamp,
             updated_at=stamp,
             parent_id=parent_id,
+            why=why,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -105,6 +108,7 @@ class MemoryRegistry:
         provenance: dict[str, Any] | None = None,
         summary: str | None = None,
         parent_id: str | None = None,
+        why: str = "",
     ) -> MemoryUnit:
         item = MemoryUnit.new(
             kind=kind,
@@ -116,6 +120,7 @@ class MemoryRegistry:
             provenance=provenance,
             summary=summary,
             parent_id=parent_id,
+            why=why,
         )
         self._items[item.id] = item
         self._save()
@@ -148,6 +153,7 @@ class MemoryRegistry:
         provenance: dict[str, Any] | None = None,
         summary: str | None = None,
         state: str = "active",
+        why: str | None = None,
     ) -> MemoryUnit:
         current = self.get(item_id)
         next_version = current.version + 1
@@ -166,6 +172,7 @@ class MemoryRegistry:
             created_at=current.created_at,
             updated_at=_utc_now_iso(),
             parent_id=current.parent_id or current.id,
+            why=current.why if why is None else why,
         )
         self._items[item_id] = new_item
         self._save()

@@ -18,6 +18,7 @@
 .as-remember-note li{margin:2px 0}
 .as-remember-tag{display:inline-block;padding:0 6px;border-radius:999px;background:var(--hover-bg,rgba(255,255,255,.06));color:var(--muted,#a39aa6);font-size:11px}
 .as-remember-tag.always{color:var(--accent-text,#ff4a62)}
+.as-remember-why{display:block;color:var(--muted,#a39aa6);font-size:12px}
 .as-remember-help{margin:0;color:var(--muted,#a39aa6);font-size:12px}
 .as-remember-note a.as-memory-link{margin-left:4px;color:var(--accent-text,#ff4a62);text-decoration:none}
 .as-remember-note a.as-memory-link:hover{text-decoration:underline}

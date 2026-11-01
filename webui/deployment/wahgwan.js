@@ -499,9 +499,11 @@ SOFTWARE.
   }
   const add = el('form', undefined, 'memory-add'); add.id = 'memory-add';
   const text = el('textarea'); text.id = 'memory-text'; text.maxLength = 600; text.rows = 2; text.required = true; text.placeholder = 'Something your agent should always know, e.g. "We deliver to Portmore on Fridays"'; text.setAttribute('aria-label', 'New memory');
-  const go = el('button', 'Remember', 'primary'); go.type = 'submit'; add.append(text, go);
+  const why = el('input'); why.id = 'memory-why'; why.maxLength = 300; why.placeholder = 'Why (optional), e.g. "clients pay in local currency"'; why.setAttribute('aria-label', 'Why this matters (optional)');
+  const go = el('button', 'Remember', 'primary'); go.type = 'submit'; add.append(text, why, go);
   add.onsubmit = async event => {event.preventDefault(); const value = text.value.trim(); if (!value) return; go.disabled = true;
-   try {await api('assimilis/memory', 'POST', {content: value}); text.value = ''; renderMemory();} catch (error) {report(error); go.disabled = false;}};
+   const body = {content: value}; if (why.value.trim()) body.why = why.value.trim();
+   try {await api('assimilis/memory', 'POST', body); text.value = ''; why.value = ''; renderMemory();} catch (error) {report(error); go.disabled = false;}};
   const left = el('div', undefined, 'memory-column');
   left.append(add);
   if (candidates.length) left.append(el('h3', 'Waiting for you'), memoryList(candidates, true));
@@ -520,7 +522,8 @@ SOFTWARE.
   }
   right.append(trace.events.length ? steps : el('p', 'No steps yet. They appear as your agent works.', 'muted'));
   const layout = el('div', undefined, 'memory-layout'); layout.append(left, right);
-  box.replaceChildren(stats, layout, memoryGuide());
+  const mode = el('p', data.memory.meaning ? 'Recall: by words and by meaning, plus a headline of every kept memory.' : 'Recall: by words, plus a headline of every kept memory. Meaning search turns on once its model is installed.', 'muted memory-mode');
+  box.replaceChildren(stats, mode, layout, memoryGuide());
  }
  // The Assimilis Memory Language in plain words, for the person (the agent has the same guide as a skill).
  function memoryGuide() {
@@ -529,13 +532,15 @@ SOFTWARE.
   const steps = [
    ['You teach it', 'Add a fact above, or just tell your agent in chat (“we deliver on Fridays”). The agent proposes it as a memory.'],
    ['You decide', 'Proposals wait here under “Waiting for you”. Keep the ones that are right; forget the rest. Your agent only relies on kept memories.'],
-   ['It recalls', 'Before each answer, Assimilis picks the kept memories that match your message, shortens them, and gives them to the agent. In chat you see a “Memory” note: Retrieving · Compacting · Assimilating.'],
+   ['It recalls', 'Before each answer, Assimilis picks the kept memories that match your message by words and by meaning, shortens them, and gives them to the agent with their reasons. Every other kept memory goes along as a one-line headline, so nothing you kept is out of reach. In chat you see a “Memory” note: Retrieving · Compacting · Assimilating.'],
+   ['Reasons', 'A memory can say why (“clients pay in local currency”). The agent gets the reason too, so it can judge cases the fact does not cover.'],
+   ['Changes', 'When your agent learns that something changed (“the office moved to Kingston”), the proposal shows what it replaces. Choose Replace to retire the old memory, or Keep both.'],
    ['Pins and tags', 'A memory tagged #always is given on every answer (good for standing instructions). Other #tags help group them.'],
-   ['Never secrets', 'Passwords, keys and card numbers are refused. Duplicates are merged into one memory.'],
+   ['Never secrets', 'Passwords, keys and card numbers are refused. Exact duplicates are merged into one memory.'],
    ['Assimilis or Hermes memory?', 'This memory holds what is true about you and your business, and every agent in this workspace uses it, including the main Assimilis chat. Hermes keeps its own small notepad for how the server and its tools work. Anything Hermes notes about you is sent here for you to keep or forget.']];
   const list = el('ol');
   for (const [title, text] of steps) {const item = el('li'); item.append(el('strong', title + '. '), text); list.append(item);}
-  const syntax = el('pre'); syntax.textContent = '```remember\nPrices are quoted in JMD. #always #pricing\nDeliveries go out on Fridays. #delivery\n```';
+  const syntax = el('pre'); syntax.textContent = '```remember\nPrices are quoted in JMD. #always #pricing\nwhy: our clients pay in local currency\nDeliveries go out on Fridays. #delivery\n```';
   guide.append(list, el('p', 'This is how your agent writes a memory proposal at the end of a reply (you never see the block itself):', 'muted'), syntax);
   return guide;
  }
@@ -543,9 +548,16 @@ SOFTWARE.
   const list = el('ul', undefined, 'memory-list');
   for (const item of items) {
    const row = el('li', undefined, waiting ? 'waiting' : 'kept');
-   row.append(el('p', item.content), el('span', (item.source === 'agent' ? 'Proposed by your agent' : 'Added by you') + (item.version > 1 ? ' · updated ' + item.version + '×' : ''), 'muted'));
+   row.append(el('p', item.content));
+   if (item.why) row.append(el('p', 'Why: ' + item.why, 'memory-why'));
+   if (waiting && item.replaces) row.append(el('p', 'Replaces: ' + item.replaces.content, 'memory-replaces'));
+   row.append(el('span', (item.source === 'agent' ? 'Proposed by your agent' : 'Added by you') + (item.version > 1 ? ' · updated ' + item.version + '×' : ''), 'muted'));
    const actions = el('div', undefined, 'memory-actions');
-   if (waiting) {const keep = el('button', 'Keep', 'primary'); keep.type = 'button'; keep.onclick = () => memoryAction(keep, item.id, 'keep'); actions.append(keep);}
+   if (waiting && item.replaces) {
+    const swap = el('button', 'Replace', 'primary'); swap.type = 'button'; swap.onclick = () => memoryAction(swap, item.id, 'keep');
+    const both = el('button', 'Keep both'); both.type = 'button'; both.onclick = () => memoryAction(both, item.id, 'keep-both');
+    actions.append(swap, both);
+   } else if (waiting) {const keep = el('button', 'Keep', 'primary'); keep.type = 'button'; keep.onclick = () => memoryAction(keep, item.id, 'keep'); actions.append(keep);}
    const forget = el('button', 'Forget', 'quiet'); forget.type = 'button'; forget.onclick = () => memoryAction(forget, item.id, 'forget'); actions.append(forget);
    row.append(actions); list.append(row);
   }
