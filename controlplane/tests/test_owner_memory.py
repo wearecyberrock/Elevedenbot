@@ -91,15 +91,15 @@ class OwnerMemoryTests(unittest.TestCase):
         self.assertIsNone(self.provider.recall_status(), 'the indicator counts facts used in full, for the last turn only')
         self.assertIn('```remember', self.provider.system_prompt_block())
 
-    def test_remember_blocks_and_profile_notes_become_proposals(self):
+    def test_remember_blocks_and_profile_notes_are_learned(self):
         self.provider.sync_turn('We moved', 'Noted.\n```remember\nThe office is in Portmore now #location\n```')
         self.provider.on_memory_write('add', 'user', 'Shakir prefers short replies')
         self.provider.on_memory_write('add', 'memory', 'The webui listens on port 8790')
-        wait(lambda: len(self.memory()['candidates']) == 2)
-        waiting = {c['content']: c['tags'] for c in self.memory()['candidates']}
-        self.assertEqual(waiting, {'The office is in Portmore now': ['location'], 'Shakir prefers short replies': ['hermes', 'profile']})
-        self.assertEqual(self.provider.prefetch('Where is the office?'), '', 'proposals wait until the creator keeps them')
-        self.assertEqual(self.memory(self.client)['candidates'], [])
+        wait(lambda: len(self.memory()['facts']) == 2)
+        kept = {c['content']: c['tags'] for c in self.memory()['facts']}
+        self.assertEqual(kept, {'The office is in Portmore now': ['location'], 'Shakir prefers short replies': ['hermes', 'profile']})
+        self.assertIn('Portmore', self.provider.prefetch('Where is the office?'), 'learned facts are used at once')
+        self.assertEqual(self.memory(self.client)['facts'], [], 'never another workspace')
 
     def test_cron_and_subagents_never_write_and_bad_requests_are_refused(self):
         self.provider.initialize('session-2', agent_context='cron')
@@ -108,7 +108,7 @@ class OwnerMemoryTests(unittest.TestCase):
         self.assertEqual(self.plugin.ask(dict(op='propose', text='key sk-abcdefghijklmnop'), str(self.memory_path))['ok'], False)
         self.assertEqual(self.service.owner_memory(dict(op='delete'))['ok'], False)
         self.assertEqual(self.plugin.ask(dict(op='nothing'), str(self.memory_path))['ok'], False)
-        self.assertEqual(self.memory()['candidates'], [])
+        self.assertEqual((self.memory()['candidates'], self.memory()['facts']), ([], []))
 
     def test_unreachable_service_is_not_an_error(self):
         provider = self.plugin.AssimilisMemoryProvider(str(self.memory_path) + '.missing')

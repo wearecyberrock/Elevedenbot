@@ -361,6 +361,7 @@ button.quiet{background:transparent;border-color:transparent;color:var(--muted)}
 .memory-list li p.memory-why{color:var(--muted);font-size:13px}
 .memory-list li p.memory-replaces{color:var(--warn);font-size:13px}
 .memory-mode{margin:0 0 12px;font-size:13px}
+.memory-review{display:flex;gap:8px;align-items:center;margin:0 0 4px;font-size:14px;cursor:pointer}.memory-review input{width:18px;height:18px;accent-color:var(--green)}
 .memory-list li p{grid-column:1;overflow-wrap:anywhere}.memory-list li>.muted{grid-column:1}
 .memory-actions{grid-column:2;grid-row:1/span 2;display:flex;gap:6px}.memory-actions button{min-height:32px;padding:2px 12px;font-size:12px}
 .memory-trace{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;position:sticky;top:0}

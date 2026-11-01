@@ -725,6 +725,8 @@ class LinkService:
             return 200, {'memory': self.memory.items(tenant), 'trace': self.memory.trace(tenant)}
         if action == 'trace' and method == 'GET':
             return 200, {'trace': self.memory.trace(tenant)}
+        if action == 'settings' and method == 'POST':
+            return 200, {'settings': self.memory.save_settings(tenant, body)}
         if action == '' and method == 'POST':
             if not isinstance(body, dict) or not {'content'} <= set(body) <= {'content', 'tags', 'why'}:
                 raise ValueError('Content required')
@@ -737,6 +739,8 @@ class LinkService:
                 return 200, {'memory': self.memory.keep(tenant, parts[0], replace=parts[1] == 'keep')}
             if parts[1] == 'forget':
                 return 200, {'memory': self.memory.forget(tenant, parts[0])}
+            if parts[1] == 'undo':
+                return 200, {'memory': self.memory.undo(tenant, parts[0])}
         return 404, {'error': 'not_found'}
 
     def keys_response(self, actor, method, action, body):

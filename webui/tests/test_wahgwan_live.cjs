@@ -270,6 +270,9 @@ test('AI model keeps several keys per provider, Memory keeps facts, and every co
   await p.waitForFunction(()=>document.querySelector('.memory-list')?.textContent.includes('Orders over 5000 JMD ship free'));
   assert.equal(await p.$eval('.memory-list .memory-why',e=>e.textContent),'Why: big orders cover the courier');
   assert.match(await p.$eval('.memory-mode',e=>e.textContent),/headline of every kept memory/);
+  assert.equal(await p.$eval('#memory-review',e=>e.checked),false,'no approval step by default');
+  await p.evaluate(()=>document.querySelector('#memory-review').click());await p.waitForFunction(()=>{const t=document.querySelector('#memory-review');return t&&t.checked&&!t.disabled;});
+  await p.evaluate(()=>document.querySelector('#memory-review').click());await p.waitForFunction(()=>{const t=document.querySelector('#memory-review');return t&&!t.checked&&!t.disabled;});
   assert.match(await p.$eval('.trace-chips',e=>e.textContent),/Assimilating/);
   await p.click('#nav [data-view=start]');await p.waitForSelector('.connection-block[data-connection=clawlink]');
   assert.ok(await p.$('.connection-block[data-connection=composio] .connection-hero h3'));

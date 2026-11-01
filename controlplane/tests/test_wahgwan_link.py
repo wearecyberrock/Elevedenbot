@@ -861,6 +861,7 @@ class AgentTests(LinkEngineTests):
         fake = self.parallel()
         self.store.save_credential(self.client, 'openai', 'sk-fixture-agent-key-0000')
         self.hub.set_agent_settings(self.client, dict(provider='openai', model='gpt-4.1-mini'))
+        self.assertEqual(self.service.agent_response(self.client, 'POST', 'memory/settings', {}, {'review': True})[1]['settings'], {'review': True})
         status, data = self.service.agent_response(self.client, 'POST', 'memory', {}, {'content': 'Deliveries to Portmore go out on Fridays'})
         self.assertEqual((status, data['memory']['kept']), (201, True))
         self.service._agent_finished(dict(scope=self.hub._scope(self.client), tenant='burmonte', source='web'),
@@ -895,6 +896,7 @@ class AgentTests(LinkEngineTests):
         status, data = self.service.agent_response(self.client, 'POST', 'memory', {}, {'content': 'Invoices go out in JMD every month',
                                                                                        'why': 'Clients pay locally'})
         self.assertEqual((status, data['memory']['why']), (201, 'Clients pay locally'))
+        self.service.agent_response(self.client, 'POST', 'memory/settings', {}, {'review': True})
         with self.assertRaises(ValueError):
             self.service.agent_response(self.client, 'POST', 'memory', {}, {'content': 'Another fact', 'why': ['not', 'text']})
         self.service.memory.learn_steps('burmonte', 'ok\n```remember\nInvoices go out in USD every month\n```')
@@ -903,6 +905,14 @@ class AgentTests(LinkEngineTests):
         self.service.agent_response(self.client, 'POST', 'memory/%s/keep-both' % candidate['id'], {}, {})
         facts = self.service.agent_response(self.client, 'GET', 'memory', {}, {})[1]['memory']['facts']
         self.assertEqual(len(facts), 2, 'keep both leaves the older memory in place')
+        # Review off (the default): the agent's facts are kept at once and can be undone.
+        self.service.agent_response(self.client, 'POST', 'memory/settings', {}, {'review': False})
+        self.service.memory.learn_steps('burmonte', 'ok\n```remember\nCoaching calls are on Thursdays\n```')
+        learned = [f for f in self.service.agent_response(self.client, 'GET', 'memory', {}, {})[1]['memory']['facts'] if f['learned']]
+        self.assertEqual([f['content'] for f in learned], ['Coaching calls are on Thursdays'])
+        self.assertTrue(self.service.agent_response(self.client, 'POST', 'memory/%s/undo' % learned[0]['id'], {}, {})[1]['memory']['undone'])
+        with self.assertRaises(ValueError):
+            self.service.agent_response(self.client, 'POST', 'memory/settings', {}, {'review': 'on'})
 
     def test_email_leaves_through_assimilis_parallel_never_from_this_service(self):
         fake = self.parallel()
