@@ -9,8 +9,6 @@ import re
 # name -> (label, what it unlocks, where to get it)
 TOOL_KEYS = {
     'AGENTMAIL_API_KEY': ('AgentMail', 'Its own email inbox: send, receive and reply to email', 'https://console.agentmail.to'),
-    'AGENTMAIL_INBOX_ID': ('AgentMail inbox id', 'The inbox the agent sends from (shown in the AgentMail console)', 'https://console.agentmail.to'),
-    'COMPOSIO_API_KEY': ('Composio', 'One key for 250+ apps (Gmail, Sheets, Slack, Notion and more)', 'https://app.composio.dev'),
     'FAL_KEY': ('fal.ai', 'Image and video generation', 'https://fal.ai/dashboard/keys'),
     'KREA_API_KEY': ('Krea', 'Krea image generation', 'https://www.krea.ai'),
     'ELEVENLABS_API_KEY': ('ElevenLabs', 'Premium voices and transcription', 'https://elevenlabs.io/app/settings/api-keys'),
@@ -37,6 +35,8 @@ TOOL_KEYS = {
 }
 # Assimilis's own keys (not Hermes'): the Google Bridge Apps Script in the client's Google account.
 ASSIMILIS_KEYS = {
+    'AGENTMAIL_INBOX_ID': ('AgentMail inbox id', 'The inbox the agent sends from (shown in the AgentMail console)', 'https://console.agentmail.to'),
+    'COMPOSIO_API_KEY': ('Composio', 'One key for 250+ apps (Gmail, Sheets, Slack, Notion and more)', 'https://app.composio.dev'),
     'GOOGLE_BRIDGE_URL': ('Google Bridge address', 'Your Apps Script web app URL (Connect -> Google Bridge)', None),
     'GOOGLE_BRIDGE_TOKEN': ('Google Bridge secret', 'The secret in your Apps Script (Connect -> Google Bridge)', None),
 }
