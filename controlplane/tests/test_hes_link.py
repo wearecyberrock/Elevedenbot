@@ -183,6 +183,36 @@ class OwnerHesTests(unittest.TestCase):
         self.assertEqual(fake.sent[0]['text'], '[HES] Take meds')
         self.assertEqual(self.service.notify(self.owner_user['id'], dict(key='k', text='t', source='hes'), channel='email'), 0)
 
+    def test_a_test_alert_goes_through_every_channel_once_a_minute(self):
+        from wahgwan_link import TEST_ALERT_PAYLOAD, TEST_ALERT_TEXT
+        fake = self.link()
+        pushes, mails = [], []
+        self.hes.push_subscriptions = lambda uid: [dict(endpoint='https://push.example/1')]
+        self.service.hes_push = lambda uid, payload=None: pushes.append(payload) or 1
+        self.service.send_email = lambda uid, to, subject, body: mails.append((to, subject)) or True
+        self.hes.alarm_email = lambda uid: 'me@example.com'
+        result = self.service.test_alerts(self.owner_user['id'])
+        self.assertEqual(pushes, [TEST_ALERT_PAYLOAD])
+        self.assertEqual(fake.sent[0]['to'], '18765550100')
+        self.assertEqual(fake.sent[0]['text'], HES_MARK + TEST_ALERT_TEXT, 'marked so it is never read back as the owner\'s words')
+        self.assertEqual(mails, [('me@example.com', 'Assimilis test alert')])
+        self.assertEqual((result['popup'], result['whatsapp']['sent'], result['email']),
+                         (dict(devices=1, sent=1), 1, dict(set=True, sent=True, to='m…@example.com')))
+        self.assertEqual(result['whatsapp']['detail'], [dict(line='+187…00', sent=True)])
+        with self.assertRaises(ValueError):
+            self.service.test_alerts(self.owner_user['id'])
+        # Root control socket: the creator only, with an optional address override.
+        self.service.alert_tests.clear()
+        self.assertFalse(self.service.owner_memory(dict(op='test_alerts', email='not an address'))['ok'])
+        done = self.service.owner_memory(dict(op='test_alerts', email='other@example.org'))
+        self.assertEqual((done['ok'], mails[-1][0]), (True, 'other@example.org'))
+
+    def test_a_test_alert_reports_what_is_missing(self):
+        self.service.send_email = lambda *a: self.fail('no address, no email')
+        result = self.service.test_alerts(self.owner_user['id'])
+        self.assertEqual(result['popup'], dict(devices=0, sent=0))
+        self.assertEqual((result['whatsapp']['lines'], result['email']['set']), (0, False))
+
     def test_hes_tool_round_trip_through_the_spool_and_the_bridge(self):
         import assimilis_hes
         agents = self.owner(lambda m: dict(ok=True))
@@ -254,6 +284,17 @@ class HesApiTests(unittest.TestCase):
         self.assertEqual(self.call(app, 'POST', '/v1/hes/reminders/fixture/cancel', {'user_id':'foreign'})[0], 400)
         self.assertEqual(self.call(app, 'POST', '/v1/hes/reminders/fixture/cancel', {})[1], {'cancelled':True})
         self.assertEqual(self.call(app, 'POST', '/v1/hes/reminders/fixture/cancel', {}, origin='https://evil.example')[0], 403)
+
+    def test_test_alert_route(self):
+        class Link:
+            def test_alerts(self, user_id):
+                return dict(user=user_id)
+        from hes_api import HesRoutes
+        self.assertEqual(HesRoutes(self.hes, Link()).response(self.creator, 'POST', 'alerts/test', {}, {}),
+                         (200, {'test': dict(user=self.creator['id'])}))
+        self.assertEqual(HesRoutes(self.hes).response(self.creator, 'POST', 'alerts/test', {}, {})[0], 404)
+        with self.assertRaises(ValueError):
+            HesRoutes(self.hes, Link()).response(self.creator, 'POST', 'alerts/test', {}, {'user_id': 'foreign'})
 
     def test_routes_are_off_unless_hes_is_switched_on(self):
         self.assertEqual(self.call(self.app(None), 'GET', '/v1/hes/status')[0], 404)

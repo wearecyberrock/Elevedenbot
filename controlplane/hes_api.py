@@ -109,6 +109,11 @@ class HesRoutes:
         if method == 'POST' and parts == ['push', 'subscribe']:
             _only(body, ('endpoint', 'keys'), ('endpoint', 'keys'))
             return 200, hes.save_push_subscription(actor, body)
+        if method == 'POST' and parts == ['alerts', 'test']:
+            _only(body, ())
+            if self.link is None:
+                return 404, {'error': 'alerts_unavailable'}
+            return 200, {'test': self.link.test_alerts(actor['id'])}
         if method == 'POST' and parts == ['alarms', 'ack']:
             _only(body, ('key',), ('key',))
             return 200, hes.ack_alarm(actor, body['key'])

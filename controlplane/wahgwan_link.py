@@ -47,6 +47,12 @@ HES_VAPID_KEY = Path(os.environ.get('ASSIMILIS_HES_VAPID_KEY', '/var/lib/assimil
 HES_PUSH_PAYLOAD = json.dumps({'title': 'HES reminder', 'body': 'You have a new personal reminder. Open HES to view it.',
                                'tag': 'hes-alarm', 'requireInteraction': True}).encode()
 HES_PENDING_TTL = 900
+# "Send a test alert": one message through each alert channel, at most once a minute per person.
+TEST_ALERT_PAYLOAD = json.dumps({'title': 'Assimilis test alert', 'body': 'Popups work on this device. No action needed.',
+                                 'tag': 'assimilis-test', 'requireInteraction': False}).encode()
+TEST_ALERT_TEXT = 'Test alert from Assimilis: WhatsApp alerts reach you on this line. No action needed.'
+TEST_ALERT_EVERY = 60
+EMAIL = re.compile(r'[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,24}')
 # "I'm going to stop drinking soda", "I ran 3km": life, not a system request. Such turns stay act=False.
 HES_PERSONAL = re.compile(r"(?i)^\s*(?:i|i'm|im|i've|ive|i'll|ill|i'd|me|my|today i|just|going to|gonna|want to)\b")
 HES_INFRA = re.compile(r'(?i)\b(?:server|service|deploy|nginx|systemctl|docker|git|sudo|vps|database|webui|bot|repo|branch|cron|pm2|ssh)\b')
@@ -258,6 +264,7 @@ class LinkService:
         self.follow_lock = threading.Lock()
         # Assimilis Agent OS Prime: each workspace's long-term memory and its visible trace.
         self.memory = memory if memory is not None else WorkspaceMemory(Path(store.root) / 'memory')
+        self.alert_tests = {}
 
     # Lifecycle.
 
@@ -419,7 +426,12 @@ class LinkService:
         if op == 'propose' and isinstance(text, str):
             tags = message.get('tags') if isinstance(message.get('tags'), list) else []
             return dict(ok=True, memory=self.memory.add(tenant, text, source='hermes', trusted=False, tags=tags))
-        return dict(ok=False, error='op must be recall, learn or propose')
+        if op == 'test_alerts':
+            email = message.get('email')
+            if email is not None and (not isinstance(email, str) or not EMAIL.fullmatch(email)):
+                return dict(ok=False, error='email must be an address')
+            return dict(ok=True, result=self.test_alerts(self.store.creator_id, email=email))
+        return dict(ok=False, error='op must be recall, learn, propose or test_alerts')
 
     def _agents_closed(self, channel):
         with self.channel_lock:
@@ -1292,7 +1304,7 @@ class LinkService:
         from hes_push import load_or_create_key, public_key_b64
         return public_key_b64(load_or_create_key(HES_VAPID_KEY))
 
-    def hes_push(self, user_id):
+    def hes_push(self, user_id, payload=HES_PUSH_PAYLOAD):
         """Alarm popup on each subscribed device: a generic Web Push. Endpoints the push service reports gone are dropped."""
         subs = self.hes.push_subscriptions(user_id)
         if not subs:
@@ -1304,7 +1316,7 @@ class LinkService:
         for sub in subs:
             try:
                 # Encrypted and signed here; AssimilisParallel posts it (this service may not open connections).
-                endpoint, headers, body = prepare(sub, HES_PUSH_PAYLOAD, key)
+                endpoint, headers, body = prepare(sub, payload, key)
                 status = self.runner('web_push', {'id': user_id}, endpoint=endpoint, headers=headers,
                                      body=base64.b64encode(body).decode()).get('status') or 0
             except Exception:
@@ -1352,6 +1364,44 @@ class LinkService:
             log.exception('HES alarm email failed')
             return False
         return sent and self.hes.mark_escalated(user_id, alarm['key'], now)
+
+    def test_alerts(self, user_id, *, email=None):
+        """One test through every alert channel, by the same path real alarms take: a popup on each subscribed device,
+        WhatsApp to the person's own number on each of their connected lines, and an email to their alarm address
+        (email overrides it; root control socket only). Nothing is recorded as an alarm. Returns what each did."""
+        now = time.monotonic()
+        with self.channel_lock:
+            if now - self.alert_tests.get(user_id, float('-inf')) < TEST_ALERT_EVERY:
+                raise ValueError('A test alert was just sent. Try again in a minute.')
+            self.alert_tests[user_id] = now
+        devices = len(self.hes.push_subscriptions(user_id)) if self.hes else 0
+        popup = dict(devices=devices, sent=self.hes_push(user_id, TEST_ALERT_PAYLOAD) if devices else 0)
+        scope = self.hub._user_scope(self.store.user(user_id))
+        channel, lines = self.connected(), []
+        for account in self.hub.linked_accounts():
+            if account['scope'] != scope:
+                continue
+            with self.hub._tx() as db:
+                row = db.execute("SELECT number FROM link_state WHERE account_id=? AND state='connected'", (account['id'],)).fetchone()
+            if not row or not row[0]:
+                continue
+            sent = False
+            if channel:
+                state = self.hub.engine_context(account['id'], 'wa:' + row[0])
+                sent = bool((self.send_text({'id': user_id}, state, 'wa:' + row[0], row[0], None, HES_MARK + TEST_ALERT_TEXT) or {}).get('ok'))
+            lines.append(dict(line=row[0][:4] + '…' + row[0][-2:], sent=sent))
+        whatsapp = dict(lines=len(lines), sent=sum(1 for line in lines if line['sent']), online=channel is not None, detail=lines)
+        target = email or (self.hes.alarm_email(user_id) if self.hes and hasattr(self.hes, 'alarm_email') else '')
+        if not target and user_id == self.store.creator_id:
+            target = os.environ.get('ASSIMILIS_HES_ALERT_EMAIL', '').strip()
+        mail = dict(set=bool(target), sent=False, to=(target[0] + '…@' + target.split('@')[-1]) if target else '')
+        if target:
+            try:
+                mail['sent'] = self.send_email(user_id, target, 'Assimilis test alert',
+                                               'This is a test of your Assimilis alerts. Email alerts reach you here. No action needed.')
+            except Exception:
+                log.exception('Test alert email failed')
+        return dict(popup=popup, whatsapp=whatsapp, email=mail)
 
     def media_text(self, account_id, conversation, identifier, kind, caption, *, own=False):
         """Local voice for every scoped line; images use own keys or verified creator vision."""
