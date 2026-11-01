@@ -92,12 +92,12 @@ test('tools registry lists HES right after Wha Gwan', () => {
 test('tools menu links only preview/live tools with a same-origin single-segment url', () => {
  const js = read(web, 'static', 'assimilis.js');
  assert.doesNotMatch(js, /t\.id==='wahgwan'/, 'no hardcoded tool');
- assert.match(js, /Live tools open in a new tab\. Queued tools are on the way\./);
+ assert.match(js, /Live tools open in a new tab\. Native workspace tools open here; queued tools remain unavailable\./);
  const rule = /const open=([^;]+);/.exec(js);
  assert.ok(rule, 'menu rule present');
  assert.match(js, /row\.href=t\.url;row\.target='_blank';row\.rel='noopener'/);
  // Evaluate the exact expression from the shipped file (our own source, not external input).
- const isLink = new Function('t', 'return (' + rule[1] + ');');
+ const isLink = t => new Function('t', 'enabled', 'return (' + rule[1] + ');')(t, t.status === 'preview' || t.status === 'live');
  const cases = [
   [{status: 'preview', url: '/wahgwan'}, true], [{status: 'preview', url: '/hes'}, true], [{status: 'live', url: '/ok-live'}, true],
   [{status: 'queued', url: '/hes'}, false], [{status: 'preview'}, false], [{status: 'preview', url: 'https://evil.example'}, false],
@@ -129,7 +129,7 @@ test('nginx serves /hes and its assets with the Wha Gwan CSP plus manifest-src',
 
 test('dashboard rail links to HES only after hes/status succeeds', () => {
  const html = read(dep, 'app.html'), js = read(dep, 'app.js');
- assert.match(html, /<a id="hes-link" href="\/hes" target="_blank" rel="noopener" hidden>HES · Life stats<\/a>/);
+ assert.match(html, /<a class="sidebar-link" id="hes-link" href="\/hes" target="_blank" rel="noopener" hidden>HES · Life stats<\/a>/);
  assert.match(js, /api\('hes\/status'\)\.then\(\(\) => \{\$\('hes-link'\)\.hidden = false;\}, \(\) => \{\}\)/);
 });
 

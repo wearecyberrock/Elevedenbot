@@ -170,7 +170,7 @@ test('dashboard chat: nothing is sent until a model is chosen, with a clear mess
  await p.type('#agent-text', 'Make me a spending sheet'); await p.keyboard.press('Enter');
  await p.waitForFunction(() => /Nothing was sent/.test(document.querySelector('#agent-note').textContent));
  assert.equal(await p.$$eval('#agent-log .message', es => es.length), 0);
- await p.click('#nav [data-view=model]');
+ await p.click('#dashboard-model');
  await p.waitForSelector('#model-form');
  await p.select('#agent-provider', 'chatgpt');
  assert.equal(await p.$eval('#agent-model', e => e.value), 'gpt-6.1-sol', 'a sensible model is suggested');
@@ -188,7 +188,7 @@ test('dashboard: tool key never shown again, MCP server, schedule and payment li
  await p.click('#tool-list [data-tool=AGENTMAIL_API_KEY] button');
  await p.waitForFunction(() => /Saved/.test(document.querySelector('#tool-list [data-tool=AGENTMAIL_API_KEY]').textContent));
  assert.doesNotMatch(await p.content(), /am_fixture_browser_key/);
- await p.click('#nav [data-view=mcp]');
+ await p.click('#dashboard-mcp');
  await p.type('#mcp-name', 'everything'); await p.select('#mcp-kind', 'npm'); await p.type('#mcp-target', '@modelcontextprotocol/server-everything');
  await p.click('#mcp-form button[type=submit]');
  await p.waitForFunction(() => /npm @modelcontextprotocol\/server-everything/.test(document.querySelector('#mcp-list').textContent));
