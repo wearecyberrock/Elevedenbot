@@ -86,8 +86,9 @@ class OwnerMemoryTests(unittest.TestCase):
         self.assertNotIn('Jordon', block, 'only the creator workspace, never a client one')
         status = self.provider.recall_status()
         self.assertEqual((status.provider_label, status.count), ('Assimilis memory', 1))
-        self.assertEqual(self.provider.prefetch('Unrelated weather question'), '')
-        self.assertIsNone(self.provider.recall_status(), 'the indicator reflects only the last turn')
+        unrelated = self.provider.prefetch('Unrelated weather question')
+        self.assertTrue(unrelated.startswith('Also in memory'), 'kept facts stay in reach as headlines')
+        self.assertIsNone(self.provider.recall_status(), 'the indicator counts facts used in full, for the last turn only')
         self.assertIn('```remember', self.provider.system_prompt_block())
 
     def test_remember_blocks_and_profile_notes_become_proposals(self):

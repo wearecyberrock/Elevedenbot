@@ -127,12 +127,24 @@ Completed (2026-11-01, branch assimilis/os-prime).
   shows "Memory · Retrieving · Compacting · Assimilating" in the live turn when memory was used, and a
   ```remember block shows as a Memory note. Turn on with controlplane/install_owner_memory.sh.
 
+#### Stage 7.1: meaning, index, reasons, changes (2026-11-01, branch assimilis/memory-meaning)
+- Recall by meaning: Model2Vec potion-base-8M (MIT, 30 MB) read in plain Python, no numpy and no
+  network (controlplane/memory_meaning.py). Files are pinned by SHA-256; install with
+  controlplane/install_memory_model.sh. Without it, memory matches words only.
+- The index: every kept fact that does not match in full goes to the agent as a one-line headline
+  (at most 30 lines, 1,500 characters), so a fact the message never names is still in reach.
+- Reasons: a fact can carry why ("why:" line in a remember block, or the Why box on the Memory page);
+  the agent gets the reason with the fact.
+- Changes: a proposal that rewrites a kept fact (same sentence with a value changed, or the same
+  meaning) shows "Replaces: ..." with Replace or Keep both. The person's own additions are never
+  treated as replacements.
+
 #### Two memories, one rule
 | | Assimilis memory | Hermes memory (MEMORY.md, USER.md) |
 |---|---|---|
 | holds | facts about the person, the business, people, decisions, standing instructions | the agent's own notepad: how this server and its tools work |
 | who sees it | every agent of that workspace (Wha Gwan, WhatsApp line, owner's main chat) | only the owner's Hermes |
-| how it is used | recalled per message (only what matches, plus #always) | always in the system prompt (small, about 3,500 characters) |
+| how it is used | per message: matching facts in full (words and meaning, plus #always), headlines of the rest | always in the system prompt (small, about 3,500 characters) |
 | who writes | the agent proposes in a remember block; the person keeps or forgets | the agent writes directly with its memory tool |
 | proof | trace on the Memory page and the Memory strip in chat | none |
 
@@ -140,7 +152,7 @@ Hermes profile notes (memory tool, target "user") are about the person, so they 
 Assimilis memory. Notepad entries (target "memory") stay in Hermes.
 
 Not built yet (next stages):
-- contradiction detection (only exact duplicates merge today)
+- contradictions that are not rewrites of a kept fact (changed facts are offered as replacements)
 - memory_graph relations in the live path (the graph module exists but turns do not use it)
 - Vigil as a separate verification service and REA (repo understanding) as layers
 - memory steps in the main chat are shown live only (they are not saved with the reply)

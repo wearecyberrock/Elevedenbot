@@ -28,13 +28,17 @@
   place();
   if(!timer)timer=setInterval(place,400);
  });
- // ```remember blocks (Assimilis Memory Language): one fact per line, trailing #tags.
+ // ```remember blocks (Assimilis Memory Language): one fact per line, trailing #tags; a "why:" line is the reason for the fact above.
  function facts(text){
-  return text.split('\n').map(line=>{
-   let rest=line.trim().replace(/^[-*]\s*/,'');const tags=[];let m;
+  const out=[];
+  for(const line of text.split('\n')){
+   let rest=line.trim().replace(/^[-*]\s*/,'');const why=rest.match(/^why\s*:\s*(.*)$/i);
+   if(why){if(out.length&&!out[out.length-1].why)out[out.length-1].why=why[1].trim();continue;}
+   const tags=[];let m;
    while((m=rest.match(/\s#([a-z0-9-]{1,24})\s*$/))){tags.unshift(m[1]);rest=rest.slice(0,m.index).trimEnd();}
-   return {text:rest,tags};
-  }).filter(f=>f.text.length>=3);
+   if(rest.length>=3)out.push({text:rest,tags,why:''});
+  }
+  return out;
  }
  function note(code){
   code.dataset.asRemember='1';
@@ -43,7 +47,7 @@
   const card=node('aside',null,'as-remember-note');
   const title=node('p','Memory \u00B7 proposed to remember','as-remember-title');title.prepend(node('span',null,'as-memory-live-mark'));card.append(title);
   const ul=node('ul');
-  list.forEach(f=>{const li=node('li',f.text);f.tags.forEach(t=>li.append(' ',node('span','#'+t,'as-remember-tag'+(t==='always'?' always':''))));ul.append(li);});
+  list.forEach(f=>{const li=node('li',f.text);f.tags.forEach(t=>li.append(' ',node('span','#'+t,'as-remember-tag'+(t==='always'?' always':''))));if(f.why)li.append(node('span','Why: '+f.why,'as-remember-why'));ul.append(li);});
   card.append(ul,node('p','Waiting for you: keep or forget it on the Memory page. ','as-remember-help'));
   card.lastChild.append(link('Open Memory \u2192'));
   const header=pre.previousElementSibling?.classList.contains('pre-header')?pre.previousElementSibling:null;

@@ -36,11 +36,11 @@ test('Main chat shows Assimilis memory while the agent thinks and turns remember
   assert.equal(await page.$('#liveAssistantTurn > .as-memory-live'),null,'the strip belongs to one live turn only');
   // A settled reply with a remember block (as the markdown renderer writes it).
   await page.evaluate(()=>{const m=document.createElement('div');m.className='msg-body';
-   m.innerHTML='<p>Done.</p><div class="pre-header">remember</div><pre><code class="language-remember">Invoices go out in JMD #always #billing\n- We open at 9 #hours\nx</code></pre>';
+   m.innerHTML='<p>Done.</p><div class="pre-header">remember</div><pre><code class="language-remember">Invoices go out in JMD #always #billing\nwhy: clients pay locally\n- We open at 9 #hours\nx</code></pre>';
    document.getElementById('msgInner').append(m);});
   await page.waitForSelector('.as-remember-note');
   const note=await page.$eval('.as-remember-note',n=>({items:[...n.querySelectorAll('li')].map(li=>li.textContent),always:!!n.querySelector('.as-remember-tag.always'),link:n.querySelector('a').getAttribute('href')}));
-  assert.deepEqual(note.items,['Invoices go out in JMD #always #billing','We open at 9 #hours']);
+  assert.deepEqual(note.items,['Invoices go out in JMD #always #billingWhy: clients pay locally','We open at 9 #hours'],'a why: line is the reason for the fact above, not a fact');
   assert.equal(note.always,true);assert.equal(note.link,'/wahgwan#memory');
   const hidden=await page.$$eval('.as-remember-src',ns=>ns.map(n=>getComputedStyle(n).display));
   assert.deepEqual(hidden,['none','none'],'the raw block and its header are hidden');

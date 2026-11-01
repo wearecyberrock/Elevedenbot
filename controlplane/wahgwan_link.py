@@ -419,8 +419,8 @@ class LinkService:
         tenant = self.tenant_id(self.hub._scope({'id': self.store.creator_id}))
         op, text = message.get('op'), message.get('text')
         if op == 'recall' and isinstance(text, str):
-            block, steps = self.memory.recall_steps(tenant, text[:8000])
-            return dict(ok=True, block=block, steps=steps, count=sum(1 for line in block.splitlines() if line.startswith('- ')))
+            found = self.memory.recall_full(tenant, text[:8000])
+            return dict(ok=True, block=found['block'], steps=found['steps'], count=found['count'])
         if op == 'learn' and isinstance(text, str):
             return dict(ok=True, steps=self.memory.learn_steps(tenant, text[:MAX_MEMORY_LINE])[1])
         if op == 'propose' and isinstance(text, str):
@@ -726,14 +726,15 @@ class LinkService:
         if action == 'trace' and method == 'GET':
             return 200, {'trace': self.memory.trace(tenant)}
         if action == '' and method == 'POST':
-            if not isinstance(body, dict) or not {'content'} <= set(body) <= {'content', 'tags'}:
+            if not isinstance(body, dict) or not {'content'} <= set(body) <= {'content', 'tags', 'why'}:
                 raise ValueError('Content required')
             return 201, {'memory': self.memory.add(tenant, body['content'], source='person', trusted=True,
-                                                   tags=body.get('tags') if isinstance(body.get('tags'), list) else ())}
+                                                   tags=body.get('tags') if isinstance(body.get('tags'), list) else (),
+                                                   why=body.get('why') or '')}
         parts = action.split('/')
         if len(parts) == 2 and method == 'POST' and re.fullmatch(r'mem-[0-9a-f]{12}', parts[0]):
-            if parts[1] == 'keep':
-                return 200, {'memory': self.memory.keep(tenant, parts[0])}
+            if parts[1] in ('keep', 'keep-both'):
+                return 200, {'memory': self.memory.keep(tenant, parts[0], replace=parts[1] == 'keep')}
             if parts[1] == 'forget':
                 return 200, {'memory': self.memory.forget(tenant, parts[0])}
         return 404, {'error': 'not_found'}
