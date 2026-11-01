@@ -28,6 +28,12 @@ class FakeHes:
     def subject(self, actor):
         return dict(enabled='*' in self.enabled or actor['id'] in self.enabled, onboarded=True)
 
+    def escalations(self, user_id, now):
+        return []
+
+    def mark_escalated(self, user_id, key, now):
+        return True
+
     def command(self, actor, text):
         return 'Status Window · Level 1 · Rank E' if text.lower().startswith('hes status') else None
 

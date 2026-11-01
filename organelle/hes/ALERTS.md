@@ -7,6 +7,12 @@
 - Existing service-backed HES tick and private WhatsApp routing are retained. Generated alerts stay in the inbox even when WhatsApp is disconnected. No transport receipt is invented.
 - Account verification on each browser poll, post-response principal fencing, stale-request epoch cancellation on logout/pagehide and generic lock-screen text. Local storage holds per-account opt-in flags and bounded seen keys, never cookies, bearer tokens or notification bodies.
 
+## Escalation (alarm chain)
+- Alarms are check-ins, planned activity starts (10 minutes before) and plan deadlines (10 minutes before the end). Each one goes to the open page popup and WhatsApp at once, and appears under Alerts with an Acknowledge button until someone acknowledges it.
+- Acknowledge from the page (Acknowledge button or clicking the popup), or reply `ack` in the HES WhatsApp self-chat (acknowledges the newest open alarm).
+- An alarm still unacknowledged after 5 minutes is emailed once to `ASSIMILIS_HES_ALERT_EMAIL` through the creator's Google Bridge (`gmail.send`). It is only sent for the creator's account, and quiet hours hold it. The env var must be set on the accounts service; without it the Gmail step is skipped.
+- Not built: voice calls, SMS and backup contacts. Web Push (alarms while the page is closed) is still not built, so the popup needs the page open.
+
 ## User path
 Open https://elevedenbot.tech/hes#alerts. Choose Allow device notifications and grant browser permission. Choose Enable sound & test if desired. Enter reminder text/date/time using the HES timezone shown above, then Schedule reminder. Cancel individual scheduled reminders from the same page. HES Settings controls pings and quiet hours; scheduling a reminder does not silently enable them.
 

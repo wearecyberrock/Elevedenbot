@@ -43,7 +43,7 @@ test('hes.js never parses server text as HTML and calls only contract routes', (
  const urls = [...js.matchAll(/https?:\/\/[^\s'"]+/g)].map(m => m[0]);
  assert.deepEqual([...new Set(urls)], ['http://www.w3.org/2000/svg'], 'only the SVG namespace');
  const heads = new Set([...js.matchAll(/'hes\/([a-z]+)/g)].map(m => m[1]));
- const contract = new Set(['status', 'profile', 'onboarding', 'stats', 'events', 'log', 'ops', 'modules', 'missions', 'abilities', 'redeem', 'backlog', 'settings', 'export', 'delete', 'money', 'alerts', 'reminders']);
+ const contract = new Set(['status', 'profile', 'onboarding', 'stats', 'events', 'log', 'ops', 'modules', 'missions', 'abilities', 'redeem', 'backlog', 'settings', 'export', 'delete', 'money', 'alerts', 'reminders', 'alarms']);
  for (const h of heads) assert.ok(contract.has(h), 'route not in contract: ' + h);
  for (const need of ['status', 'profile', 'onboarding', 'stats', 'events', 'log', 'modules', 'missions', 'abilities', 'backlog', 'settings', 'export', 'delete', 'redeem']) assert.ok(heads.has(need), 'route unused: ' + need);
  assert.match(js, /\/assimilis-api\/v1\//);

@@ -976,6 +976,9 @@ class LinkService:
         if not self.hes_enabled(actor['id']):
             return None
         try:
+            if request.strip().lower() in ('ack', 'acknowledge', 'got it'):
+                done = self.hes.ack_latest_alarm(actor)['acked']
+                return HES_MARK + ('Alarm acknowledged.' if done else 'No open alarm to acknowledge.')
             answer = self.hes.command(actor, request)
             if answer is None and len(request) < 120:
                 result = self.hes.quick_log(actor, request, 'whatsapp_self')
@@ -1071,7 +1074,31 @@ class LinkService:
                 state = self.hub.engine_context(line[0], 'wa:' + line[1])
                 if self.send_text({'id': user_id}, state, 'wa:' + line[1], line[1], None, text):
                     sent += 1
+            for alarm in self.hes.escalations(user_id, now):
+                if self.hes_escalate_email(user_id, alarm, now):
+                    sent += 1
         return sent
+
+    def hes_escalate_email(self, user_id, alarm, now):
+        """Gmail step of the alarm chain: the creator's own inbox, sent through the creator's Google Bridge."""
+        target = os.environ.get('ASSIMILIS_HES_ALERT_EMAIL', '').strip()
+        if user_id != self.store.creator_id or not target:
+            return False
+        try:
+            from hes_gmail import bridge, bridge_keys
+            keys = bridge_keys()
+            if not keys:
+                return False
+            reply = bridge(keys[0], keys[1], 'gmail.send', dict(
+                to=target, subject='HES alarm not acknowledged: ' + alarm['text'][:60],
+                body='%s\n\nNo acknowledgement after 5 minutes. Open HES Alerts, or reply "ack" on WhatsApp, to stop this alarm.' % alarm['text']))
+        except Exception:
+            log.exception('HES alarm email failed')
+            return False
+        if not reply.get('ok'):
+            log.warning('HES alarm email refused: %s', str(reply.get('error'))[:200])
+            return False
+        return self.hes.mark_escalated(user_id, alarm['key'], now)
 
     def media_text(self, account_id, conversation, identifier, kind, caption, *, own=False):
         """Local voice for every scoped line; images use own keys or verified creator vision."""

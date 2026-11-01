@@ -58,3 +58,32 @@ class AlertTests(StoreCase):
   self.onboard('dev')
   for uid in ['staff','off']:
    with self.assertRaises(PermissionError):self.store.alerts(actor(uid))
+ def test_unacknowledged_alarm_escalates_once_after_five_minutes(self):
+  self.onboard('dev')
+  self.clock.set(at(2026,10,27,14,50))
+  self.store.apply_ops(actor('dev'),[dict(op='plan',date='2026-10-27',start='15:00',end='16:00',title='Record video')],'web')
+  self.store.tick('dev',self.clock())
+  self.assertEqual(self.store.escalations('dev',self.clock()+299),[])
+  due=self.store.escalations('dev',self.clock()+300)
+  self.assertEqual(len(due),1);self.assertIn('Record video',due[0]['text'])
+  self.assertEqual(self.store.alerts(actor('dev'))['alarms'][0]['key'],due[0]['key'])
+  self.assertTrue(self.store.mark_escalated('dev',due[0]['key'],self.clock()+300))
+  self.assertEqual(self.store.escalations('dev',self.clock()+600),[])
+  self.assertFalse(self.store.mark_escalated('dev',due[0]['key'],self.clock()+600))
+ def test_ack_stops_escalation_and_foreign_ack_does_nothing(self):
+  self.onboard('dev');self.onboard('client')
+  self.store.apply_ops(actor('dev'),[dict(op='checkin',date='2026-10-27',at='15:00',text='Take meds')],'web')
+  self.clock.set(at(2026,10,27,15))
+  self.store.tick('dev',self.clock())
+  key=self.store.alerts(actor('dev'))['alarms'][0]['key']
+  self.assertFalse(self.store.ack_alarm(actor('client'),key)['acked'])
+  self.assertEqual(len(self.store.alerts(actor('dev'))['alarms']),1)
+  self.assertTrue(self.store.ack_latest_alarm(actor('dev'))['acked'])
+  self.assertEqual(self.store.alerts(actor('dev'))['alarms'],[])
+  self.assertEqual(self.store.escalations('dev',self.clock()+3600),[])
+ def test_quiet_hours_hold_escalation(self):
+  self.onboard('dev',quiet_start='09:00',quiet_end='11:00')
+  self.clock.set(at(2026,10,27,8,30))
+  self.store.apply_ops(actor('dev'),[dict(op='checkin',date='2026-10-27',at='08:30',text='Early task')],'web')
+  self.store.tick('dev',self.clock())
+  self.assertEqual(self.store.escalations('dev',self.clock()+3600),[])

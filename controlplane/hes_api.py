@@ -102,6 +102,9 @@ class HesRoutes:
                     raise ValueError('Type DELETE to confirm')
                 hes.delete_all(actor)
                 return 200, {'deleted': True}
+        if method == 'POST' and parts == ['alarms', 'ack']:
+            _only(body, ('key',), ('key',))
+            return 200, hes.ack_alarm(actor, body['key'])
         if method == 'POST' and len(parts) == 3:
             item, action = _id(parts[1]), parts[2]
             _only(body, ())
