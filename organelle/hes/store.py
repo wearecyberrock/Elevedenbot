@@ -98,6 +98,8 @@ class HesStore:
                 status TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(user_id, id))''')
             db.execute('''CREATE TABLE IF NOT EXISTS alarms (user_id TEXT NOT NULL, key TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL,
                 created_at REAL NOT NULL, escalated_at REAL, acked_at REAL, PRIMARY KEY(user_id, key))''')
+            db.execute('''CREATE TABLE IF NOT EXISTS push_subscriptions (user_id TEXT NOT NULL, endpoint TEXT NOT NULL, p256dh TEXT NOT NULL,
+                auth TEXT NOT NULL, created_at REAL NOT NULL, PRIMARY KEY(user_id, endpoint))''')
             db.execute('''CREATE TABLE IF NOT EXISTS money (user_id TEXT NOT NULL, id TEXT NOT NULL, at REAL NOT NULL, status TEXT NOT NULL,
                 ref TEXT, data TEXT NOT NULL, PRIMARY KEY(user_id, id), UNIQUE(user_id, ref))''')
             db.execute('CREATE INDEX IF NOT EXISTS money_user_at ON money(user_id, at)')
@@ -1981,6 +1983,28 @@ class HesStore:
                 'SELECT key,kind,text,created_at FROM alarms WHERE user_id=? AND acked_at IS NULL AND escalated_at IS NULL '
                 'AND created_at<=? ORDER BY created_at LIMIT 5', (user_id, now - ESCALATE_AFTER))]
 
+    def save_push_subscription(self, actor, sub):
+        uid = self._identity(actor)
+        endpoint, keys = sub.get('endpoint'), sub.get('keys') or {}
+        if not isinstance(endpoint, str) or not endpoint.startswith('https://') or len(endpoint) > 1024:
+            raise ValueError('Invalid push endpoint')
+        p256dh, auth = keys.get('p256dh'), keys.get('auth')
+        if not isinstance(p256dh, str) or not isinstance(auth, str) or len(p256dh) > 200 or len(auth) > 64:
+            raise ValueError('Invalid push keys')
+        with self._tx() as db:
+            self._onboarded(db, uid)
+            db.execute('INSERT OR REPLACE INTO push_subscriptions VALUES (?,?,?,?,?)', (uid, endpoint, p256dh, auth, self.clock()))
+        return dict(subscribed=True)
+
+    def push_subscriptions(self, user_id):
+        with self._tx() as db:
+            return [dict(endpoint=e, p256dh=p, auth=a) for e, p, a in db.execute(
+                'SELECT endpoint,p256dh,auth FROM push_subscriptions WHERE user_id=?', (user_id,))]
+
+    def drop_push_subscription(self, user_id, endpoint):
+        with self._tx() as db:
+            db.execute('DELETE FROM push_subscriptions WHERE user_id=? AND endpoint=?', (user_id, endpoint))
+
     def mark_escalated(self, user_id, key, now):
         with self._tx() as db:
             cur = db.execute('UPDATE alarms SET escalated_at=? WHERE user_id=? AND key=? AND acked_at IS NULL AND escalated_at IS NULL',
@@ -2264,7 +2288,7 @@ class HesStore:
             text = HES_MARK + text if not text.startswith(HES_MARK) else text
             cur = db.execute('INSERT OR IGNORE INTO notifications VALUES (?,?,?,?,?,?)', (uid, key, kind, now, today.isoformat(), text))
             if cur.rowcount:
-                out.append(dict(kind=kind, key=key, text=text))
+                out.append(dict(kind=kind, key=key, text=text, alarm=kind in ALARM_KINDS))
                 count += 1
                 if kind in ALARM_KINDS:
                     db.execute('INSERT OR IGNORE INTO alarms VALUES (?,?,?,?,?,NULL,NULL)',

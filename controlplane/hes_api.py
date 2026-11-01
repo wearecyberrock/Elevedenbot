@@ -44,6 +44,10 @@ class HesRoutes:
         if method == 'GET' and len(parts) == 1:
             if head == 'alerts':
                 return 200, {'alerts': hes.alerts(actor)}
+            if head == 'push' and parts == ['push', 'key']:
+                if self.link is None:
+                    return 404, {'error': 'push_unavailable'}
+                return 200, {'key': self.link.hes_push_public_key()}
             if head == 'status':
                 return 200, {'subject': hes.subject(actor)}
             if head == 'profile':
@@ -102,6 +106,9 @@ class HesRoutes:
                     raise ValueError('Type DELETE to confirm')
                 hes.delete_all(actor)
                 return 200, {'deleted': True}
+        if method == 'POST' and parts == ['push', 'subscribe']:
+            _only(body, ('endpoint', 'keys'), ('endpoint', 'keys'))
+            return 200, hes.save_push_subscription(actor, body)
         if method == 'POST' and parts == ['alarms', 'ack']:
             _only(body, ('key',), ('key',))
             return 200, hes.ack_alarm(actor, body['key'])

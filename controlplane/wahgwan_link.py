@@ -39,6 +39,9 @@ OWNER_TIMEOUT = 600   # Hermes, agy and Claude Code in turn
 CLIENT_MARK = 'Wha Gwan · '
 # HES (Human Efficiency System) pings and replies; never read back in as the owner's own words.
 HES_MARK = '[HES] '
+HES_VAPID_KEY = Path(os.environ.get('ASSIMILIS_HES_VAPID_KEY', '/var/lib/assimilis-controlplane/hes-vapid.pem'))
+HES_PUSH_PAYLOAD = json.dumps({'title': 'HES reminder', 'body': 'You have a new personal reminder. Open HES to view it.',
+                               'tag': 'hes-alarm', 'requireInteraction': True}).encode()
 HES_PENDING_TTL = 900
 # "I'm going to stop drinking soda", "I ran 3km": life, not a system request. Such turns stay act=False.
 HES_PERSONAL = re.compile(r"(?i)^\s*(?:i|i'm|im|i've|ive|i'll|ill|i'd|me|my|today i|just|going to|gonna|want to)\b")
@@ -1066,7 +1069,10 @@ class LinkService:
                 continue
             if line and connected:
                 self.hes.observe(user_id, dict(kind='coverage', at=now, ref='link'))
-            for ping in self.hes.tick(user_id, now):
+            pings = self.hes.tick(user_id, now)
+            if any(ping.get('alarm') for ping in pings):
+                self.hes_push(user_id)
+            for ping in pings:
                 if not line or not connected:
                     break
                 text = str(ping.get('text') or '')
@@ -1077,6 +1083,30 @@ class LinkService:
             for alarm in self.hes.escalations(user_id, now):
                 if self.hes_escalate_email(user_id, alarm, now):
                     sent += 1
+        return sent
+
+    def hes_push_public_key(self):
+        from hes_push import load_or_create_key, public_key_b64
+        return public_key_b64(load_or_create_key(HES_VAPID_KEY))
+
+    def hes_push(self, user_id):
+        """Alarm popup on each subscribed device: a generic Web Push. Endpoints the push service reports gone are dropped."""
+        subs = self.hes.push_subscriptions(user_id)
+        if not subs:
+            return 0
+        from hes_push import load_or_create_key, send
+        key = load_or_create_key(HES_VAPID_KEY)
+        sent = 0
+        for sub in subs:
+            try:
+                status = send(sub, HES_PUSH_PAYLOAD, key)
+            except Exception:
+                log.exception('HES push failed')
+                continue
+            if status in (404, 410):
+                self.hes.drop_push_subscription(user_id, sub['endpoint'])
+            elif 200 <= status < 300:
+                sent += 1
         return sent
 
     def hes_escalate_email(self, user_id, alarm, now):

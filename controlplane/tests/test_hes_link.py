@@ -31,6 +31,12 @@ class FakeHes:
     def escalations(self, user_id, now):
         return []
 
+    def push_subscriptions(self, user_id):
+        return []
+
+    def drop_push_subscription(self, user_id, endpoint):
+        pass
+
     def mark_escalated(self, user_id, key, now):
         return True
 
