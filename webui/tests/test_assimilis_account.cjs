@@ -48,7 +48,7 @@ test('Settings opens straight away with the profile card at the top; no popup in
  assert.equal(await page.$('dialog#assimilisAccountMenu'),null,'no dialog');
  assert.equal(await page.$eval('[data-account-user]',e=>e.textContent),'owner-fixture');
  assert.equal(await page.$eval('[data-account-profile]',e=>e.textContent),'research-fixture');
- assert.match(await page.$eval('#assimilisAccountMenu',e=>e.textContent),/Trusted proxy/);
+ assert.match(await page.$eval("#assimilisAccountMenu",e=>e.textContent),/Assimilis account/);
  assert.equal(await page.$eval('[data-account-action="keys"]',e=>e.getAttribute('href')),'/wahgwan#ai');
  // The fixture never shows the native page, so press the card's button directly.
  await page.$eval('[data-account-action="profiles"]',e=>e.click());

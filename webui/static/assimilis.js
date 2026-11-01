@@ -179,7 +179,7 @@
       mcp.dataset.mcpEntry='';mcp.setAttribute('aria-label','MCP connections');mcp.dataset.tooltip='MCP connections';
       mcp.addEventListener('click',async()=>{
         if(typeof window.switchPanel==='function'&&await window.switchPanel('settings')===false)return;
-        if(typeof window.switchSettingsSection==='function')window.switchSettingsSection('system');
+        if(typeof window.switchSettingsSection==='function')window.switchSettingsSection('system',{asUser:true});
         if(window.matchMedia('(max-width:767px)').matches&&typeof window.closeMobileSidebar==='function')window.closeMobileSidebar();
         requestAnimationFrame(()=>{const search=document.getElementById('mcpToolSearch');document.getElementById('mcpServerList')?.closest('.settings-field')?.scrollIntoView({block:'start'});search?.focus({preventScroll:true});});
       });
@@ -203,7 +203,57 @@
     return '/assimilis-account?session=' + scope;
   }
 
-  // Move nodes, never clone them: native inline handlers and listeners survive.
+  // Navigation in groups (Scrollcraft "app chrome": the rail is the real map of the product).
+  // One visible name per destination, one icon each, labels on one line. Native buttons are moved,
+  // never cloned, so their handlers survive; native tab ordering is re-grouped after it runs.
+  const NAV_GROUPS = [
+    ['', ['.advanced-toggle']],
+    ['Work', ['chat', 'tasks', 'kanban', 'todos']],
+    ['Create', ['[data-open-library]', 'skills', '.as-tools-btn']],
+    ['Knowledge', ['memory', 'workspaces', 'insights', 'logs']],
+    ['Set up', ['profiles', '[data-mcp-entry]']],
+  ];
+  const NAV_LABELS = {chat: 'Chat', tasks: 'Tasks', kanban: 'Workboard', todos: 'Todos', skills: 'Skills', memory: 'Memory',
+    workspaces: 'Spaces', profiles: 'Agents', insights: 'Insights', logs: 'Logs', settings: 'Settings'};
+  const NAV_ICONS = {
+    find: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    tools: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    mcp: '<path d="M9 2v5M15 2v5"/><path d="M6 7h12v4a6 6 0 0 1-12 0z"/><path d="M12 17v5"/>',
+    account: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.5a6.5 6.5 0 0 1 11 0"/>',
+  };
+  // Opens in a new tab (the arrow glyph is missing from some monospace fonts, so it is drawn).
+  const EXTERNAL = '<svg class="as-ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>';
+  function navIcon(name) {
+    return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + NAV_ICONS[name] + '</svg>';
+  }
+  function navItem(scroll, key) {
+    return scroll.querySelector(':scope > ' + (/^[.[]/.test(key) ? key : '[data-panel="' + key + '"]'));
+  }
+  function navVisible(node) {
+    return !node.hidden && node.getAttribute('aria-hidden') !== 'true' && getComputedStyle(node).display !== 'none';
+  }
+  function syncNavGroups(scroll) {
+    for (const head of scroll.querySelectorAll(':scope > .as-nav-group')) {
+      let shown = false;
+      for (let n = head.nextElementSibling; n && !n.classList.contains('as-nav-group'); n = n.nextElementSibling) shown = shown || navVisible(n);
+      if (head.hidden === shown) head.hidden = !shown;
+    }
+  }
+  function arrangeNav(scroll) {
+    scroll.querySelectorAll(':scope > .as-nav-group').forEach(h => h.remove());
+    const placed = new Set();
+    const heading = text => { const h = document.createElement('p'); h.className = 'as-nav-group'; h.textContent = text; h.setAttribute('aria-hidden', 'true'); scroll.appendChild(h); };
+    for (const [title, keys] of NAV_GROUPS) {
+      const items = keys.map(k => navItem(scroll, k)).filter(Boolean);
+      if (!items.length) continue;
+      if (title) heading(title);
+      items.forEach(item => { scroll.appendChild(item); placed.add(item); });
+    }
+    const rest = [...scroll.children].filter(n => !placed.has(n) && !n.classList.contains('as-nav-group'));
+    if (rest.length) { heading('More'); rest.forEach(n => scroll.appendChild(n)); }
+    syncNavGroups(scroll);
+  }
+
   function initScrollableNavigation() {
     document.querySelectorAll('.rail, .sidebar-nav').forEach(nav => {
       const settings = nav.querySelector('[data-panel="settings"]');
@@ -217,62 +267,118 @@
         // Installation is a persistent footer action, not a navigation destination.
         const install = nav.querySelector('[data-dashboard-link]');
         if (install && nav.lastElementChild !== install) nav.appendChild(install);
+        arrangeNav(scroll);
       };
       collect();
-      // Native tab ordering can move existing controls back to the outer nav.
+      // Native tab ordering can move existing controls back to the outer nav; hidden tabs hide their group heading.
       new MutationObserver(collect).observe(nav, {childList:true});
+      new MutationObserver(records => {
+        if (records.some(r => !r.target.classList.contains('as-nav-group'))) syncNavGroups(scroll);
+      }).observe(scroll, {subtree:true, attributes:true, attributeFilter:['hidden', 'style', 'class', 'aria-hidden']});
+      const edge = () => {
+        scroll.classList.toggle('as-nav-overflow', scroll.scrollHeight > scroll.clientHeight + 2);
+        scroll.classList.toggle('as-nav-end', scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 2);
+      };
+      scroll.addEventListener('scroll', edge, {passive: true});
+      if (window.ResizeObserver) new ResizeObserver(edge).observe(scroll);
+      edge();
     });
   }
 
-  // Settings opens straight away; the account details sit in a card at the top of the Settings page.
+  // Settings opens on an overview: who is signed in, shortcuts, and (on a phone) every section.
+  const SETTINGS_SECTIONS = [
+    ['conversation', 'Conversation', 'Export, share or clear the open chat'],
+    ['appearance', 'Appearance', 'Theme, skin, font size and layout'],
+    ['preferences', 'Preferences', 'Default model and new-chat behaviour'],
+    ['providers', 'Providers', 'AI providers Hermes can use'],
+    ['plugins', 'Plugins', 'Installed Hermes plugins'],
+    ['extensions', 'Extensions', 'Add-ons for this app'],
+    ['system', 'System', 'Password, MCP servers and server controls'],
+    ['help', 'Help', 'Documentation and support'],
+  ];
   function initAccountMenu() {
-    function action(box, label, id, handler) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.textContent = label; b.dataset.accountAction = id;
-      b.addEventListener('click', handler);
-      box.querySelector('.as-account-actions').appendChild(b);
+    const main = document.querySelector('#mainSettings .settings-main');
+    const menu = document.querySelector('#settingsMenu .settings-menu-items');
+    if (!main) return;
+    const el = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
+    const pane = el('div', null, 'settings-pane as-settings-home'); pane.id = 'settingsPaneOverview';
+    const entry = el('button', null, 'side-menu-item as-settings-home-item'); entry.type = 'button'; entry.dataset.asSettings = 'overview';
+    entry.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + NAV_ICONS.account + '</svg><span>Overview</span>';
+    if (menu) menu.prepend(entry);
+    main.prepend(pane);
+    const back = el('button', 'All settings', 'as-settings-back'); back.type = 'button'; back.setAttribute('aria-label', 'Back to all settings');
+    main.prepend(back);
+    const native = window.switchSettingsSection;
+    const leave = () => { pane.classList.remove('active'); entry.classList.remove('active'); main.classList.remove('as-on-overview'); };
+    // Native code re-applies its remembered section with no options while Settings opens and loads;
+    // people's choices (menu, search, these rows) pass options. During those first seconds an
+    // option-less call keeps the overview; later ones (the quota chip) open their section.
+    let openedAt = 0;
+    if (typeof native === 'function') window.switchSettingsSection = function (name, opts) {
+      const stay = !opts && main.classList.contains('as-on-overview') && Date.now() - openedAt < 4000;
+      leave();
+      const result = native.apply(this, arguments);
+      if (stay) show(false);
+      return result;
+    };
+    function show(fromMenu) {
+      main.querySelectorAll('.settings-pane').forEach(p => p.classList.toggle('active', p === pane));
+      menu?.querySelectorAll('.side-menu-item').forEach(b => b.classList.toggle('active', b === entry));
+      main.classList.add('as-on-overview'); main.scrollTop = 0;
+      if (!pane.childElementCount) build();
+      refresh();
+      if (fromMenu && window.matchMedia('(max-width:767px)').matches && typeof window.closeMobileSidebar === 'function') window.closeMobileSidebar();
     }
-    function card(button) {
-      const main = document.querySelector('#mainSettings .settings-main');
-      if (!main) return;
-      let box = document.getElementById('assimilisAccountMenu');
-      if (!box) {
-        box = document.createElement('section');
-        box.id = 'assimilisAccountMenu'; box.className = 'as-account-card';
-        box.setAttribute('aria-labelledby', 'asAccountTitle');
-        const title = document.createElement('h2'); title.id = 'asAccountTitle'; title.textContent = 'Profile';
-        const list = document.createElement('dl');
-        for (const [term, key] of [['Account', 'user'], ['Sign-in method', 'auth'], ['Selected agent profile', 'profile']]) {
-          const dt = document.createElement('dt'); dt.textContent = term;
-          const dd = document.createElement('dd'); dd.dataset['account' + key[0].toUpperCase() + key.slice(1)] = ''; dd.textContent = key === 'user' ? 'Loading…' : 'Unavailable';
-          if (key === 'user') dd.setAttribute('aria-live', 'polite');
-          list.append(dt, dd);
-        }
-        const actions = document.createElement('div'); actions.className = 'as-account-actions';
-        box.append(title, list, actions);
-        const accountLink = document.createElement('a');
-        accountLink.href = accountPortalURL();
-        accountLink.target = '_blank'; accountLink.rel = 'noopener';
-        accountLink.dataset.accountAction = 'account';
-        accountLink.textContent = 'My account & invitations ↗';
-        actions.appendChild(accountLink);
-        action(box, 'Models & routing', 'model-routing', () => { if (window.AssimilisModelRouting) window.AssimilisModelRouting.open(button); });
-        action(box, 'Agent profiles', 'profiles', () => button.closest('.rail, .sidebar-nav')?.querySelector('[data-panel="profiles"]')?.click());
-        const keys = document.createElement('a');
-        keys.href = '/wahgwan#ai'; keys.target = '_blank'; keys.rel = 'noopener'; keys.dataset.accountAction = 'keys';
-        keys.textContent = 'AI keys in Wha Gwan ↗';
-        actions.appendChild(keys);
-        main.prepend(box);
+    entry.addEventListener('click', () => show(true));
+    back.addEventListener('click', () => show(false));
+    function row(list, title, detail, onClick, href, action) {
+      const item = el(href ? 'a' : 'button', null, 'as-settings-row');
+      if (href) { item.href = href; item.target = '_blank'; item.rel = 'noopener'; } else { item.type = 'button'; item.addEventListener('click', onClick); }
+      const name = el('span', title, 'as-settings-row-title'); if (href) name.insertAdjacentHTML('beforeend', EXTERNAL);
+      item.append(name, el('span', detail, 'as-settings-row-detail'));
+      if (action) item.dataset.accountAction = action;
+      list.appendChild(item);
+    }
+    function build() {
+      const head = el('header', null, 'as-settings-head');
+      head.append(el('h2', 'Settings'), el('p', 'Your account, the things you change most, and every section of this app.', 'muted'));
+      const account = el('section', null, 'as-settings-group'); account.id = 'assimilisAccountMenu'; account.setAttribute('aria-labelledby', 'asAccountTitle');
+      const title = el('h3', 'Your account'); title.id = 'asAccountTitle';
+      const facts = el('dl', null, 'as-settings-facts');
+      for (const [term, key] of [['Signed in as', 'user'], ['Sign-in', 'auth'], ['Agent in use', 'profile']]) {
+        const dt = el('dt', term); const dd = el('dd', key === 'user' ? 'Loading…' : 'Unavailable'); dd.dataset['account' + key[0].toUpperCase() + key.slice(1)] = '';
+        if (key === 'user') dd.setAttribute('aria-live', 'polite');
+        facts.append(dt, dd);
       }
+      const accountLink = el('a', 'Account & invitations', 'as-settings-primary'); accountLink.insertAdjacentHTML('beforeend', EXTERNAL); accountLink.href = accountPortalURL(); accountLink.target = '_blank'; accountLink.rel = 'noopener'; accountLink.dataset.accountAction = 'account';
+      account.append(title, facts, accountLink);
+      const shortcuts = el('section', null, 'as-settings-group'); shortcuts.append(el('h3', 'Shortcuts'));
+      const list = el('div', null, 'as-settings-list');
+      row(list, 'Models & routing', 'Which model answers, and the fallbacks', () => { if (window.AssimilisModelRouting) window.AssimilisModelRouting.open(entry); }, null, 'model-routing');
+      row(list, 'Agents', 'Separate agent setups (agent profiles)', () => document.querySelector('.rail [data-panel="profiles"], .sidebar-nav [data-panel="profiles"]')?.click(), null, 'profiles');
+      row(list, 'MCP servers', 'Connect tools over MCP', () => document.querySelector('[data-mcp-entry]')?.click(), null, 'mcp');
+      row(list, 'AI keys', 'Keys for each provider, in Wha Gwan', null, '/wahgwan#ai', 'keys');
+      shortcuts.appendChild(list);
+      const all = el('section', null, 'as-settings-group as-settings-all'); all.append(el('h3', 'All settings'));
+      const sections = el('div', null, 'as-settings-list');
+      for (const [key, name, detail] of SETTINGS_SECTIONS) {
+        const tab = document.querySelector('#settingsMenu [data-settings-section="' + key + '"]');
+        if (!tab || tab.style.display === 'none' || typeof window.switchSettingsSection !== 'function') continue;
+        row(sections, name, detail, () => window.switchSettingsSection(key, {asUser: true}));
+      }
+      all.appendChild(sections);
+      pane.append(head, account, shortcuts, all);
+    }
+    function refresh() {
       const profile = typeof S !== 'undefined' && S && (S.activeProfile || S.session?.profile);
-      box.querySelector('[data-account-profile]').textContent = typeof profile === 'string' && profile ? profile : 'Unavailable';
+      const agent = pane.querySelector('[data-account-profile]'); if (agent) agent.textContent = typeof profile === 'string' && profile ? profile : 'default';
       fetch(new URL('api/auth/status', document.baseURI), {cache:'no-store', credentials:'same-origin'})
         .then(r => { if (!r.ok) throw new Error('Identity unavailable'); return r.json(); })
         .then(data => {
-          box.querySelector('[data-account-user]').textContent = data.logged_in === true
+          pane.querySelector('[data-account-user]').textContent = data.logged_in === true
             ? (typeof data.user === 'string' && data.user.trim() ? data.user : 'Account unavailable') : 'Not signed in';
-          box.querySelector('[data-account-auth]').textContent = data.logged_in === true && data.auth_type === 'trusted' ? 'Trusted proxy' : 'Unavailable';
-        }).catch(() => { box.querySelector('[data-account-user]').textContent = 'Account unavailable'; });
+          pane.querySelector('[data-account-auth]').textContent = data.logged_in === true && data.auth_type === 'trusted' ? 'Assimilis account' : 'Not signed in';
+        }).catch(() => { pane.querySelector('[data-account-user]').textContent = 'Account unavailable'; });
     }
     document.querySelectorAll('.rail [data-panel="settings"], .sidebar-nav [data-panel="settings"]').forEach(button => {
       button.setAttribute('aria-label', 'Settings');
@@ -280,28 +386,40 @@
       const accountTab = document.createElement('a');
       accountTab.href = accountPortalURL();
       accountTab.target = '_blank'; accountTab.rel = 'noopener';
-      accountTab.className = button.className;
+      accountTab.className = button.className.replace(/\bactive\b/, '') + ' as-account-tab';
       accountTab.dataset.accountPortal = '';
-      accountTab.setAttribute('aria-label', 'My account & invitations (opens a new tab)');
-      accountTab.style.cssText = 'flex-shrink:0;text-decoration:none;display:flex;align-items:center;justify-content:center';
-      const label = document.createElement('span'); label.className = 'as-nav-label'; label.textContent = 'Account';
-      accountTab.appendChild(label); button.after(accountTab);
-      button.addEventListener('click', () => setTimeout(() => card(button), 0));
+      accountTab.setAttribute('aria-label', 'Account (opens a new tab)');
+      accountTab.innerHTML = navIcon('account') + '<span class="as-nav-label">Account</span>' + EXTERNAL;
+      button.after(accountTab);
     });
+    // Opening Settings from the navigation lands on the overview, after the native panel switch has
+    // applied its remembered section (switchPanel is async). Deep links (MCP servers) pass no flag.
+    const nativePanel = window.switchPanel;
+    if (typeof nativePanel === 'function') {
+      window.switchPanel = async function (name, opts) {
+        const result = await nativePanel.apply(this, arguments);
+        if (name === 'settings' && opts && opts.fromRailClick && result !== false) { openedAt = Date.now(); show(false); }
+        return result;
+      };
+    }
   }
 
   function initNavigationLabels() {
     document.querySelectorAll('.rail button, .sidebar-nav button').forEach(button => {
-      let label = button.getAttribute('aria-label') || button.dataset.label || button.dataset.tooltip;
-      if (button.classList.contains('as-tools-btn')) label = 'Tools';
-      if (button.classList.contains('advanced-toggle')) label = 'Navigate';
-      if (button.dataset.panel === 'settings') label = 'Settings';
-      if (!label) return;
+      let label = NAV_LABELS[button.dataset.panel] || button.getAttribute('aria-label') || button.dataset.label || button.dataset.tooltip;
+      let icon = null;
+      if (button.classList.contains('as-tools-btn')) { label = 'Tools'; icon = 'tools'; }
+      if (button.hasAttribute('data-mcp-entry')) { label = 'MCP servers'; icon = 'mcp'; button.setAttribute('aria-label', 'MCP servers'); button.dataset.tooltip = 'MCP servers'; }
+      if (button.classList.contains('advanced-toggle')) { label = 'Find'; icon = 'find'; button.setAttribute('aria-label', 'Find a section (Alt+G)'); }
+      if (button.dataset.panel === 'profiles') { button.setAttribute('aria-label', 'Agents (agent profiles)'); button.dataset.tooltip = 'Agents: separate agent setups'; }
+      if (!label || button.querySelector('.as-nav-label')) return;
       // Replace abbreviation text only; retain SVG icons, badges and native handlers.
       [...button.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).forEach(n => n.remove());
+      if (icon && !button.querySelector('svg')) button.insertAdjacentHTML('afterbegin', navIcon(icon));
       const span = document.createElement('span');
       span.className = 'as-nav-label'; span.textContent = label;
       button.appendChild(span);
+      if (icon === 'find') button.insertAdjacentHTML('beforeend', '<kbd class="as-nav-kbd" aria-hidden="true">Alt G</kbd>');
     });
   }
 
