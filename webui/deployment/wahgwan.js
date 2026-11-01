@@ -194,15 +194,20 @@ SOFTWARE.
   if (!grouped) for (const item of items) box.append(connectionCard(item, boxId));
  }
  const CONNECTION_STATUS = {live: 'Connected', ready: 'Not connected', admin: 'Set up by the administrator', planned: 'Coming soon'};
- function connectionCard(item, boxId) {
-  const card = el('article', undefined, 'connection-card'); card.setAttribute('role', 'listitem');
-  card.append(el('span', item.group, 'connection-group'), el('h4', item.name), el('span', CONNECTION_STATUS[item.state] || 'Not connected', 'connection-status ' + (item.state || '')));
+ function connectionCard(item, boxId, index = 0) {
+  const start = boxId === 'start-connections';
+  const card = el(start ? 'section' : 'article', undefined, start ? 'connection-section' : 'connection-card');
+  if (!start) card.setAttribute('role', 'listitem');
+  const status = el('span', CONNECTION_STATUS[item.state] || 'Not connected', 'connection-status ' + (item.state || ''));
+  if (start) card.append(el('div', String(index + 1).padStart(2, '0') + ' / ' + item.group, 'section-index'), el('h4', item.name), status);
+  else card.append(el('span', item.group, 'connection-group'), el('h4', item.name), status);
   if (item.note) card.append(el('p', item.note, 'muted'));
+  const actions = start ? el('div', undefined, 'connection-actions') : card;
   if (item.how === 'key' && item.state !== 'planned') {
    const inputs = item.keys.map(name => {
     const input = el('input'); input.type = 'password'; input.autocomplete = 'off'; input.placeholder = name; input.setAttribute('aria-label', name); return input;
    });
-   const save = el('button', 'Save'); save.type = 'button';
+   const save = el('button', item.state === 'live' ? 'Replace key' : 'Save key'); save.type = 'button';
    save.onclick = async () => {
     const values = inputs.map(input => input.value.trim());
     if (values.some(value => !value)) return;
@@ -212,9 +217,11 @@ SOFTWARE.
      await renderConnectionCards(boxId, boxId === 'connections');
     } catch (error) { report(error); save.disabled = false; }
    };
-   card.append(...inputs, save);
+   actions.append(...inputs, save);
+   if (start) card.append(actions);
   } else if (item.how === 'google' || item.how === 'bridge') {
-   const link = el('a', 'Set up in the dashboard'); link.href = '/assimilis-app#connect'; card.append(link);
+   const link = el('a', 'Set up in the dashboard'); link.href = '/assimilis-app#connect'; link.className = 'connection-link';
+   actions.append(link); if (start) card.append(actions);
   }
   return card;
  }

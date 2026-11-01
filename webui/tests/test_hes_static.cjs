@@ -145,9 +145,9 @@ test('Wha Gwan has a Connections view that reads the integrations map and saves 
 
 test('Get started shows the connection cards in a scroll-snap rail fed by the integrations map', () => {
  const html = read(dep, 'wahgwan.html'), js = read(dep, 'wahgwan.js'), css = read(dep, 'wahgwan.css');
- assert.match(html, /<div id="start-connections" class="connection-rail" role="list"/);
+ assert.match(html, /<div id="start-connections" class="connection-sections"/);
  assert.match(js, /if\(view==='start'\)renderConnectionCards\('start-connections'\);/);
- assert.match(css, /\.connection-rail\{display:flex;[^}]*scroll-snap-type:x mandatory/);
+ assert.match(css, /\.connection-sections\{display:flex/);
 });
 
 test('fixture follows the contract: 409 before onboarding, profile after', () => {

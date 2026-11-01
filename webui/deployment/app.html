@@ -18,8 +18,8 @@
    <button type="button" class="rail-btn nav-tab" data-view="skills" disabled title="Not available in the client dashboard yet" aria-describedby="client-panel-limits"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span>Skills</span></button>
    <button type="button" class="rail-btn nav-tab" data-view="payments"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/></svg><span>Payments</span></button>
   <button type="button" class="rail-btn nav-tab" data-view="connect"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v18M16 3v18M3 8h18M3 16h18"/></svg><span>Connect</span></button>
+  <button type="button" id="dashboard-settings" class="rail-btn nav-tab" data-view="settings"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="m9 3-1 3-3 1-2 5 2 5 3 1 1 3h6l1-3 3-1 2-5-2-5-3-1-1-3z"/></svg><span>Settings</span></button>
   </nav>
-  <button type="button" id="dashboard-settings" class="rail-btn nav-tab" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="m9 3-1 3-3 1-2 5 2 5 3 1 1 3h6l1-3 3-1 2-5-2-5-3-1-1-3z"/></svg><span>Settings</span></button>
  </aside>
  <aside class="sidebar" aria-label="Your workspace">
   <div class="panel-head"><span>Workspace</span><button type="button" id="dashboard-refresh" aria-label="Refresh conversation">↻</button></div>
@@ -53,7 +53,18 @@
 </main>
 <aside id="workspace-panel" class="workspace-panel" aria-label="Workspace files"><div class="panel-head"><span>Workspace files</span><button type="button" id="workspace-close" aria-label="Close files">×</button></div><p class="muted">Downloads from this workspace’s conversation.</p><div id="workspace-files"><p class="muted">No files yet.</p></div></aside>
 </div>
-<dialog id="dashboard-settings-dialog" class="as-account-menu" aria-labelledby="dashboard-settings-heading"><h2 id="dashboard-settings-heading">Profile & settings</h2><dl><dt>Account</dt><dd id="dashboard-account">Unavailable</dd><dt>Account role</dt><dd id="dashboard-role">Unavailable</dd><dt>Workspace</dt><dd id="dashboard-tenant">Unavailable</dd></dl><div id="dashboard-settings-actions"><button type="button" data-view="model">AI model</button><button type="button" data-view="connect">Connections</button><button type="button" data-view="mcp">MCP servers</button><button type="button" data-view="payments">Payments</button><a href="/assimilis-account">Your account & team</a><a href="/assimilis-privacy">Privacy</a></div><button id="dashboard-signout" type="button">Sign out of this account</button><button id="dashboard-settings-close" type="button">Close</button></dialog>
+<section class="view" data-for="settings" aria-label="Settings"><header><h1>Settings</h1><p class="muted">Your account, your AI, your connections and your tools. Everything for this workspace is here.</p></header>
+ <div class="settings-profile win pad"><dl><dt>Account</dt><dd id="dashboard-account">Unavailable</dd><dt>Account role</dt><dd id="dashboard-role">Unavailable</dd><dt>Workspace</dt><dd id="dashboard-tenant">Unavailable</dd></dl><button id="dashboard-signout" type="button">Sign out of this account</button></div>
+ <div class="settings-grid" id="dashboard-settings-actions">
+  <button type="button" class="settings-card" data-view="model"><strong>AI model</strong><span>Your ChatGPT subscription or provider key</span></button>
+  <button type="button" class="settings-card" data-view="connect"><strong>Connections</strong><span>Gmail, Google, ClawLink, Composio and more</span></button>
+  <button type="button" class="settings-card" data-view="tools"><strong>Tools and keys</strong><span>Service keys, saved once and never shown again</span></button>
+  <button type="button" class="settings-card" data-view="mcp"><strong>MCP servers</strong><span>Add tools from any MCP server</span></button>
+  <button type="button" class="settings-card" data-view="payments"><strong>Payments</strong><span>How customers pay</span></button>
+  <button type="button" class="settings-card" data-view="schedules"><strong>Schedules</strong><span>Tasks and messages at a set time</span></button>
+  <a class="settings-card" href="/assimilis-account"><strong>Account and team</strong><span>People and access</span></a>
+  <a class="settings-card" href="/assimilis-privacy"><strong>Privacy</strong><span>What is stored and why</span></a>
+ </div></section>
 <dialog id="code-dialog" aria-labelledby="code-heading"><h2 id="code-heading">Sign in with ChatGPT</h2><p>1. Open <a id="code-url" target="_blank" rel="noopener noreferrer"></a></p><p>2. Enter this code:</p><p id="code-value" class="code"></p><p class="muted">Assimilis connects by itself when you finish (up to 15 minutes). You can close this.</p><button id="code-close" type="button">Close</button></dialog>
 <button id="quick-chat-open" type="button" aria-haspopup="dialog" aria-controls="quick-chat-dialog" class="quick-launch">Quick chat</button>
 <dialog id="quick-chat-dialog" aria-labelledby="quick-chat-heading"><div class="quick-toolbar"><h2 id="quick-chat-heading">Quick chat</h2><button id="quick-chat-window" type="button">Separate window</button><button id="quick-chat-close" type="button">Close</button></div><p id="quick-chat-status" role="status" class="muted"></p><div id="quick-chat-slot"></div></dialog>

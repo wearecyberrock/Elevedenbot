@@ -38,21 +38,17 @@
  function report(error) {$('error').textContent = error?.message || String(error); setTimeout(() => {$('error').textContent = '';}, 8000);}
 
  // ---- Navigation ----
- const loaders = {chat: () => loadChat(true), connect: loadConnect, tools: loadTools, mcp: renderMcp, schedules: loadSchedules, payments: renderPayments, model: renderModel};
- const menu = $('dashboard-menu'), settingsDialog = $('dashboard-settings-dialog');
+ const loaders = {chat: () => loadChat(true), connect: loadConnect, tools: loadTools, mcp: renderMcp, schedules: loadSchedules, payments: renderPayments, model: renderModel, settings: () => {}};
+ const menu = $('dashboard-menu');
  function closeMenu() {document.body.classList.remove('menu-open'); menu.setAttribute('aria-expanded', 'false'); $('dashboard-dismiss').hidden = true;}
  menu.onclick = () => {const open = !document.body.classList.contains('menu-open'); document.body.classList.toggle('menu-open', open); menu.setAttribute('aria-expanded', String(open)); $('dashboard-dismiss').hidden = !open;};
  $('dashboard-dismiss').onclick = closeMenu;
- document.addEventListener('keydown', event => {if (event.key === 'Escape' && !settingsDialog.open) closeMenu();});
+ document.addEventListener('keydown', event => {if (event.key === 'Escape') closeMenu();});
  $('dashboard-refresh').onclick = () => loadChat(true);
  $('dashboard-conversation').onclick = () => show('chat');
  $('dashboard-model').onclick = () => show('model');
  $('dashboard-mcp').onclick = () => show('mcp');
- $('dashboard-settings').onclick = () => {settingsDialog.showModal();};
- $('dashboard-settings-close').onclick = () => settingsDialog.close();
- settingsDialog.addEventListener('close', () => $('dashboard-settings').focus());
- settingsDialog.addEventListener('click', event => {if (event.target === settingsDialog) {const r = settingsDialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) settingsDialog.close();}});
- $('dashboard-settings-actions').onclick = event => {const b = event.target.closest('[data-view]'); if (b) {settingsDialog.close(); show(b.dataset.view);}};
+ $('dashboard-settings-actions').onclick = event => {const b = event.target.closest('[data-view]'); if (b) show(b.dataset.view);};
  $('dashboard-signout').onclick = async () => {try {await api('logout', 'POST', {}); location.replace('/assimilis-login');} catch (error) {report(error);}};
  function closeFiles() {document.body.classList.remove('files-open'); $('dashboard-files').setAttribute('aria-expanded', 'false');}
  $('dashboard-files').onclick = () => {const open = !document.body.classList.contains('files-open'); document.body.classList.toggle('files-open', open); $('dashboard-files').setAttribute('aria-expanded', String(open));};
