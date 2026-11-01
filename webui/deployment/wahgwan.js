@@ -171,10 +171,11 @@ SOFTWARE.
   } finally {pending.delete(controller);}
  }
  // ---- Connections: the outside services Wha Gwan routes through, from the same integrations map the dashboard uses ----
- const CONNECTION_GROUPS = ['Messaging', 'Google', 'Connections', 'Work apps'];
+ const CONNECTION_GROUPS = ['Google', 'Messaging', 'Connections', 'Work apps'];
  let connectionsEpoch = 0;
- async function renderConnections() {
-  const box = $('connections'); if (!box) return;
+ async function renderConnections() { return renderConnectionCards('connections', true); }
+ async function renderConnectionCards(boxId, grouped = false) {
+  const box = $(boxId); if (!box) return;
   const mine = ++connectionsEpoch;
   box.replaceChildren(el('p', 'Loading connections…', 'muted'));
   let data;
@@ -183,32 +184,39 @@ SOFTWARE.
   if (mine !== connectionsEpoch) return;
   const items = Array.isArray(data?.integrations) ? data.integrations.filter(i => CONNECTION_GROUPS.includes(i.group)) : [];
   box.replaceChildren();
-  for (const group of CONNECTION_GROUPS) {
+  if (!items.length) box.append(el('p', 'No connections are available for this account.', 'muted'));
+  for (const group of CONNECTION_GROUPS.filter(g => grouped)) {
    const rows = items.filter(i => i.group === group);
    if (!rows.length) continue;
    box.append(el('h3', group));
-   for (const item of rows) box.append(connectionRow(item));
+   for (const item of rows) box.append(connectionCard(item, boxId));
   }
+  if (!grouped) for (const item of items) box.append(connectionCard(item, boxId));
  }
- function connectionRow(item) {
-  const row = el('div', undefined, 'win pad');
-  row.append(el('p', item.name), el('p', item.state === 'live' ? 'Connected' : item.state === 'admin' ? 'Set up by the administrator' : item.state === 'planned' ? 'Not built yet' : 'Not connected', 'muted'));
-  if (item.note) row.append(el('p', item.note, 'muted'));
+ const CONNECTION_STATUS = {live: 'Connected', ready: 'Not connected', admin: 'Set up by the administrator', planned: 'Coming soon'};
+ function connectionCard(item, boxId) {
+  const card = el('article', undefined, 'connection-card'); card.setAttribute('role', 'listitem');
+  card.append(el('span', item.group, 'connection-group'), el('h4', item.name), el('span', CONNECTION_STATUS[item.state] || 'Not connected', 'connection-status ' + (item.state || '')));
+  if (item.note) card.append(el('p', item.note, 'muted'));
   if (item.how === 'key' && item.state !== 'planned') {
-   const name = item.keys[0];
-   const input = el('input'); input.type = 'password'; input.autocomplete = 'off'; input.setAttribute('aria-label', name); input.placeholder = name;
-   const save = el('button', 'Save key'); save.type = 'button';
+   const inputs = item.keys.map(name => {
+    const input = el('input'); input.type = 'password'; input.autocomplete = 'off'; input.placeholder = name; input.setAttribute('aria-label', name); return input;
+   });
+   const save = el('button', 'Save'); save.type = 'button';
    save.onclick = async () => {
-    const key = input.value.trim(); if (!key) return;
+    const values = inputs.map(input => input.value.trim());
+    if (values.some(value => !value)) return;
     save.disabled = true;
-    try { await api('assimilis/agent/tool-keys', 'POST', {name, key}); input.value = ''; await renderConnections(); }
-    catch (error) { report(error); save.disabled = false; }
+    try {
+     for (let i = 0; i < item.keys.length; i++) await api('assimilis/agent/tool-keys', 'POST', {name: item.keys[i], key: values[i]});
+     await renderConnectionCards(boxId, boxId === 'connections');
+    } catch (error) { report(error); save.disabled = false; }
    };
-   row.append(input, save);
+   card.append(...inputs, save);
   } else if (item.how === 'google' || item.how === 'bridge') {
-   const link = el('a', 'Set up in the dashboard'); link.href = '/assimilis-app#connect'; row.append(link);
+   const link = el('a', 'Set up in the dashboard'); link.href = '/assimilis-app#connect'; card.append(link);
   }
-  return row;
+  return card;
  }
  function report(error) {if(error.name !== 'AbortError') $('error').textContent = error.message || 'Request unavailable. Reload to try again.';}
  // Staged routes answer 404 until deployment switches them on: hide that part, never raise an error.
@@ -241,6 +249,7 @@ SOFTWARE.
   for(const button of document.querySelectorAll('#nav [data-view]'))button.setAttribute('aria-current',button.dataset.view===view?'page':'false');
   if(view==='channels'){channelsGeneration=-1;renderChannels();}
   if(view==='connections')renderConnections();
+  if(view==='start')renderConnectionCards('start-connections');
   if(view==='settings')renderWizard();
   if(view==='handoffs')renderHandoffList();
   if(view==='bots')renderStudio();

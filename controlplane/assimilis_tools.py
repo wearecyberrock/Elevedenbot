@@ -35,6 +35,7 @@ TOOL_KEYS = {
 }
 # Assimilis's own keys (not Hermes'): the Google Bridge Apps Script in the client's Google account.
 ASSIMILIS_KEYS = {
+    'CLAWLINK_API_KEY': ('ClawLink', 'One key for 10 apps (7-day trial, then $6/mo)', 'https://claw-link.dev'),
     'AGENTMAIL_INBOX_ID': ('AgentMail inbox id', 'The inbox the agent sends from (shown in the AgentMail console)', 'https://console.agentmail.to'),
     'COMPOSIO_API_KEY': ('Composio', 'One key for 250+ apps (Gmail, Sheets, Slack, Notion and more)', 'https://app.composio.dev'),
     'GOOGLE_BRIDGE_URL': ('Google Bridge address', 'Your Apps Script web app URL (Connect -> Google Bridge)', None),
@@ -168,6 +169,7 @@ INTEGRATIONS = [
     dict(id='whatsapp', group='Messaging', name='WhatsApp (Wha Gwan)', how='whatsapp'),
     dict(id='agentmail', group='Messaging', name='AgentMail (its own email inbox)', how='key', keys=['AGENTMAIL_API_KEY', 'AGENTMAIL_INBOX_ID']),
     dict(id='composio', group='Connections', name='Composio (250+ apps)', how='key', keys=['COMPOSIO_API_KEY']),
+    dict(id='clawlink', group='Connections', name='ClawLink (10 apps)', how='key', keys=['CLAWLINK_API_KEY'], note='Paste your ClawLink key. The approval pairing flow is not built yet.'),
     dict(id='slack', group='Messaging', name='Slack', how='connection'),
     dict(id='discord', group='Messaging', name='Discord', how='connection', connector='discordbot'),
     dict(id='sendgrid', group='Messaging', name='SendGrid email', how='connection'),
