@@ -1,15 +1,21 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const puppeteer=require('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer');
-test('Wha Gwan navigation keeps icons and labels inside nonshrinking touch targets',async()=>{
+test('Wha Gwan text navigation and dropdown remain reachable at short and narrow viewports',async()=>{
  const b=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});
  try{const p=await b.newPage();await p.setRequestInterception(true);p.on('request',r=>r.abort());
  const root=path.join(__dirname,'../deployment');const html=fs.readFileSync(path.join(root,'wahgwan.html'),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link[^>]*>/gi,'');
- await p.setContent(html);await p.addStyleTag({content:fs.readFileSync(path.join(root,'wahgwan.css'),'utf8')});await p.evaluate(()=>{document.querySelector('#workspace').hidden=false;document.querySelector('[data-view=system]').hidden=false;document.querySelector('#assimilis-link').hidden=false;});
+ await p.setContent(html);await p.addStyleTag({content:fs.readFileSync(path.join(root,'wahgwan.css'),'utf8')});await p.evaluate(()=>{document.querySelector('#workspace').hidden=false;for(const e of document.querySelectorAll('#nav [hidden]'))e.hidden=false;document.body.dataset.view='start';});
  for(const [width,height] of [[1024,500],[1440,640],[390,700],[320,568],[760,500]]){
-  await p.setViewport({width,height});const failures=await p.evaluate(()=>{const errors=[];for(const e of [...document.querySelectorAll('#nav>button,#nav>.nav-link')].filter(e=>!e.hidden)){const box=e.getBoundingClientRect(),icon=e.querySelector('.icon').getBoundingClientRect(),text=e.lastElementChild.getBoundingClientRect();if(icon.height<31.9||icon.bottom>text.top+.5||text.bottom>box.bottom+.5||text.right>box.right+.5||text.left<box.left-.5||box.height<44)errors.push({label:e.textContent.trim(),box:box.toJSON(),icon:icon.toJSON(),text:text.toJSON()});}return errors;});
-  await p.screenshot({path:path.join(process.env.ASSIMILIS_EVIDENCE||'/root/.hermes/cache/scratch',`wahgwan-nav-${process.env.EVIDENCE_PHASE||'after'}-${width}.png`)});assert.deepEqual(failures,[],`${width}x${height} navigation overlap`);
-  await p.$eval('[data-view=system]',e=>e.scrollIntoView({block:'nearest',inline:'nearest'}));assert.ok(await p.$eval('[data-view=system]',e=>{const b=e.getBoundingClientRect(),n=e.parentElement.getBoundingClientRect();return b.top>=n.top-.5&&b.bottom<=n.bottom+.5&&b.left>=n.left-.5&&b.right<=n.right+.5;}),`System remains scroll-reachable at ${width}: ${JSON.stringify(await p.$eval('[data-view=system]',e=>({button:e.getBoundingClientRect().toJSON(),nav:e.parentElement.getBoundingClientRect().toJSON(),scroll:e.parentElement.scrollTop})))}`);
+  await p.setViewport({width,height});
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  const failures=await p.$$eval('#nav>button,#nav-more>summary',es=>es.filter(e=>!e.hidden).filter(e=>{const r=e.getBoundingClientRect();return r.height<44||r.width<44||r.left<0||r.right>innerWidth||e.scrollWidth>e.clientWidth;}).map(e=>e.textContent));
+  assert.deepEqual(failures,[],`${width}x${height} navigation targets`);
+  await p.$eval('#nav-more',e=>{e.open=true;});
+  await p.$eval('[data-view=system]',e=>e.scrollIntoView({block:'nearest'}));
+  assert.equal(await p.$eval('[data-view=system]',e=>{const r=e.getBoundingClientRect();return r.height>=44&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}),true);
+  await p.screenshot({path:path.join(process.env.ASSIMILIS_EVIDENCE||'/root/.hermes/cache/scratch',`wahgwan-nav-after-${width}.png`)});
+  await p.$eval('#nav-more',e=>{e.open=false;});
  }
  }finally{await b.close();}
 });

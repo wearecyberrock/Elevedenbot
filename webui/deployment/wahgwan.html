@@ -2,28 +2,39 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wha Gwan</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/wahgwan.css"><script src="/wahgwan.js" defer></script></head>
 <body data-workspace="wahgwan" data-view="inbox">
-<header class="topbar"><div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>Wha Gwan</h1><span class="muted">Every conversation, one workspace</span></div></div><div class="session"><span id="identity">Verifying your account…</span><a href="/assimilis-account">Account</a><button id="logout" type="button">Sign out</button></div></header>
+<header class="topbar"><div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>Wha Gwan</h1><span class="muted">Conversations into customers</span></div></div><div class="session"><span id="identity">Verifying your account…</span><a href="/assimilis-account">Account</a><button id="logout" type="button">Sign out</button></div></header>
 <p id="error" class="error" role="alert"></p>
 <main id="workspace" hidden>
 <nav id="nav" class="rail" aria-label="Wha Gwan sections">
- <a class="nav-link" id="assimilis-link" href="/assimilis-app" hidden><span class="icon icon-agent" aria-hidden="true"></span><span>Assimilis dashboard</span></a>
- <button type="button" data-view="inbox" aria-current="page"><span class="icon icon-inbox" aria-hidden="true"></span><span>Inbox</span></button>
- <button type="button" data-view="handoffs"><span class="icon icon-handoff" aria-hidden="true"></span><span>Handoffs</span></button>
- <button type="button" data-view="customers"><span class="icon icon-customers" aria-hidden="true"></span><span>Customers</span></button>
- <button type="button" data-view="bots"><span class="icon icon-bots" aria-hidden="true"></span><span>Bots</span></button>
- <button type="button" data-view="phones"><span class="icon icon-phones" aria-hidden="true"></span><span>Phones &amp; mailboxes</span></button>
- <button type="button" data-view="channels"><span class="icon icon-channels" aria-hidden="true"></span><span>Channels</span></button>
- <button type="button" data-view="settings"><span class="icon icon-settings" aria-hidden="true"></span><span>Settings</span></button>
- <button type="button" data-view="system" hidden><span class="icon icon-system" aria-hidden="true"></span><span>Wha Gwan System</span></button>
+ <button type="button" data-view="start" hidden>Get started</button>
+ <button type="button" data-view="phones">Devices</button>
+ <button type="button" data-view="bots">Bot studio</button>
+ <button type="button" data-view="inbox" aria-current="page">Inbox</button>
+ <details class="nav-more" id="nav-more"><summary>More <span aria-hidden="true">⌄</span></summary><div class="nav-dropdown">
+ <button type="button" data-view="handoffs">Handoffs</button>
+ <button type="button" data-view="customers">Customers</button>
+ <button type="button" data-view="channels">Channels</button>
+ <button type="button" data-view="settings">Settings</button>
+ <button type="button" data-view="system" hidden>Wha Gwan System</button>
+ <a class="nav-link" id="assimilis-link" href="/assimilis-app" hidden>Assimilis dashboard ↗</a>
+ </div></details>
 </nav>
 <div class="views">
+ <section class="view setup-page" data-for="start" aria-labelledby="setup-title">
+  <div class="setup-heading"><p class="eyebrow">YOUR BUSINESS. YOUR VOICE.</p><h2 id="setup-title" tabindex="-1">Connect. Converse.<br>Make the next step count.</h2><p>Connect your WhatsApp, build a bot around your business, and keep every customer conversation moving.</p></div>
+  <div class="setup-layout"><section class="connect-panel" aria-labelledby="connect-title"><div class="section-index">01 / CONNECT</div><h3 id="connect-title">Your phone.<br>Your conversations.</h3><p>Link WhatsApp with a QR code or set up a mailbox. You stay in control of each account.</p><button class="primary" id="start-connect" type="button">Connect a device <span aria-hidden="true">↗</span></button><p class="setup-caption">A saved account is not a connection. Pairing and authorisation happen in private setup.</p></section>
+  <div class="setup-next"><section class="setup-action"><div class="section-index">02 / PERSONALISE</div><h3>Your best sales approach, built in.</h3><p>Shape its voice, offers and customer journey with the Burmonte sales method. Review every change before it goes live.</p><button id="start-bot" type="button">Customise your bot <span aria-hidden="true">→</span></button></section>
+  <section class="setup-action"><div class="section-index">03 / AI CONNECTION</div><h3>Bring your own intelligence.</h3><p>Use your own provider key. Looking to run a local API instead?</p><button id="start-api" type="button" aria-expanded="false" aria-controls="local-api-info">Add a local API <span class="tag">Not available yet</span></button><div id="local-api-info" class="notice" hidden tabindex="-1">Local API endpoints are not available in this version. You can configure a supported AI provider in Bot studio. No endpoint or key has been saved.</div></section></div></div>
+  <div class="setup-bottom"><div><h3>Already set up?</h3><p>Open your inbox to manage conversations and human handoffs.</p></div><button id="start-inbox" type="button">Go to inbox →</button></div>
+  <details class="setup-notes"><summary>How setup works</summary><p>Start by adding a device or mailbox, complete its supported connection flow, then choose or create a bot for that account. Saving a playbook does not by itself start AI replies. Connection status and bot readiness are shown separately.</p></details>
+ </section>
  <section class="view view-inbox" data-for="inbox" aria-label="Inbox">
   <aside class="inbox pane"><div class="pane-heading"><h2>Chats</h2><span class="tag" id="inbox-channel">All channels</span></div><label for="account-select">Phone or mailbox</label><select id="account-select"><option value="">Choose an account</option></select><div id="bot-list" class="list chips"></div><h2 class="sub">Conversations</h2><div id="conversation-list" class="list"></div><div id="staff-notice" class="notice" hidden>Readiness view only. Staff cannot create accounts, configure bots or queue messages here. Ask your administrator for access.</div></aside>
   <section class="thread" aria-label="Conversation"><div class="thread-heading"><span class="avatar" aria-hidden="true">w</span><div><h2 id="thread-title">A quieter place for every conversation</h2><p class="muted" id="thread-context">Select an account and bot to inspect local records.</p></div><span class="tag" id="thread-badge">Not connected</span></div><div id="handoff-bar"></div><div id="messages" class="messages" role="log" aria-label="Messages" aria-live="polite"><div class="empty"><span class="empty-mark" aria-hidden="true"></span><h2>All your channels. One workspace.</h2><p>Choose a phone or mailbox to see its conversations.</p><p class="muted">WhatsApp · Gmail · More channels coming soon</p></div></div><div id="composer-slot"></div></section>
  </section>
  <section class="view pane" data-for="handoffs" aria-label="Handoffs"><div class="pane-heading"><h2>Handoffs</h2><span class="tag">From the last team refresh</span></div><p class="muted">Conversations waiting for a person. Open one to claim, reply or resolve it in the inbox.</p><button type="button" id="refresh-handoffs">Refresh handoffs</button><div id="handoff-list" class="list"></div></section>
  <section class="view pane" data-for="customers" aria-label="Customers"><div id="customers-slot"></div></section>
- <section class="view pane" data-for="bots" aria-label="Bots"><div class="pane-heading"><h2>Bots</h2><span class="tag">Studio</span></div><p class="muted">Choose a bot to change its playbook and settings. A bot belongs to one phone or mailbox.</p><div id="studio" class="studio"></div><div id="bot-setup"></div><div id="bot-config-slot"></div></section>
+ <section class="view pane" data-for="bots" aria-label="Bots"><div class="pane-heading"><h2>Bot studio</h2><span class="tag">Voice · Sales · Service</span></div><p class="muted">Choose a device and bot. Build its voice, offers and sales playbook, then review AI, follow-up and handoff controls. Each bot stays separate.</p><div id="studio" class="studio"></div><div id="bot-setup"></div><div id="bot-config-slot"></div></section>
  <section class="view pane accounts" data-for="phones" aria-label="Phones and mailboxes"><div class="pane-heading"><h2>Phones &amp; mailboxes</h2><span class="tag">Workspace</span></div><p class="muted">Only accounts returned for your session.</p><div id="account-list" class="list"></div><div id="account-setup"></div><div id="connection-setup"></div><div class="readiness"><h2>Connection readiness</h2><p id="readiness">Not connected. Checking readiness…</p><p class="muted">Gmail requires explicit OAuth. No connection is inferred from your login.</p><p class="muted">Private setup is available only when enabled by the server.</p></div></section>
  <section class="view pane" data-for="channels" aria-label="Channels"><div class="pane-heading"><h2>Channels</h2><span class="tag">Wha Gwan engine</span></div><p class="muted">Live channels connect through private setup. The rest are not built yet and never claim a connection.</p><div id="channel-cards" class="cards"></div></section>
  <section class="view pane" data-for="settings" aria-label="Settings"><div class="pane-heading"><h2>Settings</h2><span class="tag">Setup</span></div><ol id="wizard" class="wizard"></ol><div id="settings-slot"></div></section>

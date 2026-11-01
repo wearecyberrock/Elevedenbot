@@ -15,7 +15,7 @@ after(async()=>{if(browser)await browser.close();if(fixture){const exit=new Prom
 async function page(who=''){
  const context=await browser.createBrowserContext();const p=await context.newPage();p.setDefaultTimeout(10000);
  await p.goto(info.origin+'/__fixture/login'+(who?'?'+who:''));await p.goto(info.origin+'/wahgwan');
- await p.waitForFunction(()=>document.body.dataset.ready==='true');return p;
+ await p.waitForFunction(()=>document.body.dataset.ready==='true');await p.click('#nav [data-view="inbox"]');return p;
 }
 // Owners pick from the composer select; staff pick from their assigned bot list.
 async function choose(p){await p.select('#account-select',info.cloud);if(await p.$('#bot-select'))await p.select('#bot-select',info.bot);else await p.click('#bot-list button');}
@@ -57,14 +57,14 @@ test('staff opens a transcript-free handoff and finds its resolved archive',asyn
  await owner.$eval('#conversation',e=>{e.value='no-transcript';e.dispatchEvent(new Event('change'));});
  await owner.type('#handoff-reason','Review without a local transcript');await mutation(owner,'#open-handoff');
  await refresh(staff);
- await staff.click('nav button[data-view="handoffs"]');
+ await staff.click('#nav-more summary');await staff.click('nav button[data-view="handoffs"]');
  await staff.waitForSelector('#handoff-list button');
  await staff.evaluate(()=>[...document.querySelectorAll('#handoff-list button')].find(b=>b.textContent.includes('no-transcript')).click());
  await staff.waitForSelector('#claim-handoff');
  assert.doesNotMatch(await staff.$eval('#messages',e=>e.textContent),/Synthetic support/,'does not show a different conversation');
  await staff.type('#handoff-reason','Taking this request');await mutation(staff,'#claim-handoff');
  await staff.type('#handoff-reason','Resolved offline');await mutation(staff,'#resolve-handoff');
- await staff.click('nav button[data-view="handoffs"]');
+ await staff.click('#nav-more summary');await staff.click('nav button[data-view="handoffs"]');
  await staff.select('#handoff-filter','resolved');
  await staff.waitForFunction(()=>[...document.querySelectorAll('#handoff-list button')].some(b=>b.textContent.includes('no-transcript')));
  assert.doesNotMatch(await staff.$eval('#handoff-list',e=>e.textContent),/Waiting \d/,'resolved work is not still waiting');
@@ -101,4 +101,24 @@ test('delayed canonical desk cannot repopulate handoffs after logout',async()=>{
  assert.equal(await p.$('#team-panel'),null);
  assert.equal(await p.$eval('#workspace',e=>e.hidden),true);
  await p.close();
+});
+test('sales studio persists a draft through real HTTP, reloads its fields and requires separate approval',async()=>{
+ const p=await page();try{
+  await choose(p);await p.click('#nav [data-view=bots]');await p.waitForSelector('#sales-builder');
+  const read=()=>p.evaluate(async id=>(await (await fetch('/assimilis-api/v1/wahgwan/bots/'+id+'/config')).json()).bot,info.bot);
+  const initial=await read();
+  await p.type('#sales-business','Fixture Services');await p.type('#sales-offers','Setup session | JMD 5000 | One-hour consultation');
+  p.on('dialog',d=>d.accept());await p.click('#sales-build');
+  const built=await p.$eval('#playbook-draft',e=>e.value);assert.match(built,/Fixture Services/);
+  await p.$eval('#bot-name',e=>{e.value='Fixture Sales Desk';});await p.click('#save-playbook');
+  await p.waitForSelector('#approve-playbook');const draft=await read();
+  assert.equal(draft.approved_version,initial.approved_version);assert.equal(draft.approved_playbook,initial.approved_playbook);assert.equal(draft.playbook,built);assert.equal(draft.label,'Fixture Sales Desk');
+  await p.reload();await p.waitForFunction(()=>document.body.dataset.ready==='true');await choose(p);await p.click('#nav [data-view=bots]');await p.waitForSelector('#sales-business');
+  assert.equal(await p.$eval('#sales-business',e=>e.value),'Fixture Services');
+  assert.equal(await p.$eval('#sales-offers',e=>e.value),'Setup session | JMD 5000 | One-hour consultation');
+  await p.click('#approve-playbook');await p.waitForFunction(()=>!document.querySelector('#approve-playbook'));
+  const approved=await read();assert.equal(approved.approved_playbook,built);assert.equal(approved.approved_version,draft.playbook_version);
+  await p.emulateMediaFeatures([{name:'prefers-color-scheme',value:'dark'},{name:'prefers-reduced-motion',value:'reduce'}]);
+  for(const width of [1440,390,320]){await p.setViewport({width,height:900});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await p.screenshot({path:'/root/workspace/wahgwan-flagship/sales-studio-'+width+'.png',fullPage:true});}
+ }finally{await p.close();}
 });

@@ -4,7 +4,7 @@ const {test, before, after, afterEach} = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
-const puppeteer = require('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer');
+const puppeteer = require(process.env.WAHGWAN_PUPPETEER||'/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer');
 // Test the checkout under review, never the live deploy tree.
 const root = require('node:path').join(__dirname, '..', 'deployment') + '/';
 let server, browser, origin;
@@ -15,10 +15,11 @@ before(async () => {
  server = http.createServer((req,res) => {
   const pathname = new URL(req.url, 'http://localhost').pathname;
   if (pathname === '/assimilis-login') {res.end('Fixture login'); return;}
-  const file = pathname === '/wahgwan' ? 'wahgwan.html' : pathname.slice(1);
-  if (!['wahgwan.html','wahgwan.css','wahgwan.js'].includes(file) || !fs.existsSync(root + file)) {res.writeHead(404);res.end('Not found');return;}
+  const file = pathname === '/wahgwan' ? 'wahgwan.html' : pathname==='/assimilis-help.css'?'help.css':pathname==='/assimilis-help.js'?'help.js':pathname.slice(1);
+  if (!['wahgwan.html','wahgwan.css','wahgwan.js','help.css','help.js'].includes(file) || !fs.existsSync(root + file)) {res.writeHead(404);res.end('Not found');return;}
+  res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
   res.setHeader('Content-Type', file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html');
-  res.end(fs.readFileSync(root + file));
+  let bytes=fs.readFileSync(root+file);if(file==='wahgwan.html'&&new URL(req.url,'http://localhost').searchParams.has('help'))bytes=Buffer.from(bytes.toString().replace('</head>','<link rel="stylesheet" href="/assimilis-help.css"><script defer src="/assimilis-help.js"></script></head>'));res.end(bytes);
  });
  await new Promise(r => server.listen(0,'127.0.0.1',r));
  origin = `http://127.0.0.1:${server.address().port}`;
@@ -35,7 +36,7 @@ async function fixture(options = {}) {
  await page.setRequestInterception(true);
  page.on('request', async req => {
   const url = new URL(req.url());
-  if(url.origin!==origin || (!url.pathname.startsWith('/assimilis-api/') && !['/wahgwan','/wahgwan.js','/wahgwan.css','/assimilis-login','/favicon.ico'].includes(url.pathname))) {unexpected.push(req.url());return req.abort();}
+  if(url.origin!==origin || (!url.pathname.startsWith('/assimilis-api/') && !['/wahgwan','/wahgwan.js','/wahgwan.css','/assimilis-help.css','/assimilis-help.js','/assimilis-login','/favicon.ico'].includes(url.pathname))) {unexpected.push(req.url());return req.abort();}
   if (!url.pathname.startsWith('/assimilis-api/')) return req.continue();
   const body = req.postData() ? JSON.parse(req.postData()) : null;
   calls.push({path:url.pathname, query:url.search, method:req.method(), body});
@@ -47,6 +48,7 @@ async function fixture(options = {}) {
   else if(options.failLogout && url.pathname.endsWith('/logout')) {status=503;data={error:'Logout fixture unavailable'};}
   else if(options.fail) {status=503;data={error:'Fixture unavailable'};}
   else if(options.rejectPost && body && !url.pathname.endsWith('/logout')) {status=options.rejectPost;data={error:'Fixture write rejected'};}
+  else if(url.pathname.endsWith('/credentials')&&options.credentials) data={credentials:options.credentials};
   else if(url.pathname.endsWith('/status')) data={status:{transports_active:0,customer_runtime_available:false,capacity:{max_accounts:64,max_bots:256,max_pending:256,max_payload_bytes:65536}}};
   else if(url.pathname.endsWith('/accounts')) {
    if(body) {const account={id:'new-account',...body,connection_status:'not_connected'};state.accounts.push(account);data={account};} else data={accounts:state.accounts};
@@ -81,12 +83,156 @@ async function fixture(options = {}) {
   try {await req.respond({status,contentType:'application/json',body:JSON.stringify(data)});} catch {}
  });
  await page.evaluateOnNewDocument(() => {localStorage.setItem('role','developer');localStorage.setItem('tenant_id','attacker-tenant');localStorage.setItem('isCreator','true');});
- await page.goto(origin + '/wahgwan?role=developer&tenant_id=attacker-tenant');
+ await page.goto(origin + '/wahgwan?role=developer&tenant_id=attacker-tenant'+(options.withHelp?'&help=1':''));
  return {page,calls,state};
 }
-async function ready(page) {await page.waitForFunction(() => document.body.dataset.ready === 'true', {timeout:5000});}
+async function ready(page) {await page.waitForFunction(() => document.body.dataset.ready === 'true', {timeout:5000});await go(page,'inbox');}
+test('setup-first landing gives device priority, bot customisation and honest local API disclosure',async()=>{
+ const {page,calls}=await fixture();try{
+  await page.waitForFunction(()=>document.body.dataset.ready==='true');
+  assert.equal(await page.evaluate(()=>document.body.dataset.view),'start');
+  for(const id of ['start-connect','start-bot','start-api'])assert.equal(await page.$eval('#'+id,e=>parseFloat(getComputedStyle(e).minHeight)>=44&&e.getBoundingClientRect().height>=43.99),true,id+' has a 44px minimum touch target');
+  await page.click('#start-api');
+  assert.match(await page.$eval('#local-api-info',e=>e.textContent),/not available/i);
+  assert.equal(calls.filter(c=>c.method==='POST').length,0);
+  await page.click('#start-connect');
+  assert.equal(await page.evaluate(()=>document.body.dataset.view),'phones');
+  assert.equal(await page.$eval('#account-setup details',e=>e.open),true);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'account-label');
+ }finally{await page.close();}
+});
+test('setup bot action guides empty workspaces and opens scoped creation for an existing device',async()=>{
+ for(const existing of [false,true]){
+  const {page,calls}=await fixture(existing?{accounts:sampleAccounts,bots:sampleBots}:{});try{
+   await page.waitForFunction(()=>document.body.dataset.ready==='true');await page.click('#start-bot');
+   assert.equal(await page.evaluate(()=>document.body.dataset.view),'bots');
+   if(existing){assert.equal(await page.$eval('#account-select',e=>e.value),'a');assert.equal(await page.$eval('#bot-setup details',e=>e.open),true);}
+   else assert.match(await page.$eval('#bot-start-note',e=>e.textContent),/Connect or select a device first/);
+   assert.equal(calls.filter(c=>c.method==='POST').length,0,'entry alone never creates or modifies a bot');
+  }finally{await page.close();}
+ }
+});
+for(const width of [1440,768,390,320])test(`setup website ${width}px scrolls naturally and has reachable navigation`,async()=>{
+ const {page}=await fixture({accounts:sampleAccounts,bots:sampleBots});try{
+  await page.setViewport({width,height:700});await page.emulateMediaFeatures([{name:'prefers-color-scheme',value:'dark'},{name:'prefers-reduced-motion',value:'reduce'}]);
+  await page.waitForFunction(()=>document.body.dataset.ready==='true');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(await page.$eval('body',e=>getComputedStyle(e).overflowY),'visible');
+  assert.equal(await page.$eval('.setup-page',e=>getComputedStyle(e).animationName),'none');
+  await page.screenshot({path:`${process.env.WAHGWAN_EVIDENCE||'/root/workspace'}/wahgwan-ui-${width}.png`,fullPage:true});
+  await page.focus('#nav-more summary');await page.keyboard.press('Enter');
+  assert.equal(await page.$eval('#nav-more',e=>e.open),true);
+  const bounds=await page.$eval('.nav-dropdown',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;});assert.equal(bounds,true);
+  await page.keyboard.press('Escape');assert.equal(await page.$eval('#nav-more',e=>e.open),false);
+  assert.equal(await page.evaluate(()=>document.activeElement===document.querySelector('#nav-more summary')),true);
+  await page.click('#nav-more summary');await page.click('.setup-heading');assert.equal(await page.$eval('#nav-more',e=>e.open),false);
+  await go(page,'inbox');await page.select('#account-select','a');await page.select('#bot-select','bot-a');await page.type('#draft','Keep my draft');
+  await go(page,'start');await page.click('#start-inbox');assert.equal(await page.$eval('#draft',e=>e.value),'Keep my draft');
+ }finally{await page.close();}
+});
+test('sales studio builds an editable Burmonte-method draft without activating or copying client facts',async()=>{
+ const {page,calls}=await fixture({accounts:sampleAccounts,bots:sampleBots});try{
+  await ready(page);await page.select('#account-select','a');await page.select('#bot-select','bot-a');await go(page,'bots');
+  await page.waitForSelector('#sales-builder');
+  await page.click('#sales-template');
+  assert.equal(await page.$eval('#sales-business',e=>e.value),'');
+  await page.type('#sales-business','Island Studio');await page.type('#sales-offers','Consultation | JMD 5000 | One-hour assessment');
+  await page.type('#sales-facts','Open Monday to Friday. No weekend appointments.');
+  await page.click('#sales-build');
+  const draft=await page.$eval('#playbook-draft',e=>e.value);
+  assert.match(draft,/Island Studio/);assert.match(draft,/JMD 5000/);assert.match(draft,/Answer.*first/i);assert.match(draft,/clear refusal/i);
+  assert.doesNotMatch(draft,/25,000|100,000|track\.deriv|NCB/);
+  assert.equal(calls.filter(c=>c.method==='POST').length,0,'template and preview are local edits, never implicit mutations');
+  await page.click('#save-playbook');await page.waitForFunction(()=>document.querySelector('#save-playbook')&&!document.querySelector('#save-playbook').disabled);
+  const proposal=calls.find(c=>c.path.endsWith('/playbook')&&c.body);assert.equal(proposal.body.playbook,draft);
+  assert.equal(calls.some(c=>c.path.endsWith('/approve')&&c.body),false);
+ }finally{await page.close();}
+});
+test('flagship design restores chat doodles and loads the verified Motion engine',async()=>{
+ const {page}=await fixture();try{await ready(page);assert.equal(await page.evaluate(()=>typeof window.Motion?.animate),'function');
+ assert.match(await page.$eval('.thread',e=>getComputedStyle(e,'::before').backgroundImage),/svg/);
+ await go(page,'start');assert.match(await page.$eval('.connect-panel',e=>getComputedStyle(e,'::before').backgroundImage),/svg/);
+ }finally{await page.close();}
+});
+test('failed provider-key write never announces success and always clears the secret field',async()=>{
+ const {page,calls}=await fixture({accounts:sampleAccounts,bots:sampleBots,credentials:[],rejectPost:503});try{
+  await ready(page);await page.select('#account-select','a');await page.select('#bot-select','bot-a');await go(page,'bots');await page.waitForSelector('#save-key');
+  await page.select('#bot-provider','openai');await page.type('#bot-key','sk-fixture-only-not-a-real-key');await page.click('#save-key');
+  await page.waitForFunction(()=>document.querySelector('#error').textContent.includes('Fixture write rejected'));
+  await page.waitForFunction(()=>document.querySelector('#save-key')&&!document.querySelector('#save-key').disabled);
+  assert.doesNotMatch(await page.$eval('#config-status',e=>e.textContent),/Key saved/);
+  assert.equal(await page.$eval('#bot-key',e=>e.value),'');
+  assert.equal(calls.filter(c=>c.path.endsWith('/credentials/openai')&&c.method==='POST').length,1);
+ }finally{await page.close();}
+});
+test('sales template import validates its schema, preserves bot scoping and makes no server writes',async()=>{
+ const dir=fs.mkdtempSync('/root/.hermes/cache/scratch/wahgwan-template-');const good=dir+'/good.json',bad=dir+'/bad.json';
+ fs.writeFileSync(good,JSON.stringify({version:1,kind:'wahgwan-sales-template',fields:{business:'Private fixture business',offers:'Session | USD 30 | Consultation'}}));
+ fs.writeFileSync(bad,JSON.stringify({version:1,kind:'wahgwan-sales-template',fields:{business:'Wrong business',api_key:'must-not-import'}}));
+ const {page,calls}=await fixture({accounts:sampleAccounts,bots:sampleBots});try{
+  await ready(page);await page.select('#account-select','a');await page.select('#bot-select','bot-a');await go(page,'bots');await page.waitForSelector('#sales-import');
+  page.on('dialog',d=>d.accept());await (await page.$('#sales-import')).uploadFile(good);await page.waitForFunction(()=>document.querySelector('#sales-business').value==='Private fixture business');
+  await (await page.$('#sales-import')).uploadFile(bad);await page.waitForFunction(()=>document.querySelector('#sales-status').textContent.includes('not imported'));
+  assert.equal(await page.$eval('#sales-business',e=>e.value),'Private fixture business');
+  await page.select('#studio-account','b');
+  await page.evaluate(()=>[...document.querySelectorAll('#studio article')].find(e=>e.textContent.includes('Mail desk')).querySelector('button').click());
+  await page.waitForSelector('#sales-business');assert.equal(await page.$eval('#sales-business',e=>e.value),'');
+  assert.equal(calls.filter(c=>c.method==='POST').length,0);
+ }finally{await page.close();fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('latest sales-template import wins when file reads finish out of order',async()=>{
+ const {page}=await fixture({accounts:sampleAccounts,bots:sampleBots});try{
+  await ready(page);await page.select('#account-select','a');await page.select('#bot-select','bot-a');await go(page,'bots');await page.waitForSelector('#sales-import');page.on('dialog',d=>d.accept());
+  await page.evaluate(()=>{const input=document.querySelector('#sales-import');const make=name=>JSON.stringify({version:1,kind:'wahgwan-sales-template',fields:{business:name,offers:'Call | USD 10 | Consultation'}});const first=new File([make('Older')],'a.json',{type:'application/json'});first.text=()=>new Promise(resolve=>window.releaseOlder=()=>resolve(make('Older')));Object.defineProperty(input,'files',{configurable:true,value:[first]});input.dispatchEvent(new Event('change'));const latest=new File([make('Latest')],'b.json',{type:'application/json'});Object.defineProperty(input,'files',{configurable:true,value:[latest]});input.dispatchEvent(new Event('change'));});
+  await page.waitForFunction(()=>document.querySelector('#sales-business').value==='Latest');await page.evaluate(()=>window.releaseOlder());await sleep(100);
+  assert.equal(await page.$eval('#sales-business',e=>e.value),'Latest');
+ }finally{await page.close();}
+});
+test('unrelated failed key saves preserve playbook and settings drafts',async()=>{
+ const {page}=await fixture({accounts:sampleAccounts,bots:sampleBots,credentials:[],rejectPost:503});try{
+  await ready(page);await page.select('#account-select','a');await page.select('#bot-select','bot-a');await go(page,'bots');await page.waitForSelector('#sales-builder');
+  await page.type('#sales-business','Draft Business');await page.type('#sales-offers','Call | USD 10 | Consultation');await page.click('#sales-build');const text=await page.$eval('#playbook-draft',e=>e.value);
+  await page.type('#bot-model','unsaved-model');await page.select('#bot-provider','openai');await page.type('#bot-key','sk-fixture-only');await page.click('#save-key');await page.waitForFunction(()=>document.querySelector('#config-status').textContent.includes('not confirmed'));
+  assert.equal(await page.$eval('#playbook-draft',e=>e.value),text);assert.equal(await page.$eval('#bot-model',e=>e.value),'unsaved-model');
+ }finally{await page.close();}
+});
+test('rebuilding confirms before replacing manual changes to a generated playbook',async()=>{
+ const {page}=await fixture({accounts:sampleAccounts,bots:sampleBots});try{
+  await ready(page);await page.select('#account-select','a');await page.select('#bot-select','bot-a');await go(page,'bots');await page.waitForSelector('#sales-builder');await page.type('#sales-business','Draft Business');await page.type('#sales-offers','Call | USD 10 | Consultation');await page.click('#sales-build');
+  await page.$eval('#playbook-draft',e=>{e.value='MANUAL CORRECTION\n'+e.value;e.dispatchEvent(new Event('input',{bubbles:true}));});const edited=await page.$eval('#playbook-draft',e=>e.value);let confirmations=0;page.on('dialog',d=>{confirmations++;return d.dismiss();});
+  await page.click('#sales-build');assert.equal(confirmations,1);assert.equal(await page.$eval('#playbook-draft',e=>e.value),edited);
+ }finally{await page.close();}
+});
+test('Motion view transitions settle, reduced motion cancels them, and inbox stays untransformed',async()=>{
+ const {page}=await fixture();try{
+  await ready(page);await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);await go(page,'start');
+  assert.equal(await page.evaluate(()=>document.body.dataset.motion),'motion-14.7.1');
+  await page.waitForFunction(()=>Math.abs(parseFloat(getComputedStyle(document.querySelector('[data-for=start]')).opacity)-1)<.001);
+  await go(page,'phones');await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);await sleep(100);
+  assert.equal(await page.$eval('[data-for=phones]',e=>getComputedStyle(e).opacity),'1');
+  await go(page,'inbox');assert.equal(await page.$eval('[data-for=inbox]',e=>getComputedStyle(e).transform),'none');
+  assert.equal(await page.evaluate(()=>document.getAnimations().filter(a=>a.playState==='running').length),0);
+ }finally{await page.close();}
+});
+test('sales template export downloads only the selected bot business fields',async()=>{
+ const dir=fs.mkdtempSync('/root/.hermes/cache/scratch/wahgwan-export-');const {page,calls}=await fixture({accounts:sampleAccounts,bots:sampleBots});try{
+  await ready(page);await page.select('#account-select','a');await page.select('#bot-select','bot-a');await go(page,'bots');await page.waitForSelector('#sales-business');await page.type('#sales-business','Export Fixture');
+  const session=await page.createCDPSession();await session.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:dir});await page.$eval('#sales-import',e=>{e.closest('details').open=true;});await page.click('#sales-export');
+  const file=dir+'/wahgwan-sales-template.json';for(let n=0;n<30&&!fs.existsSync(file);n++)await sleep(100);assert.equal(fs.existsSync(file),true);
+  const value=JSON.parse(fs.readFileSync(file,'utf8'));assert.deepEqual(Object.keys(value).sort(),['fields','kind','version']);assert.equal(value.fields.business,'Export Fixture');assert.equal(value.kind,'wahgwan-sales-template');assert.equal(value.version,1);
+  assert.equal(Object.keys(value.fields).some(k=>/key|token|account|history|conversation/i.test(k)),false);assert.equal(calls.filter(c=>c.method==='POST').length,0);
+ }finally{await page.close();fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('composed mobile shell with the production help widget keeps its dialog bounded and preserves drafts',async()=>{
+ const {page}=await fixture({accounts:sampleAccounts,bots:sampleBots,withHelp:true});try{
+  await page.setViewport({width:320,height:700});await ready(page);await page.select('#account-select','a');await page.select('#bot-select','bot-a');await page.type('#draft','Preserve this customer reply');
+  await page.waitForSelector('#assimilis-help-open');await page.click('#assimilis-help-open');
+  assert.equal(await page.$eval('#assimilis-help-dialog',e=>e.open),true);assert.equal(await page.$eval('#assimilis-help-dialog',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}),true);
+  await page.click('#assimilis-help-close');assert.equal(await page.$eval('#draft',e=>e.value),'Preserve this customer reply');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ }finally{await page.close();}
+});
 // Views are real navigation: open the one a step needs, the way a person would.
-async function go(page,view) {await page.click('#nav [data-view="'+view+'"]');await page.waitForFunction(v=>document.body.dataset.view===v,{},view);}
+async function go(page,view) {const selector='#nav [data-view="'+view+'"]';if(await page.$eval(selector,e=>!!e.closest('details')))await page.$eval('#nav-more',e=>{e.open=true;});await page.click(selector);await page.waitForFunction(v=>document.body.dataset.view===v,{},view);}
 
 test('metadata setup creates scoped accounts and bots, then queues a local record without delivery claims', async () => {
  const {page,calls} = await fixture();
@@ -446,9 +592,9 @@ test('staged routes that answer 404 hide their panels instead of showing an erro
 });
 for(const [role,views] of [
  ['staff',['inbox','handoffs']],
- ['client',['inbox','handoffs','customers','bots','phones','channels','settings']],
- ['admin',['inbox','handoffs','customers','bots','phones','channels','settings','system']],
- ['developer',['inbox','handoffs','customers','bots','phones','channels','settings','system']],
+ ['client',['start','phones','bots','inbox','handoffs','customers','channels','settings']],
+ ['admin',['start','phones','bots','inbox','handoffs','customers','channels','settings','system']],
+ ['developer',['start','phones','bots','inbox','handoffs','customers','channels','settings','system']],
 ])test(`${role} menu shows only the views its role allows`,async()=>{
  const user={id:role+'-1',username:role,role,enabled:true,status:'Display label',tenant_id:'t'};
  const {page,calls}=await fixture({user,accounts:sampleAccounts,bots:sampleBots,system:{tenants:[],totals:{},daily:[]}});

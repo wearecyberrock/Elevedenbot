@@ -19,6 +19,7 @@ async function page(width=1440,height=900){
  const errors=[];p.on('pageerror',e=>errors.push(e.message));p.errors=errors;
  await p.goto(info.origin+'/__fixture/login');await p.goto(info.origin+'/wahgwan');
  await p.waitForFunction(()=>document.body.dataset.ready==='true');
+ await p.click('#nav [data-view=inbox]');
  await p.select('#account-select',info.account);
  await p.waitForFunction(()=>document.body.dataset.live==='true'&&document.querySelectorAll('#conversation-list .chat-row').length>=2);
  return p;
@@ -137,8 +138,10 @@ test('bot settings save fallbacks and the testing number list',async()=>{
  await p.select('#bot-fallback-provider-0','anthropic');await p.type('#bot-fallback-model-0','claude-haiku-4-5');
  await p.type('#bot-test-numbers','+18768127690');
  await p.click('#save-settings');
- await p.waitForFunction(()=>document.querySelector('#bot-fallback-model-0')?.value==='claude-haiku-4-5'&&document.querySelector('#bot-test-numbers')?.value==='+18768127690',{timeout:8000});
+ await p.waitForFunction(()=>document.querySelector('#save-settings')?.disabled===false&&document.querySelector('#bot-fallback-model-0')?.value==='claude-haiku-4-5'&&document.querySelector('#bot-test-numbers')?.value==='+18768127690',{timeout:8000});
  assert.equal(await p.$eval('#bot-fallback-provider-1',e=>e.value),'');
+ const persisted=await p.evaluate(async id=>(await (await fetch('/assimilis-api/v1/wahgwan/bots/'+id+'/config')).json()).bot,info.bot);
+ assert.deepEqual(persisted.fallbacks,[{provider:'anthropic',model:'claude-haiku-4-5'}]);assert.equal(persisted.reply_only_to[0],await p.$eval('#bot-test-numbers',e=>e.value));
  await p.close();
 });
 
@@ -207,7 +210,7 @@ test('dashboard Connect: integrations map, Google Bridge setup and creator-saved
  const creator = await browser.createBrowserContext().then(c => c.newPage()); creator.setDefaultTimeout(8000);
  await creator.goto(info.origin + '/__fixture/login-creator'); await creator.goto(info.origin + '/wahgwan');
  await creator.waitForFunction(() => document.body.dataset.ready === 'true');
- await creator.click('#nav [data-view=system]'); await creator.waitForSelector('#google-client-form');
+ await creator.click('#nav-more summary');await creator.click('#nav [data-view=system]'); await creator.waitForSelector('#google-client-form');
  await creator.type('#google-client-id', '123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com');
  await creator.type('#google-client-secret', 'GOCSPX-fixture-secret-value-0001');
  await creator.click('#google-client-form button[type=submit]');
