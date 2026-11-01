@@ -110,16 +110,41 @@ Completed.
 Files:
 - controlplane/assimilis.py
 
-### Stage 7: Runtime Integration (next mandatory layer)
-In progress / next.
+### Stage 7: Runtime Integration
+Completed (2026-11-01, branch assimilis/os-prime).
 
-This is the step that makes the memory stack live in the app.
+- Every workspace agent turn selects the confirmed memories that match the message, compacts
+  them and adds them to the system prompt (controlplane/assimilis_memory.py, wahgwan_link.agent_turn).
+- The agent proposes memories in ```remember blocks (Assimilis Memory Language, guide:
+  organelle/channels/wahgwan/link/skills/assimilis/memory/SKILL.md). Proposals wait for the person;
+  duplicates merge; secrets are refused; #always pins a standing instruction.
+- Live routes: /v1/assimilis/memory (list, add, keep, forget) and /v1/assimilis/memory/trace.
+- Visible proof of working: Wha Gwan > Memory (kept, waiting, live trace) and a "Memory" note in the
+  dashboard chat under each question and answer (Retrieving · Compacting · Assimilating).
+- The owner's own Hermes (/assimilis/ main chat, WhatsApp self chat, gateway) uses the same creator
+  memory through a Hermes memory provider (controlplane/hermes_plugins/assimilis), which asks the
+  accounts service on its root-only socket (/run/assimilis-wahgwan-link/memory.sock). The main chat
+  shows "Memory · Retrieving · Compacting · Assimilating" in the live turn when memory was used, and a
+  ```remember block shows as a Memory note. Turn on with controlplane/install_owner_memory.sh.
 
-Planned work:
-- attach Assimilis to live API routes
-- expose /v1/assimilis/memory and /v1/assimilis/trace endpoints
-- add session and task-specific memory selection
-- show memory lifecycle in UI/controlplane
+#### Two memories, one rule
+| | Assimilis memory | Hermes memory (MEMORY.md, USER.md) |
+|---|---|---|
+| holds | facts about the person, the business, people, decisions, standing instructions | the agent's own notepad: how this server and its tools work |
+| who sees it | every agent of that workspace (Wha Gwan, WhatsApp line, owner's main chat) | only the owner's Hermes |
+| how it is used | recalled per message (only what matches, plus #always) | always in the system prompt (small, about 3,500 characters) |
+| who writes | the agent proposes in a remember block; the person keeps or forgets | the agent writes directly with its memory tool |
+| proof | trace on the Memory page and the Memory strip in chat | none |
+
+Hermes profile notes (memory tool, target "user") are about the person, so they are also proposed to
+Assimilis memory. Notepad entries (target "memory") stay in Hermes.
+
+Not built yet (next stages):
+- contradiction detection (only exact duplicates merge today)
+- memory_graph relations in the live path (the graph module exists but turns do not use it)
+- Vigil as a separate verification service and REA (repo understanding) as layers
+- memory steps in the main chat are shown live only (they are not saved with the reply)
+- the Obsidian vault as the live memory store (assimilis-memory/PLAN.md on main)
 
 ## What Has Been Implemented So Far
 
@@ -161,8 +186,8 @@ This is the foundation of the Assimilis Agent OS Prime direction.
 
 ## Status Summary
 
-Status: Core memory OS foundation complete.
-Next required milestone: runtime integration and trace UI exposure.
+Status: Stages 1 to 7 complete; memory is live in every workspace agent turn, with a visible trace.
+Next: contradictions, graph relations in the live path, Vigil and REA layers, and the live Obsidian vault.
 
 ---
 
