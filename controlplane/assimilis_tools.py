@@ -59,7 +59,7 @@ OPTIONAL_SKILLS = (
     'mcp/mcporter',
 )
 # Assimilis's own skills, shipped in this repo (organelle/channels/wahgwan/link/skills/<name>).
-ASSIMILIS_SKILLS = ('assimilis/google-bridge',)
+ASSIMILIS_SKILLS = ('assimilis/google-bridge', 'assimilis/memory')
 
 MAX_MCP = 20
 MCP_NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,31}')

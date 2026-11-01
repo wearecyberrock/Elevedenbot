@@ -518,7 +518,23 @@ SOFTWARE.
   }
   right.append(trace.events.length ? steps : el('p', 'No steps yet. They appear as your agent works.', 'muted'));
   const layout = el('div', undefined, 'memory-layout'); layout.append(left, right);
-  box.replaceChildren(stats, layout);
+  box.replaceChildren(stats, layout, memoryGuide());
+ }
+ // The Assimilis Memory Language in plain words, for the person (the agent has the same guide as a skill).
+ function memoryGuide() {
+  const guide = el('details', undefined, 'memory-guide'); guide.id = 'memory-guide';
+  guide.append(el('summary', 'How memory works'));
+  const steps = [
+   ['You teach it', 'Add a fact above, or just tell your agent in chat (“we deliver on Fridays”). The agent proposes it as a memory.'],
+   ['You decide', 'Proposals wait here under “Waiting for you”. Keep the ones that are right; forget the rest. Your agent only relies on kept memories.'],
+   ['It recalls', 'Before each answer, Assimilis picks the kept memories that match your message, shortens them, and gives them to the agent. In chat you see a “Memory” note: Retrieving · Compacting · Assimilating.'],
+   ['Pins and tags', 'A memory tagged #always is given on every answer (good for standing instructions). Other #tags help group them.'],
+   ['Never secrets', 'Passwords, keys and card numbers are refused. Duplicates are merged into one memory.']];
+  const list = el('ol');
+  for (const [title, text] of steps) {const item = el('li'); item.append(el('strong', title + '. '), text); list.append(item);}
+  const syntax = el('pre'); syntax.textContent = '```remember\nPrices are quoted in JMD. #always #pricing\nDeliveries go out on Fridays. #delivery\n```';
+  guide.append(list, el('p', 'This is how your agent writes a memory proposal at the end of a reply (you never see the block itself):', 'muted'), syntax);
+  return guide;
  }
  function memoryList(items, waiting) {
   const list = el('ul', undefined, 'memory-list');

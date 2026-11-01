@@ -70,6 +70,9 @@ class LinkedMethods:
         db.execute('''CREATE TABLE IF NOT EXISTS agent_messages (
             seq INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL,
             files TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL, source TEXT NOT NULL, at REAL NOT NULL)''')
+        # The memory steps (retrieving, compacting, assimilating, …) shown beside a message.
+        if 'memory' not in {r[1] for r in db.execute('PRAGMA table_info(agent_messages)')}:
+            db.execute("ALTER TABLE agent_messages ADD COLUMN memory TEXT NOT NULL DEFAULT '[]'")
         db.execute('''CREATE TABLE IF NOT EXISTS owner_requests (
             id TEXT PRIMARY KEY, scope TEXT NOT NULL, account_id TEXT NOT NULL, text TEXT NOT NULL,
             status TEXT NOT NULL, created_at REAL NOT NULL, decided_at REAL, decided_by TEXT)''')
@@ -397,7 +400,7 @@ class LinkedMethods:
             scopes = sorted({r[0] for r in db.execute('SELECT scope FROM accounts')} | {r[0] for r in db.execute('SELECT scope FROM agent_settings')})
             return [dict(self._agent_settings(db, scope), scope=scope) for scope in scopes]
 
-    def add_agent_message(self, scope, role, text, *, files=(), status='done', source='web', clear_confirmation=False):
+    def add_agent_message(self, scope, role, text, *, files=(), status='done', source='web', clear_confirmation=False, memory=()):
         """Trusted: the engine records the conversation with a workspace's agent."""
         if role not in ('user', 'assistant') or source not in ('web', 'whatsapp', 'schedule', 'chatgpt'):
             raise ValueError('Invalid agent message')
@@ -405,8 +408,9 @@ class LinkedMethods:
             if clear_confirmation:
                 db.execute('DELETE FROM owner_chat_confirmations WHERE scope=? AND source=? AND conversation=?',
                            (scope, source, 'agent'))
-            cursor = db.execute('INSERT INTO agent_messages(scope,role,text,files,status,source,at) VALUES (?,?,?,?,?,?,?)',
-                                (scope, role, str(text)[:20000], json.dumps(list(files)[:20]), status, source, time.time()))
+            steps = [dict(stage=str(m.get('stage'))[:24], message=str(m.get('message'))[:200]) for m in list(memory)[:12] if isinstance(m, dict)]
+            cursor = db.execute('INSERT INTO agent_messages(scope,role,text,files,status,source,at,memory) VALUES (?,?,?,?,?,?,?,?)',
+                                (scope, role, str(text)[:20000], json.dumps(list(files)[:20]), status, source, time.time(), json.dumps(steps)))
             return cursor.lastrowid
 
     def agent_history(self, scope, limit=20):
@@ -419,9 +423,10 @@ class LinkedMethods:
         scope = self._scope(actor)
         with self._tx() as db:
             self._dispatch_scope(actor, scope)
-            rows = db.execute('SELECT seq,role,text,files,status,source,at FROM agent_messages WHERE scope=? AND seq>? ORDER BY seq DESC LIMIT 200',
+            rows = db.execute('SELECT seq,role,text,files,status,source,at,memory FROM agent_messages WHERE scope=? AND seq>? ORDER BY seq DESC LIMIT 200',
                               (scope, after)).fetchall()
-        return [dict(seq=q, role=r, text=t, files=json.loads(f), status=st, source=so, at=a) for q, r, t, f, st, so, a in reversed(rows)]
+        return [dict(seq=q, role=r, text=t, files=json.loads(f), status=st, source=so, at=a, memory=json.loads(mem or '[]'))
+                for q, r, t, f, st, so, a, mem in reversed(rows)]
 
     # Schedules: at a set time, ask the workspace's Assimilis something, or send a WhatsApp message.
 

@@ -874,6 +874,10 @@ class AgentTests(LinkEngineTests):
         system = [m for m in fake.inferred if m['type'] == 'agent_turn'][0]['job']['system']
         self.assertIn('Deliveries to Portmore go out on Fridays', system)
         self.assertNotIn('invoices in JMD', system, 'an unconfirmed candidate never reaches the model')
+        asked = [m for m in self.hub.agent_messages(self.client) if m['role'] == 'user'][-1]
+        self.assertIn('assimilating', [step['stage'] for step in asked['memory']], 'the chat shows the memory at work')
+        replied = [m for m in self.hub.agent_messages(self.client) if m['text'] == 'Noted.'][0]
+        self.assertTrue(replied['memory'][0]['message'].startswith('Proposed to remember'))
         self.service.agent_response(self.client, 'POST', 'memory/%s/keep' % candidate['id'], {}, {})
         self.assertEqual(len(self.service.agent_response(self.client, 'GET', 'memory', {}, {})[1]['memory']['facts']), 2)
         stages = self.service.agent_response(self.client, 'GET', 'memory/trace', {}, {})[1]['trace']['stages']

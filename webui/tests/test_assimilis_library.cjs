@@ -99,7 +99,7 @@ test('Library is a full page with group tabs, adds any file and writes a linked 
   await page.click('.rail [data-open-library]');
   await page.waitForSelector('.as-library-card');
   assert.ok(await page.$eval('#assimilisLibrary',e=>{const r=e.getBoundingClientRect();return r.width>=innerWidth-1&&r.height>=innerHeight-1;}),'the Library fills the screen like a page');
-  assert.deepEqual(await page.$$eval('[data-library-tab]',ts=>ts.map(t=>t.textContent)),['All files','Images','Documents','Skills','Burmonte']);
+  assert.deepEqual(await page.$$eval('[data-library-tab]',ts=>ts.map(t=>t.textContent)),['All files','Images','Audio & video','Documents','Skills','Burmonte']);
   await page.select('[data-library-group]','Burmonte');
   const input=await page.$('[data-library-file]');
   const file=path.join(fs.mkdtempSync('/tmp/library-upload-'),'Price list 2026.pdf');fs.writeFileSync(file,'%PDF-1.4 fixture');
@@ -130,6 +130,24 @@ test('Library is a full page with group tabs, adds any file and writes a linked 
   await page.click('[data-library-tab="skills"]');
   assert.deepEqual(await page.$$eval('.as-library-card h3',h=>h.map(e=>e.textContent)),['scrolcraft']);
   assert.equal(await page.$('.as-library-card a[download]'),null,'a skill folder has no single file to download');
+  // A whole folder keeps its structure and becomes a group; audio and video play in place.
+  const folder=path.join(path.dirname(file),'Shoot 1');fs.mkdirSync(path.join(folder,'raw'),{recursive:true});
+  fs.writeFileSync(path.join(folder,'intro.mp3'),'ID3 fixture');fs.writeFileSync(path.join(folder,'raw','clip.mp4'),'mp4 fixture');
+  await page.click('[data-library-tab="all"]');
+  assert.equal(await page.$eval('[data-library-folder]',i=>i.webkitdirectory),true,'Add folder picks whole folders');
+  // Headless Chrome cannot pick a folder, so give the files their folder paths as the folder picker would.
+  await page.select('[data-library-group]','');
+  // Swap in a fresh file input so only the folder-path upload below runs.
+  await page.$eval('[data-library-file]',input=>{const twin=input.cloneNode();twin.id='folder-twin';twin.removeAttribute('data-library-file');input.after(twin);});
+  await (await page.$('#folder-twin')).uploadFile(path.join(folder,'intro.mp3'),path.join(folder,'raw','clip.mp4'));
+  await page.$eval('#folder-twin',twin=>{const target=document.querySelector('[data-library-folder]');Object.defineProperty(target,'files',{value:twin.files,configurable:true});});
+  await page.$eval('[data-library-folder]',input=>{for(const f of input.files)Object.defineProperty(f,'webkitRelativePath',{value:f.name==='intro.mp3'?'Shoot 1/intro.mp3':'Shoot 1/raw/clip.mp4'});input.dispatchEvent(new Event('change'));});
+  for(let i=0;i<100&&index.items.filter(x=>x.group==='Shoot 1').length<2;i++)await new Promise(r=>setTimeout(r,50));
+  await page.waitForFunction(()=>document.querySelectorAll('.as-library-card').length>=5,{timeout:5000});
+  const folderItems=index.items.filter(i=>i.group==='Shoot 1');
+  assert.deepEqual(folderItems.map(i=>i.path).sort(),['.assimilis-library/assets/Shoot-1/intro.mp3','.assimilis-library/assets/Shoot-1/raw/clip.mp4']);
+  await page.click('[data-library-tab="media"]');
+  assert.equal(await page.$$eval('.as-library-card audio, .as-library-card video',m=>m.length),2);
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

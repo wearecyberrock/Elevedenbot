@@ -75,6 +75,17 @@
   } catch (error) {report(error);}
   clearTimeout(timer); if (waiting && document.body.dataset.view === 'chat') timer = setTimeout(() => loadChat(), 2500);
  }
+ const MEMORY_LABELS = {retrieval: 'Retrieving', compacting: 'Compacting', merging: 'Merging', verification: 'Verifying', assimilating: 'Assimilating', thinking: 'Thinking', forgetting: 'Forgetting'};
+ function memorySteps(steps, extra = '') {
+  const box = el('details', undefined, 'memory-steps ' + extra);
+  const stages = [...new Set(steps.map(step => MEMORY_LABELS[step.stage] || step.stage))];
+  const summary = el('summary'); summary.append(el('span', 'Memory', 'memory-steps-title'), ' ' + stages.join(' · '));
+  const list = el('ol');
+  for (const step of steps) {const item = el('li'); item.dataset.stage = step.stage; item.append(el('strong', MEMORY_LABELS[step.stage] || step.stage), ' ' + step.message); list.append(item);}
+  const link = el('a', 'Open memory ↗'); link.href = '/wahgwan#memory'; link.target = '_blank'; link.rel = 'noopener';
+  box.append(summary, list, link);
+  return box;
+ }
  function renderChat() {
   const log = $('agent-log'); const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80; log.replaceChildren();
   if (!messages.length) {
@@ -89,9 +100,13 @@
   const visible = messages.filter(m => !query || String(m.text).toLocaleLowerCase().includes(query));
   if (query && !visible.length) log.append(el('p', 'No matching messages.', 'muted'));
   for (const m of visible) {
-   const bubble = el('div', undefined, 'message ' + (m.role === 'user' ? 'out' : 'in')); bubble.append(el('div', m.text, 'text'));
+   const bubble = el('div', undefined, 'message ' + (m.role === 'user' ? 'out' : 'in'));
+   if (m.role !== 'user' && (m.memory || []).length) bubble.append(memorySteps(m.memory));
+   bubble.append(el('div', m.text, 'text'));
    for (const name of m.files || []) bubble.append(fileDownload(name, 'file'));
    log.append(bubble);
+   // What the memory did for this question, shown in the thinking area under it.
+   if (m.role === 'user' && (m.memory || []).some(step => step.stage === 'assimilating' || step.stage === 'compacting')) log.append(memorySteps(m.memory, 'thinking-memory'));
   }
   const files = $('workspace-files'); files.replaceChildren();
   for (const name of new Set(messages.flatMap(m => m.files || []))) files.append(fileDownload(name, 'workspace-file'));

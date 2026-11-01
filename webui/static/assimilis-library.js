@@ -6,6 +6,8 @@
   const IMAGES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
   // randomUUID exists only on secure pages; getRandomValues works everywhere.
   const SKILL_MIME = 'application/x-assimilis-skill';
+  const MAX_BYTES = 50 * 1024 * 1024;
+  const MEDIA = /^(audio|video)\//;
   // Skills: a zip or .skill bundle, or a lone SKILL.md (any *skill*.md).
   const isSkill = name => /\.(zip|skill)$/i.test(name) || /skill[^/]*\.md$/i.test(name);
   const newId = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -40,7 +42,7 @@
     const refresh = button('Refresh', () => load());
     const done = button('Close', close);
     header.append(title, refresh, done);
-    const note = el('p', 'Your designs, not just downloads. Select approved images, save a Brand Context, then reuse its visual identity in chat.', 'as-library-note');
+    const note = el('p', 'Your designs and files: images, documents, audio, video, whole folders and skills. Drop them here or use Add files / Add folder. Each file is linked into your memory vault.', 'as-library-note');
     const search = el('input'); search.type = 'search'; search.placeholder = 'Search your files…'; search.setAttribute('aria-label', 'Search Library');
     const status = el('p', 'Loading your Library…', 'as-library-status'); status.setAttribute('role', 'status');
     const body = el('div', null, 'as-library-body');
@@ -51,7 +53,10 @@
     const picker = el('input'); picker.type = 'file'; picker.multiple = true; picker.hidden = true; picker.setAttribute('data-library-file', '');
     const groupPick = el('select'); groupPick.setAttribute('aria-label', 'Group for new files'); groupPick.setAttribute('data-library-group', '');
     const addFiles = button('Add files', () => picker.click()); addFiles.setAttribute('data-library-add', '');
-    const uploader = el('div', null, 'as-library-upload'); uploader.append(groupPick, addFiles, picker);
+    const folderPicker = el('input'); folderPicker.type = 'file'; folderPicker.multiple = true; folderPicker.hidden = true;
+    folderPicker.webkitdirectory = true; folderPicker.setAttribute('data-library-folder', '');
+    const addFolder = button('Add folder', () => folderPicker.click()); addFolder.setAttribute('data-library-add-folder', '');
+    const uploader = el('div', null, 'as-library-upload'); uploader.append(groupPick, addFiles, addFolder, picker, folderPicker);
     const tools = el('div', null, 'as-library-tools'); tools.append(search, uploader);
     pop.append(header, note, tools, tabs, status, body);
     let items = [], sid = sessionId(), generation = 0;
@@ -111,7 +116,7 @@
     function drawTabs() {
       const groups = design?.groups?.() || [];
       const extra = [...new Set(items.filter(i => i.kind !== 'skill').map(i => i.group).filter(g => typeof g === 'string' && g && !groups.some(x => x.label === g)))];
-      const all = [['all', 'All files'], ['images', 'Images'], ['documents', 'Documents'], ['skills', 'Skills'], ...groups.map(g => [g.id, g.label]), ...extra.map(g => ['group:' + g, g])];
+      const all = [['all', 'All files'], ['images', 'Images'], ['media', 'Audio & video'], ['documents', 'Documents'], ['skills', 'Skills'], ...groups.map(g => [g.id, g.label]), ...extra.map(g => ['group:' + g, g])];
       if (!all.some(([id]) => id === tab)) tab = 'all';
       tabs.replaceChildren(...all.map(([id, label]) => {
         const t = button(label, () => { tab = id; draw(); }); t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', String(id === tab)); t.dataset.libraryTab = id; return t;
@@ -128,10 +133,15 @@
       const added = [];
       try {
         for (const file of files) {
-          if (file.size > 25 * 1024 * 1024) { status.textContent = file.name + ' is over 25 MB and was skipped.'; continue; }
+          if (file.size > MAX_BYTES) { status.textContent = file.name + ' is over 50 MB and was skipped.'; continue; }
+          // A file from a folder keeps its folders: assets/<folder>/<sub>/<file>; the folder names its group.
+          const folders = (file.webkitRelativePath || file.relativePath || '').split('/').slice(0, -1)
+            .map(part => part.replace(/[^a-zA-Z0-9_.-]+/g, '-').replace(/^[-.]+/, '').slice(0, 60)).filter(Boolean).slice(0, 6);
+          const where = folders.length ? '/' + folders.join('/') : '';
+          const fileGroup = group || ((file.webkitRelativePath || file.relativePath || '').split('/').length > 1 ? (file.webkitRelativePath || file.relativePath).split('/')[0].slice(0, 60) : '');
           status.textContent = 'Adding ' + file.name + '…';
           const safe = file.name.replace(/[^a-zA-Z0-9_.-]+/g, '-').replace(/^[-.]+/, '').slice(-120) || 'file';
-          if (isSkill(file.name)) {
+          if (isSkill(file.name) && !where) {
             // A skill (zip, .skill bundle or SKILL.md) lands in its own folder for Assimilis to assimilate.
             const stem = safe.replace(/\.(skill|zip|md)$/i, '') || 'skill';
             const name = /\.md$/i.test(safe) ? 'SKILL.md' : stem + '.zip';
@@ -141,11 +151,11 @@
             continue;
           }
           if (/\.(tar|tgz|gz|bz2|xz|tbz2|txz)$/i.test(file.name)) { status.textContent = file.name + ': archives are not added; upload the files inside, or a .zip skill.'; continue; }
-          const saved = await send('api/workspace/upload', new File([file], safe, { type: file.type }), '.assimilis-library/assets');
+          const saved = await send('api/workspace/upload', new File([file], safe, { type: file.type }), '.assimilis-library/assets' + where);
           const stem = saved.filename.replace(/\.[^.]+$/, '');
           added.push({ id: newId(), title: file.name.replace(/\.[^.]+$/, '') || stem, filename: saved.filename,
-            path: '.assimilis-library/assets/' + saved.filename, mime: file.type || saved.mime || 'application/octet-stream',
-            ...(group ? { group } : {}), added_at: new Date().toISOString(), source: 'upload' });
+            path: '.assimilis-library/assets' + where + '/' + saved.filename, mime: file.type || saved.mime || 'application/octet-stream',
+            ...(fileGroup ? { group: fileGroup } : {}), added_at: new Date().toISOString(), source: 'upload' });
         }
         if (!added.length) return;
         await writeIndex(added);
@@ -184,14 +194,41 @@
         item.kind === 'skill' ? 'Skill folder: `' + item.path + '` (waiting to be assimilated into Assimilis)' : IMAGES.has(item.mime) ? '![[' + item.filename + ']]' : 'File: `' + item.path + '`', ''].join('\n');
     }
     picker.addEventListener('change', () => upload([...picker.files]));
+    folderPicker.addEventListener('change', () => { upload([...folderPicker.files]).finally(() => { folderPicker.value = ''; }); });
+    // Drag files or whole folders onto the Library.
+    async function dropped(entry, prefix, out) {
+      if (out.length >= 500) return;
+      if (entry.isFile) {
+        const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+        if (prefix) Object.defineProperty(file, 'relativePath', { value: prefix + file.name });
+        out.push(file);
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        for (;;) {
+          const batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+          if (!batch.length) break;
+          for (const child of batch) await dropped(child, prefix + entry.name + '/', out);
+        }
+      }
+    }
+    pop.addEventListener('dragover', e => { e.preventDefault(); pop.dataset.dropping = 'true'; });
+    pop.addEventListener('dragleave', e => { if (e.target === pop) delete pop.dataset.dropping; });
+    pop.addEventListener('drop', async e => {
+      e.preventDefault(); delete pop.dataset.dropping;
+      const entries = [...(e.dataTransfer.items || [])].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
+      const files = [];
+      if (entries.length) for (const entry of entries) await dropped(entry, '', files);
+      else files.push(...e.dataTransfer.files);
+      upload(files);
+    });
     function draw() {
       if (sessionId() !== sid) { load(); return; }
       body.replaceChildren(); search.hidden = false;
       drawTabs();
       const group = (design?.groups?.() || []).find(g => g.id === tab);
       const filtered = items.filter(item => (item.title + ' ' + item.filename).toLowerCase().includes(search.value.toLowerCase()))
-        .filter(item => tab === 'all' || (tab === 'images' ? IMAGES.has(item.mime) : tab === 'documents' ? !IMAGES.has(item.mime) && item.kind !== 'skill'
-          : tab === 'skills' ? item.kind === 'skill'
+        .filter(item => tab === 'all' || (tab === 'images' ? IMAGES.has(item.mime) : tab === 'documents' ? !IMAGES.has(item.mime) && !MEDIA.test(item.mime) && item.kind !== 'skill'
+          : tab === 'skills' ? item.kind === 'skill' : tab === 'media' ? MEDIA.test(item.mime)
           : group ? group.refs.has(item.id) || item.group === group.label : item.group === tab.slice(6)));
       status.textContent = filtered.length ? `${filtered.length} file${filtered.length === 1 ? '' : 's'}` : 'No files found. Finished files appear here after publishing.';
       const grid = el('div', null, 'as-library-grid');
@@ -203,6 +240,9 @@
           const p = button('', () => preview(item)); p.dataset.libraryPreview = ''; p.setAttribute('aria-label', 'Preview ' + item.title);
           const img = el('img'); img.src = fileURL(item.path, sid); img.alt = item.title; img.loading = 'eager';
           p.append(img); card.append(p);
+        } else if (MEDIA.test(item.mime)) {
+          const player = el(item.mime.startsWith('video/') ? 'video' : 'audio'); player.controls = true; player.preload = 'metadata';
+          player.src = fileURL(item.path, sid); player.className = 'as-library-media'; player.setAttribute('aria-label', item.title); card.append(player);
         } else card.append(el('div', item.kind === 'skill' ? 'SKILL' : item.mime === 'application/zip' ? 'ZIP · All panels' : (item.filename.split('.').pop() || 'File').toUpperCase().slice(0, 6), 'as-library-filetype'));
         card.append(el('h3', item.title), el('p', item.filename, 'as-library-filename'));
         if (item.group) card.append(el('p', item.group, 'as-library-group'));
@@ -234,7 +274,8 @@
         const index = JSON.parse(data.content);
         if (index.version !== 1 || !Array.isArray(index.items)) throw new Error('Invalid Library index.');
         items = index.items.filter(item => typeof item.title === 'string' && typeof item.filename === 'string' &&
-          typeof item.path === 'string' && (/^\.assimilis-library\/assets\/[a-zA-Z0-9_.-]+$/.test(item.path) ||
+          typeof item.path === 'string' && ((/^\.assimilis-library\/assets\/(?:[a-zA-Z0-9_.-]+\/){0,6}[a-zA-Z0-9_.-]+$/.test(item.path)
+          && !item.path.split('/').slice(1).some(part => part === '.' || part === '..')) ||
           (item.kind === 'skill' && /^\.assimilis-library\/skills\/[a-zA-Z0-9_.-]+$/.test(item.path)))).slice(0, 500);
         design?.refresh(items);
         draw();

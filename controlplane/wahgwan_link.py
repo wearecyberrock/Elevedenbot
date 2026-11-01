@@ -427,7 +427,9 @@ class LinkService:
         if not attempts:
             raise ValueError('Choose a provider and model and save its API key first')
         history = self.hub.agent_history(scope)
-        self.hub.add_agent_message(scope, 'user', text, source=source)
+        tenant = self.tenant_id(scope)
+        remembered, memory_steps = self.memory.recall_steps(tenant, text)
+        self.hub.add_agent_message(scope, 'user', text, source=source, memory=memory_steps)
         with self.channel_lock:
             channel = self.agents_channel
         if not channel:
@@ -438,9 +440,7 @@ class LinkService:
         hes_context = self.hes_context(actor) if hes and self.hes else ''
         if hes_context:
             system += '\n\n' + hes_context
-        tenant = self.tenant_id(scope)
         system += '\n\n' + assimilis_memory.PROMPT
-        remembered = self.memory.recall(tenant, text)
         if remembered:
             system += '\n\n' + remembered
         tool_env = self.store.tool_env(actor['id'])
@@ -466,9 +466,10 @@ class LinkService:
         if job.get('hes') or '```hes' in text:
             # Always strip the block; apply it only for a turn that carried the HES contract.
             text = self.hes_reply({'id': job['hes']}, text, 'agent_client') if job.get('hes') else self._hes_strip(text)
+        steps = []
         if job.get('tenant') and '```remember' in text:
-            text = self.memory.learn(job['tenant'], text)
-        self.hub.add_agent_message(job['scope'], 'assistant', text, files=files, source=job['source'], clear_confirmation=True)
+            text, steps = self.memory.learn_steps(job['tenant'], text)
+        self.hub.add_agent_message(job['scope'], 'assistant', text, files=files, source=job['source'], clear_confirmation=True, memory=steps)
         if job.get('notify'):
             job['notify'](text, files)
 

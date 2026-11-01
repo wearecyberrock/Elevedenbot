@@ -54,3 +54,6 @@
 .as-library .as-library-tabs button[aria-selected="true"]{color:var(--text,#ece4e6);box-shadow:inset 0 -2px var(--accent,#ff1f3d);background:transparent}
 .as-library-group{display:inline-block;margin:-8px 0 12px;font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--border2,#5a2632);color:var(--muted,#a39aa6)}
 @media(max-width:640px){.as-library{width:100vw;height:100dvh;padding:14px}.as-library-tools{flex-wrap:wrap}.as-library-upload{width:100%}.as-library-upload select{flex:1;max-width:none}}
+.as-library-media{display:block;width:100%;border-radius:7px;background:#000}
+video.as-library-media{height:150px;object-fit:contain}
+.as-library[data-dropping="true"]{outline:3px dashed var(--accent,#ff1f3d);outline-offset:-12px}

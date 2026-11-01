@@ -33,6 +33,7 @@ STOP = frozenset('about after again also because been before being both could do
                  'make more most much need only other over really same should some such than that their them then there these '
                  'they this those through very want what when where which while will with would your yours please thanks'.split())
 SECRET = re.compile(r'(?i)\b(?:sk-|sk_|ghp_|xox[abp]-|AIza)[A-Za-z0-9_-]{6,}|\b[A-Za-z0-9_+/=-]{40,}\b|\bpassword\s*[:=]')
+TAG = re.compile(r'\s#([a-z0-9-]{1,24})\s*$')
 REMEMBER = re.compile(r'```remember[ \t]*\n(.*?)```', re.S)
 
 
@@ -89,6 +90,10 @@ class WorkspaceMemory:
 
     def recall(self, tenant, text, *, limit=RECALL):
         """Trusted facts that share words with this turn, compacted for the prompt. Returns '' when none match."""
+        return self.recall_steps(tenant, text, limit=limit)[0]
+
+    def recall_steps(self, tenant, text, *, limit=RECALL):
+        """(prompt block, steps): the steps are what the chat shows while the agent thinks."""
         with self.lock:
             registry, trace = self._registry(tenant), MemoryTrace(tenant)
             terms = words(text)
@@ -105,14 +110,16 @@ class WorkspaceMemory:
             chosen = [entry[-1] for entry in sorted(scored, key=lambda e: e[:3], reverse=True)[:limit]]
             if not chosen:
                 self._log(tenant, trace)
-                return ''
+                return '', self._steps(trace)
             compact = self.compactor.compact_items(chosen)
             before = sum(len(i.content) for i in chosen)
             lines = [self.compactor.compact_text(c['content']) for c in compact]
             trace.compacting(message='Shortened the chosen memories to fit the prompt', items=len(lines),
                              chars_before=before, chars_after=sum(len(l) for l in lines))
+            trace.assimilating(message='Used %d remembered fact%s in this answer' % (len(lines), '' if len(lines) == 1 else 's'), items=len(lines))
             self._log(tenant, trace)
-            return 'What you remember about this workspace (confirmed by the person):\n' + '\n'.join('- ' + l for l in lines)
+            return ('What you remember about this workspace (confirmed by the person):\n' + '\n'.join('- ' + l for l in lines),
+                    self._steps(trace))
 
     def add(self, tenant, content, *, source, trusted, tags=()):
         """Add a memory, merging with an identical one. Trusted memories are assimilated; others wait as candidates."""
@@ -179,18 +186,37 @@ class WorkspaceMemory:
 
     def learn(self, tenant, reply):
         """Strip ```remember blocks from an agent reply and store each line as a candidate."""
+        return self.learn_steps(tenant, reply)[0]
+
+    def learn_steps(self, tenant, reply):
+        """(reply without remember blocks, steps shown with the reply)."""
         found = REMEMBER.findall(reply or '')
         if not found:
-            return reply
+            return reply, []
+        steps = []
         for block in found:
             for line in block.splitlines():
                 line = line.strip().lstrip('-* ').strip()
+                # Trailing #tags (Assimilis Memory Language); #always pins the fact to every turn.
+                tags = []
+                while True:
+                    m = TAG.search(line)
+                    if not m:
+                        break
+                    tags.insert(0, m.group(1)); line = line[:m.start()].rstrip()
                 if 3 <= len(line) <= MAX_CHARS:
                     try:
-                        self.add(tenant, line, source='agent', trusted=False)
+                        item = self.add(tenant, line, source='agent', trusted=False, tags=tags)
                     except ValueError:
-                        break
-        return REMEMBER.sub('', reply).strip()
+                        steps.append(dict(stage='verification', message='Refused a memory that looked like a secret or was too long'))
+                        continue
+                    steps.append(dict(stage='assimilating' if item['kept'] else 'thinking',
+                                      message=('Kept: ' if item['kept'] else 'Proposed to remember (waiting for you): ') + item['content'][:120]))
+        return REMEMBER.sub('', reply).strip(), steps[:12]
+
+    @staticmethod
+    def _steps(trace):
+        return [dict(stage=e.stage, message=e.message) for e in trace.events]
 
     # Views.
 
@@ -217,7 +243,9 @@ class WorkspaceMemory:
         return dict(events=events[::-1], stages=stages)
 
 
-PROMPT = ('You have a long-term memory for this workspace. When the person tells you something worth keeping '
-          '(a preference, a fact about their business, a standing instruction), add it at the end of your reply as:\n'
-          '```remember\none short fact per line\n```\n'
-          'The person sees these and confirms them before you rely on them. Never put secrets, keys or passwords in memory.')
+PROMPT = ('You have a long-term memory for this workspace (Assimilis Memory Language; the "memory" skill has the full guide). '
+          'When the person tells you something worth keeping (a preference, a fact about their business, a standing '
+          'instruction), add it at the end of your reply as:\n'
+          '```remember\none short fact per line #optional-tag\n```\n'
+          'Add #always to a standing instruction that applies to every reply. The person confirms each memory before '
+          'you rely on it. Never put secrets, keys or passwords in memory.')

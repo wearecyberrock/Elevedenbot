@@ -436,3 +436,6 @@ body[data-view=channel] .view[data-for=channel],body[data-view=tools] .view[data
  .nav-more{position:static;flex:none;margin-left:0}
  .nav-dropdown{position:fixed;right:12px;top:var(--nav-drop-top,120px)}
 }
+.memory-guide{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+.memory-guide summary{cursor:pointer;font-weight:600}.memory-guide ol{padding-left:20px;display:grid;gap:8px;margin:12px 0;font-size:13px;line-height:1.6}
+.memory-guide pre{background:var(--raised);border-radius:8px;padding:12px;font-size:12px;overflow-x:auto;white-space:pre-wrap}
