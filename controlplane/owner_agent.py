@@ -110,6 +110,19 @@ def owner_turn(request, workdir):
     return dict(ok=False, error='; '.join(failures)[:400])
 
 
+def owner_media(request):
+    """Fixed tool-free native image reader; never a caller-selected executable/path."""
+    try:
+        done=subprocess.run(['/opt/assimilis-wahgwan-hermes/bin/python','-I','-B',str(Path(__file__).with_name('owner_media.py'))],
+            input=json.dumps(request.get('media')),capture_output=True,text=True,timeout=100,
+            env={'PATH':'/usr/bin:/bin','HOME':'/root','HERMES_HOME':'/root/.hermes','PYTHONDONTWRITEBYTECODE':'1'})
+        if done.returncode!=0:return dict(ok=False,error='Image reader unavailable')
+        result=json.loads(done.stdout)
+        return result if isinstance(result,dict) else dict(ok=False,error='Invalid image result')
+    except Exception:
+        return dict(ok=False,error='Image reader unavailable')
+
+
 def customer_turn(request, workdir, empty_mcp):
     history = '\n'.join('%s: %s' % ('Customer' if m['role'] == 'user' else 'You', m['text'][:800])
                         for m in request.get('messages', [])[:-1][-12:])
@@ -143,6 +156,7 @@ def serve(path):
             try:
                 kind = message.get('type')
                 result = (owner_turn(message, workdir) if kind == 'owner_turn'
+                          else owner_media(message) if kind == 'owner_media'
                           else customer_turn(message, workdir, empty_mcp) if kind == 'customer_turn'
                           else dict(ok=False, error='unknown request'))
             except Exception as error:  # never let one request kill the bridge

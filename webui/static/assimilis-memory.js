@@ -76,7 +76,7 @@
    }else{
     body.append(node('h3','Coordination · canonical Angel board'));
     scoped('coordination',generation);
-    card('Independent native Kanban','Native Kanban is a separate store, not the Coordination authority. No Angel records are migrated into it.','Open independent Kanban',()=>native('kanban'),'kanban');
+    card('Separate Workboard','Workboard is a separate store, not the Coordination authority. No Angel records are migrated into it.','Open Workboard',()=>native('kanban'),'kanban');
     card('Current work','The current session’s task list remains separate from scheduled jobs and persistent task-board records.','Open current task list',()=>native('todos'),'todos');
     card('Scheduled work','Use the existing scheduler and its existing permissions rather than another Angel timer. Opening this does not run a job.','Open schedules',()=>native('tasks'),'tasks');
     body.append(node('p','Local Angel claims use a file lock, not fenced leases. Reviews and proposal approvals are different: this adapter never deploys or approves code proposals. Snapshot metadata excludes task titles, details, logs, messages and shared memory.','as-memory-note'));

@@ -19,6 +19,7 @@ async function page(width=1440,height=900){
  const errors=[];p.on('pageerror',e=>errors.push(e.message));p.errors=errors;
  await p.goto(info.origin+'/__fixture/login');await p.goto(info.origin+'/wahgwan');
  await p.waitForFunction(()=>document.body.dataset.ready==='true');
+ await p.click('#nav [data-view=inbox]');
  await p.select('#account-select',info.account);
  await p.waitForFunction(()=>document.body.dataset.live==='true'&&document.querySelectorAll('#conversation-list .chat-row').length>=2);
  return p;
@@ -137,8 +138,10 @@ test('bot settings save fallbacks and the testing number list',async()=>{
  await p.select('#bot-fallback-provider-0','anthropic');await p.type('#bot-fallback-model-0','claude-haiku-4-5');
  await p.type('#bot-test-numbers','+18768127690');
  await p.click('#save-settings');
- await p.waitForFunction(()=>document.querySelector('#bot-fallback-model-0')?.value==='claude-haiku-4-5'&&document.querySelector('#bot-test-numbers')?.value==='+18768127690',{timeout:8000});
+ await p.waitForFunction(()=>document.querySelector('#save-settings')?.disabled===false&&document.querySelector('#bot-fallback-model-0')?.value==='claude-haiku-4-5'&&document.querySelector('#bot-test-numbers')?.value==='+18768127690',{timeout:8000});
  assert.equal(await p.$eval('#bot-fallback-provider-1',e=>e.value),'');
+ const persisted=await p.evaluate(async id=>(await (await fetch('/assimilis-api/v1/wahgwan/bots/'+id+'/config')).json()).bot,info.bot);
+ assert.deepEqual(persisted.fallbacks,[{provider:'anthropic',model:'claude-haiku-4-5'}]);assert.equal(persisted.reply_only_to[0],await p.$eval('#bot-test-numbers',e=>e.value));
  await p.close();
 });
 
@@ -167,7 +170,7 @@ test('dashboard chat: nothing is sent until a model is chosen, with a clear mess
  await p.type('#agent-text', 'Make me a spending sheet'); await p.keyboard.press('Enter');
  await p.waitForFunction(() => /Nothing was sent/.test(document.querySelector('#agent-note').textContent));
  assert.equal(await p.$$eval('#agent-log .message', es => es.length), 0);
- await p.click('#nav [data-view=model]');
+ await p.click('#dashboard-model');
  await p.waitForSelector('#model-form');
  await p.select('#agent-provider', 'chatgpt');
  assert.equal(await p.$eval('#agent-model', e => e.value), 'gpt-6.1-sol', 'a sensible model is suggested');
@@ -185,7 +188,7 @@ test('dashboard: tool key never shown again, MCP server, schedule and payment li
  await p.click('#tool-list [data-tool=AGENTMAIL_API_KEY] button');
  await p.waitForFunction(() => /Saved/.test(document.querySelector('#tool-list [data-tool=AGENTMAIL_API_KEY]').textContent));
  assert.doesNotMatch(await p.content(), /am_fixture_browser_key/);
- await p.click('#nav [data-view=mcp]');
+ await p.click('#dashboard-mcp');
  await p.type('#mcp-name', 'everything'); await p.select('#mcp-kind', 'npm'); await p.type('#mcp-target', '@modelcontextprotocol/server-everything');
  await p.click('#mcp-form button[type=submit]');
  await p.waitForFunction(() => /npm @modelcontextprotocol\/server-everything/.test(document.querySelector('#mcp-list').textContent));
@@ -207,7 +210,7 @@ test('dashboard Connect: integrations map, Google Bridge setup and creator-saved
  const creator = await browser.createBrowserContext().then(c => c.newPage()); creator.setDefaultTimeout(8000);
  await creator.goto(info.origin + '/__fixture/login-creator'); await creator.goto(info.origin + '/wahgwan');
  await creator.waitForFunction(() => document.body.dataset.ready === 'true');
- await creator.click('#nav [data-view=system]'); await creator.waitForSelector('#google-client-form');
+ await creator.click('#nav-more summary');await creator.click('#nav [data-view=system]'); await creator.waitForSelector('#google-client-form');
  await creator.type('#google-client-id', '123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com');
  await creator.type('#google-client-secret', 'GOCSPX-fixture-secret-value-0001');
  await creator.click('#google-client-form button[type=submit]');
@@ -245,4 +248,39 @@ test('dashboard Connect: integrations map, Google Bridge setup and creator-saved
  await p.waitForFunction(() => /too short/.test(document.querySelector('#error').textContent));
  assert.equal(saves.length, 2, 'a too-short secret is never saved');
  await p.close();
+});
+
+test('AI model keeps several keys per provider, Memory keeps facts, and every connection has its own section and inbox',async()=>{
+ const context=await browser.createBrowserContext();const p=await context.newPage();p.setDefaultTimeout(8000);await p.setViewport({width:1280,height:900});
+ const errors=[];p.on('pageerror',e=>errors.push(e.message));
+ try{
+  await p.goto(info.origin+'/__fixture/login');await p.goto(info.origin+'/wahgwan#ai');
+  await p.waitForSelector('.ai-provider[data-provider=gemini] form');
+  for(const [label,key] of [['Work','gm-fixture-work-0001'],['Home','gm-fixture-home-0001']]){
+   await p.waitForSelector('.ai-provider[data-provider=gemini] form button:not(:disabled)');
+   await p.type('.ai-provider[data-provider=gemini] input:not([type=password])',label);
+   await p.type('.ai-provider[data-provider=gemini] input[type=password]',key);
+   await p.click('.ai-provider[data-provider=gemini] form button');
+   await p.waitForFunction(l=>[...document.querySelectorAll('.ai-provider[data-provider=gemini] .ai-key-label')].some(e=>e.textContent===l),{},label);
+  }
+  assert.equal(await p.$eval('.ai-provider[data-provider=gemini] .ai-in-use',e=>e.closest('li').querySelector('.ai-key-label').textContent),'Work');
+  await p.evaluate(()=>[...document.querySelectorAll('.ai-provider[data-provider=gemini] li')].find(li=>li.textContent.includes('Home')).querySelector('button').click());
+  await p.waitForFunction(()=>document.querySelector('.ai-provider[data-provider=gemini] .ai-in-use')?.closest('li').textContent.includes('Home'));
+  assert.doesNotMatch(await p.$eval('#ai-setup',e=>e.textContent),/gm-fixture/);
+  await p.click('#nav [data-view=memory]');await p.waitForSelector('#memory-text');
+  await p.type('#memory-text','Orders over 5000 JMD ship free');await p.click('#memory-add button');
+  await p.waitForFunction(()=>document.querySelector('.memory-list')?.textContent.includes('Orders over 5000 JMD ship free'));
+  assert.match(await p.$eval('.trace-chips',e=>e.textContent),/Assimilating/);
+  await p.click('#nav [data-view=start]');await p.waitForSelector('.connection-block[data-connection=clawlink]');
+  assert.ok(await p.$('.connection-block[data-connection=composio] .connection-hero h3'));
+  await p.evaluate(()=>document.querySelector('.connection-block[data-connection=clawlink] .connection-steps .setup-action:last-child button').click());
+  await p.waitForSelector('.channel-pane');
+  assert.match(await p.$eval('.channel-head h2',e=>e.textContent),/ClawLink inbox/);
+  await p.click('#nav [data-view=tools]');await p.waitForSelector('#mcp-add');
+  await p.type('#mcp-name','notes');await p.type('#mcp-target','https://mcp.example.test/sse');await p.type('#mcp-key','mcp-fixture-secret-1');
+  await p.click('#mcp-add .primary');
+  await p.waitForFunction(()=>document.querySelector('.tools-list')?.textContent.includes('Key linked'));
+  assert.doesNotMatch(await p.$eval('#tools-board',e=>e.textContent),/mcp-fixture-secret/);
+  assert.deepEqual(errors,[]);
+ }finally{await context.close();}
 });

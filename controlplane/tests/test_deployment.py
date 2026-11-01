@@ -40,7 +40,7 @@ class DeploymentTests(unittest.TestCase):
    self.assertTrue(cookie.startswith('__Host-assimilis_creator='))
    self.assertEqual(request('GET','/v1/me',cookie=cookie)[1]['user']['role'],'developer')
    self.assertEqual(request('GET','/v1/credentials',cookie=cookie)[0],200)
-   self.assertEqual(request('GET','/v1/users',cookie=cookie)[0],404)
+   self.assertEqual(request('GET','/v1/users',cookie=cookie)[0],200)
    self.assertEqual(request('POST','/v1/contexts',cookie=cookie)[0],404)
    self.assertEqual(request('POST','/v1/logout',cookie=cookie)[1]['trusted_logout_url'],'/assimilis-login')
    self.assertEqual(request('GET','/v1/me',cookie=cookie)[0],401)

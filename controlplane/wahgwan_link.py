@@ -30,15 +30,22 @@ from engine import commands, pipeline  # noqa: E402
 # HES (organelle/hes) is imported only where it is used, so the link runs without it.
 sys.path.append(str(Path(__file__).resolve().parents[1] / 'organelle'))
 import assimilis_tools  # noqa: E402
+import assimilis_memory  # noqa: E402
+from assimilis_memory import WorkspaceMemory  # noqa: E402
+from storage import PROVIDERS  # noqa: E402
 
 log = logging.getLogger('wahgwan.link')
 MAX_LINE = 2 * 1024 * 1024
+MAX_MEMORY_LINE = 256 * 1024  # one owner memory request (a reply with its remember block)
 SEND_TIMEOUT = 45
 INFER_TIMEOUT = 150   # Hermes may try a main provider and two fallbacks
 OWNER_TIMEOUT = 600   # Hermes, agy and Claude Code in turn
 CLIENT_MARK = 'Wha Gwan · '
 # HES (Human Efficiency System) pings and replies; never read back in as the owner's own words.
 HES_MARK = '[HES] '
+HES_VAPID_KEY = Path(os.environ.get('ASSIMILIS_HES_VAPID_KEY', '/var/lib/assimilis-controlplane/hes-vapid.pem'))
+HES_PUSH_PAYLOAD = json.dumps({'title': 'HES reminder', 'body': 'You have a new personal reminder. Open HES to view it.',
+                               'tag': 'hes-alarm', 'requireInteraction': True}).encode()
 HES_PENDING_TTL = 900
 # "I'm going to stop drinking soda", "I ran 3km": life, not a system request. Such turns stay act=False.
 HES_PERSONAL = re.compile(r"(?i)^\s*(?:i|i'm|im|i've|ive|i'll|ill|i'd|me|my|today i|just|going to|gonna|want to)\b")
@@ -193,7 +200,7 @@ class Channel:
                     message = json.loads(line)
                     if not isinstance(message, dict) or not isinstance(message.get('type'), str):
                         raise ValueError('Malformed link message')
-                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] in ('inferred', 'owner_done', 'media_done', 'agent_file_done', 'google_done', 'chatgpt_done', 'clawlink_done') else None
+                    reply = message.get('op') if message['type'] == 'sent' else message.get('req') if message['type'] in ('inferred', 'owner_done', 'media_done', 'agent_file_done', 'google_done', 'chatgpt_done', 'clawlink_done', 'send_email_done', 'web_push_done') else None
                     if reply is not None:
                         box = self.waiters.get(reply)
                         if box:
@@ -219,7 +226,7 @@ class Channel:
 
 class LinkService:
     def __init__(self, store, hub, *, socket_path, link_uid, owner_socket_path=None, owner_uid=0, agents_socket_path=None,
-                 workers=4, poll=1.0, hes=None):
+                 memory_socket_path=None, workers=4, poll=1.0, hes=None, memory=None):
         self.store, self.hub = store, hub
         # HES life stats (organelle/hes HesStore): passive signals, [HES] replies, pings.
         self.hes = hes
@@ -231,6 +238,8 @@ class LinkService:
         self.owner_socket_path, self.owner_uid = (Path(owner_socket_path) if owner_socket_path else None), owner_uid
         # AssimilisParallel (root) connects here to run each workspace's own agent.
         self.agents_socket_path = Path(agents_socket_path) if agents_socket_path else None
+        # The owner's own Hermes (main chat, self chat) asks for the creator's memory here, as owner_uid.
+        self.memory_socket_path = Path(memory_socket_path) if memory_socket_path else None
         self.channel = self.owner_channel = self.agents_channel = None
         self.agent_jobs = {}
         self.google_pending = {}
@@ -247,6 +256,8 @@ class LinkService:
         self.own_sends = {}
         self.engines = {}
         self.follow_lock = threading.Lock()
+        # Assimilis Agent OS Prime: each workspace's long-term memory and its visible trace.
+        self.memory = memory if memory is not None else WorkspaceMemory(Path(store.root) / 'memory')
 
     # Lifecycle.
 
@@ -280,11 +291,14 @@ class LinkService:
         self.listener = self._listen(self.socket_path)
         self.owner_listener = self._listen(self.owner_socket_path) if self.owner_socket_path else None
         self.agents_listener = self._listen(self.agents_socket_path) if self.agents_socket_path else None
+        self.memory_listener = self._listen(self.memory_socket_path) if self.memory_socket_path else None
         targets = [self._accept, self._send_loop] + [self._work] * self.workers
         if self.owner_listener:
             targets.append(self._accept_owner)
         if self.agents_listener:
             targets.append(self._accept_agents)
+        if self.memory_listener:
+            targets.append(self._accept_memory)
         self.threads = [threading.Thread(target=target, daemon=True, name='wahgwan-' + target.__name__) for target in targets]
         for thread in self.threads:
             thread.start()
@@ -292,7 +306,8 @@ class LinkService:
 
     def close(self):
         self.stop_event.set()
-        for listener in (getattr(self, 'listener', None), getattr(self, 'owner_listener', None), getattr(self, 'agents_listener', None)):
+        for listener in (getattr(self, 'listener', None), getattr(self, 'owner_listener', None), getattr(self, 'agents_listener', None),
+                         getattr(self, 'memory_listener', None)):
             try:
                 # shutdown wakes a thread blocked in accept(); close alone does not.
                 listener.shutdown(socket.SHUT_RDWR)
@@ -359,6 +374,53 @@ class LinkService:
             if old:
                 old.close()
 
+    def _accept_memory(self):
+        while not self.stop_event.is_set():
+            try:
+                sock, _ = self.memory_listener.accept()
+            except OSError:
+                return
+            uid = struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+            if uid != self.owner_uid:
+                log.warning('refused owner memory connection from uid %d', uid)
+                sock.close()
+                continue
+            threading.Thread(target=self._memory_connection, args=(sock,), daemon=True, name='wahgwan-memory').start()
+
+    def _memory_connection(self, sock):
+        """One request line, one answer line, then close."""
+        with sock:
+            sock.settimeout(10)
+            try:
+                buffer = b''
+                while b'\n' not in buffer and len(buffer) <= MAX_MEMORY_LINE:
+                    chunk = sock.recv(65536)
+                    if not chunk:
+                        return
+                    buffer += chunk
+                try:
+                    message = json.loads(buffer.split(b'\n', 1)[0])
+                    result = self.owner_memory(message) if isinstance(message, dict) else dict(ok=False, error='invalid request')
+                except (ValueError, LookupError, PermissionError) as error:
+                    result = dict(ok=False, error=str(error)[:200] or type(error).__name__)
+                sock.sendall(json.dumps(result).encode() + b'\n')
+            except OSError:
+                pass
+
+    def owner_memory(self, message):
+        """The creator's workspace memory, for the owner's own Hermes (the same memory as their Wha Gwan agent)."""
+        tenant = self.tenant_id(self.hub._scope({'id': self.store.creator_id}))
+        op, text = message.get('op'), message.get('text')
+        if op == 'recall' and isinstance(text, str):
+            block, steps = self.memory.recall_steps(tenant, text[:8000])
+            return dict(ok=True, block=block, steps=steps, count=sum(1 for line in block.splitlines() if line.startswith('- ')))
+        if op == 'learn' and isinstance(text, str):
+            return dict(ok=True, steps=self.memory.learn_steps(tenant, text[:MAX_MEMORY_LINE])[1])
+        if op == 'propose' and isinstance(text, str):
+            tags = message.get('tags') if isinstance(message.get('tags'), list) else []
+            return dict(ok=True, memory=self.memory.add(tenant, text, source='hermes', trusted=False, tags=tags))
+        return dict(ok=False, error='op must be recall, learn or propose')
+
     def _agents_closed(self, channel):
         with self.channel_lock:
             if self.agents_channel is channel:
@@ -421,8 +483,10 @@ class LinkService:
         if not attempts:
             raise ValueError('Choose a provider and model and save its API key first')
         history = self.hub.agent_history(scope)
+        tenant = self.tenant_id(scope)
+        remembered, memory_steps = self.memory.recall_steps(tenant, text)
         first = source in ('web', 'whatsapp') and not self.hub.agent_started(scope)
-        self.hub.add_agent_message(scope, 'user', text, source=source)
+        self.hub.add_agent_message(scope, 'user', text, source=source, memory=memory_steps)
         if first:
             # The first message in a workspace: say how it is protected and what it can do, before the reply.
             self.hub.add_agent_message(scope, 'assistant', assimilis_tools.WELCOME, status='done', source=source)
@@ -440,16 +504,20 @@ class LinkService:
         hes_context = self.hes_context(actor) if hes and self.hes else ''
         if hes_context:
             system += '\n\n' + hes_context
+        system += '\n\n' + assimilis_memory.PROMPT
+        if remembered:
+            system += '\n\n' + remembered
+        tool_env = self.store.tool_env(actor['id'])
         job = dict(provider=primary['provider'], model=primary['model'], key=primary['key'], fallbacks=fallbacks,
                    toolsets=settings['toolsets'], system=system, history=history,
                    text=text, identity=self.tenant_id(scope), max_iterations=12,
                    # This person's tool keys (AgentMail, fal.ai, Notion, …), the workspace's MCP servers and the
                    # Hermes optional skills Assimilis adds: they exist only inside this sandboxed run.
-                   tool_env=self.store.tool_env(actor['id']), optional_skills=list(assimilis_tools.OPTIONAL_SKILLS),
+                   tool_env=tool_env, optional_skills=list(assimilis_tools.OPTIONAL_SKILLS),
                    assimilis_skills=list(assimilis_tools.ASSIMILIS_SKILLS),
-                   mcp_servers=assimilis_tools.hermes_mcp_config(settings.get('mcp_servers') or {}))
+                   mcp_servers=assimilis_tools.hermes_mcp_config(settings.get('mcp_servers') or {}, tool_env))
         req = secrets.token_hex(12)
-        self.agent_jobs[req] = dict(scope=scope, source=source, notify=notify, at=time.time(),
+        self.agent_jobs[req] = dict(scope=scope, tenant=tenant, source=source, notify=notify, at=time.time(),
                                     hes=actor['id'] if hes_context else None)
         channel.send(dict(type='agent_turn', req=req, tenant=self.tenant_id(scope), job=job))
         return req
@@ -462,7 +530,10 @@ class LinkService:
         if job.get('hes') or '```hes' in text:
             # Always strip the block; apply it only for a turn that carried the HES contract.
             text = self.hes_reply({'id': job['hes']}, text, 'agent_client') if job.get('hes') else self._hes_strip(text)
-        self.hub.add_agent_message(job['scope'], 'assistant', text, files=files, source=job['source'], clear_confirmation=True)
+        steps = []
+        if job.get('tenant') and '```remember' in text:
+            text, steps = self.memory.learn_steps(job['tenant'], text)
+        self.hub.add_agent_message(job['scope'], 'assistant', text, files=files, source=job['source'], clear_confirmation=True, memory=steps)
         if job.get('notify'):
             job['notify'](text, files)
 
@@ -604,12 +675,12 @@ class LinkService:
         return 200, {'client': dict(configured=bool(client), client_id=(client or {}).get('client_id'),
                                     redirect_uri=GOOGLE_REDIRECT, origin=GOOGLE_ORIGIN)}
 
-    def runner(self, kind, actor, **extra):
+    def runner(self, kind, actor, timeout=30, **extra):
         with self.channel_lock:
             channel = self.agents_channel
         if not channel:
             raise LookupError('Assimilis is offline')
-        return channel.request(dict(extra, type=kind, tenant=self.tenant_id(self.hub._scope(actor))), 'req', 30)
+        return channel.request(dict(extra, type=kind, tenant=self.tenant_id(self.hub._scope(actor))), 'req', timeout)
 
     def google_response(self, actor, method, action, body):
         import base64
@@ -660,12 +731,57 @@ class LinkService:
             return 200, {'google': dict(configured=True, connected=False, scopes=[])}
         return 404, {'error': 'not_found'}
 
+    def memory_response(self, actor, method, action, body):
+        """/v1/assimilis/memory: what this workspace's agent remembers, and the trace of how."""
+        tenant = self.tenant_id(self.hub._scope(actor))
+        if action == '' and method == 'GET':
+            return 200, {'memory': self.memory.items(tenant), 'trace': self.memory.trace(tenant)}
+        if action == 'trace' and method == 'GET':
+            return 200, {'trace': self.memory.trace(tenant)}
+        if action == '' and method == 'POST':
+            if not isinstance(body, dict) or not {'content'} <= set(body) <= {'content', 'tags'}:
+                raise ValueError('Content required')
+            return 201, {'memory': self.memory.add(tenant, body['content'], source='person', trusted=True,
+                                                   tags=body.get('tags') if isinstance(body.get('tags'), list) else ())}
+        parts = action.split('/')
+        if len(parts) == 2 and method == 'POST' and re.fullmatch(r'mem-[0-9a-f]{12}', parts[0]):
+            if parts[1] == 'keep':
+                return 200, {'memory': self.memory.keep(tenant, parts[0])}
+            if parts[1] == 'forget':
+                return 200, {'memory': self.memory.forget(tenant, parts[0])}
+        return 404, {'error': 'not_found'}
+
+    def keys_response(self, actor, method, action, body):
+        """/v1/assimilis/agent/keys: several labelled AI keys per provider, one in use. Keys never come back."""
+        if action == '' and method == 'GET':
+            return 200, {'keys': self.store.credential_keys(actor), 'providers': sorted(PROVIDERS)}
+        if action == '' and method == 'POST':
+            if not isinstance(body, dict) or not {'provider', 'key'} <= set(body) <= {'provider', 'key', 'label', 'active'}:
+                raise ValueError('Provider and key required')
+            if 'active' in body and type(body['active']) is not bool:
+                raise ValueError('active must be true or false')
+            slot = self.store.add_credential_key(actor, body['provider'], body['key'], body.get('label', ''), active=body.get('active'))
+            return 201, {'key': dict(provider=body['provider'], slot=slot, saved=True)}
+        parts = action.split('/')
+        if len(parts) >= 2 and parts[0] in PROVIDERS and re.fullmatch(r'[0-9a-f]{12}', parts[1]):
+            if len(parts) == 3 and parts[2] == 'use' and method == 'POST':
+                self.store.use_credential_key(actor, parts[0], parts[1])
+                return 200, {'key': dict(provider=parts[0], slot=parts[1], active=True)}
+            if len(parts) == 2 and method == 'DELETE':
+                self.store.delete_credential_key(actor, parts[0], parts[1])
+                return 200, {'key': dict(provider=parts[0], slot=parts[1], saved=False)}
+        return 404, {'error': 'not_found'}
+
     def agent_response(self, actor, method, resource, query, body):
         """Browser routes under /v1/assimilis/."""
         if resource == 'agent/chatgpt' or resource.startswith('agent/chatgpt/'):
             return self.chatgpt_response(actor, method, resource[len('agent/chatgpt'):].lstrip('/'))
         if resource == 'agent/clawlink' or resource.startswith('agent/clawlink/'):
             return self.clawlink_response(actor, method, resource[len('agent/clawlink'):].lstrip('/'))
+        if resource == 'memory' or resource.startswith('memory/'):
+            return self.memory_response(actor, method, resource[len('memory'):].strip('/'), body)
+        if resource == 'agent/keys' or resource.startswith('agent/keys/'):
+            return self.keys_response(actor, method, resource[len('agent/keys'):].strip('/'), body)
         if resource == 'agent/integrations' and method == 'GET':
             return 200, {'integrations': self.integrations(actor),
                          'payment_methods': assimilis_tools.PAYMENT_METHODS}
@@ -739,6 +855,12 @@ class LinkService:
         """The creator's dashboard chat works like their WhatsApp self chat: HES quick logs at once, system
         requests wait for approval in Wha Gwan System -> Requests, anything else goes to the owner agent."""
         scope = self.hub._scope(actor)
+        # Approval replies ("requests", "yes", "no") decide a waiting request first, as in agent_turn.
+        decision = self.owner_chat_decision(actor, text, source='web')
+        if decision is not None:
+            self.hub.add_agent_message(scope, 'user', text, source='web')
+            self.hub.add_agent_message(scope, 'assistant', decision, source='web')
+            return 'owner-decision'
         history = self.hub.agent_history(scope)
         self.hub.add_agent_message(scope, 'user', text, source='web')
 
@@ -853,6 +975,8 @@ class LinkService:
             channel = self.owner_channel
         if not channel:
             return dict(ok=False, error='owner agent bridge not connected')
+        if kind == 'owner_media' and (not actor or actor.get('id') != self.store.creator_id):
+            return dict(ok=False, error='Creator media authority required')
         # Only server-resolved actor IDs, never display names/roles or caller-supplied env.
         request.pop('tool_env', None)
         if kind == 'owner_turn' and actor and actor.get('id') == self.store.creator_id:
@@ -943,7 +1067,9 @@ class LinkService:
             self._hes_observe(account_id, conversation, identifier, message, text)
             kind = {'ptt': 'voice', 'audio': 'voice', 'image': 'image'}.get(message.get('media_type'))
             if kind and not message.get('from_me'):
-                text = self.media_text(account_id, conversation, identifier, kind, text)
+                text = self.media_text(account_id, conversation, identifier, kind, text,
+                                       own=bool(message.get('self')) and not message.get('forwarded')
+                                       and time.time()-300 <= self.provider_time(message) <= time.time()+30)
                 message = dict(message, media_type=None)
             if message.get('self'):
                 return self.self_chat(account_id, conversation, number, identifier, text, message.get('timestamp'),
@@ -1050,6 +1176,9 @@ class LinkService:
         if not self.hes_enabled(actor['id']):
             return None
         try:
+            if request.strip().lower() in ('ack', 'acknowledge', 'got it'):
+                done = self.hes.ack_latest_alarm(actor)['acked']
+                return HES_MARK + ('Alarm acknowledged.' if done else 'No open alarm to acknowledge.')
             answer = self.hes.command(actor, request)
             if answer is None and len(request) < 120:
                 result = self.hes.quick_log(actor, request, 'whatsapp_self')
@@ -1138,27 +1267,118 @@ class LinkService:
             if line and connected:
                 self.hes.observe(user_id, dict(kind='coverage', at=now, ref='link'))
             for ping in self.hes.tick(user_id, now):
-                if not line or not connected:
-                    break
-                text = str(ping.get('text') or '')
-                text = text if text.startswith(HES_MARK) else HES_MARK + text
-                state = self.hub.engine_context(line[0], 'wa:' + line[1])
-                if self.send_text({'id': user_id}, state, 'wa:' + line[1], line[1], None, text):
-                    sent += 1
+                sent += self.notify(user_id, dict(ping, source='hes'), line=line if connected else None)
+            for alarm in self.hes.escalations(user_id, now):
+                sent += self.notify(user_id, dict(alarm, source='hes'), channel='email', now=now)
         return sent
 
-    def media_text(self, account_id, conversation, identifier, kind, caption):
-        """A voice note or image as text, read with the line owner's own keys."""
+    def notify(self, user_id, notice, *, line=None, channel='all', now=None):
+        """The one outbound path for Assimilis alerts, which Wahgwan owns. HES hands every ping and escalation here.
+        Channels: popup (Web Push, alarms only), WhatsApp (on the owner's line) and Gmail (escalation only)."""
+        sent = 0
+        if channel == 'all' and notice.get('alarm'):
+            sent += 1 if self.hes_push(user_id) else 0
+        if channel == 'all' and line:
+            text = str(notice.get('text') or '')
+            text = text if text.startswith(HES_MARK) else HES_MARK + text
+            state = self.hub.engine_context(line[0], 'wa:' + line[1])
+            sent += 1 if self.send_text({'id': user_id}, state, 'wa:' + line[1], line[1], None, text) else 0
+        if channel == 'email' and self.hes_escalate_email(user_id, notice, time.time() if now is None else now):
+            sent += 1
+        return sent
+
+    def hes_push_public_key(self):
+        from hes_push import load_or_create_key, public_key_b64
+        return public_key_b64(load_or_create_key(HES_VAPID_KEY))
+
+    def hes_push(self, user_id):
+        """Alarm popup on each subscribed device: a generic Web Push. Endpoints the push service reports gone are dropped."""
+        subs = self.hes.push_subscriptions(user_id)
+        if not subs:
+            return 0
+        import base64
+        from hes_push import load_or_create_key, prepare
+        key = load_or_create_key(HES_VAPID_KEY)
+        sent = 0
+        for sub in subs:
+            try:
+                # Encrypted and signed here; AssimilisParallel posts it (this service may not open connections).
+                endpoint, headers, body = prepare(sub, HES_PUSH_PAYLOAD, key)
+                status = self.runner('web_push', {'id': user_id}, endpoint=endpoint, headers=headers,
+                                     body=base64.b64encode(body).decode()).get('status') or 0
+            except Exception:
+                log.exception('HES push failed')
+                continue
+            if status in (404, 410):
+                self.hes.drop_push_subscription(user_id, sub['endpoint'])
+            elif 200 <= status < 300:
+                sent += 1
+        return sent
+
+    def send_email(self, user_id, to, subject, body):
+        """Every outbound email for Assimilis goes through Wha Gwan: the person's own AgentMail inbox when they
+        have one, otherwise the creator's Google Bridge (Gmail) as the Assimilis sender. This service may not open
+        network connections (its seccomp filter blocks connect), so AssimilisParallel performs the send.
+        True when the send was accepted."""
+        keys = self.store.tool_env(user_id)
+        if keys.get('AGENTMAIL_API_KEY') and keys.get('AGENTMAIL_INBOX_ID'):
+            transport = dict(transport='agentmail', key=keys['AGENTMAIL_API_KEY'], inbox=keys['AGENTMAIL_INBOX_ID'])
+        else:
+            creator = self.store.tool_env(self.store.creator_id)
+            url, token = creator.get('GOOGLE_BRIDGE_URL', ''), creator.get('GOOGLE_BRIDGE_TOKEN', '')
+            if not url.startswith('https://script.google.com/') or not token:
+                log.warning('No email route: no AgentMail inbox and no creator Google Bridge')
+                return False
+            transport = dict(transport='bridge', url=url, token=token)
+        reply = self.runner('send_email', {'id': user_id}, timeout=90, to=to, subject=subject[:200], body=body[:20000], **transport)
+        if not reply.get('ok'):
+            log.warning('Email not sent (%s): %s', transport['transport'], str(reply.get('error'))[:200])
+            return False
+        return True
+
+    def hes_escalate_email(self, user_id, alarm, now):
+        """Gmail step of the alarm chain: to the address the person set in HES (the operator's address for the
+        creator if they set none), sent by send_email."""
+        target = self.hes.alarm_email(user_id) if hasattr(self.hes, 'alarm_email') else ''
+        if not target and user_id == self.store.creator_id:
+            target = os.environ.get('ASSIMILIS_HES_ALERT_EMAIL', '').strip()
+        if not target:
+            return False
+        try:
+            sent = self.send_email(user_id, target, 'HES alarm not acknowledged: ' + alarm['text'][:60],
+                                   '%s\n\nNo acknowledgement after 5 minutes. Open HES Alerts, or reply "ack" on WhatsApp, to stop this alarm.' % alarm['text'])
+        except Exception:
+            log.exception('HES alarm email failed')
+            return False
+        return sent and self.hes.mark_escalated(user_id, alarm['key'], now)
+
+    def media_text(self, account_id, conversation, identifier, kind, caption, *, own=False):
+        """Local voice for every scoped line; images use own keys or verified creator vision."""
         state = self.hub.engine_context(account_id, conversation)
         actor = self.scope_actor(state['scope'])
         attempts = self.attempts(actor, state['bot']) if actor and state['bot'] else []
         channel = self.connected()
-        result = (channel.request(dict(type='media_text', id=identifier, kind=kind, attempts=attempts), 'req', INFER_TIMEOUT)
-                  if channel and attempts else dict(ok=False))
+        result = dict(ok=False)
+        creator_image = bool(own and kind == 'image' and actor and actor['id'] == self.store.creator_id
+                             and state['scope_kind'] == 'personal' and state['owner_id'] == self.store.creator_id)
+        if creator_image and channel:
+            link = self.hub.link_status(actor, account_id)
+            if link['enabled'] and link['state'] == 'connected' and conversation == 'wa:' + str(link.get('number')):
+                downloaded = channel.request(dict(type='media_fetch', account=account_id, id=identifier), 'req', 15)
+                # Re-resolve after network I/O; disabled/changed principals cannot use owner vision.
+                fresh = self.hub.engine_context(account_id, conversation)
+                current = self.scope_actor(fresh['scope'])
+                current_link=self.hub.link_status(actor,account_id)
+                if downloaded.get('ok') and current and current['id'] == self.store.creator_id and fresh['scope'] == state['scope'] and current_link['enabled'] and current_link['state']=='connected' and current_link.get('number')==link.get('number'):
+                    result = self.owner_agent('owner_media', actor=current, media=downloaded.get('media'))
+        elif channel and actor and (kind == 'voice' or attempts):
+            result = channel.request(dict(type='media_text', account=account_id, id=identifier, kind=kind, attempts=attempts), 'req', 110)
         label = 'Voice note' if kind == 'voice' else 'Image'
-        if result.get('ok'):
-            return '[%s] %s%s' % (label, result['text'], ('\n' + caption) if caption.strip() else '')
-        return '[%s, not read%s]%s' % (label, '' if attempts else ': no AI key on this line', (' ' + caption) if caption.strip() else '')
+        observation = result.get('text')
+        if result.get('ok') and isinstance(observation, str) and observation.strip():
+            return '[%s] %s%s' % (label, observation, ('\n' + caption) if caption.strip() else '')
+        detail = 'media reader unavailable' if kind == 'voice' or creator_image else 'choose a media-capable provider in this account'
+        return '[%s, not read: %s]%s' % (label, detail, (' ' + caption) if caption.strip() else '')
 
     def decide(self, account_id, conversation, number, identifier, text, *, forwarded=False):
         state = self.hub.engine_context(account_id, conversation)
@@ -1272,7 +1492,9 @@ class LinkService:
         self.engines[account_id] = dict(engine=result.get('engine'), failed=result.get('failed') or [],
                                         error=result.get('error'), at=time.time())
         if result.get('ok'):
-            return pipeline.OWNER_MARK + str(result.get('text'))[:3500]
+            text=str(result.get('text') or '').strip()
+            while text.startswith(pipeline.OWNER_MARK):text=text[len(pipeline.OWNER_MARK):].lstrip()
+            return pipeline.OWNER_MARK + text[:3500]
         return pipeline.OWNER_ERROR + 'none of my agents could answer just now. Ask "which agent?" for details.'
 
     def engine_note(self, account_id):

@@ -15,6 +15,7 @@ CREATOR_COOKIE='__Host-assimilis_creator'
 LINK_SOCKET='/run/assimilis-wahgwan-link/accounts.sock'
 OWNER_SOCKET='/run/assimilis-wahgwan-link/owner.sock'
 AGENTS_SOCKET='/run/assimilis-wahgwan-link/agents.sock'
+MEMORY_SOCKET='/run/assimilis-wahgwan-link/memory.sock'
 
 class AccountDeployment:
  def __init__(self,store,hub=None,link=None,hes=None):self.application=Application(store,origin=ORIGIN,cookie_name=COOKIE,creator_cookie_name=CREATOR_COOKIE,hub=hub,link=link,hes=hes)
@@ -80,8 +81,9 @@ def build_application(store=None,hub=None,*,enable_wahgwan=False,enable_link=Fal
   if not uid.isdigit() or int(uid)==0:raise RuntimeError('ASSIMILIS_WAHGWAN_LINK_UID must be the link user uid')
   # The owner agent bridge runs as root (its agents' logins live there).
   # AssimilisParallel (root) runs each workspace's own agent; it connects on AGENTS_SOCKET.
+  # The owner's own Hermes (main chat) reads and proposes the creator's memory on MEMORY_SOCKET.
   link=LinkService(store,hub,socket_path=LINK_SOCKET,link_uid=int(uid),owner_socket_path=OWNER_SOCKET,owner_uid=0,
-                   agents_socket_path=AGENTS_SOCKET,hes=hes).start()
+                   agents_socket_path=AGENTS_SOCKET,memory_socket_path=MEMORY_SOCKET,hes=hes).start()
  return AccountDeployment(store,hub=hub,link=link,hes=hes)
 
 if __name__=='__main__':

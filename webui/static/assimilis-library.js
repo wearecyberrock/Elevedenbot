@@ -3,6 +3,14 @@
   'use strict';
   let dialog = null;
   let opener = null;
+  const IMAGES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+  // randomUUID exists only on secure pages; getRandomValues works everywhere.
+  const SKILL_MIME = 'application/x-assimilis-skill';
+  const MAX_BYTES = 50 * 1024 * 1024;
+  const MEDIA = /^(audio|video)\//;
+  // Skills: a zip or .skill bundle, or a lone SKILL.md (any *skill*.md).
+  const isSkill = name => /\.(zip|skill)$/i.test(name) || /skill[^/]*\.md$/i.test(name);
+  const newId = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
   function sessionId() { return typeof S !== 'undefined' && S.session ? S.session.session_id : null; }
   function fileURL(path, sid, download) {
     const url = new URL('api/file/raw', document.baseURI);
@@ -34,11 +42,23 @@
     const refresh = button('Refresh', () => load());
     const done = button('Close', close);
     header.append(title, refresh, done);
-    const note = el('p', 'Your designs, not just downloads. Select approved images, save a Brand Context, then reuse its visual identity in chat.', 'as-library-note');
+    const note = el('p', 'Your designs and files: images, documents, audio, video, whole folders and skills. Drop them here or use Add files / Add folder. Each file is linked into your memory vault.', 'as-library-note');
     const search = el('input'); search.type = 'search'; search.placeholder = 'Search your files…'; search.setAttribute('aria-label', 'Search Library');
     const status = el('p', 'Loading your Library…', 'as-library-status'); status.setAttribute('role', 'status');
     const body = el('div', null, 'as-library-body');
-    pop.append(header, note, search, status, body);
+    // Tabs: every file, by kind, then one tab per design group (brand contexts and upload groups).
+    const tabs = el('div', null, 'as-library-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Design groups');
+    let tab = 'all';
+    // Add any file straight into the Library; each gets a note in the memory vault.
+    const picker = el('input'); picker.type = 'file'; picker.multiple = true; picker.hidden = true; picker.setAttribute('data-library-file', '');
+    const groupPick = el('select'); groupPick.setAttribute('aria-label', 'Group for new files'); groupPick.setAttribute('data-library-group', '');
+    const addFiles = button('Add files', () => picker.click()); addFiles.setAttribute('data-library-add', '');
+    const folderPicker = el('input'); folderPicker.type = 'file'; folderPicker.multiple = true; folderPicker.hidden = true;
+    folderPicker.webkitdirectory = true; folderPicker.setAttribute('data-library-folder', '');
+    const addFolder = button('Add folder', () => folderPicker.click()); addFolder.setAttribute('data-library-add-folder', '');
+    const uploader = el('div', null, 'as-library-upload'); uploader.append(groupPick, addFiles, addFolder, picker, folderPicker);
+    const tools = el('div', null, 'as-library-tools'); tools.append(search, uploader);
+    pop.append(header, note, tools, tabs, status, body);
     let items = [], sid = sessionId(), generation = 0;
     const design = window.AssimilisDesignContext?.attach({
       sid, sessionId, dialog: pop, alive: () => dialog === pop, body, search, fileURL, draw,
@@ -90,25 +110,147 @@
       const actions = el('div', null, 'as-library-actions'); actions.append(back, downloadLink(item));
       section.append(img, actions); body.append(section);
     }
+    function groupLabels() {
+      return [...new Set([...(design?.groups?.() || []).map(g => g.label), ...items.map(i => i.group).filter(g => typeof g === 'string' && g)])];
+    }
+    function drawTabs() {
+      const groups = design?.groups?.() || [];
+      const extra = [...new Set(items.filter(i => i.kind !== 'skill').map(i => i.group).filter(g => typeof g === 'string' && g && !groups.some(x => x.label === g)))];
+      const all = [['all', 'All files'], ['images', 'Images'], ['media', 'Audio & video'], ['documents', 'Documents'], ['skills', 'Skills'], ...groups.map(g => [g.id, g.label]), ...extra.map(g => ['group:' + g, g])];
+      if (!all.some(([id]) => id === tab)) tab = 'all';
+      tabs.replaceChildren(...all.map(([id, label]) => {
+        const t = button(label, () => { tab = id; draw(); }); t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', String(id === tab)); t.dataset.libraryTab = id; return t;
+      }));
+      const chosen = groupPick.value;
+      groupPick.replaceChildren(...['', ...groupLabels(), '+'].map(g => { const o = el('option', g === '' ? 'No group' : g === '+' ? 'New group…' : g); o.value = g; return o; }));
+      groupPick.value = [...groupPick.options].some(o => o.value === chosen) ? chosen : '';
+    }
+    async function upload(files) {
+      if (sessionId() !== sid || !files.length) return;
+      let group = groupPick.value;
+      if (group === '+') { group = (prompt('Name the new group') || '').trim().slice(0, 60); if (!group) return; }
+      addFiles.disabled = true;
+      const added = [];
+      try {
+        for (const file of files) {
+          if (file.size > MAX_BYTES) { status.textContent = file.name + ' is over 50 MB and was skipped.'; continue; }
+          // A file from a folder keeps its folders: assets/<folder>/<sub>/<file>; the folder names its group.
+          const folders = (file.webkitRelativePath || file.relativePath || '').split('/').slice(0, -1)
+            .map(part => part.replace(/[^a-zA-Z0-9_.-]+/g, '-').replace(/^[-.]+/, '').slice(0, 60)).filter(Boolean).slice(0, 6);
+          const where = folders.length ? '/' + folders.join('/') : '';
+          const fileGroup = group || ((file.webkitRelativePath || file.relativePath || '').split('/').length > 1 ? (file.webkitRelativePath || file.relativePath).split('/')[0].slice(0, 60) : '');
+          status.textContent = 'Adding ' + file.name + '…';
+          const safe = file.name.replace(/[^a-zA-Z0-9_.-]+/g, '-').replace(/^[-.]+/, '').slice(-120) || 'file';
+          if (isSkill(file.name) && !where) {
+            // A skill (zip, .skill bundle or SKILL.md) lands in its own folder for Assimilis to assimilate.
+            const stem = safe.replace(/\.(skill|zip|md)$/i, '') || 'skill';
+            const name = /\.md$/i.test(safe) ? 'SKILL.md' : stem + '.zip';
+            await send('api/workspace/upload', new File([file], name, { type: file.type || 'application/zip' }), '.assimilis-library/skills/' + stem);
+            added.push({ id: newId(), title: stem, filename: name, path: '.assimilis-library/skills/' + stem, mime: SKILL_MIME, kind: 'skill',
+              group: 'Skills', added_at: new Date().toISOString(), source: 'upload' });
+            continue;
+          }
+          if (/\.(tar|tgz|gz|bz2|xz|tbz2|txz)$/i.test(file.name)) { status.textContent = file.name + ': archives are not added; upload the files inside, or a .zip skill.'; continue; }
+          const saved = await send('api/workspace/upload', new File([file], safe, { type: file.type }), '.assimilis-library/assets' + where);
+          const stem = saved.filename.replace(/\.[^.]+$/, '');
+          added.push({ id: newId(), title: file.name.replace(/\.[^.]+$/, '') || stem, filename: saved.filename,
+            path: '.assimilis-library/assets' + where + '/' + saved.filename, mime: file.type || saved.mime || 'application/octet-stream',
+            ...(fileGroup ? { group: fileGroup } : {}), added_at: new Date().toISOString(), source: 'upload' });
+        }
+        if (!added.length) return;
+        await writeIndex(added);
+        for (const item of added) await send('api/workspace/upload', new File([vaultNote(item)], (item.kind === 'skill' ? item.title + '-skill' : item.filename.replace(/\.[^.]+$/, '')) + '.md', { type: 'text/markdown' }), 'assimilis-memory/library');
+        status.textContent = added.length + (added.length === 1 ? ' file added' : ' files added') + ' and linked in your memory vault.';
+        await load();
+      } catch (e) { if (dialog === pop) status.textContent = e.message || 'Upload failed.'; }
+      finally { addFiles.disabled = false; picker.value = ''; }
+    }
+    async function send(route, file, path) {
+      const form = new FormData(); form.append('session_id', sid); form.append('path', path); form.append('file', file);
+      const r = await fetch(new URL(route, document.baseURI), { method: 'POST', body: form, credentials: 'same-origin' });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || data.error || !data.filename) throw new Error(data.error || 'Upload failed (' + r.status + ').');
+      return data;
+    }
+    async function writeIndex(added) {
+      const url = new URL('api/file', document.baseURI);
+      url.search = new URLSearchParams({ session_id: sid, path: '.assimilis-library/index.json' });
+      const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+      let index = { version: 1, items: [] }, exists = r.ok;
+      if (r.ok) index = JSON.parse((await r.json()).content);
+      else if (r.status !== 404) throw new Error('The Library index could not be read.');
+      if (index.version !== 1 || !Array.isArray(index.items)) throw new Error('Invalid Library index.');
+      index.items.push(...added);
+      const save = await fetch(new URL(exists ? 'api/file/save' : 'api/file/create', document.baseURI), { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: sid, path: '.assimilis-library/index.json', content: JSON.stringify(index, null, 2) }) });
+      if (!save.ok) throw new Error('The Library index could not be saved.');
+    }
+    // An Obsidian note per file: front matter for Dataview, links to the Library and its group.
+    function vaultNote(item) {
+      const q = v => JSON.stringify(String(v));
+      return ['---', 'type: library-file', 'title: ' + q(item.title), 'file: ' + q(item.path), 'mime: ' + q(item.mime),
+        ...(item.group ? ['group: ' + q(item.group)] : []), 'added: ' + item.added_at, 'tags: [library' + (item.group ? ', ' + q('group/' + item.group.toLowerCase().replace(/[^a-z0-9]+/g, '-')) : '') + ']', '---', '',
+        '# ' + item.title, '', 'Added to the [[Design Library]]' + (item.group ? ' in [[' + item.group.replace(/[\[\]|#^]/g, '') + ']]' : '') + '.', '',
+        item.kind === 'skill' ? 'Skill folder: `' + item.path + '` (waiting to be assimilated into Assimilis)' : IMAGES.has(item.mime) ? '![[' + item.filename + ']]' : 'File: `' + item.path + '`', ''].join('\n');
+    }
+    picker.addEventListener('change', () => upload([...picker.files]));
+    folderPicker.addEventListener('change', () => { upload([...folderPicker.files]).finally(() => { folderPicker.value = ''; }); });
+    // Drag files or whole folders onto the Library.
+    async function dropped(entry, prefix, out) {
+      if (out.length >= 500) return;
+      if (entry.isFile) {
+        const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+        if (prefix) Object.defineProperty(file, 'relativePath', { value: prefix + file.name });
+        out.push(file);
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        for (;;) {
+          const batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+          if (!batch.length) break;
+          for (const child of batch) await dropped(child, prefix + entry.name + '/', out);
+        }
+      }
+    }
+    pop.addEventListener('dragover', e => { e.preventDefault(); pop.dataset.dropping = 'true'; });
+    pop.addEventListener('dragleave', e => { if (e.target === pop) delete pop.dataset.dropping; });
+    pop.addEventListener('drop', async e => {
+      e.preventDefault(); delete pop.dataset.dropping;
+      const entries = [...(e.dataTransfer.items || [])].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
+      const files = [];
+      if (entries.length) for (const entry of entries) await dropped(entry, '', files);
+      else files.push(...e.dataTransfer.files);
+      upload(files);
+    });
     function draw() {
       if (sessionId() !== sid) { load(); return; }
       body.replaceChildren(); search.hidden = false;
-      const filtered = items.filter(item => (item.title + ' ' + item.filename).toLowerCase().includes(search.value.toLowerCase()));
+      drawTabs();
+      const group = (design?.groups?.() || []).find(g => g.id === tab);
+      const filtered = items.filter(item => (item.title + ' ' + item.filename).toLowerCase().includes(search.value.toLowerCase()))
+        .filter(item => tab === 'all' || (tab === 'images' ? IMAGES.has(item.mime) : tab === 'documents' ? !IMAGES.has(item.mime) && !MEDIA.test(item.mime) && item.kind !== 'skill'
+          : tab === 'skills' ? item.kind === 'skill' : tab === 'media' ? MEDIA.test(item.mime)
+          : group ? group.refs.has(item.id) || item.group === group.label : item.group === tab.slice(6)));
       status.textContent = filtered.length ? `${filtered.length} file${filtered.length === 1 ? '' : 's'}` : 'No files found. Finished files appear here after publishing.';
       const grid = el('div', null, 'as-library-grid');
       for (const item of filtered) {
         const card = el('article', null, 'as-library-card');
         design?.addChoice(item, card);
-        const image = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(item.mime);
+        const image = IMAGES.has(item.mime);
         if (image) {
           const p = button('', () => preview(item)); p.dataset.libraryPreview = ''; p.setAttribute('aria-label', 'Preview ' + item.title);
           const img = el('img'); img.src = fileURL(item.path, sid); img.alt = item.title; img.loading = 'eager';
           p.append(img); card.append(p);
-        } else card.append(el('div', item.mime === 'application/zip' ? 'ZIP · All panels' : 'File', 'as-library-filetype'));
+        } else if (MEDIA.test(item.mime)) {
+          const player = el(item.mime.startsWith('video/') ? 'video' : 'audio'); player.controls = true; player.preload = 'metadata';
+          player.src = fileURL(item.path, sid); player.className = 'as-library-media'; player.setAttribute('aria-label', item.title); card.append(player);
+        } else card.append(el('div', item.kind === 'skill' ? 'SKILL' : item.mime === 'application/zip' ? 'ZIP · All panels' : (item.filename.split('.').pop() || 'File').toUpperCase().slice(0, 6), 'as-library-filetype'));
         card.append(el('h3', item.title), el('p', item.filename, 'as-library-filename'));
+        if (item.group) card.append(el('p', item.group, 'as-library-group'));
         const actions = el('div', null, 'as-library-actions');
         if (image) actions.append(button('Preview', () => preview(item)));
-        actions.append(downloadLink(item)); card.append(actions); grid.append(card);
+        if (item.kind === 'skill') card.append(el('p', 'Skill · saved for Assimilis to assimilate', 'as-library-filename'));
+        else actions.append(downloadLink(item));
+        card.append(actions); grid.append(card);
       }
       body.append(grid);
     }
@@ -132,7 +274,9 @@
         const index = JSON.parse(data.content);
         if (index.version !== 1 || !Array.isArray(index.items)) throw new Error('Invalid Library index.');
         items = index.items.filter(item => typeof item.title === 'string' && typeof item.filename === 'string' &&
-          typeof item.path === 'string' && /^\.assimilis-library\/assets\/[a-zA-Z0-9_.-]+$/.test(item.path)).slice(0, 500);
+          typeof item.path === 'string' && ((/^\.assimilis-library\/assets\/(?:[a-zA-Z0-9_.-]+\/){0,6}[a-zA-Z0-9_.-]+$/.test(item.path)
+          && !item.path.split('/').slice(1).some(part => part === '.' || part === '..')) ||
+          (item.kind === 'skill' && /^\.assimilis-library\/skills\/[a-zA-Z0-9_.-]+$/.test(item.path)))).slice(0, 500);
         design?.refresh(items);
         draw();
       } catch (e) { if (dialog === pop && current === generation) status.textContent = e.message || 'Library unavailable.'; }

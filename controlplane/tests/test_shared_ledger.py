@@ -15,6 +15,11 @@ class SharedLedgerTests(unittest.TestCase):
  def test_owner_only_setup_and_no_plaintext(self):
   with self.assertRaises(PermissionError):self.l.configure('dev','Fixture-share-password',['model-a'])
   self.setup_sharing();self.assertNotIn(b'Fixture-share-password',self.l.path.read_bytes())
+ def test_full_catalog_sharing_remains_bounded(self):
+  models=['model-'+str(i) for i in range(1000)]
+  self.l.configure('owner','Fixture-share-password',models)
+  self.assertEqual(self.l.status('owner')['models'],models)
+  with self.assertRaises(ValueError):self.l.configure('owner','Fixture-share-password',models+['extra'])
  def test_unlock_and_rotation(self):
   self.setup_sharing();self.assertTrue(self.l.status('a')['granted']);self.assertFalse(self.l.status('b')['granted'])
   self.l.configure('owner','Fixture-new-password',['model-a']);self.assertFalse(self.l.status('a')['granted'])

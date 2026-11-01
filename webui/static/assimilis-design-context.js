@@ -170,7 +170,9 @@
       }
       function gallery() { delete options.dialog.dataset.designEditing; controls.hidden = false; controls.append(notice); options.search.hidden = false; options.draw(); }
       displayChoices();
-      return { controls, addChoice, refresh };
+      // Design groups for the Library's tabs: one per saved brand context.
+      const groups = () => contexts.map(c => ({ id: c.brand_id, label: c.brand + ' · ' + c.category, refs: new Set(c.references.map(r => r.id)) }));
+      return { controls, addChoice, refresh, groups };
     }
   };
 })();

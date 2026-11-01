@@ -72,7 +72,7 @@ main{width:100%;max-width:1200px;margin:0 auto;padding:12px 16px 24px}
 .tabs button{flex:none;min-height:36px;font-size:12px;text-transform:uppercase;letter-spacing:.1em;background:transparent;border-color:transparent;color:var(--muted)}
 .tabs button[aria-current=page]{color:var(--glow);border-color:var(--line-2);background:#0b1d3a;box-shadow:0 0 12px #38d6ff33;text-shadow:0 0 8px #38d6ff88}
 .view{display:none}
-body[data-view=status] .view[data-for=status],body[data-view=quests] .view[data-for=quests],body[data-view=modules] .view[data-for=modules],body[data-view=abilities] .view[data-for=abilities],body[data-view=log] .view[data-for=log],body[data-view=sleep] .view[data-for=sleep],body[data-view=money] .view[data-for=money],body[data-view=evolution] .view[data-for=evolution],body[data-view=settings] .view[data-for=settings]{display:grid;gap:14px}
+body[data-view=alerts] .view[data-for=alerts],body[data-view=status] .view[data-for=status],body[data-view=quests] .view[data-for=quests],body[data-view=modules] .view[data-for=modules],body[data-view=abilities] .view[data-for=abilities],body[data-view=log] .view[data-for=log],body[data-view=sleep] .view[data-for=sleep],body[data-view=money] .view[data-for=money],body[data-view=evolution] .view[data-for=evolution],body[data-view=settings] .view[data-for=settings]{display:grid;gap:14px}
 #status-slot,#quests-slot{display:grid;gap:14px}
 .view-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 12px}.view-head p{flex:1 1 100%}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}

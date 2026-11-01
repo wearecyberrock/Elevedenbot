@@ -174,6 +174,16 @@
       tool.textContent = nav.matches('.rail') ? 'TL' : 'Tools';
       tool.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); toggleTools(tool); });
       chat.after(tool);
+      const mcp=document.createElement('button');
+      mcp.type='button';mcp.className='nav-tab has-tooltip'+(nav.matches('.rail')?' rail-btn':'');
+      mcp.dataset.mcpEntry='';mcp.setAttribute('aria-label','MCP connections');mcp.dataset.tooltip='MCP connections';
+      mcp.addEventListener('click',async()=>{
+        if(typeof window.switchPanel==='function'&&await window.switchPanel('settings')===false)return;
+        if(typeof window.switchSettingsSection==='function')window.switchSettingsSection('system');
+        if(window.matchMedia('(max-width:767px)').matches&&typeof window.closeMobileSidebar==='function')window.closeMobileSidebar();
+        requestAnimationFrame(()=>{const search=document.getElementById('mcpToolSearch');document.getElementById('mcpServerList')?.closest('.settings-field')?.scrollIntoView({block:'start'});search?.focus({preventScroll:true});});
+      });
+      tool.after(mcp);
       const toggle = document.createElement('button');
       toggle.type = 'button';
       toggle.className = 'advanced-toggle has-tooltip' + (nav.matches('.rail') ? ' rail-btn' : ' nav-tab');
@@ -181,7 +191,7 @@
       toggle.setAttribute('aria-expanded', 'false');
       toggle.dataset.tooltip = 'Advanced tools';
       toggle.textContent = '›';
-      tool.after(toggle);
+      mcp.after(toggle);
       nav.querySelectorAll('[data-panel]').forEach(btn => {
         if (advancedPanels.has(btn.dataset.panel)) btn.classList.add('nav-tab-advanced');
       });
@@ -202,8 +212,11 @@
       scroll.className = 'as-nav-scroll';
       nav.prepend(scroll);
       const collect = () => {
-        const nodes = [...nav.children].filter(n => n !== scroll && n !== settings && !n.hasAttribute('data-account-portal') && !n.classList.contains('rail-spacer'));
+        const nodes = [...nav.children].filter(n => n !== scroll && n !== settings && !n.hasAttribute('data-account-portal') && !n.hasAttribute('data-dashboard-link') && !n.classList.contains('rail-spacer'));
         nodes.forEach(n => scroll.appendChild(n));
+        // Installation is a persistent footer action, not a navigation destination.
+        const install = nav.querySelector('[data-dashboard-link]');
+        if (install && nav.lastElementChild !== install) nav.appendChild(install);
       };
       collect();
       // Native tab ordering can move existing controls back to the outer nav.
@@ -211,93 +224,59 @@
     });
   }
 
+  // Settings opens straight away; the account details sit in a card at the top of the Settings page.
   function initAccountMenu() {
-    let dialog = null, anchor = null, nativeSettings = false;
-    const close = () => {
-      if (!dialog) return;
-      dialog.close();
-      dialog.remove();
-      dialog = null;
-      anchor?.setAttribute('aria-expanded', 'false');
-      if (anchor?.isConnected) anchor.focus();
-    };
-    function open(button) {
-      if (dialog) { close(); return; }
-      anchor = button;
-      const pop = document.createElement('dialog');
-      pop.id = 'assimilisAccountMenu';
-      pop.className = 'as-account-menu';
-      pop.setAttribute('aria-labelledby', 'asAccountTitle');
-      pop.innerHTML = '<h2 id="asAccountTitle">Profile & settings</h2><dl><dt>Account</dt><dd data-account-user aria-live="polite">Loading…</dd><dt>Sign-in method</dt><dd data-account-auth>Unavailable</dd><dt>Selected agent profile</dt><dd data-account-profile></dd></dl>';
+    function action(box, label, id, handler) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.dataset.accountAction = id;
+      b.addEventListener('click', handler);
+      box.querySelector('.as-account-actions').appendChild(b);
+    }
+    function card(button) {
+      const main = document.querySelector('#mainSettings .settings-main');
+      if (!main) return;
+      let box = document.getElementById('assimilisAccountMenu');
+      if (!box) {
+        box = document.createElement('section');
+        box.id = 'assimilisAccountMenu'; box.className = 'as-account-card';
+        box.setAttribute('aria-labelledby', 'asAccountTitle');
+        const title = document.createElement('h2'); title.id = 'asAccountTitle'; title.textContent = 'Profile';
+        const list = document.createElement('dl');
+        for (const [term, key] of [['Account', 'user'], ['Sign-in method', 'auth'], ['Selected agent profile', 'profile']]) {
+          const dt = document.createElement('dt'); dt.textContent = term;
+          const dd = document.createElement('dd'); dd.dataset['account' + key[0].toUpperCase() + key.slice(1)] = ''; dd.textContent = key === 'user' ? 'Loading…' : 'Unavailable';
+          if (key === 'user') dd.setAttribute('aria-live', 'polite');
+          list.append(dt, dd);
+        }
+        const actions = document.createElement('div'); actions.className = 'as-account-actions';
+        box.append(title, list, actions);
+        const accountLink = document.createElement('a');
+        accountLink.href = accountPortalURL();
+        accountLink.target = '_blank'; accountLink.rel = 'noopener';
+        accountLink.dataset.accountAction = 'account';
+        accountLink.textContent = 'My account & invitations ↗';
+        actions.appendChild(accountLink);
+        action(box, 'Models & routing', 'model-routing', () => { if (window.AssimilisModelRouting) window.AssimilisModelRouting.open(button); });
+        action(box, 'Agent profiles', 'profiles', () => button.closest('.rail, .sidebar-nav')?.querySelector('[data-panel="profiles"]')?.click());
+        const keys = document.createElement('a');
+        keys.href = '/wahgwan#ai'; keys.target = '_blank'; keys.rel = 'noopener'; keys.dataset.accountAction = 'keys';
+        keys.textContent = 'AI keys in Wha Gwan ↗';
+        actions.appendChild(keys);
+        main.prepend(box);
+      }
       const profile = typeof S !== 'undefined' && S && (S.activeProfile || S.session?.profile);
-      pop.querySelector('[data-account-profile]').textContent = typeof profile === 'string' && profile ? profile : 'Unavailable';
-      function action(label, id, handler) {
-        const b = document.createElement('button');
-        b.type = 'button'; b.textContent = label; b.dataset.accountAction = id;
-        b.disabled = !handler;
-        if (handler) b.addEventListener('click', handler);
-        pop.appendChild(b);
-      }
-      function settings(appearance) {
-        close();
-        if (appearance && typeof window.switchSettingsSection === 'function') window.switchSettingsSection('appearance');
-        nativeSettings = true;
-        try { button.click(); } finally { nativeSettings = false; }
-      }
-      action('Settings', 'settings', () => settings(false));
-      const accountLink = document.createElement('a');
-      accountLink.href = accountPortalURL();
-      accountLink.target = '_blank'; accountLink.rel = 'noopener';
-      accountLink.dataset.accountAction = 'account';
-      accountLink.textContent = 'My account & invitations ↗';
-      accountLink.style.cssText = 'display:block;padding:12px;color:inherit';
-      pop.appendChild(accountLink);
-      action('Models & routing', 'model-routing', () => {
-        close();
-        if (window.AssimilisModelRouting) window.AssimilisModelRouting.open(button);
-      });
-      action('Agent profiles', 'profiles', () => {
-        close();
-        const nav = button.closest('.rail, .sidebar-nav');
-        nav?.querySelector('[data-panel="profiles"]')?.click();
-      });
-      action(document.getElementById('settingsTheme') ? 'Appearance / theme' : 'Appearance / theme — Coming soon', 'appearance', document.getElementById('settingsTheme') ? () => settings(true) : null);
-      action('Account preferences — Coming soon', 'preferences', null);
-      const attribution = document.createElement('p');
-      attribution.className = 'as-attrib';
-      attribution.textContent = 'Assimilis by Shakir · Powered by Hermes by Nous Research';
-      pop.appendChild(attribution);
-      action('Close', 'close', close);
-      pop.addEventListener('cancel', e => { e.preventDefault(); close(); });
-      pop.addEventListener('click', e => {
-        const r = pop.getBoundingClientRect();
-        if (e.target === pop && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) close();
-      });
-      pop.addEventListener('keydown', e => {
-        if (e.key !== 'Tab') return;
-        const controls = [...pop.querySelectorAll('button:not(:disabled), a[href]')];
-        const first = controls[0], last = controls.at(-1);
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-      });
-      document.body.appendChild(pop); dialog = pop;
-      button.setAttribute('aria-expanded', 'true');
-      pop.showModal(); pop.querySelector('button').focus();
+      box.querySelector('[data-account-profile]').textContent = typeof profile === 'string' && profile ? profile : 'Unavailable';
       fetch(new URL('api/auth/status', document.baseURI), {cache:'no-store', credentials:'same-origin'})
         .then(r => { if (!r.ok) throw new Error('Identity unavailable'); return r.json(); })
         .then(data => {
-          if (dialog !== pop) return;
-          pop.querySelector('[data-account-user]').textContent = data.logged_in === true
+          box.querySelector('[data-account-user]').textContent = data.logged_in === true
             ? (typeof data.user === 'string' && data.user.trim() ? data.user : 'Account unavailable') : 'Not signed in';
-          pop.querySelector('[data-account-auth]').textContent = data.logged_in === true && data.auth_type === 'trusted' ? 'Trusted proxy' : 'Unavailable';
-        }).catch(() => { if (dialog === pop) pop.querySelector('[data-account-user]').textContent = 'Account unavailable'; });
+          box.querySelector('[data-account-auth]').textContent = data.logged_in === true && data.auth_type === 'trusted' ? 'Trusted proxy' : 'Unavailable';
+        }).catch(() => { box.querySelector('[data-account-user]').textContent = 'Account unavailable'; });
     }
     document.querySelectorAll('.rail [data-panel="settings"], .sidebar-nav [data-panel="settings"]').forEach(button => {
-      button.setAttribute('aria-label', 'Profile & settings');
-      button.setAttribute('aria-haspopup', 'dialog');
-      button.setAttribute('aria-controls', 'assimilisAccountMenu');
-      button.setAttribute('aria-expanded', 'false');
-      button.dataset.tooltip = 'Profile & settings';
+      button.setAttribute('aria-label', 'Settings');
+      button.dataset.tooltip = 'Settings';
       const accountTab = document.createElement('a');
       accountTab.href = accountPortalURL();
       accountTab.target = '_blank'; accountTab.rel = 'noopener';
@@ -307,10 +286,7 @@
       accountTab.style.cssText = 'flex-shrink:0;text-decoration:none;display:flex;align-items:center;justify-content:center';
       const label = document.createElement('span'); label.className = 'as-nav-label'; label.textContent = 'Account';
       accountTab.appendChild(label); button.after(accountTab);
-      button.addEventListener('click', e => {
-        if (nativeSettings) return;
-        e.preventDefault(); e.stopImmediatePropagation(); open(button);
-      }, true);
+      button.addEventListener('click', () => setTimeout(() => card(button), 0));
     });
   }
 

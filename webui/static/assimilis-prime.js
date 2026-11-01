@@ -19,7 +19,7 @@
  }
  async function refresh(){
   try{
-   const response=await fetch('/assimilis-api/v1/me',{credentials:'same-origin',cache:'no-store'});
+   const response=await fetch('/assimilis-api/v1/me',{credentials:'same-origin',cache:'no-store',headers:{'X-Assimilis-Session':location.pathname.startsWith('/assimilis/')?'creator':'account'}});
    const data=response.ok?await response.json():null;
    creator=Boolean(data?.user?.role==='developer'&&data.user.username==='SHAKIRCREATOR'&&data.user.workspace?.label==='Prime');
   }catch{creator=false;}

@@ -38,21 +38,17 @@
  function report(error) {$('error').textContent = error?.message || String(error); setTimeout(() => {$('error').textContent = '';}, 8000);}
 
  // ---- Navigation ----
- const loaders = {chat: () => loadChat(true), connect: loadConnect, tools: loadTools, mcp: renderMcp, schedules: loadSchedules, payments: renderPayments, model: renderModel};
- const menu = $('dashboard-menu'), settingsDialog = $('dashboard-settings-dialog');
+ const loaders = {chat: () => loadChat(true), connect: loadConnect, tools: loadTools, mcp: renderMcp, schedules: loadSchedules, payments: renderPayments, model: renderModel, settings: () => {}};
+ const menu = $('dashboard-menu');
  function closeMenu() {document.body.classList.remove('menu-open'); menu.setAttribute('aria-expanded', 'false'); $('dashboard-dismiss').hidden = true;}
  menu.onclick = () => {const open = !document.body.classList.contains('menu-open'); document.body.classList.toggle('menu-open', open); menu.setAttribute('aria-expanded', String(open)); $('dashboard-dismiss').hidden = !open;};
  $('dashboard-dismiss').onclick = closeMenu;
- document.addEventListener('keydown', event => {if (event.key === 'Escape' && !settingsDialog.open) closeMenu();});
+ document.addEventListener('keydown', event => {if (event.key === 'Escape') closeMenu();});
  $('dashboard-refresh').onclick = () => loadChat(true);
  $('dashboard-conversation').onclick = () => show('chat');
  $('dashboard-model').onclick = () => show('model');
  $('dashboard-mcp').onclick = () => show('mcp');
- $('dashboard-settings').onclick = () => {settingsDialog.showModal();};
- $('dashboard-settings-close').onclick = () => settingsDialog.close();
- settingsDialog.addEventListener('close', () => $('dashboard-settings').focus());
- settingsDialog.addEventListener('click', event => {if (event.target === settingsDialog) {const r = settingsDialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) settingsDialog.close();}});
- $('dashboard-settings-actions').onclick = event => {const b = event.target.closest('[data-view]'); if (b) {settingsDialog.close(); show(b.dataset.view);}};
+ $('dashboard-settings-actions').onclick = event => {const b = event.target.closest('[data-view]'); if (b) show(b.dataset.view);};
  $('dashboard-signout').onclick = async () => {try {await api('logout', 'POST', {}); location.replace('/assimilis-login');} catch (error) {report(error);}};
  function closeFiles() {document.body.classList.remove('files-open'); $('dashboard-files').setAttribute('aria-expanded', 'false');}
  $('dashboard-files').onclick = () => {const open = !document.body.classList.contains('files-open'); document.body.classList.toggle('files-open', open); $('dashboard-files').setAttribute('aria-expanded', String(open));};
@@ -79,6 +75,17 @@
   } catch (error) {report(error);}
   clearTimeout(timer); if (waiting && document.body.dataset.view === 'chat') timer = setTimeout(() => loadChat(), 2500);
  }
+ const MEMORY_LABELS = {retrieval: 'Retrieving', compacting: 'Compacting', merging: 'Merging', verification: 'Verifying', assimilating: 'Assimilating', thinking: 'Thinking', forgetting: 'Forgetting'};
+ function memorySteps(steps, extra = '') {
+  const box = el('details', undefined, 'memory-steps ' + extra);
+  const stages = [...new Set(steps.map(step => MEMORY_LABELS[step.stage] || step.stage))];
+  const summary = el('summary'); summary.append(el('span', 'Memory', 'memory-steps-title'), ' ' + stages.join(' · '));
+  const list = el('ol');
+  for (const step of steps) {const item = el('li'); item.dataset.stage = step.stage; item.append(el('strong', MEMORY_LABELS[step.stage] || step.stage), ' ' + step.message); list.append(item);}
+  const link = el('a', 'Open memory ↗'); link.href = '/wahgwan#memory'; link.target = '_blank'; link.rel = 'noopener';
+  box.append(summary, list, link);
+  return box;
+ }
  function renderChat() {
   const log = $('agent-log'); const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80; log.replaceChildren();
   if (!messages.length) {
@@ -93,9 +100,13 @@
   const visible = messages.filter(m => !query || String(m.text).toLocaleLowerCase().includes(query));
   if (query && !visible.length) log.append(el('p', 'No matching messages.', 'muted'));
   for (const m of visible) {
-   const bubble = el('div', undefined, 'message ' + (m.role === 'user' ? 'out' : 'in')); bubble.append(el('div', m.text, 'text'));
+   const bubble = el('div', undefined, 'message ' + (m.role === 'user' ? 'out' : 'in'));
+   if (m.role !== 'user' && (m.memory || []).length) bubble.append(memorySteps(m.memory));
+   bubble.append(el('div', m.text, 'text'));
    for (const name of m.files || []) bubble.append(fileDownload(name, 'file'));
    log.append(bubble);
+   // What the memory did for this question, shown in the thinking area under it.
+   if (m.role === 'user' && (m.memory || []).some(step => step.stage === 'assimilating' || step.stage === 'compacting')) log.append(memorySteps(m.memory, 'thinking-memory'));
   }
   const files = $('workspace-files'); files.replaceChildren();
   for (const name of new Set(messages.flatMap(m => m.files || []))) files.append(fileDownload(name, 'workspace-file'));
@@ -401,15 +412,14 @@
    $('agent-note').textContent = ''; renderModel(); renderChat();
   } catch (error) {report(error);}};
   box.append(form, el('h2', 'API keys'));
+  // Keys live in Wha Gwan (AI model), where each provider can hold several labelled keys.
   const keys = el('div', undefined, 'rows'); keys.id = 'model-keys';
   for (const [v, l] of PROVIDERS.slice(1)) {
-   const row = el('article', undefined, 'row'); row.append(el('strong', l));
-   if (saved.includes(v)) {const off = button('Remove'); off.onclick = async () => {try {await api('credentials/' + v, 'DELETE', {}); renderModel();} catch (error) {report(error);}}; row.append(el('span', 'Saved', 'badge live'), off);}
-   else {const input = el('input'); input.type = 'password'; input.autocomplete = 'new-password'; input.setAttribute('aria-label', l + ' API key'); input.setAttribute('data-lpignore', 'true');
-    const s = button('Save'); s.onclick = async () => {const key = input.value.trim(); if (!key) return; try {await api('credentials/' + v, 'POST', {key}); input.value = ''; renderModel();} catch (error) {input.value = ''; report(error);}}; row.append(input, s);}
+   const row = el('article', undefined, 'row'); row.append(el('strong', l), el('span', saved.includes(v) ? 'Key in use' : 'No key', 'badge' + (saved.includes(v) ? ' live' : '')));
    keys.append(row);
   }
-  box.append(keys, el('p', 'ChatGPT needs no key: sign in under Connect. Keys are encrypted and never shown again.', 'muted'));
+  const manage = el('a', 'Manage keys in Wha Gwan →', 'primary-link'); manage.id = 'model-keys-link'; manage.href = '/wahgwan#ai';
+  box.append(keys, manage, el('p', 'Add several keys per provider, label them and switch which one is in use. ChatGPT needs no key: sign in under Connect.', 'muted'));
  }
 
  // ---- Quick chat: move one live composer; never clone handlers ----

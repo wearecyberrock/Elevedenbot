@@ -28,12 +28,16 @@ MONEY_DATE = re.compile(r'^(?:(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?|(\d{1,
 ROLES = ('developer', 'admin', 'client')
 USER_SOURCES = ('user', 'web', 'whatsapp_self', 'whatsapp', 'command')
 PING_BUDGET = 4
+# Alarms go to the popup and WhatsApp at once; one still unacknowledged after this long is escalated to Gmail.
+ALARM_KINDS = ('checkin', 'activity', 'quest_due')
+ESCALATE_AFTER = 300
 DAY = 86400
 TABLES = ('subjects', 'events', 'modules', 'module_history', 'missions', 'abilities_state', 'activity', 'writing',
           'social_daily', 'coverage', 'snapshots', 'adaptations', 'backlog', 'notifications', 'pending_logs', 'checkins', 'money')
+EMAIL = re.compile(r'[^@\s]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+')
 SETTINGS_KEYS = ('name', 'pronouns', 'timezone', 'why', 'difficulty', 'pings', 'quiet_start', 'quiet_end', 'penalty_zone',
                  'consent', 'shop', 'dictionary', 'title', 'wake_time', 'sleep_time', 'commute_min', 'classes',
-                 'work_blocks', 'enabled', 'preclass_checkins', 'money', 'negative_scoring')
+                 'work_blocks', 'enabled', 'preclass_checkins', 'money', 'negative_scoring', 'alarm_email')
 HELP = ('hes status · hes quests · hes money · hes budget food 15000 · hes sleep 11:40pm-6:30am · hes undo · hes confirm · '
         'hes done <quest> · hes shop · hes redeem <item> · hes disable <tracker> · hes enable <tracker>\n'
         'Or just tell me: "did 20 pushups", "ran 3km", "slept 11:30 woke 6", "spent 1500 on lunch at KFC", "got paid 60000".')
@@ -93,6 +97,10 @@ class HesStore:
                 status TEXT NOT NULL, data TEXT NOT NULL)''')
             db.execute('''CREATE TABLE IF NOT EXISTS checkins (user_id TEXT NOT NULL, id TEXT NOT NULL, at REAL NOT NULL,
                 status TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(user_id, id))''')
+            db.execute('''CREATE TABLE IF NOT EXISTS alarms (user_id TEXT NOT NULL, key TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL,
+                created_at REAL NOT NULL, escalated_at REAL, acked_at REAL, PRIMARY KEY(user_id, key))''')
+            db.execute('''CREATE TABLE IF NOT EXISTS push_subscriptions (user_id TEXT NOT NULL, endpoint TEXT NOT NULL, p256dh TEXT NOT NULL,
+                auth TEXT NOT NULL, created_at REAL NOT NULL, PRIMARY KEY(user_id, endpoint))''')
             db.execute('''CREATE TABLE IF NOT EXISTS money (user_id TEXT NOT NULL, id TEXT NOT NULL, at REAL NOT NULL, status TEXT NOT NULL,
                 ref TEXT, data TEXT NOT NULL, PRIMARY KEY(user_id, id), UNIQUE(user_id, ref))''')
             db.execute('CREATE INDEX IF NOT EXISTS money_user_at ON money(user_id, at)')
@@ -1420,6 +1428,11 @@ class HesStore:
                 elif k in ('quiet_start', 'quiet_end', 'wake_time', 'sleep_time'):
                     engine.hhmm(v)
                     s[k] = v
+                elif k == 'alarm_email':
+                    # Where an unacknowledged alarm is emailed; '' turns the email step off.
+                    if not isinstance(v, str) or len(v) > 120 or (v.strip() and not EMAIL.fullmatch(v.strip())):
+                        raise ValueError('Invalid alarm email')
+                    s[k] = v.strip()
                 elif k == 'commute_min':
                     if not engine.finite(v) or isinstance(v, bool) or not 0 <= v <= 240:
                         raise ValueError('Invalid commute')
@@ -1920,6 +1933,98 @@ class HesStore:
                         self._log(db, user_id, subj, 'ai_dependency', None, None, at, 'sensor', confidence=conf, option=label,
                                   dedupe='ai:' + ref, now=max(self.clock(), at))
 
+    def alerts(self, actor):
+        """Own-account durable notification history; generation is not delivery."""
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            notifications = [dict(key=k, kind=kind, at=at, text=text, delivery='generated')
+                             for k, kind, at, text in db.execute(
+                                 'SELECT key,kind,at,text FROM notifications WHERE user_id=? AND at>=? ORDER BY at DESC,key DESC LIMIT 50',
+                                 (uid, now - 7 * DAY))]
+            reminders = [dict(id=cid, at=at, text=json.loads(data)['text']) for cid, at, data in db.execute(
+                "SELECT id,at,data FROM checkins WHERE user_id=? AND status='pending' ORDER BY at LIMIT 64", (uid,))]
+            alarms = [dict(key=k, kind=kind, text=text, at=at, escalated=bool(esc)) for k, kind, text, at, esc in db.execute(
+                'SELECT key,kind,text,created_at,escalated_at FROM alarms WHERE user_id=? AND acked_at IS NULL AND created_at>=? '
+                'ORDER BY created_at DESC LIMIT 20', (uid, now - 7 * DAY))]
+            return dict(principal_id=uid, notifications=notifications, reminders=reminders, alarms=alarms,
+                        timezone=subj['settings'].get('timezone', 'UTC'),
+                        enabled=bool(subj.get('enabled') and subj['settings'].get('pings', True)),
+                        quiet_now=self._quiet(subj, now), daily_limit=PING_BUDGET, server_time=now)
+
+    def cancel_reminder(self, actor, reminder_id):
+        uid = self._identity(actor)
+        if not isinstance(reminder_id, str) or not 1 <= len(reminder_id) <= 128:
+            raise ValueError('Invalid reminder id')
+        with self._tx() as db:
+            self._onboarded(db, uid)
+            cur = db.execute("UPDATE checkins SET status='cancelled' WHERE user_id=? AND id=? AND status='pending'", (uid, reminder_id))
+            return dict(cancelled=bool(cur.rowcount))
+
+    def ack_alarm(self, actor, key):
+        uid = self._identity(actor)
+        if not isinstance(key, str) or not 1 <= len(key) <= 128:
+            raise ValueError('Invalid alarm key')
+        with self._tx() as db:
+            self._onboarded(db, uid)
+            cur = db.execute('UPDATE alarms SET acked_at=? WHERE user_id=? AND key=? AND acked_at IS NULL', (self.clock(), uid, key))
+            return dict(acked=bool(cur.rowcount))
+
+    def ack_latest_alarm(self, actor):
+        uid = self._identity(actor)
+        with self._tx() as db:
+            row = db.execute('SELECT key FROM alarms WHERE user_id=? AND acked_at IS NULL ORDER BY created_at DESC LIMIT 1', (uid,)).fetchone()
+        return self.ack_alarm(actor, row[0]) if row else dict(acked=False)
+
+    def escalations(self, user_id, now):
+        """Unacknowledged alarms due for the Gmail step. Quiet hours hold them; call mark_escalated only after the send succeeds."""
+        if not self._allowed(user_id):
+            return []
+        with self._tx() as db:
+            subj = self._subject(db, user_id)
+            if not subj or not subj.get('enabled') or not subj.get('onboarded') or self._quiet(subj, now):
+                return []
+            return [dict(key=k, kind=kind, text=text, at=at) for k, kind, text, at in db.execute(
+                'SELECT key,kind,text,created_at FROM alarms WHERE user_id=? AND acked_at IS NULL AND escalated_at IS NULL '
+                'AND created_at<=? ORDER BY created_at LIMIT 5', (user_id, now - ESCALATE_AFTER))]
+
+    def alarm_email(self, user_id):
+        """Trusted: the address this person chose for unacknowledged alarms, or ''."""
+        if not self._allowed(user_id):
+            return ''
+        with self._tx() as db:
+            subj = self._subject(db, user_id)
+            return str(((subj or {}).get('settings') or {}).get('alarm_email') or '')
+
+    def save_push_subscription(self, actor, sub):
+        uid = self._identity(actor)
+        endpoint, keys = sub.get('endpoint'), sub.get('keys') or {}
+        if not isinstance(endpoint, str) or not endpoint.startswith('https://') or len(endpoint) > 1024:
+            raise ValueError('Invalid push endpoint')
+        p256dh, auth = keys.get('p256dh'), keys.get('auth')
+        if not isinstance(p256dh, str) or not isinstance(auth, str) or len(p256dh) > 200 or len(auth) > 64:
+            raise ValueError('Invalid push keys')
+        with self._tx() as db:
+            self._onboarded(db, uid)
+            db.execute('INSERT OR REPLACE INTO push_subscriptions VALUES (?,?,?,?,?)', (uid, endpoint, p256dh, auth, self.clock()))
+        return dict(subscribed=True)
+
+    def push_subscriptions(self, user_id):
+        with self._tx() as db:
+            return [dict(endpoint=e, p256dh=p, auth=a) for e, p, a in db.execute(
+                'SELECT endpoint,p256dh,auth FROM push_subscriptions WHERE user_id=?', (user_id,))]
+
+    def drop_push_subscription(self, user_id, endpoint):
+        with self._tx() as db:
+            db.execute('DELETE FROM push_subscriptions WHERE user_id=? AND endpoint=?', (user_id, endpoint))
+
+    def mark_escalated(self, user_id, key, now):
+        with self._tx() as db:
+            cur = db.execute('UPDATE alarms SET escalated_at=? WHERE user_id=? AND key=? AND acked_at IS NULL AND escalated_at IS NULL',
+                             (now, user_id, key))
+            return bool(cur.rowcount)
+
     # ---- tick ----
     def tick(self, user_id, now):
         try:
@@ -2160,6 +2265,15 @@ class HesStore:
                 db.execute("UPDATE checkins SET status='expired' WHERE user_id=? AND id=?", (uid, cid))
                 continue
             cands.append(('checkin', 'checkin:' + cid, json.loads(data)['text']))
+        for p in self._mission_rows(db, uid, status='open'):
+            if p.get('type') != 'plan' or not p.get('window'):
+                continue
+            start, end = p['window']
+            if start - 600 <= now < end:
+                cands.append(('activity', 'activity:' + p['id'], '%s starts at %s (ends %s).' % (
+                    p['title'], local(start, tz).strftime('%H:%M'), local(end, tz).strftime('%H:%M'))))
+            if end - 600 <= now:
+                cands.append(('quest_due', 'quest_due:' + p['id'], '%s is due at %s.' % (p['title'], local(end, tz).strftime('%H:%M'))))
         cands.extend(self._money_pings(db, uid, subj, now))
         for a in state.get('adaptive_pings') or ():
             if now - a['at'] < 12 * 3600:
@@ -2188,8 +2302,11 @@ class HesStore:
             text = HES_MARK + text if not text.startswith(HES_MARK) else text
             cur = db.execute('INSERT OR IGNORE INTO notifications VALUES (?,?,?,?,?,?)', (uid, key, kind, now, today.isoformat(), text))
             if cur.rowcount:
-                out.append(dict(kind=kind, key=key, text=text))
+                out.append(dict(kind=kind, key=key, text=text, alarm=kind in ALARM_KINDS))
                 count += 1
+                if kind in ALARM_KINDS:
+                    db.execute('INSERT OR IGNORE INTO alarms VALUES (?,?,?,?,?,NULL,NULL)',
+                               (uid, key, kind, text[len(HES_MARK):], now))
                 if kind == 'checkin':
                     db.execute("UPDATE checkins SET status='sent' WHERE user_id=? AND id=?", (uid, key.split(':', 1)[1]))
                 if kind == 'levelup':

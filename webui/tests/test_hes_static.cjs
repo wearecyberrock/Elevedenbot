@@ -30,17 +30,20 @@ test('hes.html has no inline script, style or handlers and only same-origin reso
  // Every id the script looks up exists in the page (or is created by the script itself).
  const js = read(dep, 'hes.js');
  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
- const created = new Set(['confirm-typed', 'settings-save', 'status-window', 'player-name', 'level-value', 'overall-rank', 'total-power', 'coins', 'ap', 'daily-quest', 'recent-feed']);
+ const created = new Set(['reminders-slot','notifications-slot','alerts-state','confirm-typed', 'settings-save', 'status-window', 'player-name', 'level-value', 'overall-rank', 'total-power', 'coins', 'ap', 'daily-quest', 'recent-feed']);
  for (const m of js.matchAll(/\$\('([a-z0-9-]+)'\)/g)) assert.ok(ids.has(m[1]) || created.has(m[1]), 'missing element #' + m[1]);
 });
 
 test('hes.js never parses server text as HTML and calls only contract routes', () => {
  const js = read(dep, 'hes.js');
- for (const banned of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function', 'setAttribute(\'style\'', 'localStorage']) assert.ok(!js.includes(banned), banned);
+ for (const banned of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function', 'setAttribute(\'style\'']) assert.ok(!js.includes(banned), banned);
+ assert.equal((js.match(/localStorage\./g)||[]).length,2,'storage confined to preference wrappers');
+ assert.match(js,/localStorage\.getItem\(prefKey\(suffix\)\)/);
+ assert.match(js,/localStorage\.setItem\(prefKey\(suffix\), value\)/);
  const urls = [...js.matchAll(/https?:\/\/[^\s'"]+/g)].map(m => m[0]);
  assert.deepEqual([...new Set(urls)], ['http://www.w3.org/2000/svg'], 'only the SVG namespace');
  const heads = new Set([...js.matchAll(/'hes\/([a-z]+)/g)].map(m => m[1]));
- const contract = new Set(['status', 'profile', 'onboarding', 'stats', 'events', 'log', 'ops', 'modules', 'missions', 'abilities', 'redeem', 'backlog', 'settings', 'export', 'delete', 'money']);
+ const contract = new Set(['status', 'profile', 'onboarding', 'stats', 'events', 'log', 'ops', 'modules', 'missions', 'abilities', 'redeem', 'backlog', 'settings', 'export', 'delete', 'money', 'alerts', 'reminders', 'alarms', 'push']);
  for (const h of heads) assert.ok(contract.has(h), 'route not in contract: ' + h);
  for (const need of ['status', 'profile', 'onboarding', 'stats', 'events', 'log', 'modules', 'missions', 'abilities', 'backlog', 'settings', 'export', 'delete', 'redeem']) assert.ok(heads.has(need), 'route unused: ' + need);
  assert.match(js, /\/assimilis-api\/v1\//);
@@ -89,12 +92,12 @@ test('tools registry lists HES right after Wha Gwan', () => {
 test('tools menu links only preview/live tools with a same-origin single-segment url', () => {
  const js = read(web, 'static', 'assimilis.js');
  assert.doesNotMatch(js, /t\.id==='wahgwan'/, 'no hardcoded tool');
- assert.match(js, /Live tools open in a new tab\. Queued tools are on the way\./);
+ assert.match(js, /Live tools open in a new tab\. Native workspace tools open here; queued tools remain unavailable\./);
  const rule = /const open=([^;]+);/.exec(js);
  assert.ok(rule, 'menu rule present');
  assert.match(js, /row\.href=t\.url;row\.target='_blank';row\.rel='noopener'/);
  // Evaluate the exact expression from the shipped file (our own source, not external input).
- const isLink = new Function('t', 'return (' + rule[1] + ');');
+ const isLink = t => new Function('t', 'enabled', 'return (' + rule[1] + ');')(t, t.status === 'preview' || t.status === 'live');
  const cases = [
   [{status: 'preview', url: '/wahgwan'}, true], [{status: 'preview', url: '/hes'}, true], [{status: 'live', url: '/ok-live'}, true],
   [{status: 'queued', url: '/hes'}, false], [{status: 'preview'}, false], [{status: 'preview', url: 'https://evil.example'}, false],
@@ -126,8 +129,45 @@ test('nginx serves /hes and its assets with the Wha Gwan CSP plus manifest-src',
 
 test('dashboard rail links to HES only after hes/status succeeds', () => {
  const html = read(dep, 'app.html'), js = read(dep, 'app.js');
- assert.match(html, /<a id="hes-link" href="\/hes" target="_blank" rel="noopener" hidden>HES · Life stats<\/a>/);
+ assert.match(html, /<a class="sidebar-link" id="hes-link" href="\/hes" target="_blank" rel="noopener" hidden>HES · Life stats<\/a>/);
  assert.match(js, /api\('hes\/status'\)\.then\(\(\) => \{\$\('hes-link'\)\.hidden = false;\}, \(\) => \{\}\)/);
+});
+
+test('Wha Gwan has a Connections view that reads the integrations map and saves keys through the tool-key route', () => {
+ const html = read(dep, 'wahgwan.html'), js = read(dep, 'wahgwan.js');
+ assert.match(html, /data-view="connections"/);
+ assert.match(html, /<div id="connections" class="connections"><\/div>/);
+ assert.match(js, /roleViews=\{staff:\['inbox','handoffs'\],client:\[[^\]]*'connections'/);
+ assert.match(js, /api\('assimilis\/agent\/integrations'\)/);
+ assert.match(js, /api\('assimilis\/agent\/tool-keys', 'POST', \{name: item\.keys\[i\], key: values\[i\]\}\)/);
+ assert.doesNotMatch(js, /innerHTML/);
+});
+
+test('Get started shows the connection cards in a scroll-snap rail fed by the integrations map', () => {
+ const html = read(dep, 'wahgwan.html'), js = read(dep, 'wahgwan.js'), css = read(dep, 'wahgwan.css');
+ assert.match(html, /<div id="start-connections" class="connection-sections"/);
+ assert.match(js, /if\(view==='start'\)renderConnectionCards\('start-connections'\);/);
+ assert.match(css, /\.connection-sections\{display:flex/);
+});
+
+test('every Wha Gwan menu view has a CSS rule that shows it', () => {
+ const html = read(dep, 'wahgwan.html'), css = read(dep, 'wahgwan.css');
+ const views = [...html.matchAll(/<button type="button" data-view="([a-z]+)"/g)].map(m => m[1]);
+ for (const view of views) assert.match(css, new RegExp('body\\[data-view=' + view + '\\] \\.view\\[data-for=' + view + '\\]'), view + ' has no display rule');
+});
+
+test('AI model (Hermes engine) and Memory live in Wha Gwan; the dashboard links to the keys there', () => {
+ const html = read(dep, 'wahgwan.html'), js = read(dep, 'wahgwan.js'), app = read(dep, 'app.js');
+ for (const view of ['ai', 'memory']) {
+  assert.match(html, new RegExp('data-view="' + view + '"'));
+  assert.match(html, new RegExp('data-for="' + view + '"'));
+ }
+ assert.match(js, /client:\[[^\]]*'connections','ai','memory','tools','channel','settings'\]/);
+ assert.match(js, /api\('assimilis\/agent\/keys', 'POST', \{provider, key, label: label\.value\.trim\(\)\}\)/);
+ assert.match(js, /'assimilis\/agent\/keys\/' \+ provider \+ '\/' \+ key\.slot \+ '\/use'/);
+ assert.match(js, /api\('assimilis\/memory\/' \+ id \+ '\/' \+ action, 'POST', \{\}\)/);
+ assert.match(app, /manage\.href = '\/wahgwan#ai'/);
+ assert.doesNotMatch(app, /api\('credentials\/' \+ v, 'POST'/, 'keys are saved in Wha Gwan, not the dashboard');
 });
 
 test('fixture follows the contract: 409 before onboarding, profile after', () => {

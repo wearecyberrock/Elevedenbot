@@ -154,6 +154,7 @@ function createApi(options = {}) {
   const head = parts[0];
   const find = (list, id) => list.find(x => x.id === id);
   if (method === 'GET') {
+   if (path === 'hes/alerts') return {status:200,data:{alerts:{notifications:state.alertNotifications||[],reminders:state.alertReminders||[],timezone:'America/Jamaica',enabled:true,quiet_now:!!state.alertQuiet,daily_limit:4,server_time:Math.floor(Date.now()/1000)}}};
    if (path === 'hes/status') return {status: 200, data: {subject: state.subject}};
    if (path === 'hes/profile') return state.subject.onboarded ? {status: 200, data: {profile: state.profile}} : {status: 409, data: {error: 'onboarding_required'}};
    if (path === 'hes/onboarding') return {status: 200, data: {questionnaire, subject: state.subject}};
@@ -170,6 +171,8 @@ function createApi(options = {}) {
    if (path === 'hes/export') return {status: 200, data: {export: {profile: state.profile, events: state.events, modules: state.modules}}};
   }
   if (method === 'POST') {
+   if(path==='hes/ops'){state.alertReminders=state.alertReminders||[];const op=body.ops[0];state.alertReminders.push({id:'fixture-reminder',at:now+3600,text:op.text});return {status:200,data:{result:{applied:body.ops,rejected:[]}}};}
+   if(head==='reminders'&&parts[2]==='cancel'){state.alertReminders=(state.alertReminders||[]).filter(r=>r.id!==parts[1]);return {status:200,data:{cancelled:true}};}
    if (path === 'hes/onboarding') {
     if (!body || typeof body.answers !== 'object') return {status: 400, data: {error: 'answers must be an object'}};
     state.subject.onboarded = true; state.subject.enabled = true;

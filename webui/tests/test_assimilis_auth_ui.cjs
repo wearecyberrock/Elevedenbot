@@ -111,7 +111,7 @@ for(const role of ['developer','admin','client','staff','unknown']) test(`accoun
  assert.equal(await f.page.$$eval('a[href="/assimilis/"]',es=>es.filter(e=>e.getClientRects().length).length),role==='developer'?1:0);
  assert.match(await f.page.$eval('#runtime-status',e=>e.textContent),role==='developer'?/full server\/root authority/i:/own private sandbox/i);
  assert.equal(await f.page.$eval('#open-dashboard',e=>e.getAttribute('href')),'/assimilis-client/');
- assert.equal(await f.page.$eval('#open-classic',e=>e.getAttribute('href')),'/assimilis-app');
+ assert.equal(await f.page.$('#open-classic'),null,'the classic workspace link is gone');
  assert.equal(f.calls[0].endpoint,'me'); assert.equal(f.errors.length,0);
  await f.page.click('#logout'); await f.wait(()=>location.pathname==='/assimilis-login');
  const call=f.calls.find(x=>x.endpoint==='logout'); assert.equal(call.method,'POST'); assert.deepEqual(call.body,{});

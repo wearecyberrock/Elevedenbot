@@ -69,9 +69,21 @@ class McpTests(unittest.TestCase):
         for bad in ({'x': dict(url='http://169.254.169.254/')}, {'x': dict(url='file:///etc/passwd')},
                     {'x': dict(url='https://a.example', headers={'A': '${OPENAI_API_KEY}'})},
                     {'x': dict(npm='left-pad; rm -rf /')}, {'x': dict(command='bash', args=['-c', 'id'])},
-                    {'Bad Name': dict(url='https://a.example')}, {'x%d' % i: dict(url='https://a.example') for i in range(9)}):
+                    {'Bad Name': dict(url='https://a.example')}, {'x%d' % i: dict(url='https://a.example') for i in range(tools.MAX_MCP + 1)}):
             with self.assertRaises(ValueError):
                 tools.mcp_servers(bad)
+
+
+
+
+class ClawLinkTests(unittest.TestCase):
+    def test_a_saved_clawlink_key_plugs_in_its_mcp_server_without_exposing_the_key(self):
+        config = tools.hermes_mcp_config({}, {'CLAWLINK_API_KEY': 'cl-fixture-secret'})
+        self.assertEqual(config['clawlink'], dict(url='https://claw-link.dev/api/mcp', headers={'x-clawlink-api-key': '${CLAWLINK_API_KEY}'}))
+        self.assertNotIn('cl-fixture-secret', str(config))
+        self.assertEqual(tools.hermes_mcp_config({}, {}), {})
+        own = {'clawlink': dict(url='https://own.example/mcp')}
+        self.assertEqual(tools.hermes_mcp_config(own, {'CLAWLINK_API_KEY': 'k'}), own, 'a workspace server of that name wins')
 
 
 if __name__ == '__main__':

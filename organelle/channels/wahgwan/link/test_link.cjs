@@ -196,9 +196,9 @@ test('a voice note is downloaded before it is forwarded, then read on request', 
     client.emit('wahgwan_record', rec('v1', '18765550000', '', {type: 'ptt'}));
     const inbound = await until(() => h.received.find(m => m.type === 'inbound'));
     assert.equal(inbound.message.media_type, 'ptt');
-    h.send({type: 'media_text', req: 'r1', id: 'v1', kind: 'voice', attempts: [{provider: 'openai', model: 'gpt', key: 'k'}]});
+    h.send({type: 'media_text', account: ACCOUNT, req: 'r1', id: 'v1', kind: 'voice', attempts: [{provider: 'openai', model: 'gpt', key: 'k'}]});
     assert.deepEqual(await until(() => h.received.find(m => m.req === 'r1')), {type: 'media_done', req: 'r1', ok: true, text: 'send me the price'});
-    h.send({type: 'media_text', req: 'r2', id: 'v1', kind: 'voice', attempts: [{provider: 'openai', model: 'gpt', key: 'k'}]});
+    h.send({type: 'media_text', account: ACCOUNT, req: 'r2', id: 'v1', kind: 'voice', attempts: [{provider: 'openai', model: 'gpt', key: 'k'}]});
     assert.equal((await until(() => h.received.find(m => m.req === 'r2'))).ok, false, 'bytes are dropped once read');
   } finally { await h.close(); }
 });

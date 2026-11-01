@@ -31,7 +31,9 @@ before(async () => {
 after(async () => {if (browser) await browser.close(); if (server) await new Promise(r => server.close(r));});
 
 async function fixture(options = {}) {
- const page = await browser.newPage();
+ const context = await browser.createBrowserContext();
+ const page = await context.newPage();
+ page.once('close', () => context.close().catch(() => {}));
  const calls = [], unexpected = [], pageErrors = [];
  fixtureLogs.push({unexpected, pageErrors});
  page.setDefaultTimeout(6000);
@@ -51,6 +53,7 @@ async function fixture(options = {}) {
   const {status, data} = api.handle(req.method(), rel, url.search, body);
   try {await req.respond({status, contentType: 'application/json', body: JSON.stringify(data)});} catch {}
  });
+ await page.evaluateOnNewDocument(()=>{const native=window.setInterval;window.setInterval=(fn,ms,...args)=>{if(ms===30000)window.__hesAlarmPoll=fn;return native(fn,ms,...args);};});
  await page.goto(origin + '/hes' + (options.hash || ''));
  return {page, calls, state: api.state};
 }
@@ -59,6 +62,39 @@ async function go(page, view) {await page.click('#tabs [data-view="' + view + '"
 const text = (page, sel) => page.$eval(sel, e => e.textContent);
 const writes = calls => calls.filter(c => c.method !== 'GET').map(c => [c.method, c.path, c.body]);
 async function setValue(page, sel, value) {await page.$eval(sel, (e, v) => {e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true}));}, value);}
+
+test('alerts offer explicit permission, private device text, reminder scheduling and cancellation', async () => {
+ const {page,calls,state}=await fixture({hash:'#alerts',onboarded:true});
+ try {
+  await ready(page);await page.waitForSelector('#alerts-slot #reminder-form');
+  assert.match(await text(page,'#alerts-slot'),/page.*open|open.*page/i);
+  assert.equal(await page.evaluate(()=>window.__permissionRequests||0),0);
+  await page.evaluate(()=>{window.__permissionRequests=0;window.__deviceAlerts=[];window.Notification=class {static permission='default';static async requestPermission(){window.__permissionRequests++;this.permission='granted';return 'granted';}constructor(title,options){window.__deviceAlerts.push({title,options});}};});
+  await page.click('#alerts-enable-device');assert.equal(await page.evaluate(()=>window.__permissionRequests),1);
+  await page.type('#reminder-text','Record a video draft');
+  await setValue(page,'#reminder-date','2026-11-01');await setValue(page,'#reminder-time','15:30');
+  await page.click('#reminder-save');await page.waitForFunction(()=>document.querySelector('#reminders-slot').textContent.includes('Record a video draft'));
+  const write=calls.find(c=>c.path==='hes/ops');assert.deepEqual(write.body,{ops:[{op:'checkin',text:'Record a video draft',date:'2026-11-01',at:'15:30'}]});
+  await page.click('#reminders-slot button');await page.waitForFunction(()=>document.querySelector('#reminders-slot').textContent.includes('No scheduled reminders'));
+  assert.ok(calls.some(c=>c.path==='hes/reminders/fixture-reminder/cancel'));
+  assert.equal(await page.$eval('#alerts-slot',e=>e.scrollWidth<=e.clientWidth+2),true);
+ }finally{await page.close();}
+});
+
+test('due device alarm is private, deduplicated, quiet-aware and stops on account change',async()=>{
+ const {page,calls,state}=await fixture({hash:'#alerts',onboarded:true,viewport:{width:390,height:844}});
+ try{await ready(page);await page.waitForFunction(()=>typeof window.__hesAlarmPoll==='function');
+ await page.evaluate(()=>{window.__deviceAlerts=[];window.Notification=class{static permission='default';static async requestPermission(){this.permission='granted';return 'granted';}constructor(title,options){window.__deviceAlerts.push({title,options});}};});
+ await page.click('#alerts-enable-device');
+ state.alertNotifications=[{key:'fixture:1',at:Math.floor(Date.now()/1000),kind:'checkin',text:'Private health details that must not reach lockscreen'}];
+ await page.evaluate(()=>window.__hesAlarmPoll());await page.waitForFunction(()=>window.__deviceAlerts.length===1);
+ const alarm=await page.evaluate(()=>window.__deviceAlerts[0]);assert.equal(alarm.title,'HES reminder');assert.ok(!alarm.options.body.includes('health'));assert.equal(alarm.options.body,'You have a new personal reminder. Open HES to view it.');
+ await page.evaluate(()=>window.__hesAlarmPoll());assert.equal(await page.evaluate(()=>window.__deviceAlerts.length),1);
+ state.alertQuiet=true;state.alertNotifications.push({key:'fixture:2',at:Math.floor(Date.now()/1000),kind:'checkin',text:'Quiet reminder'});
+ await page.evaluate(()=>window.__hesAlarmPoll());assert.equal(await page.evaluate(()=>window.__deviceAlerts.length),1);
+ state.user={...state.user,id:'different-account',username:'different-account'};await page.evaluate(()=>window.__hesAlarmPoll());assert.match(await text(page,'#notice-title'),/Account changed/);assert.equal(await text(page,'#alerts-slot'),'');
+ }finally{await page.close();}
+});
 
 test('anonymous session redirects to sign-in before any HES request', async () => {
  const {page, calls} = await fixture({anonymous: true});

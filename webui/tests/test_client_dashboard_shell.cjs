@@ -57,10 +57,11 @@ test('long conversations scroll internally and composer and settings stay reacha
   assert.equal(bounds.inside,true,JSON.stringify({width,bounds}));assert.equal(bounds.scroll,true);assert.equal(bounds.overflow,false);assert.equal(bounds.body,false);
   await page.screenshot({path:path.join(evidence,`chat-${width}.png`)});
   if(width<=640){await page.click('#dashboard-menu');assert.equal(await page.$eval('#dashboard-menu',e=>e.getAttribute('aria-expanded')),'true');}
-  await page.click('#dashboard-settings'); await page.waitForSelector('#dashboard-settings-dialog[open]');
+  await page.click('#dashboard-settings'); await page.waitForFunction(()=>document.body.dataset.view==='settings');
   assert.equal(await page.$eval('#dashboard-account',e=>e.textContent),'Client A');
-  await page.keyboard.press('Escape');
+  assert.ok(await page.$('#dashboard-settings-actions [data-view="model"]'),'settings page links to the AI model');
   if(width<=640) await page.click('#dashboard-menu');
+  await page.click('#nav [data-view="chat"]');
  }
 },{long:true}));
 test('unsupported native Memory and Skills panels stay explicitly disabled without calling staged APIs',()=>fixture(async(page,calls)=>{

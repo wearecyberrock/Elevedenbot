@@ -1,0 +1,226 @@
+[
+  {
+    "type": "file",
+    "oid": "c7d9f3332a950355d5a77d85000f05e6f45435ea",
+    "size": 1477,
+    "path": ".gitattributes",
+    "lastCommit": {
+      "id": "500d14e663bde6702236e63a76d2989a8e87ca2f",
+      "title": "initial commit",
+      "date": "2023-03-23T10:18:04.000Z"
+    },
+    "securityFileStatus": {
+      "status": "safe",
+      "protectAiScan": {
+        "status": "safe",
+        "message": "This file has no security findings.",
+        "reportLink": "https://insights-db.paloaltonetworks.com/models/Systran/faster-whisper-base.en/3d3d5dee26484f91867d81cb899cfcf72b96be6c/files?blob-id=c7d9f3332a950355d5a77d85000f05e6f45435ea&utm_source=huggingface"
+      },
+      "avScan": {
+        "status": "safe",
+        "message": "No security issues detected",
+        "reportLink": "https://fdtn.ai/ai-supply-chain/hugging-face?utm_source=huggingface"
+      },
+      "pickleImportScan": {
+        "status": "unscanned",
+        "pickleImports": [],
+        "version": "0.0.0"
+      },
+      "virusTotalScan": {
+        "status": "unscanned"
+      },
+      "jFrogScan": {
+        "status": "unscanned",
+        "message": "Not a machine-learning model"
+      }
+    }
+  },
+  {
+    "type": "file",
+    "oid": "9ee8023dc11d4d835bd6bf2e0a88dc9a2b652e6b",
+    "size": 1323,
+    "path": "README.md",
+    "lastCommit": {
+      "id": "3d3d5dee26484f91867d81cb899cfcf72b96be6c",
+      "title": "Update README.md",
+      "date": "2023-11-23T11:03:52.000Z"
+    },
+    "securityFileStatus": {
+      "status": "safe",
+      "protectAiScan": {
+        "status": "safe",
+        "message": "This file has no security findings.",
+        "reportLink": "https://insights-db.paloaltonetworks.com/models/Systran/faster-whisper-base.en/3d3d5dee26484f91867d81cb899cfcf72b96be6c/files?blob-id=9ee8023dc11d4d835bd6bf2e0a88dc9a2b652e6b&utm_source=huggingface"
+      },
+      "avScan": {
+        "status": "safe",
+        "message": "No security issues detected",
+        "reportLink": "https://fdtn.ai/ai-supply-chain/hugging-face?utm_source=huggingface"
+      },
+      "pickleImportScan": {
+        "status": "unscanned",
+        "pickleImports": [],
+        "version": "0.0.0"
+      },
+      "virusTotalScan": {
+        "status": "unscanned"
+      },
+      "jFrogScan": {
+        "status": "unscanned",
+        "message": "Not a machine-learning model"
+      }
+    }
+  },
+  {
+    "type": "file",
+    "oid": "594369787efe617005d199b03739ee0ead7e3ab7",
+    "size": 2227,
+    "path": "config.json",
+    "lastCommit": {
+      "id": "88b03866a4066bb4a97c12258abb82b1e9af0121",
+      "title": "Disable the generation of task tokens",
+      "date": "2023-03-30T10:10:53.000Z"
+    },
+    "securityFileStatus": {
+      "status": "safe",
+      "protectAiScan": {
+        "status": "safe",
+        "message": "This file has no security findings.",
+        "reportLink": "https://insights-db.paloaltonetworks.com/models/Systran/faster-whisper-base.en/3d3d5dee26484f91867d81cb899cfcf72b96be6c/files?blob-id=594369787efe617005d199b03739ee0ead7e3ab7&utm_source=huggingface"
+      },
+      "avScan": {
+        "status": "safe",
+        "message": "No security issues detected",
+        "reportLink": "https://fdtn.ai/ai-supply-chain/hugging-face?utm_source=huggingface"
+      },
+      "pickleImportScan": {
+        "status": "unscanned",
+        "pickleImports": [],
+        "version": "0.0.0"
+      },
+      "virusTotalScan": {
+        "status": "unscanned"
+      },
+      "jFrogScan": {
+        "status": "unscanned",
+        "message": "Not a machine-learning model"
+      }
+    }
+  },
+  {
+    "type": "file",
+    "oid": "9da2bff17ae4c4cd79c81e40466e817d5f56e57a",
+    "size": 145216508,
+    "lfs": {
+      "oid": "2a166925539a16005f14ff328359f9b9adb9dc4fb631bb3b227526862e93e2ef",
+      "size": 145216508,
+      "pointerSize": 134
+    },
+    "xetHash": "fbdbb36cc3abbe07a49292568b524d2749f5b4fc679a07c496c340a347c01718",
+    "path": "model.bin",
+    "lastCommit": {
+      "id": "fad79c08a643e3aa623adfae1c1861e50438482d",
+      "title": "Upload  with huggingface_hub",
+      "date": "2023-03-23T10:18:58.000Z"
+    },
+    "securityFileStatus": {
+      "status": "queued",
+      "protectAiScan": {
+        "status": "safe",
+        "message": "This file has no security findings.",
+        "reportLink": "https://insights-db.paloaltonetworks.com/models/Systran/faster-whisper-base.en/3d3d5dee26484f91867d81cb899cfcf72b96be6c/files?blob-id=9da2bff17ae4c4cd79c81e40466e817d5f56e57a&utm_source=huggingface"
+      },
+      "avScan": {
+        "status": "safe",
+        "message": "No security issues detected",
+        "reportLink": "https://fdtn.ai/ai-supply-chain/hugging-face?utm_source=huggingface"
+      },
+      "pickleImportScan": {
+        "status": "safe",
+        "pickleImports": [],
+        "version": "0.0.32"
+      },
+      "virusTotalScan": {
+        "status": "safe",
+        "message": "0/74 engines detect it as malicious.",
+        "reportLink": "https://www.virustotal.com/gui/file/2a166925539a16005f14ff328359f9b9adb9dc4fb631bb3b227526862e93e2ef?utm_source=huggingface"
+      },
+      "jFrogScan": {
+        "status": "queued",
+        "message": ""
+      }
+    }
+  },
+  {
+    "type": "file",
+    "oid": "15d7bdf9ba25718ca2504eec6a8f02bc55af0a6a",
+    "size": 2128466,
+    "path": "tokenizer.json",
+    "lastCommit": {
+      "id": "fad79c08a643e3aa623adfae1c1861e50438482d",
+      "title": "Upload  with huggingface_hub",
+      "date": "2023-03-23T10:18:58.000Z"
+    },
+    "securityFileStatus": {
+      "status": "queued",
+      "protectAiScan": {
+        "status": "safe",
+        "message": "This file has no security findings.",
+        "reportLink": "https://insights-db.paloaltonetworks.com/models/Systran/faster-whisper-base.en/3d3d5dee26484f91867d81cb899cfcf72b96be6c/files?blob-id=15d7bdf9ba25718ca2504eec6a8f02bc55af0a6a&utm_source=huggingface"
+      },
+      "avScan": {
+        "status": "safe",
+        "message": "No security issues detected",
+        "reportLink": "https://fdtn.ai/ai-supply-chain/hugging-face?utm_source=huggingface"
+      },
+      "pickleImportScan": {
+        "status": "unscanned",
+        "pickleImports": [],
+        "version": "0.0.0"
+      },
+      "virusTotalScan": {
+        "status": "unscanned"
+      },
+      "jFrogScan": {
+        "status": "queued",
+        "message": ""
+      }
+    }
+  },
+  {
+    "type": "file",
+    "oid": "ee695b8d3e3c10d488304e04468efec4ca27554a",
+    "size": 422309,
+    "path": "vocabulary.txt",
+    "lastCommit": {
+      "id": "fad79c08a643e3aa623adfae1c1861e50438482d",
+      "title": "Upload  with huggingface_hub",
+      "date": "2023-03-23T10:18:58.000Z"
+    },
+    "securityFileStatus": {
+      "status": "queued",
+      "protectAiScan": {
+        "status": "safe",
+        "message": "This file has no security findings.",
+        "reportLink": "https://insights-db.paloaltonetworks.com/models/Systran/faster-whisper-base.en/3d3d5dee26484f91867d81cb899cfcf72b96be6c/files?blob-id=ee695b8d3e3c10d488304e04468efec4ca27554a&utm_source=huggingface"
+      },
+      "avScan": {
+        "status": "safe",
+        "message": "No security issues detected",
+        "reportLink": "https://fdtn.ai/ai-supply-chain/hugging-face?utm_source=huggingface"
+      },
+      "pickleImportScan": {
+        "status": "unscanned",
+        "pickleImports": [],
+        "version": "0.0.0"
+      },
+      "virusTotalScan": {
+        "status": "unscanned"
+      },
+      "jFrogScan": {
+        "status": "queued",
+        "message": ""
+      }
+    }
+  }
+]

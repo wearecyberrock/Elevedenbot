@@ -35,6 +35,9 @@ TOOL_KEYS = {
 }
 # Assimilis's own keys (not Hermes'): the Google Bridge Apps Script in the client's Google account.
 ASSIMILIS_KEYS = {
+    'CLAWLINK_API_KEY': ('ClawLink', 'One key for every app you connect in ClawLink', 'https://claw-link.dev'),
+    'AGENTMAIL_INBOX_ID': ('AgentMail inbox id', 'The inbox the agent sends from (shown in the AgentMail console)', 'https://console.agentmail.to'),
+    'COMPOSIO_API_KEY': ('Composio', 'One key for 250+ apps (Gmail, Sheets, Slack, Notion and more)', 'https://app.composio.dev'),
     'GOOGLE_BRIDGE_URL': ('Google Bridge address', 'Your Apps Script web app URL (Connect -> Google Bridge)', None),
     'GOOGLE_BRIDGE_TOKEN': ('Google Bridge secret', 'The secret in your Apps Script (Connect -> Google Bridge)', None),
 }
@@ -56,8 +59,9 @@ OPTIONAL_SKILLS = (
     'mcp/mcporter',
 )
 # Assimilis's own skills, shipped in this repo (organelle/channels/wahgwan/link/skills/<name>).
-ASSIMILIS_SKILLS = ('assimilis/google-bridge', 'assimilis/clawlink')
+ASSIMILIS_SKILLS = ('assimilis/google-bridge', 'assimilis/clawlink', 'assimilis/memory')
 
+MAX_MCP = 20
 MCP_NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,31}')
 MCP_ENV_REF = re.compile(r'\$\{([A-Z][A-Z0-9_]*)\}')
 NPM_PACKAGE = re.compile(r'(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*(@[A-Za-z0-9._-]+)?')
@@ -71,8 +75,8 @@ def tool_key_name(name):
 
 def mcp_servers(value):
     """Validate a workspace's MCP servers: https servers (headers may use ${KEY}) or npm packages via npx."""
-    if not isinstance(value, dict) or len(value) > 8:
-        raise ValueError('At most 8 MCP servers')
+    if not isinstance(value, dict) or len(value) > MAX_MCP:
+        raise ValueError('At most %d MCP servers' % MAX_MCP)
     clean = {}
     for name, server in value.items():
         if not isinstance(name, str) or not MCP_NAME.fullmatch(name) or not isinstance(server, dict):
@@ -102,9 +106,15 @@ def mcp_servers(value):
     return clean
 
 
-def hermes_mcp_config(servers):
-    """The workspace's servers in Hermes' config.yaml shape (npm packages run through npx)."""
+CLAWLINK_MCP = dict(url='https://claw-link.dev/api/mcp', headers={'x-clawlink-api-key': '${CLAWLINK_API_KEY}'})
+
+
+def hermes_mcp_config(servers, tool_env=None):
+    """The workspace's servers in Hermes' config.yaml shape (npm packages run through npx). A saved ClawLink
+    key plugs in ClawLink's MCP server, unless the workspace added its own server under that name."""
     out = {}
+    if (tool_env or {}).get('CLAWLINK_API_KEY') and 'clawlink' not in servers:
+        out['clawlink'] = dict(CLAWLINK_MCP, headers=dict(CLAWLINK_MCP['headers']))
     for name, server in servers.items():
         if 'url' in server:
             out[name] = dict(server)
@@ -185,7 +195,8 @@ INTEGRATIONS = [
          note='Gmail, Sheets, Docs, Slides, Drive and Calendar through a script in your own Google account; no Google review'),
     # Messaging
     dict(id='whatsapp', group='Messaging', name='WhatsApp (Wha Gwan)', how='whatsapp'),
-    dict(id='agentmail', group='Messaging', name='AgentMail (its own email inbox)', how='key', keys=['AGENTMAIL_API_KEY']),
+    dict(id='agentmail', group='Messaging', name='AgentMail (its own email inbox)', how='key', keys=['AGENTMAIL_API_KEY', 'AGENTMAIL_INBOX_ID']),
+    dict(id='composio', group='Connections', name='Composio (250+ apps)', how='key', keys=['COMPOSIO_API_KEY']),
     dict(id='slack', group='Messaging', name='Slack', how='connection'),
     dict(id='discord', group='Messaging', name='Discord', how='connection', connector='discordbot'),
     dict(id='sendgrid', group='Messaging', name='SendGrid email', how='connection'),

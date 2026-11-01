@@ -1,0 +1,23 @@
+.as-memory-live{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 10px;padding:8px 12px;border:1px solid var(--border,#3a2a30);border-left:3px solid var(--accent,#ff1f3d);border-radius:10px;background:var(--surface-subtle,var(--surface,#14090d));color:var(--text,#f3eef0);font-size:13px;line-height:1.4}
+.as-memory-live-mark{display:inline-block;flex:none;width:8px;height:8px;margin:0 2px;background:var(--accent,#ff1f3d);transform:rotate(45deg);border-radius:1px}
+.as-memory-live-stages{color:var(--muted,#a39aa6)}
+.as-memory-stage{opacity:.45;animation:as-memory-step .45s ease forwards}
+.as-memory-stage:nth-child(2){animation-delay:.35s}
+.as-memory-stage:nth-child(3){animation-delay:.7s}
+.as-memory-stage:last-child{color:var(--accent-text,#ff4a62);font-weight:600}
+.as-memory-live-detail{color:var(--muted,#a39aa6)}
+.as-memory-link{margin-left:auto;color:var(--accent-text,#ff4a62);text-decoration:none;white-space:nowrap}
+.as-memory-link:hover{text-decoration:underline}
+.as-memory-link:focus-visible{outline:2px solid var(--focus-ring,#19d3f2);outline-offset:2px;border-radius:4px}
+@keyframes as-memory-step{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.as-memory-stage{animation:none;opacity:1}}
+.as-remember-src{display:none!important}
+.as-remember-note{margin:10px 0;padding:10px 14px;border:1px dashed var(--accent,#ff1f3d);border-radius:10px;background:var(--accent-bg,rgba(255,31,61,.08))}
+.as-remember-title{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-weight:700;color:var(--accent-text,#ff4a62);font-size:13px}
+.as-remember-note ul{margin:0 0 6px;padding-left:18px}
+.as-remember-note li{margin:2px 0}
+.as-remember-tag{display:inline-block;padding:0 6px;border-radius:999px;background:var(--hover-bg,rgba(255,255,255,.06));color:var(--muted,#a39aa6);font-size:11px}
+.as-remember-tag.always{color:var(--accent-text,#ff4a62)}
+.as-remember-help{margin:0;color:var(--muted,#a39aa6);font-size:12px}
+.as-remember-note a.as-memory-link{margin-left:4px;color:var(--accent-text,#ff4a62);text-decoration:none}
+.as-remember-note a.as-memory-link:hover{text-decoration:underline}

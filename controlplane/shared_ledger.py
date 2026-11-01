@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS attempts(uid TEXT PRIMARY KEY,n INTEGER,until REAL);
 CREATE TABLE IF NOT EXISTS charges(id TEXT PRIMARY KEY,uid TEXT,model TEXT,day INTEGER,reserved INTEGER,cost INTEGER,settled INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS subscription_policy(id INTEGER PRIMARY KEY CHECK(id=1),daily_limit INTEGER NOT NULL);
 INSERT OR IGNORE INTO subscription_policy VALUES(1,20);
+CREATE TABLE IF NOT EXISTS subscription_overrides(uid TEXT PRIMARY KEY,daily_limit INTEGER CHECK(daily_limit IS NULL OR (typeof(daily_limit)='integer' AND daily_limit BETWEEN 1 AND 1000)),updated_by TEXT NOT NULL,updated_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS subscription_requests(id TEXT PRIMARY KEY,uid TEXT NOT NULL,model TEXT NOT NULL,day INTEGER NOT NULL,status TEXT NOT NULL,input_tokens INTEGER,output_tokens INTEGER);''')
   self.path.chmod(0o600)
  @contextmanager
@@ -34,21 +35,33 @@ CREATE TABLE IF NOT EXISTS subscription_requests(id TEXT PRIMARY KEY,uid TEXT NO
  def configure(self,uid,password,models,enabled=True,subscription_daily_limit=None):
   self.actor(uid,True)
   if not isinstance(password,str) or not 12<=len(password)<=128:raise ValueError('Password must be 12–128 characters')
-  if type(enabled) is not bool or not isinstance(models,list) or not 1<=len(models)<=30 or any(not isinstance(x,str) or not re.fullmatch(r'[A-Za-z0-9_.:/@+\-]{1,180}',x) for x in models):raise ValueError('Select 1–30 supported models')
+  if type(enabled) is not bool or not isinstance(models,list) or not 1<=len(models)<=1000 or any(not isinstance(x,str) or not re.fullmatch(r'[A-Za-z0-9_.:/@+\-]{1,180}',x) for x in models):raise ValueError('Select 1–1000 supported models')
   if subscription_daily_limit is not None and (type(subscription_daily_limit) is not int or not 1<=subscription_daily_limit<=1000):raise ValueError('Subscription daily request limit must be 1–1000')
   salt=secrets.token_bytes(16);digest=self.digest(password,salt)
   with self.db() as d:
    d.execute('BEGIN IMMEDIATE');d.execute('INSERT OR REPLACE INTO settings VALUES(1,?,?,?,?)',(salt,digest,json.dumps(list(dict.fromkeys(models))),int(enabled)))
    d.execute('DELETE FROM grants');d.execute('DELETE FROM attempts')
    if subscription_daily_limit is not None:d.execute('UPDATE subscription_policy SET daily_limit=? WHERE id=1',(subscription_daily_limit,))
+ def set_subscription_limit(self,uid,target,daily_limit):
+  """Creator-only recipient override. None removes the local request cap only."""
+  self.actor(uid,True);self.actor(target)
+  if daily_limit is not None and (type(daily_limit) is not int or not 1<=daily_limit<=1000):raise ValueError('Subscription override must be None or 1–1000')
+  with self.db() as d:
+   d.execute('BEGIN IMMEDIATE')
+   d.execute('INSERT OR REPLACE INTO subscription_overrides VALUES(?,?,?,?)',(target,daily_limit,uid,self.clock()))
+  return self.status(target)
+ @staticmethod
+ def _subscription_limit(d,uid):
+  row=d.execute('SELECT daily_limit FROM subscription_overrides WHERE uid=?',(uid,)).fetchone()
+  return row[0] if row else d.execute('SELECT daily_limit FROM subscription_policy WHERE id=1').fetchone()[0]
  def status(self,uid):
   creator=self.actor(uid);now=self.clock();day=int(now//86400)
   with self.db() as d:
    s=d.execute('SELECT models,enabled FROM settings WHERE id=1').fetchone();g=d.execute('SELECT expires FROM grants WHERE uid=?',(uid,)).fetchone()
    used=d.execute('SELECT COALESCE(SUM(CASE WHEN settled=1 THEN cost ELSE reserved END),0) FROM charges WHERE uid=? AND day=?',(uid,day)).fetchone()[0]
-   sub_limit=d.execute('SELECT daily_limit FROM subscription_policy WHERE id=1').fetchone()[0]
+   sub_limit=self._subscription_limit(d,uid)
    sub_used=d.execute('SELECT COUNT(*) FROM subscription_requests WHERE uid=? AND day=?',(uid,day)).fetchone()[0]
-  return dict(subscription_daily_limit=sub_limit,subscription_requests_used=sub_used,configured=bool(s),enabled=bool(s and s['enabled']),granted=bool(s and s['enabled'] and g and g[0]>now),models=json.loads(s['models']) if s else [],daily_limit_usd=5,used_micros=used,remaining_micros=max(0,LIMIT-used),is_creator=creator,expires_at=g[0] if g else None)
+  return dict(subscription_daily_limit=sub_limit,subscription_unlimited=sub_limit is None,subscription_requests_used=sub_used,configured=bool(s),enabled=bool(s and s['enabled']),granted=bool(s and s['enabled'] and g and g[0]>now),models=json.loads(s['models']) if s else [],daily_limit_usd=5,used_micros=used,remaining_micros=max(0,LIMIT-used),is_creator=creator,expires_at=g[0] if g else None)
  def unlock(self,uid,password):
   self.actor(uid);now=self.clock();ok=False
   with self.db() as d:
@@ -82,9 +95,9 @@ CREATE TABLE IF NOT EXISTS subscription_requests(id TEXT PRIMARY KEY,uid TEXT NO
   with self.db() as d:
    d.execute('BEGIN IMMEDIATE');s=d.execute('SELECT * FROM settings WHERE id=1').fetchone();g=d.execute('SELECT expires FROM grants WHERE uid=?',(uid,)).fetchone()
    if not s or not s['enabled'] or not g or g[0]<=now or model not in json.loads(s['models']):raise PermissionError('Unlock an approved creator model first')
-   limit=d.execute('SELECT daily_limit FROM subscription_policy WHERE id=1').fetchone()[0]
+   limit=self._subscription_limit(d,uid)
    used=d.execute('SELECT COUNT(*) FROM subscription_requests WHERE uid=? AND day=?',(uid,day)).fetchone()[0]
-   if used>=limit:raise PermissionError('Daily subscription/OAuth request limit reached')
+   if limit is not None and used>=limit:raise PermissionError('Daily subscription/OAuth request limit reached')
    try:d.execute('INSERT INTO subscription_requests(id,uid,model,day,status) VALUES(?,?,?,?,?)',(rid,uid,model,day,'reserved'))
    except sqlite3.IntegrityError:raise PermissionError('Request already reserved')
  def finish_subscription(self,uid,rid,usage=None,failed=False):

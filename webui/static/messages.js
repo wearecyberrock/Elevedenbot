@@ -7173,6 +7173,15 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       snapshotLiveTurn();
     });
 
+    source.addEventListener('memory',e=>{
+      // Assimilis memory was used for this turn; assimilis-thinking.js shows it in the live turn.
+      if(!S.session||S.session.session_id!==activeSid) return;
+      let d={};
+      try{ d=JSON.parse(e.data||'{}')||{}; }catch(_){ d={}; }
+      if(d.session_id&&d.session_id!==activeSid) return;
+      window.dispatchEvent(new CustomEvent('assimilis:memory',{detail:{...d,session_id:activeSid}}));
+    });
+
     source.addEventListener('compressed',e=>{
       // Context was auto-compressed during this turn. Keep the live timeline
       // honest by transitioning the running divider into a completed divider;
@@ -7603,7 +7612,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       })();
     });
 
-    for(const _runJournalEventName of ['token','interim_assistant','reasoning','tool','tool_complete','todo_state','approval','clarify','state_saved','title','title_status','context_status','goal','goal_continue','done','stream_end','pending_steer_leftover','compressing','compressed','metering','apperror','warning','error','cancel']){
+    for(const _runJournalEventName of ['token','interim_assistant','reasoning','tool','tool_complete','todo_state','approval','clarify','state_saved','title','title_status','context_status','goal','goal_continue','done','stream_end','pending_steer_leftover','memory','compressing','compressed','metering','apperror','warning','error','cancel']){
       source.addEventListener(_runJournalEventName,_rememberRunJournalCursor);
     }
   }

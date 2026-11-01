@@ -1531,6 +1531,15 @@ def _webui_session_id_prompt(
     return f"WebUI session:\n- Session ID: {value}"
 
 
+_ASSIMILIS_RECALL_RE = re.compile(r'Assimilis memory — recalled (?:(\d+) memor|relevant memory)')
+
+
+def _assimilis_recall_count(message: str) -> Optional[int]:
+    """Memories the Assimilis provider recalled, from its status line; None for any other line."""
+    match = _ASSIMILIS_RECALL_RE.search(str(message or ''))
+    return int(match.group(1) or 1) if match else None
+
+
 def _webui_ephemeral_system_prompt(
     personality_prompt: Optional[str],
     surface_context: Optional[dict] = None,
@@ -14162,6 +14171,12 @@ def _run_agent_streaming(
             and 'http' in _lower
         ):
             _captured_terminal_error[0] = _message
+        # Assimilis: the memory provider's recall line ("◈ Assimilis memory — recalled 3
+        # memories") becomes a 'memory' event so the chat shows it while the agent thinks.
+        _assimilis_recalled = _assimilis_recall_count(_message)
+        if _assimilis_recalled is not None:
+            put('memory', {'session_id': session_id, 'message': _message, 'count': _assimilis_recalled})
+            return
         if _is_agent_compression_start_status(_kind, _message):
             put('compressing', {
                 'session_id': session_id,

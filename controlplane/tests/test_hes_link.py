@@ -28,6 +28,18 @@ class FakeHes:
     def subject(self, actor):
         return dict(enabled='*' in self.enabled or actor['id'] in self.enabled, onboarded=True)
 
+    def escalations(self, user_id, now):
+        return []
+
+    def push_subscriptions(self, user_id):
+        return []
+
+    def drop_push_subscription(self, user_id, endpoint):
+        pass
+
+    def mark_escalated(self, user_id, key, now):
+        return True
+
     def command(self, actor, text):
         return 'Status Window · Level 1 · Rank E' if text.lower().startswith('hes status') else None
 
@@ -127,7 +139,7 @@ class OwnerHesTests(unittest.TestCase):
         fake = self.link()
         self.own(fake, 'I want to restart the webui service', 's6')
         wait(lambda: fake.sent)
-        self.assertIn('Approve it in Wha Gwan', fake.sent[0]['text'])
+        self.assertIn('Reply approve or yes to proceed', fake.sent[0]['text'])
         self.assertEqual(agents.inferred, [])
 
     def test_our_hes_pings_coming_back_are_ignored(self):
@@ -160,6 +172,16 @@ class OwnerHesTests(unittest.TestCase):
         self.assertEqual((fake.sent[0]['to'], fake.sent[0]['text']), ('18765550100', '[HES] Daily Quest: wake by 5:30 · 20 push-ups'))
         self.assertTrue([s for u, s in self.hes.observed if s['kind'] == 'coverage' and u == self.owner_user['id']])
         self.assertEqual(self.service.hes_pass(), 0, 'nothing due twice')
+
+    def test_alarm_goes_to_popup_and_whatsapp_and_escalation_only_to_email(self):
+        fake = self.link()
+        pushes = []
+        self.service.hes_push = lambda uid: pushes.append(uid) or 1
+        self.hes.pings = [dict(kind='checkin', key='checkin:x', text='Take meds', alarm=True)]
+        self.assertEqual(self.service.hes_pass(), 2)
+        self.assertEqual(pushes, [self.owner_user['id']])
+        self.assertEqual(fake.sent[0]['text'], '[HES] Take meds')
+        self.assertEqual(self.service.notify(self.owner_user['id'], dict(key='k', text='t', source='hes'), channel='email'), 0)
 
     def test_hes_tool_round_trip_through_the_spool_and_the_bridge(self):
         import assimilis_hes
@@ -219,6 +241,19 @@ class HesApiTests(unittest.TestCase):
         status = []
         data = json.loads(b''.join(app(env, lambda s, h: status.append(int(s.split()[0])))))
         return status[0], data
+
+    def test_alert_routes_require_identity_and_reject_foreign_selectors(self):
+        self.hes.alerts = lambda actor: {'notifications': [], 'reminders': [], 'principal': actor['id']}
+        self.hes.cancel_reminder = lambda actor, rid: {'cancelled': rid == 'fixture'}
+        app = self.app(self.hes)
+        self.assertEqual(self.call(app, 'GET', '/v1/hes/alerts', cookie=False)[0], 401)
+        code, payload = self.call(app, 'GET', '/v1/hes/alerts')
+        self.assertEqual(code, 200)
+        self.assertEqual(payload['alerts']['principal'], self.creator['id'])
+        self.assertEqual(self.call(app, 'GET', '/v1/hes/alerts?user_id=foreign')[0], 400)
+        self.assertEqual(self.call(app, 'POST', '/v1/hes/reminders/fixture/cancel', {'user_id':'foreign'})[0], 400)
+        self.assertEqual(self.call(app, 'POST', '/v1/hes/reminders/fixture/cancel', {})[1], {'cancelled':True})
+        self.assertEqual(self.call(app, 'POST', '/v1/hes/reminders/fixture/cancel', {}, origin='https://evil.example')[0], 403)
 
     def test_routes_are_off_unless_hes_is_switched_on(self):
         self.assertEqual(self.call(self.app(None), 'GET', '/v1/hes/status')[0], 404)

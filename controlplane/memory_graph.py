@@ -66,11 +66,11 @@ class MemoryGraph:
             self._edges = {}
 
     def _save_nodes(self) -> None:
-        self.nodes_path.write_text(json.dumps(self._nodes, indent=2, sort_keys=True), encoding="utf-8")
+        _write_atomic(self.nodes_path, json.dumps(self._nodes, indent=2, sort_keys=True))
 
     def _save_edges(self) -> None:
         payload = {edge_id: edge.to_dict() for edge_id, edge in self._edges.items()}
-        self.edges_path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+        _write_atomic(self.edges_path, json.dumps(payload, indent=2, sort_keys=True))
 
     def add_node(self, *, node_id: str, kind: str, source: str, content: str, **metadata: Any) -> dict[str, Any]:
         entry = {
@@ -147,3 +147,22 @@ def _utc_now_iso() -> str:
     from datetime import datetime, timezone
 
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    """Write beside the target then rename, so a crash never leaves half a file; owner-only."""
+    import os
+    import tempfile
+
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-", suffix=path.suffix)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise

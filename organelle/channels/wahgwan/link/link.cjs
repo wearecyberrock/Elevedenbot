@@ -166,9 +166,21 @@ const WATCH = async since => {
   return 'attached';
 };
 
+function localTranscribe(media, socketPath=process.env.ASSIMILIS_SPEECH_SOCKET) {
+  if(!socketPath)return Promise.resolve({ok:false,error:'Local speech unavailable'});
+  return new Promise(resolve=>{
+    const socket=net.createConnection(socketPath);let buffer=Buffer.alloc(0),done=false;
+    const finish=result=>{if(done)return;done=true;clearTimeout(timer);socket.destroy();resolve(result);};
+    const timer=setTimeout(()=>finish({ok:false,error:'Local speech timed out'}),90000);
+    socket.on('connect',()=>{const body=Buffer.from(JSON.stringify({kind:'voice',mimetype:media.mimetype,data:media.data}));if(body.length>MAX_LINE)return finish({ok:false,error:'Voice note too large'});const head=Buffer.alloc(4);head.writeUInt32BE(body.length);socket.write(Buffer.concat([head,body]));});
+    socket.on('data',chunk=>{buffer=Buffer.concat([buffer,chunk]);if(buffer.length>MAX_LINE)return finish({ok:false,error:'Invalid speech response'});if(buffer.length>=4){const n=buffer.readUInt32BE(0);if(n>MAX_LINE)return finish({ok:false,error:'Invalid speech frame'});if(buffer.length>=n+4){try{finish(JSON.parse(buffer.subarray(4,n+4).toString()));}catch{finish({ok:false,error:'Invalid speech result'});}}}});
+    socket.on('error',()=>finish({ok:false,error:'Local speech unavailable'}));socket.on('end',()=>finish({ok:false,error:'Incomplete speech result'}));
+  });
+}
+
 class Link {
-  constructor({socketPath, stateDir, makeClient, toDataURL, hermes, fetchImpl = fetch}) {
-    Object.assign(this, {socketPath, stateDir, makeClient, toDataURL, hermes, fetchImpl});
+  constructor({socketPath, stateDir, makeClient, toDataURL, hermes, fetchImpl = fetch, speech = process.env.ASSIMILIS_SPEECH_SOCKET ? localTranscribe : null}) {
+    Object.assign(this, {socketPath, stateDir, makeClient, toDataURL, hermes, fetchImpl, speech});
     this.media = new Map();     // message id -> {mimetype, data, at}: held 10 minutes for the engine
     this.seen = new Set();      // message ids already forwarded
     this.clients = new Map();   // account -> {client, ready, number, stopping}
@@ -219,6 +231,8 @@ class Link {
       this.write({type: 'sent', op: message.op, ...await this.send(message)});
     } else if (message.type === 'media_text') {
       this.write({type: 'media_done', req: message.req, ...await this.describe(message)});
+    } else if (message.type === 'media_fetch') {
+      this.write({type:'media_done',req:message.req,...this.takeMedia(message)});
     } else if (message.type === 'infer') {
       this.write({type: 'inferred', req: message.req, ...await infer(message, this.hermes)});
     }
@@ -335,19 +349,28 @@ class Link {
     try {
       const message = await this.clients.get(account)?.client.getMessageById(id);
       const media = message && await message.downloadMedia();
-      if (media?.data && media.data.length <= MEDIA_LIMIT) this.media.set(id, {mimetype: media.mimetype || '', data: media.data, at: Date.now()});
+      if (media?.data && media.data.length <= MEDIA_LIMIT) this.media.set(account+'\0'+id, {mimetype: media.mimetype || '', data: media.data, at: Date.now()});
     } catch (error) { log('media_failed', {account, error: error.message}); }
     for (const [key, value] of this.media) if (Date.now() - value.at > 600000) this.media.delete(key);
   }
 
-  async describe({id, kind, attempts}) {
-    const media = this.media.get(id);
+  takeMedia({account,id}) {
+    const key=account+'\0'+id,media=this.clients.has(account)&&this.media.get(key);
+    if(!media||media.data.length>1400000)return {ok:false,error:'Media unavailable or too large'};
+    this.media.delete(key);return {ok:true,media:{mimetype:media.mimetype,data:media.data}};
+  }
+
+  async describe({account,id,kind,attempts}) {
+    const key=account+'\0'+id,media=this.clients.has(account)&&this.media.get(key);
     if (!media) return {ok: false, error: 'media not available'};
+    if(kind==='voice'&&this.speech){
+      try{const result=await this.speech(media);if(result?.ok&&typeof result.text==='string'&&result.text.trim()){this.media.delete(key);return {ok:true,text:result.text.trim().slice(0,8000)};}}catch{}
+    }
     const failed = [];
     for (const attempt of (attempts || []).slice(0, 3)) {
       try {
         const text = await mediaText(kind, media, attempt, this.fetchImpl);
-        if (typeof text === 'string' && text.trim()) { this.media.delete(id); return {ok: true, text: text.trim().slice(0, 3000)}; }
+        if (typeof text === 'string' && text.trim()) { this.media.delete(key); return {ok: true, text: text.trim().slice(0, 8000)}; }
         failed.push(attempt.provider + ': empty');
       } catch (error) { failed.push(attempt.provider + ': ' + error.message.slice(0, 100)); }
     }
@@ -401,7 +424,7 @@ class Link {
   }
 }
 
-module.exports = {Link, HermesPool, infer, turns, WATCH, mediaText};
+module.exports = {Link, HermesPool, infer, turns, WATCH, mediaText, localTranscribe};
 
 if (require.main === module) {
   const {Client, LocalAuth} = require('whatsapp-web.js');

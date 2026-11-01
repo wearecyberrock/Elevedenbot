@@ -91,6 +91,7 @@ def _build_status_callback():
         "_is_agent_compression_start_status": streaming._is_agent_compression_start_status,
         "_is_fallback_lifecycle_message": streaming._is_fallback_lifecycle_message,
         "_is_session_lease_wait_message": streaming._is_session_lease_wait_message,
+        "_assimilis_recall_count": streaming._assimilis_recall_count,
     }
     exec(compile(module, "streaming_status_callback", "exec"), ns)
     return ns["_status_callback_scope"](), events
@@ -124,3 +125,12 @@ def test_status_callback_fallback_warning_unchanged():
     assert events == [
         ("warning", {"type": "fallback", "message": "Rate limited — switching to fallback model"})
     ]
+
+
+def test_status_callback_relays_assimilis_memory_recall():
+    """Assimilis: the memory provider's recall line becomes a 'memory' event for the live turn."""
+    callback, events = _build_status_callback()
+    callback("lifecycle", "\u25c8 Assimilis memory \u2014 recalled 3 memories")
+    callback("lifecycle", "\u25c8 Assimilis memory \u2014 recalled 1 memory")
+    assert [(e, d["count"]) for e, d in events] == [("memory", 3), ("memory", 1)]
+    assert events[0][1]["session_id"] == "sid-1"

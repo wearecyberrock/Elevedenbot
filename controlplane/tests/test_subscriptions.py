@@ -24,6 +24,31 @@ class SubscriptionTests(unittest.TestCase):
   adapter=Subscriptions(factory=lambda p,m:(Client(),m),models=lambda:{'openai-codex':['fixture-model']})
   r=adapter.completion(self.ledger,'a',{'model':self.mid,'messages':[{'role':'user','content':'fixture prompt'}]})
   self.assertEqual(r['choices'][0]['message']['content'],'fixture provider reply');self.assertEqual(calls[0]['model'],'fixture-model');self.assertNotIn('api_key',calls[0]);self.assertEqual(self.ledger.status('a')['subscription_requests_used'],1)
+ def test_multiple_system_messages_preserve_personal_memory_in_native_codex_instructions(self):
+  # Exercise the installed converter, not a mock conversion that could hide loss.
+  sys.path.insert(0,'/opt/assimilis/runtime/hermes-release/hermes-agent')
+  from agent.auxiliary_client import _CodexCompletionsAdapter
+  observed=[]
+  class Client:
+   base_url='https://chatgpt.com/backend-api/codex'
+   def __init__(self):self.chat=N(completions=N(create=self.create))
+   def create(self,**kwargs):
+    converter=_CodexCompletionsAdapter(N(base_url=self.base_url),'fixture-model')
+    converted,_,_=converter._build_responses_kwargs(kwargs)
+    observed.append(converted)
+    return N(choices=[N(index=0,message=N(role='assistant',content='ok',tool_calls=None),finish_reason='stop')])
+   def close(self):pass
+  for identity_role in ('system','developer'):
+   with self.subTest(identity_role=identity_role):
+    # GPT-family Chat Completions rewrites the identity to developer.
+    body={'model':self.mid,'messages':[{'role':identity_role,'content':'The user is Fixture Person. Their creative voice is warm and direct.'},{'role':'system','content':[{'type':'text','text':'Browser delivery context. Reply as plain text.'}]},{'role':'user','content':'What is my name?'}]}
+    import copy
+    original=copy.deepcopy(body)
+    adapter=Subscriptions(factory=lambda p,m:(Client(),m),models=lambda:{'openai-codex':['fixture-model']})
+    adapter.completion(self.ledger,'a',body)
+    self.assertIn('Fixture Person',observed[-1]['instructions'])
+    self.assertIn('Browser delivery context',observed[-1]['instructions'])
+    self.assertEqual(body,original)
  def test_unapproved_upstream_is_rejected(self):
   adapter=Subscriptions(factory=lambda p,m:(N(base_url='https://evil.invalid/v1'),m),models=lambda:{'openai-codex':['fixture-model']})
   with self.assertRaises(PermissionError):adapter.completion(self.ledger,'a',{'model':self.mid,'messages':[{'role':'user','content':'test'}]})

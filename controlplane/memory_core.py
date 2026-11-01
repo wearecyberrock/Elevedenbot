@@ -79,7 +79,7 @@ class MemoryRegistry:
 
     def _load(self) -> None:
         if not self.path.exists():
-            self.path.write_text("{}", encoding="utf-8")
+            _write_atomic(self.path, "{}")
             return
         try:
             payload = json.loads(self.path.read_text(encoding="utf-8") or "{}")
@@ -91,7 +91,7 @@ class MemoryRegistry:
 
     def _save(self) -> None:
         payload = {item_id: item.to_dict() for item_id, item in self._items.items()}
-        self.path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+        _write_atomic(self.path, json.dumps(payload, indent=2, sort_keys=True))
 
     def create(
         self,
@@ -196,3 +196,22 @@ def _utc_now_iso() -> str:
     from datetime import datetime, timezone
 
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    """Write beside the target then rename, so a crash never leaves half a file; owner-only."""
+    import os
+    import tempfile
+
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-", suffix=path.suffix)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise

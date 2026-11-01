@@ -134,6 +134,42 @@ class LinkEngineTests(unittest.TestCase):
         time.sleep(0.3)
         self.assertEqual(len(fake.sent), 1)
 
+    def test_creator_self_image_requires_bound_line_and_rechecks_authority(self):
+        from unittest.mock import patch,Mock
+        creator=self.store.developer();account=self.hub.create_account(creator,dict(label='media-owner',channel='whatsapp',connection_mode='qr'))
+        self.hub.set_link_enabled(creator,account['id'],True)
+        self.hub.set_link_state(account['id'],'connected',number='+18765550100')
+        channel=Mock();channel.request.return_value={'ok':True,'media':{'mimetype':'image/png','data':'fixture'}}
+        with patch.object(self.service,'connected',return_value=channel),patch.object(self.service,'owner_agent',return_value={'ok':True,'text':'MCP screenshot'}) as owner:
+            result=self.service.media_text(account['id'],'wa:+18765550100','owner-image','image','',own=True)
+            self.assertIn('MCP screenshot',result);self.assertEqual(owner.call_args.args[0],'owner_media')
+            owner.reset_mock()
+            self.service.media_text(account['id'],'wa:+18765550999','foreign','image','',own=True)
+            owner.assert_not_called()
+            self.service.media_text(account['id'],'wa:+18765550100','forwarded','image','',own=False)
+            owner.assert_not_called()
+
+    def test_owner_prefix_is_not_duplicated(self):
+        result=self.service.owner_text({'ok':True,'text':'Assimilis · Assimilis · Hello','engine':'fixture'},self.account['id'])
+        self.assertEqual(result,'Assimilis · Hello')
+
+    def test_local_voice_route_is_requested_without_saved_api_attempts(self):
+        from unittest.mock import patch
+        fake = self.link()
+        with patch.object(self.service, 'attempts', return_value=[]):
+            result=self.service.media_text(self.account['id'],'wa:+18765550000','local-voice','voice','')
+        self.assertIn('how much is the course',result)
+        media=[m for m in fake.inferred if m['type']=='media_text'][-1]
+        self.assertEqual(media['attempts'],[])
+        self.assertEqual(media['account'],self.account['id'])
+
+    def test_client_image_never_borrows_creator_vision(self):
+        from unittest.mock import patch
+        fake=self.link()
+        with patch.object(self.service,'attempts',return_value=[]),patch.object(self.service,'owner_agent') as owner:
+            self.service.media_text(self.account['id'],'wa:+18765550000','client-image','image','')
+            owner.assert_not_called()
+
     def test_voice_note_is_transcribed_with_the_clients_key_and_answered(self):
         fake = self.link()
         self.inbound(fake, '', identifier='voice-1', media_type='ptt')
@@ -351,7 +387,10 @@ class LinkEngineTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {'ASSIMILIS_WAHGWAN_LINK_UID': value}), self.assertRaises(RuntimeError):
                 deployment_app.build_application(store=self.store, hub=self.hub, enable_link=True)
         with mock.patch.dict(os.environ, {'ASSIMILIS_WAHGWAN_LINK_UID': str(os.getuid() or 1)}), \
-                mock.patch.object(deployment_app, 'LINK_SOCKET', str(self.path.parent / 'deploy.sock')):
+                mock.patch.object(deployment_app, 'LINK_SOCKET', str(self.path.parent / 'deploy.sock')), \
+                mock.patch.object(deployment_app, 'OWNER_SOCKET', str(self.path.parent / 'deploy-owner.sock')), \
+                mock.patch.object(deployment_app, 'AGENTS_SOCKET', str(self.path.parent / 'deploy-agents.sock')), \
+                mock.patch.object(deployment_app, 'MEMORY_SOCKET', str(self.path.parent / 'deploy-memory.sock')):
             app = deployment_app.build_application(store=self.store, hub=self.hub, enable_link=True)
             self.addCleanup(app.application.link.close)
             self.assertTrue((self.path.parent / 'deploy.sock').exists())
@@ -646,6 +685,8 @@ class FakeParallel(FakeLink):
                 self.inferred.append(message)
                 if message['type'] == 'agent_turn':
                     self.write(type='agent_done', req=message['req'], result=dict(ok=True, text='Here is your spending sheet.', files=['spending.xlsx']))
+                elif message['type'] in ('send_email', 'web_push'):
+                    self.write(type=message['type'] + '_done', req=message['req'], ok=True, status=201)
                 elif message['type'].startswith('google_'):
                     connected = message['type'] == 'google_exchange'
                     self.write(type='google_done', req=message['req'], ok=True, connected=connected, scopes=['drive.file'] if connected else [])
@@ -681,6 +722,8 @@ class AgentTests(LinkEngineTests):
     def setUp(self):
         super().setUp()
         self.service.close()
+        # A stopped fixture must not reuse its still-live process PID guard.
+        self.path = self.path.parent / 'agents-link.sock'
         self.agents_path = self.path.parent / 'agents.sock'
         self.service = LinkService(self.store, self.hub, socket_path=self.path, link_uid=os.getuid(), owner_uid=os.getuid(),
                                    agents_socket_path=self.agents_path, workers=2, poll=0.05).start()
@@ -852,6 +895,69 @@ class AgentTests(LinkEngineTests):
         self.assertIn('mcp', job['toolsets'])
         self.service.agent_response(self.client, 'DELETE', 'agent/tool-keys/AGENTMAIL_API_KEY', {}, {})
         self.assertEqual(self.store.tool_env(self.client['id']), {})
+
+    def test_memory_reaches_the_prompt_only_after_the_person_keeps_it(self):
+        fake = self.parallel()
+        self.store.save_credential(self.client, 'openai', 'sk-fixture-agent-key-0000')
+        self.hub.set_agent_settings(self.client, dict(provider='openai', model='gpt-4.1-mini'))
+        status, data = self.service.agent_response(self.client, 'POST', 'memory', {}, {'content': 'Deliveries to Portmore go out on Fridays'})
+        self.assertEqual((status, data['memory']['kept']), (201, True))
+        self.service._agent_finished(dict(scope=self.hub._scope(self.client), tenant='burmonte', source='web'),
+                                     dict(ok=True, text='Noted.\n```remember\nThe owner prefers invoices in JMD\n```'))
+        stored = self.hub.agent_messages(self.client)[-1]['text']
+        self.assertEqual(stored, 'Noted.', 'the remember block is stripped before the person sees the reply')
+        memory = self.service.agent_response(self.client, 'GET', 'memory', {}, {})[1]
+        [candidate] = memory['memory']['candidates']
+        self.assertEqual(candidate['content'], 'The owner prefers invoices in JMD')
+        self.service.agent_turn(self.client, 'When do Portmore deliveries and invoices go out?')
+        wait(lambda: any(m['type'] == 'agent_turn' for m in fake.inferred))
+        system = [m for m in fake.inferred if m['type'] == 'agent_turn'][0]['job']['system']
+        self.assertIn('Deliveries to Portmore go out on Fridays', system)
+        self.assertNotIn('invoices in JMD', system, 'an unconfirmed candidate never reaches the model')
+        asked = [m for m in self.hub.agent_messages(self.client) if m['role'] == 'user'][-1]
+        self.assertIn('assimilating', [step['stage'] for step in asked['memory']], 'the chat shows the memory at work')
+        replied = [m for m in self.hub.agent_messages(self.client) if m['text'] == 'Noted.'][0]
+        self.assertTrue(replied['memory'][0]['message'].startswith('Proposed to remember'))
+        self.service.agent_response(self.client, 'POST', 'memory/%s/keep' % candidate['id'], {}, {})
+        self.assertEqual(len(self.service.agent_response(self.client, 'GET', 'memory', {}, {})[1]['memory']['facts']), 2)
+        stages = self.service.agent_response(self.client, 'GET', 'memory/trace', {}, {})[1]['trace']['stages']
+        for stage in ('retrieval', 'compacting', 'verification', 'assimilating'):
+            self.assertIn(stage, stages)
+        with self.assertRaises(ValueError):
+            self.service.agent_response(self.client, 'POST', 'memory', {}, {'content': 'my key is sk-abcdefghijklmnop'})
+        other = self.store.create_user(self.store.developer(), dict(username='other', role='client', tenant_id='other', password='Fixture-password-only'))
+        self.assertEqual(self.service.agent_response(other, 'GET', 'memory', {}, {})[1]['memory']['facts'], [])
+        with self.assertRaises(LookupError):
+            self.service.agent_response(other, 'POST', 'memory/%s/forget' % candidate['id'], {}, {})
+
+    def test_email_leaves_through_assimilis_parallel_never_from_this_service(self):
+        fake = self.parallel()
+        creator = self.store.developer()
+        self.assertFalse(self.service.send_email(self.client['id'], 'owner@example.test', 'Hi', 'Body'), 'no route without a Bridge or AgentMail')
+        for name, value in dict(GOOGLE_BRIDGE_URL='https://script.google.com/macros/s/fixture/exec', GOOGLE_BRIDGE_TOKEN='bridge-fixture').items():
+            self.store.save_tool_key(creator, name, value)
+        self.assertTrue(self.service.send_email(self.client['id'], 'owner@example.test', 'HES alarm', 'Body'))
+        [mail] = [m for m in fake.inferred if m['type'] == 'send_email']
+        self.assertEqual((mail['transport'], mail['url'], mail['to'], mail['tenant']),
+                         ('bridge', 'https://script.google.com/macros/s/fixture/exec', 'owner@example.test', 'burmonte'))
+        self.store.save_tool_key(self.client, 'AGENTMAIL_API_KEY', 'am_fixture_key_123')
+        self.store.save_tool_key(self.client, 'AGENTMAIL_INBOX_ID', 'inbox@agentmail.to')
+        self.assertTrue(self.service.send_email(self.client['id'], 'owner@example.test', 'Hi', 'Body'))
+        mail = [m for m in fake.inferred if m['type'] == 'send_email'][-1]
+        self.assertEqual((mail['transport'], mail['inbox']), ('agentmail', 'inbox@agentmail.to'), 'a person\'s own inbox comes first')
+
+    def test_several_keys_per_provider_through_the_link(self):
+        add = lambda key, label: self.service.agent_response(self.client, 'POST', 'agent/keys', {}, dict(provider='anthropic', key=key, label=label))
+        first = add('sk-fixture-work-0000', 'Work')[1]['key']['slot']
+        second = add('sk-fixture-home-0000', 'Home')[1]['key']['slot']
+        listed = self.service.agent_response(self.client, 'GET', 'agent/keys', {}, {})[1]
+        self.assertEqual([(k['label'], k['active']) for k in listed['keys'] if k['provider'] == 'anthropic'], [('Work', True), ('Home', False)])
+        self.assertNotIn('sk-fixture', json.dumps(listed), 'keys are never shown again')
+        self.service.agent_response(self.client, 'POST', 'agent/keys/anthropic/%s/use' % second, {}, {})
+        self.assertEqual(self.store.credential_env(self.client['id'], 'anthropic')['ANTHROPIC_API_KEY'], 'sk-fixture-home-0000')
+        self.service.agent_response(self.client, 'DELETE', 'agent/keys/anthropic/%s' % second, {}, {})
+        self.assertEqual(self.store.credential_env(self.client['id'], 'anthropic')['ANTHROPIC_API_KEY'], 'sk-fixture-work-0000')
+        self.assertEqual(self.service.agent_response(self.client, 'DELETE', 'agent/keys/nope/%s' % first, {}, {})[0], 404)
 
     def test_app_connections_are_off_until_an_admin_switches_them_on(self):
         self.assertNotIn('connections', self.hub.agent_settings(self.client)['toolsets'])

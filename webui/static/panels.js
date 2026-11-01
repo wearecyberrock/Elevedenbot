@@ -41,7 +41,7 @@ let _logsSeverityFilter = 'all';
 
 // Map of panel names → i18n keys for the app titlebar label.
 const APP_TITLEBAR_KEYS = {
-  chat: 'tab_chat', tasks: 'tab_tasks', skills: 'tab_skills',
+  chat: 'tab_chat', tasks: 'tab_tasks', skills: 'tab_skills', kanban: 'tab_kanban',
   memory: 'tab_memory', workspaces: 'tab_workspaces',
   profiles: 'tab_profiles', todos: 'tab_todos', insights: 'tab_insights', logs: 'tab_logs', settings: 'tab_settings',
 };
@@ -2432,6 +2432,7 @@ function _kanbanSetSelectOptions(el, values, allLabelKey){
 function _kanbanVisibleTasks(){
   const filters = _kanbanCurrentFilters();
   const columns = (_kanbanBoard && _kanbanBoard.columns) || [];
+  const stage = $('asWorkboardStage')?.value || '';
   return columns.map(col => {
     const tasks = (col.tasks || []).filter(task => {
       if (!filters.q) return true;
@@ -2440,7 +2441,7 @@ function _kanbanVisibleTasks(){
       return haystack.includes(filters.q);
     });
     return {...col, tasks};
-  });
+  }).filter(col => !stage || (stage === '__active__' ? col.tasks.length > 0 : col.name === stage));
 }
 
 function _kanbanRenderSidebar(columns){
@@ -2787,6 +2788,7 @@ function _kanbanHiddenByFiltersHtml(){
 }
 
 function clearKanbanFilters(){
+  const stage = $('asWorkboardStage'); if (stage) stage.value = '';
   const s = $('kanbanSearch'); if (s) s.value = '';
   const a = $('kanbanAssigneeFilter'); if (a) { a.value = ''; a.dataset.defaultValue = ''; }
   const te = $('kanbanTenantFilter'); if (te) { te.value = ''; te.dataset.defaultValue = ''; }
@@ -4043,7 +4045,7 @@ async function loadKanbanTask(taskId){
       preview.innerHTML = _kanbanRenderTaskDetail(data);
     }
     _closeMobileSidebarAfterPanelSelection();
-    showToast(`${t('kanban_task')}: ${title}`);
+    // The opened detail already identifies the task; avoid an overlay over navigation.
   } catch(e) { showToast(t('kanban_unavailable') + ': ' + (e.message || e), 'error'); }
 }
 
@@ -14074,6 +14076,8 @@ function loadMcpServers(){
   api('/api/mcp/servers').then(r=>{
     if(!r||!Array.isArray(r.servers)) return;
     _refreshMcpToolsetsCatalog(r);
+    const hint=list.parentElement?.querySelector('.mcp-restart-hint');
+    if(hint){hint.removeAttribute('data-i18n');hint.textContent=r.toggle_supported?'Enable or disable connections for this profile below. Ask Assimilis to add a server. New tools load in a new session; active chats are not restarted.':'Connections are read-only in this profile. Ask Assimilis to connect a service using the secure connection flow.';}
     if(!r.servers.length){
       list.innerHTML=`<div class="mcp-empty-state" style="color:var(--muted);font-size:12px;padding:6px 0">${esc(t('mcp_no_servers'))}</div>`;
       return;
@@ -14093,9 +14097,9 @@ function loadMcpServers(){
       const detail=s.transport==='http'
         ? (s.url||'')
         : (s.transport==='stdio'?`${s.command||''} ${Array.isArray(s.args)?s.args.join(' '):''}`:t('mcp_status_invalid_config'));
-      const envInfo=s.env?Object.entries(s.env).map(([k,v])=>`${k}=${v}`).join(', '):'';
-      const headersInfo=s.headers?Object.entries(s.headers).map(([k,v])=>`${k}=${v}`).join(', '):'';
-      const secretInfo=[envInfo,headersInfo].filter(Boolean).join(' | ');
+      const envInfo=s.env?Object.keys(s.env).join(', '):'';
+      const headersInfo=s.headers?Object.keys(s.headers).join(', '):'';
+      const secretInfo=[envInfo&&'Environment: '+envInfo,headersInfo&&'Authentication headers: '+headersInfo].filter(Boolean).join(' · ');
       const isEnabled=s.enabled!==false;
       const encodedName=encodeURIComponent(s.name).replace(/'/g,"\\'");
       const toggleBtn=r.toggle_supported
@@ -14107,16 +14111,21 @@ function loadMcpServers(){
           ${transportBadge}
           ${statusBadge}
         </div>
-        <div class="mcp-server-detail">${esc(detail)}${secretInfo?' | '+esc(secretInfo):''}</div>
-        <div class="mcp-server-meta"><span class="mcp-tool-count">${esc(t('mcp_tool_count',toolCount))}</span>${toggleBtn}</div>
+        <div class="mcp-server-detail">${esc(detail)}</div>
+        ${secretInfo?`<div class="mcp-server-auth">${esc(secretInfo)} · values stay hidden</div>`:''}
+        <div class="mcp-server-meta"><span class="mcp-tool-count">${esc(t('mcp_tool_count',toolCount))}</span>${toggleBtn}<button type="button" class="mcp-toggle-btn" data-mcp-view-tools onclick="showMcpServerTools('${encodedName}')">View tools</button></div>
       </div>`;
     }).join('');
   }).catch(()=>{list.innerHTML=`<div class="mcp-error-state" style="color:#ef4444;font-size:12px;padding:6px 0">${esc(t('mcp_load_failed'))}</div>`});
 }
+function showMcpServerTools(encodedName){
+  const input=$('mcpToolSearch');if(!input)return;
+  input.value=decodeURIComponent(encodedName);filterMcpTools();input.focus();input.scrollIntoView({block:'nearest'});
+}
 let _mcpToolsCache=[];
 let _mcpToolsMeta={};
 let _mcpToolsPage=1;
-let _mcpToolsPageSize=5;
+let _mcpToolsPageSize=20;
 const MCP_TOOLS_PAGE_SIZE_OPTIONS=[5,10,20,40];
 function _filterMcpToolsForSearch(tools, query){
   const q=(query||'').trim().toLowerCase();
@@ -14140,7 +14149,7 @@ function _mcpToolsSummary(total, filtered, page, pages, query){
     if(trimmedQuery) return t('mcp_tools_summary_no_matches',trimmedQuery,total);
     return total?t('mcp_tools_summary_none'):'';
   }
-  const pageSize=_mcpToolsPageSize||5;
+  const pageSize=_mcpToolsPageSize||20;
   const start=(page-1)*pageSize+1;
   const end=Math.min(filtered,page*pageSize);
   const searchNote=trimmedQuery?t('mcp_tools_summary_matching',trimmedQuery):'';
