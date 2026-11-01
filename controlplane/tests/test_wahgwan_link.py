@@ -388,7 +388,8 @@ class LinkEngineTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {'ASSIMILIS_WAHGWAN_LINK_UID': str(os.getuid() or 1)}), \
                 mock.patch.object(deployment_app, 'LINK_SOCKET', str(self.path.parent / 'deploy.sock')), \
                 mock.patch.object(deployment_app, 'OWNER_SOCKET', str(self.path.parent / 'deploy-owner.sock')), \
-                mock.patch.object(deployment_app, 'AGENTS_SOCKET', str(self.path.parent / 'deploy-agents.sock')):
+                mock.patch.object(deployment_app, 'AGENTS_SOCKET', str(self.path.parent / 'deploy-agents.sock')), \
+                mock.patch.object(deployment_app, 'MEMORY_SOCKET', str(self.path.parent / 'deploy-memory.sock')):
             app = deployment_app.build_application(store=self.store, hub=self.hub, enable_link=True)
             self.addCleanup(app.application.link.close)
             self.assertTrue((self.path.parent / 'deploy.sock').exists())

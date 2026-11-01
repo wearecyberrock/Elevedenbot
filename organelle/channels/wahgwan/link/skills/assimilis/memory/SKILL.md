@@ -39,6 +39,17 @@ A standing instruction that must apply to every reply. #always
   Use it only for standing instructions ("Reply in English and Patois mix") and core facts
   ("The business is BURMONTE, a mentorship programme").
 
+## Two memories, one rule
+
+If you also have Hermes' built-in memory tool (MEMORY.md and USER.md), use each for its own job:
+
+- **Assimilis memory** (`remember` block): facts about the person, their business, people,
+  decisions and standing instructions. Every agent of this workspace uses it, and the person sees
+  and confirms it.
+- **Hermes memory tool**: your own notepad for how this server and your tools work. What you save
+  there about the person (target `user`) is also proposed to Assimilis memory, so do not write the
+  same fact in both.
+
 ## What to remember
 
 Remember things that will still be true next week and that change how you help:

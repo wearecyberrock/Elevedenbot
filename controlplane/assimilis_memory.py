@@ -37,8 +37,14 @@ TAG = re.compile(r'\s#([a-z0-9-]{1,24})\s*$')
 REMEMBER = re.compile(r'```remember[ \t]*\n(.*?)```', re.S)
 
 
+def stem(word):
+    """Plural and possessive forms match the singular: invoices, invoice's -> invoice."""
+    word = word.removesuffix("'s")
+    return word[:-1] if len(word) > 4 and word.endswith('s') and not word.endswith('ss') else word
+
+
 def words(text):
-    return {w for w in re.findall(r"[a-z0-9][a-z0-9'-]{2,}", (text or '').lower()) if w not in STOP}
+    return {stem(w) for w in re.findall(r"[a-z0-9][a-z0-9'-]{2,}", (text or '').lower()) if w not in STOP}
 
 
 def normal(text):

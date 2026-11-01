@@ -529,7 +529,8 @@ SOFTWARE.
    ['You decide', 'Proposals wait here under “Waiting for you”. Keep the ones that are right; forget the rest. Your agent only relies on kept memories.'],
    ['It recalls', 'Before each answer, Assimilis picks the kept memories that match your message, shortens them, and gives them to the agent. In chat you see a “Memory” note: Retrieving · Compacting · Assimilating.'],
    ['Pins and tags', 'A memory tagged #always is given on every answer (good for standing instructions). Other #tags help group them.'],
-   ['Never secrets', 'Passwords, keys and card numbers are refused. Duplicates are merged into one memory.']];
+   ['Never secrets', 'Passwords, keys and card numbers are refused. Duplicates are merged into one memory.'],
+   ['Assimilis or Hermes memory?', 'This memory holds what is true about you and your business, and every agent in this workspace uses it, including the main Assimilis chat. Hermes keeps its own small notepad for how the server and its tools work. Anything Hermes notes about you is sent here for you to keep or forget.']];
   const list = el('ol');
   for (const [title, text] of steps) {const item = el('li'); item.append(el('strong', title + '. '), text); list.append(item);}
   const syntax = el('pre'); syntax.textContent = '```remember\nPrices are quoted in JMD. #always #pricing\nDeliveries go out on Fridays. #delivery\n```';

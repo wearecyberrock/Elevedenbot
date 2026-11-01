@@ -40,6 +40,11 @@ class MemoryLanguageTests(unittest.TestCase):
         _, steps = self.memory.learn_steps('acme', 'ok\n```remember\nkey sk-abcdefghijklmnop\n```')
         self.assertEqual(steps[0]['stage'], 'verification')
 
+    def test_plurals_match(self):
+        self.memory.add('acme', 'Invoices go out in JMD', source='person', trusted=True)
+        self.assertIn('Invoices go out in JMD', self.memory.recall('acme', 'Draft the invoice for Kingston'))
+        self.assertEqual(self.memory.recall('acme', 'The business address'), '', 'address is not a plural of addres')
+
     def test_workspaces_are_separate_and_names_are_checked(self):
         self.memory.add('acme', 'Acme sells shoes', source='person', trusted=True)
         self.assertEqual(self.memory.items('other')['facts'], [])

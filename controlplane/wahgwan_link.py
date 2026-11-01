@@ -36,6 +36,7 @@ from storage import PROVIDERS  # noqa: E402
 
 log = logging.getLogger('wahgwan.link')
 MAX_LINE = 2 * 1024 * 1024
+MAX_MEMORY_LINE = 256 * 1024  # one owner memory request (a reply with its remember block)
 SEND_TIMEOUT = 45
 INFER_TIMEOUT = 150   # Hermes may try a main provider and two fallbacks
 OWNER_TIMEOUT = 600   # Hermes, agy and Claude Code in turn
@@ -225,7 +226,7 @@ class Channel:
 
 class LinkService:
     def __init__(self, store, hub, *, socket_path, link_uid, owner_socket_path=None, owner_uid=0, agents_socket_path=None,
-                 workers=4, poll=1.0, hes=None, memory=None):
+                 memory_socket_path=None, workers=4, poll=1.0, hes=None, memory=None):
         self.store, self.hub = store, hub
         # HES life stats (organelle/hes HesStore): passive signals, [HES] replies, pings.
         self.hes = hes
@@ -237,6 +238,8 @@ class LinkService:
         self.owner_socket_path, self.owner_uid = (Path(owner_socket_path) if owner_socket_path else None), owner_uid
         # AssimilisParallel (root) connects here to run each workspace's own agent.
         self.agents_socket_path = Path(agents_socket_path) if agents_socket_path else None
+        # The owner's own Hermes (main chat, self chat) asks for the creator's memory here, as owner_uid.
+        self.memory_socket_path = Path(memory_socket_path) if memory_socket_path else None
         self.channel = self.owner_channel = self.agents_channel = None
         self.agent_jobs = {}
         self.google_pending = {}
@@ -288,11 +291,14 @@ class LinkService:
         self.listener = self._listen(self.socket_path)
         self.owner_listener = self._listen(self.owner_socket_path) if self.owner_socket_path else None
         self.agents_listener = self._listen(self.agents_socket_path) if self.agents_socket_path else None
+        self.memory_listener = self._listen(self.memory_socket_path) if self.memory_socket_path else None
         targets = [self._accept, self._send_loop] + [self._work] * self.workers
         if self.owner_listener:
             targets.append(self._accept_owner)
         if self.agents_listener:
             targets.append(self._accept_agents)
+        if self.memory_listener:
+            targets.append(self._accept_memory)
         self.threads = [threading.Thread(target=target, daemon=True, name='wahgwan-' + target.__name__) for target in targets]
         for thread in self.threads:
             thread.start()
@@ -300,7 +306,8 @@ class LinkService:
 
     def close(self):
         self.stop_event.set()
-        for listener in (getattr(self, 'listener', None), getattr(self, 'owner_listener', None), getattr(self, 'agents_listener', None)):
+        for listener in (getattr(self, 'listener', None), getattr(self, 'owner_listener', None), getattr(self, 'agents_listener', None),
+                         getattr(self, 'memory_listener', None)):
             try:
                 # shutdown wakes a thread blocked in accept(); close alone does not.
                 listener.shutdown(socket.SHUT_RDWR)
@@ -366,6 +373,53 @@ class LinkService:
                 old, self.agents_channel = self.agents_channel, Channel(sock, self._agents_message, self._agents_closed)
             if old:
                 old.close()
+
+    def _accept_memory(self):
+        while not self.stop_event.is_set():
+            try:
+                sock, _ = self.memory_listener.accept()
+            except OSError:
+                return
+            uid = struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+            if uid != self.owner_uid:
+                log.warning('refused owner memory connection from uid %d', uid)
+                sock.close()
+                continue
+            threading.Thread(target=self._memory_connection, args=(sock,), daemon=True, name='wahgwan-memory').start()
+
+    def _memory_connection(self, sock):
+        """One request line, one answer line, then close."""
+        with sock:
+            sock.settimeout(10)
+            try:
+                buffer = b''
+                while b'\n' not in buffer and len(buffer) <= MAX_MEMORY_LINE:
+                    chunk = sock.recv(65536)
+                    if not chunk:
+                        return
+                    buffer += chunk
+                try:
+                    message = json.loads(buffer.split(b'\n', 1)[0])
+                    result = self.owner_memory(message) if isinstance(message, dict) else dict(ok=False, error='invalid request')
+                except (ValueError, LookupError, PermissionError) as error:
+                    result = dict(ok=False, error=str(error)[:200] or type(error).__name__)
+                sock.sendall(json.dumps(result).encode() + b'\n')
+            except OSError:
+                pass
+
+    def owner_memory(self, message):
+        """The creator's workspace memory, for the owner's own Hermes (the same memory as their Wha Gwan agent)."""
+        tenant = self.tenant_id(self.hub._scope({'id': self.store.creator_id}))
+        op, text = message.get('op'), message.get('text')
+        if op == 'recall' and isinstance(text, str):
+            block, steps = self.memory.recall_steps(tenant, text[:8000])
+            return dict(ok=True, block=block, steps=steps, count=sum(1 for line in block.splitlines() if line.startswith('- ')))
+        if op == 'learn' and isinstance(text, str):
+            return dict(ok=True, steps=self.memory.learn_steps(tenant, text[:MAX_MEMORY_LINE])[1])
+        if op == 'propose' and isinstance(text, str):
+            tags = message.get('tags') if isinstance(message.get('tags'), list) else []
+            return dict(ok=True, memory=self.memory.add(tenant, text, source='hermes', trusted=False, tags=tags))
+        return dict(ok=False, error='op must be recall, learn or propose')
 
     def _agents_closed(self, channel):
         with self.channel_lock:
