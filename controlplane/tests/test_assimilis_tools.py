@@ -69,7 +69,7 @@ class McpTests(unittest.TestCase):
         for bad in ({'x': dict(url='http://169.254.169.254/')}, {'x': dict(url='file:///etc/passwd')},
                     {'x': dict(url='https://a.example', headers={'A': '${OPENAI_API_KEY}'})},
                     {'x': dict(npm='left-pad; rm -rf /')}, {'x': dict(command='bash', args=['-c', 'id'])},
-                    {'Bad Name': dict(url='https://a.example')}, {'x%d' % i: dict(url='https://a.example') for i in range(9)}):
+                    {'Bad Name': dict(url='https://a.example')}, {'x%d' % i: dict(url='https://a.example') for i in range(tools.MAX_MCP + 1)}):
             with self.assertRaises(ValueError):
                 tools.mcp_servers(bad)
 

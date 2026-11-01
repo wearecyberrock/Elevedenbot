@@ -35,52 +35,38 @@ for (const prefix of ['/assimilis','/assimilis-client']) test(`direct account ta
  const selector='.rail [data-account-portal]';
  assert.ok(await page.$(selector),'A direct account tab must exist');
  assert.equal(await page.$eval(selector,e=>e.getAttribute('href')),`/assimilis-account?session=${expected}`);
- await page.click('.rail [data-panel="settings"]');await page.waitForSelector('#assimilisAccountMenu');
+ await page.click('.rail [data-panel="settings"]');await page.waitForSelector('#mainSettings #assimilisAccountMenu');
  assert.equal(await page.$eval('[data-account-action="account"]',e=>e.getAttribute('href')),`/assimilis-account?session=${expected}`);
  assert.equal(await page.$eval('#msg',e=>e.value),'Unsent fixture draft');
 },prefix));
 
-test('account dialog trusts logged-in user, traps focus, preserves drafts and routes native settings',()=>harness(async (page,setIdentity)=>{
- const open = async selector=>{await page.click(selector);await page.waitForSelector('#assimilisAccountMenu',{timeout:1500});await page.waitForFunction(()=>!document.querySelector('[data-account-user]').textContent.includes('Loading'));};
+test('Settings opens straight away with the profile card at the top; no popup in between',()=>harness(async (page,setIdentity)=>{
  const anchor='.rail > [data-panel="settings"]';
+ const open=async selector=>{await page.click(selector);await page.waitForSelector('#mainSettings #assimilisAccountMenu',{timeout:1500});await page.waitForFunction(()=>!document.querySelector('[data-account-user]').textContent.includes('Loading'));};
  await open(anchor);
+ assert.deepEqual(await page.evaluate(()=>nativeCalls),['settings'],'one click reaches the native settings page');
+ assert.equal(await page.$('dialog#assimilisAccountMenu'),null,'no dialog');
  assert.equal(await page.$eval('[data-account-user]',e=>e.textContent),'owner-fixture');
  assert.equal(await page.$eval('[data-account-profile]',e=>e.textContent),'research-fixture');
- assert.deepEqual(await page.evaluate(()=>nativeCalls),[]);
  assert.match(await page.$eval('#assimilisAccountMenu',e=>e.textContent),/Trusted proxy/);
- await page.focus('#assimilisAccountMenu button:last-child');await page.keyboard.press('Tab');
- assert.equal(await page.$eval('#assimilisAccountMenu button',e=>e===document.activeElement),true);
- await page.keyboard.down('Shift');await page.keyboard.press('Tab');await page.keyboard.up('Shift');
- assert.equal(await page.$eval('#assimilisAccountMenu button:last-child',e=>e===document.activeElement),true);
- await page.keyboard.press('Escape');assert.equal(await page.$('#assimilisAccountMenu'),null);
- assert.equal(await page.$eval(anchor,e=>e===document.activeElement),true);
- await open(anchor);await page.mouse.click(900,100);assert.equal(await page.$('#assimilisAccountMenu'),null);
- await open(anchor);await page.click('[data-account-action="settings"]');
- assert.deepEqual(await page.evaluate(()=>nativeCalls),['settings']);
- await open(anchor);await page.click('[data-account-action="profiles"]');
+ assert.equal(await page.$eval('[data-account-action="keys"]',e=>e.getAttribute('href')),'/wahgwan#ai');
+ // The fixture never shows the native page, so press the card's button directly.
+ await page.$eval('[data-account-action="profiles"]',e=>e.click());
  assert.deepEqual(await page.evaluate(()=>nativeCalls),['settings','profiles']);
- await open(anchor);await page.click('[data-account-action="appearance"]');
- assert.deepEqual(await page.evaluate(()=>nativeCalls),['settings','profiles','settings']);
+ await open(anchor);
+ assert.equal(await page.$$eval('#assimilisAccountMenu',e=>e.length),1,'the card is reused, never duplicated');
  setIdentity({logged_in:false,user:'must-not-display',username:'also-wrong'});
- await open(anchor);assert.equal(await page.$eval('[data-account-user]',e=>e.textContent),'Not signed in');await page.keyboard.press('Escape');
+ await page.evaluate(()=>{document.querySelector('[data-account-user]').textContent='Loading…';});
+ await open(anchor);assert.equal(await page.$eval('[data-account-user]',e=>e.textContent),'Not signed in');
  setIdentity({logged_in:true,username:'must-not-display'});
- await page.evaluate(()=>{S.activeProfile='';S.session.profile='session-fallback';});
+ await page.evaluate(()=>{S.activeProfile='';S.session.profile='session-fallback';document.querySelector('[data-account-user]').textContent='Loading…';});
  await open(anchor);assert.equal(await page.$eval('[data-account-user]',e=>e.textContent),'Account unavailable');
- assert.equal(await page.$eval('[data-account-profile]',e=>e.textContent),'session-fallback');await page.keyboard.press('Escape');
- for(const width of [1440,320,280]) {
-  await page.setViewport({width,height:640});
-  if(width<641) await page.evaluate(()=>document.querySelector('.sidebar').classList.add('mobile-open'));
-  const selector=width<641?'.sidebar-nav > [data-panel="settings"]':anchor;
-  await open(selector);
-  assert.equal(await page.$eval('#assimilisAccountMenu',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;}),true);
-  await page.screenshot({path:path.join(evidence,`assimilis-account-after-${width}.png`)});
-  await page.keyboard.press('Escape');
- }
+ assert.equal(await page.$eval('[data-account-profile]',e=>e.textContent),'session-fallback');
  assert.equal(await page.$eval('#msg',e=>e.value),'Unsent fixture draft');
 }));
 test('identity lookup stays within the deployed Assimilis prefix',()=>harness(async page=>{
  await page.click('.rail > [data-panel="settings"]');
- await page.waitForSelector('#assimilisAccountMenu');
+ await page.waitForSelector('#mainSettings #assimilisAccountMenu');
  await page.waitForFunction(()=>!document.querySelector('[data-account-user]').textContent.includes('Loading'));
  assert.equal(await page.$eval('[data-account-user]',e=>e.textContent),'owner-fixture');
 },'/assimilis'));

@@ -46,6 +46,7 @@ class Store(InviteMethods):
    d.executescript('''CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT UNIQUE NOT NULL,display_name TEXT,role TEXT NOT NULL,tenant_id TEXT,enabled INTEGER DEFAULT 1,salt BLOB,password_hash BLOB,created_at REAL);
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL,expires REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS credentials(user_id TEXT,provider TEXT,label TEXT,cipher BLOB,updated_at REAL,PRIMARY KEY(user_id,provider));
+CREATE TABLE IF NOT EXISTS credential_keys(user_id TEXT,provider TEXT,slot TEXT,label TEXT,cipher BLOB,updated_at REAL,PRIMARY KEY(user_id,provider,slot));
 CREATE TABLE IF NOT EXISTS contexts(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,isolated INTEGER,created_at REAL,uid INTEGER UNIQUE,socket TEXT);
 CREATE TABLE IF NOT EXISTS context_notes(user_id TEXT NOT NULL,context_id TEXT NOT NULL,kind TEXT NOT NULL,name TEXT NOT NULL,content TEXT,state TEXT,PRIMARY KEY(user_id,context_id,kind,name));
 CREATE TABLE IF NOT EXISTS notes(user_id TEXT,kind TEXT,name TEXT,content TEXT,state TEXT,PRIMARY KEY(user_id,kind,name));
@@ -68,6 +69,7 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
    self.creator_id=existing['id']
    if not binding:d.execute('INSERT INTO creator_binding VALUES(1,?,?)',(self.creator_id,self.owner_username))
    self._init_invites(d)
+   self._init_credential_keys(d)
   os.chmod(self.db_path,0o600)
  @staticmethod
  def _private_path(path,directory=False):
@@ -178,13 +180,60 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
    d.execute('UPDATE users SET enabled=? WHERE id=?',(int(bool(value)),uid))
    if not value:d.execute('DELETE FROM sessions WHERE user_id=?',(uid,))
   self.audit(actor,'account.enable' if value else 'account.disable',uid)
- def save_credential(self,actor,provider,key,label=''):
+ # Provider keys: credential_keys holds every saved key (several per provider, each labelled);
+ # credentials holds the active one per provider, which is what every caller reads.
+ def _init_credential_keys(self,d):
+  if 'slot' not in {r[1] for r in d.execute('PRAGMA table_info(credentials)')}:d.execute('ALTER TABLE credentials ADD COLUMN slot TEXT')
+  for r in d.execute("SELECT user_id,provider,label,cipher,updated_at FROM credentials WHERE slot IS NULL AND provider NOT LIKE 'tool:%'").fetchall():
+   key=self.aes.decrypt(r['cipher'][:12],r['cipher'][12:],f'{r["user_id"]}:{r["provider"]}'.encode()).decode()
+   slot=secrets.token_hex(6)
+   d.execute('INSERT INTO credential_keys VALUES(?,?,?,?,?,?)',(r['user_id'],r['provider'],slot,r['label'] or 'Key 1',self._seal(r['user_id'],f'{r["provider"]}:{slot}',key),r['updated_at']))
+   d.execute('UPDATE credentials SET slot=? WHERE user_id=? AND provider=?',(slot,r['user_id'],r['provider']))
+ def _seal(self,uid,row,key):
+  nonce=secrets.token_bytes(12);return nonce+self.aes.encrypt(nonce,key.encode(),f'{uid}:{row}'.encode())
+ def _open(self,uid,row,cipher):return self.aes.decrypt(cipher[:12],cipher[12:],f'{uid}:{row}'.encode()).decode()
+ def _activate(self,d,uid,provider,slot):
+  r=d.execute('SELECT label,cipher FROM credential_keys WHERE user_id=? AND provider=? AND slot=?',(uid,provider,slot)).fetchone()
+  if not r:raise LookupError('Key not found')
+  key=self._open(uid,f'{provider}:{slot}',r['cipher'])
+  d.execute('INSERT OR REPLACE INTO credentials(user_id,provider,label,cipher,updated_at,slot) VALUES(?,?,?,?,?,?)',(uid,provider,r['label'],self._seal(uid,provider,key),time.time(),slot))
+ def add_credential_key(self,actor,provider,key,label='',active=None):
+  """Save one more key for a provider (at most 10). The first key, or active=True, becomes the one in use."""
   a=self.user(actor['id'])
   if provider not in PROVIDERS:raise ValueError('Unsupported provider')
   if not isinstance(key,str) or not 8<=len(key)<=8192 or any(c in key for c in '\r\n\x00'):raise ValueError('Invalid API key')
-  nonce=secrets.token_bytes(12);aad=f'{a["id"]}:{provider}'.encode();cipher=nonce+self.aes.encrypt(nonce,key.encode(),aad)
-  with self.db() as d:d.execute('INSERT OR REPLACE INTO credentials VALUES(?,?,?,?,?)',(a['id'],provider,str(label)[:80],cipher,time.time()))
+  if not isinstance(label,str) or len(label)>80:raise ValueError('Label up to 80 characters')
+  slot=secrets.token_hex(6)
+  with self.db() as d:
+   count=d.execute('SELECT COUNT(*) FROM credential_keys WHERE user_id=? AND provider=?',(a['id'],provider)).fetchone()[0]
+   if count>=10:raise ValueError('At most 10 keys per provider')
+   d.execute('INSERT INTO credential_keys VALUES(?,?,?,?,?,?)',(a['id'],provider,slot,label.strip() or f'Key {count+1}',self._seal(a['id'],f'{provider}:{slot}',key),time.time()))
+   if active or not d.execute('SELECT 1 FROM credentials WHERE user_id=? AND provider=?',(a['id'],provider)).fetchone():self._activate(d,a['id'],provider,slot)
   self.audit(a,'credential.save',provider)
+  return slot
+ def save_credential(self,actor,provider,key,label=''):
+  """Legacy single-key save: adds the key and makes it the one in use."""
+  return self.add_credential_key(actor,provider,key,str(label)[:80],active=True)
+ def credential_keys(self,actor):
+  a=self.user(actor['id'])
+  with self.db() as d:
+   active={r['provider']:r['slot'] for r in d.execute("SELECT provider,slot FROM credentials WHERE user_id=? AND provider NOT LIKE 'tool:%'",(a['id'],))}
+   return [dict(provider=r['provider'],slot=r['slot'],label=r['label'],updated_at=r['updated_at'],active=active.get(r['provider'])==r['slot'])
+           for r in d.execute('SELECT provider,slot,label,updated_at FROM credential_keys WHERE user_id=? ORDER BY provider,updated_at',(a['id'],))]
+ def use_credential_key(self,actor,provider,slot):
+  a=self.user(actor['id'])
+  with self.db() as d:self._activate(d,a['id'],provider,slot)
+  self.audit(a,'credential.use',provider)
+ def delete_credential_key(self,actor,provider,slot):
+  """Remove one key; if it was in use, the newest remaining key takes over."""
+  a=self.user(actor['id'])
+  with self.db() as d:
+   if not d.execute('DELETE FROM credential_keys WHERE user_id=? AND provider=? AND slot=?',(a['id'],provider,slot)).rowcount:raise LookupError('Key not found')
+   if d.execute('SELECT 1 FROM credentials WHERE user_id=? AND provider=? AND slot=?',(a['id'],provider,slot)).fetchone():
+    nxt=d.execute('SELECT slot FROM credential_keys WHERE user_id=? AND provider=? ORDER BY updated_at DESC LIMIT 1',(a['id'],provider)).fetchone()
+    if nxt:self._activate(d,a['id'],provider,nxt['slot'])
+    else:d.execute('DELETE FROM credentials WHERE user_id=? AND provider=?',(a['id'],provider))
+  self.audit(a,'credential.delete',provider)
  def credentials(self,actor):
   a=self.user(actor['id'])
   with self.db() as d:return [dict(r) for r in d.execute("SELECT provider,label,updated_at FROM credentials WHERE user_id=? AND provider NOT LIKE 'tool:%'",(a['id'],))]
@@ -208,7 +257,7 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
   a=self.user(actor['id']);row='tool:'+tool_key_name(name)
   if not isinstance(key,str) or not 1<=len(key.strip())<=8192 or any(c in key for c in '\r\n\x00'):raise ValueError('Invalid key')
   nonce=secrets.token_bytes(12);cipher=nonce+self.aes.encrypt(nonce,key.strip().encode(),f'{a["id"]}:{row}'.encode())
-  with self.db() as d:d.execute('INSERT OR REPLACE INTO credentials VALUES(?,?,?,?,?)',(a['id'],row,'',cipher,time.time()))
+  with self.db() as d:d.execute('INSERT OR REPLACE INTO credentials(user_id,provider,label,cipher,updated_at) VALUES(?,?,?,?,?)',(a['id'],row,'',cipher,time.time()))
   self.audit(a,'tool_key.save',name)
  def tool_keys(self,actor):
   a=self.user(actor['id'])
@@ -225,7 +274,9 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
   self.audit(a,'tool_key.delete',name)
  def delete_credential(self,actor,provider):
   a=self.user(actor['id'])
-  with self.db() as d:d.execute('DELETE FROM credentials WHERE user_id=? AND provider=?',(a['id'],provider))
+  with self.db() as d:
+   d.execute('DELETE FROM credentials WHERE user_id=? AND provider=?',(a['id'],provider))
+   d.execute('DELETE FROM credential_keys WHERE user_id=? AND provider=?',(a['id'],provider))
   self.audit(a,'credential.delete',provider)
  def create_context(self,actor,isolated=False):
   a=self.user(actor['id']);cid=uuid.uuid4().hex

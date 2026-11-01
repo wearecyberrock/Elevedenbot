@@ -138,3 +138,5 @@ body[data-view=memory] [data-for=memory],body[data-view=skills] [data-for=skills
 .client-dashboard .workspace-file{width:100%;text-align:left;border-radius:8px;min-height:44px}
 .client-dashboard .app-titlebar button,.client-dashboard .composer button{min-height:44px}
 .client-dashboard .sidebar{transform:none;visibility:visible;pointer-events:auto;transition:none}
+.primary-link{display:inline-flex;align-items:center;min-height:40px;margin:12px 0 4px;padding:8px 16px;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.primary-link:hover{filter:brightness(1.08)}

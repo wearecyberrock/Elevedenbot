@@ -191,7 +191,115 @@ SOFTWARE.
    box.append(el('h3', group));
    for (const item of rows) box.append(connectionCard(item, boxId));
   }
-  if (!grouped) for (const item of items) box.append(connectionCard(item, boxId));
+  if (!grouped) {
+   const offset = boxId === 'start-connections' ? 2 : 0;
+   if (offset) {const sections = await startEngineSections(mine); if (mine !== connectionsEpoch) return; box.append(...sections);}
+   items.forEach((item, index) => box.append(offset ? connectionBlock(item, index + offset) : connectionCard(item, boxId, index)));
+  }
+ }
+ // Get started opens with the Hermes engine and the memory, each in its own block.
+ async function startEngineSections(mine) {
+  let keys = [];
+  try { keys = (await api('assimilis/agent/keys')).keys; } catch (error) { if (error.status !== 404) report(error); }
+  const providers = new Set(keys.map(k => k.provider));
+  const ai = block({index: 1, group: 'AI · HERMES', tone: '#12362a', title: 'The brain behind every reply.', name: 'AI model',
+   status: providers.size ? 'live' : 'ready', note: providers.size ? keys.length + (keys.length === 1 ? ' key' : ' keys') + ' saved across ' + providers.size + (providers.size === 1 ? ' provider' : ' providers') + '. Your agent and bots think with these.' : 'Pick a provider and paste a key. Keep several keys for each provider and switch with one click.',
+   cta: [providers.size ? 'Manage AI model' : 'Set up AI model', () => show('ai')],
+   steps: [['SET UP', 'Provider, model and backups', 'Choose the main engine and up to two backups that take over if it fails.', 'Open AI model', () => show('ai')],
+           ['KEYS', 'Several keys per provider', 'Label them (Work, Personal, Client) and choose which one is in use.', 'Manage keys', () => show('ai')]]});
+  const memory = block({index: 2, group: 'MEMORY', tone: '#2a2347', title: 'It remembers what matters.', name: 'Memory', status: 'live',
+   note: 'Your agent keeps facts about your business, shows each step it takes, and only relies on what you confirm.',
+   cta: ['Open memory', () => show('memory')],
+   steps: [['TEACH', 'Tell it once', 'Add a fact yourself, or keep the ones your agent proposes after a chat.', 'Add a memory', () => show('memory')],
+           ['TRACE', 'Watch it work', 'Every retrieval, merge and check is shown in a live trace.', 'See the trace', () => show('memory')]]});
+  return mine === connectionsEpoch ? [ai, memory] : [];
+ }
+ // One look for every connection: a tinted panel that says what it is, then its setup and its inbox.
+ const CONNECTION_LOOK = {
+  google: ['#173a6b', 'Gmail, Calendar and Drive, in one sign-in.'], 'google-bridge': ['#1d4030', 'Your own Apps Script. No Google review.'],
+  whatsapp: ['#12362a', 'Your phone. Your conversations.'], agentmail: ['#0f3b40', 'An email inbox of its own.'],
+  composio: ['#3d2a12', '250+ apps behind one key.'], clawlink: ['#2d1f45', 'Every app you connect in ClawLink.'],
+  slack: ['#3b1838', 'Your team’s channels, answered.'], discord: ['#23284f', 'Your community, looked after.'],
+  sendgrid: ['#13314f', 'Email that reaches the inbox.'], resend: ['#262626', 'Developer email, done simply.'],
+  instagram: ['#4a1834', 'DMs and posts in one place.'], facebook: ['#14306b', 'Your Page and Messenger.'],
+  telegram: ['#103a52', 'A bot for your Telegram.'], sms: ['#3a3112', 'Plain text messages, anywhere.'],
+  notion: ['#2b2b2b', 'Your notes and wikis, searchable.'], airtable: ['#103d4a', 'Your bases, read and updated.'],
+  linear: ['#25264a', 'Issues created and tracked.'], calendly: ['#10335a', 'Bookings without the back and forth.']};
+ const GROUP_TONE = {Google: '#173a6b', Messaging: '#12362a', Connections: '#2d1f45', 'Work apps': '#2b2f36'};
+ function block({index, group, tone, title, name, status, note, cta, steps}) {
+  const section = el('section', undefined, 'connection-block');
+  section.style.setProperty('--tone', tone);
+  const hero = el('div', undefined, 'connection-hero');
+  const go = el('button', undefined, 'primary'); go.type = 'button'; go.append(cta[0] + ' ', Object.assign(el('span', '→'), {ariaHidden: 'true'}));
+  if (cta[1]) go.onclick = cta[1]; else go.disabled = true;
+  hero.append(el('div', String(index).padStart(2, '0') + ' / ' + group.toUpperCase(), 'section-index'), el('h3', title),
+   el('p', name, 'connection-name'), el('span', CONNECTION_STATUS[status] || 'Not connected', 'connection-status ' + status));
+  if (note) hero.append(el('p', note, 'connection-note'));
+  hero.append(go);
+  const side = el('div', undefined, 'connection-steps');
+  steps.forEach(([label, heading, text, action, handler, extra], i) => {
+   const step = el('section', undefined, 'setup-action');
+   step.append(el('div', String(i + 1).padStart(2, '0') + ' / ' + label, 'section-index'), el('h4', heading), el('p', text));
+   if (extra) step.append(extra);
+   if (action) {const b = el('button', action + ' →'); b.type = 'button'; if (handler) b.onclick = handler; else {b.disabled = true; b.append(' ', el('span', 'Coming soon', 'tag'));} step.append(b);}
+   side.append(step);
+  });
+  section.append(hero, side);
+  return section;
+ }
+ function connectionBlock(item, index) {
+  const [tone, title] = CONNECTION_LOOK[item.id] || [GROUP_TONE[item.group] || '#2b2f36', item.name];
+  const planned = item.state === 'planned', live = item.state === 'live';
+  let setup;
+  if (item.how === 'key' && !planned) {
+   const form = el('div', undefined, 'connection-keys');
+   const inputs = item.keys.map(name => {const input = el('input'); input.type = 'password'; input.autocomplete = 'off'; input.placeholder = name; input.setAttribute('aria-label', name); return input;});
+   const save = el('button', live ? 'Replace key' : 'Save key', 'primary'); save.type = 'button';
+   save.onclick = async () => {const values = inputs.map(i => i.value.trim()); if (values.some(v => !v)) return; save.disabled = true;
+    try {for (let i = 0; i < item.keys.length; i++) await api('assimilis/agent/tool-keys', 'POST', {name: item.keys[i], key: values[i]}); await renderConnectionCards('start-connections');}
+    catch (error) {report(error); save.disabled = false;}};
+   form.append(...inputs, save);
+   setup = ['SET UP', live ? 'Connected' : 'Paste your key', live ? 'Saved and encrypted. Replace it any time.' : 'Keys are encrypted and never shown again.', null, null, form];
+  } else if (item.how === 'google' || item.how === 'bridge') {
+   setup = ['SET UP', live ? 'Connected' : 'Sign in', live ? 'Signed in. Manage or disconnect in the dashboard.' : 'Sign-in happens on the dashboard’s Connect page.', 'Open Connect', () => {location.href = '/assimilis-app#connect';}];
+  } else if (item.how === 'whatsapp') {
+   setup = ['SET UP', 'Link your phone', 'Scan a QR code from WhatsApp on your phone.', 'Connect a device', () => show('phones')];
+  } else {
+   setup = ['SET UP', planned ? 'Coming soon' : 'Set up by the administrator', item.note || (planned ? 'The screens are ready; the connection is being built.' : 'Ask your administrator to switch this on.'), planned ? 'Connect' : null, null];
+  }
+  const inbox = ['INBOX', item.name.replace(/\s*\(.*\)$/, '') + ' inbox', live ? 'Everything that arrives here, in one place.' : 'Its own inbox, ready for when it is connected.', 'Open inbox', () => openChannel(item)];
+  const cta = item.how === 'whatsapp' ? ['Connect a device', () => show('phones')] : item.how === 'google' || item.how === 'bridge' ? [live ? 'Manage' : 'Sign in', () => {location.href = '/assimilis-app#connect';}]
+   : item.how === 'key' && !planned ? [live ? 'Open inbox' : 'Add your key', live ? () => openChannel(item) : null] : ['Preview inbox', () => openChannel(item)];
+  const section = block({index, group: item.group, tone, title, name: item.name, status: item.state, note: item.how === 'key' ? item.note : null, cta, steps: [setup, inbox]});
+  if (cta[1] === null) {const button = section.querySelector('.connection-hero .primary'); button.disabled = false; button.onclick = () => section.querySelector('.connection-keys input')?.focus();}
+  section.dataset.connection = item.id;
+  return section;
+ }
+ // ---- Channel inbox: every connection has one. Live ones show what arrives; the rest are previews. ----
+ let channelItem = null;
+ function openChannel(item) {
+  if (item.id === 'whatsapp') {show('inbox'); return;}
+  channelItem = item; show('channel');
+ }
+ function renderChannel() {
+  const box = $('channel-board'); if (!box || !channelItem) {show('connections'); return;}
+  const item = channelItem, live = item.state === 'live';
+  const [tone] = CONNECTION_LOOK[item.id] || [GROUP_TONE[item.group] || '#2b2f36'];
+  box.style.setProperty('--tone', tone);
+  const head = el('header', undefined, 'channel-head');
+  const back = el('button', '← Connections', 'quiet'); back.type = 'button'; back.onclick = () => show('connections');
+  head.append(back, el('h2', item.name.replace(/\s*\(.*\)$/, '') + ' inbox'), el('span', CONNECTION_STATUS[item.state] || 'Not connected', 'connection-status ' + item.state));
+  const list = el('aside', undefined, 'channel-list'); list.setAttribute('aria-label', 'Conversations');
+  const search = el('input'); search.type = 'search'; search.placeholder = 'Search ' + item.name.replace(/\s*\(.*\)$/, ''); search.disabled = true; search.setAttribute('aria-label', 'Search');
+  list.append(search);
+  for (let i = 0; i < 6; i++) {const row = el('div', undefined, 'channel-skeleton'); row.append(el('span'), el('span')); list.append(row);}
+  const pane = el('section', undefined, 'channel-pane');
+  pane.append(el('div', live ? 'CONNECTED' : item.state === 'planned' ? 'COMING SOON' : 'NOT CONNECTED', 'section-index'),
+   el('h3', live ? 'Connected. Messages will gather here.' : item.state === 'planned' ? 'This inbox is ready; the connection is coming.' : 'Connect it first, then its messages land here.'),
+   el('p', live ? 'Your agent can already use ' + item.name + ' when you ask it in chat. Reading its messages into this inbox is the next step we are building.' : item.note || 'Once connected, every message from ' + item.name + ' appears here beside your WhatsApp chats, with the same replies, handoffs and customer profiles.', 'muted'));
+  if (!live) {const go = el('button', item.state === 'planned' ? 'Back to connections' : 'Set it up', 'primary'); go.type = 'button'; go.onclick = () => show(item.state === 'planned' ? 'connections' : 'start'); pane.append(go);}
+  const layout = el('div', undefined, 'channel-layout'); layout.append(list, pane);
+  box.replaceChildren(head, layout);
  }
  const CONNECTION_STATUS = {live: 'Connected', ready: 'Not connected', admin: 'Set up by the administrator', planned: 'Coming soon'};
  function connectionCard(item, boxId, index = 0) {
@@ -223,8 +331,208 @@ SOFTWARE.
    const link = el('a', 'Set up in the dashboard'); link.href = '/assimilis-app#connect'; link.className = 'connection-link';
    actions.append(link); if (start) card.append(actions);
   }
+  const inbox = el('button', 'Open inbox →', 'quiet connection-inbox'); inbox.type = 'button'; inbox.onclick = () => openChannel(item); card.append(inbox);
   return card;
  }
+ // ---- AI model: the Hermes engine set up here, in Wha Gwan. Several keys per provider, one in use ----
+ const AI_PROVIDERS = {chatgpt: 'ChatGPT (your subscription)', openai: 'OpenAI', anthropic: 'Anthropic (Claude)', gemini: 'Google Gemini', openrouter: 'OpenRouter'};
+ const AI_SUGGEST = {chatgpt: 'gpt-6.1-sol', openai: 'gpt-4.1-mini', anthropic: 'claude-sonnet-5-5', gemini: 'gemini-3.5-flash', openrouter: 'openai/gpt-4.1-mini'};
+ let aiEpoch = 0;
+ async function renderAi() {
+  const box = $('ai-setup'); if (!box) return;
+  const mine = ++aiEpoch;
+  box.replaceChildren(el('p', 'Loading…', 'muted'));
+  let settings, keys;
+  try { [settings, keys] = await Promise.all([api('assimilis/agent/settings').then(d => d.settings), api('assimilis/agent/keys')]); }
+  catch (error) { if (mine === aiEpoch) {box.replaceChildren(el('p', 'AI settings could not be loaded.', 'muted')); report(error);} return; }
+  if (mine !== aiEpoch) return;
+  box.replaceChildren(aiEngine(settings, keys.keys), aiKeys(keys));
+ }
+ function aiEngine(settings, keys) {
+  const card = el('section', undefined, 'ai-card');
+  card.append(el('div', '01 / ENGINE', 'section-index'), el('h3', 'Provider and model'));
+  const form = el('form', undefined, 'ai-form'); form.id = 'ai-engine';
+  const cell = () => {const d = el('div', undefined, 'ai-field'); form.append(d); return d;};
+  const withKey = new Set(keys.filter(k => k.active).map(k => k.provider));
+  const pick = (id, label, value, none) => {const select = field(cell(), label, id, 'select'); select.required = false; option(select, '', none);
+   for (const [v, l] of Object.entries(AI_PROVIDERS)) option(select, v, l + (v === 'chatgpt' || withKey.has(v) ? '' : ' · no key yet')); select.value = value || ''; return select;};
+  const provider = pick('ai-provider', 'Main provider', settings.provider, 'Choose…');
+  const model = field(cell(), 'Model', 'ai-model'); model.required = false; model.value = settings.model || ''; model.placeholder = 'for example ' + (AI_SUGGEST[provider.value] || 'gpt-4.1-mini');
+  provider.onchange = () => {model.placeholder = 'for example ' + (AI_SUGGEST[provider.value] || ''); if (!model.value) model.value = AI_SUGGEST[provider.value] || '';};
+  const backups = [0, 1].map(i => {const f = (settings.fallbacks || [])[i] || {};
+   const p = pick('ai-fb-provider-' + i, 'Backup ' + (i + 1) + ' (used if the one above fails)', f.provider, 'None');
+   const m = field(cell(), 'Backup ' + (i + 1) + ' model', 'ai-fb-model-' + i); m.required = false; m.value = f.model || ''; return [p, m];});
+  const save = el('button', 'Save engine', 'primary'); save.type = 'submit'; form.append(save);
+  const note = el('p', '', 'muted'); note.setAttribute('role', 'status');
+  form.onsubmit = async event => {event.preventDefault(); save.disabled = true;
+   try {await api('assimilis/agent/settings', 'POST', {provider: provider.value || null, model: model.value.trim(),
+     fallbacks: backups.filter(([p, m]) => p.value && m.value.trim()).map(([p, m]) => ({provider: p.value, model: m.value.trim()}))});
+    note.textContent = 'Saved. Your agent and bots use this engine from the next message.';}
+   catch (error) {report(error);} finally {save.disabled = false;}};
+  card.append(form, note);
+  return card;
+ }
+ function aiKeys(data) {
+  const card = el('section', undefined, 'ai-card');
+  card.append(el('div', '02 / KEYS', 'section-index'), el('h3', 'API keys'));
+  const grid = el('div', undefined, 'ai-key-grid');
+  for (const provider of data.providers) {
+   const mine = data.keys.filter(k => k.provider === provider);
+   const box = el('article', undefined, 'ai-provider'); box.dataset.provider = provider;
+   const head = el('header'); head.append(el('h4', AI_PROVIDERS[provider] || provider), el('span', mine.length ? mine.length + (mine.length === 1 ? ' key' : ' keys') : 'No key', 'connection-status ' + (mine.length ? 'live' : 'ready')));
+   box.append(head);
+   const list = el('ul', undefined, 'ai-key-list');
+   for (const key of mine) {
+    const row = el('li'); row.append(el('span', key.label, 'ai-key-label'));
+    if (key.active) row.append(el('span', 'In use', 'ai-in-use'));
+    else {const use = el('button', 'Use'); use.type = 'button'; use.onclick = () => aiKeyAction(use, 'assimilis/agent/keys/' + provider + '/' + key.slot + '/use', 'POST'); row.append(use);}
+    const remove = el('button', 'Remove', 'quiet'); remove.type = 'button'; remove.setAttribute('aria-label', 'Remove ' + key.label);
+    remove.onclick = () => {if (confirm('Remove the key "' + key.label + '"?')) aiKeyAction(remove, 'assimilis/agent/keys/' + provider + '/' + key.slot, 'DELETE');};
+    row.append(remove); list.append(row);
+   }
+   box.append(list);
+   const add = el('form', undefined, 'ai-key-add');
+   const label = el('input'); label.placeholder = 'Label'; label.maxLength = 80; label.setAttribute('aria-label', (AI_PROVIDERS[provider] || provider) + ' key label');
+   const secret = el('input'); secret.type = 'password'; secret.autocomplete = 'new-password'; secret.placeholder = 'Paste key'; secret.required = true; secret.setAttribute('aria-label', (AI_PROVIDERS[provider] || provider) + ' API key'); secret.setAttribute('data-lpignore', 'true');
+   const go = el('button', mine.length ? 'Add another' : 'Add key'); go.type = 'submit';
+   add.append(label, secret, go);
+   add.onsubmit = async event => {event.preventDefault(); const key = secret.value.trim(); if (!key) return; go.disabled = true;
+    try {await api('assimilis/agent/keys', 'POST', {provider, key, label: label.value.trim()}); secret.value = ''; renderAi();}
+    catch (error) {secret.value = ''; report(error); go.disabled = false;}};
+   box.append(add); grid.append(box);
+  }
+  const chatgpt = el('p', undefined, 'muted'); chatgpt.append('ChatGPT uses your subscription, not a key: ');
+  const link = el('a', 'sign in from the dashboard'); link.href = '/assimilis-app#connect'; chatgpt.append(link, '.');
+  card.append(grid, chatgpt);
+  return card;
+ }
+ async function aiKeyAction(button, path, method) {button.disabled = true; try {await api(path, method, method === 'DELETE' ? undefined : {}); renderAi();} catch (error) {report(error); button.disabled = false;}}
+
+ // ---- Tools & MCP: several MCP servers, each with its own encrypted key ----
+ let toolsEpoch = 0;
+ async function renderTools() {
+  const box = $('tools-board'); if (!box) return;
+  const mine = ++toolsEpoch;
+  box.replaceChildren(el('p', 'Loading…', 'muted'));
+  let settings, keys;
+  try { [settings, keys] = await Promise.all([api('assimilis/agent/settings').then(d => d.settings), api('assimilis/agent/tool-keys').then(d => d.tool_keys)]); }
+  catch (error) { if (mine === toolsEpoch) {box.replaceChildren(el('p', 'Tools could not be loaded.', 'muted')); report(error);} return; }
+  if (mine !== toolsEpoch) return;
+  const servers = Object.assign({}, settings.mcp_servers || {});
+  const saveServers = async next => {await api('assimilis/agent/settings', 'POST', {mcp_servers: next}); renderTools();};
+  const mcp = el('section', undefined, 'ai-card');
+  mcp.append(el('div', '01 / MCP SERVERS', 'section-index'), el('h3', 'MCP servers · ' + Object.keys(servers).length + ' of 20'));
+  if (!(settings.toolsets || []).includes('mcp')) {
+   const off = el('p', 'MCP is switched off for this workspace. ', 'notice');
+   if (['developer', 'admin'].includes(user?.role)) {
+    const on = el('button', 'Switch MCP on'); on.type = 'button';
+    on.onclick = async () => {on.disabled = true; try {await api('assimilis/agent/settings', 'POST', {toolsets: [...(settings.toolsets || []), 'mcp']}); renderTools();} catch (error) {report(error); on.disabled = false;}};
+    off.append(on);
+   } else off.append('Ask your administrator to switch it on.');
+   mcp.append(off);
+  }
+  const list = el('ul', undefined, 'ai-key-list tools-list');
+  for (const [name, server] of Object.entries(servers)) {
+   const row = el('li');
+   const info = el('span', undefined, 'ai-key-label'); info.append(el('strong', name), el('small', ' ' + (server.url || 'npm ' + server.npm + ' ' + (server.args || []).join(' ')), 'muted'));
+   row.append(info);
+   if (JSON.stringify(server.headers || {}).includes('${MCP_')) row.append(el('span', 'Key linked', 'ai-in-use'));
+   const remove = el('button', 'Remove', 'quiet'); remove.type = 'button';
+   remove.onclick = async () => {if (!confirm('Remove the MCP server "' + name + '"?')) return; remove.disabled = true; const next = Object.assign({}, servers); delete next[name];
+    try {await saveServers(next);} catch (error) {report(error); remove.disabled = false;}};
+   row.append(remove); list.append(row);
+  }
+  if (!Object.keys(servers).length) list.append(el('li', 'No MCP servers yet. Try the npm package @modelcontextprotocol/server-everything, or paste an online server address from your tools provider.', 'muted'));
+  const form = el('form', undefined, 'ai-form'); form.id = 'mcp-add';
+  const cell = () => {const d = el('div', undefined, 'ai-field'); form.append(d); return d;};
+  const name = field(cell(), 'Name', 'mcp-name'); name.pattern = '[a-z0-9][a-z0-9_-]{0,31}'; name.placeholder = 'notes';
+  const kind = field(cell(), 'Type', 'mcp-kind', 'select'); option(kind, 'url', 'Online server (https)'); option(kind, 'npm', 'npm package');
+  const target = field(cell(), 'Address or package', 'mcp-target'); target.placeholder = 'https://…';
+  const secret = field(cell(), 'Key for this server (optional)', 'mcp-key'); secret.required = false; secret.type = 'password'; secret.autocomplete = 'new-password';
+  const args = field(cell(), 'Arguments (npm only, separated by spaces)', 'mcp-args'); args.required = false;
+  kind.onchange = () => {target.placeholder = kind.value === 'url' ? 'https://…' : '@scope/package'; secret.disabled = kind.value !== 'url'; args.disabled = kind.value !== 'npm';};
+  kind.onchange();
+  const add = el('button', 'Add MCP server', 'primary'); add.type = 'submit'; form.append(add);
+  form.onsubmit = async event => {event.preventDefault(); if (!form.reportValidity()) return; add.disabled = true;
+   const id = name.value.trim(), next = Object.assign({}, servers); let server;
+   try {
+    if (kind.value === 'url') {
+     server = {url: target.value.trim()};
+     if (secret.value.trim()) {const keyName = 'MCP_' + id.toUpperCase().replace(/[^A-Z0-9]/g, '_').slice(0, 40);
+      await api('assimilis/agent/tool-keys', 'POST', {name: keyName, key: secret.value.trim()}); server.headers = {Authorization: 'Bearer ${' + keyName + '}'};}
+    } else {server = {npm: target.value.trim()}; if (args.value.trim()) server.args = args.value.trim().split(/\s+/);}
+    next[id] = server; secret.value = ''; await saveServers(next);
+   } catch (error) {secret.value = ''; report(error); add.disabled = false;}};
+  mcp.append(list, form);
+  const tools = el('section', undefined, 'ai-card');
+  tools.append(el('div', '02 / TOOL KEYS', 'section-index'), el('h3', 'Saved tool keys'));
+  const saved = keys.filter(k => k.saved);
+  const keyList = el('ul', undefined, 'ai-key-list tools-list');
+  for (const key of saved) {
+   const row = el('li'); const info = el('span', undefined, 'ai-key-label'); info.append(el('strong', key.label), el('small', ' ' + key.name, 'muted'));
+   const remove = el('button', 'Remove', 'quiet'); remove.type = 'button';
+   remove.onclick = async () => {if (!confirm('Remove ' + key.label + '?')) return; remove.disabled = true; try {await api('assimilis/agent/tool-keys/' + encodeURIComponent(key.name), 'DELETE'); renderTools();} catch (error) {report(error); remove.disabled = false;}};
+   row.append(info, remove); keyList.append(row);
+  }
+  if (!saved.length) keyList.append(el('li', 'No tool keys yet. Add them from Connections, or with an MCP server above.', 'muted'));
+  tools.append(keyList);
+  box.replaceChildren(mcp, tools);
+ }
+
+ // ---- Memory: Assimilis Agent OS Prime made visible ----
+ const MEMORY_STAGES = {retrieval: 'Retrieving', compacting: 'Compacting', merging: 'Merging', verification: 'Verifying', assimilating: 'Assimilating', thinking: 'Thinking', forgetting: 'Forgetting'};
+ let memoryEpoch = 0;
+ async function renderMemory() {
+  const box = $('memory-board'); if (!box) return;
+  const mine = ++memoryEpoch;
+  if (!box.childElementCount) box.append(el('p', 'Loading memory…', 'muted'));
+  let data;
+  try { data = await api('assimilis/memory'); }
+  catch (error) { if (mine === memoryEpoch) {box.replaceChildren(el('p', 'Memory could not be loaded.', 'muted')); report(error);} return; }
+  if (mine !== memoryEpoch) return;
+  const {facts, candidates, limit} = data.memory, trace = data.trace;
+  const stats = el('div', undefined, 'memory-stats');
+  for (const [n, label] of [[facts.length + ' / ' + limit, 'kept'], [candidates.length, 'waiting for you'], [trace.events.length, 'recent steps']]) {
+   const s = el('div', undefined, 'memory-stat'); s.append(el('strong', String(n)), el('span', label)); stats.append(s);
+  }
+  const add = el('form', undefined, 'memory-add'); add.id = 'memory-add';
+  const text = el('textarea'); text.id = 'memory-text'; text.maxLength = 600; text.rows = 2; text.required = true; text.placeholder = 'Something your agent should always know, e.g. "We deliver to Portmore on Fridays"'; text.setAttribute('aria-label', 'New memory');
+  const go = el('button', 'Remember', 'primary'); go.type = 'submit'; add.append(text, go);
+  add.onsubmit = async event => {event.preventDefault(); const value = text.value.trim(); if (!value) return; go.disabled = true;
+   try {await api('assimilis/memory', 'POST', {content: value}); text.value = ''; renderMemory();} catch (error) {report(error); go.disabled = false;}};
+  const left = el('div', undefined, 'memory-column');
+  left.append(add);
+  if (candidates.length) left.append(el('h3', 'Waiting for you'), memoryList(candidates, true));
+  left.append(el('h3', 'Kept'), facts.length ? memoryList(facts, false) : el('p', 'Nothing kept yet. Add a memory above, or tell your agent something worth keeping.', 'muted'));
+  const right = el('aside', undefined, 'memory-trace'); right.setAttribute('aria-label', 'Memory trace');
+  right.append(el('h3', 'Live trace'));
+  const chips = el('div', undefined, 'trace-chips');
+  for (const [stage, count] of Object.entries(trace.stages)) {const chip = el('span', (MEMORY_STAGES[stage] || stage) + ' · ' + count, 'trace-chip'); chip.dataset.stage = stage; chips.append(chip);}
+  right.append(chips);
+  const steps = el('ol', undefined, 'trace-list');
+  for (const event of trace.events.slice(0, 40)) {
+   const step = el('li'); step.dataset.stage = event.stage;
+   const when = el('time', new Date(event.created_at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})); when.dateTime = event.created_at;
+   step.append(el('span', MEMORY_STAGES[event.stage] || event.stage, 'trace-stage'), el('span', event.message, 'trace-message'), when);
+   steps.append(step);
+  }
+  right.append(trace.events.length ? steps : el('p', 'No steps yet. They appear as your agent works.', 'muted'));
+  const layout = el('div', undefined, 'memory-layout'); layout.append(left, right);
+  box.replaceChildren(stats, layout);
+ }
+ function memoryList(items, waiting) {
+  const list = el('ul', undefined, 'memory-list');
+  for (const item of items) {
+   const row = el('li', undefined, waiting ? 'waiting' : 'kept');
+   row.append(el('p', item.content), el('span', (item.source === 'agent' ? 'Proposed by your agent' : 'Added by you') + (item.version > 1 ? ' · updated ' + item.version + '×' : ''), 'muted'));
+   const actions = el('div', undefined, 'memory-actions');
+   if (waiting) {const keep = el('button', 'Keep', 'primary'); keep.type = 'button'; keep.onclick = () => memoryAction(keep, item.id, 'keep'); actions.append(keep);}
+   const forget = el('button', 'Forget', 'quiet'); forget.type = 'button'; forget.onclick = () => memoryAction(forget, item.id, 'forget'); actions.append(forget);
+   row.append(actions); list.append(row);
+  }
+  return list;
+ }
+ async function memoryAction(button, id, action) {button.disabled = true; try {await api('assimilis/memory/' + id + '/' + action, 'POST', {}); renderMemory();} catch (error) {report(error); button.disabled = false;}}
  function report(error) {if(error.name !== 'AbortError') $('error').textContent = error.message || 'Request unavailable. Reload to try again.';}
  // Staged routes answer 404 until deployment switches them on: hide that part, never raise an error.
  const off=new Set();
@@ -237,7 +545,7 @@ SOFTWARE.
   if(off.has('botConfig'))renderBotConfig();
  }
  // Menu per role; the server still enforces every route.
- const roleViews={staff:['inbox','handoffs'],client:['start','phones','bots','inbox','handoffs','customers','channels','connections','settings']};
+ const roleViews={staff:['inbox','handoffs'],client:['start','phones','bots','inbox','handoffs','customers','channels','connections','ai','memory','tools','channel','settings']};
  roleViews.admin=roleViews.developer=[...roleViews.client,'system'];
  const featureViews={customers:'customers',team:'handoffs'};
  function allowedViews(){return (roleViews[user?.role]||['inbox']).filter(view=>!Object.entries(featureViews).some(([feature,name])=>name===view&&off.has(feature)));}
@@ -256,6 +564,10 @@ SOFTWARE.
   for(const button of document.querySelectorAll('#nav [data-view]'))button.setAttribute('aria-current',button.dataset.view===view?'page':'false');
   if(view==='channels'){channelsGeneration=-1;renderChannels();}
   if(view==='connections')renderConnections();
+  if(view==='ai')renderAi();
+  if(view==='memory')renderMemory();
+  if(view==='channel')renderChannel();
+  if(view==='tools')renderTools();
   if(view==='start')renderConnectionCards('start-connections');
   if(view==='settings')renderWizard();
   if(view==='handoffs')renderHandoffList();
@@ -263,6 +575,9 @@ SOFTWARE.
   if(view==='system')loadSystem();
   if(view==='phones')loadLink();
  }
+ // On phones the tab row scrolls, so the More menu is placed under its button with fixed positioning.
+ $('nav-more').addEventListener('toggle',()=>{if($('nav-more').open)document.documentElement.style.setProperty('--nav-drop-top',Math.round($('nav-more').querySelector('summary').getBoundingClientRect().bottom+8)+'px');});
+ $('nav').addEventListener('click',event=>{const button=event.target.closest('button[data-view]');if(button)button.scrollIntoView({inline:'nearest',block:'nearest'});});
  $('nav').addEventListener('click',event=>{const button=event.target.closest('button[data-view]');if(button&&!button.hidden)show(button.dataset.view);});
  document.addEventListener('click',event=>{if(!event.target.closest('#nav-more'))$('nav-more').open=false;});
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('nav-more').open){$('nav-more').open=false;$('nav-more').querySelector('summary').focus();}});
@@ -302,7 +617,7 @@ SOFTWARE.
    const names={max_accounts:'Account slots',max_bots:'Bot slots',max_pending:'Local pending records',max_payload_bytes:'Bytes per local envelope'};
    const summary=Object.entries(names).map(([key,label])=>label+': '+(Number.isInteger(limits[key])?limits[key]:'unknown')).join(' · ');
    const capacity=el('p','Configured local limits, not connected phones or delivery throughput. '+summary+'.','muted'); $('readiness').after(capacity);
-   $('workspace').hidden = false; applyNav(); applyFeatures(); show(canEdit()?'start':'inbox'); document.body.dataset.ready = 'true';
+   $('workspace').hidden = false; applyNav(); applyFeatures(); show(allowedViews().includes(location.hash.slice(1))&&location.hash!=='#channel'?location.hash.slice(1):canEdit()?'start':'inbox'); document.body.dataset.ready = 'true';
   } catch(error) {report(error);}
  }
  // Team state is an explicitly refreshed canonical snapshot, not a live subscription.

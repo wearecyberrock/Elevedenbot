@@ -9,7 +9,8 @@ test('Wha Gwan text navigation and dropdown remain reachable at short and narrow
  for(const [width,height] of [[1024,500],[1440,640],[390,700],[320,568],[760,500]]){
   await p.setViewport({width,height});
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-  const failures=await p.$$eval('#nav>button,#nav-more>summary',es=>es.filter(e=>!e.hidden).filter(e=>{const r=e.getBoundingClientRect();return r.height<44||r.width<44||r.left<0||r.right>innerWidth||e.scrollWidth>e.clientWidth;}).map(e=>e.textContent));
+  // Phones swipe one row of tabs: each tab must be reachable (scrolled into view) and full size.
+  const failures=await p.$$eval('#nav>button,#nav-more>summary',es=>es.filter(e=>!e.hidden).filter(e=>{e.scrollIntoView({inline:'nearest',block:'nearest',behavior:'instant'});const r=e.getBoundingClientRect();return r.height<44||r.width<44||r.left<-0.5||r.right>innerWidth+0.5||e.scrollWidth>e.clientWidth;}).map(e=>e.textContent));
   assert.deepEqual(failures,[],`${width}x${height} navigation targets`);
   await p.$eval('#nav-more',e=>{e.open=true;});
   await p.$eval('[data-view=system]',e=>e.scrollIntoView({block:'nearest'}));

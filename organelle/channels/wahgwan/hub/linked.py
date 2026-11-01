@@ -374,8 +374,8 @@ class LinkedMethods:
             raise ValueError('Unknown tool')
         if 'payments' in data and (not isinstance(data['payments'], list) or len(data['payments']) > 8):
             raise ValueError('At most 8 payment options')
-        if 'mcp_servers' in data and (not isinstance(data['mcp_servers'], dict) or len(data['mcp_servers']) > 8):
-            raise ValueError('At most 8 MCP servers')
+        if 'mcp_servers' in data and (not isinstance(data['mcp_servers'], dict) or len(data['mcp_servers']) > 20):
+            raise ValueError('At most 20 MCP servers')
         if 'enabled' in data and type(data['enabled']) is not bool:
             raise ValueError('Enabled must be Boolean')
         with self._tx() as db:

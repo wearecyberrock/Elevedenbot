@@ -64,3 +64,60 @@ test('Library shows published images, previews and real download links without l
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+
+test('Library is a full page with group tabs, adds any file and writes a linked memory-vault note', async()=>{
+ const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage','--renderer-process-limit=1']});
+ try {
+  const page=await browser.newPage();await page.setViewport({width:1280,height:800});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.setRequestInterception(true);
+  let index={version:1,items:[{id:'logo',title:'Logo',filename:'logo.png',path:'.assimilis-library/assets/logo.png',mime:'image/png',group:'Burmonte'}]};
+  let saved=null;
+  const png=fs.readFileSync('/root/workspace/text-panels/01-no-transport.png');
+  page.on('request',r=>{
+   const u=new URL(r.url());
+   if(u.hostname!=='library.test')return r.abort();
+   if(u.pathname==='/assimilis/')return r.respond({status:200,contentType:'text/html',body:'<html class="dark"><head><link rel="stylesheet" href="/assimilis/static/style.css"><link rel="stylesheet" href="/assimilis/static/assimilis.css"><link rel="stylesheet" href="/assimilis/static/assimilis-library.css"></head><body><div class="layout"><nav class="rail"><div class="as-nav-scroll"></div></nav><aside class="sidebar mobile-open"><div class="sidebar-nav"><div class="as-nav-scroll"></div></div></aside><textarea id="msg">Unsent creative draft</textarea></div></body></html>'});
+   if(u.pathname==='/assimilis/api/file'&&u.searchParams.get('path')==='.assimilis-library/index.json')return r.respond({status:200,contentType:'application/json',body:JSON.stringify({content:JSON.stringify(index)})});
+   if(u.pathname==='/assimilis/api/file')return r.respond({status:404,body:'{}'});
+   if(u.pathname==='/assimilis/api/file/raw')return r.respond({status:200,contentType:'image/png',body:png});
+   if(u.pathname==='/assimilis/api/file/save'){saved=JSON.parse(r.postData());index=JSON.parse(saved.content);return r.respond({status:200,contentType:'application/json',body:'{"ok":true}'});}
+   if(u.pathname.startsWith('/assimilis/static/')){
+    const f=path.join(root,'static',path.basename(u.pathname));
+    if(fs.existsSync(f))return r.respond({status:200,contentType:f.endsWith('.css')?'text/css':'application/javascript',body:fs.readFileSync(f)});
+   }
+   r.respond({status:404,body:''});
+  });
+  await page.goto('http://library.test/assimilis/');
+  await page.evaluate(()=>window.S={workspace:'/root/workspace',activeProfile:'default',session:{session_id:'fixture-session'}});
+  // Multipart bodies are invisible to request interception: record uploads inside the page instead.
+  await page.evaluate(()=>{window.__uploads=[];const real=window.fetch;window.fetch=async(url,opts={})=>{
+   if(String(url).includes('api/workspace/upload')){const f=opts.body.get('file');window.__uploads.push({name:f.name,dir:opts.body.get('path'),session:opts.body.get('session_id'),body:await f.text()});
+    return new Response(JSON.stringify({filename:f.name,mime:f.type}),{status:200,headers:{'Content-Type':'application/json'}});}
+   return real(url,opts);};});
+  await page.addScriptTag({content:fs.readFileSync(path.join(root,'static/assimilis-library.js'),'utf8')});
+  await page.click('.rail [data-open-library]');
+  await page.waitForSelector('.as-library-card');
+  assert.ok(await page.$eval('#assimilisLibrary',e=>{const r=e.getBoundingClientRect();return r.width>=innerWidth-1&&r.height>=innerHeight-1;}),'the Library fills the screen like a page');
+  assert.deepEqual(await page.$$eval('[data-library-tab]',ts=>ts.map(t=>t.textContent)),['All files','Images','Documents','Burmonte']);
+  await page.select('[data-library-group]','Burmonte');
+  const input=await page.$('[data-library-file]');
+  const file=path.join(fs.mkdtempSync('/tmp/library-upload-'),'Price list 2026.pdf');fs.writeFileSync(file,'%PDF-1.4 fixture');
+  await input.uploadFile(file);
+  await page.waitForFunction(()=>document.querySelectorAll('.as-library-card').length===2,{timeout:5000}).catch(async()=>{throw new Error('status: '+await page.$eval('.as-library-status',s=>s.textContent));});
+  const uploads=await page.evaluate(()=>window.__uploads);
+  assert.equal(uploads[0].dir,'.assimilis-library/assets');assert.equal(uploads[0].session,'fixture-session');
+  assert.equal(uploads[0].name,'Price-list-2026.pdf','names are made safe for the Library index');
+  assert.equal(saved.path,'.assimilis-library/index.json');
+  const added=index.items.at(-1);
+  assert.equal((added.title),'Price list 2026');assert.equal(added.group,'Burmonte');assert.equal(added.path,'.assimilis-library/assets/Price-list-2026.pdf');
+  const note=uploads.find(u=>u.dir==='assimilis-memory/library');
+  assert.ok(note,'a note lands in the memory vault');assert.equal(note.name,'Price-list-2026.md');
+  assert.match(note.body,/\[\[Design Library\]\]/);assert.match(note.body,/\[\[Burmonte\]\]/);assert.match(note.body,/type: library-file/);
+  await page.click('[data-library-tab="documents"]');
+  assert.deepEqual(await page.$$eval('.as-library-card h3',h=>h.map(e=>e.textContent)),['Price list 2026']);
+  await page.click('[data-library-tab="images"]');
+  assert.deepEqual(await page.$$eval('.as-library-card h3',h=>h.map(e=>e.textContent)),['Logo']);
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});

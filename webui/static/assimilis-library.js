@@ -3,6 +3,9 @@
   'use strict';
   let dialog = null;
   let opener = null;
+  const IMAGES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+  // randomUUID exists only on secure pages; getRandomValues works everywhere.
+  const newId = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
   function sessionId() { return typeof S !== 'undefined' && S.session ? S.session.session_id : null; }
   function fileURL(path, sid, download) {
     const url = new URL('api/file/raw', document.baseURI);
@@ -38,7 +41,16 @@
     const search = el('input'); search.type = 'search'; search.placeholder = 'Search your files…'; search.setAttribute('aria-label', 'Search Library');
     const status = el('p', 'Loading your Library…', 'as-library-status'); status.setAttribute('role', 'status');
     const body = el('div', null, 'as-library-body');
-    pop.append(header, note, search, status, body);
+    // Tabs: every file, by kind, then one tab per design group (brand contexts and upload groups).
+    const tabs = el('div', null, 'as-library-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Design groups');
+    let tab = 'all';
+    // Add any file straight into the Library; each gets a note in the memory vault.
+    const picker = el('input'); picker.type = 'file'; picker.multiple = true; picker.hidden = true; picker.setAttribute('data-library-file', '');
+    const groupPick = el('select'); groupPick.setAttribute('aria-label', 'Group for new files'); groupPick.setAttribute('data-library-group', '');
+    const addFiles = button('Add files', () => picker.click()); addFiles.setAttribute('data-library-add', '');
+    const uploader = el('div', null, 'as-library-upload'); uploader.append(groupPick, addFiles, picker);
+    const tools = el('div', null, 'as-library-tools'); tools.append(search, uploader);
+    pop.append(header, note, tools, tabs, status, body);
     let items = [], sid = sessionId(), generation = 0;
     const design = window.AssimilisDesignContext?.attach({
       sid, sessionId, dialog: pop, alive: () => dialog === pop, body, search, fileURL, draw,
@@ -90,22 +102,97 @@
       const actions = el('div', null, 'as-library-actions'); actions.append(back, downloadLink(item));
       section.append(img, actions); body.append(section);
     }
+    function groupLabels() {
+      return [...new Set([...(design?.groups?.() || []).map(g => g.label), ...items.map(i => i.group).filter(g => typeof g === 'string' && g)])];
+    }
+    function drawTabs() {
+      const groups = design?.groups?.() || [];
+      const extra = [...new Set(items.map(i => i.group).filter(g => typeof g === 'string' && g && !groups.some(x => x.label === g)))];
+      const all = [['all', 'All files'], ['images', 'Images'], ['documents', 'Documents'], ...groups.map(g => [g.id, g.label]), ...extra.map(g => ['group:' + g, g])];
+      if (!all.some(([id]) => id === tab)) tab = 'all';
+      tabs.replaceChildren(...all.map(([id, label]) => {
+        const t = button(label, () => { tab = id; draw(); }); t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', String(id === tab)); t.dataset.libraryTab = id; return t;
+      }));
+      const chosen = groupPick.value;
+      groupPick.replaceChildren(...['', ...groupLabels(), '+'].map(g => { const o = el('option', g === '' ? 'No group' : g === '+' ? 'New group…' : g); o.value = g; return o; }));
+      groupPick.value = [...groupPick.options].some(o => o.value === chosen) ? chosen : '';
+    }
+    async function upload(files) {
+      if (sessionId() !== sid || !files.length) return;
+      let group = groupPick.value;
+      if (group === '+') { group = (prompt('Name the new group') || '').trim().slice(0, 60); if (!group) return; }
+      addFiles.disabled = true;
+      const added = [];
+      try {
+        for (const file of files) {
+          if (file.size > 25 * 1024 * 1024) { status.textContent = file.name + ' is over 25 MB and was skipped.'; continue; }
+          if (/\.(zip|tar|tgz|gz|bz2|xz|tbz2|txz)$/i.test(file.name)) { status.textContent = file.name + ': archives are not added; upload the files inside.'; continue; }
+          status.textContent = 'Adding ' + file.name + '…';
+          const safe = file.name.replace(/[^a-zA-Z0-9_.-]+/g, '-').replace(/^[-.]+/, '').slice(-120) || 'file';
+          const saved = await send('api/workspace/upload', new File([file], safe, { type: file.type }), '.assimilis-library/assets');
+          const stem = saved.filename.replace(/\.[^.]+$/, '');
+          added.push({ id: newId(), title: file.name.replace(/\.[^.]+$/, '') || stem, filename: saved.filename,
+            path: '.assimilis-library/assets/' + saved.filename, mime: file.type || saved.mime || 'application/octet-stream',
+            ...(group ? { group } : {}), added_at: new Date().toISOString(), source: 'upload' });
+        }
+        if (!added.length) return;
+        await writeIndex(added);
+        for (const item of added) await send('api/workspace/upload', new File([vaultNote(item)], item.filename.replace(/\.[^.]+$/, '') + '.md', { type: 'text/markdown' }), 'assimilis-memory/library');
+        status.textContent = added.length + (added.length === 1 ? ' file added' : ' files added') + ' and linked in your memory vault.';
+        await load();
+      } catch (e) { if (dialog === pop) status.textContent = e.message || 'Upload failed.'; }
+      finally { addFiles.disabled = false; picker.value = ''; }
+    }
+    async function send(route, file, path) {
+      const form = new FormData(); form.append('session_id', sid); form.append('path', path); form.append('file', file);
+      const r = await fetch(new URL(route, document.baseURI), { method: 'POST', body: form, credentials: 'same-origin' });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || data.error || !data.filename) throw new Error(data.error || 'Upload failed (' + r.status + ').');
+      return data;
+    }
+    async function writeIndex(added) {
+      const url = new URL('api/file', document.baseURI);
+      url.search = new URLSearchParams({ session_id: sid, path: '.assimilis-library/index.json' });
+      const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+      let index = { version: 1, items: [] }, exists = r.ok;
+      if (r.ok) index = JSON.parse((await r.json()).content);
+      else if (r.status !== 404) throw new Error('The Library index could not be read.');
+      if (index.version !== 1 || !Array.isArray(index.items)) throw new Error('Invalid Library index.');
+      index.items.push(...added);
+      const save = await fetch(new URL(exists ? 'api/file/save' : 'api/file/create', document.baseURI), { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: sid, path: '.assimilis-library/index.json', content: JSON.stringify(index, null, 2) }) });
+      if (!save.ok) throw new Error('The Library index could not be saved.');
+    }
+    // An Obsidian note per file: front matter for Dataview, links to the Library and its group.
+    function vaultNote(item) {
+      const q = v => JSON.stringify(String(v));
+      return ['---', 'type: library-file', 'title: ' + q(item.title), 'file: ' + q(item.path), 'mime: ' + q(item.mime),
+        ...(item.group ? ['group: ' + q(item.group)] : []), 'added: ' + item.added_at, 'tags: [library' + (item.group ? ', ' + q('group/' + item.group.toLowerCase().replace(/[^a-z0-9]+/g, '-')) : '') + ']', '---', '',
+        '# ' + item.title, '', 'Added to the [[Design Library]]' + (item.group ? ' in [[' + item.group.replace(/[\[\]|#^]/g, '') + ']]' : '') + '.', '',
+        IMAGES.has(item.mime) ? '![[' + item.filename + ']]' : 'File: `' + item.path + '`', ''].join('\n');
+    }
+    picker.addEventListener('change', () => upload([...picker.files]));
     function draw() {
       if (sessionId() !== sid) { load(); return; }
       body.replaceChildren(); search.hidden = false;
-      const filtered = items.filter(item => (item.title + ' ' + item.filename).toLowerCase().includes(search.value.toLowerCase()));
+      drawTabs();
+      const group = (design?.groups?.() || []).find(g => g.id === tab);
+      const filtered = items.filter(item => (item.title + ' ' + item.filename).toLowerCase().includes(search.value.toLowerCase()))
+        .filter(item => tab === 'all' || (tab === 'images' ? IMAGES.has(item.mime) : tab === 'documents' ? !IMAGES.has(item.mime)
+          : group ? group.refs.has(item.id) || item.group === group.label : item.group === tab.slice(6)));
       status.textContent = filtered.length ? `${filtered.length} file${filtered.length === 1 ? '' : 's'}` : 'No files found. Finished files appear here after publishing.';
       const grid = el('div', null, 'as-library-grid');
       for (const item of filtered) {
         const card = el('article', null, 'as-library-card');
         design?.addChoice(item, card);
-        const image = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(item.mime);
+        const image = IMAGES.has(item.mime);
         if (image) {
           const p = button('', () => preview(item)); p.dataset.libraryPreview = ''; p.setAttribute('aria-label', 'Preview ' + item.title);
           const img = el('img'); img.src = fileURL(item.path, sid); img.alt = item.title; img.loading = 'eager';
           p.append(img); card.append(p);
-        } else card.append(el('div', item.mime === 'application/zip' ? 'ZIP · All panels' : 'File', 'as-library-filetype'));
+        } else card.append(el('div', item.mime === 'application/zip' ? 'ZIP · All panels' : (item.filename.split('.').pop() || 'File').toUpperCase().slice(0, 6), 'as-library-filetype'));
         card.append(el('h3', item.title), el('p', item.filename, 'as-library-filename'));
+        if (item.group) card.append(el('p', item.group, 'as-library-group'));
         const actions = el('div', null, 'as-library-actions');
         if (image) actions.append(button('Preview', () => preview(item)));
         actions.append(downloadLink(item)); card.append(actions); grid.append(card);

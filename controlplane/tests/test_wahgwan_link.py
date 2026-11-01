@@ -854,6 +854,49 @@ class AgentTests(LinkEngineTests):
         self.service.agent_response(self.client, 'DELETE', 'agent/tool-keys/AGENTMAIL_API_KEY', {}, {})
         self.assertEqual(self.store.tool_env(self.client['id']), {})
 
+    def test_memory_reaches_the_prompt_only_after_the_person_keeps_it(self):
+        fake = self.parallel()
+        self.store.save_credential(self.client, 'openai', 'sk-fixture-agent-key-0000')
+        self.hub.set_agent_settings(self.client, dict(provider='openai', model='gpt-4.1-mini'))
+        status, data = self.service.agent_response(self.client, 'POST', 'memory', {}, {'content': 'Deliveries to Portmore go out on Fridays'})
+        self.assertEqual((status, data['memory']['kept']), (201, True))
+        self.service._agent_finished(dict(scope=self.hub._scope(self.client), tenant='burmonte', source='web'),
+                                     dict(ok=True, text='Noted.\n```remember\nThe owner prefers invoices in JMD\n```'))
+        stored = self.hub.agent_messages(self.client)[-1]['text']
+        self.assertEqual(stored, 'Noted.', 'the remember block is stripped before the person sees the reply')
+        memory = self.service.agent_response(self.client, 'GET', 'memory', {}, {})[1]
+        [candidate] = memory['memory']['candidates']
+        self.assertEqual(candidate['content'], 'The owner prefers invoices in JMD')
+        self.service.agent_turn(self.client, 'When do Portmore deliveries and invoices go out?')
+        wait(lambda: any(m['type'] == 'agent_turn' for m in fake.inferred))
+        system = [m for m in fake.inferred if m['type'] == 'agent_turn'][0]['job']['system']
+        self.assertIn('Deliveries to Portmore go out on Fridays', system)
+        self.assertNotIn('invoices in JMD', system, 'an unconfirmed candidate never reaches the model')
+        self.service.agent_response(self.client, 'POST', 'memory/%s/keep' % candidate['id'], {}, {})
+        self.assertEqual(len(self.service.agent_response(self.client, 'GET', 'memory', {}, {})[1]['memory']['facts']), 2)
+        stages = self.service.agent_response(self.client, 'GET', 'memory/trace', {}, {})[1]['trace']['stages']
+        for stage in ('retrieval', 'compacting', 'verification', 'assimilating'):
+            self.assertIn(stage, stages)
+        with self.assertRaises(ValueError):
+            self.service.agent_response(self.client, 'POST', 'memory', {}, {'content': 'my key is sk-abcdefghijklmnop'})
+        other = self.store.create_user(self.store.developer(), dict(username='other', role='client', tenant_id='other', password='Fixture-password-only'))
+        self.assertEqual(self.service.agent_response(other, 'GET', 'memory', {}, {})[1]['memory']['facts'], [])
+        with self.assertRaises(LookupError):
+            self.service.agent_response(other, 'POST', 'memory/%s/forget' % candidate['id'], {}, {})
+
+    def test_several_keys_per_provider_through_the_link(self):
+        add = lambda key, label: self.service.agent_response(self.client, 'POST', 'agent/keys', {}, dict(provider='anthropic', key=key, label=label))
+        first = add('sk-fixture-work-0000', 'Work')[1]['key']['slot']
+        second = add('sk-fixture-home-0000', 'Home')[1]['key']['slot']
+        listed = self.service.agent_response(self.client, 'GET', 'agent/keys', {}, {})[1]
+        self.assertEqual([(k['label'], k['active']) for k in listed['keys'] if k['provider'] == 'anthropic'], [('Work', True), ('Home', False)])
+        self.assertNotIn('sk-fixture', json.dumps(listed), 'keys are never shown again')
+        self.service.agent_response(self.client, 'POST', 'agent/keys/anthropic/%s/use' % second, {}, {})
+        self.assertEqual(self.store.credential_env(self.client['id'], 'anthropic')['ANTHROPIC_API_KEY'], 'sk-fixture-home-0000')
+        self.service.agent_response(self.client, 'DELETE', 'agent/keys/anthropic/%s' % second, {}, {})
+        self.assertEqual(self.store.credential_env(self.client['id'], 'anthropic')['ANTHROPIC_API_KEY'], 'sk-fixture-work-0000')
+        self.assertEqual(self.service.agent_response(self.client, 'DELETE', 'agent/keys/nope/%s' % first, {}, {})[0], 404)
+
     def test_app_connections_are_off_until_an_admin_switches_them_on(self):
         self.assertNotIn('connections', self.hub.agent_settings(self.client)['toolsets'])
         with self.assertRaises(ValueError):

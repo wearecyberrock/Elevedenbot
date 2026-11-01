@@ -592,9 +592,9 @@ test('staged routes that answer 404 hide their panels instead of showing an erro
 });
 for(const [role,views] of [
  ['staff',['inbox','handoffs']],
- ['client',['start','phones','bots','inbox','handoffs','customers','channels','connections','settings']],
- ['admin',['start','phones','bots','inbox','handoffs','customers','channels','connections','settings','system']],
- ['developer',['start','phones','bots','inbox','handoffs','customers','channels','connections','settings','system']],
+ ['client',['start','inbox','phones','bots','customers','handoffs','channels','connections','ai','memory','tools','settings']],
+ ['admin',['start','inbox','phones','bots','customers','handoffs','channels','connections','ai','memory','tools','settings','system']],
+ ['developer',['start','inbox','phones','bots','customers','handoffs','channels','connections','ai','memory','tools','settings','system']],
 ])test(`${role} menu shows only the views its role allows`,async()=>{
  const user={id:role+'-1',username:role,role,enabled:true,status:'Display label',tenant_id:'t'};
  const {page,calls}=await fixture({user,accounts:sampleAccounts,bots:sampleBots,system:{tenants:[],totals:{},daily:[]}});

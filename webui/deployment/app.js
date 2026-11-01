@@ -366,15 +366,14 @@
    $('agent-note').textContent = ''; renderModel(); renderChat();
   } catch (error) {report(error);}};
   box.append(form, el('h2', 'API keys'));
+  // Keys live in Wha Gwan (AI model), where each provider can hold several labelled keys.
   const keys = el('div', undefined, 'rows'); keys.id = 'model-keys';
   for (const [v, l] of PROVIDERS.slice(1)) {
-   const row = el('article', undefined, 'row'); row.append(el('strong', l));
-   if (saved.includes(v)) {const off = button('Remove'); off.onclick = async () => {try {await api('credentials/' + v, 'DELETE', {}); renderModel();} catch (error) {report(error);}}; row.append(el('span', 'Saved', 'badge live'), off);}
-   else {const input = el('input'); input.type = 'password'; input.autocomplete = 'new-password'; input.setAttribute('aria-label', l + ' API key'); input.setAttribute('data-lpignore', 'true');
-    const s = button('Save'); s.onclick = async () => {const key = input.value.trim(); if (!key) return; try {await api('credentials/' + v, 'POST', {key}); input.value = ''; renderModel();} catch (error) {input.value = ''; report(error);}}; row.append(input, s);}
+   const row = el('article', undefined, 'row'); row.append(el('strong', l), el('span', saved.includes(v) ? 'Key in use' : 'No key', 'badge' + (saved.includes(v) ? ' live' : '')));
    keys.append(row);
   }
-  box.append(keys, el('p', 'ChatGPT needs no key: sign in under Connect. Keys are encrypted and never shown again.', 'muted'));
+  const manage = el('a', 'Manage keys in Wha Gwan →', 'primary-link'); manage.id = 'model-keys-link'; manage.href = '/wahgwan#ai';
+  box.append(keys, manage, el('p', 'Add several keys per provider, label them and switch which one is in use. ChatGPT needs no key: sign in under Connect.', 'muted'));
  }
 
  // ---- Quick chat: move one live composer; never clone handlers ----

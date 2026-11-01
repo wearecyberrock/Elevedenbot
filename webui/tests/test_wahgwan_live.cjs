@@ -247,3 +247,38 @@ test('dashboard Connect: integrations map, Google Bridge setup and creator-saved
  assert.equal(saves.length, 2, 'a too-short secret is never saved');
  await p.close();
 });
+
+test('AI model keeps several keys per provider, Memory keeps facts, and every connection has its own section and inbox',async()=>{
+ const context=await browser.createBrowserContext();const p=await context.newPage();p.setDefaultTimeout(8000);await p.setViewport({width:1280,height:900});
+ const errors=[];p.on('pageerror',e=>errors.push(e.message));
+ try{
+  await p.goto(info.origin+'/__fixture/login');await p.goto(info.origin+'/wahgwan#ai');
+  await p.waitForSelector('.ai-provider[data-provider=gemini] form');
+  for(const [label,key] of [['Work','gm-fixture-work-0001'],['Home','gm-fixture-home-0001']]){
+   await p.waitForSelector('.ai-provider[data-provider=gemini] form button:not(:disabled)');
+   await p.type('.ai-provider[data-provider=gemini] input:not([type=password])',label);
+   await p.type('.ai-provider[data-provider=gemini] input[type=password]',key);
+   await p.click('.ai-provider[data-provider=gemini] form button');
+   await p.waitForFunction(l=>[...document.querySelectorAll('.ai-provider[data-provider=gemini] .ai-key-label')].some(e=>e.textContent===l),{},label);
+  }
+  assert.equal(await p.$eval('.ai-provider[data-provider=gemini] .ai-in-use',e=>e.closest('li').querySelector('.ai-key-label').textContent),'Work');
+  await p.evaluate(()=>[...document.querySelectorAll('.ai-provider[data-provider=gemini] li')].find(li=>li.textContent.includes('Home')).querySelector('button').click());
+  await p.waitForFunction(()=>document.querySelector('.ai-provider[data-provider=gemini] .ai-in-use')?.closest('li').textContent.includes('Home'));
+  assert.doesNotMatch(await p.$eval('#ai-setup',e=>e.textContent),/gm-fixture/);
+  await p.click('#nav [data-view=memory]');await p.waitForSelector('#memory-text');
+  await p.type('#memory-text','Orders over 5000 JMD ship free');await p.click('#memory-add button');
+  await p.waitForFunction(()=>document.querySelector('.memory-list')?.textContent.includes('Orders over 5000 JMD ship free'));
+  assert.match(await p.$eval('.trace-chips',e=>e.textContent),/Assimilating/);
+  await p.click('#nav [data-view=start]');await p.waitForSelector('.connection-block[data-connection=clawlink]');
+  assert.ok(await p.$('.connection-block[data-connection=composio] .connection-hero h3'));
+  await p.evaluate(()=>document.querySelector('.connection-block[data-connection=clawlink] .connection-steps .setup-action:last-child button').click());
+  await p.waitForSelector('.channel-pane');
+  assert.match(await p.$eval('.channel-head h2',e=>e.textContent),/ClawLink inbox/);
+  await p.click('#nav [data-view=tools]');await p.waitForSelector('#mcp-add');
+  await p.type('#mcp-name','notes');await p.type('#mcp-target','https://mcp.example.test/sse');await p.type('#mcp-key','mcp-fixture-secret-1');
+  await p.click('#mcp-add .primary');
+  await p.waitForFunction(()=>document.querySelector('.tools-list')?.textContent.includes('Key linked'));
+  assert.doesNotMatch(await p.$eval('#tools-board',e=>e.textContent),/mcp-fixture-secret/);
+  assert.deepEqual(errors,[]);
+ }finally{await context.close();}
+});

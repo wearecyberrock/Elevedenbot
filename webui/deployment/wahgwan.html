@@ -7,17 +7,21 @@
 <main id="workspace" hidden>
 <nav id="nav" class="rail" aria-label="Wha Gwan sections">
  <button type="button" data-view="start" hidden>Get started</button>
+ <button type="button" data-view="inbox" aria-current="page">Inbox</button>
  <button type="button" data-view="phones">Devices</button>
  <button type="button" data-view="bots">Bot studio</button>
- <button type="button" data-view="inbox" aria-current="page">Inbox</button>
- <details class="nav-more" id="nav-more"><summary>More <span aria-hidden="true">⌄</span></summary><div class="nav-dropdown">
- <button type="button" data-view="handoffs">Handoffs</button>
  <button type="button" data-view="customers">Customers</button>
+ <button type="button" data-view="handoffs">Handoffs</button>
  <button type="button" data-view="channels">Channels</button>
  <button type="button" data-view="connections">Connections</button>
+ <button type="button" data-view="ai">AI model</button>
+ <button type="button" data-view="memory">Memory</button>
+ <button type="button" data-view="tools">Tools &amp; MCP</button>
  <button type="button" data-view="settings">Settings</button>
- <button type="button" data-view="system" hidden>Wha Gwan System</button>
+ <button type="button" data-view="system" hidden>System</button>
+ <details class="nav-more" id="nav-more"><summary>More <span aria-hidden="true">▾</span></summary><div class="nav-dropdown">
  <a class="nav-link" id="assimilis-link" href="/assimilis-app" hidden>Assimilis dashboard ↗</a>
+ <a class="nav-link" href="/assimilis-account">Account &amp; team ↗</a>
  </div></details>
 </nav>
 <div class="views">
@@ -40,6 +44,10 @@
  <section class="view pane accounts" data-for="phones" aria-label="Phones and mailboxes"><div class="pane-heading"><h2>Phones &amp; mailboxes</h2><span class="tag">Workspace</span></div><p class="muted">Only accounts returned for your session.</p><div id="account-list" class="list"></div><div id="account-setup"></div><div id="connection-setup"></div><div class="readiness"><h2>Connection readiness</h2><p id="readiness">Not connected. Checking readiness…</p><p class="muted">Gmail requires explicit OAuth. No connection is inferred from your login.</p><p class="muted">Private setup is available only when enabled by the server.</p></div></section>
  <section class="view pane" data-for="channels" aria-label="Channels"><div class="pane-heading"><h2>Channels</h2><span class="tag">Wha Gwan engine</span></div><p class="muted">Live channels connect through private setup. The rest are not built yet and never claim a connection.</p><div id="channel-cards" class="cards"></div></section>
  <section class="view pane" data-for="connections" aria-label="Connections"><div class="pane-heading"><h2>Connections</h2><span class="tag">Wha Gwan routes through these</span></div><p class="muted">Email, calendar, files, AI and apps. Keys are saved encrypted and never shown again.</p><div id="connections" class="connections"></div></section>
+ <section class="view pane" data-for="ai" aria-label="AI model"><div class="pane-heading"><h2>AI model</h2><span class="tag">Hermes engine</span></div><p class="muted">The brain behind your agent and bots. Choose a provider and model, then save as many keys as you like for each provider. One key per provider is in use; switch with one click. Keys are encrypted and never shown again.</p><div id="ai-setup" class="ai-setup"></div></section>
+ <section class="view pane" data-for="memory" aria-label="Memory"><div class="pane-heading"><h2>Memory</h2><span class="tag">Assimilis memory OS</span></div><p class="muted">What your agent remembers about this workspace, and a live trace of how it uses it. The agent only relies on memories you have kept.</p><div id="memory-board" class="memory-board"></div></section>
+ <section class="view pane" data-for="tools" aria-label="Tools and MCP"><div class="pane-heading"><h2>Tools &amp; MCP</h2><span class="tag">Agent tools</span></div><p class="muted">Give your agent more tools: MCP servers (online or npm) and the keys they need. Keys are encrypted, never shown again, and reach only your own agent's runs.</p><div id="tools-board" class="ai-setup"></div></section>
+ <section class="view pane" data-for="channel" aria-label="Channel inbox"><div id="channel-board" class="channel-board"></div></section>
  <section class="view pane" data-for="settings" aria-label="Settings"><div class="pane-heading"><h2>Settings</h2><span class="tag">Setup</span></div><ol id="wizard" class="wizard"></ol><div id="settings-slot"></div></section>
  <section class="view pane" data-for="system" aria-label="Wha Gwan System"><div id="system"></div></section>
 </div>

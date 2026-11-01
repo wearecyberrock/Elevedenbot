@@ -281,16 +281,15 @@
 .as-nav-scroll { display:flex; flex-direction:column; gap:4px; flex:1 1 0; min-height:0; overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; width:100%; align-items:center; }
 .as-nav-scroll > button { flex-shrink:0; }
 .rail > .rail-spacer { display:none; }
-.as-account-menu { box-sizing:border-box; width:min(360px,calc(100vw - 24px)); max-width:calc(100vw - 24px); max-height:calc(100dvh - 24px); overflow:auto; margin:auto; padding:20px; border:1px solid var(--border2); border-radius:12px; background:var(--surface); color:var(--text); font:14px var(--font-ui); }
-.as-account-menu::backdrop { background:#0009; }
-.as-account-menu h2 { font-size:18px; margin:0 0 16px; }
-.as-account-menu dl { margin:0 0 16px; }
-.as-account-menu dt { color:var(--muted); font-size:12px; margin-top:12px; }
-.as-account-menu dd { margin:4px 0 0; overflow-wrap:anywhere; }
-.as-account-menu button { display:block; width:100%; min-height:44px; padding:10px; border:0; border-radius:6px; color:var(--text); background:transparent; text-align:left; font:inherit; cursor:pointer; }
-.as-account-menu button:hover:not(:disabled) { background:var(--accent-bg); }
-.as-account-menu button:disabled { color:var(--muted); cursor:default; }
-.as-account-menu .as-attrib { overflow-wrap:anywhere; }
+.as-account-card { box-sizing:border-box; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 24px; align-items:start; margin:0 0 20px; padding:20px 22px; border:1px solid var(--border2); border-radius:12px; background:var(--surface); color:var(--text); font:14px var(--font-ui); }
+.as-account-card h2 { grid-column:1/-1; font-size:18px; margin:0 0 4px; }
+.as-account-card dl { display:grid; grid-template-columns:repeat(3,minmax(0,auto)); gap:4px 28px; margin:0; justify-content:start; }
+.as-account-card dt { color:var(--muted); font-size:12px; grid-row:1; }
+.as-account-card dd { margin:0; overflow-wrap:anywhere; grid-row:2; }
+.as-account-actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; align-self:center; }
+.as-account-actions a, .as-account-actions button { display:inline-flex; align-items:center; min-height:38px; padding:6px 14px; border:1px solid var(--border2); border-radius:999px; color:var(--text); background:transparent; text-decoration:none; font:inherit; font-size:13px; cursor:pointer; }
+.as-account-actions a:hover, .as-account-actions button:hover { background:var(--accent-bg); }
+@media (max-width:720px) { .as-account-card { grid-template-columns:1fr; } .as-account-card dl { grid-template-columns:1fr; } .as-account-card dt, .as-account-card dd { grid-row:auto; } .as-account-actions { justify-content:flex-start; } }
 
 .rail > [data-panel="settings"], .sidebar-nav > [data-panel="settings"] { flex:0 0 44px; }
 

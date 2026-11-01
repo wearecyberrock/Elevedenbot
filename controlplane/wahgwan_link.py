@@ -30,6 +30,9 @@ from engine import commands, pipeline  # noqa: E402
 # HES (organelle/hes) is imported only where it is used, so the link runs without it.
 sys.path.append(str(Path(__file__).resolve().parents[1] / 'organelle'))
 import assimilis_tools  # noqa: E402
+import assimilis_memory  # noqa: E402
+from assimilis_memory import WorkspaceMemory  # noqa: E402
+from storage import PROVIDERS  # noqa: E402
 
 log = logging.getLogger('wahgwan.link')
 MAX_LINE = 2 * 1024 * 1024
@@ -222,7 +225,7 @@ class Channel:
 
 class LinkService:
     def __init__(self, store, hub, *, socket_path, link_uid, owner_socket_path=None, owner_uid=0, agents_socket_path=None,
-                 workers=4, poll=1.0, hes=None):
+                 workers=4, poll=1.0, hes=None, memory=None):
         self.store, self.hub = store, hub
         # HES life stats (organelle/hes HesStore): passive signals, [HES] replies, pings.
         self.hes = hes
@@ -250,6 +253,8 @@ class LinkService:
         self.own_sends = {}
         self.engines = {}
         self.follow_lock = threading.Lock()
+        # Assimilis Agent OS Prime: each workspace's long-term memory and its visible trace.
+        self.memory = memory if memory is not None else WorkspaceMemory(Path(store.root) / 'memory')
 
     # Lifecycle.
 
@@ -433,6 +438,11 @@ class LinkService:
         hes_context = self.hes_context(actor) if hes and self.hes else ''
         if hes_context:
             system += '\n\n' + hes_context
+        tenant = self.tenant_id(scope)
+        system += '\n\n' + assimilis_memory.PROMPT
+        remembered = self.memory.recall(tenant, text)
+        if remembered:
+            system += '\n\n' + remembered
         job = dict(provider=primary['provider'], model=primary['model'], key=primary['key'], fallbacks=fallbacks,
                    toolsets=settings['toolsets'], system=system, history=history,
                    text=text, identity=self.tenant_id(scope), max_iterations=12,
@@ -442,7 +452,7 @@ class LinkService:
                    assimilis_skills=list(assimilis_tools.ASSIMILIS_SKILLS),
                    mcp_servers=assimilis_tools.hermes_mcp_config(settings.get('mcp_servers') or {}))
         req = secrets.token_hex(12)
-        self.agent_jobs[req] = dict(scope=scope, source=source, notify=notify, at=time.time(),
+        self.agent_jobs[req] = dict(scope=scope, tenant=tenant, source=source, notify=notify, at=time.time(),
                                     hes=actor['id'] if hes_context else None)
         channel.send(dict(type='agent_turn', req=req, tenant=self.tenant_id(scope), job=job))
         return req
@@ -455,6 +465,8 @@ class LinkService:
         if job.get('hes') or '```hes' in text:
             # Always strip the block; apply it only for a turn that carried the HES contract.
             text = self.hes_reply({'id': job['hes']}, text, 'agent_client') if job.get('hes') else self._hes_strip(text)
+        if job.get('tenant') and '```remember' in text:
+            text = self.memory.learn(job['tenant'], text)
         self.hub.add_agent_message(job['scope'], 'assistant', text, files=files, source=job['source'], clear_confirmation=True)
         if job.get('notify'):
             job['notify'](text, files)
@@ -638,10 +650,55 @@ class LinkService:
             return 200, {'google': dict(configured=True, connected=False, scopes=[])}
         return 404, {'error': 'not_found'}
 
+    def memory_response(self, actor, method, action, body):
+        """/v1/assimilis/memory: what this workspace's agent remembers, and the trace of how."""
+        tenant = self.tenant_id(self.hub._scope(actor))
+        if action == '' and method == 'GET':
+            return 200, {'memory': self.memory.items(tenant), 'trace': self.memory.trace(tenant)}
+        if action == 'trace' and method == 'GET':
+            return 200, {'trace': self.memory.trace(tenant)}
+        if action == '' and method == 'POST':
+            if not isinstance(body, dict) or not {'content'} <= set(body) <= {'content', 'tags'}:
+                raise ValueError('Content required')
+            return 201, {'memory': self.memory.add(tenant, body['content'], source='person', trusted=True,
+                                                   tags=body.get('tags') if isinstance(body.get('tags'), list) else ())}
+        parts = action.split('/')
+        if len(parts) == 2 and method == 'POST' and re.fullmatch(r'mem-[0-9a-f]{12}', parts[0]):
+            if parts[1] == 'keep':
+                return 200, {'memory': self.memory.keep(tenant, parts[0])}
+            if parts[1] == 'forget':
+                return 200, {'memory': self.memory.forget(tenant, parts[0])}
+        return 404, {'error': 'not_found'}
+
+    def keys_response(self, actor, method, action, body):
+        """/v1/assimilis/agent/keys: several labelled AI keys per provider, one in use. Keys never come back."""
+        if action == '' and method == 'GET':
+            return 200, {'keys': self.store.credential_keys(actor), 'providers': sorted(PROVIDERS)}
+        if action == '' and method == 'POST':
+            if not isinstance(body, dict) or not {'provider', 'key'} <= set(body) <= {'provider', 'key', 'label', 'active'}:
+                raise ValueError('Provider and key required')
+            if 'active' in body and type(body['active']) is not bool:
+                raise ValueError('active must be true or false')
+            slot = self.store.add_credential_key(actor, body['provider'], body['key'], body.get('label', ''), active=body.get('active'))
+            return 201, {'key': dict(provider=body['provider'], slot=slot, saved=True)}
+        parts = action.split('/')
+        if len(parts) >= 2 and parts[0] in PROVIDERS and re.fullmatch(r'[0-9a-f]{12}', parts[1]):
+            if len(parts) == 3 and parts[2] == 'use' and method == 'POST':
+                self.store.use_credential_key(actor, parts[0], parts[1])
+                return 200, {'key': dict(provider=parts[0], slot=parts[1], active=True)}
+            if len(parts) == 2 and method == 'DELETE':
+                self.store.delete_credential_key(actor, parts[0], parts[1])
+                return 200, {'key': dict(provider=parts[0], slot=parts[1], saved=False)}
+        return 404, {'error': 'not_found'}
+
     def agent_response(self, actor, method, resource, query, body):
         """Browser routes under /v1/assimilis/."""
         if resource == 'agent/chatgpt' or resource.startswith('agent/chatgpt/'):
             return self.chatgpt_response(actor, method, resource[len('agent/chatgpt'):].lstrip('/'))
+        if resource == 'memory' or resource.startswith('memory/'):
+            return self.memory_response(actor, method, resource[len('memory'):].strip('/'), body)
+        if resource == 'agent/keys' or resource.startswith('agent/keys/'):
+            return self.keys_response(actor, method, resource[len('agent/keys'):].strip('/'), body)
         if resource == 'agent/integrations' and method == 'GET':
             return 200, {'integrations': self.integrations(actor),
                          'payment_methods': assimilis_tools.PAYMENT_METHODS}

@@ -150,6 +150,26 @@ test('Get started shows the connection cards in a scroll-snap rail fed by the in
  assert.match(css, /\.connection-sections\{display:flex/);
 });
 
+test('every Wha Gwan menu view has a CSS rule that shows it', () => {
+ const html = read(dep, 'wahgwan.html'), css = read(dep, 'wahgwan.css');
+ const views = [...html.matchAll(/<button type="button" data-view="([a-z]+)"/g)].map(m => m[1]);
+ for (const view of views) assert.match(css, new RegExp('body\\[data-view=' + view + '\\] \\.view\\[data-for=' + view + '\\]'), view + ' has no display rule');
+});
+
+test('AI model (Hermes engine) and Memory live in Wha Gwan; the dashboard links to the keys there', () => {
+ const html = read(dep, 'wahgwan.html'), js = read(dep, 'wahgwan.js'), app = read(dep, 'app.js');
+ for (const view of ['ai', 'memory']) {
+  assert.match(html, new RegExp('data-view="' + view + '"'));
+  assert.match(html, new RegExp('data-for="' + view + '"'));
+ }
+ assert.match(js, /client:\[[^\]]*'connections','ai','memory','tools','channel','settings'\]/);
+ assert.match(js, /api\('assimilis\/agent\/keys', 'POST', \{provider, key, label: label\.value\.trim\(\)\}\)/);
+ assert.match(js, /'assimilis\/agent\/keys\/' \+ provider \+ '\/' \+ key\.slot \+ '\/use'/);
+ assert.match(js, /api\('assimilis\/memory\/' \+ id \+ '\/' \+ action, 'POST', \{\}\)/);
+ assert.match(app, /manage\.href = '\/wahgwan#ai'/);
+ assert.doesNotMatch(app, /api\('credentials\/' \+ v, 'POST'/, 'keys are saved in Wha Gwan, not the dashboard');
+});
+
 test('fixture follows the contract: 409 before onboarding, profile after', () => {
  const {createApi} = require('./fixtures/hes_fixture.cjs');
  const api = createApi({onboarded: false});
