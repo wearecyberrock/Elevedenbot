@@ -139,7 +139,7 @@ class OwnerHesTests(unittest.TestCase):
         fake = self.link()
         self.own(fake, 'I want to restart the webui service', 's6')
         wait(lambda: fake.sent)
-        self.assertIn('Approve it in Wha Gwan', fake.sent[0]['text'])
+        self.assertIn('Reply approve or yes to proceed', fake.sent[0]['text'])
         self.assertEqual(agents.inferred, [])
 
     def test_our_hes_pings_coming_back_are_ignored(self):
