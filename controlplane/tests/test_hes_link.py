@@ -173,6 +173,16 @@ class OwnerHesTests(unittest.TestCase):
         self.assertTrue([s for u, s in self.hes.observed if s['kind'] == 'coverage' and u == self.owner_user['id']])
         self.assertEqual(self.service.hes_pass(), 0, 'nothing due twice')
 
+    def test_alarm_goes_to_popup_and_whatsapp_and_escalation_only_to_email(self):
+        fake = self.link()
+        pushes = []
+        self.service.hes_push = lambda uid: pushes.append(uid) or 1
+        self.hes.pings = [dict(kind='checkin', key='checkin:x', text='Take meds', alarm=True)]
+        self.assertEqual(self.service.hes_pass(), 2)
+        self.assertEqual(pushes, [self.owner_user['id']])
+        self.assertEqual(fake.sent[0]['text'], '[HES] Take meds')
+        self.assertEqual(self.service.notify(self.owner_user['id'], dict(key='k', text='t', source='hes'), channel='email'), 0)
+
     def test_hes_tool_round_trip_through_the_spool_and_the_bridge(self):
         import assimilis_hes
         agents = self.owner(lambda m: dict(ok=True))

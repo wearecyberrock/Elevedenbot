@@ -8,6 +8,7 @@
 - Account verification on each browser poll, post-response principal fencing, stale-request epoch cancellation on logout/pagehide and generic lock-screen text. Local storage holds per-account opt-in flags and bounded seen keys, never cookies, bearer tokens or notification bodies.
 
 ## Escalation (alarm chain)
+- Delivery belongs to Wahgwan (`wahgwan_link.notify`): HES only produces pings and escalations, and Wahgwan picks the popup (Web Push), WhatsApp or Gmail.
 - Alarms are check-ins, planned activity starts (10 minutes before) and plan deadlines (10 minutes before the end). Each one goes to the open page popup and WhatsApp at once, and appears under Alerts with an Acknowledge button until someone acknowledges it.
 - Acknowledge from the page (Acknowledge button or clicking the popup), or reply `ack` in the HES WhatsApp self-chat (acknowledges the newest open alarm).
 - An alarm still unacknowledged after 5 minutes is emailed once to `ASSIMILIS_HES_ALERT_EMAIL` through the creator's Google Bridge (`gmail.send`). It is only sent for the creator's account, and quiet hours hold it. The env var must be set on the accounts service; without it the Gmail step is skipped.

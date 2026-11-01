@@ -1069,20 +1069,25 @@ class LinkService:
                 continue
             if line and connected:
                 self.hes.observe(user_id, dict(kind='coverage', at=now, ref='link'))
-            pings = self.hes.tick(user_id, now)
-            if any(ping.get('alarm') for ping in pings):
-                self.hes_push(user_id)
-            for ping in pings:
-                if not line or not connected:
-                    break
-                text = str(ping.get('text') or '')
-                text = text if text.startswith(HES_MARK) else HES_MARK + text
-                state = self.hub.engine_context(line[0], 'wa:' + line[1])
-                if self.send_text({'id': user_id}, state, 'wa:' + line[1], line[1], None, text):
-                    sent += 1
+            for ping in self.hes.tick(user_id, now):
+                sent += self.notify(user_id, dict(ping, source='hes'), line=line if connected else None)
             for alarm in self.hes.escalations(user_id, now):
-                if self.hes_escalate_email(user_id, alarm, now):
-                    sent += 1
+                sent += self.notify(user_id, dict(alarm, source='hes'), channel='email', now=now)
+        return sent
+
+    def notify(self, user_id, notice, *, line=None, channel='all', now=None):
+        """The one outbound path for Assimilis alerts, which Wahgwan owns. HES hands every ping and escalation here.
+        Channels: popup (Web Push, alarms only), WhatsApp (on the owner's line) and Gmail (escalation only)."""
+        sent = 0
+        if channel == 'all' and notice.get('alarm'):
+            sent += 1 if self.hes_push(user_id) else 0
+        if channel == 'all' and line:
+            text = str(notice.get('text') or '')
+            text = text if text.startswith(HES_MARK) else HES_MARK + text
+            state = self.hub.engine_context(line[0], 'wa:' + line[1])
+            sent += 1 if self.send_text({'id': user_id}, state, 'wa:' + line[1], line[1], None, text) else 0
+        if channel == 'email' and self.hes_escalate_email(user_id, notice, time.time() if now is None else now):
+            sent += 1
         return sent
 
     def hes_push_public_key(self):
