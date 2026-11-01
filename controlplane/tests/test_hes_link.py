@@ -296,6 +296,14 @@ class HesApiTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             HesRoutes(self.hes, Link()).response(self.creator, 'POST', 'alerts/test', {}, {'user_id': 'foreign'})
 
+    def test_push_key_route_answers(self):
+        class Link:
+            def hes_push_public_key(self):
+                return 'BPublicKeyFixture'
+        from hes_api import HesRoutes
+        self.assertEqual(HesRoutes(self.hes, Link()).response(self.creator, 'GET', 'push/key', {}, None), (200, {'key': 'BPublicKeyFixture'}))
+        self.assertEqual(HesRoutes(self.hes).response(self.creator, 'GET', 'push/key', {}, None)[0], 404)
+
     def test_routes_are_off_unless_hes_is_switched_on(self):
         self.assertEqual(self.call(self.app(None), 'GET', '/v1/hes/status')[0], 404)
 

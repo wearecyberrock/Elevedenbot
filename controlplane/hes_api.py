@@ -44,10 +44,6 @@ class HesRoutes:
         if method == 'GET' and len(parts) == 1:
             if head == 'alerts':
                 return 200, {'alerts': hes.alerts(actor)}
-            if head == 'push' and parts == ['push', 'key']:
-                if self.link is None:
-                    return 404, {'error': 'push_unavailable'}
-                return 200, {'key': self.link.hes_push_public_key()}
             if head == 'status':
                 return 200, {'subject': hes.subject(actor)}
             if head == 'profile':
@@ -66,6 +62,11 @@ class HesRoutes:
                        'backlog': hes.backlog, 'settings': hes.settings, 'export': hes.export}
             if head in readers:
                 return 200, {head: readers[head](actor)}
+        if method == 'GET' and parts == ['push', 'key']:
+            # The VAPID public key a device needs to subscribe for alarm popups.
+            if self.link is None:
+                return 404, {'error': 'push_unavailable'}
+            return 200, {'key': self.link.hes_push_public_key()}
         if method == 'GET' and len(parts) == 2 and head == 'log':
             if not self.link:
                 raise LookupError('No agent bridge')
