@@ -173,15 +173,40 @@ class OwnerHesTests(unittest.TestCase):
         self.assertTrue([s for u, s in self.hes.observed if s['kind'] == 'coverage' and u == self.owner_user['id']])
         self.assertEqual(self.service.hes_pass(), 0, 'nothing due twice')
 
-    def test_alarm_goes_to_popup_and_whatsapp_and_escalation_only_to_email(self):
+    def test_every_alert_goes_to_popup_whatsapp_and_email(self):
+        from wahgwan_link import HES_PING_PAYLOAD, HES_PUSH_PAYLOAD
         fake = self.link()
-        pushes = []
-        self.service.hes_push = lambda uid: pushes.append(uid) or 1
-        self.hes.pings = [dict(kind='checkin', key='checkin:x', text='Take meds', alarm=True)]
+        pushes, mails = [], []
+        self.service.hes_push = lambda uid, payload=None: pushes.append(payload) or 1
+        self.service.send_email = lambda uid, to, subject, body: mails.append((to, subject, body)) or True
+        self.hes.alarm_email = lambda uid: 'me@example.com'
+        self.hes.pings = [dict(kind='checkin', key='checkin:x', text='[HES] Take meds', alarm=True),
+                          dict(kind='morning', key='m:1', text='[HES] Daily Quest: 20 push-ups')]
+        self.assertEqual(self.service.hes_pass(), 6, 'two alerts, three channels each')
+        self.assertEqual(pushes, [HES_PUSH_PAYLOAD, HES_PING_PAYLOAD], 'alarms stay on screen; pings are quieter')
+        self.assertEqual([m['text'] for m in fake.sent], ['[HES] Take meds', '[HES] Daily Quest: 20 push-ups'])
+        self.assertEqual([m[1] for m in mails], ['HES alarm: Take meds', 'HES message: Daily Quest: 20 push-ups'])
+        self.assertIn('Open HES: https://elevedenbot.tech/hes', mails[0][2])
+
+    def test_alert_channels_can_be_switched_off(self):
+        fake = self.link()
+        pushes, mails = [], []
+        self.service.hes_push = lambda uid, payload=None: pushes.append(payload) or 1
+        self.service.send_email = lambda uid, to, subject, body: mails.append(to) or True
+        self.hes.alarm_email = lambda uid: 'me@example.com'
+        self.hes.alert_channels = lambda uid: dict(popup=False, whatsapp=True, email=False)
+        self.hes.pings = [dict(kind='morning', key='m:2', text='[HES] Sleep by 22:15')]
+        self.assertEqual(self.service.hes_pass(), 1)
+        self.assertEqual((pushes, mails, [m['text'] for m in fake.sent]), ([], [], ['[HES] Sleep by 22:15']))
+        self.assertEqual(self.service.notify(self.owner_user['id'], dict(key='k', text='t', source='hes'), channel='email'), 0,
+                         'with email off, even the escalation email is not sent')
+
+    def test_no_alert_address_means_no_email(self):
+        self.link()
+        self.service.hes_push = lambda uid, payload=None: 1
+        self.service.send_email = lambda *a: self.fail('no address, no email')
+        self.hes.pings = [dict(kind='morning', key='m:3', text='[HES] Read 10 pages')]
         self.assertEqual(self.service.hes_pass(), 2)
-        self.assertEqual(pushes, [self.owner_user['id']])
-        self.assertEqual(fake.sent[0]['text'], '[HES] Take meds')
-        self.assertEqual(self.service.notify(self.owner_user['id'], dict(key='k', text='t', source='hes'), channel='email'), 0)
 
     def test_a_test_alert_goes_through_every_channel_once_a_minute(self):
         from wahgwan_link import TEST_ALERT_PAYLOAD, TEST_ALERT_TEXT

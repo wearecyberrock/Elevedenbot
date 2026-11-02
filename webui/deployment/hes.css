@@ -311,3 +311,6 @@ dialog.confirm p{margin:10px 0}
 .fail-reason{margin:4px 0 0;color:var(--bad,#ff5c6c);font-size:13px}
 .st-confirm{color:var(--warn,#e8b04b)}
 .xp-log .xp-loss{color:var(--bad,#ff5c6c)}
+
+.channel-row{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.channel-row input{width:20px;height:20px;flex:none;accent-color:var(--accent,#ff1f3d)}
