@@ -17343,6 +17343,9 @@ def handle_get(handler, parsed) -> bool:
         data = _skills_list_from_dir(_active_skills_dir(), category=category)
         return j(handler, {"skills": data.get("skills", [])})
 
+    if parsed.path == "/api/assimilis/memory-facts":
+        return _handle_assimilis_memory_facts(handler)
+
     if parsed.path == "/api/skills/usage":
         from api.skill_usage import read_skill_usage
         raw = read_skill_usage(_active_skills_dir())
@@ -33606,6 +33609,39 @@ def _handle_skill_save(handler, body):
     skill_file.write_text(body["content"], encoding="utf-8")
     _SKILLS_STATS_CACHE.clear()
     return j(handler, {"ok": True, "name": skill_name, "path": str(skill_file)})
+
+
+def _handle_assimilis_memory_facts(handler):
+    """The owner's kept Assimilis memory facts, for read-only notes in the Memory vault.
+
+    Read from the accounts service's root-only memory socket. Client workspaces cannot reach that socket, so
+    there the answer is simply unavailable; facts are changed or forgotten on the Memory page, never here."""
+    import socket as _socket
+
+    path = os.environ.get("ASSIMILIS_MEMORY_SOCKET", "/run/assimilis-wahgwan-link/memory.sock")
+    if not os.path.exists(path):
+        return j(handler, {"available": False, "facts": []})
+    sock = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
+    try:
+        sock.settimeout(5)
+        sock.connect(path)
+        sock.sendall(b'{"op": "facts"}\n')
+        buf = b""
+        while not buf.endswith(b"\n") and len(buf) < 1024 * 1024:
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+        data = json.loads(buf.decode("utf-8") or "{}")
+    except (OSError, ValueError):
+        return j(handler, {"available": False, "facts": [], "error": "Memory is not reachable right now"})
+    finally:
+        sock.close()
+    if not isinstance(data, dict) or not data.get("ok") or not isinstance(data.get("facts"), list):
+        return j(handler, {"available": False, "facts": [], "error": "Memory did not answer"})
+    keep = ("id", "content", "why", "tags", "learned", "source", "updated_at")
+    facts = [{k: f.get(k) for k in keep} for f in data["facts"][:200] if isinstance(f, dict) and isinstance(f.get("content"), str)]
+    return j(handler, {"available": True, "facts": facts})
 
 
 _LIBRARY_SKILL_MAX_FILES = 400

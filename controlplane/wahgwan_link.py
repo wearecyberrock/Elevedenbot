@@ -424,6 +424,10 @@ class LinkService:
         if op == 'recall' and isinstance(text, str):
             found = self.memory.recall_full(tenant, text[:8000])
             return dict(ok=True, block=found['block'], steps=found['steps'], count=found['count'])
+        if op == 'facts':
+            # Kept facts for the owner's vault (read-only notes there); edits stay on the Memory page.
+            keep = ('id', 'content', 'why', 'tags', 'learned', 'source', 'updated_at')
+            return dict(ok=True, facts=[{k: f.get(k) for k in keep} for f in self.memory.items(tenant)['facts']][:200])
         if op == 'learn' and isinstance(text, str):
             return dict(ok=True, steps=self.memory.learn_steps(tenant, text[:MAX_MEMORY_LINE])[1])
         if op == 'propose' and isinstance(text, str):
@@ -444,7 +448,7 @@ class LinkService:
                     return dict(ok=False, error='no such account')
                 user_id = row['id']
             return dict(ok=True, result=self.test_alerts(user_id, email=email))
-        return dict(ok=False, error='op must be recall, learn, propose or test_alerts')
+        return dict(ok=False, error='op must be recall, learn, propose, facts or test_alerts')
 
     def _agents_closed(self, channel):
         with self.channel_lock:
