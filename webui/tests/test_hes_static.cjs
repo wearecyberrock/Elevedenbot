@@ -19,12 +19,12 @@ test('changed scripts parse', () => {
 
 test('hes.html has no inline script, style or handlers and only same-origin resources', () => {
  const html = read(dep, 'hes.html');
- for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {assert.match(m[1], /\bsrc="\/hes\.js"/); assert.equal(m[2].trim(), '', 'inline script body');}
+ for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {assert.match(m[1], /\bsrc="\/hes\.js\?v=alert-channels-v1"/); assert.equal(m[2].trim(), '', 'inline script body');}
  assert.doesNotMatch(html, /<style\b/i);
  assert.doesNotMatch(html, /\sstyle\s*=/i);
  assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
  assert.doesNotMatch(html, /javascript:/i);
- for (const m of html.matchAll(/\b(?:src|href)="([^"]*)"/g)) assert.match(m[1], /^\/[a-z0-9-]*(\.[a-z]+)?$|^\/assimilis-app$/, 'same-origin path: ' + m[1]);
+ for (const m of html.matchAll(/\b(?:src|href)="([^"]*)"/g)) assert.match(m[1], /^\/[a-z0-9-]*(\.[a-z]+)?$|^\/hes\.js\?v=alert-channels-v1$|^\/assimilis-app$/, 'same-origin path: ' + m[1]);
  assert.match(html, /<link rel="manifest" href="\/hes\.webmanifest">/);
  assert.match(html, /<link rel="stylesheet" href="\/hes\.css">/);
  // Every id the script looks up exists in the page (or is created by the script itself).

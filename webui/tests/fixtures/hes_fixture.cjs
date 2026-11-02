@@ -154,7 +154,7 @@ function createApi(options = {}) {
   const head = parts[0];
   const find = (list, id) => list.find(x => x.id === id);
   if (method === 'GET') {
-   if (path === 'hes/alerts') return {status:200,data:{alerts:{notifications:state.alertNotifications||[],reminders:state.alertReminders||[],timezone:'America/Jamaica',enabled:true,quiet_now:!!state.alertQuiet,daily_limit:4,server_time:Math.floor(Date.now()/1000)}}};
+   if (path === 'hes/alerts') return {status:200,data:{alerts:{channels:{popup:true,whatsapp:true,email:true,...state.settings.alert_channels},notifications:state.alertNotifications||[],reminders:state.alertReminders||[],timezone:'America/Jamaica',enabled:true,quiet_now:!!state.alertQuiet,daily_limit:4,server_time:Math.floor(Date.now()/1000)}}};
    if (path === 'hes/status') return {status: 200, data: {subject: state.subject}};
    if (path === 'hes/profile') return state.subject.onboarded ? {status: 200, data: {profile: state.profile}} : {status: 409, data: {error: 'onboarding_required'}};
    if (path === 'hes/onboarding') return {status: 200, data: {questionnaire, subject: state.subject}};
@@ -185,7 +185,7 @@ function createApi(options = {}) {
     if (/push-?ups?/i.test(text)) return {status: 201, data: {result: {parsed: true, applied: [{kind: 'pushups'}], ack: '[HES] +20 push-ups · Strength +0.3 · +20 XP'}}};
     return {status: 202, data: {pending: 'p1'}};
    }
-   if (path === 'hes/settings') {Object.assign(state.settings, body || {}); if (body && body.money) {state.money.budgets = body.money.budgets || {}; for (const r of state.money.summary.by_category) {r.budget = state.money.budgets[r.category] || null; r.pct = r.budget ? Math.round(100 * r.spent / r.budget) : null;}} return {status: 200, data: {settings: state.settings}};}
+   if (path === 'hes/settings') {if(state.settingsError)return {status:503,data:{error:'Fixture settings save failed'}};Object.assign(state.settings, body || {}); if (body && body.money) {state.money.budgets = body.money.budgets || {}; for (const r of state.money.summary.by_category) {r.budget = state.money.budgets[r.category] || null; r.pct = r.budget ? Math.round(100 * r.spent / r.budget) : null;}} return {status: 200, data: {settings: state.settings}};}
    if (path === 'hes/money') {
     const e = {id: 'm' + (state.money.entries.length + 1), at: now, direction: body.direction, amount: body.amount, currency: body.currency, amount_jmd: body.amount, category: body.category, label: body.category, merchant: body.merchant || null, items: [], source: 'manual', status: 'applied'};
     state.money.entries.unshift(e); if (e.direction === 'out') state.money.summary.spent += e.amount;

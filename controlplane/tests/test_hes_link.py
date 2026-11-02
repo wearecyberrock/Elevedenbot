@@ -176,7 +176,7 @@ class OwnerHesTests(unittest.TestCase):
     def test_alarm_goes_to_popup_and_whatsapp_and_escalation_only_to_email(self):
         fake = self.link()
         pushes = []
-        self.service.hes_push = lambda uid: pushes.append(uid) or 1
+        self.service.hes_push = lambda uid, payload=None: pushes.append(uid) or 1
         self.hes.pings = [dict(kind='checkin', key='checkin:x', text='Take meds', alarm=True)]
         self.assertEqual(self.service.hes_pass(), 2)
         self.assertEqual(pushes, [self.owner_user['id']])

@@ -96,6 +96,19 @@ test('due device alarm is private, deduplicated, quiet-aware and stops on accoun
  }finally{await page.close();}
 });
 
+test('alert channel switches save only routing choices and the visible email label is clear',async()=>{
+ const {page,calls,state}=await fixture({hash:'#alerts',onboarded:true,viewport:{width:390,height:844}});
+ try{await ready(page);await page.waitForSelector('#alert-channels-form');for(const c of ['popup','whatsapp','email'])assert.equal(await page.$eval('#alert-channel-'+c,e=>e.checked),true);assert.equal(calls.some(c=>c.method==='POST'),false);assert.match(await text(page,'#alarm-email-form'),/Alert email/);await page.click('#alert-channel-email');await page.click('#alert-channels-save');await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Alert channels saved'));assert.deepEqual(state.settings.alert_channels,{popup:true,whatsapp:true,email:false});assert.deepEqual(writes(calls),[['POST','hes/settings',{alert_channels:{popup:true,whatsapp:true,email:false}}]]);await go(page,'status');await go(page,'alerts');await page.waitForSelector('#alert-channels-save:not([disabled])');assert.equal(await page.$eval('#alert-channel-email',e=>e.checked),false);assert.equal(await page.$eval('#alert-channels-form',e=>e.scrollWidth<=e.clientWidth+2),true);}finally{await page.close();}
+});
+test('failed channel save keeps the draft and does not claim success',async()=>{
+ const {page,state}=await fixture({hash:'#alerts',onboarded:true});try{await ready(page);await page.waitForSelector('#alert-channels-save:not([disabled])');state.settingsError=true;await page.click('#alert-channel-popup');await page.click('#alert-channels-save');await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Fixture settings save failed'));assert.equal(state.settings.alert_channels,undefined);assert.equal(await page.$eval('#alert-channel-popup',e=>e.checked),false);assert.doesNotMatch(await text(page,'#toast'),/channels saved/);}finally{await page.close();}
+});
+test('popup channel off suppresses foreground notifications but retains alert history',async()=>{
+ const {page,state}=await fixture({hash:'#alerts',onboarded:true});try{await ready(page);await page.waitForSelector('#alert-channels-save:not([disabled])');await page.evaluate(()=>{window.__deviceAlerts=[];window.Notification=class{static permission='default';static async requestPermission(){this.permission='granted';return 'granted';}constructor(title,options){__deviceAlerts.push({title,options});}};});await page.click('#alerts-enable-device');state.settings.alert_channels={popup:false,whatsapp:true,email:true};state.alertNotifications=[{key:'off:1',kind:'morning',at:Math.floor(Date.now()/1000),text:'Private ping remains in history'}];await page.evaluate(()=>window.__hesAlarmPoll());assert.equal(await page.evaluate(()=>__deviceAlerts.length),0);assert.match(await text(page,'#notifications-slot'),/Private ping remains in history/);}finally{await page.close();}
+});
+test('changed account cannot submit the previous account channel draft',async()=>{
+ const {page,calls,state}=await fixture({hash:'#alerts',onboarded:true});try{await ready(page);await page.waitForSelector('#alert-channels-save:not([disabled])');state.user={...state.user,id:'different-account',username:'different-account'};await page.click('#alert-channels-save');await page.waitForFunction(()=>document.querySelector('#notice-title').textContent.includes('Account changed'));assert.deepEqual(writes(calls),[]);}finally{await page.close();}
+});
 test('anonymous session redirects to sign-in before any HES request', async () => {
  const {page, calls} = await fixture({anonymous: true});
  try {await page.waitForFunction(() => location.pathname === '/assimilis-login'); assert.deepEqual(calls.map(c => c.path), ['me']);}
