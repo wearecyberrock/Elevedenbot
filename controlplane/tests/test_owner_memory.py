@@ -71,7 +71,11 @@ class OwnerMemoryTests(unittest.TestCase):
                                    memory_socket_path=self.memory_path, workers=1, poll=0.05).start()
         self.addCleanup(self.service.close)
         self.plugin = load_plugin()
-        self.provider = self.plugin.AssimilisMemoryProvider(str(self.memory_path))
+        # The person's notes: a private vault for the test, never the real one or its cache.
+        self.vault = root / 'assimilis-memory'
+        (self.vault / 'school').mkdir(parents=True)
+        self.notes = self.plugin.notes_recall.NotesRecall(self.vault, model_dir=root / 'no-model', cache_path=root / 'notes-index.json')
+        self.provider = self.plugin.AssimilisMemoryProvider(str(self.memory_path), notes=self.notes)
         self.provider.initialize('session-1', agent_context='primary', platform='webui')
 
     def memory(self, actor=None):
@@ -90,6 +94,20 @@ class OwnerMemoryTests(unittest.TestCase):
         self.assertTrue(unrelated.startswith('Also in memory'), 'kept facts stay in reach as headlines')
         self.assertIsNone(self.provider.recall_status(), 'the indicator counts facts used in full, for the last turn only')
         self.assertIn('```remember', self.provider.system_prompt_block())
+
+    def test_main_chat_also_recalls_matching_passages_from_the_notes(self):
+        self.service.agent_response(self.creator, 'POST', 'memory', {}, {'content': 'Shakir studies at UWI Mona'})
+        (self.vault / 'school' / 'Subnetting.md').write_text(
+            '# Subnetting\nA subnet mask splits an IP address into network and host parts; /24 leaves 254 hosts.\n', encoding='utf-8')
+        block = self.provider.prefetch('How many hosts does a /24 subnet mask leave for an IP address?')
+        self.assertIn('From your notes', block)
+        self.assertIn('- school/Subnetting › Subnetting: A subnet mask splits', block)
+        status = self.provider.recall_status()
+        self.assertEqual((status.provider_label, status.count), ('1 note · Assimilis memory', 1))
+        self.provider.prefetch('Where does Shakir study, UWI?')
+        status = self.provider.recall_status()
+        self.assertEqual((status.provider_label, status.count), ('Assimilis memory', 1), 'facts alone keep the plain label')
+        self.assertIn('From your notes', self.provider.system_prompt_block())
 
     def test_remember_blocks_and_profile_notes_are_learned(self):
         self.provider.sync_turn('We moved', 'Noted.\n```remember\nThe office is in Portmore now #location\n```')

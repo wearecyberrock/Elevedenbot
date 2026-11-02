@@ -92,6 +92,7 @@ def _build_status_callback():
         "_is_fallback_lifecycle_message": streaming._is_fallback_lifecycle_message,
         "_is_session_lease_wait_message": streaming._is_session_lease_wait_message,
         "_assimilis_recall_count": streaming._assimilis_recall_count,
+        "_assimilis_recall_notes": streaming._assimilis_recall_notes,
     }
     exec(compile(module, "streaming_status_callback", "exec"), ns)
     return ns["_status_callback_scope"](), events
@@ -133,4 +134,12 @@ def test_status_callback_relays_assimilis_memory_recall():
     callback("lifecycle", "\u25c8 Assimilis memory \u2014 recalled 3 memories")
     callback("lifecycle", "\u25c8 Assimilis memory \u2014 recalled 1 memory")
     assert [(e, d["count"]) for e, d in events] == [("memory", 3), ("memory", 1)]
+
+
+def test_status_callback_tells_notes_from_kept_facts():
+    """Recalled passages from the person's notes are counted apart from kept facts."""
+    callback, events = _build_status_callback()
+    callback("lifecycle", "\u25c8 2 notes \u00b7 Assimilis memory \u2014 recalled 3 memories")
+    callback("lifecycle", "\u25c8 1 note \u00b7 Assimilis memory \u2014 recalled 1 memory")
+    assert [(d["count"], d["notes"]) for _, d in events] == [(1, 2), (0, 1)]
     assert events[0][1]["session_id"] == "sid-1"

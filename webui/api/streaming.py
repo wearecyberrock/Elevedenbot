@@ -1534,6 +1534,15 @@ def _webui_session_id_prompt(
 _ASSIMILIS_RECALL_RE = re.compile(r'Assimilis memory — recalled (?:(\d+) memor|relevant memory)')
 
 
+_ASSIMILIS_NOTES_RE = re.compile(r'(\d+) notes? · Assimilis memory — ')
+
+
+def _assimilis_recall_notes(message: str) -> int:
+    """How many of the recalled memories were passages from the person's notes (the rest are kept facts)."""
+    match = _ASSIMILIS_NOTES_RE.search(str(message or ''))
+    return int(match.group(1)) if match else 0
+
+
 def _assimilis_recall_count(message: str) -> Optional[int]:
     """Memories the Assimilis provider recalled, from its status line; None for any other line."""
     match = _ASSIMILIS_RECALL_RE.search(str(message or ''))
@@ -14175,7 +14184,8 @@ def _run_agent_streaming(
         # memories") becomes a 'memory' event so the chat shows it while the agent thinks.
         _assimilis_recalled = _assimilis_recall_count(_message)
         if _assimilis_recalled is not None:
-            put('memory', {'session_id': session_id, 'message': _message, 'count': _assimilis_recalled})
+            _notes = min(_assimilis_recall_notes(_message), _assimilis_recalled)
+            put('memory', {'session_id': session_id, 'message': _message, 'count': _assimilis_recalled - _notes, 'notes': _notes})
             return
         if _is_agent_compression_start_status(_kind, _message):
             put('compressing', {

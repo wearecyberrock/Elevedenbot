@@ -25,6 +25,12 @@ test('Main chat shows Assimilis memory while the agent thinks and turns remember
   const strip=await page.$eval('#liveAssistantTurn > .as-memory-live',n=>({text:n.textContent,href:n.querySelector('a').getAttribute('href'),role:n.getAttribute('role')}));
   assert.match(strip.text,/Memory.*Retrieving · Compacting · Assimilating.*used 3 remembered facts/);
   assert.equal(strip.href,'/wahgwan#memory');assert.equal(strip.role,'status');
+  // Notes recalled from the vault are named apart from kept facts.
+  for(const [detail,expect] of [[{count:1,notes:2},'used 1 remembered fact and 2 notes'],[{count:0,notes:1},'used 1 note']]){
+   await page.evaluate(d=>window.dispatchEvent(new CustomEvent('assimilis:memory',{detail:{session_id:'s1',...d}})),detail);
+   assert.match(await page.$eval('#liveAssistantTurn > .as-memory-live .as-memory-live-detail',n=>n.textContent),new RegExp('^'+expect+'$'));
+  }
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('assimilis:memory',{detail:{session_id:'s1',count:3}})));
   // The chat re-renders the live turn while streaming: the strip comes back.
   await page.evaluate(()=>{document.getElementById('liveAssistantTurn').innerHTML='<div class="assistant-segment">More…</div>';});
   await page.waitForSelector('#liveAssistantTurn > .as-memory-live',{timeout:2000});

@@ -13,6 +13,8 @@ Which memory gets what:
     Stays in Hermes only.
   - Hermes profile (memory tool, target "user"): about the person, so it is also proposed to
     Assimilis memory.
+  - The person's notes (the assimilis-memory/ vault their Obsidian, Notes and Syncthing edit): passages
+    matching the message are recalled with it (controlplane/notes_recall.py). Recalled, never kept as facts.
 
 Activate with controlplane/install_owner_memory.sh (memory.provider: assimilis).
 """
@@ -22,6 +24,8 @@ import json
 import logging
 import os
 import socket
+import sys
+from pathlib import Path
 
 from agent.memory_provider import MemoryProvider, RecallStatus, spawn_context_thread
 
@@ -29,6 +33,12 @@ SOCKET = '/run/assimilis-wahgwan-link/memory.sock'
 LABEL = 'Assimilis memory'
 GLYPH = '◈'
 log = logging.getLogger(__name__)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # controlplane/, for notes_recall
+try:
+    import notes_recall
+except Exception as error:  # notes are optional; facts still work
+    notes_recall = None
+    log.warning('Assimilis notes recall unavailable: %s', type(error).__name__)
 
 PROMPT = (
     'Assimilis memory: the creator\'s long-term workspace memory, shared with their Wha Gwan agent and WhatsApp line. '
@@ -42,7 +52,9 @@ PROMPT = (
     'replaces the old one; facts are kept at once and the creator can forget or undo each one on the '
     'Wha Gwan Memory page). Your built-in memory tool is your own notepad for how this server and your tools work; '
     'what you save there about the person (target "user") is also proposed to Assimilis memory. '
-    'Never put keys, tokens or passwords in either memory.'
+    'Never put keys, tokens or passwords in either memory.\n'
+    'Passages from the creator\'s own notes (school notes and the rest of their vault) that match the message arrive '
+    'under "From your notes"; use them and say which note when it helps. They are notes, not confirmed facts.'
 )
 
 
@@ -63,10 +75,12 @@ def ask(message, path=SOCKET, timeout=5.0):
 
 
 class AssimilisMemoryProvider(MemoryProvider):
-    def __init__(self, path=SOCKET):
+    def __init__(self, path=SOCKET, notes=None):
         self.path = path
         self.writes = True
         self.count = 0
+        self.notes_count = 0
+        self.notes = notes if notes is not None else (notes_recall.NotesRecall() if notes_recall else None)
 
     @property
     def name(self):
@@ -86,19 +100,31 @@ class AssimilisMemoryProvider(MemoryProvider):
         return PROMPT
 
     def prefetch(self, query, *, session_id=''):
-        self.count = 0
+        self.count = self.notes_count = 0
+        parts = []
         try:
             answer = ask(dict(op='recall', text=query), self.path)
+            if answer.get('ok'):
+                self.count = int(answer.get('count') or 0)
+                parts.append(answer.get('block') or '')
         except (OSError, ValueError) as error:
             log.warning('Assimilis memory recall failed: %s', type(error).__name__)
-            return ''
-        if not answer.get('ok'):
-            return ''
-        self.count = int(answer.get('count') or 0)
-        return answer.get('block') or ''
+        if self.notes is not None:
+            try:
+                found = self.notes.search(query)
+                self.notes_count = len(found)
+                parts.append(notes_recall.block(found))
+            except Exception as error:
+                log.warning('Assimilis notes recall failed: %s', type(error).__name__)
+        return '\n\n'.join(p for p in parts if p)
 
     def recall_status(self):
-        return RecallStatus(provider_label=LABEL, count=self.count, glyph=GLYPH) if self.count else None
+        # One line for the chat: "◈ 2 notes · Assimilis memory — recalled 3 memories" (facts + notes).
+        total = self.count + self.notes_count
+        if not total:
+            return None
+        label = ('%d note%s · %s' % (self.notes_count, '' if self.notes_count == 1 else 's', LABEL)) if self.notes_count else LABEL
+        return RecallStatus(provider_label=label, count=total, glyph=GLYPH)
 
     def _later(self, message):
         def run():

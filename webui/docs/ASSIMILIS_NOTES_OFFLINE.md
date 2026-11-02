@@ -58,3 +58,14 @@ $ST config folders assimilis-notes devices add --device-id <ID>
 ```
 Syncthing's own clash files (`Note.sync-conflict-<date>-<device>.md`) show in Notes with ⚠ as well.
 Removing a device: `$ST config devices <ID> delete`.
+
+## Your notes in Assimilis memory
+When you chat with Assimilis (main chat, or your WhatsApp self chat through the owner agent), memory also
+searches your notes: every `.md` in the vault, except Obsidian's dot folders. The passages closest to your
+message (by meaning with the same small model facts use, and by shared words) go to the agent under "From your
+notes", and the chat shows it: *Memory · Retrieving · Compacting · Assimilating · used 2 notes*. Notes are
+only recalled; nothing becomes a kept fact unless you keep it. A note written offline is found once it reaches
+the server (Notes upload or Syncthing). The model links close wordings ("how does a tcp connection start" finds
+your Handshake section), not distant paraphrases. Code: `controlplane/notes_recall.py`, used by the
+`assimilis` memory plugin; the index is cached in `~/.hermes/cache/assimilis-notes-index.json` and only
+changed notes are read again. Tests: `controlplane/tests/test_notes_recall.py`, `test_owner_memory.py`.
