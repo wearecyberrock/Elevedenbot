@@ -108,7 +108,8 @@ class HesRoutes:
                 hes.delete_all(actor)
                 return 200, {'deleted': True}
         if method == 'POST' and parts == ['push', 'subscribe']:
-            _only(body, ('endpoint', 'keys'), ('endpoint', 'keys'))
+            # PushSubscription.toJSON() always carries expirationTime (null in Chrome); it is not stored.
+            _only(body, ('endpoint', 'keys', 'expirationTime'), ('endpoint', 'keys'))
             return 200, hes.save_push_subscription(actor, body)
         if method == 'POST' and parts == ['alerts', 'test']:
             _only(body, ())
