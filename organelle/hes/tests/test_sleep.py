@@ -98,8 +98,8 @@ class StoreSleepTests(StoreCase):
         self.store.tick('dev', self.clock())
         wakes = [e for e in self.event_rows() if e['module'] == 'wake']
         self.assertEqual([(e['source'], e['at'], e['status']) for e in wakes], [('sensor', at(2026, 10, 27, 6, 30), 'applied')])
-        self.assertEqual({m['key']: m['status'] for m in self.store.missions(actor('dev'))['daily']}['wake'], 'done',
-                         'an inferred wake before the target completes the quest')
+        self.assertEqual({m['key']: m['status'] for m in self.store.missions(actor('dev'))['daily']}['wake'], 'confirm',
+                         'an inferred wake only asks "Did you?"; it pays nothing until the person says so')
         self.store.quick_log(actor('dev'), 'woke up at 6:20', 'whatsapp_self')
         wakes = sorted((e['source'], e['status']) for e in self.event_rows() if e['module'] == 'wake')
         self.assertEqual(wakes, [('sensor', 'superseded'), ('whatsapp_self', 'applied')])

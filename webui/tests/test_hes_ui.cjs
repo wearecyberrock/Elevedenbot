@@ -262,6 +262,23 @@ test('quests show the daily panel, hide secrets and check off a quest manually',
  } finally {await page.close();}
 });
 
+test('guessed quests ask Did you? and failures say why', async () => {
+ const {page, calls, state} = await fixture({onboarded: true});
+ try {
+  await ready(page);
+  state.missions.confirm = [{id: 'd-wake-guess', type: 'daily', key: 'wake', title: 'Wake up by 7:00am', status: 'confirm', progress: 1, target: 1, unit: 'check',
+   reward: {xp: 20, coins: 10}, confirm_reason: 'Your wake-up time was guessed from when you first messaged. Did you really wake by then?'}];
+  state.missions.history = [{id: 'd-old', type: 'daily', key: 'pushups', title: 'Do 20 push-ups', status: 'failed', day: '2026-10-26', progress: 0, target: 20, unit: 'reps', fail_reason: 'Not done by the deadline'}];
+  await go(page, 'quests');
+  await page.waitForSelector('[data-group="confirm"] [data-mission="d-wake-guess"]');
+  assert.match(await text(page, '[data-group="confirm"]'), /Did you\? \(1\)[\s\S]*guessed from when you first messaged/);
+  assert.match(await text(page, '[data-group="history-failed"]'), /Do 20 push-ups[\s\S]*Why: Not done by the deadline/);
+  await page.click('[data-mission="d-wake-guess"] .confirm-yes');
+  await page.waitForFunction(() => !document.querySelector('[data-group="confirm"]'));
+  assert.deepEqual(writes(calls).filter(w => w[1].includes('d-wake-guess')), [['POST', 'hes/missions/d-wake-guess/confirm', {}]]);
+ } finally {await page.close();}
+});
+
 test('failed daily quest is visibly red, says Failed and cannot be completed', async () => {
  const {page, state} = await fixture({onboarded: true});
  try {

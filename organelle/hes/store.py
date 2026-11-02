@@ -32,6 +32,9 @@ PING_BUDGET = 4
 ALARM_KINDS = ('checkin', 'activity', 'quest_due')
 ESCALATE_AFTER = 300
 DAY = 86400
+# A quest only a guess completed waits this long (after its deadline) for "Did you?".
+CONFIRM_DAYS = 7
+HISTORY_DAYS = 14
 TABLES = ('subjects', 'events', 'modules', 'module_history', 'missions', 'abilities_state', 'activity', 'writing',
           'social_daily', 'coverage', 'snapshots', 'adaptations', 'backlog', 'notifications', 'pending_logs', 'checkins', 'money')
 EMAIL = re.compile(r'[^@\s]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+')
@@ -376,7 +379,9 @@ class HesStore:
                     level=r['level'], xp=r['xp'], xp_next=r['xp_next'], ap=r['ap'], coins=r['coins'], rank=r['rank'],
                     power=r['power'], branches=branches, abilities=self._ability_list(r, counts), titles=titles,
                     streaks=streaks[:8], today=dict(done=sum(1 for x in daily if x['status'] == 'done'), total=len(daily)),
-                    recent=list(reversed(subj.get('feed', [])[-8:])))
+                    recent=list(reversed(subj.get('feed', [])[-8:])),
+                    # "Why did I get this XP?": every XP change, newest first.
+                    xp_log=list(reversed(r.get('xp_log', [])))[:40], xp_total=r.get('xp_total', 0))
 
     def history(self, actor, days=30):
         uid = self._identity(actor)
@@ -969,7 +974,7 @@ class HesStore:
     @staticmethod
     def _live_missions(db, uid, now):
         out = []
-        for data, st in db.execute("""SELECT data, status FROM missions WHERE user_id=? AND (status IN ('open','hidden')
+        for data, st in db.execute("""SELECT data, status FROM missions WHERE user_id=? AND (status IN ('open','hidden','confirm')
                 OR (status='failed' AND json_extract(data,'$.key')='wake' AND json_extract(data,'$.due')>=?)
                 OR (status='done' AND json_extract(data,'$.auto') AND json_extract(data,'$.completed_at')>=?))""", (uid, now - 8 * DAY, now - 8 * DAY)):
             m = json.loads(data)
@@ -981,10 +986,11 @@ class HesStore:
     def _public_mission(m):
         if m is None:
             return None
-        out = {k: m.get(k) for k in ('id', 'type', 'title', 'desc', 'progress', 'target', 'unit', 'status', 'reward', 'due', 'key', 'module')}
+        out = {k: m.get(k) for k in ('id', 'type', 'title', 'desc', 'progress', 'target', 'unit', 'status', 'reward', 'due', 'key', 'module',
+                                     'day', 'completed_at', 'confirm_reason', 'fail_reason')}
         if m.get('steps'):
             out['steps'] = [dict(label=s['label'], done=s.get('done', False)) for s in m['steps']]
-        if m['type'] == 'hidden' and m['status'] != 'done':
+        if m['type'] == 'hidden' and m['status'] not in ('done', 'confirm'):
             out.update(title='???', desc='Hidden quest', status='hidden', key=None, progress=0)
         return out
 
@@ -1069,25 +1075,48 @@ class HesStore:
         for m in M.assessments(r['assessed'], mods, now):
             if m['id'] not in existing:
                 self._put_mission(db, uid, m)
+        if state.get('xp_rules') != 2:
+            self._recount_guessed(db, uid, subj, now, all_events, mods)
+            state['xp_rules'] = 2
+        person = [e for e in events if e.get('source') not in engine.PASSIVE_SOURCES]
         for m in self._live_missions(db, uid, now):
             if m['status'] == 'done' and not m.get('auto'):
                 continue
-            if m['status'] == 'failed' and m.get('key') != 'wake':
+            if m['status'] == 'failed' and (m.get('key') != 'wake' or m.get('denied')):
                 continue
             win = m.get('window') or [None, None]
             if win[0] is not None and win[0] > now:
                 continue
             manual = m['type'] in ('goal', 'redemption') or (m['type'] in ('side', 'plan') and not m.get('module')) or m.get('manual')
+            # mine: progress from what the person reported; m['progress']: from everything, guesses included.
             if m.get('key') in ('materials.wealth', 'money-days', 'no-spend'):
                 m['progress'] = self._money_progress(db, uid, subj, m, now)
+                mine = self._money_progress(db, uid, subj, m, now, person_only=True)
                 if m['key'] == 'materials.wealth':
                     m['assess_values'] = {'materials.wealth': MO.wealth_value(self._money_rows(db, uid, now - 30 * DAY, now + 1, ('applied',)))}
             elif not manual:
                 if m['type'] == 'assessment':
                     m['steps'] = M.assessment_steps(m, events)
                 m['progress'] = M.progress(m, events, tz, mods, settings)
+                mine = m['progress'] if m['type'] == 'assessment' else M.progress(m, person, tz, mods, settings)
+            else:
+                mine = m.get('progress', 0)
             expired = m.get('due') is not None and now >= m['due']
+            reached = not manual and m['target'] > 0 and m['progress'] >= m['target'] and (m.get('key') != 'wake' or m['progress'] >= 1)
+            proven = reached and mine >= m['target']
+            if m['status'] == 'confirm':
+                if proven:
+                    m.pop('confirm_reason', None)
+                    m['auto'] = True
+                    self._complete(db, uid, m, now, notes, events)
+                elif m.get('due') is not None and now >= m['due'] + CONFIRM_DAYS * DAY:
+                    m['status'], m['fail_reason'] = 'failed', 'Not confirmed within %d days' % CONFIRM_DAYS
+                    self._put_mission(db, uid, m)
+                continue
             if m['status'] == 'done' and m.get('auto'):
+                if reached and not proven:
+                    self._ask_confirm(db, uid, m)
+                    continue
                 if m['progress'] < m['target']:
                     m['status'] = 'open'
                     m.pop('auto', None)
@@ -1096,12 +1125,19 @@ class HesStore:
                         self._set_status(db, uid, row[0], 'undone')
                     self._put_mission(db, uid, m)
                 continue
-            if not manual and m['progress'] >= m['target'] and m['target'] > 0 and (m.get('key') != 'wake' or m['progress'] >= 1):
+            if proven:
                 m['auto'] = True
                 self._complete(db, uid, m, now, notes, events)
                 continue
+            if reached:
+                # Only a guess (message times) or an absence (no receipts) says it happened: ask, pay nothing yet.
+                if m['status'] != 'confirm':
+                    self._ask_confirm(db, uid, m)
+                    notes.append('Did you? %s (confirm it on the Quests page)' % (m['title'] if m['type'] != 'hidden' else 'Hidden quest'))
+                continue
             if expired:
                 m['status'] = 'failed'
+                m['fail_reason'] = 'Not done by the deadline'
                 # Opt-in, prospective only, and deduplicated per quest. Corrected
                 # on-time wake reports undo this debit in _complete.
                 if settings.get('negative_scoring') and m['type'] in ('daily', 'weekly', 'penalty') \
@@ -1191,7 +1227,83 @@ class HesStore:
                 out['side'].append(m)
             elif t in ('side', 'assessment', 'redemption') and not m.get('day') and (m['status'] == 'open' or (m.get('completed_at') or 0) >= now - 7 * DAY):
                 out['side'].append(m)
+        # "Did you?" quests from any day, and the last two weeks of finished ones (newest first) with reasons.
+        out['confirm'] = [m for m in self._mission_rows(db, uid, status='confirm')]
+        out['confirm'].sort(key=lambda m: (m.get('due') or 0), reverse=True)
+        history = []
+        for data, st in db.execute("""SELECT data, status FROM missions WHERE user_id=? AND status IN ('done','failed')
+                AND json_extract(data,'$.due')>=?""", (uid, now - HISTORY_DAYS * DAY)):
+            m = json.loads(data)
+            m['status'] = st
+            history.append(m)
+        out['history'] = sorted(history, key=lambda m: (m.get('completed_at') or m.get('due') or 0), reverse=True)[:60]
         return {k: [self._public_mission(m) for m in v] for k, v in out.items()}
+
+    @staticmethod
+    def _confirm_reason(m):
+        if m.get('key') == 'no-spend':
+            return 'No spending was recorded on those days. Did you really spend nothing?'
+        if m.get('key') == 'money-days':
+            return 'Your money was tracked from Gmail receipts, not by you. Count it?'
+        if m.get('key') in ('wake', 'dawn') or m.get('module') == 'wake':
+            return 'Your wake-up time was guessed from when you first messaged. Did you really wake by then?'
+        return 'This was detected automatically, not reported by you. Did you really do it?'
+
+    def _ask_confirm(self, db, uid, m):
+        """Move a quest to 'confirm' and take back any reward a guess earned."""
+        row = db.execute('SELECT id FROM events WHERE user_id=? AND dedupe_key=?', (uid, 'mission:' + m['id'])).fetchone()
+        if row:
+            self._set_status(db, uid, row[0], 'undone')
+        m.pop('auto', None)
+        m.pop('completed_at', None)
+        m['status'], m['confirm_reason'] = 'confirm', self._confirm_reason(m)
+        self._put_mission(db, uid, m)
+
+    def _recount_guessed(self, db, uid, subj, now, all_events, mods):
+        """One-time recount (XP rules v2): every quest that completed by itself is checked against what the person
+        reported. Unproven ones go back to 'confirm' (recent) or 'failed' (older), and their reward is taken back."""
+        tz, settings = self._tz(subj), subj['settings']
+        person = [e for e in all_events if e.get('source') not in engine.PASSIVE_SOURCES]
+        for m in self._mission_rows(db, uid, status='done'):
+            if not m.get('auto') or m['type'] in ('goal', 'redemption', 'assessment'):
+                continue
+            if m.get('key') in ('materials.wealth', 'money-days', 'no-spend'):
+                mine = self._money_progress(db, uid, subj, m, now, person_only=True)
+            else:
+                mine = M.progress(m, person, tz, mods, settings)
+            if mine >= m['target']:
+                continue
+            if m.get('due') is None or now < m['due'] + CONFIRM_DAYS * DAY:
+                self._ask_confirm(db, uid, m)
+            else:
+                row = db.execute('SELECT id FROM events WHERE user_id=? AND dedupe_key=?', (uid, 'mission:' + m['id'])).fetchone()
+                if row:
+                    self._set_status(db, uid, row[0], 'undone')
+                m.pop('auto', None)
+                m['status'], m['fail_reason'] = 'failed', 'Only detected automatically and never confirmed'
+                self._put_mission(db, uid, m)
+
+    def confirm_mission(self, actor, mission_id, did):
+        """Answer a 'Did you?' quest: yes completes it with its reward, no fails it."""
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            rows = [m for m in self._mission_rows(db, uid, status='confirm') if m['id'] == mission_id]
+            if not rows:
+                raise LookupError('No quest waiting for confirmation')
+            m, notes = rows[0], []
+            m.pop('confirm_reason', None)
+            if did:
+                self._complete(db, uid, m, now, notes, [])
+            else:
+                m['status'], m['fail_reason'], m['denied'] = 'failed', 'You said you did not', True
+                self._put_mission(db, uid, m)
+                notes.append('Quest not done: ' + m['title'])
+            for n in notes:
+                self._feed(subj, now, n)
+            self._put_subject(db, uid, subj)
+            return self._public_mission(m)
 
     def complete_mission(self, actor, mission_id):
         uid = self._identity(actor)
@@ -1777,14 +1889,21 @@ class HesStore:
                                             unit='steps', status='open', reward=M.reward('assessment'), due=None, window=[now, None],
                                             steps=MO.wealth_steps([], budgets, tz)))
 
-    def _money_progress(self, db, uid, subj, m, now):
+    def _money_progress(self, db, uid, subj, m, now, person_only=False):
+        """person_only: count only entries the person made (typed, told the agent, a receipt photo), not imports.
+        A no-spend day is an absence, so it never counts as proven."""
         tz = self._tz(subj)
+        if person_only and m['key'] == 'no-spend':
+            return 0
         if m['key'] == 'materials.wealth':
+            # The Wealth assessment measures the ledger itself (30 days of data), so imports count as proof.
             _, budgets = self._money_conf(subj)
             m['steps'] = MO.wealth_steps(self._money_rows(db, uid, now - 30 * DAY, now + 1, ('applied',)), budgets, tz)
             return sum(1 for x in m['steps'] if x['done'])
         lo, hi = m['window']
         rows = self._money_rows(db, uid, lo, hi, ('applied',))
+        if person_only:
+            rows = [e for e in rows if e.get('source') in ('manual', 'agent', 'photo')]
         days = {local(e['at'], tz).date() for e in rows}
         if m['key'] == 'money-days':
             return len(days)

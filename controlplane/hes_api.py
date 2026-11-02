@@ -130,6 +130,8 @@ class HesRoutes:
                 return 200, {'event': hes.confirm_event(actor, item)}
             if head == 'missions' and action == 'done':
                 return 200, {'mission': hes.complete_mission(actor, item)}
+            if head == 'missions' and action in ('confirm', 'deny'):
+                return 200, {'mission': hes.confirm_mission(actor, item, action == 'confirm')}
             if head == 'abilities' and action == 'unlock':
                 return 200, {'ability': hes.unlock_ability(actor, item)}
             if head == 'backlog' and action == 'approve':

@@ -120,7 +120,7 @@ Blocked by: none
 ## Progress
 | Phase | Status |
 | --- | --- |
-| 1 HES truth | planned |
+| 1 HES truth | done 2026-11-02 |
 | 2 Alerts | planned |
 | 3 Calendar/Sheet | planned |
 | 4 Modules | planned |
