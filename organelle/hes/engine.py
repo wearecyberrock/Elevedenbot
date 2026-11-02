@@ -14,6 +14,9 @@ RANKS = ('E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS', 'EX', 'National', 'Monarch')
 DAILY_STAT_CAP = 0.8
 MODULE_DAILY_CAP = 0.6
 MODULE_XP_DAY = 25
+# XP is for effort the person reports. Passive data (sensor guesses, imported money, the system's own
+# records) still moves stats where a module says so, but never pays XP.
+PASSIVE_SOURCES = ('sensor', 'system', 'gmail', 'import', 'statement', 'photo')
 DECAY = 0.05
 SCORE_KINDS = ('score', 'quiz', 'checkin')
 
@@ -165,6 +168,17 @@ def feed_deltas(module, event):
     return out
 
 
+def module_xp(m):
+    xp = m.get('xp')
+    return 5 if xp is None else xp
+
+
+def earns_xp(m, e):
+    """An event pays module XP only when the person reported it and the module is not a passive tracker."""
+    return (module_xp(m) > 0 and not m.get('sensor') and m.get('domain') != 'materials.wealth'
+            and e.get('source') not in PASSIVE_SOURCES)
+
+
 def replay(baseline, modules, abilities, events, settings, until=None):
     """Recompute everything from the baseline and the applied events. Pure and deterministic."""
     tz = zone((settings or {}).get('timezone'))
@@ -186,6 +200,7 @@ def replay(baseline, modules, abilities, events, settings, until=None):
             by_day[max(d, start_day)].append(e)
     last_fed = {k: start_day for k in index if k.startswith('flesh.')}
     xp = ap_bonus = ap_spent = 0
+    xp_log = []  # every XP change with its reason, for "Why did I get this XP?"
     coins = 0.0
     passive, unlocked, history, level_ups = {}, [], [], []
     level, rnk = 1, overall_rank(stats, assessed)
@@ -194,11 +209,14 @@ def replay(baseline, modules, abilities, events, settings, until=None):
         raw = defaultdict(float)
         per_mod = defaultdict(lambda: defaultdict(float))
         xp_mod = defaultdict(float)
+        xp_count = defaultdict(int)
         trained = set()
         for e in by_day.get(day, ()):
             kind, data = e.get('kind'), e.get('data') or {}
             if kind == 'mission':
                 xp += int(data.get('xp', 0))
+                if int(data.get('xp', 0)):
+                    xp_log.append(dict(day=day.isoformat(), at=e['at'], xp=int(data.get('xp', 0)), why=e.get('summary') or 'Quest'))
                 coins += float(data.get('coins', 0))
                 ap_bonus += int(data.get('ap', 0))
                 for s, g in (data.get('gains') or {}).items():
@@ -230,10 +248,13 @@ def replay(baseline, modules, abilities, events, settings, until=None):
                 for s, d in feed_deltas(m, e).items():
                     per_mod[m['id']][s] += d
                 deltas = feed_deltas(m, e)
+                if not earns_xp(m, e):
+                    continue
+                xp_count[m['id']] += 1
                 if not negative or e['at'] < settings.get('negative_scoring_since', 0) or any(d > 0 for d in deltas.values()):
-                    xp_mod[m['id']] += m.get('xp', 5)
+                    xp_mod[m['id']] += module_xp(m)
                 elif any(d < 0 for d in deltas.values()):
-                    xp_mod[m['id']] -= m.get('xp', 5)
+                    xp_mod[m['id']] -= module_xp(m)
         for mid, deltas in per_mod.items():
             cap = min(MODULE_DAILY_CAP, modules[mid].get('daily_cap', MODULE_DAILY_CAP))
             total = sum(abs(v) for v in deltas.values())
@@ -243,7 +264,13 @@ def replay(baseline, modules, abilities, events, settings, until=None):
                     raw[s] += d * scale
                     if d > 0 and s.startswith('flesh.'):
                         trained.add(s)
-        xp += int(sum(clamp(x, -MODULE_XP_DAY, MODULE_XP_DAY) for x in xp_mod.values()))
+        for mid, amount in sorted(xp_mod.items()):
+            gained = int(clamp(amount, -MODULE_XP_DAY, MODULE_XP_DAY))
+            if gained:
+                xp += gained
+                n = xp_count[mid]
+                xp_log.append(dict(day=day.isoformat(), at=None, xp=gained,
+                                   why='%s: %d log%s' % (modules[mid].get('name') or mid, n, '' if n == 1 else 's')))
         for s in index:
             if s not in assessed:
                 continue
@@ -273,7 +300,7 @@ def replay(baseline, modules, abilities, events, settings, until=None):
                 ap=ap_for_level(level) + ap_bonus - ap_spent, coins=int(math.floor(coins)),
                 power=power(stats, assessed), rank=overall_rank(stats, assessed),
                 **{'class': classify(stats, assessed)}, history=history, unlocked=unlocked,
-                level_ups=level_ups, passive=passive)
+                level_ups=level_ups, passive=passive, xp_log=xp_log)
 
 
 def day_totals(events, module_id, tz):

@@ -303,3 +303,11 @@ dialog.confirm p{margin:10px 0}
 .money-form .row{flex-wrap:nowrap}.money-form .row>select,.money-form .row>input{flex:1;min-width:0}.money-form .row>button{flex:none}
 .money-in{color:var(--ok)}
 @media (max-width:520px){.money-form .row{flex-wrap:wrap}}
+
+/* Did you? quests, reasons and the XP list */
+.confirm-group{border-color:var(--warn,#e8b04b)}
+.mark-confirm{color:var(--warn,#e8b04b);font-weight:700}
+.confirm-reason{margin:4px 0 0;color:var(--warn,#e8b04b);font-size:13px}
+.fail-reason{margin:4px 0 0;color:var(--bad,#ff5c6c);font-size:13px}
+.st-confirm{color:var(--warn,#e8b04b)}
+.xp-log .xp-loss{color:var(--bad,#ff5c6c)}

@@ -225,7 +225,13 @@
   const rl = el('ul', undefined, 'feed'); rl.id = 'recent-feed';
   for (const r of arr(p.recent).filter(isObj).slice(0, 10)) {const li = el('li'); li.append(el('span', r.text), el('time', when(r.at), 'muted')); rl.append(li);}
   recent.append(rl.children.length ? rl : empty('Nothing unlocked yet. Complete a quest.'));
-  extras.append(streaks, titles, recent); slot.append(extras);
+  // Why did I get this XP? Every XP change with its reason, newest first.
+  const why = el('section', undefined, 'win pad'); why.id = 'xp-why'; why.append(el('h3', 'Why did I get this XP?'));
+  why.append(el('p', 'XP comes only from things you report or confirm: quests and your own logs. Guesses (like wake-up times from your messages) and imported money never pay XP.', 'muted'));
+  const xl = el('ul', undefined, 'feed xp-log');
+  for (const x of arr(p.xp_log).filter(isObj).slice(0, 25)) {const li = el('li'); li.append(el('span', (num(x.xp) > 0 ? '+' : '') + fmt(x.xp, 0) + ' XP · ' + str(x.why), num(x.xp) < 0 ? 'xp-loss' : ''), el('time', str(x.day), 'muted')); xl.append(li);}
+  why.append(xl.children.length ? xl : empty('No XP yet. Complete a quest or log something you did.'));
+  extras.append(streaks, titles, recent, why); slot.append(extras);
  }
 
  // ---- quests ----
@@ -240,7 +246,7 @@
   const secret = hidden && m.status !== 'done';
   const row = el('div', undefined, 'mission status-' + str(m.status, 'open') + (secret ? ' secret' : '')); row.dataset.mission = str(m.id);
   const head = el('div', undefined, 'mission-head');
-  head.append(el('span', m.status === 'done' ? '✓' : m.status === 'failed' ? '✕' : '◇', 'mark-' + str(m.status, 'open')), el('span', secret ? '???' : m.title, 'mission-title'));
+  head.append(el('span', m.status === 'done' ? '✓' : m.status === 'failed' ? '✕' : m.status === 'confirm' ? '?' : '◇', 'mark-' + str(m.status, 'open')), el('span', secret ? '???' : m.title, 'mission-title'));
   const target = num(m.target);
   if (!secret && target > 0) head.append(el('span', '[' + fmt(m.progress) + '/' + fmt(target) + (m.unit ? ' ' + m.unit : '') + ']', 'mission-count'));
   row.append(head);
@@ -251,8 +257,21 @@
   const reward = isObj(m.reward) ? m.reward : {};
   const parts = []; if (num(reward.xp)) parts.push('+' + fmt(reward.xp, 0) + ' XP'); if (num(reward.coins)) parts.push('+' + fmt(reward.coins, 0) + ' coins');
   if (parts.length) meta.append(el('span', 'Reward: ' + parts.join(' · '), 'reward'));
-  if (isNum(m.due)) meta.append(el('span', 'Due ' + new Date(m.due * 1000).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}), 'muted'));
-  if (m.status && m.status !== 'open') meta.append(tag(m.status === 'failed' ? 'Failed' : m.status, 'st-' + m.status));
+  if (isNum(m.due) && (m.status === 'open' || m.status === 'confirm')) meta.append(el('span', 'Due ' + new Date(m.due * 1000).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}), 'muted'));
+  else if (m.day && (m.status === 'done' || m.status === 'failed')) meta.append(el('span', new Date(m.day + 'T12:00').toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric'}), 'muted'));
+  if (m.status && m.status !== 'open') meta.append(tag(m.status === 'failed' ? 'Failed' : m.status === 'confirm' ? 'Did you?' : m.status === 'done' ? 'Done' : m.status, 'st-' + m.status));
+  if (m.status === 'failed' && m.fail_reason) row.append(el('p', 'Why: ' + str(m.fail_reason), 'fail-reason'));
+  if (m.status === 'confirm') {
+   if (m.confirm_reason) row.append(el('p', str(m.confirm_reason), 'confirm-reason'));
+   const answer = async did => {
+    yes.disabled = no.disabled = true;
+    try {const {mission} = await api('hes/missions/' + id(m.id) + '/' + (did ? 'confirm' : 'deny'), 'POST', {}); onDone(isObj(mission) ? mission : {...m, status: did ? 'done' : 'failed'}); toast(did ? '[SYSTEM] Quest complete: ' + str(m.title) + (parts.length ? ' · ' + parts.join(' · ') : '') : 'Marked as not done: ' + str(m.title), did ? 'sys' : undefined); refreshProfile().catch(() => {});}
+    catch (error) {yes.disabled = no.disabled = false; report(error);}
+   };
+   const yes = button('Yes, I did', 'small primary confirm-yes'); yes.addEventListener('click', () => answer(true));
+   const no = button('No', 'small confirm-no'); no.addEventListener('click', () => answer(false));
+   meta.append(yes, no);
+  }
   if (m.status === 'open' && !secret) {
    const done = button('Mark done', 'small primary done-btn');
    done.addEventListener('click', async () => {
@@ -270,6 +289,13 @@
   const rerender = () => renderQuests(missions);
   const replace = list => updated => {const i = list.findIndex(x => x.id === updated.id); if (i >= 0) list[i] = updated; rerender();};
   const daily = arr(missions.daily).filter(isObj);
+  const asks = arr(missions.confirm).filter(isObj); missions.confirm = arr(missions.confirm);
+  if (asks.length) {
+   const box = el('section', undefined, 'win pad quest-group confirm-group'); box.dataset.group = 'confirm';
+   box.append(el('h3', 'Did you? (' + asks.length + ')'), el('p', 'These were detected automatically, not reported by you. You earn their reward only if you say yes.', 'muted'));
+   for (const m of asks) box.append(missionRow(m, () => loadQuests().catch(report)));
+   slot.append(box);
+  }
   const panel = el('section', undefined, 'win daily'); panel.id = 'daily-quest';
   panel.append(el('p', '[DAILY QUEST]', 'sys'), el('h2', 'Preparation to Become Strong', 'window-title'));
   const goals = el('div', undefined, 'missions'); for (const m of daily) goals.append(missionRow(m, replace(missions.daily)));
@@ -287,6 +313,15 @@
    const box = el('section', undefined, 'win pad quest-group'); box.dataset.group = key; box.append(el('h3', title));
    if (!list.length) box.append(empty(key === 'hidden' ? 'No hidden quests detected.' : 'None right now.'));
    for (const m of list) box.append(missionRow(m, replace(missions[key])));
+   slot.append(box);
+  }
+  // The last two weeks: what failed (and why) and what got done.
+  const history = arr(missions.history).filter(isObj);
+  for (const [status, title, none] of [['failed', 'Failed quests (last 14 days)', 'No failed quests in the last 14 days.'], ['done', 'Done (last 14 days)', 'Nothing completed in the last 14 days yet.']]) {
+   const list = history.filter(m => m.status === status);
+   const box = el('section', undefined, 'win pad quest-group history-group'); box.dataset.group = 'history-' + status; box.append(el('h3', title + (list.length ? ' · ' + list.length : '')));
+   if (!list.length) box.append(empty(none));
+   for (const m of list) box.append(missionRow(m, () => {}));
    slot.append(box);
   }
  }
