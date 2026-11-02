@@ -314,7 +314,7 @@ test('a future slot becomes a plan, the phone shows a day, and the sheet filters
   assert.equal(await page.$$eval('.cal-dayhead', h => h.length), 1, 'a day on a phone');
   const future = await page.evaluateHandle(() => [...document.querySelectorAll('.cal-day.cal-today .cal-slot')].find(b => b.getAttribute('aria-label').startsWith('Plan something')));
   if (await future.evaluate(b => !!b)) {
-   await future.click(); await page.waitForSelector('#cal-compose[open]');
+   await future.evaluate(b => b.click()); await page.waitForSelector('#cal-compose[open]');
    assert.match(await text(page, '#cal-compose-title'), /^Plan for /);
    await page.type('#cal-compose-text', 'Gym'); await page.select('#cal-compose-length', '90'); await page.click('#cal-compose-ok');
    await page.waitForFunction(() => [...document.querySelectorAll('.cal-item.kind-plan')].some(i => i.textContent.includes('Gym')));

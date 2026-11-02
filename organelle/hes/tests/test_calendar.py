@@ -63,7 +63,8 @@ class CalendarTests(StoreCase):
         failed = [i for i in past['items'] if i['kind'] == 'quest' and i['status'] == 'failed']
         self.assertTrue(failed, 'yesterday\'s missed dailies show as failed')
         self.assertTrue(all(at(2026, 10, 27, 0) <= i['start'] < at(2026, 10, 28, 0) for i in past['items']))
-        for kw in (dict(days=0), dict(days=43), dict(days='7'), dict(start='27/10/2026')):
+        for kw in (dict(days=0), dict(days=43), dict(days='7'), dict(start='27/10/2026'), dict(start='9999-12-31', days=1),
+                   dict(start='9999-12-30', days=7)):
             with self.assertRaises(ValueError):
                 self.store.calendar(actor('dev'), **kw)
 
