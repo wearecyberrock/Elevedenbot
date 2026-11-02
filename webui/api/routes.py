@@ -33622,9 +33622,12 @@ def _handle_skill_save(handler, body):
     return j(handler, {"ok": True, "name": skill_name, "path": str(skill_file)})
 
 
-def _notes_workspace():
+def _notes_workspace(session_id: str = ""):
+    """The account's own workspace; with a chat session (the vault in the main chat), that session's workspace."""
     from api.workspace import resolve_trusted_workspace
 
+    if session_id:
+        return Path(get_session_for_file_ops(session_id).workspace)
     return resolve_trusted_workspace(None)
 
 
@@ -33650,10 +33653,11 @@ def _handle_notes_index(handler):
 def _handle_notes_file(handler, parsed):
     from api import assimilis_notes as notes
 
-    rel = parse_qs(parsed.query).get("path", [""])[0]
+    qs = parse_qs(parsed.query)
+    rel = qs.get("path", [""])[0]
     try:
-        data, mime, digest = notes.read(_notes_workspace(), rel)
-    except FileNotFoundError:
+        data, mime, digest = notes.read(_notes_workspace(qs.get("session_id", [""])[0]), rel)
+    except (FileNotFoundError, KeyError):
         return j(handler, {"error": "not found"}, status=404)
     except (OSError, ValueError) as e:
         return bad(handler, _sanitize_error(e))
@@ -33688,7 +33692,13 @@ def _handle_notes_attach(handler, parsed):
     """A picture, PDF or document added to a note: raw bytes in, saved under attachments/ without replacing anything."""
     from api import assimilis_notes as notes
 
-    name = parse_qs(parsed.query).get("name", [""])[0]
+    qs = parse_qs(parsed.query)
+    name = qs.get("name", [""])[0]
+    try:
+        ws = _notes_workspace(qs.get("session_id", [""])[0])
+    except KeyError:
+        handler.close_connection = True
+        return bad(handler, "Session not found", 404)
     limit = min(notes.MAX_FILE_BYTES, MAX_UPLOAD_BYTES)
     try:
         length = int(handler.headers.get("Content-Length", "-1"))
@@ -33699,11 +33709,19 @@ def _handle_notes_attach(handler, parsed):
         return bad(handler, f"Files can be at most {limit // (1024 * 1024)} MB", 413 if length > limit else 400)
     data = handler.rfile.read(length) if length else b""
     try:
-        return j(handler, notes.attach(_notes_workspace(), name, data))
+        out = notes.attach(ws, name, data)
     except ValueError as e:
         return bad(handler, _sanitize_error(e))
     except OSError as e:
         return bad(handler, _sanitize_error(e), 500)
+    # A Word, Excel or PowerPoint file also gets a readable "<name>.md" next to it, as workspace uploads do.
+    from api.upload import _write_office_upload_sidecar
+
+    vault = notes.root(ws)
+    sidecar = _write_office_upload_sidecar(vault, vault / out["path"], data)
+    if sidecar and sidecar.get("path"):
+        out["text_note"] = out["path"] + ".md"
+    return j(handler, out)
 
 
 def _handle_assimilis_memory_facts(handler):

@@ -17,13 +17,15 @@ test('desktop and phone controls fit and preview never executes note markup',asy
 async function setup(width=1280,facts=null){
  const notes={'assimilis-memory/Home.md':'# Home\nHello [[Projects/Plan]]\n<script>window.pwned=true</script>','assimilis-memory/Projects/Plan.md':'# Plan\nReturn to [[Home]]'};let fail=false,delay=0;const writes=[];
  const server=http.createServer(async(req,res)=>{const url=new URL(req.url,'http://localhost');res.setHeader('Content-Type','application/json');const p=url.searchParams.get('path');
- if(url.pathname==='/api/assimilis/memory-facts'){res.end(JSON.stringify(facts?{available:true,facts}:{available:false,facts:[]}));}
+ if(url.pathname==='/api/assimilis/notes/file'){res.setHeader('Content-Type','image/png');res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64'));}
+ else if(url.pathname==='/api/assimilis/notes/attach'){let n=0;for await(const c of req)n+=c.length;const name=url.searchParams.get('name');writes.push({route:url.pathname,name,bytes:n,session_id:url.searchParams.get('session_id')});notes['assimilis-memory/attachments/'+name]='(binary)';res.end(JSON.stringify({ok:true,path:'attachments/'+name,name,size:n}));}
+ else if(url.pathname==='/api/assimilis/memory-facts'){res.end(JSON.stringify(facts?{available:true,facts}:{available:false,facts:[]}));}
  else if(url.pathname==='/api/list'){const prefix=p+'/';const paths=Object.keys(notes).filter(x=>x.startsWith(prefix));const dirs=[...new Set(paths.map(x=>x.slice(prefix.length).split('/')).filter(x=>x.length>1).map(x=>x[0]))];res.end(JSON.stringify({entries:[...dirs.map(x=>({name:x,path:prefix+x,is_dir:true})),...paths.filter(x=>!x.slice(prefix.length).includes('/')).map(x=>({name:x.slice(prefix.length),path:x,is_dir:false}))]}));}
  else if(url.pathname==='/api/file'){if(!(p in notes)){res.statusCode=404;res.end('{}');}else res.end(JSON.stringify({content:notes[p],truncated:false}));}
  else if(req.method==='POST'){let b='';for await(const c of req)b+=c;const d=JSON.parse(b);writes.push({route:url.pathname,...d});if(delay)await new Promise(r=>setTimeout(r,delay));if(fail){res.statusCode=503;res.end(JSON.stringify({error:'Save unavailable'}));}else{notes[d.path]=d.content;res.end(JSON.stringify({ok:true}));}}
  else{res.setHeader('Content-Type','text/html');res.end('<!doctype html><button id="anchor">Memory</button><textarea id="msg">Original draft</textarea>');}});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});const page=await browser.newPage();await page.setViewport({width,height:800});await page.goto('http://127.0.0.1:'+server.address().port);await page.evaluate(()=>{window.S={session:{session_id:'one',workspace:'/isolated'}};});
- const script=path.join(root,'assimilis-vault.js');if(fs.existsSync(script)){await page.addStyleTag({content:fs.readFileSync(path.join(root,'style.css'),'utf8')});await page.addStyleTag({content:fs.readFileSync(path.join(root,'assimilis-vault.css'),'utf8')});await page.addScriptTag({content:fs.readFileSync(script,'utf8')});}
+ const script=path.join(root,'assimilis-vault.js');if(fs.existsSync(script)){await page.addStyleTag({content:fs.readFileSync(path.join(root,'style.css'),'utf8')});await page.addStyleTag({content:fs.readFileSync(path.join(root,'assimilis-vault.css'),'utf8')});await page.addScriptTag({content:fs.readFileSync(path.join(root,'assimilis-notes-core.js'),'utf8')});await page.addScriptTag({content:fs.readFileSync(script,'utf8')});}
  return {page,notes,writes,setFail:v=>fail=v,setDelay:v=>delay=v,close:async()=>{await browser.close();await new Promise(r=>server.close(r));}};
 }
 test('vault reads actual scoped Markdown, follows links, edits and saves without touching chat draft',async()=>{const x=await setup();try{const p=x.page;assert.equal(await p.evaluate(()=>typeof window.AssimilisVault),'object','vault adapter must exist');await p.evaluate(()=>AssimilisVault.open(document.getElementById('anchor')));await p.waitForSelector('[data-vault-note="assimilis-memory/Home.md"]');await p.click('[data-vault-note="assimilis-memory/Home.md"]');await p.waitForFunction(()=>document.querySelector('[data-vault-editor]').value.startsWith('# Home'));assert.equal(await p.evaluate(()=>window.pwned),undefined);await p.click('[data-vault-link="Projects/Plan"]');await p.waitForFunction(()=>document.querySelector('[data-vault-editor]').value.startsWith('# Plan'));assert.ok((await p.$eval('[data-vault-backlinks]',e=>e.textContent)).includes('Home'));await p.$eval('[data-vault-editor]',e=>{e.value='# Plan\nChanged';e.dispatchEvent(new Event('input'));});await p.click('[data-vault-save]');await p.waitForFunction(()=>document.querySelector('[data-vault-status]').textContent.includes('Saved'));assert.equal(x.notes['assimilis-memory/Projects/Plan.md'],'# Plan\nChanged');assert.equal(x.writes.length,1);assert.equal(x.writes[0].session_id,'one');assert.equal(await p.$eval('#msg',e=>e.value),'Original draft');}finally{await x.close();}});
@@ -41,4 +43,24 @@ test('kept memory facts appear as read-only notes that your notes can link to',a
  await p.click('[data-vault-link="Invoices go out in JMD"]');await p.waitForFunction(()=>document.querySelector('[data-vault-editor]').readOnly);
  assert.match(await p.$eval('[data-vault-status]',e=>e.textContent),/Memory fact \(read-only\)/);
  await p.keyboard.down('Control');await p.keyboard.press('s');await p.keyboard.up('Control');assert.deepEqual(x.writes,[],'a fact is never written from the vault');
+}finally{await x.close();}});
+
+test('pictures embed inline, PDFs open as links, and Insert file adds ![[name]] at the cursor',async()=>{const x=await setup();try{
+ x.notes['assimilis-memory/attachments/Pasted image 1.png']='(binary)';x.notes['assimilis-memory/attachments/Lecture0.pdf']='(binary)';
+ x.notes['assimilis-memory/School.md']='# School\n![[Pasted image 1.png]]\nSlides: ![[Lecture0.pdf]]\n![[Nope.png]]';const p=x.page;
+ await p.evaluate(()=>AssimilisVault.open());await p.waitForSelector('[data-vault-note="assimilis-memory/School.md"]');
+ assert.equal(await p.$('[data-vault-note="assimilis-memory/attachments/Lecture0.pdf"]'),null,'attachments are not listed as notes');
+ await p.click('[data-vault-note="assimilis-memory/School.md"]');await p.waitForSelector('[data-vault-preview] img');
+ assert.match(await p.$eval('[data-vault-preview] img',i=>i.src),/api\/assimilis\/notes\/file\?session_id=one&path=attachments%2FPasted\+image\+1\.png/);
+ await p.waitForFunction(()=>document.querySelector('[data-vault-preview] img').naturalWidth===1);
+ assert.equal(await p.$eval('[data-vault-preview] a.as-notes-file',a=>[a.textContent,a.target].join()),'📎 Lecture0.pdf,_blank');
+ assert.match(await p.$eval('[data-vault-preview]',e=>e.textContent),/Missing file: Nope\.png/);
+ await p.$eval('[data-vault-editor]',e=>{e.focus();e.setSelectionRange(9,9);});
+ const input=await p.$('[data-vault-file-input]');const tmp=require('node:os').tmpdir()+'/Board photo.png';fs.writeFileSync(tmp,Buffer.from('abc'));
+ await input.uploadFile(tmp);await p.waitForFunction(()=>document.querySelector('[data-vault-status]').textContent.includes('Added Board photo.png'));
+ assert.deepEqual(x.writes.filter(w=>w.route==='/api/assimilis/notes/attach'),[{route:'/api/assimilis/notes/attach',name:'Board photo.png',bytes:3,session_id:'one'}]);
+ assert.ok((await p.$eval('[data-vault-editor]',e=>e.value)).startsWith('# School\n![[Board photo.png]]\n'));
+ assert.equal(await p.$eval('[data-vault-save]',e=>e.disabled),false,'the link is kept only when you save');
+ await p.click('[data-vault-save]');await p.waitForFunction(()=>document.querySelector('[data-vault-status]').textContent.includes('Saved'));
+ assert.match(x.notes['assimilis-memory/School.md'],/!\[\[Board photo\.png\]\]/);
 }finally{await x.close();}});
