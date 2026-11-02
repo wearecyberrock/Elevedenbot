@@ -79,6 +79,9 @@ class ChannelTests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / 'organelle'))
         from hes.store import HesStore
         from hes.tests.helpers import Clock, at, answers
+        # The service's own background pass runs on the real clock; hold it off so only this fixed clock counts.
+        self.service.hes_tick_lock.acquire()
+        self.addCleanup(self.service.hes_tick_lock.release)
         clock = Clock(at(2026, 10, 27, 7, 5))
         real = HesStore(self.path.parent / 'real-hes', self.store.user, secret='fixture-secret' * 4, clock=clock)
         real.onboard(self.owner_user, answers())

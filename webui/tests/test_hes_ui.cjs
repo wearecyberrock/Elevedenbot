@@ -289,9 +289,11 @@ test('calendar shows the week with honest statuses and logs a tapped slot at its
   assert.match(cls['e-wake'], /passive/, 'a guessed wake is dashed'); assert.doesNotMatch(cls['e-push'], /passive/);
   assert.match(await text(page, '[data-item="m-read"]'), /✕ Read 10 pages/);
   // Tap a past slot today: it logs at that slot's time.
-  const slot = await page.evaluateHandle(() => {const today = document.querySelector('.cal-day.cal-today'); const past = [...today.querySelectorAll('.cal-slot')].filter(b => b.getAttribute('aria-label').startsWith('Log what you did')); return past[past.length - 1];});
+  // (Just after midnight today has no past slot yet, so yesterday's last one is used. The slot is clicked
+  // directly: depending on the hour an item chip can sit on top of it.)
+  const slot = await page.evaluateHandle(() => {const days = [...document.querySelectorAll('.cal-day')]; const i = days.findIndex(d => d.classList.contains('cal-today')); for (const day of [days[i], days[i - 1]]) {const past = day ? [...day.querySelectorAll('.cal-slot')].filter(b => b.getAttribute('aria-label').startsWith('Log what you did')) : []; if (past.length) return past[past.length - 1];} return null;});
   const hour = Number(await slot.evaluate(b => b.dataset.hour));
-  await slot.click();
+  await slot.evaluate(b => b.click());
   await page.waitForSelector('#cal-compose[open]');
   assert.match(await text(page, '#cal-compose-title'), /^Log for /);
   await page.type('#cal-compose-text', 'did 15 pushups');
