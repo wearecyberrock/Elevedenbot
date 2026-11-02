@@ -42,7 +42,9 @@ TABLES = ('subjects', 'events', 'modules', 'module_history', 'missions', 'abilit
 EMAIL = re.compile(r'[^@\s]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+')
 SETTINGS_KEYS = ('name', 'pronouns', 'timezone', 'why', 'difficulty', 'pings', 'quiet_start', 'quiet_end', 'penalty_zone',
                  'consent', 'shop', 'dictionary', 'title', 'wake_time', 'sleep_time', 'commute_min', 'classes',
-                 'work_blocks', 'enabled', 'preclass_checkins', 'money', 'negative_scoring', 'alarm_email')
+                 'work_blocks', 'enabled', 'preclass_checkins', 'money', 'negative_scoring', 'alarm_email', 'alert_channels')
+# Where every HES alert goes (pings, reminders and alarms); each can be switched off.
+ALERT_CHANNELS = ('popup', 'whatsapp', 'email')
 HELP = ('hes status · hes quests · hes money · hes budget food 15000 · hes sleep 11:40pm-6:30am · hes undo · hes confirm · '
         'hes done <quest> · hes shop · hes redeem <item> · hes disable <tracker> · hes enable <tracker>\n'
         'Or just tell me: "did 20 pushups", "ran 3km", "slept 11:30 woke 6", "spent 1500 on lunch at KFC", "got paid 60000".')
@@ -1553,6 +1555,10 @@ class HesStore:
                     if not isinstance(v, str) or len(v) > 120 or (v.strip() and not EMAIL.fullmatch(v.strip())):
                         raise ValueError('Invalid alarm email')
                     s[k] = v.strip()
+                elif k == 'alert_channels':
+                    if not isinstance(v, dict) or set(v) - set(ALERT_CHANNELS) or not all(isinstance(x, bool) for x in v.values()):
+                        raise ValueError('Invalid alert channels')
+                    s[k] = {c: v.get(c, (s.get(k) or {}).get(c, True)) for c in ALERT_CHANNELS}
                 elif k == 'commute_min':
                     if not engine.finite(v) or isinstance(v, bool) or not 0 <= v <= 240:
                         raise ValueError('Invalid commute')
@@ -2136,6 +2142,15 @@ class HesStore:
             self._onboarded(db, uid)
             db.execute('INSERT OR REPLACE INTO push_subscriptions VALUES (?,?,?,?,?)', (uid, endpoint, p256dh, auth, self.clock()))
         return dict(subscribed=True)
+
+    def alert_channels(self, user_id):
+        """{popup, whatsapp, email}: all on unless the person switched one off."""
+        chosen = {}
+        if self._allowed(user_id):
+            with self._tx() as db:
+                subj = self._subject(db, user_id)
+            chosen = ((subj or {}).get('settings') or {}).get('alert_channels') or {}
+        return {c: chosen.get(c, True) is not False for c in ALERT_CHANNELS}
 
     def push_subscriptions(self, user_id):
         with self._tx() as db:
