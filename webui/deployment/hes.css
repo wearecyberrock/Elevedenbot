@@ -357,3 +357,17 @@ button.cal-item{position:absolute;display:flex;flex-direction:row;flex-wrap:wrap
 .cal-table tr.passive td{color:var(--muted)}
 .cal-table td:nth-child(7){font-variant-numeric:tabular-nums;white-space:nowrap}
 @media (max-width:760px){.cal-head,.cal-grid{grid-template-columns:44px repeat(var(--days),minmax(0,1fr))}.cal-title{font-size:14px;flex:1 1 100%;order:5}}
+
+/* Module cards: today, schedule, this week */
+.module-today{margin:6px 0 2px;font-size:15px;font-weight:600}
+.module-today.today-ok{color:var(--ok)}.module-today.today-bad{color:var(--danger)}.module-today.today-ask{color:var(--warn)}
+.module-schedule{margin:0 0 8px}
+.module-week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:0 0 10px;padding:0;list-style:none}
+.module-week li{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;border:1px solid var(--line);border-radius:var(--radius);font-size:11px}
+.module-week .wk-day{color:var(--muted)}
+.module-week .wk-mark{min-height:16px;font-weight:700}
+.module-week .wk-done{border-color:#4dffb588;color:var(--ok)}
+.module-week .wk-missed{border-color:#ff5d7388;color:var(--danger)}
+.module-week .wk-confirm{border-color:var(--warn);color:var(--warn)}
+.module-week .wk-logged{color:var(--glow)}
+.module-week .wk-open{border-style:dashed}

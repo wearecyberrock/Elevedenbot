@@ -119,7 +119,9 @@ function createApi(options = {}) {
    plans: [{id: 'p-study', type: 'plan', title: 'COMP2140 study block', desc: 'Library', progress: 0, target: 2, unit: 'h', status: 'open', due: now + DAY}]},
   modules: [
    {id: 'pushups', name: 'Push-ups', domain: 'fitness', kind: 'count', unit: 'reps', status: 'active', created_by: 'system', reason: '', widget: 'bar',
-    summary: {today: 10, goal: 20, streak: 3, best: 5, series: series(now, 14, i => (i % 3 ? 15 + i : 0))}},
+    summary: {today: 10, goal: 20, streak: 3, best: 5, series: series(now, 14, i => (i % 3 ? 15 + i : 0))},
+    schedule: 'Every day, by 4am (when your HES day ends)', today_text: 'Today: due by 4:00am tomorrow · 10 of 20 reps so far',
+    week: ['done', 'done', 'missed', 'done', 'confirm', 'missed', 'open'].map((state, i) => ({date: isoDate(now - (6 - i) * DAY), state}))},
    {id: 'stretch', name: 'Stretch', domain: 'fitness', kind: 'boolean', unit: 'day', status: 'active', created_by: 'system', reason: '', widget: 'heatmap',
     summary: {today: 0, streak: 0, best: 4, series: series(now, 28, i => (i % 2))}},
    {id: 'abstain-soda', name: 'No Soda', domain: 'health.food', kind: 'abstain_streak', unit: 'day', status: 'active', created_by: 'agent', reason: "You said you're stopping soda", widget: 'streak',

@@ -229,7 +229,7 @@ test('module renderers draw every widget kind; disable and delete go through the
  try {
   await ready(page); await go(page, 'modules');
   await page.waitForSelector('[data-module="pushups"]');
-  assert.deepEqual(await page.$$eval('#modules-slot [data-widget]', es => es.map(e => e.dataset.widget)), ['bar', 'heatmap', 'streak', 'gauge', 'split', 'quiz', 'checkin', 'bar']);
+  assert.deepEqual((await page.$$eval('#modules-slot [data-widget]', es => es.map(e => e.dataset.widget))).sort(), ['bar', 'bar', 'checkin', 'gauge', 'heatmap', 'quiz', 'split', 'streak'], 'every widget kind is drawn (cards are sorted: daily deadlines first)');
   assert.equal(await page.$$eval('[data-module="pushups"] svg.spark polyline', es => es.length), 1);
   assert.equal(await page.$$eval('[data-module="stretch"] .heat .cell', es => es.length), 28);
   assert.ok(await page.$$eval('[data-module="abstain-soda"] .cell.relapse', es => es.length) >= 1);
@@ -332,6 +332,19 @@ test('a future slot becomes a plan, the phone shows a day, and the sheet filters
 });
 
 test('rejected calendar plan retains its text and never claims Planned', async()=>{const {page}=await fixture({onboarded:true,planError:true,viewport:{width:390,height:844}});try{await ready(page);await go(page,'calendar');await page.waitForSelector('.cal-slot');await page.click('.cal-next');await page.waitForFunction(()=>!!document.querySelector('.cal-slot[aria-label^="Plan something"]'));await page.click('.cal-slot[aria-label^="Plan something"]');await page.waitForSelector('#cal-compose[open]');await page.type('#cal-compose-text','My rejected plan');await page.click('#cal-compose-ok');await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Plan overlaps a class'));assert.equal(await page.$eval('#cal-compose-text',e=>e.value),'My rejected plan');assert.ok(await page.$('#cal-compose[open]'));assert.ok(!(await text(page,'#toast')).includes('Planned:'));}finally{await page.close();}});
+
+test('module cards say today in words, when they are due and this week day by day', async () => {
+ const {page} = await fixture({onboarded: true});
+ try {
+  await ready(page); await go(page, 'modules');
+  await page.waitForSelector('[data-module="pushups"] .module-week');
+  assert.equal(await text(page, '[data-module="pushups"] .module-today'), 'Today: due by 4:00am tomorrow · 10 of 20 reps so far');
+  assert.equal(await text(page, '[data-module="pushups"] .module-schedule'), 'Every day, by 4am (when your HES day ends)');
+  assert.deepEqual(await page.$$eval('[data-module="pushups"] .module-week li', l => l.map(x => x.className)), ['wk-done', 'wk-done', 'wk-missed', 'wk-done', 'wk-confirm', 'wk-missed', 'wk-open']);
+  assert.match(await page.$eval('[data-module="pushups"] .module-week li.wk-missed', x => x.getAttribute('aria-label')), /: missed$/);
+  assert.equal(await page.$eval('#modules-slot', s => s.firstElementChild.dataset.module), 'pushups', 'modules with a daily deadline come first');
+ } finally {await page.close();}
+});
 
 test('guessed quests ask Did you? and failures say why', async () => {
  const {page, calls, state} = await fixture({onboarded: true});

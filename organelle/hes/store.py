@@ -965,6 +965,66 @@ class HesStore:
         return '\n'.join(l.rstrip() for l in lines)
 
     # ---- modules ----
+    def _module_week(self, m, events, tz, today, settings, quests):
+        """When the module is due, this week day by day, and today in words.
+        quests: {(module, day): mission} for daily quests of the last 7 days."""
+        now_day = local(self.clock(), tz).date()
+
+        def at_clock(epoch):
+            t = local(epoch, tz)
+            when = '%d:%02d%s' % ((t.hour % 12) or 12, t.minute, 'am' if t.hour < 12 else 'pm')
+            return when + (' tomorrow' if t.date() > now_day else '')
+        daily_keys = set(settings.get('daily') or ['wake'])
+        has_daily = any(t.get('type') == 'daily' and t.get('key') in daily_keys for t in m.get('missions') or ())
+        if m['id'] == 'wake':
+            schedule = 'Every day, by your wake-up target (%s today)' % M._fmt12(M.wake_target(today, settings))
+        elif m['kind'] == 'abstain_streak':
+            schedule = 'Every day: a clean day counts, a relapse breaks the streak'
+        elif m['id'] == 'class_attendance' and settings.get('classes'):
+            days = sorted({c['day'] for c in settings['classes'] if c.get('day') in M.DAYS}, key=M.DAYS.index)
+            schedule = 'Class days: ' + ', '.join(d.title() for d in days)
+        elif has_daily:
+            schedule = 'Every day, by 4am (when your HES day ends)'
+        else:
+            schedule = 'Whenever you do it (no daily quest)'
+        logged = {}
+        for e in events:
+            if e.get('module') == m['id'] and e.get('status') == 'applied':
+                logged.setdefault(day_of(e['at'], tz), []).append(e)
+        week = []
+        for i in range(6, -1, -1):
+            d = today - timedelta(days=i)
+            q = quests.get((m['id'], d.isoformat()))
+            evs = logged.get(d, [])
+            if q is not None:
+                state = {'done': 'done', 'failed': 'missed', 'confirm': 'confirm'}.get(q['status'], 'open' if d == today else 'missed')
+            elif m['kind'] == 'abstain_streak':
+                state = 'missed' if any(float(e.get('quantity') or 0) <= 0 for e in evs) else ('done' if evs else ('open' if d == today else 'none'))
+            else:
+                state = 'logged' if evs else ('open' if d == today else 'none')
+            week.append(dict(date=d.isoformat(), state=state))
+        q, evs = quests.get((m['id'], today.isoformat())), logged.get(today, [])
+        total = sum(max(0.0, float(e.get('quantity') or 0)) for e in evs)
+        amount = ('%s %s' % (_fmt_q(total), m.get('unit') or '')).strip()
+        if q is not None:
+            if q['status'] == 'done':
+                text = 'Today: done' + (' at ' + at_clock(q['completed_at']) if q.get('completed_at') else '')
+            elif q['status'] == 'failed':
+                text = 'Today: missed (it was due by %s)' % at_clock(q['due']) if q.get('due') else 'Today: missed'
+            elif q['status'] == 'confirm':
+                text = 'Today: waiting for you to confirm on the Quests page'
+            else:
+                text = 'Today: due by %s' % at_clock(q['due']) if q.get('due') else 'Today: not done yet'
+                if q.get('target') and m['id'] != 'wake':
+                    text += ' · %s of %s %s so far' % (_fmt_q(min(total, float(q['target']))), _fmt_q(float(q['target'])), m.get('unit') or '')
+        elif m['kind'] == 'abstain_streak':
+            text = 'Today: relapsed' if any(float(e.get('quantity') or 0) <= 0 for e in evs) else 'Today: clean so far'
+        elif evs:
+            text = 'Today: logged %d time%s (%s)' % (len(evs), '' if len(evs) == 1 else 's', amount)
+        else:
+            text = 'Today: nothing logged yet'
+        return dict(schedule=schedule, week=week, today_text=text)
+
     def _public_module(self, m, events=None, tz=None, today=None):
         out = {k: m.get(k) for k in ('id', 'name', 'domain', 'kind', 'unit', 'status', 'created_by', 'reason', 'desc', 'aliases', 'options', 'goal', 'feeds', 'locked_fields')}
         out['widget'] = m.get('ui', {}).get('widget')
@@ -995,9 +1055,24 @@ class HesStore:
         with self._tx() as db:
             subj = self._onboarded(db, uid)
             tz = self._tz(subj)
+            # Bring today's quests up to date first (as the Quests page does), so "Today" is accurate.
+            self._sync_feed(db, uid, subj, now)
+            self._put_subject(db, uid, subj)
             events = self._events(db, uid, now - 60 * DAY)
             today = day_of(now, tz)
-            return [self._public_module(m, events, tz, today) for m in self._modules(db, uid).values() if not m.get('template')]
+            quests = {}
+            for q in self._mission_rows(db, uid):
+                if q['type'] in ('daily', 'penalty') and q.get('module') and q.get('day', '') >= (today - timedelta(days=6)).isoformat():
+                    if q['type'] == 'daily' or (q['module'], q['day']) not in quests:
+                        quests[(q['module'], q['day'])] = q
+            out = []
+            for m in self._modules(db, uid).values():
+                if m.get('template'):
+                    continue
+                pm = self._public_module(m, events, tz, today)
+                pm.update(self._module_week(m, events, tz, today, subj['settings'], quests))
+                out.append(pm)
+            return out
 
     def set_module_status(self, actor, module_id, status):
         uid = self._identity(actor)

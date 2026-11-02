@@ -644,7 +644,23 @@
   const widget = WIDGETS[m.widget] ? m.widget : WIDGET_BY_KIND[m.kind] || 'generic';
   card.dataset.widget = widget;
   const head = el('div', undefined, 'module-head'); head.append(el('h3', m.name), tag(m.status === 'disabled' ? 'disabled' : 'active', m.status === 'disabled' ? 'st-disabled' : 'st-active'));
-  card.append(head, el('p', [str(m.domain), str(m.kind).replace(/_/g, ' ')].filter(Boolean).join(' · '), 'muted'));
+  card.append(head);
+  // What matters first: today in words, when it is due, and this week day by day.
+  if (m.today_text) card.append(el('p', str(m.today_text), 'module-today today-' + (/done|clean/.test(m.today_text) ? 'ok' : /missed|relapsed/.test(m.today_text) ? 'bad' : /confirm/.test(m.today_text) ? 'ask' : 'open')));
+  if (m.schedule) card.append(el('p', str(m.schedule), 'muted module-schedule'));
+  if (arr(m.week).length) {
+   const strip = el('ol', undefined, 'module-week'); strip.setAttribute('aria-label', 'Last 7 days');
+   const MARK = {done: '✓', missed: '✕', confirm: '?', open: '·', logged: '+', none: ''};
+   const WORD = {done: 'done', missed: 'missed', confirm: 'waiting for you to confirm', open: 'still open', logged: 'logged', none: 'nothing'};
+   for (const w of arr(m.week).filter(isObj)) {
+    const [y, mo, d] = str(w.date).split('-').map(Number), day = new Date(Date.UTC(y, mo - 1, d, 12));
+    const li = el('li', undefined, 'wk-' + str(w.state)); li.title = day.toLocaleDateString([], {timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric'}) + ': ' + (WORD[w.state] || w.state);
+    li.append(el('span', day.toLocaleDateString([], {timeZone: 'UTC', weekday: 'narrow'}), 'wk-day'), el('span', MARK[w.state] || '', 'wk-mark'));
+    li.setAttribute('aria-label', li.title); strip.append(li);
+   }
+   card.append(strip);
+  }
+  card.append(el('p', [str(m.domain), str(m.kind).replace(/_/g, ' ')].filter(Boolean).join(' · '), 'muted'));
   const s = isObj(m.summary) ? m.summary : {};
   card.append((WIDGETS[widget] || genericWidget)(m, s));
   if (m.created_by === 'agent' && m.reason) card.append(el('p', 'Unlocked by agent because ' + str(m.reason), 'reason'));
@@ -667,7 +683,9 @@
  }
  function renderModules() {
   const slot = $('modules-slot'); slot.replaceChildren();
-  for (const m of modulesCache || []) slot.append(moduleCard(m));
+  // Modules with a daily quest first (they have deadlines), then the rest, each group by name.
+  const daily = m => /^Every day|^Class days/.test(str(m.schedule)) ? 0 : 1;
+  for (const m of [...(modulesCache || [])].sort((a, b) => (a.status === 'disabled') - (b.status === 'disabled') || daily(a) - daily(b) || str(a.name).localeCompare(str(b.name)))) slot.append(moduleCard(m));
   if (!(modulesCache || []).length) slot.append(empty('No modules yet. Finish the questionnaire or tell the agent what you want to track.'));
  }
 
