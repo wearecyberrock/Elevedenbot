@@ -125,5 +125,18 @@ class ConfirmTests(StoreCase):
         self.assertIn(('wake', 'You said you did not', '2026-10-27'), [(m['key'], m['fail_reason'], m['day']) for m in failed])
 
 
+class TripleTests(unittest.TestCase):
+    def test_sensor_trackers_do_not_count_toward_log_three_trackers(self):
+        from hes import missions as M
+        mods = {'pushups': {}, 'mood': {}, 'ai_dependency': dict(sensor=True), 'writing': dict(sensor=True)}
+        quest = dict(type='hidden', key='triple', window=[at(2026, 10, 27, 4), at(2026, 11, 3, 4)])
+        day = at(2026, 10, 27, 9)
+        evs = [event(m, 'agent_owner', day + i) for i, m in enumerate(('pushups', 'mood', 'ai_dependency', 'writing'))]
+        self.assertEqual(M.progress(quest, evs, None, mods), 0, 'two of your own trackers and two of the system\'s')
+        evs.append(event('reading' if 'reading' in mods else 'run', 'web', day + 9))
+        mods['run'] = {}
+        self.assertEqual(M.progress(quest, evs, None, mods), 1)
+
+
 if __name__ == '__main__':
     unittest.main()

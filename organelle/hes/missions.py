@@ -204,7 +204,9 @@ def progress(mission, events, tz, modules=None, settings=None):
             d = int((e['at'] - win[0]) // 86400)
             days.setdefault(d, []).append(e)
         if key == 'triple':
-            return 1 if any(len({e.get('module') for e in group if e.get('module')}) >= 3 for group in days.values()) else 0
+            # Trackers the person logs; sensor trackers (writing, AI dependency...) are the system's, not theirs.
+            mine = lambda e: e.get('module') and not (modules or {}).get(e['module'], {}).get('sensor')
+            return 1 if any(len({e['module'] for e in group if mine(e)}) >= 3 for group in days.values()) else 0
         if key == 'centurion':
             return 1 if any(sum(float(e.get('quantity') or 0) for e in group if e.get('module') == 'pushups') >= 100 for group in days.values()) else 0
         if key == 'dawn':
