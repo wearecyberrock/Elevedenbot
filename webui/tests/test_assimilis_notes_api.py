@@ -103,3 +103,15 @@ def test_attachments_are_saved_without_replacing_anything():
     out3, _ = jcall("/api/assimilis/notes/attach?name=page.svg", raw=b"<svg onload=alert(1)>", ctype="application/octet-stream")
     _, _, headers = call("/api/assimilis/notes/file?path=" + urllib.parse.quote(out3["path"]))
     assert headers["Content-Disposition"] == "attachment" and headers["Content-Security-Policy"] == "sandbox"
+
+
+def test_the_notes_page_is_served_for_offline_use():
+    data, status, headers = call("/notes")
+    html = data.decode()
+    assert status == 200 and headers["X-Assimilis-Notes"] == "1" and headers["Content-Type"].startswith("text/html")
+    assert "<title>Assimilis Notes</title>" in html and "__WEBUI_VERSION__" not in html
+    assert 'src="static/assimilis-notes-sync.js?v=' in html
+    manifest = json.loads(call("/manifest.json")[0])
+    assert manifest["shortcuts"][0]["url"] == "./notes?source=pwa"
+    sw = call("/sw.js")[0].decode()
+    assert "importScripts('./static/assimilis-notes-sync.js?v=" in sw and "__WEBUI_VERSION__" not in sw

@@ -16447,6 +16447,23 @@ def handle_get(handler, parsed) -> bool:
             return True
         return j(handler, {"error": "not found"}, status=404)
 
+    if parsed.path in ("/notes", "/notes/"):
+        # Assimilis Notes: a standalone page the service worker keeps for offline use (static/notes.html).
+        from urllib.parse import quote
+        from api.updates import WEBUI_VERSION
+
+        notes_path = (api_config.get_static_root() / "notes.html").resolve()
+        data = notes_path.read_text(encoding="utf-8").replace("__WEBUI_VERSION__", quote(WEBUI_VERSION, safe="")).encode("utf-8")
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/html; charset=utf-8")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("X-Assimilis-Notes", "1")
+        handler.send_header("Content-Length", str(len(data)))
+        _security_headers(handler)
+        handler.end_headers()
+        handler.wfile.write(data)
+        return True
+
     if parsed.path == "/favicon.ico":
         static_root = api_config.get_static_root()
         ico_path = (static_root / "favicon.ico").resolve()

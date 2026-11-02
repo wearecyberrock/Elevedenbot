@@ -16,7 +16,8 @@
   const alive=()=>current===c&&session()===captured&&session()?.session_id===sid&&session()?.workspace===workspace;
   const header=el('header'),heading=el('h2','Memory vault');heading.id='asVaultTitle';
   const done=button('Close',()=>close()),refresh=button('Refresh',()=>{if(busy||loading)return;if(!c.dirty||confirm('Discard changes and reload the vault?'))load();});
-  header.append(heading,refresh,done);
+  const notesLink=el('a','Open Notes (works offline)','as-vault-notes-link');notesLink.href='notes';notesLink.target='_blank';notesLink.rel='noopener';notesLink.dataset.vaultNotes='';
+  header.append(heading,notesLink,refresh,done);
   const intro=el('p','Your workspace notes. Edit here or ask Assimilis to work on these same Markdown files. Saved facts and recall stay in their existing memory store.','as-vault-intro');
   const toolbar=el('div',undefined,'as-vault-toolbar');
   const search=el('input');search.type='search';search.placeholder='Find a note or phrase';search.setAttribute('aria-label','Search vault');

@@ -47,7 +47,7 @@
  function embedNode(path,src,label){
   const name=label||path.split('/').pop();
   if(IMAGE.test(path)){const img=el('img',undefined,'as-notes-image');img.alt=name;img.loading='lazy';img.dataset.notesEmbed=path;Promise.resolve(src).then(u=>{if(u)img.src=u;else img.replaceWith(el('span','Picture not on this device yet: '+name,'as-notes-missing'));});return img;}
-  const a=el('a','📎 '+name,'as-notes-file');a.target='_blank';a.rel='noopener';a.dataset.notesEmbed=path;
+  const a=el('a','File: '+name,'as-notes-file');a.target='_blank';a.rel='noopener';a.dataset.notesEmbed=path;
   Promise.resolve(src).then(u=>{if(u)a.href=u;else{a.removeAttribute('target');a.title='Not on this device yet; it opens when you are online.';}});return a;
  }
  window.AssimilisNotesCore=Object.freeze({resolve,resolveFile,wikiLinks,render,embedNode,IMAGE});

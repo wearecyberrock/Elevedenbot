@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07040a">
+<meta name="assimilis-notes" content="1">
+<meta name="assimilis-version" content="__WEBUI_VERSION__">
+<title>Assimilis Notes</title>
+<link rel="manifest" href="manifest.json?v=install-v2" crossorigin="use-credentials">
+<link rel="icon" href="static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="static/assimilis-notes.css?v=__WEBUI_VERSION__">
+</head>
+<body>
+<div class="nt-app" data-pane="list">
+  <header class="nt-top">
+    <button type="button" class="nt-back" data-notes-show-list aria-label="Show notes list">‹ Notes</button>
+    <h1>Notes</h1>
+    <p class="nt-state" data-notes-state role="status" aria-live="polite">Opening…</p>
+    <button type="button" data-notes-sync>Sync now</button>
+    <a class="nt-chat" href="./" data-notes-chat>Chat</a>
+  </header>
+  <p class="nt-banner" data-notes-banner hidden></p>
+  <div class="nt-body">
+    <aside class="nt-side" aria-label="Notes">
+      <input type="search" data-notes-search placeholder="Search notes" aria-label="Search notes">
+      <form class="nt-new" data-notes-new-form>
+        <input data-notes-new-name maxlength="100" placeholder="New note name" aria-label="New note name">
+        <button type="submit">New</button>
+      </form>
+      <nav class="nt-tree" data-notes-tree></nav>
+    </aside>
+    <main class="nt-main">
+      <div class="nt-notehead">
+        <h2 data-notes-title>Choose a note</h2>
+        <div class="nt-modes" role="group" aria-label="Note view">
+          <button type="button" data-notes-mode="edit">Write</button>
+          <button type="button" data-notes-mode="split">Split</button>
+          <button type="button" data-notes-mode="read">Read</button>
+        </div>
+        <button type="button" data-notes-insert disabled>Insert file</button>
+        <input type="file" data-notes-file multiple hidden>
+      </div>
+      <p class="nt-notestate" data-notes-notestate></p>
+      <div class="nt-panes">
+        <textarea data-notes-editor aria-label="Note text" spellcheck="true" disabled placeholder="Choose a note, or make a new one."></textarea>
+        <article class="nt-preview" data-notes-preview aria-label="Note preview"></article>
+      </div>
+      <section class="nt-backlinks" data-notes-backlinks></section>
+    </main>
+  </div>
+</div>
+<script src="static/assimilis-notes-core.js?v=__WEBUI_VERSION__"></script>
+<script src="static/assimilis-notes-sync.js?v=__WEBUI_VERSION__"></script>
+<script src="static/assimilis-notes.js?v=__WEBUI_VERSION__"></script>
+</body>
+</html>

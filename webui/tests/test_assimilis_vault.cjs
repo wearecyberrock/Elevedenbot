@@ -53,7 +53,7 @@ test('pictures embed inline, PDFs open as links, and Insert file adds ![[name]] 
  await p.click('[data-vault-note="assimilis-memory/School.md"]');await p.waitForSelector('[data-vault-preview] img');
  assert.match(await p.$eval('[data-vault-preview] img',i=>i.src),/api\/assimilis\/notes\/file\?session_id=one&path=attachments%2FPasted\+image\+1\.png/);
  await p.waitForFunction(()=>document.querySelector('[data-vault-preview] img').naturalWidth===1);
- assert.equal(await p.$eval('[data-vault-preview] a.as-notes-file',a=>[a.textContent,a.target].join()),'📎 Lecture0.pdf,_blank');
+ assert.equal(await p.$eval('[data-vault-preview] a.as-notes-file',a=>[a.textContent,a.target].join()),'File: Lecture0.pdf,_blank');
  assert.match(await p.$eval('[data-vault-preview]',e=>e.textContent),/Missing file: Nope\.png/);
  await p.$eval('[data-vault-editor]',e=>{e.focus();e.setSelectionRange(9,9);});
  const input=await p.$('[data-vault-file-input]');const tmp=require('node:os').tmpdir()+'/Board photo.png';fs.writeFileSync(tmp,Buffer.from('abc'));
