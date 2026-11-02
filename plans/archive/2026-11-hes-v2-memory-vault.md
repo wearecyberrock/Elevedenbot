@@ -120,10 +120,22 @@ Blocked by: none
 ## Progress
 | Phase | Status |
 | --- | --- |
-| 1 HES truth | done 2026-11-02 |
-| 2 Alerts | planned |
-| 3 Calendar/Sheet | planned |
-| 4 Modules | planned |
-| 5 Money adviser | planned |
-| 6 Library skills | planned |
-| 7 Memory vault | planned |
+| 1 HES truth | done, live 63c4f714 / fbc08b2f |
+| 2 Alerts | done, live 9ed9d854 (Assimilis WebUI agent) |
+| 3 Calendar/Sheet | done, live 667cb84c |
+| 4 Modules | done, live 667cb84c |
+| 5 Money adviser | done, live 667cb84c |
+| 6 Library skills | done, live aa817f3d |
+| 7 Memory vault | done, live aa817f3d |
+
+## Execution record (2026-11-02)
+- Shipped in order above; main merged at c484fc45.
+- The Assimilis WebUI agent took over after Phase 1, shipped Phase 2, and left partial money, vault
+  and library work when its AI provider ran out (Codex usage limit, every fallback exhausted). Claude
+  Code integrated that work unchanged (197cbf24), then finished Phases 4-7.
+- Deviations: Calendar is the first tab but Status stays the landing view; the vault edits notes
+  (agent's editor) and shows memory facts read-only (edits stay on the Memory page); zipped skills are
+  not unpacked (install a folder); money advice runs through the person's own agent, never the
+  accounts service.
+- Evidence: deploy gate passed for each deploy; HES unit, link, money, calendar suites; 81 browser tests
+  on the merged tree; WebUI pytest for the installer and facts route.
