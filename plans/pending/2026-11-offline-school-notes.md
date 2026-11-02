@@ -103,6 +103,8 @@ Blocked by: 2–5.
 | Laptop | Windows | Your answer |
 | Base code | Our own plain JavaScript, Obsidian-format files | Obsidian is closed-source; React adds a build step the app doesn't have |
 | Branch base | Live, not main | main has 41 commits that are not live |
+| Obsidian plugins (2026-11-02, added) | Real Obsidian app + Syncthing; no plugin runtime in Notes | Your choice: every plugin works offline today; Obsidian's app code is closed, only its plugin API is MIT |
+| Notes in memory (added) | Memory recalls passages from all vault notes; never kept as facts | Your choice: "when connected it loads into memory" |
 
 ## Not yet specified
 - 4.3: client accounts open the app under `/session/…` on the same web address, so the device store must be
@@ -120,9 +122,10 @@ Blocked by: 2–5.
 ## Progress
 | Phase | Status |
 | --- | --- |
-| 1 School vault | done 2026-11-02: 177 files copied into /root/workspace/assimilis-memory, checksums identical, nothing overwritten |
-| 2 Sync API | done (6c488c8a) |
-| 3 Insert documents | done (f33667e8) |
-| 4 Offline Notes | done (ec77b554) |
-| 5 Syncthing | server done: assimilis-notes-sync.service, folder assimilis-notes; waiting on device IDs |
-| 6 Release | in progress |
+| 1 School vault | done: 177 files copied into /root/workspace/assimilis-memory, checksums identical |
+| 2 Sync API | done, live 24df41cd |
+| 3 Insert documents | done, live 24df41cd |
+| 4 Offline Notes | done, live 24df41cd |
+| 5 Syncthing | server done (assimilis-notes-sync.service, folder assimilis-notes); waiting on your device IDs |
+| 7 Notes in memory (added) | done, live d4922934; owner agent restarted |
+| 6 Release check | waiting on you: airplane-mode test on the phone, and pairing |
