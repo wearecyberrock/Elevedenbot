@@ -180,6 +180,7 @@ function createApi(options = {}) {
    if (head === 'log' && parts[1]) {
     state.polls++;
     if (state.polls < 2) return {status: 200, data: {pending: {id: parts[1], status: 'running'}}};
+    if (parts[1] === 'adv1') return {status: 200, data: {pending: {id: 'adv1', status: 'done', result: {reply: 'Summary: food is your biggest cost.\n1. Cut takeout to J$8,000 a month.\n2. A refurbished laptop is about J$95,000 at Hi-Tech.'}}}};
     return {status: 200, data: {pending: {id: parts[1], status: 'done', result: {parsed: true, applied: [], ack: '[HES] Logged: studied 2 h · Focus +0.4'}}}};
    }
    const readers = {modules: 'modules', missions: 'missions', abilities: 'abilities', backlog: 'backlog', settings: 'settings'};
@@ -203,6 +204,7 @@ function createApi(options = {}) {
     return {status: 202, data: {pending: 'p1'}};
    }
    if (path === 'hes/settings') {if(state.settingsError)return {status:503,data:{error:'Fixture settings save failed'}};Object.assign(state.settings, body || {}); if (body && body.money) {state.money.budgets = body.money.budgets || {}; for (const r of state.money.summary.by_category) {r.budget = state.money.budgets[r.category] || null; r.pct = r.budget ? Math.round(100 * r.spent / r.budget) : null;}} return {status: 200, data: {settings: state.settings}};}
+   if (path === 'hes/money/advice') {state.adviceAsked = body; return {status: 202, data: {pending: 'adv1'}};}
    if (path === 'hes/money-goals') {if(options.moneyGoalError)return {status:503,data:{error:'Goal save unavailable'}};const goal={...body,id:'fixture-goal',remaining:'120000.00',monthly:'20000.00',payments:6,overdue:false};state.money.goals=[...(state.money.goals||[]),goal];return {status:201,data:{goal}};}
    if (path === 'hes/money') {
     const e = {id: 'm' + (state.money.entries.length + 1), at: now, direction: body.direction, amount: body.amount, currency: body.currency, amount_jmd: body.amount, category: body.category, label: body.category, merchant: body.merchant || null, items: [], source: 'manual', status: 'applied'};

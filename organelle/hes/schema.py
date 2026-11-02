@@ -23,7 +23,7 @@ ID_RE = re.compile(r'^[a-z][a-z0-9_-]{1,39}$')
 DOMAIN_RE = re.compile(r'^[a-z][a-z0-9_.]{0,39}$')
 DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 OPS = ('log_event', 'define_tracker', 'propose_mission', 'plan', 'checkin', 'quiz_result', 'add_backlog',
-       'query_stats', 'ai.request', 'money', 'budget', 'query_money')
+       'query_stats', 'ai.request', 'money', 'budget', 'query_money', 'money_goal')
 MONEY_FIELDS = ('direction', 'amount', 'currency', 'category', 'merchant', 'items', 'method', 'note', 'at', 'confidence')
 SYSTEM_OPS = ('adjust_target', 'set_flag', 'assess')
 FORBIDDEN = {'baseline', 'baselines', 'stats', 'stat_value', 'set_stat', 'xp', 'level', 'ap', 'coins', 'power', 'rank'}
@@ -342,6 +342,12 @@ def validate_op(op, source):
         if o['category'] == 'savings' or (o['category'] == 'other' and str(op.get('category')).lower() != 'other'):
             raise ValueError('Unknown budget category')
         o['amount'] = number(op.get('amount'), 0, 1e8, 'budget amount')
+    elif name == 'money_goal':
+        # A savings goal the person texted ("save 150000 for a laptop by March"); validated again in the store.
+        for key in ('title', 'target', 'currency', 'due'):
+            if key not in op:
+                raise ValueError('money_goal needs title, target, currency and due')
+        o.update(title=op['title'], target=op['target'], saved=op.get('saved', 0), currency=op['currency'], due=op['due'])
     elif name == 'query_money':
         if op.get('month') is not None:
             if not isinstance(op['month'], str) or not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])', op['month']):

@@ -6,6 +6,12 @@ Adds a confirmed-entry monthly report with original-currency income, spending, r
 
 The UI checks current server identity before goal mutations and then reads the exact saved/deleted goal list before announcing success. Failed saves retain form fields. Adviser interaction is explicitly a draft handoff into the person's existing HES Log, preserving any existing draft. It does not itself submit a model request or schedule/send a report. The person reviews and sends the request through the existing own-agent route. The accounts service makes no model calls.
 
-Not implemented in this slice: automatic weekly reports, recurring-charge inference, unusual-spend analysis, cheaper-shop research, editable saved progress on an existing goal, financial advice generated directly inside Money, or bank reconciliation. Existing budget bars remain available. These exclusions mean this is a useful report/goals slice, not completion of every Phase 5 acceptance item.
+Added after the first slice (2026-11-02):
+- Accountant findings (`money.insights`, no model): recurring charges (same merchant, similar amount, two or more months), unusual spends (3x the category median, with enough history) and category trends (30%+ on last month).
+- Adviser: `POST /v1/hes/money/advice` builds a brief from this month's totals, findings, budgets and goals (no individual purchases) and sends it to the person's own agent, which answers with recommendations and cheaper options (using its web tools when it has them). The last five answers are kept in `money.advice`. The accounts service still makes no model calls.
+- Weekly report: every Monday from 08:00 a one-line summary of last week goes out through all alert channels (once a week).
+- Goals by text: the agent can create a goal with the `money_goal` op when the person says they want to save for or buy something.
+
+Still not implemented: editable saved progress on an existing goal and bank reconciliation.
 
 Tests cover decimal currency separation, no-income rate, goal arithmetic, validation, persistence after later HES activity, actor isolation including HTTP routes, readback, save error drafts, and blocking stale-account submission. UI and native backend fixtures are separate from physical account delivery or real financial-adviser inference.

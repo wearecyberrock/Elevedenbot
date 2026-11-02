@@ -371,3 +371,7 @@ button.cal-item{position:absolute;display:flex;flex-direction:row;flex-wrap:wrap
 .module-week .wk-confirm{border-color:var(--warn);color:var(--warn)}
 .module-week .wk-logged{color:var(--glow)}
 .module-week .wk-open{border-style:dashed}
+
+.money-findings ul{margin:0 0 10px}
+.money-adviser textarea{min-height:70px;margin-bottom:8px}
+.advice-text{white-space:pre-line}

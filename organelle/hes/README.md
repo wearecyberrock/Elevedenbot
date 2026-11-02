@@ -142,10 +142,13 @@ Design plan: `PLAN.md` (approved; start there). Build status and what is left: `
 | POST `redeem` | `{item}` | `{result}` |
 | GET `backlog` | | `{backlog}` |
 | POST `backlog/<id>/approve` | | `{item}` |
-| GET `money?month=YYYY-MM&q=&category=` | | `{money:{summary, entries, budgets, usd_rate, categories}}` |
+| GET `money?month=YYYY-MM&q=&category=` | | `{money:{summary, report, goals, insights, advice, entries, budgets, usd_rate, categories}}` |
 | POST `money` | `{amount, direction?, currency?, category?, merchant?, items?, method?, note?, at?}` | 201 `{result:{entry, ack}}` |
 | POST `money/<id>` | patch of the same fields, or `{status:"applied"}` to confirm | `{entry}` |
 | DELETE `money/<id>` | | `{deleted:true}` |
+| POST `money-goals` | `{title, target, saved, currency, due}` | 201 `{goal}` with its monthly plan |
+| DELETE `money-goals/<id>` | | `{deleted:true}` |
+| POST `money/advice` | `{question?}` | 202 `{pending}`: the person's own agent answers as accountant and adviser (poll `log/<id>`; the answer is kept in `money.advice`) |
 | GET `settings` | | `{settings}` |
 | POST `settings` | patch | `{settings}` |
 | GET `export` | | `{export}` |

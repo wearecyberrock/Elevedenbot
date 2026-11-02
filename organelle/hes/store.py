@@ -699,6 +699,10 @@ class HesStore:
             notes.append('Budget set: %s %s a month' % (MO.LABELS[o['category']], MO.fmt(o['amount'])) if o['amount']
                          else 'Budget removed: ' + MO.LABELS[o['category']])
             return dict(op=name, category=o['category'], amount=o['amount'])
+        if name == 'money_goal':
+            plan = self._money_goal_insert(subj, {k: o[k] for k in ('title', 'target', 'saved', 'currency', 'due')}, now)
+            notes.append('Savings goal: %s, %s %s a month until %s' % (plan['title'], plan['currency'], plan['monthly'], plan['due']))
+            return dict(op=name, goal=plan)
         if name == 'query_money':
             first = date(int(o['month'][:4]), int(o['month'][5:]), 1) if o.get('month') else MO.month_of(now, tz)
             rows, summ = self._money_month(db, uid, subj, first, now)
@@ -1907,23 +1911,86 @@ class HesStore:
             tail = 'spent this month %s' % MO.fmt(s['spent'])
         return 'Spent %s · %s · %s' % (money, what, tail)
 
+    def _money_findings(self, db, uid, subj, first, now):
+        """The accountant's findings for a month: recurring charges, unusual spends and category trends."""
+        from . import money_planning as MP
+        tz = self._tz(subj)
+        lo, hi = MO.month_range(first, tz)
+        plo, phi = MO.month_range(MO.previous_month(first), tz)
+        def annotate(rows):
+            for e in rows:
+                e['month'] = local(e['at'], tz).strftime('%Y-%m')
+            return rows
+        recent = annotate(self._money_rows(db, uid, min(lo, now - 90 * DAY), min(hi, now + 1), ('applied',)))
+        return MP.insights(recent, annotate(self._money_rows(db, uid, lo, hi, ('applied',))),
+                           annotate(self._money_rows(db, uid, plo, phi, ('applied',))), MO.LABELS, MO.fmt)
+
+    def _money_goal_insert(self, subj, data, now):
+        from . import money_planning as MP
+        today = local(now, self._tz(subj)).date()
+        goal = MP.validate_goal(data, today)
+        state = subj.setdefault('state', {})
+        goals = list(state.get('financial_goals') or [])
+        if len(goals) >= 20:
+            raise ValueError('Keep at most 20 financial goals')
+        goal.update(id=uuid.uuid4().hex[:16])
+        goals.append(goal)
+        state['financial_goals'] = goals
+        return MP.goal_plan(goal, today)
+
+    def money_advice_prompt(self, actor, question=''):
+        """What the person's own agent gets when they ask the adviser: this month's figures, findings, budgets and
+        goals (no raw entries), their question, and how to answer."""
+        from . import money_planning as MP
+        uid = self._identity(actor)
+        if not isinstance(question, str) or len(question) > 500:
+            raise ValueError('Ask in at most 500 characters')
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            tz = self._tz(subj)
+            first = MO.month_of(now, tz)
+            rows, s = self._money_month(db, uid, subj, first, now)
+            report = MP.report(rows)
+            goals = [MP.goal_plan(g, local(now, tz).date()) for g in (subj.get('state', {}).get('financial_goals') or [])]
+            findings = self._money_findings(db, uid, subj, first, now)
+            _, budgets = self._money_conf(subj)
+        lines = ['Act as my accountant and financial adviser. Figures are from my HES money ledger for %s (confirmed entries).' % first.strftime('%B %Y')]
+        for cur, row in report['currencies'].items():
+            lines.append('%s: income %s, spending %s, to savings %s, left %s, subscriptions %s. By category: %s.' % (
+                cur, row['income'], row['spent'], row['savings_transfers'], row['remaining'], row['subscriptions'],
+                ', '.join('%s %s' % (MO.LABELS.get(k, k), v) for k, v in row['categories'].items()) or 'none'))
+        if budgets:
+            lines.append('Monthly budgets: ' + ', '.join('%s %s' % (MO.LABELS.get(k, k), MO.fmt(v)) for k, v in sorted(budgets.items())) + '.')
+        lines += ['Finding: ' + f['text'] for f in findings]
+        lines += ['Goal "%s": %s %s, saved %s, due %s, needs %s a month.' % (g['title'], g['currency'], g['target'], g['saved'], g['due'], g['monthly']) for g in goals]
+        lines.append('My question: ' + (question.strip() or 'How am I doing, and what should I change this month?'))
+        lines.append('Answer in plain text, under 300 words: a one-line summary, then up to 5 specific recommendations with amounts. '
+                     'If I mention something I want to buy, suggest cheaper options with real prices and where to buy (search the web if you can). '
+                     'Say for each goal whether I am on track. Use only these figures; do not log anything.')
+        return '\n'.join(lines)
+
+    def money_advice_save(self, user_id, question, reply):
+        """Trusted: keep the adviser's latest answers (5) so the Money page can show them again."""
+        if not self._allowed(user_id) or not isinstance(reply, str) or not reply.strip():
+            return
+        with self._tx() as db:
+            subj = self._subject(db, user_id)
+            if not subj:
+                return
+            state = subj.setdefault('state', {})
+            state['money_advice'] = (list(state.get('money_advice') or []) + [dict(at=self.clock(), question=(question or '')[:500], reply=reply.strip()[:3500])])[-5:]
+            self._put_subject(db, user_id, subj)
+
     def money_goal_add(self, actor, data):
         from . import money_planning as MP
         uid = self._identity(actor)
         now = self.clock()
         with self._tx() as db:
             subj = self._onboarded(db, uid)
-            today = local(now, self._tz(subj)).date()
-            goal = MP.validate_goal(data, today)
-            state = subj.setdefault('state', {})
-            goals = list(state.get('financial_goals') or [])
-            if len(goals) >= 20:
-                raise ValueError('Keep at most 20 financial goals')
-            goal.update(id=uuid.uuid4().hex[:16])
-            goals.append(goal)
-            state['financial_goals'] = goals
+            plan = self._money_goal_insert(subj, data, now)
             self._put_subject(db, uid, subj)
-            return MP.goal_plan(goal, today)
+            return plan
 
     def money_goal_delete(self, actor, goal_id):
         uid = self._identity(actor)
@@ -1953,13 +2020,15 @@ class HesStore:
             from . import money_planning as MP
             report = MP.report(rows)
             goals = [MP.goal_plan(g, local(now, tz).date()) for g in (subj.get('state', {}).get('financial_goals') or [])]
+            findings = self._money_findings(db, uid, subj, first, now)
+            advice = list(reversed(subj.get('state', {}).get('money_advice') or []))[:5]
             if category is not None:
                 rows = [e for e in rows if e['category'] == category]
             if q:
                 want = q.strip().lower()[:60]
                 rows = [e for e in rows if want in ' '.join([e.get('merchant') or '', e.get('note') or ''] + [i['name'] for i in e['items']]).lower()]
             rate, budgets = self._money_conf(subj)
-            return dict(summary=s, report=report, goals=goals, entries=[self._public_money(e) for e in rows[:500]], budgets=budgets, usd_rate=rate,
+            return dict(summary=s, report=report, goals=goals, insights=findings, advice=advice, entries=[self._public_money(e) for e in rows[:500]], budgets=budgets, usd_rate=rate,
                         categories=[dict(id=c, label=MO.LABELS[c], direction='out') for c in MO.OUT] +
                                    [dict(id=c, label=MO.LABELS[c], direction='in') for c in MO.IN])
 
@@ -2122,13 +2191,13 @@ class HesStore:
         return sum(1 for i in range(7) if start + timedelta(days=i) < today and start + timedelta(days=i) not in spent)
 
     def _money_pings(self, db, uid, subj, now):
+        out = self._money_week_ping(db, uid, subj, now)
         _, budgets = self._money_conf(subj)
         if not budgets:
-            return []
+            return out
         tz = self._tz(subj)
         first = MO.month_of(now, tz)
         _, s = self._money_month(db, uid, subj, first, now)
-        out = []
         month = first.strftime('%Y-%m')
         for r in s['by_category']:
             if not r['budget'] or r['pct'] is None or r['pct'] < 80:
@@ -2140,6 +2209,24 @@ class HesStore:
                 (r['label'], MO.fmt(r['spent']), MO.fmt(r['budget'])) + (() if level == 100 else (r['pct'], s['days_left'])))
             out.append(('budget', 'budget:%s:%s:%d' % (r['category'], month, level), text))
         return out
+
+    def _money_week_ping(self, db, uid, subj, now):
+        """Monday from 08:00: last week's money in one line, through every alert channel. Once a week."""
+        from . import money_planning as MP
+        tz = self._tz(subj)
+        t = local(now, tz)
+        if t.weekday() != 0 or t.hour < 8:
+            return []
+        monday = t.date()
+        key = 'money-week:' + monday.isoformat()
+        if db.execute('SELECT 1 FROM notifications WHERE user_id=? AND key=?', (uid, key)).fetchone():
+            return []
+        from datetime import datetime, time as dtime
+        lo = datetime.combine(monday - timedelta(days=7), dtime(0, 0), tzinfo=tz).timestamp()
+        hi = datetime.combine(monday, dtime(0, 0), tzinfo=tz).timestamp()
+        goals = [MP.goal_plan(g, monday) for g in (subj.get('state', {}).get('financial_goals') or [])]
+        text = MP.weekly_text(self._money_rows(db, uid, lo, hi, ('applied',)), MO.fmt, MO.LABELS, goals)
+        return [('money_week', key, text)] if text else []
 
     # ---- agent context and status window ----
     def prompt_context(self, actor):

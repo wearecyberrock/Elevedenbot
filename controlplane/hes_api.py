@@ -155,6 +155,14 @@ class HesRoutes:
                 if self.link:
                     self.link.hes_backlog_approved(actor, approved)
                 return 200, {'item': approved}
+        if method == 'POST' and parts == ['money', 'advice']:
+            # The person's own agent answers as accountant and adviser; the accounts service only builds the brief.
+            _only(body, {'question'})
+            if self.link is None:
+                return 404, {'error': 'adviser_unavailable'}
+            question = body.get('question') or ''
+            prompt = hes.money_advice_prompt(actor, question)
+            return 202, {'pending': self.link.hes_free_text(actor, prompt, on_done=lambda reply: hes.money_advice_save(actor['id'], question, reply))}
         if len(parts) == 2 and head == 'money-goals' and method == 'DELETE':
             return 200, hes.money_goal_delete(actor, _id(parts[1]))
         if len(parts) == 2 and head == 'money':

@@ -1135,8 +1135,9 @@ class LinkService:
             return None
         return answer if answer.startswith(HES_MARK) else HES_MARK + answer
 
-    def hes_free_text(self, actor, text):
-        """A web log the parser could not read: the person's own agent reads it in the background."""
+    def hes_free_text(self, actor, text, on_done=None):
+        """A web log the parser could not read: the person's own agent reads it in the background.
+        on_done(reply) runs once the agent has answered (the money adviser saves its answer this way)."""
         user = self.store.user(actor['id'])
         with self.hes_lock:
             now = time.time()
@@ -1151,6 +1152,11 @@ class LinkService:
             with self.hes_lock:
                 if req in self.hes_jobs:
                     self.hes_jobs[req].update(status='done', result=dict(reply=reply[:3500]))
+            if on_done:
+                try:
+                    on_done(reply)
+                except Exception:
+                    log.exception('HES job follow-up failed')
 
         def run():
             try:

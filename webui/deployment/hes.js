@@ -915,9 +915,36 @@
   const currency=el('select');currency.id='goal-currency';currency.setAttribute('aria-label','Goal currency');for(const v of ['JMD','USD']){const o=el('option',v);o.value=v;currency.append(o);}form.append(currency);
   const save=el('button','Save savings goal','primary');save.id='goal-save';save.type='submit';form.append(save);
   form.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;try{await check();const payload=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()]));payload.currency=currency.value;const result=await api('hes/money-goals','POST',payload);const fresh=(await api('hes/money?month='+id(moneyMonth))).money;if(!alive())return;if(!result.goal?.id||!arr(fresh?.goals).some(g=>g.id===result.goal.id))throw Error('Goal save could not be verified. Keep your draft.');moneyData=fresh;renderMoney();toast('Savings goal saved.');}catch(error){if(alive())status.textContent=error.message;}finally{save.disabled=false;}});
-  const advice=el('section');advice.append(el('h3','Ask your own agent'),el('p','Draft a question for your own agent to review your HES money and goals. Review and send it in Log. Nothing is sent automatically.','muted'));
-  const question=el('textarea');question.id='money-advice-question';question.setAttribute('aria-label','Question for your financial adviser');question.maxLength=1000;
-  const draftQuestion=button('Draft adviser question','small');draftQuestion.addEventListener('click',async()=>{try{await check();const draft=$('log-text');draft.value=(draft.value?draft.value+'\n\n':'')+'Review my own HES money report and financial goals. Explain practical savings options and any limits in the logged data. Advice only: do not change records, spend money, schedule messages or contact anyone. My question: '+question.value.trim();show('log');draft.focus();}catch(error){if(alive())status.textContent=error.message;}});advice.append(question,draftQuestion);
+  // The accountant's findings (from the ledger, no model) and the adviser (your own agent).
+  const findings=el('section',undefined,'money-findings');findings.id='money-findings';findings.append(el('h3','What the accountant sees'));
+  const fl=el('ul',undefined,'feed');for(const f of arr(data.insights).filter(isObj)){const li=el('li',str(f.text));li.dataset.kind=str(f.kind);fl.append(li);}
+  findings.append(fl.children.length?fl:empty('Nothing stands out yet. Findings appear as your ledger grows: repeat charges, unusual spends and big changes.'));
+  box.append(findings);
+  const advice=el('section',undefined,'money-adviser');advice.id='money-adviser';
+  advice.append(el('h3','Ask the adviser'),el('p','Your own agent reads this month\'s totals, findings, budgets and goals (not each purchase) and answers with recommendations. Ask about something you want to buy to get cheaper options.','muted'));
+  const question=el('textarea');question.id='money-advice-question';question.setAttribute('aria-label','Question for your financial adviser');question.maxLength=500;question.placeholder='e.g. I want a laptop for J$150,000 by March. Is there a cheaper option?';
+  const ask=button('Ask the adviser','primary small');ask.id='money-advice-ask';
+  const answer=el('div',undefined,'money-advice-answer');answer.id='money-advice-answer';answer.setAttribute('aria-live','polite');
+  const past=el('div',undefined,'money-advice-past');
+  for(const a of arr(data.advice).filter(isObj)){const item=el('article',undefined,'win pad');item.append(el('p',(a.question?'You asked: '+str(a.question):'You asked for a general review')+' · '+when(num(a.at)),'muted'),el('p',str(a.reply),'advice-text'));past.append(item);}
+  ask.addEventListener('click',async()=>{
+   ask.disabled=true;answer.replaceChildren(el('p','Asking your agent. This can take a minute.','muted'));
+   try{
+    await check();
+    const {pending}=await api('hes/money/advice','POST',question.value.trim()?{question:question.value.trim()}:{});
+    const deadline=Date.now()+180000;
+    while(Date.now()<deadline){
+     await new Promise(r=>setTimeout(r,2500));
+     if(!alive())return;
+     const p=(await api('hes/log/'+id(pending))).pending;
+     if(isObj(p)&&p.status==='done'){answer.replaceChildren(el('h4','Adviser'),el('p',str(p.result&&p.result.reply,'No answer came back.'),'advice-text'));question.value='';return;}
+     if(isObj(p)&&p.status==='failed'){answer.replaceChildren(el('p','Your agent could not answer right now. Try again later.','warn-line'));return;}
+    }
+    answer.replaceChildren(el('p','Still thinking. The answer will show here next time you open Money.','muted'));
+   }catch(error){if(alive())answer.replaceChildren(el('p',error.message||'Could not ask the adviser.','warn-line'));}
+   finally{ask.disabled=false;}
+  });
+  advice.append(question,ask,answer);if(past.children.length)advice.append(el('h4','Earlier answers'),past);
   box.append(goals,form,status,advice);head.append(box);
  }
  function renderMoney() {

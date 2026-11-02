@@ -478,7 +478,23 @@ test('settings send only changed keys; delete-all needs DELETE typed; re-take po
 test('money planning report and explicit goal save preserve decimal inputs and drafts on error',async()=>{const {page,state,calls}=await fixture({onboarded:true,moneyGoalError:true});try{state.money.report={currencies:{USD:{income:'100.00',spent:'0.30',savings_transfers:'10.00',remaining:'89.70',subscriptions:'0.00',savings_rate:'10.00'}},note:'Confirmed entries only'};await ready(page);await go(page,'money');await page.waitForSelector('#money-goal-form');assert.match(await text(page,'#money-planning-report'),/USD[\s\S]*0.30/);await page.type('#goal-title','Laptop');await page.type('#goal-target','150000.00');await setValue(page,'#goal-saved','30000.00');await setValue(page,'#goal-due','2027-03-31');await page.click('#goal-save');await page.waitForFunction(()=>document.querySelector('#money-planning-status').textContent.includes('Goal save unavailable'));assert.equal(await page.$eval('#goal-target',e=>e.value),'150000.00');const call=calls.find(c=>c.path==='hes/money-goals');assert.equal(call.body.target,'150000.00');assert.equal(call.body.saved,'30000.00');assert.equal(call.body.currency,'JMD');}finally{await page.close();}});
 
 test('money goal success is read back and an account switch blocks a stale financial draft',async()=>{const {page,state,calls}=await fixture({onboarded:true});try{await ready(page);await go(page,'money');await page.waitForSelector('#goal-title');await setValue(page,'#goal-title','Laptop');await setValue(page,'#goal-target','150000.00');await setValue(page,'#goal-saved','30000.00');await setValue(page,'#goal-due','2027-03-31');await page.click('#goal-save');await page.waitForSelector('[data-money-goal="fixture-goal"]');assert.match(await text(page,'#money-goals'),/20000.00/);await setValue(page,'#goal-title','Second goal');await setValue(page,'#goal-target','20.00');await setValue(page,'#goal-due','2027-03-31');state.user={...state.user,username:'another-person',tenant_id:'another-tenant'};await page.click('#goal-save');await page.waitForFunction(()=>document.querySelector('#money-planning-status').textContent.includes('Account changed'));assert.equal(calls.filter(c=>c.path==='hes/money-goals').length,1);}finally{await page.close();}});
-test('adviser question goes to an editable existing Log draft without submitting it',async()=>{const {page,calls}=await fixture({onboarded:true});try{await ready(page);await go(page,'money');await page.waitForSelector('#money-advice-question');await page.type('#money-advice-question','How can I save for the laptop?');await setValue(page,'#log-text','Existing draft');await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Draft adviser question').click());await page.waitForFunction(()=>document.body.dataset.view==='log');assert.match(await page.$eval('#log-text',e=>e.value),/^Existing draft[\s\S]*How can I save for the laptop/);assert.equal(calls.filter(c=>c.method==='POST'&&c.path==='hes/log').length,0);}finally{await page.close();}});
+test('money shows the accountant findings and the adviser answers a question', async () => {
+ const {page, calls, state} = await fixture({onboarded: true});
+ try {
+  state.money.insights = [{kind: 'recurring', text: 'Recurring: Netflix about J$1,200 a month. Still using it?'}, {kind: 'unusual', text: 'Unusual: J$5,000 at Island Grill is 5x your usual Food & eating out spend.'}];
+  state.money.advice = [{at: Math.floor(Date.now() / 1000) - 86400, question: 'How am I doing?', reply: 'You are on track.'}];
+  await ready(page); await go(page, 'money');
+  await page.waitForSelector('#money-findings li');
+  assert.deepEqual(await page.$$eval('#money-findings li', l => l.map(x => x.dataset.kind)), ['recurring', 'unusual']);
+  assert.match(await text(page, '#money-adviser'), /Earlier answers[\s\S]*You are on track/);
+  await page.type('#money-advice-question', 'I want a laptop for J$150,000. Cheaper option?');
+  await page.click('#money-advice-ask');
+  await page.waitForFunction(() => document.querySelector('#money-advice-answer').textContent.includes('refurbished laptop'), {timeout: 9000});
+  assert.deepEqual(calls.find(c => c.path === 'hes/money/advice').body, {question: 'I want a laptop for J$150,000. Cheaper option?'});
+  assert.equal(await page.$eval('#money-advice-question', e => e.value), '', 'the question clears once answered');
+  assert.match(await page.$eval('#money-advice-answer .advice-text', e => getComputedStyle(e).whiteSpace), /pre-line/);
+ } finally {await page.close();}
+});
 
 test('money tab: summary, budget bars, confirm an import, add an entry, set a budget', async () => {
  const {page, calls} = await fixture({onboarded: true});
