@@ -17346,6 +17346,12 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path == "/api/assimilis/memory-facts":
         return _handle_assimilis_memory_facts(handler)
 
+    if parsed.path == "/api/assimilis/notes/index":
+        return _handle_notes_index(handler)
+
+    if parsed.path == "/api/assimilis/notes/file":
+        return _handle_notes_file(handler, parsed)
+
     if parsed.path == "/api/skills/usage":
         from api.skill_usage import read_skill_usage
         raw = read_skill_usage(_active_skills_dir())
@@ -17892,6 +17898,8 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path == "/api/upload":
         return handle_upload(handler)
+    if parsed.path == "/api/assimilis/notes/attach":
+        return _handle_notes_attach(handler, parsed)
     if parsed.path == "/api/upload/extract":
         return handle_upload_extract(handler)
     if parsed.path == "/api/workspace/upload":
@@ -19848,6 +19856,9 @@ def handle_post(handler, parsed) -> bool:
     # ── Skills (POST) ──
     if parsed.path == "/api/skills/save":
         return _handle_skill_save(handler, body)
+
+    if parsed.path == "/api/assimilis/notes/save":
+        return _handle_notes_save(handler, body)
 
     if parsed.path == "/api/assimilis/library/install-skill":
         return _handle_library_skill_install(handler, body)
@@ -33609,6 +33620,90 @@ def _handle_skill_save(handler, body):
     skill_file.write_text(body["content"], encoding="utf-8")
     _SKILLS_STATS_CACHE.clear()
     return j(handler, {"ok": True, "name": skill_name, "path": str(skill_file)})
+
+
+def _notes_workspace():
+    from api.workspace import resolve_trusted_workspace
+
+    return resolve_trusted_workspace(None)
+
+
+def _notes_identity(handler) -> str:
+    from api.auth import _trusted_auth_header_name
+
+    name = _trusted_auth_header_name()
+    return (handler.headers.get(name, "") if name else "") or "local"
+
+
+def _handle_notes_index(handler):
+    """Assimilis Notes: every note and attachment in the account's vault, for devices that work offline."""
+    from api import assimilis_notes as notes
+
+    ws = _notes_workspace()
+    try:
+        out = notes.index(ws)
+    except (OSError, ValueError) as e:
+        return bad(handler, _sanitize_error(e), 500)
+    return j(handler, {"account": notes.account_key(_notes_identity(handler), ws), "root": notes.ROOT_NAME, **out})
+
+
+def _handle_notes_file(handler, parsed):
+    from api import assimilis_notes as notes
+
+    rel = parse_qs(parsed.query).get("path", [""])[0]
+    try:
+        data, mime, digest = notes.read(_notes_workspace(), rel)
+    except FileNotFoundError:
+        return j(handler, {"error": "not found"}, status=404)
+    except (OSError, ValueError) as e:
+        return bad(handler, _sanitize_error(e))
+    risky = mime.split(";")[0] in ("text/html", "application/xhtml+xml", "image/svg+xml")
+    handler.send_response(200)
+    handler.send_header("Content-Type", mime)
+    handler.send_header("Content-Length", str(len(data)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("X-Content-Type-Options", "nosniff")
+    handler.send_header("X-Content-SHA256", digest)
+    handler.send_header("Content-Disposition", "attachment" if risky else "inline")
+    if risky:
+        handler.send_header("Content-Security-Policy", "sandbox")
+    handler.end_headers()
+    handler.wfile.write(data)
+    return True
+
+
+def _handle_notes_save(handler, body):
+    from api import assimilis_notes as notes
+
+    try:
+        out = notes.save(_notes_workspace(), body.get("path"), body.get("content"), body.get("base_sha256"), body.get("device", ""))
+    except ValueError as e:
+        return bad(handler, _sanitize_error(e))
+    except OSError as e:
+        return bad(handler, _sanitize_error(e), 500)
+    return j(handler, out)
+
+
+def _handle_notes_attach(handler, parsed):
+    """A picture, PDF or document added to a note: raw bytes in, saved under attachments/ without replacing anything."""
+    from api import assimilis_notes as notes
+
+    name = parse_qs(parsed.query).get("name", [""])[0]
+    limit = min(notes.MAX_FILE_BYTES, MAX_UPLOAD_BYTES)
+    try:
+        length = int(handler.headers.get("Content-Length", "-1"))
+    except ValueError:
+        length = -1
+    if length < 0 or length > limit:
+        handler.close_connection = True
+        return bad(handler, f"Files can be at most {limit // (1024 * 1024)} MB", 413 if length > limit else 400)
+    data = handler.rfile.read(length) if length else b""
+    try:
+        return j(handler, notes.attach(_notes_workspace(), name, data))
+    except ValueError as e:
+        return bad(handler, _sanitize_error(e))
+    except OSError as e:
+        return bad(handler, _sanitize_error(e), 500)
 
 
 def _handle_assimilis_memory_facts(handler):
