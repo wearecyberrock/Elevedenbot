@@ -200,6 +200,7 @@ def replay(baseline, modules, abilities, events, settings, until=None):
             by_day[max(d, start_day)].append(e)
     last_fed = {k: start_day for k in index if k.startswith('flesh.')}
     xp = ap_bonus = ap_spent = 0
+    module_event_xp = {}  # display allocations telescope to the same capped daily module XP
     xp_log = []  # every XP change with its reason, for "Why did I get this XP?"
     coins = 0.0
     passive, unlocked, history, level_ups = {}, [], [], []
@@ -209,6 +210,7 @@ def replay(baseline, modules, abilities, events, settings, until=None):
         raw = defaultdict(float)
         per_mod = defaultdict(lambda: defaultdict(float))
         xp_mod = defaultdict(float)
+        day_xp_events = defaultdict(list)
         xp_count = defaultdict(int)
         trained = set()
         for e in by_day.get(day, ()):
@@ -251,10 +253,12 @@ def replay(baseline, modules, abilities, events, settings, until=None):
                 if not earns_xp(m, e):
                     continue
                 xp_count[m['id']] += 1
+                previous_xp = xp_mod[m['id']]
                 if not negative or e['at'] < settings.get('negative_scoring_since', 0) or any(d > 0 for d in deltas.values()):
                     xp_mod[m['id']] += module_xp(m)
                 elif any(d < 0 for d in deltas.values()):
                     xp_mod[m['id']] -= module_xp(m)
+                day_xp_events[m['id']].append((e['id'], xp_mod[m['id']] - previous_xp))
         for mid, deltas in per_mod.items():
             cap = min(MODULE_DAILY_CAP, modules[mid].get('daily_cap', MODULE_DAILY_CAP))
             total = sum(abs(v) for v in deltas.values())
@@ -266,6 +270,11 @@ def replay(baseline, modules, abilities, events, settings, until=None):
                         trained.add(s)
         for mid, amount in sorted(xp_mod.items()):
             gained = int(clamp(amount, -MODULE_XP_DAY, MODULE_XP_DAY))
+            running = 0
+            for event_id, contribution in day_xp_events[mid]:
+                before = int(clamp(running, -MODULE_XP_DAY, MODULE_XP_DAY))
+                running += contribution
+                module_event_xp[event_id] = int(clamp(running, -MODULE_XP_DAY, MODULE_XP_DAY)) - before
             if gained:
                 xp += gained
                 n = xp_count[mid]
@@ -300,7 +309,7 @@ def replay(baseline, modules, abilities, events, settings, until=None):
                 ap=ap_for_level(level) + ap_bonus - ap_spent, coins=int(math.floor(coins)),
                 power=power(stats, assessed), rank=overall_rank(stats, assessed),
                 **{'class': classify(stats, assessed)}, history=history, unlocked=unlocked,
-                level_ups=level_ups, passive=passive, xp_log=xp_log)
+                level_ups=level_ups, passive=passive, xp_log=xp_log, module_event_xp=module_event_xp)
 
 
 def day_totals(events, module_id, tz):

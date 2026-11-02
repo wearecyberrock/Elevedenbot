@@ -104,6 +104,8 @@ class HesRoutes:
                     stamp = datetime.fromtimestamp(at, tz).strftime('%A %d %B %Y, %H:%M (%Z)')
                     text = '%s\n(This happened on %s; log it at that time.)' % (text.strip(), stamp)
                 return 202, {'pending': self.link.hes_free_text(actor, text.strip())}
+            if head == 'money-goals':
+                return 201, {'goal': hes.money_goal_add(actor, body)}
             if head == 'money':
                 _only(body, MONEY_FIELDS, {'amount'})
                 return 201, {'result': hes.money_add(actor, body, 'manual')}
@@ -153,6 +155,8 @@ class HesRoutes:
                 if self.link:
                     self.link.hes_backlog_approved(actor, approved)
                 return 200, {'item': approved}
+        if len(parts) == 2 and head == 'money-goals' and method == 'DELETE':
+            return 200, hes.money_goal_delete(actor, _id(parts[1]))
         if len(parts) == 2 and head == 'money':
             item = _id(parts[1])
             if method == 'POST':

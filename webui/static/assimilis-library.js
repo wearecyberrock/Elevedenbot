@@ -271,11 +271,16 @@
       const text = el('div', null, 'as-library-text');
       text.append(el('h3', item.title), el('p', item.filename + (showFolder && folderOf(item) ? ' · in ' + folderOf(item) : ''), 'as-library-filename'));
       if (item.group && !tops().includes(item.group)) text.append(el('p', item.group, 'as-library-group'));
-      if (item.kind === 'skill') text.append(el('p', 'Skill · saved for Assimilis to assimilate', 'as-library-filename'));
+      if (item.kind === 'skill') text.append(el('p', 'Saved skill bundle · installation not verified. Code and licence review are required before enabling it.', 'as-library-filename'));
       box.append(text);
       const actions = el('div', null, 'as-library-actions');
       if (image) actions.append(button('Preview', () => preview(item)));
       if (item.kind !== 'skill') actions.append(downloadLink(item));
+      if (item.kind === 'skill') {
+        if (item.bundleRoot) { const browse = button('Browse files', () => { if (sessionId() !== sid) { close(); return; } tab = 'folder:' + item.bundleRoot; draw(); }); browse.dataset.libraryBundleFiles = ''; actions.append(browse); }
+        const install = button('Install unavailable', () => {}); install.disabled = true; install.dataset.libraryInstall = '';
+        install.title = 'A reviewed, account-scoped folder installer is not connected. Nothing was installed.'; actions.append(install);
+      }
       box.append(actions);
       return box;
     }
@@ -351,6 +356,13 @@
           typeof item.path === 'string' && ((/^\.assimilis-library\/assets\/(?:[a-zA-Z0-9_.-]+\/){0,6}[a-zA-Z0-9_.-]+$/.test(item.path)
           && !item.path.split('/').slice(1).some(part => part === '.' || part === '..')) ||
           (item.kind === 'skill' && /^\.assimilis-library\/skills\/[a-zA-Z0-9_.-]+$/.test(item.path)))).slice(0, 500);
+        // A folder upload keeps its supporting files. The exact SKILL.md is its descriptor,
+        // not executable proof of installation; never mutate the saved index just to classify it.
+        items = items.map(item => {
+          if (!item.path.startsWith(ASSETS) || !/\/SKILL\.md$/i.test(item.path)) return item;
+          const folder = folderOf(item); if (!folder) return item;
+          return {...item, kind: 'skill', title: folder.split('/').pop(), bundleRoot: folder};
+        });
         design?.refresh(items);
         draw();
       } catch (e) { if (dialog === pop && current === generation) status.textContent = e.message || 'Library unavailable.'; }

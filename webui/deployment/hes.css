@@ -302,6 +302,7 @@ dialog.confirm p{margin:10px 0}
 .bar.near .fill{background:var(--warn);box-shadow:0 0 10px var(--warn)}.bar.over .fill{background:var(--danger);box-shadow:0 0 10px var(--danger)}
 .money-form .row{flex-wrap:nowrap}.money-form .row>select,.money-form .row>input{flex:1;min-width:0}.money-form .row>button{flex:none}
 .money-in{color:var(--ok)}
+.money-planning{display:grid;gap:12px;margin-top:20px;min-width:0;overflow-wrap:anywhere}.money-goal-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;align-items:end}.money-goal-form label{display:grid;gap:6px}.money-goal-form input,.money-goal-form select,.money-goal-form button{width:100%;min-width:0;min-height:44px}.money-planning textarea{width:100%;min-height:90px}.money-planning section{display:grid;gap:8px}.money-planning h3,.money-planning h4{margin-bottom:6px}
 @media (max-width:520px){.money-form .row{flex-wrap:wrap}}
 
 /* Did you? quests, reasons and the XP list */
@@ -314,7 +315,7 @@ dialog.confirm p{margin:10px 0}
 
 /* ── Calendar and Sheet ── */
 #confirm-text{white-space:pre-line}
-.cal-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
+.cal-toolbar{position:sticky;top:96px;z-index:10;background:var(--bg);padding-block:6px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
 .cal-views{display:flex;gap:4px;margin-right:auto}
 .cal-views button[aria-pressed="true"]{border-color:var(--glow);box-shadow:0 0 10px #38d6ff55;color:var(--glow)}
 .cal-title{margin:0 4px;font-size:16px;min-width:0}

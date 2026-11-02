@@ -185,7 +185,7 @@ function createApi(options = {}) {
    if (path === 'hes/export') return {status: 200, data: {export: {profile: state.profile, events: state.events, modules: state.modules}}};
   }
   if (method === 'POST') {
-   if(path==='hes/ops'&&body.ops[0].op==='plan'){const op=body.ops[0];state.calendarItems.push({id:'m-plan-'+state.calendarItems.length,kind:'plan',title:op.title,start:jamaicaToday(+op.start.slice(0,2),+op.start.slice(3)),end:jamaicaToday(+op.end.slice(0,2),+op.end.slice(3)),status:'open'});return {status:200,data:{result:{applied:body.ops,rejected:[]}}};}
+   if(path==='hes/ops'&&body.ops[0].op==='plan'){if(options.planError)return {status:200,data:{result:{applied:[],rejected:[{error:'Plan overlaps a class'}]}}};const op=body.ops[0];state.calendarItems.push({id:'m-plan-'+state.calendarItems.length,kind:'plan',title:op.title,start:jamaicaToday(+op.start.slice(0,2),+op.start.slice(3)),end:jamaicaToday(+op.end.slice(0,2),+op.end.slice(3)),status:'open'});return {status:200,data:{result:{applied:body.ops,rejected:[]}}};}
    if(path==='hes/ops'){state.alertReminders=state.alertReminders||[];const op=body.ops[0];state.alertReminders.push({id:'fixture-reminder',at:now+3600,text:op.text});return {status:200,data:{result:{applied:body.ops,rejected:[]}}};}
    if(head==='reminders'&&parts[2]==='cancel'){state.alertReminders=(state.alertReminders||[]).filter(r=>r.id!==parts[1]);return {status:200,data:{cancelled:true}};}
    if (path === 'hes/onboarding') {
@@ -201,6 +201,7 @@ function createApi(options = {}) {
     return {status: 202, data: {pending: 'p1'}};
    }
    if (path === 'hes/settings') {if(state.settingsError)return {status:503,data:{error:'Fixture settings save failed'}};Object.assign(state.settings, body || {}); if (body && body.money) {state.money.budgets = body.money.budgets || {}; for (const r of state.money.summary.by_category) {r.budget = state.money.budgets[r.category] || null; r.pct = r.budget ? Math.round(100 * r.spent / r.budget) : null;}} return {status: 200, data: {settings: state.settings}};}
+   if (path === 'hes/money-goals') {if(options.moneyGoalError)return {status:503,data:{error:'Goal save unavailable'}};const goal={...body,id:'fixture-goal',remaining:'120000.00',monthly:'20000.00',payments:6,overdue:false};state.money.goals=[...(state.money.goals||[]),goal];return {status:201,data:{goal}};}
    if (path === 'hes/money') {
     const e = {id: 'm' + (state.money.entries.length + 1), at: now, direction: body.direction, amount: body.amount, currency: body.currency, amount_jmd: body.amount, category: body.category, label: body.category, merchant: body.merchant || null, items: [], source: 'manual', status: 'applied'};
     state.money.entries.unshift(e); if (e.direction === 'out') state.money.summary.spent += e.amount;

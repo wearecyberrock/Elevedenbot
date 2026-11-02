@@ -435,6 +435,8 @@ class HesStore:
                 raise ValueError('start must be YYYY-MM-DD') from None
             midnight = lambda d: datetime.combine(d, dtime(0, 0), tzinfo=tz).timestamp()
             lo, hi = midnight(first), midnight(first + timedelta(days=days))
+            # Use the existing replay, including logs outside this midnight range in the same HES day.
+            event_xp = self._replay(db, uid, subj, until=now).get('module_event_xp', {})
             mods = self._modules(db, uid)
             items = []
             for e in self._events(db, uid, lo):
@@ -447,7 +449,7 @@ class HesStore:
                 items.append(dict(id='e-' + e['id'], kind='log', title=e.get('summary') or m.get('name') or e['module'],
                                   start=e['at'], end=e['at'] + minutes * 60 if minutes > 0 else None, module=e['module'],
                                   status='done' if e['status'] == 'applied' else 'pending', source=e.get('source'),
-                                  passive=passive, xp=0 if passive else engine.module_xp(m), event_id=e['id']))
+                                  passive=passive, xp=event_xp.get(e['id'], 0), event_id=e['id']))
             for m in self._mission_rows(db, uid):
                 if m['status'] == 'hidden' or m['type'] == 'assessment':
                     continue
@@ -1830,6 +1832,36 @@ class HesStore:
             tail = 'spent this month %s' % MO.fmt(s['spent'])
         return 'Spent %s · %s · %s' % (money, what, tail)
 
+    def money_goal_add(self, actor, data):
+        from . import money_planning as MP
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            today = local(now, self._tz(subj)).date()
+            goal = MP.validate_goal(data, today)
+            state = subj.setdefault('state', {})
+            goals = list(state.get('financial_goals') or [])
+            if len(goals) >= 20:
+                raise ValueError('Keep at most 20 financial goals')
+            goal.update(id=uuid.uuid4().hex[:16])
+            goals.append(goal)
+            state['financial_goals'] = goals
+            self._put_subject(db, uid, subj)
+            return MP.goal_plan(goal, today)
+
+    def money_goal_delete(self, actor, goal_id):
+        uid = self._identity(actor)
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            state = subj.setdefault('state', {})
+            goals = list(state.get('financial_goals') or [])
+            if not any(g.get('id') == goal_id for g in goals):
+                raise LookupError('Financial goal not found')
+            state['financial_goals'] = [g for g in goals if g.get('id') != goal_id]
+            self._put_subject(db, uid, subj)
+            return dict(deleted=True)
+
     def money(self, actor, month=None, q=None, category=None):
         """{summary, entries} for one calendar month (default this one), optionally searched."""
         uid = self._identity(actor)
@@ -1843,13 +1875,16 @@ class HesStore:
                     raise ValueError('Month must be YYYY-MM')
                 first = date(int(month[:4]), int(month[5:]), 1)
             rows, s = self._money_month(db, uid, subj, first, now)
+            from . import money_planning as MP
+            report = MP.report(rows)
+            goals = [MP.goal_plan(g, local(now, tz).date()) for g in (subj.get('state', {}).get('financial_goals') or [])]
             if category is not None:
                 rows = [e for e in rows if e['category'] == category]
             if q:
                 want = q.strip().lower()[:60]
                 rows = [e for e in rows if want in ' '.join([e.get('merchant') or '', e.get('note') or ''] + [i['name'] for i in e['items']]).lower()]
             rate, budgets = self._money_conf(subj)
-            return dict(summary=s, entries=[self._public_money(e) for e in rows[:500]], budgets=budgets, usd_rate=rate,
+            return dict(summary=s, report=report, goals=goals, entries=[self._public_money(e) for e in rows[:500]], budgets=budgets, usd_rate=rate,
                         categories=[dict(id=c, label=MO.LABELS[c], direction='out') for c in MO.OUT] +
                                    [dict(id=c, label=MO.LABELS[c], direction='in') for c in MO.IN])
 

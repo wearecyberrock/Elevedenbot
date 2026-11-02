@@ -1,0 +1,11 @@
+# HES Money planning candidate
+
+Adds a confirmed-entry monthly report with original-currency income, spending, recorded savings transfers, remaining cash flow, subscriptions category totals and category lines. Decimal arithmetic preserves cents. USD and JMD are never combined in this new report; the existing converted JMD overview and budgets remain separately labelled by their existing UI.
+
+`POST /v1/hes/money-goals` accepts exactly title, target, saved, currency and due. Targets and saved amounts are bounded two-decimal values, due dates range from today to ten years, and there are at most 20 goals per onboarded account. Goals live inside that account's existing HES subject state; no shared financial store or schema migration. `DELETE /v1/hes/money-goals/<id>` resolves only that account's goal. GET money returns goals with a deterministic remaining/monthly plan: one contribution this calendar month and each month through the due month, rounded up to cents. Saved is self-reported, not inferred from bank balances. No interest, investment returns or changing purchase prices are assumed. Expired goals are explicitly overdue.
+
+The UI checks current server identity before goal mutations and then reads the exact saved/deleted goal list before announcing success. Failed saves retain form fields. Adviser interaction is explicitly a draft handoff into the person's existing HES Log, preserving any existing draft. It does not itself submit a model request or schedule/send a report. The person reviews and sends the request through the existing own-agent route. The accounts service makes no model calls.
+
+Not implemented in this slice: automatic weekly reports, recurring-charge inference, unusual-spend analysis, cheaper-shop research, editable saved progress on an existing goal, financial advice generated directly inside Money, or bank reconciliation. Existing budget bars remain available. These exclusions mean this is a useful report/goals slice, not completion of every Phase 5 acceptance item.
+
+Tests cover decimal currency separation, no-income rate, goal arithmetic, validation, persistence after later HES activity, actor isolation including HTTP routes, readback, save error drafts, and blocking stale-account submission. UI and native backend fixtures are separate from physical account delivery or real financial-adviser inference.

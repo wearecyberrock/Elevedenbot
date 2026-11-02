@@ -138,9 +138,14 @@
  function zoneEpoch(dateStr, minutes, tz) {
   const [y, m, d] = dateStr.split('-').map(Number);
   const guess = Date.UTC(y, m - 1, d, Math.floor(minutes / 60), minutes % 60) / 1000;
-  const seen = zoneParts(guess, tz), [sy, sm, sd] = seen.date.split('-').map(Number);
-  const drift = (Date.UTC(sy, sm - 1, sd) / 1000 + seen.minutes * 60) - guess;
-  return guess - drift;
+  const offsets = new Set();
+  for (let delta = -36; delta <= 36; delta += 6) {
+   const at = guess + delta * 3600, seen = zoneParts(at, tz), [sy, sm, sd] = seen.date.split('-').map(Number);
+   offsets.add(Date.UTC(sy, sm - 1, sd) / 1000 + seen.minutes * 60 - at);
+  }
+  const candidates = [...offsets].map(offset => guess - offset).filter(at => {const p = zoneParts(at, tz); return p.date === dateStr && p.minutes === minutes;});
+  if (!candidates.length) throw Error('This local time does not exist because of a daylight-saving change. Choose another slot.');
+  return Math.min(...candidates); // repeated wall-clock hour: explicitly choose its first occurrence
  }
  function addDays(dateStr, n) {const [y, m, d] = dateStr.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1, d + n)); return t.toISOString().slice(0, 10);}
  function weekday(dateStr) {const [y, m, d] = dateStr.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay();}
@@ -221,7 +226,7 @@
     const cell = button('', 'cal-slot'); cell.dataset.date = d; cell.dataset.hour = String(h);
     const future = d > today || (d === today && h * 60 > nowMin);
     cell.setAttribute('aria-label', (future ? 'Plan something for ' : 'Log what you did at ') + dayLabel(d, true) + ' ' + clock(h * 60));
-    cell.addEventListener('click', () => calCompose(d, h * 60));
+    cell.addEventListener('click', () => {try {calCompose(d, h * 60);} catch (error) {report(error);}});
     col.append(cell);
    }
    const items = (byDay[d] || []).sort((a, b) => a._min - b._min);
@@ -254,7 +259,7 @@
   const p = zoneParts(num(it.start), cal.tz);
   const lines = [dayLabel(p.date, true) + ', ' + clock(p.minutes) + (it.end ? ' – ' + clock(zoneParts(num(it.end), cal.tz).minutes) : ''),
    (CAL_KINDS[it.kind] || it.kind) + ' · ' + (CAL_LABELS[it.status] || it.status) + (it.source ? ' · ' + (CAL_SOURCES[it.source] || it.source) : ''),
-   it.kind === 'log' || it.kind === 'quest' ? (num(it.xp) ? '+' + fmt(it.xp, 0) + ' XP' : it.passive ? 'No XP: guessed or imported' : 'No XP') : ''];
+   it.kind === 'log' || it.kind === 'quest' ? (num(it.xp) ? (it.xp > 0 ? '+' : '') + fmt(it.xp, 0) + ' XP' : it.passive ? 'No XP: guessed or imported' : 'No XP') : ''];
   if (it.reason) lines.push('Why: ' + str(it.reason));
   if (it.status === 'confirm') lines.push('Answer it on the Quests page.');
   confirmDialog({title: str(it.title), text: lines.filter(Boolean).join('\n'), ok: it.status === 'confirm' ? 'Open Quests' : 'Close', danger: false}).then(ok => {if (ok && it.status === 'confirm') show('quests');});
@@ -269,13 +274,15 @@
   let length = null;
   if (future) {length = el('select'); length.id = 'cal-compose-length'; length.setAttribute('aria-label', 'How long'); for (const n of [30, 60, 90, 120]) {const o = el('option', n < 60 ? n + ' minutes' : (n / 60) + ' hour' + (n > 60 ? 's' : '')); o.value = String(n); o.selected = n === 60; length.append(o);} extra.append(length);}
   dialog.returnValue = '';
-  dialog.addEventListener('close', async () => {
+  const onSubmit = async () => {
    if (dialog.returnValue !== 'ok' || !input.value.trim()) return;
    const text = input.value.trim();
    try {
     if (future) {
      const end = Math.min(minutes + Number(length.value), 23 * 60 + 59);
-     await api('hes/ops', 'POST', {ops: [{op: 'plan', title: text.slice(0, 80), date: dateStr, start: pad2(Math.floor(minutes / 60)) + ':' + pad2(minutes % 60), end: pad2(Math.floor(end / 60)) + ':' + pad2(end % 60)}]});
+     const response = await api('hes/ops', 'POST', {ops: [{op: 'plan', title: text.slice(0, 80), date: dateStr, start: pad2(Math.floor(minutes / 60)) + ':' + pad2(minutes % 60), end: pad2(Math.floor(end / 60)) + ':' + pad2(end % 60)}]});
+     const result = response.result;
+     if (!isObj(result) || arr(result.applied).length !== 1 || arr(result.rejected).length) throw Error(str(arr(result && result.rejected)[0]?.error, 'The plan was not accepted. Adjust it and try again.'));
      toast('Planned: ' + text);
     } else {
      const data = await api('hes/log', 'POST', {text, at});
@@ -283,8 +290,9 @@
      else toast(str(data.result && data.result.ack, 'Logged.').replace(/^\[HES\]\s*/, ''), 'sys');
     }
     loadCalendar().catch(report); refreshProfile().catch(() => {});
-   } catch (error) {report(error);}
-  }, {once: true});
+   } catch (error) {report(error); dialog.returnValue = ''; input.value = text; dialog.addEventListener('close', onSubmit, {once: true}); dialog.showModal(); input.focus();}
+  };
+  dialog.addEventListener('close', onSubmit, {once: true});
   if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
   input.focus();
  }
@@ -293,6 +301,7 @@
   return arr(cal.data && cal.data.items).filter(isObj).filter(it => (!f.kind || it.kind === f.kind) && (!f.status || it.status === f.status) && (!q || str(it.title).toLowerCase().includes(q)))
    .sort((a, b) => num(b.start) - num(a.start));
  }
+ function csvCell(value) {const text = String(value), safe = /^[\s\x00-\x1f]*[=+@-]/.test(text) ? "'" + text : text; return '"' + safe.replace(/"/g, '""') + '"';}
  function calSheet() {
   const wrap = el('div', undefined, 'cal-sheet');
   const filters = el('div', undefined, 'row cal-filters');
@@ -310,7 +319,7 @@
    const rows = calRows();
    for (const it of rows) {
     const p = zoneParts(num(it.start), cal.tz), tr = el('tr'); tr.dataset.item = str(it.id); tr.className = 'status-' + str(it.status) + (it.passive ? ' passive' : '');
-    for (const v of [dayLabel(p.date), clock(p.minutes), str(it.title) + (it.reason ? ' (' + str(it.reason) + ')' : ''), CAL_KINDS[it.kind] || it.kind, CAL_LABELS[it.status] || it.status, CAL_SOURCES[it.source] || str(it.source), num(it.xp) ? '+' + fmt(it.xp, 0) : '']) tr.append(el('td', v));
+    for (const v of [dayLabel(p.date), clock(p.minutes), str(it.title) + (it.reason ? ' (' + str(it.reason) + ')' : ''), CAL_KINDS[it.kind] || it.kind, CAL_LABELS[it.status] || it.status, CAL_SOURCES[it.source] || str(it.source), num(it.xp) ? (it.xp > 0 ? '+' : '') + fmt(it.xp, 0) : '']) tr.append(el('td', v));
     tbody.append(tr);
    }
    if (!rows.length) {const tr = el('tr'); const td = el('td', 'Nothing matches.'); td.colSpan = 7; tr.append(td); tbody.append(tr);}
@@ -319,7 +328,7 @@
   status.addEventListener('change', () => {cal.filter.status = status.value; draw();});
   search.addEventListener('input', () => {cal.filter.q = search.value; draw();});
   csv.addEventListener('click', () => {
-   const cell = v => '"' + String(v).replace(/"/g, '""') + '"';
+   const cell = csvCell;
    const lines = [['date', 'time', 'what', 'type', 'status', 'how', 'xp', 'reason'].join(',')];
    for (const it of calRows()) {const p = zoneParts(num(it.start), cal.tz); lines.push([p.date, pad2(Math.floor(p.minutes / 60)) + ':' + pad2(p.minutes % 60), str(it.title), it.kind, it.status, str(it.source), num(it.xp), str(it.reason)].map(cell).join(','));}
    const a = el('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], {type: 'text/csv'})); a.download = 'hes-activities-' + calRange().start + '.csv';
@@ -864,6 +873,35 @@
   });
   return chart;
  }
+ function renderMoneyPlanning(head, data) {
+  const account = JSON.stringify([user?.id, user?.username, user?.tenant_id]), epoch = tokens.money;
+  const alive = () => current === 'money' && tokens.money === epoch && JSON.stringify([user?.id,user?.username,user?.tenant_id]) === account;
+  const check = async () => {const me = await api('me'); if (!alive() || JSON.stringify([me.user?.id,me.user?.username,me.user?.tenant_id]) !== account) throw Error('Account changed. Reload HES before changing financial goals.');};
+  const box = el('section', undefined, 'money-planning'); box.id = 'money-planning-report'; box.append(el('h3','Monthly report · original currencies'));
+  const report = isObj(data.report) ? data.report : {};
+  for (const [currency, row] of Object.entries(isObj(report.currencies) ? report.currencies : {})) {
+   if (!isObj(row)) continue;
+   box.append(el('h4',currency), el('p','Income '+str(row.income)+' · Spending '+str(row.spent)+' · To savings '+str(row.savings_transfers)+' · Remaining '+str(row.remaining)),el('p','Subscriptions '+str(row.subscriptions)+(row.savings_rate === null ? ' · Savings rate unavailable without income' : ' · Recorded savings rate '+str(row.savings_rate)+'%'),'muted'));
+   for (const [category, amount] of Object.entries(isObj(row.categories) ? row.categories : {})) box.append(el('p',category.replace(/_/g,' ')+': '+str(amount),'muted'));
+  }
+  box.append(el('p',str(report.note,'No confirmed entries in this month. Separate currencies are never combined in this report.'),'muted'));
+  const goals = el('div'); goals.id='money-goals'; goals.append(el('h3','Savings goals'));
+  const status = el('p',undefined,'muted'); status.id='money-planning-status'; status.setAttribute('role','status');
+  for (const goal of arr(data.goals).filter(isObj)) {
+   const row=el('article',undefined,'win pad'); row.dataset.moneyGoal=str(goal.id);
+   row.append(el('h4',str(goal.title)),el('p',str(goal.currency)+' '+str(goal.monthly)+' each month · '+str(goal.payments)+' contributions · remaining '+str(goal.remaining)+' · due '+str(goal.due)+(goal.overdue?' · Overdue':'')),el('p',str(goal.assumption),'muted'));
+   const remove=button('Remove goal','small'); remove.addEventListener('click',async()=>{if(!await confirmDialog({title:'Remove this savings goal?',text:str(goal.title),ok:'Remove'}))return;try{await check();remove.disabled=true;await api('hes/money-goals/'+id(goal.id),'DELETE',{});const fresh=(await api('hes/money?month='+id(moneyMonth))).money;if(!alive())return;if(arr(fresh?.goals).some(g=>g.id===goal.id))throw Error('Removal could not be verified.');moneyData=fresh;renderMoney();toast('Goal removed.');}catch(error){if(alive()){status.textContent=error.message;remove.disabled=false;}}});row.append(remove);goals.append(row);
+  }
+  const form=el('form',undefined,'money-goal-form');form.id='money-goal-form';const fields={};
+  for(const [key,label,type]of [['title','Goal name','text'],['target','Target amount','text'],['saved','Already saved (self-reported)','text'],['due','Due date','date']]){const wrap=el('label',label),input=el('input');input.id='goal-'+key;input.type=type;input.required=true;if(key==='title')input.maxLength=100;if(key==='saved')input.value='0.00';if(key==='target'||key==='saved'){input.inputMode='decimal';input.pattern='[0-9]+(\\.[0-9]{1,2})?';}wrap.append(input);form.append(wrap);fields[key]=input;}
+  const currency=el('select');currency.id='goal-currency';currency.setAttribute('aria-label','Goal currency');for(const v of ['JMD','USD']){const o=el('option',v);o.value=v;currency.append(o);}form.append(currency);
+  const save=el('button','Save savings goal','primary');save.id='goal-save';save.type='submit';form.append(save);
+  form.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;try{await check();const payload=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()]));payload.currency=currency.value;const result=await api('hes/money-goals','POST',payload);const fresh=(await api('hes/money?month='+id(moneyMonth))).money;if(!alive())return;if(!result.goal?.id||!arr(fresh?.goals).some(g=>g.id===result.goal.id))throw Error('Goal save could not be verified. Keep your draft.');moneyData=fresh;renderMoney();toast('Savings goal saved.');}catch(error){if(alive())status.textContent=error.message;}finally{save.disabled=false;}});
+  const advice=el('section');advice.append(el('h3','Ask your own agent'),el('p','Draft a question for your own agent to review your HES money and goals. Review and send it in Log. Nothing is sent automatically.','muted'));
+  const question=el('textarea');question.id='money-advice-question';question.setAttribute('aria-label','Question for your financial adviser');question.maxLength=1000;
+  const draftQuestion=button('Draft adviser question','small');draftQuestion.addEventListener('click',async()=>{try{await check();const draft=$('log-text');draft.value=(draft.value?draft.value+'\n\n':'')+'Review my own HES money report and financial goals. Explain practical savings options and any limits in the logged data. Advice only: do not change records, spend money, schedule messages or contact anyone. My question: '+question.value.trim();show('log');draft.focus();}catch(error){if(alive())status.textContent=error.message;}});advice.append(question,draftQuestion);
+  box.append(goals,form,status,advice);head.append(box);
+ }
  function renderMoney() {
   const m = moneyData || {}, s = isObj(m.summary) ? m.summary : {}, budgets = isObj(m.budgets) ? m.budgets : {};
   const cats = arr(m.categories).filter(isObj), label = c => (cats.find(x => x.id === c) || {}).label || str(c);
@@ -876,6 +914,7 @@
   head.append(facts);
   if (isObj(s.last_month) && num(s.last_month.spent)) head.append(el('p', 'Last month: spent ' + jmd(s.last_month.spent) + ', income ' + jmd(s.last_month.income) + '.', 'muted'));
   const chart = moneyChart(s.days); if (chart) head.append(chart);
+  renderMoneyPlanning(head, m);
   // categories with budgets
   const slot = $('money-cats'); slot.replaceChildren();
   const rows = arr(s.by_category).filter(isObj), seen = new Set(rows.map(r => r.category));
