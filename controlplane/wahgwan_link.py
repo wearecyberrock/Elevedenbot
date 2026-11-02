@@ -427,10 +427,20 @@ class LinkService:
             tags = message.get('tags') if isinstance(message.get('tags'), list) else []
             return dict(ok=True, memory=self.memory.add(tenant, text, source='hermes', trusted=False, tags=tags))
         if op == 'test_alerts':
-            email = message.get('email')
+            # The creator by default; the operator may name another account (root socket only).
+            email, username = message.get('email'), message.get('user')
             if email is not None and (not isinstance(email, str) or not EMAIL.fullmatch(email)):
                 return dict(ok=False, error='email must be an address')
-            return dict(ok=True, result=self.test_alerts(self.store.creator_id, email=email))
+            user_id = self.store.creator_id
+            if username is not None:
+                if not isinstance(username, str) or not re.fullmatch(r'[A-Za-z0-9_.@-]{1,64}', username):
+                    return dict(ok=False, error='user must be a username')
+                with self.store.db() as db:
+                    row = db.execute('SELECT id FROM users WHERE username=? AND enabled=1', (username,)).fetchone()
+                if not row:
+                    return dict(ok=False, error='no such account')
+                user_id = row['id']
+            return dict(ok=True, result=self.test_alerts(user_id, email=email))
         return dict(ok=False, error='op must be recall, learn, propose or test_alerts')
 
     def _agents_closed(self, channel):

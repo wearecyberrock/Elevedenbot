@@ -206,6 +206,14 @@ class OwnerHesTests(unittest.TestCase):
         self.assertFalse(self.service.owner_memory(dict(op='test_alerts', email='not an address'))['ok'])
         done = self.service.owner_memory(dict(op='test_alerts', email='other@example.org'))
         self.assertEqual((done['ok'], mails[-1][0]), (True, 'other@example.org'))
+        # Another account by username: its own channels (no line here, so only the email).
+        friend = self.store.create_user(self.owner_user, dict(username='melbourne', role='client', tenant_id='melbourne',
+                                                              password='Fixture-password-only'))
+        done = self.service.owner_memory(dict(op='test_alerts', user='melbourne', email='friend@example.org'))
+        self.assertEqual((done['ok'], done['result']['whatsapp']['lines'], mails[-1][0]), (True, 0, 'friend@example.org'))
+        self.assertEqual(self.service.owner_memory(dict(op='test_alerts', user='nobody'))['error'], 'no such account')
+        self.assertFalse(self.service.owner_memory(dict(op='test_alerts', user='../x'))['ok'])
+        self.assertTrue(friend['id'] in self.service.alert_tests, 'the limit is per account')
 
     def test_a_test_alert_reports_what_is_missing(self):
         self.service.send_email = lambda *a: self.fail('no address, no email')
