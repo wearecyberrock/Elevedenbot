@@ -71,6 +71,7 @@
     const b=card('System map','The Obsidian-derived component notes and their connections. Search GUI, services, tools, engines and skills. Health is unknown without current probe evidence.','Open system map',()=>{if(!alive())return;const map=window.AssimilisSystemMap;if(!map){notice.textContent='System map adapter is unavailable. Refresh the page.';return;}close();map.open(anchor);});b.dataset.memoryMap='';
     body.append(node('p','This is the one system map. The legacy Angel network view is not duplicated here. Historical component IDs remain compatible.','as-memory-note'));
    }else if(view==='notes'){
+    const vault=card('Memory vault','Read and edit the Markdown notes in this workspace, follow links, and ask Assimilis to work on the same files. Obsidian stays compatible; saved facts are not migrated.','Open note workspace',()=>{if(!alive())return;if(!window.AssimilisVault){notice.textContent='The vault editor is unavailable. Refresh the page.';return;}close();window.AssimilisVault.open(anchor);});vault.dataset.memoryVault='';
     card('Native memory settings','Global Hermes memory settings are separate from the workspace Markdown displayed below. No profile history is imported.','Open saved memory',()=>native('memory'),'memory');
     scoped('notes',generation);
    }else{

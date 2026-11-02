@@ -32,12 +32,19 @@ PING_BUDGET = 4
 ALARM_KINDS = ('checkin', 'activity', 'quest_due')
 ESCALATE_AFTER = 300
 DAY = 86400
+# A quest only a guess completed waits this long (after its deadline) for "Did you?".
+CONFIRM_DAYS = 7
+HISTORY_DAYS = 14
+# Bump to recount every account's auto-completed quests under the current rules.
+XP_RULES = 3
 TABLES = ('subjects', 'events', 'modules', 'module_history', 'missions', 'abilities_state', 'activity', 'writing',
           'social_daily', 'coverage', 'snapshots', 'adaptations', 'backlog', 'notifications', 'pending_logs', 'checkins', 'money')
 EMAIL = re.compile(r'[^@\s]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+')
 SETTINGS_KEYS = ('name', 'pronouns', 'timezone', 'why', 'difficulty', 'pings', 'quiet_start', 'quiet_end', 'penalty_zone',
                  'consent', 'shop', 'dictionary', 'title', 'wake_time', 'sleep_time', 'commute_min', 'classes',
-                 'work_blocks', 'enabled', 'preclass_checkins', 'money', 'negative_scoring', 'alarm_email')
+                 'work_blocks', 'enabled', 'preclass_checkins', 'money', 'negative_scoring', 'alarm_email', 'alert_channels')
+# Where every HES alert goes (pings, reminders and alarms); each can be switched off.
+ALERT_CHANNELS = ('popup', 'whatsapp', 'email')
 HELP = ('hes status · hes quests · hes money · hes budget food 15000 · hes sleep 11:40pm-6:30am · hes undo · hes confirm · '
         'hes done <quest> · hes shop · hes redeem <item> · hes disable <tracker> · hes enable <tracker>\n'
         'Or just tell me: "did 20 pushups", "ran 3km", "slept 11:30 woke 6", "spent 1500 on lunch at KFC", "got paid 60000".')
@@ -376,7 +383,9 @@ class HesStore:
                     level=r['level'], xp=r['xp'], xp_next=r['xp_next'], ap=r['ap'], coins=r['coins'], rank=r['rank'],
                     power=r['power'], branches=branches, abilities=self._ability_list(r, counts), titles=titles,
                     streaks=streaks[:8], today=dict(done=sum(1 for x in daily if x['status'] == 'done'), total=len(daily)),
-                    recent=list(reversed(subj.get('feed', [])[-8:])))
+                    recent=list(reversed(subj.get('feed', [])[-8:])),
+                    # "Why did I get this XP?": every XP change, newest first.
+                    xp_log=list(reversed(r.get('xp_log', [])))[:40], xp_total=r.get('xp_total', 0))
 
     def history(self, actor, days=30):
         uid = self._identity(actor)
@@ -404,6 +413,88 @@ class HesStore:
             e['seq'], e['status'] = seq, status
             out.append(self._public_event(e))
         return out
+
+    # ---- calendar and sheet ----
+    def calendar(self, actor, start=None, days=7):
+        """Everything in a date range, each with its time: the person's logs (guesses and imports marked passive),
+        quests (done, failed, waiting for 'Did you?', open, planned), classes and work blocks, reminders and money.
+        start: 'YYYY-MM-DD' (local; default today), days: 1-42. Days run midnight to midnight here, not from 04:00."""
+        uid = self._identity(actor)
+        if type(days) is not int or not 1 <= days <= 42:
+            raise ValueError('days must be 1 to 42')
+        now = self.clock()
+        from datetime import datetime, time as dtime
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            self._sync_feed(db, uid, subj, now)
+            self._put_subject(db, uid, subj)
+            tz = self._tz(subj)
+            try:
+                first = date.fromisoformat(start) if start else local(now, tz).date()
+            except (TypeError, ValueError):
+                raise ValueError('start must be YYYY-MM-DD') from None
+            midnight = lambda d: datetime.combine(d, dtime(0, 0), tzinfo=tz).timestamp()
+            lo, hi = midnight(first), midnight(first + timedelta(days=days))
+            # Use the existing replay, including logs outside this midnight range in the same HES day.
+            event_xp = self._replay(db, uid, subj, until=now).get('module_event_xp', {})
+            mods = self._modules(db, uid)
+            items = []
+            for e in self._events(db, uid, lo):
+                if e['at'] >= hi or e.get('status') not in ('applied', 'pending_confirm') or not e.get('module') \
+                        or e.get('kind') in ('mission', 'assess', 'ability', 'redeem', 'limit_break'):
+                    continue
+                m = mods.get(e['module'], {})
+                passive = not engine.earns_xp(m, e) if m else True
+                minutes = float(e.get('quantity') or 0) if m.get('unit') == 'min' else 0
+                items.append(dict(id='e-' + e['id'], kind='log', title=e.get('summary') or m.get('name') or e['module'],
+                                  start=e['at'], end=e['at'] + minutes * 60 if minutes > 0 else None, module=e['module'],
+                                  status='done' if e['status'] == 'applied' else 'pending', source=e.get('source'),
+                                  passive=passive, xp=event_xp.get(e['id'], 0), event_id=e['id']))
+            for m in self._mission_rows(db, uid):
+                if m['status'] == 'hidden' or m['type'] == 'assessment':
+                    continue
+                win = m.get('window') or [None, None]
+                if m['type'] == 'plan':
+                    at, end = win[0], win[1]
+                elif m['status'] == 'done':
+                    at, end = m.get('completed_at') or m.get('due'), None
+                else:
+                    at, end = m.get('due'), None
+                if at is None or not lo <= at < hi:
+                    continue
+                public = self._public_mission(m)
+                items.append(dict(id='m-' + m['id'], kind='plan' if m['type'] == 'plan' else 'quest', title=public['title'],
+                                  start=at, end=end, status=m['status'] if m['status'] != 'open' or (m.get('due') or 9e12) > now else 'failed',
+                                  quest_type=m['type'], mission_id=m['id'], reason=m.get('fail_reason') or m.get('confirm_reason'),
+                                  xp=(m.get('reward') or {}).get('xp', 0) if m['status'] == 'done' else 0))
+            settings = subj['settings']
+            for kind, key in (('class', 'classes'), ('work', 'work_blocks')):
+                for i in range(days):
+                    d = first + timedelta(days=i)
+                    for c in timetable.classes_on(d, settings.get(key) or []):
+                        try:
+                            h1, m1 = engine.hhmm(c['start'])
+                            h2, m2 = engine.hhmm(c.get('end') or c['start'])
+                        except (KeyError, ValueError):
+                            continue
+                        start_at = datetime.combine(d, dtime(h1, m1), tzinfo=tz).timestamp()
+                        end_at = datetime.combine(d, dtime(h2, m2), tzinfo=tz).timestamp()
+                        items.append(dict(id='%s-%s-%s' % (kind, d.isoformat(), c['start']), kind=kind, title=c.get('title') or kind.title(),
+                                          start=start_at, end=end_at if end_at > start_at else None,
+                                          status='past' if (end_at if end_at > start_at else start_at) < now else 'planned'))
+            for cid, at, st, data in db.execute('SELECT id, at, status, data FROM checkins WHERE user_id=? AND at>=? AND at<?', (uid, lo, hi)):
+                items.append(dict(id='r-' + cid, kind='reminder', title=json.loads(data).get('text') or 'Reminder', start=at, end=None,
+                                  status='planned' if st == 'pending' else st, reminder_id=cid))
+            for e in self._money_rows(db, uid, lo, hi):
+                pm = self._public_money(e)
+                verb = 'Got' if pm.get('direction') == 'in' else 'Spent'
+                title = '%s %s · %s%s' % (verb, MO.fmt(pm.get('amount') or 0, pm.get('currency') or 'JMD'), pm.get('label') or 'Other',
+                                          (' · ' + pm['merchant']) if pm.get('merchant') else '')
+                items.append(dict(id='$-' + str(pm['id']), kind='money', title=title, start=pm['at'], end=None,
+                                  status='done' if pm['status'] == 'applied' else 'pending', source=pm.get('source'),
+                                  passive=pm.get('source') not in ('manual', 'agent', 'photo')))
+            items.sort(key=lambda x: (x['start'], x['kind'], x['id']))
+            return dict(start=first.isoformat(), days=days, timezone=settings.get('timezone', 'UTC'), now=now, items=items)
 
     def undo_event(self, actor, event_id):
         uid = self._identity(actor)
@@ -608,6 +699,10 @@ class HesStore:
             notes.append('Budget set: %s %s a month' % (MO.LABELS[o['category']], MO.fmt(o['amount'])) if o['amount']
                          else 'Budget removed: ' + MO.LABELS[o['category']])
             return dict(op=name, category=o['category'], amount=o['amount'])
+        if name == 'money_goal':
+            plan = self._money_goal_insert(subj, {k: o[k] for k in ('title', 'target', 'saved', 'currency', 'due')}, now)
+            notes.append('Savings goal: %s, %s %s a month until %s' % (plan['title'], plan['currency'], plan['monthly'], plan['due']))
+            return dict(op=name, goal=plan)
         if name == 'query_money':
             first = date(int(o['month'][:4]), int(o['month'][5:]), 1) if o.get('month') else MO.month_of(now, tz)
             rows, summ = self._money_month(db, uid, subj, first, now)
@@ -699,16 +794,19 @@ class HesStore:
         return dict(op='define_tracker', module=self._public_module(m), mission=self._public_mission(mission) if mission else None)
 
     # ---- quick log and commands ----
-    def quick_log(self, actor, text, source):
+    def quick_log(self, actor, text, source, at=None):
+        """at: when it happened (a tapped calendar slot): the default time for anything the text does not date itself."""
         uid = self._identity(actor)
         if not isinstance(text, str) or len(text) > parse.MAX_LEN or not text.strip():
             return dict(parsed=False, applied=[], ack='')
         now = self.clock()
+        if at is not None and (not engine.finite(at) or isinstance(at, bool) or not now - 31 * DAY <= at <= now + 300):
+            raise ValueError('A log time must be within the last month and not in the future')
         with self._tx() as db:
             subj = self._subject(db, uid)
             if not subj or not subj.get('onboarded') or not subj.get('enabled'):
                 return dict(parsed=False, applied=[], ack='')
-            spend = MO.parse(text, now, self._tz(subj))
+            spend = MO.parse(text, at or now, self._tz(subj))
             if spend:
                 try:
                     e = self._money_add(db, uid, subj, spend, 'manual', now)
@@ -719,14 +817,14 @@ class HesStore:
                 self._put_subject(db, uid, subj)
                 return dict(parsed=True, applied=[self._public_money(e)], ack=HES_MARK + self._money_ack(db, uid, subj, e, now))
             mods = {k: v for k, v in self._modules(db, uid).items()}
-            entries = parse.parse(text, mods, now, self._tz(subj))
+            entries = parse.parse(text, mods, at or now, self._tz(subj))
             if not entries or any(e['confidence'] < 0.9 for e in entries):
                 return dict(parsed=False, applied=[], ack='')
             before = self._replay(db, uid, subj, until=now)
             applied, errors = [], []
             for x in entries:
                 try:
-                    e = self._log(db, uid, subj, x['module'], x['quantity'], x['unit'], x['at'] or now, source,
+                    e = self._log(db, uid, subj, x['module'], x['quantity'], x['unit'], x['at'] or at or now, source,
                                   confidence=x['confidence'], note=x.get('note'), option=x.get('option'), data=x.get('data'), now=now)
                     if e:
                         applied.append(self._public_event(e))
@@ -871,6 +969,66 @@ class HesStore:
         return '\n'.join(l.rstrip() for l in lines)
 
     # ---- modules ----
+    def _module_week(self, m, events, tz, today, settings, quests):
+        """When the module is due, this week day by day, and today in words.
+        quests: {(module, day): mission} for daily quests of the last 7 days."""
+        now_day = local(self.clock(), tz).date()
+
+        def at_clock(epoch):
+            t = local(epoch, tz)
+            when = '%d:%02d%s' % ((t.hour % 12) or 12, t.minute, 'am' if t.hour < 12 else 'pm')
+            return when + (' tomorrow' if t.date() > now_day else '')
+        daily_keys = set(settings.get('daily') or ['wake'])
+        has_daily = any(t.get('type') == 'daily' and t.get('key') in daily_keys for t in m.get('missions') or ())
+        if m['id'] == 'wake':
+            schedule = 'Every day, by your wake-up target (%s today)' % M._fmt12(M.wake_target(today, settings))
+        elif m['kind'] == 'abstain_streak':
+            schedule = 'Every day: a clean day counts, a relapse breaks the streak'
+        elif m['id'] == 'class_attendance' and settings.get('classes'):
+            days = sorted({c['day'] for c in settings['classes'] if c.get('day') in M.DAYS}, key=M.DAYS.index)
+            schedule = 'Class days: ' + ', '.join(d.title() for d in days)
+        elif has_daily:
+            schedule = 'Every day, by 4am (when your HES day ends)'
+        else:
+            schedule = 'Whenever you do it (no daily quest)'
+        logged = {}
+        for e in events:
+            if e.get('module') == m['id'] and e.get('status') == 'applied':
+                logged.setdefault(day_of(e['at'], tz), []).append(e)
+        week = []
+        for i in range(6, -1, -1):
+            d = today - timedelta(days=i)
+            q = quests.get((m['id'], d.isoformat()))
+            evs = logged.get(d, [])
+            if q is not None:
+                state = {'done': 'done', 'failed': 'missed', 'confirm': 'confirm'}.get(q['status'], 'open' if d == today else 'missed')
+            elif m['kind'] == 'abstain_streak':
+                state = 'missed' if any(float(e.get('quantity') or 0) <= 0 for e in evs) else ('done' if evs else ('open' if d == today else 'none'))
+            else:
+                state = 'logged' if evs else ('open' if d == today else 'none')
+            week.append(dict(date=d.isoformat(), state=state))
+        q, evs = quests.get((m['id'], today.isoformat())), logged.get(today, [])
+        total = sum(max(0.0, float(e.get('quantity') or 0)) for e in evs)
+        amount = ('%s %s' % (_fmt_q(total), m.get('unit') or '')).strip()
+        if q is not None:
+            if q['status'] == 'done':
+                text = 'Today: done' + (' at ' + at_clock(q['completed_at']) if q.get('completed_at') else '')
+            elif q['status'] == 'failed':
+                text = 'Today: missed (it was due by %s)' % at_clock(q['due']) if q.get('due') else 'Today: missed'
+            elif q['status'] == 'confirm':
+                text = 'Today: waiting for you to confirm on the Quests page'
+            else:
+                text = 'Today: due by %s' % at_clock(q['due']) if q.get('due') else 'Today: not done yet'
+                if q.get('target') and m['id'] != 'wake':
+                    text += ' · %s of %s %s so far' % (_fmt_q(min(total, float(q['target']))), _fmt_q(float(q['target'])), m.get('unit') or '')
+        elif m['kind'] == 'abstain_streak':
+            text = 'Today: relapsed' if any(float(e.get('quantity') or 0) <= 0 for e in evs) else 'Today: clean so far'
+        elif evs:
+            text = 'Today: logged %d time%s (%s)' % (len(evs), '' if len(evs) == 1 else 's', amount)
+        else:
+            text = 'Today: nothing logged yet'
+        return dict(schedule=schedule, week=week, today_text=text)
+
     def _public_module(self, m, events=None, tz=None, today=None):
         out = {k: m.get(k) for k in ('id', 'name', 'domain', 'kind', 'unit', 'status', 'created_by', 'reason', 'desc', 'aliases', 'options', 'goal', 'feeds', 'locked_fields')}
         out['widget'] = m.get('ui', {}).get('widget')
@@ -901,9 +1059,24 @@ class HesStore:
         with self._tx() as db:
             subj = self._onboarded(db, uid)
             tz = self._tz(subj)
+            # Bring today's quests up to date first (as the Quests page does), so "Today" is accurate.
+            self._sync_feed(db, uid, subj, now)
+            self._put_subject(db, uid, subj)
             events = self._events(db, uid, now - 60 * DAY)
             today = day_of(now, tz)
-            return [self._public_module(m, events, tz, today) for m in self._modules(db, uid).values() if not m.get('template')]
+            quests = {}
+            for q in self._mission_rows(db, uid):
+                if q['type'] in ('daily', 'penalty') and q.get('module') and q.get('day', '') >= (today - timedelta(days=6)).isoformat():
+                    if q['type'] == 'daily' or (q['module'], q['day']) not in quests:
+                        quests[(q['module'], q['day'])] = q
+            out = []
+            for m in self._modules(db, uid).values():
+                if m.get('template'):
+                    continue
+                pm = self._public_module(m, events, tz, today)
+                pm.update(self._module_week(m, events, tz, today, subj['settings'], quests))
+                out.append(pm)
+            return out
 
     def set_module_status(self, actor, module_id, status):
         uid = self._identity(actor)
@@ -969,7 +1142,7 @@ class HesStore:
     @staticmethod
     def _live_missions(db, uid, now):
         out = []
-        for data, st in db.execute("""SELECT data, status FROM missions WHERE user_id=? AND (status IN ('open','hidden')
+        for data, st in db.execute("""SELECT data, status FROM missions WHERE user_id=? AND (status IN ('open','hidden','confirm')
                 OR (status='failed' AND json_extract(data,'$.key')='wake' AND json_extract(data,'$.due')>=?)
                 OR (status='done' AND json_extract(data,'$.auto') AND json_extract(data,'$.completed_at')>=?))""", (uid, now - 8 * DAY, now - 8 * DAY)):
             m = json.loads(data)
@@ -981,10 +1154,11 @@ class HesStore:
     def _public_mission(m):
         if m is None:
             return None
-        out = {k: m.get(k) for k in ('id', 'type', 'title', 'desc', 'progress', 'target', 'unit', 'status', 'reward', 'due', 'key', 'module')}
+        out = {k: m.get(k) for k in ('id', 'type', 'title', 'desc', 'progress', 'target', 'unit', 'status', 'reward', 'due', 'key', 'module',
+                                     'day', 'completed_at', 'confirm_reason', 'fail_reason')}
         if m.get('steps'):
             out['steps'] = [dict(label=s['label'], done=s.get('done', False)) for s in m['steps']]
-        if m['type'] == 'hidden' and m['status'] != 'done':
+        if m['type'] == 'hidden' and m['status'] not in ('done', 'confirm'):
             out.update(title='???', desc='Hidden quest', status='hidden', key=None, progress=0)
         return out
 
@@ -1069,25 +1243,48 @@ class HesStore:
         for m in M.assessments(r['assessed'], mods, now):
             if m['id'] not in existing:
                 self._put_mission(db, uid, m)
+        if state.get('xp_rules') != XP_RULES:
+            self._recount_guessed(db, uid, subj, now, all_events, mods)
+            state['xp_rules'] = XP_RULES
+        person = self._person_events(events, mods)
         for m in self._live_missions(db, uid, now):
             if m['status'] == 'done' and not m.get('auto'):
                 continue
-            if m['status'] == 'failed' and m.get('key') != 'wake':
+            if m['status'] == 'failed' and (m.get('key') != 'wake' or m.get('denied')):
                 continue
             win = m.get('window') or [None, None]
             if win[0] is not None and win[0] > now:
                 continue
             manual = m['type'] in ('goal', 'redemption') or (m['type'] in ('side', 'plan') and not m.get('module')) or m.get('manual')
+            # mine: progress from what the person reported; m['progress']: from everything, guesses included.
             if m.get('key') in ('materials.wealth', 'money-days', 'no-spend'):
                 m['progress'] = self._money_progress(db, uid, subj, m, now)
+                mine = self._money_progress(db, uid, subj, m, now, person_only=True)
                 if m['key'] == 'materials.wealth':
                     m['assess_values'] = {'materials.wealth': MO.wealth_value(self._money_rows(db, uid, now - 30 * DAY, now + 1, ('applied',)))}
             elif not manual:
                 if m['type'] == 'assessment':
                     m['steps'] = M.assessment_steps(m, events)
                 m['progress'] = M.progress(m, events, tz, mods, settings)
+                mine = m['progress'] if m['type'] == 'assessment' else M.progress(m, person, tz, mods, settings)
+            else:
+                mine = m.get('progress', 0)
             expired = m.get('due') is not None and now >= m['due']
+            reached = not manual and m['target'] > 0 and m['progress'] >= m['target'] and (m.get('key') != 'wake' or m['progress'] >= 1)
+            proven = reached and mine >= m['target']
+            if m['status'] == 'confirm':
+                if proven:
+                    m.pop('confirm_reason', None)
+                    m['auto'] = True
+                    self._complete(db, uid, m, now, notes, events)
+                elif m.get('due') is not None and now >= m['due'] + CONFIRM_DAYS * DAY:
+                    m['status'], m['fail_reason'] = 'failed', 'Not confirmed within %d days' % CONFIRM_DAYS
+                    self._put_mission(db, uid, m)
+                continue
             if m['status'] == 'done' and m.get('auto'):
+                if reached and not proven:
+                    self._ask_confirm(db, uid, m)
+                    continue
                 if m['progress'] < m['target']:
                     m['status'] = 'open'
                     m.pop('auto', None)
@@ -1096,12 +1293,19 @@ class HesStore:
                         self._set_status(db, uid, row[0], 'undone')
                     self._put_mission(db, uid, m)
                 continue
-            if not manual and m['progress'] >= m['target'] and m['target'] > 0 and (m.get('key') != 'wake' or m['progress'] >= 1):
+            if proven:
                 m['auto'] = True
                 self._complete(db, uid, m, now, notes, events)
                 continue
+            if reached:
+                # Only a guess (message times) or an absence (no receipts) says it happened: ask, pay nothing yet.
+                if m['status'] != 'confirm':
+                    self._ask_confirm(db, uid, m)
+                    notes.append('Did you? %s (confirm it on the Quests page)' % (m['title'] if m['type'] != 'hidden' else 'Hidden quest'))
+                continue
             if expired:
                 m['status'] = 'failed'
+                m['fail_reason'] = 'Not done by the deadline'
                 # Opt-in, prospective only, and deduplicated per quest. Corrected
                 # on-time wake reports undo this debit in _complete.
                 if settings.get('negative_scoring') and m['type'] in ('daily', 'weekly', 'penalty') \
@@ -1191,7 +1395,89 @@ class HesStore:
                 out['side'].append(m)
             elif t in ('side', 'assessment', 'redemption') and not m.get('day') and (m['status'] == 'open' or (m.get('completed_at') or 0) >= now - 7 * DAY):
                 out['side'].append(m)
+        # "Did you?" quests from any day, and the last two weeks of finished ones (newest first) with reasons.
+        out['confirm'] = [m for m in self._mission_rows(db, uid, status='confirm')]
+        out['confirm'].sort(key=lambda m: (m.get('due') or 0), reverse=True)
+        history = []
+        for data, st in db.execute("""SELECT data, status FROM missions WHERE user_id=? AND status IN ('done','failed')
+                AND json_extract(data,'$.due')>=?""", (uid, now - HISTORY_DAYS * DAY)):
+            m = json.loads(data)
+            m['status'] = st
+            history.append(m)
+        out['history'] = sorted(history, key=lambda m: (m.get('completed_at') or m.get('due') or 0), reverse=True)[:60]
         return {k: [self._public_mission(m) for m in v] for k, v in out.items()}
+
+    @staticmethod
+    def _person_events(events, mods):
+        """What the person reported: not a passive source, and not a sensor tracker the agent or system fills in."""
+        return [e for e in events if e.get('source') not in engine.PASSIVE_SOURCES
+                and not mods.get(e.get('module'), {}).get('sensor')]
+
+    @staticmethod
+    def _confirm_reason(m):
+        if m.get('key') == 'no-spend':
+            return 'No spending was recorded on those days. Did you really spend nothing?'
+        if m.get('key') == 'money-days':
+            return 'Your money was tracked from Gmail receipts, not by you. Count it?'
+        if m.get('key') in ('wake', 'dawn') or m.get('module') == 'wake':
+            return 'Your wake-up time was guessed from when you first messaged. Did you really wake by then?'
+        return 'This was detected automatically, not reported by you. Did you really do it?'
+
+    def _ask_confirm(self, db, uid, m):
+        """Move a quest to 'confirm' and take back any reward a guess earned."""
+        row = db.execute('SELECT id FROM events WHERE user_id=? AND dedupe_key=?', (uid, 'mission:' + m['id'])).fetchone()
+        if row:
+            self._set_status(db, uid, row[0], 'undone')
+        m.pop('auto', None)
+        m.pop('completed_at', None)
+        m['status'], m['confirm_reason'] = 'confirm', self._confirm_reason(m)
+        self._put_mission(db, uid, m)
+
+    def _recount_guessed(self, db, uid, subj, now, all_events, mods):
+        """One-time recount (XP rules v2): every quest that completed by itself is checked against what the person
+        reported. Unproven ones go back to 'confirm' (recent) or 'failed' (older), and their reward is taken back."""
+        tz, settings = self._tz(subj), subj['settings']
+        person = self._person_events(all_events, mods)
+        for m in self._mission_rows(db, uid, status='done'):
+            if not m.get('auto') or m['type'] in ('goal', 'redemption', 'assessment'):
+                continue
+            if m.get('key') in ('materials.wealth', 'money-days', 'no-spend'):
+                mine = self._money_progress(db, uid, subj, m, now, person_only=True)
+            else:
+                mine = M.progress(m, person, tz, mods, settings)
+            if mine >= m['target']:
+                continue
+            if m.get('due') is None or now < m['due'] + CONFIRM_DAYS * DAY:
+                self._ask_confirm(db, uid, m)
+            else:
+                row = db.execute('SELECT id FROM events WHERE user_id=? AND dedupe_key=?', (uid, 'mission:' + m['id'])).fetchone()
+                if row:
+                    self._set_status(db, uid, row[0], 'undone')
+                m.pop('auto', None)
+                m['status'], m['fail_reason'] = 'failed', 'Only detected automatically and never confirmed'
+                self._put_mission(db, uid, m)
+
+    def confirm_mission(self, actor, mission_id, did):
+        """Answer a 'Did you?' quest: yes completes it with its reward, no fails it."""
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            rows = [m for m in self._mission_rows(db, uid, status='confirm') if m['id'] == mission_id]
+            if not rows:
+                raise LookupError('No quest waiting for confirmation')
+            m, notes = rows[0], []
+            m.pop('confirm_reason', None)
+            if did:
+                self._complete(db, uid, m, now, notes, [])
+            else:
+                m['status'], m['fail_reason'], m['denied'] = 'failed', 'You said you did not', True
+                self._put_mission(db, uid, m)
+                notes.append('Quest not done: ' + m['title'])
+            for n in notes:
+                self._feed(subj, now, n)
+            self._put_subject(db, uid, subj)
+            return self._public_mission(m)
 
     def complete_mission(self, actor, mission_id):
         uid = self._identity(actor)
@@ -1433,6 +1719,10 @@ class HesStore:
                     if not isinstance(v, str) or len(v) > 120 or (v.strip() and not EMAIL.fullmatch(v.strip())):
                         raise ValueError('Invalid alarm email')
                     s[k] = v.strip()
+                elif k == 'alert_channels':
+                    if not isinstance(v, dict) or set(v) - set(ALERT_CHANNELS) or not all(isinstance(x, bool) for x in v.values()):
+                        raise ValueError('Invalid alert channels')
+                    s[k] = {c: v.get(c, (s.get(k) or {}).get(c, True)) for c in ALERT_CHANNELS}
                 elif k == 'commute_min':
                     if not engine.finite(v) or isinstance(v, bool) or not 0 <= v <= 240:
                         raise ValueError('Invalid commute')
@@ -1621,6 +1911,99 @@ class HesStore:
             tail = 'spent this month %s' % MO.fmt(s['spent'])
         return 'Spent %s · %s · %s' % (money, what, tail)
 
+    def _money_findings(self, db, uid, subj, first, now):
+        """The accountant's findings for a month: recurring charges, unusual spends and category trends."""
+        from . import money_planning as MP
+        tz = self._tz(subj)
+        lo, hi = MO.month_range(first, tz)
+        plo, phi = MO.month_range(MO.previous_month(first), tz)
+        def annotate(rows):
+            for e in rows:
+                e['month'] = local(e['at'], tz).strftime('%Y-%m')
+            return rows
+        recent = annotate(self._money_rows(db, uid, min(lo, now - 90 * DAY), min(hi, now + 1), ('applied',)))
+        return MP.insights(recent, annotate(self._money_rows(db, uid, lo, hi, ('applied',))),
+                           annotate(self._money_rows(db, uid, plo, phi, ('applied',))), MO.LABELS, MO.fmt)
+
+    def _money_goal_insert(self, subj, data, now):
+        from . import money_planning as MP
+        today = local(now, self._tz(subj)).date()
+        goal = MP.validate_goal(data, today)
+        state = subj.setdefault('state', {})
+        goals = list(state.get('financial_goals') or [])
+        if len(goals) >= 20:
+            raise ValueError('Keep at most 20 financial goals')
+        goal.update(id=uuid.uuid4().hex[:16])
+        goals.append(goal)
+        state['financial_goals'] = goals
+        return MP.goal_plan(goal, today)
+
+    def money_advice_prompt(self, actor, question=''):
+        """What the person's own agent gets when they ask the adviser: this month's figures, findings, budgets and
+        goals (no raw entries), their question, and how to answer."""
+        from . import money_planning as MP
+        uid = self._identity(actor)
+        if not isinstance(question, str) or len(question) > 500:
+            raise ValueError('Ask in at most 500 characters')
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            tz = self._tz(subj)
+            first = MO.month_of(now, tz)
+            rows, s = self._money_month(db, uid, subj, first, now)
+            report = MP.report(rows)
+            goals = [MP.goal_plan(g, local(now, tz).date()) for g in (subj.get('state', {}).get('financial_goals') or [])]
+            findings = self._money_findings(db, uid, subj, first, now)
+            _, budgets = self._money_conf(subj)
+        lines = ['Act as my accountant and financial adviser. Figures are from my HES money ledger for %s (confirmed entries).' % first.strftime('%B %Y')]
+        for cur, row in report['currencies'].items():
+            lines.append('%s: income %s, spending %s, to savings %s, left %s, subscriptions %s. By category: %s.' % (
+                cur, row['income'], row['spent'], row['savings_transfers'], row['remaining'], row['subscriptions'],
+                ', '.join('%s %s' % (MO.LABELS.get(k, k), v) for k, v in row['categories'].items()) or 'none'))
+        if budgets:
+            lines.append('Monthly budgets: ' + ', '.join('%s %s' % (MO.LABELS.get(k, k), MO.fmt(v)) for k, v in sorted(budgets.items())) + '.')
+        lines += ['Finding: ' + f['text'] for f in findings]
+        lines += ['Goal "%s": %s %s, saved %s, due %s, needs %s a month.' % (g['title'], g['currency'], g['target'], g['saved'], g['due'], g['monthly']) for g in goals]
+        lines.append('My question: ' + (question.strip() or 'How am I doing, and what should I change this month?'))
+        lines.append('Answer in plain text, under 300 words: a one-line summary, then up to 5 specific recommendations with amounts. '
+                     'If I mention something I want to buy, suggest cheaper options with real prices and where to buy (search the web if you can). '
+                     'Say for each goal whether I am on track. Use only these figures; do not log anything.')
+        return '\n'.join(lines)
+
+    def money_advice_save(self, user_id, question, reply):
+        """Trusted: keep the adviser's latest answers (5) so the Money page can show them again."""
+        if not self._allowed(user_id) or not isinstance(reply, str) or not reply.strip():
+            return
+        with self._tx() as db:
+            subj = self._subject(db, user_id)
+            if not subj:
+                return
+            state = subj.setdefault('state', {})
+            state['money_advice'] = (list(state.get('money_advice') or []) + [dict(at=self.clock(), question=(question or '')[:500], reply=reply.strip()[:3500])])[-5:]
+            self._put_subject(db, user_id, subj)
+
+    def money_goal_add(self, actor, data):
+        from . import money_planning as MP
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            plan = self._money_goal_insert(subj, data, now)
+            self._put_subject(db, uid, subj)
+            return plan
+
+    def money_goal_delete(self, actor, goal_id):
+        uid = self._identity(actor)
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            state = subj.setdefault('state', {})
+            goals = list(state.get('financial_goals') or [])
+            if not any(g.get('id') == goal_id for g in goals):
+                raise LookupError('Financial goal not found')
+            state['financial_goals'] = [g for g in goals if g.get('id') != goal_id]
+            self._put_subject(db, uid, subj)
+            return dict(deleted=True)
+
     def money(self, actor, month=None, q=None, category=None):
         """{summary, entries} for one calendar month (default this one), optionally searched."""
         uid = self._identity(actor)
@@ -1634,13 +2017,18 @@ class HesStore:
                     raise ValueError('Month must be YYYY-MM')
                 first = date(int(month[:4]), int(month[5:]), 1)
             rows, s = self._money_month(db, uid, subj, first, now)
+            from . import money_planning as MP
+            report = MP.report(rows)
+            goals = [MP.goal_plan(g, local(now, tz).date()) for g in (subj.get('state', {}).get('financial_goals') or [])]
+            findings = self._money_findings(db, uid, subj, first, now)
+            advice = list(reversed(subj.get('state', {}).get('money_advice') or []))[:5]
             if category is not None:
                 rows = [e for e in rows if e['category'] == category]
             if q:
                 want = q.strip().lower()[:60]
                 rows = [e for e in rows if want in ' '.join([e.get('merchant') or '', e.get('note') or ''] + [i['name'] for i in e['items']]).lower()]
             rate, budgets = self._money_conf(subj)
-            return dict(summary=s, entries=[self._public_money(e) for e in rows[:500]], budgets=budgets, usd_rate=rate,
+            return dict(summary=s, report=report, goals=goals, insights=findings, advice=advice, entries=[self._public_money(e) for e in rows[:500]], budgets=budgets, usd_rate=rate,
                         categories=[dict(id=c, label=MO.LABELS[c], direction='out') for c in MO.OUT] +
                                    [dict(id=c, label=MO.LABELS[c], direction='in') for c in MO.IN])
 
@@ -1777,14 +2165,21 @@ class HesStore:
                                             unit='steps', status='open', reward=M.reward('assessment'), due=None, window=[now, None],
                                             steps=MO.wealth_steps([], budgets, tz)))
 
-    def _money_progress(self, db, uid, subj, m, now):
+    def _money_progress(self, db, uid, subj, m, now, person_only=False):
+        """person_only: count only entries the person made (typed, told the agent, a receipt photo), not imports.
+        A no-spend day is an absence, so it never counts as proven."""
         tz = self._tz(subj)
+        if person_only and m['key'] == 'no-spend':
+            return 0
         if m['key'] == 'materials.wealth':
+            # The Wealth assessment measures the ledger itself (30 days of data), so imports count as proof.
             _, budgets = self._money_conf(subj)
             m['steps'] = MO.wealth_steps(self._money_rows(db, uid, now - 30 * DAY, now + 1, ('applied',)), budgets, tz)
             return sum(1 for x in m['steps'] if x['done'])
         lo, hi = m['window']
         rows = self._money_rows(db, uid, lo, hi, ('applied',))
+        if person_only:
+            rows = [e for e in rows if e.get('source') in ('manual', 'agent', 'photo')]
         days = {local(e['at'], tz).date() for e in rows}
         if m['key'] == 'money-days':
             return len(days)
@@ -1796,13 +2191,13 @@ class HesStore:
         return sum(1 for i in range(7) if start + timedelta(days=i) < today and start + timedelta(days=i) not in spent)
 
     def _money_pings(self, db, uid, subj, now):
+        out = self._money_week_ping(db, uid, subj, now)
         _, budgets = self._money_conf(subj)
         if not budgets:
-            return []
+            return out
         tz = self._tz(subj)
         first = MO.month_of(now, tz)
         _, s = self._money_month(db, uid, subj, first, now)
-        out = []
         month = first.strftime('%Y-%m')
         for r in s['by_category']:
             if not r['budget'] or r['pct'] is None or r['pct'] < 80:
@@ -1814,6 +2209,24 @@ class HesStore:
                 (r['label'], MO.fmt(r['spent']), MO.fmt(r['budget'])) + (() if level == 100 else (r['pct'], s['days_left'])))
             out.append(('budget', 'budget:%s:%s:%d' % (r['category'], month, level), text))
         return out
+
+    def _money_week_ping(self, db, uid, subj, now):
+        """Monday from 08:00: last week's money in one line, through every alert channel. Once a week."""
+        from . import money_planning as MP
+        tz = self._tz(subj)
+        t = local(now, tz)
+        if t.weekday() != 0 or t.hour < 8:
+            return []
+        monday = t.date()
+        key = 'money-week:' + monday.isoformat()
+        if db.execute('SELECT 1 FROM notifications WHERE user_id=? AND key=?', (uid, key)).fetchone():
+            return []
+        from datetime import datetime, time as dtime
+        lo = datetime.combine(monday - timedelta(days=7), dtime(0, 0), tzinfo=tz).timestamp()
+        hi = datetime.combine(monday, dtime(0, 0), tzinfo=tz).timestamp()
+        goals = [MP.goal_plan(g, monday) for g in (subj.get('state', {}).get('financial_goals') or [])]
+        text = MP.weekly_text(self._money_rows(db, uid, lo, hi, ('applied',)), MO.fmt, MO.LABELS, goals)
+        return [('money_week', key, text)] if text else []
 
     # ---- agent context and status window ----
     def prompt_context(self, actor):
@@ -1949,6 +2362,7 @@ class HesStore:
                 'SELECT key,kind,text,created_at,escalated_at FROM alarms WHERE user_id=? AND acked_at IS NULL AND created_at>=? '
                 'ORDER BY created_at DESC LIMIT 20', (uid, now - 7 * DAY))]
             return dict(principal_id=uid, notifications=notifications, reminders=reminders, alarms=alarms,
+                        channels={c: (subj['settings'].get('alert_channels') or {}).get(c, True) is not False for c in ALERT_CHANNELS},
                         timezone=subj['settings'].get('timezone', 'UTC'),
                         enabled=bool(subj.get('enabled') and subj['settings'].get('pings', True)),
                         quiet_now=self._quiet(subj, now), daily_limit=PING_BUDGET, server_time=now)
@@ -2009,6 +2423,15 @@ class HesStore:
             self._onboarded(db, uid)
             db.execute('INSERT OR REPLACE INTO push_subscriptions VALUES (?,?,?,?,?)', (uid, endpoint, p256dh, auth, self.clock()))
         return dict(subscribed=True)
+
+    def alert_channels(self, user_id):
+        """{popup, whatsapp, email}: all on unless the person switched one off."""
+        if not self._allowed(user_id):
+            return {c: False for c in ALERT_CHANNELS}
+        with self._tx() as db:
+            subj = self._subject(db, user_id)
+        chosen = ((subj or {}).get('settings') or {}).get('alert_channels') or {}
+        return {c: chosen.get(c, True) is not False for c in ALERT_CHANNELS}
 
     def push_subscriptions(self, user_id):
         with self._tx() as db:

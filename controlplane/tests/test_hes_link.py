@@ -176,7 +176,7 @@ class OwnerHesTests(unittest.TestCase):
     def test_alarm_goes_to_popup_and_whatsapp_and_escalation_only_to_email(self):
         fake = self.link()
         pushes = []
-        self.service.hes_push = lambda uid: pushes.append(uid) or 1
+        self.service.hes_push = lambda uid, payload=None: pushes.append(uid) or 1
         self.hes.pings = [dict(kind='checkin', key='checkin:x', text='Take meds', alarm=True)]
         self.assertEqual(self.service.hes_pass(), 2)
         self.assertEqual(pushes, [self.owner_user['id']])
@@ -319,6 +319,48 @@ class HesApiTests(unittest.TestCase):
         self.assertEqual(saved, [chrome])
         with self.assertRaises(ValueError):
             HesRoutes(self.hes, Link()).response(self.creator, 'POST', 'push/subscribe', {}, dict(chrome, user_id='other'))
+
+    def test_calendar_route_and_timed_logs(self):
+        calls = []
+        self.hes.calendar = lambda actor, start=None, days=7: calls.append(('cal', start, days)) or {'items': []}
+        self.hes.quick_log = lambda actor, text, source, at=None: calls.append(('log', text, at)) or {'parsed': True}
+        self.hes.settings = lambda actor: {'timezone': 'America/Jamaica'}
+        from hes_api import HesRoutes
+        class Link:
+            def hes_free_text(self, actor, text):
+                calls.append(('agent', text))
+                return 'job'
+        routes = HesRoutes(self.hes, Link())
+        self.assertEqual(routes.response(self.creator, 'GET', 'calendar', {'start': ['2026-11-02'], 'days': ['7']}, None), (200, {'calendar': {'items': []}}))
+        with self.assertRaises(ValueError):
+            routes.response(self.creator, 'GET', 'calendar', {'days': ['90']}, None)
+        with self.assertRaises(ValueError):
+            routes.response(self.creator, 'GET', 'calendar', {'user': ['x']}, None)
+        self.assertEqual(routes.response(self.creator, 'POST', 'log', {}, {'text': 'gym 45 min', 'at': 1793632800})[0], 201)
+        self.hes.quick_log = lambda actor, text, source, at=None: {'parsed': False}
+        self.assertEqual(routes.response(self.creator, 'POST', 'log', {}, {'text': 'studied the networks chapter', 'at': 1793632800}), (202, {'pending': 'job'}))
+        self.assertIn('(This happened on ', calls[-1][1])
+        self.assertIn('EST', calls[-1][1], 'the agent gets the time in the person\'s timezone')
+        with self.assertRaises(ValueError):
+            routes.response(self.creator, 'POST', 'log', {}, {'text': 'x', 'at': 'noon'})
+        self.assertEqual(calls[:2], [('cal', '2026-11-02', 7), ('log', 'gym 45 min', 1793632800)])
+
+    def test_money_adviser_route_sends_a_brief_to_the_own_agent_and_saves_the_answer(self):
+        saved, sent = [], []
+        self.hes.money_advice_prompt = lambda actor, question='': 'BRIEF: ' + question
+        self.hes.money_advice_save = lambda uid, question, reply: saved.append((uid, question, reply))
+        class Link:
+            def hes_free_text(self, actor, text, on_done=None):
+                sent.append(text)
+                on_done('Cut takeout to J$8,000.')
+                return 'job7'
+        from hes_api import HesRoutes
+        routes = HesRoutes(self.hes, Link())
+        self.assertEqual(routes.response(self.creator, 'POST', 'money/advice', {}, {'question': 'Cheaper laptop?'}), (202, {'pending': 'job7'}))
+        self.assertEqual((sent, saved), (['BRIEF: Cheaper laptop?'], [(self.creator['id'], 'Cheaper laptop?', 'Cut takeout to J$8,000.')]))
+        with self.assertRaises(ValueError):
+            routes.response(self.creator, 'POST', 'money/advice', {}, {'question': 'x', 'user_id': 'other'})
+        self.assertEqual(HesRoutes(self.hes).response(self.creator, 'POST', 'money/advice', {}, {})[0], 404)
 
     def test_routes_are_off_unless_hes_is_switched_on(self):
         self.assertEqual(self.call(self.app(None), 'GET', '/v1/hes/status')[0], 404)

@@ -46,6 +46,9 @@ HES_MARK = '[HES] '
 HES_VAPID_KEY = Path(os.environ.get('ASSIMILIS_HES_VAPID_KEY', '/var/lib/assimilis-controlplane/hes-vapid.pem'))
 HES_PUSH_PAYLOAD = json.dumps({'title': 'HES reminder', 'body': 'You have a new personal reminder. Open HES to view it.',
                                'tag': 'hes-alarm', 'requireInteraction': True}).encode()
+# Ordinary pings and reminders: a quieter popup that does not stay on screen. The text stays private (lock screens).
+HES_PING_PAYLOAD = json.dumps({'title': 'HES', 'body': 'You have a new HES message. Open HES to read it.',
+                               'tag': 'hes-ping', 'requireInteraction': False}).encode()
 HES_PENDING_TTL = 900
 # "Send a test alert": one message through each alert channel, at most once a minute per person.
 TEST_ALERT_PAYLOAD = json.dumps({'title': 'Assimilis test alert', 'body': 'Popups work on this device. No action needed.',
@@ -421,6 +424,10 @@ class LinkService:
         if op == 'recall' and isinstance(text, str):
             found = self.memory.recall_full(tenant, text[:8000])
             return dict(ok=True, block=found['block'], steps=found['steps'], count=found['count'])
+        if op == 'facts':
+            # Kept facts for the owner's vault (read-only notes there); edits stay on the Memory page.
+            keep = ('id', 'content', 'why', 'tags', 'learned', 'source', 'updated_at')
+            return dict(ok=True, facts=[{k: f.get(k) for k in keep} for f in self.memory.items(tenant)['facts']][:200])
         if op == 'learn' and isinstance(text, str):
             return dict(ok=True, steps=self.memory.learn_steps(tenant, text[:MAX_MEMORY_LINE])[1])
         if op == 'propose' and isinstance(text, str):
@@ -441,7 +448,7 @@ class LinkService:
                     return dict(ok=False, error='no such account')
                 user_id = row['id']
             return dict(ok=True, result=self.test_alerts(user_id, email=email))
-        return dict(ok=False, error='op must be recall, learn, propose or test_alerts')
+        return dict(ok=False, error='op must be recall, learn, propose, facts or test_alerts')
 
     def _agents_closed(self, channel):
         with self.channel_lock:
@@ -1216,8 +1223,9 @@ class LinkService:
             return None
         return answer if answer.startswith(HES_MARK) else HES_MARK + answer
 
-    def hes_free_text(self, actor, text):
-        """A web log the parser could not read: the person's own agent reads it in the background."""
+    def hes_free_text(self, actor, text, on_done=None):
+        """A web log the parser could not read: the person's own agent reads it in the background.
+        on_done(reply) runs once the agent has answered (the money adviser saves its answer this way)."""
         user = self.store.user(actor['id'])
         with self.hes_lock:
             now = time.time()
@@ -1232,6 +1240,11 @@ class LinkService:
             with self.hes_lock:
                 if req in self.hes_jobs:
                     self.hes_jobs[req].update(status='done', result=dict(reply=reply[:3500]))
+            if on_done:
+                try:
+                    on_done(reply)
+                except Exception:
+                    log.exception('HES job follow-up failed')
 
         def run():
             try:
@@ -1301,18 +1314,52 @@ class LinkService:
 
     def notify(self, user_id, notice, *, line=None, channel='all', now=None):
         """The one outbound path for Assimilis alerts, which Wahgwan owns. HES hands every ping and escalation here.
-        Channels: popup (Web Push, alarms only), WhatsApp (on the owner's line) and Gmail (escalation only)."""
+        Every ping, reminder and alarm goes to each channel the person keeps on: a popup on their devices,
+        WhatsApp on their own line and an email to their alert address. channel='email' is the 5-minute
+        escalation of an unacknowledged alarm."""
+        chosen = self.hes.alert_channels(user_id) if self.hes and hasattr(self.hes, 'alert_channels') else dict(popup=True, whatsapp=True, email=True)
+        text = str(notice.get('text') or '')
         sent = 0
-        if channel == 'all' and notice.get('alarm'):
-            sent += 1 if self.hes_push(user_id) else 0
-        if channel == 'all' and line:
-            text = str(notice.get('text') or '')
-            text = text if text.startswith(HES_MARK) else HES_MARK + text
-            state = self.hub.engine_context(line[0], 'wa:' + line[1])
-            sent += 1 if self.send_text({'id': user_id}, state, 'wa:' + line[1], line[1], None, text) else 0
-        if channel == 'email' and self.hes_escalate_email(user_id, notice, time.time() if now is None else now):
+        if channel == 'all' and chosen['popup']:
+            try:
+                sent += int(bool(self.hes_push(user_id, HES_PUSH_PAYLOAD if notice.get('alarm') else HES_PING_PAYLOAD)))
+            except Exception:
+                log.warning('HES popup channel failed; other channels continue')
+        if channel == 'all' and line and chosen['whatsapp']:
+            marked = text if text.startswith(HES_MARK) else HES_MARK + text
+            try:
+                state = self.hub.engine_context(line[0], 'wa:' + line[1])
+                result = self.send_text({'id': user_id}, state, 'wa:' + line[1], line[1], None, marked)
+                sent += int(bool((result or {}).get('ok')))
+            except Exception:
+                log.warning('HES WhatsApp channel failed; other channels continue')
+        if channel == 'all' and chosen['email'] and self.hes_email(user_id, notice):
+            sent += 1
+        if channel == 'email' and chosen['email'] and self.hes_escalate_email(user_id, notice, time.time() if now is None else now):
             sent += 1
         return sent
+
+    def alert_address(self, user_id):
+        """Where this person's HES alerts are emailed: their HES alert address, or the operator's for the creator."""
+        target = self.hes.alarm_email(user_id) if self.hes and hasattr(self.hes, 'alarm_email') else ''
+        if not target and user_id == self.store.creator_id:
+            target = os.environ.get('ASSIMILIS_HES_ALERT_EMAIL', '').strip()
+        return target
+
+    def hes_email(self, user_id, notice):
+        """Email one HES ping, reminder or alarm. True when the send was accepted."""
+        target = self.alert_address(user_id)
+        text = str(notice.get('text') or '')
+        clean = text[len(HES_MARK):] if text.startswith(HES_MARK) else text
+        if not target or not clean.strip():
+            return False
+        kind = 'alarm' if notice.get('alarm') else 'reminder' if notice.get('kind') == 'reminder' else 'message'
+        try:
+            return self.send_email(user_id, target, 'HES %s: %s' % (kind, clean[:70]),
+                                   '%s\n\nOpen HES: https://elevedenbot.tech/hes\n(Change where alerts go in HES > Alerts.)' % clean)
+        except Exception:
+            log.exception('HES alert email failed')
+            return False
 
     def hes_push_public_key(self):
         from hes_push import load_or_create_key, public_key_b64
@@ -1366,9 +1413,7 @@ class LinkService:
     def hes_escalate_email(self, user_id, alarm, now):
         """Gmail step of the alarm chain: to the address the person set in HES (the operator's address for the
         creator if they set none), sent by send_email."""
-        target = self.hes.alarm_email(user_id) if hasattr(self.hes, 'alarm_email') else ''
-        if not target and user_id == self.store.creator_id:
-            target = os.environ.get('ASSIMILIS_HES_ALERT_EMAIL', '').strip()
+        target = self.alert_address(user_id)
         if not target:
             return False
         try:

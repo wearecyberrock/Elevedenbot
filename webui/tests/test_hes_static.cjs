@@ -19,12 +19,12 @@ test('changed scripts parse', () => {
 
 test('hes.html has no inline script, style or handlers and only same-origin resources', () => {
  const html = read(dep, 'hes.html');
- for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {assert.match(m[1], /\bsrc="\/hes\.js"/); assert.equal(m[2].trim(), '', 'inline script body');}
+ for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {assert.match(m[1], /\bsrc="\/hes\.js\?v=alert-channels-v1"/); assert.equal(m[2].trim(), '', 'inline script body');}
  assert.doesNotMatch(html, /<style\b/i);
  assert.doesNotMatch(html, /\sstyle\s*=/i);
  assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
  assert.doesNotMatch(html, /javascript:/i);
- for (const m of html.matchAll(/\b(?:src|href)="([^"]*)"/g)) assert.match(m[1], /^\/[a-z0-9-]*(\.[a-z]+)?$|^\/assimilis-app$/, 'same-origin path: ' + m[1]);
+ for (const m of html.matchAll(/\b(?:src|href)="([^"]*)"/g)) assert.match(m[1], /^\/[a-z0-9-]*(\.[a-z]+)?$|^\/hes\.js\?v=alert-channels-v1$|^\/assimilis-app$/, 'same-origin path: ' + m[1]);
  assert.match(html, /<link rel="manifest" href="\/hes\.webmanifest">/);
  assert.match(html, /<link rel="stylesheet" href="\/hes\.css">/);
  // Every id the script looks up exists in the page (or is created by the script itself).
@@ -43,7 +43,7 @@ test('hes.js never parses server text as HTML and calls only contract routes', (
  const urls = [...js.matchAll(/https?:\/\/[^\s'"]+/g)].map(m => m[0]);
  assert.deepEqual([...new Set(urls)], ['http://www.w3.org/2000/svg'], 'only the SVG namespace');
  const heads = new Set([...js.matchAll(/'hes\/([a-z]+)/g)].map(m => m[1]));
- const contract = new Set(['status', 'profile', 'onboarding', 'stats', 'events', 'log', 'ops', 'modules', 'missions', 'abilities', 'redeem', 'backlog', 'settings', 'export', 'delete', 'money', 'alerts', 'reminders', 'alarms', 'push']);
+ const contract = new Set(['status', 'profile', 'onboarding', 'stats', 'events', 'log', 'ops', 'modules', 'missions', 'abilities', 'redeem', 'backlog', 'settings', 'export', 'delete', 'money', 'alerts', 'reminders', 'alarms', 'push', 'calendar']);
  for (const h of heads) assert.ok(contract.has(h), 'route not in contract: ' + h);
  for (const need of ['status', 'profile', 'onboarding', 'stats', 'events', 'log', 'modules', 'missions', 'abilities', 'backlog', 'settings', 'export', 'delete', 'redeem']) assert.ok(heads.has(need), 'route unused: ' + need);
  assert.match(js, /\/assimilis-api\/v1\//);

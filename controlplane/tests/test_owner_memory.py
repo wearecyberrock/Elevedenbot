@@ -110,6 +110,13 @@ class OwnerMemoryTests(unittest.TestCase):
         self.assertEqual(self.plugin.ask(dict(op='nothing'), str(self.memory_path))['ok'], False)
         self.assertEqual((self.memory()['candidates'], self.memory()['facts']), ([], []))
 
+    def test_kept_facts_are_listed_for_the_vault(self):
+        self.service.agent_response(self.creator, 'POST', 'memory', {}, {'content': 'Invoices go out in JMD', 'why': 'clients pay locally'})
+        self.service.agent_response(self.client, 'POST', 'memory', {}, {'content': 'BURMONTE emails are signed by Jordon'})
+        facts = self.plugin.ask(dict(op='facts'), str(self.memory_path))['facts']
+        self.assertEqual([(f['content'], f['why']) for f in facts], [('Invoices go out in JMD', 'clients pay locally')], 'only the creator workspace')
+        self.assertEqual(set(facts[0]), {'id', 'content', 'why', 'tags', 'learned', 'source', 'updated_at'})
+
     def test_unreachable_service_is_not_an_error(self):
         provider = self.plugin.AssimilisMemoryProvider(str(self.memory_path) + '.missing')
         self.assertFalse(provider.is_available())

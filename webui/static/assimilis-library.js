@@ -256,6 +256,37 @@
       else files.push(...e.dataTransfer.files);
       upload(files);
     });
+    // Skills already in this account's Skills panel (installed under library/), by folder name.
+    let installed = new Set();
+    const skillSlug = item => String(item.bundleRoot ? item.bundleRoot.split('/').pop() : item.path.split('/').pop()).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    async function loadInstalled() {
+      try {
+        const r = await fetch(new URL('api/skills?category=library', document.baseURI), { credentials: 'same-origin', cache: 'no-store' });
+        if (!r.ok) return;
+        const data = await r.json();
+        installed = new Set((data.skills || []).flatMap(x => [x.name, x.dir, x.path && String(x.path).split('/').slice(-2, -1)[0]]).filter(Boolean).map(n => String(n).toLowerCase()));
+      } catch { /* the Skills list is optional here */ }
+    }
+    async function installSkill(item, btn, overwrite) {
+      if (sessionId() !== sid) { load(); return; }
+      const name = skillSlug(item);
+      if (!overwrite && !confirm('Install “' + name + '” as a skill for your agent?\n\nIt will appear in Skills. Your agent can follow its instructions and run its scripts when it uses it. Only install skills you trust.')) return;
+      btn.disabled = true; btn.textContent = 'Installing…';
+      try {
+        const r = await fetch(new URL('api/assimilis/library/install-skill', document.baseURI), { method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: sid, path: item.bundleRoot ? ASSETS + item.bundleRoot : item.path, ...(overwrite ? { overwrite: true } : {}) }) });
+        const data = await r.json().catch(() => ({}));
+        if (r.status === 409 && data.exists) {
+          btn.disabled = false; btn.textContent = 'Install';
+          if (confirm('“' + name + '” is already installed. Replace it with this version?')) return installSkill(item, btn, true);
+          return;
+        }
+        if (!r.ok || !data.ok) throw new Error(data.error || 'Install failed (' + r.status + ').');
+        installed.add(String(data.name).toLowerCase());
+        draw();
+        status.textContent = 'Installed ' + data.name + ' (' + data.files + ' files). Open Skills in the menu to see it.';
+      } catch (e) { btn.disabled = false; btn.textContent = 'Install'; status.textContent = e.message || 'Install failed.'; }
+    }
     function card(item, showFolder) {
       const image = IMAGES.has(item.mime), media = MEDIA.test(item.mime);
       const box = el('article', null, 'as-library-card' + (image || media ? '' : ' as-library-row'));
@@ -271,11 +302,18 @@
       const text = el('div', null, 'as-library-text');
       text.append(el('h3', item.title), el('p', item.filename + (showFolder && folderOf(item) ? ' · in ' + folderOf(item) : ''), 'as-library-filename'));
       if (item.group && !tops().includes(item.group)) text.append(el('p', item.group, 'as-library-group'));
-      if (item.kind === 'skill') text.append(el('p', 'Skill · saved for Assimilis to assimilate', 'as-library-filename'));
+      if (item.kind === 'skill') text.append(el('p', installed.has(skillSlug(item)) ? 'Installed skill · in your Skills panel' : 'Skill · not installed yet. Install it only if you trust it: an installed skill can run its scripts when your agent uses it.', 'as-library-filename'));
       box.append(text);
       const actions = el('div', null, 'as-library-actions');
       if (image) actions.append(button('Preview', () => preview(item)));
       if (item.kind !== 'skill') actions.append(downloadLink(item));
+      if (item.kind === 'skill') {
+        if (item.bundleRoot) { const browse = button('Browse files', () => { if (sessionId() !== sid) { close(); return; } tab = 'folder:' + item.bundleRoot; draw(); }); browse.dataset.libraryBundleFiles = ''; actions.append(browse); }
+        const zip = /\.(zip|skill)$/i.test(item.filename || '');
+        const install = button(installed.has(skillSlug(item)) ? 'Installed ✓' : 'Install', () => installSkill(item, install)); install.dataset.libraryInstall = '';
+        if (zip) { install.disabled = true; install.textContent = 'Install (folder only)'; install.title = 'Upload the skill as a folder (Add folder) to install it; zipped skills are not unpacked.'; }
+        actions.append(install);
+      }
       box.append(actions);
       return box;
     }
@@ -351,7 +389,16 @@
           typeof item.path === 'string' && ((/^\.assimilis-library\/assets\/(?:[a-zA-Z0-9_.-]+\/){0,6}[a-zA-Z0-9_.-]+$/.test(item.path)
           && !item.path.split('/').slice(1).some(part => part === '.' || part === '..')) ||
           (item.kind === 'skill' && /^\.assimilis-library\/skills\/[a-zA-Z0-9_.-]+$/.test(item.path)))).slice(0, 500);
+        // A folder upload keeps its supporting files. The exact SKILL.md is its descriptor,
+        // not executable proof of installation; never mutate the saved index just to classify it.
+        items = items.map(item => {
+          if (!item.path.startsWith(ASSETS) || !/\/SKILL\.md$/i.test(item.path)) return item;
+          const folder = folderOf(item); if (!folder) return item;
+          return {...item, kind: 'skill', title: folder.split('/').pop(), bundleRoot: folder};
+        });
         design?.refresh(items);
+        if (items.some(i => i.kind === 'skill')) await loadInstalled();
+        if (dialog !== pop || current !== generation) return;
         draw();
       } catch (e) { if (dialog === pop && current === generation) status.textContent = e.message || 'Library unavailable.'; }
     }

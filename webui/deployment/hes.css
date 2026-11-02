@@ -72,7 +72,7 @@ main{width:100%;max-width:1200px;margin:0 auto;padding:12px 16px 24px}
 .tabs button{flex:none;min-height:36px;font-size:12px;text-transform:uppercase;letter-spacing:.1em;background:transparent;border-color:transparent;color:var(--muted)}
 .tabs button[aria-current=page]{color:var(--glow);border-color:var(--line-2);background:#0b1d3a;box-shadow:0 0 12px #38d6ff33;text-shadow:0 0 8px #38d6ff88}
 .view{display:none}
-body[data-view=alerts] .view[data-for=alerts],body[data-view=status] .view[data-for=status],body[data-view=quests] .view[data-for=quests],body[data-view=modules] .view[data-for=modules],body[data-view=abilities] .view[data-for=abilities],body[data-view=log] .view[data-for=log],body[data-view=sleep] .view[data-for=sleep],body[data-view=money] .view[data-for=money],body[data-view=evolution] .view[data-for=evolution],body[data-view=settings] .view[data-for=settings]{display:grid;gap:14px}
+body[data-view=calendar] .view[data-for=calendar],body[data-view=alerts] .view[data-for=alerts],body[data-view=status] .view[data-for=status],body[data-view=quests] .view[data-for=quests],body[data-view=modules] .view[data-for=modules],body[data-view=abilities] .view[data-for=abilities],body[data-view=log] .view[data-for=log],body[data-view=sleep] .view[data-for=sleep],body[data-view=money] .view[data-for=money],body[data-view=evolution] .view[data-for=evolution],body[data-view=settings] .view[data-for=settings]{display:grid;gap:14px}
 #status-slot,#quests-slot{display:grid;gap:14px}
 .view-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 12px}.view-head p{flex:1 1 100%}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
@@ -302,4 +302,76 @@ dialog.confirm p{margin:10px 0}
 .bar.near .fill{background:var(--warn);box-shadow:0 0 10px var(--warn)}.bar.over .fill{background:var(--danger);box-shadow:0 0 10px var(--danger)}
 .money-form .row{flex-wrap:nowrap}.money-form .row>select,.money-form .row>input{flex:1;min-width:0}.money-form .row>button{flex:none}
 .money-in{color:var(--ok)}
+.money-planning{display:grid;gap:12px;margin-top:20px;min-width:0;overflow-wrap:anywhere}.money-goal-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;align-items:end}.money-goal-form label{display:grid;gap:6px}.money-goal-form input,.money-goal-form select,.money-goal-form button{width:100%;min-width:0;min-height:44px}.money-planning textarea{width:100%;min-height:90px}.money-planning section{display:grid;gap:8px}.money-planning h3,.money-planning h4{margin-bottom:6px}
 @media (max-width:520px){.money-form .row{flex-wrap:wrap}}
+
+/* Did you? quests, reasons and the XP list */
+.confirm-group{border-color:var(--warn,#e8b04b)}
+.mark-confirm{color:var(--warn,#e8b04b);font-weight:700}
+.confirm-reason{margin:4px 0 0;color:var(--warn,#e8b04b);font-size:13px}
+.fail-reason{margin:4px 0 0;color:var(--bad,#ff5c6c);font-size:13px}
+.st-confirm{color:var(--warn,#e8b04b)}
+.xp-log .xp-loss{color:var(--bad,#ff5c6c)}
+
+/* ── Calendar and Sheet ── */
+#confirm-text{white-space:pre-line}
+.cal-toolbar{position:sticky;top:96px;z-index:10;background:var(--bg);padding-block:6px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
+.cal-views{display:flex;gap:4px;margin-right:auto}
+.cal-views button[aria-pressed="true"]{border-color:var(--glow);box-shadow:0 0 10px #38d6ff55;color:var(--glow)}
+.cal-title{margin:0 4px;font-size:16px;min-width:0}
+.cal-toolbar select{width:auto}
+.cal-hint{margin:0 0 10px}
+.cal-head{display:grid;grid-template-columns:52px repeat(var(--days),minmax(0,1fr));border-bottom:1px solid var(--line)}
+.cal-dayhead{padding:6px 4px;text-align:center;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-dayhead.cal-today{color:var(--glow);font-weight:700}
+.cal-scroll{max-height:68vh;overflow-y:auto;overscroll-behavior:contain}
+.cal-grid{display:grid;grid-template-columns:52px repeat(var(--days),minmax(0,1fr))}
+.cal-gutter{display:flex;flex-direction:column}
+.cal-hourlabel{height:var(--hour);font-size:10px;color:var(--faint);text-align:right;padding-right:6px;line-height:1;transform:translateY(-4px)}
+.cal-day{position:relative;border-left:1px solid #1fb6ff1f}
+.cal-day.cal-today{background:#38d6ff08}
+button.cal-slot{display:block;width:100%;height:var(--hour);min-height:0;padding:0;border:0;border-top:1px solid #1fb6ff14;border-radius:0;background:transparent;box-shadow:none}
+button.cal-slot:hover{background:#38d6ff12}
+button.cal-slot:focus-visible{outline:2px solid var(--glow);outline-offset:-2px}
+button.cal-item{position:absolute;display:flex;flex-direction:row;flex-wrap:wrap;align-items:baseline;align-content:flex-start;justify-content:flex-start;gap:0 6px;min-height:0;padding:2px 5px;overflow:hidden;text-align:left;font-size:11px;line-height:1.25;letter-spacing:0;border-radius:3px;border:1px solid var(--line-2);background:#0b2347;z-index:2}
+.cal-item .cal-time{color:var(--muted);font-size:10px}
+.cal-item .cal-what{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-item.status-done{border-color:#4dffb588;background:#0b2f2a}
+.cal-item.status-failed{border-color:#ff5d7399;background:#2e0f19}
+.cal-item.status-failed .cal-what{color:var(--danger)}
+.cal-item.status-confirm{border-color:var(--warn);background:#2e2410}
+.cal-item.kind-class,.cal-item.kind-work{border-color:#4f7cff99;background:#101a3f}
+.cal-item.kind-money{border-color:#ffc85799;background:#241d0b}
+.cal-item.kind-plan,.cal-item.status-planned,.cal-item.status-open{background:transparent;border-style:solid}
+.cal-item.passive{border-style:dashed;opacity:.8}
+.cal-now{position:absolute;left:0;right:0;height:0;border-top:2px solid var(--danger);z-index:3;pointer-events:none}
+.cal-filters{gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.cal-filters select,.cal-filters input{width:auto;flex:1 1 140px}
+.cal-table-wrap{overflow-x:auto}
+.cal-table{width:100%;border-collapse:collapse;font-size:13px}
+.cal-table th{text-align:left;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel-solid)}
+.cal-table td{padding:6px 8px;border-bottom:1px solid #1fb6ff14;vertical-align:top}
+.cal-table tr.status-failed td:nth-child(5){color:var(--danger)}
+.cal-table tr.status-done td:nth-child(5){color:var(--ok)}
+.cal-table tr.status-confirm td:nth-child(5){color:var(--warn)}
+.cal-table tr.passive td{color:var(--muted)}
+.cal-table td:nth-child(7){font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (max-width:760px){.cal-head,.cal-grid{grid-template-columns:44px repeat(var(--days),minmax(0,1fr))}.cal-title{font-size:14px;flex:1 1 100%;order:5}}
+
+/* Module cards: today, schedule, this week */
+.module-today{margin:6px 0 2px;font-size:15px;font-weight:600}
+.module-today.today-ok{color:var(--ok)}.module-today.today-bad{color:var(--danger)}.module-today.today-ask{color:var(--warn)}
+.module-schedule{margin:0 0 8px}
+.module-week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:0 0 10px;padding:0;list-style:none}
+.module-week li{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;border:1px solid var(--line);border-radius:var(--radius);font-size:11px}
+.module-week .wk-day{color:var(--muted)}
+.module-week .wk-mark{min-height:16px;font-weight:700}
+.module-week .wk-done{border-color:#4dffb588;color:var(--ok)}
+.module-week .wk-missed{border-color:#ff5d7388;color:var(--danger)}
+.module-week .wk-confirm{border-color:var(--warn);color:var(--warn)}
+.module-week .wk-logged{color:var(--glow)}
+.module-week .wk-open{border-style:dashed}
+
+.money-findings ul{margin:0 0 10px}
+.money-adviser textarea{min-height:70px;margin-bottom:8px}
+.advice-text{white-space:pre-line}

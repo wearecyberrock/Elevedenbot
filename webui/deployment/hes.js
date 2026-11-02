@@ -6,7 +6,7 @@
  const base = '/assimilis-api/v1/';
  const SVGNS = 'http://www.w3.org/2000/svg';
  const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
- const VIEWS = ['status', 'quests', 'alerts', 'modules', 'abilities', 'log', 'sleep', 'money', 'evolution', 'settings'];
+ const VIEWS = ['calendar', 'status', 'quests', 'alerts', 'modules', 'abilities', 'log', 'sleep', 'money', 'evolution', 'settings'];
  const RANKS = ['E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS', 'EX', 'National', 'Monarch'];
  const BRANCH_NAMES = {flesh: 'Flesh', mind: 'Mind / Soul', spirit: 'Spirit', skills: 'Skills', materials: 'Materials'};
  const WIDGET_BY_KIND = {count: 'bar', duration: 'bar', amount: 'bar', boolean: 'heatmap', abstain_streak: 'streak', score: 'gauge', ratio: 'split', quiz: 'quiz', checkin: 'checkin'};
@@ -108,7 +108,7 @@
  }
 
  // ---- navigation ----
- const loaders = {status: loadStatus, quests: loadQuests, modules: loadModules, abilities: loadAbilities, log: loadEvents, sleep: loadSleep, money: loadMoney, evolution: loadBacklog, alerts: loadAlerts, settings: loadSettings};
+ const loaders = {calendar: loadCalendar, status: loadStatus, quests: loadQuests, modules: loadModules, abilities: loadAbilities, log: loadEvents, sleep: loadSleep, money: loadMoney, evolution: loadBacklog, alerts: loadAlerts, settings: loadSettings};
  function show(view, skipLoad) {
   if (!VIEWS.includes(view)) view = 'status';
   current = view; document.body.dataset.view = view;
@@ -122,6 +122,223 @@
   const list = [...document.querySelectorAll('#tabs [data-view]')]; const i = list.indexOf(document.activeElement); if (i < 0) return;
   e.preventDefault(); const next = list[(i + (e.key === 'ArrowRight' ? 1 : list.length - 1)) % list.length]; next.focus(); show(next.dataset.view);
  });
+
+ // ---- calendar and sheet ----
+ // Times are shown in the person's HES timezone (from the API), whatever the device's clock says.
+ const CAL_HOUR = 44;
+ const CAL_LABELS = {done: 'Done', failed: 'Failed', confirm: 'Did you?', open: 'Open', planned: 'Planned', past: 'Past', pending: 'Needs confirming', sent: 'Sent', cancelled: 'Cancelled'};
+ const CAL_KINDS = {log: 'Log', quest: 'Quest', plan: 'Plan', class: 'Class', work: 'Work', reminder: 'Reminder', money: 'Money'};
+ const CAL_SOURCES = {web: 'You (web)', whatsapp_self: 'You (WhatsApp)', whatsapp: 'You (WhatsApp)', command: 'You (command)', agent_owner: 'You, via your agent', agent: 'You, via your agent', manual: 'You', photo: 'Your receipt photo', sensor: 'Guessed by HES', gmail: 'Gmail import', statement: 'Statement import', system: 'HES'};
+ const cal = {view: window.matchMedia && window.matchMedia('(max-width: 760px)').matches ? 'day' : 'week', anchor: null, data: null, tz: null, sheetDays: 14, filter: {kind: '', status: '', q: ''}};
+ function zoneParts(epoch, tz) {
+  const f = new Intl.DateTimeFormat('en-CA', {timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+  const p = Object.fromEntries(f.formatToParts(new Date(epoch * 1000)).map(x => [x.type, x.value]));
+  return {date: p.year + '-' + p.month + '-' + p.day, minutes: Number(p.hour) * 60 + Number(p.minute)};
+ }
+ function zoneEpoch(dateStr, minutes, tz) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const guess = Date.UTC(y, m - 1, d, Math.floor(minutes / 60), minutes % 60) / 1000;
+  const offsets = new Set();
+  for (let delta = -36; delta <= 36; delta += 6) {
+   const at = guess + delta * 3600, seen = zoneParts(at, tz), [sy, sm, sd] = seen.date.split('-').map(Number);
+   offsets.add(Date.UTC(sy, sm - 1, sd) / 1000 + seen.minutes * 60 - at);
+  }
+  const candidates = [...offsets].map(offset => guess - offset).filter(at => {const p = zoneParts(at, tz); return p.date === dateStr && p.minutes === minutes;});
+  if (!candidates.length) throw Error('This local time does not exist because of a daylight-saving change. Choose another slot.');
+  return Math.min(...candidates); // repeated wall-clock hour: explicitly choose its first occurrence
+ }
+ function addDays(dateStr, n) {const [y, m, d] = dateStr.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1, d + n)); return t.toISOString().slice(0, 10);}
+ function weekday(dateStr) {const [y, m, d] = dateStr.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay();}
+ function dayLabel(dateStr, long) {const [y, m, d] = dateStr.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString([], {timeZone: 'UTC', weekday: long ? 'long' : 'short', month: 'short', day: 'numeric'});}
+ function clock(minutes) {const h = Math.floor(minutes / 60), m = minutes % 60; return ((h % 12) || 12) + (m ? ':' + pad2(m) : '') + (h < 12 ? 'am' : 'pm');}
+ function calRange() {
+  const today = zoneParts(Date.now() / 1000, cal.tz).date;
+  const anchor = cal.anchor || today;
+  if (cal.view === 'week') return {start: addDays(anchor, -((weekday(anchor) + 6) % 7)), days: 7};
+  if (cal.view === 'day') return {start: anchor, days: 1};
+  return {start: addDays(today, 1 - cal.sheetDays), days: cal.sheetDays};
+ }
+ async function loadCalendar() {
+  const t = token('calendar');
+  if (!cal.tz) {try {cal.tz = str((await getSettings()).timezone) || null;} catch {}}
+  const {start, days} = calRange();
+  const {calendar} = await api('hes/calendar?start=' + encodeURIComponent(start) + '&days=' + days);
+  if (t !== tokens.calendar) return;
+  cal.data = isObj(calendar) ? calendar : {items: []}; cal.tz = str(cal.data.timezone) || cal.tz;
+  renderCalendar();
+ }
+ function calToolbar() {
+  const bar = el('div', undefined, 'cal-toolbar');
+  const views = el('div', undefined, 'cal-views'); views.setAttribute('role', 'group'); views.setAttribute('aria-label', 'Calendar view');
+  for (const [v, label] of [['week', 'Week'], ['day', 'Day'], ['sheet', 'Sheet']]) {const b = button(label, 'small'); b.dataset.calView = v; b.setAttribute('aria-pressed', String(cal.view === v)); b.addEventListener('click', () => {cal.view = v; loadCalendar().catch(report);}); views.append(b);}
+  bar.append(views);
+  if (cal.view === 'sheet') {
+   const range = el('select'); range.id = 'cal-sheet-range'; range.setAttribute('aria-label', 'Days to show');
+   for (const n of [7, 14, 30]) {const o = el('option', 'Last ' + n + ' days'); o.value = String(n); o.selected = n === cal.sheetDays; range.append(o);}
+   range.addEventListener('change', () => {cal.sheetDays = Number(range.value); loadCalendar().catch(report);});
+   bar.append(range);
+  } else {
+   const {start, days} = calRange();
+   const prev = button('‹', 'small cal-prev'); prev.setAttribute('aria-label', days === 7 ? 'Previous week' : 'Previous day');
+   const next = button('›', 'small cal-next'); next.setAttribute('aria-label', days === 7 ? 'Next week' : 'Next day');
+   const today = button('Today', 'small cal-today');
+   prev.addEventListener('click', () => {cal.anchor = addDays(start, -days); loadCalendar().catch(report);});
+   next.addEventListener('click', () => {cal.anchor = addDays(start, days); loadCalendar().catch(report);});
+   today.addEventListener('click', () => {cal.anchor = null; loadCalendar().catch(report);});
+   const title = el('h2', days === 7 ? dayLabel(start) + ' – ' + dayLabel(addDays(start, 6)) : dayLabel(start, true), 'cal-title');
+   bar.append(prev, title, next, today);
+  }
+  return bar;
+ }
+ function calLegend() {
+  const legend = el('p', 'Tap an empty slot to log what you did then, or to plan something ahead. Dashed items were guessed or imported and pay no XP.', 'muted cal-hint');
+  return legend;
+ }
+ function renderCalendar() {
+  const slot = $('calendar-slot'); slot.replaceChildren();
+  const box = el('section', undefined, 'win pad cal'); box.dataset.calView = cal.view;
+  box.append(calToolbar(), calLegend());
+  box.append(cal.view === 'sheet' ? calSheet() : calGrid());
+  slot.append(box);
+  const scroller = slot.querySelector('.cal-scroll');
+  if (scroller) scroller.scrollTop = 6 * CAL_HOUR;
+ }
+ function calItemsByDay() {
+  const out = {};
+  for (const it of arr(cal.data && cal.data.items).filter(isObj)) {const p = zoneParts(num(it.start), cal.tz); (out[p.date] = out[p.date] || []).push({...it, _min: p.minutes});}
+  return out;
+ }
+ function calGrid() {
+  const {start, days} = calRange();
+  const today = zoneParts(Date.now() / 1000, cal.tz).date, nowMin = zoneParts(Date.now() / 1000, cal.tz).minutes;
+  const byDay = calItemsByDay();
+  const wrap = el('div', undefined, 'cal-grid-wrap');
+  const head = el('div', undefined, 'cal-head'); head.style.setProperty('--days', days); head.append(el('span', '', 'cal-gutter'));
+  for (let i = 0; i < days; i++) {const d = addDays(start, i); const h = el('div', dayLabel(d, days === 1), 'cal-dayhead' + (d === today ? ' cal-today' : '')); head.append(h);}
+  const scroll = el('div', undefined, 'cal-scroll');
+  const grid = el('div', undefined, 'cal-grid'); grid.style.setProperty('--days', days); grid.style.setProperty('--hour', CAL_HOUR + 'px');
+  const gutter = el('div', undefined, 'cal-gutter'); for (let h = 0; h < 24; h++) gutter.append(el('span', clock(h * 60), 'cal-hourlabel'));
+  grid.append(gutter);
+  for (let i = 0; i < days; i++) {
+   const d = addDays(start, i);
+   const col = el('div', undefined, 'cal-day' + (d === today ? ' cal-today' : '')); col.dataset.date = d;
+   for (let h = 0; h < 24; h++) {
+    const cell = button('', 'cal-slot'); cell.dataset.date = d; cell.dataset.hour = String(h);
+    const future = d > today || (d === today && h * 60 > nowMin);
+    cell.setAttribute('aria-label', (future ? 'Plan something for ' : 'Log what you did at ') + dayLabel(d, true) + ' ' + clock(h * 60));
+    cell.addEventListener('click', () => {try {calCompose(d, h * 60);} catch (error) {report(error);}});
+    col.append(cell);
+   }
+   const items = (byDay[d] || []).sort((a, b) => a._min - b._min);
+   const lanes = [];
+   for (const it of items) {
+    const len = Math.max(30, it.end ? Math.round((num(it.end) - num(it.start)) / 60) : 30);
+    let lane = lanes.findIndex(endMin => endMin <= it._min); if (lane < 0) {lane = lanes.length; lanes.push(0);}
+    lanes[lane] = it._min + len; it._lane = lane; it._len = len;
+   }
+   for (const it of items) col.append(calChip(it, Math.max(1, lanes.length)));
+   if (d === today) {const line = el('div', undefined, 'cal-now'); line.style.top = (nowMin / 60 * CAL_HOUR) + 'px'; line.setAttribute('aria-hidden', 'true'); col.append(line);}
+   grid.append(col);
+  }
+  scroll.append(grid); wrap.append(head, scroll);
+  if (!arr(cal.data && cal.data.items).length) wrap.append(empty('Nothing here yet. Tap a slot to add what you did, or tell your agent on WhatsApp.'));
+  return wrap;
+ }
+ function calChip(it, lanes) {
+  const chip = button('', 'cal-item kind-' + str(it.kind) + ' status-' + str(it.status) + (it.passive ? ' passive' : ''));
+  chip.dataset.item = str(it.id);
+  chip.style.top = (it._min / 60 * CAL_HOUR) + 'px'; chip.style.height = Math.max(20, it._len / 60 * CAL_HOUR - 2) + 'px';
+  chip.style.left = (it._lane * 100 / lanes) + '%'; chip.style.width = 'calc(' + (100 / lanes) + '% - 3px)';
+  const mark = it.status === 'done' ? '✓ ' : it.status === 'failed' ? '✕ ' : it.status === 'confirm' ? '? ' : '';
+  chip.append(el('span', clock(it._min), 'cal-time'), el('span', mark + str(it.title), 'cal-what'));
+  chip.setAttribute('aria-label', clock(it._min) + ' ' + str(it.title) + ', ' + (CAL_KINDS[it.kind] || it.kind) + ', ' + (CAL_LABELS[it.status] || it.status));
+  chip.addEventListener('click', e => {e.stopPropagation(); calDetail(it);});
+  return chip;
+ }
+ function calDetail(it) {
+  const p = zoneParts(num(it.start), cal.tz);
+  const lines = [dayLabel(p.date, true) + ', ' + clock(p.minutes) + (it.end ? ' – ' + clock(zoneParts(num(it.end), cal.tz).minutes) : ''),
+   (CAL_KINDS[it.kind] || it.kind) + ' · ' + (CAL_LABELS[it.status] || it.status) + (it.source ? ' · ' + (CAL_SOURCES[it.source] || it.source) : ''),
+   it.kind === 'log' || it.kind === 'quest' ? (num(it.xp) ? (it.xp > 0 ? '+' : '') + fmt(it.xp, 0) + ' XP' : it.passive ? 'No XP: guessed or imported' : 'No XP') : ''];
+  if (it.reason) lines.push('Why: ' + str(it.reason));
+  if (it.status === 'confirm') lines.push('Answer it on the Quests page.');
+  confirmDialog({title: str(it.title), text: lines.filter(Boolean).join('\n'), ok: it.status === 'confirm' ? 'Open Quests' : 'Close', danger: false}).then(ok => {if (ok && it.status === 'confirm') show('quests');});
+ }
+ function calCompose(dateStr, minutes) {
+  const dialog = $('cal-compose'), input = $('cal-compose-text'), extra = $('cal-compose-extra');
+  const at = zoneEpoch(dateStr, minutes, cal.tz), future = at > Date.now() / 1000;
+  $('cal-compose-title').textContent = (future ? 'Plan for ' : 'Log for ') + dayLabel(dateStr, true) + ', ' + clock(minutes);
+  $('cal-compose-hint').textContent = future ? 'It appears on your calendar as a plan, and counts as a quest when you do it.' : 'Write it the way you would text it: "gym 45 min", "read 20 pages", "spent 1500 on lunch". It is logged at this time.';
+  $('cal-compose-label').textContent = future ? 'What will you do?' : 'What did you do?';
+  input.value = ''; extra.replaceChildren();
+  let length = null;
+  if (future) {length = el('select'); length.id = 'cal-compose-length'; length.setAttribute('aria-label', 'How long'); for (const n of [30, 60, 90, 120]) {const o = el('option', n < 60 ? n + ' minutes' : (n / 60) + ' hour' + (n > 60 ? 's' : '')); o.value = String(n); o.selected = n === 60; length.append(o);} extra.append(length);}
+  dialog.returnValue = '';
+  const onSubmit = async () => {
+   if (dialog.returnValue !== 'ok' || !input.value.trim()) return;
+   const text = input.value.trim();
+   try {
+    if (future) {
+     const end = Math.min(minutes + Number(length.value), 23 * 60 + 59);
+     const response = await api('hes/ops', 'POST', {ops: [{op: 'plan', title: text.slice(0, 80), date: dateStr, start: pad2(Math.floor(minutes / 60)) + ':' + pad2(minutes % 60), end: pad2(Math.floor(end / 60)) + ':' + pad2(end % 60)}]});
+     const result = response.result;
+     if (!isObj(result) || arr(result.applied).length !== 1 || arr(result.rejected).length) throw Error(str(arr(result && result.rejected)[0]?.error, 'The plan was not accepted. Adjust it and try again.'));
+     toast('Planned: ' + text);
+    } else {
+     const data = await api('hes/log', 'POST', {text, at});
+     if (data.pending) {toast('Sent to your agent; it will appear here when logged.'); setTimeout(() => {if (current === 'calendar') loadCalendar().catch(() => {});}, 8000);}
+     else toast(str(data.result && data.result.ack, 'Logged.').replace(/^\[HES\]\s*/, ''), 'sys');
+    }
+    loadCalendar().catch(report); refreshProfile().catch(() => {});
+   } catch (error) {report(error); dialog.returnValue = ''; input.value = text; dialog.addEventListener('close', onSubmit, {once: true}); dialog.showModal(); input.focus();}
+  };
+  dialog.addEventListener('close', onSubmit, {once: true});
+  if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+  input.focus();
+ }
+ function calRows() {
+  const f = cal.filter, q = f.q.trim().toLowerCase();
+  return arr(cal.data && cal.data.items).filter(isObj).filter(it => (!f.kind || it.kind === f.kind) && (!f.status || it.status === f.status) && (!q || str(it.title).toLowerCase().includes(q)))
+   .sort((a, b) => num(b.start) - num(a.start));
+ }
+ function csvCell(value) {const text = String(value), safe = /^[\s\x00-\x1f]*[=+@-]/.test(text) ? "'" + text : text; return '"' + safe.replace(/"/g, '""') + '"';}
+ function calSheet() {
+  const wrap = el('div', undefined, 'cal-sheet');
+  const filters = el('div', undefined, 'row cal-filters');
+  const kind = el('select'); kind.setAttribute('aria-label', 'Type'); kind.dataset.filter = 'kind';
+  const status = el('select'); status.setAttribute('aria-label', 'Status'); status.dataset.filter = 'status';
+  for (const [sel, map, all] of [[kind, CAL_KINDS, 'All types'], [status, CAL_LABELS, 'Any status']]) {sel.append(Object.assign(el('option', all), {value: ''})); for (const [k, v] of Object.entries(map)) {const o = el('option', v); o.value = k; o.selected = cal.filter[sel.dataset.filter] === k; sel.append(o);}}
+  const search = el('input'); search.type = 'search'; search.placeholder = 'Search'; search.setAttribute('aria-label', 'Search activities'); search.value = cal.filter.q;
+  const csv = button('Download CSV', 'small cal-csv');
+  filters.append(kind, status, search, csv);
+  const table = el('table', undefined, 'cal-table'); const thead = el('thead'); const hr = el('tr');
+  for (const h of ['Date', 'Time', 'What', 'Type', 'Status', 'How', 'XP']) {const th = el('th', h); th.scope = 'col'; hr.append(th);}
+  thead.append(hr); const tbody = el('tbody'); table.append(thead, tbody);
+  const draw = () => {
+   tbody.replaceChildren();
+   const rows = calRows();
+   for (const it of rows) {
+    const p = zoneParts(num(it.start), cal.tz), tr = el('tr'); tr.dataset.item = str(it.id); tr.className = 'status-' + str(it.status) + (it.passive ? ' passive' : '');
+    for (const v of [dayLabel(p.date), clock(p.minutes), str(it.title) + (it.reason ? ' (' + str(it.reason) + ')' : ''), CAL_KINDS[it.kind] || it.kind, CAL_LABELS[it.status] || it.status, CAL_SOURCES[it.source] || str(it.source), num(it.xp) ? (it.xp > 0 ? '+' : '') + fmt(it.xp, 0) : '']) tr.append(el('td', v));
+    tbody.append(tr);
+   }
+   if (!rows.length) {const tr = el('tr'); const td = el('td', 'Nothing matches.'); td.colSpan = 7; tr.append(td); tbody.append(tr);}
+  };
+  kind.addEventListener('change', () => {cal.filter.kind = kind.value; draw();});
+  status.addEventListener('change', () => {cal.filter.status = status.value; draw();});
+  search.addEventListener('input', () => {cal.filter.q = search.value; draw();});
+  csv.addEventListener('click', () => {
+   const cell = csvCell;
+   const lines = [['date', 'time', 'what', 'type', 'status', 'how', 'xp', 'reason'].join(',')];
+   for (const it of calRows()) {const p = zoneParts(num(it.start), cal.tz); lines.push([p.date, pad2(Math.floor(p.minutes / 60)) + ':' + pad2(p.minutes % 60), str(it.title), it.kind, it.status, str(it.source), num(it.xp), str(it.reason)].map(cell).join(','));}
+   const a = el('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], {type: 'text/csv'})); a.download = 'hes-activities-' + calRange().start + '.csv';
+   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  });
+  draw();
+  const scroller = el('div', undefined, 'cal-table-wrap'); scroller.append(table);
+  wrap.append(filters, scroller);
+  return wrap;
+ }
 
  // ---- profile / Status Window ----
  async function refreshProfile() {
@@ -225,7 +442,13 @@
   const rl = el('ul', undefined, 'feed'); rl.id = 'recent-feed';
   for (const r of arr(p.recent).filter(isObj).slice(0, 10)) {const li = el('li'); li.append(el('span', r.text), el('time', when(r.at), 'muted')); rl.append(li);}
   recent.append(rl.children.length ? rl : empty('Nothing unlocked yet. Complete a quest.'));
-  extras.append(streaks, titles, recent); slot.append(extras);
+  // Why did I get this XP? Every XP change with its reason, newest first.
+  const why = el('section', undefined, 'win pad'); why.id = 'xp-why'; why.append(el('h3', 'Why did I get this XP?'));
+  why.append(el('p', 'XP comes only from things you report or confirm: quests and your own logs. Guesses (like wake-up times from your messages) and imported money never pay XP.', 'muted'));
+  const xl = el('ul', undefined, 'feed xp-log');
+  for (const x of arr(p.xp_log).filter(isObj).slice(0, 25)) {const li = el('li'); li.append(el('span', (num(x.xp) > 0 ? '+' : '') + fmt(x.xp, 0) + ' XP · ' + str(x.why), num(x.xp) < 0 ? 'xp-loss' : ''), el('time', str(x.day), 'muted')); xl.append(li);}
+  why.append(xl.children.length ? xl : empty('No XP yet. Complete a quest or log something you did.'));
+  extras.append(streaks, titles, recent, why); slot.append(extras);
  }
 
  // ---- quests ----
@@ -240,7 +463,7 @@
   const secret = hidden && m.status !== 'done';
   const row = el('div', undefined, 'mission status-' + str(m.status, 'open') + (secret ? ' secret' : '')); row.dataset.mission = str(m.id);
   const head = el('div', undefined, 'mission-head');
-  head.append(el('span', m.status === 'done' ? '✓' : m.status === 'failed' ? '✕' : '◇', 'mark-' + str(m.status, 'open')), el('span', secret ? '???' : m.title, 'mission-title'));
+  head.append(el('span', m.status === 'done' ? '✓' : m.status === 'failed' ? '✕' : m.status === 'confirm' ? '?' : '◇', 'mark-' + str(m.status, 'open')), el('span', secret ? '???' : m.title, 'mission-title'));
   const target = num(m.target);
   if (!secret && target > 0) head.append(el('span', '[' + fmt(m.progress) + '/' + fmt(target) + (m.unit ? ' ' + m.unit : '') + ']', 'mission-count'));
   row.append(head);
@@ -251,8 +474,21 @@
   const reward = isObj(m.reward) ? m.reward : {};
   const parts = []; if (num(reward.xp)) parts.push('+' + fmt(reward.xp, 0) + ' XP'); if (num(reward.coins)) parts.push('+' + fmt(reward.coins, 0) + ' coins');
   if (parts.length) meta.append(el('span', 'Reward: ' + parts.join(' · '), 'reward'));
-  if (isNum(m.due)) meta.append(el('span', 'Due ' + new Date(m.due * 1000).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}), 'muted'));
-  if (m.status && m.status !== 'open') meta.append(tag(m.status === 'failed' ? 'Failed' : m.status, 'st-' + m.status));
+  if (isNum(m.due) && (m.status === 'open' || m.status === 'confirm')) meta.append(el('span', 'Due ' + new Date(m.due * 1000).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}), 'muted'));
+  else if (m.day && (m.status === 'done' || m.status === 'failed')) meta.append(el('span', new Date(m.day + 'T12:00').toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric'}), 'muted'));
+  if (m.status && m.status !== 'open') meta.append(tag(m.status === 'failed' ? 'Failed' : m.status === 'confirm' ? 'Did you?' : m.status === 'done' ? 'Done' : m.status, 'st-' + m.status));
+  if (m.status === 'failed' && m.fail_reason) row.append(el('p', 'Why: ' + str(m.fail_reason), 'fail-reason'));
+  if (m.status === 'confirm') {
+   if (m.confirm_reason) row.append(el('p', str(m.confirm_reason), 'confirm-reason'));
+   const answer = async did => {
+    yes.disabled = no.disabled = true;
+    try {const {mission} = await api('hes/missions/' + id(m.id) + '/' + (did ? 'confirm' : 'deny'), 'POST', {}); onDone(isObj(mission) ? mission : {...m, status: did ? 'done' : 'failed'}); toast(did ? '[SYSTEM] Quest complete: ' + str(m.title) + (parts.length ? ' · ' + parts.join(' · ') : '') : 'Marked as not done: ' + str(m.title), did ? 'sys' : undefined); refreshProfile().catch(() => {});}
+    catch (error) {yes.disabled = no.disabled = false; report(error);}
+   };
+   const yes = button('Yes, I did', 'small primary confirm-yes'); yes.addEventListener('click', () => answer(true));
+   const no = button('No', 'small confirm-no'); no.addEventListener('click', () => answer(false));
+   meta.append(yes, no);
+  }
   if (m.status === 'open' && !secret) {
    const done = button('Mark done', 'small primary done-btn');
    done.addEventListener('click', async () => {
@@ -270,6 +506,13 @@
   const rerender = () => renderQuests(missions);
   const replace = list => updated => {const i = list.findIndex(x => x.id === updated.id); if (i >= 0) list[i] = updated; rerender();};
   const daily = arr(missions.daily).filter(isObj);
+  const asks = arr(missions.confirm).filter(isObj); missions.confirm = arr(missions.confirm);
+  if (asks.length) {
+   const box = el('section', undefined, 'win pad quest-group confirm-group'); box.dataset.group = 'confirm';
+   box.append(el('h3', 'Did you? (' + asks.length + ')'), el('p', 'These were detected automatically, not reported by you. You earn their reward only if you say yes.', 'muted'));
+   for (const m of asks) box.append(missionRow(m, () => loadQuests().catch(report)));
+   slot.append(box);
+  }
   const panel = el('section', undefined, 'win daily'); panel.id = 'daily-quest';
   panel.append(el('p', '[DAILY QUEST]', 'sys'), el('h2', 'Preparation to Become Strong', 'window-title'));
   const goals = el('div', undefined, 'missions'); for (const m of daily) goals.append(missionRow(m, replace(missions.daily)));
@@ -287,6 +530,15 @@
    const box = el('section', undefined, 'win pad quest-group'); box.dataset.group = key; box.append(el('h3', title));
    if (!list.length) box.append(empty(key === 'hidden' ? 'No hidden quests detected.' : 'None right now.'));
    for (const m of list) box.append(missionRow(m, replace(missions[key])));
+   slot.append(box);
+  }
+  // The last two weeks: what failed (and why) and what got done.
+  const history = arr(missions.history).filter(isObj);
+  for (const [status, title, none] of [['failed', 'Failed quests (last 14 days)', 'No failed quests in the last 14 days.'], ['done', 'Done (last 14 days)', 'Nothing completed in the last 14 days yet.']]) {
+   const list = history.filter(m => m.status === status);
+   const box = el('section', undefined, 'win pad quest-group history-group'); box.dataset.group = 'history-' + status; box.append(el('h3', title + (list.length ? ' · ' + list.length : '')));
+   if (!list.length) box.append(empty(none));
+   for (const m of list) box.append(missionRow(m, () => {}));
    slot.append(box);
   }
  }
@@ -392,7 +644,23 @@
   const widget = WIDGETS[m.widget] ? m.widget : WIDGET_BY_KIND[m.kind] || 'generic';
   card.dataset.widget = widget;
   const head = el('div', undefined, 'module-head'); head.append(el('h3', m.name), tag(m.status === 'disabled' ? 'disabled' : 'active', m.status === 'disabled' ? 'st-disabled' : 'st-active'));
-  card.append(head, el('p', [str(m.domain), str(m.kind).replace(/_/g, ' ')].filter(Boolean).join(' · '), 'muted'));
+  card.append(head);
+  // What matters first: today in words, when it is due, and this week day by day.
+  if (m.today_text) card.append(el('p', str(m.today_text), 'module-today today-' + (/done|clean/.test(m.today_text) ? 'ok' : /missed|relapsed/.test(m.today_text) ? 'bad' : /confirm/.test(m.today_text) ? 'ask' : 'open')));
+  if (m.schedule) card.append(el('p', str(m.schedule), 'muted module-schedule'));
+  if (arr(m.week).length) {
+   const strip = el('ol', undefined, 'module-week'); strip.setAttribute('aria-label', 'Last 7 days');
+   const MARK = {done: '✓', missed: '✕', confirm: '?', open: '·', logged: '+', none: ''};
+   const WORD = {done: 'done', missed: 'missed', confirm: 'waiting for you to confirm', open: 'still open', logged: 'logged', none: 'nothing'};
+   for (const w of arr(m.week).filter(isObj)) {
+    const [y, mo, d] = str(w.date).split('-').map(Number), day = new Date(Date.UTC(y, mo - 1, d, 12));
+    const li = el('li', undefined, 'wk-' + str(w.state)); li.title = day.toLocaleDateString([], {timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric'}) + ': ' + (WORD[w.state] || w.state);
+    li.append(el('span', day.toLocaleDateString([], {timeZone: 'UTC', weekday: 'narrow'}), 'wk-day'), el('span', MARK[w.state] || '', 'wk-mark'));
+    li.setAttribute('aria-label', li.title); strip.append(li);
+   }
+   card.append(strip);
+  }
+  card.append(el('p', [str(m.domain), str(m.kind).replace(/_/g, ' ')].filter(Boolean).join(' · '), 'muted'));
   const s = isObj(m.summary) ? m.summary : {};
   card.append((WIDGETS[widget] || genericWidget)(m, s));
   if (m.created_by === 'agent' && m.reason) card.append(el('p', 'Unlocked by agent because ' + str(m.reason), 'reason'));
@@ -415,7 +683,9 @@
  }
  function renderModules() {
   const slot = $('modules-slot'); slot.replaceChildren();
-  for (const m of modulesCache || []) slot.append(moduleCard(m));
+  // Modules with a daily quest first (they have deadlines), then the rest, each group by name.
+  const daily = m => /^Every day|^Class days/.test(str(m.schedule)) ? 0 : 1;
+  for (const m of [...(modulesCache || [])].sort((a, b) => (a.status === 'disabled') - (b.status === 'disabled') || daily(a) - daily(b) || str(a.name).localeCompare(str(b.name)))) slot.append(moduleCard(m));
   if (!(modulesCache || []).length) slot.append(empty('No modules yet. Finish the questionnaire or tell the agent what you want to track.'));
  }
 
@@ -621,6 +891,62 @@
   });
   return chart;
  }
+ function renderMoneyPlanning(head, data) {
+  const account = JSON.stringify([user?.id, user?.username, user?.tenant_id]), epoch = tokens.money;
+  const alive = () => current === 'money' && tokens.money === epoch && JSON.stringify([user?.id,user?.username,user?.tenant_id]) === account;
+  const check = async () => {const me = await api('me'); if (!alive() || JSON.stringify([me.user?.id,me.user?.username,me.user?.tenant_id]) !== account) throw Error('Account changed. Reload HES before changing financial goals.');};
+  const box = el('section', undefined, 'money-planning'); box.id = 'money-planning-report'; box.append(el('h3','Monthly report · original currencies'));
+  const report = isObj(data.report) ? data.report : {};
+  for (const [currency, row] of Object.entries(isObj(report.currencies) ? report.currencies : {})) {
+   if (!isObj(row)) continue;
+   box.append(el('h4',currency), el('p','Income '+str(row.income)+' · Spending '+str(row.spent)+' · To savings '+str(row.savings_transfers)+' · Remaining '+str(row.remaining)),el('p','Subscriptions '+str(row.subscriptions)+(row.savings_rate === null ? ' · Savings rate unavailable without income' : ' · Recorded savings rate '+str(row.savings_rate)+'%'),'muted'));
+   for (const [category, amount] of Object.entries(isObj(row.categories) ? row.categories : {})) box.append(el('p',category.replace(/_/g,' ')+': '+str(amount),'muted'));
+  }
+  box.append(el('p',str(report.note,'No confirmed entries in this month. Separate currencies are never combined in this report.'),'muted'));
+  const goals = el('div'); goals.id='money-goals'; goals.append(el('h3','Savings goals'));
+  const status = el('p',undefined,'muted'); status.id='money-planning-status'; status.setAttribute('role','status');
+  for (const goal of arr(data.goals).filter(isObj)) {
+   const row=el('article',undefined,'win pad'); row.dataset.moneyGoal=str(goal.id);
+   row.append(el('h4',str(goal.title)),el('p',str(goal.currency)+' '+str(goal.monthly)+' each month · '+str(goal.payments)+' contributions · remaining '+str(goal.remaining)+' · due '+str(goal.due)+(goal.overdue?' · Overdue':'')),el('p',str(goal.assumption),'muted'));
+   const remove=button('Remove goal','small'); remove.addEventListener('click',async()=>{if(!await confirmDialog({title:'Remove this savings goal?',text:str(goal.title),ok:'Remove'}))return;try{await check();remove.disabled=true;await api('hes/money-goals/'+id(goal.id),'DELETE',{});const fresh=(await api('hes/money?month='+id(moneyMonth))).money;if(!alive())return;if(arr(fresh?.goals).some(g=>g.id===goal.id))throw Error('Removal could not be verified.');moneyData=fresh;renderMoney();toast('Goal removed.');}catch(error){if(alive()){status.textContent=error.message;remove.disabled=false;}}});row.append(remove);goals.append(row);
+  }
+  const form=el('form',undefined,'money-goal-form');form.id='money-goal-form';const fields={};
+  for(const [key,label,type]of [['title','Goal name','text'],['target','Target amount','text'],['saved','Already saved (self-reported)','text'],['due','Due date','date']]){const wrap=el('label',label),input=el('input');input.id='goal-'+key;input.type=type;input.required=true;if(key==='title')input.maxLength=100;if(key==='saved')input.value='0.00';if(key==='target'||key==='saved'){input.inputMode='decimal';input.pattern='[0-9]+(\\.[0-9]{1,2})?';}wrap.append(input);form.append(wrap);fields[key]=input;}
+  const currency=el('select');currency.id='goal-currency';currency.setAttribute('aria-label','Goal currency');for(const v of ['JMD','USD']){const o=el('option',v);o.value=v;currency.append(o);}form.append(currency);
+  const save=el('button','Save savings goal','primary');save.id='goal-save';save.type='submit';form.append(save);
+  form.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;try{await check();const payload=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()]));payload.currency=currency.value;const result=await api('hes/money-goals','POST',payload);const fresh=(await api('hes/money?month='+id(moneyMonth))).money;if(!alive())return;if(!result.goal?.id||!arr(fresh?.goals).some(g=>g.id===result.goal.id))throw Error('Goal save could not be verified. Keep your draft.');moneyData=fresh;renderMoney();toast('Savings goal saved.');}catch(error){if(alive())status.textContent=error.message;}finally{save.disabled=false;}});
+  // The accountant's findings (from the ledger, no model) and the adviser (your own agent).
+  const findings=el('section',undefined,'money-findings');findings.id='money-findings';findings.append(el('h3','What the accountant sees'));
+  const fl=el('ul',undefined,'feed');for(const f of arr(data.insights).filter(isObj)){const li=el('li',str(f.text));li.dataset.kind=str(f.kind);fl.append(li);}
+  findings.append(fl.children.length?fl:empty('Nothing stands out yet. Findings appear as your ledger grows: repeat charges, unusual spends and big changes.'));
+  box.append(findings);
+  const advice=el('section',undefined,'money-adviser');advice.id='money-adviser';
+  advice.append(el('h3','Ask the adviser'),el('p','Your own agent reads this month\'s totals, findings, budgets and goals (not each purchase) and answers with recommendations. Ask about something you want to buy to get cheaper options.','muted'));
+  const question=el('textarea');question.id='money-advice-question';question.setAttribute('aria-label','Question for your financial adviser');question.maxLength=500;question.placeholder='e.g. I want a laptop for J$150,000 by March. Is there a cheaper option?';
+  const ask=button('Ask the adviser','primary small');ask.id='money-advice-ask';
+  const answer=el('div',undefined,'money-advice-answer');answer.id='money-advice-answer';answer.setAttribute('aria-live','polite');
+  const past=el('div',undefined,'money-advice-past');
+  for(const a of arr(data.advice).filter(isObj)){const item=el('article',undefined,'win pad');item.append(el('p',(a.question?'You asked: '+str(a.question):'You asked for a general review')+' · '+when(num(a.at)),'muted'),el('p',str(a.reply),'advice-text'));past.append(item);}
+  ask.addEventListener('click',async()=>{
+   ask.disabled=true;answer.replaceChildren(el('p','Asking your agent. This can take a minute.','muted'));
+   try{
+    await check();
+    const {pending}=await api('hes/money/advice','POST',question.value.trim()?{question:question.value.trim()}:{});
+    const deadline=Date.now()+180000;
+    while(Date.now()<deadline){
+     await new Promise(r=>setTimeout(r,2500));
+     if(!alive())return;
+     const p=(await api('hes/log/'+id(pending))).pending;
+     if(isObj(p)&&p.status==='done'){answer.replaceChildren(el('h4','Adviser'),el('p',str(p.result&&p.result.reply,'No answer came back.'),'advice-text'));question.value='';return;}
+     if(isObj(p)&&p.status==='failed'){answer.replaceChildren(el('p','Your agent could not answer right now. Try again later.','warn-line'));return;}
+    }
+    answer.replaceChildren(el('p','Still thinking. The answer will show here next time you open Money.','muted'));
+   }catch(error){if(alive())answer.replaceChildren(el('p',error.message||'Could not ask the adviser.','warn-line'));}
+   finally{ask.disabled=false;}
+  });
+  advice.append(question,ask,answer);if(past.children.length)advice.append(el('h4','Earlier answers'),past);
+  box.append(goals,form,status,advice);head.append(box);
+ }
  function renderMoney() {
   const m = moneyData || {}, s = isObj(m.summary) ? m.summary : {}, budgets = isObj(m.budgets) ? m.budgets : {};
   const cats = arr(m.categories).filter(isObj), label = c => (cats.find(x => x.id === c) || {}).label || str(c);
@@ -633,6 +959,7 @@
   head.append(facts);
   if (isObj(s.last_month) && num(s.last_month.spent)) head.append(el('p', 'Last month: spent ' + jmd(s.last_month.spent) + ', income ' + jmd(s.last_month.income) + '.', 'muted'));
   const chart = moneyChart(s.days); if (chart) head.append(chart);
+  renderMoneyPlanning(head, m);
   // categories with budgets
   const slot = $('money-cats'); slot.replaceChildren();
   const rows = arr(s.by_category).filter(isObj), seen = new Set(rows.map(r => r.category));
@@ -1077,8 +1404,8 @@
    const announce=alertPrimed&&data.enabled&&!data.quiet_now;
    savePref('seen',JSON.stringify([...new Set([...seen,...incoming.map(n=>n.key)])].slice(-256)));
    if(announce)for(const n of incoming){if(!isNum(n.at)||data.server_time-n.at>120||data.server_time<n.at)continue;toast('New HES alert — open Alerts to read it.');
-    if(pref('device')==='yes'&&pref('push')!=='yes'&&'Notification' in window&&Notification.permission==='granted'){try{const alarm=['checkin','activity','quest_due'].includes(n.kind);const note=new Notification('HES reminder',{body:'You have a new personal reminder. Open HES to view it.',tag:'hes:'+str(user.id||user.username)+':'+n.key,requireInteraction:alarm});if(alarm)note.onclick=()=>{window.focus();api('hes/alarms/ack','POST',{key:n.key}).then(()=>pollAlerts()).catch(()=>{});};}catch{}}
-    if(pref('sound')==='yes')tone();}
+    if(data.channels?.popup!==false&&pref('device')==='yes'&&pref('push')!=='yes'&&'Notification' in window&&Notification.permission==='granted'){try{const alarm=['checkin','activity','quest_due'].includes(n.kind);const note=new Notification('HES reminder',{body:'You have a new personal reminder. Open HES to view it.',tag:'hes:'+str(user.id||user.username)+':'+n.key,requireInteraction:alarm});if(alarm)note.onclick=()=>{window.focus();api('hes/alarms/ack','POST',{key:n.key}).then(()=>pollAlerts()).catch(()=>{});};}catch{}}
+    if(data.channels?.popup!==false&&pref('sound')==='yes')tone();}
    alertPrimed=true;const badge=$('alerts-badge');if(badge)badge.textContent=arr(data.alarms).length?String(arr(data.alarms).length):'';
    if(current==='alerts')renderAlertLists();
   }catch(error){if(error.status===401||error.status===403){stopAlerts();alertData=null;$('alerts-slot').replaceChildren();}if(current==='alerts')report(error);}finally{alertBusy=false;}
@@ -1103,16 +1430,40 @@
   const list=$('notifications-slot');list.replaceChildren();if(!arr(d.notifications).length)list.append(empty('No recent alerts.'));
   for(const n of arr(d.notifications)){const row=el('div',undefined,'win pad');row.append(el('p',n.text),el('p',when(n.at)+' · Generated by HES; this is not a delivery receipt.','muted'));list.append(row);}
  }
- async function loadAlerts(){const slot=$('alerts-slot');slot.replaceChildren();const info=el('div',undefined,'win pad');info.append(el('h2','Alerts & reminders'),el('p','Allow device notifications to get alarms even when HES is closed. Alarms also go to WhatsApp on your own linked line, then to your alarm email if you do not acknowledge them. Sound plays only while this page is open.','muted'));const state=el('p');state.id='alerts-state';info.append(state);
+ async function alertIdentity(epoch) {
+  const fresh=(await api('me')).user;
+  if(epoch!==alertEpoch)return false;
+  if(!fresh||(fresh.id||fresh.username)!==(user.id||user.username)){
+   stopAlerts();alertData=null;$('alerts-slot').replaceChildren();notice('Account changed','Reload HES to use the newly signed-in account.');return false;
+  }
+  return true;
+ }
+ async function loadAlertChannels(slot) {
+  const epoch=alertEpoch, form=el('form',undefined,'win pad');form.id='alert-channels-form';
+  form.append(el('h3','Where alerts go'),el('p','Choose channels for daily pings, reminders and alarms. Quiet hours and the daily limit still apply. Browser permission and a subscribed device are needed for popups; WhatsApp needs your own linked line. Email needs an alert address and a working mail connection.','muted'));
+  const fields={};for(const [key,label] of [['popup','Device popups & sound'],['whatsapp','WhatsApp'],['email','Email']]){
+   const row=el('label'),input=el('input');input.type='checkbox';input.id='alert-channel-'+key;input.checked=true;input.disabled=true;row.append(input,document.createTextNode(' '+label));row.style.display='block';row.style.padding='10px 0';form.append(row);fields[key]=input;
+  }
+  const save=button('Save alert channels','primary');save.id='alert-channels-save';save.type='submit';save.disabled=true;form.append(save);slot.append(form);
+  try{const s=await getSettings();if(!form.isConnected||epoch!==alertEpoch)return;for(const key of Object.keys(fields)){fields[key].checked=s.alert_channels?.[key]!==false;fields[key].disabled=false;}save.disabled=false;}catch(error){report(error);}
+  form.onsubmit=async event=>{
+   event.preventDefault();save.disabled=true;
+   const chosen=Object.fromEntries(Object.entries(fields).map(([key,input])=>[key,input.checked]));
+   try{if(!await alertIdentity(epoch)||!form.isConnected)return;const data=await api('hes/settings','POST',{alert_channels:chosen});if(!form.isConnected||epoch!==alertEpoch)return;if(!isObj(data.settings)||!isObj(data.settings.alert_channels))throw Error('Alert channels could not be verified.');settings=data.settings;toast('Alert channels saved.');await pollAlerts();}
+   catch(error){if(form.isConnected&&epoch===alertEpoch)report(error);}finally{if(form.isConnected&&epoch===alertEpoch)save.disabled=false;}
+  };
+ }
+ async function loadAlerts(){const slot=$('alerts-slot');slot.replaceChildren();const info=el('div',undefined,'win pad');info.append(el('h2','Alerts & reminders'),el('p','Daily pings, reminders and alarms use the channels you enable below. Unacknowledged alarms can send a follow-up email after five minutes. Allow browser notifications for background popups. Sound plays only while this page is open; phone settings may silence alerts.','muted'));const state=el('p');state.id='alerts-state';info.append(state);
   const device=button('Allow device notifications');device.id='alerts-enable-device';device.onclick=async()=>{if(!('Notification' in window)){toast('Device notifications are not supported in this browser.','error');return;}try{const permission=await Notification.requestPermission();savePref('device',permission==='granted'?'yes':'no');if(permission==='granted'){const pushed=await enablePush().catch(()=>false);savePref('push',pushed?'yes':'no');toast(pushed?'Alarms will reach this device even when HES is closed.':'Device notifications enabled while HES is open.');}else toast('Notifications were not allowed. You can change this in browser settings.');}catch(e){report(e);}};
   const disable=button('Turn off device alerts');disable.onclick=()=>{savePref('device','no');savePref('sound','no');if(audio)audio.suspend().catch(()=>{});toast('Device alerts and sound turned off on this browser.');};
   const sound=button('Enable sound & test');sound.id='alerts-enable-sound';sound.onclick=async()=>{try{const A=window.AudioContext||window.webkitAudioContext;if(!A)throw Error('Sound is not supported in this browser.');audio=audio||new A();await audio.resume();savePref('sound','yes');tone();toast('Sound ready while this page is open.');}catch(e){report(e);}};const test=button('Send a test alert');test.id='alerts-test';test.onclick=async()=>{test.disabled=true;try{const t=(await api('hes/alerts/test','POST',{})).test||{};const p=t.popup||{},w=t.whatsapp||{},m=t.email||{};toast(['Popup: '+(p.devices?p.sent+' of '+p.devices+' device'+(p.devices===1?'':'s'):'no device allowed yet'),'WhatsApp: '+(w.lines?w.sent+' of '+w.lines+' line'+(w.lines===1?'':'s'):'no connected line'),'Email: '+(m.set?(m.sent?'sent to '+m.to:'not sent'):'no alarm email set')].join(' · '),(p.sent||w.sent||m.sent)?undefined:'error');}catch(e){report(e);}finally{test.disabled=false;}};info.append(device,sound,test,disable);slot.append(info);
-  // Email step of the alarm chain: an alarm you have not acknowledged after five minutes is emailed here.
-  const mail=el('form',undefined,'win pad');mail.id='alarm-email-form';mail.append(el('h3','Alarm email'),el('p','If you do not acknowledge an alarm within five minutes, HES emails it here through Wha Gwan. Leave empty to turn the email step off.','muted'));
-  const address=el('input');address.type='email';address.id='alarm-email';address.maxLength=120;address.placeholder='you@example.com';address.setAttribute('aria-label','Alarm email address');
+  await loadAlertChannels(slot);
+  // Keep the existing alarm_email setting and form IDs for compatibility.
+  const mail=el('form',undefined,'win pad');mail.id='alarm-email-form';mail.append(el('h3','Alert email'),el('p','Pings, reminders and alarms go here when Email is enabled. An unacknowledged alarm can email again after five minutes. The creator may have a server fallback address; switch Email off above to stop emails.','muted'));
+  const address=el('input');address.type='email';address.id='alarm-email';address.maxLength=120;address.placeholder='you@example.com';address.setAttribute('aria-label','Alert email address');
   getSettings().then(s=>{address.value=str(s.alarm_email||'');}).catch(()=>{});
-  const keep=button('Save alarm email','primary');keep.type='submit';mail.append(address,keep);
-  mail.onsubmit=async e=>{e.preventDefault();if(!mail.reportValidity())return;keep.disabled=true;try{const data=await api('hes/settings','POST',{alarm_email:address.value.trim()});if(isObj(data.settings))settings=data.settings;toast(address.value.trim()?'Unacknowledged alarms will be emailed to '+address.value.trim()+'.':'Alarm emails turned off.');}catch(err){report(err);}finally{keep.disabled=false;}};
+  const keep=button('Save alert email','primary');keep.type='submit';mail.append(address,keep);
+  mail.onsubmit=async e=>{e.preventDefault();if(!mail.reportValidity())return;keep.disabled=true;try{const data=await api('hes/settings','POST',{alarm_email:address.value.trim()});if(isObj(data.settings))settings=data.settings;toast(address.value.trim()?'Alert email saved.':'Alert email cleared. A configured creator fallback may still apply.');}catch(err){report(err);}finally{keep.disabled=false;}};
   slot.append(mail);
   const form=el('form',undefined,'win pad');form.id='reminder-form';form.append(el('h3','Schedule a reminder'),el('p','Use your HES timezone shown above. Quiet hours and the daily alert budget apply; reminders more than two hours late expire. Scheduling does not turn pings on.','muted'));
   const text=el('input');text.id='reminder-text';text.required=true;text.maxLength=140;text.placeholder='What should HES remind you to do?';text.setAttribute('aria-label','Reminder text');const date=el('input');date.type='date';date.id='reminder-date';date.required=true;date.setAttribute('aria-label','Reminder date in HES timezone');const time=el('input');time.type='time';time.id='reminder-time';time.required=true;time.setAttribute('aria-label','Reminder time in HES timezone');const save=button('Schedule reminder','primary');save.type='submit';save.id='reminder-save';form.append(text,date,time,save);form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const result=(await api('hes/ops','POST',{ops:[{op:'checkin',text:text.value.trim(),date:date.value,at:time.value}]})).result;if(arr(result?.rejected).length)throw Error('Reminder was not scheduled. Check the date, time and pending reminder limit.');text.value='';await pollAlerts();toast('Reminder scheduled.');}catch(error){report(error);}finally{save.disabled=false;}};slot.append(form);

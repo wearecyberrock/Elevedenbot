@@ -2,7 +2,7 @@
 import unittest
 
 from hes import engine, library, schema
-from hes.tests.helpers import DAY, StoreCase, actor
+from hes.tests.helpers import DAY, StoreCase, actor, at
 
 ASSESSED = engine.default_assessed()
 
@@ -168,3 +168,23 @@ class StoreModuleTests(StoreCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ModuleWeekTests(StoreCase):
+    def test_modules_say_when_they_are_due_and_what_happened_each_day(self):
+        self.onboard()
+        self.store.quick_log(actor('dev'), 'did 20 pushups', 'web')
+        self.clock.set(at(2026, 10, 28, 12))
+        self.store.modules(actor('dev'))
+        self.clock.set(at(2026, 10, 29, 12))
+        self.store.quick_log(actor('dev'), 'did 8 pushups', 'web')
+        mods = {m['id']: m for m in self.store.modules(actor('dev'))}
+        push = mods['pushups']
+        self.assertEqual(push['schedule'], 'Every day, by 4am (when your HES day ends)')
+        self.assertEqual([w['state'] for w in push['week']][-3:], ['done', 'missed', 'open'])
+        self.assertEqual(push['today_text'], 'Today: due by 4:00am tomorrow · 8 of 20 reps so far')
+        self.assertEqual(mods['wake']['today_text'], 'Today: missed (it was due by 5:30am)')
+        self.assertIn('wake-up target', mods['wake']['schedule'])
+        self.assertEqual(mods['class_attendance']['schedule'], 'Class days: Mon, Tue, Wed')
+        self.assertEqual((mods['reading']['schedule'], mods['reading']['today_text']), ('Whenever you do it (no daily quest)', 'Today: nothing logged yet'))
+        self.assertEqual(len(push['week']), 7)

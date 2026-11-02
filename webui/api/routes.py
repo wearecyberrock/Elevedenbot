@@ -17343,6 +17343,9 @@ def handle_get(handler, parsed) -> bool:
         data = _skills_list_from_dir(_active_skills_dir(), category=category)
         return j(handler, {"skills": data.get("skills", [])})
 
+    if parsed.path == "/api/assimilis/memory-facts":
+        return _handle_assimilis_memory_facts(handler)
+
     if parsed.path == "/api/skills/usage":
         from api.skill_usage import read_skill_usage
         raw = read_skill_usage(_active_skills_dir())
@@ -19845,6 +19848,9 @@ def handle_post(handler, parsed) -> bool:
     # ── Skills (POST) ──
     if parsed.path == "/api/skills/save":
         return _handle_skill_save(handler, body)
+
+    if parsed.path == "/api/assimilis/library/install-skill":
+        return _handle_library_skill_install(handler, body)
 
     if parsed.path == "/api/skills/delete":
         return _handle_skill_delete(handler, body)
@@ -33603,6 +33609,135 @@ def _handle_skill_save(handler, body):
     skill_file.write_text(body["content"], encoding="utf-8")
     _SKILLS_STATS_CACHE.clear()
     return j(handler, {"ok": True, "name": skill_name, "path": str(skill_file)})
+
+
+def _handle_assimilis_memory_facts(handler):
+    """The owner's kept Assimilis memory facts, for read-only notes in the Memory vault.
+
+    Read from the accounts service's root-only memory socket. Client workspaces cannot reach that socket, so
+    there the answer is simply unavailable; facts are changed or forgotten on the Memory page, never here."""
+    import socket as _socket
+
+    path = os.environ.get("ASSIMILIS_MEMORY_SOCKET", "/run/assimilis-wahgwan-link/memory.sock")
+    if not os.path.exists(path):
+        return j(handler, {"available": False, "facts": []})
+    sock = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
+    try:
+        sock.settimeout(5)
+        sock.connect(path)
+        sock.sendall(b'{"op": "facts"}\n')
+        buf = b""
+        while not buf.endswith(b"\n") and len(buf) < 1024 * 1024:
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+        data = json.loads(buf.decode("utf-8") or "{}")
+    except (OSError, ValueError):
+        return j(handler, {"available": False, "facts": [], "error": "Memory is not reachable right now"})
+    finally:
+        sock.close()
+    if not isinstance(data, dict) or not data.get("ok") or not isinstance(data.get("facts"), list):
+        return j(handler, {"available": False, "facts": [], "error": "Memory did not answer"})
+    keep = ("id", "content", "why", "tags", "learned", "source", "updated_at")
+    facts = [{k: f.get(k) for k in keep} for f in data["facts"][:200] if isinstance(f, dict) and isinstance(f.get("content"), str)]
+    return j(handler, {"available": True, "facts": facts})
+
+
+_LIBRARY_SKILL_MAX_FILES = 400
+_LIBRARY_SKILL_MAX_BYTES = 20 * 1024 * 1024
+_LIBRARY_SKILL_MAX_FILE = 5 * 1024 * 1024
+
+
+def _handle_library_skill_install(handler, body):
+    """Install a Design Library skill folder (one with SKILL.md) into the active profile's skills, under library/.
+
+    Copies files only: nothing is run, no file keeps an executable bit, symlinks and .git are skipped, and the size
+    is bounded. The person presses Install; an existing skill is replaced only with overwrite=true. Each client
+    workspace runs its own server, so this installs into that account's own skills."""
+    import hashlib
+    import re as _re
+    import shutil
+    import tempfile
+    import time as _time
+
+    try:
+        require(body, "session_id", "path")
+    except ValueError as e:
+        return bad(handler, str(e))
+    try:
+        session = get_session_for_file_ops(str(body["session_id"]))
+    except KeyError:
+        return bad(handler, "Session not found", 404)
+    root = Path(session.workspace)
+    libraries = [(root / ".assimilis-library" / sub).resolve() for sub in ("assets", "skills")]
+    rel = str(body["path"])
+    try:
+        folder = safe_resolve(root, rel)
+    except ValueError:
+        return bad(handler, "Invalid folder")
+    inside = False
+    for library in libraries:
+        try:
+            folder.resolve().relative_to(library)
+            inside = True
+        except ValueError:
+            pass
+    if not inside:
+        return bad(handler, "Only Design Library folders can be installed")
+    if not folder.is_dir() or folder.is_symlink() or not (folder / "SKILL.md").is_file():
+        return bad(handler, "This folder has no SKILL.md, so it is not a skill")
+    name = _re.sub(r"[^a-z0-9-]+", "-", folder.name.lower()).strip("-")[:60]
+    if not name:
+        return bad(handler, "Invalid skill name")
+    files, total = [], 0
+    for dirpath, dirnames, filenames in os.walk(folder, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if d != ".git" and not (Path(dirpath) / d).is_symlink())
+        for fname in sorted(filenames):
+            src = Path(dirpath) / fname
+            if src.is_symlink() or not src.is_file():
+                continue
+            size = src.stat().st_size
+            if size > _LIBRARY_SKILL_MAX_FILE:
+                return bad(handler, "%s is over 5 MB; skills stay small" % src.relative_to(folder))
+            total += size
+            files.append(src)
+            if len(files) > _LIBRARY_SKILL_MAX_FILES or total > _LIBRARY_SKILL_MAX_BYTES:
+                return bad(handler, "This folder is too big to install as a skill (400 files, 20 MB)")
+    skills_dir = _active_skills_dir()
+    parent = skills_dir / "library"
+    target = parent / name
+    try:
+        target.resolve().relative_to(skills_dir.resolve())
+    except ValueError:
+        return bad(handler, "Invalid skill path")
+    if target.exists() and body.get("overwrite") is not True:
+        return j(handler, {"ok": False, "exists": True, "name": name,
+                           "error": "A skill called %s is already installed" % name}, status=409)
+    parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=".install-", dir=str(parent)))
+    try:
+        for src in files:
+            dest = staging / src.relative_to(folder)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with open(src, "rb") as fin, open(dest, "wb") as fout:
+                shutil.copyfileobj(fin, fout)
+            os.chmod(dest, 0o644)
+        record = {"source": rel, "installed_at": _time.time(), "files": len(files), "bytes": total,
+                  "skill_md_sha256": hashlib.sha256((folder / "SKILL.md").read_bytes()).hexdigest()}
+        (staging / ".assimilis-install.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
+        if target.exists():
+            old = parent / (".replaced-%s-%d" % (name, int(_time.time())))
+            os.replace(target, old)
+            os.replace(staging, target)
+            shutil.rmtree(old, ignore_errors=True)
+        else:
+            os.replace(staging, target)
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    _SKILLS_STATS_CACHE.clear()
+    return j(handler, {"ok": True, "name": name, "category": "library", "files": len(files), "bytes": total})
 
 
 def _handle_skill_delete(handler, body):

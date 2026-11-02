@@ -96,6 +96,19 @@ test('due device alarm is private, deduplicated, quiet-aware and stops on accoun
  }finally{await page.close();}
 });
 
+test('alert channel switches save only routing choices and the visible email label is clear',async()=>{
+ const {page,calls,state}=await fixture({hash:'#alerts',onboarded:true,viewport:{width:390,height:844}});
+ try{await ready(page);await page.waitForSelector('#alert-channels-form');for(const c of ['popup','whatsapp','email'])assert.equal(await page.$eval('#alert-channel-'+c,e=>e.checked),true);assert.equal(calls.some(c=>c.method==='POST'),false);assert.match(await text(page,'#alarm-email-form'),/Alert email/);await page.click('#alert-channel-email');await page.click('#alert-channels-save');await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Alert channels saved'));assert.deepEqual(state.settings.alert_channels,{popup:true,whatsapp:true,email:false});assert.deepEqual(writes(calls),[['POST','hes/settings',{alert_channels:{popup:true,whatsapp:true,email:false}}]]);await go(page,'status');await go(page,'alerts');await page.waitForSelector('#alert-channels-save:not([disabled])');assert.equal(await page.$eval('#alert-channel-email',e=>e.checked),false);assert.equal(await page.$eval('#alert-channels-form',e=>e.scrollWidth<=e.clientWidth+2),true);}finally{await page.close();}
+});
+test('failed channel save keeps the draft and does not claim success',async()=>{
+ const {page,state}=await fixture({hash:'#alerts',onboarded:true});try{await ready(page);await page.waitForSelector('#alert-channels-save:not([disabled])');state.settingsError=true;await page.click('#alert-channel-popup');await page.click('#alert-channels-save');await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Fixture settings save failed'));assert.equal(state.settings.alert_channels,undefined);assert.equal(await page.$eval('#alert-channel-popup',e=>e.checked),false);assert.doesNotMatch(await text(page,'#toast'),/channels saved/);}finally{await page.close();}
+});
+test('popup channel off suppresses foreground notifications but retains alert history',async()=>{
+ const {page,state}=await fixture({hash:'#alerts',onboarded:true});try{await ready(page);await page.waitForSelector('#alert-channels-save:not([disabled])');await page.evaluate(()=>{window.__deviceAlerts=[];window.Notification=class{static permission='default';static async requestPermission(){this.permission='granted';return 'granted';}constructor(title,options){__deviceAlerts.push({title,options});}};});await page.click('#alerts-enable-device');state.settings.alert_channels={popup:false,whatsapp:true,email:true};state.alertNotifications=[{key:'off:1',kind:'morning',at:Math.floor(Date.now()/1000),text:'Private ping remains in history'}];await page.evaluate(()=>window.__hesAlarmPoll());assert.equal(await page.evaluate(()=>__deviceAlerts.length),0);assert.match(await text(page,'#notifications-slot'),/Private ping remains in history/);}finally{await page.close();}
+});
+test('changed account cannot submit the previous account channel draft',async()=>{
+ const {page,calls,state}=await fixture({hash:'#alerts',onboarded:true});try{await ready(page);await page.waitForSelector('#alert-channels-save:not([disabled])');state.user={...state.user,id:'different-account',username:'different-account'};await page.click('#alert-channels-save');await page.waitForFunction(()=>document.querySelector('#notice-title').textContent.includes('Account changed'));assert.deepEqual(writes(calls),[]);}finally{await page.close();}
+});
 test('anonymous session redirects to sign-in before any HES request', async () => {
  const {page, calls} = await fixture({anonymous: true});
  try {await page.waitForFunction(() => location.pathname === '/assimilis-login'); assert.deepEqual(calls.map(c => c.path), ['me']);}
@@ -216,7 +229,7 @@ test('module renderers draw every widget kind; disable and delete go through the
  try {
   await ready(page); await go(page, 'modules');
   await page.waitForSelector('[data-module="pushups"]');
-  assert.deepEqual(await page.$$eval('#modules-slot [data-widget]', es => es.map(e => e.dataset.widget)), ['bar', 'heatmap', 'streak', 'gauge', 'split', 'quiz', 'checkin', 'bar']);
+  assert.deepEqual((await page.$$eval('#modules-slot [data-widget]', es => es.map(e => e.dataset.widget))).sort(), ['bar', 'bar', 'checkin', 'gauge', 'heatmap', 'quiz', 'split', 'streak'], 'every widget kind is drawn (cards are sorted: daily deadlines first)');
   assert.equal(await page.$$eval('[data-module="pushups"] svg.spark polyline', es => es.length), 1);
   assert.equal(await page.$$eval('[data-module="stretch"] .heat .cell', es => es.length), 28);
   assert.ok(await page.$$eval('[data-module="abstain-soda"] .cell.relapse', es => es.length) >= 1);
@@ -259,6 +272,94 @@ test('quests show the daily panel, hide secrets and check off a quest manually',
   await page.click('[data-mission="d-pushups"] .done-btn');
   await page.waitForSelector('[data-mission="d-pushups"].status-done');
   assert.deepEqual(writes(calls), [['POST', 'hes/missions/d-pushups/done', {}]]);
+ } finally {await page.close();}
+});
+
+test('calendar shows the week with honest statuses and logs a tapped slot at its time', async () => {
+ const {page, calls} = await fixture({onboarded: true, viewport: {width: 1280, height: 900}});
+ try {
+  await ready(page); await go(page, 'calendar');
+  await page.waitForSelector('.cal-grid [data-item="e-push"]');
+  if (process.env.HES_SHOTS) await page.screenshot({path: process.env.HES_SHOTS + '/cal-week.png'});
+  assert.equal(await page.$$eval('.cal-dayhead', h => h.length), 7, 'a week on a computer');
+  const call = calls.find(c => c.path === 'hes/calendar');
+  assert.match(call.query, /start=\d{4}-\d{2}-\d{2}&days=7/);
+  const cls = await page.$$eval('.cal-item', items => Object.fromEntries(items.map(i => [i.dataset.item, i.className])));
+  assert.match(cls['m-read'], /status-failed/); assert.match(cls['m-wake'], /status-confirm/);
+  assert.match(cls['e-wake'], /passive/, 'a guessed wake is dashed'); assert.doesNotMatch(cls['e-push'], /passive/);
+  assert.match(await text(page, '[data-item="m-read"]'), /✕ Read 10 pages/);
+  // Tap a past slot today: it logs at that slot's time.
+  const slot = await page.evaluateHandle(() => {const today = document.querySelector('.cal-day.cal-today'); const past = [...today.querySelectorAll('.cal-slot')].filter(b => b.getAttribute('aria-label').startsWith('Log what you did')); return past[past.length - 1];});
+  const hour = Number(await slot.evaluate(b => b.dataset.hour));
+  await slot.click();
+  await page.waitForSelector('#cal-compose[open]');
+  assert.match(await text(page, '#cal-compose-title'), /^Log for /);
+  await page.type('#cal-compose-text', 'did 15 pushups');
+  await page.click('#cal-compose-ok');
+  await page.waitForFunction(() => document.querySelector('[data-item="e-new"]'));
+  const log = calls.find(c => c.path === 'hes/log');
+  const local = new Date((log.body.at - 5 * 3600) * 1000);
+  assert.deepEqual([log.body.text, local.getUTCHours(), local.getUTCMinutes()], ['did 15 pushups', hour, 0], 'logged at the tapped hour, Jamaica time');
+ } finally {await page.close();}
+});
+
+test('a future slot becomes a plan, the phone shows a day, and the sheet filters and exports', async () => {
+ const {page, calls} = await fixture({onboarded: true, viewport: {width: 390, height: 844, isMobile: true, hasTouch: true}});
+ try {
+  await ready(page); await go(page, 'calendar');
+  await page.waitForSelector('.cal-grid .cal-day');
+  if (process.env.HES_SHOTS) await page.screenshot({path: process.env.HES_SHOTS + '/cal-day.png'});
+  assert.equal(await page.$$eval('.cal-dayhead', h => h.length), 1, 'a day on a phone');
+  const future = await page.evaluateHandle(() => [...document.querySelectorAll('.cal-day.cal-today .cal-slot')].find(b => b.getAttribute('aria-label').startsWith('Plan something')));
+  if (await future.evaluate(b => !!b)) {
+   await future.click(); await page.waitForSelector('#cal-compose[open]');
+   assert.match(await text(page, '#cal-compose-title'), /^Plan for /);
+   await page.type('#cal-compose-text', 'Gym'); await page.select('#cal-compose-length', '90'); await page.click('#cal-compose-ok');
+   await page.waitForFunction(() => [...document.querySelectorAll('.cal-item.kind-plan')].some(i => i.textContent.includes('Gym')));
+   const op = calls.find(c => c.path === 'hes/ops').body.ops[0];
+   assert.equal(op.op, 'plan'); assert.equal(op.title, 'Gym'); assert.match(op.start, /^\d\d:00$/);
+  }
+  await page.click('[data-cal-view="sheet"]');
+  await page.waitForSelector('.cal-table tbody tr[data-item]');
+  assert.match(calls.filter(c => c.path === 'hes/calendar').at(-1).query, /days=14/);
+  assert.match(await text(page, '.cal-table tr[data-item="m-read"]'), /Read 10 pages \(Not done by the deadline\)[\s\S]*Failed/);
+  assert.match(await text(page, '.cal-table tr[data-item="e-wake"]'), /Guessed by HES/);
+  await page.select('[data-filter="status"]', 'failed');
+  assert.deepEqual(await page.$$eval('.cal-table tbody tr[data-item]', r => r.map(x => x.dataset.item)), ['m-read']);
+  assert.ok(await page.$('.cal-csv'), 'CSV download is offered');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'no sideways scroll on a phone');
+ } finally {await page.close();}
+});
+
+test('rejected calendar plan retains its text and never claims Planned', async()=>{const {page}=await fixture({onboarded:true,planError:true,viewport:{width:390,height:844}});try{await ready(page);await go(page,'calendar');await page.waitForSelector('.cal-slot');await page.click('.cal-next');await page.waitForFunction(()=>!!document.querySelector('.cal-slot[aria-label^="Plan something"]'));await page.click('.cal-slot[aria-label^="Plan something"]');await page.waitForSelector('#cal-compose[open]');await page.type('#cal-compose-text','My rejected plan');await page.click('#cal-compose-ok');await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Plan overlaps a class'));assert.equal(await page.$eval('#cal-compose-text',e=>e.value),'My rejected plan');assert.ok(await page.$('#cal-compose[open]'));assert.ok(!(await text(page,'#toast')).includes('Planned:'));}finally{await page.close();}});
+
+test('module cards say today in words, when they are due and this week day by day', async () => {
+ const {page} = await fixture({onboarded: true});
+ try {
+  await ready(page); await go(page, 'modules');
+  await page.waitForSelector('[data-module="pushups"] .module-week');
+  assert.equal(await text(page, '[data-module="pushups"] .module-today'), 'Today: due by 4:00am tomorrow · 10 of 20 reps so far');
+  assert.equal(await text(page, '[data-module="pushups"] .module-schedule'), 'Every day, by 4am (when your HES day ends)');
+  assert.deepEqual(await page.$$eval('[data-module="pushups"] .module-week li', l => l.map(x => x.className)), ['wk-done', 'wk-done', 'wk-missed', 'wk-done', 'wk-confirm', 'wk-missed', 'wk-open']);
+  assert.match(await page.$eval('[data-module="pushups"] .module-week li.wk-missed', x => x.getAttribute('aria-label')), /: missed$/);
+  assert.equal(await page.$eval('#modules-slot', s => s.firstElementChild.dataset.module), 'pushups', 'modules with a daily deadline come first');
+ } finally {await page.close();}
+});
+
+test('guessed quests ask Did you? and failures say why', async () => {
+ const {page, calls, state} = await fixture({onboarded: true});
+ try {
+  await ready(page);
+  state.missions.confirm = [{id: 'd-wake-guess', type: 'daily', key: 'wake', title: 'Wake up by 7:00am', status: 'confirm', progress: 1, target: 1, unit: 'check',
+   reward: {xp: 20, coins: 10}, confirm_reason: 'Your wake-up time was guessed from when you first messaged. Did you really wake by then?'}];
+  state.missions.history = [{id: 'd-old', type: 'daily', key: 'pushups', title: 'Do 20 push-ups', status: 'failed', day: '2026-10-26', progress: 0, target: 20, unit: 'reps', fail_reason: 'Not done by the deadline'}];
+  await go(page, 'quests');
+  await page.waitForSelector('[data-group="confirm"] [data-mission="d-wake-guess"]');
+  assert.match(await text(page, '[data-group="confirm"]'), /Did you\? \(1\)[\s\S]*guessed from when you first messaged/);
+  assert.match(await text(page, '[data-group="history-failed"]'), /Do 20 push-ups[\s\S]*Why: Not done by the deadline/);
+  await page.click('[data-mission="d-wake-guess"] .confirm-yes');
+  await page.waitForFunction(() => !document.querySelector('[data-group="confirm"]'));
+  assert.deepEqual(writes(calls).filter(w => w[1].includes('d-wake-guess')), [['POST', 'hes/missions/d-wake-guess/confirm', {}]]);
  } finally {await page.close();}
 });
 
@@ -373,6 +474,27 @@ test('settings send only changed keys; delete-all needs DELETE typed; re-take po
   const post = writes(second.calls).find(w => w[1] === 'hes/onboarding');
   assert.equal(post[2].reassess, true);
  } finally {await second.page.close();}
+});
+
+test('money planning report and explicit goal save preserve decimal inputs and drafts on error',async()=>{const {page,state,calls}=await fixture({onboarded:true,moneyGoalError:true});try{state.money.report={currencies:{USD:{income:'100.00',spent:'0.30',savings_transfers:'10.00',remaining:'89.70',subscriptions:'0.00',savings_rate:'10.00'}},note:'Confirmed entries only'};await ready(page);await go(page,'money');await page.waitForSelector('#money-goal-form');assert.match(await text(page,'#money-planning-report'),/USD[\s\S]*0.30/);await page.type('#goal-title','Laptop');await page.type('#goal-target','150000.00');await setValue(page,'#goal-saved','30000.00');await setValue(page,'#goal-due','2027-03-31');await page.click('#goal-save');await page.waitForFunction(()=>document.querySelector('#money-planning-status').textContent.includes('Goal save unavailable'));assert.equal(await page.$eval('#goal-target',e=>e.value),'150000.00');const call=calls.find(c=>c.path==='hes/money-goals');assert.equal(call.body.target,'150000.00');assert.equal(call.body.saved,'30000.00');assert.equal(call.body.currency,'JMD');}finally{await page.close();}});
+
+test('money goal success is read back and an account switch blocks a stale financial draft',async()=>{const {page,state,calls}=await fixture({onboarded:true});try{await ready(page);await go(page,'money');await page.waitForSelector('#goal-title');await setValue(page,'#goal-title','Laptop');await setValue(page,'#goal-target','150000.00');await setValue(page,'#goal-saved','30000.00');await setValue(page,'#goal-due','2027-03-31');await page.click('#goal-save');await page.waitForSelector('[data-money-goal="fixture-goal"]');assert.match(await text(page,'#money-goals'),/20000.00/);await setValue(page,'#goal-title','Second goal');await setValue(page,'#goal-target','20.00');await setValue(page,'#goal-due','2027-03-31');state.user={...state.user,username:'another-person',tenant_id:'another-tenant'};await page.click('#goal-save');await page.waitForFunction(()=>document.querySelector('#money-planning-status').textContent.includes('Account changed'));assert.equal(calls.filter(c=>c.path==='hes/money-goals').length,1);}finally{await page.close();}});
+test('money shows the accountant findings and the adviser answers a question', async () => {
+ const {page, calls, state} = await fixture({onboarded: true});
+ try {
+  state.money.insights = [{kind: 'recurring', text: 'Recurring: Netflix about J$1,200 a month. Still using it?'}, {kind: 'unusual', text: 'Unusual: J$5,000 at Island Grill is 5x your usual Food & eating out spend.'}];
+  state.money.advice = [{at: Math.floor(Date.now() / 1000) - 86400, question: 'How am I doing?', reply: 'You are on track.'}];
+  await ready(page); await go(page, 'money');
+  await page.waitForSelector('#money-findings li');
+  assert.deepEqual(await page.$$eval('#money-findings li', l => l.map(x => x.dataset.kind)), ['recurring', 'unusual']);
+  assert.match(await text(page, '#money-adviser'), /Earlier answers[\s\S]*You are on track/);
+  await page.type('#money-advice-question', 'I want a laptop for J$150,000. Cheaper option?');
+  await page.click('#money-advice-ask');
+  await page.waitForFunction(() => document.querySelector('#money-advice-answer').textContent.includes('refurbished laptop'), {timeout: 9000});
+  assert.deepEqual(calls.find(c => c.path === 'hes/money/advice').body, {question: 'I want a laptop for J$150,000. Cheaper option?'});
+  assert.equal(await page.$eval('#money-advice-question', e => e.value), '', 'the question clears once answered');
+  assert.match(await page.$eval('#money-advice-answer .advice-text', e => getComputedStyle(e).whiteSpace), /pre-line/);
+ } finally {await page.close();}
 });
 
 test('money tab: summary, budget bars, confirm an import, add an entry, set a budget', async () => {
