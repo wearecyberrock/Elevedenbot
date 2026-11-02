@@ -18,6 +18,7 @@
     <h1>Notes</h1>
     <p class="nt-state" data-notes-state role="status" aria-live="polite">Opening…</p>
     <button type="button" data-notes-sync>Sync now</button>
+    <button type="button" data-notes-devices hidden>Devices</button>
     <a class="nt-chat" href="./" data-notes-chat>Chat</a>
   </header>
   <p class="nt-banner" data-notes-banner hidden></p>
@@ -50,6 +51,24 @@
     </main>
   </div>
 </div>
+<dialog class="nt-devices" data-notes-devices-dialog aria-labelledby="ntDevicesTitle">
+  <header><h2 id="ntDevicesTitle">Your devices</h2><button type="button" data-devices-close>Close</button></header>
+  <p class="nt-muted">Phones and laptops running Syncthing keep your notes as a real folder, so Obsidian and its plugins work offline. A new device only receives until it has everything; then two-way sync comes back by itself.</p>
+  <p class="nt-devices-warning" data-devices-warning hidden></p>
+  <p data-devices-mode></p>
+  <section><h3>Server ID</h3><p class="nt-id"><code data-devices-server></code> <button type="button" data-devices-copy>Copy</button></p>
+   <p class="nt-muted">Add this ID as a remote device in Syncthing on your phone or laptop.</p></section>
+  <section><h3>Paired</h3><ul class="nt-devlist" data-devices-list></ul></section>
+  <section data-devices-pending-wrap hidden><h3>Asked to connect</h3><ul class="nt-devlist" data-devices-pending></ul></section>
+  <form class="nt-devform" data-devices-form>
+   <h3>Pair a device</h3>
+   <p class="nt-devask" data-devices-ask hidden></p>
+   <input data-devices-id placeholder="Device ID (XXXXXXX-XXXXXXX-…)" aria-label="Device ID" autocomplete="off" spellcheck="false">
+   <input data-devices-name placeholder="Name, e.g. phone or laptop" aria-label="Device name" maxlength="40">
+   <button type="submit">Pair</button>
+  </form>
+  <p class="nt-muted" data-devices-status role="status"></p>
+</dialog>
 <script src="static/assimilis-notes-core.js?v=__WEBUI_VERSION__"></script>
 <script src="static/assimilis-notes-sync.js?v=__WEBUI_VERSION__"></script>
 <script src="static/assimilis-notes.js?v=__WEBUI_VERSION__"></script>

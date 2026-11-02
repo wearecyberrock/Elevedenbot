@@ -133,6 +133,48 @@
  if(new URLSearchParams(location.search).get('offline')==='1'||navigator.onLine===false){banner.hidden=false;banner.dataset.kind='offline';banner.textContent=OFFLINE_TEXT;}
  if('serviceWorker' in navigator){const v=document.querySelector('meta[name=assimilis-version]')?.content;if(v&&!v.startsWith('__'))navigator.serviceWorker.register('sw.js?v='+v).catch(()=>{});}
 
+ // ---- devices: pair phones and laptops (Syncthing) from here; only the owner's server has this
+ const dev={btn:$('[data-notes-devices]'),dlg:$('[data-notes-devices-dialog]'),list:$('[data-devices-list]'),pending:$('[data-devices-pending]'),
+  pendingWrap:$('[data-devices-pending-wrap]'),server:$('[data-devices-server]'),mode:$('[data-devices-mode]'),warning:$('[data-devices-warning]'),
+  form:$('[data-devices-form]'),id:$('[data-devices-id]'),name:$('[data-devices-name]'),ask:$('[data-devices-ask]'),status:$('[data-devices-status]'),timer:null};
+ async function devCall(path,body){
+  const r=await fetch(new URL('api/assimilis/devices'+path,BASE),body?{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{credentials:'same-origin',cache:'no-store'});
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'The server answered '+r.status);return d;
+ }
+ function devDraw(d){
+  dev.server.textContent=d.server_id||'';dev.warning.hidden=!d.warning;dev.warning.textContent=d.warning||'';
+  dev.mode.textContent=d.two_way?'Two-way sync is on: edits on any device reach the others.':'Protected: the server only sends notes until every new device has them all.';
+  if(!d.two_way){const b=el('button','Turn two-way on now');b.type='button';b.onclick=async()=>{if(!confirm('Turn two-way sync on now? Files a device offers will then come into your vault. Only do this if every device uses its own new “Assimilis notes” folder.'))return;try{devDraw(await devCall('/two-way',{}));}catch(e){dev.status.textContent=e.message;}};dev.mode.append(' ',b);}
+  dev.list.replaceChildren();
+  for(const x of d.devices||[]){const li=el('li');li.dataset.devicesItem=x.id;li.append(el('b',x.name),el('code',x.id.slice(0,7)+'…'));
+   const rm=el('button','Remove');rm.type='button';rm.onclick=async()=>{if(!confirm('Stop syncing with “'+x.name+'”? Its own copy of the notes stays on it.'))return;try{devDraw(await devCall('/remove',{device_id:x.id}));}catch(e){dev.status.textContent=e.message;}};
+   li.append(rm,el('span',x.words+(x.protected?' · receiving only until it has everything':'')));dev.list.append(li);}
+  if(!(d.devices||[]).length)dev.list.append(el('li','No devices yet.'));
+  dev.pendingWrap.hidden=!(d.pending||[]).length;dev.pending.replaceChildren();
+  for(const x of d.pending||[]){const li=el('li');li.append(el('b',x.name),el('code',x.id.slice(0,7)+'…'));const ok=el('button','Approve');ok.type='button';ok.onclick=()=>{dev.id.value=x.id;dev.name.value=x.name;dev.name.focus();dev.status.textContent='Check the name, then press Pair.';};li.append(ok);dev.pending.append(li);}
+ }
+ async function devRefresh(){try{devDraw(await devCall(''));}catch(e){dev.status.textContent=navigator.onLine===false?'Connect to the internet to manage devices.':e.message;}}
+ async function devOpen(){dev.status.textContent='';if(!dev.dlg.open)dev.dlg.showModal();await devRefresh();clearInterval(dev.timer);dev.timer=setInterval(()=>{if(dev.dlg.open)devRefresh();else clearInterval(dev.timer);},10000);}
+ dev.btn.addEventListener('click',devOpen);
+ $('[data-devices-close]').addEventListener('click',()=>dev.dlg.close());
+ $('[data-devices-copy]').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(dev.server.textContent);dev.status.textContent='Server ID copied.';}catch{dev.status.textContent='Select the ID and copy it.';}});
+ dev.form.addEventListener('submit',async e=>{
+  e.preventDefault();const id=dev.id.value.trim();if(!id){dev.status.textContent='Paste the device ID from Syncthing on that device.';return;}
+  dev.status.textContent='Pairing…';
+  try{devDraw(await devCall('/approve',{device_id:id,name:dev.name.value.trim()||'device'}));dev.id.value='';dev.name.value='';dev.ask.hidden=true;
+   dev.status.textContent='Paired. On that device, accept the “Assimilis notes” folder into a new, empty folder named Assimilis notes.';
+   const u=new URL(location.href);if(u.searchParams.has('pair')){u.searchParams.delete('pair');u.searchParams.delete('name');history.replaceState(null,'',u);}}
+  catch(err){dev.status.textContent=err.message;}
+ });
+ // Only the owner's server has device sync; the button shows where it does. A pair link fills the form, never approves by itself.
+ (async()=>{
+  if(navigator.onLine===false)return;
+  try{const d=await devCall('');if(!d.available)return;dev.btn.hidden=false;
+   const q=new URLSearchParams(location.search),pid=q.get('pair');
+   if(pid){dev.id.value=pid;dev.name.value=(q.get('name')||'').slice(0,40);dev.ask.hidden=false;dev.ask.textContent='A device asked to pair: “'+(dev.name.value||'device')+'” ('+pid.slice(0,7)+'…). Press Pair only if this is your own phone or laptop.';devOpen();}
+  }catch{}
+ })();
+
  (async()=>{
   try{acct=await S.account(BASE);}catch(e){stateEl.textContent='This browser cannot keep notes offline ('+e.message+').';return;}
   if(acct)selected=store.get('last:'+acct);

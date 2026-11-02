@@ -17366,6 +17366,9 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path == "/api/assimilis/notes/index":
         return _handle_notes_index(handler)
 
+    if parsed.path == "/api/assimilis/devices":
+        return _handle_devices_get(handler)
+
     if parsed.path == "/api/assimilis/notes/file":
         return _handle_notes_file(handler, parsed)
 
@@ -19876,6 +19879,9 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path == "/api/assimilis/notes/save":
         return _handle_notes_save(handler, body)
+
+    if parsed.path in ("/api/assimilis/devices/approve", "/api/assimilis/devices/remove", "/api/assimilis/devices/two-way"):
+        return _handle_devices_post(handler, parsed.path.rsplit("/", 1)[-1], body)
 
     if parsed.path == "/api/assimilis/library/install-skill":
         return _handle_library_skill_install(handler, body)
@@ -33739,6 +33745,35 @@ def _handle_notes_attach(handler, parsed):
     if sidecar and sidecar.get("path"):
         out["text_note"] = out["path"] + ".md"
     return j(handler, out)
+
+
+def _handle_devices_get(handler):
+    """Assimilis devices: the server's Syncthing ID, the notes folder and each paired phone or laptop."""
+    from api import assimilis_devices as devices
+
+    try:
+        devices.settle()
+        return j(handler, devices.status())
+    except devices.Unavailable as e:
+        return j(handler, {"available": False, "error": str(e), "devices": []})
+    except ValueError as e:
+        return bad(handler, _sanitize_error(e), 502)
+
+
+def _handle_devices_post(handler, action, body):
+    """Pair (approve), unpair (remove) or turn two-way sync on now. Owner's server only (it holds Syncthing)."""
+    from api import assimilis_devices as devices
+
+    try:
+        if action == "approve":
+            return j(handler, devices.approve(body.get("device_id"), body.get("name")))
+        if action == "remove":
+            return j(handler, devices.remove(body.get("device_id")))
+        return j(handler, devices.two_way_now())
+    except devices.Unavailable as e:
+        return bad(handler, str(e), 503)
+    except ValueError as e:
+        return bad(handler, _sanitize_error(e))
 
 
 def _handle_assimilis_memory_facts(handler):
