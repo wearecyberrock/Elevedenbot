@@ -303,6 +303,14 @@ class HesApiTests(unittest.TestCase):
         from hes_api import HesRoutes
         self.assertEqual(HesRoutes(self.hes, Link()).response(self.creator, 'GET', 'push/key', {}, None), (200, {'key': 'BPublicKeyFixture'}))
         self.assertEqual(HesRoutes(self.hes).response(self.creator, 'GET', 'push/key', {}, None)[0], 404)
+        # Exactly what Chrome's PushSubscription.toJSON() sends.
+        saved = []
+        self.hes.save_push_subscription = lambda actor, body: saved.append(body) or {'subscribed': True}
+        chrome = {'endpoint': 'https://fcm.googleapis.com/fcm/send/abc', 'expirationTime': None, 'keys': {'p256dh': 'BKey', 'auth': 'secret'}}
+        self.assertEqual(HesRoutes(self.hes, Link()).response(self.creator, 'POST', 'push/subscribe', {}, chrome), (200, {'subscribed': True}))
+        self.assertEqual(saved, [chrome])
+        with self.assertRaises(ValueError):
+            HesRoutes(self.hes, Link()).response(self.creator, 'POST', 'push/subscribe', {}, dict(chrome, user_id='other'))
 
     def test_routes_are_off_unless_hes_is_switched_on(self):
         self.assertEqual(self.call(self.app(None), 'GET', '/v1/hes/status')[0], 404)
