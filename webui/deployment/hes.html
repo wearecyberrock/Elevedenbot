@@ -24,6 +24,7 @@
 
 <main id="app" hidden>
  <nav id="tabs" class="tabs" aria-label="HES sections">
+  <button type="button" data-view="calendar">Calendar</button>
   <button type="button" data-view="status" aria-current="page">Status</button>
   <button type="button" data-view="quests">Quests</button>
   <button type="button" data-view="alerts">Alerts <span id="alerts-badge" aria-label="Open alarms"></span></button>
@@ -35,6 +36,7 @@
   <button type="button" data-view="evolution">Evolution</button>
   <button type="button" data-view="settings">Settings</button>
  </nav>
+ <section class="view" data-for="calendar" aria-label="Calendar"><div id="calendar-slot"></div></section>
  <section class="view" data-for="status" aria-label="Status window"><div id="status-slot"></div></section>
  <section class="view" data-for="quests" aria-label="Quests"><div id="quests-slot"></div></section>
  <section class="view" data-for="modules" aria-label="Modules"><div class="view-head"><h2>Modules</h2><p class="muted">Trackers the System runs for you. The agent can add one when you say things like “I’m stopping soda”. Disable keeps the history; delete removes it.</p></div><div id="modules-slot" class="grid"></div></section>
@@ -68,6 +70,7 @@
  <div class="win reveal-box"><h2 id="reveal-title" class="sys">[SYSTEM]</h2><div id="reveal-lines" class="reveal-lines" aria-live="polite"></div><button type="button" id="reveal-close" class="primary" hidden>Open Status Window</button></div>
 </div>
 <dialog id="confirm" class="win confirm" aria-labelledby="confirm-title"><form method="dialog" id="confirm-form"><h2 id="confirm-title">Confirm</h2><p id="confirm-text"></p><div id="confirm-extra"></div><div class="row end"><button value="cancel" type="submit" id="confirm-cancel">Cancel</button><button value="ok" type="submit" id="confirm-ok" class="danger">Confirm</button></div></form></dialog>
+<dialog id="cal-compose" class="win confirm" aria-labelledby="cal-compose-title"><form method="dialog" id="cal-compose-form"><h2 id="cal-compose-title">Add</h2><p id="cal-compose-hint" class="muted"></p><label for="cal-compose-text" id="cal-compose-label">What happened?</label><input id="cal-compose-text" maxlength="300" autocomplete="off"><div id="cal-compose-extra"></div><div class="row end"><button value="cancel" type="submit" id="cal-compose-cancel">Cancel</button><button value="ok" type="submit" id="cal-compose-ok" class="primary">Save</button></div></form></dialog>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <footer>HES · Human Efficiency System · part of Assimilis · your data stays in your account</footer>
 </body></html>

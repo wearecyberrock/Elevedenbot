@@ -414,6 +414,86 @@ class HesStore:
             out.append(self._public_event(e))
         return out
 
+    # ---- calendar and sheet ----
+    def calendar(self, actor, start=None, days=7):
+        """Everything in a date range, each with its time: the person's logs (guesses and imports marked passive),
+        quests (done, failed, waiting for 'Did you?', open, planned), classes and work blocks, reminders and money.
+        start: 'YYYY-MM-DD' (local; default today), days: 1-42. Days run midnight to midnight here, not from 04:00."""
+        uid = self._identity(actor)
+        if type(days) is not int or not 1 <= days <= 42:
+            raise ValueError('days must be 1 to 42')
+        now = self.clock()
+        from datetime import datetime, time as dtime
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            self._sync_feed(db, uid, subj, now)
+            self._put_subject(db, uid, subj)
+            tz = self._tz(subj)
+            try:
+                first = date.fromisoformat(start) if start else local(now, tz).date()
+            except (TypeError, ValueError):
+                raise ValueError('start must be YYYY-MM-DD') from None
+            midnight = lambda d: datetime.combine(d, dtime(0, 0), tzinfo=tz).timestamp()
+            lo, hi = midnight(first), midnight(first + timedelta(days=days))
+            mods = self._modules(db, uid)
+            items = []
+            for e in self._events(db, uid, lo):
+                if e['at'] >= hi or e.get('status') not in ('applied', 'pending_confirm') or not e.get('module') \
+                        or e.get('kind') in ('mission', 'assess', 'ability', 'redeem', 'limit_break'):
+                    continue
+                m = mods.get(e['module'], {})
+                passive = not engine.earns_xp(m, e) if m else True
+                minutes = float(e.get('quantity') or 0) if m.get('unit') == 'min' else 0
+                items.append(dict(id='e-' + e['id'], kind='log', title=e.get('summary') or m.get('name') or e['module'],
+                                  start=e['at'], end=e['at'] + minutes * 60 if minutes > 0 else None, module=e['module'],
+                                  status='done' if e['status'] == 'applied' else 'pending', source=e.get('source'),
+                                  passive=passive, xp=0 if passive else engine.module_xp(m), event_id=e['id']))
+            for m in self._mission_rows(db, uid):
+                if m['status'] == 'hidden' or m['type'] == 'assessment':
+                    continue
+                win = m.get('window') or [None, None]
+                if m['type'] == 'plan':
+                    at, end = win[0], win[1]
+                elif m['status'] == 'done':
+                    at, end = m.get('completed_at') or m.get('due'), None
+                else:
+                    at, end = m.get('due'), None
+                if at is None or not lo <= at < hi:
+                    continue
+                public = self._public_mission(m)
+                items.append(dict(id='m-' + m['id'], kind='plan' if m['type'] == 'plan' else 'quest', title=public['title'],
+                                  start=at, end=end, status=m['status'] if m['status'] != 'open' or (m.get('due') or 9e12) > now else 'failed',
+                                  quest_type=m['type'], mission_id=m['id'], reason=m.get('fail_reason') or m.get('confirm_reason'),
+                                  xp=(m.get('reward') or {}).get('xp', 0) if m['status'] == 'done' else 0))
+            settings = subj['settings']
+            for kind, key in (('class', 'classes'), ('work', 'work_blocks')):
+                for i in range(days):
+                    d = first + timedelta(days=i)
+                    for c in timetable.classes_on(d, settings.get(key) or []):
+                        try:
+                            h1, m1 = engine.hhmm(c['start'])
+                            h2, m2 = engine.hhmm(c.get('end') or c['start'])
+                        except (KeyError, ValueError):
+                            continue
+                        start_at = datetime.combine(d, dtime(h1, m1), tzinfo=tz).timestamp()
+                        end_at = datetime.combine(d, dtime(h2, m2), tzinfo=tz).timestamp()
+                        items.append(dict(id='%s-%s-%s' % (kind, d.isoformat(), c['start']), kind=kind, title=c.get('title') or kind.title(),
+                                          start=start_at, end=end_at if end_at > start_at else None,
+                                          status='past' if (end_at if end_at > start_at else start_at) < now else 'planned'))
+            for cid, at, st, data in db.execute('SELECT id, at, status, data FROM checkins WHERE user_id=? AND at>=? AND at<?', (uid, lo, hi)):
+                items.append(dict(id='r-' + cid, kind='reminder', title=json.loads(data).get('text') or 'Reminder', start=at, end=None,
+                                  status='planned' if st == 'pending' else st, reminder_id=cid))
+            for e in self._money_rows(db, uid, lo, hi):
+                pm = self._public_money(e)
+                verb = 'Got' if pm.get('direction') == 'in' else 'Spent'
+                title = '%s %s · %s%s' % (verb, MO.fmt(pm.get('amount') or 0, pm.get('currency') or 'JMD'), pm.get('label') or 'Other',
+                                          (' · ' + pm['merchant']) if pm.get('merchant') else '')
+                items.append(dict(id='$-' + str(pm['id']), kind='money', title=title, start=pm['at'], end=None,
+                                  status='done' if pm['status'] == 'applied' else 'pending', source=pm.get('source'),
+                                  passive=pm.get('source') not in ('manual', 'agent', 'photo')))
+            items.sort(key=lambda x: (x['start'], x['kind'], x['id']))
+            return dict(start=first.isoformat(), days=days, timezone=settings.get('timezone', 'UTC'), now=now, items=items)
+
     def undo_event(self, actor, event_id):
         uid = self._identity(actor)
         now = self.clock()
@@ -708,16 +788,19 @@ class HesStore:
         return dict(op='define_tracker', module=self._public_module(m), mission=self._public_mission(mission) if mission else None)
 
     # ---- quick log and commands ----
-    def quick_log(self, actor, text, source):
+    def quick_log(self, actor, text, source, at=None):
+        """at: when it happened (a tapped calendar slot): the default time for anything the text does not date itself."""
         uid = self._identity(actor)
         if not isinstance(text, str) or len(text) > parse.MAX_LEN or not text.strip():
             return dict(parsed=False, applied=[], ack='')
         now = self.clock()
+        if at is not None and (not engine.finite(at) or isinstance(at, bool) or not now - 31 * DAY <= at <= now + 300):
+            raise ValueError('A log time must be within the last month and not in the future')
         with self._tx() as db:
             subj = self._subject(db, uid)
             if not subj or not subj.get('onboarded') or not subj.get('enabled'):
                 return dict(parsed=False, applied=[], ack='')
-            spend = MO.parse(text, now, self._tz(subj))
+            spend = MO.parse(text, at or now, self._tz(subj))
             if spend:
                 try:
                     e = self._money_add(db, uid, subj, spend, 'manual', now)
@@ -728,14 +811,14 @@ class HesStore:
                 self._put_subject(db, uid, subj)
                 return dict(parsed=True, applied=[self._public_money(e)], ack=HES_MARK + self._money_ack(db, uid, subj, e, now))
             mods = {k: v for k, v in self._modules(db, uid).items()}
-            entries = parse.parse(text, mods, now, self._tz(subj))
+            entries = parse.parse(text, mods, at or now, self._tz(subj))
             if not entries or any(e['confidence'] < 0.9 for e in entries):
                 return dict(parsed=False, applied=[], ack='')
             before = self._replay(db, uid, subj, until=now)
             applied, errors = [], []
             for x in entries:
                 try:
-                    e = self._log(db, uid, subj, x['module'], x['quantity'], x['unit'], x['at'] or now, source,
+                    e = self._log(db, uid, subj, x['module'], x['quantity'], x['unit'], x['at'] or at or now, source,
                                   confidence=x['confidence'], note=x.get('note'), option=x.get('option'), data=x.get('data'), now=now)
                     if e:
                         applied.append(self._public_event(e))

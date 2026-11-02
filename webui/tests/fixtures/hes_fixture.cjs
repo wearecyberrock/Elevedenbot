@@ -87,11 +87,24 @@ function money(now) {
   budgets: {food: 3000, transport: 1000}, usd_rate: 157, categories: cats.map(([id, label, direction]) => ({id, label, direction}))};
 }
 
+// Epoch for HH:MM today in Jamaica (the fixture's HES timezone), so calendar items always fall in "today".
+function jamaicaToday(hour, minute = 0) {
+ const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Jamaica', year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(new Date()).map(x => [x.type, x.value]));
+ return Date.UTC(+p.year, +p.month - 1, +p.day, hour + 5, minute) / 1000;  // Jamaica is UTC-5 all year
+}
+
 function createApi(options = {}) {
  const now = Math.floor((options.now || Date.now()) / 1000);
  const state = {
   user: options.user || {username: 'shak', role: 'client', enabled: true, tenant_id: 'tenant-1'},
   subject: {enabled: !!options.onboarded, onboarded: !!options.onboarded, consent: {}, settings: {}, created_at: now - 30 * DAY},
+  calendarItems: [
+   {id: 'e-wake', kind: 'log', title: 'Wake Up', start: jamaicaToday(5, 20), end: null, status: 'done', source: 'sensor', passive: true, xp: 0, module: 'wake'},
+   {id: 'm-wake', kind: 'quest', title: 'Wake up by 7:00am', start: jamaicaToday(7), end: null, status: 'confirm', reason: 'Your wake-up time was guessed from when you first messaged. Did you really wake by then?', xp: 0},
+   {id: 'e-push', kind: 'log', title: '20 Push-ups', start: jamaicaToday(8, 30), end: null, status: 'done', source: 'web', passive: false, xp: 5, module: 'pushups'},
+   {id: 'm-read', kind: 'quest', title: 'Read 10 pages', start: jamaicaToday(9), end: null, status: 'failed', reason: 'Not done by the deadline', xp: 0},
+   {id: 'class-comp', kind: 'class', title: 'COMP2140', start: jamaicaToday(13), end: jamaicaToday(15), status: 'planned'},
+   {id: '$-lunch', kind: 'money', title: 'Spent J$1,500 · Food & eating out · KFC', start: jamaicaToday(12, 15), end: null, status: 'done', source: 'gmail', passive: true}],
   profile: profile(now, options.name || 'Shak'),
   missions: {
    daily: [
@@ -161,6 +174,7 @@ function createApi(options = {}) {
    if (path === 'hes/stats') return {status: 200, data: {history: state.history.slice(-Number(q.get('days') || 30))}};
    if (path === 'hes/events') return {status: 200, data: {events: state.events}};
    if (path === 'hes/money') return {status: 200, data: {money: {...state.money, month: q.get('month')}}};
+   if (path === 'hes/calendar') return {status: 200, data: {calendar: {start: q.get('start'), days: Number(q.get('days') || 7), timezone: 'America/Jamaica', now, items: state.calendarItems}}};
    if (head === 'log' && parts[1]) {
     state.polls++;
     if (state.polls < 2) return {status: 200, data: {pending: {id: parts[1], status: 'running'}}};
@@ -171,6 +185,7 @@ function createApi(options = {}) {
    if (path === 'hes/export') return {status: 200, data: {export: {profile: state.profile, events: state.events, modules: state.modules}}};
   }
   if (method === 'POST') {
+   if(path==='hes/ops'&&body.ops[0].op==='plan'){const op=body.ops[0];state.calendarItems.push({id:'m-plan-'+state.calendarItems.length,kind:'plan',title:op.title,start:jamaicaToday(+op.start.slice(0,2),+op.start.slice(3)),end:jamaicaToday(+op.end.slice(0,2),+op.end.slice(3)),status:'open'});return {status:200,data:{result:{applied:body.ops,rejected:[]}}};}
    if(path==='hes/ops'){state.alertReminders=state.alertReminders||[];const op=body.ops[0];state.alertReminders.push({id:'fixture-reminder',at:now+3600,text:op.text});return {status:200,data:{result:{applied:body.ops,rejected:[]}}};}
    if(head==='reminders'&&parts[2]==='cancel'){state.alertReminders=(state.alertReminders||[]).filter(r=>r.id!==parts[1]);return {status:200,data:{cancelled:true}};}
    if (path === 'hes/onboarding') {
@@ -182,7 +197,7 @@ function createApi(options = {}) {
    }
    if (path === 'hes/log') {
     const text = String(body && body.text || '');
-    if (/push-?ups?/i.test(text)) return {status: 201, data: {result: {parsed: true, applied: [{kind: 'pushups'}], ack: '[HES] +20 push-ups · Strength +0.3 · +20 XP'}}};
+    if (/push-?ups?/i.test(text)) {if (body.at) state.calendarItems.push({id: 'e-new', kind: 'log', title: text, start: body.at, end: null, status: 'done', source: 'web', passive: false, xp: 5}); return {status: 201, data: {result: {parsed: true, applied: [{kind: 'pushups'}], ack: '[HES] +20 push-ups · Strength +0.3 · +20 XP'}}};}
     return {status: 202, data: {pending: 'p1'}};
    }
    if (path === 'hes/settings') {if(state.settingsError)return {status:503,data:{error:'Fixture settings save failed'}};Object.assign(state.settings, body || {}); if (body && body.money) {state.money.budgets = body.money.budgets || {}; for (const r of state.money.summary.by_category) {r.budget = state.money.budgets[r.category] || null; r.pct = r.budget ? Math.round(100 * r.spent / r.budget) : null;}} return {status: 200, data: {settings: state.settings}};}

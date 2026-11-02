@@ -320,6 +320,31 @@ class HesApiTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             HesRoutes(self.hes, Link()).response(self.creator, 'POST', 'push/subscribe', {}, dict(chrome, user_id='other'))
 
+    def test_calendar_route_and_timed_logs(self):
+        calls = []
+        self.hes.calendar = lambda actor, start=None, days=7: calls.append(('cal', start, days)) or {'items': []}
+        self.hes.quick_log = lambda actor, text, source, at=None: calls.append(('log', text, at)) or {'parsed': True}
+        self.hes.settings = lambda actor: {'timezone': 'America/Jamaica'}
+        from hes_api import HesRoutes
+        class Link:
+            def hes_free_text(self, actor, text):
+                calls.append(('agent', text))
+                return 'job'
+        routes = HesRoutes(self.hes, Link())
+        self.assertEqual(routes.response(self.creator, 'GET', 'calendar', {'start': ['2026-11-02'], 'days': ['7']}, None), (200, {'calendar': {'items': []}}))
+        with self.assertRaises(ValueError):
+            routes.response(self.creator, 'GET', 'calendar', {'days': ['90']}, None)
+        with self.assertRaises(ValueError):
+            routes.response(self.creator, 'GET', 'calendar', {'user': ['x']}, None)
+        self.assertEqual(routes.response(self.creator, 'POST', 'log', {}, {'text': 'gym 45 min', 'at': 1793632800})[0], 201)
+        self.hes.quick_log = lambda actor, text, source, at=None: {'parsed': False}
+        self.assertEqual(routes.response(self.creator, 'POST', 'log', {}, {'text': 'studied the networks chapter', 'at': 1793632800}), (202, {'pending': 'job'}))
+        self.assertIn('(This happened on ', calls[-1][1])
+        self.assertIn('EST', calls[-1][1], 'the agent gets the time in the person\'s timezone')
+        with self.assertRaises(ValueError):
+            routes.response(self.creator, 'POST', 'log', {}, {'text': 'x', 'at': 'noon'})
+        self.assertEqual(calls[:2], [('cal', '2026-11-02', 7), ('log', 'gym 45 min', 1793632800)])
+
     def test_routes_are_off_unless_hes_is_switched_on(self):
         self.assertEqual(self.call(self.app(None), 'GET', '/v1/hes/status')[0], 404)
 

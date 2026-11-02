@@ -275,6 +275,62 @@ test('quests show the daily panel, hide secrets and check off a quest manually',
  } finally {await page.close();}
 });
 
+test('calendar shows the week with honest statuses and logs a tapped slot at its time', async () => {
+ const {page, calls} = await fixture({onboarded: true, viewport: {width: 1280, height: 900}});
+ try {
+  await ready(page); await go(page, 'calendar');
+  await page.waitForSelector('.cal-grid [data-item="e-push"]');
+  if (process.env.HES_SHOTS) await page.screenshot({path: process.env.HES_SHOTS + '/cal-week.png'});
+  assert.equal(await page.$$eval('.cal-dayhead', h => h.length), 7, 'a week on a computer');
+  const call = calls.find(c => c.path === 'hes/calendar');
+  assert.match(call.query, /start=\d{4}-\d{2}-\d{2}&days=7/);
+  const cls = await page.$$eval('.cal-item', items => Object.fromEntries(items.map(i => [i.dataset.item, i.className])));
+  assert.match(cls['m-read'], /status-failed/); assert.match(cls['m-wake'], /status-confirm/);
+  assert.match(cls['e-wake'], /passive/, 'a guessed wake is dashed'); assert.doesNotMatch(cls['e-push'], /passive/);
+  assert.match(await text(page, '[data-item="m-read"]'), /✕ Read 10 pages/);
+  // Tap a past slot today: it logs at that slot's time.
+  const slot = await page.evaluateHandle(() => {const today = document.querySelector('.cal-day.cal-today'); const past = [...today.querySelectorAll('.cal-slot')].filter(b => b.getAttribute('aria-label').startsWith('Log what you did')); return past[past.length - 1];});
+  const hour = Number(await slot.evaluate(b => b.dataset.hour));
+  await slot.click();
+  await page.waitForSelector('#cal-compose[open]');
+  assert.match(await text(page, '#cal-compose-title'), /^Log for /);
+  await page.type('#cal-compose-text', 'did 15 pushups');
+  await page.click('#cal-compose-ok');
+  await page.waitForFunction(() => document.querySelector('[data-item="e-new"]'));
+  const log = calls.find(c => c.path === 'hes/log');
+  const local = new Date((log.body.at - 5 * 3600) * 1000);
+  assert.deepEqual([log.body.text, local.getUTCHours(), local.getUTCMinutes()], ['did 15 pushups', hour, 0], 'logged at the tapped hour, Jamaica time');
+ } finally {await page.close();}
+});
+
+test('a future slot becomes a plan, the phone shows a day, and the sheet filters and exports', async () => {
+ const {page, calls} = await fixture({onboarded: true, viewport: {width: 390, height: 844, isMobile: true, hasTouch: true}});
+ try {
+  await ready(page); await go(page, 'calendar');
+  await page.waitForSelector('.cal-grid .cal-day');
+  if (process.env.HES_SHOTS) await page.screenshot({path: process.env.HES_SHOTS + '/cal-day.png'});
+  assert.equal(await page.$$eval('.cal-dayhead', h => h.length), 1, 'a day on a phone');
+  const future = await page.evaluateHandle(() => [...document.querySelectorAll('.cal-day.cal-today .cal-slot')].find(b => b.getAttribute('aria-label').startsWith('Plan something')));
+  if (await future.evaluate(b => !!b)) {
+   await future.click(); await page.waitForSelector('#cal-compose[open]');
+   assert.match(await text(page, '#cal-compose-title'), /^Plan for /);
+   await page.type('#cal-compose-text', 'Gym'); await page.select('#cal-compose-length', '90'); await page.click('#cal-compose-ok');
+   await page.waitForFunction(() => [...document.querySelectorAll('.cal-item.kind-plan')].some(i => i.textContent.includes('Gym')));
+   const op = calls.find(c => c.path === 'hes/ops').body.ops[0];
+   assert.equal(op.op, 'plan'); assert.equal(op.title, 'Gym'); assert.match(op.start, /^\d\d:00$/);
+  }
+  await page.click('[data-cal-view="sheet"]');
+  await page.waitForSelector('.cal-table tbody tr[data-item]');
+  assert.match(calls.filter(c => c.path === 'hes/calendar').at(-1).query, /days=14/);
+  assert.match(await text(page, '.cal-table tr[data-item="m-read"]'), /Read 10 pages \(Not done by the deadline\)[\s\S]*Failed/);
+  assert.match(await text(page, '.cal-table tr[data-item="e-wake"]'), /Guessed by HES/);
+  await page.select('[data-filter="status"]', 'failed');
+  assert.deepEqual(await page.$$eval('.cal-table tbody tr[data-item]', r => r.map(x => x.dataset.item)), ['m-read']);
+  assert.ok(await page.$('.cal-csv'), 'CSV download is offered');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'no sideways scroll on a phone');
+ } finally {await page.close();}
+});
+
 test('guessed quests ask Did you? and failures say why', async () => {
  const {page, calls, state} = await fixture({onboarded: true});
  try {

@@ -8,7 +8,7 @@ minutes and nginx gives this service 15 seconds.
 import re
 
 ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}')
-QUERY = {'stats': {'days'}, 'events': {'after'}, 'money': {'month', 'q', 'category'}}
+QUERY = {'stats': {'days'}, 'events': {'after'}, 'money': {'month', 'q', 'category'}, 'calendar': {'start', 'days'}}
 MONEY_FIELDS = {'direction', 'amount', 'currency', 'category', 'merchant', 'items', 'method', 'note', 'at'}
 
 
@@ -56,6 +56,8 @@ class HesRoutes:
                 return 200, {'history': hes.history(actor, _number(query, 'days', 30, 1, 366))}
             if head == 'events':
                 return 200, {'events': hes.events(actor, after=_number(query, 'after', 0, 0, 2 ** 62))}
+            if head == 'calendar':
+                return 200, {'calendar': hes.calendar(actor, start=query.get('start', [None])[0], days=_number(query, 'days', 7, 1, 42))}
             if head == 'money':
                 return 200, {'money': hes.money(actor, **{k: v[0] for k, v in query.items()})}
             readers = {'modules': hes.modules, 'missions': hes.missions, 'abilities': hes.abilities,
@@ -80,15 +82,27 @@ class HesRoutes:
                     return 200, {'profile': hes.reassess(actor, body['answers'])}
                 return 200, {'profile': hes.onboard(actor, body['answers'])}
             if head == 'log':
-                _only(body, {'text'}, {'text'})
-                text = body['text']
+                # at: a tapped calendar slot (epoch); what the text describes happened then.
+                _only(body, {'text', 'at'}, {'text'})
+                text, at = body['text'], body.get('at')
                 if not isinstance(text, str) or not 1 <= len(text.strip()) <= 2000:
                     raise ValueError('Write 1 to 2000 characters')
-                result = hes.quick_log(actor, text.strip(), 'web')
+                if at is not None and (isinstance(at, bool) or not isinstance(at, (int, float))):
+                    raise ValueError('at must be a time')
+                result = hes.quick_log(actor, text.strip(), 'web', at=at) if at is not None else hes.quick_log(actor, text.strip(), 'web')
                 if result.get('parsed'):
                     return 201, {'result': result}
                 if not self.link:
                     return 201, {'result': result}
+                if at is not None:
+                    from datetime import datetime
+                    from zoneinfo import ZoneInfo
+                    try:
+                        tz = ZoneInfo(str(hes.settings(actor).get('timezone') or 'UTC'))
+                    except Exception:
+                        tz = ZoneInfo('UTC')
+                    stamp = datetime.fromtimestamp(at, tz).strftime('%A %d %B %Y, %H:%M (%Z)')
+                    text = '%s\n(This happened on %s; log it at that time.)' % (text.strip(), stamp)
                 return 202, {'pending': self.link.hes_free_text(actor, text.strip())}
             if head == 'money':
                 _only(body, MONEY_FIELDS, {'amount'})

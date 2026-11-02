@@ -6,7 +6,7 @@
  const base = '/assimilis-api/v1/';
  const SVGNS = 'http://www.w3.org/2000/svg';
  const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
- const VIEWS = ['status', 'quests', 'alerts', 'modules', 'abilities', 'log', 'sleep', 'money', 'evolution', 'settings'];
+ const VIEWS = ['calendar', 'status', 'quests', 'alerts', 'modules', 'abilities', 'log', 'sleep', 'money', 'evolution', 'settings'];
  const RANKS = ['E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS', 'EX', 'National', 'Monarch'];
  const BRANCH_NAMES = {flesh: 'Flesh', mind: 'Mind / Soul', spirit: 'Spirit', skills: 'Skills', materials: 'Materials'};
  const WIDGET_BY_KIND = {count: 'bar', duration: 'bar', amount: 'bar', boolean: 'heatmap', abstain_streak: 'streak', score: 'gauge', ratio: 'split', quiz: 'quiz', checkin: 'checkin'};
@@ -108,7 +108,7 @@
  }
 
  // ---- navigation ----
- const loaders = {status: loadStatus, quests: loadQuests, modules: loadModules, abilities: loadAbilities, log: loadEvents, sleep: loadSleep, money: loadMoney, evolution: loadBacklog, alerts: loadAlerts, settings: loadSettings};
+ const loaders = {calendar: loadCalendar, status: loadStatus, quests: loadQuests, modules: loadModules, abilities: loadAbilities, log: loadEvents, sleep: loadSleep, money: loadMoney, evolution: loadBacklog, alerts: loadAlerts, settings: loadSettings};
  function show(view, skipLoad) {
   if (!VIEWS.includes(view)) view = 'status';
   current = view; document.body.dataset.view = view;
@@ -122,6 +122,214 @@
   const list = [...document.querySelectorAll('#tabs [data-view]')]; const i = list.indexOf(document.activeElement); if (i < 0) return;
   e.preventDefault(); const next = list[(i + (e.key === 'ArrowRight' ? 1 : list.length - 1)) % list.length]; next.focus(); show(next.dataset.view);
  });
+
+ // ---- calendar and sheet ----
+ // Times are shown in the person's HES timezone (from the API), whatever the device's clock says.
+ const CAL_HOUR = 44;
+ const CAL_LABELS = {done: 'Done', failed: 'Failed', confirm: 'Did you?', open: 'Open', planned: 'Planned', past: 'Past', pending: 'Needs confirming', sent: 'Sent', cancelled: 'Cancelled'};
+ const CAL_KINDS = {log: 'Log', quest: 'Quest', plan: 'Plan', class: 'Class', work: 'Work', reminder: 'Reminder', money: 'Money'};
+ const CAL_SOURCES = {web: 'You (web)', whatsapp_self: 'You (WhatsApp)', whatsapp: 'You (WhatsApp)', command: 'You (command)', agent_owner: 'You, via your agent', agent: 'You, via your agent', manual: 'You', photo: 'Your receipt photo', sensor: 'Guessed by HES', gmail: 'Gmail import', statement: 'Statement import', system: 'HES'};
+ const cal = {view: window.matchMedia && window.matchMedia('(max-width: 760px)').matches ? 'day' : 'week', anchor: null, data: null, tz: null, sheetDays: 14, filter: {kind: '', status: '', q: ''}};
+ function zoneParts(epoch, tz) {
+  const f = new Intl.DateTimeFormat('en-CA', {timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+  const p = Object.fromEntries(f.formatToParts(new Date(epoch * 1000)).map(x => [x.type, x.value]));
+  return {date: p.year + '-' + p.month + '-' + p.day, minutes: Number(p.hour) * 60 + Number(p.minute)};
+ }
+ function zoneEpoch(dateStr, minutes, tz) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const guess = Date.UTC(y, m - 1, d, Math.floor(minutes / 60), minutes % 60) / 1000;
+  const seen = zoneParts(guess, tz), [sy, sm, sd] = seen.date.split('-').map(Number);
+  const drift = (Date.UTC(sy, sm - 1, sd) / 1000 + seen.minutes * 60) - guess;
+  return guess - drift;
+ }
+ function addDays(dateStr, n) {const [y, m, d] = dateStr.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1, d + n)); return t.toISOString().slice(0, 10);}
+ function weekday(dateStr) {const [y, m, d] = dateStr.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay();}
+ function dayLabel(dateStr, long) {const [y, m, d] = dateStr.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString([], {timeZone: 'UTC', weekday: long ? 'long' : 'short', month: 'short', day: 'numeric'});}
+ function clock(minutes) {const h = Math.floor(minutes / 60), m = minutes % 60; return ((h % 12) || 12) + (m ? ':' + pad2(m) : '') + (h < 12 ? 'am' : 'pm');}
+ function calRange() {
+  const today = zoneParts(Date.now() / 1000, cal.tz).date;
+  const anchor = cal.anchor || today;
+  if (cal.view === 'week') return {start: addDays(anchor, -((weekday(anchor) + 6) % 7)), days: 7};
+  if (cal.view === 'day') return {start: anchor, days: 1};
+  return {start: addDays(today, 1 - cal.sheetDays), days: cal.sheetDays};
+ }
+ async function loadCalendar() {
+  const t = token('calendar');
+  if (!cal.tz) {try {cal.tz = str((await getSettings()).timezone) || null;} catch {}}
+  const {start, days} = calRange();
+  const {calendar} = await api('hes/calendar?start=' + encodeURIComponent(start) + '&days=' + days);
+  if (t !== tokens.calendar) return;
+  cal.data = isObj(calendar) ? calendar : {items: []}; cal.tz = str(cal.data.timezone) || cal.tz;
+  renderCalendar();
+ }
+ function calToolbar() {
+  const bar = el('div', undefined, 'cal-toolbar');
+  const views = el('div', undefined, 'cal-views'); views.setAttribute('role', 'group'); views.setAttribute('aria-label', 'Calendar view');
+  for (const [v, label] of [['week', 'Week'], ['day', 'Day'], ['sheet', 'Sheet']]) {const b = button(label, 'small'); b.dataset.calView = v; b.setAttribute('aria-pressed', String(cal.view === v)); b.addEventListener('click', () => {cal.view = v; loadCalendar().catch(report);}); views.append(b);}
+  bar.append(views);
+  if (cal.view === 'sheet') {
+   const range = el('select'); range.id = 'cal-sheet-range'; range.setAttribute('aria-label', 'Days to show');
+   for (const n of [7, 14, 30]) {const o = el('option', 'Last ' + n + ' days'); o.value = String(n); o.selected = n === cal.sheetDays; range.append(o);}
+   range.addEventListener('change', () => {cal.sheetDays = Number(range.value); loadCalendar().catch(report);});
+   bar.append(range);
+  } else {
+   const {start, days} = calRange();
+   const prev = button('‹', 'small cal-prev'); prev.setAttribute('aria-label', days === 7 ? 'Previous week' : 'Previous day');
+   const next = button('›', 'small cal-next'); next.setAttribute('aria-label', days === 7 ? 'Next week' : 'Next day');
+   const today = button('Today', 'small cal-today');
+   prev.addEventListener('click', () => {cal.anchor = addDays(start, -days); loadCalendar().catch(report);});
+   next.addEventListener('click', () => {cal.anchor = addDays(start, days); loadCalendar().catch(report);});
+   today.addEventListener('click', () => {cal.anchor = null; loadCalendar().catch(report);});
+   const title = el('h2', days === 7 ? dayLabel(start) + ' – ' + dayLabel(addDays(start, 6)) : dayLabel(start, true), 'cal-title');
+   bar.append(prev, title, next, today);
+  }
+  return bar;
+ }
+ function calLegend() {
+  const legend = el('p', 'Tap an empty slot to log what you did then, or to plan something ahead. Dashed items were guessed or imported and pay no XP.', 'muted cal-hint');
+  return legend;
+ }
+ function renderCalendar() {
+  const slot = $('calendar-slot'); slot.replaceChildren();
+  const box = el('section', undefined, 'win pad cal'); box.dataset.calView = cal.view;
+  box.append(calToolbar(), calLegend());
+  box.append(cal.view === 'sheet' ? calSheet() : calGrid());
+  slot.append(box);
+  const scroller = slot.querySelector('.cal-scroll');
+  if (scroller) scroller.scrollTop = 6 * CAL_HOUR;
+ }
+ function calItemsByDay() {
+  const out = {};
+  for (const it of arr(cal.data && cal.data.items).filter(isObj)) {const p = zoneParts(num(it.start), cal.tz); (out[p.date] = out[p.date] || []).push({...it, _min: p.minutes});}
+  return out;
+ }
+ function calGrid() {
+  const {start, days} = calRange();
+  const today = zoneParts(Date.now() / 1000, cal.tz).date, nowMin = zoneParts(Date.now() / 1000, cal.tz).minutes;
+  const byDay = calItemsByDay();
+  const wrap = el('div', undefined, 'cal-grid-wrap');
+  const head = el('div', undefined, 'cal-head'); head.style.setProperty('--days', days); head.append(el('span', '', 'cal-gutter'));
+  for (let i = 0; i < days; i++) {const d = addDays(start, i); const h = el('div', dayLabel(d, days === 1), 'cal-dayhead' + (d === today ? ' cal-today' : '')); head.append(h);}
+  const scroll = el('div', undefined, 'cal-scroll');
+  const grid = el('div', undefined, 'cal-grid'); grid.style.setProperty('--days', days); grid.style.setProperty('--hour', CAL_HOUR + 'px');
+  const gutter = el('div', undefined, 'cal-gutter'); for (let h = 0; h < 24; h++) gutter.append(el('span', clock(h * 60), 'cal-hourlabel'));
+  grid.append(gutter);
+  for (let i = 0; i < days; i++) {
+   const d = addDays(start, i);
+   const col = el('div', undefined, 'cal-day' + (d === today ? ' cal-today' : '')); col.dataset.date = d;
+   for (let h = 0; h < 24; h++) {
+    const cell = button('', 'cal-slot'); cell.dataset.date = d; cell.dataset.hour = String(h);
+    const future = d > today || (d === today && h * 60 > nowMin);
+    cell.setAttribute('aria-label', (future ? 'Plan something for ' : 'Log what you did at ') + dayLabel(d, true) + ' ' + clock(h * 60));
+    cell.addEventListener('click', () => calCompose(d, h * 60));
+    col.append(cell);
+   }
+   const items = (byDay[d] || []).sort((a, b) => a._min - b._min);
+   const lanes = [];
+   for (const it of items) {
+    const len = Math.max(30, it.end ? Math.round((num(it.end) - num(it.start)) / 60) : 30);
+    let lane = lanes.findIndex(endMin => endMin <= it._min); if (lane < 0) {lane = lanes.length; lanes.push(0);}
+    lanes[lane] = it._min + len; it._lane = lane; it._len = len;
+   }
+   for (const it of items) col.append(calChip(it, Math.max(1, lanes.length)));
+   if (d === today) {const line = el('div', undefined, 'cal-now'); line.style.top = (nowMin / 60 * CAL_HOUR) + 'px'; line.setAttribute('aria-hidden', 'true'); col.append(line);}
+   grid.append(col);
+  }
+  scroll.append(grid); wrap.append(head, scroll);
+  if (!arr(cal.data && cal.data.items).length) wrap.append(empty('Nothing here yet. Tap a slot to add what you did, or tell your agent on WhatsApp.'));
+  return wrap;
+ }
+ function calChip(it, lanes) {
+  const chip = button('', 'cal-item kind-' + str(it.kind) + ' status-' + str(it.status) + (it.passive ? ' passive' : ''));
+  chip.dataset.item = str(it.id);
+  chip.style.top = (it._min / 60 * CAL_HOUR) + 'px'; chip.style.height = Math.max(20, it._len / 60 * CAL_HOUR - 2) + 'px';
+  chip.style.left = (it._lane * 100 / lanes) + '%'; chip.style.width = 'calc(' + (100 / lanes) + '% - 3px)';
+  const mark = it.status === 'done' ? '✓ ' : it.status === 'failed' ? '✕ ' : it.status === 'confirm' ? '? ' : '';
+  chip.append(el('span', clock(it._min), 'cal-time'), el('span', mark + str(it.title), 'cal-what'));
+  chip.setAttribute('aria-label', clock(it._min) + ' ' + str(it.title) + ', ' + (CAL_KINDS[it.kind] || it.kind) + ', ' + (CAL_LABELS[it.status] || it.status));
+  chip.addEventListener('click', e => {e.stopPropagation(); calDetail(it);});
+  return chip;
+ }
+ function calDetail(it) {
+  const p = zoneParts(num(it.start), cal.tz);
+  const lines = [dayLabel(p.date, true) + ', ' + clock(p.minutes) + (it.end ? ' – ' + clock(zoneParts(num(it.end), cal.tz).minutes) : ''),
+   (CAL_KINDS[it.kind] || it.kind) + ' · ' + (CAL_LABELS[it.status] || it.status) + (it.source ? ' · ' + (CAL_SOURCES[it.source] || it.source) : ''),
+   it.kind === 'log' || it.kind === 'quest' ? (num(it.xp) ? '+' + fmt(it.xp, 0) + ' XP' : it.passive ? 'No XP: guessed or imported' : 'No XP') : ''];
+  if (it.reason) lines.push('Why: ' + str(it.reason));
+  if (it.status === 'confirm') lines.push('Answer it on the Quests page.');
+  confirmDialog({title: str(it.title), text: lines.filter(Boolean).join('\n'), ok: it.status === 'confirm' ? 'Open Quests' : 'Close', danger: false}).then(ok => {if (ok && it.status === 'confirm') show('quests');});
+ }
+ function calCompose(dateStr, minutes) {
+  const dialog = $('cal-compose'), input = $('cal-compose-text'), extra = $('cal-compose-extra');
+  const at = zoneEpoch(dateStr, minutes, cal.tz), future = at > Date.now() / 1000;
+  $('cal-compose-title').textContent = (future ? 'Plan for ' : 'Log for ') + dayLabel(dateStr, true) + ', ' + clock(minutes);
+  $('cal-compose-hint').textContent = future ? 'It appears on your calendar as a plan, and counts as a quest when you do it.' : 'Write it the way you would text it: "gym 45 min", "read 20 pages", "spent 1500 on lunch". It is logged at this time.';
+  $('cal-compose-label').textContent = future ? 'What will you do?' : 'What did you do?';
+  input.value = ''; extra.replaceChildren();
+  let length = null;
+  if (future) {length = el('select'); length.id = 'cal-compose-length'; length.setAttribute('aria-label', 'How long'); for (const n of [30, 60, 90, 120]) {const o = el('option', n < 60 ? n + ' minutes' : (n / 60) + ' hour' + (n > 60 ? 's' : '')); o.value = String(n); o.selected = n === 60; length.append(o);} extra.append(length);}
+  dialog.returnValue = '';
+  dialog.addEventListener('close', async () => {
+   if (dialog.returnValue !== 'ok' || !input.value.trim()) return;
+   const text = input.value.trim();
+   try {
+    if (future) {
+     const end = Math.min(minutes + Number(length.value), 23 * 60 + 59);
+     await api('hes/ops', 'POST', {ops: [{op: 'plan', title: text.slice(0, 80), date: dateStr, start: pad2(Math.floor(minutes / 60)) + ':' + pad2(minutes % 60), end: pad2(Math.floor(end / 60)) + ':' + pad2(end % 60)}]});
+     toast('Planned: ' + text);
+    } else {
+     const data = await api('hes/log', 'POST', {text, at});
+     if (data.pending) {toast('Sent to your agent; it will appear here when logged.'); setTimeout(() => {if (current === 'calendar') loadCalendar().catch(() => {});}, 8000);}
+     else toast(str(data.result && data.result.ack, 'Logged.').replace(/^\[HES\]\s*/, ''), 'sys');
+    }
+    loadCalendar().catch(report); refreshProfile().catch(() => {});
+   } catch (error) {report(error);}
+  }, {once: true});
+  if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+  input.focus();
+ }
+ function calRows() {
+  const f = cal.filter, q = f.q.trim().toLowerCase();
+  return arr(cal.data && cal.data.items).filter(isObj).filter(it => (!f.kind || it.kind === f.kind) && (!f.status || it.status === f.status) && (!q || str(it.title).toLowerCase().includes(q)))
+   .sort((a, b) => num(b.start) - num(a.start));
+ }
+ function calSheet() {
+  const wrap = el('div', undefined, 'cal-sheet');
+  const filters = el('div', undefined, 'row cal-filters');
+  const kind = el('select'); kind.setAttribute('aria-label', 'Type'); kind.dataset.filter = 'kind';
+  const status = el('select'); status.setAttribute('aria-label', 'Status'); status.dataset.filter = 'status';
+  for (const [sel, map, all] of [[kind, CAL_KINDS, 'All types'], [status, CAL_LABELS, 'Any status']]) {sel.append(Object.assign(el('option', all), {value: ''})); for (const [k, v] of Object.entries(map)) {const o = el('option', v); o.value = k; o.selected = cal.filter[sel.dataset.filter] === k; sel.append(o);}}
+  const search = el('input'); search.type = 'search'; search.placeholder = 'Search'; search.setAttribute('aria-label', 'Search activities'); search.value = cal.filter.q;
+  const csv = button('Download CSV', 'small cal-csv');
+  filters.append(kind, status, search, csv);
+  const table = el('table', undefined, 'cal-table'); const thead = el('thead'); const hr = el('tr');
+  for (const h of ['Date', 'Time', 'What', 'Type', 'Status', 'How', 'XP']) {const th = el('th', h); th.scope = 'col'; hr.append(th);}
+  thead.append(hr); const tbody = el('tbody'); table.append(thead, tbody);
+  const draw = () => {
+   tbody.replaceChildren();
+   const rows = calRows();
+   for (const it of rows) {
+    const p = zoneParts(num(it.start), cal.tz), tr = el('tr'); tr.dataset.item = str(it.id); tr.className = 'status-' + str(it.status) + (it.passive ? ' passive' : '');
+    for (const v of [dayLabel(p.date), clock(p.minutes), str(it.title) + (it.reason ? ' (' + str(it.reason) + ')' : ''), CAL_KINDS[it.kind] || it.kind, CAL_LABELS[it.status] || it.status, CAL_SOURCES[it.source] || str(it.source), num(it.xp) ? '+' + fmt(it.xp, 0) : '']) tr.append(el('td', v));
+    tbody.append(tr);
+   }
+   if (!rows.length) {const tr = el('tr'); const td = el('td', 'Nothing matches.'); td.colSpan = 7; tr.append(td); tbody.append(tr);}
+  };
+  kind.addEventListener('change', () => {cal.filter.kind = kind.value; draw();});
+  status.addEventListener('change', () => {cal.filter.status = status.value; draw();});
+  search.addEventListener('input', () => {cal.filter.q = search.value; draw();});
+  csv.addEventListener('click', () => {
+   const cell = v => '"' + String(v).replace(/"/g, '""') + '"';
+   const lines = [['date', 'time', 'what', 'type', 'status', 'how', 'xp', 'reason'].join(',')];
+   for (const it of calRows()) {const p = zoneParts(num(it.start), cal.tz); lines.push([p.date, pad2(Math.floor(p.minutes / 60)) + ':' + pad2(p.minutes % 60), str(it.title), it.kind, it.status, str(it.source), num(it.xp), str(it.reason)].map(cell).join(','));}
+   const a = el('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], {type: 'text/csv'})); a.download = 'hes-activities-' + calRange().start + '.csv';
+   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  });
+  draw();
+  const scroller = el('div', undefined, 'cal-table-wrap'); scroller.append(table);
+  wrap.append(filters, scroller);
+  return wrap;
+ }
 
  // ---- profile / Status Window ----
  async function refreshProfile() {

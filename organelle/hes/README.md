@@ -33,9 +33,10 @@ Design plan: `PLAN.md` (approved; start there). Build status and what is left: `
 | `profile(actor)` | Profile JSON (below) |
 | `history(actor, days=30)` | `[{'date','level','power','rank','stats':{stat_id: value}}]` |
 | `events(actor, after=0, limit=100)` | `[Event]` |
+| `calendar(actor, start=None, days=7)` | `{start, days, timezone, now, items:[CalendarItem]}`: logs, quests, plans, classes, work blocks, reminders and money in a local date range (midnight to midnight, `days` 1–42) |
 | `undo_event(actor, event_id)` / `confirm_event(actor, event_id)` | `Event` |
 | `apply_ops(actor, ops, source)` | `{'applied':[...], 'rejected':[{'op','error'}], 'announcements':[str]}` |
-| `quick_log(actor, text, source)` | `{'parsed':bool, 'applied':[...], 'ack':str}`. `parsed=False` means the text needs an agent. |
+| `quick_log(actor, text, source, at=None)` | `{'parsed':bool, 'applied':[...], 'ack':str}`. `parsed=False` means the text needs an agent. `at` (a tapped calendar slot, within the last month) is the time for anything the text does not date itself. |
 | `command(actor, text)` | A `[HES]`-ready reply string for `hes …` commands (status, quests, sleep …, undo, redeem …, disable …, help), or `None` if the text isn't a command |
 | `modules(actor)` | `[Module]` |
 | `set_module_status(actor, module_id, status)` | `status` is `active` or `disabled` |
@@ -98,6 +99,10 @@ Design plan: `PLAN.md` (approved; start there). Build status and what is left: `
 {"id":"…","kind":"pushups","module":"pushups","quantity":20,"unit":"reps","at":1761500000,
  "source":"whatsapp_self","status":"applied","confidence":0.95,"summary":"20 push-ups"}
 
+// CalendarItem (kind: log|quest|plan|class|work|reminder|money; status: done|failed|confirm|open|planned|past|pending)
+{"id":"e-…","kind":"log","title":"20 Push-ups","start":1761500000,"end":null,"status":"done","source":"web","passive":false,"xp":5}
+// passive: guessed or imported, so it pays no XP. Quests carry mission_id, quest_type and reason (why it failed or asks "Did you?").
+
 // Ability, BacklogItem
 {"id":"…","name":"…","desc":"…","unlocked":false,"available":true,"cost_ap":1,"requires":"…"}
 {"id":"…","title":"Track laptop time (ActivityWatch)","kind":"sensor","rationale":"…","status":"proposed"} // proposed|approved|done|rejected
@@ -122,8 +127,9 @@ Design plan: `PLAN.md` (approved; start there). Build status and what is left: `
 | POST `onboarding` | `{answers, reassess?:bool}` | `{profile}` |
 | GET `stats?days=30` | | `{history}` |
 | GET `events?after=0` | | `{events}` |
+| GET `calendar?start=YYYY-MM-DD&days=7` | | `{calendar}` |
 | POST `events/<id>/undo`, `events/<id>/confirm` | | `{event}` |
-| POST `log` | `{text}` | 201 `{result}` if parsed; 202 `{pending:"<id>"}` if sent to an agent |
+| POST `log` | `{text, at?}` | 201 `{result}` if parsed; 202 `{pending:"<id>"}` if sent to an agent (with `at`, the agent is told when it happened) |
 | GET `log/<id>` | | `{pending:{id,status:"running"\|"done"\|"failed", result?}}` |
 | POST `ops` | `{ops}` | `{result}` |
 | GET `modules` | | `{modules}` |
