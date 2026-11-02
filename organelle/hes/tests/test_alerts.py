@@ -1,4 +1,5 @@
 """Scoped durable alert feed and reminder cancellation."""
+import unittest
 import json
 from hes.tests.helpers import StoreCase,actor,at
 class AlertTests(StoreCase):
@@ -107,3 +108,17 @@ class AlertTests(StoreCase):
   for bad in ('not-an-email','a@b','x@example.test, y@example.test',5):
    with self.assertRaises(ValueError):self.store.save_settings(actor('dev'),{'alarm_email':bad})
   self.store.save_settings(actor('dev'),{'alarm_email':''});self.assertEqual(self.store.alarm_email('dev'),'')
+
+
+class AlertChannelTests(StoreCase):
+    def test_every_channel_is_on_until_switched_off(self):
+        self.onboard()
+        self.assertEqual(self.store.alert_channels('dev'), dict(popup=True, whatsapp=True, email=True))
+        self.store.save_settings(actor('dev'), {'alert_channels': {'email': False}})
+        self.assertEqual(self.store.alert_channels('dev'), dict(popup=True, whatsapp=True, email=False))
+        self.store.save_settings(actor('dev'), {'alert_channels': {'popup': False}})
+        self.assertEqual(self.store.alert_channels('dev'), dict(popup=False, whatsapp=True, email=False), 'a change keeps the others')
+        for bad in ({'sms': True}, {'email': 'no'}, ['email']):
+            with self.assertRaises(ValueError):
+                self.store.save_settings(actor('dev'), {'alert_channels': bad})
+        self.assertEqual(self.store.alert_channels('stranger'), dict(popup=True, whatsapp=True, email=True))

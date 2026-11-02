@@ -262,6 +262,19 @@ test('quests show the daily panel, hide secrets and check off a quest manually',
  } finally {await page.close();}
 });
 
+test('alerts page lets each channel be switched off', async () => {
+ const {page, calls} = await fixture({onboarded: true});
+ try {
+  await ready(page); await go(page, 'alerts');
+  await page.waitForSelector('#alert-channels-form [data-channel="email"]');
+  assert.deepEqual(await page.$$eval('#alert-channels-form input', i => i.map(x => [x.dataset.channel, x.checked])), [['popup', true], ['whatsapp', true], ['email', true]]);
+  assert.match(await text(page, '#alarm-email-form'), /Alert email/);
+  await page.click('#alert-channels-form [data-channel="email"]');
+  await page.waitForFunction(() => !document.querySelector('#alert-channels-form [data-channel="email"]').disabled);
+  assert.deepEqual(writes(calls).filter(w => w[1] === 'hes/settings'), [['POST', 'hes/settings', {alert_channels: {email: false}}]]);
+ } finally {await page.close();}
+});
+
 test('guessed quests ask Did you? and failures say why', async () => {
  const {page, calls, state} = await fixture({onboarded: true});
  try {

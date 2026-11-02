@@ -121,7 +121,7 @@ Blocked by: none
 | Phase | Status |
 | --- | --- |
 | 1 HES truth | done 2026-11-02 |
-| 2 Alerts | planned |
+| 2 Alerts | done 2026-11-02 |
 | 3 Calendar/Sheet | planned |
 | 4 Modules | planned |
 | 5 Money adviser | planned |
