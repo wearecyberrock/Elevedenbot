@@ -35,6 +35,8 @@ DAY = 86400
 # A quest only a guess completed waits this long (after its deadline) for "Did you?".
 CONFIRM_DAYS = 7
 HISTORY_DAYS = 14
+# Bump to recount every account's auto-completed quests under the current rules.
+XP_RULES = 3
 TABLES = ('subjects', 'events', 'modules', 'module_history', 'missions', 'abilities_state', 'activity', 'writing',
           'social_daily', 'coverage', 'snapshots', 'adaptations', 'backlog', 'notifications', 'pending_logs', 'checkins', 'money')
 EMAIL = re.compile(r'[^@\s]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+')
@@ -1075,10 +1077,10 @@ class HesStore:
         for m in M.assessments(r['assessed'], mods, now):
             if m['id'] not in existing:
                 self._put_mission(db, uid, m)
-        if state.get('xp_rules') != 2:
+        if state.get('xp_rules') != XP_RULES:
             self._recount_guessed(db, uid, subj, now, all_events, mods)
-            state['xp_rules'] = 2
-        person = [e for e in events if e.get('source') not in engine.PASSIVE_SOURCES]
+            state['xp_rules'] = XP_RULES
+        person = self._person_events(events, mods)
         for m in self._live_missions(db, uid, now):
             if m['status'] == 'done' and not m.get('auto'):
                 continue
@@ -1240,6 +1242,12 @@ class HesStore:
         return {k: [self._public_mission(m) for m in v] for k, v in out.items()}
 
     @staticmethod
+    def _person_events(events, mods):
+        """What the person reported: not a passive source, and not a sensor tracker the agent or system fills in."""
+        return [e for e in events if e.get('source') not in engine.PASSIVE_SOURCES
+                and not mods.get(e.get('module'), {}).get('sensor')]
+
+    @staticmethod
     def _confirm_reason(m):
         if m.get('key') == 'no-spend':
             return 'No spending was recorded on those days. Did you really spend nothing?'
@@ -1263,7 +1271,7 @@ class HesStore:
         """One-time recount (XP rules v2): every quest that completed by itself is checked against what the person
         reported. Unproven ones go back to 'confirm' (recent) or 'failed' (older), and their reward is taken back."""
         tz, settings = self._tz(subj), subj['settings']
-        person = [e for e in all_events if e.get('source') not in engine.PASSIVE_SOURCES]
+        person = self._person_events(all_events, mods)
         for m in self._mission_rows(db, uid, status='done'):
             if not m.get('auto') or m['type'] in ('goal', 'redemption', 'assessment'):
                 continue
