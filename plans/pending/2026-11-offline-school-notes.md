@@ -120,9 +120,9 @@ Blocked by: 2–5.
 ## Progress
 | Phase | Status |
 | --- | --- |
-| 1 School vault | planned |
-| 2 Sync API | planned |
-| 3 Insert documents | planned |
-| 4 Offline Notes | planned |
-| 5 Syncthing | planned |
-| 6 Release | planned |
+| 1 School vault | done 2026-11-02: 177 files copied into /root/workspace/assimilis-memory, checksums identical, nothing overwritten |
+| 2 Sync API | done (6c488c8a) |
+| 3 Insert documents | done (f33667e8) |
+| 4 Offline Notes | done (ec77b554) |
+| 5 Syncthing | server done: assimilis-notes-sync.service, folder assimilis-notes; waiting on device IDs |
+| 6 Release | in progress |
