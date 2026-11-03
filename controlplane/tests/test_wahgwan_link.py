@@ -210,6 +210,7 @@ class LinkEngineTests(unittest.TestCase):
         fake = self.link(reply=lambda message: next(drafts))
         self.inbound(fake, 'How much?', identifier='r1')
         wait(lambda: len(fake.sent) == 1)
+        wait(lambda: len(self.chat()['messages']) >= 2)  # the first reply is in the chat history before the customer answers
         self.inbound(fake, 'And how long is it?', identifier='r2')
         wait(lambda: len(fake.sent) == 2)
         retry = [m for m in fake.inferred if 'first draft was rejected' in m.get('system', '')]
