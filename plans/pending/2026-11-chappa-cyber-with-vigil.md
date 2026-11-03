@@ -187,8 +187,8 @@ green. Order by value:
 | Phase | Status |
 |---|---|
 | 0 Vigil footing + live map fix | **done 2026-11-03** (main 21b7941d): renamed to Assimilis Sekki (`assimilis-sekki-check`, `assimilis-sekki@`/timers, `/var/lib/assimilis-sekki`); guard in `organelle/chappa/sekki`; ran with the Eden folder hidden; live map Security (Chappa) area. Backup `/var/backups/assimilis-vigil-to-sekki-2026-11-03-2237` |
-| 1 Vigil guard page | not started |
-| 2 Vigil SOC into Chappa tools (2a-2f) | not started |
+| 1 Vigil guard page | **done 2026-11-03**: Chappa mode Blue page shows Sekki's cases live (main ec3ba6dc) |
+| 2 Vigil SOC into Chappa tools (2a-2f) | **in progress.** Vigil SOC imported in full, unchanged (241491e9, organelle/chappa/sekki/engine; 4,188/4,881 of its unit tests pass with no DB). Live (ec3ba6dc): 2a findings + cases on Vigil's models over SQLite; 2b MITRE via Vigil's lookup + Sekki techniques; 2d triage = Vigil investigate playbook via Assimilis Engine (hermes -z, owner's ChatGPT model; tools switch Limited/Full); 2e approved fixes (code-built ufw only, allow-listed); 2f urgent-only WhatsApp + Notes (Security/Sekki). Assimilis memory recall in triage; "expected" teaches memory and the Baseline note. **Left:** 2c continuous ingestion (logs, nginx, logins, TLS, dependency audits), Vigil's detections engine, more of Vigil's agents/workflows, OpenRouter budget (org cap $30 hit) if API models are wanted. |
 | 3 Chappa home | not started |
 | 4 Nose with authorization | not started |
 | 5 God's Eye map | not started |
