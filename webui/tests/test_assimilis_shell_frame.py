@@ -42,3 +42,22 @@ def test_only_a_literal_true_flag_relaxes_framing():
     handler = _HeaderCapture()
     handler._frame_same_origin_preset = "yes"
     assert _headers(handler)["X-Frame-Options"] == "DENY"
+
+
+def test_report_only_twin_matches_the_enforced_frame_rule():
+    from server import Handler
+
+    class _Probe(Handler):
+        def __init__(self):
+            self.sent_headers = []
+
+        def send_header(self, key, value):
+            self.sent_headers.append((key, value))
+
+    for preset, want in ((True, "'self'"), (None, "'none'")):
+        probe = _Probe()
+        if preset:
+            probe._frame_same_origin_preset = True
+        _security_headers(probe)
+        policy = probe.csp_report_only_policy(frame_ancestors=probe._csp_frame_ancestors)
+        assert f"frame-ancestors {want}" in policy

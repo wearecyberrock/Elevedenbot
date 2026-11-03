@@ -367,9 +367,10 @@ def _build_csp_report_only_policy(
     extra_connect_src: str | None = None,
     extra_frame_src: str | None = None,
     extra_img_src: str | None = None,
+    frame_ancestors: str = "'none'",
 ) -> str:
     return (
-        _build_csp_enforced_policy(extra_connect_src, extra_frame_src, extra_img_src)
+        _build_csp_enforced_policy(extra_connect_src, extra_frame_src, extra_img_src, frame_ancestors)
         + "; report-uri /api/csp-report; report-to csp-endpoint"
     )
 
@@ -402,6 +403,8 @@ def _security_headers(handler):
             delattr(handler, "_frame_same_origin_preset")
         except AttributeError:
             pass
+    # The report-only twin (server.end_headers) must agree, or every framed load files a report.
+    handler._csp_frame_ancestors = "'self'" if same_origin_frame else "'none'"
     handler.send_header('X-Frame-Options', 'SAMEORIGIN' if same_origin_frame else 'DENY')
     handler.send_header('Referrer-Policy', 'same-origin')
     handler.send_header(_CSP_HEADER_NAME, _build_csp_enforced_policy(
