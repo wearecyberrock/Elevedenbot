@@ -1,7 +1,8 @@
 # Chappa: Assimilis cyber, with Vigil inside
 
 Written 2026-11-03 at Shakir's request: one plan for Chappa and Vigil ("both are cyber"). Status: **plan, not
-started.** Vigil becomes Chappa's always-on guard; the rest of Chappa (investigations, map, tools) follows.
+started.** Revised the same day: **Vigil SOC's functions are assimilated into Assimilis as Chappa tools**
+(Shakir: "take the SOC function from Vigil, import into Assimilis and put it under Chappa tools"). Vigil becomes Chappa's always-on guard; the rest of Chappa (investigations, map, tools) follows.
 Comes after Quantgent (`2026-11-quantgent-deriv.md`) in Shakir's order; the two do not block each other.
 
 ## Facts checked 2026-11-03
@@ -32,11 +33,34 @@ Comes after Quantgent (`2026-11-quantgent-deriv.md`) in Shakir's order; the two 
 They are security checks and belong under a Security (Chappa) area.
 
 ## Shape
-**Chappa** is Assimilis's cyber area. **Vigil** is its guard: always on, read-only by default, reporting on
-WhatsApp, and proposing fixes that a person approves. Built lean inside Assimilis (and, by the multiplatform
-plan's rule, new parts go into Assimilis Engine) instead of the heavy Vigil SOC stack, so it also fits a
-desktop with no server. Ideas worth taking from the Vigil SOC fork (Markdown playbooks, MITRE ATT&CK mapping,
-"propose, then a human approves") are reused; its code is Apache-2.0, so copying parts is allowed with its notice.
+**Chappa** is Assimilis's cyber area. Its **tools** include the SOC functions taken from Vigil SOC: the code
+itself is assimilated, not re-imagined. What is dropped is only Vigil's heavy runtime around those functions
+(Docker, PostgreSQL, Redis, its own LLM gateway, login and HTTP API); Assimilis supplies its own instead. The
+existing Vigil check becomes the first source of findings. Everything stays read-only by default and proposes
+changes that a person approves. New Assimilis parts go into Assimilis Engine (multiplatform plan rule), and it
+must fit a desktop with no server.
+
+### Vigil SOC source (checked 2026-11-03)
+- Fork `wearecyberrock/vigil`, pinned at `d09e363` for this plan. Apache-2.0 (no NOTICE file). About 80,000 lines
+  of Python in `core/` plus a TypeScript agent layer (`services/agent`, about 280 files).
+- Capability domains in `core/` (Python lines): `integrations` 14.9k, `storage` 9.9k, `llm` 8.3k, `cases` 6.4k,
+  `workflows` (playbooks) 5.2k, `memory` 4.6k, `agents` 3.7k, `ingestion` 2.5k, `findings` 2.1k, `detections`
+  2.1k, `reporting` 1.9k, `response` (approval-gated actions) 1.5k, `threat_intel` (MITRE ATT&CK, STIX/TAXII)
+  1.0k, `skills` 0.9k; plus `data/taxonomy`. Agent playbooks: `services/agent/eval/*.playbook.yaml`.
+
+| Vigil part | In Assimilis |
+|---|---|
+| `findings`, `cases`, `detections`, `ingestion`, `response`, `threat_intel`, `reporting`, `workflows` (playbooks), `agents`, `skills`, `data/taxonomy` | **Assimilated** into Chappa tools, adapted to Assimilis |
+| `storage` (PostgreSQL, Redis) | Replaced by SQLite files, as Assimilis already uses |
+| `llm` (its own gateway) | Replaced by Assimilis Engine models (ChatGPT now, Ollama as the aim) |
+| `memory` | Replaced by Assimilis memory |
+| `auth`, `api`, `platform`, Docker/Helm `infra` | Replaced by the owner gate and Assimilis services; not carried over |
+| `integrations` (SIEM/EDR connectors) | Only the ones Shakir's systems need, when they are needed |
+| `federation`, `backup`, telemetry | Left out unless a later need appears |
+
+Licence duties (Apache-2.0): keep Vigil's `LICENSE` with the copied code, mark each copied file as changed and
+from where, and credit Vigil (Vigil-SOC/vigil) in the Chappa README. Assimilis's own ownership terms
+(multiplatform plan) cover the rest of the code.
 
 ## Phases
 ### Phase 0: Fix Vigil's footing (Size: S). Highest value, smallest risk
@@ -55,13 +79,26 @@ desktop with no server. Ideas worth taking from the Vigil SOC fork (Markdown pla
   next WhatsApp report, then clears when removed.
 - Blocked by: 0.
 
-### Phase 2: Vigil watches more of your own things (Size: M)
-- Add read-only checks for Shakir's own assets: TLS certificate expiry, security headers and open ports of his
-  sites (elevedenbot.tech and the ones he names), known-vulnerable dependencies in the repo (`npm audit`,
-  `pip-audit`), failed-login bursts in the logs, backups present and recent, and Syncthing/notes devices unknown to him.
-- Fixes are proposed with the exact change and only applied after Shakir approves (Vigil SOC's
-  "propose, approve" rule); nothing is changed automatically.
-- Verified when: each check has a test with a planted problem and a clean case.
+### Phase 2: Assimilate Vigil SOC into Chappa tools (Size: XL, split into these steps at pickup)
+Each step copies the Vigil domain with its tests, swaps its infrastructure for Assimilis's, and keeps the tests
+green. Order by value:
+- **2a Findings and Cases** (`core/findings`, `core/cases`): every Vigil-check result and log alert becomes a
+  Finding, grouped into Cases with evidence and a lifecycle; storage on SQLite.
+- **2b Threat intel** (`core/threat_intel`, `data/taxonomy`): MITRE ATT&CK lookup attached to Findings; STIX/TAXII
+  feeds optional.
+- **2c Detections and ingestion** (`core/detections`, `core/ingestion`): rules that turn Assimilis's own signals
+  into Findings: the defense_guard audit, SSH and nginx logs, failed-login bursts, unknown Syncthing devices, TLS
+  expiry, vulnerable dependencies (`npm audit`, `pip-audit`).
+- **2d Agents and playbooks** (`core/agents`, `core/workflows`, `core/skills`, the `*.playbook.yaml` files):
+  triage, investigate and hunt, run by Assimilis Engine as Chappa skills (the TypeScript agent harness is
+  not carried over; its playbooks and prompts are).
+- **2e Response with approval** (`core/response`): proposed fixes wait for Shakir's approval (WhatsApp self chat
+  or the Chappa page); dry-run by default, as Vigil's own safe settings say.
+- **2f Reporting** (`core/reporting`): case reports and the WhatsApp summaries.
+- Verified when, per step: the copied Vigil tests pass on the Assimilis storage and models; a planted problem
+  (e.g. a test listener on an unexpected port) becomes a Finding, gets its MITRE technique, is triaged by the
+  agent, produces a proposed fix that waits for approval, and appears in the report. Memory use stays within
+  what the server has free (no Docker, PostgreSQL or Redis).
 - Blocked by: 1.
 
 ### Phase 3: Chappa's home in Assimilis (Size: M)
@@ -85,7 +122,7 @@ desktop with no server. Ideas worth taking from the Vigil SOC fork (Markdown pla
 - Blocked by: 3, 4.
 
 ### Phase 6: Security checks for clients (Size: M), the paid offer
-- Vigil's own-asset checks (Phase 2) offered to Wha Gwan clients for their sites and lines, **only with the site
+- Chappa's SOC tools (Phase 2) offered to Wha Gwan clients for their sites and lines, **only with the site
   owner's written permission on file**; a monthly plain-English report and WhatsApp alerts.
 - Verified when: one client's permission is on file, their checks run on schedule and the report reaches them.
 - Blocked by: 2, and Shakir's pricing and legal answers.
@@ -99,7 +136,7 @@ desktop with no server. Ideas worth taking from the Vigil SOC fork (Markdown pla
 | Decision | Chosen | Why |
 |---|---|---|
 | Vigil and Chappa | One plan; Vigil is Chappa's guard | Shakir: both are cyber; Vigil already runs Chappa's audit |
-| Vigil SOC Docker stack | Not installed; build a lean Vigil inside Assimilis and reuse the fork's ideas | Needs about 8 GB RAM, the server has 2.2 GB free; desktop-first and no-server direction |
+| Vigil SOC | **Assimilate its SOC functions (the code) into Chappa tools**; drop only its runtime (Docker, PostgreSQL, Redis, LLM gateway, login/API) | Shakir's decision 2026-11-03; the runtime needs about 8 GB RAM (2.2 GB free) and would not fit a desktop with no server |
 | Order | Fix Vigil's footing first, then the guard, then the rest of Chappa | Vigil runs today on a fragile path; smallest change with real protection value |
 | Changes to systems | Proposed, then a person approves; read-only by default | Security tools that change things on their own are a risk of their own |
 | People lookups (Nose) | Only with a recorded authorization per case; public sources only | Privacy law (Jamaica Data Protection Act 2020) and safety; avoids stalking misuse |
@@ -111,7 +148,8 @@ desktop with no server. Ideas worth taking from the Vigil SOC fork (Markdown pla
 4. **Nose use:** which investigations do you actually need (your own accounts' exposure, client due diligence,
    scam-number checks)? This sets which sources are worth keeping.
 5. **Client offer:** price, and whether you want a short written permission form for clients (recommended).
-6. **Vigil SOC later:** drop the Docker stack for good, or keep it as an option for a bigger server?
+6. **Vigil integrations:** which outside security tools (if any) should Chappa connect to later (for example a
+   firewall, an antivirus or a cloud provider's alerts)? Only those connectors are carried over.
 
 ## Always / Never
 - Always: read-only by default; findings in plain words with the fix; approvals before any change; every action
@@ -125,7 +163,7 @@ desktop with no server. Ideas worth taking from the Vigil SOC fork (Markdown pla
 |---|---|
 | 0 Vigil footing + live map fix | not started |
 | 1 Vigil guard page | not started |
-| 2 More checks | not started |
+| 2 Vigil SOC into Chappa tools (2a-2f) | not started |
 | 3 Chappa home | not started |
 | 4 Nose with authorization | not started |
 | 5 God's Eye map | not started |
