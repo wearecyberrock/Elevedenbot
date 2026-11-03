@@ -1,6 +1,0 @@
-[Unit]
-Description=Vigil read-only server check, reported to the owner on WhatsApp (%i run)
-
-[Service]
-Type=oneshot
-ExecStart=/bin/sh -c 'exec /usr/local/sbin/assimilis-vigil-check --to +18763293677 $([ "%i" = morning ] && echo --always)'

@@ -44,13 +44,14 @@ test('Malgent cannot be opened',()=>fixture({},async page=>{
  assert.equal(await page.$eval('.as-chappa-stage',e=>e.hidden),false);
 }));
 
-test('Blue shows Sekki is being built and the running Vigil check, read-only, then goes back',()=>fixture({},async(page,calls)=>{
+test('Blue shows Sekki is being built and its running server check, read-only, then goes back',()=>fixture({},async(page,calls)=>{
  await open(page);
  await page.click('.as-chappa-blue');
  await page.waitForSelector('.as-chappa-findings li');
  const text=await page.$eval('.as-chappa-detail',e=>e.textContent);
  assert.match(text,/SOC agent, built from the Vigil SOC repo/);
  assert.match(text,/Being built/);
+ assert.match(text,/Running today: Sekki server check/);
  assert.match(text,/The firewall \(UFW\) is off\./);
  assert.match(text,/never changes the server/);
  assert.ok(calls.includes('/assimilis/api/assimilis/chappa/sekki GET'));

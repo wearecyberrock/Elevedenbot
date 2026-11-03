@@ -12,7 +12,7 @@ def fake_world(monkeypatch, tmp_path, overrides=None, cpu_after=None, answers=Tr
     for name in list(base):
         if name.endswith('.timer'):
             base[name] = unit(sub='waiting', NextElapseUSecRealtime='Tue 2026-11-03 17:00:00 UTC')
-            base[name.replace('.timer', '.service').replace('vigil-', 'vigil@')] = unit(state='inactive', sub='dead')
+            base[live_map._timer_service(name)] = unit(state='inactive', sub='dead')
     for w in workers:
         base[w] = unit()
     base.update(overrides or {})
@@ -49,7 +49,11 @@ def test_a_quiet_healthy_server(monkeypatch, tmp_path):
     nodes = by_id(data)
     assert nodes['assimilis']['state'] == 'ok' and nodes['assimilis']['doing'] == 'All quiet'
     assert nodes['front:nginx']['state'] == 'ok' and nodes['front:nginx']['doing'] == 'Running, quiet'
-    assert nodes['hes:morning']['state'] == 'idle' and '17:00' in nodes['hes:morning']['doing']
+    assert nodes['security:sekki-morning']['state'] == 'idle' and '17:00' in nodes['security:sekki-morning']['doing']
+    assert nodes['security:sekki-morning']['parent'] == 'security', 'Sekki checks sit under Security (Chappa), not HES'
+    assert not any(n.startswith('hes:') and 'sekki' in (nodes[n]['label'] + n).lower() for n in nodes)
+    assert live_map._timer_service('assimilis-sekki-night.timer') == 'assimilis-sekki@night.service'
+    assert live_map._timer_service('assimilis-hes-gmail.timer') == 'assimilis-hes-gmail.service'
     assert nodes['memory:facts']['state'] == 'ok'
     assert nodes['memory:recall']['state'] == 'unknown', 'nothing reported is unknown, never guessed'
     assert data['hud']['attention'] == 0

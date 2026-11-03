@@ -1,7 +1,7 @@
 """Assimilis Chappa: read-only status for Chappa mode's Blue (defence) side.
 
-Sekki, the SOC agent assimilated from Vigil, is being built. Until it takes over, the Vigil server check
-(defense_guard.py audit) runs three times a day and saves what it found to /var/lib/assimilis-vigil/last.json.
+Sekki, the SOC agent assimilated from Vigil SOC, is being built. Until it takes over, Sekki's server check
+(defense_guard.py audit) runs three times a day and saves what it found to /var/lib/assimilis-sekki/last.json.
 This module only reads that file and the timers' next run; it never runs a scan or changes the server. A worker without access (a client's sealed worker) gets
 "unavailable", never an error page.
 """
@@ -12,8 +12,8 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
-LAST = Path('/var/lib/assimilis-vigil/last.json')
-TIMERS = ('assimilis-vigil-morning.timer', 'assimilis-vigil-midday.timer', 'assimilis-vigil-night.timer')
+LAST = Path('/var/lib/assimilis-sekki/last.json')
+TIMERS = ('assimilis-sekki-morning.timer', 'assimilis-sekki-midday.timer', 'assimilis-sekki-night.timer')
 MAX_FINDINGS = 20
 
 
@@ -26,7 +26,7 @@ def _iso(systemd_time: str) -> str | None:
 
 
 def _next_check() -> str | None:
-    """The soonest of the three Vigil timers' next runs (ISO 8601, UTC), or None."""
+    """The soonest of Sekki's three timers' next runs (ISO 8601, UTC), or None."""
     try:
         out = subprocess.run(
             ['systemctl', 'show', '-p', 'NextElapseUSecRealtime', '--value', *TIMERS],
@@ -39,7 +39,7 @@ def _next_check() -> str | None:
 
 
 def sekki_status(last: Path = LAST) -> dict:
-    """{available, at, found[], next} from the Vigil check's last saved run. Nothing else leaves here."""
+    """{available, at, found[], next} from Sekki's server check's last saved run. Nothing else leaves here."""
     try:
         data = json.loads(last.read_text())
     except (OSError, ValueError):

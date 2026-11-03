@@ -51,8 +51,8 @@
   async function blueDetail(body) {
     body.append(
       el('p', null, 'Sekki is Chappa\u2019s SOC agent, built from the Vigil SOC repo. It turns what it sees into findings, groups them into cases, tags them with MITRE ATT&CK, triages and investigates, and proposes fixes that wait for your approval. Assimilis becomes a SOC agent through it.'),
-      el('p', 'as-chappa-warn', 'Being built. Vigil\u2019s SOC code moves in next; until then, the server check below is what runs.'),
-      el('h4', null, 'Running today: Vigil server check'));
+      el('p', 'as-chappa-warn', 'Being built. Vigil SOC\u2019s code moves in next; until then, Sekki\u2019s server check below is what runs.'),
+      el('h4', null, 'Running today: Sekki server check'));
     const status = el('p', 'as-chappa-note', 'Reading the last check\u2026'); body.append(status);
     let data = null;
     try {

@@ -1,0 +1,6 @@
+[Unit]
+Description=Assimilis Sekki read-only server check, reported to the owner on WhatsApp (%i run)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'exec /usr/local/sbin/assimilis-sekki-check --to +18763293677 $([ "%i" = morning ] && echo --always)'

@@ -58,9 +58,10 @@ PARTS = [
     ('hes', 'HES', None, 'area', None, None, 'Your life System: stats, quests, calendar and money.', '/hes'),
     ('hes:data', 'HES data', 'hes', 'store', None, None, 'Your HES stats, calendar and money records.'),
     ('hes:gmail', 'Gmail spending import', 'hes', 'timer', 'assimilis-hes-gmail.timer', None, 'Reads receipts from Gmail into HES money.'),
-    ('hes:morning', 'Morning check-in', 'hes', 'timer', 'assimilis-vigil-morning.timer', None, 'The morning HES check-in.'),
-    ('hes:midday', 'Midday check-in', 'hes', 'timer', 'assimilis-vigil-midday.timer', None, 'The midday HES check-in.'),
-    ('hes:night', 'Night check-in', 'hes', 'timer', 'assimilis-vigil-night.timer', None, 'The night HES check-in.'),
+    ('security', 'Security (Chappa)', None, 'area', None, None, 'Chappa: OSINT (God\'s Red Eye), defence (Sekki) and attack (Malgent, not made).'),
+    ('security:sekki-morning', 'Sekki morning check', 'security', 'timer', 'assimilis-sekki-morning.timer', None, 'Read-only server check at 12:00 UTC; always reports to your WhatsApp.'),
+    ('security:sekki-midday', 'Sekki midday check', 'security', 'timer', 'assimilis-sekki-midday.timer', None, 'Read-only server check at 17:00 UTC; reports only when something changed.'),
+    ('security:sekki-night', 'Sekki night check', 'security', 'timer', 'assimilis-sekki-night.timer', None, 'Read-only server check at 02:00 UTC; reports only when something changed.'),
 ]
 
 # Flows verified in the code: from, to, kind, what travels
@@ -223,12 +224,19 @@ def _timer_node(props, service_props):
     return 'idle', 'Waiting · next run %s' % (nxt.split(' ', 1)[-1] if nxt and nxt != 'n/a' else 'not reported'), details
 
 
+def _timer_service(timer):
+    """The service a timer starts. Sekki's three timers start one templated service (assimilis-sekki@<run>)."""
+    if timer.startswith('assimilis-sekki-') and timer.endswith('.timer'):
+        return 'assimilis-sekki@' + timer[len('assimilis-sekki-'):-len('.timer')] + '.service'
+    return timer[:-len('.timer')] + '.service' if timer.endswith('.timer') else timer
+
+
 def build(streams=0, devices_status=None, now=None):
     """The whole map as JSON-ready data. streams: chats being answered now; devices_status: assimilis_devices.status()."""
     wall = time.time() if now is None else now
     mono = time.monotonic()
     units = sorted({p[4] for p in PARTS if p[4] and '*' not in p[4]})
-    services_of_timers = [u.replace('.timer', '.service').replace('vigil-', 'vigil@') for u in units if u.endswith('.timer')]
+    services_of_timers = [_timer_service(u) for u in units if u.endswith('.timer')]
     workers = _workers()
     info = _systemctl_show(units + services_of_timers + workers)
     if info and not _cpu:  # the first look: take a second sample so "working now" is real from the start
@@ -260,7 +268,7 @@ def build(streams=0, devices_status=None, now=None):
                 n['details']['Answers'] = 'yes' if answers else ('no' if answers is False else 'not checked')
         elif kind == 'timer' and unit:
             props = info.get(unit)
-            service = unit.replace('.timer', '.service').replace('vigil-', 'vigil@')
+            service = _timer_service(unit)
             if props:
                 n['state'], n['doing'], n['details'] = _timer_node(props, info.get(service))
             else:

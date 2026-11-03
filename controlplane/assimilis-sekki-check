@@ -1,19 +1,23 @@
 #!/usr/bin/python3 -I
-"""Vigil: read-only server check for Assimilis, sent to the owner on WhatsApp.
+"""Assimilis Sekki: read-only server check, sent to the owner on WhatsApp.
 
-Runs Chappa's defense_guard audit (ports, firewall, SSH logins, secret hygiene, memory); it never
-changes the server. Morning run: always reports. Midday and night: only when something is wrong
-or changed since the last report. Installed by hand on 2026-10-27 with assimilis-vigil.{service,timer}.
+Sekki is Chappa's defence (Blue) side; this is its server check until the SOC agent assimilated from
+Vigil SOC takes over. Runs Sekki's defense_guard audit (ports, firewall, SSH logins, secret hygiene,
+memory) from the Assimilis tree; it never changes the server. Morning run: always reports. Midday and
+night: only when something is wrong or changed since the last report. Formerly assimilis-vigil-check
+(installed by hand 2026-10-27); renamed to Sekki 2026-11-03.
 
-  assimilis-vigil-check --to +18763293677 [--always]
+  assimilis-sekki-check --to +18763293677 [--always]
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 
-GUARD = Path('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/modules/chappa-bot/scripts/defense_guard.py')
-STATE = Path('/var/lib/assimilis-vigil/last.json')
+# Inside the Assimilis tree (organelle/chappa/sekki), no longer the old Eden app folder.
+GUARD = Path(os.environ.get('ASSIMILIS_SEKKI_GUARD', '/opt/assimilis/organelle/chappa/sekki/defense_guard.py'))
+STATE = Path(os.environ.get('ASSIMILIS_SEKKI_STATE', '/var/lib/assimilis-sekki/last.json'))
 EXPECTED_PUBLIC = {22, 80, 443}
 
 
@@ -62,11 +66,11 @@ def main():
         return 0
     memory = (report.get('resources') or {}).get('memory_mb') or {}
     attempts = (report.get('brute_force_attacks') or {}).get('failed_attempts')
-    lines = ['🛡️ *Vigil server check*']
+    lines = ['🛡️ *Sekki server check*']
     lines += ['All clear.'] if not found else ['Needs your attention:'] + ['• ' + f for f in found]
     if report:
         lines.append('Failed SSH logins: %s · Memory free: %s of %s MB' % (attempts, memory.get('available', '?'), memory.get('total', '?')))
-    lines.append('Read-only check: Vigil changed nothing. Reply to ask Hermes to fix something (it waits for your approval).')
+    lines.append('Read-only check: Sekki changed nothing. Reply to ask Hermes to fix something (it waits for your approval).')
     subprocess.run(['/usr/local/bin/assimilis-send', '--to', args.to, '--text', '\n'.join(lines)], timeout=150, check=False,
                    stdout=subprocess.DEVNULL)
     return 0

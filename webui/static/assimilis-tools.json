@@ -48,13 +48,6 @@
       "action": "carmic"
     },
     {
-      "id": "vigil",
-      "name": "Vigil",
-      "icon": "VG",
-      "desc": "Defensive monitoring, approval-gated",
-      "status": "queued"
-    },
-    {
       "id": "chappa",
       "name": "Chappa",
       "icon": "CH",
