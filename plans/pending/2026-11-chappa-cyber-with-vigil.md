@@ -1,6 +1,6 @@
 # Chappa: Assimilis cyber, with Vigil inside
 
-Written 2026-11-03 at Shakir's request: one plan for Chappa and Vigil ("both are cyber"). Status: **plan, not
+Written 2026-11-03 at Shakir's request: one plan for Chappa and Vigil ("both are cyber"). Status: **questions answered 2026-11-03; Chappa mode entrance live; build not
 started.** Revised the same day: **Vigil SOC's functions are assimilated into Assimilis as Chappa tools**
 (Shakir: "take the SOC function from Vigil, import into Assimilis and put it under Chappa tools"). Vigil becomes Chappa's always-on guard; the rest of Chappa (investigations, map, tools) follows.
 Comes after Quantgent (`2026-11-quantgent-deriv.md`) in Shakir's order; the two do not block each other.
@@ -61,6 +61,15 @@ must fit a desktop with no server.
 Licence duties (Apache-2.0): keep Vigil's `LICENSE` with the copied code, mark each copied file as changed and
 from where, and credit Vigil (Vigil-SOC/vigil) in the Chappa README. Assimilis's own ownership terms
 (multiplatform plan) cover the rest of the code.
+
+## Chappa's three sides (Shakir, 2026-11-03)
+Chappa mode (Tools > Chappa, live on main beabddf1) opens with an animated CHAPPA MODE title and three sides:
+- **OSINT: God's Red Eye** = Nose (lookups) + the God's Eye 3D map. Phases 3 to 5.
+- **Blue (defence): Sekki** = the Vigil SOC agent from the repo, assimilated with its SOC abilities (findings,
+  cases, MITRE, triage, playbooks, approved response). Assimilis becomes a SOC agent through it. Not the old
+  defense_guard check, which stays as Sekki's first signal source. Phases 0 to 2.
+- **Red (attack): Malgent** = new, not made yet, shown locked. Shakir is studying red teaming himself; any
+  offensive feature comes later, only for his own lab or systems whose owner has given written permission.
 
 ## Phases
 ### Phase 0: Fix Vigil's footing (Size: S). Highest value, smallest risk
@@ -141,7 +150,23 @@ green. Order by value:
 | Changes to systems | Proposed, then a person approves; read-only by default | Security tools that change things on their own are a risk of their own |
 | People lookups (Nose) | Only with a recorded authorization per case; public sources only | Privacy law (Jamaica Data Protection Act 2020) and safety; avoids stalking misuse |
 
-## Questions to answer at pickup (one batch)
+## Answers (Shakir, 2026-11-03)
+1. **First goal:** both together: protect his own server and build the client offer at the same time.
+   Order inside that: Phase 0, then 2a (findings and cases, used by both), then client checks in parallel
+   with the rest of Phase 2.
+2. **Watch list:** this server first, then his other domains and sites, the WhatsApp lines (e.g. BURMONTE:
+   connection drops, odd sends) and his own laptop and phone (desktop, Phase 7).
+3. **Reports:** only when urgent. The routine morning, midday and night WhatsApp reports stop once Sekki
+   takes over; urgent findings alert right away. The Chappa page keeps the full history.
+4. **Nose use:** all four: his own exposure, scam-number checks, client due diligence, and paid
+   investigations for clients (each with written permission on file).
+5. **Client permission and price:** a short written permission form (no form, no checks); price decided later.
+6. **Connectors:** none for now; later cloud alerts (hosting provider), antivirus/EDR, and threat-intel feeds
+   (STIX/TAXII). Only those Vigil connectors are carried over.
+7. **Open firewall finding** (UFW off; ports 631, 21027, 22000, 35309, 49336 open, 2026-11-03 17:00 check):
+   left for Sekki as its first real case. Nothing changed now.
+
+## Questions asked at pickup (answered above)
 1. **First goal:** protect your own server and sites first (recommended), or start with the paid client offer?
 2. **Your sites and assets** Vigil should watch beyond elevedenbot.tech (domains, other servers, the BURMONTE line)?
 3. **Vigil reports:** keep morning, midday and night, or change the times or channel?
