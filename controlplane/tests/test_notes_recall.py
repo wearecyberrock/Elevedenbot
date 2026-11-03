@@ -92,5 +92,47 @@ class NotesRecallTests(unittest.TestCase):
         self.assertEqual(r.search('what time is it'), [])
 
 
+class NoteLanguageRecallTests(unittest.TestCase):
+    """Private parts are never recalled, compact() parts shrink once due, and the add-on pages are not notes."""
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.vault = Path(tmp.name) / 'assimilis-memory'
+        (self.vault / '_assimilis').mkdir(parents=True)
+        (self.vault / '_assimilis' / 'Lab.md').write_text('# Lab\nTCP handshake router packet code here\n')
+        (self.vault / 'CONFIG.md').write_text('# Settings\nTCP handshake router packet config\n')
+        self.note = self.vault / 'Networks.md'
+        self.note.write_text('# Handshake\nTCP opens a connection with a handshake and a router forwards each packet.\n'
+                             'My router password hint is private(the blue dog) ok\n'
+                             '# Long proof\ncompact(1h, the result only)\n' + 'The packet handshake proof goes on and on. ' * 20 + '\n')
+        self.cache = Path(tmp.name) / 'index.json'
+
+    def recall(self):
+        return notes_recall.NotesRecall(self.vault, model_dir=Path('/nonexistent'), cache_path=self.cache, meaning=None)
+
+    def everything(self, r):
+        r.refresh()
+        return {rel: ' '.join(p['text'] for p in e['passages']) for rel, e in r.files.items()}
+
+    def test_add_ons_and_settings_are_not_notes(self):
+        self.assertEqual(list(self.everything(self.recall())), ['Networks.md'])
+
+    def test_private_parts_are_never_recalled(self):
+        text = self.everything(self.recall())['Networks.md']
+        self.assertNotIn('blue dog', text)
+        self.assertIn('My router password hint is ok', text)
+
+    def test_compact_parts_shrink_once_due_without_the_file_changing(self):
+        r = self.recall()
+        fresh = self.everything(r)['Networks.md']
+        self.assertGreater(fresh.count('goes on and on'), 10, 'not due yet: recalled in full')
+        self.assertIsNotNone(r.files['Networks.md']['recheck'])
+        two_hours_ago = self.note.stat().st_mtime - 7200
+        os.utime(self.note, (two_hours_ago, two_hours_ago))
+        later = self.everything(r)['Networks.md']
+        self.assertIn('(compacted: use only the result only)', later)
+        self.assertLess(len(later), len(fresh) / 2)
+
+
 if __name__ == '__main__':
     unittest.main()

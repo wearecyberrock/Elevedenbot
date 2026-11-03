@@ -13,9 +13,12 @@ import os
 import re
 import tempfile
 import threading
+import time
+from datetime import datetime
 from pathlib import Path
 
 import memory_meaning
+import note_language
 from assimilis_memory import words
 
 PASSAGE = 700
@@ -43,7 +46,8 @@ def default_cache():
 
 
 def passages(title, text):
-    """Plain passages of at most ~PASSAGE characters, each knowing its note and heading."""
+    """Plain passages of at most ~PASSAGE characters, each knowing its note and heading.
+    The text should already be note_language.for_recall()'d: no private parts, compacted parts shrunk."""
     text = FRONT.sub('', text or '')
     text = EMBED.sub('', text)
     text = LINK.sub(lambda m: m.group(2) or m.group(1), text)
@@ -114,9 +118,11 @@ class NotesRecall:
         if not self.vault.is_dir():
             return found
         for dirpath, dirnames, filenames in os.walk(self.vault, followlinks=False):
-            dirnames[:] = [d for d in dirnames if not d.startswith('.')]
+            top = Path(dirpath) == self.vault
+            # _assimilis/ holds the Assimilis Notes add-ons and CONFIG.md its settings: code, not notes.
+            dirnames[:] = [d for d in dirnames if not d.startswith('.') and not (top and d == '_assimilis')]
             for name in filenames:
-                if name.startswith('.') or not name.lower().endswith('.md'):
+                if name.startswith('.') or not name.lower().endswith('.md') or (top and name == 'CONFIG.md'):
                     continue
                 p = Path(dirpath) / name
                 try:
@@ -140,20 +146,25 @@ class NotesRecall:
             for rel in [r for r in self.files if r not in found]:
                 del self.files[rel]
                 changed += 1
+            now = time.time()
             for rel, (path, sig) in found.items():
                 have = self.files.get(rel)
-                if have and have.get('sig') == sig and (have.get('vectors') or not meaning):
+                # A compact(...) part coming due changes what recall sees without the file changing.
+                waiting = have and have.get('recheck') and have['recheck'] <= now
+                if have and have.get('sig') == sig and (have.get('vectors') or not meaning) and not waiting:
                     continue
                 try:
                     text = path.read_text(encoding='utf-8', errors='replace')
                 except OSError:
                     continue
                 title = rel[:-3]
+                text, next_change = note_language.for_recall(text, datetime.fromtimestamp(sig[1] / 1e9))
                 items = passages(title, text)
                 for item in items:
                     vec = meaning.vector(title + ' — ' + item['heading'] + ': ' + item['text']) if meaning else None
                     item['vec'] = [round(v, 4) for v in vec] if vec else None
-                self.files[rel] = dict(sig=sig, passages=items, vectors=bool(meaning))
+                self.files[rel] = dict(sig=sig, passages=items, vectors=bool(meaning),
+                                       recheck=next_change.timestamp() if next_change else None)
                 changed += 1
             if changed:
                 self._save_cache()

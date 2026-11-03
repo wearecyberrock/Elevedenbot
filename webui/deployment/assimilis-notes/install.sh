@@ -56,7 +56,10 @@ elif ! grep -q 'assimilis-notes-config: v1' "$VAULT/CONFIG.md"; then
 fi
 
 install -m 0644 "$HERE/assimilis-notes.service" /etc/systemd/system/assimilis-notes.service
+# remember(...) and due(...) written in notes: applied every 5 minutes, each once.
+install -m 0644 "$HERE/assimilis-notes-directives.service" "$HERE/assimilis-notes-directives.timer" /etc/systemd/system/
 systemctl daemon-reload
+systemctl enable --now assimilis-notes-directives.timer
 systemctl enable assimilis-notes.service
 systemctl restart assimilis-notes.service
 sleep 2

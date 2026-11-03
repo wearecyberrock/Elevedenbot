@@ -15,6 +15,9 @@ Which memory gets what:
     Assimilis memory.
   - The person's notes (the assimilis-memory/ vault their Obsidian, Notes and Syncthing edit): passages
     matching the message are recalled with it (controlplane/notes_recall.py). Recalled, never kept as facts.
+  - The note language (controlplane/note_language.py) in the person's message: remember(...) is kept at once,
+    due(...) goes onto the HES calendar, plan/reason/quiz become instructions for the reply, private(...)
+    parts never reach memory, and compact(when, how) tells Hermes's summariser what to keep.
 
 Activate with controlplane/install_owner_memory.sh (memory.provider: assimilis).
 """
@@ -23,6 +26,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import socket
 import sys
 from pathlib import Path
@@ -39,6 +43,12 @@ try:
 except Exception as error:  # notes are optional; facts still work
     notes_recall = None
     log.warning('Assimilis notes recall unavailable: %s', type(error).__name__)
+try:
+    import note_language
+    import notes_directives
+except Exception as error:  # the note language is optional; facts still work
+    note_language = notes_directives = None
+    log.warning('Assimilis note language unavailable: %s', type(error).__name__)
 
 PROMPT = (
     'Assimilis memory: the creator\'s long-term workspace memory, shared with their Wha Gwan agent and WhatsApp line. '
@@ -54,7 +64,9 @@ PROMPT = (
     'what you save there about the person (target "user") is also proposed to Assimilis memory. '
     'Never put keys, tokens or passwords in either memory.\n'
     'Passages from the creator\'s own notes (school notes and the rest of their vault) that match the message arrive '
-    'under "From your notes"; use them and say which note when it helps. They are notes, not confirmed facts.'
+    'under "From your notes"; use them and say which note when it helps. They are notes, not confirmed facts.\n'
+    'The creator may write note-language calls such as remember(...), private(...), plan(...), reason(...), quiz(...), '
+    'due(date, what) or compact(when, how) in a message; what each one asks of you arrives with the message.'
 )
 
 
@@ -81,6 +93,8 @@ class AssimilisMemoryProvider(MemoryProvider):
         self.count = 0
         self.notes_count = 0
         self.notes = notes if notes is not None else (notes_recall.NotesRecall() if notes_recall else None)
+        self.private = []       # what the person marked private() in the message being answered
+        self.send_hes = notes_directives.send_hes if notes_directives else None
 
     @property
     def name(self):
@@ -102,8 +116,11 @@ class AssimilisMemoryProvider(MemoryProvider):
     def prefetch(self, query, *, session_id=''):
         self.count = self.notes_count = 0
         parts = []
+        calls = self._calls(query)
+        # Private parts of the message are left out of what recall searches with.
+        search = note_language.without_private(query) if calls else query
         try:
-            answer = ask(dict(op='recall', text=query), self.path)
+            answer = ask(dict(op='recall', text=search), self.path)
             if answer.get('ok'):
                 self.count = int(answer.get('count') or 0)
                 parts.append(answer.get('block') or '')
@@ -111,12 +128,50 @@ class AssimilisMemoryProvider(MemoryProvider):
             log.warning('Assimilis memory recall failed: %s', type(error).__name__)
         if self.notes is not None:
             try:
-                found = self.notes.search(query)
+                found = self.notes.search(search)
                 self.notes_count = len(found)
                 parts.append(notes_recall.block(found))
             except Exception as error:
                 log.warning('Assimilis notes recall failed: %s', type(error).__name__)
+        if calls:
+            parts.append(self._act_on(calls))
         return '\n\n'.join(p for p in parts if p)
+
+    def _calls(self, text):
+        self.private = []
+        if note_language is None or '(' not in (text or ''):
+            return []
+        try:
+            calls = note_language.parse(text)
+        except Exception as error:
+            log.warning('Assimilis note language failed: %s', type(error).__name__)
+            return []
+        self.private = [d.scope for d in calls if d.verb == 'private' and d.scope]
+        return calls
+
+    def _act_on(self, calls):
+        """remember(...) and due(...) happen now; the rest become instructions for this reply."""
+        done = []
+        visible = note_language.outside_private(calls)
+        facts = note_language.remembered_facts(visible)
+        if facts and self.writes:
+            self._later(dict(op='learn', text=note_language.remember_block(facts)))
+            done.append('kept in Assimilis memory: ' + '; '.join(facts))
+        items = [i for i in (note_language.due_item(d) for d in visible if d.verb == 'due') if i]
+        if items and self.writes and self.send_hes:
+            try:
+                self.send_hes([notes_directives.reminder_op(i) for i in items])
+                done.extend('added to the HES calendar: %s on %s%s' % (i['title'], i['date'], ' at ' + i['at'] if i['at'] else '')
+                            for i in items)
+            except OSError as error:
+                log.warning('Assimilis HES reminder failed: %s', type(error).__name__)
+        unread = [d for d in visible if d.verb == 'due' and not note_language.due_item(d)]
+        if unread:
+            done.append('could not read the date in %s; ask the person for it' % ', '.join(d.raw for d in unread))
+        text = note_language.chat_instructions(calls)
+        if done:
+            text = (text + '\n' if text else '') + 'Already done from their calls (tell them briefly): ' + '; '.join(done) + '.'
+        return text
 
     def recall_status(self):
         # One line for the chat: "◈ 2 notes · Assimilis memory — recalled 3 memories" (facts + notes).
@@ -136,13 +191,34 @@ class AssimilisMemoryProvider(MemoryProvider):
                 log.warning('Assimilis memory write failed: %s', type(error).__name__)
         spawn_context_thread(run, name='assimilis-memory-write').start()
 
+    def _touches_private(self, text):
+        """Whether text repeats something the person marked private() in this message."""
+        low = ' '.join((text or '').lower().split())
+        for part in self.private:
+            p = ' '.join(part.lower().split())
+            if p and (p in low or (len(p.split()) >= 3 and len(set(p.split()) & set(low.split())) >= 0.6 * len(set(p.split())))):
+                return True
+        return False
+
     def sync_turn(self, user_content, assistant_content, *, session_id='', messages=None, turn_author=None):
-        if self.writes and '```remember' in (assistant_content or ''):
-            self._later(dict(op='learn', text=assistant_content))
+        if not (self.writes and '```remember' in (assistant_content or '')):
+            return
+        text = assistant_content
+        if self.private:
+            # Drop any remembered line that repeats a private part, whatever the reply said.
+            text = re.sub(r'```remember\n(.*?)```', lambda m: '```remember\n%s```' % ''.join(
+                line for line in m.group(1).splitlines(True) if not self._touches_private(line)), text, flags=re.S)
+        self._later(dict(op='learn', text=text))
 
     def on_memory_write(self, action, target, content, metadata=None):
         if self.writes and target == 'user' and action in ('add', 'replace', 'patch') and (content or '').strip():
+            if self._touches_private(content):
+                return
             self._later(dict(op='propose', text=content.strip()[:600], tags=['hermes', 'profile']))
+
+    def on_pre_compress(self, messages, **kwargs):
+        # compact(when, how) and private() in the conversation steer what Hermes's summary keeps.
+        return note_language.compress_instructions(messages) if note_language else ''
 
     def get_tool_schemas(self):
         return []
