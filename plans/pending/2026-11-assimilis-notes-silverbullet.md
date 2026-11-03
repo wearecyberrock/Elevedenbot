@@ -31,10 +31,25 @@ Verified when: a copy of the vault opens in SilverBullet 2.12.1 on a test port. 
 - Verification: screenshots plus a puppeteer script (offline edit, then reconnect, then the file changes on disk).
 - Blocked by: none.
 
+### Phase 0 result (2026-11-03): passed
+- Binary: silverbullet-server-linux-x86_64.zip 2.12.1, sha256 0ea5c057…dbb1d3, matching GitHub's published digest.
+- Copy of the vault (207 files) served with SB_URL_PREFIX=/assimilis/notes. SB_SPACE_IGNORE hides .obsidian, .smart-env, .copilot, copilot/ and Syncthing files: 182 files listed, none hidden ones.
+- SilverBullet writes nothing into the space (its index lives in the browser), so Syncthing sees no noise.
+- An external edit (like Syncthing) showed up in the open page within seconds.
+- Real offline test: with the server process stopped, edit, then reload. The note and the edit stayed. After restart, the edit reached disk.
+- Obsidian name-only links and embeds resolve: [[COMP2190]] opens school/…/COMP2190, and ![[Pasted image ….png]] renders. The vault has 316 such links and 21 such embeds.
+- Gaps for Phase 1:
+  - inline $…$ maths is not drawn (939 in the vault);
+  - Obsidian callouts `> [!NOTE]` show raw (19);
+  - ![[x.pdf]] embeds still to check;
+  - the start page is an empty "index" (set SB_INDEX_PAGE=Assimilis).
+- Puppeteer's setOfflineMode does not stop SilverBullet's writes. Offline tests must stop the server instead (the same lesson as the old Notes tests).
+
 ### Phase 1: Assimilis Notes live (Size: M)
 Verified when: Shakir opens /assimilis/notes on phone and laptop and sees Assimilis Notes with his vault. Signed-out visitors get the owner gate. Airplane-mode edits upload on reconnect. Syncthing and Obsidian edits appear without a clash.
 - 1.1 Service assimilis-notes.service: sandboxed like notes-sync, bound to 127.0.0.1, space = vault. Reached through nginx behind the existing owner gate, at the same address the Notes icon uses now.
 - 1.2 Branding: name, icon, colours, and the Assimilis dark theme through SilverBullet's own config and styles (Space Lua, STYLE). Fork only if config cannot do it, so upgrades stay easy.
+- 1.2b Obsidian compatibility in our layer: draw $…$/$$…$$ with KaTeX (moved here from 2.1, because the notes depend on it), show callouts as boxes, open PDF embeds, start page Assimilis.
 - 1.3 Tests: a gate test (no owner means no notes) and a browser test (load, edit, offline, reconnect).
 - Blocked by: 0.
 
@@ -112,8 +127,8 @@ Verified when: Shakir opens /assimilis/notes on phone and laptop and sees Assimi
 ## Progress
 | Phase | Status |
 | --- | --- |
-| 0 Spike | in progress 2026-11-03 |
-| 1 Notes live | — |
+| 0 Spike | passed 2026-11-03 |
+| 1 Notes live | in progress |
 | 2 Maths/code | — |
 | 3 Note language | — |
 | 4 VLE | parked (gate) |
