@@ -120,3 +120,16 @@ test('with the server down, maths, graphs, diagrams and Python still work after 
   assert.match(await out(p,0),/sum 10/,'Python runs offline');
  }finally{await b.close();proc.kill();fs.rmSync(space,{recursive:true,force:true});}
 });
+
+test('note-language calls show as chips, but not inside code',{skip,timeout:90000},async()=>{
+ const space=makeSpace(),port=await freePort();
+ fs.writeFileSync(path.join(space,'Calls.md'),'# Calls\n\nremember(exam on Dec 3)\n\nMy grade is private(a C) ok\n\ndue(Nov 20 3pm, COMP2140 assignment)\n\nUse `plan(3)` in code.\n\n```python\nremember = plan(2)\n```\n');
+ const proc=await startNotes(space,port),b=await launch();
+ try{const p=await b.newPage();await p.setViewport({width:1100,height:1200});
+  await p.goto(`http://127.0.0.1:${port}/assimilis/notes/Calls`,{waitUntil:'domcontentloaded'});
+  await p.waitForFunction(()=>document.querySelectorAll('.as-dir').length>=3,{timeout:60000});
+  await sleep(1000);
+  const chips=await p.$$eval('.as-dir',c=>c.map(e=>[e.className,e.textContent]));
+  assert.deepEqual(chips,[['as-dir as-dir-keep','🧠 remember · exam on Dec 3'],['as-dir as-dir-private','🔒 private · a C'],['as-dir as-dir-due','📅 due · Nov 20 3pm, COMP2140 assignment']]);
+ }finally{await b.close();proc.kill();fs.rmSync(space,{recursive:true,force:true});}
+});

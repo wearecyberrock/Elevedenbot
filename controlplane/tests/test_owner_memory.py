@@ -135,6 +135,41 @@ class OwnerMemoryTests(unittest.TestCase):
         self.assertEqual([(f['content'], f['why']) for f in facts], [('Invoices go out in JMD', 'clients pay locally')], 'only the creator workspace')
         self.assertEqual(set(facts[0]), {'id', 'content', 'why', 'tags', 'learned', 'source', 'updated_at'})
 
+    def test_note_language_in_a_chat_message(self):
+        sent = []
+        self.provider.send_hes = lambda ops, **kw: sent.extend(ops)
+        block = self.provider.prefetch('remember(my COMP2201 exam is on Dec 3)\nplan(revision order)\n'
+                                       'How should I revise counting? reason(check each formula) quiz(3)\n'
+                                       'due(2026-11-20 3pm, COMP2140 assignment 2)\nMy grade so far is private(a C, keep it quiet)\n'
+                                       'due(sometime, vague thing)')
+        self.assertIn('numbered plan', block)
+        self.assertIn('focus: revision order', block)
+        self.assertIn('3 practice questions', block)
+        self.assertIn('kept in Assimilis memory: my COMP2201 exam is on Dec 3', block)
+        self.assertIn('added to the HES calendar: COMP2140 assignment 2 on 2026-11-20 at 15:00', block)
+        self.assertIn('could not read the date in due(sometime, vague thing)', block)
+        self.assertNotIn('keep it quiet', block, 'private text is not repeated to the model')
+        self.assertEqual(sent, [dict(op='checkin', text='Due: COMP2140 assignment 2', date='2026-11-20', at='15:00', module='study')])
+        wait(lambda: [f['content'] for f in self.memory()['facts']] == ['my COMP2201 exam is on Dec 3'])
+
+    def test_private_parts_never_reach_memory_even_if_the_reply_tries(self):
+        self.provider.prefetch('Note this. My locker code is private(4471 behind the gym)')
+        self.provider.sync_turn('x', 'Ok.\n```remember\nLocker code 4471 behind the gym\nShakir uses a locker\n```')
+        self.provider.on_memory_write('add', 'user', 'locker code is 4471 behind the gym')
+        wait(lambda: len(self.memory()['facts']) == 1)
+        time.sleep(0.3)
+        self.assertEqual([f['content'] for f in self.memory()['facts']], ['Shakir uses a locker'])
+
+    def test_compact_steers_the_summary_and_cron_calls_change_nothing(self):
+        messages = [dict(role='user', content='Long derivation... compact(2h, the final formula only)')]
+        self.assertIn('keep only the final formula only', self.provider.on_pre_compress(messages))
+        sent = []
+        self.provider.send_hes = lambda ops, **kw: sent.extend(ops)
+        self.provider.initialize('session-3', agent_context='cron')
+        self.provider.prefetch('remember(a cron fact)\ndue(2026-11-20, cron item)')
+        time.sleep(0.3)
+        self.assertEqual((sent, self.memory()['facts']), ([], []))
+
     def test_unreachable_service_is_not_an_error(self):
         provider = self.plugin.AssimilisMemoryProvider(str(self.memory_path) + '.missing')
         self.assertFalse(provider.is_available())

@@ -15,12 +15,14 @@ The vault is plain Markdown, so the same files also work in:
 | `install.sh` | Downloads and verifies the binary, copies `space/_assimilis` into the vault, and installs and starts the service. |
 | `space/_assimilis/` | The Assimilis add-ons as SilverBullet pages, so they work offline on every device. |
 | `space/CONFIG.md` | SilverBullet's settings page: keeps the add-ons on each device for offline use. Copied once; your edits are kept. |
+| `assimilis-notes-directives.service` / `.timer` | Every 5 minutes, applies new `remember(...)` (kept fact) and `due(...)` (HES reminder) calls written in notes, each once (`controlplane/notes_directives.py`). |
 | `lab/` | Source of the maths lens, graphs, runnable code, diagrams and equation editor. `install.sh` builds it into `_assimilis/lib` and fetches Pyodide, checking every file against `lab/pyodide.sha256`. |
 
 The add-ons in `space/_assimilis/`:
 - `Maths.md`: `$…$` and `$$…$$` drawn with KaTeX; money like "$20 and $30" is left alone.
 - `Callouts.md`: Obsidian `> [!NOTE]` callouts.
 - `Theme.md`: the Assimilis dark look.
+- `Directives.md`: the note language (`remember`, `private`, `compact`, `plan`, `reason`, `quiz`, `due`) drawn as coloured chips. The parser is `controlplane/note_language.py`, shared by the owner chat and notes recall.
 - `Lab.md`: ` ```math ` (every form, roots, graph and the named rules step by step), ` ```graph `, ` ```python ` and ` ```js ` with a Run button, ` ```mermaid `, and the `/equation` maths keyboard.
 
 `_assimilis` and `CONFIG.md` are in the vault's `.stignore`: they run only in Assimilis Notes, so Syncthing keeps them off phones, laptops and Obsidian.
