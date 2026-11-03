@@ -75,3 +75,4 @@ button.as-chappa-card:hover{box-shadow:0 0 0 1px var(--c-side),0 10px 40px color
 .as-chappa .as-sekki-approve{border-color:var(--c-blue)}
 .as-chappa .as-sekki-dismiss{color:var(--c-muted)}
 .as-sekki-closed summary{cursor:pointer;color:var(--c-muted);margin:12px 0}
+.as-sekki-triage ul{margin:6px 0 0;padding-left:20px}
