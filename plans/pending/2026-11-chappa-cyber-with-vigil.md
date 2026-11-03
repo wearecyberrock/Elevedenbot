@@ -186,7 +186,7 @@ green. Order by value:
 ## Progress
 | Phase | Status |
 |---|---|
-| 0 Vigil footing + live map fix | not started |
+| 0 Vigil footing + live map fix | **done 2026-11-03** (main 21b7941d): renamed to Assimilis Sekki (`assimilis-sekki-check`, `assimilis-sekki@`/timers, `/var/lib/assimilis-sekki`); guard in `organelle/chappa/sekki`; ran with the Eden folder hidden; live map Security (Chappa) area. Backup `/var/backups/assimilis-vigil-to-sekki-2026-11-03-2237` |
 | 1 Vigil guard page | not started |
 | 2 Vigil SOC into Chappa tools (2a-2f) | not started |
 | 3 Chappa home | not started |
