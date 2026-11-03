@@ -111,6 +111,11 @@ Verified when: Shakir opens /assimilis/notes on phone and laptop and sees Assimi
 | Note language syntax | call style with end() | Shakir's own pattern (gate) |
 | Offline maths/code | Pyodide cached once | gate: works in airplane mode |
 | VLE | parked | gate: skip for now |
+| Maths engines | Algebrite (forms), mathsteps (named rules), Compute Engine (reads LaTeX), function-plot (graphs) | known answers proven in node tests; SymPy stays in Python blocks instead of a lens fallback, so the lens never waits on a 30 MB download |
+| Where the lab lives | built by install.sh from lab/package-lock.json into the vault, not committed | 12 MB of generated chunks would bloat git; lockfile integrity + pyodide.sha256 keep it reproducible |
+| Offline add-ons | CONFIG.md `sync.documents` (PDFs and slides excluded) | SilverBullet syncs only .md by default; proven by the server-down test |
+| Add-ons on devices | `/_assimilis` and `/CONFIG.md` in the vault's .stignore | they only run in Assimilis Notes; keeps 40 MB off phones and out of Obsidian |
+| Running code | only on Run; JS in an opaque-origin iframe; Python in a worker | notes arrive from other devices and from Assimilis; nothing runs by itself |
 
 ## Gate answers 2026-11-03
 - The note language uses call style. `verb(...)` on one line covers that line. A verb alone on its own line covers everything under it until the next heading or `end()`.
@@ -130,8 +135,8 @@ Verified when: Shakir opens /assimilis/notes on phone and laptop and sees Assimi
 | Phase | Status |
 | --- | --- |
 | 0 Spike | passed 2026-11-03 |
-| 1 Notes live | built and tested on branch (3/3 browser tests); waiting on Shakir's go-ahead to switch /assimilis/notes |
-| 2 Maths/code | — |
+| 1 Notes live | live 2026-11-03 10:28 UTC (deploy 094e3c3d); live gate checks pass; Phase 5 may start 2026-11-10 |
+| 2 Maths/code | built 2026-11-03: 10/10 maths answer tests, 4/4 browser tests (lens, Run, /equation, everything offline) |
 | 3 Note language | — |
 | 4 VLE | parked (gate) |
 | 5 Remove old code | — |

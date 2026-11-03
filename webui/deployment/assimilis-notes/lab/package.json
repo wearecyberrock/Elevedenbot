@@ -1,0 +1,17 @@
+{
+  "name": "assimilis-notes-lab",
+  "private": true,
+  "description": "Builds the Assimilis Notes maths lens, graphs, runnable code and diagrams into space/_assimilis/lib.",
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": {
+    "@cortex-js/compute-engine": "0.157.0",
+    "algebrite": "1.4.0",
+    "function-plot": "1.26.0",
+    "highlight.js": "11.12.0",
+    "mathlive": "0.111.1",
+    "mathsteps": "0.2.0",
+    "mermaid": "12.2.0"
+  },
+  "devDependencies": { "esbuild": "0.25.9" }
+}
