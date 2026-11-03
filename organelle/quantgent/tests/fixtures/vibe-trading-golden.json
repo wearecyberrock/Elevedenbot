@@ -1,0 +1,240 @@
+{
+  "revision": "d7f1b9e22b42c10197497a8e2cac4f0e2cc9ca1e",
+  "regimes": [
+    {
+      "density": [
+        null,
+        0.3,
+        0.7,
+        0.6,
+        0.5,
+        0.45,
+        null,
+        0.8
+      ],
+      "smoothWindow": 1,
+      "expected": [
+        {
+          "density": null,
+          "smoothed": null,
+          "fused": 0
+        },
+        {
+          "density": 0.3,
+          "smoothed": 0.3,
+          "fused": 0
+        },
+        {
+          "density": 0.7,
+          "smoothed": 0.7,
+          "fused": 1
+        },
+        {
+          "density": 0.6,
+          "smoothed": 0.6,
+          "fused": 1
+        },
+        {
+          "density": 0.5,
+          "smoothed": 0.5,
+          "fused": 1
+        },
+        {
+          "density": 0.45,
+          "smoothed": 0.45,
+          "fused": 0
+        },
+        {
+          "density": null,
+          "smoothed": null,
+          "fused": 0
+        },
+        {
+          "density": 0.8,
+          "smoothed": 0.8,
+          "fused": 1
+        }
+      ]
+    },
+    {
+      "density": [
+        null,
+        null,
+        0.7,
+        0.8,
+        0.6,
+        0.4,
+        0.2,
+        null,
+        0.8,
+        0.9
+      ],
+      "smoothWindow": 3,
+      "expected": [
+        {
+          "density": null,
+          "smoothed": null,
+          "fused": 0
+        },
+        {
+          "density": null,
+          "smoothed": null,
+          "fused": 0
+        },
+        {
+          "density": 0.7,
+          "smoothed": 0.7,
+          "fused": 1
+        },
+        {
+          "density": 0.8,
+          "smoothed": 0.75,
+          "fused": 1
+        },
+        {
+          "density": 0.6,
+          "smoothed": 0.7000000000000001,
+          "fused": 1
+        },
+        {
+          "density": 0.4,
+          "smoothed": 0.6,
+          "fused": 1
+        },
+        {
+          "density": 0.2,
+          "smoothed": 0.39999999999999997,
+          "fused": 0
+        },
+        {
+          "density": null,
+          "smoothed": 0.3,
+          "fused": 0
+        },
+        {
+          "density": 0.8,
+          "smoothed": 0.5,
+          "fused": 0
+        },
+        {
+          "density": 0.9,
+          "smoothed": 0.8500000000000001,
+          "fused": 1
+        }
+      ]
+    },
+    {
+      "density": [
+        0.65,
+        0.6,
+        0.46,
+        0.45,
+        0.5,
+        0.65
+      ],
+      "smoothWindow": 1,
+      "expected": [
+        {
+          "density": 0.65,
+          "smoothed": 0.65,
+          "fused": 1
+        },
+        {
+          "density": 0.6,
+          "smoothed": 0.6,
+          "fused": 1
+        },
+        {
+          "density": 0.46,
+          "smoothed": 0.46,
+          "fused": 1
+        },
+        {
+          "density": 0.45,
+          "smoothed": 0.45,
+          "fused": 0
+        },
+        {
+          "density": 0.5,
+          "smoothed": 0.5,
+          "fused": 0
+        },
+        {
+          "density": 0.65,
+          "smoothed": 0.65,
+          "fused": 1
+        }
+      ]
+    }
+  ],
+  "paths": [
+    {
+      "pnls": [],
+      "initialCapital": 100,
+      "expected": {
+        "sharpe": 0.0,
+        "max_dd": 0.0
+      }
+    },
+    {
+      "pnls": [
+        -10
+      ],
+      "initialCapital": 100,
+      "expected": {
+        "sharpe": -1000000000.0,
+        "max_dd": -0.1
+      }
+    },
+    {
+      "pnls": [
+        5,
+        -2,
+        -3,
+        7,
+        -8,
+        4
+      ],
+      "initialCapital": 100,
+      "expected": {
+        "sharpe": 0.12245553541826214,
+        "max_dd": -0.07476635514018691
+      }
+    },
+    {
+      "pnls": [
+        -100,
+        10
+      ],
+      "initialCapital": 100,
+      "expected": {
+        "sharpe": -0.9999999998,
+        "max_dd": -1.0
+      }
+    },
+    {
+      "pnls": [
+        10,
+        11,
+        12.1
+      ],
+      "initialCapital": 100,
+      "expected": {
+        "sharpe": 999999722.4443207,
+        "max_dd": 0.0
+      }
+    },
+    {
+      "pnls": [
+        0,
+        0,
+        0
+      ],
+      "initialCapital": 100,
+      "expected": {
+        "sharpe": 0.0,
+        "max_dd": 0.0
+      }
+    }
+  ]
+}

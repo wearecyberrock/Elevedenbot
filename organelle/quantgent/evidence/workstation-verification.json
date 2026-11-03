@@ -1,0 +1,16 @@
+{
+  "release": "/opt/assimilis/components/quantgent/releases/0.2.0-preview.1",
+  "focused_tests_exit": 0,
+  "focused_test_count": 13,
+  "release_hash_mismatches": [],
+  "screenshots": {
+    "desktop.png": "/opt/assimilis-reviews/quantgent-deriv/organelle/quantgent/tests/quantgent-restored-artifacts/desktop.png",
+    "research.png": "/opt/assimilis-reviews/quantgent-deriv/organelle/quantgent/tests/quantgent-restored-artifacts/research.png",
+    "mobile.png": "/opt/assimilis-reviews/quantgent-deriv/organelle/quantgent/tests/quantgent-restored-artifacts/mobile.png",
+    "live-public-desktop.png": "/opt/assimilis-reviews/quantgent-deriv/organelle/quantgent/tests/quantgent-restored-artifacts/live-public-desktop.png"
+  },
+  "production_owner_login": "Not tested; anonymous and forged-owner requests denied",
+  "authenticated_demo_trade": "Not performed; credentials absent",
+  "live_market_data": "Installed public candle endpoint and SSE tick stream exercised; browser public live check passed",
+  "independent_visual_review": "Unavailable: image-review provider budget rejected request"
+}

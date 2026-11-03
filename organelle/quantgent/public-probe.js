@@ -1,0 +1,3 @@
+'use strict';
+const {DerivClient}=require('./modules/quantgent/derivClient');
+(async()=>{const c=new DerivClient();try{await c.connect();const market=await c.marketStatus('R_100');const tick=await new Promise(async(resolve,reject)=>{const timer=setTimeout(()=>reject(Error('No public tick within 15 seconds')),15000);try{await c.subscribeTicks('R_100',t=>{clearTimeout(timer);resolve(t);});}catch(e){clearTimeout(timer);reject(e);}});const proposal=await c.proposal({type:'CALL',amount:1,symbol:'R_100',duration:5});console.log(JSON.stringify({mode:'public-only-no-credentials',market,tick,proposal}));}finally{c.close();}})().catch(e=>{console.error(e.message);process.exitCode=1;});

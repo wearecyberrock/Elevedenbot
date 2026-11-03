@@ -1,0 +1,35 @@
+{
+  "suites": [
+    {
+      "suite": "modern-service",
+      "exit_code": 0
+    },
+    {
+      "suite": "legacy-engine",
+      "exit_code": 0
+    },
+    {
+      "suite": "legacy-trader",
+      "exit_code": 0
+    },
+    {
+      "suite": "legacy-research",
+      "exit_code": 0
+    },
+    {
+      "suite": "legacy-workstation",
+      "exit_code": 0
+    },
+    {
+      "suite": "legacy-import-context",
+      "exit_code": 0
+    }
+  ],
+  "suite_count": 6,
+  "all_passed": true,
+  "release_manifest_mismatches": [],
+  "live_public_probe": "tick and proposal succeeded; no purchase",
+  "production_positive_owner_login": "not tested; agent browser redirected to login",
+  "authenticated_demo_purchase": "blocked awaiting credentials",
+  "independent_review": "unavailable: delegated provider workspace budget exhausted"
+}
