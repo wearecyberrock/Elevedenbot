@@ -16464,6 +16464,18 @@ def handle_get(handler, parsed) -> bool:
         handler.wfile.write(data)
         return True
 
+    if parsed.path in ("/live-map", "/live-map/"):
+        # The live system map (static/live-map.html), fed by /api/assimilis/live-map.
+        data = (api_config.get_static_root() / "live-map.html").read_bytes()
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/html; charset=utf-8")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", str(len(data)))
+        _security_headers(handler)
+        handler.end_headers()
+        handler.wfile.write(data)
+        return True
+
     if parsed.path == "/favicon.ico":
         static_root = api_config.get_static_root()
         ico_path = (static_root / "favicon.ico").resolve()
@@ -17365,6 +17377,9 @@ def handle_get(handler, parsed) -> bool:
 
     if parsed.path == "/api/assimilis/notes/index":
         return _handle_notes_index(handler)
+
+    if parsed.path == "/api/assimilis/live-map":
+        return _handle_live_map(handler)
 
     if parsed.path == "/api/assimilis/devices":
         return _handle_devices_get(handler)
@@ -33745,6 +33760,20 @@ def _handle_notes_attach(handler, parsed):
     if sidecar and sidecar.get("path"):
         out["text_note"] = out["path"] + ".md"
     return j(handler, out)
+
+
+def _handle_live_map(handler):
+    """The live system map: every part on this server, its state now and what flows between them."""
+    from api import assimilis_devices as devices
+    from api import live_map
+
+    with STREAMS_LOCK:
+        streams = len(STREAMS)
+    try:
+        status = devices.status()  # read-only: never settle() here, that changes sync settings
+    except Exception:
+        status = None
+    return j(handler, live_map.build(streams=streams, devices_status=status))
 
 
 def _handle_devices_get(handler):

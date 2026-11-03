@@ -118,6 +118,8 @@ Verified when: Shakir opens /assimilis/notes on phone and laptop and sees Assimi
 | compact() in chat | steers Hermes's summariser (on_pre_compress); the time-based shrink happens in notes recall | Hermes compresses on token count only, and its runtime is not patched; recall is where Assimilis controls the text |
 | due() target | HES check-in on the calendar via the owner agent spool | the same path as `assimilis-hes ops`; a deadline is a reminder, not a time block |
 | Notes calls applied | timer every 5 min, each call once by key | edits from a phone arrive any time, not only when Shakir chats |
+| Live map "working now" | CPU time each unit used since the last poll (≥3% of a core), chats being answered, devices syncing, files changed in the last 2 min | real signals only; anything not checkable is "not reported" |
+| Live map placement | its own page (/assimilis/live-map) plus a card in Memory; the old System map card stays | the WebUI's CSP forbids framing; expand-then-contract (Phase 5) |
 | Running code | only on Run; JS in an opaque-origin iframe; Python in a worker | notes arrive from other devices and from Assimilis; nothing runs by itself |
 
 ## Gate answers 2026-11-03
@@ -143,4 +145,4 @@ Verified when: Shakir opens /assimilis/notes on phone and laptop and sees Assimi
 | 3 Note language | built 2026-11-03: parser + chat + notes recall + 5-min notes timer + chips; 17 parser, 3 recall, 4 timer, 3 chat unit tests and 1 browser test |
 | 4 VLE | parked (gate) |
 | 5 Remove old code | — |
-| 6 Live map | — |
+| 6 Live map | built 2026-11-03: /assimilis/live-map from systemd, health URLs, Syncthing, chat streams and file times; 5 unit + 2 browser tests; old static map kept until Phase 5 |
