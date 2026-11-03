@@ -91,12 +91,19 @@ Verified when: Shakir opens /assimilis/notes on phone and laptop and sees Assimi
 | Map style | Angel Network (option 3) | Shakir chose 1 and 3 |
 | Customise vs fork | configure first, fork only if forced | keeps upgrades cheap |
 | Deleting old code | after Phase 1 proves itself (expand, then contract) | rollback stays possible |
+| Note language syntax | call style with end() | Shakir's own pattern (gate) |
+| Offline maths/code | Pyodide cached once | gate: works in airplane mode |
+| VLE | parked | gate: skip for now |
 
-## Not yet specified (asked in the gate)
-- The note language: syntax shape and name.
-- Maths/code offline weight: Pyodide (~10–30 MB cached once) vs online only.
-- VLE login method.
-- Order of Phases 2–4.
+## Gate answers 2026-11-03
+- The note language uses call style. `verb(...)` on one line covers that line. A verb alone on its own line covers everything under it until the next heading or `end()`.
+- VLE: skipped for now. Phase 4 is parked until Shakir asks; the login method is still open.
+- Offline: yes. Pyodide and the maths libraries are cached once per device.
+- Order after Phase 1: maths/code (2), then the note language (3). VLE (4) is parked.
+
+## Not yet specified
+- Name of the note language (working name: Assimilis directives). Not blocking.
+- Phase 4 VLE login method, asked again when it is unparked.
 
 ## Always / Never
 - Always: pinned versions with licence notices; owner gate in front; tests per phase; rollback through deploy_live.
@@ -105,10 +112,10 @@ Verified when: Shakir opens /assimilis/notes on phone and laptop and sees Assimi
 ## Progress
 | Phase | Status |
 | --- | --- |
-| 0 Spike | not started (waiting on gate) |
+| 0 Spike | in progress 2026-11-03 |
 | 1 Notes live | — |
 | 2 Maths/code | — |
 | 3 Note language | — |
-| 4 VLE | — |
+| 4 VLE | parked (gate) |
 | 5 Remove old code | — |
 | 6 Live map | — |
