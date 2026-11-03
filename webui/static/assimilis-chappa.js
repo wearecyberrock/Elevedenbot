@@ -12,8 +12,8 @@
   const SIDES = [
     {id: 'osint', tag: 'OSINT', name: 'God\u2019s Red Eye', line: 'Nose lookups on public sources and the God\u2019s Eye map.',
      state: 'moving in', enabled: true},
-    {id: 'blue', tag: 'BLUE \u00b7 DEFENCE', name: 'Sekki', line: 'SOC agent from Vigil: findings, cases, MITRE, triage, fixes you approve.',
-     state: 'building', enabled: true},
+    {id: 'blue', tag: 'BLUE \u00b7 DEFENCE', name: 'Sekki', line: 'SOC agent on the Vigil engine: findings, cases, MITRE, triage, fixes you approve.',
+     state: 'live', enabled: true},
     {id: 'red', tag: 'RED \u00b7 ATTACK', name: 'Malgent', line: 'New offensive agent. Not made yet.',
      state: 'not made yet', enabled: false},
   ];
@@ -48,28 +48,127 @@
     return d && !isNaN(d) ? d.toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit'}) : 'unknown';
   }
 
-  async function blueDetail(body) {
-    body.append(
-      el('p', null, 'Sekki is Chappa\u2019s SOC agent, built from the Vigil SOC repo. It turns what it sees into findings, groups them into cases, tags them with MITRE ATT&CK, triages and investigates, and proposes fixes that wait for your approval. Assimilis becomes a SOC agent through it.'),
-      el('p', 'as-chappa-warn', 'Being built. Vigil SOC\u2019s code moves in next; until then, Sekki\u2019s server check below is what runs.'),
-      el('h4', null, 'Running today: Sekki server check'));
-    const status = el('p', 'as-chappa-note', 'Reading the last check\u2026'); body.append(status);
-    let data = null;
+  const api = path => new URL('api/assimilis/chappa/sekki' + path, document.baseURI);
+  async function getSekki() {
     try {
-      const r = await fetch(new URL('api/assimilis/chappa/sekki', document.baseURI), {credentials: 'same-origin', cache: 'no-store'});
-      if (r.ok) data = await r.json();
-    } catch (e) { data = null; }
-    if (!body.isConnected) return;
-    if (!data || !data.available) { status.textContent = 'The last check is not available here.'; return; }
-    status.textContent = 'Last check ' + when(data.at) + (data.next ? ' \u00b7 next ' + when(data.next) : '') + '.';
-    if (!data.found.length) { body.append(el('p', 'as-chappa-ok', 'No issues found.')); }
-    else {
-      body.append(el('p', 'as-chappa-warn', data.found.length + (data.found.length === 1 ? ' issue found:' : ' issues found:')));
-      const list = el('ul', 'as-chappa-findings');
-      for (const f of data.found) list.append(el('li', null, f));
-      body.append(list);
+      const r = await fetch(api(''), {credentials: 'same-origin', cache: 'no-store'});
+      return r.ok ? await r.json() : null;
+    } catch (e) { return null; }
+  }
+  async function postSekki(op, payload) {
+    try {
+      const r = await fetch(api('/' + op), {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
+      const data = await r.json().catch(() => null);
+      return data || {ok: false, error: 'No answer (' + r.status + ')'};
+    } catch (e) { return {ok: false, error: 'Could not reach Sekki'}; }
+  }
+  const OPEN = s => s !== 'resolved' && s !== 'closed';
+
+  function toolsSwitch(data, rerender) {
+    const box = el('div', 'as-sekki-tools');
+    box.append(el('span', 'as-sekki-label', 'Triage tools'));
+    for (const [mode, label] of [['limited', 'Limited'], ['full', 'Full tools']]) {
+      const b = el('button', 'as-sekki-mode', label); b.type = 'button';
+      b.setAttribute('aria-pressed', String(data.tools_mode === mode));
+      b.addEventListener('click', async () => {
+        if (data.tools_mode === mode) return;
+        if (mode === 'full' && !window.confirm('Full tools lets Sekki\u2019s AI triage use your normal Assimilis tools (terminal, files, web) to investigate this server.\n\nHermes still asks before risky commands, Sekki tells it not to change anything, and AI text is never run as a fix.\n\nTurn on full tools?')) return;
+        b.disabled = true;
+        const out = await postSekki('mode', {mode});
+        if (!out.ok) window.alert('Not changed: ' + (out.error || 'unknown error'));
+        rerender();
+      });
+      box.append(b);
     }
-    body.append(el('p', 'as-chappa-note', 'Read-only: it checks three times a day and reports to your WhatsApp. It never changes the server by itself.'));
+    box.append(el('span', 'as-chappa-note', data.tools_mode === 'full'
+      ? 'Full: triage may look around the server (read-only).'
+      : 'Limited: triage reasons only over the case details.'));
+    return box;
+  }
+
+  function caseCard(c, rerender) {
+    const card = el('article', 'as-sekki-case'); card.dataset.case = c.case_id; card.dataset.status = c.status;
+    const head = el('header');
+    const sev = el('span', 'as-sekki-sev', c.priority); sev.dataset.sev = c.priority;
+    head.append(el('strong', null, c.case_id + ' \u00b7 ' + c.title), sev, el('span', 'as-sekki-status', c.status.replace('_', ' ')));
+    card.append(head);
+    if (c.mitre && c.mitre.length) card.append(el('p', 'as-sekki-mitre', 'MITRE ATT&CK: ' + c.mitre.map(m => m.id + ' ' + m.name + (m.tactic ? ' (' + m.tactic + ')' : '')).join(' \u00b7 ')));
+    const list = el('ul', 'as-chappa-findings');
+    for (const f of c.findings) {
+      const li = el('li', null, f.title + ' \u2014 ' + f.severity + (f.status !== 'new' ? ' \u00b7 ' + (f.status === 'noise' ? 'expected' : f.status) : ''));
+      li.dataset.status = f.status; list.append(li);
+    }
+    card.append(list);
+    const t = c.triage;
+    if (t && t.summary) {
+      const tri = el('div', 'as-sekki-triage');
+      tri.append(el('strong', null, 'Assimilis triage: ' + t.verdict + (t.mode === 'full' ? ' (full tools)' : '')), el('p', null, t.summary));
+      if (t.risk) tri.append(el('p', 'as-chappa-note', 'Risk: ' + t.risk));
+      if (t.advice && t.advice.length) { const ul = el('ul'); t.advice.forEach(a => ul.append(el('li', null, a))); tri.append(ul); }
+      card.append(tri);
+    } else if (OPEN(c.status)) {
+      card.append(el('p', 'as-chappa-note', 'Waiting for Assimilis triage (it runs with the next check).'));
+    }
+    const fixes = el('div', 'as-sekki-fixes');
+    for (const a of c.actions) {
+      if (a.status === 'proposed' && OPEN(c.status)) {
+        const b = el('button', 'as-sekki-approve', 'Approve: ' + a.label); b.type = 'button'; b.dataset.action = a.id;
+        b.addEventListener('click', async () => {
+          const what = a.commands.length ? 'Sekki will run exactly:\n\n' + a.commands.map(x => x.join(' ')).join('\n') + (a.kind === 'enable_firewall' ? '\n\n(Rebuilt from your Baseline note at the moment you approve.)' : '')
+            : 'This records your decision in the Sekki Baseline note and teaches Assimilis memory (undo on the Memory page).';
+          if (!window.confirm(a.label + '\n\n' + what + '\n\nApprove?')) return;
+          b.disabled = true; b.textContent = 'Working\u2026';
+          const out = await postSekki('apply', {action_id: a.id});
+          if (!out.ok) window.alert('Not done: ' + (out.error || out.result || 'unknown error'));
+          rerender();
+        });
+        fixes.append(b);
+      } else if (a.status !== 'proposed') {
+        fixes.append(el('p', 'as-chappa-note', a.label + ': ' + a.status + (a.status === 'failed' && a.result ? ' (' + a.result.slice(-120) + ')' : '')));
+      }
+    }
+    if (OPEN(c.status)) {
+      const d = el('button', 'as-sekki-dismiss', 'Dismiss case'); d.type = 'button';
+      d.addEventListener('click', async () => {
+        const reason = window.prompt('Dismiss ' + c.case_id + ' without fixing it? Its findings stay quiet until they change.\n\nReason (optional):', '');
+        if (reason === null) return;
+        d.disabled = true;
+        const out = await postSekki('dismiss', {case_id: c.case_id, reason});
+        if (!out.ok) window.alert('Not dismissed: ' + (out.error || 'unknown error'));
+        rerender();
+      });
+      fixes.append(d);
+    }
+    card.append(fixes);
+    return card;
+  }
+
+  async function blueDetail(body) {
+    body.append(el('p', null, 'Sekki is Chappa\u2019s SOC agent, built on the Vigil SOC engine. Each server check becomes findings and cases with MITRE ATT&CK techniques; Assimilis triages them using your memory and notes, and proposes fixes that run only when you approve.'));
+    const live = el('div', 'as-sekki-live'); body.append(live);
+    const render = async () => {
+      const data = await getSekki();
+      if (!body.isConnected) return;
+      live.replaceChildren();
+      if (!data) { live.append(el('p', 'as-chappa-warn', 'Sekki is not reachable right now.')); return; }
+      live.append(el('p', 'as-chappa-note', (data.available ? 'Last check ' + when(data.at) : 'No check yet') + (data.next ? ' \u00b7 next ' + when(data.next) : '') + ' \u00b7 WhatsApp only for urgent findings.'));
+      if (!data.engine) {
+        live.append(el('p', 'as-chappa-warn', 'The Sekki engine is not installed here; showing the plain check.'));
+        const list = el('ul', 'as-chappa-findings'); (data.found || []).forEach(f => list.append(el('li', null, f))); live.append(list);
+        return;
+      }
+      live.append(toolsSwitch(data, render));
+      const open = data.cases.filter(c => OPEN(c.status)), done = data.cases.filter(c => !OPEN(c.status));
+      live.append(el('h4', null, open.length ? open.length + (open.length === 1 ? ' open case' : ' open cases') : 'No open cases'));
+      open.forEach(c => live.append(caseCard(c, render)));
+      if (!open.length) live.append(el('p', 'as-chappa-ok', 'All clear.'));
+      if (done.length) {
+        const more = el('details', 'as-sekki-closed'); more.append(el('summary', null, 'Resolved and closed (' + done.length + ')'));
+        done.forEach(c => more.append(caseCard(c, render))); live.append(more);
+      }
+      live.append(el('p', 'as-chappa-note', 'Cases are also in your notes: Security/Sekki. Edit Security/Sekki/Baseline to tell Sekki what is normal.'));
+    };
+    await render();
   }
 
   function detail(state, side) {

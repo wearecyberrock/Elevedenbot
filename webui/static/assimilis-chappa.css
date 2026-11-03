@@ -55,3 +55,23 @@ button.as-chappa-card:hover{box-shadow:0 0 0 1px var(--c-side),0 10px 40px color
   .as-chappa-cursor,.as-chappa-ready .as-chappa-title{animation:none}
   .as-chappa-card,.as-chappa-sub{transition:none}
 }
+/* Sekki cases on the Blue page */
+.as-sekki-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px}
+.as-sekki-label{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--c-muted)}
+.as-chappa .as-sekki-mode[aria-pressed="true"]{border-color:var(--c-blue);color:#fff;background:color-mix(in srgb,var(--c-blue) 22%,var(--c-panel))}
+.as-sekki-case{border:1px solid var(--c-line);border-left:3px solid var(--c-blue);border-radius:12px;padding:14px;margin:12px 0;background:#0b0d14}
+.as-sekki-case[data-status="resolved"],.as-sekki-case[data-status="closed"]{opacity:.7;border-left-color:var(--c-line)}
+.as-sekki-case header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
+.as-sekki-case header strong{font-size:16px;margin-right:auto}
+.as-sekki-sev,.as-sekki-status{font-size:11px;border-radius:999px;padding:2px 9px;border:1px solid var(--c-line);color:var(--c-muted)}
+.as-sekki-sev[data-sev="high"]{color:var(--c-osint);border-color:var(--c-osint)}
+.as-sekki-sev[data-sev="critical"]{color:#fff;background:var(--c-red);border-color:var(--c-red)}
+.as-sekki-mitre{font-size:12px;color:var(--c-muted);margin:0 0 6px}
+.as-sekki-case li[data-status="noise"],.as-sekki-case li[data-status="resolved"]{color:var(--c-muted);text-decoration:line-through}
+.as-sekki-triage{border:1px solid var(--c-line);border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--c-panel)}
+.as-sekki-triage p{margin:6px 0}
+.as-sekki-fixes{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.as-sekki-fixes .as-chappa-note{flex-basis:100%;margin:0}
+.as-chappa .as-sekki-approve{border-color:var(--c-blue)}
+.as-chappa .as-sekki-dismiss{color:var(--c-muted)}
+.as-sekki-closed summary{cursor:pointer;color:var(--c-muted);margin:12px 0}

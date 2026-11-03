@@ -17367,7 +17367,7 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path == "/api/assimilis/chappa/sekki":
         # Chappa mode, Blue side: Sekki's last saved check (read-only; never runs a scan).
         from api import chappa
-        return j(handler, chappa.sekki_status())
+        return j(handler, chappa.sekki_overview())
 
     if parsed.path == "/api/assimilis/devices":
         return _handle_devices_get(handler)
@@ -19880,6 +19880,11 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path == "/api/assimilis/library/install-skill":
         return _handle_library_skill_install(handler, body)
+
+    if parsed.path in ("/api/assimilis/chappa/sekki/apply", "/api/assimilis/chappa/sekki/dismiss", "/api/assimilis/chappa/sekki/mode"):
+        # Chappa mode, Blue side: owner decisions on Sekki's cases (fixed values only; Sekki re-checks every fix).
+        from api import chappa
+        return j(handler, chappa.sekki_post(parsed.path.rsplit("/", 1)[-1], body))
 
     if parsed.path == "/api/skills/delete":
         return _handle_skill_delete(handler, body)

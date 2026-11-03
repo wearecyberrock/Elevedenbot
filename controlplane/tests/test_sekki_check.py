@@ -70,6 +70,7 @@ class SekkiCheckTest(unittest.TestCase):
                 return subprocess.CompletedProcess(cmd, 0)
 
             with mock.patch.object(module, 'audit', return_value=REPORT), \
+                    mock.patch.object(module, 'sekki_ingest', return_value=None), \
                     mock.patch.object(module.subprocess, 'run', side_effect=fake_run):
                 with mock.patch.object(sys, 'argv', ['assimilis-sekki-check', '--to', '+10000000000', '--always']):
                     self.assertEqual(module.main(), 0)
@@ -81,6 +82,32 @@ class SekkiCheckTest(unittest.TestCase):
             self.assertIn('Sekki changed nothing', text)
             self.assertNotIn('Vigil', text)
             self.assertEqual(json.loads(state.read_text())['found'][0], 'The firewall (UFW) is off.')
+
+    def test_with_the_sekki_engine_only_urgent_alerts_reach_whatsapp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            module = load_check({'ASSIMILIS_SEKKI_STATE': str(Path(tmp) / 'last.json')})
+            sends = []
+
+            def fake_run(cmd, **kw):
+                sends.append(cmd)
+                return subprocess.CompletedProcess(cmd, 0)
+
+            for alerts, expected in (([], 0), (['SK-0001 new: The firewall (UFW) is off (high)'], 1)):
+                sends.clear()
+                with mock.patch.object(module, 'audit', return_value=REPORT), \
+                        mock.patch.object(module, 'sekki_ingest', return_value={'alerts': alerts, 'open': 2}), \
+                        mock.patch.object(module.subprocess, 'run', side_effect=fake_run), \
+                        mock.patch.object(sys, 'argv', ['assimilis-sekki-check', '--to', '+10000000000', '--always']):
+                    self.assertEqual(module.main(), 0)
+                self.assertEqual(len(sends), expected, 'even the morning run is silent without an urgent finding')
+            text = sends[0][sends[0].index('--text') + 1]
+            self.assertIn('Sekki: urgent', text)
+            self.assertIn('SK-0001 new: The firewall (UFW) is off (high)', text)
+            self.assertIn('Chappa', text)
+
+    def test_sekki_ingest_is_none_when_the_engine_is_missing(self):
+        module = load_check({'ASSIMILIS_SEKKI_PYTHON': '/nonexistent/python'})
+        self.assertIsNone(module.sekki_ingest(REPORT))
 
     def test_guard_flags_a_tracked_env_file_anywhere_in_the_repo(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -35,3 +35,33 @@ def test_wrong_shapes_are_ignored(tmp_path):
 def test_systemd_times_become_iso_utc():
     assert chappa._iso('Wed 2026-11-04 02:00:00 UTC') == '2026-11-04T02:00:00+00:00'
     assert chappa._iso('n/a') is None
+
+
+def test_owner_decisions_pass_only_fixed_values_to_sekki(monkeypatch):
+    seen = []
+    monkeypatch.setattr(chappa, '_sekki', lambda *args, **kw: (seen.append(args) or {'ok': True}))
+    assert chappa.sekki_post('apply', {'action_id': 7}) == {'ok': True}
+    assert chappa.sekki_post('dismiss', {'case_id': 'SK-0001', 'reason': 'test box'}) == {'ok': True}
+    assert chappa.sekki_post('mode', {'mode': 'full'}) == {'ok': True}
+    assert seen == [('apply', '7'), ('dismiss', 'SK-0001', 'test box'), ('mode', 'full')]
+    for op, body in (('apply', {'action_id': '7; rm -rf /'}), ('apply', {'action_id': True}), ('apply', {}),
+                     ('dismiss', {'case_id': 'SK-1; id'}), ('dismiss', {'case_id': '--help'}), ('mode', {'mode': 'yolo'}),
+                     ('run', {'cmd': 'id'})):
+        assert chappa.sekki_post(op, body)['ok'] is False, (op, body)
+    assert len(seen) == 3, 'nothing invalid reaches Sekki'
+
+
+def test_overview_adds_cases_and_switch_and_survives_a_missing_engine(tmp_path, monkeypatch):
+    monkeypatch.setattr(chappa, '_next_check', lambda: None)
+    monkeypatch.setattr(chappa, '_sekki', lambda *a, **k: {'cases': [{'case_id': 'SK-0001'}], 'tools_mode': 'full'})
+    monkeypatch.setattr(chappa, 'LAST', tmp_path / 'absent.json')
+    out = chappa.sekki_overview()
+    assert out['engine'] is True and out['cases'][0]['case_id'] == 'SK-0001' and out['tools_mode'] == 'full'
+    monkeypatch.setattr(chappa, '_sekki', lambda *a, **k: None)
+    out = chappa.sekki_overview()
+    assert out['engine'] is False and out['cases'] == [] and out['tools_mode'] == 'limited'
+
+
+def test_missing_sekki_python_is_none(monkeypatch):
+    monkeypatch.setattr(chappa, 'SEKKI_PY', '/nonexistent/python')
+    assert chappa._sekki('cases') is None

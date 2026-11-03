@@ -1,13 +1,16 @@
-"""Assimilis Chappa: read-only status for Chappa mode's Blue (defence) side.
+"""Assimilis Chappa: Chappa mode's Blue (defence) side, Sekki.
 
-Sekki, the SOC agent assimilated from Vigil SOC, is being built. Until it takes over, Sekki's server check
-(defense_guard.py audit) runs three times a day and saves what it found to /var/lib/assimilis-sekki/last.json.
-This module only reads that file and the timers' next run; it never runs a scan or changes the server. A worker without access (a client's sealed worker) gets
-"unavailable", never an error page.
+Reads Sekki's last server check (/var/lib/assimilis-sekki/last.json) and the timers' next run, and talks to
+the Sekki engine (organelle/chappa/sekki, Vigil SOC on SQLite) through its command line in the Sekki venv:
+cases, owner-approved fixes, dismissals and the triage tools switch. Only fixed values are passed on (a fix
+number, a case id, a mode name); every fix is re-checked by Sekki against its ufw allow-list. A worker
+without access (a client's sealed worker) gets "unavailable", never an error page.
 """
 from __future__ import annotations
 
 import json
+import os
+import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,6 +18,9 @@ from pathlib import Path
 LAST = Path('/var/lib/assimilis-sekki/last.json')
 TIMERS = ('assimilis-sekki-morning.timer', 'assimilis-sekki-midday.timer', 'assimilis-sekki-night.timer')
 MAX_FINDINGS = 20
+SEKKI_PY = os.environ.get('ASSIMILIS_SEKKI_PYTHON', '/opt/assimilis-sekki/venv/bin/python')
+SEKKI_DIR = os.environ.get('ASSIMILIS_SEKKI_DIR', str(Path(__file__).resolve().parents[2] / 'organelle' / 'chappa' / 'sekki'))
+CASE_ID = re.compile(r'^SK-[0-9]{4}$')
 
 
 def _iso(systemd_time: str) -> str | None:
@@ -48,3 +54,50 @@ def sekki_status(last: Path = LAST) -> dict:
     found = [str(x)[:300] for x in found[:MAX_FINDINGS]] if isinstance(found, list) else []
     at = data.get('at') if isinstance(data, dict) and isinstance(data.get('at'), str) else None
     return {'available': True, 'at': at, 'found': found, 'next': _next_check()}
+
+
+def _sekki(*args: str, timeout: int = 60) -> dict | None:
+    """Run the Sekki command line; None when Sekki is not installed or did not answer."""
+    if not Path(SEKKI_PY).exists():
+        return None
+    env = dict(os.environ, HOME=os.environ.get('HOME') or '/root',
+               PATH='/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin')
+    try:
+        done = subprocess.run([SEKKI_PY, '-m', 'assimilis_sekki', *args], cwd=SEKKI_DIR, capture_output=True,
+                              text=True, timeout=timeout, stdin=subprocess.DEVNULL, env=env)
+        return json.loads(done.stdout.strip().splitlines()[-1]) if done.stdout.strip() else None
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return None
+
+
+def sekki_overview() -> dict:
+    """The last check plus Sekki's cases and tools switch, for the Blue page."""
+    status = sekki_status()
+    data = _sekki('cases')
+    status['engine'] = data is not None
+    status['cases'] = (data or {}).get('cases') or []
+    status['tools_mode'] = (data or {}).get('tools_mode') or 'limited'
+    return status
+
+
+def sekki_post(op: str, body: dict) -> dict:
+    """Owner decisions from the Blue page: apply a fix, dismiss a case, or set the triage tools switch."""
+    body = body if isinstance(body, dict) else {}
+    if op == 'apply':
+        action = body.get('action_id')
+        if not isinstance(action, int) or isinstance(action, bool) or not 0 < action < 10**9:
+            return {'ok': False, 'error': 'action_id must be a fix number'}
+        result = _sekki('apply', str(action), timeout=120)
+    elif op == 'dismiss':
+        case, reason = body.get('case_id'), body.get('reason', '')
+        if not isinstance(case, str) or not CASE_ID.match(case) or not isinstance(reason, str):
+            return {'ok': False, 'error': 'case_id must look like SK-0001'}
+        result = _sekki('dismiss', case, *([reason[:200]] if reason.strip() else []))
+    elif op == 'mode':
+        mode = body.get('mode')
+        if mode not in ('limited', 'full'):
+            return {'ok': False, 'error': 'mode must be limited or full'}
+        result = _sekki('mode', mode)
+    else:
+        return {'ok': False, 'error': 'unknown action'}
+    return result if isinstance(result, dict) else {'ok': False, 'error': 'Sekki did not answer'}

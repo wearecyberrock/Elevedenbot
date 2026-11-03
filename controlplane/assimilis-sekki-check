@@ -3,9 +3,11 @@
 
 Sekki is Chappa's defence (Blue) side; this is its server check until the SOC agent assimilated from
 Vigil SOC takes over. Runs Sekki's defense_guard audit (ports, firewall, SSH logins, secret hygiene,
-memory) from the Assimilis tree; it never changes the server. Morning run: always reports. Midday and
-night: only when something is wrong or changed since the last report. Formerly assimilis-vigil-check
-(installed by hand 2026-10-27); renamed to Sekki 2026-11-03.
+memory) from the Assimilis tree; it never changes the server. Each report then goes to the Sekki engine
+(organelle/chappa/sekki: Vigil SOC findings, cases, MITRE, triage, notes), and WhatsApp hears only about
+urgent findings (new or returning, high or critical), as the owner chose. If the Sekki engine is not
+installed, the old reports run instead: the morning run always reports, midday and night only on change.
+Formerly assimilis-vigil-check (installed by hand 2026-10-27); renamed to Sekki 2026-11-03.
 
   assimilis-sekki-check --to +18763293677 [--always]
 """
@@ -19,6 +21,23 @@ import subprocess
 GUARD = Path(os.environ.get('ASSIMILIS_SEKKI_GUARD', '/opt/assimilis/organelle/chappa/sekki/defense_guard.py'))
 STATE = Path(os.environ.get('ASSIMILIS_SEKKI_STATE', '/var/lib/assimilis-sekki/last.json'))
 EXPECTED_PUBLIC = {22, 80, 443}
+SEKKI_PY = Path(os.environ.get('ASSIMILIS_SEKKI_PYTHON', '/opt/assimilis-sekki/venv/bin/python'))
+SEKKI_DIR = Path(os.environ.get('ASSIMILIS_SEKKI_DIR', '/opt/assimilis/organelle/chappa/sekki'))
+
+
+def sekki_ingest(report):
+    """Hand the report to the Sekki engine; its answer ({alerts, open, triaged}) or None when unavailable."""
+    if not SEKKI_PY.exists() or not (SEKKI_DIR / 'assimilis_sekki').is_dir():
+        return None
+    env = dict(os.environ, HOME=os.environ.get('HOME') or '/root',
+               PATH='/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin')
+    try:
+        done = subprocess.run([str(SEKKI_PY), '-m', 'assimilis_sekki', 'ingest'], input=json.dumps(report), cwd=SEKKI_DIR,
+                              capture_output=True, text=True, timeout=900, env=env)
+        answer = json.loads(done.stdout.strip().splitlines()[-1])
+        return answer if isinstance(answer, dict) and isinstance(answer.get('alerts'), list) else None
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return None
 
 
 def audit():
@@ -62,6 +81,15 @@ def main():
         last = None
     STATE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     STATE.write_text(json.dumps(dict(found=found, at=report.get('timestamp'))))
+    sekki = sekki_ingest(report)
+    if sekki is not None:
+        if sekki['alerts']:
+            lines = ['🛡️ *Sekki: urgent*'] + ['• ' + a for a in sekki['alerts'][:8]]
+            lines.append('Open cases: %s. Review and approve fixes in Chappa mode (Tools → Chappa → Sekki). '
+                         'Sekki changed nothing.' % sekki.get('open', '?'))
+            subprocess.run(['/usr/local/bin/assimilis-send', '--to', args.to, '--text', '\n'.join(lines)], timeout=150,
+                           check=False, stdout=subprocess.DEVNULL)
+        return 0
     if not args.always and (not found or found == last):
         return 0
     memory = (report.get('resources') or {}).get('memory_mb') or {}
