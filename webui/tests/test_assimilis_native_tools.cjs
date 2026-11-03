@@ -2,7 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const puppeteer=require('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer');
-const source=fs.readFileSync('/opt/assimilis/webui/static/assimilis.js','utf8');
+const source=fs.readFileSync(__dirname+'/../static/assimilis.js','utf8');
 test('native tool actions use a fixed dispatch table, never a registry-supplied function or URL',async()=>{
  const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
@@ -17,7 +17,7 @@ test('native tool actions use a fixed dispatch table, never a registry-supplied 
   await page.setRequestInterception(true);
   page.on('request',r=>{const u=new URL(r.url());if(u.pathname.endsWith('assimilis-tools.json'))return r.respond({status:200,contentType:'application/json',body:JSON.stringify({tools})});return r.respond({status:200,contentType:'text/html',body:'<!doctype html><html><body><nav class="rail"><button data-panel="chat">Chat</button></nav><textarea id="msg">Preserved draft</textarea></body></html>'});});
   await page.goto('https://native-tools.test/assimilis/');
-  await page.evaluate(()=>{window.calls=[];window.AssimilisSystemMap={open:()=>calls.push('system-map')};window.AssimilisCarmic={open:()=>calls.push('carmic')};});
+  await page.evaluate(()=>{window.calls=[];window.AssimilisMemory={open:()=>calls.push('system-map')};window.AssimilisCarmic={open:()=>calls.push('carmic')};});
   await page.addScriptTag({content:source});
   await page.click('.as-tools-btn');await page.waitForSelector('#assimilisToolsMenu');
   assert.deepEqual(await page.$$eval('#assimilisToolsMenu button.as-tool',es=>es.map(e=>e.dataset.toolAction)),['system-map','carmic']);

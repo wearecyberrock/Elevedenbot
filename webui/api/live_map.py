@@ -50,7 +50,7 @@ PARTS = [
     ('accounts:models', 'Shared AI models', 'accounts', 'service', 'assimilis-shared-models.service', None, 'AI model access shared by workspaces.'),
     ('notes', 'Assimilis Notes', None, 'area', None, None, 'Your notes, offline on every device.'),
     ('notes:server', 'Notes app', 'notes', 'service', 'assimilis-notes.service', 'http://127.0.0.1:8797/assimilis/notes/.ping', 'Assimilis Notes (SilverBullet) on your vault.', '/assimilis/notes/'),
-    ('notes:sync', 'Notes sync', 'notes', 'service', 'assimilis-notes-sync.service', 'http://127.0.0.1:8384/rest/noauth/health', 'Syncthing: keeps the vault the same on your phone and laptop.'),
+    ('notes:sync', 'Notes sync', 'notes', 'service', 'assimilis-notes-sync.service', 'http://127.0.0.1:8384/rest/noauth/health', 'Syncthing: keeps the vault the same on your phone and laptop.', '/assimilis/devices'),
     ('notes:directives', 'Note language', 'notes', 'timer', 'assimilis-notes-directives.timer', None, 'Every 5 minutes, applies remember(...) and due(...) written in notes.'),
     ('memory', 'Assimilis memory', None, 'area', None, None, 'What Assimilis remembers: kept facts and your notes.'),
     ('memory:facts', 'Kept facts', 'memory', 'store', None, None, 'Facts you kept, recalled with every message.'),

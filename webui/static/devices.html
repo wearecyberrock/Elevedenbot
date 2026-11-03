@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07040a">
+<title>Assimilis · Devices</title>
+<link rel="icon" href="static/favicon.svg" type="image/svg+xml">
+<style>
+  :root{color-scheme:dark;--bg:#07040a;--panel:#12070b;--raised:#170a10;--line:#3a1a22;--text:#ece4e6;--muted:#a39aa6;--accent:#ff1f3d;--cyan:#19d3f2;--good:#2fcb92;--warn:#ffb020}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+  header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  header h1{font-size:18px;margin:0 auto 0 0}
+  a.btn,button{font:inherit;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:9px;padding:6px 12px;cursor:pointer;text-decoration:none}
+  button[type=submit]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  main{max-width:680px;margin:0 auto;padding:16px}
+  h2{font-size:15px;margin:22px 0 8px}
+  .muted{color:var(--muted);font-size:14px;margin:4px 0}
+  .note{margin:10px 0;padding:10px 12px;border-radius:10px;background:rgba(255,176,32,.1);border:1px solid rgba(255,176,32,.4);font-size:14px}
+  .id{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}.id code{font-size:12px;overflow-wrap:anywhere;background:var(--raised);padding:5px 8px;border-radius:7px}
+  ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+  li b{margin-right:auto}li code{font-size:12px;color:var(--muted)}li span{flex-basis:100%;font-size:13px;color:var(--muted)}
+  form{display:flex;flex-direction:column;gap:8px}
+  input{font:inherit;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:9px;padding:9px 10px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>Your devices</h1>
+  <a class="btn" href="notes/">Notes</a>
+  <a class="btn" href="live-map">Live map</a>
+  <a class="btn" href="./">Chat</a>
+</header>
+<main>
+  <p class="muted">Phones and laptops running Syncthing keep your notes as a real folder, so Obsidian and its plugins work offline. A new device only receives until it has everything; then two-way sync comes back by itself.</p>
+  <p class="note" data-devices-unavailable hidden></p>
+  <div data-devices-panel hidden>
+    <p class="note" data-devices-warning hidden></p>
+    <p data-devices-mode></p>
+    <h2>Server ID</h2>
+    <p class="id"><code data-devices-server></code> <button type="button" data-devices-copy>Copy</button></p>
+    <p class="muted">Add this ID as a remote device in Syncthing on your phone or laptop.</p>
+    <h2>Paired</h2>
+    <ul data-devices-list></ul>
+    <section data-devices-pending-wrap hidden><h2>Asked to connect</h2><ul data-devices-pending></ul></section>
+    <form data-devices-form>
+      <h2>Pair a device</h2>
+      <p class="note" data-devices-ask hidden></p>
+      <input data-devices-id placeholder="Device ID (XXXXXXX-XXXXXXX-…)" aria-label="Device ID" autocomplete="off" spellcheck="false">
+      <input data-devices-name placeholder="Name, e.g. phone or laptop" aria-label="Device name" maxlength="40">
+      <button type="submit">Pair</button>
+    </form>
+  </div>
+  <p class="muted" data-devices-status role="status"></p>
+</main>
+<script>
+// Pair phones and laptops with the notes vault (Syncthing on the owner's server). A pair link
+// (?pair=ID&name=...) fills the form and asks; nothing is paired until you press Pair.
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; return n; };
+  const dev = { panel: $('[data-devices-panel]'), unavailable: $('[data-devices-unavailable]'), list: $('[data-devices-list]'), pending: $('[data-devices-pending]'),
+    pendingWrap: $('[data-devices-pending-wrap]'), server: $('[data-devices-server]'), mode: $('[data-devices-mode]'), warning: $('[data-devices-warning]'),
+    form: $('[data-devices-form]'), id: $('[data-devices-id]'), name: $('[data-devices-name]'), ask: $('[data-devices-ask]'), status: $('[data-devices-status]') };
+  async function call(path, body) {
+    const r = await fetch(new URL('api/assimilis/devices' + path, document.baseURI), body
+      ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+      : { credentials: 'same-origin', cache: 'no-store' });
+    const d = await r.json().catch(() => ({})); if (!r.ok) throw Error(d.error || 'The server answered ' + r.status); return d;
+  }
+  function draw(d) {
+    dev.server.textContent = d.server_id || ''; dev.warning.hidden = !d.warning; dev.warning.textContent = d.warning || '';
+    dev.mode.textContent = d.two_way ? 'Two-way sync is on: edits on any device reach the others.' : 'Protected: the server only sends notes until every new device has them all.';
+    if (!d.two_way) {
+      const b = el('button', 'Turn two-way on now'); b.type = 'button';
+      b.onclick = async () => { if (!confirm('Turn two-way sync on now? Files a device offers will then come into your vault. Only do this if every device uses its own new “Assimilis notes” folder.')) return; try { draw(await call('/two-way', {})); } catch (e) { dev.status.textContent = e.message; } };
+      dev.mode.append(' ', b);
+    }
+    dev.list.replaceChildren();
+    for (const x of d.devices || []) {
+      const li = el('li'); li.dataset.devicesItem = x.id; li.append(el('b', x.name), el('code', x.id.slice(0, 7) + '…'));
+      const rm = el('button', 'Remove'); rm.type = 'button';
+      rm.onclick = async () => { if (!confirm('Stop syncing with “' + x.name + '”? Its own copy of the notes stays on it.')) return; try { draw(await call('/remove', { device_id: x.id })); } catch (e) { dev.status.textContent = e.message; } };
+      li.append(rm, el('span', x.words + (x.protected ? ' · receiving only until it has everything' : ''))); dev.list.append(li);
+    }
+    if (!(d.devices || []).length) dev.list.append(el('li', 'No devices yet.'));
+    dev.pendingWrap.hidden = !(d.pending || []).length; dev.pending.replaceChildren();
+    for (const x of d.pending || []) {
+      const li = el('li'); li.append(el('b', x.name), el('code', x.id.slice(0, 7) + '…'));
+      const ok = el('button', 'Approve'); ok.type = 'button';
+      ok.onclick = () => { dev.id.value = x.id; dev.name.value = x.name; dev.name.focus(); dev.status.textContent = 'Check the name, then press Pair.'; };
+      li.append(ok); dev.pending.append(li);
+    }
+  }
+  async function refresh() { try { draw(await call('')); } catch (e) { dev.status.textContent = navigator.onLine === false ? 'Connect to the internet to manage devices.' : e.message; } }
+  $('[data-devices-copy]').addEventListener('click', async () => { try { await navigator.clipboard.writeText(dev.server.textContent); dev.status.textContent = 'Server ID copied.'; } catch { dev.status.textContent = 'Select the ID and copy it.'; } });
+  dev.form.addEventListener('submit', async (e) => {
+    e.preventDefault(); const id = dev.id.value.trim(); if (!id) { dev.status.textContent = 'Paste the device ID from Syncthing on that device.'; return; }
+    dev.status.textContent = 'Pairing…';
+    try {
+      draw(await call('/approve', { device_id: id, name: dev.name.value.trim() || 'device' })); dev.id.value = ''; dev.name.value = ''; dev.ask.hidden = true;
+      dev.status.textContent = 'Paired. On that device, accept the “Assimilis notes” folder into a new, empty folder named Assimilis notes.';
+      const u = new URL(location.href); if (u.searchParams.has('pair')) { u.searchParams.delete('pair'); u.searchParams.delete('name'); history.replaceState(null, '', u); }
+    } catch (err) { dev.status.textContent = err.message; }
+  });
+  (async () => {
+    let d;
+    try { d = await call(''); } catch (e) { dev.status.textContent = navigator.onLine === false ? 'Connect to the internet to manage devices.' : e.message; return; }
+    if (!d.available) { dev.unavailable.hidden = false; dev.unavailable.textContent = 'Device sync is only on the owner’s server.'; return; }
+    dev.panel.hidden = false; draw(d);
+    const q = new URLSearchParams(location.search), pid = q.get('pair');
+    if (pid) { dev.id.value = pid; dev.name.value = (q.get('name') || '').slice(0, 40); dev.ask.hidden = false; dev.ask.textContent = 'A device asked to pair: “' + (dev.name.value || 'device') + '” (' + pid.slice(0, 7) + '…). Press Pair only if this is your own phone or laptop.'; }
+    setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+  })();
+})();
+</script>
+</body>
+</html>

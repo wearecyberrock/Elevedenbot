@@ -13791,11 +13791,6 @@ async function saveSettings(andClose){
 
 async function signOut(){
   try{
-    // Assimilis Notes keeps a copy on this device: upload it, ask if anything could not go up, then remove it.
-    if(window.AssimilisNotesSync){
-      const ok=await window.AssimilisNotesSync.beforeSignOut(document.baseURI,n=>showConfirmDialog({title:'Notes not uploaded yet',message:n+' note change'+(n===1?' has':'s have')+' not uploaded from this device. Signing out removes '+(n===1?'it':'them')+' from this device.',confirmLabel:'Sign out anyway',danger:true,focusCancel:true}));
-      if(!ok)return;
-    }
     const response=await api('/api/auth/logout',{method:'POST',body:'{}'});
     window.location.href=response.trusted_logout_url||'login';
   }catch(e){

@@ -53,9 +53,7 @@
      const raw=await file('.assimilis-memory/index.json');if(!valid())return;
      let paths=[];
      if(raw){const d=JSON.parse(raw);if(d.version!==1||d.producer!=='assimilis-memory'||!Array.isArray(d.notes))throw Error('Invalid note manifest.');paths=d.notes.map(n=>n.path);}
-     const graph=await file('.assimilis-system-map/graph.json');if(!valid())return;
-     if(graph){const d=JSON.parse(graph);paths.push(...(d.nodes||[]).map(n=>n.path));}
-     paths=[...new Set(paths)].filter(p=>typeof p==='string'&&/^\.(assimilis-system-map|assimilis-memory)\/notes\/.+\.md$/.test(p)&&!p.includes('\\')&&!p.split('/').some(x=>!x||x==='.'||x==='..'));
+     paths=[...new Set(paths)].filter(p=>typeof p==='string'&&/^\.assimilis-memory\/notes\/.+\.md$/.test(p)&&!p.includes('\\')&&!p.split('/').some(x=>!x||x==='.'||x==='..'));
      if(paths.length>1000)throw Error('Too many workspace notes.');
      const notes=[];let total=0;
      for(let i=0;i<paths.length;i+=8){const batch=await Promise.all(paths.slice(i,i+8).map(async path=>({path,content:await file(path)})));if(!valid())return;for(const n of batch){if(n.content===null)continue;total+=n.content.length;if(total>8000000)throw Error('Workspace notes exceed display bounds.');notes.push(n);}}
@@ -69,10 +67,10 @@
    nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.memoryView===view)));
    if(view==='map'){
     const live=card('Live map','Every part of Assimilis on this server, checked every 5 seconds: what is running, what is working right now, what flows between them and which devices have your notes.','Open live map',()=>{location.href=new URL('live-map',document.baseURI).href;});live.dataset.memoryLive='';
-    const b=card('System map','The Obsidian-derived component notes and their connections. Search GUI, services, tools, engines and skills. Health is unknown without current probe evidence.','Open system map',()=>{if(!alive())return;const map=window.AssimilisSystemMap;if(!map){notice.textContent='System map adapter is unavailable. Refresh the page.';return;}close();map.open(anchor);});b.dataset.memoryMap='';
-    body.append(node('p','The live map shows what is running now. The system map is the written notes about each part.','as-memory-note'));
+    const devices=card('Devices','Pair your phone and laptop with your notes vault and see which ones are up to date.','Open devices',()=>{location.href=new URL('devices',document.baseURI).href;});devices.dataset.memoryDevices='';
+    
    }else if(view==='notes'){
-    const vault=card('Memory vault','Read and edit the Markdown notes in this workspace, follow links, and ask Assimilis to work on the same files. Obsidian stays compatible; saved facts are not migrated.','Open note workspace',()=>{if(!alive())return;if(!window.AssimilisVault){notice.textContent='The vault editor is unavailable. Refresh the page.';return;}close();window.AssimilisVault.open(anchor);});vault.dataset.memoryVault='';
+    const vault=card('Assimilis Notes','Your notes vault with maths, graphs, runnable code and the note language. Obsidian on your devices edits the same files.','Open Assimilis Notes',()=>{location.href=new URL('notes/',document.baseURI).href;});vault.dataset.memoryVault='';
     card('Native memory settings','Global Hermes memory settings are separate from the workspace Markdown displayed below. No profile history is imported.','Open saved memory',()=>native('memory'),'memory');
     scoped('notes',generation);
    }else{
@@ -84,9 +82,11 @@
     body.append(node('p','Local Angel claims use a file lock, not fenced leases. Reviews and proposal approvals are different: this adapter never deploys or approves code proposals. Snapshot metadata excludes task titles, details, logs, messages and shared memory.','as-memory-note'));
    }
   }
-  for(const [id,label]of [['map','System map'],['notes','Notes & recall'],['coordination','Coordination']]){const b=node('button',label);b.type='button';b.dataset.memoryView=id;b.onclick=()=>draw(id);nav.append(b);}
+  for(const [id,label]of [['map','Live map'],['notes','Notes & recall'],['coordination','Coordination']]){const b=node('button',label);b.type='button';b.dataset.memoryView=id;b.onclick=()=>draw(id);nav.append(b);}
   pop.append(header,intro,nav,body,notice);document.body.append(pop);pop.addEventListener('cancel',e=>{e.preventDefault();close();});
   state.timer=setInterval(()=>{if(!alive())close();},100);draw('map');pop.showModal();done.focus();
  }
  window.AssimilisMemory=Object.freeze({open,close});
+ // The old Notes page kept a copy of the vault in this browser; Assimilis Notes replaced it, so remove it.
+ try{indexedDB.deleteDatabase('assimilis-notes');}catch{}
 })();

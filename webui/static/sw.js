@@ -9,11 +9,6 @@
 // Bumps automatically whenever the git commit changes — no manual edits needed.
 const CACHE_NAME = 'hermes-shell-__WEBUI_VERSION__';
 
-// Assimilis Notes works offline: the page and its scripts are kept here, the notes themselves live in
-// IndexedDB (assimilis-notes-sync.js), and Background Sync uploads them when the device reconnects.
-try { importScripts('./static/assimilis-notes-sync.js?v=__WEBUI_VERSION__'); } catch (_e) { /* notes sync is optional */ }
-const NOTES_PAGE = './notes';
-
 // Static assets that form the app shell.
 //
 // Versioned assets (CSS + JS) include `?v=__WEBUI_VERSION__` to match the
@@ -49,26 +44,6 @@ const SHELL_ASSETS = [
   './manifest.json',
 ];
 
-// Notes' own files are cached on their own, so a missing chat asset can never cost offline Notes.
-const NOTES_ASSETS = [
-  './static/assimilis-notes-core.js' + VQ,
-  './static/assimilis-notes-sync.js' + VQ,
-  './static/assimilis-notes.js' + VQ,
-  './static/assimilis-notes.css' + VQ,
-  './static/favicon.svg',
-  './manifest.json?v=install-v2',
-];
-
-// Keep the Notes page only when it really is the page (not a sign-in redirect or error).
-function isNotesPage(response) {
-  return response && response.status === 200 && !response.redirected && response.headers.get('X-Assimilis-Notes') === '1';
-}
-function cacheNotesPage(cache) {
-  return fetch(NOTES_PAGE, { cache: 'no-store', credentials: 'same-origin' })
-    .then((r) => (isNotesPage(r) ? cache.put(NOTES_PAGE, r) : undefined))
-    .catch(() => undefined);
-}
-
 function deleteOldShellCaches() {
   return caches.keys().then((keys) =>
     Promise.all(
@@ -84,14 +59,10 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     deleteOldShellCaches().then(() =>
       caches.open(CACHE_NAME).then((cache) => {
-        return Promise.all([
-          cacheNotesPage(cache),
-          cache.addAll(NOTES_ASSETS).catch(() => undefined),
-          cache.addAll(SHELL_ASSETS).catch((err) => {
-            // Non-fatal: if any asset fails, still activate
-            console.warn('[sw] Shell pre-cache partial failure:', err);
-          }),
-        ]);
+        return cache.addAll(SHELL_ASSETS).catch((err) => {
+          // Non-fatal: if any asset fails, still activate
+          console.warn('[sw] Shell pre-cache partial failure:', err);
+        });
       })
     )
   );
@@ -150,31 +121,17 @@ self.addEventListener('fetch', (event) => {
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(new Request(event.request, { cache: 'no-store' })).then((response) => {
-        if (isNotesPage(response)) {
-          const notesClone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(NOTES_PAGE, notesClone));
-        } else if (
+        if (
           event.request.method === 'GET' &&
           response.status === 200 &&
           !response.redirected
         ) {
           const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put('./', clone);
-            cache.match(NOTES_PAGE).then((have) => have || cacheNotesPage(cache));
-          });
+          caches.open(CACHE_NAME).then((cache) => cache.put('./', clone));
         }
         return response;
       }).catch(() => {
-        // Offline: the app opens Notes. Other addresses go to ./notes so its relative links resolve.
-        const scopePath = new URL(self.registration.scope).pathname;
-        return caches.match(NOTES_PAGE).then((notes) => {
-          if (notes) {
-            if (url.pathname === scopePath || url.pathname === scopePath + 'notes' || url.pathname === scopePath + 'notes/') return notes;
-            return Response.redirect(new URL('notes?offline=1', self.registration.scope).href, 302);
-          }
-          return caches.match('./');
-        }).then((cached) => cached || new Response(
+        return caches.match('./').then((cached) => cached || new Response(
           '<html><body style="font-family:sans-serif;padding:2rem;background:#1a1a1a;color:#ccc">' +
           '<h2>You are offline</h2>' +
           '<p>Hermes requires a server connection. Please check your network and try again.</p>' +
@@ -194,7 +151,7 @@ self.addEventListener('fetch', (event) => {
     ? url.pathname.slice(scopePath.length)
     : url.pathname.replace(/^\/+/, '');
   const shellPath = './' + relPath.replace(/^\/+/, '') + url.search;
-  if (!SHELL_ASSETS.includes(shellPath) && !NOTES_ASSETS.includes(shellPath)) return;
+  if (!SHELL_ASSETS.includes(shellPath)) return;
 
   // Shell assets: network-first with cache fallback. This keeps offline support
   // but avoids executing stale JS/CSS after a local hotfix when WEBUI_VERSION
@@ -301,19 +258,6 @@ self.addEventListener('notificationclick', (event) => {
           .catch(() => focusableClient.focus());
       }
       return openNotificationWindow();
-    })
-  );
-});
-
-
-// Background Sync: notes written offline upload when the device reconnects, even with the page closed.
-self.addEventListener('sync', (event) => {
-  if (event.tag !== 'assimilis-notes' || !self.AssimilisNotesSync) return;
-  event.waitUntil(
-    self.AssimilisNotesSync.sync(self.registration.scope).then((res) => {
-      if (res && (res.offline || res.error)) throw new Error('retry later');
-      return self.clients.matchAll({ type: 'window' }).then((list) =>
-        list.forEach((c) => c.postMessage({ type: 'assimilis-notes-synced', conflicts: (res && res.conflicts) || [] })));
     })
   );
 });

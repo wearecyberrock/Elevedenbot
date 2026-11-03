@@ -47,6 +47,9 @@ test('notes draw maths, leave money alone, label Obsidian callouts and stay dark
   assert.match(r.money,/it cost \$20 and \$30 total/);assert.equal(r.moneyMaths,0,'money is not maths');
   assert.equal(r.block,1,'the $$ block is drawn as display maths');
   assert.deepEqual(r.callouts,[['as-callout as-callout-key','Important'],['as-callout as-callout-warn','Warning']]);
+  await p.waitForFunction(()=>[...document.querySelectorAll('button[title], button[aria-label]')].some(b=>/^Devices/.test(b.title||b.getAttribute('aria-label'))),{timeout:20000});
+  const buttons=await p.evaluate(()=>[...document.querySelectorAll('button[title], button[aria-label]')].map(b=>b.title||b.getAttribute('aria-label')));
+  for(const want of [/^Devices/,/^Live map/,/^Assimilis chat/])assert.ok(buttons.some(b=>want.test(b)),'top-bar button '+want);
  }finally{await b.close();proc.kill();fs.rmSync(space,{recursive:true,force:true});}
 });
 
@@ -74,6 +77,7 @@ http { access_log off; client_body_temp_path ${dir}/b; proxy_temp_path ${dir}/p;
   const W=`http://127.0.0.1:${webPort}`,owner={headers:{Cookie:'owner=1'}};
   let r=await get(W+'/assimilis/notes/');assert.equal(r.status,302);assert.equal(r.headers.location.replace(/^https?:\/\/[^/]+/,''),'/assimilis-login','signed-out visitors go to sign-in');
   r=await get(W+'/assimilis/notes');assert.equal(r.status,302);assert.match(r.headers.location,/\/assimilis\/notes\/$/);
+  r=await get(W+'/assimilis/notes?pair=ABC1234&name=phone');assert.equal(r.status,302);assert.match(r.headers.location,/\/assimilis\/devices\?pair=ABC1234&name=phone$/,'an old pair link goes to the Devices page');
   r=await get(W+'/assimilis/notes/',owner);assert.equal(r.status,200);assert.match(r.body,/<base href="\/assimilis\/notes\/"/);
   r=await get(W+'/assimilis/notes/.client/manifest.json',owner);assert.equal(JSON.parse(r.body).name,'Assimilis Notes');assert.equal(JSON.parse(r.body).theme_color,'#07040a');
   const icon=await new Promise(res=>http.get(W+'/assimilis/notes/.client/logo-dock.png',r=>{const c=[];r.on('data',d=>c.push(d));r.on('end',()=>res(Buffer.concat(c)));}));

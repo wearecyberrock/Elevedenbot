@@ -123,7 +123,7 @@
       for(const t of tools){
         // Registry data cannot select arbitrary globals or script URLs. Native tools use this fixed dispatch table.
         const nativeActions = {
-          'system-map': (window.AssimilisMemory || window.AssimilisSystemMap) && (() => (window.AssimilisMemory || window.AssimilisSystemMap).open()),
+          'system-map': window.AssimilisMemory && (() => window.AssimilisMemory.open()),
           'carmic': window.AssimilisCarmic && (() => window.AssimilisCarmic.open())
         };
         const enabled=t.status==='preview'||t.status==='live';

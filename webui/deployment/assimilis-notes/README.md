@@ -22,6 +22,7 @@ The add-ons in `space/_assimilis/`:
 - `Maths.md`: `$…$` and `$$…$$` drawn with KaTeX; money like "$20 and $30" is left alone.
 - `Callouts.md`: Obsidian `> [!NOTE]` callouts.
 - `Theme.md`: the Assimilis dark look.
+- `Links.md`: top-bar buttons for Devices (pairing phones and laptops, `/assimilis/devices`), the live map and the chat.
 - `Directives.md`: the note language (`remember`, `private`, `compact`, `plan`, `reason`, `quiz`, `due`) drawn as coloured chips. The parser is `controlplane/note_language.py`, shared by the owner chat and notes recall.
 - `Lab.md`: ` ```math ` (every form, roots, graph and the named rules step by step), ` ```graph `, ` ```python ` and ` ```js ` with a Run button, ` ```mermaid `, and the `/equation` maths keyboard.
 
