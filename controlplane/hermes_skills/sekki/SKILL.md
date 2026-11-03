@@ -20,8 +20,9 @@ Use it when the owner writes things like "use Sekki to ...", "ask Sekki ...", "r
 
 ## Commands (run in the terminal, as root)
 
-- `assimilis-sekki ask "<the owner's request, in their words>"` - Sekki does the request and prints its
-  answer. Relay the answer to the owner in plain words. It can take a few minutes.
+- `assimilis-sekki ask --source whatsapp "<the owner's request, in their words>"` - Sekki does the request
+  and prints its answer. Relay the answer to the owner in plain words. It can take a few minutes. Use
+  `--source whatsapp` when the owner wrote in their WhatsApp chat; leave it out elsewhere.
 - `assimilis-sekki check` - run the server check now (read-only); prints open cases and urgent alerts.
 - `assimilis-sekki cases` - JSON of all cases, the current mode, the model and the check times.
 - `assimilis-sekki mode` - what Sekki may do now: limited, full (look around read-only) or control
