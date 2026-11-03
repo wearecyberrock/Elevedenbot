@@ -177,7 +177,7 @@ Every desktop phase is verified with **no server reachable** (network off, or th
   Phase 3 (Syncthing on Android) for offline notes.
 - Verified when: from the phone, a chat, a note edit and a HES log reach the desktop or server, and a
   notification arrives for a due(...) reminder.
-- Reaching the desktop from outside the home network without a server needs a decision at pickup (see questions).
+- Outside the home network without a server, the phone reaches the computer through WhatsApp (answer 4).
 - Blocked by: 3 and 7 (the Connect button).
 
 ### Phase 10: Local AI, the final aim (Size: L, split at pickup)
@@ -199,31 +199,39 @@ Every desktop phase is verified with **no server reachable** (network off, or th
 | Server | **Optional**; the desktop works fully without one | Shakir's decision 2026-11-03: no extra server cost |
 | Fork name | **Assimilis Engine** (`assimilis-engine`) | Shakir's answer 2026-11-03 ("assimlisengine"); spelling confirmed at pickup |
 | Connecting | **Off until a button is pressed**: Connect (phone to computer, computer to server) and Server mode | Shakir's answer 2026-11-03: download, click a button, it works |
-| Models | **Local AI is the final aim**; cloud models optional | Shakir: "local ai is a must" |
+| Models | **Local AI is the final aim, on Ollama**; cloud models optional; other users bring their own | Shakir: "local ai is a must" |
+| App window | **The Assimilis app**, not Hermes Desktop | A fully new custom agent; Hermes is only the backbone |
+| Phone outside home | **WhatsApp to your own computer** while it is on; Server mode otherwise | Simple, no tunnel, no server needed |
+| Ownership | **All rights reserved** plus an end-user licence; repo stays private | Shakir: "they cant copy... i fully owner" |
 | Existing memory, parallel, note language | **Stay where they are; no rewrite.** New changes go into the engine code | Shakir: rewriting now is wasteful, "we too far in" |
 | WhatsApp on desktop | Runs while the computer is on; catches up when it comes back | Follows from no-server; a server keeps it always-on only for those who run one |
 | Server behaviour during the work | Unchanged until a phase says otherwise | The live server serves Shakir and clients |
 | Agent actions on a device | Only with that device owner's approval, logged, with an off switch | Remote command execution is the riskiest ability |
 
-## Questions to answer at pickup (one batch, before Phase 0)
-1. Test machines: a Windows PC (and a Mac) to test on, or approval for GitHub Actions Windows/macOS builds?
-2. Code signing: buy a Windows signing certificate (and an Apple developer account, $99/yr) or ship unsigned first?
-3. App window: Hermes Desktop's window with Assimilis branding, or the Assimilis app (WebUI) in a desktop shell?
-4. ~~WhatsApp when the desktop is off~~: answered 2026-11-03, desktop only, no server needed.
-4b. The phone outside home without a server (the Connect button is the answer at home): a peer-to-peer link (for example a Tailscale-style tunnel or
-    Syncthing's relays), or phone features only on the home network?
-4c. ~~Fork name~~: answered 2026-11-03, Assimilis Engine (`assimilis-engine`); confirm the exact spelling.
-4d. ~~Local models~~: answered 2026-11-03, a must; Phase 10.
-4e. Local AI: which runtime (llama.cpp, Ollama or another) and which minimum computer (RAM, graphics card)?
-5. Models for other users: bring their own (ChatGPT sign-in or keys), or you provide them?
-6. Distribution: a download page on elevedenbot.tech, stores later?
-7. Licence for others: the repo is PolyForm Noncommercial; confirm the terms for people who download it, and
-   keep the MIT notices of Hermes, hermes-webui and SilverBullet and Pyodide's MPL-2.0.
+## Answers (Shakir, 2026-11-03)
+All pickup questions are answered; Phase 0 can start without another question round.
+1. **Test machine:** Windows first, on Shakir's Windows PC. Mac later.
+2. **Code signing:** yes, sign up for a Windows code-signing certificate (Apple developer account when Mac comes).
+   The purchase itself is done with Shakir at Phase 6, as his standing rule requires.
+3. **App window:** the **Assimilis app**, not Hermes Desktop. The goal is a fully new custom agent; Hermes is only
+   the backbone.
+4. **Reaching your computer from outside without a server:** through **WhatsApp**. You text your Assimilis on
+   WhatsApp; if the computer is on, it picks the message up and does the work. Server mode is the other way.
+   No tunnel or relay is needed for this.
+5. **Local AI runtime:** **Ollama**. The minimum computer is measured in Phase 0 and Phase 10.
+6. **Other users' models:** they bring their own (local Ollama model, ChatGPT sign-in or their own keys).
+7. **Distribution:** a download page.
+8. **Licence:** fully owned; nobody may copy, change or redistribute it. Before the first public download the
+   PolyForm Noncommercial licence (which allows non-commercial copying) is replaced with an all-rights-reserved
+   licence and an end-user licence agreement for the app. Third-party notices stay as their licences require
+   (Hermes and hermes-webui MIT, SilverBullet MIT, Pyodide MPL-2.0, others in `_assimilis/lib/LICENSES`).
+   To settle at that point: the current copyright line names "Shakir Russell and Adriel"; confirm who owns it.
+   The GitHub repo is private (checked 2026-11-03) and must stay private.
 
 ## Not yet specified
-- Phase 0: fog until Hermes Desktop has been tried on Windows and Mac.
-- Phase 10: fog until the runtime and the minimum computer are chosen; then test which local models handle tool
-  use and memory well enough.
+- Phase 0: fog until the Assimilis app and the engine have been tried on Shakir's Windows PC.
+- Phase 10: runtime is Ollama; fog until the minimum computer is measured, then test which Ollama models handle
+  tool use and memory well enough.
 - Phase 2: the exact interfaces; designed twice at pickup (smallest interface vs most flexible) and compared.
 - Phase 9: iPhone limits on background work and Shortcuts, researched at pickup.
 
@@ -242,7 +250,7 @@ Every desktop phase is verified with **no server reachable** (network off, or th
 ## Progress
 | Phase | Status |
 |---|---|
-| 0 Spike | not started (needs answers to questions 1 and 3) |
+| 0 Spike | not started (all questions answered 2026-11-03; needs Shakir's Windows PC) |
 | 0.5 Assimilis Engine | not started |
 | 1 Abilities | not started |
 | 2 Adapters | not started |
