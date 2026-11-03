@@ -249,6 +249,19 @@ PROVIDER_REGISTRY: dict[str, ProviderConfig] = {
 # The rows above, before any plugin touches the dict (a user plugin may override these; #48450).
 BUILTIN_PROVIDER_IDS = frozenset(PROVIDER_REGISTRY)
 
+
+def provider_key_setup_config(slug: str) -> ProviderConfig | None:
+    """Key-entry metadata without changing automatic provider resolution order."""
+    config = PROVIDER_REGISTRY.get(slug)
+    if config is not None:
+        return config
+    if slug == "openrouter":
+        # Like model_setup_flows._model_flow_openrouter: deliberately not a
+        # registry row, but still supports explicit secure API-key setup.
+        return ProviderConfig(id="openrouter", name="OpenRouter", auth_type="api_key",
+                              api_key_env_vars=("OPENROUTER_API_KEY",))
+    return None
+
 # ``hermes_cli.config`` discovers model-provider plugins while importing, and a plugin may read this
 # module's registry during that discovery. Keep the import below ProviderConfig / PROVIDER_REGISTRY so
 # a plugin never observes a partially initialized auth module (CONTRACT: during discovery a plugin may
