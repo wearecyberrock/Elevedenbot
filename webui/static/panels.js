@@ -12147,6 +12147,66 @@ function _attachBudgetControls(wrap,history,card,paceNum){
   });
 }
 
+// Reuse the native profile-scoped OAuth API outside the first-run wizard.
+function _attachCodexProviderLogin(body,p){
+  const button=document.createElement('button');
+  button.type='button';button.className='provider-card-btn';button.dataset.codexLogin='';
+  button.textContent=p.has_key?'Reconnect ChatGPT subscription':'Sign in with ChatGPT';
+  const flow=document.createElement('div');flow.className='provider-card-hint';flow.setAttribute('aria-live','polite');
+  body.append(button,flow);
+  let generation=0,flowId=null,timer=null,observer=null;
+  const cancelRemote=id=>api('/api/onboarding/oauth/cancel',{method:'POST',body:JSON.stringify({flow_id:id})}).catch(()=>{});
+  function stop(){
+    generation++;clearTimeout(timer);timer=null;
+    if(flowId){cancelRemote(flowId);flowId=null;}
+    if(observer){observer.disconnect();observer=null;}
+    window.removeEventListener('pagehide',stop);
+    flow.replaceChildren();button.disabled=false;
+  }
+  function finish(message){
+    flowId=null;clearTimeout(timer);timer=null;
+    if(observer){observer.disconnect();observer=null;}
+    window.removeEventListener('pagehide',stop);
+    flow.textContent=message;button.disabled=false;
+  }
+  button.addEventListener('click',async()=>{
+    if(button.disabled)return;
+    const run=++generation;button.disabled=true;flow.textContent='Starting secure ChatGPT sign-in…';
+    window.addEventListener('pagehide',stop,{once:true});
+    observer=new MutationObserver(()=>{if(!body.isConnected)stop();});
+    observer.observe(document.body,{childList:true,subtree:true});
+    try{
+      const start=await api('/api/onboarding/oauth/start',{method:'POST',body:JSON.stringify({provider:'openai-codex'})});
+      if(run!==generation||!body.isConnected){if(start?.flow_id)cancelRemote(start.flow_id);return;}
+      flowId=start?.flow_id;
+      if(start?.error)throw Error(start.error);
+      const url=new URL(start?.verification_uri||'');
+      if(!flowId||!start.user_code||url.origin!=='https://auth.openai.com'||url.pathname!=='/codex/device')throw Error('Invalid ChatGPT sign-in response.');
+      flow.replaceChildren();
+      const link=document.createElement('a');link.dataset.codexUrl='';link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open ChatGPT sign-in';
+      const code=document.createElement('code');code.dataset.codexCode='';code.textContent=start.user_code;code.style.cssText='display:block;font-size:20px;user-select:all;margin:12px 0;overflow-wrap:anywhere';
+      const instructions=document.createElement('p');instructions.textContent='Open the link, sign in to your own ChatGPT account and enter this code. Never share your password here.';
+      const cancel=document.createElement('button');cancel.type='button';cancel.className='provider-card-btn';cancel.dataset.codexCancel='';cancel.textContent='Cancel sign-in';cancel.onclick=()=>{stop();flow.textContent='ChatGPT sign-in cancelled.';};
+      flow.append(instructions,link,code,cancel);
+      const delay=Math.min(10000,Math.max(1000,(Number(start.poll_interval_seconds)||3)*1000));
+      async function poll(){
+        if(run!==generation||!body.isConnected)return;
+        try{
+          const result=await api('/api/onboarding/oauth/poll?flow_id='+encodeURIComponent(flowId));
+          if(run!==generation||!body.isConnected)return;
+          if(result?.status==='pending'){timer=setTimeout(poll,delay);return;}
+          if(result?.status==='success'){
+            finish('ChatGPT connected. Credentials saved privately to this account. Choose a Codex model in the model picker.');
+            if(typeof showToast==='function')showToast('ChatGPT connected');
+            await loadProvidersPanel();
+          }else finish(result?.status==='expired'?'Code expired. Sign in again to get a new code.':result?.status==='cancelled'?'ChatGPT sign-in cancelled.':result?.error||'ChatGPT sign-in failed. Please try again.');
+        }catch(error){if(run===generation&&body.isConnected){stop();flow.textContent=error.message||'Unable to check ChatGPT sign-in.';}}
+      }
+      timer=setTimeout(poll,delay);
+    }catch(error){if(run===generation&&body.isConnected){stop();flow.textContent=error.message||'Unable to start ChatGPT sign-in.';}}
+  });
+}
+
 function _buildProviderCard(p){
   const card=document.createElement('div');
   card.className='provider-card';
@@ -12216,7 +12276,11 @@ function _buildProviderCard(p){
       hint.textContent=t('providers_oauth_not_configured_hint')||'Not authenticated. Run hermes auth in the terminal to configure this provider.';
       hint.style.color='var(--muted)';
     }
-    body.appendChild(hint);
+    if(p.id==='openai-codex'){
+      hint.textContent='Connect your own ChatGPT subscription securely in your browser. No API key or server terminal required.';
+      body.appendChild(hint);
+      _attachCodexProviderLogin(body,p);
+    }else body.appendChild(hint);
     card.appendChild(body);
     header.addEventListener('click',()=>card.classList.toggle('open'));
     return card;
