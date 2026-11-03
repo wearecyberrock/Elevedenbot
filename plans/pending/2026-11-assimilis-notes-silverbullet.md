@@ -1,0 +1,114 @@
+# Assimilis Notes on SilverBullet, the note language, school import, live system map
+Asked by Shakir 2026-11-03: "1 and 3 ... delete the none usefull code and migrate to silver bullet. we do silver bullet first."
+
+## Goal
+One vault of plain Markdown (/root/workspace/assimilis-memory) that:
+- the human writes in **Assimilis Notes** (SilverBullet, MIT, rebranded) on phone and laptop, offline too;
+- Obsidian can still open through Syncthing when a plugin is wanted;
+- Assimilis memory reads, with instructions written right in the text (the note language);
+- fills itself from the UWI Mona VLE;
+- and a live system map (Angel Network style) replaces the static grid.
+
+## Facts checked 2026-11-03
+- SilverBullet: MIT, release 2.12.1 (2026-10-12), Rust server binary + TypeScript/CodeMirror 6 client, Space Lua scripting, plugs, offline PWA, plain .md files, `[[links]]`.
+- Rejected bases: Logseq and Trilium (AGPL: client-facing changes would have to be published), Joplin and AFFiNE (custom licences), Obsidian (proprietary; no rebrand, no embedding).
+- Math/code/visual libraries (all permissive):
+  - MathLive (MIT): type equations easily.
+  - Cortex Compute Engine (MIT): simplify, expand, factor and solve on the device.
+  - KaTeX (MIT): show formulas.
+  - function-plot or Mafs (MIT): graphs.
+  - google/mathsteps (Apache-2.0, archived 2023): step-by-step algebra with rule names.
+  - Pyodide (MPL-2.0) with SymPy (BSD): Python and maths offline.
+  - Mermaid (MIT): diagrams.
+  - Not used: JSXGraph, because it is LGPL.
+- UWI Mona VLE: vle.mona.uwi.edu is Moodle. Its public config says web services are on, the Moodle mobile service is on, and login type 1 (direct). So the official Moodle app API (token from /login/token.php?service=moodle_mobile_app) can list courses, contents, files, assignments and deadlines.
+- No earlier record of the note-language idea exists in the repo or memory. Shakir's description on 2026-11-03 is the spec.
+
+## Phases
+### Phase 0: Spike on a copy (Size: S). Highest risk first
+Verified when: a copy of the vault opens in SilverBullet 2.12.1 on a test port. School notes render (links, pasted images, PDF links, LaTeX). Dot folders (.obsidian, .smart-env, .copilot) stay hidden. Offline editing works in headless Chrome, and Syncthing edits show up live.
+- Pinned binary, checksum recorded; scratch copy only; nothing live touched.
+- Verification: screenshots plus a puppeteer script (offline edit, then reconnect, then the file changes on disk).
+- Blocked by: none.
+
+### Phase 1: Assimilis Notes live (Size: M)
+Verified when: Shakir opens /assimilis/notes on phone and laptop and sees Assimilis Notes with his vault. Signed-out visitors get the owner gate. Airplane-mode edits upload on reconnect. Syncthing and Obsidian edits appear without a clash.
+- 1.1 Service assimilis-notes.service: sandboxed like notes-sync, bound to 127.0.0.1, space = vault. Reached through nginx behind the existing owner gate, at the same address the Notes icon uses now.
+- 1.2 Branding: name, icon, colours, and the Assimilis dark theme through SilverBullet's own config and styles (Space Lua, STYLE). Fork only if config cannot do it, so upgrades stay easy.
+- 1.3 Tests: a gate test (no owner means no notes) and a browser test (load, edit, offline, reconnect).
+- Blocked by: 0.
+
+### Phase 2: Maths and code (Size: M, sliced)
+- 2.1 Easy equations: a `math` block and inline `$…$` with MathLive input and KaTeX display.
+- 2.2 Maths lens beside each equation:
+  - shows the expression as written, simplified, expanded and factored, plus its roots and its graph, all at once;
+  - "show steps" lists each rule applied (mathsteps), with SymPy for anything it can't handle.
+- 2.3 Code blocks you can run: Python through Pyodide (offline after the first load) and JS in a sandboxed frame, with output and plots under the block. Mermaid diagrams.
+- Verified by: browser tests on known answers, e.g. (x+1)^2 expands to x^2+2x+1 and x^2-1 factors to (x-1)(x+1).
+- Blocked by: 1.
+
+### Phase 3: The note language v1 (Size: M)
+- One parser shared by notes and chat messages. Directives are highlighted in Assimilis Notes, and Obsidian shows them as plain text.
+- v1 verbs:
+  - remember(…): becomes a kept fact.
+  - private(…): never goes into memory.
+  - compact(when, how): the section is summarised in the AI's context after `when`; the original stays in the note.
+  - plan(…): the AI plans before answering.
+  - reason(…): more thinking for that part.
+  - quiz(…): makes practice questions.
+  - due(…): goes to the HES calendar.
+- Verified by: unit tests for the parser and for each verb's effect on the prompt and memory; a chat test where compact() shrinks the context after time passes.
+- Blocked by: 1 (it can run alongside 2).
+
+### Phase 4: UWI VLE import (Size: M). Needs Shakir's approval of the login method
+- Read-only Moodle app API: courses, course pages and files, assignments and deadlines, announcements.
+- Results go into school/VLE/<course>/ as notes plus files. Deadlines go to the HES calendar.
+- Refreshes on a schedule. It never submits, posts or changes anything on the VLE.
+- The password is exchanged once for a token. Only the token is stored, encrypted, and never shown.
+- Verified by: tests against a fake Moodle server, then one real read with Shakir present.
+- Blocked by: 1.
+
+### Phase 5: Remove the old notes code (Size: S)
+- Done only after Phase 1 has been live for a week with no rollback, and each item has been proved unused.
+- Candidates:
+  - notes.html, assimilis-notes.js/.css/-sync.js, and the IndexedDB sync and notes caching in sw.js;
+  - the notes save/attach API, if nothing else calls it;
+  - assimilis-system-map.js/.css, components/system-map and the seed .assimilis-system-map (removed when Phase 6 replaces them).
+- Kept: Syncthing, device pairing, notes_recall (it reads files directly).
+- Blocked by: 1, 6.
+
+### Phase 6: Live system map (Size: M)
+- Angel Network style inside Assimilis Memory: the Assimilis core in the centre and rings of parts; colours by health; moving lines for work happening now; gauges; a "doing right now" panel; drill-down layers.
+- Data comes only from live state: systemd units, health URLs, owner-agent sessions streaming, Syncthing devices, Wha Gwan link, HES ticks, memory recalls. Anything not reported is grey and labelled "not reported".
+- Code reused from Shakir's own angel/network.html and network.js.
+- Blocked by: none (can follow Phase 1).
+
+## Decision log
+| Decision | Chosen | Why |
+| --- | --- | --- |
+| Notes base | SilverBullet (MIT) | full control and rebrand allowed; offline PWA; plain .md, so Obsidian still works on the same files |
+| Obsidian | kept optional via Syncthing | plugins when wanted, no lock-in |
+| Map style | Angel Network (option 3) | Shakir chose 1 and 3 |
+| Customise vs fork | configure first, fork only if forced | keeps upgrades cheap |
+| Deleting old code | after Phase 1 proves itself (expand, then contract) | rollback stays possible |
+
+## Not yet specified (asked in the gate)
+- The note language: syntax shape and name.
+- Maths/code offline weight: Pyodide (~10–30 MB cached once) vs online only.
+- VLE login method.
+- Order of Phases 2–4.
+
+## Always / Never
+- Always: pinned versions with licence notices; owner gate in front; tests per phase; rollback through deploy_live.
+- Never: copy Obsidian code; store the UWI password; write to the VLE; delete old code before its replacement is proven; print keys or tokens.
+
+## Progress
+| Phase | Status |
+| --- | --- |
+| 0 Spike | not started (waiting on gate) |
+| 1 Notes live | — |
+| 2 Maths/code | — |
+| 3 Note language | — |
+| 4 VLE | — |
+| 5 Remove old code | — |
+| 6 Live map | — |
