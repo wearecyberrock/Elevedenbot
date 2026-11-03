@@ -89,6 +89,14 @@ test('tools registry lists HES right after Wha Gwan', () => {
  assert.equal(new Set(tools.map(t => t.id)).size, tools.length, 'unique ids');
 });
 
+test('Quantgent is live in the tools menu through a single-segment redirect to its owner workstation', () => {
+ const tools = JSON.parse(read(web, 'static', 'assimilis-tools.json')).tools;
+ const qg = tools.find(t => t.id === 'quantgent');
+ assert.equal(qg.status, 'live');
+ assert.equal(qg.url, '/quantgent');
+ assert.match(read(dep, 'assimilis-nginx-site.conf'), /location = \/quantgent \{ return 302 \/assimilis\/quantgent\/; \}/);
+});
+
 test('tools menu links only preview/live tools with a same-origin single-segment url', () => {
  const js = read(web, 'static', 'assimilis.js');
  assert.doesNotMatch(js, /t\.id==='wahgwan'/, 'no hardcoded tool');

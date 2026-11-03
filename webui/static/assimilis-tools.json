@@ -65,8 +65,10 @@
       "id": "quantgent",
       "name": "Quantgent",
       "icon": "QG",
-      "desc": "Trading research, paper mode",
-      "status": "queued"
+      "desc": "Deriv trading desk \u00b7 live charts, strategy lab, demo-first bot",
+      "status": "live",
+      "label": "owner \u00b7 demo-first",
+      "url": "/quantgent"
     }
   ]
 }
