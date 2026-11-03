@@ -1,0 +1,18 @@
+{
+  "wahgwan.html": {
+    "sha256": "dc95c1401e02bb9f295431207ffa7dd2ccbac907ce5609c156b33b941f3f92a9",
+    "bytes": 7863
+  },
+  "wahgwan.js": {
+    "sha256": "3f14d3aa92738c6827e8f1102901125da01b1b488b0bcdf647d230f4109d25ba",
+    "bytes": 290757
+  },
+  "wahgwan.css": {
+    "sha256": "a440e970bb364547ca99db0a951215197e857d1ab5e7336af24fbb6e7257ae50",
+    "bytes": 50473
+  },
+  "vendor": {
+    "motion.js": "9d626ab329c703b3fa824651166973900fd425a84b752f2f53411ad85b3e923e",
+    "motion-LICENSE.md": "1bf0dc3f7727723e5a032ed12164a47cf92c05204cb1a3485f123c24e2833ed1"
+  }
+}
