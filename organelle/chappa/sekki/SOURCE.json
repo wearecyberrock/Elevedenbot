@@ -1,0 +1,12 @@
+{
+  "name": "Assimilis Sekki engine",
+  "upstream": "https://github.com/Vigil-SOC/vigil",
+  "fork": "https://github.com/wearecyberrock/vigil",
+  "commit": "d09e363",
+  "version": "0.7.0",
+  "license": "Apache-2.0",
+  "imported": "2026-11-03",
+  "path": "organelle/chappa/sekki/engine",
+  "excluded": [".git", "infra (Docker/Helm)", ".github (CI)", "docs/design and doc images", "mcp-config.json", "start/stop shell scripts at the repo root"],
+  "note": "Imported in full and unchanged; abilities are switched on in steps as each passes its tests on Assimilis storage and models."
+}

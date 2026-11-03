@@ -1,0 +1,322 @@
+"""Skills API — skills loaded from disk, and writes under the operator root.
+
+Skills are directories of ``SKILL.md`` under the bundled library and the
+operator root (``VIGIL_SKILLS_PATH``, else ``~/.vigil/skills``); see
+``core.skills.skill_library``. Writes go only to that operator root. The
+bundled library is never modified.
+"""
+
+import logging
+from typing import Dict, Optional, Tuple
+
+from fastapi import APIRouter, File, HTTPException, UploadFile
+from pydantic import BaseModel, field_validator
+
+from core.auth.permissions import permission_gate
+from core.llm.cost.budget import BudgetExceeded
+from core.llm.providers.registry import get_registry
+from core.llm.router.router import LLMRouter, get_provider_spec
+from core.llm.security import PromptInjectionBlocked
+from core.llm.target import component_fallback, model_for
+from core.routing import Auth, RouterMeta
+from core.skills.skill_eval import has_cases, load_cases, run_cases
+from core.skills.skill_library import (
+    UPLOAD_MAX,
+    Skill,
+    SkillConflict,
+    SkillError,
+    SkillNotFound,
+    delete_operator_skill,
+    install_uploaded_skill,
+    is_bundled,
+    load_skills,
+    operator_skills_root,
+    read_skill_file,
+    skill_body,
+    skill_files,
+    skill_roots,
+    skill_version,
+    write_operator_skill,
+)
+from core.skills.skill_usage import skill_usage
+from services.api.routers.claude import NO_PROVIDER_DETAIL
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+# A saved skill's description reaches every agent's system prompt, so writing
+# one is a settings change, not an analyst action. Reads and tests stay open.
+_SKILLS_WRITE = [permission_gate("settings.write")]
+
+ROUTER_META = RouterMeta(
+    prefix="/api/skills",
+    tags=["skills"],
+    auth=Auth.REQUIRED,
+)
+
+
+class SkillResponse(BaseModel):
+    name: str
+    description: str
+    source_path: str
+    bundled: bool
+    file_count: int
+    # Reads of the skill body in the last 7 days, and the distinct agents
+    # that made them (#1560). Zero when the usage query could not run: the
+    # skills themselves come from disk and must still list.
+    reads_7d: int = 0
+    agents_7d: int = 0
+
+
+class SkillFile(BaseModel):
+    path: str
+    size: int
+
+
+class SkillFileContent(BaseModel):
+    path: str
+    content: str
+
+
+class SkillDetail(SkillResponse):
+    body: str
+    operator_root_set: bool
+    version: int
+    files: list[SkillFile]
+
+
+class SkillWriteRequest(BaseModel):
+    name: str
+    description: str
+    body: str
+    # A loaded skill to copy in full when saving under a new name.
+    source: Optional[str] = None
+    # The version the drawer opened; an overwrite is refused if it has moved.
+    version: Optional[int] = None
+
+    # Write-time only: skills already on disk with an empty body still load.
+    @field_validator("body")
+    @classmethod
+    def _body_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Steps cannot be empty")
+        return value
+
+
+class SkillCaseResult(BaseModel):
+    name: str
+    passed: bool
+    # The expected strings the answer did not contain.
+    missing: list[str]
+
+
+class SkillTestResponse(BaseModel):
+    # True when the skill ships no evals/cases.json; nothing was run.
+    no_cases: bool
+    model: Optional[str] = None
+    results: list[SkillCaseResult]
+
+
+def _usage_by_skill() -> Dict[str, Tuple[int, int]]:
+    """The 7-day usage map, or empty when the database cannot answer.
+
+    One grouped query for the whole list, joined in memory. A database
+    error degrades to no usage rather than failing a list that is served
+    from disk (#1560).
+    """
+    try:
+        return skill_usage()
+    except Exception:  # noqa: BLE001
+        logger.exception("skill usage query failed; listing skills without it")
+        return {}
+
+
+def _response(
+    skill: Skill, usage: Optional[Dict[str, Tuple[int, int]]] = None
+) -> SkillResponse:
+    reads, agents = (usage or {}).get(skill.name, (0, 0))
+    return SkillResponse(
+        name=skill.name,
+        description=skill.description,
+        source_path=str(skill.path),
+        bundled=is_bundled(skill),
+        file_count=len(skill_files(skill)),
+        reads_7d=reads,
+        agents_7d=agents,
+    )
+
+
+def _loaded(name: str) -> Skill:
+    skill = {item.name: item for item in load_skills(skill_roots())}.get(name)
+    if skill is None:
+        raise SkillNotFound(f"No skill named {name!r}")
+    return skill
+
+
+def _http(exc: SkillError) -> HTTPException:
+    status = (
+        404
+        if isinstance(exc, SkillNotFound)
+        else 409 if isinstance(exc, SkillConflict) else 400
+    )
+    return HTTPException(status_code=status, detail=str(exc))
+
+
+@router.get("", response_model=list[SkillResponse])
+@router.get("/", response_model=list[SkillResponse], include_in_schema=False)
+async def list_skills():
+    """Every valid skill under the configured roots, bundled library first."""
+    usage = _usage_by_skill()
+    return [_response(skill, usage) for skill in load_skills(skill_roots())]
+
+
+@router.get("/{name}", response_model=SkillDetail)
+async def get_skill(name: str):
+    """One skill, including the Markdown body the drawer edits."""
+    try:
+        skill = _loaded(name)
+    except SkillError as exc:
+        raise _http(exc) from exc
+    try:
+        body = skill_body(skill)
+    except OSError as exc:
+        logger.warning("could not read skill %s: %s", name, exc)
+        raise HTTPException(status_code=400, detail="Could not read the skill") from exc
+    listed = _response(skill, _usage_by_skill())
+    return SkillDetail(
+        **listed.model_dump(),
+        body=body,
+        operator_root_set=operator_skills_root() is not None,
+        version=skill_version(skill),
+        files=skill_files(skill),
+    )
+
+
+@router.get("/{name}/files/{path:path}", response_model=SkillFileContent)
+async def get_skill_file(name: str, path: str):
+    """One text file in the skill folder, read-only. Nothing is executed."""
+    try:
+        content = read_skill_file(_loaded(name), path)
+    except SkillError as exc:
+        raise _http(exc) from exc
+    except OSError as exc:
+        logger.warning("could not read skill file %s/%s: %s", name, path, exc)
+        raise HTTPException(
+            status_code=400, detail="Could not read the skill file"
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return SkillFileContent(path=path, content=content)
+
+
+@router.post("", response_model=SkillResponse, dependencies=_SKILLS_WRITE)
+@router.post(
+    "/",
+    response_model=SkillResponse,
+    include_in_schema=False,
+    dependencies=_SKILLS_WRITE,
+)
+async def save_skill(req: SkillWriteRequest):
+    """Write ``<vigil_skills_path>/<name>/SKILL.md``, bumping its version.
+
+    An existing operator skill is overwritten when ``version`` is the one on disk
+    (409 otherwise); ``source`` copies that skill's folder.
+    """
+    try:
+        skill = write_operator_skill(
+            req.name,
+            req.description,
+            req.body,
+            source=req.source,
+            expected_version=req.version,
+        )
+    except SkillError as exc:
+        raise _http(exc) from exc
+    return _response(skill)
+
+
+@router.post("/upload", response_model=SkillResponse, dependencies=_SKILLS_WRITE)
+async def upload_skill(file: UploadFile = File(...)):
+    """Install a ``SKILL.md`` or a skill ``.zip`` under the operator root.
+
+    A name already taken is refused (409); nothing is overwritten.
+    """
+    data = await file.read(UPLOAD_MAX + 1)  # one byte over is enough to refuse it
+    try:
+        skill = install_uploaded_skill(file.filename or "", data)
+    except SkillError as exc:
+        raise _http(exc) from exc
+    return _response(skill)
+
+
+@router.delete("/{name}", dependencies=_SKILLS_WRITE)
+async def remove_skill(name: str):
+    """Delete an operator skill directory. A bundled skill is refused."""
+    try:
+        delete_operator_skill(name)
+    except SkillError as exc:
+        raise _http(exc) from exc
+    return {"deleted": name}
+
+
+@router.post("/{name}/test", response_model=SkillTestResponse)
+async def test_skill(name: str):
+    """Run the saved skill's ``evals/cases.json`` through the chat model.
+
+    The model is the one assigned to ``chat_default``. A skill with no cases
+    answers ``no_cases`` without touching a provider. A dispatch failure is an
+    HTTP error, never a failed case.
+    """
+    try:
+        skill = _loaded(name)
+    except SkillError as exc:
+        raise _http(exc) from exc
+
+    try:
+        cases = load_cases(skill) if has_cases(skill) else []
+    except (OSError, ValueError) as exc:
+        logger.warning("skill %s: unreadable evals/cases.json: %s", name, exc)
+        raise HTTPException(
+            status_code=400, detail="evals/cases.json is not a valid list of cases"
+        ) from exc
+    if not cases:
+        return SkillTestResponse(no_cases=True, results=[])
+
+    resolved = get_registry().resolve_model_for_component("chat_default")
+    provider = get_provider_spec(resolved[0]) if resolved else None
+    if resolved is None or provider is None:
+        raise HTTPException(status_code=503, detail=NO_PROVIDER_DETAIL["message"])
+    model = model_for(
+        provider, resolved[1], component_fallback("chat_default"), "chat_default"
+    )
+
+    try:
+        results = await run_cases(
+            LLMRouter(),
+            provider,
+            skill,
+            role="analyst",
+            root=skill.path.parent,
+            max_tokens=1024,
+            model=model,
+            cases=cases,
+        )
+    except PromptInjectionBlocked as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except BudgetExceeded:
+        raise  # the app's handler renders it as a 402
+    except Exception as exc:
+        logger.exception("skill %s: test dispatch failed", name)
+        raise HTTPException(
+            status_code=502,
+            detail=f"The model call to {provider.provider_id} failed. Check the provider and the gateway logs.",
+        ) from exc
+    return SkillTestResponse(
+        no_cases=False,
+        model=model,
+        results=[
+            SkillCaseResult(name=r.name, passed=r.passed, missing=r.missing)
+            for r in results
+        ],
+    )

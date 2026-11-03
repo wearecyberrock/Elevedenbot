@@ -1,0 +1,498 @@
+/** Command palette rows. The last four are display-only. */
+
+import type { IconName } from '../shared/icons'
+
+export type LiveCommandId = 'investigate' | 'hunt' | 'replay' | 'ask' | 'ticket'
+
+type CommandId = LiveCommandId | 'hold' | 'isolate' | 'phish' | 'custom'
+
+interface CommandDef {
+  id: CommandId
+  name: string
+  hint: string
+  /** One line for the Commands tab. */
+  desc: string
+  /** What it starts, as the bar's run() does; "—" for a Later row. */
+  runs: string
+  later: boolean
+  /** The workflow a live command starts, when it starts one. */
+  workflowId?: string
+}
+
+export const COMMANDS: CommandDef[] = [
+  { id: 'investigate', name: '/investigate', hint: '<finding or context>', desc: 'Run incident response on a finding or a description of what you saw', runs: 'Incident response workflow', later: false, workflowId: 'incident-response' },
+  { id: 'hunt', name: '/hunt', hint: '<hypothesis>', desc: 'Start a hypothesis-driven threat hunt', runs: 'Threat hunt workflow', later: false, workflowId: 'threat-hunt' },
+  { id: 'replay', name: '/replay', hint: '<case>', desc: "Watch a case's latest run", runs: 'Opens Watch a run', later: false },
+  { id: 'ask', name: '/ask', hint: '<question>', desc: 'Ask Vigil your question in chat', runs: 'Opens Ask Vigil', later: false },
+  { id: 'ticket', name: '/ticket', hint: '<case>', desc: 'Create a Jira ticket from a case', runs: 'Exports the case to Jira', later: false },
+  { id: 'hold', name: '/hold', hint: '<case or kind>', desc: 'Hold a case, or every case of one kind', runs: '—', later: true },
+  { id: 'isolate', name: '/isolate', hint: '<host>', desc: 'Isolate a host. Irreversible, always asks you to confirm', runs: '—', later: true },
+  { id: 'phish', name: '/phish', hint: '<message or sender>', desc: 'Run Phishing triage on a reported email', runs: '—', later: true },
+  { id: 'custom', name: 'Custom commands', hint: '', desc: 'Create a command for any workflow', runs: '—', later: true },
+]
+
+export const LIVE_COMMANDS = COMMANDS.filter((c) => !c.later)
+
+type DestTag = 'Case' | 'Alert' | 'Page' | 'Command' | 'Recent' | 'Ask'
+
+export type Section =
+  | 'Recent searches'
+  | 'Commands'
+  | 'Custom commands'
+  | 'Cases'
+  | 'Alerts'
+  | 'Pages'
+  | 'Ask Vigil'
+
+export interface BoardLink {
+  key: string
+  label: string
+  icon: IconName
+  desc: string
+}
+
+export type MatchType = 'case' | 'comment' | 'evidence' | 'alert'
+
+export interface Hit {
+  id: string
+  title: string
+  /** Whatever the read that found it carried; each may be missing. */
+  priority?: string
+  status?: string
+  dataSource?: string
+  severity?: string
+  matchType?: MatchType
+}
+
+export interface SearchHits {
+  caseExact: Hit | null
+  findingExact: Hit | null
+  textCases: Hit[]
+  iocCases: Hit[]
+  /** Alerts whose id, description or entities (host, user, IP...) match. */
+  alertHits: Hit[]
+}
+
+export interface PaletteRow {
+  key: string
+  label: string
+  hint: string
+  dest: DestTag
+  section: Section
+  icon: IconName
+  desc: string
+  disabled: boolean
+  commandId?: CommandId
+  caseId?: string
+  findingId?: string
+  page?: string
+  recent?: string
+}
+
+interface JiraConfigRead {
+  enabled_integrations?: string[]
+  integrations?: Record<string, { url?: string; username?: string; project_key?: string } | undefined>
+  secrets_set?: Record<string, Record<string, boolean> | undefined>
+}
+
+export interface JiraReadiness {
+  gap: string | null
+  projectKey: string
+}
+
+function recentsStorageKey(userId: string): string {
+  return `vigil.command.recents.${userId}`
+}
+
+export function readRecents(userId: string): string[] {
+  try {
+    const raw = localStorage.getItem(recentsStorageKey(userId))
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
+  } catch {
+    return []
+  }
+}
+
+export function removeRecent(userId: string, text: string): string[] {
+  const next = readRecents(userId).filter((item) => item !== text)
+  localStorage.setItem(recentsStorageKey(userId), JSON.stringify(next))
+  return next
+}
+
+export function writeRecent(userId: string, text: string): string[] {
+  const trimmed = text.trim()
+  if (!trimmed) return readRecents(userId)
+  const next = [trimmed, ...readRecents(userId).filter((item) => item !== trimmed)].slice(0, 8)
+  localStorage.setItem(recentsStorageKey(userId), JSON.stringify(next))
+  return next
+}
+
+const HUNT_TITLE_MAX = 60
+
+/** What the server reads (core/documents/extract.py); the picker offers these. */
+export const ATTACH_TYPES = ['.pdf', '.docx', '.pptx', '.xlsx', '.png', '.jpg', '.jpeg', '.md', '.markdown', '.txt', '.text', '.html', '.htm']
+const MAX_ATTACH_BYTES = 25 * 1024 * 1024
+export const PASTED_NAME = 'Pasted text'
+
+/** The hunt already on this document: its case when it has one, else its run, and where it stands. */
+export type RunningHunt = { caseId?: string; runId?: string; status?: string }
+
+/** A hypothesis proposed from the attached document by the coverage check; null until asked. */
+export type HuntProposal =
+  | { status: 'checking' }
+  | { status: 'proposed'; hypothesis: string; subjects?: Record<string, string[]>; approve?: boolean; running?: RunningHunt }
+  | { status: 'none'; reason: string }
+
+/** The intelligence attached to a /hunt: being read, refused with a reason, or read. */
+export type HuntAttachment =
+  | { status: 'reading'; name: string }
+  | { status: 'refused'; name: string; reason: string }
+  | {
+      status: 'ready'
+      name: string
+      file: File
+      pasted: boolean
+      pages: number
+      condensed: boolean
+      /** The text the hunt reads: extracted, or condensed to fit. */
+      text: string
+      proposal: HuntProposal | null
+    }
+
+/** Why a file is not worth sending, or null. The server holds the same two rules. */
+export function attachRefusal(file: { name: string; size: number }): string | null {
+  const dot = file.name.lastIndexOf('.')
+  const suffix = dot < 0 ? '' : file.name.slice(dot).toLowerCase()
+  if (!ATTACH_TYPES.includes(suffix)) {
+    return `${suffix || 'That'} files cannot be attached. Attach a PDF, DOCX, PPTX, XLSX, PNG, JPG, Markdown, text or HTML file.`
+  }
+  if (file.size > MAX_ATTACH_BYTES) return `File too large. The most that can be attached is ${MAX_ATTACH_BYTES / 1024 / 1024} MB.`
+  return null
+}
+
+/** The hypothesis a run starts with: what was typed, else what the document proposed. */
+export function huntHypothesis(arg: string, attachment: HuntAttachment | null): string {
+  const typed = arg.trim()
+  if (typed) return typed
+  return attachment?.status === 'ready' && attachment.proposal?.status === 'proposed' ? attachment.proposal.hypothesis : ''
+}
+
+/** The hunt already running on the attached document, when its proposal says so. */
+export function runningHunt(attachment: HuntAttachment | null): RunningHunt | null {
+  return attachment?.status === 'ready' && attachment.proposal?.status === 'proposed' ? attachment.proposal.running ?? null : null
+}
+
+/** The coverage check's answer as a proposal. A report already being hunted still gets one, and names that hunt. */
+export function proposalFrom(answer: {
+  status?: string
+  in_flight?: { run_id?: string | null; case_id?: string | null; status?: string | null }[]
+  proposal?: { hypothesis?: unknown; hypothesis_subjects?: Record<string, string[]>; approve_hypotheses?: boolean } | null
+}): HuntProposal {
+  const hypothesis = answer.proposal?.hypothesis
+  if (typeof hypothesis === 'string' && hypothesis.trim()) {
+    // Newest first across both states, so a paused one can lead a running one: name the live hunt.
+    const hunts = answer.in_flight ?? []
+    const hunt = hunts.find((row) => row.status === 'running') ?? hunts[0]
+    return {
+      status: 'proposed',
+      hypothesis,
+      subjects: answer.proposal?.hypothesis_subjects,
+      approve: answer.proposal?.approve_hypotheses,
+      ...(answer.status === 'running' && { running: { caseId: hunt?.case_id ?? undefined, runId: hunt?.run_id ?? undefined, status: hunt?.status ?? undefined } }),
+    }
+  }
+  if (answer.status === 'running') {
+    const hunts = answer.in_flight ?? []
+    const state = hunts.some((row) => row.status === 'running') || hunts.length === 0 ? 'running' : 'paused'
+    return { status: 'none', reason: `A hunt on this document is ${state}. Type a hypothesis to start another.` }
+  }
+  return { status: 'none', reason: 'No hypothesis could be proposed from this document. Type one to hunt with it.' }
+}
+
+/** The note for a hunt already on the document: its real state, and that Run starts another. */
+export function huntStateNote(hunt: RunningHunt): string {
+  const state = hunt.status === 'paused' ? 'paused' : hunt.status === 'running' ? 'running' : 'in progress'
+  return `A hunt on this document is ${state}${hunt.caseId ? ` (case ${hunt.caseId})` : ''}. Run starts a new one.`
+}
+
+/** A case title from a hypothesis: whole words only, never past ``max`` characters. */
+export function huntTitle(hypothesis: string, max = HUNT_TITLE_MAX): string {
+  const text = hypothesis.trim().replace(/\s+/g, ' ')
+  if (text.length <= max) return text
+  const cut = text.slice(0, max + 1)
+  // The character past the limit is a space when the limit lands on a word end.
+  const boundary = cut.lastIndexOf(' ')
+  const words = boundary > 0 ? cut.slice(0, boundary) : text.slice(0, max)
+  return words.replace(/[\s,;:.\-–—]+$/, '')
+}
+
+/** The destination chip's text. */
+export function tagText(row: PaletteRow): string {
+  switch (row.dest) {
+    case 'Case':
+      return 'Opens case'
+    case 'Alert':
+    case 'Page':
+      return 'Opens page'
+    case 'Recent':
+      return 'Search'
+    case 'Ask':
+      return 'Opens Ask Vigil'
+    case 'Command':
+      return row.disabled ? 'Later' : 'Command'
+  }
+}
+
+const MATCH_DESC: Record<MatchType, string> = {
+  case: 'Matched title or description',
+  comment: 'Matched a comment',
+  evidence: 'Matched evidence',
+  alert: 'Matched an alert',
+}
+
+function joinParts(parts: (string | undefined)[]): string {
+  return parts.filter((part) => part).join(' · ')
+}
+
+function caseDesc(hit: Hit): string {
+  // A title that does not name the query needs its reason: it matched an alert.
+  if (hit.matchType === 'alert') return joinParts([hit.priority, hit.status, MATCH_DESC.alert])
+  const state = joinParts([hit.priority, hit.status])
+  return state || (hit.matchType ? MATCH_DESC[hit.matchType] : '')
+}
+
+export function isLiveCommand(id: CommandId): id is LiveCommandId {
+  return id === 'investigate' || id === 'hunt' || id === 'replay' || id === 'ask' || id === 'ticket'
+}
+
+/** Text after the command name. Empty when the query is not that command. */
+export function commandRemainder(query: string, name: string): string {
+  const trimmed = query.trim()
+  const lower = trimmed.toLowerCase()
+  const command = name.toLowerCase()
+  if (lower === command) return ''
+  if (lower.startsWith(`${command} `)) return trimmed.slice(name.length).trim()
+  return ''
+}
+
+export function jiraReadiness(data: JiraConfigRead | null): JiraReadiness {
+  if (!data) return { gap: 'Jira configuration could not be read', projectKey: '' }
+  const enabled = (data.enabled_integrations ?? []).includes('jira')
+  const jira = data.integrations?.jira ?? {}
+  const projectKey = (jira.project_key ?? '').trim()
+  if (!enabled) return { gap: 'Jira is not enabled', projectKey }
+  const missing: string[] = []
+  if (!(jira.url ?? '').trim()) missing.push('url')
+  if (!(jira.username ?? '').trim()) missing.push('username')
+  if (!data.secrets_set?.jira?.api_token) missing.push('api_token')
+  if (!projectKey) missing.push('project_key')
+  if (missing.length > 0) return { gap: `Jira is missing ${missing.join(', ')}`, projectKey }
+  return { gap: null, projectKey }
+}
+
+export function commandPreview(
+  id: LiveCommandId,
+  arg: string,
+  jira: JiraReadiness,
+  attachment: HuntAttachment | null = null,
+): { line: string; disabled: boolean; note?: string } {
+  const a = arg.trim()
+  switch (id) {
+    case 'investigate':
+      return a
+        ? { line: `Run incident response for ${a}`, disabled: false }
+        : { line: 'Add a finding id or context', disabled: true }
+    case 'hunt': {
+      if (attachment?.status === 'reading') return { line: `Reading ${attachment.name}…`, disabled: true }
+      if (attachment?.status === 'refused') return { line: attachment.reason, disabled: true }
+      const hypothesis = huntHypothesis(a, attachment)
+      const running = runningHunt(attachment)
+      if (hypothesis) {
+        return {
+          line: `Start a threat hunt: ${hypothesis}`,
+          disabled: false,
+          ...(!a && {
+            note: running ? huntStateNote(running) : 'Proposed from the document. Type your own to replace it.',
+          }),
+        }
+      }
+      if (attachment?.status === 'ready') {
+        const proposal = attachment.proposal
+        return proposal?.status === 'none'
+          ? { line: proposal.reason, disabled: true }
+          : { line: 'Checking what the document covers…', disabled: true }
+      }
+      return { line: 'Add a hypothesis', disabled: true }
+    }
+    case 'replay':
+      return a
+        ? { line: `Watch the latest run on case ${a}`, disabled: false }
+        : { line: 'Add a case id', disabled: true }
+    case 'ask':
+      return a
+        ? { line: `Ask Vigil: ${a}`, disabled: false }
+        : { line: 'Add a question', disabled: true }
+    case 'ticket':
+      if (!a) return { line: 'Add a case id', disabled: true }
+      if (jira.gap) return { line: jira.gap, disabled: true }
+      return { line: `Export case ${a} to Jira project ${jira.projectKey}`, disabled: false }
+    default: {
+      const exhaustive: never = id
+      return exhaustive
+    }
+  }
+}
+
+function commandToken(query: string): string {
+  return query.trim().toLowerCase().split(/\s+/)[0] ?? ''
+}
+
+function commandsFor(query: string): CommandDef[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return LIVE_COMMANDS
+  if (q.startsWith('/')) {
+    const token = commandToken(query)
+    return COMMANDS.filter((command) => {
+      if (command.name.startsWith('/')) return command.name.toLowerCase().startsWith(token)
+      return token === '/' || token === 'custom' || token.startsWith('custom')
+    })
+  }
+  return COMMANDS.filter((command) => command.id !== 'custom' && command.name.toLowerCase().includes(q))
+}
+
+function commandRow(command: CommandDef): PaletteRow {
+  const custom = command.id === 'custom'
+  return {
+    key: `cmd:${command.id}`,
+    label: custom ? command.desc : command.name,
+    hint: command.hint,
+    dest: 'Command',
+    section: custom ? 'Custom commands' : 'Commands',
+    icon: custom ? 'plus' : 'bolt',
+    desc: custom ? 'Agents & workflows › Commands' : command.desc,
+    disabled: command.later,
+    commandId: command.id,
+  }
+}
+
+function recentRow(text: string): PaletteRow {
+  return {
+    key: `recent:${text}`,
+    label: text,
+    hint: '',
+    dest: 'Recent',
+    section: 'Recent searches',
+    icon: 'clock',
+    desc: '',
+    disabled: false,
+    recent: text,
+  }
+}
+
+function askRow(query: string): PaletteRow {
+  const q = query.trim()
+  return {
+    key: 'ask:vigil',
+    label: q ? `Ask Vigil: “${q}”` : 'Ask Vigil about this page',
+    hint: '',
+    dest: 'Ask',
+    section: 'Ask Vigil',
+    icon: 'sparkle',
+    desc: q ? 'Opens chat with your question' : 'Opens chat with this page as context',
+    disabled: false,
+  }
+}
+
+function pushCase(rows: PaletteRow[], seen: Set<string>, hit: Hit): void {
+  if (!hit.id || seen.has(hit.id)) return
+  seen.add(hit.id)
+  rows.push({
+    key: `case:${hit.id}`,
+    label: hit.title || hit.id,
+    hint: hit.id,
+    dest: 'Case',
+    section: 'Cases',
+    icon: 'folder',
+    desc: caseDesc(hit),
+    disabled: false,
+    caseId: hit.id,
+  })
+}
+
+export function buildRows(
+  query: string,
+  hits: SearchHits | null,
+  recents: string[],
+  boards: BoardLink[],
+): PaletteRow[] {
+  const q = query.trim()
+  const ql = q.toLowerCase()
+  if (!q) return [...recents.map(recentRow), ...LIVE_COMMANDS.map(commandRow), askRow('')]
+
+  // COMMANDS lists the custom row last, so it lands in its own section.
+  if (q.startsWith('/')) return commandsFor(q).map(commandRow)
+
+  const cases: PaletteRow[] = []
+  const seen = new Set<string>()
+  if (hits?.caseExact) pushCase(cases, seen, hits.caseExact)
+  const alerts: PaletteRow[] = []
+  const seenAlerts = new Set<string>()
+  for (const hit of [hits?.findingExact, ...(hits?.alertHits ?? [])]) {
+    if (!hit?.id || seenAlerts.has(hit.id)) continue
+    seenAlerts.add(hit.id)
+    alerts.push({
+      key: `finding:${hit.id}`,
+      label: hit.title || hit.id,
+      hint: hit.id,
+      dest: 'Alert',
+      section: 'Alerts',
+      icon: 'alert',
+      desc: joinParts([hit.dataSource, hit.severity]),
+      disabled: false,
+      findingId: hit.id,
+    })
+  }
+  for (const hit of hits?.textCases ?? []) pushCase(cases, seen, hit)
+  for (const hit of hits?.iocCases ?? []) pushCase(cases, seen, hit)
+  const pages: PaletteRow[] = boards
+    .filter((board) => board.label.toLowerCase().includes(ql))
+    .map((board) => ({
+      key: `page:${board.key}`,
+      label: board.label,
+      hint: '',
+      dest: 'Page' as const,
+      section: 'Pages' as const,
+      icon: board.icon,
+      desc: board.desc,
+      disabled: false,
+      page: board.key,
+    }))
+  const commands = commandsFor(q).map(commandRow)
+  const recent = recents.filter((text) => text.toLowerCase().includes(ql)).map(recentRow)
+  // An exact finding id with no exact case id puts Alerts first.
+  const alertsFirst = Boolean(hits?.findingExact?.id) && !hits?.caseExact
+  return [
+    ...(alertsFirst ? [...alerts, ...cases] : [...cases, ...alerts]),
+    ...pages,
+    ...commands,
+    ...recent,
+    askRow(q),
+  ]
+}
+
+export function firstEnabled(rows: PaletteRow[]): number {
+  return rows.findIndex((row) => !row.disabled)
+}
+
+export function moveEnabled(rows: PaletteRow[], from: number, direction: 1 | -1): number {
+  if (rows.length === 0) return -1
+  let index = from
+  for (let step = 0; step < rows.length; step += 1) {
+    index = (index + direction + rows.length) % rows.length
+    if (!rows[index].disabled) return index
+  }
+  return from
+}

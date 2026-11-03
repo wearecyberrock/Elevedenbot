@@ -1,0 +1,510 @@
+import json
+import logging
+import os
+import sys
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, Any, List, Literal, Optional
+
+from pydantic import ValidationError, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
+
+_VIGIL_DIRNAME = ".vigil"
+_LEGACY_DIRNAME = ".deeptempo"
+
+
+DEFAULT_REDIS_URL = "redis://localhost:6379/0"
+DEFAULT_SANDBOX_FILE_TYPES = "exe,dll,doc,docx,xls,xlsx,pdf,js,vbs,ps1,bat,msi"
+
+
+def _safe_home() -> Path:
+    """Return the user's home directory, or a safe writable fallback if home is root (/)."""
+    try:
+        home = Path.home()
+    except Exception:
+        home = Path("/")
+    if home == Path("/") or str(home) == "/":
+        # When running in a container where HOME=/ or unset, Path.home() is Path("/").
+        # Root (/) is never a valid user home directory and writing to /.vigil will fail
+        # with PermissionError (Errno 13).
+        if Path("/home/vigil").is_dir():
+            return Path("/home/vigil")
+        # Last-resort writable fallback when HOME is unusable.
+        return Path("/tmp")  # nosec B108
+    return home
+
+
+# The State Directory: the one per-install directory holding what the metadata
+# DB does not. VIGIL_DIR if exported, else ~/.vigil — nothing else. A write that
+# cannot happen raises; callers that want to degrade catch it themselves.
+#
+# Reads fall back to the legacy ~/.deeptempo copy from before the rename; writes
+# always target the State Directory, so data drifts over on the next save.
+def vigil_path(*parts: str, write: bool = False) -> Path:
+    # os.environ, not Settings: resolves before Settings is safe to build, so
+    # VIGIL_DIR must be exported rather than set in .env.
+    override = os.environ.get("VIGIL_DIR")  # noqa: ENV001 - pre-Settings bootstrap
+    if override:
+        target = legacy = Path(override)
+    else:
+        home = _safe_home()
+        target, legacy = home / _VIGIL_DIRNAME, home / _LEGACY_DIRNAME
+    if parts:
+        target, legacy = target.joinpath(*parts), legacy.joinpath(*parts)
+    if write:
+        (target.parent if parts else target).mkdir(parents=True, exist_ok=True)
+        return target
+    # Only ever a per-file shim. Asked for the directory itself it must answer
+    # with the State Directory, or the secrets backend adopts the legacy copy as
+    # its write target.
+    if parts and not target.exists() and legacy.exists():
+        return legacy
+    return target
+
+
+def state_dir_status() -> dict:
+    """Where the State Directory resolved to, and whether it can be written.
+
+    Read-only: never creates the directory, so a health probe cannot be the
+    thing that brings the credential store into existence. A directory that does
+    not exist yet is probed at its nearest existing ancestor, which answers the
+    question that matters — whether the first save will land.
+    """
+    path = vigil_path()
+    status: dict = {"path": str(path), "exists": path.is_dir()}
+    target = path
+    while not target.is_dir() and target != target.parent:
+        target = target.parent
+    # Unique per process: a shared name races with concurrent health probes,
+    # where one caller's unlink makes the other's look unwritable.
+    probe = target / f".vigil-write-probe.{os.getpid()}"
+    try:
+        probe.touch()
+        return {**status, "writable": True}
+    except OSError as exc:
+        return {**status, "writable": False, "error": str(exc)}
+    finally:
+        try:
+            probe.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def dotenv_allowed() -> bool:
+    """False when this process has already decided where its config comes from.
+
+    A test run sets ``VIGIL_DISABLE_DOTENV`` before collection so that nothing
+    reads a developer's ``.env`` and makes the suite answer differently on one
+    machine than another. Every reader of a ``.env`` has to ask -- pydantic's
+    ``env_file`` here and the secrets backend that reads the state directory's
+    own file -- because a single unguarded one puts the developer's
+    configuration back.
+
+    ``os.environ``, not ``Settings``: this is answered while ``Settings`` is
+    still being defined, like ``VIGIL_DIR``. The vendor tool servers ask the
+    same question inline (GH #974) rather than importing this: spawned outside
+    the repo they may have no ``core`` package to import from.
+    """
+    disabled = os.environ.get("VIGIL_DISABLE_DOTENV")  # noqa: ENV001 - pre-Settings
+    return not disabled
+
+
+def _settings_env_file() -> Optional[Path]:
+    if not dotenv_allowed():
+        return None
+    return REPO_ROOT / ".env"
+
+
+class Settings(BaseSettings):
+    # Anchored to the repo so the same .env loads regardless of working directory.
+    # Real env vars still win, keeping container and Helm injection authoritative.
+    model_config = SettingsConfigDict(
+        env_file=_settings_env_file(),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    # Runtime
+    dev_mode: bool = False
+    testing: bool = False
+    environment: str = "development"
+    release_version: str = "unknown"
+    demo_mode: Optional[bool] = None
+    autostart_services: Optional[str] = None
+    max_upload_size_mb: int = 500
+    # os.pathsep-separated roots beyond the home directory that local detection
+    # rule sources may live under.
+    vigil_detection_local_roots: str = ""
+    vigil_context_path: str = ""
+    vigil_frontend_url: str = ""
+    # Empty means the repo-root INTENT.md, as core.platform.autostart_config does.
+    vigil_intent_path: str = ""
+    # One extra root of SKILL.md directories, read alongside core/skills/library
+    # and written by the skills API. Unset (None) is the State Directory's
+    # skills/ folder; empty turns operator skills off, as the Helm chart does.
+    vigil_skills_path: Optional[str] = None
+
+    # Database. DATABASE_URL is not a field: Settings.extra is ignore so the
+    # agent and scripts/migrate_schema.py can keep it in the environment.
+    # Python sessions go through DatabaseConfig (encrypted DSN / POSTGRES_*).
+    postgresql_connection_string: Optional[str] = None
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+    postgres_db: str = "deeptempo_soc"
+    postgres_user: str = "deeptempo"
+    postgres_ssl_mode: str = "prefer"
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    db_pool_timeout: int = 30
+    db_pool_recycle: int = 3600
+    db_config_check_interval: float = 5.0
+    # Server-side session timeouts in milliseconds, sent as libpq `options`
+    # on every platform-engine connection; 0 (or less) disables one. Statement
+    # timeout is off by default so long maintenance queries keep working; an
+    # idle-in-transaction session is always a leak, so it is bounded. See #1443.
+    db_statement_timeout_ms: int = 0
+    db_idle_in_transaction_timeout_ms: int = 300000
+    # Refuse to start when the schema cannot serve the models. Off by
+    # default: a missing nullable column should not take a running SOC
+    # offline. See #562.
+    db_strict_schema: bool = False
+
+    # Redis / queue. None means "no Redis configured" — the rate limiter falls back
+    # to in-memory on None, so a default here would silently change its behavior.
+    redis_url: Optional[str] = None
+    llm_max_concurrent: int = 5
+
+    # HTTP security
+    vigil_cors_origins: Optional[str] = None
+    vigil_csp_policy: Optional[str] = None
+    vigil_csp_enabled: bool = True
+    vigil_hsts_enabled: bool = True
+    vigil_hsts_max_age: int = 31536000
+    vigil_frame_options_enabled: bool = True
+    vigil_content_type_options_enabled: bool = True
+    vigil_referrer_policy_enabled: bool = True
+    # Vigil's own MCP surface, served over HTTP for callers that are not Vigil.
+    # Off on a fresh install: it is another front door into a SOC, and one
+    # nobody asked for should not be listening. This is the floor an operator
+    # sets before boot; the Settings toggle overrides it at runtime.
+    vigil_mcp_enabled: bool = False
+    vigil_csrf_enabled: bool = True
+    vigil_csrf_report_only: bool = True
+    vigil_csrf_exempt_paths: Optional[str] = None
+    vigil_cookie_secure: bool = True
+    vigil_cookie_samesite: str = "strict"
+
+    # Auth
+    jwt_access_expiration_minutes: int = 30
+    jwt_refresh_expiration_days: int = 7
+    auth_lockout_threshold: int = 5
+    auth_lockout_duration_minutes: int = 15
+    auth_password_history_limit: int = 5
+    auth_min_password_length: int = 12
+    # bcrypt raises above 72 bytes rather than truncating, so a higher ceiling
+    # here means a long password validates and then 500s at hash time.
+    auth_max_password_bytes: int = 72
+    auth_min_zxcvbn_score: int = 3
+    password_reset_ttl_seconds: int = 3600
+    revocation_fail_open: bool = False
+
+    # LLM / gateway
+    # Host-run default: `bifrost` resolves only inside the compose network, and
+    # compose, Helm and start.sh all inject the right hostname explicitly.
+    bifrost_url: str = "http://localhost:8080"
+    # Where the agent worker listens. Two calls go this way rather than through
+    # the queue: a chat turn, which is synchronous, and a run's projection.
+    agent_url: str = "http://localhost:6989"
+    anthropic_base_url: str = ""
+    ollama_url: str = "http://localhost:11434"
+    default_model: str = "claude-sonnet-4-6"
+    ollama_extra_tool_models: str = ""
+    model_catalog_refresh_interval_s: int = 300
+    prompt_injection_block: bool = False
+    mcp_auto_connect_on_startup: Optional[bool] = None
+    # The MCP runner; empty runs each server as a stdio child (start.sh).
+    mcp_runner_url: str = ""
+    llm_budget_unlimited: bool = False
+    extension_connector_allowlist: Annotated[List[str], NoDecode] = []
+
+    # Email
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: Optional[str] = None
+    smtp_username: Optional[str] = None
+    smtp_from: str = "noreply@vigil.local"
+    smtp_tls: bool = True
+    vigil_email_backend: str = "console"
+
+    # Observability
+    sentry_dsn: str = ""
+    vigil_otel_enabled: bool = False
+    # Process log output: "json" (one object per line) or plain "text".
+    vigil_log_format: Literal["json", "text"] = "json"
+    otel_exporter_otlp_endpoint: str = "http://localhost:4317"
+
+    # Daemon
+    daemon_log_level: str = "INFO"
+    daemon_splunk_poll_interval: int = 300
+    daemon_crowdstrike_poll_interval: int = 60
+    daemon_webhook_enabled: bool = True
+    daemon_webhook_port: int = 8081
+    daemon_auto_triage: bool = True
+    daemon_auto_enrich: bool = True
+    daemon_triage_timeout: int = 60
+    daemon_enrich_max_inflight: int = 50
+    daemon_enrich_backfill: bool = True
+    daemon_enrich_backfill_interval: int = 300
+    daemon_enrich_backfill_batch: int = 50
+    # Measured from when Vigil stored the finding, not its event time
+    daemon_enrich_backfill_max_age_hours: int = 168
+    daemon_auto_response: bool = True
+    daemon_confidence_threshold: float = 0.90
+    # The rest of the confidence band (#916); see core.response.config.
+    daemon_review_threshold: float = 0.85
+    daemon_monitor_threshold: float = 0.70
+    daemon_critical_action_floor: float = 0.70
+    daemon_high_action_floor: float = 0.80
+    daemon_force_approval: bool = False
+    daemon_dry_run: bool = False
+    daemon_escalation_enabled: bool = True
+    daemon_escalate_severities: Annotated[List[str], NoDecode] = ["critical", "high"]
+    # Call sites disagree on the default (config.from_env on, orchestrator off), so
+    # this stays tri-state and each site supplies its own fallback.
+    daemon_slack_enabled: Optional[bool] = None
+    daemon_slack_channel: str = "#soc-alerts"
+    daemon_pagerduty_enabled: bool = False
+    daemon_threat_hunt_interval: int = 86400
+    # Known-answer probes (#923): an hourly sweep, injected once a day by id.
+    daemon_probes_enabled: bool = True
+    daemon_probe_interval: int = 3600
+    daemon_cleanup_retention_days: int = 90
+    # Separate from cleanup_retention_days on purpose: that only ages out the
+    # episodic read log, while an unanswered containment proposal goes stale
+    # in days (#675).
+    daemon_approval_expiry_days: int = 7
+    daemon_metrics_enabled: bool = True
+    daemon_metrics_port: int = 9090
+    daemon_health_host: str = "localhost"
+    # Address the daemon's own listeners bind to (health/status/metrics/webhook).
+    # Separate from daemon_health_host, which is the client address the backend
+    # uses. Containers need 0.0.0.0; host-native installs should use 127.0.0.1.
+    daemon_bind_host: str = "0.0.0.0"  # nosec B104
+    # The inbound webhook listener is authenticated and meant to be reached by
+    # external senders, so it keeps its own address and does not follow
+    # daemon_bind_host (which host-native installs narrow to loopback).
+    daemon_webhook_bind_host: str = "0.0.0.0"  # nosec B104
+    daemon_health_port: int = 9091
+
+    # Orchestrator
+    orchestrator_enabled: bool = False
+    orchestrator_loop_interval: int = 60
+    orchestrator_max_agents: int = 3
+    orchestrator_max_iterations: int = 50
+    orchestrator_max_cost: float = 5.0
+    orchestrator_max_hourly_cost: float = 20.0
+    orchestrator_max_runtime: int = 3600
+    orchestrator_stale_threshold: int = 300
+    orchestrator_workdir: str = "data/investigations"
+    orchestrator_dry_run: bool = False
+
+    # Kafka ingestion. Credentials go through the secrets store, not here.
+    kafka_enabled: bool = False
+    kafka_bootstrap_servers: str = "localhost:9092"
+    kafka_consumer_group: str = "vigil-soc"
+    kafka_topics: Annotated[List[str], NoDecode] = []
+    kafka_auto_offset_reset: str = "latest"
+    kafka_max_poll_records: int = 500
+    kafka_session_timeout_ms: int = 30000
+    kafka_security_protocol: str = "PLAINTEXT"
+    kafka_sasl_mechanism: Optional[str] = None
+    kafka_ssl_ca_location: Optional[str] = None
+
+    # Ingestion / webhooks
+    darktrace_enabled: bool = False
+    darktrace_url: str = ""
+    darktrace_max_body_kb: int = 1024
+    cloudy_ingestion_enabled: bool = False
+    cloudy_webhook_max_body_kb: int = 1024
+    threat_feed_poll_interval: int = 900
+
+    # Sandbox
+    sandbox_auto_submit: bool = False
+    sandbox_poll_interval: int = 60
+    sandbox_allowed_file_types: str = DEFAULT_SANDBOX_FILE_TYPES
+    sandbox_max_file_size_mb: int = 100
+    sandbox_analysis_timeout: int = 300
+    joe_sandbox_enabled: bool = False
+    joe_sandbox_url: str = "https://jbxcloud.joesecurity.org/api"
+    cape_sandbox_enabled: bool = False
+    cape_sandbox_url: str = ""
+    hybrid_analysis_enabled: bool = False
+    anyrun_enabled: bool = False
+
+    @field_validator(
+        "extension_connector_allowlist",
+        "daemon_escalate_severities",
+        "kafka_topics",
+        mode="before",
+    )
+    @classmethod
+    def _split_csv(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            return [p.strip() for p in v.split(",") if p.strip()]
+        return v
+
+    @field_validator(
+        "demo_mode",
+        "daemon_slack_enabled",
+        "mcp_auto_connect_on_startup",
+        mode="before",
+    )
+    # Tri-state: blank means "no opinion, use the call site's fallback".
+    @classmethod
+    def _blank_is_unset(cls, v: Any) -> Any:
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
+
+
+def _format_validation_error(exc: ValidationError) -> str:
+    details = []
+    for error in exc.errors():
+        loc = ".".join(str(part) for part in error.get("loc", ()))
+        msg = error.get("msg", "invalid value")
+        details.append(f"{loc}: {msg}" if loc else msg)
+    return "; ".join(details) or "invalid settings"
+
+
+def validate_settings_or_exit() -> Settings:
+    try:
+        return get_settings()
+    except ValidationError as exc:
+        print(f"configuration error: {_format_validation_error(exc)}", file=sys.stderr)
+        sys.exit(os.EX_CONFIG)
+
+
+def is_demo_mode() -> bool:
+    enabled = get_settings().demo_mode
+    if enabled is not None:
+        return enabled
+    return get_general_config("demo_mode", False)
+
+
+def _load_json_config(path: Path) -> dict:
+    if not path.exists():
+        return {}
+    try:
+        with open(path, "r") as f:
+            return json.load(f)
+    except (json.JSONDecodeError, IOError) as e:
+        logger.error(f"Config load error {path}: {e}")
+        return {}
+
+
+def load_integrations_config(config_service: Any = None) -> dict[str, Any]:
+    """Enabled set and per-integration config. The database owns both.
+
+    Rows in ``integration_configs`` win. ``integrations_config.json`` is only
+    the fallback when that table is empty or unreachable — ``list_integrations``
+    already returns ``[]`` on error, and a failure before that call is treated
+    the same way. ``configured`` is false only when neither source has anything.
+
+    Pass ``config_service`` when the caller already holds one (the settings
+    route). Otherwise this builds one. An integration that is not enabled is
+    still present under ``integrations``; ``get_integration_config`` is what
+    hides it.
+    """
+    rows = _integration_rows(config_service)
+    if rows:
+        return {
+            "configured": True,
+            "enabled_integrations": [
+                row["integration_id"] for row in rows if row.get("enabled")
+            ],
+            "integrations": {
+                row["integration_id"]: row.get("config") or {} for row in rows
+            },
+            # Only rows that were ever tested; the file fallback has none.
+            "last_test": {
+                row["integration_id"]: {
+                    "at": row["last_test_at"],
+                    "success": row.get("last_test_success"),
+                    "error": row.get("last_error"),
+                }
+                for row in rows
+                if row.get("last_test_at")
+            },
+        }
+    return _integrations_from_file()
+
+
+def _integration_rows(config_service: Any) -> list:
+    # core.storage.connection imports get_settings from this module, so a
+    # top-level import of core.storage would cycle.
+    from core.storage.connection import MissingPostgresPasswordError, get_db_manager
+
+    try:
+        if config_service is None:
+            from core.storage.config_service import get_config_service
+
+            # Raised here, not swallowed and logged inside list_integrations.
+            get_db_manager()
+            config_service = get_config_service()
+        return config_service.list_integrations() or []
+    except MissingPostgresPasswordError:
+        # No database configured at all, as in an MCP runner child: its settings
+        # arrive in its env, which resolve() reads next. Nothing to warn about.
+        return []
+    except Exception:
+        logger.warning(
+            "Integration config unavailable from the database; using the file",
+            exc_info=True,
+        )
+        return []
+
+
+def _integrations_from_file() -> dict[str, Any]:
+    path = vigil_path("integrations_config.json")
+    if not path.exists():
+        return {
+            "configured": False,
+            "enabled_integrations": [],
+            "integrations": {},
+        }
+    data = _load_json_config(path)
+    integrations = data.get("integrations") or {}
+    return {
+        "configured": True,
+        "enabled_integrations": list(data.get("enabled_integrations") or []),
+        "integrations": {
+            integration_id: cfg or {} for integration_id, cfg in integrations.items()
+        },
+    }
+
+
+def get_integration_config(integration_id: str) -> dict[str, Any]:
+    data = load_integrations_config()
+    if integration_id not in data["enabled_integrations"]:
+        return {}
+    return data["integrations"].get(integration_id) or {}
+
+
+def is_integration_enabled(integration_id: str) -> bool:
+    return integration_id in load_integrations_config()["enabled_integrations"]
+
+
+def get_general_config(key: str, default: Any = None) -> Any:
+    data = _load_json_config(vigil_path("general_config.json"))
+    return data.get(key, default)

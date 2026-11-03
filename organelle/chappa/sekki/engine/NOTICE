@@ -1,0 +1,10 @@
+Assimilis Sekki engine
+Copyright 2026 Assimilis (wearecyberrock)
+
+This directory contains code from Vigil SOC (https://github.com/Vigil-SOC/vigil), via the fork
+https://github.com/wearecyberrock/vigil at commit d09e363 (version 0.7.0), licensed under the
+Apache License, Version 2.0 (see LICENSE in this directory).
+
+Imported unchanged on 2026-11-03. Files changed after the import are recorded in the Assimilis git
+history and marked in each file where they differ from upstream. Assimilis renames the product
+Sekki (Chappa's defence side); "Vigil" remains the name of the upstream project it is built from.

@@ -1,0 +1,1411 @@
+"""
+Database service layer for Vigil SOC.
+
+Provides high-level database operations for cases, findings, and related entities.
+"""
+
+import logging
+import re
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional
+
+from sqlalchemy import String, and_
+from sqlalchemy import case as sql_case
+from sqlalchemy import cast, distinct, exists, func, literal, or_, select, true
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import array as pg_array
+from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+from sqlalchemy.orm import lazyload, noload, selectinload
+
+from core.exceptions import default_on_error
+from core.storage.case_repository import CaseRepository
+from core.storage.connection import get_db_manager
+from core.storage.ip_exclusion_repository import exclusion_view_filter
+from core.storage.models import (
+    AIDecisionLog,
+    Case,
+    Finding,
+    FindingMitrePrediction,
+    case_findings,
+)
+from core.storage.schemas import FindingSchema
+from core.time import utcnow
+
+logger = logging.getLogger(__name__)
+
+_UNSET = object()
+
+# Failures that mean the database itself is unreachable, not that a row is bad.
+# Retrying a batch row by row against them would only repeat the failure (and
+# any pool timeout) once per row.
+_CONNECTION_ERRORS = (OperationalError, InterfaceError, PoolTimeoutError)
+
+
+def _is_connection_error(e: Exception) -> bool:
+    return isinstance(e, _CONNECTION_ERRORS) or bool(
+        getattr(e, "connection_invalidated", False)
+    )
+
+
+def _external_key(row: Dict[str, Any]) -> Optional[tuple]:
+    """The (data_source, external_id) identity of a finding row, or None.
+
+    Mirrors the uniq_findings_source_extid index: only a row carrying an
+    external id is keyed by it. Rows default their source to "imported"
+    at insert, so the key does the same.
+    """
+    external_id = row.get("external_id")
+    if not external_id:
+        return None
+    return (row.get("data_source", "imported"), external_id)
+
+
+def _numeric_prediction_items(mitre_predictions: Any) -> List[tuple[str, float]]:
+    """Persist numeric map values only; keys stay text (tactic names included)."""
+    if not isinstance(mitre_predictions, dict):
+        return []
+    items: List[tuple[str, float]] = []
+    for key, value in mitre_predictions.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        items.append((str(key), float(value)))
+    return items
+
+
+def _set_mitre_prediction_rows(finding: Finding, mitre_predictions: Any) -> None:
+    finding.mitre_prediction_rows.clear()
+    for technique_id, confidence in _numeric_prediction_items(mitre_predictions):
+        finding.mitre_prediction_rows.append(
+            FindingMitrePrediction(
+                technique_id=technique_id,
+                confidence=confidence,
+            )
+        )
+
+
+# Keys daemon triage owns inside ``findings.ai_enrichment``; every other key
+# belongs to the on-demand AI analysis. Each writer replaces only its own keys
+# (``write_ai_enrichment``), so neither wipes the other (#2316).
+DAEMON_ENRICHMENT_KEYS = (
+    "ai_triage",
+    "ai_triage_error",
+    "enrichment",
+    "enriched_at",
+    "triage_confidence",
+    "category",
+    "recommended_action",
+    "triage_reasoning",
+)
+
+
+def merge_ai_enrichment(
+    stored: Optional[Dict[str, Any]], new: Dict[str, Any], *, daemon: bool
+) -> Dict[str, Any]:
+    """The other writer's keys from ``stored``, plus this writer's from ``new``.
+
+    Not ``{**stored, **new}``: a writer's keys missing from ``new`` are dropped,
+    so a failed re-triage clears a stale ``ai_triage``.
+    """
+
+    def owned(key: str) -> bool:
+        return (key in DAEMON_ENRICHMENT_KEYS) == daemon
+
+    kept = {k: v for k, v in (stored or {}).items() if not owned(k)}
+    return {**kept, **{k: v for k, v in new.items() if owned(k)}}
+
+
+# ``Finding.cases`` is mapped ``lazy="selectin"``, so without an override every
+# Finding load also SELECTs each linked case row (all of its JSONB) and then
+# drops it: no read path or ``FindingSchema`` uses it (#1439). Read paths that
+# hand back detached findings or dumps opt out with ``noload``.
+_FINDING_READ_OPTIONS = (
+    selectinload(Finding.mitre_prediction_rows),
+    noload(Finding.cases),
+)
+
+
+def findings_by_technique_stmt(
+    technique_id: str, limit: Optional[int] = None, exclusions: str = "include"
+):
+    """Findings predicting ``technique_id``, highest confidence first."""
+    stmt = (
+        select(Finding)
+        .join(
+            FindingMitrePrediction,
+            FindingMitrePrediction.finding_id == Finding.finding_id,
+        )
+        .where(FindingMitrePrediction.technique_id == technique_id)
+        .order_by(FindingMitrePrediction.confidence.desc())
+        .options(*_FINDING_READ_OPTIONS)
+    )
+    exclusion_filter = exclusion_view_filter(exclusions)
+    if exclusion_filter is not None:
+        stmt = stmt.where(exclusion_filter)
+    if limit is not None:
+        stmt = stmt.limit(limit)
+    return stmt
+
+
+# entity_context keys naming a finding's source and destination addresses, as
+# the ingesters write them: each a string or a list of strings.
+IP_FACET_KEYS = {
+    "by_source_ip": ("src_ip", "src_ips", "source_ips"),
+    "by_destination_ip": ("dst_ip", "dst_ips", "dest_ips"),
+}
+
+
+# The derived state a findings read filters and groups by. A dismissal wins
+# over any case, as in core.findings.alert_outcomes._state.
+FINDING_STATES = ("open", "dismissed", "resolved")
+
+
+def _in_closed_case():
+    return exists().where(
+        case_findings.c.finding_id == Finding.finding_id,
+        case_findings.c.case_id == Case.case_id,
+        Case.status == "closed",
+    )
+
+
+def _state_predicate(state: str):
+    dismissed = Finding.noise_marked_at.isnot(None)
+    if state == "dismissed":
+        return dismissed
+    if state == "resolved":
+        return and_(~dismissed, _in_closed_case())
+    if state == "open":
+        return and_(~dismissed, ~_in_closed_case())
+    raise ValueError(f"Unknown finding state {state!r}")
+
+
+def _state_bucket():
+    """The ``FINDING_STATES`` bucket of each row, as a SQL expression."""
+    return sql_case(
+        (Finding.noise_marked_at.isnot(None), literal("dismissed")),
+        (_in_closed_case(), literal("resolved")),
+        else_=literal("open"),
+    )
+
+
+def _finding_filters(
+    severity: Optional[str] = None,
+    data_source: Optional[str] = None,
+    cluster_id: Optional[str] = None,
+    min_anomaly_score: Optional[float] = None,
+    state: Optional[str] = None,
+    search_query: Optional[str] = None,
+    exclusions: str = "include",
+) -> list:
+    """WHERE clauses every findings list, count and summary filters by."""
+    filters = []
+    if severity:
+        filters.append(Finding.severity == severity)
+    if data_source:
+        filters.append(Finding.data_source == data_source)
+    if cluster_id is not None:
+        filters.append(Finding.cluster_id == cluster_id)
+    if min_anomaly_score is not None:
+        filters.append(Finding.anomaly_score >= min_anomaly_score)
+    if state:
+        filters.append(_state_predicate(state))
+    # each whitespace/comma-separated term must match one of the text columns
+    for term in re.split(r"[\s,]+", search_query or ""):
+        if not term:
+            continue
+        pattern = f"%{term}%"
+        filters.append(
+            or_(
+                Finding.finding_id.ilike(pattern),
+                Finding.description.ilike(pattern),
+                cast(Finding.entity_context, String).ilike(pattern),
+            )
+        )
+    exclusion_filter = exclusion_view_filter(exclusions)
+    if exclusion_filter is not None:
+        filters.append(exclusion_filter)
+    return filters
+
+
+def _top_ips(session, criteria: list, keys, limit: int):
+    """``({address: findings naming it}, distinct addresses)`` over the matches:
+    the ``limit`` busiest, read from ``keys`` of ``entity_context``."""
+    matched = select(Finding.finding_id, Finding.entity_context).where(*criteria)
+    matched = matched.subquery()
+    context = matched.c.entity_context
+
+    def as_array(key):
+        value = context[key]
+        kind = func.jsonb_typeof(value)
+        return sql_case(
+            (kind == "array", value),
+            (kind == "string", func.jsonb_build_array(value)),
+            else_=func.jsonb_build_array(),
+        )
+
+    merged = as_array(keys[0])
+    for key in keys[1:]:
+        merged = merged.op("||", return_type=JSONB)(as_array(key))
+    element = func.jsonb_array_elements(merged).table_valued("value").lateral()
+    ip = func.btrim(element.c.value.op("#>>", return_type=String)(literal("{}")))
+    named = (
+        select(matched.c.finding_id, ip.label("ip"))
+        .select_from(matched.join(element, true()))
+        .where(func.jsonb_typeof(element.c.value) == "string")
+        .subquery()
+    )
+    findings = func.count(distinct(named.c.finding_id))
+    rows = session.execute(
+        select(named.c.ip, findings, func.count().over())
+        .where(named.c.ip != "")
+        .group_by(named.c.ip)
+        .order_by(findings.desc(), named.c.ip)
+        .limit(limit)
+    ).all()
+    return {row[0]: int(row[1]) for row in rows}, int(rows[0][2]) if rows else 0
+
+
+class DatabaseService:
+    """Service layer for database operations."""
+
+    def __init__(self):
+        """Initialize the database service."""
+        self.db_manager = get_db_manager()
+
+    # ========== Finding Operations ==========
+
+    @default_on_error(None)
+    def create_finding(
+        self,
+        finding_id: str,
+        mitre_predictions: dict,
+        anomaly_score: Optional[float],
+        timestamp: Optional[datetime],
+        data_source: str,
+        **kwargs,
+    ) -> Optional[Finding]:
+        """
+        Create a new finding.
+
+        Args:
+            finding_id: Unique finding ID
+            mitre_predictions: MITRE ATT&CK predictions
+            anomaly_score: Anomaly score (0-1), or None when the source omitted it
+            timestamp: Finding timestamp, or None when the source omitted it
+            data_source: Data source type
+            **kwargs: Additional fields (title, entity_context, evidence_links, cluster_id, severity, status)
+
+        Returns:
+            Created Finding object or None if failed
+        """
+        with self.db_manager.session_scope() as session:
+            finding = Finding(
+                finding_id=finding_id,
+                anomaly_score=anomaly_score,
+                timestamp=timestamp,
+                data_source=data_source,
+                external_id=kwargs.get("external_id"),
+                title=kwargs.get("title"),
+                description=kwargs.get("description"),
+                entity_context=kwargs.get("entity_context"),
+                evidence_links=kwargs.get("evidence_links"),
+                cluster_id=kwargs.get("cluster_id"),
+                severity=kwargs.get("severity"),
+                status=kwargs.get("status", "new"),
+            )
+            _set_mitre_prediction_rows(finding, mitre_predictions)
+            session.add(finding)
+            session.flush()
+            session.refresh(finding)
+            _ = finding.mitre_prediction_rows
+            logger.info(f"Created finding: {finding_id}")
+            return finding
+
+    def bulk_create_findings(self, rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Dedup + insert many findings in one transaction; per-row create_finding
+        doesn't scale to hundred-thousand-row parquet files.
+
+        If the batch transaction fails, it is rolled back and the batch is
+        retried one row per transaction, so one bad row (an over-length
+        column, a constraint violation) costs only itself and not every
+        valid row beside it.
+        """
+        if not rows:
+            return {"imported": 0, "skipped": 0}
+
+        by_id = {r["finding_id"]: r for r in rows}
+        # A re-uploaded file repeats (data_source, external_id) pairs under
+        # new finding_ids; the pair is unique in the table, so a repeat can
+        # never be inserted and is a skip, not an error (#1935).
+        deduped: List[Dict[str, Any]] = []
+        seen_external: set = set()
+        for r in by_id.values():
+            key = _external_key(r)
+            if key is not None:
+                if key in seen_external:
+                    continue
+                seen_external.add(key)
+            deduped.append(r)
+        # Rows repeating either key inside the batch are skipped either way.
+        in_batch_dupes = len(rows) - len(deduped)
+        try:
+            imported = self._insert_new_findings(deduped)
+            return {"imported": imported, "skipped": len(rows) - imported}
+        except Exception as e:
+            if _is_connection_error(e):
+                logger.error(f"Error bulk-creating findings: {e}")
+                return {
+                    "imported": 0,
+                    "skipped": 0,
+                    "errors": len(rows),
+                    "first_error": "Database unavailable",
+                }
+            logger.warning(
+                "Bulk insert of %d findings failed (%s); retrying row by row",
+                len(deduped),
+                e,
+            )
+
+        imported = skipped = errors = 0
+        first_error = None
+        for r in deduped:
+            finding_id = r["finding_id"]
+            try:
+                if self._insert_new_findings([r]):
+                    imported += 1
+                else:
+                    skipped += 1
+            except Exception as e:
+                logger.error(f"Error creating finding {finding_id!r}: {e}")
+                first_error = first_error or (
+                    f"Finding {finding_id} could not be saved"
+                )
+                if _is_connection_error(e):
+                    # Count this row and every row not yet tried.
+                    errors += len(deduped) - imported - skipped - errors
+                    break
+                errors += 1
+        result = {
+            "imported": imported,
+            "skipped": skipped + in_batch_dupes,
+            "errors": errors,
+        }
+        if first_error:
+            result["first_error"] = first_error
+        return result
+
+    def _insert_new_findings(self, rows: List[Dict[str, Any]]) -> int:
+        """Insert the rows that are not stored yet, in one transaction.
+
+        "Stored" is checked on both identities: finding_id, and the
+        (data_source, external_id) pair the uniq_findings_source_extid
+        index makes unique. A re-upload carries new finding_ids for
+        alerts whose external ids are already stored; those rows are
+        skips, and without this check they would fail the whole insert
+        on the index at flush (#1935). Returns how many were inserted;
+        raises on failure, and the session scope rolls the whole
+        transaction back."""
+        ids = [r["finding_id"] for r in rows]
+        with self.db_manager.session_scope() as session:
+            existing = {
+                row_id
+                for (row_id,) in session.execute(
+                    select(Finding.finding_id).where(Finding.finding_id.in_(ids))
+                )
+            }
+            new_rows = [r for r in rows if r["finding_id"] not in existing]
+            keys = {_external_key(r) for r in new_rows} - {None}
+            if keys:
+                stored_keys = {
+                    (data_source, external_id)
+                    for (data_source, external_id) in session.execute(
+                        select(Finding.data_source, Finding.external_id).where(
+                            or_(
+                                *(
+                                    and_(
+                                        Finding.data_source == data_source,
+                                        Finding.external_id == external_id,
+                                    )
+                                    for data_source, external_id in keys
+                                )
+                            )
+                        )
+                    )
+                }
+                kept = []
+                seen_keys: set = set()
+                for r in new_rows:
+                    key = _external_key(r)
+                    if key is not None:
+                        if key in stored_keys or key in seen_keys:
+                            continue
+                        seen_keys.add(key)
+                    kept.append(r)
+                new_rows = kept
+            for r in new_rows:
+                finding = Finding(
+                    finding_id=r["finding_id"],
+                    anomaly_score=r.get("anomaly_score"),
+                    timestamp=r.get("timestamp"),
+                    data_source=r.get("data_source", "imported"),
+                    external_id=r.get("external_id"),
+                    title=r.get("title"),
+                    description=r.get("description"),
+                    entity_context=r.get("entity_context"),
+                    evidence_links=r.get("evidence_links"),
+                    cluster_id=r.get("cluster_id"),
+                    severity=r.get("severity"),
+                    status=r.get("status", "new"),
+                )
+                _set_mitre_prediction_rows(finding, r.get("mitre_predictions") or {})
+                session.add(finding)
+            session.flush()
+            return len(new_rows)
+
+    @default_on_error(None)
+    def get_finding(self, finding_id: str) -> Optional[Finding]:
+        """
+        Get a finding by ID.
+
+        Args:
+            finding_id: Finding ID
+
+        Returns:
+            Finding object or None if not found
+        """
+        with self.db_manager.session_scope() as session:
+            finding = session.get(Finding, finding_id, options=_FINDING_READ_OPTIONS)
+            if finding:
+                # Detach from session to avoid lazy loading issues
+                session.expunge(finding)
+            return finding
+
+    def get_finding_by_external_id(
+        self, data_source: str, external_id: str
+    ) -> Optional[Finding]:
+        """
+        Get a finding by its (data_source, external_id) pair — the second
+        identity the uniq_findings_source_extid index makes unique, and
+        the one a re-uploaded alert keeps when its finding_id changes.
+
+        Returns:
+            Finding object or None if not found
+        """
+        with self.db_manager.session_scope() as session:
+            finding = (
+                session.execute(
+                    select(Finding)
+                    .where(
+                        and_(
+                            Finding.data_source == data_source,
+                            Finding.external_id == external_id,
+                        )
+                    )
+                    .options(*_FINDING_READ_OPTIONS)
+                )
+                .scalars()
+                .first()
+            )
+            if finding:
+                session.expunge(finding)
+            return finding
+
+    @default_on_error(list)
+    def get_findings(
+        self,
+        severity: Optional[str] = None,
+        data_source: Optional[str] = None,
+        cluster_id: Optional[str] = None,
+        min_anomaly_score: Optional[float] = None,
+        state: Optional[str] = None,
+        search_query: Optional[str] = None,
+        limit: int = 1000,
+        offset: int = 0,
+        sort_by: str = "timestamp",
+        sort_order: str = "desc",
+        timestamp_start: Optional[datetime] = None,
+        timestamp_end: Optional[datetime] = None,
+        exclusions: str = "include",
+        dated_only: bool = False,
+    ) -> List[Finding]:
+        """
+        Get findings with optional filters, search, and pagination.
+
+        Args:
+            severity: Filter by severity
+            data_source: Filter by data source
+            cluster_id: Filter by cluster ID
+            min_anomaly_score: Minimum anomaly score
+            state: ``open``, ``dismissed`` or ``resolved`` (FINDING_STATES); None is all
+            search_query: Terms (split on whitespace/commas) that must all match
+                finding_id, description or entity_context
+            limit: Maximum number of results
+            offset: Offset for pagination
+            sort_by: Column to sort by (timestamp, anomaly_score, severity, created_at)
+            sort_order: Sort direction (asc, desc)
+            exclusions: ``include`` (default), ``hide`` or ``only`` findings
+                naming an analyst-excluded IP (core.findings.exclusions)
+            dated_only: leave out findings whose source gave no timestamp
+
+        Returns:
+            List of Finding objects
+        """
+        with self.db_manager.session_scope() as session:
+            query = select(Finding).options(*_FINDING_READ_OPTIONS)
+
+            filters = _finding_filters(
+                severity=severity,
+                data_source=data_source,
+                cluster_id=cluster_id,
+                min_anomaly_score=min_anomaly_score,
+                state=state,
+                search_query=search_query,
+                exclusions=exclusions,
+            )
+            if timestamp_start is not None:
+                filters.append(Finding.timestamp >= timestamp_start)
+            if timestamp_end is not None:
+                filters.append(Finding.timestamp <= timestamp_end)
+            if dated_only:
+                filters.append(Finding.timestamp.isnot(None))
+
+            if filters:
+                query = query.where(and_(*filters))
+
+            sort_column_map = {
+                "timestamp": Finding.timestamp,
+                "created_at": Finding.created_at,
+                "anomaly_score": Finding.anomaly_score,
+                "severity": Finding.severity,
+                "data_source": Finding.data_source,
+            }
+            sort_col = sort_column_map.get(sort_by, Finding.timestamp)
+            if sort_order == "asc":
+                query = query.order_by(sort_col.asc())
+            else:
+                query = query.order_by(sort_col.desc())
+
+            query = query.limit(limit).offset(offset)
+
+            findings = session.execute(query).scalars().all()
+
+            for finding in findings:
+                session.expunge(finding)
+
+            return findings
+
+    @default_on_error(list)
+    def get_findings_missing_enrichment(
+        self, limit: int = 100, max_age_hours: Optional[int] = None
+    ) -> List[Dict[str, Any]]:
+        """Findings the daemon never triaged — ai_enrichment NULL, or holding
+        only an on-demand analysis (none of ai_triage, ai_triage_error,
+        enriched_at — #2316) — or whose triage failed without a later success
+        (ai_triage_error recorded, no ai_triage — #965), oldest-stored first.
+        Returns dicts (FindingSchema.dump inside the session) so callers get
+        detached-safe data. ``max_age_hours`` bounds the working set by
+        ``created_at`` (when Vigil stored the row), not the event ``timestamp``,
+        so replayed or undated findings still get triaged (#2320) while
+        un-enrichable ones aren't retried forever."""
+        with self.db_manager.session_scope() as session:
+            query = (
+                select(Finding)
+                .options(*_FINDING_READ_OPTIONS)
+                .where(
+                    or_(
+                        Finding.ai_enrichment.is_(None),
+                        ~Finding.ai_enrichment.has_any(
+                            pg_array(["ai_triage", "ai_triage_error", "enriched_at"])
+                        ),
+                        and_(
+                            Finding.ai_enrichment.has_key("ai_triage_error"),
+                            ~Finding.ai_enrichment.has_key("ai_triage"),
+                        ),
+                    )
+                )
+            )
+            if max_age_hours:
+                cutoff = utcnow() - timedelta(hours=max_age_hours)
+                query = query.where(Finding.created_at >= cutoff)
+            query = query.order_by(Finding.created_at.asc()).limit(limit)
+            return FindingSchema.dump_many(session.execute(query).scalars().all())
+
+    @default_on_error(0)
+    def count_findings(
+        self,
+        severity: Optional[str] = None,
+        data_source: Optional[str] = None,
+        cluster_id: Optional[str] = None,
+        min_anomaly_score: Optional[float] = None,
+        state: Optional[str] = None,
+        search_query: Optional[str] = None,
+        exclusions: str = "include",
+    ) -> int:
+        """
+        Count findings matching the given filters without loading rows.
+        """
+        with self.db_manager.session_scope() as session:
+            query = select(func.count()).select_from(Finding)
+            filters = _finding_filters(
+                severity=severity,
+                data_source=data_source,
+                cluster_id=cluster_id,
+                min_anomaly_score=min_anomaly_score,
+                state=state,
+                search_query=search_query,
+                exclusions=exclusions,
+            )
+            if filters:
+                query = query.where(and_(*filters))
+
+            return session.execute(query).scalar() or 0
+
+    @default_on_error(None)
+    def summarize_findings(
+        self,
+        severity: Optional[str] = None,
+        data_source: Optional[str] = None,
+        cluster_id: Optional[str] = None,
+        min_anomaly_score: Optional[float] = None,
+        state: Optional[str] = None,
+        search_query: Optional[str] = None,
+        exclusions: str = "include",
+        top_ips: int = 0,
+    ) -> Optional[Dict[str, Any]]:
+        """``{total, by_severity, by_data_source, by_state}`` over every match.
+
+        Counted and grouped in SQL under the same filters as ``count_findings``,
+        so ``total`` agrees with the list total however many rows there are
+        (#1438). A null or empty value is bucketed as ``"unknown"``. ``top_ips``
+        adds ``by_source_ip``/``by_destination_ip``: the busiest addresses, each
+        counted once per finding naming it (#2312). ``None`` means it failed.
+        """
+        criteria = _finding_filters(
+            severity=severity,
+            data_source=data_source,
+            cluster_id=cluster_id,
+            min_anomaly_score=min_anomaly_score,
+            state=state,
+            search_query=search_query,
+            exclusions=exclusions,
+        )
+        with self.db_manager.session_scope() as session:
+
+            def grouped(column) -> Dict[str, int]:
+                counts: Dict[str, int] = {}
+                # grouped over a subquery, so an expression is computed once per row
+                rows = select(column.label("value")).where(*criteria).subquery()
+                stmt = select(rows.c.value, func.count()).group_by(rows.c.value)
+                for value, count in session.execute(stmt).all():
+                    key = value or "unknown"
+                    counts[key] = counts.get(key, 0) + int(count)
+                return dict(sorted(counts.items(), key=lambda kv: -kv[1]))
+
+            total = session.execute(
+                select(func.count()).select_from(Finding).where(*criteria)
+            ).scalar()
+            summary: Dict[str, Any] = {
+                "total": int(total or 0),
+                "by_severity": grouped(Finding.severity),
+                "by_data_source": grouped(Finding.data_source),
+                "by_state": grouped(_state_bucket()),
+            }
+            if top_ips:
+                for facet, keys in IP_FACET_KEYS.items():
+                    top, distinct = _top_ips(session, criteria, keys, top_ips)
+                    summary[facet] = top
+                    if distinct > len(top):
+                        summary[f"{facet}_omitted"] = distinct - len(top)
+            return summary
+
+    @default_on_error(False)
+    def update_finding(self, finding_id: str, **updates) -> bool:
+        """
+        Update a finding.
+
+        Args:
+            finding_id: Finding ID
+            **updates: Fields to update
+
+        Returns:
+            True if successful, False otherwise
+        """
+        with self.db_manager.session_scope() as session:
+            # lazyload, not noload: the session stays open, so a caller that
+            # does touch ``cases`` still gets the real collection.
+            finding = session.get(
+                Finding,
+                finding_id,
+                options=(
+                    selectinload(Finding.mitre_prediction_rows),
+                    lazyload(Finding.cases),
+                ),
+            )
+            if not finding:
+                logger.warning(f"Finding not found: {finding_id}")
+                return False
+
+            mitre_predictions = updates.pop("mitre_predictions", _UNSET)
+
+            # Unknown keys are skipped rather than rejected: the S3 sync path
+            # passes whole external finding dicts. Say which, or a typo'd column
+            # name is a silent no-op that still reports success.
+            dropped = [k for k in updates if not hasattr(finding, k)]
+            if dropped:
+                logger.warning(
+                    "update_finding(%s): ignoring unknown field(s) %s",
+                    finding_id,
+                    ", ".join(sorted(dropped)),
+                )
+            for key, value in updates.items():
+                if hasattr(finding, key):
+                    setattr(finding, key, value)
+
+            if mitre_predictions is not _UNSET:
+                _set_mitre_prediction_rows(finding, mitre_predictions)
+
+            finding.updated_at = utcnow()
+            session.flush()
+            logger.info(f"Updated finding: {finding_id}")
+            return True
+
+    @default_on_error(False)
+    def write_ai_enrichment(
+        self,
+        finding_id: str,
+        ai_enrichment: Dict[str, Any],
+        *,
+        daemon: bool,
+        **updates,
+    ) -> bool:
+        """Replace one writer's keys in ``ai_enrichment`` and keep the other's.
+
+        ``daemon`` picks the writer: triage owns ``DAEMON_ENRICHMENT_KEYS``, the
+        AI analysis owns the rest. Merges against the row locked ``FOR UPDATE``,
+        not the caller's (possibly stale) copy, so a concurrent triage and
+        Generate don't lose each other's write. ``updates`` are plain column
+        sets applied in the same transaction (the daemon's severity/status).
+        """
+        with self.db_manager.session_scope() as session:
+            finding = session.execute(
+                select(Finding)
+                .options(
+                    lazyload(Finding.mitre_prediction_rows), lazyload(Finding.cases)
+                )
+                .where(Finding.finding_id == finding_id)
+                .with_for_update()
+            ).scalar_one_or_none()
+            if not finding:
+                logger.warning("Finding not found: %s", finding_id)
+                return False
+            finding.ai_enrichment = merge_ai_enrichment(
+                finding.ai_enrichment, ai_enrichment, daemon=daemon
+            )
+            for key, value in updates.items():
+                setattr(finding, key, value)
+            finding.updated_at = utcnow()
+            return True
+
+    @default_on_error(False)
+    def delete_finding(self, finding_id: str) -> bool:
+        """
+        Delete a finding.
+
+        Args:
+            finding_id: Finding ID
+
+        Returns:
+            True if successful, False otherwise
+        """
+        with self.db_manager.session_scope() as session:
+            finding = session.get(Finding, finding_id)
+            if not finding:
+                logger.warning(f"Finding not found: {finding_id}")
+                return False
+
+            session.delete(finding)
+            logger.info(f"Deleted finding: {finding_id}")
+            return True
+
+    @default_on_error(list)
+    def get_findings_by_technique(
+        self,
+        technique_id: str,
+        limit: Optional[int] = None,
+        exclusions: str = "include",
+    ) -> List[Finding]:
+        """Findings predicting ``technique_id``, ordered by confidence descending."""
+        with self.db_manager.session_scope() as session:
+            findings = (
+                session.execute(
+                    findings_by_technique_stmt(
+                        technique_id, limit=limit, exclusions=exclusions
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for finding in findings:
+                session.expunge(finding)
+            return findings
+
+    @default_on_error(list)
+    def get_technique_severity_counts(
+        self,
+        min_confidence: float = 0.0,
+        start_time: Optional[datetime] = None,
+        end_time: Optional[datetime] = None,
+        exclusions: str = "include",
+    ) -> List[tuple]:
+        """(technique_id, severity, count) from the child table."""
+        with self.db_manager.session_scope() as session:
+            stmt = (
+                select(
+                    FindingMitrePrediction.technique_id,
+                    Finding.severity,
+                    func.count(),
+                )
+                .join(
+                    Finding,
+                    Finding.finding_id == FindingMitrePrediction.finding_id,
+                )
+                .where(FindingMitrePrediction.confidence >= min_confidence)
+                .group_by(FindingMitrePrediction.technique_id, Finding.severity)
+            )
+            if start_time is not None:
+                stmt = stmt.where(Finding.timestamp >= start_time)
+            if end_time is not None:
+                stmt = stmt.where(Finding.timestamp <= end_time)
+            exclusion_filter = exclusion_view_filter(exclusions)
+            if exclusion_filter is not None:
+                stmt = stmt.where(exclusion_filter)
+            return [
+                (tid, severity, int(count))
+                for tid, severity, count in session.execute(stmt).all()
+            ]
+
+    # ========== Case Operations ==========
+
+    @default_on_error(None)
+    def create_case(
+        self, case_id: str, title: str, finding_ids: List[str], **kwargs
+    ) -> Optional[Case]:
+        """
+        Create a new case.
+
+        Args:
+            case_id: Unique case ID
+            title: Case title
+            finding_ids: List of finding IDs to link
+            **kwargs: Additional fields (description, status, priority, assignee, tags, etc.)
+
+        Returns:
+            Created Case object or None if failed
+        """
+        with self.db_manager.session_scope() as session:
+            # Create case
+            now = utcnow()
+            case = Case(
+                case_id=case_id,
+                title=title,
+                description=kwargs.get("description", ""),
+                status=kwargs.get("status", "new"),
+                priority=kwargs.get("priority", "medium"),
+                assignee=kwargs.get("assignee"),
+                tags=kwargs.get("tags", []),
+                notes=kwargs.get("notes", []),
+                timeline=kwargs.get(
+                    "timeline",
+                    [{"timestamp": now.isoformat() + "Z", "event": "Case created"}],
+                ),
+                activities=kwargs.get("activities", []),
+                resolution_steps=kwargs.get("resolution_steps", []),
+                mitre_techniques=kwargs.get("mitre_techniques"),
+            )
+            session.add(case)
+            session.flush()
+
+            # Link findings
+            if finding_ids:
+                findings = (
+                    session.execute(
+                        select(Finding).where(Finding.finding_id.in_(finding_ids))
+                    )
+                    .scalars()
+                    .all()
+                )
+                case.findings.extend(findings)
+                session.flush()
+
+            session.refresh(case)
+            logger.info(f"Created case: {case_id} with {len(finding_ids)} findings")
+            return case
+
+    @default_on_error(None)
+    def get_case(self, case_id: str, include_findings: bool = False) -> Optional[Case]:
+        """
+        Get a case by ID.
+
+        Args:
+            case_id: Case ID
+            include_findings: If True, include full finding objects
+
+        Returns:
+            Case object or None if not found
+        """
+        with self.db_manager.session_scope() as session:
+            case = session.get(Case, case_id)
+            if case:
+                # Force load findings if needed
+                if include_findings:
+                    for linked in case.findings:
+                        _ = linked.mitre_prediction_rows
+                session.expunge(case)
+            return case
+
+    @default_on_error(list)
+    def get_cases(
+        self,
+        status: Optional[str] = None,
+        priority: Optional[str] = None,
+        assignee: Optional[str] = None,
+        limit: int = 1000,
+        offset: int = 0,
+    ) -> List[Case]:
+        """
+        Get cases with optional filters.
+
+        Args:
+            status: Filter by status
+            priority: Filter by priority
+            assignee: Filter by assignee
+            limit: Maximum number of results
+            offset: Offset for pagination
+
+        Returns:
+            List of Case objects
+        """
+        with self.db_manager.session_scope() as session:
+            cases = CaseRepository(session).find(
+                status=status,
+                priority=priority,
+                assignee=assignee,
+                limit=limit,
+                offset=offset,
+                order_by="created_at",
+            )
+
+            # Detach from session
+            for case in cases:
+                session.expunge(case)
+
+            return cases
+
+    @default_on_error(None)
+    def summarize_cases(self) -> Optional[Dict[str, Any]]:
+        """``{total, by_status, by_priority}`` over every case, counted in SQL.
+
+        ``None`` means the query failed.
+        """
+        with self.db_manager.session_scope() as session:
+            total, by_status, by_priority = CaseRepository(session).summary_counts()
+            return {
+                "total": total,
+                "by_status": by_status,
+                "by_priority": by_priority,
+            }
+
+    @default_on_error(False)
+    def update_case(self, case_id: str, **updates) -> bool:
+        """
+        Update a case.
+
+        Args:
+            case_id: Case ID
+            **updates: Fields to update
+
+        Returns:
+            True if successful, False otherwise
+        """
+        with self.db_manager.session_scope() as session:
+            case = session.get(Case, case_id)
+            if not case:
+                logger.warning(f"Case not found: {case_id}")
+                return False
+
+            # ``finding_ids`` maps to the ``findings`` relationship, not a
+            # column, so the generic setattr loop below would drop it.
+            if "finding_ids" in updates:
+                CaseRepository(session).set_findings(
+                    case, updates.pop("finding_ids") or []
+                )
+
+            # Update remaining mapped fields
+            for key, value in updates.items():
+                if hasattr(case, key):
+                    setattr(case, key, value)
+
+            case.updated_at = utcnow()
+            session.flush()
+            logger.info(f"Updated case: {case_id}")
+            return True
+
+    @default_on_error(False)
+    def delete_case(self, case_id: str) -> bool:
+        """
+        Delete a case.
+
+        Args:
+            case_id: Case ID
+
+        Returns:
+            True if successful, False otherwise
+        """
+        with self.db_manager.session_scope() as session:
+            case = session.get(Case, case_id)
+            if not case:
+                logger.warning(f"Case not found: {case_id}")
+                return False
+
+            session.delete(case)
+            logger.info(f"Deleted case: {case_id}")
+            return True
+
+    @default_on_error(False)
+    def add_finding_to_case(self, case_id: str, finding_id: str) -> bool:
+        """
+        Add a finding to a case.
+
+        Args:
+            case_id: Case ID
+            finding_id: Finding ID
+
+        Returns:
+            True if successful, False otherwise
+        """
+        with self.db_manager.session_scope() as session:
+            case = session.get(Case, case_id)
+            finding = session.get(Finding, finding_id)
+
+            if not case or not finding:
+                logger.warning(f"Case or finding not found: {case_id}, {finding_id}")
+                return False
+
+            if finding not in case.findings:
+                case.findings.append(finding)
+                case.updated_at = utcnow()
+                session.flush()
+                logger.info(f"Added finding {finding_id} to case {case_id}")
+
+            return True
+
+    @default_on_error(False)
+    def remove_finding_from_case(self, case_id: str, finding_id: str) -> bool:
+        """
+        Remove a finding from a case.
+
+        Args:
+            case_id: Case ID
+            finding_id: Finding ID
+
+        Returns:
+            True if successful, False otherwise
+        """
+        with self.db_manager.session_scope() as session:
+            case = session.get(Case, case_id)
+            finding = session.get(Finding, finding_id)
+
+            if not case or not finding:
+                logger.warning(f"Case or finding not found: {case_id}, {finding_id}")
+                return False
+
+            if finding in case.findings:
+                case.findings.remove(finding)
+                case.updated_at = utcnow()
+                session.flush()
+                logger.info(f"Removed finding {finding_id} from case {case_id}")
+
+            return True
+
+    # ========== Statistics ==========
+
+    # ========== AI Decision Log Operations ==========
+
+    @default_on_error(None)
+    def create_ai_decision(
+        self,
+        decision_id: str,
+        agent_id: str,
+        decision_type: str,
+        confidence_score: float,
+        reasoning: str,
+        recommended_action: str,
+        finding_id: Optional[str] = None,
+        case_id: Optional[str] = None,
+        workflow_id: Optional[str] = None,
+        decision_metadata: Optional[dict] = None,
+    ) -> Optional[AIDecisionLog]:
+        """
+        Log an AI decision for tracking and feedback.
+
+        Args:
+            decision_id: Unique decision identifier
+            agent_id: ID of the agent making the decision
+            decision_type: Type of decision (e.g., 'triage', 'escalate', 'isolate')
+            confidence_score: AI's confidence in the decision (0-1)
+            reasoning: AI's reasoning for the decision
+            recommended_action: Recommended action text
+            finding_id: Optional associated finding ID
+            case_id: Optional associated case ID
+            workflow_id: Optional workflow ID
+            decision_metadata: Optional additional metadata
+
+        Returns:
+            Created AIDecisionLog or None if failed
+        """
+        with self.db_manager.session_scope() as session:
+            decision = AIDecisionLog(
+                decision_id=decision_id,
+                agent_id=agent_id,
+                decision_type=decision_type,
+                confidence_score=confidence_score,
+                reasoning=reasoning,
+                recommended_action=recommended_action,
+                finding_id=finding_id,
+                case_id=case_id,
+                workflow_id=workflow_id,
+                decision_metadata=decision_metadata,
+                timestamp=utcnow(),
+            )
+
+            session.add(decision)
+            session.flush()
+
+            logger.info(f"Created AI decision log: {decision_id} by {agent_id}")
+            return decision
+
+    @default_on_error(None)
+    def submit_ai_decision_feedback(
+        self,
+        decision_id: str,
+        human_reviewer: str,
+        human_decision: str,
+        feedback_comment: Optional[str] = None,
+        accuracy_grade: Optional[float] = None,
+        reasoning_grade: Optional[float] = None,
+        action_appropriateness: Optional[float] = None,
+        actual_outcome: Optional[str] = None,
+        time_saved_minutes: Optional[int] = None,
+    ) -> Optional[AIDecisionLog]:
+        """
+        Submit human feedback on an AI decision.
+
+        Args:
+            decision_id: Decision to provide feedback on
+            human_reviewer: Name/ID of reviewer
+            human_decision: Human's decision ('agree', 'disagree', 'partial')
+            feedback_comment: Optional comment
+            accuracy_grade: Grade for accuracy (0-1)
+            reasoning_grade: Grade for reasoning quality (0-1)
+            action_appropriateness: Grade for action appropriateness (0-1)
+            actual_outcome: Actual outcome ('true_positive', 'false_positive', etc.)
+            time_saved_minutes: Estimated time saved by AI
+
+        Returns:
+            Updated AIDecisionLog or None if failed
+        """
+        with self.db_manager.session_scope() as session:
+            decision = (
+                session.query(AIDecisionLog)
+                .filter(AIDecisionLog.decision_id == decision_id)
+                .first()
+            )
+
+            if not decision:
+                logger.error(f"AI decision not found: {decision_id}")
+                return None
+
+            # Update feedback fields
+            decision.human_reviewer = human_reviewer
+            decision.human_decision = human_decision
+            decision.feedback_comment = feedback_comment
+            decision.accuracy_grade = accuracy_grade
+            decision.reasoning_grade = reasoning_grade
+            decision.action_appropriateness = action_appropriateness
+            decision.actual_outcome = actual_outcome
+            decision.time_saved_minutes = time_saved_minutes
+            decision.feedback_timestamp = utcnow()
+
+            session.flush()
+
+            logger.info(
+                f"Updated AI decision feedback: {decision_id} by {human_reviewer}"
+            )
+            return decision
+
+    @default_on_error(None)
+    def get_ai_decision(self, decision_id: str) -> Optional[AIDecisionLog]:
+        """
+        Get an AI decision by ID.
+
+        Args:
+            decision_id: Decision ID
+
+        Returns:
+            AIDecisionLog or None if not found
+        """
+        with self.db_manager.session_scope() as session:
+            return (
+                session.query(AIDecisionLog)
+                .filter(AIDecisionLog.decision_id == decision_id)
+                .first()
+            )
+
+    @default_on_error(list)
+    def list_ai_decisions(
+        self,
+        agent_id: Optional[str] = None,
+        finding_id: Optional[str] = None,
+        case_id: Optional[str] = None,
+        has_feedback: Optional[bool] = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> List[AIDecisionLog]:
+        """
+        List AI decisions with optional filters.
+
+        Args:
+            agent_id: Filter by agent ID
+            finding_id: Filter by finding ID
+            case_id: Filter by case ID
+            has_feedback: Filter by whether feedback exists
+            limit: Maximum number of results
+            offset: Offset for pagination
+
+        Returns:
+            List of AIDecisionLog objects
+        """
+        with self.db_manager.session_scope() as session:
+            query = session.query(AIDecisionLog)
+
+            if agent_id:
+                query = query.filter(AIDecisionLog.agent_id == agent_id)
+
+            if finding_id:
+                query = query.filter(AIDecisionLog.finding_id == finding_id)
+
+            if case_id:
+                query = query.filter(AIDecisionLog.case_id == case_id)
+
+            if has_feedback is not None:
+                if has_feedback:
+                    query = query.filter(AIDecisionLog.human_decision.isnot(None))
+                else:
+                    query = query.filter(AIDecisionLog.human_decision.is_(None))
+
+            decisions = (
+                query.order_by(AIDecisionLog.timestamp.desc())
+                .limit(limit)
+                .offset(offset)
+                .all()
+            )
+
+            return decisions
+
+    def get_ai_decision_stats(
+        self, agent_id: Optional[str] = None, days: int = 30
+    ) -> dict:
+        """
+        Get statistics on AI decisions and feedback.
+
+        Args:
+            agent_id: Optional filter by agent ID
+            days: Number of days to look back
+
+        Returns:
+            Dictionary with statistics
+        """
+        try:
+            with self.db_manager.session_scope() as session:
+                since = utcnow() - timedelta(days=days)
+
+                # One filter set shared by every query below, so the totals,
+                # averages and outcome breakdown all describe the same rows.
+                base_filters = [AIDecisionLog.timestamp >= since]
+                if agent_id:
+                    base_filters.append(AIDecisionLog.agent_id == agent_id)
+
+                query = session.query(AIDecisionLog).filter(*base_filters)
+
+                # Total decisions
+                total_decisions = query.count()
+
+                # Decisions with feedback
+                feedback_query = query.filter(AIDecisionLog.human_decision.isnot(None))
+                total_with_feedback = feedback_query.count()
+
+                # Agreement rate
+                agree_count = feedback_query.filter(
+                    AIDecisionLog.human_decision == "agree"
+                ).count()
+
+                # Average grades
+                avg_accuracy = (
+                    session.query(func.avg(AIDecisionLog.accuracy_grade))
+                    .filter(*base_filters, AIDecisionLog.accuracy_grade.isnot(None))
+                    .scalar()
+                    or 0
+                )
+
+                # Outcome counts
+                outcomes = {}
+                for outcome, count in (
+                    session.query(
+                        AIDecisionLog.actual_outcome, func.count(AIDecisionLog.id)
+                    )
+                    .filter(*base_filters, AIDecisionLog.actual_outcome.isnot(None))
+                    .group_by(AIDecisionLog.actual_outcome)
+                    .all()
+                ):
+                    outcomes[outcome] = count
+
+                # Time saved
+                total_time_saved = (
+                    session.query(func.sum(AIDecisionLog.time_saved_minutes))
+                    .filter(*base_filters, AIDecisionLog.time_saved_minutes.isnot(None))
+                    .scalar()
+                    or 0
+                )
+
+                return {
+                    "total_decisions": total_decisions,
+                    "total_with_feedback": total_with_feedback,
+                    "feedback_rate": (
+                        round(total_with_feedback / total_decisions, 3)
+                        if total_decisions > 0
+                        else 0
+                    ),
+                    "agreement_rate": (
+                        round(agree_count / total_with_feedback, 3)
+                        if total_with_feedback > 0
+                        else 0
+                    ),
+                    "avg_accuracy_grade": round(avg_accuracy, 3),
+                    "outcomes": outcomes,
+                    "total_time_saved_minutes": int(total_time_saved),
+                    "total_time_saved_hours": round(total_time_saved / 60, 1),
+                    "period_days": days,
+                }
+        except Exception as e:
+            logger.error(f"Error getting AI decision statistics: {e}")
+            return {
+                "total_decisions": 0,
+                "total_with_feedback": 0,
+                "feedback_rate": 0,
+                "agreement_rate": 0,
+                "avg_accuracy_grade": 0,
+                "outcomes": {},
+                "total_time_saved_minutes": 0,
+                "total_time_saved_hours": 0,
+                "period_days": days,
+            }

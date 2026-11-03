@@ -1,0 +1,122 @@
+# Vigil SOC - Requirements
+
+# Core
+numpy>=2.5.3
+pyarrow>=15.0.0
+ijson>=3.5.1
+anthropic>=0.45.0
+# In-repo servers use the 2.x lowlevel Server(on_list_tools=..., on_call_tool=...)
+# surface. Cap below 3 so a 3.x drop does not repeat the 1.x→2.x break.
+mcp>=2,<3
+openai>=1.40.0
+# HTTP client for every integration client and MCP tool server. Arrives
+# transitively via anthropic/openai; pinned so we don't rely on someone
+# else's graph.
+httpx>=0.28.1
+# No longer used by any application code — only the scripts/ utilities.
+requests>=2.34.2
+urllib3>=2.8.0
+boto3>=1.43.77
+aiohttp>=3.9.0
+
+# Core declared transitive deps
+pydantic>=2.0.0
+pydantic-settings>=2.15.0
+PyYAML>=6.0.3
+
+# Web Backend
+# 0.129.0 is the first release with Depends(scope=...), which the per-request
+# unit-of-work boundary needs — see core/routing.py.
+fastapi>=0.141.1
+uvicorn[standard]>=0.53.0
+python-multipart>=0.0.32
+email-validator>=2.3.0
+
+# Reads an attached PDF, image or Office file on this machine (Apache-2.0,
+# bundled OCR, no network call). Office types also need LibreOffice installed.
+liteparse>=2.15.1
+
+# Database
+sqlalchemy>=2.1.0
+psycopg2-binary>=2.9.12
+
+# Optional proxy hops in front of the metadata DB and DB-shaped
+# integrations (Settings → System → Database, plus per-integration
+# proxy block). sshtunnel only loaded when the operator picks an SSH
+# tunnel. SOCKS5 via HTTPS_PROXY / ALL_PROXY needs a per-library backend:
+# httpx cannot use pysocks, so both are required — socksio for the
+# integration clients and MCP tool servers, pysocks for the requests
+# callers left in scripts/.
+sshtunnel>=0.4.0
+pysocks>=1.7.1
+socksio>=1.0.0
+
+# MCP SDK (for MCP tools)
+# Install with: pip install mcp
+
+# `uv` ships `uvx`, which several MCP server configs in mcp-config.json use
+# as their launcher (e.g. crowdstrike/falcon-mcp, sentinelone/purple-mcp,
+# pagerduty-mcp, gcp-* security tools). Installing it here means the venv
+# has `uvx` on PATH and those servers can connect at backend startup
+# instead of silently failing with FileNotFoundError.
+uv>=0.12.22
+
+# Authentication
+bcrypt>=5.0.0
+pyjwt>=2.13.0
+pyotp>=2.9.0
+cryptography>=50.0.2
+slowapi>=0.1.10
+# Signed URL-safe tokens for password reset (also a Starlette transitive
+# dep; listed explicitly so pip show it and it doesn't quietly disappear).
+itsdangerous>=2.2.0
+
+# Testing Dependencies
+pytest>=8.0.0
+pytest-asyncio>=0.23.0
+pytest-cov>=7.1.0
+pytest-mock>=3.12.0
+faker>=40.43.0
+respx>=0.21.0  # httpx mocking — required by tests/unit/test_elastic_service.py
+
+# Job Queue (ARQ + Redis)
+arq>=0.28.0
+redis>=5.0.0
+
+# Agent-layer queue, on one wire format with the agent package's npm bullmq.
+# Capped below 2.16, which needs redis>=6 while arq needs redis<6.
+bullmq==2.15.0
+
+# Kafka ingestion (optional; only used when KAFKA_ENABLED=true)
+aiokafka>=0.14.0
+
+# STIX/TAXII threat-intel feed ingestion (optional; only used when the
+# Cloudforce One integration is enabled). Imports are lazy in
+# services/threat_feed_service.py so missing wheels do not break startup.
+taxii2-client>=2.3.0
+stix2>=3.0.2
+
+# PDF report generation (chat reports, case reports). The feature ships in
+# services/api/routers/claude.py → /generate-chat-report; without this dep the endpoint
+# returns 503 even though the feature is wired into the UI.
+reportlab>=5.0.1
+
+# Monitoring & Observability
+sentry-sdk>=2.72.0
+prometheus-client>=0.19.0
+
+# OpenTelemetry
+opentelemetry-api>=1.44.0
+opentelemetry-sdk>=1.25.0
+opentelemetry-exporter-otlp-proto-grpc>=1.44.0
+opentelemetry-exporter-otlp-proto-http>=1.45.1
+opentelemetry-exporter-prometheus>=0.46b0
+opentelemetry-instrumentation-fastapi>=0.46b0
+opentelemetry-instrumentation-sqlalchemy>=0.46b0
+opentelemetry-instrumentation-redis>=0.66b0
+opentelemetry-instrumentation-logging>=0.46b0
+opentelemetry-semantic-conventions-ai>=0.5.1
+
+# Password strength (maintained package; same `from zxcvbn import zxcvbn` API)
+zxcvbn>=4.5.0
+
