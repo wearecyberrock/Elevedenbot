@@ -106,6 +106,8 @@ Verified when: Shakir opens /assimilis/notes on phone and laptop and sees Assimi
 | Map style | Angel Network (option 3) | Shakir chose 1 and 3 |
 | Customise vs fork | configure first, fork only if forced | keeps upgrades cheap |
 | Deleting old code | after Phase 1 proves itself (expand, then contract) | rollback stays possible |
+| Single-space env config | kept (legacy in SB 2.x but supported in the pinned 2.12.1) | settings live in run.sh under git, not in a dashboard |
+| SilverBullet /.proxy, /.shell, /.runtime | closed at nginx; shell and runtime also off by env; service has no internet | a note's Space Lua must not reach loopback services with a forged owner header |
 | Note language syntax | call style with end() | Shakir's own pattern (gate) |
 | Offline maths/code | Pyodide cached once | gate: works in airplane mode |
 | VLE | parked | gate: skip for now |
@@ -128,7 +130,7 @@ Verified when: Shakir opens /assimilis/notes on phone and laptop and sees Assimi
 | Phase | Status |
 | --- | --- |
 | 0 Spike | passed 2026-11-03 |
-| 1 Notes live | in progress |
+| 1 Notes live | built and tested on branch (3/3 browser tests); waiting on Shakir's go-ahead to switch /assimilis/notes |
 | 2 Maths/code | — |
 | 3 Note language | — |
 | 4 VLE | parked (gate) |
