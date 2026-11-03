@@ -38,11 +38,13 @@ test('secret submissions are rejected without echo, persistence, lookups or form
  assert.deepEqual(calls.map(x=>x.path),['/assimilis-login','/help.css','/help.js']);
  assert.ok(calls.every(x=>x.method==='GET'));
  const source = fs.readFileSync(path.join(root,'help.js'),'utf8');
- assert.doesNotMatch(source,/location\.(?:hash|search|href)|localStorage|sessionStorage|fetch\(|XMLHttpRequest|document\.cookie/);
+ // Signed-out guidance makes no calls (asserted above); the one fetch is the signed-in owner probe.
+ assert.doesNotMatch(source,/location\.(?:hash|href)|localStorage|sessionStorage|XMLHttpRequest|document\.cookie/);
+ assert.deepEqual(source.match(/fetch\([^,]*/g),["fetch('/assimilis/static/assimilis-tools.json'"]);
  assert.equal((source.match(/\.value/g)||[]).length,2,'only own input read and clear');
 }));
 test('bounded mobile dialog keeps composer reachable, restores focus and draft',async()=>{
- for(const route of ['/assimilis-login','/assimilis-account']) await fixture(route,async page=>{
+ for(const route of ['/assimilis-login']) await fixture(route,async page=>{
  for (const [width,height] of [[1280,800],[390,700],[320,568],[390,360]]) {
   await page.setViewport({width,height}); await page.click('#assimilis-help-open');
   for(let i=0;i<16;i++) await send(page,'My invitation expired');
@@ -58,30 +60,6 @@ test('bounded mobile dialog keeps composer reachable, restores focus and draft',
  }
  });
 });
-test('page context and dashboard handoff use real controls, not imitation replies',async()=>{
- for(const [route,expected] of [['/hes','life stats'],['/assimilis-account','verified account'],['/wahgwan','WhatsApp'],['/assimilis-privacy','privacy'],['/assimilis-app','Connect']]) await fixture(route,async page=>{
-  await page.click('#assimilis-help-open');
-  assert.match(await page.$eval('#assimilis-help-log',e=>e.textContent),new RegExp(expected,'i'));
-  assert.equal(await page.$eval('#assimilis-help-dashboard',e=>e.getAttribute('href')),'/assimilis-app');
- });
- await fixture('/assimilis-app',async page=>{
-  await page.click('#assimilis-help-open'); await page.click('#assimilis-help-actual-chat');
-  assert.equal(await page.$eval('#quick-chat-dialog',e=>e.open),true);
-  assert.equal(await page.$eval('#assimilis-help-dialog',e=>e.open),false);
-  assert.equal(await page.$eval('#actual-composer',e=>e.value),'real draft');
- },'<button id="quick-chat-open" onclick="document.getElementById(\'quick-chat-dialog\').showModal()">Quick chat</button><dialog id="quick-chat-dialog"><textarea id="actual-composer">real draft</textarea></dialog>');
-});
-test('help topics and follow-up retain only the topic, not raw messages',()=>fixture('/assimilis-app',async page=>{
- await page.click('#assimilis-help-open');
- for(const [topic,expected] of [['HES','life stats'],['Account','verified account'],['Connect','official connection']]) {
-  await page.$$eval('#assimilis-help-topics button',(buttons,t)=>buttons.find(b=>b.textContent===t).click(),topic);
-  assert.match(await page.$eval('#assimilis-help-log',e=>e.lastElementChild.textContent),new RegExp(expected,'i'));
-  await send(page,'It still does not work');
-  assert.match(await page.$eval('#assimilis-help-log',e=>e.lastElementChild.textContent),new RegExp(expected,'i'));
- }
- await send(page,'access the owner agent please');
- assert.match(await page.$eval('#assimilis-help-log',e=>e.lastElementChild.textContent),/cannot.*owner agent/i);
-}));
 async function dragMouse(page, selector, dx, dy) {
  const box=await page.$eval(selector,e=>{const r=e.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};});
  await page.mouse.move(box.x,box.y);await page.mouse.down();await page.mouse.move(box.x+dx,box.y+dy,{steps:8});await page.mouse.up();

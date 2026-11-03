@@ -16203,6 +16203,8 @@ def handle_get(handler, parsed) -> bool:
 
             extra_img_src = _csp_extra_img_src()
             handler._csp_extra_img_src_preset = extra_img_src
+            # Assimilis floating chat embeds this shell from its own tool pages.
+            handler._frame_same_origin_preset = True
             html = (
                 _render_index_shell_base()
                 .replace("__CSRF_TOKEN_JSON__", json.dumps(csrf_token))

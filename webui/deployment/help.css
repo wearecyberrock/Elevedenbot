@@ -38,3 +38,11 @@
 #assimilis-help.ah-docked #assimilis-help-open{position:static;min-height:44px;box-shadow:none;margin:0;padding:4px 10px;max-width:none}
 #assimilis-help.ah-docked #assimilis-help-dialog{user-select:text;-webkit-app-region:no-drag}
 @media(prefers-reduced-motion:reduce) { #assimilis-help * { scroll-behavior:auto; } }
+/* Signed-in chat window: the person's real Assimilis chat, movable and resizable, non-modal. */
+#assimilis-help-window { position:fixed; z-index:1001; right:max(12px,env(safe-area-inset-right)); bottom:max(12px,env(safe-area-inset-bottom)); width:min(420px,calc(100vw - 24px)); height:min(640px,calc(100vh - 24px)); height:min(640px,calc(100dvh - 24px)); min-width:min(280px,calc(100vw - 24px)); min-height:280px; max-width:calc(100vw - 24px); max-height:calc(100dvh - 24px); display:flex; flex-direction:column; background:var(--ah-bg); border:1px solid var(--ah-line); border-radius:16px; box-shadow:0 16px 64px #0008; overflow:hidden; resize:both; user-select:text; -webkit-app-region:no-drag; }
+#assimilis-help-window header { display:flex; align-items:center; gap:6px; padding:8px 8px 8px 12px; border-bottom:1px solid var(--ah-line); flex:none; }
+#assimilis-help-window h2 { font-size:15px; line-height:1.2; margin:0; }
+#assimilis-help-window header p { margin:2px 0 0; font-size:11px; color:var(--ah-muted); }
+#assimilis-help-window header :is(a,button) { min-height:34px; padding:4px 10px; font-size:12px; flex:none; display:inline-flex; align-items:center; }
+#assimilis-help-frame { flex:1 1 auto; width:100%; min-height:0; border:0; display:block; background:var(--ah-bg); }
+#assimilis-help.ah-docked #assimilis-help-open { cursor:pointer; touch-action:auto; }

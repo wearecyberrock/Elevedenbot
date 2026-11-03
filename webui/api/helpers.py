@@ -211,7 +211,7 @@ _CSP_HEADER_NAME = 'Content-Security-Policy'
 _CSP_SHARED_POLICY_TEMPLATE = (
     "default-src 'self' https://*.cloudflareaccess.com; "
     "object-src 'none'; "
-    "frame-ancestors 'none'; "
+    "frame-ancestors {frame_ancestors}; "
     "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://static.cloudflareinsights.com blob:; "
     "worker-src blob: 'self' https://cdn.jsdelivr.net; "
     "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
@@ -347,6 +347,7 @@ def _build_csp_enforced_policy(
     extra_connect_src: str | None = None,
     extra_frame_src: str | None = None,
     extra_img_src: str | None = None,
+    frame_ancestors: str = "'none'",
 ) -> str:
     if extra_connect_src is None:
         extra_connect_src = _csp_extra_connect_src()
@@ -358,6 +359,7 @@ def _build_csp_enforced_policy(
         connect_src=_csp_connect_src(extra_connect_src),
         frame_src=_csp_frame_src(extra_frame_src),
         img_src=_csp_img_src(extra_img_src),
+        frame_ancestors=frame_ancestors,
     )
 
 
@@ -392,9 +394,19 @@ def _security_headers(handler):
     handler._csp_extra_frame_src = extra_frame_src
     handler._csp_extra_img_src = extra_img_src
     handler.send_header('X-Content-Type-Options', 'nosniff')
-    handler.send_header('X-Frame-Options', 'DENY')
+    # Assimilis: only the app shell may be framed, and only by this site (the
+    # floating chat on Assimilis tool pages). Files, media and APIs stay DENY.
+    same_origin_frame = getattr(handler, "_frame_same_origin_preset", False) is True
+    if same_origin_frame:
+        try:
+            delattr(handler, "_frame_same_origin_preset")
+        except AttributeError:
+            pass
+    handler.send_header('X-Frame-Options', 'SAMEORIGIN' if same_origin_frame else 'DENY')
     handler.send_header('Referrer-Policy', 'same-origin')
-    handler.send_header(_CSP_HEADER_NAME, _build_csp_enforced_policy(extra_connect_src, extra_frame_src, extra_img_src))
+    handler.send_header(_CSP_HEADER_NAME, _build_csp_enforced_policy(
+        extra_connect_src, extra_frame_src, extra_img_src,
+        frame_ancestors="'self'" if same_origin_frame else "'none'"))
     handler.send_header(
         'Permissions-Policy',
         'camera=(), microphone=(self), geolocation=(), clipboard-write=(self)'

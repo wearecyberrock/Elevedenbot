@@ -1,10 +1,67 @@
-/* Local, deterministic support. No account lookups, network calls or saved messages. */
+/* Assimilis help. Signed out: local, deterministic sign-in guidance (no network calls).
+   Signed in: a movable Chat button and window holding the person's real Assimilis chat. */
 (() => {
  'use strict';
- function init() {
-  if (document.getElementById('assimilis-help-open')) return;
-  const login = /(?:^|\/)(?:assimilis-login|login)(?:\.html)?\/?$/.test(location.pathname);
-  const root = document.createElement('div');
+ // The chat window embeds the workspace; never add a second button inside it.
+ if (window.top !== window) return;
+ let root = null;
+ // Positions are tab-local only; never store chat contents or coordinates in browser storage.
+ function bounds() {
+  const v = window.visualViewport;
+  const left = v ? v.offsetLeft : 0, top = v ? v.offsetTop : 0;
+  const width = v ? v.width : innerWidth, height = v ? v.height : innerHeight;
+  const style = getComputedStyle(root);
+  const safe = side => Math.max(12, parseFloat(style.getPropertyValue('--ah-safe-' + side)) || 0);
+  return {left:left + safe('left'), top:top + safe('top'), right:left + width - safe('right'), bottom:top + height - safe('bottom')};
+ }
+ function positionAt(target, x, y) {
+  const b = bounds(), r = target.getBoundingClientRect();
+  target.style.left = Math.max(b.left, Math.min(x, b.right - r.width)) + 'px';
+  target.style.top = Math.max(b.top, Math.min(y, b.bottom - r.height)) + 'px';
+  target.style.right = 'auto'; target.style.bottom = 'auto'; target.style.margin = '0';
+ }
+ function draggable(handle, target) {
+  let drag = null, suppressClick = false;
+  handle.addEventListener('pointerdown', event => {
+   if (!event.isPrimary || event.button !== 0) return;
+   suppressClick = false;
+   const r = target.getBoundingClientRect();
+   drag = {id:event.pointerId, x:event.clientX, y:event.clientY, left:r.left, top:r.top, moved:false};
+   handle.setPointerCapture(event.pointerId);
+  });
+  handle.addEventListener('pointermove', event => {
+   if (!drag || event.pointerId !== drag.id) return;
+   const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+   if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+   drag.moved = true; target.classList.add('ah-dragged');
+   positionAt(target, drag.left + dx, drag.top + dy);
+   // touch-action:none on the drag handle owns the gesture without cancelling compatibility clicks.
+  });
+  function finish(event) {
+   if (!drag || event.pointerId !== drag.id) return;
+   const touchTap = !drag.moved && event.type === 'pointerup' && event.pointerType === 'touch';
+   suppressClick = drag.moved && event.type === 'pointerup';
+   drag = null;
+   if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+   // Explicit touch activation avoids lost taps after dragging; suppress the later compatibility click.
+   if (touchTap) { suppressClick = false; handle.click(); suppressClick = true; }
+  }
+  handle.addEventListener('pointerup', finish);
+  handle.addEventListener('pointercancel', finish);
+  handle.addEventListener('lostpointercapture', () => { drag = null; });
+  handle.addEventListener('click', event => {
+   if (!suppressClick || !event.isTrusted || event.detail === 0) return;
+   suppressClick = false; event.preventDefault(); event.stopImmediatePropagation();
+  }, true);
+  handle.addEventListener('keydown', event => {
+   const direction = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]}[event.key];
+   if (!direction) return;
+   event.preventDefault(); const r = target.getBoundingClientRect(), step = event.shiftKey ? 32 : 12;
+   target.classList.add('ah-dragged'); positionAt(target, r.left + direction[0] * step, r.top + direction[1] * step);
+  });
+ }
+ function initGuide(login) {
+  root = document.createElement('div');
   root.id = 'assimilis-help';
   root.innerHTML = `<button id="assimilis-help-open" type="button" aria-haspopup="dialog" aria-controls="assimilis-help-dialog">${login ? 'Need help signing in?' : 'Help & chat'}</button>
    <dialog id="assimilis-help-dialog" aria-labelledby="assimilis-help-heading">
@@ -16,71 +73,6 @@
    </dialog>`;
   document.body.append(root);
   const get = id => document.getElementById('assimilis-help-' + id);
-  // Native workspaces have a real toolbar: do not cover settings or the composer.
-  const dock = () => {
-   const toolbar=document.querySelector('.app-titlebar .as-presence-toolbar');
-   if(!toolbar)return false;
-   root.classList.add('ah-docked');get('open').textContent='Help';get('open').setAttribute('aria-label','Help & chat');toolbar.append(root);return true;
-  };
-  if(!dock()){
-   const observer=new MutationObserver(()=>{if(document.querySelector('.app-titlebar .as-presence-toolbar')){observer.disconnect();dock();}});
-   observer.observe(document.body,{childList:true,subtree:true});
-  }
-  // Positions are tab-local only; never store chat contents or coordinates in browser storage.
-  function bounds() {
-   const v = window.visualViewport;
-   const left = v ? v.offsetLeft : 0, top = v ? v.offsetTop : 0;
-   const width = v ? v.width : innerWidth, height = v ? v.height : innerHeight;
-   const style = getComputedStyle(root);
-   const safe = side => Math.max(12, parseFloat(style.getPropertyValue('--ah-safe-' + side)) || 0);
-   return {left:left + safe('left'), top:top + safe('top'), right:left + width - safe('right'), bottom:top + height - safe('bottom')};
-  }
-  function positionAt(target, x, y) {
-   const b = bounds(), r = target.getBoundingClientRect();
-   target.style.left = Math.max(b.left, Math.min(x, b.right - r.width)) + 'px';
-   target.style.top = Math.max(b.top, Math.min(y, b.bottom - r.height)) + 'px';
-   target.style.right = 'auto'; target.style.bottom = 'auto'; target.style.margin = '0';
-  }
-  function draggable(handle, target) {
-   let drag = null, suppressClick = false;
-   handle.addEventListener('pointerdown', event => {
-    if (!event.isPrimary || event.button !== 0) return;
-    suppressClick = false;
-    const r = target.getBoundingClientRect();
-    drag = {id:event.pointerId, x:event.clientX, y:event.clientY, left:r.left, top:r.top, moved:false};
-    handle.setPointerCapture(event.pointerId);
-   });
-   handle.addEventListener('pointermove', event => {
-    if (!drag || event.pointerId !== drag.id) return;
-    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
-    drag.moved = true; target.classList.add('ah-dragged');
-    positionAt(target, drag.left + dx, drag.top + dy);
-    // touch-action:none on the drag handle owns the gesture without cancelling compatibility clicks.
-   });
-   function finish(event) {
-    if (!drag || event.pointerId !== drag.id) return;
-    const touchTap = !drag.moved && event.type === 'pointerup' && event.pointerType === 'touch';
-    suppressClick = drag.moved && event.type === 'pointerup';
-    drag = null;
-    if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
-    // Explicit touch activation avoids lost taps after dragging; suppress the later compatibility click.
-    if (touchTap) { suppressClick = false; handle.click(); suppressClick = true; }
-   }
-   handle.addEventListener('pointerup', finish);
-   handle.addEventListener('pointercancel', finish);
-   handle.addEventListener('lostpointercapture', () => { drag = null; });
-   handle.addEventListener('click', event => {
-    if (!suppressClick || !event.isTrusted || event.detail === 0) return;
-    suppressClick = false; event.preventDefault(); event.stopImmediatePropagation();
-   }, true);
-   handle.addEventListener('keydown', event => {
-    const direction = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]}[event.key];
-    if (!direction) return;
-    event.preventDefault(); const r = target.getBoundingClientRect(), step = event.shiftKey ? 32 : 12;
-    target.classList.add('ah-dragged'); positionAt(target, r.left + direction[0] * step, r.top + direction[1] * step);
-   });
-  }
   draggable(get('open'), get('open'));
   draggable(get('move'), get('dialog'));
   function fitViewport() {
@@ -141,25 +133,82 @@
    if (!login) return guidance.connect;
    return 'Tell me what is going wrong without sharing credentials. Choose a topic below or describe the symptom. This is guided support, not a live agent.';
   }
-  if (!login) {
-   get('topics').innerHTML = '<button type="button">HES</button><button type="button">Account</button><button type="button">Connect</button>';
-   const handoff = document.createElement('div'); handoff.className = 'ah-handoff';
-   handoff.innerHTML = '<a id="assimilis-help-dashboard" href="/assimilis-app">Open dashboard chat</a><button id="assimilis-help-actual-chat" type="button" hidden>Open actual quick chat</button>';
-   get('topics').after(handoff);
-   function checkQuickChat() {
-    const actual = document.getElementById('quick-chat-open');
-    get('actual-chat').hidden = !actual || actual.disabled || actual.hidden || !actual.getClientRects().length;
-    root.classList.toggle('ah-has-quick-chat', !get('actual-chat').hidden);
-   }
-   get('open').addEventListener('click',checkQuickChat);
-   checkQuickChat();
-   get('actual-chat').addEventListener('click', () => {
-    const actual = document.getElementById('quick-chat-open');
-    if (!actual || actual.disabled || actual.hidden) return;
-    get('dialog').close(); actual.click();
-   });
-  }
   message(context());
+ }
+
+ // Signed in: a floating Chat button that opens the person's real Assimilis chat in a
+ // movable, resizable window over whatever page or tool they are on.
+ const OWNER_CHAT = '/assimilis/', ACCOUNT_CHAT = '/assimilis-app';
+ function isOwnerPage() {
+  return location.pathname === '/assimilis' || location.pathname.startsWith('/assimilis/') ||
+   location.pathname === '/assimilis-account' && new URLSearchParams(location.search).get('session') === 'creator';
+ }
+ // Fixed, owner-gated probe: it only answers 200 when the creator workspace is open to this browser.
+ async function ownerChatAvailable() {
+  if (isOwnerPage()) return true;
+  try { const r = await fetch('/assimilis/static/assimilis-tools.json', {credentials:'same-origin', redirect:'manual', cache:'no-store'}); return r.status === 200; }
+  catch (e) { return false; }
+ }
+ function initChat() {
+  root = document.createElement('div');
+  root.id = 'assimilis-help'; root.className = 'ah-agent';
+  root.innerHTML = `<button id="assimilis-help-open" type="button" aria-haspopup="dialog" aria-controls="assimilis-help-window" aria-expanded="false" title="Drag to move · click to chat">Chat</button>
+   <section id="assimilis-help-window" role="dialog" aria-labelledby="assimilis-help-heading" hidden>
+    <header><div id="assimilis-help-move" tabindex="0" role="button" aria-label="Move chat window: drag or use arrow keys" title="Drag to move · Arrow keys also move the window"><h2 id="assimilis-help-heading">Assimilis</h2><p>Drag to move · resize from the corner</p></div>
+     <a id="assimilis-help-full" href="${OWNER_CHAT}" target="_blank" rel="noopener noreferrer" title="Open the full chat in a new tab">Full chat</a>
+     <button id="assimilis-help-close" type="button" aria-label="Close chat">Close</button></header>
+    <iframe id="assimilis-help-frame" title="Assimilis chat"></iframe>
+   </section>`;
+  document.body.append(root);
+  const get = id => document.getElementById('assimilis-help-' + id);
+  const win = get('window'), open = get('open'), frame = get('frame');
+  // In the native workspace the button lives in the titlebar so it never covers the composer.
+  const dock = () => {
+   const toolbar = document.querySelector('.app-titlebar .as-presence-toolbar');
+   if (!toolbar) return false;
+   root.classList.add('ah-docked'); toolbar.append(root); return true;
+  };
+  if (!dock()) {
+   const observer = new MutationObserver(() => { if (dock()) observer.disconnect(); });
+   observer.observe(document.body, {childList:true, subtree:true});
+   setTimeout(() => observer.disconnect(), 15000);
+  }
+  draggable(open, open);
+  draggable(get('move'), win);
+  function fitViewport() {
+   if (open.classList.contains('ah-dragged') && !root.classList.contains('ah-docked')) {const r = open.getBoundingClientRect(); positionAt(open, r.left, r.top);}
+   if (!win.hidden) {
+    const b = bounds();
+    win.style.maxHeight = Math.max(0, b.bottom - b.top) + 'px';
+    win.style.maxWidth = Math.max(0, b.right - b.left) + 'px';
+    const r = win.getBoundingClientRect(); positionAt(win, r.left, r.top);
+   }
+  }
+  window.addEventListener('resize', fitViewport);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitViewport);
+  let opening = false;
+  function hide() { win.hidden = true; open.setAttribute('aria-expanded', 'false'); open.focus({preventScroll:true}); }
+  async function show() {
+   if (opening) return;
+   if (!win.hidden) { hide(); return; }
+   opening = true;
+   try {
+    // Clients and staff keep their own workspace; it cannot be embedded, so it opens in a tab.
+    if (!await ownerChatAvailable()) { window.open(ACCOUNT_CHAT, '_blank', 'noopener,noreferrer'); return; }
+    // The chat stays loaded while hidden, so closing and reopening keeps the conversation.
+    if (!frame.getAttribute('src')) frame.src = OWNER_CHAT;
+    win.hidden = false; open.setAttribute('aria-expanded', 'true');
+    fitViewport(); get('move').focus({preventScroll:true});
+   } finally { opening = false; }
+  }
+  open.addEventListener('click', show);
+  get('close').addEventListener('click', hide);
+  win.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); hide(); } });
+ }
+ function init() {
+  if (document.getElementById('assimilis-help-open')) return;
+  const login = /(?:^|\/)(?:assimilis-login|login)(?:\.html)?\/?$/.test(location.pathname);
+  if (login) initGuide(login); else initChat();
  }
  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true}); else init();
 })();

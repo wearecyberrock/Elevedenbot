@@ -36,6 +36,9 @@ async function fixture(options = {}) {
  await page.setRequestInterception(true);
  page.on('request', async req => {
   const url = new URL(req.url());
+  // The signed-in Chat window: owner probe, then the embedded chat page.
+  if(options.withHelp&&url.origin===origin&&url.pathname==='/assimilis/static/assimilis-tools.json')return req.respond({status:200,contentType:'application/json',body:'{"tools":[]}'});
+  if(options.withHelp&&url.origin===origin&&url.pathname==='/assimilis/')return req.respond({status:200,contentType:'text/html',body:'<!doctype html><title>chat</title><main id="real-chat">Chat</main>'});
   if(url.origin!==origin || (!url.pathname.startsWith('/assimilis-api/') && !['/wahgwan','/wahgwan.js','/wahgwan.css','/assimilis-help.css','/assimilis-help.js','/assimilis-login','/favicon.ico'].includes(url.pathname))) {unexpected.push(req.url());return req.abort();}
   if (!url.pathname.startsWith('/assimilis-api/')) return req.continue();
   const body = req.postData() ? JSON.parse(req.postData()) : null;
@@ -223,11 +226,11 @@ test('sales template export downloads only the selected bot business fields',asy
   assert.equal(Object.keys(value.fields).some(k=>/key|token|account|history|conversation/i.test(k)),false);assert.equal(calls.filter(c=>c.method==='POST').length,0);
  }finally{await page.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
-test('composed mobile shell with the production help widget keeps its dialog bounded and preserves drafts',async()=>{
+test('composed mobile shell with the production Chat window keeps it bounded and preserves drafts',async()=>{
  const {page}=await fixture({accounts:sampleAccounts,bots:sampleBots,withHelp:true});try{
   await page.setViewport({width:320,height:700});await ready(page);await page.select('#account-select','a');await page.select('#bot-select','bot-a');await page.type('#draft','Preserve this customer reply');
   await page.waitForSelector('#assimilis-help-open');await page.click('#assimilis-help-open');
-  assert.equal(await page.$eval('#assimilis-help-dialog',e=>e.open),true);assert.equal(await page.$eval('#assimilis-help-dialog',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}),true);
+  await page.waitForSelector('#assimilis-help-window:not([hidden])');assert.equal(await page.$eval('#assimilis-help-window',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}),true);
   await page.click('#assimilis-help-close');assert.equal(await page.$eval('#draft',e=>e.value),'Preserve this customer reply');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  }finally{await page.close();}
 });
