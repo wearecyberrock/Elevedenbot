@@ -58,8 +58,10 @@
       "id": "chappa",
       "name": "Chappa",
       "icon": "CH",
-      "desc": "Defensive security & authorized OSINT",
-      "status": "queued"
+      "desc": "Chappa mode \u00b7 OSINT (God's Red Eye), Blue (Sekki), Red (Malgent, not made)",
+      "status": "preview",
+      "label": "owner \u00b7 mode",
+      "action": "chappa"
     },
     {
       "id": "quantgent",

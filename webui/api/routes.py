@@ -17364,6 +17364,10 @@ def handle_get(handler, parsed) -> bool:
 
     if parsed.path == "/api/assimilis/live-map":
         return _handle_live_map(handler)
+    if parsed.path == "/api/assimilis/chappa/sekki":
+        # Chappa mode, Blue side: Sekki's last saved check (read-only; never runs a scan).
+        from api import chappa
+        return j(handler, chappa.sekki_status())
 
     if parsed.path == "/api/assimilis/devices":
         return _handle_devices_get(handler)
