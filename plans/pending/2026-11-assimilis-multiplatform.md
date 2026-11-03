@@ -1,7 +1,8 @@
 # Assimilis multiplatform plan: one codebase, abilities switched on per platform
 
 Written 2026-11-03 at Shakir's request, for a later pickup by any agent. Status: **future plan, not started.**
-Revised the same day with two of Shakir's decisions: **no server needed** and **Assimilis is a full fork of Hermes**.
+Revised the same day with Shakir's decisions: **no server needed**, **Assimilis is a full fork of Hermes, named
+Assimilis Engine**, **connecting is one button**, **local AI is the final aim**, and **no rewrite of what exists**.
 Order Shakir chose: **desktop first, then phone.** Related plans: `2026-11-assimilis-device-app.md` (pairing is
 live; its Windows installer and Android app phases fold into Phases 6 and 9 here) and
 `2026-11-assimilis-notes-silverbullet.md` (Assimilis Notes, note language, live map: done).
@@ -10,6 +11,13 @@ live; its Windows installer and Android app phases fold into Phases 6 and 9 here
 **Local first: Assimilis must work fully on a desktop with no server at all** (Shakir: a server is an extra
 cost; without one it should still work well). A server is an optional extra ability, never a requirement.
 
+**Local AI is the final aim** (Shakir: "a must"): Assimilis runs on a model on the user's own machine with no
+paid model at all. Cloud models (ChatGPT sign-in, API keys) stay available as an option, never a requirement.
+
+**Connecting is one button.** The same download installs anywhere. Nothing connects until the user presses
+Connect: phone to computer, or computer to server. Installing on a server and pressing the server button turns
+the server abilities on, with nothing else to set up.
+
 One Assimilis codebase that runs anywhere. The same code starts on a server, a desktop or (as a client) a phone;
 what differs is which **abilities** are switched on. Putting it on a server turns on the server abilities
 (many users, always on, client agents); installing it on a desktop turns on the desktop abilities (one user,
@@ -17,14 +25,18 @@ local files and commands, offline); a phone turns on the phone abilities (notifi
 talks to a desktop or server for everything else.
 
 ## The model (from the 2026-11-03 conversation)
-- The AI models (ChatGPT via openai-codex, API keys) are the **brain**.
+- The AI models are the **brain**: a local model is the goal; ChatGPT (openai-codex) and API keys are options.
 - Assimilis is the **harness**: Hermes plus the Assimilis layer (memory, notes, note language, HES, Wha Gwan,
   persona, skills). The harness can only act on the machine it runs on, so "agent work on hardware" means the
   harness (or its tool layer) runs on that device.
 - **Assimilis is a full fork of Hermes, not a layer on top** (Shakir, 2026-11-03: "I want it to change the
-  whole thing to itself"). The harness becomes Assimilis's own code: the custom memory moves into the core
-  where Hermes's memory lives (not a plugin), AssimilisParallel and the note language become core features, and
-  anything in Hermes can be changed, renamed or removed. Starting again from official Hermes is ruled out.
+  whole thing to itself"). The fork is named **Assimilis Engine** (command `assimilis-engine`; spelling to
+  confirm at pickup). Anything in it can be changed, renamed or removed. Starting again from official Hermes is
+  ruled out.
+- **No rewrite of what exists** (Shakir: "we too far in"). The custom memory, AssimilisParallel and the note
+  language keep working where they are today (controlplane modules and the memory plugin). **From now on, new
+  Assimilis changes go straight into the engine's own code.** An existing part moves into the engine only when
+  real work on it is happening anyway, never as a move for its own sake.
 - Hermes Agent is MIT (Nous Research): forking, renaming and redistributing are allowed as long as its copyright
   and licence notice stay in the fork. It already runs natively on Windows, Mac and Linux and has a desktop app
   (`apps/desktop`), which the fork keeps as a starting point.
@@ -52,7 +64,8 @@ confirmed) and chosen by a profile (`ASSIMILIS_PROFILE=server|desktop|phone`) pl
 
 | Ability | server | desktop | phone |
 |---|---|---|---|
-| chat (Hermes harness + Assimilis app) | on | on | client of desktop/server |
+| chat (Assimilis Engine + Assimilis app) | on | on | client of desktop/server |
+| local_models (models on this machine; the final aim) | on | on | uses the connected desktop/server |
 | memory (facts, recall, note language) | on | on | via desktop/server |
 | notes (Assimilis Notes, offline) | on | on | PWA / client |
 | hes | on | on | client |
@@ -63,6 +76,13 @@ confirmed) and chosen by a profile (`ASSIMILIS_PROFILE=server|desktop|phone`) pl
 | multi_tenant (accounts, client workspaces, AssimilisParallel, owner gate) | on | off | off |
 | phone_tools (notifications, camera, location, Shortcuts, files picked) | off | off | on |
 | connect (sign in to another Assimilis: desktop to server, phone to either) | on (accepts) | optional, off by default | on |
+
+**Switches and the Connect button.** Every ability is a switch in Settings, with sensible defaults per platform.
+Two buttons do the rest:
+- **Connect**: pairs this install with another one (phone to computer, computer to server). Off until pressed;
+  pressing it shows a code or QR to approve on the other side; one press on either side disconnects.
+- **Server mode**: on an install that sits on a server, one press turns on the server abilities
+  (multi_tenant, always-on WhatsApp, accepting connections) and sets up the services and web address it needs.
 
 **Platform adapters** hide the Linux-only wiring behind small interfaces, each with a server implementation that
 wraps today's code unchanged and a desktop implementation:
@@ -84,15 +104,14 @@ Every desktop phase is verified with **no server reachable** (network off, or th
 - Needs: a Windows PC (and a Mac) or approved GitHub Actions runners (see questions).
 - Blocked by: none.
 
-### Phase 0.5: Make the Hermes fork Assimilis's own core (Size: L, split at pickup)
-- One home for the harness: `eden-agent` (the live copy) becomes the Assimilis core in the repo, renamed
-  (package, CLI command, config folder, branding) with Nous Research's MIT notice kept.
-- Move the custom memory into the core's memory code (today `controlplane/assimilis_memory.py`, `memory_*.py`,
-  `notes_recall.py`, `note_language.py` and `hermes_plugins/assimilis`), replacing Hermes's built-in memory
-  as the default, not a plugin. Same for the note language and the parallel runner where it fits.
-- Record in a `FORK.md` which upstream Hermes release the fork started from and how upstream fixes are picked.
-- Verified when: the live server runs on the renamed core with no behaviour change (all suites, live map,
-  self chat answers, memory recall), and the plugin path is gone.
+### Phase 0.5: Make the fork Assimilis Engine (Size: M)
+- One home for the harness: `eden-agent` (the live copy) becomes **Assimilis Engine** in the repo, renamed
+  (package, `assimilis-engine` command, config folder, branding) with Nous Research's MIT notice kept.
+- Rename only: the memory plugin, controlplane memory, note language and AssimilisParallel keep working as they
+  are (no rewrite). A `FORK.md` records the upstream release the fork started from, how upstream fixes are
+  picked, and the rule that new Assimilis features go into the engine code.
+- Verified when: the live server runs on the renamed engine with no behaviour change (all suites, live map,
+  self chat answers, memory recall through the existing plugin).
 - Blocked by: 0.
 
 ### Phase 1: Abilities manifest and profile switch (Size: M)
@@ -135,11 +154,14 @@ Every desktop phase is verified with **no server reachable** (network off, or th
 - Verified when: a clean Windows machine installs, runs Phases 3-5 checks, updates, and uninstalls cleanly.
 - Blocked by: 3 (4 and 5 for a full release).
 
-### Phase 7: Optional connected mode, only for those who run a server (Size: M)
-- Not needed to use Assimilis. For someone who chooses to run a server too, a desktop can sign in to it: memory over an authenticated HTTPS API, notes pairing through
-  the existing Devices page, HES shared. The server keeps WhatsApp always-on while the desktop is off.
-- Verified when: a fact kept on desktop is recalled on the server and back; turning the desktop off leaves the
-  server's WhatsApp answering.
+### Phase 7: The Connect and Server mode buttons (Size: M)
+- Not needed to use Assimilis. **Connect** pairs a computer with a server (and later a phone with a computer):
+  memory over an authenticated connection, notes pairing through the existing Devices page, HES shared.
+  **Server mode** turns a server install's server abilities on with one press. The server then keeps WhatsApp
+  always-on while the desktop is off.
+- Verified when: from a fresh server install, one press of Server mode and one press of Connect on the desktop
+  link them; a fact kept on desktop is recalled on the server and back; turning the desktop off leaves the
+  server's WhatsApp answering; one press disconnects and the desktop keeps working alone.
 - Blocked by: 3.
 
 ### Phase 8: Device tools with approvals (Size: M)
@@ -150,13 +172,23 @@ Every desktop phase is verified with **no server reachable** (network off, or th
 - Blocked by: 3 (7 for server-to-desktop requests).
 
 ### Phase 9: Phone (Size: L, split at pickup)
-- Android first, then iPhone: the app is a client of **your own desktop** by default (or of a server, if you run
-  one): sign in, chat, notes, HES, plus phone abilities (notifications, camera, location, files picked, Shortcuts/Siri on iPhone). Folds in device-app
+- Android first, then iPhone: the app connects to **your own computer** with the Connect button (or to a server,
+  if you run one): chat, notes, HES, plus phone abilities (notifications, camera, location, files picked, Shortcuts/Siri on iPhone). Folds in device-app
   Phase 3 (Syncthing on Android) for offline notes.
 - Verified when: from the phone, a chat, a note edit and a HES log reach the desktop or server, and a
   notification arrives for a due(...) reminder.
 - Reaching the desktop from outside the home network without a server needs a decision at pickup (see questions).
-- Blocked by: 3 (7 only when a server is used).
+- Blocked by: 3 and 7 (the Connect button).
+
+### Phase 10: Local AI, the final aim (Size: L, split at pickup)
+- Assimilis Engine runs a model on the user's own machine (a local runtime such as llama.cpp or Ollama, chosen
+  at pickup), with a model picker that suggests what the machine can run, downloads it once and checks it.
+- Tool use, memory recall and the note language must work on the local model, not only chat.
+- Cloud models stay as an option; with local AI chosen, nothing leaves the machine.
+- Can start any time after Phase 3, alongside the other phases.
+- Verified when: with the network off, a chat on a local model answers, keeps a `remember(...)` fact, recalls
+  a note and runs an approved tool; quality is checked against a fixed set of tasks recorded in this plan.
+- Blocked by: 3.
 
 ## Decision log
 | Decision | Chosen | Why |
@@ -165,6 +197,10 @@ Every desktop phase is verified with **no server reachable** (network off, or th
 | Order | Desktop first, phone after | Shakir's choice; phones cannot host the harness |
 | Hermes | **Full fork**: Assimilis owns and changes the harness code itself (memory in the core, not a plugin) | Shakir's decision 2026-11-03; full customisation matters more than easy upstream updates |
 | Server | **Optional**; the desktop works fully without one | Shakir's decision 2026-11-03: no extra server cost |
+| Fork name | **Assimilis Engine** (`assimilis-engine`) | Shakir's answer 2026-11-03 ("assimlisengine"); spelling confirmed at pickup |
+| Connecting | **Off until a button is pressed**: Connect (phone to computer, computer to server) and Server mode | Shakir's answer 2026-11-03: download, click a button, it works |
+| Models | **Local AI is the final aim**; cloud models optional | Shakir: "local ai is a must" |
+| Existing memory, parallel, note language | **Stay where they are; no rewrite.** New changes go into the engine code | Shakir: rewriting now is wasteful, "we too far in" |
 | WhatsApp on desktop | Runs while the computer is on; catches up when it comes back | Follows from no-server; a server keeps it always-on only for those who run one |
 | Server behaviour during the work | Unchanged until a phase says otherwise | The live server serves Shakir and clients |
 | Agent actions on a device | Only with that device owner's approval, logged, with an off switch | Remote command execution is the riskiest ability |
@@ -174,10 +210,11 @@ Every desktop phase is verified with **no server reachable** (network off, or th
 2. Code signing: buy a Windows signing certificate (and an Apple developer account, $99/yr) or ship unsigned first?
 3. App window: Hermes Desktop's window with Assimilis branding, or the Assimilis app (WebUI) in a desktop shell?
 4. ~~WhatsApp when the desktop is off~~: answered 2026-11-03, desktop only, no server needed.
-4b. The phone outside home without a server: a peer-to-peer link (for example a Tailscale-style tunnel or
+4b. The phone outside home without a server (the Connect button is the answer at home): a peer-to-peer link (for example a Tailscale-style tunnel or
     Syncthing's relays), or phone features only on the home network?
-4c. Fork name: what are the renamed CLI command and config folder called (e.g. `assimilis`, `~/.assimilis`)?
-4d. Optional local models (Ollama or similar) so it can run with no paid model at all?
+4c. ~~Fork name~~: answered 2026-11-03, Assimilis Engine (`assimilis-engine`); confirm the exact spelling.
+4d. ~~Local models~~: answered 2026-11-03, a must; Phase 10.
+4e. Local AI: which runtime (llama.cpp, Ollama or another) and which minimum computer (RAM, graphics card)?
 5. Models for other users: bring their own (ChatGPT sign-in or keys), or you provide them?
 6. Distribution: a download page on elevedenbot.tech, stores later?
 7. Licence for others: the repo is PolyForm Noncommercial; confirm the terms for people who download it, and
@@ -185,7 +222,8 @@ Every desktop phase is verified with **no server reachable** (network off, or th
 
 ## Not yet specified
 - Phase 0: fog until Hermes Desktop has been tried on Windows and Mac.
-- Phase 0.5: which parts of Hermes's own memory to keep, replace or delete; read at pickup.
+- Phase 10: fog until the runtime and the minimum computer are chosen; then test which local models handle tool
+  use and memory well enough.
 - Phase 2: the exact interfaces; designed twice at pickup (smallest interface vs most flexible) and compared.
 - Phase 9: iPhone limits on background work and Shortcuts, researched at pickup.
 
@@ -194,6 +232,9 @@ Every desktop phase is verified with **no server reachable** (network off, or th
   their licences; tests per phase; the live server unchanged until a phase says so; deploys through
   `controlplane/deploy_live.sh` from main.
 - Always: the desktop works with no server reachable; the fork keeps Nous Research's MIT notice.
+- Always: new Assimilis features go into the Assimilis Engine code; connecting stays off until the user presses
+  Connect; local AI keeps working with the network off.
+- Never: rewrite the existing memory, AssimilisParallel or note language into the engine just to move them.
 - Never: depend on a server for any desktop feature; open a desktop's services to the network;
   run an action on someone's device without their approval; buy certificates or accounts, run CI builds or
   publish releases without Shakir's approval; send secrets to a device.
@@ -202,7 +243,7 @@ Every desktop phase is verified with **no server reachable** (network off, or th
 | Phase | Status |
 |---|---|
 | 0 Spike | not started (needs answers to questions 1 and 3) |
-| 0.5 Fork core | not started |
+| 0.5 Assimilis Engine | not started |
 | 1 Abilities | not started |
 | 2 Adapters | not started |
 | 3 Desktop core | not started |
@@ -212,3 +253,4 @@ Every desktop phase is verified with **no server reachable** (network off, or th
 | 7 Connected mode | not started |
 | 8 Device tools | not started |
 | 9 Phone | not started |
+| 10 Local AI | not started |
