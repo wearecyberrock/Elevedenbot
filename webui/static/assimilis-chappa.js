@@ -48,6 +48,7 @@
     return d && !isNaN(d) ? d.toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit'}) : 'unknown';
   }
 
+  // ---- Sekki console (Blue side) -------------------------------------------------------------
   const api = path => new URL('api/assimilis/chappa/sekki' + path, document.baseURI);
   async function getSekki() {
     try {
@@ -57,122 +58,340 @@
   }
   async function postSekki(op, payload) {
     try {
-      const r = await fetch(api('/' + op), {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
+      const r = await fetch(api('/' + op), {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload || {})});
       const data = await r.json().catch(() => null);
       return data || {ok: false, error: 'No answer (' + r.status + ')'};
     } catch (e) { return {ok: false, error: 'Could not reach Sekki'}; }
   }
   const OPEN = s => s !== 'resolved' && s !== 'closed';
+  const SEV = ['critical', 'high', 'medium', 'low'];
+  const MODE_LABEL = {limited: 'Limited', full: 'Full tools', control: 'Full control'};
+  const MODE_HELP = {
+    limited: 'Sekki reasons only over its case details. Nothing on the server is touched.',
+    full: 'Sekki may look around the server with your normal tools, read-only. Risky commands are refused.',
+    control: 'Every command may run, including changes. Sekki logs what it ran. Ends on its own when the time is up.'
+  };
+  function pill(text, kind, value) { const p = el('span', 'sk-pill sk-' + kind); p.dataset.v = value || text; p.textContent = text; return p; }
+  function clock(iso) {
+    const d = iso ? new Date(iso.endsWith('Z') || /[+-]\d\d:\d\d$/.test(iso) ? iso : iso + 'Z') : null;
+    return d && !isNaN(d) ? d.toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}) : '\u2014';
+  }
+  const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return 'your time'; } };
+  function utcToLocal(hhmm) { const [h, m] = hhmm.split(':').map(Number); const d = new Date(); d.setUTCHours(h, m, 0, 0); return d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); }
+  function localToUtc(hhmm) { const [h, m] = hhmm.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
 
-  function toolsSwitch(data, rerender) {
-    const box = el('div', 'as-sekki-tools');
-    box.append(el('span', 'as-sekki-label', 'Triage tools'));
-    for (const [mode, label] of [['limited', 'Limited'], ['full', 'Full tools']]) {
-      const b = el('button', 'as-sekki-mode', label); b.type = 'button';
-      b.setAttribute('aria-pressed', String(data.tools_mode === mode));
-      b.addEventListener('click', async () => {
-        if (data.tools_mode === mode) return;
-        if (mode === 'full' && !window.confirm('Full tools lets Sekki\u2019s AI triage use your normal Assimilis tools (terminal, files, web) to investigate this server.\n\nHermes still asks before risky commands, Sekki tells it not to change anything, and AI text is never run as a fix.\n\nTurn on full tools?')) return;
-        b.disabled = true;
-        const out = await postSekki('mode', {mode});
-        if (!out.ok) window.alert('Not changed: ' + (out.error || 'unknown error'));
-        rerender();
-      });
-      box.append(b);
-    }
-    box.append(el('span', 'as-chappa-note', data.tools_mode === 'full'
-      ? 'Full: triage may look around the server (read-only).'
-      : 'Limited: triage reasons only over the case details.'));
-    return box;
+  function fontsOnce() {
+    if (document.getElementById('as-chappa-fonts')) return;
+    const l = document.createElement('link'); l.id = 'as-chappa-fonts'; l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap';
+    document.head.append(l);
   }
 
-  function caseCard(c, rerender) {
-    const card = el('article', 'as-sekki-case'); card.dataset.case = c.case_id; card.dataset.status = c.status;
-    const head = el('header');
-    const sev = el('span', 'as-sekki-sev', c.priority); sev.dataset.sev = c.priority;
-    head.append(el('strong', null, c.case_id + ' \u00b7 ' + c.title), sev, el('span', 'as-sekki-status', c.status.replace('_', ' ')));
-    card.append(head);
-    if (c.mitre && c.mitre.length) card.append(el('p', 'as-sekki-mitre', 'MITRE ATT&CK: ' + c.mitre.map(m => m.id + ' ' + m.name + (m.tactic ? ' (' + m.tactic + ')' : '')).join(' \u00b7 ')));
-    const list = el('ul', 'as-chappa-findings');
-    for (const f of c.findings) {
-      const li = el('li', null, f.title + ' \u2014 ' + f.severity + (f.status !== 'new' ? ' \u00b7 ' + (f.status === 'noise' ? 'expected' : f.status) : ''));
-      li.dataset.status = f.status; list.append(li);
+  async function blueDetail(body, view) {
+    fontsOnce();
+    view.classList.add('sk-console');
+    const ui = {tab: 'cases', selected: null, data: null, poll: null};
+    const toast = el('div', 'sk-toast'); toast.setAttribute('role', 'status'); toast.setAttribute('aria-live', 'polite');
+    const say = (text, bad) => { toast.textContent = text; toast.dataset.bad = bad ? '1' : ''; toast.classList.add('sk-show'); clearTimeout(toast._t); toast._t = setTimeout(() => toast.classList.remove('sk-show'), 5000); };
+    const strip = el('section', 'sk-strip'); strip.setAttribute('aria-label', 'Sekki status');
+    const tabs = el('nav', 'sk-tabs'); tabs.setAttribute('aria-label', 'Sekki sections');
+    const pane = el('div', 'sk-pane');
+    body.append(strip, tabs, pane, toast);
+    for (const [id, label] of [['cases', 'Cases'], ['ask', 'Ask Sekki'], ['settings', 'Schedule & access']]) {
+      const t = el('button', 'sk-tab', label); t.type = 'button'; t.dataset.tab = id;
+      t.addEventListener('click', () => { ui.tab = id; draw(); });
+      tabs.append(t);
     }
-    card.append(list);
-    const t = c.triage;
-    if (t && t.summary) {
-      const tri = el('div', 'as-sekki-triage');
-      tri.append(el('strong', null, 'Assimilis triage: ' + t.verdict + (t.mode === 'full' ? ' (full tools)' : '')), el('p', null, t.summary));
-      if (t.risk) tri.append(el('p', 'as-chappa-note', 'Risk: ' + t.risk));
-      if (t.advice && t.advice.length) { const ul = el('ul'); t.advice.forEach(a => ul.append(el('li', null, a))); tri.append(ul); }
-      card.append(tri);
-    } else if (OPEN(c.status)) {
-      card.append(el('p', 'as-chappa-note', 'Waiting for Assimilis triage (it runs with the next check).'));
-    }
-    const fixes = el('div', 'as-sekki-fixes');
-    for (const a of c.actions) {
-      if (a.status === 'proposed' && OPEN(c.status)) {
-        const b = el('button', 'as-sekki-approve', 'Approve: ' + a.label); b.type = 'button'; b.dataset.action = a.id;
-        b.addEventListener('click', async () => {
-          const what = a.commands.length ? 'Sekki will run exactly:\n\n' + a.commands.map(x => x.join(' ')).join('\n') + (a.kind === 'enable_firewall' ? '\n\n(Rebuilt from your Baseline note at the moment you approve.)' : '')
-            : 'This records your decision in the Sekki Baseline note and teaches Assimilis memory (undo on the Memory page).';
-          if (!window.confirm(a.label + '\n\n' + what + '\n\nApprove?')) return;
-          b.disabled = true; b.textContent = 'Working\u2026';
-          const out = await postSekki('apply', {action_id: a.id});
-          if (!out.ok) window.alert('Not done: ' + (out.error || out.result || 'unknown error'));
-          rerender();
-        });
-        fixes.append(b);
-      } else if (a.status !== 'proposed') {
-        fixes.append(el('p', 'as-chappa-note', a.label + ': ' + a.status + (a.status === 'failed' && a.result ? ' (' + a.result.slice(-120) + ')' : '')));
-      }
-    }
-    if (OPEN(c.status)) {
-      const d = el('button', 'as-sekki-dismiss', 'Dismiss case'); d.type = 'button';
-      d.addEventListener('click', async () => {
-        const reason = window.prompt('Dismiss ' + c.case_id + ' without fixing it? Its findings stay quiet until they change.\n\nReason (optional):', '');
-        if (reason === null) return;
-        d.disabled = true;
-        const out = await postSekki('dismiss', {case_id: c.case_id, reason});
-        if (!out.ok) window.alert('Not dismissed: ' + (out.error || 'unknown error'));
-        rerender();
-      });
-      fixes.append(d);
-    }
-    card.append(fixes);
-    return card;
-  }
 
-  async function blueDetail(body) {
-    body.append(el('p', null, 'Sekki is Chappa\u2019s SOC agent, built on the Vigil SOC engine. Each server check becomes findings and cases with MITRE ATT&CK techniques; Assimilis triages them using your memory and notes, and proposes fixes that run only when you approve.'));
-    const live = el('div', 'as-sekki-live'); body.append(live);
-    const render = async () => {
+    async function refresh(quiet) {
       const data = await getSekki();
       if (!body.isConnected) return;
-      live.replaceChildren();
-      if (!data) { live.append(el('p', 'as-chappa-warn', 'Sekki is not reachable right now.')); return; }
-      live.append(el('p', 'as-chappa-note', (data.available ? 'Last check ' + when(data.at) : 'No check yet') + (data.next ? ' \u00b7 next ' + when(data.next) : '') + ' \u00b7 WhatsApp only for urgent findings.'));
-      if (!data.engine) {
-        live.append(el('p', 'as-chappa-warn', 'The Sekki engine is not installed here; showing the plain check.'));
-        const list = el('ul', 'as-chappa-findings'); (data.found || []).forEach(f => list.append(el('li', null, f))); live.append(list);
-        return;
-      }
-      live.append(toolsSwitch(data, render));
-      const open = data.cases.filter(c => OPEN(c.status)), done = data.cases.filter(c => !OPEN(c.status));
-      live.append(el('h4', null, open.length ? open.length + (open.length === 1 ? ' open case' : ' open cases') : 'No open cases'));
-      open.forEach(c => live.append(caseCard(c, render)));
-      if (!open.length) live.append(el('p', 'as-chappa-ok', 'All clear.'));
+      if (!data) { if (!quiet) say('Sekki is not reachable right now.', true); ui.data = ui.data || null; }
+      else ui.data = data;
+      // A refresh never wipes a confirmation the owner is reading; only the status strip updates then.
+      if (quiet && pane.querySelector('.sk-confirm') && ui.data && ui.data.engine) drawStrip(ui.data); else draw();
+      const busy = data && (data.requests || []).some(r => r.status === 'queued' || r.status === 'running');
+      clearTimeout(ui.poll);
+      if (busy || ui.waitCheck) ui.poll = setTimeout(() => refresh(true), 3000);
+      if (ui.waitCheck && data && data.at && data.at !== ui.waitCheck) { ui.waitCheck = null; say('Check finished.'); }
+    }
+
+    function drawStrip(d) {
+      strip.replaceChildren();
+      const open = d.cases.filter(c => OPEN(c.status));
+      const posture = el('div', 'sk-posture');
+      posture.append(el('span', 'sk-k', 'Open cases'), el('strong', 'sk-big', String(open.length)));
+      const sevs = el('div', 'sk-sevs');
+      for (const s of SEV) { const n = open.filter(c => c.priority === s).length; if (n) sevs.append(pill(n + ' ' + s, 'sev', s)); }
+      if (!open.length) sevs.append(pill('all clear', 'state', 'resolved'));
+      posture.append(sevs);
+      const checks = el('div', 'sk-checks');
+      checks.append(el('span', 'sk-k', 'Checks'), el('span', null, 'Last ' + clock(d.at) + ' \u00b7 next ' + clock(d.next)));
+      const run = el('button', 'sk-btn', ui.waitCheck ? 'Checking\u2026' : 'Run check now'); run.type = 'button'; run.disabled = !!ui.waitCheck;
+      run.addEventListener('click', async () => {
+        const out = await postSekki('check');
+        if (!out.ok) return say('Could not start a check: ' + (out.error || 'unknown error'), true);
+        ui.waitCheck = d.at || 'none'; say('Check running. Results appear here in about a minute.'); refresh(true);
+      });
+      checks.append(run);
+      const who = el('div', 'sk-who');
+      const mode = d.tools_mode || 'limited';
+      who.append(el('span', 'sk-k', 'Sekki may'), pill(MODE_LABEL[mode] + (mode === 'control' ? (d.control_until ? ' until ' + clock(d.control_until) : ' (no end)') : ''), 'mode', mode));
+      who.append(el('span', 'sk-model', 'Model: ' + ((d.model && d.model.name) || 'Assimilis default')));
+      strip.append(posture, checks, who);
+    }
+
+    function drawCases(d) {
+      const wrap = el('div', 'sk-split');
+      const queue = el('aside', 'sk-queue'); queue.setAttribute('aria-label', 'Case queue');
+      const open = d.cases.filter(c => OPEN(c.status)), done = d.cases.filter(c => !OPEN(c.status));
+      const order = c => SEV.indexOf(c.priority);
+      open.sort((a, b) => order(a) - order(b));
+      if (!ui.selected || !d.cases.some(c => c.case_id === ui.selected)) ui.selected = (open[0] || done[0] || {}).case_id || null;
+      const row = c => {
+        const b = el('button', 'sk-row'); b.type = 'button'; b.dataset.case = c.case_id;
+        b.setAttribute('aria-current', String(c.case_id === ui.selected));
+        const top = el('span', 'sk-row-top'); top.append(el('span', 'sk-id', c.case_id), pill(c.priority, 'sev', c.priority));
+        b.append(top, el('span', 'sk-row-title', c.title), el('span', 'sk-row-meta', c.findings.filter(f => f.status === 'new').length + ' open \u00b7 ' + c.status.replace('_', ' ')));
+        b.addEventListener('click', () => { ui.selected = c.case_id; draw(); if (matchMedia('(max-width: 979px)').matches) wrap.querySelector('.sk-inspect')?.scrollIntoView({block: 'start'}); });
+        return b;
+      };
+      queue.append(el('h4', 'sk-h', open.length ? 'Open \u00b7 ' + open.length : 'No open cases'));
+      open.forEach(c => queue.append(row(c)));
+      if (!open.length) queue.append(el('p', 'sk-empty', 'All clear. Sekki will raise a case if a check finds something.'));
       if (done.length) {
-        const more = el('details', 'as-sekki-closed'); more.append(el('summary', null, 'Resolved and closed (' + done.length + ')'));
-        done.forEach(c => more.append(caseCard(c, render))); live.append(more);
+        const more = el('details', 'sk-done'); more.append(el('summary', null, 'Resolved and closed \u00b7 ' + done.length));
+        done.forEach(c => more.append(row(c))); queue.append(more);
       }
-      live.append(el('p', 'as-chappa-note', 'Cases are also in your notes: Security/Sekki. Edit Security/Sekki/Baseline to tell Sekki what is normal.'));
-    };
-    await render();
+      const c = d.cases.find(x => x.case_id === ui.selected);
+      wrap.append(queue, c ? inspector(c) : el('section', 'sk-inspect sk-empty', 'No case selected.'));
+      return wrap;
+    }
+
+    function confirmPanel(title, lines, okLabel, danger, onOk, extra) {
+      const p = el('div', 'sk-confirm' + (danger ? ' sk-danger' : ''));
+      p.setAttribute('role', 'alertdialog'); p.setAttribute('aria-label', title);
+      p.append(el('strong', null, title));
+      for (const l of lines) p.append(typeof l === 'string' ? el('p', null, l) : l);
+      if (extra) p.append(extra);
+      const row = el('div', 'sk-actions');
+      const ok = el('button', 'sk-btn ' + (danger ? 'sk-btn-danger' : 'sk-btn-primary'), okLabel); ok.type = 'button';
+      const no = el('button', 'sk-btn', 'Cancel'); no.type = 'button';
+      no.addEventListener('click', () => p.remove());
+      ok.addEventListener('click', async () => { ok.disabled = no.disabled = true; ok.textContent = 'Working\u2026'; await onOk(); });
+      row.append(ok, no); p.append(row);
+      setTimeout(() => ok.focus(), 0);
+      return p;
+    }
+
+    function inspector(c) {
+      const s = el('section', 'sk-inspect'); s.setAttribute('aria-label', 'Case ' + c.case_id);
+      const head = el('header', 'sk-ihead');
+      const h = el('h3', null, c.title);
+      const meta = el('div', 'sk-imeta');
+      meta.append(el('span', 'sk-id', c.case_id), pill(c.priority, 'sev', c.priority), pill(c.status.replace('_', ' '), 'state', c.status), el('span', 'sk-dim', 'Opened ' + clock(c.created_at) + ' \u00b7 updated ' + clock(c.updated_at)));
+      head.append(h, meta); s.append(head);
+      if (c.mitre && c.mitre.length) {
+        const m = el('div', 'sk-mitre'); m.append(el('span', 'sk-k', 'MITRE ATT&CK'));
+        c.mitre.forEach(t => { const chip = el('span', 'sk-chip'); chip.append(el('b', null, t.id), document.createTextNode(' ' + t.name + (t.tactic ? ' \u00b7 ' + t.tactic : ''))); m.append(chip); });
+        s.append(m);
+      }
+      const ft = el('div', 'sk-block'); ft.append(el('h4', 'sk-h', 'Findings \u00b7 ' + c.findings.length));
+      const list = el('ul', 'sk-findings');
+      c.findings.forEach(f => {
+        const li = el('li'); li.dataset.status = f.status;
+        const top = el('div', 'sk-f-top'); top.append(el('span', 'sk-f-title', f.title), pill(f.severity, 'sev', f.severity));
+        if (f.status !== 'new') top.append(pill(f.status === 'noise' ? 'expected' : f.status, 'state', f.status));
+        li.append(top, el('p', 'sk-dim', f.description)); list.append(li);
+      });
+      ft.append(list); s.append(ft);
+      const t = c.triage, tb = el('div', 'sk-block sk-triage');
+      tb.append(el('h4', 'sk-h', 'Assimilis triage'));
+      if (t && t.summary) {
+        const v = el('div', 'sk-verdictrow'); v.append(pill(t.verdict, 'verdict', t.verdict), el('span', 'sk-dim', (MODE_LABEL[t.mode] || t.mode || '') + (t.recalled ? ' \u00b7 used your memory' : '') + (t.at ? ' \u00b7 ' + clock(t.at) : '')));
+        tb.append(v, el('p', 'sk-lead', t.summary));
+        if (t.risk) tb.append(el('p', 'sk-risk', t.risk));
+        if (t.advice && t.advice.length) { const ol = el('ol', 'sk-advice'); t.advice.forEach(a => ol.append(el('li', null, a))); tb.append(ol); }
+        if (t.unanswered) tb.append(el('p', 'sk-dim', 'Not settled: ' + t.unanswered));
+      } else {
+        tb.append(el('p', 'sk-dim', OPEN(c.status) ? 'Waiting: triage runs after the next check.' : 'No triage for this case.'));
+      }
+      s.append(tb);
+      const fx = el('div', 'sk-block'); fx.append(el('h4', 'sk-h', 'Fixes'));
+      const proposed = c.actions.filter(a => a.status === 'proposed' && OPEN(c.status));
+      const slot = el('div', 'sk-slot');
+      const fixes = el('div', 'sk-fixes');
+      proposed.forEach(a => {
+        const b = el('button', 'sk-btn ' + (a.commands.length ? 'sk-btn-primary' : ''), a.label); b.type = 'button'; b.dataset.action = a.id;
+        b.addEventListener('click', () => {
+          slot.replaceChildren();
+          const lines = [];
+          if (a.commands.length) {
+            const pre = el('pre', 'sk-cmd', a.commands.map(x => x.join(' ')).join('\n')); lines.push('Sekki will run exactly:', pre);
+            if (a.kind === 'enable_firewall') lines.push('Rebuilt from your Baseline note at the moment you approve, so expected services stay reachable.');
+          } else lines.push('This records your decision in the Sekki Baseline note and teaches Assimilis memory (undo on the Memory page).');
+          slot.append(confirmPanel(a.label, lines, 'Approve', false, async () => {
+            const out = await postSekki('apply', {action_id: a.id});
+            say(out.ok ? 'Done: ' + a.label : 'Not done: ' + (out.error || out.result || 'unknown error'), !out.ok);
+            refresh(true);
+          }));
+        });
+        fixes.append(b);
+      });
+      if (!proposed.length) fixes.append(el('p', 'sk-dim', OPEN(c.status) ? 'No fix to approve. Ask Sekki for help in the Ask tab.' : 'Nothing waiting.'));
+      fx.append(fixes, slot);
+      c.actions.filter(a => a.status !== 'proposed').forEach(a => {
+        const p = el('p', 'sk-done-action'); p.append(pill(a.status, 'state', a.status), document.createTextNode(' ' + a.label));
+        if (a.status === 'failed' && a.result) p.append(el('span', 'sk-dim', ' \u2014 ' + a.result.slice(-160)));
+        fx.append(p);
+      });
+      if (OPEN(c.status)) {
+        const d = el('button', 'sk-btn sk-btn-ghost', 'Dismiss case\u2026'); d.type = 'button';
+        d.addEventListener('click', () => {
+          slot.replaceChildren();
+          const reason = el('input', 'sk-input'); reason.placeholder = 'Reason (optional), e.g. test server'; reason.maxLength = 200; reason.setAttribute('aria-label', 'Reason');
+          slot.append(confirmPanel('Dismiss ' + c.case_id + ' without fixing it?', ['Its findings stay quiet until they change. This cannot be undone from here.'], 'Dismiss case', true, async () => {
+            const out = await postSekki('dismiss', {case_id: c.case_id, reason: reason.value});
+            say(out.ok ? c.case_id + ' dismissed.' : 'Not dismissed: ' + (out.error || 'unknown error'), !out.ok);
+            refresh(true);
+          }, reason));
+        });
+        fx.append(d);
+      }
+      s.append(fx);
+      if (c.timeline && c.timeline.length) {
+        const h = el('details', 'sk-block sk-history'); h.append(el('summary', 'sk-h', 'History \u00b7 ' + c.timeline.length));
+        const ol = el('ol', 'sk-timeline');
+        c.timeline.slice().reverse().slice(0, 30).forEach(e => { const li = el('li'); li.append(el('time', 'sk-dim', clock(e.at)), el('span', null, e.event)); ol.append(li); });
+        h.append(ol); s.append(h);
+      }
+      return s;
+    }
+
+    function drawAsk(d) {
+      const s = el('div', 'sk-ask');
+      const form = el('form', 'sk-askform');
+      const ta = el('textarea', 'sk-input'); ta.rows = 3; ta.maxLength = 2000; ta.setAttribute('aria-label', 'Ask Sekki');
+      ta.placeholder = 'e.g. Who signed in over SSH today?  \u00b7  Is CUPS needed on this server?  \u00b7  Turn on the firewall but keep Syncthing working';
+      ta.value = ui.draft || ''; ta.addEventListener('input', () => { ui.draft = ta.value; });
+      const row = el('div', 'sk-actions');
+      const mode = d.tools_mode || 'limited';
+      const go = el('button', 'sk-btn sk-btn-primary', 'Ask Sekki'); go.type = 'submit';
+      row.append(go, pill('Runs in ' + MODE_LABEL[mode], 'mode', mode), el('span', 'sk-dim', MODE_HELP[mode]));
+      form.append(ta, row);
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (!ta.value.trim()) return say('Tell Sekki what to do.', true);
+        go.disabled = true;
+        const out = await postSekki('ask', {text: ta.value});
+        go.disabled = false;
+        if (!out.ok) return say('Not sent: ' + (out.error || 'unknown error'), true);
+        ui.draft = ''; say('Sekki is on it.'); refresh(true);
+      });
+      s.append(form, el('p', 'sk-dim', 'You can also text Assimilis on WhatsApp: \u201cuse Sekki to \u2026\u201d. Those requests show here too.'));
+      const reqs = d.requests || [];
+      s.append(el('h4', 'sk-h', 'Activity'));
+      if (!reqs.length) s.append(el('p', 'sk-empty', 'Nothing yet. Requests, mode changes and schedule changes are logged here.'));
+      const ol = el('ol', 'sk-feed');
+      reqs.forEach(r => {
+        const li = el('li'); li.dataset.status = r.status;
+        const top = el('div', 'sk-feed-top');
+        top.append(pill(r.status, 'state', r.status), el('span', 'sk-dim', (r.source === 'whatsapp' ? 'WhatsApp' : r.source === 'page' ? 'This page' : r.source === 'owner' ? 'You' : r.source) + ' \u00b7 ' + (MODE_LABEL[r.mode] || r.mode) + (r.model ? ' \u00b7 ' + r.model : '') + ' \u00b7 ' + clock(r.created_at)));
+        li.append(top, el('p', 'sk-q', r.text));
+        if (r.answer) li.append(el('pre', 'sk-answer', r.answer));
+        else if (r.status === 'running' || r.status === 'queued') li.append(el('p', 'sk-dim', 'Working\u2026'));
+        ol.append(li);
+      });
+      s.append(ol);
+      return s;
+    }
+
+    function drawSettings(d) {
+      const s = el('div', 'sk-settings');
+      const mode = d.tools_mode || 'limited';
+      const m = el('section', 'sk-block'); m.append(el('h4', 'sk-h', 'What Sekki may do'));
+      const seg = el('div', 'sk-seg'); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', 'Sekki mode');
+      const slot = el('div', 'sk-slot');
+      for (const id of ['limited', 'full', 'control']) {
+        const b = el('button', 'sk-segbtn'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(mode === id)); b.dataset.mode = id;
+        b.append(el('strong', null, MODE_LABEL[id]), el('span', null, MODE_HELP[id]));
+        b.addEventListener('click', () => {
+          slot.replaceChildren();
+          if (id === mode && id !== 'control') return;
+          if (id === 'control') {
+            const pick = el('div', 'sk-seg sk-hours'); let hours = 1;
+            [[1, '1 hour'], [24, '24 hours'], [0, 'Until I turn it off']].forEach(([h, label]) => {
+              const hb = el('button', 'sk-segbtn sk-small', label); hb.type = 'button'; hb.setAttribute('aria-pressed', String(h === hours));
+              hb.addEventListener('click', () => { hours = h; pick.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === hb))); });
+              pick.append(hb);
+            });
+            slot.append(confirmPanel('Turn on full control?', [
+              'Sekki\u2019s AI may run any command on this server, including changes, when it triages or when you ask it to act (here or by text).',
+              'It is told never to lock out SSH or the website, and every request is logged in Activity. It switches back to Limited when the time ends.'],
+              'Turn on full control', true, async () => {
+                const out = await postSekki('mode', {mode: 'control', hours});
+                say(out.ok ? 'Full control is on.' : 'Not changed: ' + (out.error || 'unknown error'), !out.ok); refresh(true);
+              }, pick));
+            return;
+          }
+          (async () => { const out = await postSekki('mode', {mode: id}); say(out.ok ? 'Sekki now runs in ' + MODE_LABEL[id] + '.' : 'Not changed: ' + (out.error || 'unknown error'), !out.ok); refresh(true); })();
+        });
+        seg.append(b);
+      }
+      m.append(seg, slot);
+      if (mode === 'control') m.append(el('p', 'sk-warnline', 'Full control is on' + (d.control_until ? ' until ' + clock(d.control_until) : ' with no end time') + '. Pick Limited to end it now.'));
+      m.append(el('p', 'sk-dim', 'Model: ' + ((d.model && d.model.name) || 'Assimilis default') + '. Sekki uses whatever model Assimilis has selected as default.'));
+      const sch = el('section', 'sk-block'); sch.append(el('h4', 'sk-h', 'When Sekki checks'));
+      let times = (d.schedule || []).slice();
+      const chips = el('div', 'sk-times');
+      const drawTimes = () => {
+        chips.replaceChildren();
+        times.slice().sort().forEach(t => {
+          const c = el('span', 'sk-time'); c.append(el('b', null, utcToLocal(t)), el('span', 'sk-dim', t + ' UTC'));
+          const x = el('button', 'sk-x', '\u00d7'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + utcToLocal(t));
+          x.addEventListener('click', () => { times = times.filter(v => v !== t); drawTimes(); });
+          c.append(x); chips.append(c);
+        });
+        if (!times.length) chips.append(el('span', 'sk-dim', 'Add at least one time.'));
+      };
+      drawTimes();
+      const add = el('div', 'sk-actions');
+      const input = el('input', 'sk-input sk-timeinput'); input.type = 'time'; input.value = '09:00'; input.setAttribute('aria-label', 'Check time in your time');
+      const addb = el('button', 'sk-btn', 'Add time'); addb.type = 'button';
+      addb.addEventListener('click', () => { if (!input.value) return; const u = localToUtc(input.value); if (!times.includes(u) && times.length < 8) times.push(u); drawTimes(); });
+      const save = el('button', 'sk-btn sk-btn-primary', 'Save check times'); save.type = 'button';
+      save.addEventListener('click', async () => {
+        if (!times.length) return say('Add at least one time.', true);
+        save.disabled = true; const out = await postSekki('schedule', {times}); save.disabled = false;
+        say(out.ok ? 'Check times saved.' : 'Not saved: ' + (out.error || 'unknown error'), !out.ok); refresh(true);
+      });
+      add.append(input, addb, save);
+      sch.append(el('p', 'sk-dim', 'Times in your time zone (' + tz() + '). Up to 8 a day. WhatsApp only hears about urgent findings.'), chips, add);
+      const nb = el('section', 'sk-block'); nb.append(el('h4', 'sk-h', 'Notes and memory'));
+      nb.append(el('p', null, 'Every case is also a note in Security/Sekki, synced to your phone. Edit Security/Sekki/Baseline to tell Sekki what is normal (expected ports and services). Pressing \u201cExpected\u201d on a finding updates that note and teaches Assimilis memory.'));
+      s.append(m, sch, nb);
+      return s;
+    }
+
+    function draw() {
+      const d = ui.data;
+      tabs.querySelectorAll('.sk-tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === ui.tab)));
+      if (!d) { strip.replaceChildren(); pane.replaceChildren(el('p', 'sk-empty sk-bad', 'Sekki is not reachable right now. Try again in a moment.')); return; }
+      if (!d.engine) {
+        strip.replaceChildren(); const list = el('ul', 'sk-findings'); (d.found || []).forEach(f => list.append(el('li', null, f)));
+        pane.replaceChildren(el('p', 'sk-bad', 'The Sekki engine is not installed here; showing the plain check.'), list); return;
+      }
+      drawStrip(d);
+      const keep = pane.querySelector('textarea') === document.activeElement;
+      pane.replaceChildren(ui.tab === 'ask' ? drawAsk(d) : ui.tab === 'settings' ? drawSettings(d) : drawCases(d));
+      if (keep) pane.querySelector('textarea')?.focus();
+    }
+    await refresh();
   }
 
   function detail(state, side) {
     state.stage.hidden = true;
+    state.pop.classList.add('as-chappa-inside');  // the big title shrinks to a header while a side is open
     const view = el('section', 'as-chappa-detail as-chappa-' + side.id);
     view.setAttribute('aria-labelledby', 'as-chappa-detail-title');
     const back = el('button', 'as-chappa-back', '\u2190 Chappa mode'); back.type = 'button';
@@ -185,10 +404,10 @@
         el('p', 'as-chappa-warn', 'Not running yet. It still lives in the old Eden app, which is off. It moves into Assimilis next.'),
         el('p', 'as-chappa-note', 'Every case will record why it is allowed (yourself, your business, or a client with written permission). No case, no lookup.'));
     } else if (side.id === 'blue') {
-      blueDetail(body);
+      blueDetail(body, view);
     }
     back.addEventListener('click', () => {
-      view.remove(); state.stage.hidden = false;
+      view.remove(); state.stage.hidden = false; state.pop.classList.remove('as-chappa-inside');
       state.pop.querySelector('.as-chappa-card[data-side="' + side.id + '"]')?.focus();
     });
     state.pop.querySelector('.as-chappa-frame').append(view);

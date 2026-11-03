@@ -19881,7 +19881,8 @@ def handle_post(handler, parsed) -> bool:
     if parsed.path == "/api/assimilis/library/install-skill":
         return _handle_library_skill_install(handler, body)
 
-    if parsed.path in ("/api/assimilis/chappa/sekki/apply", "/api/assimilis/chappa/sekki/dismiss", "/api/assimilis/chappa/sekki/mode"):
+    if parsed.path in ("/api/assimilis/chappa/sekki/apply", "/api/assimilis/chappa/sekki/dismiss", "/api/assimilis/chappa/sekki/mode",
+                       "/api/assimilis/chappa/sekki/schedule", "/api/assimilis/chappa/sekki/ask", "/api/assimilis/chappa/sekki/check"):
         # Chappa mode, Blue side: owner decisions on Sekki's cases (fixed values only; Sekki re-checks every fix).
         from api import chappa
         return j(handler, chappa.sekki_post(parsed.path.rsplit("/", 1)[-1], body))

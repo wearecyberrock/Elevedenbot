@@ -88,6 +88,7 @@ def open_db(path: Path | None = None) -> sa.Engine:
     with engine.begin() as conn:
         conn.exec_driver_sql('PRAGMA journal_mode=WAL')
     Base.metadata.create_all(engine, tables=[Base.metadata.tables[n] for n in VIGIL_TABLES])
+    from . import control  # noqa: F401  registers Sekki's request log table
     sekki_meta.create_all(engine)
     try:
         os.chmod(path, 0o600)

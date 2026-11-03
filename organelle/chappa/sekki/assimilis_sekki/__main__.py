@@ -1,18 +1,35 @@
-"""Assimilis Sekki command line (JSON in, JSON out). Run with the Sekki venv as root:
+"""Assimilis Sekki command line (JSON out; `ask` prints Sekki's answer as text). Run as root, e.g. via
+/usr/local/sbin/assimilis-sekki:
 
-  python -m assimilis_sekki ingest < report.json      record a server check (used by assimilis-sekki-check)
-  python -m assimilis_sekki cases                      every Sekki case as JSON (used by the Chappa page)
-  python -m assimilis_sekki apply ACTION_ID            carry out one approved fix
-  python -m assimilis_sekki dismiss CASE_ID [REASON]   close a case without fixing it
-  python -m assimilis_sekki mode [limited|full]        show or set the triage tools switch
-  python -m assimilis_sekki triage                     triage open cases now
+  assimilis-sekki ask "check who signed in over SSH today"   ask Sekki (waits; used by texts to Assimilis)
+  assimilis-sekki check                                       run the server check now
+  assimilis-sekki cases                                       cases, mode, model, schedule and recent requests
+  assimilis-sekki apply ACTION_ID | dismiss CASE_ID [REASON]  owner decisions on fixes and cases
+  assimilis-sekki mode [limited|full|control HOURS]           show or set what Sekki may do (HOURS: 1, 24, 0=until off)
+  assimilis-sekki schedule [HH:MM ...]                        show or set check times (UTC)
+  assimilis-sekki ingest < report.json                        record a server check (used by the check timer)
+  assimilis-sekki triage | ask-bg TEXT | run-request ID       background work for the Chappa page
 """
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
+from pathlib import Path
 
-from . import core, store, triage
+from . import control, core, store
+
+
+def out(result) -> int:
+    print(json.dumps(result, default=str))
+    return 0 if not isinstance(result, dict) or result.get('ok', True) else 1
+
+
+def overview(engine) -> dict:
+    mode = control.get_mode(engine)
+    return dict(cases=core.cases(engine), tools_mode=mode['mode'], control_until=mode['until'], model=control.model(),
+                schedule=control.get_schedule(engine), requests=control.recent(engine))
 
 
 def main(argv=None) -> int:
@@ -21,44 +38,60 @@ def main(argv=None) -> int:
         print(__doc__)
         return 2
     command, rest = argv[0], argv[1:]
+    engine = store.open_db()
     if command == 'cases':  # read-only: no lock, so the page never waits behind a running check
-        engine = store.open_db()
-        print(json.dumps(dict(cases=core.cases(engine), tools_mode=store.get_setting(engine, 'tools_mode', 'limited')), default=str))
-        return 0
+        return out(overview(engine))
     if command == 'ingest':
         raw = sys.stdin.read()
         report = json.loads(raw) if raw.strip() else {}
         with core.locked():
-            engine = store.open_db()
             result = core.ingest(report if isinstance(report, dict) else {}, engine, run_triage=False)
         # Triage takes minutes; it runs outside the lock so approvals on the page are never blocked.
         result['triaged'] = core.triage_open(engine)
         core.write_notes(engine)
-        print(json.dumps(result, default=str))
-        return 0
-    with core.locked():
-        engine = store.open_db()
-        if command == 'apply' and len(rest) == 1 and rest[0].isdigit():
-            result = core.apply(int(rest[0]), engine)
-        elif command == 'dismiss' and rest:
-            result = core.dismiss(rest[0], ' '.join(rest[1:]), engine)
-        elif command == 'mode':
-            if rest:
-                if rest[0] not in triage.MODES:
-                    print(json.dumps(dict(ok=False, error='mode must be limited or full')))
-                    return 2
-                store.set_setting(engine, 'tools_mode', rest[0])
-            result = dict(ok=True, tools_mode=store.get_setting(engine, 'tools_mode', 'limited'))
-        elif command == 'triage':
-            result = None
-        else:
-            print(__doc__)
-            return 2
-    if result is None:  # triage, outside the lock
+        return out(result)
+    if command == 'check':
+        result = control.run_check(engine)
+        result['triaged'] = core.triage_open(engine)
+        core.write_notes(engine)
+        return out(result)
+    if command == 'triage':
         result = dict(ok=True, triaged=core.triage_open(engine))
         core.write_notes(engine)
-    print(json.dumps(result, default=str))
-    return 0 if result.get('ok', True) else 1
+        return out(result)
+    if command == 'ask' and rest:
+        source = 'cli'
+        if rest[0] == '--source' and len(rest) > 2:
+            source, rest = rest[1], rest[2:]
+        queued = control.queue(engine, ' '.join(rest), source)
+        if not queued['ok']:
+            return out(queued)
+        result = control.run_request(engine, queued['id'])
+        print(result['answer'])
+        return 0 if result['ok'] else 1
+    if command == 'ask-bg' and rest:
+        queued = control.queue(engine, ' '.join(rest), 'page')
+        if queued['ok']:  # detached, so the page returns at once and polls the request log
+            subprocess.Popen([sys.executable, '-m', 'assimilis_sekki', 'run-request', str(queued['id'])],
+                             cwd=str(Path(__file__).resolve().parents[1]), stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, env=os.environ.copy())
+        return out(queued)
+    if command == 'run-request' and len(rest) == 1 and rest[0].isdigit():
+        return out(control.run_request(engine, int(rest[0])))
+    if command == 'mode':
+        if not rest:
+            return out(dict(ok=True, **control.get_mode(engine)))
+        hours = int(rest[1]) if len(rest) > 1 and rest[1].isdigit() else None
+        return out(control.set_mode(engine, rest[0], hours))
+    if command == 'schedule':
+        return out(control.set_schedule(engine, rest) if rest else dict(ok=True, schedule=control.get_schedule(engine)))
+    with core.locked():
+        if command == 'apply' and len(rest) == 1 and rest[0].isdigit():
+            return out(core.apply(int(rest[0]), engine))
+        if command == 'dismiss' and rest:
+            return out(core.dismiss(rest[0], ' '.join(rest[1:]), engine))
+    print(__doc__)
+    return 2
 
 
 if __name__ == '__main__':

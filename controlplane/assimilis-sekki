@@ -1,0 +1,6 @@
+#!/bin/sh
+# Assimilis Sekki command (Chappa's SOC agent). Installed as /usr/local/sbin/assimilis-sekki.
+#   assimilis-sekki ask "..." | check | cases | mode | schedule | apply N | dismiss SK-0001   (see --help)
+cd /opt/assimilis/organelle/chappa/sekki || exit 1
+export HOME="${HOME:-/root}" PATH="/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+exec /opt/assimilis-sekki/venv/bin/python -m assimilis_sekki "$@"

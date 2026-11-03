@@ -1,10 +1,8 @@
 """Sekki triage: Vigil's investigation playbook, run by Assimilis Engine (Hermes) on the owner's model.
 
-Tools mode (a switch on Sekki's page, stored in the Sekki database):
-  limited (default): Hermes gets only its to-do tool, so triage reasons over the case text it is given.
-  full: Hermes gets the owner's normal tools (terminal, files, web) to investigate. It still runs without
-        --yolo, so Hermes's own approval check blocks dangerous commands, and the prompt forbids changes.
-Either way triage only advises: Sekki never executes AI text. Fixes come from rules.py and need approval.
+Tools mode (a switch on Sekki's page; see control.py): limited (to-do tool only), full (normal tools, no
+--yolo) or control (every command may run, --yolo). Triage itself only investigates in every mode; changes
+happen when the owner approves a fix or asks Sekki to act while full control is on.
 """
 from __future__ import annotations
 
@@ -16,11 +14,10 @@ import tempfile
 from pathlib import Path
 
 from . import ENGINE
+from .control import MODES, hermes_argv
 
 PLAYBOOK = ENGINE / 'services' / 'agent' / 'eval' / 'investigate.playbook.yaml'
-HERMES = os.environ.get('ASSIMILIS_SEKKI_HERMES', 'hermes')
 TIMEOUT = 170
-MODES = ('limited', 'full')
 
 
 def playbook() -> str:
@@ -36,7 +33,7 @@ def prompt(case: dict, recalled: str, mode: str) -> str:
     findings = '\n'.join('- %s (%s): %s Evidence: %s' % (f['title'], f['severity'], f['description'],
                                                         json.dumps(f.get('evidence') or {})[:600]) for f in case['findings'])
     tools = ('You may use your tools to look at this server (read-only: logs, status, configuration). '
-             'Do not change, install, stop, delete or restart anything.' if mode == 'full'
+             'Do not change, install, stop, delete or restart anything.' if mode in ('full', 'control')
              else 'You have no tools: reason only from the details below.')
     return '\n'.join([
         'You are Sekki, the security (SOC) analyst inside Assimilis, the owner\'s own agent. Never call yourself '
@@ -73,9 +70,7 @@ def parse(text: str) -> dict | None:
 def run(case: dict, recalled: str, mode: str = 'limited', runner=subprocess.run) -> dict | None:
     """Triage one case; None when the engine did not answer usefully."""
     mode = mode if mode in MODES else 'limited'
-    argv = [HERMES, '-z', prompt(case, recalled, mode)]
-    if mode == 'limited':
-        argv += ['-t', 'todo']
+    argv = hermes_argv(prompt(case, recalled, mode), mode)
     with tempfile.TemporaryDirectory(prefix='sekki-triage-') as workdir:  # no AGENTS.md or rules from a repo
         try:
             done = runner(argv, capture_output=True, text=True, timeout=TIMEOUT, cwd=workdir, stdin=subprocess.DEVNULL)

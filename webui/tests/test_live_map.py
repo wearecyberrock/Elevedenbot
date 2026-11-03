@@ -49,8 +49,9 @@ def test_a_quiet_healthy_server(monkeypatch, tmp_path):
     nodes = by_id(data)
     assert nodes['assimilis']['state'] == 'ok' and nodes['assimilis']['doing'] == 'All quiet'
     assert nodes['front:nginx']['state'] == 'ok' and nodes['front:nginx']['doing'] == 'Running, quiet'
-    assert nodes['security:sekki-morning']['state'] == 'idle' and '17:00' in nodes['security:sekki-morning']['doing']
-    assert nodes['security:sekki-morning']['parent'] == 'security', 'Sekki checks sit under Security (Chappa), not HES'
+    assert nodes['security:sekki']['state'] == 'idle' and '17:00' in nodes['security:sekki']['doing']
+    assert nodes['security:sekki']['parent'] == 'security', 'Sekki checks sit under Security (Chappa), not HES'
+    assert live_map._timer_service('assimilis-sekki.timer') == 'assimilis-sekki@scheduled.service'
     assert not any(n.startswith('hes:') and 'sekki' in (nodes[n]['label'] + n).lower() for n in nodes)
     assert live_map._timer_service('assimilis-sekki-night.timer') == 'assimilis-sekki@night.service'
     assert live_map._timer_service('assimilis-hes-gmail.timer') == 'assimilis-hes-gmail.service'

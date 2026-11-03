@@ -16,11 +16,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 LAST = Path('/var/lib/assimilis-sekki/last.json')
-TIMERS = ('assimilis-sekki-morning.timer', 'assimilis-sekki-midday.timer', 'assimilis-sekki-night.timer')
+TIMERS = ('assimilis-sekki.timer', 'assimilis-sekki-morning.timer', 'assimilis-sekki-midday.timer', 'assimilis-sekki-night.timer')
 MAX_FINDINGS = 20
 SEKKI_PY = os.environ.get('ASSIMILIS_SEKKI_PYTHON', '/opt/assimilis-sekki/venv/bin/python')
 SEKKI_DIR = os.environ.get('ASSIMILIS_SEKKI_DIR', str(Path(__file__).resolve().parents[2] / 'organelle' / 'chappa' / 'sekki'))
 CASE_ID = re.compile(r'^SK-[0-9]{4}$')
+TIME = re.compile(r'^([01][0-9]|2[0-3]):[0-5][0-9]$')
 
 
 def _iso(systemd_time: str) -> str | None:
@@ -77,7 +78,24 @@ def sekki_overview() -> dict:
     status['engine'] = data is not None
     status['cases'] = (data or {}).get('cases') or []
     status['tools_mode'] = (data or {}).get('tools_mode') or 'limited'
+    for key in ('control_until', 'model', 'schedule', 'requests'):
+        status[key] = (data or {}).get(key)
+    status['requests'] = status['requests'] or []
     return status
+
+
+def _background(*args: str) -> bool:
+    """Start a Sekki command detached (a check or a request), so the page returns at once and polls."""
+    if not Path(SEKKI_PY).exists():
+        return False
+    env = dict(os.environ, HOME=os.environ.get('HOME') or '/root',
+               PATH='/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin')
+    try:
+        subprocess.Popen([SEKKI_PY, '-m', 'assimilis_sekki', *args], cwd=SEKKI_DIR, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, env=env)
+        return True
+    except OSError:
+        return False
 
 
 def sekki_post(op: str, body: dict) -> dict:
@@ -94,10 +112,24 @@ def sekki_post(op: str, body: dict) -> dict:
             return {'ok': False, 'error': 'case_id must look like SK-0001'}
         result = _sekki('dismiss', case, *([reason[:200]] if reason.strip() else []))
     elif op == 'mode':
-        mode = body.get('mode')
-        if mode not in ('limited', 'full'):
-            return {'ok': False, 'error': 'mode must be limited or full'}
-        result = _sekki('mode', mode)
+        mode, hours = body.get('mode'), body.get('hours')
+        if mode not in ('limited', 'full', 'control'):
+            return {'ok': False, 'error': 'mode must be limited, full or control'}
+        if mode == 'control' and hours not in (1, 24, 0):
+            return {'ok': False, 'error': 'full control needs hours: 1, 24 or 0'}
+        result = _sekki('mode', mode, *([str(hours)] if mode == 'control' else []))
+    elif op == 'schedule':
+        times = body.get('times')
+        if not isinstance(times, list) or not 1 <= len(times) <= 8 or not all(isinstance(t, str) and TIME.match(t) for t in times):
+            return {'ok': False, 'error': 'times must be 1 to 8 values like 06:30 (UTC)'}
+        result = _sekki('schedule', *times)
+    elif op == 'ask':
+        text = body.get('text')
+        if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+            return {'ok': False, 'error': 'Tell Sekki what to do (up to 2000 characters).'}
+        result = _sekki('ask-bg', text.strip())
+    elif op == 'check':
+        result = {'ok': _background('check')}
     else:
         return {'ok': False, 'error': 'unknown action'}
     return result if isinstance(result, dict) else {'ok': False, 'error': 'Sekki did not answer'}

@@ -43,12 +43,18 @@ def test_owner_decisions_pass_only_fixed_values_to_sekki(monkeypatch):
     assert chappa.sekki_post('apply', {'action_id': 7}) == {'ok': True}
     assert chappa.sekki_post('dismiss', {'case_id': 'SK-0001', 'reason': 'test box'}) == {'ok': True}
     assert chappa.sekki_post('mode', {'mode': 'full'}) == {'ok': True}
-    assert seen == [('apply', '7'), ('dismiss', 'SK-0001', 'test box'), ('mode', 'full')]
+    assert chappa.sekki_post('mode', {'mode': 'control', 'hours': 24}) == {'ok': True}
+    assert chappa.sekki_post('schedule', {'times': ['06:00', '18:30']}) == {'ok': True}
+    assert chappa.sekki_post('ask', {'text': '  who signed in today?  '}) == {'ok': True}
+    assert seen == [('apply', '7'), ('dismiss', 'SK-0001', 'test box'), ('mode', 'full'), ('mode', 'control', '24'),
+                    ('schedule', '06:00', '18:30'), ('ask-bg', 'who signed in today?')]
     for op, body in (('apply', {'action_id': '7; rm -rf /'}), ('apply', {'action_id': True}), ('apply', {}),
                      ('dismiss', {'case_id': 'SK-1; id'}), ('dismiss', {'case_id': '--help'}), ('mode', {'mode': 'yolo'}),
+                     ('mode', {'mode': 'control'}), ('mode', {'mode': 'control', 'hours': 5}), ('schedule', {'times': ['6pm']}),
+                     ('schedule', {'times': []}), ('ask', {'text': ''}), ('ask', {'text': 'x' * 2001}),
                      ('run', {'cmd': 'id'})):
         assert chappa.sekki_post(op, body)['ok'] is False, (op, body)
-    assert len(seen) == 3, 'nothing invalid reaches Sekki'
+    assert len(seen) == 6, 'nothing invalid reaches Sekki'
 
 
 def test_overview_adds_cases_and_switch_and_survives_a_missing_engine(tmp_path, monkeypatch):

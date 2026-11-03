@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from assimilis_sekki import core, notes, rules, store, triage  # noqa: E402
+from assimilis_sekki import control, core, notes, rules, store, triage  # noqa: E402
 
 SYNC = 'udp UNCONN 0 0 *:22000 *:* users:(("syncthing",pid=1,fd=3))'
 
@@ -170,5 +170,72 @@ def test_cli_cases_json(env, monkeypatch, capsys):
     assert cli.main(['cases']) == 0
     data = json.loads(capsys.readouterr().out)
     assert data['tools_mode'] == 'limited' and len(data['cases']) == 2
-    assert cli.main(['mode', 'full']) == 0 and json.loads(capsys.readouterr().out)['tools_mode'] == 'full'
-    assert cli.main(['mode', 'yolo']) == 2
+    assert cli.main(['mode', 'full']) == 0 and json.loads(capsys.readouterr().out)['mode'] == 'full'
+    assert cli.main(['mode', 'yolo']) == 1
+
+
+def test_modes_full_control_needs_a_time_limit_and_falls_back_when_it_ends(env):
+    e = env['engine']
+    assert control.get_mode(e) == {'mode': 'limited', 'until': None}
+    assert control.set_mode(e, 'control')['ok'] is False, 'full control needs hours'
+    assert control.set_mode(e, 'control', 5)['ok'] is False
+    on = control.set_mode(e, 'control', 1)
+    assert on['mode'] == 'control' and on['until']
+    store.set_setting(e, 'control_until', '2000-01-01T00:00:00')
+    assert control.get_mode(e) == {'mode': 'limited', 'until': None}
+    assert any('Full control ended' in r['text'] for r in control.recent(e))
+    assert control.set_mode(e, 'control', 0)['until'] is None, 'until turned off'
+
+
+def test_only_full_control_drops_hermes_approvals():
+    assert control.hermes_argv('p', 'limited')[-2:] == ['-t', 'todo']
+    assert control.hermes_argv('p', 'full') == ['hermes', '-z', 'p']
+    assert control.hermes_argv('p', 'control')[-1] == '--yolo'
+
+
+def test_schedule_writes_one_timer_and_retires_the_fixed_three(env, tmp_path, monkeypatch):
+    monkeypatch.setattr(control, 'SYSTEMD_DIR', tmp_path)
+    ran = []
+    out = control.set_schedule(env['engine'], ['18:30', '06:00', '06:00'], runner=lambda a, **k: ran.append(a))
+    assert out == {'ok': True, 'schedule': ['06:00', '18:30']}
+    timer = (tmp_path / 'assimilis-sekki.timer').read_text()
+    assert 'OnCalendar=*-*-* 06:00:00 UTC' in timer and 'OnCalendar=*-*-* 18:30:00 UTC' in timer
+    assert 'Unit=assimilis-sekki@scheduled.service' in timer
+    assert ran[0][:3] == ['systemctl', 'disable', '--now'] and 'assimilis-sekki-morning.timer' in ran[0]
+    assert ['systemctl', 'enable', '--now', 'assimilis-sekki.timer'] in ran
+    assert control.get_schedule(env['engine']) == ['06:00', '18:30']
+    for bad in (['25:00'], [], ['6:00'], ['06:00; rm -rf /'], ['00:00'] * 9 + ['01:00']):
+        assert control.set_schedule(env['engine'], bad, runner=lambda a, **k: None)['ok'] is False, bad
+
+
+def test_ask_sekki_uses_cases_memory_and_the_mode_and_logs_everything(env):
+    e = env['engine']
+    core.ingest(report(), e, env['vault'], run_triage=False)
+    seen = []
+    fake = lambda argv, **k: (seen.append(argv) or subprocess.CompletedProcess(argv, 0, 'Two cases are open.\n', ''))
+    q = control.queue(e, 'what is open right now?', 'whatsapp')
+    result = control.run_request(e, q['id'], runner=fake)
+    assert result['ok'] and result['answer'] == 'Two cases are open.'
+    prompt = seen[0][2]
+    assert 'what is open right now?' in prompt and 'SK-0001 Firewall is off' in prompt
+    assert 'Syncthing syncs notes.' in prompt and 'You have no tools' in prompt and seen[0][-2:] == ['-t', 'todo']
+    logged = control.recent(e)[0]
+    assert logged['status'] == 'done' and logged['source'] == 'whatsapp' and logged['mode'] == 'limited'
+    assert control.queue(e, '   ', 'page')['ok'] is False
+
+
+def test_a_request_never_runs_with_more_power_than_sekki_has_now(env):
+    e = env['engine']
+    control.set_mode(e, 'control', 1)
+    q = control.queue(e, 'enable the firewall', 'page')
+    assert q['mode'] == 'control'
+    control.set_mode(e, 'limited')
+    seen = []
+    control.run_request(e, q['id'], runner=lambda argv, **k: (seen.append(argv) or subprocess.CompletedProcess(argv, 0, 'ok', '')))
+    assert '--yolo' not in seen[0] and seen[0][-2:] == ['-t', 'todo']
+    assert control.recent(e)[0]['mode'] == 'limited'
+    control.set_mode(e, 'control', 24)
+    q = control.queue(e, 'turn on the firewall', 'page')
+    seen.clear()
+    control.run_request(e, q['id'], runner=lambda argv, **k: (seen.append(argv) or subprocess.CompletedProcess(argv, 0, 'done', '')))
+    assert seen[0][-1] == '--yolo' and 'FULL CONTROL' in seen[0][2] and 'never lock out SSH' in seen[0][2]

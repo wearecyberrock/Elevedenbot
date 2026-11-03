@@ -1,0 +1,13 @@
+[Unit]
+Description=Assimilis Sekki server checks (02:00, 12:00, 17:00 UTC)
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+OnCalendar=*-*-* 12:00:00 UTC
+OnCalendar=*-*-* 17:00:00 UTC
+Persistent=true
+Unit=assimilis-sekki@scheduled.service
+
+[Install]
+WantedBy=timers.target
+

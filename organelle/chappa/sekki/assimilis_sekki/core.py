@@ -176,7 +176,8 @@ def _triage_key(case: dict) -> str:
 
 def triage_open(engine, runner=None) -> int:
     """Triage open cases whose open findings changed since their last triage (at most a few per run)."""
-    mode = store.get_setting(engine, 'tools_mode', 'limited')
+    from .control import get_mode
+    mode = get_mode(engine)['mode']
     done = 0
     for case in cases(engine):
         if case['status'] in ('resolved', 'closed') or done >= MAX_TRIAGE_PER_RUN:

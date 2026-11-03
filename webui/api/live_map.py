@@ -59,9 +59,7 @@ PARTS = [
     ('hes:data', 'HES data', 'hes', 'store', None, None, 'Your HES stats, calendar and money records.'),
     ('hes:gmail', 'Gmail spending import', 'hes', 'timer', 'assimilis-hes-gmail.timer', None, 'Reads receipts from Gmail into HES money.'),
     ('security', 'Security (Chappa)', None, 'area', None, None, 'Chappa: OSINT (God\'s Red Eye), defence (Sekki) and attack (Malgent, not made).'),
-    ('security:sekki-morning', 'Sekki morning check', 'security', 'timer', 'assimilis-sekki-morning.timer', None, 'Read-only server check at 12:00 UTC; always reports to your WhatsApp.'),
-    ('security:sekki-midday', 'Sekki midday check', 'security', 'timer', 'assimilis-sekki-midday.timer', None, 'Read-only server check at 17:00 UTC; reports only when something changed.'),
-    ('security:sekki-night', 'Sekki night check', 'security', 'timer', 'assimilis-sekki-night.timer', None, 'Read-only server check at 02:00 UTC; reports only when something changed.'),
+    ('security:sekki', 'Sekki checks', 'security', 'timer', 'assimilis-sekki.timer', None, 'Sekki\'s server checks at the times you set in Chappa mode; WhatsApp only for urgent findings.'),
 ]
 
 # Flows verified in the code: from, to, kind, what travels
@@ -226,6 +224,8 @@ def _timer_node(props, service_props):
 
 def _timer_service(timer):
     """The service a timer starts. Sekki's three timers start one templated service (assimilis-sekki@<run>)."""
+    if timer == 'assimilis-sekki.timer':
+        return 'assimilis-sekki@scheduled.service'
     if timer.startswith('assimilis-sekki-') and timer.endswith('.timer'):
         return 'assimilis-sekki@' + timer[len('assimilis-sekki-'):-len('.timer')] + '.service'
     return timer[:-len('.timer')] + '.service' if timer.endswith('.timer') else timer

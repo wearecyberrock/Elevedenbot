@@ -46,11 +46,17 @@ class SekkiCheckTest(unittest.TestCase):
     def test_units_are_named_sekki_and_run_the_sekki_check(self):
         service = (ROOT / 'controlplane' / 'assimilis-sekki@.service').read_text()
         self.assertIn('/usr/local/sbin/assimilis-sekki-check', service)
-        for run, hour in (('morning', '12:00'), ('midday', '17:00'), ('night', '02:00')):
-            timer = (ROOT / 'controlplane' / ('assimilis-sekki-%s.timer' % run)).read_text()
-            self.assertIn('Unit=assimilis-sekki@%s.service' % run, timer)
+        timer = (ROOT / 'controlplane' / 'assimilis-sekki.timer').read_text()
+        self.assertIn('Unit=assimilis-sekki@scheduled.service', timer)
+        for hour in ('02:00', '12:00', '17:00'):
             self.assertIn('OnCalendar=*-*-* %s:00 UTC' % hour, timer)
         self.assertFalse(list((ROOT / 'controlplane').glob('assimilis-vigil*')))
+        self.assertFalse(list((ROOT / 'controlplane').glob('assimilis-sekki-*.timer')), 'one timer holds the owner\'s times')
+        wrapper = (ROOT / 'controlplane' / 'assimilis-sekki').read_text()
+        self.assertIn('-m assimilis_sekki', wrapper)
+        skill = (ROOT / 'controlplane' / 'hermes_skills' / 'sekki' / 'SKILL.md').read_text()
+        self.assertIn('assimilis-sekki ask', skill)
+        self.assertIn('Never raise the mode on your own', skill)
 
     def test_findings_in_plain_words(self):
         module = load_check({})
