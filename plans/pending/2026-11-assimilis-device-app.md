@@ -1,4 +1,6 @@
 # Assimilis device app: install once, notes sync by themselves
+
+> 2026-11-03: superseded in scope by `2026-11-assimilis-multiplatform.md`. Phase 2 (Windows) folds into its Phase 6, Phase 3 (Android) into its Phase 9.
 Asked 2026-11-02: "build the feature in the app icon so the folder creation and Syncthing automatically works and
 all you need is to download the icon". A web app (the current icon) cannot run Syncthing: browsers block raw
 network connections and background writes to a real folder. So: a real app per platform, with Syncthing
