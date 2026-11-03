@@ -50,8 +50,28 @@ async function harness() {
   const send = value => peer.write(JSON.stringify(value) + '\n');
   await until(() => received.find(m => m.type === 'hello'));
   const close = async () => { await link.close(); server.close(); fs.rmSync(dir, {recursive: true, force: true}); };
-  return {link, received, send, clients, close};
+  return {link, received, send, clients, close, dir};
 }
+
+test('account outbound pause blocks sends but retains observation', async () => {
+  const h = await harness();
+  try {
+    h.send({type: 'accounts', accounts: [ACCOUNT]});
+    const client = await until(() => h.clients[0]);
+    client.emit('ready');
+    await until(() => h.received.find(m => m.state === 'connected'));
+    const paused = path.join(h.dir, 'outbound-paused');
+    fs.mkdirSync(paused);
+    fs.writeFileSync(path.join(paused, ACCOUNT), 'operator pause\n');
+    h.send({type: 'send', op: 'pause-test', account: ACCOUNT, to: '18765550100', text: 'must not send'});
+    const result = await until(() => h.received.find(m => m.op === 'pause-test'));
+    assert.equal(result.ok, false);
+    assert.equal(result.definite, true);
+    assert.equal(client.sent.length, 0);
+    client.emit('wahgwan_record', rec('observed', '18765550100', 'still observing', {self: true}));
+    assert.ok(await until(() => h.received.find(m => m.message?.id === 'observed')));
+  } finally { await h.close(); }
+});
 
 test('accounts start a session that reports its QR and connected number', async () => {
   const h = await harness();

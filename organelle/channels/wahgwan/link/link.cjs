@@ -387,6 +387,11 @@ class Link {
   }
 
   async send({account, to, text, image}) {
+    // Operator pause is checked at the last possible boundary, regardless of
+    // which upstream job requested the send. Reading it per send keeps inbound
+    // observation active and makes pause/resume independent of a restart.
+    if (ACCOUNT.test(String(account)) && fs.existsSync(path.join(this.stateDir, 'outbound-paused', account)))
+      return {ok: false, definite: true, error: 'outbound paused for account'};
     const entry = this.clients.get(account);
     if (!entry || !entry.ready) return {ok: false, definite: true, error: 'line not connected'};
     if (!DIGITS.test(String(to)) || typeof text !== 'string' || (!text && !image)) return {ok: false, definite: true, error: 'invalid send'};
