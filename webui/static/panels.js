@@ -12277,7 +12277,10 @@ function _buildProviderCard(p){
       hint.style.color='var(--muted)';
     }
     if(p.id==='openai-codex'){
-      hint.textContent='Connect your own ChatGPT subscription securely in your browser. No API key or server terminal required.';
+      // Only the "not set up" hint changes: a connected card or a sign-in error keeps its real status.
+      if(!p.has_key&&!p.auth_error&&p.key_source!=='config_yaml'){
+        hint.textContent='Connect your own ChatGPT subscription securely in your browser. No API key or server terminal required.';
+      }
       body.appendChild(hint);
       _attachCodexProviderLogin(body,p);
     }else body.appendChild(hint);
