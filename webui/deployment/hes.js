@@ -135,6 +135,16 @@
   const p = Object.fromEntries(f.formatToParts(new Date(epoch * 1000)).map(x => [x.type, x.value]));
   return {date: p.year + '-' + p.month + '-' + p.day, minutes: Number(p.hour) * 60 + Number(p.minute)};
  }
+ // A chip's height in the grid's own coordinates (local wall-clock minutes of its day), so a class from 01:00 to
+ // 04:00 on a daylight-saving day still ends at the 04:00 line. Past midnight it stops at the day's end; when the
+ // end reads earlier than the start (a repeated hour) the elapsed time is used. At least 30 minutes tall.
+ function calSpan(it, day, tz) {
+  if (!it.end) return 30;
+  const end = zoneParts(num(it.end), tz);
+  let endMin = end.date > day ? 24 * 60 : end.minutes;
+  if (endMin <= it._min) endMin = Math.min(24 * 60, it._min + Math.round((num(it.end) - num(it.start)) / 60));
+  return Math.max(30, endMin - it._min);
+ }
  function zoneEpoch(dateStr, minutes, tz) {
   const [y, m, d] = dateStr.split('-').map(Number);
   const guess = Date.UTC(y, m - 1, d, Math.floor(minutes / 60), minutes % 60) / 1000;
@@ -232,7 +242,7 @@
    const items = (byDay[d] || []).sort((a, b) => a._min - b._min);
    const lanes = [];
    for (const it of items) {
-    const len = Math.max(30, it.end ? Math.round((num(it.end) - num(it.start)) / 60) : 30);
+    const len = calSpan(it, d, cal.tz);
     let lane = lanes.findIndex(endMin => endMin <= it._min); if (lane < 0) {lane = lanes.length; lanes.push(0);}
     lanes[lane] = it._min + len; it._lane = lane; it._len = len;
    }

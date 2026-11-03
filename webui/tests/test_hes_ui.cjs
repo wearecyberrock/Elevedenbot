@@ -289,9 +289,11 @@ test('calendar shows the week with honest statuses and logs a tapped slot at its
   assert.match(cls['e-wake'], /passive/, 'a guessed wake is dashed'); assert.doesNotMatch(cls['e-push'], /passive/);
   assert.match(await text(page, '[data-item="m-read"]'), /✕ Read 10 pages/);
   // Tap a past slot today: it logs at that slot's time.
-  const slot = await page.evaluateHandle(() => {const today = document.querySelector('.cal-day.cal-today'); const past = [...today.querySelectorAll('.cal-slot')].filter(b => b.getAttribute('aria-label').startsWith('Log what you did')); return past[past.length - 1];});
+  // (Just after midnight today has no past slot yet, so yesterday's last one is used. The slot is clicked
+  // directly: depending on the hour an item chip can sit on top of it.)
+  const slot = await page.evaluateHandle(() => {const days = [...document.querySelectorAll('.cal-day')]; const i = days.findIndex(d => d.classList.contains('cal-today')); for (const day of [days[i], days[i - 1]]) {const past = day ? [...day.querySelectorAll('.cal-slot')].filter(b => b.getAttribute('aria-label').startsWith('Log what you did')) : []; if (past.length) return past[past.length - 1];} return null;});
   const hour = Number(await slot.evaluate(b => b.dataset.hour));
-  await slot.click();
+  await slot.evaluate(b => b.click());
   await page.waitForSelector('#cal-compose[open]');
   assert.match(await text(page, '#cal-compose-title'), /^Log for /);
   await page.type('#cal-compose-text', 'did 15 pushups');
@@ -312,7 +314,7 @@ test('a future slot becomes a plan, the phone shows a day, and the sheet filters
   assert.equal(await page.$$eval('.cal-dayhead', h => h.length), 1, 'a day on a phone');
   const future = await page.evaluateHandle(() => [...document.querySelectorAll('.cal-day.cal-today .cal-slot')].find(b => b.getAttribute('aria-label').startsWith('Plan something')));
   if (await future.evaluate(b => !!b)) {
-   await future.click(); await page.waitForSelector('#cal-compose[open]');
+   await future.evaluate(b => b.click()); await page.waitForSelector('#cal-compose[open]');
    assert.match(await text(page, '#cal-compose-title'), /^Plan for /);
    await page.type('#cal-compose-text', 'Gym'); await page.select('#cal-compose-length', '90'); await page.click('#cal-compose-ok');
    await page.waitForFunction(() => [...document.querySelectorAll('.cal-item.kind-plan')].some(i => i.textContent.includes('Gym')));
@@ -331,7 +333,7 @@ test('a future slot becomes a plan, the phone shows a day, and the sheet filters
  } finally {await page.close();}
 });
 
-test('rejected calendar plan retains its text and never claims Planned', async()=>{const {page}=await fixture({onboarded:true,planError:true,viewport:{width:390,height:844}});try{await ready(page);await go(page,'calendar');await page.waitForSelector('.cal-slot');await page.click('.cal-next');await page.waitForFunction(()=>!!document.querySelector('.cal-slot[aria-label^="Plan something"]'));await page.click('.cal-slot[aria-label^="Plan something"]');await page.waitForSelector('#cal-compose[open]');await page.type('#cal-compose-text','My rejected plan');await page.click('#cal-compose-ok');await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Plan overlaps a class'));assert.equal(await page.$eval('#cal-compose-text',e=>e.value),'My rejected plan');assert.ok(await page.$('#cal-compose[open]'));assert.ok(!(await text(page,'#toast')).includes('Planned:'));}finally{await page.close();}});
+test('rejected calendar plan retains its text and never claims Planned', async()=>{const {page}=await fixture({onboarded:true,planError:true,viewport:{width:390,height:844}});try{await ready(page);await go(page,'calendar');await page.waitForSelector('.cal-slot');await page.click('.cal-next');await page.waitForFunction(()=>!!document.querySelector('.cal-slot[aria-label^="Plan something"]'));await page.$eval('.cal-slot[aria-label^="Plan something"]',b=>b.click());await page.waitForSelector('#cal-compose[open]');await page.type('#cal-compose-text','My rejected plan');await page.click('#cal-compose-ok');await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Plan overlaps a class'));assert.equal(await page.$eval('#cal-compose-text',e=>e.value),'My rejected plan');assert.ok(await page.$('#cal-compose[open]'));assert.ok(!(await text(page,'#toast')).includes('Planned:'));}finally{await page.close();}});
 
 test('module cards say today in words, when they are due and this week day by day', async () => {
  const {page} = await fixture({onboarded: true});

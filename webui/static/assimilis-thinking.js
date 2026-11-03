@@ -5,12 +5,17 @@
  let live=null,timer=null;
  const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
  function link(text){const a=node('a',text,'as-memory-link');a.href=MEMORY_PAGE;a.target='_blank';a.rel='noopener';return a;}
+ const plural=(n,word)=>n+' '+word+(n===1?'':'s');
+ function used(state){
+  const parts=[];if(state.count)parts.push(plural(state.count,'remembered fact'));if(state.notes)parts.push(plural(state.notes,'note'));
+  return 'used '+(parts.join(' and ')||'1 remembered fact');
+ }
  function strip(state){
   const box=node('div',null,'as-memory-live');box.setAttribute('role','status');box.dataset.memorySession=state.sid;
   const stages=node('span',null,'as-memory-live-stages');
   ['Retrieving','Compacting','Assimilating'].forEach((name,i)=>{if(i)stages.append(' \u00B7 ');stages.append(node('span',name,'as-memory-stage'));});
   box.append(node('span',null,'as-memory-live-mark'),node('b','Memory'),stages,
-   node('span','used '+state.count+' remembered fact'+(state.count===1?'':'s'),'as-memory-live-detail'),link('See memory \u2192'));
+   node('span',used(state),'as-memory-live-detail'),link('See memory \u2192'));
   return box;
  }
  function place(){
@@ -23,7 +28,8 @@
  }
  window.addEventListener('assimilis:memory',e=>{
   const d=e.detail||{};
-  live={sid:d.session_id,count:Math.max(1,Number(d.count)||1),at:Date.now()};
+  const notes=Math.max(0,Number(d.notes)||0);
+  live={sid:d.session_id,count:Math.max(notes?0:1,Number(d.count)||0),notes,at:Date.now()};
   document.querySelectorAll('#liveAssistantTurn > .as-memory-live').forEach(n=>n.remove());
   place();
   if(!timer)timer=setInterval(place,400);

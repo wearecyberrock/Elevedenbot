@@ -1,0 +1,32 @@
+[Unit]
+Description=Assimilis Notes (SilverBullet) on the assimilis-memory vault, behind the owner gate at /assimilis/notes/
+After=network.target assimilis-notes-sync.service
+
+[Service]
+ExecStart=/opt/assimilis/webui/deployment/assimilis-notes/run.sh
+Environment=HOME=/var/lib/assimilis-notes ASSIMILIS_NOTES_BIN=/opt/assimilis-notes/bin/silverbullet ASSIMILIS_NOTES_VAULT=/root/workspace/assimilis-memory ASSIMILIS_NOTES_PORT=8797
+StateDirectory=assimilis-notes
+Restart=on-failure
+RestartSec=5
+# Only the notes vault is visible and writable; the rest of /root (keys, agent state) is hidden.
+ProtectSystem=strict
+TemporaryFileSystem=/root:ro
+BindPaths=/root/workspace/assimilis-memory
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# Loopback only: nginx reaches it, and it reaches nothing on the internet.
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=768M
+UMask=0002
+
+[Install]
+WantedBy=multi-user.target

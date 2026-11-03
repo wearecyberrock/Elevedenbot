@@ -1,0 +1,4 @@
+# Built by lab/build.mjs (install.sh builds it straight into the vault)
+space/_assimilis/lib/
+# The lab lockfile pins every bundled library: keep it, whatever webui/.gitignore says about lockfiles.
+!lab/package-lock.json

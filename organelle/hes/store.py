@@ -434,7 +434,10 @@ class HesStore:
             except (TypeError, ValueError):
                 raise ValueError('start must be YYYY-MM-DD') from None
             midnight = lambda d: datetime.combine(d, dtime(0, 0), tzinfo=tz).timestamp()
-            lo, hi = midnight(first), midnight(first + timedelta(days=days))
+            try:
+                lo, hi = midnight(first), midnight(first + timedelta(days=days))
+            except (OverflowError, ValueError, OSError):
+                raise ValueError('start is outside the dates the calendar can show') from None
             # Use the existing replay, including logs outside this midnight range in the same HES day.
             event_xp = self._replay(db, uid, subj, until=now).get('module_event_xp', {})
             mods = self._modules(db, uid)

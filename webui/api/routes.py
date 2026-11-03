@@ -16447,6 +16447,35 @@ def handle_get(handler, parsed) -> bool:
             return True
         return j(handler, {"error": "not found"}, status=404)
 
+    if parsed.path in ("/notes", "/notes/"):
+        # Assimilis Notes: a standalone page the service worker keeps for offline use (static/notes.html).
+        from urllib.parse import quote
+        from api.updates import WEBUI_VERSION
+
+        notes_path = (api_config.get_static_root() / "notes.html").resolve()
+        data = notes_path.read_text(encoding="utf-8").replace("__WEBUI_VERSION__", quote(WEBUI_VERSION, safe="")).encode("utf-8")
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/html; charset=utf-8")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("X-Assimilis-Notes", "1")
+        handler.send_header("Content-Length", str(len(data)))
+        _security_headers(handler)
+        handler.end_headers()
+        handler.wfile.write(data)
+        return True
+
+    if parsed.path in ("/live-map", "/live-map/"):
+        # The live system map (static/live-map.html), fed by /api/assimilis/live-map.
+        data = (api_config.get_static_root() / "live-map.html").read_bytes()
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/html; charset=utf-8")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", str(len(data)))
+        _security_headers(handler)
+        handler.end_headers()
+        handler.wfile.write(data)
+        return True
+
     if parsed.path == "/favicon.ico":
         static_root = api_config.get_static_root()
         ico_path = (static_root / "favicon.ico").resolve()
@@ -17346,6 +17375,18 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path == "/api/assimilis/memory-facts":
         return _handle_assimilis_memory_facts(handler)
 
+    if parsed.path == "/api/assimilis/notes/index":
+        return _handle_notes_index(handler)
+
+    if parsed.path == "/api/assimilis/live-map":
+        return _handle_live_map(handler)
+
+    if parsed.path == "/api/assimilis/devices":
+        return _handle_devices_get(handler)
+
+    if parsed.path == "/api/assimilis/notes/file":
+        return _handle_notes_file(handler, parsed)
+
     if parsed.path == "/api/skills/usage":
         from api.skill_usage import read_skill_usage
         raw = read_skill_usage(_active_skills_dir())
@@ -17892,6 +17933,8 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path == "/api/upload":
         return handle_upload(handler)
+    if parsed.path == "/api/assimilis/notes/attach":
+        return _handle_notes_attach(handler, parsed)
     if parsed.path == "/api/upload/extract":
         return handle_upload_extract(handler)
     if parsed.path == "/api/workspace/upload":
@@ -19848,6 +19891,12 @@ def handle_post(handler, parsed) -> bool:
     # ── Skills (POST) ──
     if parsed.path == "/api/skills/save":
         return _handle_skill_save(handler, body)
+
+    if parsed.path == "/api/assimilis/notes/save":
+        return _handle_notes_save(handler, body)
+
+    if parsed.path in ("/api/assimilis/devices/approve", "/api/assimilis/devices/remove", "/api/assimilis/devices/two-way"):
+        return _handle_devices_post(handler, parsed.path.rsplit("/", 1)[-1], body)
 
     if parsed.path == "/api/assimilis/library/install-skill":
         return _handle_library_skill_install(handler, body)
@@ -33609,6 +33658,151 @@ def _handle_skill_save(handler, body):
     skill_file.write_text(body["content"], encoding="utf-8")
     _SKILLS_STATS_CACHE.clear()
     return j(handler, {"ok": True, "name": skill_name, "path": str(skill_file)})
+
+
+def _notes_workspace(session_id: str = ""):
+    """The account's own workspace; with a chat session (the vault in the main chat), that session's workspace."""
+    from api.workspace import resolve_trusted_workspace
+
+    if session_id:
+        return Path(get_session_for_file_ops(session_id).workspace)
+    return resolve_trusted_workspace(None)
+
+
+def _notes_identity(handler) -> str:
+    from api.auth import _trusted_auth_header_name
+
+    name = _trusted_auth_header_name()
+    return (handler.headers.get(name, "") if name else "") or "local"
+
+
+def _handle_notes_index(handler):
+    """Assimilis Notes: every note and attachment in the account's vault, for devices that work offline."""
+    from api import assimilis_notes as notes
+
+    ws = _notes_workspace()
+    try:
+        out = notes.index(ws)
+    except (OSError, ValueError) as e:
+        return bad(handler, _sanitize_error(e), 500)
+    return j(handler, {"account": notes.account_key(_notes_identity(handler), ws), "root": notes.ROOT_NAME, **out})
+
+
+def _handle_notes_file(handler, parsed):
+    from api import assimilis_notes as notes
+
+    qs = parse_qs(parsed.query)
+    rel = qs.get("path", [""])[0]
+    try:
+        data, mime, digest = notes.read(_notes_workspace(qs.get("session_id", [""])[0]), rel)
+    except (FileNotFoundError, KeyError):
+        return j(handler, {"error": "not found"}, status=404)
+    except (OSError, ValueError) as e:
+        return bad(handler, _sanitize_error(e))
+    risky = mime.split(";")[0] in ("text/html", "application/xhtml+xml", "image/svg+xml")
+    handler.send_response(200)
+    handler.send_header("Content-Type", mime)
+    handler.send_header("Content-Length", str(len(data)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("X-Content-Type-Options", "nosniff")
+    handler.send_header("X-Content-SHA256", digest)
+    handler.send_header("Content-Disposition", "attachment" if risky else "inline")
+    if risky:
+        handler.send_header("Content-Security-Policy", "sandbox")
+    handler.end_headers()
+    handler.wfile.write(data)
+    return True
+
+
+def _handle_notes_save(handler, body):
+    from api import assimilis_notes as notes
+
+    try:
+        out = notes.save(_notes_workspace(), body.get("path"), body.get("content"), body.get("base_sha256"), body.get("device", ""))
+    except ValueError as e:
+        return bad(handler, _sanitize_error(e))
+    except OSError as e:
+        return bad(handler, _sanitize_error(e), 500)
+    return j(handler, out)
+
+
+def _handle_notes_attach(handler, parsed):
+    """A picture, PDF or document added to a note: raw bytes in, saved under attachments/ without replacing anything."""
+    from api import assimilis_notes as notes
+
+    qs = parse_qs(parsed.query)
+    name = qs.get("name", [""])[0]
+    try:
+        ws = _notes_workspace(qs.get("session_id", [""])[0])
+    except KeyError:
+        handler.close_connection = True
+        return bad(handler, "Session not found", 404)
+    limit = min(notes.MAX_FILE_BYTES, MAX_UPLOAD_BYTES)
+    try:
+        length = int(handler.headers.get("Content-Length", "-1"))
+    except ValueError:
+        length = -1
+    if length < 0 or length > limit:
+        handler.close_connection = True
+        return bad(handler, f"Files can be at most {limit // (1024 * 1024)} MB", 413 if length > limit else 400)
+    data = handler.rfile.read(length) if length else b""
+    try:
+        out = notes.attach(ws, name, data)
+    except ValueError as e:
+        return bad(handler, _sanitize_error(e))
+    except OSError as e:
+        return bad(handler, _sanitize_error(e), 500)
+    # A Word, Excel or PowerPoint file also gets a readable "<name>.md" next to it, as workspace uploads do.
+    from api.upload import _write_office_upload_sidecar
+
+    vault = notes.root(ws)
+    sidecar = _write_office_upload_sidecar(vault, vault / out["path"], data)
+    if sidecar and sidecar.get("path"):
+        out["text_note"] = out["path"] + ".md"
+    return j(handler, out)
+
+
+def _handle_live_map(handler):
+    """The live system map: every part on this server, its state now and what flows between them."""
+    from api import assimilis_devices as devices
+    from api import live_map
+
+    with STREAMS_LOCK:
+        streams = len(STREAMS)
+    try:
+        status = devices.status()  # read-only: never settle() here, that changes sync settings
+    except Exception:
+        status = None
+    return j(handler, live_map.build(streams=streams, devices_status=status))
+
+
+def _handle_devices_get(handler):
+    """Assimilis devices: the server's Syncthing ID, the notes folder and each paired phone or laptop."""
+    from api import assimilis_devices as devices
+
+    try:
+        devices.settle()
+        return j(handler, devices.status())
+    except devices.Unavailable as e:
+        return j(handler, {"available": False, "error": str(e), "devices": []})
+    except ValueError as e:
+        return bad(handler, _sanitize_error(e), 502)
+
+
+def _handle_devices_post(handler, action, body):
+    """Pair (approve), unpair (remove) or turn two-way sync on now. Owner's server only (it holds Syncthing)."""
+    from api import assimilis_devices as devices
+
+    try:
+        if action == "approve":
+            return j(handler, devices.approve(body.get("device_id"), body.get("name")))
+        if action == "remove":
+            return j(handler, devices.remove(body.get("device_id")))
+        return j(handler, devices.two_way_now())
+    except devices.Unavailable as e:
+        return bad(handler, str(e), 503)
+    except ValueError as e:
+        return bad(handler, _sanitize_error(e))
 
 
 def _handle_assimilis_memory_facts(handler):
