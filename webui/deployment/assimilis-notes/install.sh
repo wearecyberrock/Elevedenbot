@@ -12,10 +12,10 @@ VAULT=${ASSIMILIS_NOTES_VAULT:-/root/workspace/assimilis-memory}
 
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
 [ -d "$VAULT" ] || { echo "no vault at $VAULT" >&2; exit 1; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 
 if [ ! -x "$PREFIX/bin/silverbullet-$VERSION" ]; then
-  work=$(mktemp -d)
-  trap 'rm -rf "$work"' EXIT
   curl -fsSL -o "$work/sb.zip" "$URL"
   echo "$SHA256  $work/sb.zip" | sha256sum -c -
   mkdir -p "$work/x" "$PREFIX/bin"
@@ -27,6 +27,33 @@ ln -sfn "silverbullet-$VERSION" "$PREFIX/bin/silverbullet"
 # The add-ons live in the vault so they work offline on every device; files in _assimilis/ are overwritten.
 mkdir -p "$VAULT/_assimilis"
 cp -a "$HERE/space/_assimilis/." "$VAULT/_assimilis/"
+
+# The lab (maths lens, graphs, runnable code, diagrams), built from the pinned lockfile in a scratch folder,
+# never in the live tree. Pyodide is downloaded and every file checked against lab/pyodide.sha256.
+build="$work/lab"
+mkdir -p "$build"
+(cd "$HERE/lab" && tar --exclude=node_modules -cf - .) | (cd "$build" && tar -xf -)
+(cd "$build" && npm ci --ignore-scripts --no-audit --no-fund >/dev/null && LAB_OUT="$build/out" node build.mjs >/dev/null)
+LIB="$VAULT/_assimilis/lib"
+mkdir -p "$LIB/pyodide"
+rm -rf "$LIB/chunks"
+cp -a "$build/out/." "$LIB/"
+grep -v '^#' "$HERE/lab/pyodide.sha256" > "$build/pyodide.sha256"
+while read -r sum file; do
+  if ! echo "$sum  $LIB/pyodide/$file" | sha256sum -c --status - 2>/dev/null; then
+    curl -fsSL -o "$build/$file" "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/$file"
+    echo "$sum  $build/$file" | sha256sum -c --quiet -
+    mv "$build/$file" "$LIB/pyodide/$file"
+  fi
+done < "$build/pyodide.sha256"
+cp "$HERE/lab/local-packages.json" "$LIB/pyodide/local-packages.json"
+
+# SilverBullet's settings page: keeps the add-ons on each device for offline use. Never overwrites your edits.
+if [ ! -e "$VAULT/CONFIG.md" ]; then
+  cp "$HERE/space/CONFIG.md" "$VAULT/CONFIG.md"
+elif ! grep -q 'assimilis-notes-config: v1' "$VAULT/CONFIG.md"; then
+  echo "note: $VAULT/CONFIG.md exists without the Assimilis settings; see space/CONFIG.md" >&2
+fi
 
 install -m 0644 "$HERE/assimilis-notes.service" /etc/systemd/system/assimilis-notes.service
 systemctl daemon-reload
