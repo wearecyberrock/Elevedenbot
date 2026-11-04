@@ -4,6 +4,16 @@
   width:100vw;height:100vh;height:100dvh;max-width:100vw;max-height:100dvh;margin:0;padding:0;border:0;
   background:var(--c-bg);color:var(--c-ink);font:15px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:auto}
 .as-chappa::backdrop{background:#000}
+.as-chappa-detail.as-chappa-osint{max-width:1240px}
+.os-workspace{display:grid;gap:18px;font-family:system-ui,sans-serif;min-width:0}
+.os-case-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px;border:1px solid var(--c-line);border-radius:12px;background:#0b1019}
+.os-case-form h4,.os-case-form p{grid-column:1/-1}.os-case-form label{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:13px}.os-case-form input[type=checkbox]{align-self:flex-start}
+.os-cases{display:flex;gap:8px;flex-wrap:wrap}.os-cases h4{width:100%}.os-scope{padding:16px;border:1px solid var(--c-line);border-radius:12px;overflow-wrap:anywhere}
+.os-scope .sk-input{max-width:380px}.os-scope label{display:block;margin-top:14px}.os-status[data-bad=true]{color:#ffb3bf}
+.os-jobs{min-width:0}.os-result{padding:14px;border:1px solid var(--c-line);border-radius:10px;margin-bottom:12px;overflow-wrap:anywhere}.os-result ul{max-height:340px;overflow:auto;padding-left:22px}.os-result li{margin:10px 0}.os-result small{display:block;color:var(--c-muted)}.os-result details{max-height:300px;overflow:auto}
+.os-globe{height:480px;width:100%;position:relative;overflow:hidden;border-radius:12px;border:1px solid var(--c-line)}.os-viewer{min-width:0}.os-viewer small{display:block;color:var(--c-muted);margin-top:10px}
+@media(max-width:760px){.os-case-form{grid-template-columns:1fr}.os-globe{height:360px}.os-scope .sk-input{max-width:100%}.os-scope button{max-width:100%;white-space:normal}}
+
 .as-chappa[open]{display:block}
 .as-chappa *,.as-chappa *::before,.as-chappa *::after{box-sizing:border-box}
 .as-chappa-scan{position:fixed;inset:0;pointer-events:none;
@@ -209,3 +219,5 @@ button.as-chappa-card:hover{box-shadow:0 0 0 1px var(--c-side),0 10px 40px color
 .sk-triage .sk-dim:last-child{margin-top:12px}
 .sk-ask>.sk-dim{margin:10px 2px 18px}
 @media (max-width:979px){.sk-inspect{padding:14px 12px}.sk-findings li{padding:10px}}
+.sk-capabilities{grid-column:1/-1}.sk-ability{display:flex;gap:18px;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--k-line)}.sk-ability>div{min-width:0}.sk-ability p{margin:4px 0;overflow-wrap:anywhere}.sk-ability button{flex:none}.sk-open-topology{display:inline-block;color:inherit;border:1px solid var(--c-line);padding:10px 14px;border-radius:10px;text-decoration:none}.sk-open-topology:focus-visible{outline:2px solid var(--c-osint)}
+@media(max-width:560px){.sk-ability{align-items:flex-start;gap:10px}.sk-ability button{max-width:110px;padding:8px}}

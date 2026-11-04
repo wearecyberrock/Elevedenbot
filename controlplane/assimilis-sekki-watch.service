@@ -1,0 +1,32 @@
+[Unit]
+Description=Assimilis Sekki read-only observations between scheduled checks (no AI or automatic fixes)
+After=network-online.target
+
+[Service]
+Type=oneshot
+SupplementaryGroups=adm
+ExecStart=/usr/local/sbin/assimilis-sekki watch --no-triage
+TimeoutStartSec=90
+UMask=0077
+RuntimeDirectory=assimilis-sekki-watch
+RuntimeDirectoryMode=0700
+Environment=TMPDIR=/run/assimilis-sekki-watch
+Environment=PYTHONDONTWRITEBYTECODE=1
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/assimilis-sekki /root/workspace/assimilis-memory/Security/Sekki
+InaccessiblePaths=-/root/.hermes -/root/.claude -/etc/assimilis -/var/lib/assimilis-controlplane -/opt/Elevedenbot -/run/assimilis-wahgwan-link -/run/assimilis-owner-agent
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+LockPersonality=yes
+MemoryMax=256M
+TasksMax=24
+CPUQuota=25%

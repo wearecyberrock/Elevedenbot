@@ -60,6 +60,8 @@ PARTS = [
     ('hes:gmail', 'Gmail spending import', 'hes', 'timer', 'assimilis-hes-gmail.timer', None, 'Reads receipts from Gmail into HES money.'),
     ('security', 'Security (Chappa)', None, 'area', None, None, 'Chappa: OSINT (God\'s Red Eye), defence (Sekki) and attack (Malgent, not made).'),
     ('security:sekki', 'Sekki checks', 'security', 'timer', 'assimilis-sekki.timer', None, 'Sekki\'s server checks at the times you set in Chappa mode; WhatsApp only for urgent findings.'),
+    ('security:watch', 'Sekki sensors', 'security', 'timer', 'assimilis-sekki-watch.timer', None, 'Enabled SSH, web and certificate observations between scheduled checks; no autonomous fixes.'),
+    ('security:cases', 'Sekki cases', 'security', 'store', None, None, 'Stored security findings, investigations and approval records; file presence is not a complete engine health check.'),
 ]
 
 # Flows verified in the code: from, to, kind, what travels
@@ -82,9 +84,13 @@ FLOWS = [
     ('wahgwan:clients', 'wahgwan:workers', 'calls', 'Starts each client\'s agent'),
     ('hes:gmail', 'hes:data', 'data', 'Spending found in Gmail'),
     ('accounts:service', 'hes:data', 'data', 'HES pages read and write it'),
+    ('security:sekki', 'security:cases', 'data', 'Scheduled audit findings and triage records'),
+    ('security:watch', 'security:cases', 'data', 'Enabled sensor observations and source-health records'),
+    ('workspace:webui', 'security:cases', 'calls', 'Owner case view and explicitly approved decisions'),
 ]
 
 HES_DIR = Path('/var/lib/assimilis-controlplane/hes')
+SEKKI_DB = Path('/var/lib/assimilis-sekki/sekki.sqlite')
 NOTES_INDEX = Path(os.environ.get('ASSIMILIS_NOTES_INDEX') or Path.home() / '.hermes' / 'cache' / 'assimilis-notes-index.json')
 DIRECTIVES_STATE = Path('/var/lib/assimilis-notes/directives-applied.json')
 MEMORY_SOCKET = Path('/run/assimilis-wahgwan-link/memory.sock')
@@ -224,6 +230,8 @@ def _timer_node(props, service_props):
 
 def _timer_service(timer):
     """The service a timer starts. Sekki's three timers start one templated service (assimilis-sekki@<run>)."""
+    if timer == 'assimilis-sekki-watch.timer':
+        return 'assimilis-sekki-watch.service'
     if timer == 'assimilis-sekki.timer':
         return 'assimilis-sekki@scheduled.service'
     if timer.startswith('assimilis-sekki-') and timer.endswith('.timer'):
@@ -302,7 +310,7 @@ def build(streams=0, devices_status=None, now=None):
         facts['state'], facts['doing'] = 'warning', 'The memory socket or its engine is missing'
     else:
         facts['state'], facts['doing'] = 'down', 'Not available: the link engine is down'
-    for nid, path, words in (('memory:recall', NOTES_INDEX, 'Notes index refreshed'), ('hes:data', HES_DIR, 'Last change')):
+    for nid, path, words in (('memory:recall', NOTES_INDEX, 'Notes index refreshed'), ('hes:data', HES_DIR, 'Last change'), ('security:cases', SEKKI_DB, 'Case database file last modified')):
         n = nodes[nid]
         t = _newest_mtime(path) if path.exists() else None
         if t is None:

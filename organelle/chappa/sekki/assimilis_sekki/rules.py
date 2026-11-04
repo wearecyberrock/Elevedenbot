@@ -23,6 +23,9 @@ TECHNIQUES.update({
     'T1110.001': ('Password Guessing', 'Credential Access'),
     'T1552.001': ('Credentials In Files', 'Credential Access'),
     'T1499': ('Endpoint Denial of Service', 'Impact'),
+    'T1595': ('Active Scanning', 'Reconnaissance'),
+    'T1587.003': ('Develop Capabilities: Digital Certificates', 'Resource Development'),
+    'T1195.001': ('Compromise Software Dependencies and Development Tools', 'Initial Access'),
 })
 
 ALWAYS_EXPECTED = {22, 80, 443}   # SSH and the website: never raised, always allowed when the firewall goes on
@@ -40,6 +43,11 @@ CASES = {
     'secrets': ('Secrets tracked in git', 'critical', ['T1552.001']),
     'resources': ('Server running low on memory', 'low', ['T1499']),
     'check': ('Sekki check could not run', 'medium', []),
+    'webattack': ('Suspicious web requests', 'medium', ['T1595', 'T1190']),
+    'tls': ('Website certificate problem', 'medium', ['T1587.003']),
+    'deps': ('Known-vulnerable software', 'high', ['T1195.001']),
+    'login': ('Unexpected sign-in to the server', 'high', ['T1078']),
+    'imported': ('Imported alerts', 'medium', []),
 }
 SEVERITY_ORDER = ['low', 'medium', 'high', 'critical']
 
@@ -72,7 +80,7 @@ def detect(report: dict, baseline: dict) -> list[dict]:
     service_ports = {int(i.get('port', 0)) for i in report.get('network_listeners') or []
                      if i.get('public') and process_of(i.get('raw', '')) in expected_services}
     firewall = (report.get('firewall') or {}).get('status')
-    if firewall and firewall != 'active':
+    if firewall == 'inactive':
         commands = ufw_allow_base(expected_ports | service_ports) + [['ufw', '--force', 'enable']]
         out.append(dict(case='firewall', finding_key='firewall-off', title='The firewall (UFW) is off',
                         description='With the firewall off, every program that listens on a public address can be reached '

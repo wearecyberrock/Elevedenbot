@@ -27,9 +27,13 @@ def out(result) -> int:
 
 
 def overview(engine) -> dict:
+    from . import abilities, playbooks
     mode = control.get_mode(engine)
     return dict(cases=core.cases(engine), tools_mode=mode['mode'], control_until=mode['until'], model=control.model(),
-                schedule=control.get_schedule(engine), requests=control.recent(engine))
+                schedule=control.get_schedule(engine), requests=control.recent(engine),
+                abilities=abilities.catalog(engine), playbooks=playbooks.list_playbooks(),
+                last_watch=store.get_setting(engine, 'last_watch', None),
+                last_check=store.get_setting(engine, 'last_check', None))
 
 
 def main(argv=None) -> int:
@@ -59,6 +63,20 @@ def main(argv=None) -> int:
         result = dict(ok=True, triaged=core.triage_open(engine))
         core.write_notes(engine)
         return out(result)
+    if command == 'watch':
+        from . import abilities
+        if rest not in ([], ['--no-triage']):
+            return 2
+        return out(abilities.run_watch(engine, run_triage=rest != ['--no-triage']))
+    if command == 'ability' and len(rest) == 2 and rest[1] in ('on', 'off'):
+        from . import abilities
+        return out(abilities.set_ability(engine, rest[0], rest[1] == 'on'))
+    if command == 'playbook' and len(rest) == 2:
+        from . import playbooks
+        return out(playbooks.run_playbook(engine, rest[0], rest[1]))
+    if command == 'import':
+        from . import importer
+        return out(importer.import_text(engine, sys.stdin.read()))
     if command == 'ask' and rest:
         source = 'cli'
         if rest[0] == '--source' and len(rest) > 2:

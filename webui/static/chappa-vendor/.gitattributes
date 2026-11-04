@@ -1,0 +1,2 @@
+# Preserve pinned third-party bytes (including original GLSL whitespace).
+cesium/** -whitespace

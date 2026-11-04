@@ -59,13 +59,53 @@ def test_owner_decisions_pass_only_fixed_values_to_sekki(monkeypatch):
 
 def test_overview_adds_cases_and_switch_and_survives_a_missing_engine(tmp_path, monkeypatch):
     monkeypatch.setattr(chappa, '_next_check', lambda: None)
-    monkeypatch.setattr(chappa, '_sekki', lambda *a, **k: {'cases': [{'case_id': 'SK-0001'}], 'tools_mode': 'full'})
+    monkeypatch.setattr(chappa, '_watcher_status', lambda: {'state': 'inactive'}, raising=False)
+    monkeypatch.setattr(chappa, '_sekki', lambda *a, **k: {'cases': [{'case_id': 'SK-0001'}], 'tools_mode': 'full', 'abilities': [{'id': 'watch_tls'}], 'last_watch': {'errors': {'ssh': 'unavailable'}}})
     monkeypatch.setattr(chappa, 'LAST', tmp_path / 'absent.json')
     out = chappa.sekki_overview()
+    assert out['abilities'] == [{'id': 'watch_tls'}]
+    assert out['watcher']['state'] == 'inactive'
+    assert out['last_watch']['errors']['ssh'] == 'unavailable'
     assert out['engine'] is True and out['cases'][0]['case_id'] == 'SK-0001' and out['tools_mode'] == 'full'
     monkeypatch.setattr(chappa, '_sekki', lambda *a, **k: None)
     out = chappa.sekki_overview()
     assert out['engine'] is False and out['cases'] == [] and out['tools_mode'] == 'limited'
+
+
+def test_ability_controls_are_typed_and_pass_fixed_arguments(monkeypatch):
+    calls = []
+    monkeypatch.setattr(chappa, '_sekki', lambda *a, **k: (calls.append(a) or {'ok': True}))
+    assert chappa.sekki_post('ability', {'id': 'watch_tls', 'on': False})['ok'] is True
+    assert calls == [('ability', 'watch_tls', 'off')]
+    for data in [{'id':'watch_tls','on':'false'}, {'id':'watch_tls; id','on':True}, {'id':'watch_tls','on':1}]:
+        assert chappa.sekki_post('ability', data)['ok'] is False
+    assert chappa.sekki_post('mode', {'mode':'control','hours':True})['ok'] is False
+    assert len(calls) == 1
+
+
+def test_overview_exposes_manual_check_completion(monkeypatch):
+    check = {'at': '2026-11-04T03:00:00', 'ok': False}
+    monkeypatch.setattr(chappa, '_watcher_status', lambda: {'state': 'active'})
+    monkeypatch.setattr(chappa, '_sekki', lambda *a, **kw: {'last_check': check})
+    assert chappa.sekki_overview()['last_check'] == check
+
+
+def test_playbook_launch_validates_case_catalog_and_enabled_preference(monkeypatch):
+    jobs = []
+    data = {'cases': [{'case_id': 'SK-0001'}], 'playbooks': [{'id': 'incident-response'}],
+            'abilities': [{'id': 'playbooks', 'on': True}]}
+    monkeypatch.setattr(chappa, '_sekki', lambda *a, **k: data)
+    monkeypatch.setattr(chappa, '_background', lambda *a: (jobs.append(a) or True))
+    result = chappa.sekki_post('playbook', {'case_id': 'SK-0001', 'playbook': 'incident-response'})
+    assert result == {'ok': True, 'started': True}
+    assert jobs == [('playbook', 'SK-0001', 'incident-response')]
+    for bad in [{'case_id': 'SK-0002', 'playbook': 'incident-response'},
+                {'case_id': 'SK-0001', 'playbook': '../escape'},
+                {'case_id': 'SK-0001', 'playbook': 'absent'}]:
+        assert not chappa.sekki_post('playbook', bad)['ok']
+    data['abilities'][0]['on'] = False
+    assert not chappa.sekki_post('playbook', {'case_id': 'SK-0001', 'playbook': 'incident-response'})['ok']
+    assert len(jobs) == 1
 
 
 def test_missing_sekki_python_is_none(monkeypatch):
