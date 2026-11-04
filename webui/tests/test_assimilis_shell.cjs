@@ -19,7 +19,7 @@ test('Assimilis tools open only same-origin preview tools and preserve keyboard/
   assert.equal(tools.tools.findIndex(t=>t.id==='hes'),tools.tools.findIndex(t=>t.id==='wahgwan')+1,'HES sits right after Wha Gwan');
   await page.click('.rail .as-tools-btn');await page.waitForSelector('#assimilisToolsMenu');
   assert.equal(await page.$eval('.rail .as-tools-btn',e=>e.getAttribute('aria-expanded')),'true');
-  assert.deepEqual(await page.$$eval('#assimilisToolsMenu a.as-tool',es=>es.map(e=>[e.getAttribute('href'),e.target,e.rel])),[['/wahgwan','_blank','noopener'],['/hes','_blank','noopener'],['/quantgent','_blank','noopener']]);
+  assert.deepEqual(await page.$$eval('#assimilisToolsMenu a.as-tool',es=>es.map(e=>[e.getAttribute('href'),e.target,e.rel])),[['/wahgwan','_blank','noopener'],['/hes','_blank','noopener'],['/quantgent','_blank','noopener'],['/design','_blank','noopener']]);
   assert.equal(await page.$$eval('#assimilisToolsMenu div.as-tool[aria-disabled="true"]',es=>es.length),tools.tools.filter(t=>t.status==='queued').length,'queued tools stay disabled');
   assert.match(await page.$eval('#assimilisToolsMenu .as-attrib',e=>e.textContent),/Live tools open in a new tab/);
   assert.equal(await page.$eval('#assimilisToolsMenu',e=>e.contains(document.activeElement)),true);

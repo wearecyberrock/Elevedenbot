@@ -1,5 +1,5 @@
 [Unit]
-Description=Assimilis Design (OpenDesign) agent design workspace, behind the owner gate at /assimilis/design/
+Description=Assimilis Design (OpenDesign) agent design workspace, behind the owner gate at /design/
 After=network.target
 # Started by the proxy on first use and stopped with it, so an idle workspace costs nothing.
 StopWhenUnneeded=yes

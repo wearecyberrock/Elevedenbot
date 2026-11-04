@@ -1,6 +1,6 @@
 # Assimilis Design (OpenDesign)
 
-Assimilis Design is [OpenDesign](https://github.com/nexu-io/open-design) (Apache-2.0), an agent design workspace, running on this server at `/assimilis/design/` behind the same owner sign-in as the rest of Assimilis.
+Assimilis Design is [OpenDesign](https://github.com/nexu-io/open-design) (Apache-2.0), an agent design workspace, running on this server at `/design/` behind the same owner sign-in as the rest of Assimilis.
 
 It is embedded whole, not copied from: briefs, design systems, design templates, the plugin runtime and the agent runtimes all work. OpenDesign already knows how to drive local agent CLIs (Claude Code, Codex, OpenCode and others), and this box has them, so Assimilis and any agent you point at it can use it with its own abilities rather than a cut-down version.
 
@@ -35,6 +35,9 @@ sudo ASSIMILIS_OPENDESIGN_SRC=<checkout> ./install.sh
 ```
 
 Then add `nginx-opendesign.conf` to the server block above `location /assimilis/` and reload nginx.
+
+## Why `/design/` and not `/assimilis/design/`
+The Tools menu only links same-origin **single-segment** paths (`assimilis.js`: `/^\/[a-z0-9-]+$/`), which is why the other tools are `/wahgwan`, `/hes` and `/quantgent`. A nested path would show a tile that never opens.
 
 ## Boundaries
 - **Owner only.** The gate is the same `auth_request` the rest of `/assimilis/` uses. nginx strips Assimilis's cookies, `Authorization` and the owner header before proxying, so the workspace never sees them.
