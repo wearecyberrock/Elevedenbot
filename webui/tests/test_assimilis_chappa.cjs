@@ -41,7 +41,7 @@ test('Chappa mode decodes its title, then shows OSINT, Blue and Red with honest 
  assert.notEqual(early,'CHAPPA MODE','the title animates in');
  const cards=await page.$$eval('.as-chappa-card',es=>es.map(e=>({side:e.dataset.side,name:e.querySelector('.as-chappa-name').textContent,state:e.querySelector('.as-chappa-state').textContent,button:e.tagName==='BUTTON'})));
  assert.deepEqual(cards,[
-  {side:'osint',name:'God’s Red Eye',state:'blocked migration',button:true},
+  {side:'osint',name:'God’s Red Eye',state:'live',button:true},
   {side:'blue',name:'Sekki',state:'live',button:true},
   {side:'red',name:'Malgent',state:'not made yet',button:false}]);
  assert.equal(await page.$eval('.as-chappa-red',e=>e.getAttribute('aria-disabled')),'true');
@@ -113,12 +113,23 @@ test('Full control needs a duration and a red confirmation; Limited switches at 
  assert.ok(calls.includes('/assimilis/api/assimilis/chappa/sekki/mode POST {"mode":"full"}'));
 }));
 
+test('Schedule uses explicit 12-hour times even when browser locale prefers 24 hours',()=>fixture({},async(page,calls)=>{
+ await page.emulateTimezone('America/Jamaica');await blue(page);await page.click('.sk-tab[data-tab=settings]');
+ assert.match(await page.$eval('.sk-times',e=>e.textContent),/9:00pm/i);
+ assert.doesNotMatch(await page.$eval('.sk-times',e=>e.textContent),/17:00|12:00 UTC|02:00 UTC/);
+ assert.equal(await page.$eval('.sk-timeinput',e=>e.type),'text');
+ await page.$eval('.sk-timeinput',e=>{e.value='8:00pm';});
+ await page.click('.sk-actions .sk-btn:not([class*="primary"])');
+ await page.click('.sk-actions button[class*="primary"]');await tick();
+ assert.ok(posts(calls).some(c=>c.includes('"01:00"')));
+}));
+
 test('Check times are edited in local time and saved as UTC',()=>fixture({},async(page,calls)=>{
  await page.emulateTimezone('America/Jamaica');
  await blue(page);await page.click('.sk-tab[data-tab=settings]');
- assert.match(await page.$eval('.sk-times',e=>e.textContent),/9:00\s?PM.*02:00 UTC/);
+ assert.match(await page.$eval('.sk-times',e=>e.textContent),/9:00pm.*2:00am UTC/);
  await page.click('.sk-time .sk-x');
- await page.$eval('.sk-timeinput',e=>{e.value='06:30';});
+ await page.$eval('.sk-timeinput',e=>{e.value='6:30am';});
  await page.click('.sk-actions .sk-btn:not(.sk-btn-primary)');
  await page.click('.sk-actions .sk-btn-primary');await tick();
  assert.ok(calls.includes('/assimilis/api/assimilis/chappa/sekki/schedule POST {"times":["12:00","17:00","11:30"]}'),JSON.stringify(posts(calls)));
@@ -171,10 +182,10 @@ test('Blue says plainly when Sekki is unreachable',()=>fixture({sekki:null},asyn
  await page.waitForFunction(()=>/not reachable/.test(document.querySelector('.as-chappa-detail').textContent));
 }));
 
-test('OSINT exposes real infrastructure context while keeping unfinished lookups and 3D honest',()=>fixture({},async page=>{
+test('OSINT exposes authorization requirements and distinguishes the infrastructure graph',()=>fixture({},async page=>{
  await open(page);await page.click('.as-chappa-osint');
  const text=await page.$eval('.as-chappa-detail',e=>e.textContent);
- assert.match(text,/Nose/);assert.match(text,/God’s Eye map/);assert.match(text,/not migrated/i);assert.match(text,/No case, no lookup/);
+ assert.match(text,/Nose/);assert.match(text,/God’s Eye map/);assert.match(text,/Authorized investigations/i);assert.match(text,/No case, no lookup/);
  assert.equal(await page.$eval('.sk-open-topology',e=>e.getAttribute('href')),'https://chappa.test/assimilis/live-map');
  assert.equal(await page.$eval('.sk-open-topology',e=>e.rel),'noopener noreferrer');
 }));

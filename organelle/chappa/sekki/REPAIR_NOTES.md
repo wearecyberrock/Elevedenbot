@@ -1,5 +1,7 @@
 # Chappa repair: Claude CLI pickup
 
+Historical repair evidence below. The later owner-workstation completion (authorized Nose, clean offline globe and 12-hour time editor) is documented in `../osint/INTEGRATION.md`; its current capabilities supersede the earlier unmigrated OSINT status.
+
 This repair continues the interrupted Chappa work without claiming that all Vigil capabilities, Nose, or the geographic 3D viewer have been completed.
 
 ## Implemented and exercised

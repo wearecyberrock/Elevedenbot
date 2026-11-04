@@ -11,7 +11,7 @@
   // Each side of Chappa. Status is stated plainly: nothing here claims to be live when it is not.
   const SIDES = [
     {id: 'osint', tag: 'OSINT', name: 'God\u2019s Red Eye', line: 'Nose lookups on public sources and the God\u2019s Eye map.',
-     state: 'blocked migration', enabled: true},
+     state: 'live', enabled: true},
     {id: 'blue', tag: 'BLUE \u00b7 DEFENCE', name: 'Sekki', line: 'SOC agent on the Vigil engine: findings, cases, MITRE, triage, fixes you approve.',
      state: 'live', enabled: true},
     {id: 'red', tag: 'RED \u00b7 ATTACK', name: 'Malgent', line: 'New offensive agent. Not made yet.',
@@ -45,7 +45,7 @@
 
   function when(iso) {
     const d = iso ? new Date(iso) : null;
-    return d && !isNaN(d) ? d.toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit'}) : 'unknown';
+    return d && !isNaN(d) ? d.toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: true}).replace(/\s*([ap]m)/i, (_, x) => x.toLowerCase()) : 'unknown';
   }
 
   // ---- Sekki console (Blue side) -------------------------------------------------------------
@@ -74,11 +74,11 @@
   function pill(text, kind, value) { const p = el('span', 'sk-pill sk-' + kind); p.dataset.v = value || text; p.textContent = text; return p; }
   function clock(iso) {
     const d = iso ? new Date(iso.endsWith('Z') || /[+-]\d\d:\d\d$/.test(iso) ? iso : iso + 'Z') : null;
-    return d && !isNaN(d) ? d.toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}) : '\u2014';
+    return d && !isNaN(d) ? d.toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true}).replace(/\s*([ap]m)/i, (_, x) => x.toLowerCase()) : '\u2014';
   }
   const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return 'your time'; } };
-  function utcToLocal(hhmm) { const [h, m] = hhmm.split(':').map(Number); const d = new Date(); d.setUTCHours(h, m, 0, 0); return d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); }
-  function localToUtc(hhmm) { const [h, m] = hhmm.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
+  function utcToLocal(hhmm) { const [h, m] = hhmm.split(':').map(Number); const d = new Date(); d.setUTCHours(h, m, 0, 0); return d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', hour12: true}).replace(/\s*([ap]m)/i, (_, x) => x.toLowerCase()); }
+  function localToUtc(hhmm) { const match = /^([1-9]|1[0-2]):([0-5][0-9])\s*(am|pm)$/i.exec(hhmm.trim()); if (!match) return null; const h = (+match[1] % 12) + (match[3].toLowerCase() === 'pm' ? 12 : 0), m = +match[2]; const d = new Date(); d.setHours(h, m, 0, 0); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
 
   function fontsOnce() {
     if (document.getElementById('as-chappa-fonts')) return;
@@ -378,7 +378,7 @@
       const drawTimes = () => {
         chips.replaceChildren();
         times.slice().sort().forEach(t => {
-          const c = el('span', 'sk-time'); c.append(el('b', null, utcToLocal(t)), el('span', 'sk-dim', t + ' UTC'));
+          const c = el('span', 'sk-time'); c.append(el('b', null, utcToLocal(t)), el('span', 'sk-dim', ((+t.slice(0, 2) % 12) || 12) + t.slice(2) + (+t.slice(0, 2) < 12 ? 'am' : 'pm') + ' UTC'));
           const x = el('button', 'sk-x', '\u00d7'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + utcToLocal(t));
           x.addEventListener('click', () => { times = times.filter(v => v !== t); drawTimes(); });
           c.append(x); chips.append(c);
@@ -387,9 +387,9 @@
       };
       drawTimes();
       const add = el('div', 'sk-actions');
-      const input = el('input', 'sk-input sk-timeinput'); input.type = 'time'; input.value = '09:00'; input.setAttribute('aria-label', 'Check time in your time');
+      const input = el('input', 'sk-input sk-timeinput'); input.type = 'text'; input.value = '9:00am'; input.placeholder = '8:00pm'; input.maxLength = 8; input.setAttribute('aria-label', 'Check time in your time');
       const addb = el('button', 'sk-btn', 'Add time'); addb.type = 'button';
-      addb.addEventListener('click', () => { if (!input.value) return; const u = localToUtc(input.value); if (!times.includes(u) && times.length < 8) times.push(u); drawTimes(); });
+      addb.addEventListener('click', () => { if (!input.value) return; const u = localToUtc(input.value); if (!u) return say('Use a time like 8:00pm or 6:30am.', true); if (!times.includes(u) && times.length < 8) times.push(u); drawTimes(); });
       const save = el('button', 'sk-btn sk-btn-primary', 'Save check times'); save.type = 'button';
       save.addEventListener('click', async () => {
         if (!times.length) return say('Add at least one time.', true);
@@ -454,8 +454,9 @@
     if (side.id === 'osint') {
       body.append(
         el('p', null, 'God\u2019s Red Eye is Chappa\u2019s OSINT side: Nose, which looks up a username, email, phone number or photo in public sources, and the 3D God\u2019s Eye map, which plots what a case finds.'),
-        el('p', 'as-chappa-warn', 'Nose lookups and the geographic 3D viewer are not migrated into this workspace. The live infrastructure graph is available below; it is topology, not a location tracker.'),
-        el('p', 'as-chappa-note', 'Every case will record why it is allowed (yourself, your business, or a client with written permission). No case, no lookup.'));
+        el('p', 'as-chappa-note', 'Authorized investigations: yourself, your business, or a client with recorded written permission. No case, no lookup. Geographic pins come only from evidence; this is not a location tracker.'));
+      if (window.AssimilisChappaOSINT) state.stopOSINT = window.AssimilisChappaOSINT.mount(body);
+      else body.append(el('p', 'as-chappa-warn', 'Investigation module unavailable. Refresh the workspace.'));
       const topology = el('a', 'sk-btn sk-open-topology', 'Open live infrastructure graph');
       topology.href = new URL('live-map', document.baseURI).href; topology.target = '_blank'; topology.rel = 'noopener noreferrer';
       body.append(topology, el('p', 'as-chappa-note', 'Shows measured service state and source-reviewed communication paths. No guessed coordinates or invented geolocated findings.'));
@@ -463,6 +464,7 @@
       blueDetail(body, view);
     }
     back.addEventListener('click', () => {
+      state.stopOSINT?.(); state.stopOSINT = null;
       view.remove(); state.stage.hidden = false; state.pop.classList.remove('as-chappa-inside');
       state.pop.querySelector('.as-chappa-card[data-side="' + side.id + '"]')?.focus();
     });
@@ -472,7 +474,7 @@
 
   function close() {
     const state = current; if (!state) return;
-    current = null; state.stop(); state.pop.close(); state.pop.remove();
+    current = null; state.stopOSINT?.(); state.stop(); state.pop.close(); state.pop.remove();
     state.opener?.focus?.();
   }
 

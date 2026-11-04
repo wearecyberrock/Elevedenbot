@@ -1,0 +1,3 @@
+# Preserve imported license/scanner whitespace instead of rewriting source provenance.
+LEGACY_LICENSE.md -whitespace
+lib/chappa-bot/scripts/super_osint.py -whitespace

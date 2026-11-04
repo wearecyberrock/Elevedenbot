@@ -39,7 +39,7 @@ Case/action identifiers above are examples, not approval of any live fix. Capabi
 
 ## Release boundaries
 
-This is the Sekki integration, not completion of every Chappa phase. Nose's authorized-case/job workflow remains unmigrated. The preserved God's Eye build identifies upstream `6be25595b16491ce01ffd8d81e66921f321ee200` and explicitly excludes third-party datasets/assets from its MIT grant: bundled cable/event datasets include non-commercial restrictions, and other datasets/models have separate obligations. That existing build is **not promoted** into this commercial product. A compatible-data rebuild and source/license/security/browser verification are required; the authenticated infrastructure graph is a separate topology view, not a geographic substitute.
+The owner Chappa workstation now includes the authorized Nose workflow and an offline Cesium geographic case viewer; see `../osint/INTEGRATION.md`. The restricted legacy God's Eye application build is **not promoted**: its non-commercial datasets/models are excluded. The clean viewer uses verified CesiumJS and public-domain country boundaries, and plots evidence-backed locations only. The authenticated infrastructure graph remains a separate topology view. This is not a claim of every upstream Vigil/God's Eye feature or the later paid-client/desktop phases.
 
 External SIEM/EDR/feed connectors, Sigma ingestion, Node auditing, desktop/client security offers and full Vigil workflow parity are not established. Missing `pip-audit` remains unavailable. Malgent remains locked. No customer scan or private-person lookup is authorized by this release.
 
