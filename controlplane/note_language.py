@@ -6,6 +6,9 @@
     plan(compare both methods)                     plan before answering
     reason(check each step)                        think this part through
     quiz(5)                                        practice questions on this part
+    explain(simply)                                explain this part, building from the basics
+    present(8)                                     turn this into slides
+    generate(flashcards)                           make something new from this part
     due(2026-11-20 15:00, COMP2140 assignment)    onto the HES calendar
 
 Where a call applies (its scope):
@@ -26,7 +29,8 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
-VERBS = ('remember', 'private', 'compact', 'plan', 'reason', 'quiz', 'due', 'end')
+VERBS = ('remember', 'private', 'compact', 'plan', 'reason', 'quiz', 'explain', 'present',
+         'generate', 'due', 'end')
 SELF_CONTAINED = ('remember', 'private', 'due')
 CALL = re.compile(r'(?<![\w.])(%s)\(' % '|'.join(VERBS))
 FENCE = re.compile(r'^\s*(```|~~~)')
@@ -320,6 +324,21 @@ def chat_instructions(directives):
             n = next((int(a) for a in d.args if a.isdigit()), 5)
             lines.append('- quiz(): after your answer, add %d practice questions on %s, with the answers in a separate '
                          'section at the end.' % (min(n, 20), '"%s"' % part if part else 'this topic'))
+        elif d.verb == 'explain':
+            how = ' '.join(d.args) if d.args else ''
+            lines.append('- explain(): explain %s from the ground up%s: start from what it builds on, define each '
+                         'term as it appears, and finish with one worked example.'
+                         % ('"%s"' % part if part else 'this part', ' (%s)' % how if how else ''))
+        elif d.verb == 'present':
+            n = next((int(a) for a in d.args if a.isdigit()), 8)
+            lines.append('- present(): turn %s into %d slides. Give each a title and at most four short bullets, '
+                         'in order, and say what the last slide should leave them with.'
+                         % ('"%s"' % part if part else 'this part', min(n, 40)))
+        elif d.verb == 'generate':
+            what = ', '.join(d.args) if d.args else 'a useful study aid'
+            lines.append('- generate(): make %s from %s, using only what is in the notes. Say plainly if the notes '
+                         'do not cover something rather than inventing it.'
+                         % (what, '"%s"' % part if part else 'this part'))
         elif d.verb == 'private':
             lines.append('- private(): the parts the person marked private must never go into memory: no ```remember '
                          'lines or memory-tool saves about them.')

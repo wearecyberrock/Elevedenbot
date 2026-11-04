@@ -401,6 +401,249 @@ export function equation(initial = "") {
   });
 }
 
+// ---------- relationships ----------
+// A node map of how notes (or ideas) connect. Edges come either from "A -> B" lines in the block
+// or from the page's own [[wiki links]], which the Lua side passes in. Pure SVG, no libraries.
+
+function relationLayout(nodes, edges, W, H) {
+  // Seeded placement on a circle, then a few spring iterations. Deterministic, so the map does
+  // not jump around every time the note is re-rendered.
+  const n = nodes.length, cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.34;
+  const pos = new Map();
+  nodes.forEach((id, i) => {
+    const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+    pos.set(id, { x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R });
+  });
+  const degree = new Map(nodes.map((id) => [id, 0]));
+  for (const [a, b] of edges) { degree.set(a, (degree.get(a) || 0) + 1); degree.set(b, (degree.get(b) || 0) + 1); }
+  for (let step = 0; step < 220; step++) {
+    const force = new Map(nodes.map((id) => [id, { x: 0, y: 0 }]));
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const a = pos.get(nodes[i]), b = pos.get(nodes[j]);
+      let dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy || 0.01;
+      const rep = 9000 / d2;
+      const d = Math.sqrt(d2); dx /= d; dy /= d;
+      force.get(nodes[i]).x += dx * rep; force.get(nodes[i]).y += dy * rep;
+      force.get(nodes[j]).x -= dx * rep; force.get(nodes[j]).y -= dy * rep;
+    }
+    for (const [a, b] of edges) {
+      const pa = pos.get(a), pb = pos.get(b); if (!pa || !pb) continue;
+      const dx = pb.x - pa.x, dy = pb.y - pa.y, d = Math.hypot(dx, dy) || 0.01;
+      const pull = (d - 150) * 0.012;
+      force.get(a).x += (dx / d) * pull; force.get(a).y += (dy / d) * pull;
+      force.get(b).x -= (dx / d) * pull; force.get(b).y -= (dy / d) * pull;
+    }
+    for (const id of nodes) {
+      const p = pos.get(id), f = force.get(id);
+      p.x = Math.max(60, Math.min(W - 60, p.x + Math.max(-12, Math.min(12, f.x))));
+      p.y = Math.max(34, Math.min(H - 34, p.y + Math.max(-12, Math.min(12, f.y))));
+      // Gentle pull to centre keeps stray nodes from sticking to the wall.
+      p.x += (cx - p.x) * 0.004; p.y += (cy - p.y) * 0.004;
+    }
+  }
+  return { pos, degree };
+}
+
+// `spec` is JSON: { edges: [[from,to],...], focus?: "page name", table?: true }
+export function relations(spec) {
+  const wrap = el("div", { class: "as-lab as-rel" });
+  let data;
+  try { data = typeof spec === "string" ? JSON.parse(spec || "{}") : (spec || {}); } catch { data = null; }
+  const edges = Array.isArray(data?.edges) ? data.edges.filter((e) => Array.isArray(e) && e.length === 2 && e[0] && e[1]) : [];
+  if (!edges.length) {
+    wrap.append(el("div", { class: "as-hint", text: "No connections yet. Write \"A -> B\" lines in the block, or use links to map this note's [[links]]." }));
+    return wrap;
+  }
+  const focus = data.focus || null;
+  const nodes = [...new Set(edges.flat())];
+  const W = 900, H = Math.max(360, Math.min(620, 230 + nodes.length * 26));
+  const { pos, degree } = relationLayout(nodes, edges, W, H);
+
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", `Relationship map: ${nodes.length} notes, ${edges.length} connections`);
+  for (const [a, b] of edges) {
+    const pa = pos.get(a), pb = pos.get(b); if (!pa || !pb) continue;
+    const line = document.createElementNS(svg.namespaceURI, "line");
+    line.setAttribute("x1", pa.x); line.setAttribute("y1", pa.y);
+    line.setAttribute("x2", pb.x); line.setAttribute("y2", pb.y);
+    line.setAttribute("stroke", "rgba(25,211,242,.35)"); line.setAttribute("stroke-width", "1.4");
+    svg.append(line);
+  }
+  for (const id of nodes) {
+    const p = pos.get(id), isFocus = focus && id === focus;
+    const r = Math.min(13, 6 + (degree.get(id) || 0) * 1.6);
+    const g = document.createElementNS(svg.namespaceURI, "g");
+    const dot = document.createElementNS(svg.namespaceURI, "circle");
+    dot.setAttribute("cx", p.x); dot.setAttribute("cy", p.y); dot.setAttribute("r", String(isFocus ? r + 3 : r));
+    dot.setAttribute("fill", isFocus ? "#ff1f3d" : "#12070b");
+    dot.setAttribute("stroke", isFocus ? "#ff4a62" : "#19d3f2");
+    dot.setAttribute("stroke-width", isFocus ? "2.5" : "1.6");
+    const label = document.createElementNS(svg.namespaceURI, "text");
+    label.setAttribute("x", p.x); label.setAttribute("y", p.y - r - 7);
+    label.setAttribute("text-anchor", "middle");
+    label.setAttribute("fill", isFocus ? "#ffffff" : "#ece4e6");
+    label.setAttribute("font-size", "13");
+    label.setAttribute("font-family", "system-ui,-apple-system,'Segoe UI',Roboto,sans-serif");
+    label.textContent = id.length > 26 ? id.slice(0, 25) + "…" : id;
+    g.append(dot, label);
+    svg.append(g);
+  }
+  wrap.append(svg);
+
+  // The same relationships as a table, because a list is easier to scan than a map for some things.
+  const details = el("details", { class: "as-rel-table" });
+  details.append(el("summary", { text: `As a table · ${edges.length} connections` }));
+  const table = el("table");
+  table.append(el("tr", {}, el("th", { text: "From" }), el("th", { text: "To" })));
+  for (const [a, b] of edges) table.append(el("tr", {}, el("td", { text: a }), el("td", { text: b })));
+  details.append(table);
+  wrap.append(details);
+  wrap.append(el("div", { class: "as-hint", text: `${nodes.length} notes · ${edges.length} connections. Bigger dots are better connected.` }));
+  return wrap;
+}
+
+// ---------- drawing ----------
+// A pen/touch pad that saves into the note as a ```drawing block. Strokes are plain JSON, so the
+// note stays readable text, works offline, and Obsidian just shows a code block instead of breaking.
+
+const DRAW_COLOURS = ["#ece4e6", "#ff1f3d", "#19d3f2", "#ffb020", "#7ee787"];
+
+function parseDrawing(body) {
+  try {
+    const data = JSON.parse(String(body || "").trim() || "{}");
+    const strokes = Array.isArray(data.s) ? data.s : [];
+    return { w: Number(data.w) || 900, h: Number(data.h) || 520, s: strokes };
+  } catch { return null; }
+}
+
+// Read-only render for the code widget.
+export function drawing(body) {
+  const data = parseDrawing(body);
+  const wrap = el("div", { class: "as-lab as-draw-view" });
+  if (!data) {
+    wrap.append(el("div", { class: "as-error", text: "This drawing could not be read. The block should hold the JSON that /drawing writes." }));
+    return wrap;
+  }
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${data.w} ${data.h}`);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", `Drawing with ${data.s.length} strokes`);
+  for (const stroke of data.s) {
+    if (!Array.isArray(stroke.p) || stroke.p.length < 2) continue;
+    const line = document.createElementNS(svg.namespaceURI, "polyline");
+    line.setAttribute("points", stroke.p.map((pt) => pt.join(",")).join(" "));
+    line.setAttribute("fill", "none");
+    line.setAttribute("stroke", stroke.c || "#ece4e6");
+    line.setAttribute("stroke-width", String(stroke.w || 3));
+    line.setAttribute("stroke-linecap", "round");
+    line.setAttribute("stroke-linejoin", "round");
+    svg.append(line);
+  }
+  wrap.append(svg);
+  wrap.append(el("div", { class: "as-hint", text: "To change it, run /drawing again and replace this block." }));
+  return wrap;
+}
+
+// The pad itself. Resolves to a ```drawing block, or null.
+export function draw(initial = "") {
+  return new Promise((resolve) => {
+    const W = 900, H = 520;
+    const start = parseDrawing(initial);
+    const strokes = start ? start.s.slice() : [];
+    let colour = DRAW_COLOURS[1], width = 3, erasing = false, drawingNow = null;
+
+    const canvas = el("canvas", { class: "as-draw-canvas", width: String(W), height: String(H),
+      "aria-label": "Drawing pad. Draw with a pen, finger or mouse." });
+    const ctx = canvas.getContext("2d");
+
+    const repaint = () => {
+      ctx.clearRect(0, 0, W, H);
+      ctx.lineCap = "round"; ctx.lineJoin = "round";
+      for (const st of strokes) {
+        if (!st.p || st.p.length < 2) continue;
+        ctx.beginPath(); ctx.strokeStyle = st.c; ctx.lineWidth = st.w;
+        ctx.moveTo(st.p[0][0], st.p[0][1]);
+        for (let i = 1; i < st.p.length; i++) ctx.lineTo(st.p[i][0], st.p[i][1]);
+        ctx.stroke();
+      }
+    };
+    const at = (e) => {
+      const r = canvas.getBoundingClientRect();
+      return [Math.round((e.clientX - r.left) * (W / r.width)), Math.round((e.clientY - r.top) * (H / r.height))];
+    };
+    // Pointer events carry pen pressure, so a drawing tablet gets real line weight.
+    canvas.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      const press = e.pointerType === "pen" && e.pressure > 0 ? e.pressure : 0.5;
+      drawingNow = { c: erasing ? "#0c0609" : colour, w: Math.max(1, width * (erasing ? 3 : press * 2)), p: [at(e)] };
+      strokes.push(drawingNow);
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!drawingNow) return;
+      e.preventDefault();
+      const pt = at(e), last = drawingNow.p[drawingNow.p.length - 1];
+      if (last && Math.abs(last[0] - pt[0]) < 2 && Math.abs(last[1] - pt[1]) < 2) return;
+      drawingNow.p.push(pt); repaint();
+    });
+    const stop = () => { drawingNow = null; };
+    canvas.addEventListener("pointerup", stop);
+    canvas.addEventListener("pointercancel", stop);
+    canvas.addEventListener("pointerleave", stop);
+
+    const swatches = DRAW_COLOURS.map((c) => {
+      const b = el("button", { class: "as-draw-swatch", type: "button", "aria-label": "Colour " + c, title: c });
+      b.style.background = c;
+      b.addEventListener("click", () => {
+        colour = c; erasing = false;
+        for (const s of swatches) s.removeAttribute("data-on");
+        b.setAttribute("data-on", ""); eraser.removeAttribute("data-on");
+      });
+      return b;
+    });
+    swatches[1].setAttribute("data-on", "");
+    const sizes = [2, 4, 8].map((n) => {
+      const b = el("button", { class: "as-btn as-draw-size", type: "button", text: n === 2 ? "Fine" : n === 4 ? "Medium" : "Thick" });
+      b.addEventListener("click", () => { width = n; for (const s of sizeBtns) s.removeAttribute("data-on"); b.setAttribute("data-on", ""); });
+      return b;
+    });
+    const sizeBtns = sizes; sizes[1].setAttribute("data-on", "");
+    const eraser = el("button", { class: "as-btn", type: "button", text: "Eraser" });
+    eraser.addEventListener("click", () => {
+      erasing = !erasing;
+      if (erasing) { eraser.setAttribute("data-on", ""); for (const s of swatches) s.removeAttribute("data-on"); }
+      else eraser.removeAttribute("data-on");
+    });
+    const undo = el("button", { class: "as-btn", type: "button", text: "Undo" });
+    undo.addEventListener("click", () => { strokes.pop(); repaint(); });
+    const clear = el("button", { class: "as-btn", type: "button", text: "Clear" });
+    clear.addEventListener("click", () => { strokes.length = 0; repaint(); });
+
+    const done = (value) => { overlay.remove(); resolve(value); };
+    const insert = el("button", { class: "as-btn as-btn-run", type: "button", text: "Insert drawing" });
+    insert.addEventListener("click", () => {
+      const kept = strokes.filter((s) => s.p && s.p.length > 1);
+      if (!kept.length) return done(null);
+      done("```drawing\n" + JSON.stringify({ w: W, h: H, s: kept }) + "\n```\n");
+    });
+    const cancel = el("button", { class: "as-btn", type: "button", text: "Cancel" });
+    cancel.addEventListener("click", () => done(null));
+
+    const overlay = el("div", { class: "as-lab as-draw-overlay", role: "dialog", "aria-modal": "true", "aria-label": "Drawing pad" },
+      el("div", { class: "as-draw-card" },
+        el("div", { class: "as-eq-title", text: "Draw" }),
+        el("div", { class: "as-hint", text: "Pen, finger or mouse. A drawing tablet's pressure changes the line weight. It saves into the note as text, so it still works offline and on your phone." }),
+        el("div", { class: "as-draw-tools" }, ...swatches, ...sizes, eraser, undo, clear),
+        canvas,
+        el("div", { class: "as-eq-actions" }, cancel, insert)));
+    overlay.addEventListener("keydown", (e) => { if (e.key === "Escape") done(null); });
+    document.body.append(overlay);
+    repaint();
+  });
+}
+
 // ---------- quick tools ----------
 // A circle of the tools you reach for while writing. Resolves to the text to insert, or null.
 // "|^|" is SilverBullet's cursor placeholder, honoured by editor.insertAtCursor(text, false, true).
@@ -414,6 +657,7 @@ const TOOL_ICONS = {
   table: "M3 6h18v12H3zM3 10h18M9 10v8M15 10v8",
   clip: "M15 7 9.5 12.5a2.5 2.5 0 0 0 3.5 3.5L19 10a5 5 0 0 0-7-7L5.5 9.5a7.5 7.5 0 0 0 10.5 10.5",
   quiz: "M9 9a3 3 0 1 1 4 2.8c-.8.4-1 .9-1 1.7V14M12 17.5v.01M4 4h16v16H4z",
+  pen: "M12 19l7-7a2.8 2.8 0 0 0-4-4l-7 7-1 5z M5 20h.01",
 };
 function toolIcon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -435,6 +679,7 @@ const TOOLS = [
   { id: "diagram",  icon: "flow",  label: "Diagram",    hint: "A mermaid flow or sequence",             text: "```mermaid\nflowchart LR\n  |^|\n```\n" },
   { id: "table",    icon: "table", label: "Table",      hint: "A markdown table",                       text: "\n| |  |\n| --- | --- |\n| |^| |  |\n" },
   { id: "attach",   icon: "clip",  label: "Attach",     hint: "Link a file or image in the vault",       text: "![](|^|)" },
+  { id: "draw",     icon: "pen",   label: "Draw",       hint: "A pen pad that saves into the note",     ask: "draw" },
   { id: "quiz",     icon: "quiz",  label: "Quiz me",    hint: "Assimilis builds questions from this note", text: "\nquiz(|^|)\n" },
 ];
 
@@ -467,11 +712,11 @@ export function tools() {
       b.addEventListener("pointerleave", reset);
       b.addEventListener("blur", reset);
       b.addEventListener("click", async () => {
-        if (tool.ask === "equation") {
-          overlay.remove();                 // hand the screen to the maths keyboard
-          let latex = null;
-          try { latex = await equation(""); } catch { latex = null; }
-          return done(latex);
+        if (tool.ask) {
+          overlay.remove();                 // hand the screen to the maths keyboard or the pad
+          let out = null;
+          try { out = tool.ask === "draw" ? await draw("") : await equation(""); } catch { out = null; }
+          return done(out);
         }
         done(tool.text);
       });
@@ -584,6 +829,29 @@ const STYLE = `
  .as-ring-hub{position:static;transform:none;width:auto;grid-column:1/-1;order:-1;margin-bottom:4px}
 }
 @media (prefers-reduced-motion:reduce){.as-ring-item{transition:none}}
+
+
+/* Drawing pad */
+.as-draw-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:16px;overflow:auto;background:rgba(7,4,10,.9)}
+.as-draw-card{width:min(960px,100%);background:var(--as-card);border:1px solid var(--as-line);border-radius:16px;padding:18px 20px;
+ box-shadow:0 26px 80px rgba(0,0,0,.62),-4px 0 0 rgba(25,211,242,.3),inset 0 1px 0 rgba(255,255,255,.06)}
+.as-draw-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.as-draw-swatch{width:30px;height:30px;min-height:30px;padding:0;border-radius:999px;border:2px solid var(--as-line);cursor:pointer}
+.as-draw-swatch[data-on]{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+.as-draw-size[data-on],.as-draw-tools .as-btn[data-on]{border-color:var(--as-red);color:#fff}
+.as-draw-canvas{display:block;width:100%;height:auto;aspect-ratio:900/520;background:var(--as-bg);
+ border:1px solid var(--as-line);border-radius:12px;touch-action:none;cursor:crosshair}
+.as-draw-view svg{display:block;width:100%;height:auto;background:var(--as-bg);border:1px solid var(--as-line);border-radius:12px}
+@media (max-width:620px){.as-draw-card{padding:14px}.as-draw-tools{gap:6px}}
+
+
+/* Relationship map */
+.as-rel svg{display:block;width:100%;height:auto;background:var(--as-bg);border:1px solid var(--as-line);border-radius:12px}
+.as-rel-table{margin-top:10px}
+.as-rel-table summary{cursor:pointer;color:var(--as-dim);font-size:.9em;padding:6px 0}
+.as-rel-table table{width:100%;border-collapse:collapse;margin-top:6px;font-size:.92em}
+.as-rel-table th,.as-rel-table td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--as-line)}
+.as-rel-table th{color:var(--as-dim);font-weight:600;font-size:.85em;text-transform:uppercase;letter-spacing:.06em}
 
 `;
 

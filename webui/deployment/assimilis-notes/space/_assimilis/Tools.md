@@ -41,8 +41,74 @@ end
 
 slashCommand.define {
   name = "tools",
-  description = "Quick tools: maths, equation, graph, code, diagram, table, attach, quiz",
+  description = "Quick tools: maths, equation, graph, code, diagram, table, attach, draw, quiz",
   run = pickTool
+}
+
+-- A drawing is plain JSON in a ```drawing block, so the note stays text and still syncs offline.
+codeWidget.define {
+  language = "drawing",
+  render = function(body)
+    return widget.new { html = labModule().drawing(body), display = "block" }
+  end
+}
+
+slashCommand.define {
+  name = "drawing",
+  description = "Draw with a pen, finger or tablet; it saves into the note",
+  run = function()
+    local text = labModule().draw("")
+    if text then editor.insertAtCursor(text) end
+  end
+}
+
+-- Relationship map. Either "A -> B" lines, or the single word `links` to map this note's [[links]].
+local function jsonString(s)
+  s = string.gsub(s, "\\", "\\\\")
+  s = string.gsub(s, '"', '\\"')
+  s = string.gsub(s, "\n", " ")
+  return '"' .. s .. '"'
+end
+
+codeWidget.define {
+  language = "relations",
+  render = function(body, pageName)
+    local edges, focus = {}, nil
+    local trimmed = string.match(body or "", "^%s*(.-)%s*$")
+    if trimmed == "" or trimmed == "links" then
+      -- Map this note: every [[link]] on the page becomes a connection from the page itself.
+      focus = pageName
+      local ok, text = pcall(function() return space.readPage(pageName) end)
+      if ok and text then
+        local seen = {}
+        for target in string.gmatch(text, "%[%[([^%]|#]+)") do
+          target = string.match(target, "^%s*(.-)%s*$")
+          if target ~= "" and not seen[target] then
+            seen[target] = true
+            table.insert(edges, "[" .. jsonString(pageName) .. "," .. jsonString(target) .. "]")
+          end
+        end
+      end
+    else
+      for line in string.gmatch(body, "[^\n]+") do
+        local a, b = string.match(line, "^%s*(.-)%s*%->%s*(.-)%s*$")
+        if a and b and a ~= "" and b ~= "" then
+          table.insert(edges, "[" .. jsonString(a) .. "," .. jsonString(b) .. "]")
+        end
+      end
+    end
+    local spec = '{"edges":[' .. table.concat(edges, ",") .. ']'
+      .. (focus and (',"focus":' .. jsonString(focus)) or "") .. '}'
+    return widget.new { html = labModule().relations(spec), display = "block" }
+  end
+}
+
+slashCommand.define {
+  name = "relations",
+  description = "A node map of how notes or ideas connect (or `links` to map this note)",
+  run = function()
+    editor.insertAtCursor("```relations\nlinks\n```\n", false, true)
+  end
 }
 
 actionButton.define {
@@ -59,6 +125,9 @@ for _, tool in ipairs({
   { name = "table", description = "A Markdown table", text = "\n| |  |\n| --- | --- |\n| |^| |  |\n" },
   { name = "attach", description = "Link an image or file from the vault", text = "![](|^|)" },
   { name = "quiz", description = "Ask Assimilis to build questions from this note", text = "\nquiz(|^|)\n" },
+  { name = "explain", description = "Ask Assimilis to explain this part from the ground up", text = "\nexplain(|^|)\n" },
+  { name = "present", description = "Ask Assimilis to turn this part into slides", text = "\npresent(|^|)\n" },
+  { name = "generate", description = "Ask Assimilis to make something from this part (flashcards, summary, outline)", text = "\ngenerate(|^|)\n" },
 }) do
   slashCommand.define {
     name = tool.name,
