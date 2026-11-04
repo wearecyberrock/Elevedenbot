@@ -17,6 +17,7 @@ echo "copying the built workspace to $DEST (this is large; node_modules included
 mkdir -p "$DEST"
 # --delete keeps the destination an exact copy; .od (its data dir) is kept out of the way.
 rsync -a --delete --exclude '.git' --exclude '.od' "$SRC/" "$DEST/"
+/usr/bin/python3 "$HERE/patch-acp-resources.py" "$DEST"
 
 install -d -m 0750 /var/lib/assimilis-opendesign
 for unit in assimilis-opendesign.service assimilis-opendesign-proxy.service assimilis-opendesign.socket; do

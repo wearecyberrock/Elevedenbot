@@ -23,6 +23,49 @@ So the first visit after a quiet spell takes a few seconds, and an unused worksp
 | `nginx-opendesign.conf` | The owner gate in front of it. Include above `location /assimilis/`. |
 | `install.sh` | Copies the built tree to `/opt/assimilis-opendesign`, installs the units and enables the socket. |
 
+## ACP attachment compatibility
+
+The pinned OpenDesign 0.25.1 daemon omitted ACP's required `name` on
+`resource_link` blocks, so Hermes rejected image-attached prompts before inference.
+`patch-acp-resources.py` adds the attachment basename without changing the URI,
+ordering, duplicates, prompt text or credentials. It accepts only the recorded
+original or patched SHA-256; a different upstream build blocks startup pending
+review. Both install and startup apply it idempotently. Upstream Apache-2.0
+notices remain unchanged. Rebuilds/upgrades require reviewing and repinning this
+compatibility patch, not weakening the hash check.
+
+Tests:
+- `node --test webui/tests/test_opendesign_acp_resources.mjs` exercises the installed
+  builder; `OD_SESSION_PARAMS_MODULE` selects an isolated candidate module.
+- `python3 -m unittest controlplane.tests.test_opendesign_acp_patch` checks unknown
+  build rejection, symlink rejection, idempotency and metadata preservation.
+- Validate candidate blocks with the installed Hermes ACP `PromptRequest` schema,
+  then run a fresh disposable project with a synthetic image through `/api/runs`.
+  A text-only connection check does not prove attachment handling.
+
+Model selection uses native `/api/app-config`: `agentId: "hermes"` and
+`agentModels.hermes.model: "openai-codex:gpt-6.1-sol"`. This is the subscription
+provider, not Nous/OpenRouter's similarly named models. Personal preferences
+remain server-local and are not baked into the installer. Read back after changes;
+existing conversations or stale tabs can retain their own model selection.
+
+Activate only while `/api/runs/active-count` is zero. Preserve the original module
+and an SQLite online backup before the idle-only Design restart. For rollback,
+stop Design when idle, restore its preserved module and revert the startup patch
+hook together; do not restore the DB merely to undo a code compatibility change.
+Do not replay a failed personal prompt as a diagnostic.
+
+Verified on the installed build: the original resource-name regression failed
+before repair and passed afterward; 8 Python adapter/patch/surface tests passed.
+The actual Hermes ACP `PromptRequest` accepted the patched blocks. A fresh
+synthetic-image run through the live `/api/runs` endpoint, using
+`openai-codex:gpt-6.1-sol`, completed with one `index.html` artifact and
+`deliverableValid: true`. Its rendered heading correctly identified the image as
+red and included the diagnostic marker. The disposable project was deleted via
+its native API and its absence read back. Existing failed user runs were not
+replayed or changed. This is live API/artifact verification, not a signed-in
+public-browser test.
+
 ## Build and install
 Needs Node 24 and pnpm 10.33.x (via corepack). From a checkout of OpenDesign:
 
