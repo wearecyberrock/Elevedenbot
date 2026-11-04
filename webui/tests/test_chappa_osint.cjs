@@ -15,14 +15,17 @@ async function fixture(width,fn){
  });await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader']});
  try{const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.setViewport({width,height:850});await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
-  await page.goto('http://127.0.0.1:'+server.address().port);await page.evaluate(()=>AssimilisChappa.open());await page.click('.as-chappa-card[data-side=osint]');await page.waitForSelector('[data-nose-case-form]');await fn(page,app);assert.deepEqual(errors,[],'no uncaught application errors');
+  await page.goto('http://127.0.0.1:'+server.address().port);await page.evaluate(()=>AssimilisChappa.open());await page.waitForSelector('.as-chappa.as-chappa-ready');
   const geometry=await page.evaluate(()=>({width:innerWidth,overflow:document.querySelector('.as-chappa').scrollWidth>document.querySelector('.as-chappa').clientWidth,navigation:[...document.querySelectorAll('.as-chappa-card,.as-chappa-exit')].map(e=>{const b=e.getBoundingClientRect();return {label:e.textContent.trim(),left:b.left,right:b.right,height:b.height};})}));
-  assert.equal(geometry.overflow,false);assert.ok(geometry.navigation.every(b=>b.left>=0&&b.right<=geometry.width+1&&b.height>=44),'app navigation stays reachable with touch-sized targets');
+  assert.equal(geometry.overflow,false);assert.ok(geometry.navigation.every(b=>b.left>=0&&b.right<=geometry.width+1&&b.height>=44),'the entrance cards stay reachable with touch-sized targets');
+  await page.click('.as-chappa-card[data-side=osint]');await page.waitForSelector('[data-nose-case-form]');await fn(page,app);assert.deepEqual(errors,[],'no uncaught application errors');
+  assert.equal(await page.$eval('.as-chappa',e=>e.scrollWidth<=e.clientWidth),true,'the side workspace does not scroll sideways');
   if(process.env.CHAPPA_SCREENSHOTS)fs.writeFileSync(path.join(process.env.CHAPPA_SCREENSHOTS,width+'-geometry.json'),JSON.stringify(geometry,null,2));
  }finally{await browser.close();app.close();await new Promise(r=>server.close(r));fs.rmSync(state,{recursive:true,force:true});}
 }
 test('God Red Eye is one app with case navigation, real tabs and a progressive case dialog',()=>fixture(1280,async(page,app)=>{
- assert.ok(await page.$('.as-chappa-sidebar'),'persistent app navigation replaces the landing cards');
+ assert.ok(await page.$('.as-chappa.as-chappa-inside'),'choosing a side enters its workspace');
+ assert.ok(await page.$('.as-chappa-detail.as-chappa-osint .as-chappa-back'),'a back control returns to the CHAPPA MODE entrance');
  assert.ok(await page.$('[data-new-case]'),'case creation belongs behind a New case action');
  assert.equal(await page.$eval('[data-nose-case-form]',e=>e.closest('dialog').open),false);
  assert.deepEqual(await page.$$eval('[role=tablist][aria-label="God Red Eye views"] [role=tab]',es=>es.map(e=>e.textContent.trim())),['Investigate','Evidence','God’s Eye','Case access']);
