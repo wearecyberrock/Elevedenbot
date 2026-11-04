@@ -401,6 +401,100 @@ export function equation(initial = "") {
   });
 }
 
+// ---------- quick tools ----------
+// A circle of the tools you reach for while writing. Resolves to the text to insert, or null.
+// "|^|" is SilverBullet's cursor placeholder, honoured by editor.insertAtCursor(text, false, true).
+
+const TOOL_ICONS = {
+  sigma: "M6 5h12L10 12l8 7H6",
+  fx: "M4 19c3 0 3-14 6-14M3 11h7M14 10l6 8m0-8-6 8",
+  graph: "M4 19V5m0 14h16M7 16l3-5 3 3 4-7",
+  code: "m9 8-5 4 5 4m6-8 5 4-5 4",
+  flow: "M5 4h5v4H5zM14 12h5v4h-5zM5 16h5v4H5zM10 6h6v6M7.5 8v8",
+  table: "M3 6h18v12H3zM3 10h18M9 10v8M15 10v8",
+  clip: "M15 7 9.5 12.5a2.5 2.5 0 0 0 3.5 3.5L19 10a5 5 0 0 0-7-7L5.5 9.5a7.5 7.5 0 0 0 10.5 10.5",
+  quiz: "M9 9a3 3 0 1 1 4 2.8c-.8.4-1 .9-1 1.7V14M12 17.5v.01M4 4h16v16H4z",
+};
+function toolIcon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor"); svg.setAttribute("stroke-width", "1.7");
+  svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  path.setAttribute("d", TOOL_ICONS[name] || TOOL_ICONS.table);
+  svg.append(path);
+  return svg;
+}
+
+const TOOLS = [
+  { id: "math",     icon: "sigma", label: "Maths lens", hint: "Every form, roots, graph and the steps", text: "```math\n|^|\n```\n" },
+  { id: "equation", icon: "fx",    label: "Equation",   hint: "A maths keyboard that writes the LaTeX", ask: "equation" },
+  { id: "graph",    icon: "graph", label: "Graph",      hint: "A curve you can drag and zoom",          text: "```graph\ny = |^|\n```\n" },
+  { id: "python",   icon: "code",  label: "Code",       hint: "Python you can run, offline",            text: "```python\n|^|\n```\n" },
+  { id: "diagram",  icon: "flow",  label: "Diagram",    hint: "A mermaid flow or sequence",             text: "```mermaid\nflowchart LR\n  |^|\n```\n" },
+  { id: "table",    icon: "table", label: "Table",      hint: "A markdown table",                       text: "\n| |  |\n| --- | --- |\n| |^| |  |\n" },
+  { id: "attach",   icon: "clip",  label: "Attach",     hint: "Link a file or image in the vault",       text: "![](|^|)" },
+  { id: "quiz",     icon: "quiz",  label: "Quiz me",    hint: "Assimilis builds questions from this note", text: "\nquiz(|^|)\n" },
+];
+
+export function tools() {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (value) => {
+      if (settled) return;
+      settled = true;
+      document.removeEventListener("keydown", onKey, true);
+      overlay.remove();
+      resolve(value ?? null);
+    };
+    const ring = el("div", { class: "as-ring" });
+    const name = el("div", { class: "as-ring-name", text: "Quick tools" });
+    const hint = el("div", { class: "as-ring-hint", text: "Pick a tool, or press Escape" });
+    const buttons = TOOLS.map((tool, i) => {
+      const b = el("button", {
+        class: "as-ring-item", type: "button", "data-tool": tool.id,
+        "aria-label": tool.label + ". " + tool.hint,
+        title: tool.label,
+      }, toolIcon(tool.icon), el("span", { class: "as-ring-label", text: tool.label }));
+      // Spokes of the circle; CSS turns this into a grid on a narrow screen.
+      b.style.setProperty("--as-i", String(i));
+      b.style.setProperty("--as-n", String(TOOLS.length));
+      const show = () => { name.textContent = tool.label; hint.textContent = tool.hint; };
+      const reset = () => { name.textContent = "Quick tools"; hint.textContent = "Pick a tool, or press Escape"; };
+      b.addEventListener("pointerenter", show);
+      b.addEventListener("focus", show);
+      b.addEventListener("pointerleave", reset);
+      b.addEventListener("blur", reset);
+      b.addEventListener("click", async () => {
+        if (tool.ask === "equation") {
+          overlay.remove();                 // hand the screen to the maths keyboard
+          let latex = null;
+          try { latex = await equation(""); } catch { latex = null; }
+          return done(latex);
+        }
+        done(tool.text);
+      });
+      return b;
+    });
+    ring.append(...buttons, el("div", { class: "as-ring-hub" }, name, hint));
+    const overlay = el("div", { class: "as-lab as-ring-overlay", role: "dialog", "aria-modal": "true", "aria-label": "Quick tools" }, ring);
+    overlay.addEventListener("click", (e) => { if (e.target === overlay) done(null); });
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return done(null); }
+      const n = buttons.length;
+      const at = buttons.indexOf(document.activeElement);
+      const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0);
+      if (step) { e.preventDefault(); buttons[(((at < 0 ? 0 : at) + step) + n) % n].focus(); }
+      const digit = Number(e.key);
+      if (Number.isInteger(digit) && digit >= 1 && digit <= n) { e.preventDefault(); buttons[digit - 1].click(); }
+    };
+    document.addEventListener("keydown", onKey, true);
+    document.body.append(overlay);
+    buttons[0].focus();
+  });
+}
+
 // ---------- look ----------
 
 const STYLE = `
@@ -460,6 +554,37 @@ const STYLE = `
 .as-eq-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
 .hljs-keyword,.hljs-built_in{color:#ff4a62}.hljs-string{color:#7ee787}.hljs-number,.hljs-literal{color:#ffb020}
 .hljs-comment{color:#7a6a70;font-style:italic}.hljs-title,.hljs-title.function_{color:#19d3f2}.hljs-params{color:#ece4e6}.hljs-meta{color:#c792ea}
+
+/* Quick tools: a real circle of spokes around a hub. Grid on a narrow screen. */
+.as-ring-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;overflow:auto;
+ background:radial-gradient(60% 50% at 50% 50%,rgba(12,6,9,.86),rgba(7,4,10,.94));backdrop-filter:blur(3px)}
+.as-ring{position:relative;width:min(clamp(320px,62vmin,480px),100%);aspect-ratio:1;container-type:size}
+.as-ring-hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:46%;max-width:210px;text-align:center;pointer-events:none}
+.as-ring-name{font:650 17px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:-.01em;color:#fff}
+.as-ring-hint{margin-top:6px;font-size:12.5px;line-height:1.45;color:var(--as-dim)}
+.as-ring-item{position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;display:flex;
+ flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;
+ color:var(--as-text);background:linear-gradient(180deg,rgba(255,31,61,.08),var(--as-card));
+ border:1px solid var(--as-line);border-radius:16px;
+ box-shadow:0 12px 40px rgba(0,0,0,.55),-3px 0 0 rgba(25,211,242,.2),inset 0 1px 0 rgba(255,255,255,.06);
+ --as-a:calc((var(--as-i) / var(--as-n)) * 1turn - .25turn);
+ transform:translate(calc(cos(var(--as-a)) * var(--as-r, 36cqmin)), calc(sin(var(--as-a)) * var(--as-r, 36cqmin)));
+ transition:transform .18s cubic-bezier(.23,1,.32,1),border-color .18s cubic-bezier(.23,1,.32,1),box-shadow .18s cubic-bezier(.23,1,.32,1)}
+.as-ring-item svg{width:22px;height:22px;color:var(--as-red)}
+.as-ring-label{font-size:11px;letter-spacing:.01em;color:var(--as-dim);text-align:center;line-height:1.2}
+.as-ring-item:focus-visible{outline:2px solid var(--as-red);outline-offset:3px}
+@media (hover:hover) and (pointer:fine){
+ .as-ring-item:hover{border-color:rgba(255,31,61,.55);box-shadow:0 26px 80px rgba(0,0,0,.6),-4px 0 0 rgba(25,211,242,.3),inset 0 1px 0 rgba(255,255,255,.07)}
+ .as-ring-item:hover svg{color:var(--as-pink)}
+}
+.as-ring-item:active{filter:brightness(1.07)}
+@media (max-width:620px),(pointer:coarse){
+ .as-ring{width:100%;aspect-ratio:auto;container-type:normal;display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px}
+ .as-ring-item{position:static;width:auto;height:92px;margin:0;transform:none}
+ .as-ring-hub{position:static;transform:none;width:auto;grid-column:1/-1;order:-1;margin-bottom:4px}
+}
+@media (prefers-reduced-motion:reduce){.as-ring-item{transition:none}}
+
 `;
 
 if (!document.getElementById("as-lab-style")) {

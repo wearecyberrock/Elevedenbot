@@ -24,6 +24,7 @@ The add-ons in `space/_assimilis/`:
 - `Theme.md`: the Assimilis dark look.
 - `Links.md`: top-bar buttons for Devices (pairing phones and laptops, `/assimilis/devices`), the live map and the chat.
 - `Directives.md`: the note language (`remember`, `private`, `compact`, `plan`, `reason`, `quiz`, `due`) drawn as coloured chips. The parser is `controlplane/note_language.py`, shared by the owner chat and notes recall.
+- `Tools.md`: the quick-tools circle (top-bar button or `/tools`): maths lens, equation keyboard, graph, runnable code, diagram, table, attachment and `quiz(...)`. Keyboard and thumb friendly; becomes a grid on a phone. Also registers `/js`, `/diagram`, `/table`, `/attach` and `/quiz`.
 - `Lab.md`: ` ```math ` (every form, roots, graph and the named rules step by step), ` ```graph `, ` ```python ` and ` ```js ` with a Run button, ` ```mermaid `, and the `/equation` maths keyboard.
 
 `_assimilis` and `CONFIG.md` are in the vault's `.stignore`: they run only in Assimilis Notes, so Syncthing keeps them off phones, laptops and Obsidian.
