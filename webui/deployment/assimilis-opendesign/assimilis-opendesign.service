@@ -10,6 +10,9 @@ StopWhenUnneeded=yes
 ExecStart=/opt/assimilis/webui/deployment/assimilis-opendesign/run.sh
 Environment=HOME=/var/lib/assimilis-opendesign OD_BIND_HOST=127.0.0.1 OD_PORT=7457 OD_WEB_PORT=7457
 Environment=ASSIMILIS_OPENDESIGN_HOME=/opt/assimilis-opendesign
+# This is an owner-only workspace. Select the existing owner Hermes profile in
+# that child only, not Design's separate HOME or a newly empty dependency store.
+Environment=HERMES_BIN=/opt/assimilis/webui/deployment/assimilis-opendesign/hermes-owner.py
 # The browser reaches it through the owner gate on the public name, so that origin has to be
 # allowed or the daemon answers 403 "Cross-origin requests are not allowed" to every call.
 # Supported knob, not a patch. Comma-separated; http:// and https:// only.
