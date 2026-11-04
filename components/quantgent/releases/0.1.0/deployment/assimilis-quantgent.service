@@ -1,0 +1,38 @@
+[Unit]
+Description=Assimilis Quantgent owner workstation (demo only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=assimilis-quantgent
+Group=www-data
+WorkingDirectory=/opt/assimilis/components/quantgent/releases/0.1.0
+ExecStart=/usr/bin/node /opt/assimilis/components/quantgent/releases/0.1.0/service.js
+LoadCredential=deriv.env:/etc/assimilis/quantgent.env
+StateDirectory=assimilis-quantgent
+StateDirectoryMode=0700
+RuntimeDirectory=assimilis-quantgent
+RuntimeDirectoryMode=0750
+UMask=0007
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=150
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=256M
+CPUQuota=50%
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

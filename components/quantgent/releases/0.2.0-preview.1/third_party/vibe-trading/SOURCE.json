@@ -1,0 +1,21 @@
+{
+  "repository": "https://github.com/HKUDS/Vibe-Trading",
+  "revision": "d7f1b9e22b42c10197497a8e2cac4f0e2cc9ca1e",
+  "license": "MIT",
+  "excerpts": [
+    {
+      "path": "agent/backtest/regime.py",
+      "function": "detect_regimes",
+      "start": 60,
+      "end": 102,
+      "source_sha256": "5fb3cf9215e9e77a71d89dae0841ee1c949770fb4ccf63012378571b1039b154"
+    },
+    {
+      "path": "agent/backtest/validation.py",
+      "function": "_path_metrics",
+      "start": 120,
+      "end": 138,
+      "source_sha256": "3607db65bdc868b71f26664e2ed96b81061b8bd82509d48cdbe71902a2c74dcd"
+    }
+  ]
+}

@@ -62,6 +62,50 @@ const blue=async page=>{await open(page);await page.click('.as-chappa-blue');awa
 const posts=calls=>calls.filter(c=>/ POST/.test(c));
 const tick=()=>new Promise(r=>setTimeout(r,250));
 
+test('Sekki premium workspace stays readable and contained at desktop, tablet and phone widths',async()=>{
+ for(const width of [1440,768,375]) await fixture({width,reduced:true},async(page,calls)=>{
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await blue(page);
+  await page.waitForSelector('.sk-overview');
+  assert.match(await page.$eval('.sk-overview',e=>e.textContent),/Security workspace/);
+  assert.equal(await page.$eval('.sk-tabs',e=>e.getAttribute('role')),'tablist');
+  assert.equal(await page.$eval('.sk-pane',e=>e.getAttribute('role')),'tabpanel');
+  assert.equal(calls.some(c=>c.includes('fonts.googleapis.com')),false,'no remote font request');
+  assert.equal(await page.$eval('.sk-inspect',e=>getComputedStyle(e).boxShadow),'none');
+  assert.ok(await page.$eval('.sk-console',e=>parseFloat(getComputedStyle(e).fontSize)>=16));
+  for(const tab of ['cases','activity','settings']){
+   await page.click('.sk-tab[data-tab='+tab+']');
+   assert.equal(await page.$eval('.sk-pane',e=>e.scrollWidth<=e.clientWidth+1),true,tab+' fits at '+width);
+   assert.equal(await page.$eval('.sk-console .as-chappa-body',e=>e.scrollWidth<=e.clientWidth+1),true,'body fits');
+  }
+  assert.equal(await page.$eval('.sk-timeinput',e=>!!e.labels.length),true,'schedule has a visible label');
+  assert.deepEqual(posts(calls),[],'styling does not mutate security settings');
+  assert.deepEqual(errors,[]);
+ });
+});
+
+test('Unreachable Sekki offers a read-only retry',()=>fixture({sekki:null,reduced:true},async(page,calls)=>{
+ await blue(page);
+ await page.waitForSelector('[data-sk-retry]');
+ assert.match(await page.$eval('.sk-pane',e=>e.textContent),/not reachable/);
+ const before=calls.filter(c=>c.endsWith('/sekki GET')).length;
+ await page.click('[data-sk-retry]');await tick();
+ assert.equal(calls.filter(c=>c.endsWith('/sekki GET')).length,before+1);
+ assert.deepEqual(posts(calls),[]);
+}));
+
+test('Sekki tabs support keyboard navigation and evidence is available without a request',()=>fixture({reduced:true},async(page,calls)=>{
+ await blue(page);
+ await page.focus('#sk-tab-cases');await page.keyboard.press('ArrowRight');
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'sk-tab-activity');
+ assert.equal(await page.$eval('.sk-pane',e=>e.getAttribute('aria-labelledby')),'sk-tab-activity');
+ await page.keyboard.press('Home');
+ await page.click('[data-case="SK-0002"]');
+ await page.click('.sk-evidence summary');
+ assert.deepEqual(JSON.parse(await page.$eval('.sk-evidence pre',e=>e.textContent)),{port:631});
+ assert.deepEqual(posts(calls),[]);
+}));
+
 test('The Sekki console shows posture, the case queue and the inspector, and writes nothing by itself',()=>fixture({},async(page,calls)=>{
  await blue(page);
  const strip=await page.$eval('.sk-strip',e=>e.textContent);
