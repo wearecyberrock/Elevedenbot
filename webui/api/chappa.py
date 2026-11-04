@@ -66,9 +66,21 @@ def _sekki(*args: str, timeout: int = 60) -> dict | None:
     try:
         done = subprocess.run([SEKKI_PY, '-m', 'assimilis_sekki', *args], cwd=SEKKI_DIR, capture_output=True,
                               text=True, timeout=timeout, stdin=subprocess.DEVNULL, env=env)
-        return json.loads(done.stdout.strip().splitlines()[-1]) if done.stdout.strip() else None
+        data = json.loads(done.stdout.strip().splitlines()[-1]) if done.stdout.strip() else None
+        return data if isinstance(data, dict) and (done.returncode == 0 or data.get('ok') is False) else None
     except (OSError, subprocess.SubprocessError, ValueError, IndexError):
         return None
+
+
+def _watcher_status() -> dict:
+    try:
+        done = subprocess.run(['systemctl', 'show', '--no-pager', '-p', 'LoadState,ActiveState', 'assimilis-sekki-watch.timer'],
+                              capture_output=True, text=True, timeout=5, check=False)
+        fields = dict(line.split('=', 1) for line in done.stdout.splitlines() if '=' in line)
+        state = 'not installed' if fields.get('LoadState') == 'not-found' else fields.get('ActiveState', 'unknown')
+        return {'state': state}
+    except (OSError, subprocess.SubprocessError):
+        return {'state': 'unknown'}
 
 
 def sekki_overview() -> dict:
@@ -78,9 +90,10 @@ def sekki_overview() -> dict:
     status['engine'] = data is not None
     status['cases'] = (data or {}).get('cases') or []
     status['tools_mode'] = (data or {}).get('tools_mode') or 'limited'
-    for key in ('control_until', 'model', 'schedule', 'requests'):
+    for key in ('control_until', 'model', 'schedule', 'requests', 'abilities', 'playbooks', 'last_watch', 'last_check'):
         status[key] = (data or {}).get(key)
     status['requests'] = status['requests'] or []
+    status['watcher'] = _watcher_status()
     return status
 
 
@@ -115,7 +128,7 @@ def sekki_post(op: str, body: dict) -> dict:
         mode, hours = body.get('mode'), body.get('hours')
         if mode not in ('limited', 'full', 'control'):
             return {'ok': False, 'error': 'mode must be limited, full or control'}
-        if mode == 'control' and hours not in (1, 24, 0):
+        if mode == 'control' and (type(hours) is not int or hours not in (1, 24, 0)):
             return {'ok': False, 'error': 'full control needs hours: 1, 24 or 0'}
         result = _sekki('mode', mode, *([str(hours)] if mode == 'control' else []))
     elif op == 'schedule':
@@ -128,6 +141,22 @@ def sekki_post(op: str, body: dict) -> dict:
         if not isinstance(text, str) or not text.strip() or len(text) > 2000:
             return {'ok': False, 'error': 'Tell Sekki what to do (up to 2000 characters).'}
         result = _sekki('ask-bg', text.strip())
+    elif op == 'ability':
+        ident, on = body.get('id'), body.get('on')
+        if not isinstance(ident, str) or not re.fullmatch(r'[a-z_]{1,40}', ident) or type(on) is not bool:
+            return {'ok': False, 'error': 'ability needs a valid id and boolean on'}
+        result = _sekki('ability', ident, 'on' if on else 'off')
+    elif op == 'playbook':
+        case, playbook = body.get('case_id'), body.get('playbook')
+        if not isinstance(case, str) or not CASE_ID.fullmatch(case) or not isinstance(playbook, str) or not re.fullmatch(r'[a-z0-9-]{1,80}', playbook):
+            return {'ok': False, 'error': 'Choose a valid case and playbook.'}
+        current = _sekki('cases') or {}
+        if not any(a.get('id') == 'playbooks' and a.get('on') is True for a in current.get('abilities', [])):
+            return {'ok': False, 'error': 'Enable Playbooks in Schedule & access first.'}
+        if case not in {c.get('case_id') for c in current.get('cases', [])} or playbook not in {p.get('id') for p in current.get('playbooks', [])}:
+            return {'ok': False, 'error': 'That case or playbook is unavailable.'}
+        started = _background('playbook', case, playbook)
+        result = {'ok': started, 'started': started}
     elif op == 'check':
         result = {'ok': _background('check')}
     else:

@@ -1,8 +1,8 @@
 """Sekki triage: Vigil's investigation playbook, run by Assimilis Engine (Hermes) on the owner's model.
 
-Tools mode (a switch on Sekki's page; see control.py): limited (to-do tool only), full (normal tools, no
---yolo) or control (every command may run, --yolo). Triage itself only investigates in every mode; changes
-happen when the owner approves a fix or asks Sekki to act while full control is on.
+Automatic triage is capped to Limited (to-do only) or Full (normal tools with approvals). Control is
+downgraded to Full for this path; automatic triage never receives --yolo. Full remains read-only by
+instruction, not an OS-enforced sandbox. Approved fixes and explicitly delegated Control requests are separate.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 from . import ENGINE
-from .control import MODES, hermes_argv
+from .control import hermes_argv
 
 PLAYBOOK = ENGINE / 'services' / 'agent' / 'eval' / 'investigate.playbook.yaml'
 TIMEOUT = 170
@@ -69,7 +69,7 @@ def parse(text: str) -> dict | None:
 
 def run(case: dict, recalled: str, mode: str = 'limited', runner=subprocess.run) -> dict | None:
     """Triage one case; None when the engine did not answer usefully."""
-    mode = mode if mode in MODES else 'limited'
+    mode = mode if mode in ('limited', 'full') else ('full' if mode == 'control' else 'limited')
     argv = hermes_argv(prompt(case, recalled, mode), mode)
     with tempfile.TemporaryDirectory(prefix='sekki-triage-') as workdir:  # no AGENTS.md or rules from a repo
         try:

@@ -209,3 +209,5 @@ button.as-chappa-card:hover{box-shadow:0 0 0 1px var(--c-side),0 10px 40px color
 .sk-triage .sk-dim:last-child{margin-top:12px}
 .sk-ask>.sk-dim{margin:10px 2px 18px}
 @media (max-width:979px){.sk-inspect{padding:14px 12px}.sk-findings li{padding:10px}}
+.sk-capabilities{grid-column:1/-1}.sk-ability{display:flex;gap:18px;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--k-line)}.sk-ability>div{min-width:0}.sk-ability p{margin:4px 0;overflow-wrap:anywhere}.sk-ability button{flex:none}.sk-open-topology{display:inline-block;color:inherit;border:1px solid var(--c-line);padding:10px 14px;border-radius:10px;text-decoration:none}.sk-open-topology:focus-visible{outline:2px solid var(--c-osint)}
+@media(max-width:560px){.sk-ability{align-items:flex-start;gap:10px}.sk-ability button{max-width:110px;padding:8px}}

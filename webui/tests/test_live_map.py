@@ -29,6 +29,7 @@ def fake_world(monkeypatch, tmp_path, overrides=None, cpu_after=None, answers=Tr
     monkeypatch.setattr(live_map, '_workers', lambda: list(workers))
     monkeypatch.setattr(live_map, '_answers', lambda url: answers)
     monkeypatch.setattr(live_map, 'HES_DIR', tmp_path / 'hes')
+    monkeypatch.setattr(live_map, 'SEKKI_DB', tmp_path / 'sekki.sqlite')
     monkeypatch.setattr(live_map, 'NOTES_INDEX', tmp_path / 'index.json')
     monkeypatch.setattr(live_map, 'DIRECTIVES_STATE', tmp_path / 'applied.json')
     monkeypatch.setattr(live_map, 'MEMORY_SOCKET', tmp_path / 'memory.sock')
@@ -41,6 +42,18 @@ def fake_world(monkeypatch, tmp_path, overrides=None, cpu_after=None, answers=Tr
 
 def by_id(data):
     return {n['id']: n for n in data['nodes']}
+
+
+def test_chappa_has_real_security_flow_edges_without_invented_store_health(monkeypatch, tmp_path):
+    fake_world(monkeypatch, tmp_path)
+    monkeypatch.setattr(live_map, 'SEKKI_DB', tmp_path/'absent.sqlite', raising=False)
+    data = live_map.build()
+    nodes = by_id(data)
+    assert nodes['security:cases']['state'] == 'unknown'
+    assert nodes['security:watch']['parent'] == 'security'
+    assert live_map._timer_service('assimilis-sekki-watch.timer') == 'assimilis-sekki-watch.service'
+    paths = {(e['from'], e['to']) for e in data['edges']}
+    assert {('security:sekki','security:cases'),('security:watch','security:cases'),('workspace:webui','security:cases')} <= paths
 
 
 def test_a_quiet_healthy_server(monkeypatch, tmp_path):

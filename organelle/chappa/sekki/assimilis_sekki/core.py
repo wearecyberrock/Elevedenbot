@@ -58,13 +58,34 @@ def _open_case(s, Case, category):
     return None
 
 
-def ingest(report: dict, engine=None, vault: Path | None = None, run_triage=True, triage_runner=None) -> dict:
-    """Record one server check. Returns {'alerts': [lines], 'open': n, 'triaged': n}."""
+def ingest(report: dict, engine=None, vault: Path | None = None, run_triage=True, triage_runner=None,
+           extra=None, resolve_scope=None) -> dict:
+    """Record a check and/or sensor findings. Returns {'alerts': [lines], 'open': n, 'triaged': n}.
+
+    extra: extra detection dicts (from sensors). resolve_scope: which case categories the caller covered, so
+    findings in those categories that were not seen this time are resolved. A server check covers the check
+    categories; a sensor run covers its own. This stops a sensor run from resolving a check finding it never
+    looked at, and the other way round.
+    """
     engine = engine or store.open_db()
     vault = Path(vault or notes.VAULT)
     Finding, Prediction, Case, case_findings = store.models()
     baseline = notes.read_baseline(vault)
-    detections = rules.detect(report, baseline)
+    detections = (rules.detect(report, baseline) if report else []) + list(extra or [])
+    if resolve_scope is None:
+        resolve_scope = set()
+        if (report.get('firewall') or {}).get('status') in ('active', 'inactive'):
+            resolve_scope.add('firewall')
+        if isinstance(report.get('network_listeners'), list):
+            resolve_scope.add('exposure')
+        if isinstance((report.get('brute_force_attacks') or {}).get('failed_attempts'), int):
+            resolve_scope.add('bruteforce')
+        if isinstance((report.get('integrity') or {}).get('issues'), list):
+            resolve_scope.add('secrets')
+        memory = (report.get('resources') or {}).get('memory_mb') or {}
+        if isinstance(memory.get('available'), (int, float)) and memory.get('total', 0) > 0:
+            resolve_scope.add('resources')
+        resolve_scope |= {d['case'] for d in (extra or [])}
     alerts, seen = [], set()
     with store.session(engine) as s:
         if report:
@@ -117,12 +138,13 @@ def ingest(report: dict, engine=None, vault: Path | None = None, run_triage=True
                     s.execute(store.actions_table.insert().values(
                         case_id=case.case_id, finding_id=fid, kind=action['kind'], label=action['label'],
                         commands=action['commands'], status='proposed', created_at=store.now()))
-        if report:  # a failed check proves nothing is fixed
+        # Only resolve findings in a category the caller actually looked at (a failed check proves nothing).
+        if resolve_scope:
             for finding in s.scalars(sa.select(Finding).where(Finding.data_source == 'sekki', Finding.status == 'new')):
-                if finding.finding_id not in seen:
+                if finding.finding_id not in seen and (finding.cluster_id or '') in resolve_scope:
                     finding.status, finding.updated_at = 'resolved', store.now()
                     for case in _cases_of(s, Case, case_findings, finding.finding_id):
-                        _event(case, 'Fixed (no longer seen): ' + (finding.title or finding.finding_id))
+                        _event(case, 'Cleared (no longer seen): ' + (finding.title or finding.finding_id))
                     _close_actions(s, finding.finding_id, 'no longer needed')
         _settle_cases(s, Finding, Case, case_findings)
         s.commit()
@@ -171,12 +193,19 @@ def _settle_cases(s, Finding, Case, case_findings):
 
 
 def _triage_key(case: dict) -> str:
-    return ','.join(sorted(f['finding_id'] for f in case['findings'] if f['status'] == 'new'))
+    import hashlib, json
+    observed = [{k: f.get(k) for k in ('finding_id', 'severity', 'title', 'description', 'evidence')}
+                for f in case['findings'] if f['status'] == 'new']
+    observed.sort(key=lambda f: f['finding_id'])
+    return hashlib.sha256(json.dumps(observed, sort_keys=True, default=str).encode()).hexdigest()
 
 
 def triage_open(engine, runner=None) -> int:
     """Triage open cases whose open findings changed since their last triage (at most a few per run)."""
     from .control import get_mode
+    from . import abilities
+    if not abilities.is_on(engine, 'triage'):
+        return 0
     mode = get_mode(engine)['mode']
     done = 0
     for case in cases(engine):
@@ -233,11 +262,12 @@ UFW_PATTERNS = (
     re.compile(r'^ufw (allow|deny) ([0-9]{1,5})$'),
     re.compile(r'^ufw --force enable$'),
     re.compile(r'^ufw insert 1 deny from (\S+)$'),
+    re.compile(r'^certbot renew$'),
 )
 
 
 def safe_command(argv) -> bool:
-    """True only for the ufw commands Sekki's rules build, with valid ports and IP addresses."""
+    """True only for the exact fix commands Sekki's rules build, with valid ports and IP addresses."""
     if not isinstance(argv, list) or not all(isinstance(a, str) for a in argv):
         return False
     line = ' '.join(argv)
@@ -246,7 +276,8 @@ def safe_command(argv) -> bool:
         if not m:
             continue
         if pattern is UFW_PATTERNS[0]:
-            return 1 <= int(m.group(2)) <= 65535
+            port = int(m.group(2))
+            return 1 <= port <= 65535 and not (m.group(1) == 'deny' and port in (22, 80, 443))
         if pattern is UFW_PATTERNS[2]:
             try:
                 ip = ipaddress.ip_address(m.group(1))
@@ -269,6 +300,9 @@ def _firewall_commands(engine, vault) -> list[list[str]]:
 def apply(action_id: int, engine=None, vault: Path | None = None, runner=subprocess.run) -> dict:
     """Carry out one proposed fix the owner approved."""
     engine = engine or store.open_db()
+    from . import abilities
+    if not abilities.is_on(engine, 'response'):
+        return dict(ok=False, error='Approved fixes are disabled. Enable them before approving a fix.')
     vault = Path(vault or notes.VAULT)
     Finding, _, Case, case_findings = store.models()
     with store.session(engine) as s:
@@ -279,7 +313,17 @@ def apply(action_id: int, engine=None, vault: Path | None = None, runner=subproc
         case = s.get(Case, action['case_id'])
         evidence = ((finding.entity_context or {}).get('evidence') or {}) if finding else {}
         result, ok = '', True
-        if action['kind'] in ('accept_port', 'accept_service'):
+        if action['kind'] == 'accept_login':
+            ips = (evidence.get('ips') or [])
+            known = set(store.get_setting(engine, 'ssh_known_ips', []))
+            store.set_setting(engine, 'ssh_known_ips', sorted(known | set(ips)))
+            for f in [finding] if finding else []:
+                f.status, f.noise_reason, f.noise_marked_at = 'noise', 'Expected sign-in (owner)', store.now()
+                f.noise_marked_by, f.noise_marked_by_kind = 'owner', 'user'
+                _close_actions(s, f.finding_id, 'marked expected')
+            notes.learn('On the Assimilis server, SSH sign-ins from %s are the owner, as they told Sekki.' % ', '.join(ips[:3]))
+            result = 'Marked these sign-ins as expected.'
+        elif action['kind'] in ('accept_port', 'accept_service'):
             if action['kind'] == 'accept_port':
                 notes.add_to_baseline('port', int(evidence['port']), vault)
                 learned = notes.learn('On the Assimilis server, port %s being open to the internet is expected (%s), '
@@ -313,9 +357,11 @@ def apply(action_id: int, engine=None, vault: Path | None = None, runner=subproc
                     ok = False
                     break
             result = '\n'.join(outputs)[:2000]
-            if ok and finding is not None:
-                finding.status, finding.updated_at = 'resolved', store.now()
-                _close_actions(s, finding.finding_id, 'fixed by another approved action')
+            if ok:
+                # A zero exit status proves command completion, not the resulting security posture.
+                # The next covered observation must confirm the finding has actually cleared.
+                result += '\nCommand completed; verification pending a fresh covered observation.'
+                _close_actions(s, action['finding_id'], 'approved action completed; verification pending')
         s.execute(store.actions_table.update().where(store.actions_table.c.id == action['id']).values(
             status='applied' if ok else 'failed', decided_at=store.now(), result=result))
         if case is not None:

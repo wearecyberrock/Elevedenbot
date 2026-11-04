@@ -12,7 +12,8 @@ const CASES=[
   triage:null,timeline:[],actions:[{id:8,kind:'accept_port',label:'Expected: mark port 631 as normal',commands:[],status:'proposed',finding_id:'sk-port-631',result:null}]},
  {case_id:'SK-0003',title:'SSH password guessing',status:'resolved',priority:'medium',category:'bruteforce',mitre:[],findings:[],triage:null,timeline:[],actions:[]}];
 const REQUESTS=[{id:2,text:'Who signed in over SSH today?',source:'whatsapp',mode:'full',model:'gpt-6.1-sol',status:'done',answer:'Only you.',created_at:'2026-11-03T23:40:00',finished_at:'2026-11-03T23:41:00'}];
-const LIVE={available:true,at:'2026-11-03T17:00:07Z',found:['The firewall (UFW) is off.'],next:'2026-11-04T02:00:00+00:00',engine:true,cases:CASES,tools_mode:'limited',control_until:null,model:{name:'gpt-6.1-sol',provider:'openai-codex'},schedule:['02:00','12:00','17:00'],requests:REQUESTS};
+const ABILITIES=[{id:'watch_tls',name:'Certificate watch',group:'sensors',desc:'Read own TLS',live:true,on:true},{id:'feeds',name:'External feeds',group:'intel',desc:'Optional',live:false,on:false,needs:'Not connected'}];
+const LIVE={abilities:ABILITIES,available:true,at:'2026-11-03T17:00:07Z',found:['The firewall (UFW) is off.'],next:'2026-11-04T02:00:00+00:00',engine:true,cases:CASES,tools_mode:'limited',control_until:null,model:{name:'gpt-6.1-sol',provider:'openai-codex'},schedule:['02:00','12:00','17:00'],requests:REQUESTS};
 async function fixture({reduced=false,sekki=LIVE,width=1280}={},fn){
  const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
@@ -40,7 +41,7 @@ test('Chappa mode decodes its title, then shows OSINT, Blue and Red with honest 
  assert.notEqual(early,'CHAPPA MODE','the title animates in');
  const cards=await page.$$eval('.as-chappa-card',es=>es.map(e=>({side:e.dataset.side,name:e.querySelector('.as-chappa-name').textContent,state:e.querySelector('.as-chappa-state').textContent,button:e.tagName==='BUTTON'})));
  assert.deepEqual(cards,[
-  {side:'osint',name:'God’s Red Eye',state:'moving in',button:true},
+  {side:'osint',name:'God’s Red Eye',state:'blocked migration',button:true},
   {side:'blue',name:'Sekki',state:'live',button:true},
   {side:'red',name:'Malgent',state:'not made yet',button:false}]);
  assert.equal(await page.$eval('.as-chappa-red',e=>e.getAttribute('aria-disabled')),'true');
@@ -123,12 +124,35 @@ test('Check times are edited in local time and saved as UTC',()=>fixture({},asyn
  assert.ok(calls.includes('/assimilis/api/assimilis/chappa/sekki/schedule POST {"times":["12:00","17:00","11:30"]}'),JSON.stringify(posts(calls)));
 }));
 
-test('Ask Sekki sends the request, shows the mode it runs in and the activity feed',()=>fixture({},async(page,calls)=>{
- await blue(page);await page.click('.sk-tab[data-tab=ask]');
- assert.match(await page.$eval('.sk-askform',e=>e.textContent),/Runs in Limited/);
+test('Activity hands off to the real Assimilis chat without a second persona, draft loss or an automatic send',()=>fixture({},async(page,calls)=>{
+ await page.evaluate(()=>{window.selectedModel='account-model-fixture';window.switchPanel=async p=>{window.selectedPanel=p;return true;};});
+ await blue(page);await page.click('.sk-tab[data-tab=activity]');
+ assert.equal(await page.$('.sk-askform'),null);
  assert.match(await page.$eval('.sk-feed',e=>e.textContent),/WhatsApp.*Full tools.*gpt-6\.1-sol[\s\S]*Who signed in over SSH today\?[\s\S]*Only you\./);
- await page.type('.sk-askform textarea','Is CUPS needed?');await page.click('.sk-askform .sk-btn-primary');await tick();
- assert.ok(calls.includes('/assimilis/api/assimilis/chappa/sekki/ask POST {"text":"Is CUPS needed?"}'));
+ await page.click('.sk-use-assimilis');await tick();
+ assert.equal(await page.$('.as-chappa'),null);
+ assert.equal(await page.evaluate(()=>window.selectedPanel),'chat');
+ assert.equal(await page.evaluate(()=>window.selectedModel),'account-model-fixture');
+ assert.equal(await page.$eval('#msg',e=>e.value),'Preserved draft');
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'msg');
+ assert.deepEqual(posts(calls),[]);
+}));
+
+test('Capabilities show implemented switches and keep unavailable integrations disabled',()=>fixture({},async(page,calls)=>{
+ await blue(page);await page.click('.sk-tab[data-tab=settings]');
+ const state=await page.$eval('[data-ability=watch_tls]',e=>[e.getAttribute('aria-checked'),e.disabled]);
+ assert.deepEqual(state,['true',false]);
+ assert.equal(await page.$eval('[data-ability=feeds]',e=>e.disabled),true);
+ await page.click('[data-ability=watch_tls]');await tick();
+ assert.ok(calls.includes('/assimilis/api/assimilis/chappa/sekki/ability POST {"id":"watch_tls","on":false}'));
+}));
+
+test('Unknown sensor inputs stay visible and mobile capability controls fit',()=>fixture({width:390,reduced:true,sekki:{...LIVE,cases:[],last_watch:{errors:{ssh:'Source unavailable'}}}},async page=>{
+ await blue(page);
+ assert.match(await page.$eval('.sk-strip',e=>e.textContent),/unavailable.*ssh/i);
+ assert.doesNotMatch(await page.$eval('.sk-strip',e=>e.textContent),/all clear/i);
+ await page.click('.sk-tab[data-tab=settings]');
+ assert.equal(await page.$eval('.as-chappa',e=>e.scrollWidth<=e.clientWidth+1),true);
 }));
 
 test('Run check now starts a check',()=>fixture({},async(page,calls)=>{
@@ -147,10 +171,12 @@ test('Blue says plainly when Sekki is unreachable',()=>fixture({sekki:null},asyn
  await page.waitForFunction(()=>/not reachable/.test(document.querySelector('.as-chappa-detail').textContent));
 }));
 
-test('OSINT explains God’s Red Eye is Nose plus the God’s Eye map and is not running yet',()=>fixture({},async page=>{
+test('OSINT exposes real infrastructure context while keeping unfinished lookups and 3D honest',()=>fixture({},async page=>{
  await open(page);await page.click('.as-chappa-osint');
  const text=await page.$eval('.as-chappa-detail',e=>e.textContent);
- assert.match(text,/Nose/);assert.match(text,/God’s Eye map/);assert.match(text,/Not running yet/);assert.match(text,/No case, no lookup/);
+ assert.match(text,/Nose/);assert.match(text,/God’s Eye map/);assert.match(text,/not migrated/i);assert.match(text,/No case, no lookup/);
+ assert.equal(await page.$eval('.sk-open-topology',e=>e.getAttribute('href')),'https://chappa.test/assimilis/live-map');
+ assert.equal(await page.$eval('.sk-open-topology',e=>e.rel),'noopener noreferrer');
 }));
 
 test('Escape and Exit leave Chappa mode, keep the draft and return focus',()=>fixture({},async page=>{
@@ -160,6 +186,28 @@ test('Escape and Exit leave Chappa mode, keep the draft and return focus',()=>fi
  await open(page);await page.click('.as-chappa-exit');
  assert.equal(await page.$('.as-chappa'),null);
  assert.equal(await page.$eval('#msg',e=>e.value),'Preserved draft');
+}));
+
+test('Manual check completion uses its own result, including failure, rather than waiting on the scheduled report',()=>{
+ const state={...LIVE,last_check:null};
+ return fixture({sekki:state},async(page,calls)=>{
+  await blue(page);await page.click('.sk-checks .sk-btn');await tick();
+  state.last_check={at:'2026-11-04T03:00:00',ok:false};
+  await page.waitForFunction(()=>/failed|unavailable/i.test(document.querySelector('.sk-toast').textContent),{timeout:6000});
+  assert.equal(await page.$eval('.sk-checks .sk-btn',e=>e.disabled),false);
+  assert.equal(posts(calls).length,1);
+ });
+});
+
+test('Workflow analysis requires confirmation and never advertises automatic fixes',()=>fixture({sekki:{...LIVE,abilities:[...ABILITIES,{id:'playbooks',on:true}],playbooks:[{id:'incident-response',name:'Incident Response'}]}},async(page,calls)=>{
+ await blue(page);
+ await page.select('select[aria-label="Investigation playbook"]','incident-response');
+ await page.click('button[data-run-playbook]');
+ assert.deepEqual(posts(calls),[]);
+ assert.match(await page.$eval('.sk-confirm',e=>e.textContent),/analysis.*not.*approval.*fix/is);
+ await page.$eval('.sk-confirm button',e=>e.click());await tick();
+ assert.ok(calls.includes('/assimilis/api/assimilis/chappa/sekki/playbook POST {"case_id":"SK-0001","playbook":"incident-response"}'));
+ assert.match(await page.$eval('.sk-toast',e=>e.textContent),/started/i);
 }));
 
 test('reduced motion shows the title at once; phones stack the three sides without sideways scroll',()=>fixture({reduced:true,width:390},async page=>{

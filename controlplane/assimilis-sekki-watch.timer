@@ -1,0 +1,10 @@
+[Unit]
+Description=Assimilis Sekki watch sweep (every 10 minutes)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=10min
+Unit=assimilis-sekki-watch.service
+
+[Install]
+WantedBy=timers.target

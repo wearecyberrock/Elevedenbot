@@ -4,8 +4,8 @@ Modes (the owner picks on Sekki's page; every request records the mode it ran in
   limited  Sekki's AI reasons only over the case details (Hermes with its to-do tool only).
   full     Sekki's AI may use the owner's normal tools to look around, read-only by instruction; Hermes still
            asks before risky commands, so those are refused in this unattended run.
-  control  Full control: every command may run, including changes (Hermes --yolo). It switches itself back
-           to limited when its time runs out (1 hour, 24 hours, or until the owner turns it off).
+  control  Full control: every command may run, including changes (Hermes --yolo). Expiry is checked before new requests
+           (1 hour, 24 hours, or until off). This does not terminate an already-running process.
 The model is whatever Assimilis has selected as default (Hermes's model setting), shown on the page.
 """
 from __future__ import annotations
@@ -117,11 +117,31 @@ def set_schedule(engine, times, runner=subprocess.run) -> dict:
     times = sorted(set(times))
     path = SYSTEMD_DIR / TIMER
     tmp = path.with_name('.' + path.name + '.tmp')
-    tmp.write_text(timer_text(times))
-    os.replace(tmp, path)
-    for argv in (['systemctl', 'disable', '--now', *OLD_TIMERS], ['systemctl', 'daemon-reload'],
-                 ['systemctl', 'enable', '--now', TIMER], ['systemctl', 'restart', TIMER]):
-        runner(argv, capture_output=True, text=True, timeout=30)
+    previous = path.read_bytes() if path.exists() else None
+    try:
+        tmp.write_text(timer_text(times))
+        os.replace(tmp, path)
+        for argv in (['systemctl', 'daemon-reload'], ['systemctl', 'enable', '--now', TIMER],
+                     ['systemctl', 'restart', TIMER], ['systemctl', 'is-active', '--quiet', TIMER]):
+            done = runner(argv, capture_output=True, text=True, timeout=30)
+            if done.returncode != 0:
+                raise RuntimeError('timer activation failed')
+    except (OSError, subprocess.SubprocessError, RuntimeError):
+        restored = True
+        try:
+            if previous is None:
+                path.unlink(missing_ok=True)
+            else:
+                tmp.write_bytes(previous)
+                os.replace(tmp, path)
+            for argv in (['systemctl', 'daemon-reload'], ['systemctl', 'restart', TIMER]):
+                if runner(argv, capture_output=True, text=True, timeout=30).returncode != 0:
+                    restored = False
+        except (OSError, subprocess.SubprocessError):
+            restored = False
+        return {'ok': False, 'error': 'Check times were not saved. Timer activation failed; file/runtime restoration ' + ('confirmed.' if restored else 'unconfirmed; inspect systemd before retrying.')}
+    # Only retire obsolete timers after the replacement is active; nonexistent old units are harmless.
+    runner(['systemctl', 'disable', '--now', *OLD_TIMERS], capture_output=True, text=True, timeout=30)
     store.set_setting(engine, 'schedule', times)
     log(engine, 'Check times set to %s UTC.' % ', '.join(times), 'owner', get_mode(engine)['mode'], status='done')
     return {'ok': True, 'schedule': times}
@@ -221,10 +241,14 @@ def run_check(engine, guard=None, runner=subprocess.run) -> dict:
         done = runner(['python3', '-W', 'ignore', str(guard), '--mode', 'audit', '--json'], capture_output=True, text=True,
                       timeout=180, cwd=str(guard.parents[3]))
         report = json.loads(done.stdout[done.stdout.index('{'):])
+        if done.returncode != 0 or not isinstance(report, dict):
+            report = {}
     except (OSError, subprocess.SubprocessError, ValueError):
         report = {}
     with core.locked():
         result = core.ingest(report, engine, run_triage=False)
-    log(engine, 'Check run now from the page: %d open, %d urgent.' % (result['open'], len(result['alerts'])), 'page',
-        get_mode(engine)['mode'], status='done')
-    return {'ok': bool(report), **result}
+    ok = bool(report)
+    store.set_setting(engine, 'last_check', {'at': store.now().isoformat(timespec='microseconds'), 'ok': ok})
+    log(engine, 'Check run now from the page: %d open, %d urgent.%s' % (result['open'], len(result['alerts']), '' if ok else ' Audit input unavailable; findings retained.'), 'page',
+        get_mode(engine)['mode'], status='done' if ok else 'failed')
+    return {'ok': ok, **result}

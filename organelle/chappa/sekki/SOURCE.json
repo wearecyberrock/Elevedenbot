@@ -2,7 +2,7 @@
   "name": "Assimilis Sekki engine",
   "upstream": "https://github.com/Vigil-SOC/vigil",
   "fork": "https://github.com/wearecyberrock/vigil",
-  "commit": "d09e363",
+  "commit": "d09e363cda66dd1ae094fb92306be6da8a6de4d8",
   "version": "0.7.0",
   "license": "Apache-2.0",
   "imported": "2026-11-03",
