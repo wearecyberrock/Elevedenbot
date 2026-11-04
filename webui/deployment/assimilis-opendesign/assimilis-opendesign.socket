@@ -1,0 +1,11 @@
+[Unit]
+Description=Assimilis Design (OpenDesign) front socket, so the workspace starts only when it is opened
+
+[Socket]
+# Loopback only: nginx reaches it behind the owner gate, nothing else can.
+ListenStream=127.0.0.1:7456
+# One proxy per socket; the first connection starts the workspace.
+Accept=no
+
+[Install]
+WantedBy=sockets.target

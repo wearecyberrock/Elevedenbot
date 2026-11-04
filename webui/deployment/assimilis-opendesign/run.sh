@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Starts the OpenDesign daemon serving its web UI on loopback. No electron, no browser.
+set -euo pipefail
+HOME_DIR=${ASSIMILIS_OPENDESIGN_HOME:-/opt/assimilis-opendesign}
+PORT=${OD_PORT:-7457}
+HOST=${OD_BIND_HOST:-127.0.0.1}
+cd "$HOME_DIR"
+# --serve-web serves the built Next.js bundle over the same port; --no-open keeps it headless.
+exec /usr/bin/node apps/daemon/dist/cli.js daemon start --serve-web --no-open --host "$HOST" --port "$PORT"

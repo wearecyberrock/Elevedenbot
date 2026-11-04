@@ -1,0 +1,43 @@
+# Assimilis Design (OpenDesign)
+
+Assimilis Design is [OpenDesign](https://github.com/nexu-io/open-design) (Apache-2.0), an agent design workspace, running on this server at `/assimilis/design/` behind the same owner sign-in as the rest of Assimilis.
+
+It is embedded whole, not copied from: briefs, design systems, design templates, the plugin runtime and the agent runtimes all work. OpenDesign already knows how to drive local agent CLIs (Claude Code, Codex, OpenCode and others), and this box has them, so Assimilis and any agent you point at it can use it with its own abilities rather than a cut-down version.
+
+## Why it starts and stops by itself
+This server is small (2 CPUs, and Wha Gwan, Chappa, Quantgent, Notes and the webui already live here). A design workspace that idles all day would take memory from them, so it is **socket-activated**:
+
+- `assimilis-opendesign.socket` holds `127.0.0.1:7456` and costs nothing while nobody is using it.
+- The first request starts `assimilis-opendesign-proxy.service`, which starts the workspace and proxies to it.
+- After 20 minutes with no connection the proxy exits and `StopWhenUnneeded=yes` stops the workspace.
+
+So the first visit after a quiet spell takes a few seconds, and an unused workspace costs nothing.
+
+## Files
+| File | What it is |
+| --- | --- |
+| `assimilis-opendesign.socket` | The loopback front door (7456). Enable this, not the service. |
+| `assimilis-opendesign-proxy.service` | `systemd-socket-proxyd` with `--exit-idle-time=20min`: starts the workspace on first use, stops it when idle. |
+| `assimilis-opendesign.service` | The workspace itself on 7457, capped at 2 GB and 120% CPU so a busy run cannot starve the live services. |
+| `run.sh` | Starts the daemon with `--serve-web --no-open`: the web UI over the same port, no electron, no browser. |
+| `nginx-opendesign.conf` | The owner gate in front of it. Include above `location /assimilis/`. |
+| `install.sh` | Copies the built tree to `/opt/assimilis-opendesign`, installs the units and enables the socket. |
+
+## Build and install
+Needs Node 24 and pnpm 10.33.x (via corepack). From a checkout of OpenDesign:
+
+```bash
+corepack enable
+corepack pnpm install --frozen-lockfile
+corepack pnpm --filter @open-design/daemon build
+corepack pnpm --filter @open-design/web build
+sudo ASSIMILIS_OPENDESIGN_SRC=<checkout> ./install.sh
+```
+
+Then add `nginx-opendesign.conf` to the server block above `location /assimilis/` and reload nginx.
+
+## Boundaries
+- **Owner only.** The gate is the same `auth_request` the rest of `/assimilis/` uses. nginx strips Assimilis's cookies, `Authorization` and the owner header before proxying, so the workspace never sees them.
+- **Loopback only.** The socket binds `127.0.0.1`; `OD_BIND_HOST` is pinned so the upstream default of `0.0.0.0` cannot expose it.
+- **Deliberately less sealed than Notes.** Its job is to run the owner's agent CLIs against the owner's projects, so it is not confined to one directory. It is still capped, non-privileged and owner-gated.
+- Licences: OpenDesign is Apache-2.0; the notice and `LICENSE` stay with the tree.
