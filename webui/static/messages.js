@@ -2776,14 +2776,8 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     });
     return out.trim();
   }
-  // The waiting word. Assimilis assimilates; "Thinking" alone is Hermes's word, not ours.
-  // Only ever shown as a placeholder: when the model streams real reasoning, that text wins.
-  const _ASSIMILATING_WORDS=['Assimilating\u2026','Thinking\u2026','Reasoning\u2026','Working it through\u2026','Considering\u2026','Assimilating\u2026'];
-  function _assimilatingWord(){
-    return _ASSIMILATING_WORDS[Math.floor(Date.now()/2500)%_ASSIMILATING_WORDS.length];
-  }
   function _liveThinkingText(){
-    return String(liveReasoningText||'').trim() || _assimilatingWord();
+    return String(liveReasoningText||'').trim() || 'Thinking…';
   }
   function _liveThinkingPlacement(){
     const activeSeq=Number(_assistantSegmentSeq||0);
@@ -4867,7 +4861,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     if(window._showThinking===false){removeThinking();return;}
     const text=(parsed&&parsed.thinkingText)||'';
     if(text||(parsed&&parsed.inThinking)){
-      _updateLiveThinkingCard(text||_assimilatingWord());
+      _updateLiveThinkingCard(text||'Thinking…');
       return;
     }
     // Only remove thinking if we're not in an active reasoning phase.
