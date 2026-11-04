@@ -36,6 +36,35 @@ class Chappa{
   return {caseId:c.id,target:target.value,type:target.kind,activeProbes:false};
  }
  start(input){const checked=this.validate(input);const view=this.nose.start('owner',checked);const saved=this.nose.jobs.get(view.id);saved.authorization=structuredClone(this.getCase(checked.caseId));try{this.nose.persist(saved);}catch(error){this.nose.jobs.delete(view.id);throw error;}return this.job(view.id);}
+ // Fused one-box investigate: auto-detect the typed target, record it under the case's existing
+ // authorization, then fan out across every source for that type. Scope and the permission record stay.
+ investigate(input={}){
+  const c=this.getCase(input.caseId);if(c.revokedAt)throw fail('Authorization was revoked.',403);
+  const t=targetInput({target:input.target,type:input.type||'auto'});
+  if(t.kind==='file')throw fail('Type a username, email, domain, IP or phone number.');
+  if(!c.targets.some(x=>x.kind===t.kind&&x.value===t.value)){
+   if(c.targets.length>=20)throw fail('This case already holds 20 targets; create another scoped case.',429);
+   c.targets.push(t);try{this.save();}catch(e){c.targets.pop();throw e;}
+  }
+  return {detected:t.kind,target:t.value,scan:this.start({caseId:c.id,target:t.value,type:t.kind})};
+ }
+ // Fused batch: a pasted list or a parsed spreadsheet of targets. Each is auto-detected, recorded
+ // under the case authorization, then fanned out. Reuses batch() limits and queue guards.
+ investigateMany(input={}){
+  const c=this.getCase(input.caseId);if(c.revokedAt)throw fail('Authorization was revoked.',403);
+  const raw=Array.isArray(input.targets)?input.targets:[];
+  const seen=new Set(),detected=[];
+  for(const s of raw){const value=String(s==null?'':s).trim();if(!value||seen.has(value.toLowerCase()))continue;seen.add(value.toLowerCase());
+   const t=targetInput({target:value,type:'auto'});if(t.kind==='file')throw fail('Remove file paths; list usernames, emails, domains, IPs or phone numbers.');
+   const key=t.kind+'\u0000'+t.value;if(detected.some(d=>d.key===key))continue;detected.push({key,kind:t.kind,value:t.value});}
+  if(!detected.length)throw fail('Add at least one target (one per line, or a spreadsheet column).');
+  if(detected.length>20)throw fail('Investigate up to 20 targets at once; split the rest into another run.',429);
+  for(const t of detected){if(!c.targets.some(x=>x.kind===t.kind&&x.value===t.value)){
+   if(c.targets.length>=20)throw fail('This case already holds 20 targets; create another scoped case.',429);
+   c.targets.push({kind:t.kind,value:t.value});}}
+  try{this.save();}catch(e){throw e;}
+  return {detected:detected.map(t=>({target:t.value,type:t.kind})),...this.batch({caseId:c.id,targets:detected.map(t=>({target:t.value,type:t.kind}))})};
+ }
  batch(input={}){if(!Array.isArray(input.targets)||!input.targets.length||input.targets.length>20)throw fail('Choose 1–20 targets.');const checked=input.targets.map(t=>({...t,caseId:input.caseId,activeProbes:false}));if([...this.nose.jobs.values()].filter(j=>j.caseId===input.caseId).length+checked.length>100)throw fail('Case scan limit reached.',429);checked.forEach(t=>this.validate(t));const pending=[...this.nose.jobs.values()].filter(j=>['queued','running'].includes(j.status)).length;if(pending+checked.length>20||this.nose.jobs.size+checked.length>this.nose.maxRecords)throw fail('Investigation queue/storage limit reached.',429);return {scans:checked.map(t=>this.start(t))};}
  upload(input={}){
   const c=this.getCase(input.caseId);if(c.revokedAt||!c.allowPhotos)throw fail('Photo uploads are not authorized for this case.',403);

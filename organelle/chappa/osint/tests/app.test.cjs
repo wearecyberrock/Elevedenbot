@@ -56,3 +56,22 @@ test('No authorization case, no lookup; exact scope and revocation enforced',asy
   app.revoke(c.id);assert.throws(()=>app.start({caseId:c.id,target:'+18765550123',type:'phone'}),/revoked/i);
  }finally{app.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('Fused investigate auto-detects, records the target under the case authorization, and fans out',()=>{
+ const dir=root(),app=new Chappa({root:dir,executor:async()=>({})});
+ try{
+  const c=app.createCase(permission);
+  const one=app.investigate({caseId:c.id,target:'jdoe_handle'});
+  assert.equal(one.detected,'person','a bare handle is detected as a username');
+  assert.ok(one.scan&&one.scan.id,'a scan is started');
+  assert.ok(app.getCase(c.id).targets.some(t=>t.kind==='person'&&t.value==='jdoe_handle'),'the typed target is recorded in scope');
+  // a spreadsheet/paste of mixed targets, with a blank and a duplicate, is deduped and detected per row
+  const many=app.investigateMany({caseId:c.id,targets:['acme-corp.example','', 'ACME-CORP.EXAMPLE','+18765550999']});
+  assert.deepEqual(many.detected.map(d=>d.type).sort(),['domain','phone'],'each row is auto-detected, duplicates and blanks dropped');
+  assert.equal(many.scans.length,2,'one scan per distinct target');
+  // file paths are refused; revocation blocks further lookups
+  assert.throws(()=>app.investigate({caseId:c.id,target:'/etc/passwd',type:'file'}),/username, email, domain/);
+  app.revoke(c.id);
+  assert.throws(()=>app.investigate({caseId:c.id,target:'later'}),/revoked/i);
+ }finally{app.close();fs.rmSync(dir,{recursive:true,force:true});}
+});

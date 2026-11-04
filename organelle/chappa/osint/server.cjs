@@ -6,7 +6,7 @@ function createServer(app){
   const send=(status,value)=>{if(res.writableEnded)return;res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value));};
   try{
    if(req.method==='GET'&&req.url==='/overview')return send(200,{ok:true,...app.overview()});
-   const routes={'/case':b=>app.createCase(b),'/scan':b=>app.start(b),'/batch':b=>app.batch(b),'/upload':b=>app.upload(b),'/report':b=>app.report(b.caseId),'/revoke':b=>app.revoke(b.caseId),'/cancel':b=>app.cancel(b.id)};
+   const routes={'/case':b=>app.createCase(b),'/scan':b=>app.start(b),'/investigate':b=>app.investigate(b),'/investigateMany':b=>app.investigateMany(b),'/batch':b=>app.batch(b),'/upload':b=>app.upload(b),'/report':b=>app.report(b.caseId),'/revoke':b=>app.revoke(b.caseId),'/cancel':b=>app.cancel(b.id)};
    if(req.method!=='POST'||!Object.hasOwn(routes,req.url))return send(404,{ok:false,error:'Unknown action.'});
    let total=0,chunks=[];for await(const c of req){total+=c.length;if(total>3000000){send(413,{ok:false,error:'Request exceeds photo/body limit.'});req.destroy();return;}chunks.push(c);}
    const input=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');if(!input||Array.isArray(input)||typeof input!=='object')return send(400,{ok:false,error:'Expected a JSON object.'});

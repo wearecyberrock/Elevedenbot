@@ -40,7 +40,26 @@ function mount(body){
  }
  tabs.addEventListener('keydown',e=>{const keys=Object.keys(tabButtons),i=keys.indexOf(activeView);let next;if(e.key==='ArrowRight')next=keys[(i+1)%keys.length];if(e.key==='ArrowLeft')next=keys[(i+keys.length-1)%keys.length];if(e.key==='Home')next=keys[0];if(e.key==='End')next=keys[keys.length-1];if(next){e.preventDefault();activate(next);tabButtons[next].focus();}});
  const guidance=node('div',null,'gre-empty');guidance.append(icon('eye'),node('h4','Start with a scoped investigation'),node('p','Create a case for your own material or a client with recorded permission. Nose findings and God’s Eye location evidence stay together here.'));
- panels.investigate.append(guidance,scope);
+ // Fused one-box: type any target → auto-detect → fan out across every public OSINT source → God’s Eye.
+ const fuse=node('section',null,'gre-fuse');
+ fuse.append(node('span','GOD RED EYE','gre-eyebrow'),node('h4','Investigate a target'),
+   node('p','Enter a username, email, domain, IP or phone number. It is auto-detected, fanned out across every public-source OSINT lookup at once, and anything locatable is plotted on God’s Eye. The target is recorded under this case’s authorization.','gre-fuse-lead'));
+ const fuseRow=node('div',null,'gre-fuse-row');
+ const fuseInput=mark(node('input',null,'sk-input'),'fuseTarget');fuseInput.type='search';fuseInput.setAttribute('aria-label','Target to investigate');fuseInput.placeholder='jdoe@gmail.com · @handle · acme.example · 203.0.113.4 · +1876…';
+ const fuseRun=mark(node('button',null,'sk-btn gre-primary'),'fuseRun');fuseRun.type='button';fuseRun.append(icon('search'),node('span','Run'));
+ fuseRow.append(fuseInput,fuseRun);fuse.append(fuseRow);
+ const fuseMany=node('details',null,'gre-fuse-many');const fuseManySum=node('summary');fuseManySum.append(icon('layers'),node('span','Many targets or a spreadsheet'));fuseMany.append(fuseManySum);
+ const fuseManyBody=node('div',null,'gre-fuse-manybody');
+ const fuseList=mark(node('textarea',null,'sk-input'),'fuseList');fuseList.rows=4;fuseList.setAttribute('aria-label','Multiple targets, one per line');fuseList.placeholder='One target per line (up to 20)…';
+ const fuseCsvLabel=node('label','Upload a spreadsheet (CSV) of targets');const fuseCsv=mark(node('input'),'fuseCsv');fuseCsv.type='file';fuseCsv.accept='.csv,text/csv,text/plain';fuseCsvLabel.append(fuseCsv);
+ const fuseRunMany=mark(node('button',null,'sk-btn'),'fuseRunAll');fuseRunMany.type='button';fuseRunMany.append(icon('search'),node('span','Run all'));
+ fuseManyBody.append(fuseList,fuseCsvLabel,fuseRunMany);fuseMany.append(fuseManyBody);fuse.append(fuseMany);
+ const needCase=()=>{if(selected&&data&&data.cases.some(c=>c.id===selected&&!c.revokedAt))return true;say('Record an authorization first — create a case.',true);dialog.showModal();title.focus();return false;};
+ fuseRun.addEventListener('click',async()=>{const v=fuseInput.value.trim();if(!v)return say('Type a target to investigate.',true);if(!needCase())return;fuseRun.disabled=true;const r=await act('investigate',{caseId:selected,target:v});fuseRun.disabled=false;if(r){fuseInput.value='';say('Detected '+r.detected+'. Fanning out across sources…');activate('evidence');await refresh();}});
+ fuseInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();fuseRun.click();}});
+ fuseCsv.addEventListener('change',async()=>{const f=fuseCsv.files[0];if(!f)return;if(f.size>1000000){fuseCsv.value='';return say('Spreadsheet too large (1 MB max).',true);}const text=await f.text();const cells=text.split(/\r?\n/).flatMap(line=>line.split(/[,;\t]/)).map(s=>s.trim().replace(/^"|"$/g,'')).filter(Boolean);const existing=fuseList.value.split('\n').map(s=>s.trim()).filter(Boolean);fuseList.value=[...new Set([...existing,...cells])].slice(0,20).join('\n');fuseCsv.value='';fuseMany.open=true;say(cells.length+' cell(s) read; review the list and Run all.');});
+ fuseRunMany.addEventListener('click',async()=>{const lines=fuseList.value.split('\n').map(s=>s.trim()).filter(Boolean);if(!lines.length)return say('Add targets or upload a spreadsheet.',true);if(!needCase())return;fuseRunMany.disabled=true;const r=await act('investigateMany',{caseId:selected,targets:lines});fuseRunMany.disabled=false;if(r){say(r.detected.length+' target(s) detected · '+r.scans.length+' lookup(s) started.');fuseMany.open=false;fuseList.value='';activate('evidence');await refresh();}});
+ panels.investigate.append(fuse,guidance,scope);
  const filters=node('div',null,'gre-filters'),search=node('input',null,'sk-input'),stateFilter=node('select',null,'sk-input');search.type='search';search.placeholder='Search evidence…';search.setAttribute('aria-label','Search case evidence');stateFilter.setAttribute('aria-label','Filter scan status');for(const v of ['all','completed','partial','running','queued','failed','cancelled']){const o=node('option',v==='all'?'All scan states':v);o.value=v;stateFilter.append(o);}search.oninput=stateFilter.onchange=()=>drawJobs();filters.append(search,stateFilter);jobs.append(filters,jobList);panels.evidence.append(jobs);
  const mapHead=node('div',null,'gre-map-head'),refreshMap=button('Refresh map','refresh');refreshMap.onclick=()=>renderMap(true);mapHead.append(node('h4','God’s Eye · case geography'),refreshMap);const mapLegend=node('aside',null,'gre-map-legend');panels.map.append(mapHead,viewer,mapLegend);
  const access=node('div',null,'gre-access');panels.access.append(access,lead);

@@ -37,6 +37,23 @@ test('God Red Eye is one app with case navigation, real tabs and a progressive c
  assert.equal(await page.$eval('[data-nose-case-form]',e=>e.closest('dialog').open),false);
  assert.equal(await page.$eval('#msg',e=>e.value),'Keep this draft');
 }));
+
+test('The fused one-box records a typed target under the case and fans out; paste runs a batch',()=>fixture(1280,async(page,app)=>{
+ await createCase(page);
+ assert.equal(app.nose.jobs.size,0,'the one-box starts nothing on its own');
+ await page.type('[data-fuse-target]','+18765559999');
+ await page.click('[data-fuse-run]');
+ await page.waitForFunction(()=>document.querySelector('[data-gre-tab=evidence]')?.getAttribute('aria-selected')==='true',{timeout:5000});
+ assert.equal(app.nose.jobs.size,1,'one lookup started from the one-box');
+ assert.ok(app.cases[0].targets.some(t=>t.kind==='phone'&&t.value==='+18765559999'),'the typed target is recorded under the case authorization');
+ await page.click('[data-gre-tab=investigate]');
+ await page.click('.gre-fuse-many > summary');
+ await page.type('[data-fuse-list]','+18765551111\n+18765552222\n+18765551111');
+ await page.click('[data-fuse-run-all]');
+ await page.waitForFunction(()=>document.querySelector('[data-gre-tab=evidence]')?.getAttribute('aria-selected')==='true',{timeout:5000});
+ assert.equal(app.nose.jobs.size,3,'the batch dedupes and starts one lookup per distinct target');
+}));
+
 async function createCase(page,{photos=false}={}){
  await page.click('[data-new-case]');
  await page.type('[name=caseTitle]','Authorized fixture');await page.type('[name=permission]','I own this test material and authorize this investigation.');

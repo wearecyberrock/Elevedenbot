@@ -338,7 +338,7 @@ button.as-chappa-card:hover{box-shadow:0 0 0 1px var(--c-side),0 10px 40px color
 .as-chappa .as-chappa-card:focus-visible{outline:2px solid var(--c-side);outline-offset:3px}
 
 /* Exit, as a quiet pill under the cards */
-.as-chappa .as-chappa-stage>.as-chappa-exit{position:static;margin:42px 0 0;min-height:42px;padding:9px 20px;
+.as-chappa .as-chappa-stage>.as-chappa-exit{position:static;margin:42px 0 0;min-height:44px;padding:10px 20px;
   background:transparent;border:1px solid var(--c-line);border-radius:999px;color:var(--c-muted);
   font:500 13px var(--k-sans);transition:color .15s var(--c-ease),border-color .15s var(--c-ease)}
 .as-chappa .as-chappa-stage>.as-chappa-exit:hover{color:var(--c-ink);border-color:var(--border2,#56323d)}
@@ -368,3 +368,25 @@ button.as-chappa-card:hover{box-shadow:0 0 0 1px var(--c-side),0 10px 40px color
   .as-chappa .as-chappa-card,.as-chappa-brand,.as-chappa .as-chappa-sub{transition:opacity .3s ease!important;transform:none!important}
   .as-chappa-ready .as-chappa-card{opacity:1}
 }
+
+/* God Red Eye · fused one-box investigate (type a target → auto-detect → fan out → God's Eye) */
+.as-chappa .gre-fuse{margin:0 0 22px;padding:20px 22px;border:1px solid var(--c-line);border-radius:14px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--c-red) 6%,var(--c-panel)),var(--c-panel));box-shadow:var(--c-depth),var(--c-edge)}
+.as-chappa .gre-fuse .gre-eyebrow{color:var(--c-red)}
+.as-chappa .gre-fuse h4{margin:8px 0 6px!important;font-size:18px!important;color:var(--c-ink)!important;letter-spacing:-.01em}
+.as-chappa .gre-fuse-lead{color:var(--c-muted);font:400 13px/1.55 var(--k-sans);max-width:72ch;margin:0 0 16px}
+.as-chappa .gre-fuse-row{display:flex;gap:10px}
+.as-chappa .gre-fuse-row .sk-input{flex:1;min-width:0;min-height:48px;font-size:15px}
+.as-chappa .gre-fuse-row .gre-primary{min-height:48px;padding:0 22px;flex:none}
+.as-chappa .gre-fuse-many{margin-top:14px}
+.as-chappa .gre-fuse-many>summary{list-style:none;display:inline-flex;align-items:center;gap:8px;cursor:pointer;color:var(--c-muted);font:500 13px var(--k-sans);min-height:40px}
+.as-chappa .gre-fuse-many>summary::-webkit-details-marker{display:none}
+.as-chappa .gre-fuse-many>summary:hover{color:var(--c-ink)}
+.as-chappa .gre-fuse-many>summary svg{width:16px;height:16px}
+.as-chappa .gre-fuse-manybody{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.as-chappa .gre-fuse-manybody textarea{resize:vertical;min-height:92px;font-family:var(--k-mono)}
+.as-chappa .gre-fuse-manybody label{font:500 13px var(--k-sans);color:var(--c-muted)}
+.as-chappa .gre-fuse-manybody input[type=file]{display:block;margin-top:8px;font:12px var(--k-sans);color:var(--c-muted);width:100%}
+.as-chappa .gre-fuse-manybody input::file-selector-button{font:500 12px var(--k-sans);border:1px solid var(--c-line);color:var(--c-ink);background:var(--c-panel);padding:10px 12px;border-radius:8px;margin-right:12px;cursor:pointer}
+.as-chappa .gre-fuse-manybody .sk-btn{align-self:flex-start}
+@media(max-width:600px){.as-chappa .gre-fuse-row{flex-direction:column}.as-chappa .gre-fuse-row .gre-primary{width:100%}}

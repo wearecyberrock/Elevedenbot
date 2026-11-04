@@ -5,7 +5,7 @@ import json
 import socket
 
 SOCKET='/run/assimilis-chappa/http.sock'
-ACTIONS=frozenset(('case','scan','batch','upload','report','revoke','cancel'))
+ACTIONS=frozenset(('case','scan','investigate','investigateMany','batch','upload','report','revoke','cancel'))
 MAX_RESPONSE=16_000_000
 
 class UnixConnection(http.client.HTTPConnection):
