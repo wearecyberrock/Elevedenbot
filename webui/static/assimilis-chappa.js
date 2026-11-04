@@ -89,7 +89,7 @@
 
   async function blueDetail(body, view) {
     view.classList.add('sk-console');
-    const ui = {tab: 'cases', selected: null, data: null, poll: null};
+    const ui = {tab: 'cases', selected: null, data: null, poll: null, query: '', severity: 'all'};
     const toast = el('div', 'sk-toast'); toast.setAttribute('role', 'status'); toast.setAttribute('aria-live', 'polite');
     const say = (text, bad) => { toast.textContent = text; toast.dataset.bad = bad ? '1' : ''; toast.classList.add('sk-show'); clearTimeout(toast._t); toast._t = setTimeout(() => toast.classList.remove('sk-show'), 5000); };
     const overview = el('header', 'sk-overview');
@@ -98,7 +98,11 @@
     const strip = el('section', 'sk-strip'); strip.setAttribute('aria-label', 'Sekki status');
     const tabs = el('nav', 'sk-tabs'); tabs.setAttribute('aria-label', 'Sekki sections'); tabs.setAttribute('role', 'tablist');
     const pane = el('div', 'sk-pane'); pane.id = 'sk-panel'; pane.setAttribute('role', 'tabpanel');
-    body.append(overview, connection, strip, tabs, pane, toast);
+    // One operational toolbar, not a title, introduction and dashboard banner.
+    overview.replaceChildren(view.querySelector('.as-chappa-back'), view.querySelector('#as-chappa-detail-title'), strip);
+    overview.setAttribute('aria-label', 'Security workspace');
+    view.querySelector('.as-chappa-tag')?.remove();
+    body.append(overview, connection, tabs, pane, toast);
     for (const [id, label] of [['cases', 'Cases'], ['activity', 'Activity & chat'], ['settings', 'Schedule & access']]) {
       const t = el('button', 'sk-tab', label); t.type = 'button'; t.dataset.tab = id;
       t.id = 'sk-tab-' + id; t.setAttribute('role', 'tab'); t.setAttribute('aria-controls', pane.id);
@@ -139,6 +143,7 @@
     }
 
     function drawStrip(d) {
+      const expanded = strip.querySelector('.soc-status-details')?.open || false;
       strip.replaceChildren();
       const open = d.cases.filter(c => OPEN(c.status));
       const posture = el('div', 'sk-posture');
@@ -146,11 +151,13 @@
       const sevs = el('div', 'sk-sevs');
       for (const s of SEV) { const n = open.filter(c => c.priority === s).length; if (n) sevs.append(pill(n + ' ' + s, 'sev', s)); }
       if (!open.length) sevs.append(pill('no open cases', 'state', 'resolved'));
-      posture.append(sevs);
+      const statusDetails = el('details', 'soc-status-details');
+      statusDetails.open = expanded;
+      statusDetails.append(el('summary', null, 'Check details'), sevs);
       const checks = el('div', 'sk-checks');
       const checkTimes = el('div', 'sk-check-times');
       checkTimes.append(el('span', null, 'Last ' + clock(d.at)), el('span', null, 'Next ' + clock(d.next)));
-      checks.append(el('span', 'sk-k', 'Checks'), checkTimes);
+      statusDetails.append(checkTimes);
       const run = el('button', 'sk-btn', ui.waitCheck ? 'Checking\u2026' : 'Run check now'); run.type = 'button'; run.disabled = !!ui.waitCheck;
       run.addEventListener('click', async () => {
         const out = await postSekki('check');
@@ -161,9 +168,12 @@
       checks.append(run);
       const who = el('div', 'sk-who');
       const mode = d.tools_mode || 'limited';
+      posture.append(pill(MODE_LABEL[mode], 'mode', mode));
       who.append(el('span', 'sk-k', 'Sekki may'), pill(MODE_LABEL[mode] + (mode === 'control' ? (d.control_until ? ' until ' + clock(d.control_until) : ' (no end)') : ''), 'mode', mode));
       who.append(el('span', 'sk-model', 'Model: ' + ((d.model && d.model.name) || 'Assimilis default')));
-      strip.append(posture, checks, who);
+      statusDetails.append(who);
+      checks.append(statusDetails);
+      strip.append(posture, checks);
       const unknown = Object.keys((d.last_watch || {}).errors || {});
       if (unknown.length) {
         const notice = el('p', 'sk-watch-errors', 'Inputs unavailable: ' + unknown.join(', ') + '. Existing findings are retained; assessment is incomplete.');
@@ -173,27 +183,65 @@
 
     function drawCases(d) {
       const wrap = el('div', 'sk-split');
+      wrap.dataset.mobileView = ui.mobileDetail ? 'investigation' : 'queue';
       const queue = el('aside', 'sk-queue'); queue.setAttribute('aria-label', 'Case queue');
-      const open = d.cases.filter(c => OPEN(c.status)), done = d.cases.filter(c => !OPEN(c.status));
+      const matches = c => (ui.severity === 'all' || c.priority === ui.severity) &&
+        [c.case_id, c.title, c.category, ...c.findings.map(f => f.title + ' ' + f.description + ' ' + JSON.stringify(f.evidence || {})),
+          ...(c.mitre || []).map(t => t.id + ' ' + t.name)].join(' ').toLowerCase().includes(ui.query.trim().toLowerCase());
+      const matching = d.cases.filter(matches);
+      const open = matching.filter(c => OPEN(c.status)), done = matching.filter(c => !OPEN(c.status));
       const order = c => SEV.indexOf(c.priority);
       open.sort((a, b) => order(a) - order(b));
-      if (!ui.selected || !d.cases.some(c => c.case_id === ui.selected)) ui.selected = (open[0] || done[0] || {}).case_id || null;
+      if (!ui.selected || !matching.some(c => c.case_id === ui.selected)) ui.selected = (open[0] || done[0] || {}).case_id || null;
+      const filters = el('div', 'sk-case-filters');
+      const searchLabel = el('label', 'sk-filter-label', 'Search cases'); searchLabel.htmlFor = 'sk-case-search';
+      const search = el('input', 'sk-input'); search.id = 'sk-case-search'; search.type = 'search';
+      search.placeholder = 'Title, case ID, or evidence'; search.value = ui.query; search.autocomplete = 'off';
+      const severityLabel = el('label', 'sk-filter-label', 'Severity'); severityLabel.htmlFor = 'sk-severity-filter';
+      const severity = el('select', 'sk-input'); severity.id = 'sk-severity-filter';
+      for (const value of ['all', ...SEV]) {
+        const option = el('option', null, value === 'all' ? 'All severities' : value[0].toUpperCase() + value.slice(1));
+        option.value = value; severity.append(option);
+      }
+      severity.value = ui.severity;
+      const updateFilters = () => {
+        const focused = document.activeElement.id;
+        const start = search.selectionStart, end = search.selectionEnd;
+        ui.query = search.value; ui.severity = severity.value;
+        draw(); document.getElementById(focused)?.focus({preventScroll: true});
+        if (focused === search.id) document.getElementById(search.id)?.setSelectionRange(start, end);
+      };
+      search.addEventListener('input', updateFilters); severity.addEventListener('change', updateFilters);
+      filters.append(searchLabel, search, severityLabel, severity);
+      queue.append(filters);
       const row = c => {
         const b = el('button', 'sk-row'); b.type = 'button'; b.dataset.case = c.case_id;
         b.setAttribute('aria-current', String(c.case_id === ui.selected));
         const top = el('span', 'sk-row-top'); top.append(el('span', 'sk-id', c.case_id), pill(c.priority, 'sev', c.priority));
         b.append(top, el('span', 'sk-row-title', c.title), el('span', 'sk-row-meta', c.findings.filter(f => f.status === 'new').length + ' open \u00b7 ' + c.status.replace('_', ' ')));
-        b.addEventListener('click', () => { ui.selected = c.case_id; draw(); if (matchMedia('(max-width: 979px)').matches) wrap.querySelector('.sk-inspect')?.scrollIntoView({block: 'start'}); });
+        b.addEventListener('click', () => {
+          ui.selected = c.case_id; ui.mobileDetail = true; draw();
+          const target = pane.querySelector(matchMedia('(max-width: 767px)').matches ? '.sk-ihead' : '[data-case="' + c.case_id + '"]');
+          target?.focus({preventScroll: true});
+          if (matchMedia('(max-width: 767px)').matches) pane.querySelector('.sk-inspect')?.scrollTo(0, 0);
+        });
         return b;
       };
       queue.append(el('h4', 'sk-h', open.length ? 'Open \u00b7 ' + open.length : 'No open cases'), el('p', 'sk-queue-help', 'Highest priority first'));
       open.forEach(c => queue.append(row(c)));
-      if (!open.length) queue.append(el('p', 'sk-empty', 'No open cases are recorded. Source availability is shown above; an empty queue is not proof the server is secure.'));
+      const empty = el('div', 'sk-search-empty'); empty.hidden = !!matching.length;
+      empty.append(el('p', 'sk-dim', ui.query || ui.severity !== 'all' ? 'No cases match these filters.' : 'No cases are recorded. An empty queue does not verify server security.'));
+      if (ui.query || ui.severity !== 'all') {
+        const clear = el('button', 'sk-btn', 'Clear filters'); clear.type = 'button'; clear.dataset.clearCaseFilters = '';
+        clear.addEventListener('click', () => { ui.query = ''; ui.severity = 'all'; draw(); document.getElementById('sk-case-search')?.focus(); });
+        empty.append(clear);
+      }
+      queue.append(empty);
       if (done.length) {
         const more = el('details', 'sk-done'); more.append(el('summary', null, 'Resolved and closed \u00b7 ' + done.length));
         done.forEach(c => more.append(row(c))); queue.append(more);
       }
-      const c = d.cases.find(x => x.case_id === ui.selected);
+      const c = matching.find(x => x.case_id === ui.selected);
       wrap.append(queue, c ? inspector(c) : el('section', 'sk-inspect sk-empty', 'No case selected.'));
       return wrap;
     }
@@ -217,10 +265,19 @@
     function inspector(c) {
       const s = el('section', 'sk-inspect'); s.setAttribute('aria-label', 'Case ' + c.case_id);
       const head = el('header', 'sk-ihead');
+      head.tabIndex = -1;
+      const back = el('button', 'sk-btn soc-back-to-queue', '\u2190 All cases'); back.type = 'button';
+      back.addEventListener('click', () => {
+        ui.mobileDetail = false; draw();
+        pane.querySelector('[data-case="' + c.case_id + '"]')?.focus({preventScroll: true});
+      });
+      s.append(back);
       const h = el('h3', null, c.title);
       const meta = el('div', 'sk-imeta');
       meta.append(el('span', 'sk-id', c.case_id), pill(c.priority, 'sev', c.priority), pill(c.status.replace('_', ' '), 'state', c.status), el('span', 'sk-dim', 'Opened ' + clock(c.created_at) + ' \u00b7 updated ' + clock(c.updated_at)));
-      head.append(h, meta); s.append(head);
+      const context = el('div', 'sk-case-context');
+      context.append(el('span', null, 'Investigation'), el('span', 'sk-id', c.category || 'Security case'));
+      head.append(context, h, meta); s.append(head);
       if (c.mitre && c.mitre.length) {
         const m = el('div', 'sk-mitre'); m.append(el('span', 'sk-k', 'MITRE ATT&CK'));
         c.mitre.forEach(t => { const chip = el('span', 'sk-chip'); chip.append(el('b', null, t.id), document.createTextNode(' ' + t.name + (t.tactic ? ' \u00b7 ' + t.tactic : ''))); m.append(chip); });
@@ -240,7 +297,7 @@
         }
         list.append(li);
       });
-      ft.append(list); s.append(ft);
+      ft.append(list);
       const t = c.triage, tb = el('div', 'sk-block sk-triage');
       tb.append(el('h4', 'sk-h', 'Assimilis triage'));
       if (t && t.summary) {
@@ -252,9 +309,10 @@
       } else {
         tb.append(el('p', 'sk-dim', OPEN(c.status) ? 'Waiting: triage runs after the next check.' : 'No triage for this case.'));
       }
-      s.append(tb);
-      const workflows = el('div', 'sk-block');
-      workflows.append(el('h4', 'sk-h', 'Investigation playbooks'));
+      // Lead with the analyst assessment; raw findings follow, evidence stays disclosed.
+      s.append(tb, ft);
+      const workflows = el('details', 'sk-block sk-playbooks');
+      workflows.append(el('summary', 'sk-h', 'Investigation playbooks'));
       const pickWorkflow = el('select', 'sk-input'); pickWorkflow.setAttribute('aria-label', 'Investigation playbook');
       for (const p of ui.data.playbooks || []) { const opt = el('option', null, p.name); opt.value = p.id; pickWorkflow.append(opt); }
       const runWorkflow = el('button', 'sk-btn', 'Run workflow analysis'); runWorkflow.type = 'button'; runWorkflow.dataset.runPlaybook = '';
@@ -274,7 +332,7 @@
             await refresh(true);
           }));
       });
-      s.append(workflows);
+
       const fx = el('div', 'sk-block'); fx.append(el('h4', 'sk-h', 'Fixes'));
       const proposed = c.actions.filter(a => a.status === 'proposed' && OPEN(c.status));
       const slot = el('div', 'sk-slot');
@@ -316,7 +374,7 @@
         });
         fx.append(d);
       }
-      s.append(fx);
+      s.append(fx, workflows);
       if (c.timeline && c.timeline.length) {
         const h = el('details', 'sk-block sk-history'); h.append(el('summary', 'sk-h', 'History \u00b7 ' + c.timeline.length));
         const ol = el('ol', 'sk-timeline');

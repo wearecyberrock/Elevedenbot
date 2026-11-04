@@ -14,19 +14,26 @@ const CASES=[
 const REQUESTS=[{id:2,text:'Who signed in over SSH today?',source:'whatsapp',mode:'full',model:'gpt-6.1-sol',status:'done',answer:'Only you.',created_at:'2026-11-03T23:40:00',finished_at:'2026-11-03T23:41:00'}];
 const ABILITIES=[{id:'watch_tls',name:'Certificate watch',group:'sensors',desc:'Read own TLS',live:true,on:true},{id:'feeds',name:'External feeds',group:'intel',desc:'Optional',live:false,on:false,needs:'Not connected'}];
 const LIVE={abilities:ABILITIES,available:true,at:'2026-11-03T17:00:07Z',found:['The firewall (UFW) is off.'],next:'2026-11-04T02:00:00+00:00',engine:true,cases:CASES,tools_mode:'limited',control_until:null,model:{name:'gpt-6.1-sol',provider:'openai-codex'},schedule:['02:00','12:00','17:00'],requests:REQUESTS};
-async function fixture({reduced=false,sekki=LIVE,width=1280}={},fn){
+async function fixture({reduced=false,sekki=LIVE,width=1280,shell=false,light=false}={},fn){
  const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const page=await browser.newPage();await page.setViewport({width,height:800});
   if(reduced)await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
   const calls=[];await page.setRequestInterception(true);
   page.on('request',r=>{const u=new URL(r.url());calls.push(u.pathname+' '+r.method()+(r.postData()?' '+r.postData():''));
+   if(u.pathname.endsWith('/style.css')||u.pathname.endsWith('/assimilis.css'))return r.respond({status:200,contentType:'text/css',body:fs.readFileSync(path.join(stat,path.basename(u.pathname)))});
    if(r.method()==='POST'&&u.pathname.startsWith('/assimilis/api/assimilis/chappa/sekki/'))return r.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,tools_mode:'full'})});
    if(u.pathname.endsWith('/assimilis-chappa.js'))return r.respond({status:200,contentType:'text/javascript',body:fs.readFileSync(path.join(stat,'assimilis-chappa.js'))});
    if(u.pathname.endsWith('/assimilis-chappa.css'))return r.respond({status:200,contentType:'text/css',body:fs.readFileSync(path.join(stat,'assimilis-chappa.css'))});
    if(u.pathname==='/assimilis/api/assimilis/chappa/sekki')return r.respond({status:200,contentType:'application/json',body:JSON.stringify(sekki)});
    return r.respond({status:200,contentType:'text/html',body:'<!doctype html><html><head><meta charset="utf-8"><base href="/assimilis/"><link rel="stylesheet" href="static/assimilis-chappa.css"><script src="static/assimilis-chappa.js"></script></head><body><button id="opener">Tools</button><textarea id="msg">Preserved draft</textarea></body></html>'});});
   await page.goto('https://chappa.test/assimilis/');
+  if(shell)await page.evaluate(async light=>{
+   document.documentElement.classList.toggle('dark',!light);
+   for(const name of ['style.css','assimilis.css'])await new Promise((resolve,reject)=>{
+    const link=document.createElement('link');link.rel='stylesheet';link.href='static/'+name;link.onload=resolve;link.onerror=reject;document.head.insertBefore(link,document.head.querySelector('link[href*="chappa.css"]'));
+   });
+  },light);
   await fn(page,calls);
  }finally{await browser.close();}
 }
@@ -62,12 +69,111 @@ const blue=async page=>{await open(page);await page.click('.as-chappa-blue');awa
 const posts=calls=>calls.filter(c=>/ POST/.test(c));
 const tick=()=>new Promise(r=>setTimeout(r,250));
 
+test('Crowded queues retain row content height and scroll instead of overlapping',async()=>{
+ for(const width of [1440,768,390])await fixture({width,shell:true,reduced:true,sekki:{...LIVE,cases:Array.from({length:18},(_,i)=>({...CASES[0],case_id:'SK-LAYOUT-'+i,title:'Repeated SSH password guessing from multiple remote addresses requiring investigation'}))}},async(page,calls)=>{
+  await page.setViewport({width,height:600});await blue(page);
+  const result=await page.evaluate(()=>{
+   const queue=document.querySelector('.sk-queue');
+   const rows=[...queue.querySelectorAll(':scope > .sk-row')];
+   return {scrolls:queue.scrollHeight>queue.clientHeight,contained:rows.every(row=>{
+    const box=row.getBoundingClientRect();
+    return [...row.children].every(child=>{const r=child.getBoundingClientRect();return r.top>=box.top-1&&r.bottom<=box.bottom+1;});
+   }),separate:rows.every((row,i)=>!i||row.getBoundingClientRect().top>=rows[i-1].getBoundingClientRect().bottom-1)};
+  });
+  assert.equal(result.contained,true,'all three row lines stay inside their own button');
+  assert.equal(result.separate,true,'adjacent rows never overlap');
+  assert.equal(result.scrolls,true,'long queue scrolls rather than compressing rows');
+  assert.deepEqual(posts(calls),[]);
+ });
+});
+
+test('Case search and severity filters narrow the queue without writing security state',()=>fixture({reduced:true},async(page,calls)=>{
+ await blue(page);
+ assert.ok(await page.$('#sk-case-search'),'case search is available');
+ await page.type('#sk-case-search','631');
+ assert.deepEqual(await page.$$eval('.sk-queue > .sk-row',es=>es.filter(e=>!e.hidden).map(e=>e.dataset.case)),['SK-0002']);
+ assert.match(await page.$eval('.sk-inspect',e=>e.textContent),/Services open to the internet/);
+ await page.select('#sk-severity-filter','high');
+ assert.equal(await page.$eval('.sk-search-empty',e=>e.hidden),false);
+ assert.equal(await page.$('.sk-inspect .sk-ihead'),null,'a filtered-out case is not shown as a match');
+ await page.click('[data-clear-case-filters]');
+ assert.equal(await page.$eval('#sk-case-search',e=>e.value),'');
+ assert.equal(await page.$eval('#sk-severity-filter',e=>e.value),'all');
+ assert.equal(await page.$$eval('.sk-queue > .sk-row',es=>es.filter(e=>!e.hidden).length),2);
+ assert.deepEqual(posts(calls),[]);
+}));
+
+test('SOC workspace keeps status compact and the two investigation columns independently scrollable',()=>fixture({reduced:true,width:1440},async(page,calls)=>{
+ await blue(page);
+ const layout=await page.evaluate(()=>{
+  const rect=s=>document.querySelector(s).getBoundingClientRect();
+  const strip=rect('.sk-strip'),queue=rect('.sk-queue'),inspect=rect('.sk-inspect');
+  return {stripHeight:strip.height,queueTop:queue.top,inspectTop:inspect.top,
+   queueBottom:queue.bottom,inspectBottom:inspect.bottom,
+   queueScroll:getComputedStyle(document.querySelector('.sk-queue')).overflowY,
+   inspectScroll:getComputedStyle(document.querySelector('.sk-inspect')).overflowY};
+ });
+ assert.ok(layout.stripHeight<=112,'status does not displace investigation content');
+ assert.equal(layout.queueTop,layout.inspectTop,'columns share a top edge');
+ assert.ok(layout.inspectBottom<=800,'inspector stays inside the viewport');
+ assert.equal(layout.queueScroll,'auto');assert.equal(layout.inspectScroll,'auto');
+ assert.deepEqual(posts(calls),[]);
+}));
+
+test('Phone case selection focuses the newly mounted investigation header',()=>fixture({reduced:true,width:375},async(page,calls)=>{
+ await blue(page);await page.click('[data-case="SK-0002"]');
+ assert.equal(await page.evaluate(()=>document.activeElement.className),'sk-ihead');
+ assert.match(await page.$eval('.sk-ihead',e=>e.textContent),/Services open to the internet/);
+ assert.deepEqual(posts(calls),[]);
+}));
+
+test('Sekki keeps Assimilis typography and density with the requested blue surface palette',async()=>{
+ for(const light of [false,true])await fixture({reduced:true,width:1440,shell:true,light},async(page,calls)=>{
+  await blue(page);
+  const state=await page.evaluate(()=>{
+   const root=getComputedStyle(document.documentElement),console=getComputedStyle(document.querySelector('.sk-console'));
+   return {background:console.getPropertyValue('--k-bg').trim(),shellBackground:root.getPropertyValue('--bg').trim(),font:console.fontFamily,toolbar:document.querySelector('.sk-overview').getBoundingClientRect().height,queueTop:document.querySelector('.sk-queue').getBoundingClientRect().top};
+  });
+  assert.equal(state.background,'#10151d','blue-charcoal surfaces are scoped to Sekki');
+  assert.ok(state.font.includes('Inter'),'uses the current Assimilis UI font stack');
+  assert.ok(state.toolbar<=72,'one slim toolbar replaces the introduction and summary');
+  assert.ok(state.queueTop<=128,'analyst content starts near the top of the viewport');
+  assert.deepEqual(posts(calls),[]);
+ });
+});
+
+test('Phone navigation dedicates the viewport to either cases or investigation and returns focus',()=>fixture({reduced:true,width:375,shell:true},async(page,calls)=>{
+ await blue(page);
+ assert.equal(await page.$eval('.sk-inspect',e=>getComputedStyle(e).display),'none');
+ await page.click('[data-case="SK-0002"]');
+ assert.equal(await page.$eval('.sk-queue',e=>getComputedStyle(e).display),'none');
+ assert.equal(await page.evaluate(()=>document.activeElement.className),'sk-ihead');
+ await page.click('.soc-back-to-queue');
+ assert.equal(await page.evaluate(()=>document.activeElement.dataset.case),'SK-0002');
+ assert.notEqual(await page.$eval('.sk-queue',e=>getComputedStyle(e).display),'none');
+ assert.equal(await page.$eval('.sk-inspect',e=>getComputedStyle(e).display),'none');
+ assert.equal(await page.$eval('.sk-overview',e=>e.scrollWidth<=e.clientWidth+1),true);
+ assert.deepEqual(posts(calls),[]);
+}));
+
+test('Operational details disclose authentic times and model without hiding current access mode',()=>fixture({reduced:true},async(page,calls)=>{
+ await blue(page);
+ assert.equal(await page.$eval('.soc-status-details',e=>e.open),false);
+ assert.match(await page.$eval('.sk-posture',e=>e.innerText),/Limited/);
+ await page.click('.soc-status-details>summary');
+ assert.match(await page.$eval('.soc-status-details',e=>e.innerText),/Last.*Next.*Model:/s);
+ await page.click('.sk-tab[data-tab=activity]');
+ assert.equal(await page.$eval('.soc-status-details',e=>e.open),true,'tab changes retain disclosure state');
+ assert.deepEqual(posts(calls),[]);
+}));
+
 test('Sekki premium workspace stays readable and contained at desktop, tablet and phone widths',async()=>{
  for(const width of [1440,768,375]) await fixture({width,reduced:true},async(page,calls)=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await blue(page);
   await page.waitForSelector('.sk-overview');
-  assert.match(await page.$eval('.sk-overview',e=>e.textContent),/Security workspace/);
+  assert.equal(await page.$eval('.sk-overview',e=>e.getAttribute('aria-label')),'Security workspace');
+  assert.ok(await page.$('.sk-overview #as-chappa-detail-title'),'title belongs to the toolbar, not an introductory block');
   assert.equal(await page.$eval('.sk-tabs',e=>e.getAttribute('role')),'tablist');
   assert.equal(await page.$eval('.sk-pane',e=>e.getAttribute('role')),'tabpanel');
   assert.equal(calls.some(c=>c.includes('fonts.googleapis.com')),false,'no remote font request');
@@ -258,6 +364,8 @@ test('Manual check completion uses its own result, including failure, rather tha
 
 test('Workflow analysis requires confirmation and never advertises automatic fixes',()=>fixture({sekki:{...LIVE,abilities:[...ABILITIES,{id:'playbooks',on:true}],playbooks:[{id:'incident-response',name:'Incident Response'}]}},async(page,calls)=>{
  await blue(page);
+ assert.equal(await page.$eval('.sk-playbooks',e=>e.open),false,'optional playbooks start collapsed');
+ await page.click('.sk-playbooks > summary');
  await page.select('select[aria-label="Investigation playbook"]','incident-response');
  await page.click('button[data-run-playbook]');
  assert.deepEqual(posts(calls),[]);
