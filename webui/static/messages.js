@@ -1584,6 +1584,7 @@ async function send(){
   // A turn is an assimilation turn when the person says so with assimilate(...).
   // Declared, not guessed, so the word on screen is true for the whole turn.
   _assimilatingTurn=_isAssimilationTurn(text);
+  _waitWordTurn++;
   // #7855: a refresh-restored continuation contributes its token only when the
   // user still sends the exact restored text; replaced/abandoned drafts fail
   // closed. Resolved here — still before the first await.
@@ -2779,9 +2780,11 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     });
     return out.trim();
   }
-  // "Assimilating" is shown only when this turn really is an assimilation, which the
-  // person declares with assimilate(...) in the note language. Never on a timer.
+  // Assimilis's own word for working, used as much as "Thinking" and in the same way:
+  // one word per turn, so it is steady while you wait instead of flickering on a timer.
+  // A turn that declares assimilate(...) always says Assimilating, because it really is one.
   let _assimilatingTurn=false;
+  let _waitWordTurn=0;
   function _isAssimilationTurn(text){
     const t=String(text||'');
     if(!t) return false;
@@ -2789,8 +2792,12 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     const bare=t.replace(/```[\s\S]*?```/g,' ').replace(/`[^`]*`/g,' ');
     return /(^|[^A-Za-z0-9_.])assimilate\s*\(/.test(bare);
   }
+  function _waitingWord(){
+    if(_assimilatingTurn) return 'Assimilating\u2026';
+    return (_waitWordTurn%2)?'Thinking\u2026':'Assimilating\u2026';
+  }
   function _liveThinkingText(){
-    return String(liveReasoningText||'').trim() || (_assimilatingTurn?'Assimilating…':'Thinking…');
+    return String(liveReasoningText||'').trim() || _waitingWord();
   }
   function _liveThinkingPlacement(){
     const activeSeq=Number(_assistantSegmentSeq||0);
@@ -4874,7 +4881,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     if(window._showThinking===false){removeThinking();return;}
     const text=(parsed&&parsed.thinkingText)||'';
     if(text||(parsed&&parsed.inThinking)){
-      _updateLiveThinkingCard(text||(_assimilatingTurn?'Assimilating…':'Thinking…'));
+      _updateLiveThinkingCard(text||_waitingWord());
       return;
     }
     // Only remove thinking if we're not in an active reasoning phase.

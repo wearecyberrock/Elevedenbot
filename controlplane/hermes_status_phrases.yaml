@@ -1,0 +1,24 @@
+# Deployed copy: install to $HERMES_HOME/status_phrases.yaml (i.e. /root/.hermes/status_phrases.yaml).
+# Assimilis waiting lines for the terminal and the gateway.
+#
+# Supported extension point: gateway/status_phrases.py auto-loads
+# $HERMES_HOME/status_phrases.yaml. Default mode is "append", so these join the
+# built-in Hermes lines rather than replacing them — no fork delta, nothing to
+# re-apply when Hermes updates.
+#
+# Only shown on the long-running status surface, while something real is still
+# running. They say the system is still working; they never claim a phase.
+mode: append
+phrases:
+  status:
+    - still assimilating
+    - still assimilating, not stuck
+    - assimilating, the slow part is still running
+    - still working it in
+    - still folding it in
+    - assimilating, no result yet
+    - still assimilating the useful part
+  generic:
+    - assimilating
+    - on it, assimilating
+    - assimilating that now
