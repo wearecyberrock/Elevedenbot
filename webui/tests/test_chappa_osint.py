@@ -20,3 +20,10 @@ def test_missing_worker_is_unavailable_not_empty_success(monkeypatch):
     monkeypatch.setattr(chappa_osint,'SOCKET','/does/not/exist')
     out=chappa_osint.overview()
     assert out['ok'] is False and out['available'] is False
+
+
+def test_pinned_globe_wasm_is_allowed_without_arbitrary_javascript_eval():
+    from api.helpers import _CSP_SHARED_POLICY_TEMPLATE as policy
+    scripts=policy.split('script-src ',1)[1].split(';',1)[0].split()
+    assert "'wasm-unsafe-eval'" in scripts
+    assert "'unsafe-eval'" not in scripts

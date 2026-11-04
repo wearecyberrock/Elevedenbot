@@ -25,7 +25,7 @@ async function fixture({reduced=false,sekki=LIVE,width=1280}={},fn){
    if(u.pathname.endsWith('/assimilis-chappa.js'))return r.respond({status:200,contentType:'text/javascript',body:fs.readFileSync(path.join(stat,'assimilis-chappa.js'))});
    if(u.pathname.endsWith('/assimilis-chappa.css'))return r.respond({status:200,contentType:'text/css',body:fs.readFileSync(path.join(stat,'assimilis-chappa.css'))});
    if(u.pathname==='/assimilis/api/assimilis/chappa/sekki')return r.respond({status:200,contentType:'application/json',body:JSON.stringify(sekki)});
-   return r.respond({status:200,contentType:'text/html',body:'<!doctype html><html><head><base href="/assimilis/"><link rel="stylesheet" href="static/assimilis-chappa.css"><script src="static/assimilis-chappa.js"></script></head><body><button id="opener">Tools</button><textarea id="msg">Preserved draft</textarea></body></html>'});});
+   return r.respond({status:200,contentType:'text/html',body:'<!doctype html><html><head><meta charset="utf-8"><base href="/assimilis/"><link rel="stylesheet" href="static/assimilis-chappa.css"><script src="static/assimilis-chappa.js"></script></head><body><button id="opener">Tools</button><textarea id="msg">Preserved draft</textarea></body></html>'});});
   await page.goto('https://chappa.test/assimilis/');
   await fn(page,calls);
  }finally{await browser.close();}
@@ -41,9 +41,9 @@ test('Chappa mode decodes its title, then shows OSINT, Blue and Red with honest 
  assert.notEqual(early,'CHAPPA MODE','the title animates in');
  const cards=await page.$$eval('.as-chappa-card',es=>es.map(e=>({side:e.dataset.side,name:e.querySelector('.as-chappa-name').textContent,state:e.querySelector('.as-chappa-state').textContent,button:e.tagName==='BUTTON'})));
  assert.deepEqual(cards,[
-  {side:'osint',name:'God’s Red Eye',state:'live',button:true},
+  {side:'osint',name:'God Red Eye',state:'live',button:true},
   {side:'blue',name:'Sekki',state:'live',button:true},
-  {side:'red',name:'Malgent',state:'not made yet',button:false}]);
+  {side:'red',name:'Malgent',state:'not made yet',button:true}]);
  assert.equal(await page.$eval('.as-chappa-red',e=>e.getAttribute('aria-disabled')),'true');
  assert.equal(await page.$eval('.as-chappa-blue .as-chappa-line',e=>/Vigil/.test(e.textContent)),true,'Sekki is the Vigil SOC agent');
  assert.equal(await page.$eval('.as-chappa-osint .as-chappa-line',e=>/Nose/.test(e.textContent)&&/God’s Eye map/.test(e.textContent)),true);
@@ -53,8 +53,8 @@ test('Chappa mode decodes its title, then shows OSINT, Blue and Red with honest 
 test('Malgent cannot be opened',()=>fixture({},async page=>{
  await open(page);
  await page.click('.as-chappa-red');
- assert.equal(await page.$('.as-chappa-detail'),null);
- assert.equal(await page.$eval('.as-chappa-stage',e=>e.hidden),false);
+ assert.ok(await page.$('.as-chappa-detail.as-chappa-osint'),'locked attack navigation cannot replace God Red Eye');
+ assert.equal(await page.$eval('.as-chappa-stage',e=>e.hidden),true);
 }));
 
 const blue=async page=>{await open(page);await page.click('.as-chappa-blue');await page.waitForSelector('.sk-strip');};
@@ -96,8 +96,9 @@ test('Dismiss asks in a red panel with a reason',()=>fixture({},async(page,calls
  await blue(page);
  await page.click('.sk-btn-ghost');
  assert.equal(await page.$eval('.sk-confirm',e=>e.classList.contains('sk-danger')),true);
+ await tick();assert.equal(await page.evaluate(()=>document.activeElement.matches('.sk-confirm .sk-input')),true,'reason entry receives focus, not destructive confirmation');
  await page.type('.sk-confirm .sk-input','test box');await page.click('.sk-confirm .sk-btn-danger');await tick();
- assert.ok(calls.includes('/assimilis/api/assimilis/chappa/sekki/dismiss POST {"case_id":"SK-0001","reason":"test box"}'));
+ assert.ok(calls.includes('/assimilis/api/assimilis/chappa/sekki/dismiss POST {"case_id":"SK-0001","reason":"test box"}'),JSON.stringify(posts(calls)));
 }));
 
 test('Full control needs a duration and a red confirmation; Limited switches at once',()=>fixture({},async(page,calls)=>{
@@ -185,7 +186,7 @@ test('Blue says plainly when Sekki is unreachable',()=>fixture({sekki:null},asyn
 test('OSINT exposes authorization requirements and distinguishes the infrastructure graph',()=>fixture({},async page=>{
  await open(page);await page.click('.as-chappa-osint');
  const text=await page.$eval('.as-chappa-detail',e=>e.textContent);
- assert.match(text,/Nose/);assert.match(text,/God’s Eye map/);assert.match(text,/Authorized investigations/i);assert.match(text,/No case, no lookup/);
+ assert.match(text,/Nose/);assert.match(text,/God’s Eye/);assert.match(text,/Authorized investigations/i);assert.match(text,/No case, no lookup/);
  assert.equal(await page.$eval('.sk-open-topology',e=>e.getAttribute('href')),'https://chappa.test/assimilis/live-map');
  assert.equal(await page.$eval('.sk-open-topology',e=>e.rel),'noopener noreferrer');
 }));
@@ -221,11 +222,11 @@ test('Workflow analysis requires confirmation and never advertises automatic fix
  assert.match(await page.$eval('.sk-toast',e=>e.textContent),/started/i);
 }));
 
-test('reduced motion shows the title at once; phones stack the three sides without sideways scroll',()=>fixture({reduced:true,width:390},async page=>{
+test('reduced motion shows the title at once; phones use compact app navigation without sideways scroll',()=>fixture({reduced:true,width:390},async page=>{
  await page.evaluate(()=>AssimilisChappa.open());
  assert.equal(await page.$eval('.as-chappa-word',e=>e.textContent),'CHAPPA MODE');
  await page.waitForSelector('.as-chappa.as-chappa-ready');
- const xs=await page.$$eval('.as-chappa-card',es=>es.map(e=>Math.round(e.getBoundingClientRect().x)));
- assert.equal(new Set(xs).size,1,'one column');
+ assert.equal(await page.$eval('.as-chappa-grid',e=>getComputedStyle(e).flexDirection),'row','mobile app navigation is compact, not landing cards');
+ assert.ok(await page.$('.as-chappa-sidebar'));
  assert.equal(await page.$eval('.as-chappa',e=>e.scrollWidth<=e.clientWidth),true);
 }));

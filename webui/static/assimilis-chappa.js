@@ -10,7 +10,7 @@
 
   // Each side of Chappa. Status is stated plainly: nothing here claims to be live when it is not.
   const SIDES = [
-    {id: 'osint', tag: 'OSINT', name: 'God\u2019s Red Eye', line: 'Nose lookups on public sources and the God\u2019s Eye map.',
+    {id: 'osint', tag: 'OSINT', name: 'God Red Eye', line: 'Nose lookups on public sources and the God\u2019s Eye map.',
      state: 'live', enabled: true},
     {id: 'blue', tag: 'BLUE \u00b7 DEFENCE', name: 'Sekki', line: 'SOC agent on the Vigil engine: findings, cases, MITRE, triage, fixes you approve.',
      state: 'live', enabled: true},
@@ -31,8 +31,15 @@
     return () => clearInterval(timer);
   }
 
+  function icon(name) {
+    const paths = {eye:'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',shield:'M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7z M8 12l3 3 5-6',crosshair:'M12 2v4m0 12v4M2 12h4m12 0h4 M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0',plus:'M12 5v14M5 12h14',search:'M21 21l-5-5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',map:'m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15M15 6v15',folder:'M3 7V5h6l2 3h10v12H3z',file:'M14 2H5v20h14V7z M14 2v6h5 M8 12h8M8 16h8',lock:'M5 10h14v11H5z M8 10V6a4 4 0 0 1 8 0v4',download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',more:'M5 12h.01M12 12h.01M19 12h.01',close:'m6 6 12 12M6 18 18 6',arrow:'M20 12H4m6-6-6 6 6 6',refresh:'M20 7v5h-5 M4 17v-5h5 M6 6a8 8 0 0 1 14 6 M18 18a8 8 0 0 1-14-6',layers:'m12 2 10 6-10 6L2 8z M2 12l10 6 10-6M2 16l10 6 10-6'};
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');svg.classList.add('gre-icon');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths[name]||paths.folder);svg.append(path);return svg;
+  }
+
   function card(side, onPick) {
-    const c = el(side.enabled ? 'button' : 'div', 'as-chappa-card as-chappa-' + side.id);
+    const c = el('button', 'as-chappa-card as-chappa-' + side.id);
+    c.type = 'button'; c.disabled = !side.enabled;
+    c.append(icon(side.id === 'osint' ? 'eye' : side.id === 'blue' ? 'shield' : 'crosshair'));
     if (side.enabled) { c.type = 'button'; c.addEventListener('click', () => onPick(side)); }
     else { c.setAttribute('aria-disabled', 'true'); }
     c.dataset.side = side.id;
@@ -100,7 +107,7 @@
     for (const [id, label] of [['cases', 'Cases'], ['activity', 'Activity & chat'], ['settings', 'Schedule & access']]) {
       const t = el('button', 'sk-tab', label); t.type = 'button'; t.dataset.tab = id;
       t.addEventListener('click', () => { ui.tab = id; draw(); });
-      tabs.append(t);
+      t.prepend(icon(id === 'cases' ? 'folder' : id === 'activity' ? 'file' : 'lock'));tabs.append(t);
     }
 
     async function refresh(quiet) {
@@ -194,7 +201,7 @@
       no.addEventListener('click', () => p.remove());
       ok.addEventListener('click', async () => { ok.disabled = no.disabled = true; ok.textContent = 'Working\u2026'; await onOk(); });
       row.append(ok, no); p.append(row);
-      setTimeout(() => ok.focus(), 0);
+      setTimeout(() => { if (p.isConnected && !p.contains(document.activeElement)) (p.querySelector('input,textarea,select') || ok).focus(); }, 0);
       return p;
     }
 
@@ -443,6 +450,9 @@
   }
 
   function detail(state, side) {
+    state.stopOSINT?.(); state.stopOSINT = null;
+    state.pop.querySelector('.as-chappa-detail')?.remove();
+    state.pop.querySelectorAll('[data-side]').forEach(n => n.setAttribute('aria-current', n.dataset.side === side.id ? 'page' : 'false'));
     state.stage.hidden = true;
     state.pop.classList.add('as-chappa-inside');  // the big title shrinks to a header while a side is open
     const view = el('section', 'as-chappa-detail as-chappa-' + side.id);
@@ -453,7 +463,7 @@
     view.append(back, el('span', 'as-chappa-tag', side.tag), title, body);
     if (side.id === 'osint') {
       body.append(
-        el('p', null, 'God\u2019s Red Eye is Chappa\u2019s OSINT side: Nose, which looks up a username, email, phone number or photo in public sources, and the 3D God\u2019s Eye map, which plots what a case finds.'),
+        el('p', 'gre-intro', 'Nose investigation + God’s Eye geographic evidence, together in one permission-scoped case.'),
         el('p', 'as-chappa-note', 'Authorized investigations: yourself, your business, or a client with recorded written permission. No case, no lookup. Geographic pins come only from evidence; this is not a location tracker.'));
       if (window.AssimilisChappaOSINT) state.stopOSINT = window.AssimilisChappaOSINT.mount(body);
       else body.append(el('p', 'as-chappa-warn', 'Investigation module unavailable. Refresh the workspace.'));
@@ -468,7 +478,7 @@
       view.remove(); state.stage.hidden = false; state.pop.classList.remove('as-chappa-inside');
       state.pop.querySelector('.as-chappa-card[data-side="' + side.id + '"]')?.focus();
     });
-    state.pop.querySelector('.as-chappa-frame').append(view);
+    state.area.append(view);
     back.focus();
   }
 
@@ -489,15 +499,24 @@
     const stage = el('div', 'as-chappa-stage');
     const grid = el('div', 'as-chappa-grid');
     stage.append(el('p', 'as-chappa-sub', 'Assimilis cyber \u00b7 choose a side'), grid);
-    frame.append(exit, title, stage);
+    const sidebar = el('aside', 'as-chappa-sidebar');
+    const brand = el('div', 'gre-brand'); brand.append(icon('eye'), el('strong', null, 'Assimilis'), el('span', null, 'CYBER WORKSPACE'));
+    grid.setAttribute('aria-label', 'Chappa applications'); grid.setAttribute('role', 'navigation');
+    const footer = el('div', 'gre-sidebar-footer'); footer.append(el('span', null, 'Owner workspace'), exit);
+    sidebar.append(brand, grid, footer);
+    const area = el('main', 'as-chappa-workarea');
+    const topbar = el('header', 'as-chappa-topbar'); topbar.append(title, el('span', 'gre-breadcrumb', 'Assimilis / Cyber workspace'));
+    const graph=el('a','gre-topology','Infrastructure');graph.prepend(icon('layers'));graph.href=new URL('live-map',document.baseURI).href;graph.target='_blank';graph.rel='noopener noreferrer';topbar.append(graph);
+    area.append(topbar, stage); frame.append(sidebar, area);
     pop.append(el('div', 'as-chappa-scan'), frame);
     document.body.append(pop);
-    const state = {pop, stage, opener: anchor || document.activeElement, stop: () => {}};
+    const state = {pop, stage, area, opener: anchor || document.activeElement, stop: () => {}};
     current = state;
     for (const side of SIDES) grid.append(card(side, s => detail(state, s)));
     exit.addEventListener('click', close);
     pop.addEventListener('cancel', e => { e.preventDefault(); close(); });
     pop.showModal();
+    detail(state, SIDES[0]);
     state.stop = decode(word, 'CHAPPA MODE', () => {
       if (current !== state) return;
       pop.classList.add('as-chappa-ready');
@@ -506,5 +525,5 @@
     return pop;
   }
 
-  window.AssimilisChappa = Object.freeze({open, close});
+  window.AssimilisChappa = Object.freeze({open, close, icon});
 })();
