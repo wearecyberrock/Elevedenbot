@@ -9,6 +9,7 @@
     explain(simply)                                explain this part, building from the basics
     present(8)                                     turn this into slides
     generate(flashcards)                           make something new from this part
+    assimilate(repo or tool)                       fold it into Assimilis, by the queue's rules
     due(2026-11-20 15:00, COMP2140 assignment)    onto the HES calendar
 
 Where a call applies (its scope):
@@ -30,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
 VERBS = ('remember', 'private', 'compact', 'plan', 'reason', 'quiz', 'explain', 'present',
-         'generate', 'due', 'end')
+         'generate', 'assimilate', 'due', 'end')
 SELF_CONTAINED = ('remember', 'private', 'due')
 CALL = re.compile(r'(?<![\w.])(%s)\(' % '|'.join(VERBS))
 FENCE = re.compile(r'^\s*(```|~~~)')
@@ -339,6 +340,16 @@ def chat_instructions(directives):
             lines.append('- generate(): make %s from %s, using only what is in the notes. Say plainly if the notes '
                          'do not cover something rather than inventing it.'
                          % (what, '"%s"' % part if part else 'this part'))
+        elif d.verb == 'assimilate':
+            what = ', '.join(d.args) if d.args else (part or 'this')
+            lines.append('- assimilate(): you are assimilating %s, so use the assimilation engine rather than '
+                         'folding it in by hand: `assimilis assimilate /abs/source --name <intake>` runs '
+                         'quarantine, the licence scan and the REA analysis and stages an adapter, then '
+                         '`assimilis engine show <intake>` and `assimilis engine verify <intake>` read it back '
+                         'and catch drift. Stop if the licence is unknown. Keep the upstream code recognisable '
+                         'and credited; adapt the runtime around it, do not rewrite it. Prove each ability with '
+                         'a test before calling it live, and update its row in ASSIMILATION_QUEUE.md, where '
+                         'status must match evidence. Say so plainly if it turns out not to be an assimilation.' % what)
         elif d.verb == 'private':
             lines.append('- private(): the parts the person marked private must never go into memory: no ```remember '
                          'lines or memory-tool saves about them.')

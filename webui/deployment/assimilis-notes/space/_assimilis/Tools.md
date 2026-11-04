@@ -128,6 +128,7 @@ for _, tool in ipairs({
   { name = "explain", description = "Ask Assimilis to explain this part from the ground up", text = "\nexplain(|^|)\n" },
   { name = "present", description = "Ask Assimilis to turn this part into slides", text = "\npresent(|^|)\n" },
   { name = "generate", description = "Ask Assimilis to make something from this part (flashcards, summary, outline)", text = "\ngenerate(|^|)\n" },
+  { name = "assimilate", description = "Fold a repo or tool into Assimilis through the assimilation engine", text = "\nassimilate(|^|)\n" },
 }) do
   slashCommand.define {
     name = tool.name,

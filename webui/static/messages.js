@@ -1581,6 +1581,9 @@ async function send(){
   _flushSelectionBlocksToComposer();
   text=$('msg').value.trim();
   if(!text&&!S.pendingFiles.length){_sendInProgress=false;_sendInProgressSid=null;return;}
+  // A turn is an assimilation turn when the person says so with assimilate(...).
+  // Declared, not guessed, so the word on screen is true for the whole turn.
+  _assimilatingTurn=_isAssimilationTurn(text);
   // #7855: a refresh-restored continuation contributes its token only when the
   // user still sends the exact restored text; replaced/abandoned drafts fail
   // closed. Resolved here — still before the first await.
@@ -2776,8 +2779,18 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     });
     return out.trim();
   }
+  // "Assimilating" is shown only when this turn really is an assimilation, which the
+  // person declares with assimilate(...) in the note language. Never on a timer.
+  let _assimilatingTurn=false;
+  function _isAssimilationTurn(text){
+    const t=String(text||'');
+    if(!t) return false;
+    // drop fenced and inline code first, exactly as the note-language parser does
+    const bare=t.replace(/```[\s\S]*?```/g,' ').replace(/`[^`]*`/g,' ');
+    return /(^|[^A-Za-z0-9_.])assimilate\s*\(/.test(bare);
+  }
   function _liveThinkingText(){
-    return String(liveReasoningText||'').trim() || 'Thinking…';
+    return String(liveReasoningText||'').trim() || (_assimilatingTurn?'Assimilating…':'Thinking…');
   }
   function _liveThinkingPlacement(){
     const activeSeq=Number(_assistantSegmentSeq||0);
@@ -4861,7 +4874,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     if(window._showThinking===false){removeThinking();return;}
     const text=(parsed&&parsed.thinkingText)||'';
     if(text||(parsed&&parsed.inThinking)){
-      _updateLiveThinkingCard(text||'Thinking…');
+      _updateLiveThinkingCard(text||(_assimilatingTurn?'Assimilating…':'Thinking…'));
       return;
     }
     // Only remove thinking if we're not in an active reasoning phase.
