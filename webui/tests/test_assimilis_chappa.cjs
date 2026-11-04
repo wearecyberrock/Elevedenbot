@@ -48,7 +48,7 @@ test('Chappa mode decodes its title, then shows OSINT, Blue and Red with honest 
  assert.notEqual(early,'CHAPPA MODE','the title animates in');
  const cards=await page.$$eval('.as-chappa-card',es=>es.map(e=>({side:e.dataset.side,name:e.querySelector('.as-chappa-name').textContent,state:e.querySelector('.as-chappa-state').textContent,button:e.tagName==='BUTTON'})));
  assert.deepEqual(cards,[
-  {side:'osint',name:'God Red Eye',state:'live',button:true},
+  {side:'osint',name:'God’s Red Eye',state:'live',button:true},
   {side:'blue',name:'Sekki',state:'live',button:true},
   {side:'red',name:'Malgent',state:'not made yet',button:true}]);
  assert.equal(await page.$eval('.as-chappa-red',e=>e.getAttribute('aria-disabled')),'true');
@@ -127,17 +127,32 @@ test('Phone case selection focuses the newly mounted investigation header',()=>f
  assert.deepEqual(posts(calls),[]);
 }));
 
+test('The mode bar moves between sides without passing back through the landing',()=>fixture({reduced:true,width:1280},async(page,calls)=>{
+ await blue(page);
+ assert.equal(await page.$eval('.as-chappa-switchbtn.as-chappa-blue',e=>e.getAttribute('aria-selected')),'true','the open side is marked');
+ assert.equal(await page.$eval('.as-chappa-switchbtn.as-chappa-red',e=>e.disabled),true,'Malgent stays locked in the bar too');
+ assert.ok(await page.$('.as-chappa-switchbtn.as-chappa-blue .as-mark'),'each side carries its own logo');
+ await page.click('.as-chappa-switchbtn.as-chappa-osint');
+ await page.waitForSelector('.as-chappa-detail.as-chappa-osint');
+ assert.equal(await page.$('.sk-console'),null,'the previous side is torn down');
+ assert.equal(await page.$eval('.as-chappa-stage',e=>e.hidden),true,'the landing is not revisited on the way');
+ assert.equal(await page.$eval('.as-chappa-switchbtn.as-chappa-osint',e=>e.getAttribute('aria-selected')),'true');
+ assert.equal(await page.$$eval('.as-chappa-nav',e=>e.length),1,'one bar, reused');
+ assert.deepEqual(posts(calls),[],'navigating writes nothing');
+}));
+
 test('Sekki keeps Assimilis typography and density with the requested blue surface palette',async()=>{
  for(const light of [false,true])await fixture({reduced:true,width:1440,shell:true,light},async(page,calls)=>{
   await blue(page);
   const state=await page.evaluate(()=>{
    const root=getComputedStyle(document.documentElement),console=getComputedStyle(document.querySelector('.sk-console'));
-   return {background:console.getPropertyValue('--k-bg').trim(),shellBackground:root.getPropertyValue('--bg').trim(),font:console.fontFamily,toolbar:document.querySelector('.sk-overview').getBoundingClientRect().height,queueTop:document.querySelector('.sk-queue').getBoundingClientRect().top};
+   return {background:console.getPropertyValue('--k-bg').trim(),shellBackground:root.getPropertyValue('--bg').trim(),font:console.fontFamily,toolbar:document.querySelector('.sk-overview').getBoundingClientRect().height,navBar:document.querySelector('.as-chappa-nav').getBoundingClientRect().height,queueTop:document.querySelector('.sk-queue').getBoundingClientRect().top};
   });
-  assert.equal(state.background,'#10151d','blue-charcoal surfaces are scoped to Sekki');
+  assert.equal(state.background,'#0b0f16','blue-charcoal surfaces are scoped to Sekki');
   assert.ok(state.font.includes('Inter'),'uses the current Assimilis UI font stack');
   assert.ok(state.toolbar<=72,'one slim toolbar replaces the introduction and summary');
-  assert.ok(state.queueTop<=128,'analyst content starts near the top of the viewport');
+  assert.ok(state.navBar<=48,'the Chappa mode bar is navigation, not a banner');
+  assert.ok(state.queueTop<=152,'mode bar + toolbar + tabs only; no introduction or summary block');
   assert.deepEqual(posts(calls),[]);
  });
 });

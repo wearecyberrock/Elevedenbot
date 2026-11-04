@@ -26,7 +26,7 @@ function mount(body){
  const jobList=node('div'),viewer=node('section',null,'os-viewer');
  const dialog=node('dialog',null,'gre-case-dialog');dialog.setAttribute('aria-label','New authorized case');
  const dialogHead=node('header'),cancel=button('Cancel','close');cancel.onclick=()=>dialog.close();dialogHead.append(node('strong','New investigation'),cancel);dialog.append(dialogHead,form);dialog.addEventListener('cancel',e=>e.stopPropagation());
- const toolbar=node('header',null,'gre-toolbar'),heading=node('div'),caseHeading=mark(node('h4','Your investigations'),'caseHeading');heading.append(node('span','GOD RED EYE / CASE WORKSPACE','gre-eyebrow'),caseHeading);
+ const toolbar=node('header',null,'gre-toolbar'),heading=node('div'),caseHeading=mark(node('h4','Your investigations'),'caseHeading');heading.append(node('span','GOD’S RED EYE / CASE WORKSPACE','gre-eyebrow'),caseHeading);
  const caseSelect=mark(node('select',null,'sk-input gre-case-select'),'caseSelect');caseSelect.setAttribute('aria-label','Select investigation case');
  const newCase=mark(button('New case','plus'),'newCase');newCase.classList.add('gre-primary');newCase.onclick=()=>{dialog.showModal();title.focus();};
  const menu=node('details',null,'gre-action-menu'),menuLabel=node('summary');menuLabel.append(icon('more'),node('span','Case actions'));menu.append(menuLabel);const menuBody=node('div',null,'gre-menu-body');menu.append(menuBody);toolbar.append(heading,caseSelect,newCase,menu);
@@ -42,7 +42,7 @@ function mount(body){
  const guidance=node('div',null,'gre-empty');guidance.append(icon('eye'),node('h4','Start with a scoped investigation'),node('p','Create a case for your own material or a client with recorded permission. Nose findings and God’s Eye location evidence stay together here.'));
  // Fused one-box: type any target → auto-detect → fan out across every public OSINT source → God’s Eye.
  const fuse=node('section',null,'gre-fuse');
- fuse.append(node('span','GOD RED EYE','gre-eyebrow'),node('h4','Investigate a target'),
+ fuse.append(node('span','GOD’S RED EYE','gre-eyebrow'),node('h4','Investigate a target'),
    node('p','Enter a username, email, domain, IP or phone number. It is auto-detected, fanned out across every public-source OSINT lookup at once, and anything locatable is plotted on God’s Eye. The target is recorded under this case’s authorization.','gre-fuse-lead'));
  const fuseRow=node('div',null,'gre-fuse-row');
  const fuseInput=mark(node('input',null,'sk-input'),'fuseTarget');fuseInput.type='search';fuseInput.setAttribute('aria-label','Target to investigate');fuseInput.placeholder='jdoe@gmail.com · @handle · acme.example · 203.0.113.4 · +1876…';

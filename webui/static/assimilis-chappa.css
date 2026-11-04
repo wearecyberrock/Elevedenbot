@@ -551,3 +551,311 @@ button.as-chappa-card:hover{box-shadow:0 0 0 1px var(--c-side),0 10px 40px color
  .sk-console .sk-timeline li{grid-template-columns:1fr;gap:4px}
 }
 @media(prefers-reduced-motion:reduce){.as-chappa .sk-console *{transition:none!important;scroll-behavior:auto}}
+
+/* ========================================================================
+   CHAPPA · identity + craft layer v3 (2026-11-04)
+   Three jobs:
+     1. Real type. Inter + JetBrains Mono are self-hosted, so Chappa never
+        falls back to a typewriter face on a server with no fonts installed.
+     2. One navigation bar across the whole mode, with a real logo per side.
+     3. Two distinct identities on one chassis — Sekki in blue, God Red Eye
+        in the house crimson — sharing the main dashboard's spacing, hairlines
+        and control sizes so this reads as part of Assimilis.
+   Inter (OFL) and JetBrains Mono (OFL) are vendored under static/fonts.
+   ===================================================================== */
+@font-face{font-family:'Inter';font-style:normal;font-display:swap;font-weight:100 900;
+  src:url('fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Inter';font-style:normal;font-display:swap;font-weight:100 900;
+  src:url('fonts/inter-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-display:swap;font-weight:100 800;
+  src:url('fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+
+.as-chappa{
+  --k-sans:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --k-mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --c-hair:color-mix(in srgb,var(--c-ink) 11%,transparent);
+  --c-hair-soft:color-mix(in srgb,var(--c-ink) 6%,transparent);
+  --c-spring:cubic-bezier(.32,.72,0,1);
+  font-family:var(--k-sans);
+  font-feature-settings:'cv11' 1,'ss01' 1;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  text-rendering:optimizeLegibility;
+}
+.as-chappa :is(.sk-console,.as-chappa-detail,.as-chappa-stage){font-family:var(--k-sans)}
+.as-chappa :is(.sk-id,.sk-row-meta,.sk-cmd,.as-chappa-tag,.as-chappa-state,.as-chappa-lock,.sk-model){
+  font-family:var(--k-mono);font-feature-settings:'zero' 1}
+.as-chappa :is(.sk-big,.sk-row-meta,.sk-id,time,[data-count]){font-variant-numeric:tabular-nums}
+
+/* ---- Brand marks ---------------------------------------------------- */
+.as-chappa .as-mark{flex:none;overflow:visible}
+.as-chappa-card>.as-mark{width:34px;height:34px}
+.as-chappa-brand .as-mark{width:20px;height:20px;filter:none}
+
+/* ---- One navigation bar for the whole mode -------------------------- */
+.as-chappa-inside .as-chappa-workarea{padding:0}
+.as-chappa .as-chappa-nav{
+  position:sticky;top:0;z-index:30;flex:none;
+  display:flex;align-items:center;gap:16px;
+  height:52px;padding:0 14px 0 10px;
+  border-bottom:1px solid var(--c-hair);
+  background:color-mix(in srgb,var(--c-bg) 82%,transparent);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
+}
+.as-chappa .as-chappa-home{
+  display:inline-flex;align-items:center;gap:9px;flex:none;
+  min-height:36px;padding:6px 12px 6px 8px;border:0;border-radius:9px;
+  background:transparent;color:var(--c-ink);cursor:pointer;
+  font:600 14px/1 var(--k-sans);letter-spacing:-.012em;
+  transition:background .18s var(--c-spring)}
+.as-chappa .as-chappa-home:hover{background:var(--c-hair-soft)}
+.as-chappa .as-chappa-home .as-mark{width:22px;height:22px}
+
+.as-chappa .as-chappa-switch{
+  display:flex;align-items:center;gap:2px;flex:none;
+  padding:3px;border-radius:11px;
+  background:var(--c-hair-soft);border:1px solid var(--c-hair-soft)}
+.as-chappa .as-chappa-switchbtn{
+  display:inline-flex;align-items:center;gap:7px;
+  min-height:32px;padding:6px 13px;border:0;border-radius:8px;
+  background:transparent;color:var(--c-muted);cursor:pointer;
+  font:500 13px/1 var(--k-sans);letter-spacing:-.008em;white-space:nowrap;
+  transition:color .18s var(--c-spring),background .18s var(--c-spring)}
+.as-chappa .as-chappa-switchbtn .as-mark{width:17px;height:17px;color:var(--c-muted);transition:color .18s var(--c-spring)}
+.as-chappa .as-chappa-switchbtn .gre-icon:not(.as-mark){width:13px;height:13px;opacity:.6}
+.as-chappa .as-chappa-switchbtn:hover:not(:disabled){color:var(--c-ink)}
+.as-chappa .as-chappa-switchbtn:hover:not(:disabled) .as-mark{color:var(--c-side,var(--c-ink))}
+.as-chappa .as-chappa-switchbtn[aria-selected=true]{
+  color:var(--c-ink);background:var(--c-panel);
+  box-shadow:0 1px 2px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.05)}
+.as-chappa .as-chappa-switchbtn[aria-selected=true] .as-mark{color:var(--c-side)}
+.as-chappa .as-chappa-switchbtn:disabled{opacity:.42;cursor:not-allowed}
+.as-chappa .as-chappa-switchbtn:focus-visible{outline:2px solid var(--c-side,var(--c-red));outline-offset:2px}
+
+.as-chappa .as-chappa-navexit{
+  margin-left:auto;flex:none;min-height:32px;padding:6px 14px;
+  border:1px solid var(--c-hair);border-radius:999px;background:transparent;
+  color:var(--c-muted);font:500 13px/1 var(--k-sans);cursor:pointer;
+  transition:color .18s var(--c-spring),border-color .18s var(--c-spring)}
+.as-chappa .as-chappa-navexit:hover{color:var(--c-ink);border-color:color-mix(in srgb,var(--c-ink) 28%,transparent)}
+
+/* The old in-view back button is replaced by the bar's home control. */
+.as-chappa .as-chappa-back[hidden]{display:none!important}
+
+/* The detail view now sits under the bar, not at the top of the screen. */
+.as-chappa-inside .as-chappa-detail{padding-top:18px}
+.as-chappa .sk-console{padding-top:0}
+
+/* ---- Landing: slightly calmer, more Assimilis, less neon ------------ */
+.as-chappa .as-chappa-title{letter-spacing:.08em!important;font-weight:750!important}
+.as-chappa .as-chappa-card{border-radius:18px!important;padding:26px!important}
+.as-chappa-card .as-chappa-name{font-weight:650!important;letter-spacing:-.022em}
+.as-chappa-card .as-chappa-line{line-height:1.55;max-width:34ch}
+
+/* ====================================================================
+   SEKKI · the blue side
+   Blue is the identity: brand, selection, focus, primary action.
+   Red and amber stay reserved for severity, so colour keeps meaning.
+   ================================================================= */
+.as-chappa .as-chappa-blue{--c-side:#4aa8ff}
+.as-chappa .sk-console{
+  --k-bg:#0b0f16;--k-panel:#111724;--k-raised:#182133;
+  --k-line:color-mix(in srgb,#8fb8ea 15%,transparent);
+  --k-line2:color-mix(in srgb,#8fb8ea 26%,transparent);
+  --k-ink:#e9eef7;--k-dim:#9fb0c7;--k-faint:#7e8ea6;
+  --k-pri:#4aa8ff;--k-pri-ink:#04121f;
+  --k-radius:9px;
+  --k-caption:12.5px;--k-small:14px;--k-body:16px;
+  letter-spacing:-.006em;
+}
+.as-chappa .sk-console .sk-overview{
+  min-height:56px;padding:10px 22px;border-bottom:1px solid var(--k-line);
+  background:color-mix(in srgb,var(--k-panel) 80%,transparent);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
+.as-chappa .sk-console #as-chappa-detail-title{
+  display:inline-flex;align-items:center;gap:10px;
+  font:650 19px/1.3 var(--k-sans);letter-spacing:-.028em}
+.as-chappa .sk-console #as-chappa-detail-title::before{
+  content:'';width:19px;height:19px;flex:none;border-radius:50%;
+  background:
+    radial-gradient(circle at 50% 50%,var(--k-pri) 0 2.4px,transparent 2.6px),
+    conic-gradient(from -12deg,var(--k-pri) 0 60deg,transparent 60deg 360deg);
+  mask:radial-gradient(circle at 50% 50%,#000 0 2.6px,transparent 2.7px 6.4px,#000 6.6px 100%);
+  -webkit-mask:radial-gradient(circle at 50% 50%,#000 0 2.6px,transparent 2.7px 6.4px,#000 6.6px 100%);
+  box-shadow:inset 0 0 0 1.4px color-mix(in srgb,var(--k-pri) 45%,transparent)}
+.as-chappa .sk-console .sk-big{
+  background:color-mix(in srgb,var(--k-pri) 16%,transparent);
+  color:#cfe6ff;font-weight:650;padding:1px 8px;border-radius:7px}
+.as-chappa .sk-console .sk-tabs{gap:26px;padding:0 22px}
+.as-chappa .sk-console .sk-tab{font-weight:500;letter-spacing:-.008em;position:relative}
+.as-chappa .sk-console .sk-tab[aria-selected=true]{border-bottom-color:var(--k-pri)}
+.as-chappa .sk-console .sk-tab[aria-selected=true] .gre-icon{color:var(--k-pri)}
+.as-chappa .sk-console .sk-btn{
+  border-radius:9px;font-weight:500;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.045);
+  transition:background .16s var(--c-spring),border-color .16s var(--c-spring)}
+.as-chappa .sk-console .sk-btn-primary{
+  background:var(--k-pri);border-color:var(--k-pri);color:var(--k-pri-ink);font-weight:600;
+  box-shadow:0 1px 2px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.25)}
+.as-chappa .sk-console .sk-btn-primary:hover:not(:disabled){background:#6cb9ff;border-color:#6cb9ff;color:var(--k-pri-ink)}
+.as-chappa .sk-console .sk-row[aria-current=true]{
+  background:color-mix(in srgb,var(--k-pri) 11%,var(--k-raised));
+  box-shadow:inset 2px 0 var(--k-pri)}
+.as-chappa .sk-console .sk-row{border-bottom-color:var(--k-line);border-radius:0;transition:background .14s var(--c-spring)}
+.as-chappa .sk-console .sk-segbtn[aria-checked=true]{box-shadow:inset 2px 0 var(--k-pri);background:color-mix(in srgb,var(--k-pri) 10%,var(--k-raised))}
+.as-chappa .sk-console .sk-input{border-radius:9px}
+.as-chappa .sk-console .sk-input:focus{border-color:var(--k-pri);box-shadow:0 0 0 3px color-mix(in srgb,var(--k-pri) 22%,transparent);outline:none}
+.as-chappa .sk-console .sk-queue{background:var(--k-panel);border-right-color:var(--k-line)}
+.as-chappa .sk-console .sk-mitre .sk-chip{border-color:color-mix(in srgb,var(--k-pri) 30%,transparent);color:#bcd9f7}
+.as-chappa .sk-console a{color:var(--k-pri)}
+
+/* ====================================================================
+   GOD RED EYE · the red side
+   Same chassis as Sekki, house crimson, the lens mark in the header.
+   ================================================================= */
+.as-chappa .as-chappa-osint{--c-side:var(--c-red)}
+.as-chappa .as-chappa-detail.as-chappa-osint{
+  --g-line:color-mix(in srgb,var(--c-ink) 11%,transparent);
+  --g-line2:color-mix(in srgb,var(--c-ink) 20%,transparent)}
+.as-chappa .as-chappa-osint>#as-chappa-detail-title{
+  display:inline-flex;align-items:center;gap:11px;
+  font:650 23px/1.25 var(--k-sans);letter-spacing:-.03em}
+.as-chappa .as-chappa-osint>#as-chappa-detail-title::before{
+  content:'';width:24px;height:24px;flex:none;
+  background:var(--c-red);
+  -webkit-mask:var(--gre-eye) center/contain no-repeat;mask:var(--gre-eye) center/contain no-repeat}
+.as-chappa{--gre-eye:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M2.5 16s5-8.5 13.5-8.5S29.5 16 29.5 16s-5 8.5-13.5 8.5S2.5 16 2.5 16Z'/%3E%3Ccircle cx='16' cy='16' r='5.4'/%3E%3Ccircle cx='16' cy='16' r='2.1' fill='%23000'/%3E%3C/svg%3E")}
+.as-chappa .as-chappa-osint>.as-chappa-tag{color:var(--c-red)!important;font-family:var(--k-mono);letter-spacing:.14em}
+.as-chappa .gre-toolbar,.as-chappa .gre-layout{border-color:var(--g-line,var(--c-line));border-radius:14px 14px 0 0}
+.as-chappa .gre-layout{border-radius:0 0 14px 14px}
+.as-chappa .gre-toolbar [data-case-heading]{font:650 18px/1.3 var(--k-sans);letter-spacing:-.025em}
+.as-chappa .gre-eyebrow{font-family:var(--k-mono);font-size:10px;letter-spacing:.12em;color:var(--c-muted)}
+.as-chappa .gre-tabs button{font:500 13px/1.3 var(--k-sans);letter-spacing:-.008em;padding:14px 2px}
+.as-chappa .gre-tabs [aria-selected=true]{border-bottom-color:var(--c-red)}
+.as-chappa .gre-tabs [aria-selected=true] .gre-icon{color:var(--c-red)}
+.as-chappa .gre-case-row{border-radius:9px;transition:background .14s var(--c-spring)}
+.as-chappa .gre-case-row[aria-pressed=true]{
+  background:color-mix(in srgb,var(--c-red) 12%,var(--surface-subtle,#21131b));
+  box-shadow:inset 2px 0 var(--c-red)}
+.as-chappa .gre-case-row[aria-pressed=true]>svg{color:var(--c-red)}
+.as-chappa .gre-primary{
+  border-radius:9px;font-weight:600;
+  box-shadow:0 1px 2px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.2)}
+.as-chappa .gre-empty>.gre-icon{color:var(--c-red)}
+.as-chappa .gre-fuse{border-radius:16px}
+.as-chappa .gre-fuse-row .sk-input:focus{border-color:var(--c-red);box-shadow:0 0 0 3px color-mix(in srgb,var(--c-red) 20%,transparent);outline:none}
+.as-chappa .gre-case-dialog{border-radius:18px}
+
+/* ---- Shared control polish, both sides ------------------------------ */
+.as-chappa :is(.sk-input,select,textarea){
+  font-family:var(--k-sans);border-radius:9px;
+  transition:border-color .16s var(--c-spring),box-shadow .16s var(--c-spring)}
+.as-chappa :is(.sk-pill,.sk-chip){letter-spacing:.002em}
+.as-chappa ::-webkit-scrollbar{width:11px;height:11px}
+.as-chappa ::-webkit-scrollbar-track{background:transparent}
+.as-chappa ::-webkit-scrollbar-thumb{
+  background:color-mix(in srgb,var(--c-ink) 14%,transparent);
+  border:3px solid transparent;background-clip:content-box;border-radius:99px}
+.as-chappa ::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--c-ink) 24%,transparent);background-clip:content-box}
+
+@media(max-width:860px){
+  .as-chappa .as-chappa-nav{gap:8px;padding:0 8px;height:48px}
+  .as-chappa .as-chappa-home span{display:none}
+  .as-chappa .as-chappa-switchbtn span{display:none}
+  .as-chappa .as-chappa-switchbtn{padding:6px 11px}
+  .as-chappa-inside .as-chappa-detail{padding-top:14px}
+}
+@media(prefers-reduced-motion:reduce){
+  .as-chappa :is(.as-chappa-nav,.as-chappa-switchbtn,.sk-btn,.sk-row,.gre-case-row){transition:none!important}
+}
+
+/* ---- v3.1 corrections ------------------------------------------------ */
+/* Marks carry the identity, so give them room and keep them crisp: the house
+   channel-split belongs on the wordmark, not on a 30px logo. */
+.as-chappa .as-chappa-card>.as-mark{width:38px;height:38px;filter:none;color:var(--c-side)}
+.as-chappa .as-mark{filter:none}
+
+/* The side heading is mark + name on one line, same lockup on both sides. */
+.as-chappa #as-chappa-detail-title{display:inline-flex;align-items:center;gap:11px}
+.as-chappa #as-chappa-detail-title::before{content:none!important}
+.as-chappa #as-chappa-detail-title>.as-mark{width:25px;height:25px;color:var(--c-side);flex:none}
+.as-chappa .sk-console #as-chappa-detail-title>.as-mark{width:21px;height:21px;color:var(--k-pri)}
+.as-chappa .as-chappa-titletext{letter-spacing:-.028em}
+
+/* God's Red Eye: one compact header row, then the workspace — the same rhythm
+   Sekki uses, instead of a tag, a title and a paragraph stacked above a card. */
+.as-chappa .as-chappa-detail.as-chappa-osint{padding-top:0;grid-template-rows:auto minmax(0,1fr)}
+.as-chappa .as-chappa-osint>.as-chappa-tag{display:none}
+.as-chappa .as-chappa-osint>#as-chappa-detail-title{
+  grid-column:1/-1;grid-row:1;align-self:center;
+  min-height:56px;margin:0 -28px 14px;padding:10px 28px;
+  border-bottom:1px solid var(--c-hair);
+  background:color-mix(in srgb,var(--c-panel) 80%,transparent);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
+  font-size:19px!important}
+.as-chappa .as-chappa-osint>#as-chappa-detail-title>.as-mark{width:21px;height:21px}
+.as-chappa .as-chappa-osint>.as-chappa-body{grid-row:2}
+.as-chappa .gre-intro{margin:0 0 14px!important;font-size:12.5px;max-width:78ch}
+
+/* Headings inside the sides are sentence case: the base layer shouts them. */
+.as-chappa :is(.gre-fuse,.gre-empty,.gre-map-head,.os-scope,.gre-access)>h4{
+  text-transform:none!important;letter-spacing:-.018em!important}
+.as-chappa .gre-fuse h4{font-weight:650!important}
+.as-chappa .gre-empty h4{font-weight:650!important}
+
+/* Case filters: the search field was too narrow to read its own placeholder. */
+.as-chappa .sk-console .sk-case-filters{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+
+/* Queue rows: severity pill aligned with the case id, title on its own line. */
+.as-chappa .sk-console .sk-row-top{align-items:baseline}
+.as-chappa .sk-console .sk-row-title{font-weight:500;letter-spacing:-.006em}
+
+/* ---- v3.2 corrections ------------------------------------------------ */
+/* The inspector's context line is .sk-case-context, not .sk-investigation-context;
+   the older rule never matched, so "Investigation" and the category stacked. */
+.as-chappa .sk-console .sk-case-context{
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 6px;
+  font:500 var(--k-caption)/1.5 var(--k-sans);color:var(--k-dim)}
+.as-chappa .sk-console .sk-case-context>.sk-id{
+  display:inline-flex;align-items:center;padding:2px 7px;border-radius:6px;
+  background:var(--k-raised);color:var(--k-dim);font-size:11.5px}
+.as-chappa .sk-console .sk-case-context>.sk-id::before{
+  content:'';width:4px;height:4px;margin-right:6px;border-radius:50%;background:var(--k-pri);opacity:.8}
+
+/* God's Red Eye: the standing note reads as a caption under the header, not a stray line. */
+.as-chappa .gre-intro{font-size:12px;color:var(--c-muted);margin:-2px 0 14px!important}
+
+@media(max-width:767px){
+  /* The status strip was forcing two-line controls on a phone. */
+  .as-chappa .sk-console .sk-checks .sk-btn{white-space:nowrap;padding:8px 12px}
+  .as-chappa .sk-console .soc-status-details>summary{white-space:nowrap}
+  .as-chappa .sk-console .sk-overview{row-gap:6px}
+  .as-chappa .sk-console #as-chappa-detail-title{font-size:17px}
+  .as-chappa .sk-console #as-chappa-detail-title>.as-mark{width:19px;height:19px}
+}
+
+/* ---- v3.3: keep the chrome honest ------------------------------------
+   The mode bar is app-level navigation, so it has to pay for itself: the
+   bar and the page header together stay under ~100px, and the case queue
+   still starts near the top of the viewport. */
+.as-chappa .as-chappa-nav{height:46px}
+.as-chappa .as-chappa-home{min-height:32px;padding:5px 11px 5px 7px;font-size:13.5px}
+.as-chappa .as-chappa-home .as-mark{width:20px;height:20px}
+.as-chappa .as-chappa-switchbtn{min-height:30px;padding:5px 12px}
+.as-chappa .as-chappa-navexit{min-height:30px;padding:5px 13px}
+.as-chappa .sk-console .sk-overview{min-height:50px;padding:7px 22px}
+.as-chappa .sk-console .sk-tabs{padding:0 22px}
+.as-chappa .as-chappa-osint>#as-chappa-detail-title{min-height:50px;padding:8px 28px}
+
+/* ---- v3.4: last reading passes --------------------------------------- */
+/* The queue heading and its sort note are one unit, not two paragraphs. */
+.as-chappa .sk-console .sk-queue>.sk-h{margin:0 8px 2px}
+.as-chappa .sk-console .sk-queue-help{
+  margin:0 8px 12px;font:400 var(--k-caption)/1.5 var(--k-sans);color:var(--k-dim)}
+/* On a phone the case-workspace eyebrow wraps; keep it on one line. */
+@media(max-width:767px){
+  .as-chappa .gre-eyebrow{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .as-chappa .gre-toolbar [data-case-heading]{margin-top:2px}
+}

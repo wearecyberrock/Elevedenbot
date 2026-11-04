@@ -10,7 +10,7 @@
 
   // Each side of Chappa. Status is stated plainly: nothing here claims to be live when it is not.
   const SIDES = [
-    {id: 'osint', tag: 'OSINT', name: 'God Red Eye', line: 'Nose lookups on public sources and the God\u2019s Eye map.',
+    {id: 'osint', tag: 'OSINT', name: 'God\u2019s Red Eye', line: 'Nose lookups on public sources and the God\u2019s Eye map.',
      state: 'live', enabled: true},
     {id: 'blue', tag: 'BLUE \u00b7 DEFENCE', name: 'Sekki', line: 'SOC agent on the Vigil engine: findings, cases, MITRE, triage, fixes you approve.',
      state: 'live', enabled: true},
@@ -36,10 +36,62 @@
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');svg.classList.add('gre-icon');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths[name]||paths.folder);svg.append(path);return svg;
   }
 
+
+  /* Brand marks. Each side gets a real logo, not a borrowed glyph.
+     God Red Eye: a surveillance lens — almond aperture, iris ring, reticle ticks.
+     Sekki: the 24-segment solar-term dial the name comes from (二十四節気), with the
+            current term lit — a defender's watch face, not a generic shield.
+     Malgent: a dormant blade reticle.
+     Chappa: the house channel-split — one circle cut into a red and a cyan half. */
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  function svgEl(name, attrs) {
+    const n = document.createElementNS(SVGNS, name);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    return n;
+  }
+  function mark(name) {
+    const svg = svgEl('svg', {viewBox: '0 0 32 32', fill: 'none', 'aria-hidden': 'true'});
+    svg.classList.add('gre-icon', 'as-mark', 'as-mark-' + name);
+    const S = (n, a) => { svg.append(svgEl(n, a)); };
+    const stroke = {stroke: 'currentColor', 'stroke-linecap': 'round', 'stroke-linejoin': 'round'};
+    if (name === 'osint') {
+      S('path', Object.assign({d: 'M2.5 16s5-8.5 13.5-8.5S29.5 16 29.5 16s-5 8.5-13.5 8.5S2.5 16 2.5 16Z', 'stroke-width': '1.8'}, stroke));
+      S('circle', Object.assign({cx: 16, cy: 16, r: 5.4, 'stroke-width': '1.8'}, stroke));
+      S('circle', {cx: 16, cy: 16, r: 2.1, fill: 'currentColor'});
+      for (const d of ['M16 7.6v2.4', 'M16 22v2.4', 'M8.4 16h2.2', 'M21.4 16h2.2'])
+        S('path', Object.assign({d, 'stroke-width': '1.8', opacity: '.75'}, stroke));
+    } else if (name === 'blue') {
+      S('circle', Object.assign({cx: 16, cy: 16, r: 12.4, 'stroke-width': '1.6', opacity: '.42'}, stroke));
+      // 24 solar terms, ticked around the rim.
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2 - Math.PI / 2;
+        const lit = i >= 19 && i <= 22;
+        const r1 = lit ? 8.6 : 10.2, r2 = 12.4;
+        S('path', Object.assign({
+          d: 'M' + (16 + Math.cos(a) * r1).toFixed(2) + ' ' + (16 + Math.sin(a) * r1).toFixed(2) +
+             'L' + (16 + Math.cos(a) * r2).toFixed(2) + ' ' + (16 + Math.sin(a) * r2).toFixed(2),
+          'stroke-width': lit ? '2.2' : '1.5', opacity: lit ? '1' : '.5'}, stroke));
+      }
+      // The watch hand, pointing at the lit term.
+      const a = (20.5 / 24) * Math.PI * 2 - Math.PI / 2;
+      S('path', Object.assign({d: 'M16 16L' + (16 + Math.cos(a) * 7).toFixed(2) + ' ' + (16 + Math.sin(a) * 7).toFixed(2), 'stroke-width': '2.2'}, stroke));
+      S('circle', {cx: 16, cy: 16, r: 2.3, fill: 'currentColor'});
+    } else if (name === 'red') {
+      S('path', Object.assign({d: 'M16 3.4v5m0 15.2v5M3.4 16h5m15.2 0h5', 'stroke-width': '1.8'}, stroke));
+      S('circle', Object.assign({cx: 16, cy: 16, r: 8.6, 'stroke-width': '1.8', 'stroke-dasharray': '3.4 3.4'}, stroke));
+      S('path', Object.assign({d: 'M12.6 19.4 19.4 12.6', 'stroke-width': '2.2'}, stroke));
+    } else { // chappa house mark
+      S('path', Object.assign({d: 'M16 3.6A12.4 12.4 0 0 0 16 28.4', 'stroke-width': '2.6', stroke: 'var(--c-red,#ff1f3d)'}, stroke, {stroke: 'var(--c-red,#ff1f3d)'}));
+      S('path', Object.assign({d: 'M16 3.6a12.4 12.4 0 0 1 0 24.8', 'stroke-width': '2.6'}, stroke, {stroke: 'var(--c-cyan,#19d3f2)'}));
+      S('path', Object.assign({d: 'M16 9.8v12.4', 'stroke-width': '2.6', opacity: '.9'}, stroke));
+    }
+    return svg;
+  }
+
   function card(side, onPick) {
     const c = el('button', 'as-chappa-card as-chappa-' + side.id);
     c.type = 'button'; c.disabled = !side.enabled;
-    c.append(icon(side.id === 'osint' ? 'eye' : side.id === 'blue' ? 'shield' : 'crosshair'));
+    c.append(mark(side.id));
     if (side.enabled) { c.type = 'button'; c.addEventListener('click', () => onPick(side)); }
     else { c.setAttribute('aria-disabled', 'true'); }
     c.dataset.side = side.id;
@@ -99,7 +151,7 @@
     const tabs = el('nav', 'sk-tabs'); tabs.setAttribute('aria-label', 'Sekki sections'); tabs.setAttribute('role', 'tablist');
     const pane = el('div', 'sk-pane'); pane.id = 'sk-panel'; pane.setAttribute('role', 'tabpanel');
     // One operational toolbar, not a title, introduction and dashboard banner.
-    overview.replaceChildren(view.querySelector('.as-chappa-back'), view.querySelector('#as-chappa-detail-title'), strip);
+    overview.replaceChildren(view.querySelector('#as-chappa-detail-title'), strip);
     overview.setAttribute('aria-label', 'Security workspace');
     view.querySelector('.as-chappa-tag')?.remove();
     body.append(overview, connection, tabs, pane, toast);
@@ -196,7 +248,7 @@
       const filters = el('div', 'sk-case-filters');
       const searchLabel = el('label', 'sk-filter-label', 'Search cases'); searchLabel.htmlFor = 'sk-case-search';
       const search = el('input', 'sk-input'); search.id = 'sk-case-search'; search.type = 'search';
-      search.placeholder = 'Title, case ID, or evidence'; search.value = ui.query; search.autocomplete = 'off';
+      search.placeholder = 'Title, ID or text'; search.value = ui.query; search.autocomplete = 'off';
       const severityLabel = el('label', 'sk-filter-label', 'Severity'); severityLabel.htmlFor = 'sk-severity-filter';
       const severity = el('select', 'sk-input'); severity.id = 'sk-severity-filter';
       for (const value of ['all', ...SEV]) {
@@ -542,6 +594,47 @@
     await refresh();
   }
 
+  /* One navigation bar for the whole of Chappa mode: house mark home, the three
+     sides as a segmented switcher, and the exit. Built once and reused, so moving
+     between God Red Eye and Sekki never passes back through the landing. */
+  function nav(state, side) {
+    let bar = state.nav;
+    if (!bar) {
+      bar = state.nav = el('nav', 'as-chappa-nav');
+      bar.setAttribute('aria-label', 'Chappa mode');
+      const home = el('button', 'as-chappa-home as-chappa-back'); home.type = 'button';
+      home.setAttribute('aria-label', 'Back to Chappa mode');
+      home.append(mark('chappa'), el('span', null, 'Chappa'));
+      home.addEventListener('click', () => {
+        state.stopOSINT?.(); state.stopOSINT = null;
+        state.area.querySelector('.as-chappa-detail')?.remove();
+        state.pop.querySelectorAll('[data-side]').forEach(n => n.setAttribute('aria-current', 'false'));
+        bar.remove(); state.navMounted = false;
+        state.stage.hidden = false; state.pop.classList.remove('as-chappa-inside');
+        (state.pop.querySelector('.as-chappa-card[data-side="' + (state.side || {}).id + '"]')
+          || state.pop.querySelector('.as-chappa-card:not(:disabled)'))?.focus();
+      });
+      const seg = el('div', 'as-chappa-switch'); seg.setAttribute('role', 'tablist');
+      state.navTabs = {};
+      for (const s2 of SIDES) {
+        const t = el('button', 'as-chappa-switchbtn as-chappa-' + s2.id); t.type = 'button';
+        t.dataset.side = s2.id; t.setAttribute('role', 'tab');
+        t.append(mark(s2.id), el('span', null, s2.name));
+        if (!s2.enabled) { t.disabled = true; t.title = s2.name + ' — ' + s2.state; t.append(icon('lock')); }
+        else t.addEventListener('click', () => { if (t.getAttribute('aria-selected') !== 'true') detail(state, s2); });
+        state.navTabs[s2.id] = t; seg.append(t);
+      }
+      const exit = el('button', 'as-chappa-navexit', 'Exit'); exit.type = 'button';
+      exit.setAttribute('aria-label', 'Exit Chappa mode');
+      exit.addEventListener('click', close);
+      bar.append(home, seg, exit);
+    }
+    state.side = side;
+    for (const id in state.navTabs) state.navTabs[id].setAttribute('aria-selected', String(id === side.id));
+    if (!state.navMounted) { state.area.prepend(bar); state.navMounted = true; }
+    return bar;
+  }
+
   function detail(state, side) {
     state.stopOSINT?.(); state.stopOSINT = null;
     state.pop.querySelector('.as-chappa-detail')?.remove();
@@ -550,10 +643,11 @@
     state.pop.classList.add('as-chappa-inside');  // the big title shrinks to a header while a side is open
     const view = el('section', 'as-chappa-detail as-chappa-' + side.id);
     view.setAttribute('aria-labelledby', 'as-chappa-detail-title');
-    const back = el('button', 'as-chappa-back', '\u2190 Chappa mode'); back.type = 'button';
-    const title = el('h3', null, side.name); title.id = 'as-chappa-detail-title';
+    const title = el('h3', null, null); title.id = 'as-chappa-detail-title';
+    title.append(mark(side.id), el('span', 'as-chappa-titletext', side.name));
     const body = el('div', 'as-chappa-body');
-    view.append(back, el('span', 'as-chappa-tag', side.tag), title, body);
+    view.append(el('span', 'as-chappa-tag', side.tag), title, body);
+    nav(state, side);
     if (side.id === 'osint') {
       body.append(
         el('p', 'gre-intro', 'Nose investigation + God’s Eye geographic evidence, together in one permission-scoped case.'),
@@ -566,13 +660,8 @@
     } else if (side.id === 'blue') {
       blueDetail(body, view);
     }
-    back.addEventListener('click', () => {
-      state.stopOSINT?.(); state.stopOSINT = null;
-      view.remove(); state.stage.hidden = false; state.pop.classList.remove('as-chappa-inside');
-      state.pop.querySelector('.as-chappa-card[data-side="' + side.id + '"]')?.focus();
-    });
     state.area.append(view);
-    back.focus();
+    state.navTabs?.[side.id]?.focus();
   }
 
   function close() {
@@ -588,7 +677,7 @@
     // Cinematic entrance: "CHAPPA MODE" decodes, then three cards (OSINT / Blue / Red) rise in.
     // Nothing is entered until a side is chosen, so the intro is a real moment, not a flashed splash.
     const stage = el('div', 'as-chappa-stage');
-    const brand = el('div', 'as-chappa-brand'); brand.append(icon('eye'), el('span', null, 'Assimilis Cyber'));
+    const brand = el('div', 'as-chappa-brand'); brand.append(mark('chappa'), el('span', null, 'Assimilis Cyber'));
     const title = el('h2', 'as-chappa-title'); title.setAttribute('aria-label', 'Chappa mode');
     const word = el('span', 'as-chappa-word'); word.setAttribute('aria-hidden', 'true');
     title.append(word, el('span', 'as-chappa-cursor'));
