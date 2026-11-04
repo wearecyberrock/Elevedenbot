@@ -36,6 +36,11 @@ sudo ASSIMILIS_OPENDESIGN_SRC=<checkout> ./install.sh
 
 Then add `nginx-opendesign.conf` to the server block above `location /assimilis/` and reload nginx.
 
+## The origin-root paths
+OpenDesign is a Next.js static export with no `basePath` support, and its bundle hard-codes `/_next/`, `/api/`, `/artifacts/`, `/frames/` and `/reference-assets/` at the **origin root**. Serving it only under `/design/` gives a white screen: the HTML loads and every asset 404s. Rewriting those would mean editing upstream source in dozens of places, so instead `nginx-opendesign.conf` claims those roots and gates them exactly like `/design/`.
+
+This is safe here because the site's catch-all is `location / { return 404; }` — nothing else answers on those roots. The collision to watch for is the main app ever wanting a root `/api/`.
+
 ## Why `/design/` and not `/assimilis/design/`
 The Tools menu only links same-origin **single-segment** paths (`assimilis.js`: `/^\/[a-z0-9-]+$/`), which is why the other tools are `/wahgwan`, `/hes` and `/quantgent`. A nested path would show a tile that never opens.
 
