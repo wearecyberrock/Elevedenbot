@@ -24,7 +24,7 @@
       "id": "memory",
       "name": "Assimilis Memory",
       "icon": "MM",
-      "desc": "Notes & recall · Obsidian-derived system map · coordination using existing task tools",
+      "desc": "Notes · recall · the live map · coordination, on the same Markdown vault your devices sync",
       "status": "preview",
       "label": "preview · unified",
       "action": "system-map"
