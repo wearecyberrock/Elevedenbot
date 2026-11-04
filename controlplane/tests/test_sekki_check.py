@@ -51,7 +51,8 @@ class SekkiCheckTest(unittest.TestCase):
         for hour in ('02:00', '12:00', '17:00'):
             self.assertIn('OnCalendar=*-*-* %s:00 UTC' % hour, timer)
         self.assertFalse(list((ROOT / 'controlplane').glob('assimilis-vigil*')))
-        self.assertFalse(list((ROOT / 'controlplane').glob('assimilis-sekki-*.timer')), 'one timer holds the owner\'s times')
+        schedule_timers = [p for p in (ROOT / 'controlplane').glob('assimilis-sekki-*.timer') if p.name != 'assimilis-sekki-watch.timer']
+        self.assertFalse(schedule_timers, 'one timer holds the owner\'s scheduled times; the read-only watch sweep is separate')
         wrapper = (ROOT / 'controlplane' / 'assimilis-sekki').read_text()
         self.assertIn('-m assimilis_sekki', wrapper)
         skill = (ROOT / 'controlplane' / 'hermes_skills' / 'sekki' / 'SKILL.md').read_text()
