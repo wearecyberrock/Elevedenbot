@@ -492,22 +492,19 @@
     if (current) { current.pop.focus(); return current.pop; }
     const pop = el('dialog', 'as-chappa'); pop.setAttribute('aria-label', 'Chappa mode');
     const frame = el('div', 'as-chappa-frame');
-    const exit = el('button', 'as-chappa-exit', 'Exit'); exit.type = 'button'; exit.setAttribute('aria-label', 'Exit Chappa mode');
+    // Cinematic entrance: "CHAPPA MODE" decodes, then three cards (OSINT / Blue / Red) rise in.
+    // Nothing is entered until a side is chosen, so the intro is a real moment, not a flashed splash.
+    const stage = el('div', 'as-chappa-stage');
+    const brand = el('div', 'as-chappa-brand'); brand.append(icon('eye'), el('span', null, 'Assimilis Cyber'));
     const title = el('h2', 'as-chappa-title'); title.setAttribute('aria-label', 'Chappa mode');
     const word = el('span', 'as-chappa-word'); word.setAttribute('aria-hidden', 'true');
     title.append(word, el('span', 'as-chappa-cursor'));
-    const stage = el('div', 'as-chappa-stage');
     const grid = el('div', 'as-chappa-grid');
-    stage.append(el('p', 'as-chappa-sub', 'Assimilis cyber \u00b7 choose a side'), grid);
-    const sidebar = el('aside', 'as-chappa-sidebar');
-    const brand = el('div', 'gre-brand'); brand.append(icon('eye'), el('strong', null, 'Assimilis'), el('span', null, 'CYBER WORKSPACE'));
     grid.setAttribute('aria-label', 'Chappa applications'); grid.setAttribute('role', 'navigation');
-    const footer = el('div', 'gre-sidebar-footer'); footer.append(el('span', null, 'Owner workspace'), exit);
-    sidebar.append(brand, grid, footer);
+    const exit = el('button', 'as-chappa-exit', 'Exit Chappa'); exit.type = 'button'; exit.setAttribute('aria-label', 'Exit Chappa mode');
+    stage.append(brand, title, el('p', 'as-chappa-sub', 'Choose a side'), grid, exit);
     const area = el('main', 'as-chappa-workarea');
-    const topbar = el('header', 'as-chappa-topbar'); topbar.append(title, el('span', 'gre-breadcrumb', 'Assimilis / Cyber workspace'));
-    const graph=el('a','gre-topology','Infrastructure');graph.prepend(icon('layers'));graph.href=new URL('live-map',document.baseURI).href;graph.target='_blank';graph.rel='noopener noreferrer';topbar.append(graph);
-    area.append(topbar, stage); frame.append(sidebar, area);
+    frame.append(stage, area);
     pop.append(el('div', 'as-chappa-scan'), frame);
     document.body.append(pop);
     const state = {pop, stage, area, opener: anchor || document.activeElement, stop: () => {}};
@@ -516,11 +513,10 @@
     exit.addEventListener('click', close);
     pop.addEventListener('cancel', e => { e.preventDefault(); close(); });
     pop.showModal();
-    detail(state, SIDES[0]);
     state.stop = decode(word, 'CHAPPA MODE', () => {
       if (current !== state) return;
       pop.classList.add('as-chappa-ready');
-      grid.querySelector('button')?.focus({preventScroll: true});
+      grid.querySelector('button:not(:disabled)')?.focus({preventScroll: true});
     });
     return pop;
   }

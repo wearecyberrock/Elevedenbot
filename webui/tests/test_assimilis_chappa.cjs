@@ -53,8 +53,9 @@ test('Chappa mode decodes its title, then shows OSINT, Blue and Red with honest 
 test('Malgent cannot be opened',()=>fixture({},async page=>{
  await open(page);
  await page.click('.as-chappa-red');
- assert.ok(await page.$('.as-chappa-detail.as-chappa-osint'),'locked attack navigation cannot replace God Red Eye');
- assert.equal(await page.$eval('.as-chappa-stage',e=>e.hidden),true);
+ assert.equal(await page.$('.as-chappa-detail'),null,'locked attack opens no side');
+ assert.equal(await page.$eval('.as-chappa-stage',e=>e.hidden),false,'the choose-a-side stage stays');
+ assert.equal(await page.$eval('.as-chappa',e=>e.classList.contains('as-chappa-inside')),false,'still on the entrance, not inside a side');
 }));
 
 const blue=async page=>{await open(page);await page.click('.as-chappa-blue');await page.waitForSelector('.sk-strip');};
@@ -222,11 +223,11 @@ test('Workflow analysis requires confirmation and never advertises automatic fix
  assert.match(await page.$eval('.sk-toast',e=>e.textContent),/started/i);
 }));
 
-test('reduced motion shows the title at once; phones use compact app navigation without sideways scroll',()=>fixture({reduced:true,width:390},async page=>{
+test('reduced motion shows the title at once; phones stack the three cards without sideways scroll',()=>fixture({reduced:true,width:390},async page=>{
  await page.evaluate(()=>AssimilisChappa.open());
  assert.equal(await page.$eval('.as-chappa-word',e=>e.textContent),'CHAPPA MODE');
  await page.waitForSelector('.as-chappa.as-chappa-ready');
- assert.equal(await page.$eval('.as-chappa-grid',e=>getComputedStyle(e).flexDirection),'row','mobile app navigation is compact, not landing cards');
- assert.ok(await page.$('.as-chappa-sidebar'));
- assert.equal(await page.$eval('.as-chappa',e=>e.scrollWidth<=e.clientWidth),true);
+ assert.equal(await page.$$eval('.as-chappa-grid .as-chappa-card',es=>es.length),3,'all three sides are offered');
+ assert.equal(await page.$eval('.as-chappa-grid',e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),1,'phone stacks the cards in one column');
+ assert.equal(await page.$eval('.as-chappa',e=>e.scrollWidth<=e.clientWidth),true,'no sideways scroll');
 }));
