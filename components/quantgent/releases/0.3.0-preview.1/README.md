@@ -1,0 +1,47 @@
+# Quantgent VPS candidate
+
+## Scope
+
+Standalone owner-only, demo-first Node service with explicitly gated real-trading controls. Source snapshot is under `organelle/quantgent/` in the `assimilis/quantgent-deriv` worktree, based on plan commit `2074d940`. Existing serving `/opt/assimilis` branch is deliberately unchanged. The old Eden application and its trading data were not removed or imported; it remains a rollback reference, not a second active trader.
+
+Owner entry: https://elevedenbot.tech/assimilis/quantgent/
+
+Installed candidate: `/opt/assimilis/components/quantgent/releases/0.3.0-preview.1`. The previous 0.2.1-preview.1 and older releases are preserved for rollback.
+Service: `assimilis-quantgent.service`; credential watcher: `assimilis-quantgent-credentials.path`.
+Runtime identity is non-root `assimilis-quantgent`. Nginx accesses a group-restricted Unix socket, runs the existing owner auth gate, and replaces any supplied owner header. This is not a customer-facing signup service.
+
+## Credentials
+
+Use Quantgent → Settings → Deriv connection settings to enter PAT, App ID and demo account ID. The write-only form persists to root-owned mode-0600 `/etc/assimilis/quantgent.env` through a fixed-target, peer-UID-checked Unix writer; it never returns the PAT. A blank PAT retains an existing saved token. The browser waits for the persisted revision to reload before enabling verification. Direct server editing remains an advanced fallback; file values are unquoted `NAME=value` lines. Only trade permission is needed. No payment/wallet scope. Never put secrets in chat, Git, screenshots or logs; the explicitly authorized HTTPS credential form is the owner entry surface.
+
+Systemd LoadCredential passes a private credential copy to the service. The file watcher restarts the service after a save; every restart leaves trading stopped. Changing credentials during a purchase can interrupt tracking; stop and let contracts settle before editing. Open Settings and click Verify saved connection; then choose a strategy and Start bot on Trade. The selected demo/real account type, official OTP path and broker account/currency identity are checked. Real buys additionally require the separate permission flow in [LIVE_TRADING.md](LIVE_TRADING.md).
+
+## Workstation restoration
+
+The original Quantgent charting, structure/drawing tools, strategy lab, research reports, equity-data import, journal and guide are restored through an owner-only adapter. The page opens on Trade, with live public Deriv candles/ticks before credentials are entered, left navigation, an execution ticket, real account/status fields, bounded scrolling and a red/slate terminal palette. Manual and automated controls remain disabled until saved-account verification; real execution also requires explicit reviewed permission. The old disconnected Full Auto ON behavior is removed. No fake balances, live prices or results fill empty states. Browser workflows tested desktop/mobile navigation, chart, live price, timeframes, recorded-history load and six-strategy research comparison; the live public browser check used no credentials or orders. Positive production owner-login remains a separate gate.
+
+Nginx permits bounded 1 MiB research/import bodies and disables proxy buffering for the authenticated public-data SSE route. Production-served HTML/CSS/JS hashes were compared against the worktree; installed candle and SSE endpoints were exercised.
+
+## Behavior and limits
+
+Four built-in strategy implementations, not four complete upstream bots: trend_follow, mean_reversion, donchian_breakout, demo-only digit_differ. Selection is manual while stopped. Volatility adaptation only reduces stake; it does not select a proven profitable strategy. R_10/25/50/75/100 Rise/Fall and the existing demo digit baseline are the currently bounded surface. Forex, Multipliers and Accumulators are not implemented by this service.
+
+Demo defaults: maximum 1 account-currency unit per contract and 10 units daily net loss; also 1% of balance per contract, 2% daily net loss, 5% drawdown, 50 trades/day, 60-second cooldown, and 30-minute cooling after 3 losses. Tighter constraints win. Same-day restarts/switching do not loosen absolute caps or reset risk history. State is separated by the configured broker account. Demo defaults are not real-money recommendations. Real authorization requires explicit account-currency stake/loss limits within the same fixed risk ceiling.
+
+Stop/kill stops entries, not an already-purchased contract. Disconnects stop entries; there is no unattended auto-resume in this candidate. An uncertain purchase persists and blocks restart. Journal now mounts the original broker reconciliation workflow, updated for underlying_symbol. Clearing the kill switch is explicit and blocked while a contract is unresolved; reconciliation preserves the same-day policy and loss ledger. This recovery flow passed an uncertain-buy fixture, not a live broker account test.
+
+## Verification and remaining gates
+
+- Existing engine, trader, research, workstation and import/context tests exercised non-root in a network namespace with only loopback; fixtures generate simulated outcomes explicitly.
+- Legacy workstation browser tests passed with existing installed Puppeteer as a test-only dependency. New owner page passed desktop/mobile DOM checks, disabled missing-credential start, locked real mode and no page errors.
+- Modern connector/service test suite covers new proposal field, no authorize handshake, fresh OTP per connect, account/OTP demo rejection, missing credentials, owner and origin enforcement, secret redaction, strategy switching/risk persistence, and kill-during-connect cancellation.
+- Public live probe received a tick and proposal from current Deriv endpoint; no credentials and no purchase used.
+- Vibe-Trading pinned upstream source hashes and MIT license were retrieved and matched. The adapted code and notices remain under third_party. npm audit reported no known vulnerabilities for the installed lockfile. Dependency license fields are MIT/ISC/BSD-3-Clause/Apache-2.0. These checks are bounded, not a harmlessness guarantee.
+- Production unauthorized page redirects to sign-in; forged-owner API request is rejected. Positive production owner-login flow has NOT been tested: the agent browser has no owner session. Local browser fixture success is separate evidence.
+- Independent review remains unavailable: prior delegated review was budget-blocked; the available Antigravity backend now returned RESOURCE_EXHAUSTED / HTTP 429 without reviewing code. Production real permission stays blocked by a matching root-owned review-receipt gate. No receipt, independent approval, merge, push or stable release is claimed.
+
+Phase 0 is installed as a candidate; owner-positive production access remains to exercise. Phase 1 is incomplete until demo credentials allow an authenticated connection, a small demo buy, settlement tracking and statement reconciliation. Fresh-OTP automatic reconnect/recovery still needs hardening before an unattended multi-day session. Reconciliation/unlock is mounted and fixture-tested, but requires authenticated broker verification. The code now collects observed demo runtime, verifies settlement/statement proof, generates broker-history comparison reports and implements scoped real permission with a separate Start action. The actual 24-hour demo run, authenticated results and reviewed production real activation are NOT complete. Alerts, automatic strategy selection and partner income are not implemented. A few demo wins are not a live-trading approval criterion.
+
+## Rollback
+
+Stop and disable `assimilis-quantgent.service` and `assimilis-quantgent-credentials.path`. Remove only the Quantgent include line from `/etc/nginx/sites-available/eleveden`, validate with `nginx -t`, then reload nginx. Preserve `/var/lib/assimilis-quantgent`, `/etc/assimilis/quantgent.env` and release evidence. `/etc/nginx/eleveden.before-quantgent` is the pre-change copy; do not restore it wholesale if unrelated configuration has changed since. Never restart the old trader against the same account while another trader is active.

@@ -1,0 +1,377 @@
+"use strict";
+const express = require("express"),
+  path = require("path"),
+  { randomBytes } = require("crypto");
+const {
+  WorkspaceStore,
+  validSymbol,
+  isEquitySymbol,
+} = require("./workspaceStore");
+const { analyzeCandles, validateCandles } = require("./chartAnalysis");
+const { reconcile } = require("./reconciliation");
+const { compareStrategies } = require("./strategyComparison");
+function registerWorkstation(app, ctx) {
+  const {
+    accounts,
+    engines,
+    stateStore,
+    clientFactory,
+    need,
+    wrap,
+    startSession,
+    stopEngine,
+    sanitizeRisk,
+    options,
+  } = ctx;
+  const workspace =
+    options.workspace ||
+    new WorkspaceStore(path.join(accounts.dir, "workspaces"));
+  const quotes = new Map(),
+    busy = ctx.operationLocks,
+    limits = new Map(),
+    marketCache = new Map(),
+    json = express.json({ limit: "1mb" });
+  function throttle(u, lane, ms) {
+    const key = u.email + ":" + lane,
+      now = Date.now();
+    if (now - (limits.get(key) || 0) < ms)
+      throw new Error("Please wait before repeating this request.");
+    limits.set(key, now);
+  }
+  async function withBroker(u, fn) {
+    const shared = engines.get(u.email);
+    if (shared?.engine) return fn(shared.client);
+    const appId = u.deriv?.appId || u.appId || process.env.DERIV_APP_ID;
+    if (!appId)
+      throw new Error("Add your Deriv application ID in Connections first.");
+    const client = clientFactory({
+      token: accounts.derivToken(u.email) || undefined,
+      appId,
+    });
+    try {
+      await client.connect();
+      return await fn(client);
+    } finally {
+      client.close();
+    }
+  }
+  app.get("/api/quant/chart-lib.js", (req, res) =>
+    res.sendFile(
+      path.join(
+        path.dirname(require.resolve("lightweight-charts/package.json")),
+        "dist/lightweight-charts.standalone.production.js",
+      ),
+    ),
+  );
+  for (const asset of ["workstation.js", "workstation.css", "guide.js"])
+    app.get("/api/quant/assets/" + asset, (req, res) =>
+      res.sendFile(path.join(__dirname, "public", asset)),
+    );
+  app.get(
+    "/api/quant/workspace",
+    wrap((req, res) => res.json(workspace.get(need(req).email))),
+  );
+  app.post(
+    "/api/quant/workspace",
+    json,
+    wrap((req, res) => res.json(workspace.update(need(req).email, req.body))),
+  );
+  app.post(
+    "/api/quant/settings",
+    json,
+    wrap((req, res) => {
+      const u = need(req);
+      if (!/^\d{1,12}$/.test(String(req.body.appId || "")))
+        throw new Error("Enter your numeric Deriv application ID.");
+      u.appId = String(req.body.appId);
+      accounts._save();
+      res.json({ user: accounts.public(u) });
+    }),
+  );
+  app.get(
+    "/api/quant/market",
+    wrap(async (req, res) => {
+      const u = need(req),
+        symbol = String(req.query.symbol || "R_100");
+      if (!validSymbol(symbol)) throw new Error("Unsupported market.");
+      if (isEquitySymbol(symbol)) {
+        const item = workspace.get(u.email).imports[symbol];
+        if (!item) throw new Error("Import OHLCV data for this equity first.");
+        res.json({
+          symbol,
+          source: item.source,
+          currency: item.currency,
+          execution: false,
+          importedAt: item.importedAt,
+          candles: item.candles,
+          analysis: analyzeCandles(item.candles),
+          asOf: item.candles.at(-1).time,
+        });
+        return;
+      }
+      const granularity = Number(req.query.granularity || 60);
+      const key = u.email + ":" + symbol + ":" + granularity;
+      let cached = marketCache.get(key);
+      if (!cached || Date.now() - cached.at > 5000) {
+        if (marketCache.size >= 256)
+          marketCache.delete(marketCache.keys().next().value);
+        cached = {
+          at: Date.now(),
+          promise: withBroker(u, (c) =>
+            c.history(symbol, { count: 300, style: "candles", granularity }),
+          ),
+        };
+        marketCache.set(key, cached);
+      }
+      let rows;
+      try {
+        rows = await cached.promise;
+      } catch (e) {
+        marketCache.delete(key);
+        throw e;
+      }
+      const candles = validateCandles(rows).filter(
+        (c) => c.time + granularity <= Date.now() / 1000,
+      );
+      if (candles.length < 30)
+        throw new Error("Not enough closed broker candles for chart analysis.");
+      res.json({
+        symbol,
+        source: "Deriv WebSocket historical candles",
+        currency: null,
+        execution: true,
+        granularity,
+        candles,
+        analysis: analyzeCandles(candles),
+        asOf: candles.at(-1).time,
+        observedAt: Date.now(),
+      });
+    }),
+  );
+  app.post(
+    ["/api/quant/jse/import", "/api/quant/equities/import"],
+    json,
+    wrap((req, res) => {
+      const u = need(req);
+      res.json({
+        symbol: req.body.symbol,
+        ...workspace.import(u.email, req.body),
+        execution: false,
+      });
+    }),
+  );
+  app.get(
+    "/api/quant/history",
+    wrap(async (req, res) => {
+      const u = need(req);
+      throttle(u, "history", 2000);
+      const end = req.query.end ? Number(req.query.end) : "latest";
+      if (
+        end !== "latest" &&
+        (!Number.isInteger(end) || end < 1 || end > Date.now() / 1000 + 60)
+      )
+        throw new Error("Invalid historical end time.");
+      const symbol = String(req.query.symbol || "R_100");
+      const history = await withBroker(u, (c) =>
+        c.history(symbol, { count: 5000, end }),
+      );
+      res.json({
+        ...history,
+        symbol,
+        source: "Deriv historical ticks",
+        downloadedAt: Date.now(),
+      });
+    }),
+  );
+  app.post(
+    "/api/quant/research/compare",
+    json,
+    wrap((req, res) => {
+      const u = need(req);
+      throttle(u, "compare", 3000);
+      res.json(
+        compareStrategies({ ...req.body, risk: sanitizeRisk(req.body.risk) }),
+      );
+    }),
+  );
+  app.get(
+    "/api/quant/account",
+    wrap(async (req, res) => {
+      const u = need(req);
+      if (!u.deriv) throw new Error("Connect your Deriv account.");
+      throttle(u, "account", 2000);
+      const data = await withBroker(u, async (c) => ({
+        balance: await c.balance(),
+        portfolio: await c.portfolio(),
+        statement: await c.statement(50),
+      }));
+      res.json({ ...data, saved: stateStore.load(u.email, u.deriv.loginid) });
+    }),
+  );
+  app.post(
+    "/api/quant/order/quote",
+    json,
+    wrap(async (req, res) => {
+      const u = need(req);
+      throttle(u, "quote", 1000);
+      let entry = engines.get(u.email);
+      const symbol = String(req.body.symbol || "R_100");
+      if (!/^R_(10|25|50|75|100)$/.test(symbol))
+        throw new Error("Only supported Deriv markets can be traded here.");
+      if (
+        entry &&
+        (entry.engine?.mode !== "manual" || entry.engine.symbol !== symbol)
+      )
+        throw new Error(
+          "Stop the current session before opening this order ticket.",
+        );
+      if (!entry)
+        entry = await startSession(u, {
+          mode: "manual",
+          strategyId: "trend_follow",
+          symbol,
+          risk: req.body.risk,
+          liveConfirmation: req.body.liveConfirmation,
+        });
+      const engine = entry.engine;
+      if (!engine.running || engine.inTrade || engine.pendingTrade)
+        throw new Error(
+          "Session is stopped or a previous contract is unresolved.",
+        );
+      Object.assign(engine.risk, sanitizeRisk(req.body.risk));
+      engine.save();
+      const type = String(req.body.type),
+        duration = Number(req.body.duration),
+        stake = Number(req.body.stake);
+      if (
+        !["CALL", "PUT"].includes(type) ||
+        !Number.isInteger(duration) ||
+        duration < 5 ||
+        duration > 10
+      )
+        throw new Error("Choose Rise/Fall and 5–10 ticks.");
+      const gate = await engine.availableBudget();
+      if (!gate.allowed) throw new Error(gate.reason);
+      if (
+        !Number.isFinite(stake) ||
+        stake < 0.01 ||
+        stake > gate.stake + 1e-9 ||
+        Math.abs(stake * 100 - Math.round(stake * 100)) > 1e-7
+      )
+        throw new Error(
+          "Stake must be whole cents within your current risk budget (" +
+            gate.stake +
+            ").",
+        );
+      const proposal = await entry.client.proposal({
+        type,
+        amount: stake,
+        symbol,
+        duration,
+        durationUnit: "t",
+        currency: engine.account.currency,
+      });
+      const { payoutMath } = require("./statistics");
+      const math = payoutMath(proposal.ask, proposal.payout);
+      if (proposal.ask > stake + 1e-9)
+        throw new Error("Quoted price exceeds the requested stake.");
+      for (const [id, q] of quotes)
+        if (q.expiresAt < Date.now() || q.email === u.email) quotes.delete(id);
+      const id = randomBytes(20).toString("hex"),
+        expiresAt = Date.now() + 20000;
+      proposal.validUntil = expiresAt;
+      quotes.set(id, {
+        email: u.email,
+        entry,
+        proposal,
+        signal: {
+          type,
+          duration,
+          durationUnit: "t",
+          reason: "User-confirmed order ticket",
+        },
+        stake,
+        expiresAt,
+      });
+      res.json({
+        quoteId: id,
+        expiresAt,
+        symbol,
+        type,
+        duration,
+        stake: proposal.ask,
+        payout: proposal.payout,
+        netWin: math.netWin,
+        breakEvenWinRatePct: math.breakEvenWinRate * 100,
+        account: engine.account.loginid,
+        isVirtual: engine.account.isVirtual,
+        currency: engine.account.currency,
+      });
+    }),
+  );
+  app.post(
+    "/api/quant/order/buy",
+    json,
+    wrap(async (req, res) => {
+      const u = need(req),
+        id = String(req.body.quoteId || ""),
+        q = quotes.get(id);
+      if (!q || q.email !== u.email)
+        throw new Error("Quote not found. Request a fresh quote.");
+      if (q.expiresAt < Date.now()) {
+        quotes.delete(id);
+        throw new Error("Quote expired. Request a fresh quote.");
+      }
+      if (
+        engines.get(u.email) !== q.entry ||
+        !q.entry.engine.running ||
+        q.entry.engine.inTrade ||
+        q.entry.engine.pendingTrade
+      )
+        throw new Error("Session changed or another contract is active.");
+      if (
+        !q.entry.engine.account.isVirtual &&
+        req.body.liveConfirmation !== q.entry.engine.account.loginid
+      )
+        throw new Error("Confirm the exact live account ID before purchase.");
+      const gate = q.entry.engine.risk.allows(q.entry.engine.stats.balance);
+      if (!gate.allowed || q.proposal.ask > gate.stake + 1e-9)
+        throw new Error(
+          gate.reason || "Risk budget changed. Request a new quote.",
+        );
+      quotes.delete(id); // single-use intent, consumed before any network operation
+      const pending = q.entry.engine.trade(q.signal, {
+        proposal: q.proposal,
+        requestedStake: q.stake,
+      });
+      pending.catch(() => {});
+      res.status(202).json({ accepted: true, status: q.entry.engine.status() });
+    }),
+  );
+  app.post(
+    "/api/quant/reconcile",
+    json,
+    wrap(async (req, res) => {
+      const u = need(req);
+      if (!u.deriv) throw new Error("Connect the same Deriv account first.");
+      if (engines.has(u.email) || busy.has(u.email))
+        throw new Error("Stop the session before reconciling.");
+      busy.add(u.email);
+      try {
+        const state = stateStore.load(u.email, u.deriv.loginid);
+        const result = await withBroker(u, (c) =>
+          reconcile({
+            state,
+            client: c,
+            contractId: req.body.contractId,
+            persist: (v) => stateStore.save(u.email, u.deriv.loginid, v),
+          }),
+        );
+        res.json(result);
+      } finally {
+        busy.delete(u.email);
+      }
+    }),
+  );
+}
+module.exports = { registerWorkstation };

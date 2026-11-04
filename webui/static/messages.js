@@ -1520,6 +1520,19 @@ function _restoreComposerDraftAfterFailedSend(draftText, filesSnapshot, sid, cle
   return restoredVisible;
 }
 
+// Shared by send() and stream rendering; never declare these inside a stream.
+let _assimilatingTurn=false;
+let _waitWordTurn=0;
+function _isAssimilationTurn(text){
+  const t=String(text||'');
+  const bare=t.replace(/```[\s\S]*?```/g,' ').replace(/`[^`]*`/g,' ');
+  return /(^|[^A-Za-z0-9_.])assimilate\s*\(/.test(bare);
+}
+function _waitingWord(){
+  if(_assimilatingTurn) return 'Assimilating\u2026';
+  return (_waitWordTurn%2)?'Thinking\u2026':'Assimilating\u2026';
+}
+
 async function send(){
   // Static guards expect _defaultMessageMode to stay near send() while the actual
   // read remains in the S.busy branch below.
@@ -2780,24 +2793,10 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     });
     return out.trim();
   }
-  // Assimilis's own word for working, used as much as "Thinking" and in the same way:
-  // one word per turn, so it is steady while you wait instead of flickering on a timer.
-  // A turn that declares assimilate(...) always says Assimilating, because it really is one.
-  let _assimilatingTurn=false;
-  let _waitWordTurn=0;
-  function _isAssimilationTurn(text){
-    const t=String(text||'');
-    if(!t) return false;
-    // drop fenced and inline code first, exactly as the note-language parser does
-    const bare=t.replace(/```[\s\S]*?```/g,' ').replace(/`[^`]*`/g,' ');
-    return /(^|[^A-Za-z0-9_.])assimilate\s*\(/.test(bare);
-  }
-  function _waitingWord(){
-    if(_assimilatingTurn) return 'Assimilating\u2026';
-    return (_waitWordTurn%2)?'Thinking\u2026':'Assimilating\u2026';
-  }
+  // Snapshot once: another session's send must not change this stream's label.
+  const _streamWaitingWord=_waitingWord();
   function _liveThinkingText(){
-    return String(liveReasoningText||'').trim() || _waitingWord();
+    return String(liveReasoningText||'').trim() || _streamWaitingWord;
   }
   function _liveThinkingPlacement(){
     const activeSeq=Number(_assistantSegmentSeq||0);
@@ -4881,7 +4880,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     if(window._showThinking===false){removeThinking();return;}
     const text=(parsed&&parsed.thinkingText)||'';
     if(text||(parsed&&parsed.inThinking)){
-      _updateLiveThinkingCard(text||_waitingWord());
+      _updateLiveThinkingCard(text||_streamWaitingWord);
       return;
     }
     // Only remove thinking if we're not in an active reasoning phase.

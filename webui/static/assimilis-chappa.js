@@ -87,32 +87,39 @@
   function utcToLocal(hhmm) { const [h, m] = hhmm.split(':').map(Number); const d = new Date(); d.setUTCHours(h, m, 0, 0); return d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', hour12: true}).replace(/\s*([ap]m)/i, (_, x) => x.toLowerCase()); }
   function localToUtc(hhmm) { const match = /^([1-9]|1[0-2]):([0-5][0-9])\s*(am|pm)$/i.exec(hhmm.trim()); if (!match) return null; const h = (+match[1] % 12) + (match[3].toLowerCase() === 'pm' ? 12 : 0), m = +match[2]; const d = new Date(); d.setHours(h, m, 0, 0); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
 
-  function fontsOnce() {
-    if (document.getElementById('as-chappa-fonts')) return;
-    const l = document.createElement('link'); l.id = 'as-chappa-fonts'; l.rel = 'stylesheet';
-    l.href = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap';
-    document.head.append(l);
-  }
-
   async function blueDetail(body, view) {
-    fontsOnce();
     view.classList.add('sk-console');
     const ui = {tab: 'cases', selected: null, data: null, poll: null};
     const toast = el('div', 'sk-toast'); toast.setAttribute('role', 'status'); toast.setAttribute('aria-live', 'polite');
     const say = (text, bad) => { toast.textContent = text; toast.dataset.bad = bad ? '1' : ''; toast.classList.add('sk-show'); clearTimeout(toast._t); toast._t = setTimeout(() => toast.classList.remove('sk-show'), 5000); };
+    const overview = el('header', 'sk-overview');
+    overview.append(el('span', 'sk-k', 'Security workspace'), el('p', 'sk-overview-copy', 'A clear view of what needs your attention.'));
+    const connection = el('p', 'sk-connection'); connection.setAttribute('role', 'status'); connection.hidden = true;
     const strip = el('section', 'sk-strip'); strip.setAttribute('aria-label', 'Sekki status');
-    const tabs = el('nav', 'sk-tabs'); tabs.setAttribute('aria-label', 'Sekki sections');
-    const pane = el('div', 'sk-pane');
-    body.append(strip, tabs, pane, toast);
+    const tabs = el('nav', 'sk-tabs'); tabs.setAttribute('aria-label', 'Sekki sections'); tabs.setAttribute('role', 'tablist');
+    const pane = el('div', 'sk-pane'); pane.id = 'sk-panel'; pane.setAttribute('role', 'tabpanel');
+    body.append(overview, connection, strip, tabs, pane, toast);
     for (const [id, label] of [['cases', 'Cases'], ['activity', 'Activity & chat'], ['settings', 'Schedule & access']]) {
       const t = el('button', 'sk-tab', label); t.type = 'button'; t.dataset.tab = id;
+      t.id = 'sk-tab-' + id; t.setAttribute('role', 'tab'); t.setAttribute('aria-controls', pane.id);
       t.addEventListener('click', () => { ui.tab = id; draw(); });
       t.prepend(icon(id === 'cases' ? 'folder' : id === 'activity' ? 'file' : 'lock'));tabs.append(t);
     }
+    tabs.addEventListener('keydown', e => {
+      const buttons = [...tabs.querySelectorAll('.sk-tab')];
+      const index = buttons.indexOf(document.activeElement);
+      if (index < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault();
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : (index + (e.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+      buttons[next].click(); buttons[next].focus();
+    });
 
     async function refresh(quiet) {
+      ui.loading = true;
+      if (!ui.data) draw();
       const data = await getSekki();
       if (!body.isConnected) return;
+      ui.loading = false; ui.loadError = !data;
       if (!data) { if (!quiet) say('Sekki is not reachable right now.', true); ui.data = ui.data || null; }
       else ui.data = data;
       // A refresh never wipes a confirmation the owner is reading; only the status strip updates then.
@@ -141,7 +148,9 @@
       if (!open.length) sevs.append(pill('no open cases', 'state', 'resolved'));
       posture.append(sevs);
       const checks = el('div', 'sk-checks');
-      checks.append(el('span', 'sk-k', 'Checks'), el('span', null, 'Last ' + clock(d.at) + ' \u00b7 next ' + clock(d.next)));
+      const checkTimes = el('div', 'sk-check-times');
+      checkTimes.append(el('span', null, 'Last ' + clock(d.at)), el('span', null, 'Next ' + clock(d.next)));
+      checks.append(el('span', 'sk-k', 'Checks'), checkTimes);
       const run = el('button', 'sk-btn', ui.waitCheck ? 'Checking\u2026' : 'Run check now'); run.type = 'button'; run.disabled = !!ui.waitCheck;
       run.addEventListener('click', async () => {
         const out = await postSekki('check');
@@ -177,7 +186,7 @@
         b.addEventListener('click', () => { ui.selected = c.case_id; draw(); if (matchMedia('(max-width: 979px)').matches) wrap.querySelector('.sk-inspect')?.scrollIntoView({block: 'start'}); });
         return b;
       };
-      queue.append(el('h4', 'sk-h', open.length ? 'Open \u00b7 ' + open.length : 'No open cases'));
+      queue.append(el('h4', 'sk-h', open.length ? 'Open \u00b7 ' + open.length : 'No open cases'), el('p', 'sk-queue-help', 'Highest priority first'));
       open.forEach(c => queue.append(row(c)));
       if (!open.length) queue.append(el('p', 'sk-empty', 'No open cases are recorded. Source availability is shown above; an empty queue is not proof the server is secure.'));
       if (done.length) {
@@ -223,7 +232,13 @@
         const li = el('li'); li.dataset.status = f.status;
         const top = el('div', 'sk-f-top'); top.append(el('span', 'sk-f-title', f.title), pill(f.severity, 'sev', f.severity));
         if (f.status !== 'new') top.append(pill(f.status === 'noise' ? 'expected' : f.status, 'state', f.status));
-        li.append(top, el('p', 'sk-dim', f.description)); list.append(li);
+        li.append(top, el('p', 'sk-dim', f.description));
+        if (f.evidence && Object.keys(f.evidence).length) {
+          const evidence = el('details', 'sk-evidence');
+          evidence.append(el('summary', null, 'View evidence'), el('pre', 'sk-cmd', JSON.stringify(f.evidence, null, 2)));
+          li.append(evidence);
+        }
+        list.append(li);
       });
       ft.append(list); s.append(ft);
       const t = c.triage, tb = el('div', 'sk-block sk-triage');
@@ -395,6 +410,8 @@
       drawTimes();
       const add = el('div', 'sk-actions');
       const input = el('input', 'sk-input sk-timeinput'); input.type = 'text'; input.value = '9:00am'; input.placeholder = '8:00pm'; input.maxLength = 8; input.setAttribute('aria-label', 'Check time in your time');
+      input.id = 'sk-check-time';
+      const timeLabel = el('label', 'sk-time-label', 'Add a check time'); timeLabel.htmlFor = input.id;
       const addb = el('button', 'sk-btn', 'Add time'); addb.type = 'button';
       addb.addEventListener('click', () => { if (!input.value) return; const u = localToUtc(input.value); if (!u) return say('Use a time like 8:00pm or 6:30am.', true); if (!times.includes(u) && times.length < 8) times.push(u); drawTimes(); });
       const save = el('button', 'sk-btn sk-btn-primary', 'Save check times'); save.type = 'button';
@@ -403,7 +420,7 @@
         save.disabled = true; const out = await postSekki('schedule', {times}); save.disabled = false;
         say(out.ok ? 'Check times saved.' : 'Not saved: ' + (out.error || 'unknown error'), !out.ok); refresh(true);
       });
-      add.append(input, addb, save);
+      add.append(timeLabel, input, addb, save);
       sch.append(el('p', 'sk-dim', 'Times in your time zone (' + tz() + '). Up to 8 a day. Urgent-alert delivery is a separate integration; a saved schedule does not verify message delivery.'), chips, add);
       const nb = el('section', 'sk-block'); nb.append(el('h4', 'sk-h', 'Notes and memory'));
       nb.append(el('p', null, 'Case notes are written under Security/Sekki; phone synchronization is a separate service and is not verified here. Edit Security/Sekki/Baseline to tell Sekki what is normal (expected ports and services). Pressing \u201cExpected\u201d on a finding updates that note and teaches Assimilis memory.'));
@@ -435,8 +452,26 @@
 
     function draw() {
       const d = ui.data;
-      tabs.querySelectorAll('.sk-tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === ui.tab)));
-      if (!d) { strip.replaceChildren(); pane.replaceChildren(el('p', 'sk-empty sk-bad', 'Sekki is not reachable right now. Try again in a moment.')); return; }
+      tabs.querySelectorAll('.sk-tab').forEach(t => {
+        const active = t.dataset.tab === ui.tab;
+        t.setAttribute('aria-selected', String(active)); t.tabIndex = active ? 0 : -1;
+      });
+      pane.setAttribute('aria-labelledby', 'sk-tab-' + ui.tab);
+      pane.setAttribute('aria-busy', String(!!ui.loading));
+      connection.hidden = !(ui.loadError && d);
+      connection.textContent = connection.hidden ? '' : 'Connection lost. Showing the last received data; it may be out of date.';
+      if (!d) {
+        strip.replaceChildren();
+        if (ui.loading) {
+          const loading = el('p', 'sk-empty', 'Loading cases and security status\u2026'); loading.setAttribute('role', 'status');
+          pane.replaceChildren(loading);
+        } else {
+          const retry = el('button', 'sk-btn', 'Try again'); retry.type = 'button'; retry.dataset.skRetry = '';
+          retry.addEventListener('click', () => refresh());
+          pane.replaceChildren(el('p', 'sk-empty sk-bad', 'Sekki is not reachable right now. Your security settings have not changed.'), retry);
+        }
+        return;
+      }
       if (!d.engine) {
         strip.replaceChildren(); const list = el('ul', 'sk-findings'); (d.found || []).forEach(f => list.append(el('li', null, f)));
         pane.replaceChildren(el('p', 'sk-bad', 'The Sekki engine is not installed here; showing the plain check.'), list); return;
