@@ -22,7 +22,8 @@ No provider, account, authorization or outbound automation settings change.
 - Real Chromium against a separate credential-free WebUI server: desktop Send
   click at 1280px and Enter at 390px each POST the exact message once, receive
   HTTP 200 from chat/start and produce no uncaught page errors. The fixture has
-  no inference agent; this verifies browser-to-server submission, not generation.
+  no configured inference provider; its stream fails with ProviderNotConfiguredError.
+  This verifies browser-to-server submission, not generation.
 - Running owner WebUI static messages.js matches the corrected source bytes.
 - Signed-in public inference remains unverified: the browser redirects to sign-in
   and no matching saved dashboard login is available. Authentication was not
