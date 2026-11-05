@@ -2,6 +2,12 @@
 
 ## Shipped scope
 
+The God’s Red Eye frontend now uses the main Assimilis dashboard design system
+with visible Tools / Terminal / Assimilis panes, a real PTY, and a center view
+picker. Case/worker APIs are retained. See
+[`webui/docs/chappa-workspace.md`](../../../webui/docs/chappa-workspace.md) for
+the replacement frontend, per-case session ownership and verification boundaries.
+
 This adds the owner-only Nose workflow to the existing Chappa UI: saved authorization cases, exact target scope, manual single/batch starts, JPEG/PNG uploads, source progress/results, cancellation, revocation, persistent history and JSON report export. Creating or opening a case does not start a lookup. A declaration/reference is retained, not independently certified as legal permission. Malgent is unchanged and excluded from this release.
 
 The geographic case viewer is a **clean CesiumJS adapter**, not the complete legacy God's Eye application. It uses the verified official Cesium 1.138.0 distribution and public-domain Natural Earth country boundaries. Evidence-backed photo EXIF coordinates render on a real interactive 3D globe, with source and metadata limitations. No coordinates are generated for unlocated entities. No restricted legacy data, third-party models, satellite imagery, provider feeds, CCTV or aircraft/ship tracking are included. Data/provider terms must be reviewed before adding any of those layers.

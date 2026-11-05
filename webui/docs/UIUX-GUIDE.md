@@ -30,6 +30,11 @@ justifies a different interaction model.
 
 ## Core feeling: calm developer console
 
+Chappa’s God’s Red Eye workspace adapts this same dashboard into a tool browser,
+real terminal and Assimilis chat. Its center view picker changes evidence and
+visualizations while retaining the terminal and conversation. See
+[`chappa-workspace.md`](chappa-workspace.md) for interaction and state ownership.
+
 The main artifact is the conversation. Tool calls, thinking traces, context
 compaction records, token usage, runtime status, and other internals are useful,
 but they are transcript metadata. They should sit below user and assistant prose

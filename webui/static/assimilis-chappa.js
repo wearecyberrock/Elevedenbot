@@ -649,14 +649,16 @@
     view.append(el('span', 'as-chappa-tag', side.tag), title, body);
     nav(state, side);
     if (side.id === 'osint') {
-      body.append(
-        el('p', 'gre-intro', 'Nose investigation + God’s Eye geographic evidence, together in one permission-scoped case.'),
-        el('p', 'as-chappa-note', 'Authorized investigations: yourself, your business, or a client with recorded written permission. No case, no lookup. Geographic pins come only from evidence; this is not a location tracker.'));
+      view.replaceChildren(body);
+      view.removeAttribute('aria-labelledby');
+      view.setAttribute('aria-label', 'God’s Red Eye workspace');
       if (window.AssimilisChappaOSINT) state.stopOSINT = window.AssimilisChappaOSINT.mount(body);
-      else body.append(el('p', 'as-chappa-warn', 'Investigation module unavailable. Refresh the workspace.'));
-      const topology = el('a', 'sk-btn sk-open-topology', 'Open live infrastructure graph');
-      topology.href = new URL('live-map', document.baseURI).href; topology.target = '_blank'; topology.rel = 'noopener noreferrer';
-      body.append(topology, el('p', 'as-chappa-note', 'Shows measured service state and source-reviewed communication paths. No guessed coordinates or invented geolocated findings.'));
+      else {
+        body.append(el('p', 'as-chappa-warn', 'Investigation module unavailable. Refresh the workspace.'));
+        const topology = el('a', 'sk-btn sk-open-topology', 'Open live infrastructure graph');
+        topology.href = new URL('live-map', document.baseURI).href; topology.target = '_blank'; topology.rel = 'noopener noreferrer';
+        body.append(topology, el('p', 'as-chappa-note', 'Shows measured service state and source-reviewed communication paths. No guessed coordinates or invented geolocated findings.'));
+      }
     } else if (side.id === 'blue') {
       blueDetail(body, view);
     }

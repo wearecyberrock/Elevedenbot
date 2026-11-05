@@ -1,6 +1,6 @@
 // Assimilis Chappa mode: animated title, three sides, honest states, Sekki cases with owner-approved fixes.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const puppeteer=require('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer');
+const puppeteer=require(process.env.CHAPPA_PUPPETEER||'puppeteer-core');
 const stat=path.resolve(__dirname,'../static');
 const CASES=[
  {case_id:'SK-0001',title:'Firewall is off',status:'in_progress',priority:'high',category:'firewall',mitre:[{id:'T1562.004',name:'Disable or Modify System Firewall',tactic:'Defense Evasion'}],
@@ -15,7 +15,7 @@ const REQUESTS=[{id:2,text:'Who signed in over SSH today?',source:'whatsapp',mod
 const ABILITIES=[{id:'watch_tls',name:'Certificate watch',group:'sensors',desc:'Read own TLS',live:true,on:true},{id:'feeds',name:'External feeds',group:'intel',desc:'Optional',live:false,on:false,needs:'Not connected'}];
 const LIVE={abilities:ABILITIES,available:true,at:'2026-11-03T17:00:07Z',found:['The firewall (UFW) is off.'],next:'2026-11-04T02:00:00+00:00',engine:true,cases:CASES,tools_mode:'limited',control_until:null,model:{name:'gpt-6.1-sol',provider:'openai-codex'},schedule:['02:00','12:00','17:00'],requests:REQUESTS};
 async function fixture({reduced=false,sekki=LIVE,width=1280,shell=false,light=false,nose=null}={},fn){
- const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader']});
+ const browser=await puppeteer.launch({headless:true,executablePath:process.env.CHAPPA_CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader']});
  try{
   const page=await browser.newPage();await page.setViewport({width,height:800});
   if(reduced)await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
@@ -49,28 +49,27 @@ const MAP_CASE={id:'map-fixture',title:'Synthetic map fixture',purpose:'self',pe
 const mapEntity=(id,lat,lon,sourceId='source')=>({id,type:'file',geo:{lat,lon,sourceId,approximate:false}});
 const MAP_JOB={id:'map-job',caseId:MAP_CASE.id,status:'completed',createdAt:MAP_CASE.createdAt,target:{kind:'file',value:'fixture.jpg'},result:{summary:'Synthetic fixture',findings:[],sources:[{id:'source',status:'completed'}],entities:[mapEntity('valid',18,-77),mapEntity('invalid',91,0),mapEntity('unverified',0,0,'missing')]}};
 const mapData=jobs=>({ok:true,available:true,cases:[MAP_CASE],jobs});
-const openMap=async page=>{await open(page);await page.click('.as-chappa-card[data-side=osint]');await page.waitForFunction(()=>document.querySelector('[data-case-select]')?.value==='map-fixture');await page.click('[data-open-globe]');await page.waitForSelector('[data-globe-ready=true]',{timeout:30000});};
+const openMap=async page=>{await open(page);await page.click('.as-chappa-card[data-side=osint]');await page.waitForFunction(()=>document.querySelector('[data-case-select]')?.value==='map-fixture');await page.select('[data-workspace-view]','map');await page.waitForSelector('[data-globe-ready=true]',{timeout:30000});};
 
 test('Map legend and globe count only finite in-range evidence from completed sources',()=>fixture({reduced:true,nose:mapData([MAP_JOB])},async(page,calls)=>{
  await openMap(page);
- assert.equal(await page.$eval('.gre-map-legend>strong',e=>e.textContent),'1 evidence-backed location');
+ assert.equal(await page.$eval('.cw-map-legend>strong',e=>e.textContent),'1 evidence-backed location');
  assert.equal(await page.$eval('[data-globe-ready]',e=>e.dataset.pinCount),'1');
- assert.match(await page.$eval('.gre-map-head',e=>e.textContent),/Offline.*No live tracking/s);
+ assert.match(await page.$eval('.cw-result-head',e=>e.textContent),/offline.*no live tracking/s);
  assert.equal(calls.some(c=>/\/(scan|investigate|investigateMany|batch) POST/.test(c)),false);
 }));
 
 test('Map credits remain visible and keyboard controls operate the actual offline globe on phone',()=>fixture({reduced:true,width:390,nose:mapData([MAP_JOB])},async(page,calls)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await openMap(page);
  assert.equal(await page.$eval('.gre-globe-credits',e=>getComputedStyle(e).display==='none'),false,'Cesium attribution is not suppressed');
- assert.match(await page.$eval('.os-viewer',e=>e.innerText),/CesiumJS.*Natural Earth/s);
+ assert.match(await page.$eval('.cw-map',e=>e.innerText),/CesiumJS.*Natural Earth/s);
  await page.focus('[data-map-zoom=in]');await page.keyboard.press('Enter');
  await page.focus('[data-map-reset]');await page.keyboard.press('Enter');
- await page.focus('.gre-location summary');await page.keyboard.press('Enter');
- assert.match(await page.$eval('.gre-location',e=>e.innerText),/18.0000, -77.0000.*Editable file claim/);
- assert.equal(await page.$eval('.gre-panel:not([hidden])',e=>e.scrollWidth<=e.clientWidth+1),true);
+ assert.match(await page.$eval('.cw-map-legend',e=>e.innerText),/18.0000, -77.0000.*Editable file claim/);
+ assert.equal(await page.$eval('[data-workspace-result]',e=>e.scrollWidth<=e.clientWidth+1),true);
  assert.equal(await page.$$eval('.gre-map-controls button',es=>es.every(e=>e.getBoundingClientRect().height>=44)),true);
- await page.focus('[data-gre-tab=map]');await page.keyboard.press('Home');
- assert.equal(await page.evaluate(()=>document.activeElement.dataset.greTab),'investigate');
+ await page.select('[data-workspace-view]','terminal');
+ assert.equal(await page.$eval('[data-workspace-view]',e=>e.value),'terminal');
  assert.equal(await page.$('.os-globe'),null,'leaving Explore disposes the globe');
  assert.equal(calls.some(c=>/\/(scan|investigate|investigateMany|batch) POST/.test(c)),false);
  assert.deepEqual(errors,[]);
@@ -78,9 +77,9 @@ test('Map credits remain visible and keyboard controls operate the actual offlin
 
 test('Empty maps explain missing evidence and keep Operate primary without lookups on open',()=>fixture({reduced:true,width:375,nose:mapData([])},async(page,calls)=>{
  await openMap(page);
- assert.deepEqual(await page.$$eval('.gre-tabs button',es=>es.map(e=>e.textContent)),['Investigate','Evidence','God’s Eye','Case access']);
+ assert.deepEqual(await page.$$eval('[data-workspace-view] option',es=>es.map(e=>e.value)),['terminal','relationships','evidence','charts','map','history','case']);
  assert.equal(await page.$eval('[data-globe-ready]',e=>e.dataset.pinCount),'0');
- assert.match(await page.$eval('.gre-map-legend',e=>e.textContent),/No saved lookups.*Return to Investigate/s);
+ assert.match(await page.$eval('.cw-map-legend',e=>e.textContent),/No saved location evidence/);
  assert.equal(posts(calls).every(c=>c.includes('/report POST')),true,'only existing saved-report reads use POST');
  await page.keyboard.press('Escape');assert.equal(await page.$eval('#msg',e=>e.value),'Preserved draft');
 }));
@@ -89,12 +88,12 @@ test('Boundary failure keeps the evidence list and attribution, then Refresh rec
  const nose=mapData([MAP_JOB]);nose.boundaryFailure=true;
  return fixture({reduced:true,nose},async(page,calls)=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await open(page);await page.click('.as-chappa-card[data-side=osint]');await page.waitForFunction(()=>document.querySelector('[data-case-select]')?.value==='map-fixture');await page.click('[data-open-globe]');
+  await open(page);await page.click('.as-chappa-card[data-side=osint]');await page.waitForFunction(()=>document.querySelector('[data-case-select]')?.value==='map-fixture');await page.select('[data-workspace-view]','map');
   await page.waitForFunction(()=>/3D view unavailable/.test(document.querySelector('[data-globe-status]')?.textContent));
   assert.equal(await page.$('.os-globe'),null);
-  assert.match(await page.$eval('.os-viewer',e=>e.innerText),/Results and JSON export remain available.*CesiumJS.*Natural Earth/s);
-  assert.equal(await page.$eval('.gre-map-legend>strong',e=>e.textContent),'1 evidence-backed location');
-  nose.boundaryFailure=false;await page.click('.gre-map-head button');await page.waitForSelector('[data-globe-ready=true]',{timeout:30000});
+  assert.match(await page.$eval('.cw-map',e=>e.innerText),/Results and JSON export remain available.*CesiumJS.*Natural Earth/s);
+  assert.equal(await page.$eval('.cw-map-legend>strong',e=>e.textContent),'1 evidence-backed location');
+  nose.boundaryFailure=false;await page.click('[data-map-refresh]');await page.waitForSelector('[data-globe-ready=true]',{timeout:30000});
   assert.equal(await page.$eval('[data-globe-ready]',e=>e.dataset.pinCount),'1');
   assert.equal(posts(calls).every(c=>c.includes('/report POST')),true);assert.deepEqual(errors,[]);
  });
@@ -410,10 +409,10 @@ test('Blue says plainly when Sekki is unreachable',()=>fixture({sekki:null},asyn
  await page.waitForFunction(()=>/not reachable/.test(document.querySelector('.as-chappa-detail').textContent));
 }));
 
-test('OSINT exposes authorization requirements and distinguishes the infrastructure graph',()=>fixture({},async page=>{
+test('Missing OSINT module is reported and the separate infrastructure graph remains reachable',()=>fixture({},async page=>{
  await open(page);await page.click('.as-chappa-osint');
  const text=await page.$eval('.as-chappa-detail',e=>e.textContent);
- assert.match(text,/Nose/);assert.match(text,/God’s Eye/);assert.match(text,/Authorized investigations/i);assert.match(text,/No case, no lookup/);
+ assert.match(text,/Investigation module unavailable/);
  assert.equal(await page.$eval('.sk-open-topology',e=>e.getAttribute('href')),'https://chappa.test/assimilis/live-map');
  assert.equal(await page.$eval('.sk-open-topology',e=>e.rel),'noopener noreferrer');
 }));
