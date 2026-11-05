@@ -276,6 +276,8 @@ class NoseService {
       slot = { controller };
     this.active.set(job.id, slot);
     job.status = "running";
+    job.executionMode = "per-target-process";
+    job.terminalOutput = {stdout: "", stderr: "", exitCode: null, truncated: false};
     job.startedAt = new Date().toISOString();
     job.progress.phase = "collecting";
     job.modules[0].status = "running";
@@ -312,6 +314,10 @@ class NoseService {
               job.progress.receivedBytes + Math.max(0, Number(p.bytes) || 0),
             );
             if (typeof p.chunk === "string") {
+              const field=p.stream === "stderr" ? "stderr" : "stdout";
+              const output=job.terminalOutput[field]+p.chunk;
+              job.terminalOutput.truncated ||= output.length>16000;
+              job.terminalOutput[field]=output.slice(-16000);
               if (p.stream === "stdout")
                 stdoutPartial = boundedText(
                   stdoutPartial + p.chunk,
@@ -345,6 +351,7 @@ class NoseService {
           output?.stderr,
           Math.min(16000, this.maxOutputBytes),
         );
+      job.terminalOutput = {stdout: String(output?.rawStdout ?? stdout).slice(-16000), stderr: stderr.slice(-8000), exitCode: output?.exitCode ?? null, truncated: !!output?.outputTruncated || String(output?.rawStdout ?? stdout).length>16000};
       const artifact = {
         schemaVersion: SCHEMA_VERSION,
         scanId: job.id,

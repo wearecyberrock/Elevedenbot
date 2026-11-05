@@ -1,0 +1,25 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),{fixture}=require('./chappa_workspace_fixture.cjs');
+for(const width of [1440,1024,390,320])test(`One top navbar and expandable tool details at ${width}px`,()=>fixture(async(page,{calls})=>{
+ const nav=page.locator('.as-chappa-nav');
+ for(const selector of ['[data-workspace-view]','[data-case-select]','[data-new-case]'])assert.equal(await nav.locator(selector).count(),1,'workspace controls belong in the single navbar');
+ assert.equal(await page.locator('.cw-workspace>.cw-topbar').count(),0,'no second header');
+ const bounds=await nav.boundingBox();assert.ok(bounds.height<=48,`one compact row: ${bounds.height}`);
+ assert.equal(await nav.evaluate(e=>e.scrollWidth<=e.clientWidth+1),true);
+ await nav.locator('[data-new-case]').click();
+ assert.equal(await page.getByRole('dialog',{name:'New investigation',exact:true}).evaluate(e=>e.open),true);
+ await page.getByRole('dialog',{name:'New investigation',exact:true}).getByRole('button',{name:'Cancel',exact:true}).click();
+ if(width<500)await page.locator('[data-mobile-panel=tools]').click();
+ assert.equal(await page.locator('.cw-tools>[data-tool-inspector]').count(),0,'details reserve no sidebar space');
+ const expand=page.locator('[data-tool-expand=subfinder]');await expand.click();
+ const popup=page.locator('[data-tool-details]');assert.equal(await popup.evaluate(e=>e.open),true);
+ assert.match(await popup.innerText(),/Subfinder.*fixture.*MIT/s);
+ await page.keyboard.press('Escape');assert.equal(await popup.evaluate(e=>e.open),false);
+ assert.equal(await expand.evaluate(e=>e===document.activeElement),true,'focus returns to expand icon');
+ assert.ok(await page.locator('.cw-workspace').isVisible());
+ await expand.click();await popup.getByRole('button',{name:'Close tool details'}).click();assert.equal(await popup.evaluate(e=>e.open),false);
+ assert.equal(calls.filter(c=>c.path==='/api/terminal/input').length,0,'viewing details does not execute commands');
+ if(width<500)await page.locator('[data-mobile-panel=main]').click();
+ console.log(JSON.stringify({width,navHeight:bounds.height}));
+ await page.screenshot({path:process.env.TMPDIR+`/chappa-single-bar-${width}.png`});
+},{width,height:900}));

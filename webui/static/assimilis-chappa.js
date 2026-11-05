@@ -614,7 +614,18 @@
         (state.pop.querySelector('.as-chappa-card[data-side="' + (state.side || {}).id + '"]')
           || state.pop.querySelector('.as-chappa-card:not(:disabled)'))?.focus();
       });
+      const menu = state.navMenu = el('details', 'as-chappa-appmenu');
+      const trigger = state.navTrigger = el('summary', 'as-chappa-apptrigger');
+      trigger.setAttribute('aria-label', 'Switch Chappa application');
       const seg = el('div', 'as-chappa-switch'); seg.setAttribute('role', 'tablist');
+      seg.setAttribute('aria-label', 'Chappa applications');
+      menu.append(trigger, seg);
+      state.pop.addEventListener('click', e => { if (!menu.contains(e.target)) menu.open = false; });
+      state.pop.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && menu.open) {
+          e.preventDefault(); e.stopPropagation(); menu.open = false; trigger.focus();
+        }
+      }, true);
       state.navTabs = {};
       for (const s2 of SIDES) {
         const t = el('button', 'as-chappa-switchbtn as-chappa-' + s2.id); t.type = 'button';
@@ -627,9 +638,11 @@
       const exit = el('button', 'as-chappa-navexit', 'Exit'); exit.type = 'button';
       exit.setAttribute('aria-label', 'Exit Chappa mode');
       exit.addEventListener('click', close);
-      bar.append(home, seg, exit);
+      bar.append(home, menu, exit);
     }
     state.side = side;
+    state.navMenu.open = false;
+    state.navTrigger.replaceChildren(mark(side.id), el('span', null, side.name), el('span', 'as-chappa-chevron', '▾'));
     for (const id in state.navTabs) state.navTabs[id].setAttribute('aria-selected', String(id === side.id));
     if (!state.navMounted) { state.area.prepend(bar); state.navMounted = true; }
     return bar;
@@ -649,24 +662,26 @@
     view.append(el('span', 'as-chappa-tag', side.tag), title, body);
     nav(state, side);
     if (side.id === 'osint') {
-      body.append(
-        el('p', 'gre-intro', 'Nose investigation + God’s Eye geographic evidence, together in one permission-scoped case.'),
-        el('p', 'as-chappa-note', 'Authorized investigations: yourself, your business, or a client with recorded written permission. No case, no lookup. Geographic pins come only from evidence; this is not a location tracker.'));
-      if (window.AssimilisChappaOSINT) state.stopOSINT = window.AssimilisChappaOSINT.mount(body);
-      else body.append(el('p', 'as-chappa-warn', 'Investigation module unavailable. Refresh the workspace.'));
-      const topology = el('a', 'sk-btn sk-open-topology', 'Open live infrastructure graph');
-      topology.href = new URL('live-map', document.baseURI).href; topology.target = '_blank'; topology.rel = 'noopener noreferrer';
-      body.append(topology, el('p', 'as-chappa-note', 'Shows measured service state and source-reviewed communication paths. No guessed coordinates or invented geolocated findings.'));
+      view.replaceChildren(body);
+      view.removeAttribute('aria-labelledby');
+      view.setAttribute('aria-label', 'God’s Red Eye workspace');
+      if (window.AssimilisChappaOSINT) state.stopOSINT = window.AssimilisChappaOSINT.mount(body, {navigation: state.nav});
+      else {
+        body.append(el('p', 'as-chappa-warn', 'Investigation module unavailable. Refresh the workspace.'));
+        const topology = el('a', 'sk-btn sk-open-topology', 'Open live infrastructure graph');
+        topology.href = new URL('live-map', document.baseURI).href; topology.target = '_blank'; topology.rel = 'noopener noreferrer';
+        body.append(topology, el('p', 'as-chappa-note', 'Shows measured service state and source-reviewed communication paths. No guessed coordinates or invented geolocated findings.'));
+      }
     } else if (side.id === 'blue') {
       blueDetail(body, view);
     }
     state.area.append(view);
-    state.navTabs?.[side.id]?.focus();
+    state.navTrigger?.focus();
   }
 
   function close() {
     const state = current; if (!state) return;
-    current = null; state.stopOSINT?.(); state.stop(); state.pop.close(); state.pop.remove();
+    current = null; state.stopOSINT?.(); state.stopMatrix?.(); state.stop(); state.pop.close(); state.pop.remove();
     state.opener?.focus?.();
   }
 
@@ -674,6 +689,8 @@
     if (current) { current.pop.focus(); return current.pop; }
     const pop = el('dialog', 'as-chappa'); pop.setAttribute('aria-label', 'Chappa mode');
     const frame = el('div', 'as-chappa-frame');
+    const matrixCanvas = el('canvas', 'as-chappa-matrix-canvas');
+    matrixCanvas.id = 'matrix-canvas';
     // Cinematic entrance: "CHAPPA MODE" decodes, then three cards (OSINT / Blue / Red) rise in.
     // Nothing is entered until a side is chosen, so the intro is a real moment, not a flashed splash.
     const stage = el('div', 'as-chappa-stage');
@@ -687,10 +704,42 @@
     stage.append(brand, title, el('p', 'as-chappa-sub', 'Choose a side'), grid, exit);
     const area = el('main', 'as-chappa-workarea');
     frame.append(stage, area);
-    pop.append(el('div', 'as-chappa-scan'), frame);
+    pop.append(el('div', 'as-chappa-scan'), matrixCanvas, frame);
     document.body.append(pop);
-    const state = {pop, stage, area, opener: anchor || document.activeElement, stop: () => {}};
+    const state = {pop, stage, area, opener: anchor || document.activeElement, stop: () => {}, stopMatrix: () => {}};
     current = state;
+    if (!reduced()) {
+      const ctx = matrixCanvas.getContext('2d');
+      const fontSize = 14;
+      let cols = 0, drops = [];
+      const resizeMatrix = () => {
+        matrixCanvas.width = pop.clientWidth || window.innerWidth;
+        matrixCanvas.height = pop.clientHeight || window.innerHeight;
+        cols = Math.max(1, Math.floor(matrixCanvas.width / fontSize));
+        drops = Array(cols).fill(1);
+      };
+      resizeMatrix();
+      window.addEventListener('resize', resizeMatrix);
+      const matrixTimer = setInterval(() => {
+        if (!matrixCanvas.isConnected) return;
+        ctx.fillStyle = 'rgba(7, 4, 10, 0.16)';
+        ctx.fillRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+        ctx.fillStyle = '#ff1f3d';
+        ctx.font = fontSize + 'px ui-monospace, Menlo, Consolas, monospace';
+        for (let i = 0; i < drops.length; i++) {
+          const char = Math.random() > 0.5 ? '1' : '0';
+          ctx.fillText(char, i * fontSize, drops[i] * fontSize);
+          if (drops[i] * fontSize > matrixCanvas.height && Math.random() > 0.975) {
+            drops[i] = 0;
+          }
+          drops[i]++;
+        }
+      }, 45);
+      state.stopMatrix = () => {
+        clearInterval(matrixTimer);
+        window.removeEventListener('resize', resizeMatrix);
+      };
+    }
     for (const side of SIDES) grid.append(card(side, s => detail(state, s)));
     exit.addEventListener('click', close);
     pop.addEventListener('cancel', e => { e.preventDefault(); close(); });

@@ -1,0 +1,50 @@
+{
+  "version": "1.0.0",
+  "runtime": "/opt/assimilis/components/chappa-tools/current",
+  "sources": {
+    "subfinder": {
+      "version": "2.17.0",
+      "commit": "c97f25802892093060f0fc424bfc3f39e273693a",
+      "source": "https://github.com/projectdiscovery/subfinder",
+      "license": "MIT",
+      "archive_sha256": "a39c3e5c7a26ef3c430915c4d6cbf7716a00f26769a75e9405aba796142eba37"
+    },
+    "sherlock": {
+      "version": "0.16.2",
+      "commit": "a38ba54fda799cd786a2ab67a50143e1a63169e6",
+      "source": "https://github.com/sherlock-project/sherlock",
+      "license": "MIT",
+      "adaptations": [
+        "Lazy optional pandas XLSX import",
+        "Use stdlib tomllib instead of separate tomli"
+      ]
+    },
+    "requests-futures": {
+      "version": "1.0.2",
+      "license": "Apache-2.0",
+      "wheel_sha256": "a3534af7c2bf670cd7aa730716e9e7d4386497554f87792be7514063b8912897"
+    }
+  },
+  "files": {
+    "SHERLOCK-LICENSE": "53873dd0c41a38676a1be819b10d5ae45f319d033c92723d77c85fdda587b88f",
+    "SUBFINDER-LICENSE": "cbcdaab87df3175107aa28915bd253cebdd618a49c9ac5d6c669c0b1cbebcacb",
+    "subfinder": "bf4ad8590702b0bb92be9b3be185f96a230b047c9b97f2831cf8914344f0b15a",
+    "vendor/pyproject.toml": "a130a3f030543e4830ed5d1c3c5ee3b12a706cb7fdcfea53216354e87c5efca5",
+    "vendor/requests_futures-1.0.2.dist-info/top_level.txt": "c36e5ec675fb495f5a22dac48581b0bfd25253122719d338cd38e3feefae7b46",
+    "vendor/requests_futures-1.0.2.dist-info/WHEEL": "d153540d6409cdf45a8582379de021cf65156d10adceda4de5d3c7006be61977",
+    "vendor/requests_futures-1.0.2.dist-info/LICENSE": "447bc9654d46e2b301eac16686b3730645846717f5a5ff400b177b28245b408d",
+    "vendor/requests_futures-1.0.2.dist-info/METADATA": "f75ed601fae26afb2fb3b258597e750ba114333284fe3f60d68c947e3e1c5f7b",
+    "vendor/requests_futures-1.0.2.dist-info/RECORD": "433e9fc893742dbfe76c80365035dd8de0918cca5b82c6d458f1a26533a5a5c7",
+    "vendor/requests_futures/__init__.py": "85411c5951ddffd5bd62669ad145fcb9b544a93ec7432538b289511a99f96acc",
+    "vendor/requests_futures/sessions.py": "af1dee9309cd36cb307c1be4493898983f147680014436b0d7769f1eb360de12",
+    "vendor/sherlock_project/sherlock.py": "d494a02f7475a90f03df48a9ae9650c56d46c8b6d6bece73487bae3a3f664816",
+    "vendor/sherlock_project/notify.py": "ad99be36eb42669bdcff782d436642ade9e82ea358980d8d1e9921a1316f0f01",
+    "vendor/sherlock_project/sites.py": "d795de649277c4fab2e6e5ca1027d7b676c78c4f00b541b1f00e58a5a33fdf42",
+    "vendor/sherlock_project/__init__.py": "2c2bbb945465e6b019b1ec1d626e18cfc7949a3a213e422dbba26473c9e0966b",
+    "vendor/sherlock_project/__main__.py": "9d39f057afd8727006e7d314a66fc21532810147521d3f52b1733ff76b9ee4ac",
+    "vendor/sherlock_project/py.typed": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vendor/sherlock_project/result.py": "04cf794bb667b94443957cb1e56030024647253523685374f39bfa7595c14cd3",
+    "vendor/sherlock_project/resources/data.json": "3fdfc6694c5cd99798881215554b09e617c6d5284a6219fae309882566a9fb30",
+    "vendor/sherlock_project/resources/data.schema.json": "c3ade340b2ca78e1867a101e2a352569c01557ef64e21ecb32fbae7a68c30998"
+  }
+}

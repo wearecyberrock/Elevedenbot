@@ -7,11 +7,11 @@ const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 function atomic(file,data){const temp=file+'.tmp';fs.writeFileSync(temp,JSON.stringify(data),{mode:0o600});fs.renameSync(temp,file);}
 class Chappa{
- constructor({root=process.env.CHAPPA_STATE_DIR||'/var/lib/assimilis-chappa',executor}={}){
+ constructor({root=process.env.CHAPPA_STATE_DIR||'/var/lib/assimilis-chappa',executor,concurrency=4}={}){
   this.root=root;fs.mkdirSync(root,{recursive:true,mode:0o700});this.file=path.join(root,'cases.json');
   this.cases=fs.existsSync(this.file)?JSON.parse(fs.readFileSync(this.file,'utf8')):[];
   if(!Array.isArray(this.cases))throw new Error('Invalid case store; refusing to replace history.');
-  this.nose=new NoseService({root:path.join(root,'nose'),executor,concurrency:1,maxQueued:20,maxPerActor:20,maxRecords:200,maxOutputBytes:131072,
+  this.nose=new NoseService({root:path.join(root,'nose'),executor,concurrency:Math.max(1,Math.min(4,Number(concurrency)||4)),maxQueued:20,maxPerActor:20,maxRecords:200,maxOutputBytes:131072,
    caseExists:id=>this.cases.some(c=>c.id===id&&!c.revokedAt),
    resolveFile:value=>{const real=fs.realpathSync(value);const uploads=fs.realpathSync(path.join(root,'uploads'))+path.sep;if(!real.startsWith(uploads))throw fail('Invalid uploaded photo.');return real;}});
  }
@@ -71,7 +71,7 @@ class Chappa{
   try{this.save();}catch(e){throw e;}
   return {detected:detected.map(t=>({target:t.value,type:t.kind})),...this.batch({caseId:c.id,toolId:input.toolId||'nose',targets:detected.map(t=>({target:t.value,type:t.kind}))})};
  }
- batch(input={}){if(!Array.isArray(input.targets)||!input.targets.length||input.targets.length>20)throw fail('Choose 1–20 targets.');const checked=input.targets.map(t=>({...t,caseId:input.caseId,toolId:input.toolId||'nose',activeProbes:false}));if([...this.nose.jobs.values()].filter(j=>j.caseId===input.caseId).length+checked.length>100)throw fail('Case scan limit reached.',429);checked.forEach(t=>this.validate(t));const pending=[...this.nose.jobs.values()].filter(j=>['queued','running'].includes(j.status)).length;if(pending+checked.length>20||this.nose.jobs.size+checked.length>this.nose.maxRecords)throw fail('Investigation queue/storage limit reached.',429);return {scans:checked.map(t=>this.start(t))};}
+ batch(input={}){if(!Array.isArray(input.targets)||!input.targets.length||input.targets.length>20)throw fail('Choose 1–20 targets.');const checked=input.targets.map(t=>({...t,caseId:input.caseId,toolId:input.toolId||'nose',activeProbes:false}));if([...this.nose.jobs.values()].filter(j=>j.caseId===input.caseId).length+checked.length>100)throw fail('Case scan limit reached.',429);checked.forEach(t=>this.validate(t));const pending=[...this.nose.jobs.values()].filter(j=>['queued','running'].includes(j.status)).length;if(pending+checked.length>20||this.nose.jobs.size+checked.length>this.nose.maxRecords)throw fail('Investigation queue/storage limit reached.',429);const batchId=crypto.randomUUID();const scans=checked.map(t=>{const view=this.start(t),job=this.nose.jobs.get(view.id);job.batchId=batchId;job.executionMode='per-target-process';this.nose.persist(job);return this.job(view.id);});return {batchId,executionMode:'per-target-process',concurrency:this.nose.concurrency,scans};}
  upload(input={}){
   const c=this.getCase(input.caseId);if(c.revokedAt||!c.allowPhotos)throw fail('Photo uploads are not authorized for this case.',403);
   if(c.uploads.length>=20)throw fail('Photo limit reached.',429);
@@ -87,7 +87,7 @@ class Chappa{
  cancel(id){this.job(id);return this.nose.cancel('owner',id);}
  revoke(id){const c=this.getCase(id);c.revokedAt=new Date().toISOString();this.save();for(const j of this.nose.list('owner',{caseId:id,limit:100}))if(['queued','running'].includes(j.status))this.nose.cancel('owner',j.id);return structuredClone(c);}
  report(id){const c=this.getCase(id);return {schemaVersion:1,authorization:structuredClone(c),scans:this.nose.list('owner',{caseId:id,limit:100}),exportedAt:new Date().toISOString(),limitations:['Authorization is an owner-recorded declaration/reference, not independent legal verification.','Candidate links and file metadata are not proof of identity or live location.'],attribution:['Nose and Red Eye: Shakir / Assimilis.','CesiumJS: Cesium Contributors, Apache-2.0.','Country boundaries: Natural Earth, public domain.']};}
- overview(){return {available:true,tools:tools.listTools(),cases:structuredClone(this.cases),jobs:this.nose.list('owner',{limit:100}),limits:{batch:20,photos:20,photoBytes:2000000,concurrency:1},capabilities:require('./lib/chappa-bot/nose/schema').capabilities,activeProbes:false};}
+ overview(){const toolbox=require('./lib/toolbox-status.cjs').read();const runtime=tools.listTools().map(t=>({...t,installed:t.installed??t.available,ready:t.available,batchMode:'per-target-process'}));const metadata=require('./lib/toolbox-catalog.json');const catalog=require('./lib/catalog-status.cjs').inventory(runtime).map(r=>{const m=metadata.find(m=>m.key===r.key)||{},b=toolbox.catalog.find(b=>b.key===r.key);return {...r,kind:m.kind||'tool-or-menu',risk:m.risk||'standard',requirements:m.requirements||'See tool documentation.',hardwareRequired:!!m.hardwareRequired,sourceStatus:m.sourceStatus||'not-verified',toolboxInstalled:b?.installed??null,toolboxSourcePresent:!!b?.sourcePresent,manualMenuAvailable:toolbox.available&&b?.manualMenuAvailable===true,toolboxReason:b?.reason||toolbox.error,workerInstalled:r.installed,installed:r.installed===true||b?.installed===true,defaultParallel:m.defaultParallel||1};});return {available:true,toolbox:{available:toolbox.available,checkedAt:toolbox.checkedAt,error:toolbox.error},tools:runtime,catalog,cases:structuredClone(this.cases),jobs:this.nose.list('owner',{limit:100}),limits:{batch:20,photos:20,photoBytes:2000000,concurrency:this.nose.concurrency},capabilities:require('./lib/chappa-bot/nose/schema').capabilities,activeProbes:false};}
  close(){this.nose.close();}
 }
 module.exports={Chappa};

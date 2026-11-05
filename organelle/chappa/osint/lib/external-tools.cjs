@@ -14,7 +14,7 @@ function verifyRuntime(force=false){
  verifiedRoot=real;verifiedStats=signature;return real;
 }
 function listTools(){let reason='';try{verifyRuntime();}catch(e){reason='Runtime unavailable or changed; adapter remains disabled.';}
- return TOOLS.map(t=>({...t,available:t.id==='nose'||!reason,reason:t.id==='nose'?'':reason}));
+ return TOOLS.map(t=>{let installed=t.id==='nose';if(!installed)try{const rel=t.id==='subfinder'?'subfinder':'vendor/sherlock_project/sherlock.py';installed=fs.statSync(path.join(ROOT,rel)).isFile();}catch{}return {...t,installed,available:t.id==='nose'||!reason,reason:t.id==='nose'?'':reason};});
 }
 function validateTool(id='nose',target){
  const t=TOOLS.find(t=>t.id===id);if(!t)throw Error('Unknown OSINT tool.');
@@ -41,9 +41,9 @@ function execute(job,{signal,onProgress=()=>{}}={}){return new Promise((resolve,
  const home=fs.mkdtempSync(path.join(os.tmpdir(),'chappa-tool-')),p=plan(job.toolId,job.target,home,root);
  const child=spawn(p.binary,p.args,{shell:false,cwd:home,stdio:['ignore','pipe','pipe'],env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8',HOME:home,XDG_CONFIG_HOME:home,TMPDIR:home,PYTHONDONTWRITEBYTECODE:'1',PYTHONNOUSERSITE:'1'}});
  let stdout='',stderr='',total=0,limited=false,done=false;const stop=()=>child.kill('SIGKILL'),timer=setTimeout(stop,80000);signal?.addEventListener('abort',stop,{once:true});
- const finish=(error,code)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',stop);fs.rmSync(home,{recursive:true,force:true});if(error)return reject(error);if(job.toolId==='subfinder')stdout=JSON.stringify(normalizeSubfinder(job.target.value,stdout,stderr,code));resolve({stdout,stderr,exitCode:code,outputTruncated:limited});};
+ const finish=(error,code)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',stop);fs.rmSync(home,{recursive:true,force:true});if(error)return reject(error);const rawStdout=stdout;if(job.toolId==='subfinder')stdout=JSON.stringify(normalizeSubfinder(job.target.value,stdout,stderr,code));resolve({stdout,rawStdout,stderr,exitCode:code,outputTruncated:limited});};
  child.on('error',e=>finish(e));child.on('close',code=>finish(null,code));
- child.stdout.on('data',chunk=>{total+=chunk.length;if(total>131072){limited=true;stop();return;}stdout+=chunk.toString('utf8');onProgress({bytes:chunk.length,stream:'stdout'});});
- child.stderr.on('data',chunk=>{if(stderr.length<16000)stderr+=chunk.toString('utf8').slice(0,16000-stderr.length);});
+ child.stdout.on('data',chunk=>{total+=chunk.length;if(total>131072){limited=true;stop();return;}stdout+=chunk.toString('utf8');onProgress({bytes:chunk.length,stream:'stdout',chunk:chunk.toString('utf8')});});
+ child.stderr.on('data',chunk=>{onProgress({bytes:chunk.length,stream:'stderr',chunk:chunk.toString('utf8')});if(stderr.length<16000)stderr+=chunk.toString('utf8').slice(0,16000-stderr.length);});
  });}
 module.exports={listTools,validateTool,plan,normalizeSubfinder,execute,verifyRuntime};

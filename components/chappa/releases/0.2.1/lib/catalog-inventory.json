@@ -1,0 +1,1754 @@
+[
+  {
+    "key": "anonsurf.AnonymouslySurf",
+    "name": "Anonymously Surf",
+    "category": "Anonymously Hiding",
+    "description": "It automatically overwrites the RAM when the system shuts down and also changes your IP address.",
+    "executable": "anonsurf",
+    "adapterId": null
+  },
+  {
+    "key": "anonsurf.Multitor",
+    "name": "Multitor",
+    "category": "Anonymously Hiding",
+    "description": "How to stay in multi places at the same time.",
+    "executable": "multitor",
+    "adapterId": null
+  },
+  {
+    "key": "cat0.CatalogTool_2",
+    "name": "Tor + torsocks (SOCKS anonymity proxy)",
+    "category": "Anonymously Hiding",
+    "description": "The Tor daemon plus torsocks, which transparently pushes any single command through Tor's SOCKS proxy (default 127.0.0.1:9050).",
+    "executable": "torsocks",
+    "adapterId": null
+  },
+  {
+    "key": "cat0.CatalogTool_3",
+    "name": "proxychains-ng (chain traffic through proxies/Tor)",
+    "category": "Anonymously Hiding",
+    "description": "Forces a program's TCP connections through a chain of SOCKS/HTTP proxies (or Tor) defined in proxychains4.conf.",
+    "executable": "proxychains4",
+    "adapterId": null
+  },
+  {
+    "key": "cat0.CatalogTool_4",
+    "name": "Whonix \u2014 Anonymity & Tor OpSec (docs)",
+    "category": "Anonymously Hiding",
+    "description": "Practical, tool-agnostic guidance on staying anonymous with Tor: leak vectors, DNS/UDP pitfalls, and what Tor does and does not protect.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.NMAP",
+    "name": "Network Map (nmap)",
+    "category": "Information Gathering",
+    "description": "Free and open source utility for network discovery and security auditing",
+    "executable": "nmap",
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.PortScan",
+    "name": "Port scanning",
+    "category": "Information Gathering",
+    "description": "No description supplied by this catalogue entry.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.Host2IP",
+    "name": "Host to IP",
+    "category": "Information Gathering",
+    "description": "No description supplied by this catalogue entry.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.RedHawk",
+    "name": "RED HAWK (All In One Scanning)",
+    "category": "Information Gathering",
+    "description": "All in one tool for Information Gathering and Vulnerability Scanning.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.ReconSpider",
+    "name": "ReconSpider(For All Scanning)",
+    "category": "Information Gathering",
+    "description": "ReconSpider is most Advanced Open Source Intelligence (OSINT) Framework for scanning IP Address, Emails,  Websites, Organizations and find o",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.IsItDown",
+    "name": "IsItDown (Check Website Down/Up)",
+    "category": "Information Gathering",
+    "description": "Check Website Is Online or Not",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.SecretFinder",
+    "name": "SecretFinder (like API & etc)",
+    "category": "Information Gathering",
+    "description": "SecretFinder - A python script for find sensitive data  like apikeys, accesstoken, authorizations, jwt,..etc   and search anything on javasc",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.PortScannerRanger",
+    "name": "Port Scanner - rang3r",
+    "category": "Information Gathering",
+    "description": "rang3r is a python script which scans in multi thread  all alive hosts within your range that you specify.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.Breacher",
+    "name": "Breacher",
+    "category": "Information Gathering",
+    "description": "An advanced multithreaded admin panel finder written in python.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.TheHarvester",
+    "name": "theHarvester (OSINT)",
+    "category": "Information Gathering",
+    "description": "Gather emails, names, subdomains, IPs and URLs from public sources. Usage: theHarvester -d example.com -b all",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.Amass",
+    "name": "Amass (Attack Surface Mapping)",
+    "category": "Information Gathering",
+    "description": "In-depth subdomain enumeration and attack surface mapping. Usage: amass enum -d example.com",
+    "executable": "amass",
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.Masscan",
+    "name": "Masscan (Fast Port Scanner)",
+    "category": "Information Gathering",
+    "description": "Fastest internet port scanner \u2014 10 million packets/sec. Usage: masscan -p1-65535 <IP> --rate=1000",
+    "executable": "masscan",
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.RustScan",
+    "name": "RustScan (Modern Port Scanner)",
+    "category": "Information Gathering",
+    "description": "Scans all 65k ports in 3 seconds, passes results to nmap automatically. Usage: rustscan -a <IP> -- -sV",
+    "executable": "rustscan",
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.Holehe",
+    "name": "Holehe (Email \u2192 Social Accounts)",
+    "category": "Information Gathering",
+    "description": "Check if an email address is registered on 120+ websites. Usage: holehe user@example.com",
+    "executable": "holehe",
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.Maigret",
+    "name": "Maigret (Username OSINT)",
+    "category": "Information Gathering",
+    "description": "Collect a dossier on a person by username across 3000+ sites. Usage: maigret <username>",
+    "executable": "maigret",
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.Httpx",
+    "name": "httpx (HTTP Toolkit)",
+    "category": "Information Gathering",
+    "description": "Fast multi-purpose HTTP probing tool. Usage: httpx -l urls.txt -status-code -title -tech-detect",
+    "executable": "httpx",
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.SpiderFoot",
+    "name": "SpiderFoot (OSINT Automation)",
+    "category": "Information Gathering",
+    "description": "Automates OSINT collection for threat intelligence and attack surface mapping.",
+    "executable": "spiderfoot",
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.Subfinder",
+    "name": "Subfinder (Subdomain Enumeration)",
+    "category": "Information Gathering",
+    "description": "Fast passive subdomain enumeration using multiple sources.",
+    "executable": "subfinder",
+    "adapterId": "subfinder"
+  },
+  {
+    "key": "information_gathering.TruffleHog",
+    "name": "TruffleHog (Secret Scanner)",
+    "category": "Information Gathering",
+    "description": "Find, verify, and analyze leaked credentials across git repos, S3 buckets, filesystems.",
+    "executable": "trufflehog",
+    "adapterId": null
+  },
+  {
+    "key": "information_gathering.Gitleaks",
+    "name": "Gitleaks (Git Secret Scanner)",
+    "category": "Information Gathering",
+    "description": "Fast secret scanner for git repos \u2014 detects hardcoded passwords, API keys, tokens.",
+    "executable": "gitleaks",
+    "adapterId": null
+  },
+  {
+    "key": "cat1.CatalogTool_20",
+    "name": "naabu (fast port scanner)",
+    "category": "Information Gathering",
+    "description": "SYN/CONNECT port scanner built for reliability and speed; pipes cleanly into nmap/httpx.",
+    "executable": "naabu",
+    "adapterId": null
+  },
+  {
+    "key": "cat1.CatalogTool_21",
+    "name": "dnsx (DNS toolkit)",
+    "category": "Information Gathering",
+    "description": "Fast, multi-purpose DNS toolkit for resolving and probing records from a list.",
+    "executable": "dnsx",
+    "adapterId": null
+  },
+  {
+    "key": "cat1.CatalogTool_22",
+    "name": "reconFTW (Automated Recon)",
+    "category": "Information Gathering",
+    "description": "Chains the best-of-breed recon tools (subdomain enum, web probing, takeovers, port + vuln checks) into one automated pipeline against a doma",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat1.CatalogTool_23",
+    "name": "gowitness (Web Screenshots)",
+    "category": "Information Gathering",
+    "description": "Single-binary web screenshotter (headless Chrome) \u2014 grab thumbnails of many hosts at once and browse them in a built-in report UI. Great for",
+    "executable": "gowitness",
+    "adapterId": null
+  },
+  {
+    "key": "cat1.CatalogTool_24",
+    "name": "EyeWitness (Web Screenshots + Headers)",
+    "category": "Information Gathering",
+    "description": "Screenshots websites, grabs server headers and flags likely default credentials \u2014 turns a host list into a skimmable HTML report. Reads nmap",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat1.CatalogTool_25",
+    "name": "Sn1per (Attack Surface Scanner)",
+    "category": "Information Gathering",
+    "description": "All-in-one automated recon + vulnerability scanner that chains many tools into scan \"modes\" (normal/stealth/web/discover) and collects every",
+    "executable": "sniper",
+    "adapterId": null
+  },
+  {
+    "key": "wordlist_generator.Cupp",
+    "name": "Cupp",
+    "category": "Wordlist Generator",
+    "description": "Common User Passwords Profiler \u2014 generates personalized wordlists based on target info.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "wordlist_generator.Hashcat",
+    "name": "Hashcat (Password Cracker)",
+    "category": "Wordlist Generator",
+    "description": "World's fastest GPU/CPU password recovery tool \u2014 supports 300+ hash types. Usage: hashcat -m 0 -a 0 hashes.txt wordlist.txt",
+    "executable": "hashcat",
+    "adapterId": null
+  },
+  {
+    "key": "wordlist_generator.JohnTheRipper",
+    "name": "John the Ripper",
+    "category": "Wordlist Generator",
+    "description": "Open-source password security auditing and recovery tool. Usage: john --wordlist=wordlist.txt hashfile",
+    "executable": "john",
+    "adapterId": null
+  },
+  {
+    "key": "wordlist_generator.Haiti",
+    "name": "haiti (Hash Type Identifier)",
+    "category": "Wordlist Generator",
+    "description": "Identify hash types \u2014 supports 300+ algorithms. Usage: haiti <hash>",
+    "executable": "haiti",
+    "adapterId": null
+  },
+  {
+    "key": "cat2.CatalogTool_4",
+    "name": "crunch (Wordlist Generator)",
+    "category": "Wordlist Generator",
+    "description": "Generates wordlists from a character set and length range, with pattern and charset control \u2014 the standard offline candidate-list generator.",
+    "executable": "crunch",
+    "adapterId": null
+  },
+  {
+    "key": "cat2.CatalogTool_5",
+    "name": "CeWL (Custom Word List)",
+    "category": "Wordlist Generator",
+    "description": "Spiders a target website and builds a custom wordlist from the words it finds \u2014 great for organization-specific password/username candidates",
+    "executable": "cewl",
+    "adapterId": null
+  },
+  {
+    "key": "cat2.CatalogTool_6",
+    "name": "SecLists (Wordlist Collection)",
+    "category": "Wordlist Generator",
+    "description": "The definitive curated collection of security wordlists \u2014 usernames, passwords, URLs, fuzzing payloads and more, used by nearly every web/CT",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat2.CatalogTool_7",
+    "name": "Kali wordlists package (rockyou etc.)",
+    "category": "Wordlist Generator",
+    "description": "The `wordlists` apt package ships staples like rockyou.txt under /usr/share/wordlists \u2014 the default starting point for password attacks on K",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "wireless_attack.WIFIPumpkin",
+    "name": "WiFi-Pumpkin",
+    "category": "Wireless Attack",
+    "description": "The WiFi-Pumpkin is a rogue AP framework to easily create fake networks while forwarding legitimate traffic to and from the unsuspecting tar",
+    "executable": "wifipumpkin3",
+    "adapterId": null
+  },
+  {
+    "key": "wireless_attack.pixiewps",
+    "name": "pixiewps",
+    "category": "Wireless Attack",
+    "description": "Pixiewps is a tool written in C used to bruteforce offline the WPS pin exploiting the low or non-existing entropy of some Access Points (pix",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "wireless_attack.BluePot",
+    "name": "Bluetooth Honeypot GUI Framework",
+    "category": "Wireless Attack",
+    "description": "You need at least 1 bluetooth receiver. Install libbluetooth-dev (Ubuntu) / bluez-libs-devel (Fedora) / bluez-devel (openSUSE).",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "wireless_attack.Fluxion",
+    "name": "Fluxion",
+    "category": "Wireless Attack",
+    "description": "Fluxion is a remake of linset by vk496 with enhanced functionality.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "wireless_attack.Wifiphisher",
+    "name": "Wifiphisher",
+    "category": "Wireless Attack",
+    "description": "Wifiphisher is a rogue Access Point framework for conducting red team engagements or Wi-Fi security testing. Easily achieve man-in-the-middl",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "wireless_attack.Wifite",
+    "name": "Wifite",
+    "category": "Wireless Attack",
+    "description": "Wifite is an automated wireless attack tool.",
+    "executable": "wifite",
+    "adapterId": null
+  },
+  {
+    "key": "wireless_attack.Howmanypeople",
+    "name": "Howmanypeople",
+    "category": "Wireless Attack",
+    "description": "Count the number of people around you by monitoring wifi signals. [@] WIFI ADAPTER REQUIRED [*] It may be illegal to monitor networks for MA",
+    "executable": "howmanypeoplearearound",
+    "adapterId": null
+  },
+  {
+    "key": "wireless_attack.Airgeddon",
+    "name": "Airgeddon (Wireless Attack Suite)",
+    "category": "Wireless Attack",
+    "description": "Multi-use bash script for auditing wireless networks. Covers WPA/WPA2, WEP, WPS, PMKID, evil twin, handshake capture and more.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "wireless_attack.Hcxdumptool",
+    "name": "hcxdumptool (PMKID Capture)",
+    "category": "Wireless Attack",
+    "description": "Capture packets and PMKID hashes from WLAN devices. Usage: hcxdumptool -i <iface> -o capture.pcapng --enable_status=1",
+    "executable": "hcxdumptool",
+    "adapterId": null
+  },
+  {
+    "key": "wireless_attack.Hcxtools",
+    "name": "hcxtools (PMKID/Hash Conversion)",
+    "category": "Wireless Attack",
+    "description": "Convert captured WLAN packets to hashcat/JtR-compatible format. Usage: hcxpcapngtool -o hashes.txt capture.pcapng",
+    "executable": "hcxpcapngtool",
+    "adapterId": null
+  },
+  {
+    "key": "wireless_attack.Bettercap",
+    "name": "Bettercap (Network/WiFi/BLE MITM)",
+    "category": "Wireless Attack",
+    "description": "Swiss army knife for WiFi, BLE, HID, and Ethernet network recon and MITM attacks.",
+    "executable": "bettercap",
+    "adapterId": null
+  },
+  {
+    "key": "cat3.CatalogTool_11",
+    "name": "aircrack-ng (WiFi security suite)",
+    "category": "Wireless Attack",
+    "description": "The core WiFi auditing suite \u2014 airmon-ng (monitor mode), airodump-ng (capture), aireplay-ng (deauth/injection), aircrack-ng (WEP/WPA crackin",
+    "executable": "aircrack-ng",
+    "adapterId": null
+  },
+  {
+    "key": "cat3.CatalogTool_12",
+    "name": "Kismet (wireless detector / WIDS)",
+    "category": "Wireless Attack",
+    "description": "Passive wireless detector, sniffer, and intrusion-detection system \u2014 maps APs/clients across WiFi/Bluetooth without transmitting. Ideal for ",
+    "executable": "kismet",
+    "adapterId": null
+  },
+  {
+    "key": "cat3.CatalogTool_13",
+    "name": "Reaver (WPS PIN attack)",
+    "category": "Wireless Attack",
+    "description": "Brute-forces the WPS registrar PIN to recover a WPA/WPA2 passphrase; ships with wash to scan for WPS-enabled APs and supports pixie-dust mod",
+    "executable": "reaver",
+    "adapterId": null
+  },
+  {
+    "key": "cat3.CatalogTool_14",
+    "name": "WiGLE (wardriving map & API)",
+    "category": "Wireless Attack",
+    "description": "Crowd-sourced database mapping hundreds of millions of WiFi/cell networks by BSSID and location \u2014 look up an AP you're authorized to assess,",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat3.CatalogTool_15",
+    "name": "hashcat example hashes (WPA mode 22000)",
+    "category": "Wireless Attack",
+    "description": "Official hashcat hash-mode reference \u2014 find the right -m for WPA/PMKID (22000) and every other format when cracking captured handshakes.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat3.CatalogTool_16",
+    "name": "Aircrack-ng: cracking WPA (tutorial)",
+    "category": "Wireless Attack",
+    "description": "Step-by-step official guide to capturing a handshake and cracking WPA/WPA2 with aircrack-ng \u2014 the canonical walkthrough for the whole captur",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "sql_injection.Sqlmap",
+    "name": "Sqlmap tool",
+    "category": "SQL Injection",
+    "description": "sqlmap is an open source penetration testing tool that automates the process of detecting and exploiting SQL injection flaws and taking over",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "sql_injection.NoSqlMap",
+    "name": "NoSqlMap",
+    "category": "SQL Injection",
+    "description": "NoSQLMap is an open source Python tool designed to audit and automate injection attacks. [*] Please install MongoDB.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "sql_injection.SQLiScanner",
+    "name": "Damn Small SQLi Scanner",
+    "category": "SQL Injection",
+    "description": "DSSS is a fully functional SQL injection vulnerability scanner also supporting GET and POST parameters. Usage: python3 dsss.py -h | -u [URL]",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "sql_injection.SQLScan",
+    "name": "SQLScan",
+    "category": "SQL Injection",
+    "description": "SQLScan is a quick web scanner to find SQL injection points. Not for educational purposes.",
+    "executable": "sqlscan",
+    "adapterId": null
+  },
+  {
+    "key": "cat4.CatalogTool_4",
+    "name": "Ghauri (Modern SQLi Tool)",
+    "category": "SQL Injection",
+    "description": "Fast, sqlmap-compatible SQL injection detection and exploitation tool that handles cases sqlmap misses (WAF/complex flows).",
+    "executable": "ghauri",
+    "adapterId": null
+  },
+  {
+    "key": "cat4.CatalogTool_5",
+    "name": "PortSwigger \u2014 SQL Injection Labs",
+    "category": "SQL Injection",
+    "description": "Free hands-on SQLi labs + a clear cheat sheet (payloads per DBMS) from the makers of Burp Suite.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat4.CatalogTool_6",
+    "name": "PayloadsAllTheThings \u2014 SQL Injection",
+    "category": "SQL Injection",
+    "description": "Curated SQL injection payloads and bypasses per DBMS \u2014 auth bypass, error/blind/time-based, WAF evasion.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "phishing_attack.AdvPhishing",
+    "name": "AdvPhishing",
+    "category": "Phishing Attack",
+    "description": "This is Advance Phishing Tool ! OTP PHISHING",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "phishing_attack.Setoolkit",
+    "name": "Setoolkit",
+    "category": "Phishing Attack",
+    "description": "The Social-Engineer Toolkit is an open-source penetration testing framework designed for social engineering.",
+    "executable": "setoolkit",
+    "adapterId": null
+  },
+  {
+    "key": "phishing_attack.SocialFish",
+    "name": "SocialFish",
+    "category": "Phishing Attack",
+    "description": "Automated Phishing Tool & Information Collector NOTE: username is 'root' and password is 'pass'",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "phishing_attack.HiddenEye",
+    "name": "HiddenEye",
+    "category": "Phishing Attack",
+    "description": "Modern Phishing Tool With Advanced Functionality And Multiple Tunnelling Services \t[!] https://github.com/DarkSecDevelopers/HiddenEye",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "phishing_attack.Evilginx3",
+    "name": "Evilginx3",
+    "category": "Phishing Attack",
+    "description": "evilginx is a man-in-the-middle attack framework used for phishing login credentials along with session cookies, bypassing 2-factor authenti",
+    "executable": "evilginx",
+    "adapterId": null
+  },
+  {
+    "key": "phishing_attack.SayCheese",
+    "name": "SayCheese",
+    "category": "Phishing Attack",
+    "description": "Take webcam shots from target just by sending a malicious link",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "phishing_attack.QRJacking",
+    "name": "QR Code Jacking",
+    "category": "Phishing Attack",
+    "description": "QR Code Jacking (Any Website)",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "phishing_attack.QRLJacking",
+    "name": "QRLJacking",
+    "category": "Phishing Attack",
+    "description": "QRLJacking \u2014 session hijacking attack vector targeting QR code based login",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "phishing_attack.Maskphish",
+    "name": "Maskphish",
+    "category": "Phishing Attack",
+    "description": "Hide phishing URL under a normal looking URL (google.com or facebook.com)",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "phishing_attack.Dnstwist",
+    "name": "dnstwist",
+    "category": "Phishing Attack",
+    "description": "Domain name permutation engine for detecting typosquatting, phishing and brand impersonation",
+    "executable": "dnstwist",
+    "adapterId": null
+  },
+  {
+    "key": "cat5.CatalogTool_10",
+    "name": "GoPhish (Phishing Simulation)",
+    "category": "Phishing Attack",
+    "description": "The standard open-source phishing-simulation platform for authorized awareness campaigns: web admin UI + REST API to build email templates, ",
+    "executable": "gophish",
+    "adapterId": null
+  },
+  {
+    "key": "cat5.CatalogTool_11",
+    "name": "GoPhish Documentation",
+    "category": "Phishing Attack",
+    "description": "Official GoPhish docs \u2014 install, config.json, building campaigns/templates/landing-pages and the REST API for scripted phishing simulations.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat5.CatalogTool_12",
+    "name": "MITRE ATT&CK \u2014 Phishing (T1566)",
+    "category": "Phishing Attack",
+    "description": "ATT&CK technique reference for phishing (spearphishing attachment/link/service) \u2014 adversary procedures, detections and mitigations to model ",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.Skipfish",
+    "name": "Skipfish",
+    "category": "Web Attack",
+    "description": "Skipfish \u2013 Fully automated, active web application security reconnaissance tool   Usage: skipfish -o [FolderName] targetip/site",
+    "executable": "skipfish",
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.SubDomainFinder",
+    "name": "SubDomain Finder",
+    "category": "Web Attack",
+    "description": "Sublist3r is a python tool designed to enumerate subdomains of websites using OSINT   Usage: \t[1] python3 sublist3r.py -d example.com  [2] p",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.SubDomainTakeOver",
+    "name": "Sub-Domain TakeOver",
+    "category": "Web Attack",
+    "description": "Sub-domain takeover vulnerability occur when a sub-domain   (subdomain.example.com) is pointing to a service (e.g: GitHub, AWS/S3,..) that h",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.Dirb",
+    "name": "Dirb",
+    "category": "Web Attack",
+    "description": "DIRB is a Web Content Scanner. It looks for existing (and/or hidden) Web Objects. It basically works by launching a dictionary based attack ",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.Nuclei",
+    "name": "Nuclei (Vulnerability Scanner)",
+    "category": "Web Attack",
+    "description": "Fast, template-based vulnerability scanner used by 50k+ security teams. Usage: nuclei -u https://example.com",
+    "executable": "nuclei",
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.Ffuf",
+    "name": "ffuf (Web Fuzzer)",
+    "category": "Web Attack",
+    "description": "Fast web fuzzer \u2014 content discovery, parameter fuzzing, vhost discovery. Usage: ffuf -w wordlist.txt -u https://example.com/FUZZ",
+    "executable": "ffuf",
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.Feroxbuster",
+    "name": "Feroxbuster (Directory Brute Force)",
+    "category": "Web Attack",
+    "description": "Fast, recursive content discovery tool written in Rust. Usage: feroxbuster -u https://example.com -w wordlist.txt",
+    "executable": "feroxbuster",
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.Nikto",
+    "name": "Nikto (Web Server Scanner)",
+    "category": "Web Attack",
+    "description": "Scan web servers for dangerous files, outdated software, misconfigurations. Usage: nikto -h https://example.com",
+    "executable": "nikto",
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.Wafw00f",
+    "name": "wafw00f (WAF Detector)",
+    "category": "Web Attack",
+    "description": "Fingerprint and identify Web Application Firewalls (WAF). Usage: wafw00f https://example.com",
+    "executable": "wafw00f",
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.Katana",
+    "name": "Katana (Web Crawler)",
+    "category": "Web Attack",
+    "description": "Next-generation crawling and spidering framework from ProjectDiscovery. Usage: katana -u https://example.com",
+    "executable": "katana",
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.Gobuster",
+    "name": "Gobuster (Dir/DNS/Vhost Brute Force)",
+    "category": "Web Attack",
+    "description": "Directory/file, DNS, and vhost brute-forcing tool written in Go.",
+    "executable": "gobuster",
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.Dirsearch",
+    "name": "Dirsearch (Web Path Discovery)",
+    "category": "Web Attack",
+    "description": "Web path brute-forcing tool for discovering directories and files on web servers.",
+    "executable": "dirsearch",
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.OwaspZap",
+    "name": "OWASP ZAP (Web App Scanner)",
+    "category": "Web Attack",
+    "description": "Full-featured web application security scanner \u2014 proxy, spider, fuzzer, scanner.",
+    "executable": "zaproxy",
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.TestSSL",
+    "name": "testssl.sh (TLS/SSL Checker)",
+    "category": "Web Attack",
+    "description": "Check TLS/SSL ciphers, protocols, and cryptographic flaws on any port.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.Arjun",
+    "name": "Arjun (HTTP Parameter Discovery)",
+    "category": "Web Attack",
+    "description": "HTTP parameter discovery suite that finds hidden GET/POST parameters.",
+    "executable": "arjun",
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.Caido",
+    "name": "Caido (Web Security Auditing)",
+    "category": "Web Attack",
+    "description": "Lightweight, modern web security auditing toolkit \u2014 Burp Suite alternative written in Rust.",
+    "executable": "caido-cli",
+    "adapterId": null
+  },
+  {
+    "key": "web_attack.Mitmproxy",
+    "name": "mitmproxy (Intercepting Proxy)",
+    "category": "Web Attack",
+    "description": "Interactive TLS-capable intercepting HTTP proxy for pentesters and developers.",
+    "executable": "mitmproxy",
+    "adapterId": null
+  },
+  {
+    "key": "cat6.CatalogTool_17",
+    "name": "WhatWeb (Web Fingerprinter)",
+    "category": "Web Attack",
+    "description": "Identifies web technologies \u2014 CMS, frameworks, servers, JS libs \u2014 via 1800+ plugins.",
+    "executable": "whatweb",
+    "adapterId": null
+  },
+  {
+    "key": "cat6.CatalogTool_18",
+    "name": "WPScan (WordPress Scanner)",
+    "category": "Web Attack",
+    "description": "Black-box WordPress security scanner \u2014 enumerates users, plugins, themes and known CVEs.",
+    "executable": "wpscan",
+    "adapterId": null
+  },
+  {
+    "key": "cat6.CatalogTool_19",
+    "name": "PortSwigger Web Security Academy",
+    "category": "Web Attack",
+    "description": "Free, hands-on labs + guides for every major web vuln class, from the makers of Burp Suite.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat6.CatalogTool_20",
+    "name": "PayloadsAllTheThings",
+    "category": "Web Attack",
+    "description": "Massive repo of payloads and bypass techniques for web attacks \u2014 SQLi, XSS, SSTI, SSRF, upload, and more.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat6.CatalogTool_21",
+    "name": "HackTricks",
+    "category": "Web Attack",
+    "description": "Go-to pentest wiki: methodology and copy-paste commands for web, network, cloud and privilege escalation.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat6.CatalogTool_22",
+    "name": "revshells.com (Reverse Shell Generator)",
+    "category": "Web Attack",
+    "description": "Generate reverse/bind shell one-liners in any language with your IP/port \u2014 plus listener and upgrade tips.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "post_exploitation.PwncatCS",
+    "name": "pwncat-cs (Reverse Shell Handler)",
+    "category": "Post Exploitation",
+    "description": "Post-exploitation platform \u2014 manages reverse/bind shells with automation. Handles file upload/download, persistence, privilege escalation. U",
+    "executable": "pwncat-cs",
+    "adapterId": null
+  },
+  {
+    "key": "post_exploitation.Sliver",
+    "name": "Sliver (C2 Framework)",
+    "category": "Post Exploitation",
+    "description": "Cross-platform adversary emulation/red team C2 framework \u2014 mTLS, HTTP(S), DNS, WireGuard.",
+    "executable": "sliver-server",
+    "adapterId": null
+  },
+  {
+    "key": "post_exploitation.PEASSng",
+    "name": "PEASS-ng \u2014 LinPEAS/WinPEAS (Priv Esc)",
+    "category": "Post Exploitation",
+    "description": "Privilege escalation enumeration scripts for Linux and Windows.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "post_exploitation.LigoloNg",
+    "name": "Ligolo-ng (Tunneling/Pivoting)",
+    "category": "Post Exploitation",
+    "description": "Advanced tunneling/pivoting tool using TUN interfaces \u2014 no SOCKS needed.",
+    "executable": "proxy",
+    "adapterId": null
+  },
+  {
+    "key": "post_exploitation.ChiselTunnel",
+    "name": "Chisel (HTTP Tunnel)",
+    "category": "Post Exploitation",
+    "description": "Fast TCP/UDP tunnel over HTTP, secured via SSH \u2014 pivoting and port forwarding.",
+    "executable": "chisel",
+    "adapterId": null
+  },
+  {
+    "key": "post_exploitation.EvilWinRM",
+    "name": "Evil-WinRM (Windows Remote Shell)",
+    "category": "Post Exploitation",
+    "description": "Ultimate WinRM shell for hacking/pentesting Windows machines.",
+    "executable": "evil-winrm",
+    "adapterId": null
+  },
+  {
+    "key": "post_exploitation.Mythic",
+    "name": "Mythic (C2 Platform)",
+    "category": "Post Exploitation",
+    "description": "Collaborative, multi-payload C2 platform designed for red team operations.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat7.CatalogTool_7",
+    "name": "pspy (unprivileged process snooping)",
+    "category": "Post Exploitation",
+    "description": "Watch commands, cron jobs and other processes run by any user \u2014 including root \u2014 without needing privileges. The fastest way to spot an expl",
+    "executable": "pspy",
+    "adapterId": null
+  },
+  {
+    "key": "cat7.CatalogTool_8",
+    "name": "linux-smart-enumeration (lse.sh)",
+    "category": "Post Exploitation",
+    "description": "Privesc enum script with tunable verbosity \u2014 shows only what matters at level 0, more context at -l1, and a full dump at -l2. Quieter and mo",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat7.CatalogTool_9",
+    "name": "LaZagne (Local Credential Recovery)",
+    "category": "Post Exploitation",
+    "description": "Dumps passwords stored locally by the OS and dozens of apps \u2014 browsers, Wi-Fi, sysadmin tools, mail, databases, git \u2014 from a host you alread",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat7.CatalogTool_10",
+    "name": "HackTricks (post-ex / privesc playbook)",
+    "category": "Post Exploitation",
+    "description": "The de-facto methodology wiki \u2014 Linux/Windows/AD/cloud privesc and post-ex, step by step.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat7.CatalogTool_11",
+    "name": "LOLBAS (Windows living-off-the-land binaries)",
+    "category": "Post Exploitation",
+    "description": "GTFOBins for Windows \u2014 signed built-in binaries abused for execution, download, and bypass.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat7.CatalogTool_12",
+    "name": "revshells.com (reverse shell generator)",
+    "category": "Post Exploitation",
+    "description": "Pick shell type/IP/port and it generates the exact bash/python/nc/powershell one-liner (and a listener).",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat7.CatalogTool_13",
+    "name": "PayloadsAllTheThings (payload + technique cheatsheets)",
+    "category": "Post Exploitation",
+    "description": "Huge curated collection of payloads and post-ex/privesc bypass techniques per topic.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat7.CatalogTool_14",
+    "name": "mimikatz (Windows credential dumping \u2014 reference)",
+    "category": "Post Exploitation",
+    "description": "The canonical Windows credential/ticket extraction tool. Listed as a reference (build/deploy is Windows-specific and heavily AV-flagged) \u2014 g",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "forensics.Autopsy",
+    "name": "Autopsy",
+    "category": "Forensics",
+    "description": "Autopsy is a platform that is used by Cyber Investigators. [!] Works in any OS [!] Recover Deleted Files from any OS & Media  [!] Extract Im",
+    "executable": "autopsy",
+    "adapterId": null
+  },
+  {
+    "key": "forensics.Wireshark",
+    "name": "Wireshark",
+    "category": "Forensics",
+    "description": "Wireshark is a network capture and analyzer  tool to see what\u2019s happening in your network.  And also investigate Network related incident",
+    "executable": "wireshark",
+    "adapterId": null
+  },
+  {
+    "key": "forensics.BulkExtractor",
+    "name": "Bulk extractor",
+    "category": "Forensics",
+    "description": "Extract useful information without parsing the file system",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "forensics.Guymager",
+    "name": "Disk Clone and ISO Image Acquire",
+    "category": "Forensics",
+    "description": "Guymager is a free forensic imager for media acquisition.",
+    "executable": "guymager",
+    "adapterId": null
+  },
+  {
+    "key": "forensics.Toolsley",
+    "name": "Toolsley",
+    "category": "Forensics",
+    "description": "Toolsley got more than ten useful tools for investigation. [+]File signature verifier [+]File identifier  [+]Hash & Validate  [+]Binary insp",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "forensics.Volatility3",
+    "name": "Volatility 3 (Memory Forensics)",
+    "category": "Forensics",
+    "description": "The world's most widely used memory forensics framework. Usage: python3 vol.py -f memory.dmp windows.pslist",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "forensics.Binwalk",
+    "name": "Binwalk (Firmware Analysis)",
+    "category": "Forensics",
+    "description": "Analyze, reverse engineer, and extract firmware images. Usage: binwalk -e firmware.bin",
+    "executable": "binwalk",
+    "adapterId": null
+  },
+  {
+    "key": "forensics.Pspy",
+    "name": "pspy (Process Monitor \u2014 No Root)",
+    "category": "Forensics",
+    "description": "Monitor Linux processes without root \u2014 detects cron jobs, scheduled tasks, other users' commands.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat8.CatalogTool_8",
+    "name": "ExifTool (Metadata)",
+    "category": "Forensics",
+    "description": "The standard tool for reading, writing and stripping metadata (EXIF/IPTC/XMP/GPS) across images, PDFs, office docs and video.",
+    "executable": "exiftool",
+    "adapterId": null
+  },
+  {
+    "key": "cat8.CatalogTool_9",
+    "name": "Foremost (File Carving)",
+    "category": "Forensics",
+    "description": "Recovers files from disk images or raw data by carving on file headers/footers \u2014 recovers deleted files with no filesystem.",
+    "executable": "foremost",
+    "adapterId": null
+  },
+  {
+    "key": "cat8.CatalogTool_10",
+    "name": "Eric Zimmerman's Tools",
+    "category": "Forensics",
+    "description": "The go-to free Windows DFIR toolset \u2014 registry, MFT, event-log, timeline and shellbag parsers.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat8.CatalogTool_11",
+    "name": "MalwareBazaar (Sample Database)",
+    "category": "Forensics",
+    "description": "abuse.ch's searchable repository of real malware samples and IOCs for analysis and detection engineering.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "payload_creator.TheFatRat",
+    "name": "The FatRat",
+    "category": "Payload Creation",
+    "description": "TheFatRat provides an easy way to create backdoors and payloads which can bypass most anti-virus.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "payload_creator.Stitch",
+    "name": "Stitch",
+    "category": "Payload Creation",
+    "description": "Stitch is a Cross Platform Python Remote Administrator Tool. [!] Refer to the project link for Windows & macOS support.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "payload_creator.Venom",
+    "name": "Venom Shellcode Generator",
+    "category": "Payload Creation",
+    "description": "Venom exploits apache2 webserver to deliver LAN payloads via fake webpages.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "payload_creator.MobDroid",
+    "name": "Mob-Droid",
+    "category": "Payload Creation",
+    "description": "Generates metasploit payloads easily without typing long commands.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat9.CatalogTool_4",
+    "name": "msfvenom (Payload Generator)",
+    "category": "Payload Creation",
+    "description": "Metasploit's standalone payload generator + encoder \u2014 build reverse/bind shells and Meterpreter stagers in any format (exe, elf, apk, php, r",
+    "executable": "msfvenom",
+    "adapterId": null
+  },
+  {
+    "key": "cat9.CatalogTool_5",
+    "name": "LOLBAS (Living Off The Land Binaries)",
+    "category": "Payload Creation",
+    "description": "Searchable catalog of trusted Windows binaries/scripts that can be abused to execute payloads, download files, or bypass controls.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "exploit_frameworks.RouterSploit",
+    "name": "RouterSploit",
+    "category": "Exploit Framework",
+    "description": "The RouterSploit Framework is an open-source exploitation framework dedicated to embedded devices",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "exploit_frameworks.Commix",
+    "name": "Commix",
+    "category": "Exploit Framework",
+    "description": "Automated All-in-One OS command injection and exploitation tool. Commix can be used from web developers, penetration testers or even securit",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat10.CatalogTool_2",
+    "name": "Metasploit Framework",
+    "category": "Exploit Framework",
+    "description": "The de-facto exploitation framework \u2014 thousands of exploits, payloads, and post modules, with Meterpreter for post-exploitation.",
+    "executable": "msfconsole",
+    "adapterId": null
+  },
+  {
+    "key": "cat10.CatalogTool_3",
+    "name": "SearchSploit (Exploit-DB CLI)",
+    "category": "Exploit Framework",
+    "description": "Offline command-line search over the Exploit-DB archive \u2014 find, examine and copy public exploits without a browser.",
+    "executable": "searchsploit",
+    "adapterId": null
+  },
+  {
+    "key": "cat10.CatalogTool_4",
+    "name": "Exploit-DB (Online Archive)",
+    "category": "Exploit Framework",
+    "description": "The searchable web archive of public exploits and shellcode behind SearchSploit.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat10.CatalogTool_5",
+    "name": "Metasploit Unleashed (Free Course)",
+    "category": "Exploit Framework",
+    "description": "OffSec's free, comprehensive Metasploit Framework course \u2014 from basics to post-exploitation and pivoting.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "reverse_engineering.AndroGuard",
+    "name": "Androguard",
+    "category": "Reverse Engineering",
+    "description": "Androguard is a Reverse engineering, Malware and goodware analysis of Android applications and more",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "reverse_engineering.Apk2Gold",
+    "name": "Apk2Gold",
+    "category": "Reverse Engineering",
+    "description": "Apk2Gold is a CLI tool for decompiling Android apps to Java",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "reverse_engineering.Jadx",
+    "name": "JadX",
+    "category": "Reverse Engineering",
+    "description": "Jadx is Dex to Java decompiler. [*] decompile Dalvik bytecode to java classes from APK, dex, aar and zip files [*] decode AndroidManifest.xm",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "reverse_engineering.Ghidra",
+    "name": "Ghidra (NSA Reverse Engineering)",
+    "category": "Reverse Engineering",
+    "description": "NSA's software reverse engineering framework \u2014 disassembly, decompilation, scripting.",
+    "executable": "ghidra",
+    "adapterId": null
+  },
+  {
+    "key": "reverse_engineering.Radare2",
+    "name": "Radare2 (RE Framework)",
+    "category": "Reverse Engineering",
+    "description": "Portable UNIX-like reverse engineering framework and command-line toolset.",
+    "executable": "r2",
+    "adapterId": null
+  },
+  {
+    "key": "cat11.CatalogTool_5",
+    "name": "apktool (APK Decode/Rebuild)",
+    "category": "Reverse Engineering",
+    "description": "Decodes APK resources and smali, and rebuilds them into a new APK \u2014 the standard for editing/analyzing Android app internals.",
+    "executable": "apktool",
+    "adapterId": null
+  },
+  {
+    "key": "cat11.CatalogTool_6",
+    "name": "GDB (GNU Debugger)",
+    "category": "Reverse Engineering",
+    "description": "The standard Linux debugger for stepping through, disassembling and inspecting native binaries; pair with pwndbg or GEF for exploit-dev ergo",
+    "executable": "gdb",
+    "adapterId": null
+  },
+  {
+    "key": "cat11.CatalogTool_7",
+    "name": "binutils (strings / objdump / readelf)",
+    "category": "Reverse Engineering",
+    "description": "The core GNU binary toolkit \u2014 quick static triage of an executable without a full disassembler: printable strings, disassembly, ELF headers ",
+    "executable": "objdump",
+    "adapterId": null
+  },
+  {
+    "key": "cat11.CatalogTool_8",
+    "name": "crackmes.one (RE Practice)",
+    "category": "Reverse Engineering",
+    "description": "A large archive of legal crackme binaries to practice reverse engineering against, tagged by platform, language and difficulty.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat11.CatalogTool_9",
+    "name": "Malware Unicorn RE101 (Workshop)",
+    "category": "Reverse Engineering",
+    "description": "A free, hands-on introductory reverse-engineering and malware-analysis workshop covering static and dynamic analysis fundamentals.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "ddos.DDoSTool",
+    "name": "DDoS",
+    "category": "DDOS Attack",
+    "description": "Best DDoS Attack Script With 36 Plus Methods. DDoS attacks for SECURITY TESTING PURPOSES ONLY!",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "ddos.SlowLoris",
+    "name": "SlowLoris",
+    "category": "DDOS Attack",
+    "description": "Slowloris is basically an HTTP Denial of Service attack. It sends lots of HTTP requests.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "ddos.UFONet",
+    "name": "UFOnet",
+    "category": "DDOS Attack",
+    "description": "UFONet is a free software, P2P and cryptographic disruptive toolkit that allows performing DoS and DDoS attacks.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "ddos.Saphyra",
+    "name": "SaphyraDDoS",
+    "category": "DDOS Attack",
+    "description": "A Python DDoS script for SECURITY TESTING PURPOSES ONLY.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat12.CatalogTool_4",
+    "name": "hping3 (Packet Crafter / Flooder)",
+    "category": "DDOS Attack",
+    "description": "Command-line TCP/IP packet crafter and analyzer \u2014 sends custom SYN/UDP/ICMP packets, the classic tool for controlled SYN-flood and firewall/",
+    "executable": "hping3",
+    "adapterId": null
+  },
+  {
+    "key": "cat12.CatalogTool_5",
+    "name": "slowhttptest (Slow-HTTP DoS Tester)",
+    "category": "DDOS Attack",
+    "description": "Configurable Layer-7 slow-HTTP attack simulator (slowloris, slow POST body, slow read, range) for testing how well a web server survives low",
+    "executable": "slowhttptest",
+    "adapterId": null
+  },
+  {
+    "key": "cat12.CatalogTool_6",
+    "name": "OWASP Denial of Service Cheat Sheet",
+    "category": "DDOS Attack",
+    "description": "OWASP's guidance on how DoS/DDoS attacks work and the application- and network-layer defenses to test for \u2014 the blue-team companion to these",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat13.CatalogTool_0",
+    "name": "Villain (Reverse Shell / C2 Manager)",
+    "category": "Remote Admin (RAT)",
+    "description": "A lightweight multi-session C2 that manages reverse/HoaxShell sessions, adds amsi/logging-bypass shell prompts, and can share sessions betwe",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat13.CatalogTool_1",
+    "name": "hoaxshell (HTTP(S) PowerShell Reverse Shell)",
+    "category": "Remote Admin (RAT)",
+    "description": "An unconventional Windows reverse-shell handler that tunnels the C2 channel over plain HTTP(S) requests (no raw TCP socket), which slips pas",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat13.CatalogTool_2",
+    "name": "Merlin (cross-platform C2)",
+    "category": "Remote Admin (RAT)",
+    "description": "A cross-platform (Windows/Linux/macOS) post-exploitation C2 written in Go, using HTTP/2 and HTTP/3 for its agent traffic. Grab a signed rele",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat13.CatalogTool_3",
+    "name": "Covenant (.NET C2)",
+    "category": "Remote Admin (RAT)",
+    "description": "A collaborative .NET C2 with a web UI, built around Grunt implants for Windows / .NET environments. Runs via Docker or `dotnet run`; stand t",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "xss_attack.Dalfox",
+    "name": "DalFox (Finder of XSS)",
+    "category": "XSS Attack",
+    "description": "XSS Scanning and Parameter Analysis tool.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "xss_attack.XSSPayloadGenerator",
+    "name": "XSS Payload Generator",
+    "category": "XSS Attack",
+    "description": "XSS PAYLOAD GENERATOR - XSS SCANNER - XSS DORK FINDER",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "xss_attack.XSSStrike",
+    "name": "Advanced XSS Detection Suite",
+    "category": "XSS Attack",
+    "description": "XSStrike is a Python-based tool designed to detect and exploit XSS vulnerabilities.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat14.CatalogTool_3",
+    "name": "kxss (Reflection Finder)",
+    "category": "XSS Attack",
+    "description": "Reads URLs on stdin and reports which parameters reflect and which special characters (<>\"'`) go through unfiltered \u2014 a fast pre-filter befo",
+    "executable": "kxss",
+    "adapterId": null
+  },
+  {
+    "key": "cat14.CatalogTool_4",
+    "name": "PortSwigger \u2014 XSS Labs",
+    "category": "XSS Attack",
+    "description": "Free hands-on cross-site-scripting labs (reflected, stored, DOM, contexts) plus a clear XSS cheat sheet from the makers of Burp Suite.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat14.CatalogTool_5",
+    "name": "PayloadsAllTheThings \u2014 XSS Injection",
+    "category": "XSS Attack",
+    "description": "Curated XSS payloads, filter bypasses, and context-specific vectors (attribute, JS, DOM, polyglot).",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "steganography.SteganoHide",
+    "name": "SteganoHide",
+    "category": "Steganography",
+    "description": "No description supplied by this catalogue entry.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "steganography.StegnoCracker",
+    "name": "Stegseek (fast steganography cracker)",
+    "category": "Steganography",
+    "description": "Stegseek brute-forces and extracts steghide-embedded data extremely fast",
+    "executable": "stegseek",
+    "adapterId": null
+  },
+  {
+    "key": "cat15.CatalogTool_2",
+    "name": "stegseek (fast steghide cracker)",
+    "category": "Steganography",
+    "description": "Cracks steghide-embedded files 1000x+ faster than stegcracker; the go-to for a passphrase-protected JPEG in a CTF.",
+    "executable": "stegseek",
+    "adapterId": null
+  },
+  {
+    "key": "cat15.CatalogTool_3",
+    "name": "zsteg (PNG/BMP LSB detector)",
+    "category": "Steganography",
+    "description": "Detects LSB stego, hidden text and appended data in PNG/BMP images \u2014 the first thing to run on a suspicious PNG.",
+    "executable": "zsteg",
+    "adapterId": null
+  },
+  {
+    "key": "cat15.CatalogTool_4",
+    "name": "outguess (JPEG stego)",
+    "category": "Steganography",
+    "description": "Classic redundancy-preserving steganography for JPEG; a common alternative to steghide in CTF challenges.",
+    "executable": "outguess",
+    "adapterId": null
+  },
+  {
+    "key": "cat15.CatalogTool_5",
+    "name": "ExifTool (metadata reader)",
+    "category": "Steganography",
+    "description": "Reads/writes metadata in images, PDFs and media; flags live in EXIF comments, GPS and maker-note fields more often than you'd think.",
+    "executable": "exiftool",
+    "adapterId": null
+  },
+  {
+    "key": "cat15.CatalogTool_6",
+    "name": "Aperi'Solve (all-in-one image stego)",
+    "category": "Steganography",
+    "description": "Upload an image and it runs zsteg, steghide, binwalk, exiftool, foremost and layer/bit-plane analysis in one pass \u2014 the fastest triage for a",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat15.CatalogTool_7",
+    "name": "StegOnline (in-browser LSB explorer)",
+    "category": "Steganography",
+    "description": "Browser tool to toggle bit planes / colour channels, extract LSB data and view image layers \u2014 no upload to a server needed.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat15.CatalogTool_8",
+    "name": "Futureboy Stegano decoder",
+    "category": "Steganography",
+    "description": "Classic online steghide-style hide/reveal service; handy when you can't install steghide locally.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat15.CatalogTool_9",
+    "name": "stego-toolkit (Docker kit + checklist)",
+    "category": "Steganography",
+    "description": "DominicBreuker's Docker image bundling ~all common stego/forensics tools plus a practical 'which tool for which file' checklist \u2014 the refere",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "active_directory.BloodHound",
+    "name": "BloodHound (AD Attack Paths)",
+    "category": "Active Directory",
+    "description": "Uses graph theory to reveal hidden attack paths in Active Directory/Azure environments.",
+    "executable": "bloodhound-python",
+    "adapterId": null
+  },
+  {
+    "key": "active_directory.NetExec",
+    "name": "NetExec \u2014 nxc (Network Pentesting)",
+    "category": "Active Directory",
+    "description": "Swiss army knife for pentesting Windows/AD networks. Successor to CrackMapExec.",
+    "executable": "nxc",
+    "adapterId": null
+  },
+  {
+    "key": "active_directory.Impacket",
+    "name": "Impacket (Network Protocol Tools)",
+    "category": "Active Directory",
+    "description": "Python classes for working with SMB, MSRPC, Kerberos, LDAP, and more.",
+    "executable": "impacket-smbclient",
+    "adapterId": null
+  },
+  {
+    "key": "active_directory.Responder",
+    "name": "Responder (LLMNR/NBT-NS Poisoner)",
+    "category": "Active Directory",
+    "description": "LLMNR/NBT-NS/MDNS poisoner with rogue authentication servers for credential capture.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "active_directory.Certipy",
+    "name": "Certipy (AD Certificate Abuse)",
+    "category": "Active Directory",
+    "description": "Active Directory Certificate Services enumeration and abuse tool.",
+    "executable": "certipy",
+    "adapterId": null
+  },
+  {
+    "key": "active_directory.Kerbrute",
+    "name": "Kerbrute (Kerberos Brute Force)",
+    "category": "Active Directory",
+    "description": "Kerberos pre-auth brute-forcer for username enumeration and password spraying.",
+    "executable": "kerbrute",
+    "adapterId": null
+  },
+  {
+    "key": "cat16.CatalogTool_6",
+    "name": "ldapdomaindump (AD LDAP Dumper)",
+    "category": "Active Directory",
+    "description": "Dumps AD users, groups, computers, policies and trusts over LDAP into browsable HTML/JSON/greppable output \u2014 great for offline domain enumer",
+    "executable": "ldapdomaindump",
+    "adapterId": null
+  },
+  {
+    "key": "cat16.CatalogTool_7",
+    "name": "Coercer (Authentication Coercion)",
+    "category": "Active Directory",
+    "description": "Automatically coerces a Windows host to authenticate to an attacker-controlled listener across many RPC methods (MS-RPRN / PetitPotam / DFSC",
+    "executable": "coercer",
+    "adapterId": null
+  },
+  {
+    "key": "cat16.CatalogTool_8",
+    "name": "PCredz (Credential Extractor)",
+    "category": "Active Directory",
+    "description": "Harvests credentials from live traffic or pcap files \u2014 NTLM (HTTP/SMB/LDAP/SQL), Kerberos AS-REQ, and even credit-card numbers. Great for mi",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat16.CatalogTool_9",
+    "name": "The Hacker Recipes (AD)",
+    "category": "Active Directory",
+    "description": "Maintained, well-organized methodology for Active Directory attacks \u2014 recon, movement, credential theft, Kerberos and ADCS \u2014 with the exact ",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cloud_security.Prowler",
+    "name": "Prowler (Cloud Security Scanner)",
+    "category": "Cloud Security",
+    "description": "Open-source security tool for AWS, Azure, GCP, and Kubernetes assessments.",
+    "executable": "prowler",
+    "adapterId": null
+  },
+  {
+    "key": "cloud_security.ScoutSuite",
+    "name": "ScoutSuite (Multi-Cloud Auditing)",
+    "category": "Cloud Security",
+    "description": "Multi-cloud security auditing tool for AWS, Azure, GCP, Alibaba, and Oracle.",
+    "executable": "scout",
+    "adapterId": null
+  },
+  {
+    "key": "cloud_security.Pacu",
+    "name": "Pacu (AWS Exploitation Framework)",
+    "category": "Cloud Security",
+    "description": "AWS exploitation framework for offensive security testing of AWS environments.",
+    "executable": "pacu",
+    "adapterId": null
+  },
+  {
+    "key": "cloud_security.Trivy",
+    "name": "Trivy (Container/K8s Scanner)",
+    "category": "Cloud Security",
+    "description": "Comprehensive vulnerability scanner for containers, Kubernetes, IaC, and code.",
+    "executable": "trivy",
+    "adapterId": null
+  },
+  {
+    "key": "cat17.CatalogTool_4",
+    "name": "Checkov (IaC Misconfig Scanner)",
+    "category": "Cloud Security",
+    "description": "Static analysis for infrastructure-as-code (Terraform, CloudFormation, Kubernetes, Helm, ARM, Dockerfiles) that flags insecure cloud configu",
+    "executable": "checkov",
+    "adapterId": null
+  },
+  {
+    "key": "cat17.CatalogTool_5",
+    "name": "HackTricks Cloud (cloud pentest playbook)",
+    "category": "Cloud Security",
+    "description": "The cloud-focused HackTricks book \u2014 AWS/GCP/Azure/Kubernetes enumeration, privilege-escalation and post-exploitation techniques with copy-pa",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat17.CatalogTool_6",
+    "name": "flaws.cloud (AWS Security Challenge)",
+    "category": "Cloud Security",
+    "description": "A free hands-on AWS security lab that walks through common S3/IAM misconfigurations as a CTF \u2014 a safe, authorized target to practice cloud r",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "mobile_security.MobSF",
+    "name": "MobSF (Mobile Security Framework)",
+    "category": "Mobile Security",
+    "description": "All-in-one mobile app pentesting, malware analysis, and security assessment.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "mobile_security.Frida",
+    "name": "Frida (Dynamic Instrumentation)",
+    "category": "Mobile Security",
+    "description": "Dynamic instrumentation toolkit for runtime hooking on Android, iOS, Windows, macOS, Linux.",
+    "executable": "frida",
+    "adapterId": null
+  },
+  {
+    "key": "mobile_security.Objection",
+    "name": "Objection (Mobile Runtime Exploration)",
+    "category": "Mobile Security",
+    "description": "Runtime mobile exploration toolkit powered by Frida \u2014 no jailbreak/root required.",
+    "executable": "objection",
+    "adapterId": null
+  },
+  {
+    "key": "cat18.CatalogTool_3",
+    "name": "adb (Android Debug Bridge)",
+    "category": "Mobile Security",
+    "description": "Android Debug Bridge \u2014 the core CLI for talking to Android devices/emulators: install/pull APKs, shell, and read logs.",
+    "executable": "adb",
+    "adapterId": null
+  },
+  {
+    "key": "cat18.CatalogTool_4",
+    "name": "OWASP MAS (Mobile App Security)",
+    "category": "Mobile Security",
+    "description": "OWASP Mobile Application Security project \u2014 the MASVS standard and the MASTG testing guide with concrete Android/iOS test cases.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat18.CatalogTool_5",
+    "name": "Frida CodeShare",
+    "category": "Mobile Security",
+    "description": "Community repository of ready-to-run Frida scripts (SSL-pinning bypasses, root-detection bypasses, tracing) \u2014 load with `frida --codeshare`.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat19.SocialMediaBruteforceTools_0",
+    "name": "SocialMedia Bruteforce",
+    "category": "Other Tools",
+    "description": "No description supplied by this catalogue entry.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat19.AndroidAttackTools_1",
+    "name": "Android Hacking tools",
+    "category": "Other Tools",
+    "description": "No description supplied by this catalogue entry.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "other_tools.HatCloud",
+    "name": "HatCloud(Bypass CloudFlare for IP)",
+    "category": "Other Tools",
+    "description": "HatCloud build in Ruby. It makes bypass in CloudFlare for discover real IP.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat19.IDNHomographAttackTools_3",
+    "name": "IDN Homograph Attack",
+    "category": "Other Tools",
+    "description": "No description supplied by this catalogue entry.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat19.EmailVerifyTools_4",
+    "name": "Email Verify tools",
+    "category": "Other Tools",
+    "description": "No description supplied by this catalogue entry.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat19.HashCrackingTools_5",
+    "name": "Hash cracking tools",
+    "category": "Other Tools",
+    "description": "No description supplied by this catalogue entry.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat19.WifiJammingTools_6",
+    "name": "Wifi Deauthenticate",
+    "category": "Other Tools",
+    "description": "No description supplied by this catalogue entry.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat19.SocialMediaFinderTools_7",
+    "name": "SocialMedia Finder",
+    "category": "Other Tools",
+    "description": "No description supplied by this catalogue entry.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat19.PayloadInjectorTools_8",
+    "name": "Payload Injector",
+    "category": "Other Tools",
+    "description": "No description supplied by this catalogue entry.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat19.WebCrawlingTools_9",
+    "name": "Web crawling",
+    "category": "Other Tools",
+    "description": "No description supplied by this catalogue entry.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat19.MixTools_10",
+    "name": "Mix tools",
+    "category": "Other Tools",
+    "description": "No description supplied by this catalogue entry.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat19.CatalogTool_11",
+    "name": "CyberChef (Cyber Swiss-Army Knife)",
+    "category": "Other Tools",
+    "description": "GCHQ's browser-based workbench for encoding/decoding, encryption, compression, hashing and data analysis \u2014 chain 'recipes' to decode CTF/for",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat20.CatalogTool_0",
+    "name": "hashcat (GPU hash cracker)",
+    "category": "Hash Cracking",
+    "description": "World's fastest password recovery tool; cracks 300+ hash types on GPU/CPU.",
+    "executable": "hashcat",
+    "adapterId": null
+  },
+  {
+    "key": "cat20.CatalogTool_1",
+    "name": "John the Ripper (jumbo)",
+    "category": "Hash Cracking",
+    "description": "Classic CPU cracker with format auto-detect and hundreds of *2john extractors.",
+    "executable": "john",
+    "adapterId": null
+  },
+  {
+    "key": "cat20.CatalogTool_2",
+    "name": "hydra (Network Login Cracker)",
+    "category": "Hash Cracking",
+    "description": "Fast ONLINE (network) login brute-forcer \u2014 throws wordlists at live services: SSH, FTP, RDP, SMB, HTTP forms and 50+ more protocols. The onl",
+    "executable": "hydra",
+    "adapterId": null
+  },
+  {
+    "key": "cat20.CatalogTool_3",
+    "name": "CrackStation (online lookup)",
+    "category": "Hash Cracking",
+    "description": "Free lookup for unsalted MD5/SHA1/SHA256 against a 15B-entry rainbow table. Try before you brute-force.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat20.CatalogTool_4",
+    "name": "hashes.com (hash identifier + lookup)",
+    "category": "Hash Cracking",
+    "description": "Identify an unknown hash type and look it up / submit for cracking.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat20.CatalogTool_5",
+    "name": "CyberChef (the cyber swiss-army knife)",
+    "category": "Hash Cracking",
+    "description": "In-browser encode/decode, hashing, and data transforms \u2014 great for base64, hex, ROT, JWTs.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat20.CatalogTool_6",
+    "name": "GTFOBins (unix binary abuse)",
+    "category": "Hash Cracking",
+    "description": "Curated list of how legit unix binaries can be abused for privesc / shell escape \u2014 the go-to after a foothold.",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat21.UpdateTool_0",
+    "name": "Update Tool or System",
+    "category": "Update / Uninstall",
+    "description": "Update system packages or pull the latest hackingtool code",
+    "executable": null,
+    "adapterId": null
+  },
+  {
+    "key": "cat21.UninstallTool_1",
+    "name": "Uninstall HackingTool",
+    "category": "Update / Uninstall",
+    "description": "Remove hackingtool from system",
+    "executable": null,
+    "adapterId": null
+  }
+]

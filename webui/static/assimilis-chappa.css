@@ -849,6 +849,23 @@ button.as-chappa-card:hover{box-shadow:0 0 0 1px var(--c-side),0 10px 40px color
 .as-chappa .sk-console .sk-tabs{padding:0 22px}
 .as-chappa .as-chappa-osint>#as-chappa-detail-title{min-height:50px;padding:8px 28px}
 
+/* Compact app navigation: the choices float over content, never reserve a row. */
+.as-chappa .as-chappa-nav,
+.as-chappa:has(.cw-workspace) .as-chappa-nav{height:36px;min-height:36px;flex:0 0 36px;padding:0 10px;gap:8px}
+.as-chappa .as-chappa-nav .as-chappa-home,
+.as-chappa .as-chappa-nav .as-chappa-navexit{min-height:28px;padding:4px 8px;font-size:12px}
+.as-chappa .as-chappa-appmenu{position:relative;min-width:0;margin:0}
+.as-chappa .as-chappa-apptrigger{display:flex;align-items:center;gap:7px;min-height:28px;padding:4px 9px;border:1px solid var(--c-hair);border-radius:7px;font:500 12px/1 var(--k-sans);color:var(--c-ink);cursor:pointer;list-style:none;white-space:nowrap}
+.as-chappa .as-chappa-apptrigger::-webkit-details-marker{display:none}
+.as-chappa .as-chappa-apptrigger>.as-mark{width:16px;height:16px;flex:none}
+.as-chappa .as-chappa-chevron{color:var(--c-muted);margin-left:6px}
+.as-chappa .as-chappa-appmenu:not([open])>.as-chappa-switch{display:none}
+.as-chappa .as-chappa-appmenu[open]>.as-chappa-switch{position:absolute;top:calc(100% + 5px);left:0;z-index:50;display:flex;flex-direction:column;align-items:stretch;width:210px;max-width:calc(100vw - 70px);padding:5px;background:var(--c-panel);border:1px solid var(--c-hair);box-shadow:0 12px 32px #0005}
+.as-chappa .as-chappa-appmenu .as-chappa-switchbtn{min-height:36px;justify-content:flex-start;padding:8px 10px}
+.as-chappa .as-chappa-appmenu .as-chappa-switchbtn span{display:inline}
+.as-chappa .as-chappa-apptrigger:focus-visible{outline:2px solid var(--c-red);outline-offset:2px}
+@media(pointer:coarse){.as-chappa .as-chappa-nav,.as-chappa:has(.cw-workspace) .as-chappa-nav{height:40px;min-height:40px;flex-basis:40px}.as-chappa .as-chappa-apptrigger{min-height:34px}}
+
 /* ---- v3.4: last reading passes --------------------------------------- */
 /* Built-in module selection shares the single/batch form; external programs are not implied. */
 .as-chappa .gre-module-field{display:flex;flex-direction:column;gap:7px;max-width:440px;font:500 12px/1.5 var(--k-sans);color:var(--c-muted)}

@@ -1543,6 +1543,20 @@ async function send(){
   // Snapshotting the argument synchronously makes the binding call-scoped: the
   // ID is posted by exactly the send it was handed to, and no other.
   const _sendOptions=arguments[0]||{};
+  // Display-only commands must not wait for an in-flight send or active run.
+  // Leave the send lock, attachments and continuation ownership untouched.
+  if(!_sendOptions.literalSlash&&!_sendOptions.goalContinuationId){
+    const _displayText=$('msg').value.trim();
+    const _displayCommand=typeof parseCommand==='function'&&parseCommand(_displayText);
+    if(_displayCommand&&_displayCommand.name==='reasoning'&&['','show','hide','on','off'].includes(_displayCommand.args.toLowerCase())){
+      const _displayHandler=COMMANDS.find(c=>c.name==='reasoning');
+      if(_displayHandler){
+        $('msg').value='';autoResize();
+        await _displayHandler.fn(_displayCommand.args);
+        return;
+      }
+    }
+  }
   let _goalContinuationId=_normalizeGoalContinuationId(_sendOptions.goalContinuationId);
   // Reject concurrent invocations early — before any await yields control.
   // If a send is already in-flight (e.g. queue drain), re-queue the message
@@ -1652,7 +1666,7 @@ async function send(){
       // or queued as the literal text "/stop" (#6951).
       if(text.startsWith('/')&&!literalSlash){
         const _pc=typeof parseCommand==='function'&&parseCommand(text);
-        if(_pc&&['steer','interrupt','queue','terminal','goal','yolo','stop'].includes(_pc.name)){
+        if(_pc&&['steer','interrupt','queue','terminal','goal','yolo','stop','reasoning'].includes(_pc.name)){
           const _bc=COMMANDS.find(c=>c.name===_pc.name);
           if(_bc){
             $('msg').value='';autoResize();
