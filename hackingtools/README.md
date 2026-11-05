@@ -166,8 +166,13 @@ configuration before attaching and does not substitute an owner-host shell on
 failure. The earlier network-disabled launcher remains available as
 `hackingtool-sandbox`; it is a fallback, not the normal manual toolbox.
 
-Source publication is on `feature/hackingtools-toolbox`, not main. The serving
-checkout and owner WebUI process are not switched/restarted by a Git push.
+The verified update is published on `main`; `feature/hackingtools-toolbox` was the
+pre-publication branch. A Git push alone does not switch the serving checkout or
+restart the owner WebUI process. Sidebar access stats separate catalogue entries,
+accessible menus/reference instructions, detected executable entries and
+device-dependent entries. Devices remain selectable, but a supported connection
+must be configured; a phone attached to a laptop is not automatically attached
+to the VPS, and physical-device execution is not yet verified.
 
 ## Verification
 
