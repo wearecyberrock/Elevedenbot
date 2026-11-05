@@ -744,7 +744,11 @@
     exit.addEventListener('click', close);
     pop.addEventListener('cancel', e => { e.preventDefault(); close(); });
     pop.showModal();
-    detail(state, SIDES[0]);
+    state.stop = decode(word, 'CHAPPA MODE', () => {
+      if (current !== state) return;
+      pop.classList.add('as-chappa-ready');
+      grid.querySelector('button:not(:disabled)')?.focus({preventScroll: true});
+    });
     return pop;
   }
 
