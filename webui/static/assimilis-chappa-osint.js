@@ -157,7 +157,8 @@ function mount(body, {navigation=null}={}) {
  toolDetails.addEventListener('cancel',e=>e.stopPropagation());
  toolDetails.addEventListener('close',()=>{[...toolList.querySelectorAll('[data-tool-expand]')].find(b=>b.dataset.toolExpand===infoKey)?.focus();});
  toolDetails.addEventListener('click',e=>{if(e.target===toolDetails){const r=toolDetails.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)toolDetails.close();}});
- sidebar.append(sideHead,toolFilters,toolList);
+ const toolStats=hook(element('p','','cw-muted'),'toolStats');toolStats.setAttribute('aria-live','polite');toolStats.style.cssText='margin:0;padding:4px 12px;font-size:11px;line-height:1.4';
+ sidebar.append(sideHead,toolFilters,toolStats,toolList);
  const leftDivider=divider('tools','Resize tools pane',240,360);
  const main=element('main',null,'cw-main');
  const targetbar=element('div',null,'cw-targetbar');
@@ -298,6 +299,9 @@ function mount(body, {navigation=null}={}) {
   if(saved.sessions?.[selected||'scratch']){try{await ensureSession();}catch(e){fail(e);}}
  }
  function renderTools(){
+  const entries=HACKINGTOOL_OSINT_CATALOG.map(readiness);
+  toolStats.textContent=entries.length+' catalogue · '+entries.filter(r=>r.manualMenuAvailable||r.kind==='resource').length+' accessible entries · '+entries.filter(r=>r.toolboxInstalled===true).length+' executable found · '+entries.filter(r=>r.hardwareRequired).length+' device-dependent';
+  toolStats.title='Counts describe catalogue entries, not unique binaries or successful runs. Accessible includes native menus and reference instructions. Device-dependent entries remain selectable; installation is separate from device connection.';
   const focus=document.activeElement?.dataset.toolId||document.activeElement?.dataset.catalogTool;
   const q=toolSearch.value.toLowerCase();toolList.replaceChildren();
   const add=(label,items)=>{if(!items.length)return;const group=element('section',null,'cw-tool-group');group.append(element('h3',label));
@@ -335,6 +339,7 @@ function mount(body, {navigation=null}={}) {
   const runtime=readiness(t);
   if(runtime.risk==='high')inspector.append(element('p','HIGH IMPACT — may disrupt systems, intercept data or change access. Use only within explicit authorized scope.','cw-risk-warning'));
   if(runtime.requirements)inspector.append(element('p','Requirements: '+runtime.requirements));
+  if(runtime.hardwareRequired)inspector.append(element('p','Device-dependent — this entry stays available. Device connection is not detected by this page. Use the tool’s documented device/emulator environment; USB passthrough is not enabled on this VPS, and a phone plugged into your laptop is not automatically connected to Chappa. Device-connected execution has not been verified.','cw-device-label'));
   if(Object.hasOwn(runtime,'toolboxInstalled'))inspector.append(element('p','Toolbox installation: '+(runtime.toolboxInstalled===true?'Executable found':runtime.toolboxInstalled===false?'Executable missing':'Not verified')),element('p','Collected archive review: '+(runtime.sourceStatus||'not verified')),element('p','Archive review controls source publication/promotion, not access to the native terminal menu. Install may download or reinstall dependencies; if already installed, use Run unless you intend to reinstall.'),element('p',runtime.toolboxReason||''));
   if(data.toolbox!==undefined)inspector.append(element('p','Batch / parallel: default 4 independent jobs for supported single-target adapters. Interactive, hardware-dependent and high-impact tools require their own documented workflow; labels may impose a lower limit.'));
   if(runtime.manualMenuAvailable&&runtime.kind!=='resource')inspector.append(btn('Open native Install / Run menu',()=>{toolDetails.close();openToolbox('tool',t).catch(fail);},'cw-primary'));
