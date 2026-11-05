@@ -192,7 +192,9 @@ function mount(body){
 
  tabs.addEventListener('keydown',e=>{const keys=Object.keys(tabButtons),i=keys.indexOf(activeView);let next;if(e.key==='ArrowRight')next=keys[(i+1)%keys.length];if(e.key==='ArrowLeft')next=keys[(i+keys.length-1)%keys.length];if(e.key==='Home')next=keys[0];if(e.key==='End')next=keys[keys.length-1];if(next){e.preventDefault();activate(next);tabButtons[next].focus();}});
 
- toolbar.append(heading,tabs,caseSelect,newCase,menu);
+ const toolDrawerBtn=node('button',null,'sk-btn gre-term-btn');toolDrawerBtn.type='button';toolDrawerBtn.dataset.testid='tool-drawer-trigger';toolDrawerBtn.title='Open HackingTool TUI Launcher (219 tools)';toolDrawerBtn.append(icon('search'),node('span','⚡ Tools (219)'));
+ const inspectorToggleBtn=node('button',null,'sk-btn gre-term-btn');inspectorToggleBtn.type='button';inspectorToggleBtn.dataset.testid='inspector-toggle';inspectorToggleBtn.title='Toggle Visual Inspector (Ctrl+B)';inspectorToggleBtn.append(node('span','Visual Inspector'),node('span','Ctrl+B','gre-kbd'));
+ toolbar.append(heading,toolDrawerBtn,tabs,caseSelect,newCase,inspectorToggleBtn,menu);
 
  const layout=node('div',null,'gre-layout'),caseRail=node('aside',null,'gre-case-rail');caseRail.setAttribute('aria-label','Investigation cases');
  const caseSearch=node('input',null,'sk-input');caseSearch.type='search';caseSearch.placeholder='Find a case…';caseSearch.setAttribute('aria-label','Filter cases');caseSearch.oninput=()=>data&&drawList();caseRail.append(caseSearch,list);
@@ -208,7 +210,15 @@ function mount(body){
  let showSlashPalette=false;
 
  const toolBrowser=node('aside',null,'gre-tool-browser');toolBrowser.setAttribute('aria-label','Investigation tools');
+ const toolBackdrop=node('div',null,'gre-tool-drawer-backdrop');
+ const toolDrawerHeader=node('div',null,'gre-batch-modal-head');
+ const toolDrawerTitle=node('strong','HackingTool TUI Launcher (219 tools)');
+ const toolDrawerClose=node('button','✕','sk-btn gre-term-btn');toolDrawerClose.type='button';toolDrawerClose.onclick=()=>{toolBrowser.classList.remove('open');toolBackdrop.classList.remove('open');};
+ toolDrawerHeader.append(toolDrawerTitle,toolDrawerClose);
+ toolDrawerBtn.onclick=()=>{const isOpen=toolBrowser.classList.toggle('open');toolBackdrop.classList.toggle('open',isOpen);if(isOpen)toolSearch.focus();};
+ toolBackdrop.onclick=()=>{toolBrowser.classList.remove('open');toolBackdrop.classList.remove('open');};
  const toolBrowserTop=node('div',null,'gre-sidebar-top');
+ toolBrowserTop.append(toolDrawerHeader);
  const toolSearchLabel=node('label',`Search HackingTool (${HACKINGTOOL_OSINT_CATALOG.length} tools)`,'gre-search-label'),toolSearch=mark(node('input',null,'sk-input'),'toolSearch');
  toolSearch.type='search';toolSearch.placeholder='Tool name, #num, category or repo…';toolSearchLabel.append(toolSearch);
 
@@ -567,8 +577,16 @@ function mount(body){
  const composerBox=node('div',null,'gre-composer-box');
  const composerTopRow=node('div',null,'gre-composer-toprow');
  const singleLabel=node('label',`${HT_GLYPHS.PROMPT} HackingTool TUI Prompt / Target / cmd: / slash (/)`,'gre-prompt-label');
- const modeBadge=mark(node('span','READY · TUI / AI / cmd: / comma','gre-mode-badge'),'inputModeBadge');
- modeBadge.dataset.mode='ready';
+ let currentOmniMode='cmd';
+ const modeBadge=mark(node('button','⚡ CMD','gre-mode-badge gre-omnibar-badge'),'inputModeBadge');
+ modeBadge.type='button';
+ modeBadge.dataset.mode='cmd';
+ modeBadge.title='Click or press Tab in empty prompt to toggle CMD / AI';
+ modeBadge.onclick=()=>{
+  currentOmniMode=currentOmniMode==='cmd'?'ai':'cmd';
+  updateModeBadge();
+  fuseInput.focus();
+ };
  composerTopRow.append(singleLabel,modeBadge);
 
  const fuseRow=node('div',null,'gre-fuse-row');
@@ -662,6 +680,9 @@ function mount(body){
  intelPanel.dataset.morph='normal';
 
  const intelHeader=node('div',null,'gre-intel-head');
+ const inspectorCloseBtn=node('button','✕','sk-btn gre-term-btn');inspectorCloseBtn.type='button';inspectorCloseBtn.title='Close Visual Inspector (Esc)';
+ inspectorCloseBtn.onclick=()=>intelPanel.classList.remove('open');
+ inspectorToggleBtn.onclick=()=>intelPanel.classList.toggle('open');
  const chatBrand=node('div',null,'gre-chat-brand');
  const chatLiveDot=node('span',null,'gre-term-status-dot');
  const chatTitleWrap=node('div',null,'gre-chat-title-wrap');
@@ -693,7 +714,7 @@ function mount(body){
   }
  };
  morphControls.append(scanTermBtn,morphWideBtn,morphSwapBtn,openFullChatBtn);
- intelHeader.append(chatBrand,morphControls);
+ intelHeader.append(chatBrand,morphControls,inspectorCloseBtn);
 
  const skillContextStrip=node('div',null,'gre-skill-context');
  const skillContextText=node('span',`Pre-loaded: chappa-osint (Nose · Sherlock 0.16.2 · Subfinder 2.17.0 · Red Eye EXIF) · Z4nzu/hackingtool TUI (${HACKINGTOOL_OSINT_CATALOG.length} tools)`,'gre-skill-context-text');
@@ -737,6 +758,7 @@ function mount(body){
    time:new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
   });
   if(aiMessages.length>40)aiMessages.shift();
+  if(role==='assistant')intelPanel.classList.add('open');
   drawIntel();
  }
 
@@ -927,7 +949,112 @@ function mount(body){
    const bubble=node('article',null,'gre-ai-msg gre-ai-msg-'+m.role);
    const metaRow=node('header',null,'gre-ai-msg-head');
    metaRow.append(node('strong',m.role==='user'?'You':'Assimilis'),node('small',m.meta||m.time));
-   bubble.append(metaRow,node('p',m.text));
+   bubble.append(metaRow);
+
+   let rawText=m.text;
+   let dataTableData=null,nodeGraphData=null;
+
+   const dtMatch=rawText.match(/```datatable\s*([\s\S]*?)```/);
+   if(dtMatch){
+    try{dataTableData=JSON.parse(dtMatch[1].trim());rawText=rawText.replace(dtMatch[0],'').trim();}catch(_){}
+   }
+   const ngMatch=rawText.match(/```nodegraph\s*([\s\S]*?)```/);
+   if(ngMatch){
+    try{nodeGraphData=JSON.parse(ngMatch[1].trim());rawText=rawText.replace(ngMatch[0],'').trim();}catch(_){}
+   }
+
+   if(rawText)bubble.append(node('p',rawText));
+
+   if(dataTableData&&dataTableData.columns&&dataTableData.rows){
+    const dtCard=node('div',null,'gre-datatable-card');
+    const dtBar=node('div',null,'gre-datatable-toolbar');
+    dtBar.append(node('span','Structured Table Scan','gre-section-kicker'));
+    const dtSearch=node('input',null,'gre-datatable-filter');dtSearch.placeholder='Filter rows…';
+    const dtExport=node('button','Export CSV','gre-datatable-export');dtExport.type='button';
+    dtExport.onclick=()=>{
+     const csv=[dataTableData.columns.join(','),...dataTableData.rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(','))].join('\n');
+     const blob=new Blob([csv],{type:'text/csv'});const url=URL.createObjectURL(blob);const a=node('a');a.href=url;a.download='scan_table.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    };
+    dtBar.append(dtSearch,dtExport);
+    const dtScroll=node('div',null,'gre-datatable-scroll');
+    const dtTable=node('table',null,'gre-datatable-table');
+    const dtThead=node('thead'),dtTr=node('tr');
+    let sortIdx=-1,sortAsc=true;
+    dataTableData.columns.forEach((col,idx)=>{
+     const th=node('th',col);
+     th.onclick=()=>{
+      if(sortIdx===idx)sortAsc=!sortAsc;else{sortIdx=idx;sortAsc=true;}
+      renderTableRows();
+     };
+     dtTr.append(th);
+    });
+    dtThead.append(dtTr);dtTable.append(dtThead);
+    const dtTbody=node('tbody');
+    function renderTableRows(){
+     dtTbody.replaceChildren();
+     const q=dtSearch.value.toLowerCase();
+     let rows=dataTableData.rows.filter(r=>r.some(c=>String(c).toLowerCase().includes(q)));
+     if(sortIdx>=0){rows.sort((a,b)=>sortAsc?String(a[sortIdx]||'').localeCompare(String(b[sortIdx]||'')):String(b[sortIdx]||'').localeCompare(String(a[sortIdx]||'')));}
+     for(const r of rows){
+      const tr=node('tr');
+      for(const cell of r){
+       const td=node('td');
+       const up=String(cell).toUpperCase();
+       if(['OPEN','FILTERED','CLOSED'].includes(up)){
+        const bdg=node('span',cell,'gre-datatable-badge '+up.toLowerCase());td.append(bdg);
+       }else{td.textContent=cell;}
+       tr.append(td);
+      }
+      dtTbody.append(tr);
+     }
+    }
+    dtSearch.oninput=renderTableRows;
+    renderTableRows();
+    dtTable.append(dtTbody);dtScroll.append(dtTable);dtCard.append(dtBar,dtScroll);
+    bubble.append(dtCard);
+   }
+
+   if(nodeGraphData&&nodeGraphData.nodes&&nodeGraphData.edges){
+    const ngCard=node('div',null,'gre-nodegraph-card');
+    const ngHead=node('div',null,'gre-nodegraph-head');
+    ngHead.append(node('span','Relationship Node Graph'),node('small','Click node to paste into Omnibar'));
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 380 200');svg.setAttribute('class','gre-nodegraph-canvas');
+    const ngPos=new Map();
+    const cx=190,cy=100;
+    if(nodeGraphData.nodes.length>0){
+     ngPos.set(nodeGraphData.nodes[0].id,{x:cx,y:cy});
+     nodeGraphData.nodes.slice(1).forEach((n,idx,arr)=>{
+      const a=(idx/Math.max(1,arr.length))*Math.PI*2-Math.PI/2;
+      ngPos.set(n.id,{x:cx+Math.cos(a)*75,y:cy+Math.sin(a)*60});
+     });
+    }
+    for(const e of nodeGraphData.edges){
+     const p1=ngPos.get(e.source),p2=ngPos.get(e.target);
+     if(p1&&p2){
+      const l=document.createElementNS('http://www.w3.org/2000/svg','line');
+      l.setAttribute('x1',p1.x);l.setAttribute('y1',p1.y);l.setAttribute('x2',p2.x);l.setAttribute('y2',p2.y);
+      l.setAttribute('stroke','#334155');l.setAttribute('stroke-width','1.5');
+      svg.append(l);
+     }
+    }
+    for(const n of nodeGraphData.nodes){
+     const p=ngPos.get(n.id);if(!p)continue;
+     const g=document.createElementNS('http://www.w3.org/2000/svg','g');
+     g.style.cursor='pointer';
+     g.onclick=()=>{fuseInput.value=n.label;updateModeBadge();fuseInput.focus();};
+     const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+     c.setAttribute('cx',p.x);c.setAttribute('cy',p.y);c.setAttribute('r',n.id===nodeGraphData.nodes[0]?.id?'12':'8');
+     c.setAttribute('fill',n.id===nodeGraphData.nodes[0]?.id?'#e74c63':'#38c6f4');
+     const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+     t.setAttribute('x',p.x);t.setAttribute('y',p.y+16);t.setAttribute('text-anchor','middle');
+     t.setAttribute('fill','#f1f5f9');t.setAttribute('font-size','9');
+     t.textContent=n.label;
+     g.append(c,t);svg.append(g);
+    }
+    ngCard.append(ngHead,svg);bubble.append(ngCard);
+   }
+
    if(m.lines&&m.lines.length){
     const ul=node('ul',null,'gre-intel-list');
     for(const l of m.lines)ul.append(node('li',l));
@@ -1195,6 +1322,12 @@ function mount(body){
   if(!runnable()||!needCase())return;
   fuseRun.disabled=true;
 
+  if(currentOmniMode==='ai'||parsed.mode==='ai'){
+   intelPanel.classList.add('open');
+   await sendAssimilisChatMessage(raw);
+   fuseInput.value='';updateModeBadge();fuseRun.disabled=false;
+   return;
+  }
   if(parsed.mode==='ai'){
    pushAiTurn('user',raw,'Terminal Prompt');
    pushAiTurn('assistant',`Extracted ${targetsToRun.length} target(s) (${targetsToRun.join(', ')}) and routed execution to ${currentTool()?.name||selectedTool} (${runType()} module). Live stdout is streaming in the center terminal.`,'Assimilis · Chappa Skill Router');
@@ -1216,7 +1349,18 @@ function mount(body){
    if(r){fuseInput.value='';updateModeBadge();say('Investigation started with '+currentTool().name+'.');activate('evidence');await refresh();}
   }
  });
- fuseInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();fuseRun.click();}});
+ fuseInput.addEventListener('keydown',e=>{
+  if(e.key==='Tab'&&fuseInput.value.trim()===''){
+   e.preventDefault();
+   currentOmniMode=currentOmniMode==='cmd'?'ai':'cmd';
+   updateModeBadge();
+   return;
+  }
+  if(e.key==='Enter'&&!e.shiftKey){
+   e.preventDefault();
+   fuseRun.click();
+  }
+ });
  fuseCsv.addEventListener('change',async()=>{
   const f=fuseCsv.files[0];if(!f)return;if(f.size>1000000){fuseCsv.value='';return say('Spreadsheet too large (1 MB max).',true);}
   try{
@@ -1267,7 +1411,7 @@ function mount(body){
  const mapHead=node('div',null,'gre-map-head'),mapTitle=node('div'),mapSummary=node('p',null,'gre-map-summary'),refreshMap=button('Refresh','refresh');refreshMap.setAttribute('aria-label','Refresh map from saved results');refreshMap.onclick=()=>renderMap(true);mapTitle.append(node('h4','God’s Eye · case geography'),node('p','Offline basemap · No live tracking','gre-map-state'),mapSummary);mapHead.append(mapTitle,refreshMap);const mapLegend=node('aside',null,'gre-map-legend');mapLegend.setAttribute('aria-label','Geographic evidence and map legend');panels.map.append(mapSoonBanner,mapHead,viewer,mapLegend);
 
  const access=node('div',null,'gre-access');panels.access.append(access,lead);
- content.append(pane);layout.append(content);shell.append(toolbar,status,layout,dialog);
+ content.append(pane);layout.append(content);shell.append(toolbar,status,layout,dialog,toolBackdrop);
 
  let data=null,selected=null,timer=null,stopped=false,disposeGlobe=null,mapSignature='';
  function activate(id){
@@ -1305,7 +1449,17 @@ function mount(body){
  const dismissMenus=e=>{if(!menu.contains(e.target))menu.open=false;};document.addEventListener('pointerdown',dismissMenus);
  shell.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&menu.open){menu.open=false;e.preventDefault();e.stopPropagation();return;}
-  if(e.key==='Escape'&&fuseMany.open){fuseMany.open=false;e.preventDefault();e.stopPropagation();}
+  if(e.key==='Escape'&&fuseMany.open){fuseMany.open=false;e.preventDefault();e.stopPropagation();return;}
+  if(e.key==='Escape'){
+   if(toolBrowser.classList.contains('open')){toolBrowser.classList.remove('open');toolBackdrop.classList.remove('open');e.preventDefault();return;}
+   if(intelPanel.classList.contains('open')){intelPanel.classList.remove('open');e.preventDefault();return;}
+  }
+  if((e.ctrlKey&&e.code==='Space')||((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k')){
+   e.preventDefault();fuseInput.focus();return;
+  }
+  if(e.ctrlKey&&e.key.toLowerCase()==='b'){
+   e.preventDefault();intelPanel.classList.toggle('open');return;
+  }
  });
  activate('investigate');
  const say=(text,bad=false)=>{status.textContent=text;status.dataset.bad=String(bad);};
