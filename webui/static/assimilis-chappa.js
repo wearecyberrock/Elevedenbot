@@ -665,14 +665,31 @@
       view.replaceChildren(body);
       view.removeAttribute('aria-labelledby');
       view.setAttribute('aria-label', 'God’s Red Eye workspace');
-      if (window.AssimilisChappaOSINT) state.stopOSINT = window.AssimilisChappaOSINT.mount(body, {navigation: state.nav});
-      else {
+      if (state.nav) state.nav.style.display = 'none';
+      if (window.AssimilisChappaOSINT) {
+        state.stopOSINT = window.AssimilisChappaOSINT.mount(body, {
+          navigation: state.nav,
+          onHome: () => {
+            state.stopOSINT?.(); state.stopOSINT = null;
+            view.remove();
+            state.pop.querySelectorAll('[data-side]').forEach(n => n.setAttribute('aria-current', 'false'));
+            if (state.nav) { state.nav.remove(); state.nav = null; }
+            state.navMounted = false;
+            state.stage.hidden = false;
+            state.pop.classList.remove('as-chappa-inside');
+            (state.pop.querySelector('.as-chappa-card[data-side="osint"]')
+              || state.pop.querySelector('.as-chappa-card:not(:disabled)'))?.focus();
+          },
+          onClose: close
+        });
+      } else {
         body.append(el('p', 'as-chappa-warn', 'Investigation module unavailable. Refresh the workspace.'));
         const topology = el('a', 'sk-btn sk-open-topology', 'Open live infrastructure graph');
         topology.href = new URL('live-map', document.baseURI).href; topology.target = '_blank'; topology.rel = 'noopener noreferrer';
         body.append(topology, el('p', 'as-chappa-note', 'Shows measured service state and source-reviewed communication paths. No guessed coordinates or invented geolocated findings.'));
       }
     } else if (side.id === 'blue') {
+      if (state.nav) state.nav.style.display = '';
       blueDetail(body, view);
     }
     state.area.append(view);
