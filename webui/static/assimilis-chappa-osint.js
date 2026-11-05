@@ -803,29 +803,42 @@ function mount(body){
   const contextBlock=buildChappaSkillContext();
   const fullPrompt=`${contextBlock}\n\n[User Request in God's Red Eye Workbench]:\n${userPrompt}\n\nRespond concisely as Assimilis with the Chappa OSINT & HackingTool (${HACKINGTOOL_OSINT_CATALOG.length} tools) skill loaded. Reference the terminal output, findings, and exact HackingTool modules.`;
   try{
-   if(!chappaSessionId){
-    const sRes=await fetch(new URL('api/session/new',document.baseURI),{
-     method:'POST',
-     credentials:'same-origin',
-     headers:{'Content-Type':'application/json'},
-     body:JSON.stringify({worktree:false})
-    });
-    if(sRes.ok){
-     const sData=await sRes.json();
+   if(typeof window.api==='function'){
+    if(!chappaSessionId){
+     const sData=await window.api('/api/session/new',{method:'POST',body:JSON.stringify({worktree:false})}).catch(()=>null);
      if(sData&&sData.session_id)chappaSessionId=sData.session_id;
     }
-   }
-   if(chappaSessionId){
-    const cRes=await fetch(new URL('api/chat',document.baseURI),{
-     method:'POST',
-     credentials:'same-origin',
-     headers:{'Content-Type':'application/json'},
-     body:JSON.stringify({session_id:chappaSessionId,message:fullPrompt})
-    });
-    if(cRes.ok){
-     const cData=await cRes.json();
+    if(chappaSessionId){
+     const cData=await window.api('/api/chat',{method:'POST',body:JSON.stringify({session_id:chappaSessionId,message:fullPrompt})}).catch(()=>null);
      if(cData&&typeof cData.answer==='string'&&cData.answer.trim()){
       return {ok:true,answer:cData.answer.trim(),source:'Assimilis Live Model · chappa-osint'};
+     }
+    }
+   }else{
+    if(!chappaSessionId){
+     const sRes=await fetch(new URL('api/session/new',document.baseURI||location.href),{
+      method:'POST',
+      credentials:'include',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({worktree:false})
+     });
+     if(sRes.ok){
+      const sData=await sRes.json();
+      if(sData&&sData.session_id)chappaSessionId=sData.session_id;
+     }
+    }
+    if(chappaSessionId){
+     const cRes=await fetch(new URL('api/chat',document.baseURI||location.href),{
+      method:'POST',
+      credentials:'include',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({session_id:chappaSessionId,message:fullPrompt})
+     });
+     if(cRes.ok){
+      const cData=await cRes.json();
+      if(cData&&typeof cData.answer==='string'&&cData.answer.trim()){
+       return {ok:true,answer:cData.answer.trim(),source:'Assimilis Live Model · chappa-osint'};
+      }
      }
     }
    }
