@@ -28,7 +28,7 @@ test('God Red Eye uses the dashboard shell, view picker and progressive case dia
  assert.ok(await page.$('.as-chappa-nav .as-chappa-home'),'the mode bar keeps its return to the CHAPPA MODE entrance');
  assert.ok(await page.$('[data-new-case]'),'case creation belongs behind a New case action');
  assert.equal(await page.$eval('[data-nose-case-form]',e=>e.closest('dialog').open),false);
- assert.deepEqual(await page.$$eval('[data-workspace-view] option',es=>es.map(e=>e.value)),['terminal','relationships','evidence','charts','map','history','case']);
+ assert.deepEqual(await page.$$eval('[data-workspace-view] option',es=>es.map(e=>e.value)),['terminal','jobs','relationships','evidence','charts','map','history','case']);
  await page.select('[data-workspace-view]','evidence');await page.select('[data-workspace-view]','history');
  assert.equal(app.nose.jobs.size,0,'view switching never starts an investigation');
  await page.click('[data-new-case]');assert.equal(await page.$eval('[data-nose-case-form]',e=>e.closest('dialog').open),true);

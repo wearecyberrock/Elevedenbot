@@ -77,7 +77,7 @@ test('Map credits remain visible and keyboard controls operate the actual offlin
 
 test('Empty maps explain missing evidence and keep Operate primary without lookups on open',()=>fixture({reduced:true,width:375,nose:mapData([])},async(page,calls)=>{
  await openMap(page);
- assert.deepEqual(await page.$$eval('[data-workspace-view] option',es=>es.map(e=>e.value)),['terminal','relationships','evidence','charts','map','history','case']);
+ assert.deepEqual(await page.$$eval('[data-workspace-view] option',es=>es.map(e=>e.value)),['terminal','jobs','relationships','evidence','charts','map','history','case']);
  assert.equal(await page.$eval('[data-globe-ready]',e=>e.dataset.pinCount),'0');
  assert.match(await page.$eval('.cw-map-legend',e=>e.textContent),/No saved location evidence/);
  assert.equal(posts(calls).every(c=>c.includes('/report POST')),true,'only existing saved-report reads use POST');
@@ -192,6 +192,7 @@ test('The mode bar moves between sides without passing back through the landing'
  assert.equal(await page.$eval('.as-chappa-switchbtn.as-chappa-blue',e=>e.getAttribute('aria-selected')),'true','the open side is marked');
  assert.equal(await page.$eval('.as-chappa-switchbtn.as-chappa-red',e=>e.disabled),true,'Malgent stays locked in the bar too');
  assert.ok(await page.$('.as-chappa-switchbtn.as-chappa-blue .as-mark'),'each side carries its own logo');
+ await page.click('.as-chappa-apptrigger');
  await page.click('.as-chappa-switchbtn.as-chappa-osint');
  await page.waitForSelector('.as-chappa-detail.as-chappa-osint');
  assert.equal(await page.$('.sk-console'),null,'the previous side is torn down');

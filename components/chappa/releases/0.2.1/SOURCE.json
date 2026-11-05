@@ -1,0 +1,90 @@
+{
+  "name": "Chappa Nose / Red Eye owner-source adapter",
+  "source_repository": "wearecyberrock/Elevedenbot",
+  "source_checkout_commit": "61675f1c0ccd9615934e2d88e585576c954752d5",
+  "pin": "individual original file hashes; working files may differ from checkout commit",
+  "license": "Owner-authorized reuse under preserved proprietary terms; third-party notices retained",
+  "files": [
+    {
+      "source": "modules/chappa-bot/nose/service.js",
+      "target": "lib/chappa-bot/nose/service.js",
+      "sha256": "aa63b8cb1e2673468e943e402626f18030de75121004c195abbfa7fbc90de487"
+    },
+    {
+      "source": "modules/chappa-bot/nose/schema.js",
+      "target": "lib/chappa-bot/nose/schema.js",
+      "sha256": "39778ef773bf7c575256137838097913590978e470808c7fdeca76ec3a9782e6"
+    },
+    {
+      "source": "modules/chappa-bot/nose/adapters.js",
+      "target": "lib/chappa-bot/nose/adapters.js",
+      "sha256": "68c9be550b47da0b1e69d6d54dba88be822d87478a6aea531f26291bd29897df"
+    },
+    {
+      "source": "modules/chappa-bot/nose/fusion.js",
+      "target": "lib/chappa-bot/nose/fusion.js",
+      "sha256": "1f975fa31e25381e18460401edde0d5961bad162ec5124931ad238e0de41b3d5"
+    },
+    {
+      "source": "modules/redeye/index.js",
+      "target": "lib/redeye/index.js",
+      "sha256": "e44269e7453f636ceb6dad8e82c56fe6356eedece4e042cf5edd5003babb860a"
+    },
+    {
+      "source": "modules/redeye/fusion.js",
+      "target": "lib/redeye/fusion.js",
+      "sha256": "c345b97eb8bb4f7a8285d7096cc4c70d972760b3b4d6a71523c6b394fedc369b"
+    },
+    {
+      "source": "modules/redeye/datasets.js",
+      "target": "lib/redeye/datasets.js",
+      "sha256": "bb4e628b06333ad9afe2c748677f53b3fa362f4bf7b73492c25a1b5823aa6272"
+    },
+    {
+      "source": "modules/redeye/geo.js",
+      "target": "lib/redeye/geo.js",
+      "sha256": "3308e92984af7a125e6c6d8ed2248fc0a5ccdceafc824dbe66c15d4bbe56e799"
+    },
+    {
+      "source": "modules/redeye/credits.js",
+      "target": "lib/redeye/credits.js",
+      "sha256": "9966297ae8adf511e2c47cf1d96b9cc5dc08cf062d976c233dae4f3cf9164928"
+    },
+    {
+      "source": "modules/redeye/exif.js",
+      "target": "lib/redeye/exif.js",
+      "sha256": "18e3f0815ac8104db274e503f23184bebec6bf46e24eb290de157931b5f760a7"
+    },
+    {
+      "source": "modules/redeye/godseye.js",
+      "target": "lib/redeye/godseye.js",
+      "sha256": "2dfeac2e72fe03036b9004dcf01829254c8680b8f066258fb4afff18c845a294"
+    },
+    {
+      "source": "modules/redeye/export.js",
+      "target": "lib/redeye/export.js",
+      "sha256": "720ca2c949542ddba19e3d95a2ef2bb03efeb25cad700e6841eb79bb181572c0"
+    },
+    {
+      "source": "modules/redeye/CREDITS.md",
+      "target": "lib/redeye/CREDITS.md",
+      "sha256": "ce8ceba292444c3655743fe0fa3bd40c53d1c9af9edf1b1f40844b404f5df20c"
+    },
+    {
+      "source": "modules/redeye/README.md",
+      "target": "lib/redeye/README.md",
+      "sha256": "12eac4c41d95d6bdc6572bf4ab4db3595f19cbb9d84b662cb7c03b268063a594"
+    },
+    {
+      "source": "modules/chappa-bot/scripts/super_osint.py",
+      "target": "lib/chappa-bot/scripts/super_osint.py",
+      "sha256": "b35bb182ef157aece2032d3ac0fa2f3eb021633cff6f8f327b3f8912c65726e7"
+    },
+    {
+      "source": "LICENSE.md",
+      "target": "LEGACY_LICENSE.md",
+      "sha256": "dce1d30feba68a682977d9e2d3ded7974f83bdb06ffe3151b406f9d2e3c02944"
+    }
+  ],
+  "changes": "Adapter changes are recorded in INTEGRATION.md and git diff; general terminal runner is excluded"
+}

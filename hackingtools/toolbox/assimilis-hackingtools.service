@@ -1,0 +1,16 @@
+[Unit]
+Description=Assimilis dedicated owner HackingTool workspace
+Requires=docker.service
+After=docker.service network-online.target
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /opt/assimilis/integration/hackingtool/provision.py --image sha256:741ec5ddda916258ca298d8823c3f962595552179a2e42710daf2a38f3050efa
+ExecStop=/usr/bin/docker stop -t 15 assimilis-hackingtools
+TimeoutStartSec=45
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

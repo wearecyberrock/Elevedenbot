@@ -6,8 +6,8 @@ test('Tool search and categories filter the full catalog without starting a look
  assert.equal(calls.filter(c=>/\/(investigate|investigateMany|scan)$/.test(c.path)).length,0);
 }));
 test('A catalog entry shows its own command and does not pretend a Nose adapter is that tool',()=>fixture(async(page,{calls})=>{
- await page.locator('[data-catalog-tool="information_gathering.Subfinder"]').click();assert.match(await page.locator('[data-tool-inspector]').innerText(),/Subfinder/);assert.match(await page.locator('[data-tool-inspector]').innerText(),/availability checked in terminal/);
- assert.equal(await page.locator('[data-fuse-run]').isDisabled(),true);assert.equal(calls.filter(c=>c.path==='/api/terminal/input').length,0);
+ await page.locator('[data-tool-expand="information_gathering.Subfinder"]').click();assert.match(await page.locator('[data-tool-inspector]').innerText(),/Subfinder/);assert.match(await page.locator('[data-tool-inspector]').innerText(),/Status: Ready/);
+ assert.equal(await page.locator('[data-fuse-run]').isDisabled(),false);assert.equal(calls.filter(c=>c.path==='/api/terminal/input').length,0);
  await page.getByRole('button',{name:'Paste command',exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-nose-status]').textContent.includes('Command pasted'));
  const writes=calls.filter(c=>c.path==='/api/terminal/input');assert.ok(writes.length);assert.equal(writes.some(c=>c.body.data.includes('\r')||c.body.data.includes('\n')),false,'pasting a recipe never executes it');
 }));

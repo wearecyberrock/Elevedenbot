@@ -1,0 +1,7 @@
+sources/
+collection.json
+source-inventory.json
+__pycache__/
+**/__pycache__/
+*.partial
+.git

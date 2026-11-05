@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.partial
+.env
+.env.*
+!.env.example
+.toolbox-batches/
+node_modules/

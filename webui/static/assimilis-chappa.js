@@ -614,7 +614,18 @@
         (state.pop.querySelector('.as-chappa-card[data-side="' + (state.side || {}).id + '"]')
           || state.pop.querySelector('.as-chappa-card:not(:disabled)'))?.focus();
       });
+      const menu = state.navMenu = el('details', 'as-chappa-appmenu');
+      const trigger = state.navTrigger = el('summary', 'as-chappa-apptrigger');
+      trigger.setAttribute('aria-label', 'Switch Chappa application');
       const seg = el('div', 'as-chappa-switch'); seg.setAttribute('role', 'tablist');
+      seg.setAttribute('aria-label', 'Chappa applications');
+      menu.append(trigger, seg);
+      state.pop.addEventListener('click', e => { if (!menu.contains(e.target)) menu.open = false; });
+      state.pop.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && menu.open) {
+          e.preventDefault(); e.stopPropagation(); menu.open = false; trigger.focus();
+        }
+      }, true);
       state.navTabs = {};
       for (const s2 of SIDES) {
         const t = el('button', 'as-chappa-switchbtn as-chappa-' + s2.id); t.type = 'button';
@@ -627,9 +638,11 @@
       const exit = el('button', 'as-chappa-navexit', 'Exit'); exit.type = 'button';
       exit.setAttribute('aria-label', 'Exit Chappa mode');
       exit.addEventListener('click', close);
-      bar.append(home, seg, exit);
+      bar.append(home, menu, exit);
     }
     state.side = side;
+    state.navMenu.open = false;
+    state.navTrigger.replaceChildren(mark(side.id), el('span', null, side.name), el('span', 'as-chappa-chevron', '▾'));
     for (const id in state.navTabs) state.navTabs[id].setAttribute('aria-selected', String(id === side.id));
     if (!state.navMounted) { state.area.prepend(bar); state.navMounted = true; }
     return bar;
@@ -652,7 +665,7 @@
       view.replaceChildren(body);
       view.removeAttribute('aria-labelledby');
       view.setAttribute('aria-label', 'God’s Red Eye workspace');
-      if (window.AssimilisChappaOSINT) state.stopOSINT = window.AssimilisChappaOSINT.mount(body);
+      if (window.AssimilisChappaOSINT) state.stopOSINT = window.AssimilisChappaOSINT.mount(body, {navigation: state.nav});
       else {
         body.append(el('p', 'as-chappa-warn', 'Investigation module unavailable. Refresh the workspace.'));
         const topology = el('a', 'sk-btn sk-open-topology', 'Open live infrastructure graph');
@@ -663,7 +676,7 @@
       blueDetail(body, view);
     }
     state.area.append(view);
-    state.navTabs?.[side.id]?.focus();
+    state.navTrigger?.focus();
   }
 
   function close() {

@@ -106,7 +106,7 @@ const targetsFrom=text=>[...new Set(String(text).split(/[\n,;]+/).map(s=>s.trim(
 const date=value=>{const d=new Date(value);return Number.isNaN(d.valueOf())?'':d.toLocaleString();};
 const download=(name,data,type='application/json')=>{const u=URL.createObjectURL(new Blob([data],{type}));const a=element('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
 
-function mount(body) {
+function mount(body, {navigation=null}={}) {
  const root=hook(element('section',null,'cw-workspace'),'chappaWorkspace');body.replaceChildren(root);
  const abort=new AbortController();const signal=abort.signal;
  let stopped=false,data={cases:[],jobs:[],tools:[],capabilities:[]},selected='',activeView='terminal',activeTool='nose',catalogTool=null,pollTimer=null,refreshVersion=0;
@@ -119,17 +119,23 @@ function mount(body) {
  const currentCase=()=>data.cases.find(c=>c.id===selected);
  const jobs=()=>data.jobs.filter(j=>j.caseId===selected);
  const tools=()=>data.tools.length?data.tools:[{id:'nose',name:'Nose',available:false,description:'Waiting for tool status.',targetTypes:['auto']}];
- const currentTool=()=>tools().find(t=>t.id===activeTool);
+ const runtimeFor=t=>(data.catalog||[]).find(r=>r.key===t?.key);
+ const currentTool=()=>tools().find(t=>t.id===(catalogTool?runtimeFor(catalogTool)?.adapterId:activeTool));
+ const readiness=t=>t.key?(runtimeFor(t)||{installed:null,ready:false,status:'not-verified',reason:'Runtime has not verified this catalogue entry.',batchMode:'unavailable'}):{...t,installed:t.installed??(t.available?true:null),ready:!!t.available,status:t.available?'ready':'not-verified',reason:t.reason||t.description||'',batchMode:t.batchMode||'per-target-process'};
+ const statusName=r=>r.toolboxInstalled===true?'Installed · toolbox':r.ready?'Ready':r.manualMenuAvailable?'Install on demand':r.installed===true?'Installed · not enabled':r.installed===false?'Executable missing':'Not verified';
+ let selectedJob='',manualLaunching=false,terminalMode=null;
  const heading=element('header',null,'cw-topbar');
  const brand=element('div',null,'cw-brand');brand.append(element('strong','God’s Red Eye'),element('span','Chappa workspace','cw-muted'));
  const views=hook(element('select',null,'cw-view-select'),'workspaceView');views.setAttribute('aria-label','Workspace view');
- const viewNames={terminal:'Terminal',relationships:'Relationships',evidence:'Evidence',charts:'Charts',map:'God’s Eye',history:'History',case:'Case details'};
+ const viewNames={terminal:'Terminal',jobs:'Job consoles',relationships:'Relationships',evidence:'Evidence',charts:'Charts',map:'God’s Eye',history:'History',case:'Case details'};
  for(const [id,name]of Object.entries(viewNames))views.append(option(id,name));
  views.onchange=()=>showView(views.value);
  const caseSelect=hook(element('select'),'caseSelect');caseSelect.setAttribute('aria-label','Investigation');
  caseSelect.onchange=()=>selectCase(caseSelect.value);
  const newCase=hook(btn('+ New case',()=>caseDialog.showModal(),'cw-primary'),'newCase');
- heading.append(brand,views,caseSelect,newCase);
+ newCase.setAttribute('aria-label','New case');
+ if(navigation){heading.classList.add('cw-nav-controls');heading.append(views,caseSelect,newCase);navigation.insertBefore(heading,navigation.querySelector('.as-chappa-navexit'));}
+ else heading.append(brand,views,caseSelect,newCase);
  const mobile=element('nav',null,'cw-mobile-nav');mobile.setAttribute('aria-label','Workspace panels');
  for(const [id,name]of [['tools','Tools'],['main','Workspace'],['chat','Assimilis']]){
   const b=btn(name,()=>setMobile(id));b.dataset.mobilePanel=id;b.setAttribute('aria-pressed',String(id==='main'));mobile.append(b);
@@ -144,7 +150,14 @@ function mount(body) {
  const toolFilters=element('div',null,'cw-tool-filters');toolFilters.append(toolSearch,category);
  const toolList=hook(element('div',null,'cw-tool-list'),'toolList');
  const inspector=hook(element('section',null,'cw-tool-info'),'toolInspector');inspector.setAttribute('aria-label','Selected tool information');
- sidebar.append(sideHead,toolFilters,toolList,inspector);
+ const toolDetails=hook(element('dialog',null,'cw-dialog cw-tool-dialog'),'toolDetails');toolDetails.setAttribute('aria-label','Tool details');
+ let infoKey='';
+ const closeInfo=btn('×',()=>toolDetails.close(),'cw-icon-button');closeInfo.setAttribute('aria-label','Close tool details');
+ toolDetails.append(closeInfo,inspector);
+ toolDetails.addEventListener('cancel',e=>e.stopPropagation());
+ toolDetails.addEventListener('close',()=>{[...toolList.querySelectorAll('[data-tool-expand]')].find(b=>b.dataset.toolExpand===infoKey)?.focus();});
+ toolDetails.addEventListener('click',e=>{if(e.target===toolDetails){const r=toolDetails.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)toolDetails.close();}});
+ sidebar.append(sideHead,toolFilters,toolList);
  const leftDivider=divider('tools','Resize tools pane',240,360);
  const main=element('main',null,'cw-main');
  const targetbar=element('div',null,'cw-targetbar');
@@ -158,7 +171,7 @@ function mount(body) {
  const termState=hook(element('span','Not connected','cw-terminal-state'),'terminalStatus');
  const termActions=element('div',null,'cw-terminal-actions');
  const connectBtn=btn('Connect',()=>connectTerminal().catch(fail));
- const tuiBtn=btn('HackingTool TUI',async()=>{try{await connectTerminal();await terminal.input('hackingtool\r');terminal.term.focus();}catch(e){fail(e);}});
+ const tuiBtn=btn('HackingTool TUI',async()=>{try{if(data.toolbox!==undefined)return await openToolbox('tui');await connectTerminal();await terminal.input('hackingtool\r');terminal.term.focus();}catch(e){fail(e);}});
  const analyze=hook(btn('Analyze output',()=>analyzeTerminal(false)),'termAnalyze');
  const selection=btn('Send selection',()=>analyzeTerminal(true));
  const clear=btn('Clear',()=>terminal.term?.clear());
@@ -215,7 +228,7 @@ function mount(body) {
   caseDialog.close();caseForm.reset();await refresh();await selectCase(result.result.id);say('Case created. No lookup has run.');
  }catch(error){caseError.textContent=error.message;}finally{create.disabled=false;}};
  const batchDialog=element('dialog',null,'cw-dialog');batchDialog.setAttribute('aria-label','Batch targets');
- batchDialog.append(element('h2','Batch targets'),element('p','One target per line, or paste a comma-separated list.'));
+ batchDialog.append(element('h2','Batch targets'),element('p','One target per line, or paste a comma-separated list.'),element('p','Dashboard batch: select a supported tool and case, supply up to 20 distinct targets, then run. Each target gets its own process and output in Job consoles; default parallel limit is 4. Cancel one job or its batch there.'),element('p','Manual tool without a dashboard adapter: use toolbox-batch in the toolbox shell with that tool’s documented noninteractive arguments and {target}. It fans out even if the tool has no native batch flag. Interactive menus cannot be answered automatically; use separate native sessions instead. Run toolbox-batch --help for syntax.'));
  const batchInput=hook(element('textarea'),'fuseList');batchInput.rows=8;batchInput.setAttribute('aria-label','Batch targets');
  const preview=hook(element('ul',null,'cw-batch-preview'),'batchPreview');
  const csvLabel=element('label','Import CSV (target column)'),csv=hook(element('input'),'fuseCsv');csv.type='file';csv.accept='.csv,text/csv';csvLabel.append(csv);
@@ -223,7 +236,8 @@ function mount(body) {
  batchInput.oninput=renderBatchPreview;csv.onchange=async()=>{try{if(!csv.files[0])return;const rows=parseCSV(await csv.files[0].text());const col=rows[0]?.findIndex(v=>v.trim().toLowerCase()==='target');if(col<0)throw Error('CSV needs a target column.');batchInput.value=rows.slice(1).map(r=>r[col]||'').filter(Boolean).join('\n');renderBatchPreview();}catch(e){say(e.message,true);}};
  const batchActions=element('div',null,'cw-dialog-actions');batchActions.append(btn('Cancel',()=>batchDialog.close()),batchRun);batchDialog.append(batchInput,csvLabel,preview,batchActions);
  for(const dialog of [caseDialog,batchDialog])dialog.addEventListener('cancel',e=>e.stopPropagation());
- root.append(heading,mobile,layout,status,caseDialog,batchDialog);
+ if(!navigation)root.append(heading);
+ root.append(mobile,layout,status,caseDialog,batchDialog,toolDetails);
 
  function say(text,bad=false){if(stopped)return;status.textContent=text;status.dataset.bad=String(bad);}
  function fail(error){say(error.message||String(error),true);}
@@ -242,10 +256,11 @@ function mount(body) {
   if(sessionPromises.has(key))return sessionPromises.get(key);
   const pending=(async()=>{
    const previous=saved.sessions?.[key];
-   if(previous){try{const restored=await call('api/session?session_id='+encodeURIComponent(previous));sessions.set(key,previous);restoreChat(key,restored);return previous;}catch(e){if(!/not found|404/i.test(e.message))throw e;}}
+   if(previous){try{const restored=await call('api/session?session_id='+encodeURIComponent(previous));if(restored?.session?.session_id!==previous)throw Error('Assimilis returned an invalid saved session.');sessions.set(key,previous);restoreChat(key,restored.session);return previous;}catch(e){if(!/not found|404/i.test(e.message))throw e;}}
    const result=await call('api/session/new',{worktree:false,...(originalProfile!=='default'?{profile:originalProfile}:{})});
-   if(!result.session_id)throw Error('Assimilis did not return a session.');
-   sessions.set(key,result.session_id);saved.sessions={...saved.sessions,[key]:result.session_id};save();return result.session_id;
+   const sid=result?.session?.session_id;
+   if(typeof sid!=='string'||!sid.trim())throw Error('Assimilis did not return a session.');
+   sessions.set(key,sid);saved.sessions={...saved.sessions,[key]:sid};save();return sid;
   })();sessionPromises.set(key,pending);try{return await pending;}finally{sessionPromises.delete(key);}
  }
  function restoreChat(key,session){
@@ -253,7 +268,22 @@ function mount(body) {
   if(session.active_stream_id&&!s.source&&!s.busy){const reply={role:'assistant',text:''};s.messages.push(reply);s.busy=true;s.session=session.session_id;attachReply(key,s,reply,session.active_stream_id);}
   if(key===(selected||'scratch'))renderChat();
  }
+ async function openToolbox(mode='shell',tool=null){
+  if(!data.toolbox?.available)throw Error('Dedicated toolbox unavailable. No owner-host shell was substituted.');
+  if(manualLaunching)return say('Wait for the current toolbox terminal to open.');
+  manualLaunching=true;
+  try{
+   await showView('terminal');setMobile('main');
+   const key='toolbox:'+mode+':'+(tool?.key||'shell')+':'+Date.now();
+   const sid=await ensureSession(key);if(stopped)return;
+   terminalEmpty.remove();connectBtn.setAttribute('aria-label','Connect terminal');await terminal.attach(sid);terminalMode=mode;
+   const command=mode==='tool'?'exec hackingtools --tool '+tool.key:mode==='tui'?'exec hackingtools --tui':'exec hackingtools';
+   await terminal.input(command+'\r');terminal.term?.focus();
+   say('Toolbox '+(tool?.title||mode)+' opened. Native tmux sessions survive browser disconnection; automatic jobs are separate.');
+  }finally{manualLaunching=false;}
+ }
  async function connectTerminal(){
+  if(data.toolbox!==undefined){if(terminalMode==='shell'&&terminal.source)return;return openToolbox('shell');}
   const key=selected||'scratch';
   if(connecting)return connecting;
   connecting=(async()=>{const sid=await ensureSession(key);if(stopped||key!==(selected||'scratch'))return;terminalEmpty.remove();await terminal.attach(sid);if(!stopped&&activeView==='terminal')terminal.term?.focus();})();
@@ -272,12 +302,26 @@ function mount(body) {
   const q=toolSearch.value.toLowerCase();toolList.replaceChildren();
   const add=(label,items)=>{if(!items.length)return;const group=element('section',null,'cw-tool-group');group.append(element('h3',label));
    for(const t of items){const isCatalog=!!t.key,button=btn(t.title||t.name,()=>{
-    if(isCatalog){catalogTool=t;activeTool='';}else{activeTool=t.id;catalogTool=null;}
+    if(isCatalog){catalogTool=t;activeTool=runtimeFor(t)?.adapterId||'';}else{activeTool=t.id;catalogTool=null;}
     renderTools();renderInspector();updateModules();
+    if(isCatalog&&data.toolbox!==undefined){const runtime=runtimeFor(t);if(runtime?.kind==='resource'){infoKey=t.key;toolDetails.showModal();}else openToolbox('tool',t).catch(fail);}
    },'cw-tool-row');button.dataset[isCatalog?'catalogTool':'toolId']=t.key||t.id;button.setAttribute('aria-pressed',String(isCatalog?catalogTool?.key===t.key:!catalogTool&&activeTool===t.id));
     if(!isCatalog){button.disabled=!t.available;const dot=element('span',t.available?'●':'○','cw-tool-dot');dot.title=t.available?'Available':t.reason||'Unavailable';button.prepend(dot);}
     else button.title=t.desc;
-    group.append(button);
+    const runtime=readiness(t);button.dataset.runtimeStatus=runtime.status;button.dataset.risk=runtime.risk||'standard';
+    const name=element('span',t.title||t.name,'cw-tool-name');
+    const description=element('span',(t.desc||t.description||'No description supplied.').slice(0,100),'cw-tool-description');
+    const badge=element('span',statusName(runtime),'cw-tool-status');badge.dataset.ready=String(runtime.ready);
+    button.replaceChildren(name,badge,description);
+    if(runtime.risk==='high')button.append(element('span','HIGH IMPACT','cw-risk-label'));
+    if(runtime.hardwareRequired)button.append(element('span','Device / hardware required','cw-device-label'));
+    const entry=element('div',null,'cw-tool-entry');
+   const expand=btn('↗',()=>{
+    if(isCatalog){catalogTool=t;activeTool=runtimeFor(t)?.adapterId||'';}else{activeTool=t.id;catalogTool=null;}
+    infoKey=t.key||t.id;renderTools();renderInspector();updateModules();toolDetails.showModal();
+   },'cw-tool-expand');
+   expand.dataset.toolExpand=t.key||t.id;expand.setAttribute('aria-label','More information about '+(t.title||t.name));
+   expand.setAttribute('aria-haspopup','dialog');entry.append(button,expand);group.append(entry);
    }toolList.append(group);
   };
   const matches=t=>[t.title,t.name,t.desc,t.description,t.category,t.repo].join(' ').toLowerCase().includes(q);
@@ -288,10 +332,23 @@ function mount(body) {
  }
  function renderInspector(){
   const t=catalogTool||currentTool();inspector.replaceChildren();if(!t)return;
+  const runtime=readiness(t);
+  if(runtime.risk==='high')inspector.append(element('p','HIGH IMPACT — may disrupt systems, intercept data or change access. Use only within explicit authorized scope.','cw-risk-warning'));
+  if(runtime.requirements)inspector.append(element('p','Requirements: '+runtime.requirements));
+  if(Object.hasOwn(runtime,'toolboxInstalled'))inspector.append(element('p','Toolbox installation: '+(runtime.toolboxInstalled===true?'Executable found':runtime.toolboxInstalled===false?'Executable missing':'Not verified')),element('p','Source package: '+(runtime.sourceStatus||'not verified')),element('p',runtime.toolboxReason||''));
+  if(data.toolbox!==undefined)inspector.append(element('p','Batch / parallel: default 4 independent jobs for supported single-target adapters. Interactive, hardware-dependent and high-impact tools require their own documented workflow; labels may impose a lower limit.'));
+  if(runtime.manualMenuAvailable&&runtime.kind!=='resource')inspector.append(btn('Open native Install / Run menu',()=>{toolDetails.close();openToolbox('tool',t).catch(fail);},'cw-primary'));
+  const lastRun=jobs().find(j=>j.toolId===(runtime.adapterId||t.id));
   inspector.append(element('h3',t.title||t.name),element('p',t.desc||t.description||''));
+  inspector.append(element('p','Status: '+statusName(runtime)),element('p','Installed: '+(runtime.installed===true?'Yes':runtime.installed===false?'Executable not found':'Not verified')),element('p',runtime.reason||''),element('p','Batch: '+(runtime.ready?'a separate bounded process per target; output and cancellation per job.':'not enabled until a runnable adapter is verified.')));
+  inspector.append(element('p','Last run in this case: '+(lastRun?.status||'not run')));
+  if(lastRun?.errors?.length)inspector.append(element('p',lastRun.errors.join(' · '),'cw-error'));
+  if(runtime.checkedAt)inspector.append(element('p','Checked '+date(runtime.checkedAt),'cw-muted'));
+  if(runtime.version)inspector.append(element('p','Version '+runtime.version+' · '+(runtime.license||'Licence not verified'),'cw-muted'));
+  if(runtime.ready)inspector.append(btn('Run selected tool',()=>{toolDetails.close();runLookup();},'cw-primary'));
   if(catalogTool){
-   inspector.append(element('span','Catalog entry · availability checked in terminal','cw-muted'));
-   if(t.runCmd){const cmd=element('code',t.runCmd,'cw-command-preview');inspector.append(cmd,btn('Paste command',async()=>{try{await showView('terminal');setMobile('main');await connectTerminal();await terminal.input(t.runCmd);terminal.term.focus();say('Command pasted. Press Enter in the terminal to run.');}catch(e){fail(e);}}));}
+   inspector.append(element('span',runtime.ready?'Run uses the verified adapter; Paste command inserts the reference recipe only.':'Catalogue commands are reference recipes, not verified run adapters.','cw-muted'));
+   if(t.runCmd){const cmd=element('code',t.runCmd,'cw-command-preview');inspector.append(cmd,btn('Paste command',async()=>{try{toolDetails.close();await showView('terminal');setMobile('main');await connectTerminal();await terminal.input(t.runCmd);terminal.term.focus();say('Command pasted. Press Enter in the terminal to run.');}catch(e){fail(e);}}));}
    if(t.url){const a=element('a','Documentation ↗');a.href=t.url;a.target='_blank';a.rel='noopener noreferrer';inspector.append(a);}
   }else{inspector.append(element('span',[t.version,t.license].filter(Boolean).join(' · '),'cw-muted'));if(!t.available)inspector.append(element('p',t.reason||'Runtime unavailable.','cw-error'));}
  }
@@ -300,9 +357,10 @@ function mount(body) {
   for(const m of data.capabilities||[])if(m.available&&m.id!=='file')moduleSelect.append(option(m.id,m.name));
   if([...moduleSelect.options].some(o=>o.value===previous))moduleSelect.value=previous;
   moduleSelect.onchange=()=>{moduleHelp.textContent=(data.capabilities||[]).find(m=>m.id===moduleSelect.value)?.description||'Results are saved to this case.';};
-  const t=currentTool();moduleSelect.hidden=!!catalogTool||activeTool!=='nose';externalType.hidden=!!catalogTool||activeTool==='nose';
+  const t=currentTool();moduleSelect.hidden=activeTool!=='nose';externalType.hidden=activeTool==='nose'||!currentTool();
   const before=externalType.value;externalType.replaceChildren();for(const kind of t?.targetTypes||[])externalType.append(option(kind,kind));if([...externalType.options].some(o=>o.value===before))externalType.value=before;
-  run.disabled=!!catalogTool||!t?.available;run.textContent=catalogTool?'Use terminal':'Run '+(t?.name||'lookup');
+  run.disabled=!t?.available||(!!catalogTool&&!runtimeFor(catalogTool)?.ready);run.textContent=t?.available?'Run '+t.name:data.toolbox!==undefined?'Automatic batch not configured':'Adapter unavailable';
+  if(data.toolbox!==undefined)moduleHelp.textContent='Manual Install / Run works in the native terminal. Dashboard batch controls require a known target-aware adapter.';
  }
  async function runLookup(){
   const c=currentCase(),values=targetsFrom(target.value),t=currentTool();
@@ -310,9 +368,9 @@ function mount(body) {
   if(c.revokedAt)return say('This case is revoked. Existing evidence remains available.',true);
   if(!values.length)return say('Enter a target or batch first.',true);
   if(values.length>20)return say('Use up to 20 targets per batch.',true);
-  if(!t?.available||catalogTool)return say('Select an available managed lookup, or use the terminal command.',true);
+  if(!t?.available||(catalogTool&&!runtimeFor(catalogTool)?.ready))return say('This tool has no verified runnable adapter. Check its popup for installation and readiness.',true);
   run.disabled=true;
-  try{await nose(values.length>1?'investigateMany':'investigate',{caseId:c.id,...(values.length>1?{targets:values}:{target:values[0]}),type:activeTool==='nose'?moduleSelect.value:externalType.value,toolId:activeTool});say(values.length>1?'Batch started. Results will appear in Evidence.':'Lookup started. Results will appear in Evidence.');await refresh();}
+  try{await nose(values.length>1?'investigateMany':'investigate',{caseId:c.id,...(values.length>1?{targets:values}:{target:values[0]}),type:activeTool==='nose'?moduleSelect.value:externalType.value,toolId:activeTool});say(values.length>1?'Batch started. Results will appear in Evidence.':'Lookup started. Results will appear in Evidence.');await refresh();showView('jobs');setMobile('main');}
   catch(e){fail(e);}finally{updateModules();}
  }
  function renderBatchPreview(){const values=targetsFrom(batchInput.value);preview.replaceChildren(...values.map(t=>element('li',t)));batchRun.disabled=!values.length||values.length>20;}
@@ -371,7 +429,26 @@ function mount(body) {
  }
  function resultHeader(title,subtitle){resultView.replaceChildren();const head=element('header',null,'cw-result-head');head.append(element('h2',title),element('p',subtitle,'cw-muted'));resultView.append(head);}
  function empty(text){resultView.append(element('p',text,'cw-empty'));}
- function renderActiveView(){if(stopped)return;switch(activeView){case 'evidence':renderEvidence();break;case 'history':renderHistory();break;case 'relationships':renderRelationships();break;case 'charts':renderCharts();break;case 'map':renderMap();break;case 'case':renderCase();break;}}
+ function renderActiveView(){if(stopped)return;switch(activeView){case 'jobs':renderJobs();break;case 'evidence':renderEvidence();break;case 'history':renderHistory();break;case 'relationships':renderRelationships();break;case 'charts':renderCharts();break;case 'map':renderMap();break;case 'case':renderCase();break;}}
+ function renderJobs(){
+  resultHeader('Job consoles','One bounded background process per target. These are job output viewers, not copies of your interactive shell.');
+  const entries=jobs();if(!entries.length)return empty('No jobs for this case. Select a Ready tool and run a target or batch.');
+  const current=entries.find(j=>j.id===selectedJob)||entries[0];selectedJob=current.id;
+  const controls=element('div',null,'cw-job-controls');
+  const picker=hook(element('select'),'jobSelect');picker.setAttribute('aria-label','Target job');
+  for(const j of entries)picker.append(option(j.id,(j.target?.value||j.id)+' · '+(j.toolId||'nose')+' · '+j.status));picker.value=current.id;picker.onchange=()=>{selectedJob=picker.value;renderJobs();};
+  controls.append(picker,btn('Refresh jobs',()=>refresh()));
+  if(['queued','running'].includes(current.status))controls.append(btn('Cancel this job',async()=>{try{await nose('cancel',{id:current.id});await refresh();}catch(e){fail(e);}}));
+  const pending=entries.filter(j=>j.batchId&&j.batchId===current.batchId&&['queued','running'].includes(j.status));
+  if(pending.length)controls.append(btn('Cancel this batch',async()=>{try{for(const j of pending)await nose('cancel',{id:j.id});await refresh();}catch(e){fail(e);}}));
+  resultView.append(controls);
+  const summary=hook(element('p',(current.target?.value||'')+' · '+current.status),'jobState');summary.dataset.status=current.status;summary.dataset.jobId=current.id;resultView.append(summary);
+  if(current.batchId)resultView.append(element('p','Batch '+current.batchId+' · '+entries.filter(j=>j.batchId===current.batchId).length+' separate target jobs','cw-muted'));
+  const output=current.terminalOutput;
+  const text=output?[output.stdout,output.stderr?'[stderr]\n'+output.stderr:'',...(current.errors||[]).map(e=>'[error] '+e),output.exitCode!==null?'[exit '+output.exitCode+']':''].filter(Boolean).join('\n'):JSON.stringify(current.result||{status:current.status,progress:current.progress,errors:current.errors},null,2);
+  const console=hook(element('pre',text||'Waiting for process output…','cw-job-console'),'jobConsole');console.tabIndex=0;console.setAttribute('aria-label','Selected job output');resultView.append(console);
+  if(output?.truncated)resultView.append(element('p','Showing the bounded output tail; see the saved report for structured results.','cw-muted'));
+ }
  function renderEvidence(){
   resultHeader('Evidence','Saved output for this investigation.');const entries=jobs();
   const actions=element('div',null,'cw-result-actions');actions.append(hook(btn('Refresh',()=>refresh()),'noseRefresh'),hook(btn('Export report',exportReport),'exportCase'));resultView.append(actions);
@@ -437,12 +514,12 @@ function mount(body) {
    if(!target.value)target.value=(currentCase()?.targets||[]).map(t=>t.value).join(', ');
    renderTools();renderInspector();updateModules();updateContext();renderActiveView();renderChat();
    if(saved.sessions?.[selected||'scratch']&&!sessions.has(selected||'scratch'))ensureSession().catch(fail);
-   if(data.jobs.some(j=>['queued','running'].includes(j.status)))pollTimer=setTimeout(refresh,1500);
+   if(data.jobs.some(j=>['queued','running'].includes(j.status)))pollTimer=setTimeout(refresh,1500);else if(data.toolbox!==undefined)pollTimer=setTimeout(refresh,8000);
   }catch(e){if(!stopped&&version===refreshVersion)fail(e);}
  }
  root.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setMobile('tools');toolSearch.focus();}},{signal});
  chatInput.value=state().draft;renderTools();renderInspector();updateModules();renderChat();updateContext();refresh();
- return ()=>{stopped=true;refreshVersion++;viewVersion++;abort.abort();clearTimeout(pollTimer);globeStop?.();terminal.dispose();for(const s of chatStates.values())s.source?.close();root.remove();};
+ return ()=>{stopped=true;refreshVersion++;viewVersion++;abort.abort();clearTimeout(pollTimer);globeStop?.();terminal.dispose();for(const s of chatStates.values())s.source?.close();toolDetails.close();if(navigation)heading.remove();root.remove();};
 }
 
 function parseCSV(text){

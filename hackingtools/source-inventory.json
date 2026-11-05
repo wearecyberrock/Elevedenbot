@@ -1,0 +1,1281 @@
+{
+  "catalogueEntries": 219,
+  "repositories": [
+    {
+      "repository": "1N3/Sn1per",
+      "catalogueKeys": [
+        "cat1.CatalogTool_25"
+      ]
+    },
+    {
+      "repository": "AlessandroZ/LaZagne",
+      "catalogueKeys": [
+        "cat7.CatalogTool_9"
+      ]
+    },
+    {
+      "repository": "BishopFox/sliver",
+      "catalogueKeys": [
+        "post_exploitation.Sliver"
+      ]
+    },
+    {
+      "repository": "BloodHoundAD/BloodHound",
+      "catalogueKeys": [
+        "active_directory.BloodHound"
+      ]
+    },
+    {
+      "repository": "Cvar1984/sqlscan",
+      "catalogueKeys": [
+        "sql_injection.SQLScan"
+      ]
+    },
+    {
+      "repository": "DominicBreuker/pspy",
+      "catalogueKeys": [
+        "cat7.CatalogTool_7",
+        "forensics.Pspy"
+      ]
+    },
+    {
+      "repository": "DominicBreuker/stego-toolkit",
+      "catalogueKeys": [
+        "cat15.CatalogTool_9"
+      ]
+    },
+    {
+      "repository": "Emoe/kxss",
+      "catalogueKeys": [
+        "cat14.CatalogTool_3"
+      ]
+    },
+    {
+      "repository": "EnableSecurity/wafw00f",
+      "catalogueKeys": [
+        "web_attack.Wafw00f"
+      ]
+    },
+    {
+      "repository": "FluxionNetwork/fluxion",
+      "catalogueKeys": [
+        "wireless_attack.Fluxion"
+      ]
+    },
+    {
+      "repository": "Hackplayers/evil-winrm",
+      "catalogueKeys": [
+        "post_exploitation.EvilWinRM"
+      ]
+    },
+    {
+      "repository": "HatBashBR/HatCloud",
+      "catalogueKeys": [
+        "other_tools.HatCloud"
+      ]
+    },
+    {
+      "repository": "Ignitetch/AdvPhishing",
+      "catalogueKeys": [
+        "phishing_attack.AdvPhishing"
+      ]
+    },
+    {
+      "repository": "Mebus/cupp",
+      "catalogueKeys": [
+        "wordlist_generator.Cupp"
+      ]
+    },
+    {
+      "repository": "MobSF/Mobile-Security-Framework-MobSF",
+      "catalogueKeys": [
+        "mobile_security.MobSF"
+      ]
+    },
+    {
+      "repository": "Morsmalleo/HiddenEye",
+      "catalogueKeys": [
+        "phishing_attack.HiddenEye"
+      ]
+    },
+    {
+      "repository": "NationalSecurityAgency/ghidra",
+      "catalogueKeys": [
+        "reverse_engineering.Ghidra"
+      ]
+    },
+    {
+      "repository": "Ne0nd0g/merlin",
+      "catalogueKeys": [
+        "cat13.CatalogTool_2"
+      ]
+    },
+    {
+      "repository": "OJ/gobuster",
+      "catalogueKeys": [
+        "web_attack.Gobuster"
+      ]
+    },
+    {
+      "repository": "OWASP/QRLJacking",
+      "catalogueKeys": [
+        "phishing_attack.QRLJacking"
+      ]
+    },
+    {
+      "repository": "P0cL4bs/wifipumpkin3",
+      "catalogueKeys": [
+        "wireless_attack.WIFIPumpkin"
+      ]
+    },
+    {
+      "repository": "Pennyw0rth/NetExec",
+      "catalogueKeys": [
+        "active_directory.NetExec"
+      ]
+    },
+    {
+      "repository": "ReFirmLabs/binwalk",
+      "catalogueKeys": [
+        "forensics.Binwalk"
+      ]
+    },
+    {
+      "repository": "RedSiege/EyeWitness",
+      "catalogueKeys": [
+        "cat1.CatalogTool_24"
+      ]
+    },
+    {
+      "repository": "RhinoSecurityLabs/pacu",
+      "catalogueKeys": [
+        "cloud_security.Pacu"
+      ]
+    },
+    {
+      "repository": "RickdeJager/stegseek",
+      "catalogueKeys": [
+        "steganography.StegnoCracker",
+        "cat15.CatalogTool_2"
+      ]
+    },
+    {
+      "repository": "RustScan/RustScan",
+      "catalogueKeys": [
+        "information_gathering.RustScan"
+      ]
+    },
+    {
+      "repository": "Screetsec/TheFatRat",
+      "catalogueKeys": [
+        "payload_creator.TheFatRat"
+      ]
+    },
+    {
+      "repository": "Tuhinshubhra/RED_HAWK",
+      "catalogueKeys": [
+        "information_gathering.RedHawk"
+      ]
+    },
+    {
+      "repository": "UltimateHackers/XSStrike",
+      "catalogueKeys": [
+        "xss_attack.XSSStrike"
+      ]
+    },
+    {
+      "repository": "Und3rf10w/kali-anonsurf",
+      "catalogueKeys": [
+        "anonsurf.AnonymouslySurf"
+      ]
+    },
+    {
+      "repository": "UndeadSec/SocialFish",
+      "catalogueKeys": [
+        "phishing_attack.SocialFish"
+      ]
+    },
+    {
+      "repository": "ZerBea/hcxdumptool",
+      "catalogueKeys": [
+        "wireless_attack.Hcxdumptool"
+      ]
+    },
+    {
+      "repository": "ZerBea/hcxtools",
+      "catalogueKeys": [
+        "wireless_attack.Hcxtools"
+      ]
+    },
+    {
+      "repository": "aboul3la/Sublist3r",
+      "catalogueKeys": [
+        "web_attack.SubDomainFinder"
+      ]
+    },
+    {
+      "repository": "aircrack-ng/aircrack-ng",
+      "catalogueKeys": [
+        "cat3.CatalogTool_11"
+      ]
+    },
+    {
+      "repository": "andrewmichaelsmith/bluepot",
+      "catalogueKeys": [
+        "wireless_attack.BluePot"
+      ]
+    },
+    {
+      "repository": "androguard/androguard",
+      "catalogueKeys": [
+        "reverse_engineering.AndroGuard"
+      ]
+    },
+    {
+      "repository": "anonymous24x7/Saphyra-DDoS",
+      "catalogueKeys": [
+        "ddos.Saphyra"
+      ]
+    },
+    {
+      "repository": "antirez/hping",
+      "catalogueKeys": [
+        "cat12.CatalogTool_4"
+      ]
+    },
+    {
+      "repository": "aquasecurity/trivy",
+      "catalogueKeys": [
+        "cloud_security.Trivy"
+      ]
+    },
+    {
+      "repository": "bettercap/bettercap",
+      "catalogueKeys": [
+        "wireless_attack.Bettercap"
+      ]
+    },
+    {
+      "repository": "bhavsec/reconspider",
+      "catalogueKeys": [
+        "information_gathering.ReconSpider"
+      ]
+    },
+    {
+      "repository": "bridgecrewio/checkov",
+      "catalogueKeys": [
+        "cat17.CatalogTool_4"
+      ]
+    },
+    {
+      "repository": "caido/caido",
+      "catalogueKeys": [
+        "web_attack.Caido"
+      ]
+    },
+    {
+      "repository": "calebstewart/pwncat",
+      "catalogueKeys": [
+        "post_exploitation.PwncatCS"
+      ]
+    },
+    {
+      "repository": "capture0x/XSS-LOADER",
+      "catalogueKeys": [
+        "xss_attack.XSSPayloadGenerator"
+      ]
+    },
+    {
+      "repository": "cobbr/Covenant",
+      "catalogueKeys": [
+        "cat13.CatalogTool_3"
+      ]
+    },
+    {
+      "repository": "codingo/NoSQLMap",
+      "catalogueKeys": [
+        "sql_injection.NoSqlMap"
+      ]
+    },
+    {
+      "repository": "commixproject/commix",
+      "catalogueKeys": [
+        "exploit_frameworks.Commix"
+      ]
+    },
+    {
+      "repository": "cryptedwolf/ohmyqr",
+      "catalogueKeys": [
+        "phishing_attack.QRJacking"
+      ]
+    },
+    {
+      "repository": "danielmiessler/SecLists",
+      "catalogueKeys": [
+        "cat2.CatalogTool_6"
+      ]
+    },
+    {
+      "repository": "derv82/wifite2",
+      "catalogueKeys": [
+        "wireless_attack.Wifite"
+      ]
+    },
+    {
+      "repository": "diego-treitos/linux-smart-enumeration",
+      "catalogueKeys": [
+        "cat7.CatalogTool_8"
+      ]
+    },
+    {
+      "repository": "digininja/CeWL",
+      "catalogueKeys": [
+        "cat2.CatalogTool_5"
+      ]
+    },
+    {
+      "repository": "dirkjanm/ldapdomaindump",
+      "catalogueKeys": [
+        "cat16.CatalogTool_6"
+      ]
+    },
+    {
+      "repository": "drwetter/testssl.sh",
+      "catalogueKeys": [
+        "web_attack.TestSSL"
+      ]
+    },
+    {
+      "repository": "edoardottt/takeover",
+      "catalogueKeys": [
+        "web_attack.SubDomainTakeOver"
+      ]
+    },
+    {
+      "repository": "elceef/dnstwist",
+      "catalogueKeys": [
+        "phishing_attack.Dnstwist"
+      ]
+    },
+    {
+      "repository": "epi052/feroxbuster",
+      "catalogueKeys": [
+        "web_attack.Feroxbuster"
+      ]
+    },
+    {
+      "repository": "epsylon/ufonet",
+      "catalogueKeys": [
+        "ddos.UFONet"
+      ]
+    },
+    {
+      "repository": "ffuf/ffuf",
+      "catalogueKeys": [
+        "web_attack.Ffuf"
+      ]
+    },
+    {
+      "repository": "floriankunushevci/rang3r",
+      "catalogueKeys": [
+        "information_gathering.PortScannerRanger"
+      ]
+    },
+    {
+      "repository": "fortra/impacket",
+      "catalogueKeys": [
+        "active_directory.Impacket"
+      ]
+    },
+    {
+      "repository": "frida/frida",
+      "catalogueKeys": [
+        "mobile_security.Frida"
+      ]
+    },
+    {
+      "repository": "gentilkiwi/mimikatz",
+      "catalogueKeys": [
+        "cat7.CatalogTool_14"
+      ]
+    },
+    {
+      "repository": "gitleaks/gitleaks",
+      "catalogueKeys": [
+        "information_gathering.Gitleaks"
+      ]
+    },
+    {
+      "repository": "hahwul/dalfox",
+      "catalogueKeys": [
+        "xss_attack.Dalfox"
+      ]
+    },
+    {
+      "repository": "hangetzzu/saycheese",
+      "catalogueKeys": [
+        "phishing_attack.SayCheese"
+      ]
+    },
+    {
+      "repository": "hashcat/hashcat",
+      "catalogueKeys": [
+        "wordlist_generator.Hashcat",
+        "cat20.CatalogTool_0"
+      ]
+    },
+    {
+      "repository": "its-a-feature/Mythic",
+      "catalogueKeys": [
+        "post_exploitation.Mythic"
+      ]
+    },
+    {
+      "repository": "jaykali/maskphish",
+      "catalogueKeys": [
+        "phishing_attack.Maskphish"
+      ]
+    },
+    {
+      "repository": "jpillora/chisel",
+      "catalogueKeys": [
+        "post_exploitation.ChiselTunnel"
+      ]
+    },
+    {
+      "repository": "kgretzky/evilginx2",
+      "catalogueKeys": [
+        "phishing_attack.Evilginx3"
+      ]
+    },
+    {
+      "repository": "kinghacker0/Mob-Droid",
+      "catalogueKeys": [
+        "payload_creator.MobDroid"
+      ]
+    },
+    {
+      "repository": "kismetwireless/kismet",
+      "catalogueKeys": [
+        "cat3.CatalogTool_12"
+      ]
+    },
+    {
+      "repository": "laramies/theHarvester",
+      "catalogueKeys": [
+        "information_gathering.TheHarvester"
+      ]
+    },
+    {
+      "repository": "lgandx/PCredz",
+      "catalogueKeys": [
+        "cat16.CatalogTool_8"
+      ]
+    },
+    {
+      "repository": "lgandx/Responder",
+      "catalogueKeys": [
+        "active_directory.Responder"
+      ]
+    },
+    {
+      "repository": "lxdvs/apk2gold",
+      "catalogueKeys": [
+        "reverse_engineering.Apk2Gold"
+      ]
+    },
+    {
+      "repository": "ly4k/Certipy",
+      "catalogueKeys": [
+        "active_directory.Certipy"
+      ]
+    },
+    {
+      "repository": "m4ll0k/SecretFinder",
+      "catalogueKeys": [
+        "information_gathering.SecretFinder"
+      ]
+    },
+    {
+      "repository": "maurosoria/dirsearch",
+      "catalogueKeys": [
+        "web_attack.Dirsearch"
+      ]
+    },
+    {
+      "repository": "megadose/holehe",
+      "catalogueKeys": [
+        "information_gathering.Holehe"
+      ]
+    },
+    {
+      "repository": "mitmproxy/mitmproxy",
+      "catalogueKeys": [
+        "web_attack.Mitmproxy"
+      ]
+    },
+    {
+      "repository": "nccgroup/ScoutSuite",
+      "catalogueKeys": [
+        "cloud_security.ScoutSuite"
+      ]
+    },
+    {
+      "repository": "nicocha30/ligolo-ng",
+      "catalogueKeys": [
+        "post_exploitation.LigoloNg"
+      ]
+    },
+    {
+      "repository": "nmap/nmap",
+      "catalogueKeys": [
+        "information_gathering.NMAP"
+      ]
+    },
+    {
+      "repository": "noraj/haiti",
+      "catalogueKeys": [
+        "wordlist_generator.Haiti"
+      ]
+    },
+    {
+      "repository": "openwall/john",
+      "catalogueKeys": [
+        "wordlist_generator.JohnTheRipper",
+        "cat20.CatalogTool_1"
+      ]
+    },
+    {
+      "repository": "owasp-amass/amass",
+      "catalogueKeys": [
+        "information_gathering.Amass"
+      ]
+    },
+    {
+      "repository": "p0dalirius/Coercer",
+      "catalogueKeys": [
+        "cat16.CatalogTool_7"
+      ]
+    },
+    {
+      "repository": "peass-ng/PEASS-ng",
+      "catalogueKeys": [
+        "post_exploitation.PEASSng"
+      ]
+    },
+    {
+      "repository": "projectdiscovery/dnsx",
+      "catalogueKeys": [
+        "cat1.CatalogTool_21"
+      ]
+    },
+    {
+      "repository": "projectdiscovery/httpx",
+      "catalogueKeys": [
+        "information_gathering.Httpx"
+      ]
+    },
+    {
+      "repository": "projectdiscovery/katana",
+      "catalogueKeys": [
+        "web_attack.Katana"
+      ]
+    },
+    {
+      "repository": "projectdiscovery/naabu",
+      "catalogueKeys": [
+        "cat1.CatalogTool_20"
+      ]
+    },
+    {
+      "repository": "projectdiscovery/nuclei",
+      "catalogueKeys": [
+        "web_attack.Nuclei"
+      ]
+    },
+    {
+      "repository": "projectdiscovery/subfinder",
+      "catalogueKeys": [
+        "information_gathering.Subfinder"
+      ]
+    },
+    {
+      "repository": "prowler-cloud/prowler",
+      "catalogueKeys": [
+        "cloud_security.Prowler"
+      ]
+    },
+    {
+      "repository": "r00t-3xp10it/venom",
+      "catalogueKeys": [
+        "payload_creator.Venom"
+      ]
+    },
+    {
+      "repository": "r0oth3x49/ghauri",
+      "catalogueKeys": [
+        "cat4.CatalogTool_4"
+      ]
+    },
+    {
+      "repository": "radareorg/radare2",
+      "catalogueKeys": [
+        "reverse_engineering.Radare2"
+      ]
+    },
+    {
+      "repository": "rapid7/metasploit-framework",
+      "catalogueKeys": [
+        "cat9.CatalogTool_4",
+        "cat10.CatalogTool_2"
+      ]
+    },
+    {
+      "repository": "resurrecting-open-source-projects/outguess",
+      "catalogueKeys": [
+        "cat15.CatalogTool_4"
+      ]
+    },
+    {
+      "repository": "robertdavidgraham/masscan",
+      "catalogueKeys": [
+        "information_gathering.Masscan"
+      ]
+    },
+    {
+      "repository": "rofl0r/proxychains-ng",
+      "catalogueKeys": [
+        "cat0.CatalogTool_3"
+      ]
+    },
+    {
+      "repository": "ropnop/kerbrute",
+      "catalogueKeys": [
+        "active_directory.Kerbrute"
+      ]
+    },
+    {
+      "repository": "s0md3v/Arjun",
+      "catalogueKeys": [
+        "web_attack.Arjun"
+      ]
+    },
+    {
+      "repository": "s0md3v/Breacher",
+      "catalogueKeys": [
+        "information_gathering.Breacher"
+      ]
+    },
+    {
+      "repository": "sensepost/gowitness",
+      "catalogueKeys": [
+        "cat1.CatalogTool_23"
+      ]
+    },
+    {
+      "repository": "sensepost/objection",
+      "catalogueKeys": [
+        "mobile_security.Objection"
+      ]
+    },
+    {
+      "repository": "shekyan/slowhttptest",
+      "catalogueKeys": [
+        "cat12.CatalogTool_5"
+      ]
+    },
+    {
+      "repository": "simsong/bulk_extractor",
+      "catalogueKeys": [
+        "forensics.BulkExtractor"
+      ]
+    },
+    {
+      "repository": "six2dez/reconftw",
+      "catalogueKeys": [
+        "cat1.CatalogTool_22"
+      ]
+    },
+    {
+      "repository": "skylot/jadx",
+      "catalogueKeys": [
+        "reverse_engineering.Jadx"
+      ]
+    },
+    {
+      "repository": "smicallef/spiderfoot",
+      "catalogueKeys": [
+        "information_gathering.SpiderFoot"
+      ]
+    },
+    {
+      "repository": "soxoj/maigret",
+      "catalogueKeys": [
+        "information_gathering.Maigret"
+      ]
+    },
+    {
+      "repository": "sqlmapproject/sqlmap",
+      "catalogueKeys": [
+        "sql_injection.Sqlmap"
+      ]
+    },
+    {
+      "repository": "stamparm/DSSS",
+      "catalogueKeys": [
+        "sql_injection.SQLiScanner"
+      ]
+    },
+    {
+      "repository": "sullo/nikto",
+      "catalogueKeys": [
+        "web_attack.Nikto"
+      ]
+    },
+    {
+      "repository": "swisskyrepo/PayloadsAllTheThings",
+      "catalogueKeys": [
+        "cat4.CatalogTool_6",
+        "cat6.CatalogTool_20",
+        "cat7.CatalogTool_13",
+        "cat14.CatalogTool_5"
+      ]
+    },
+    {
+      "repository": "t3l3machus/Villain",
+      "catalogueKeys": [
+        "cat13.CatalogTool_0"
+      ]
+    },
+    {
+      "repository": "t3l3machus/hoaxshell",
+      "catalogueKeys": [
+        "cat13.CatalogTool_1"
+      ]
+    },
+    {
+      "repository": "t6x/reaver-wps-fork-t6x",
+      "catalogueKeys": [
+        "cat3.CatalogTool_13"
+      ]
+    },
+    {
+      "repository": "the-deepnet/ddos",
+      "catalogueKeys": [
+        "ddos.DDoSTool"
+      ]
+    },
+    {
+      "repository": "threat9/routersploit",
+      "catalogueKeys": [
+        "exploit_frameworks.RouterSploit"
+      ]
+    },
+    {
+      "repository": "trimstray/multitor",
+      "catalogueKeys": [
+        "anonsurf.Multitor"
+      ]
+    },
+    {
+      "repository": "trufflesecurity/trufflehog",
+      "catalogueKeys": [
+        "information_gathering.TruffleHog"
+      ]
+    },
+    {
+      "repository": "trustedsec/social-engineer-toolkit",
+      "catalogueKeys": [
+        "phishing_attack.Setoolkit"
+      ]
+    },
+    {
+      "repository": "urbanadventurer/WhatWeb",
+      "catalogueKeys": [
+        "cat6.CatalogTool_17"
+      ]
+    },
+    {
+      "repository": "v1s1t0r1sh3r3/airgeddon",
+      "catalogueKeys": [
+        "wireless_attack.Airgeddon"
+      ]
+    },
+    {
+      "repository": "vanhauser-thc/thc-hydra",
+      "catalogueKeys": [
+        "cat20.CatalogTool_2"
+      ]
+    },
+    {
+      "repository": "volatilityfoundation/volatility3",
+      "catalogueKeys": [
+        "forensics.Volatility3"
+      ]
+    },
+    {
+      "repository": "wifiphisher/wifiphisher",
+      "catalogueKeys": [
+        "wireless_attack.Wifiphisher"
+      ]
+    },
+    {
+      "repository": "wiire/pixiewps",
+      "catalogueKeys": [
+        "wireless_attack.pixiewps"
+      ]
+    },
+    {
+      "repository": "wpscanteam/wpscan",
+      "catalogueKeys": [
+        "cat6.CatalogTool_18"
+      ]
+    },
+    {
+      "repository": "zaproxy/zaproxy",
+      "catalogueKeys": [
+        "web_attack.OwaspZap"
+      ]
+    },
+    {
+      "repository": "zed-0xff/zsteg",
+      "catalogueKeys": [
+        "cat15.CatalogTool_3"
+      ]
+    }
+  ],
+  "otherReferences": [
+    {
+      "key": "cat0.CatalogTool_2",
+      "name": "Tor + torsocks (SOCKS anonymity proxy)",
+      "url": "https://gitlab.torproject.org/tpo/core/torsocks",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat0.CatalogTool_4",
+      "name": "Whonix \u2014 Anonymity & Tor OpSec (docs)",
+      "url": "https://www.whonix.org/wiki/Documentation",
+      "kind": "external-reference"
+    },
+    {
+      "key": "information_gathering.PortScan",
+      "name": "Port scanning",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "information_gathering.Host2IP",
+      "name": "Host to IP",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "information_gathering.IsItDown",
+      "name": "IsItDown (Check Website Down/Up)",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "cat2.CatalogTool_4",
+      "name": "crunch (Wordlist Generator)",
+      "url": "https://sourceforge.net/projects/crunch-wordlist/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat2.CatalogTool_7",
+      "name": "Kali wordlists package (rockyou etc.)",
+      "url": "https://gitlab.com/kalilinux/packages/wordlists",
+      "kind": "external-reference"
+    },
+    {
+      "key": "wireless_attack.Howmanypeople",
+      "name": "Howmanypeople",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "cat3.CatalogTool_14",
+      "name": "WiGLE (wardriving map & API)",
+      "url": "https://wigle.net/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat3.CatalogTool_15",
+      "name": "hashcat example hashes (WPA mode 22000)",
+      "url": "https://hashcat.net/wiki/doku.php?id=example_hashes",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat3.CatalogTool_16",
+      "name": "Aircrack-ng: cracking WPA (tutorial)",
+      "url": "https://www.aircrack-ng.org/doku.php?id=cracking_wpa",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat4.CatalogTool_5",
+      "name": "PortSwigger \u2014 SQL Injection Labs",
+      "url": "https://portswigger.net/web-security/sql-injection",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat5.CatalogTool_10",
+      "name": "GoPhish (Phishing Simulation)",
+      "url": "https://getgophish.com/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat5.CatalogTool_11",
+      "name": "GoPhish Documentation",
+      "url": "https://docs.getgophish.com/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat5.CatalogTool_12",
+      "name": "MITRE ATT&CK \u2014 Phishing (T1566)",
+      "url": "https://attack.mitre.org/techniques/T1566/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "web_attack.Skipfish",
+      "name": "Skipfish",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "web_attack.Dirb",
+      "name": "Dirb",
+      "url": "https://gitlab.com/kalilinux/packages/dirb",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat6.CatalogTool_19",
+      "name": "PortSwigger Web Security Academy",
+      "url": "https://portswigger.net/web-security",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat6.CatalogTool_21",
+      "name": "HackTricks",
+      "url": "https://book.hacktricks.xyz/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat6.CatalogTool_22",
+      "name": "revshells.com (Reverse Shell Generator)",
+      "url": "https://www.revshells.com/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat7.CatalogTool_10",
+      "name": "HackTricks (post-ex / privesc playbook)",
+      "url": "https://book.hacktricks.xyz/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat7.CatalogTool_11",
+      "name": "LOLBAS (Windows living-off-the-land binaries)",
+      "url": "https://lolbas-project.github.io/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat7.CatalogTool_12",
+      "name": "revshells.com (reverse shell generator)",
+      "url": "https://www.revshells.com/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "forensics.Autopsy",
+      "name": "Autopsy",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "forensics.Wireshark",
+      "name": "Wireshark",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "forensics.Guymager",
+      "name": "Disk Clone and ISO Image Acquire",
+      "url": "https://guymager.sourceforge.io/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "forensics.Toolsley",
+      "name": "Toolsley",
+      "url": "https://www.toolsley.com/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat8.CatalogTool_8",
+      "name": "ExifTool (Metadata)",
+      "url": "https://exiftool.org/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat8.CatalogTool_9",
+      "name": "Foremost (File Carving)",
+      "url": "http://foremost.sourceforge.net/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat8.CatalogTool_10",
+      "name": "Eric Zimmerman's Tools",
+      "url": "https://ericzimmerman.github.io/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat8.CatalogTool_11",
+      "name": "MalwareBazaar (Sample Database)",
+      "url": "https://bazaar.abuse.ch/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "payload_creator.Stitch",
+      "name": "Stitch",
+      "url": "https://nathanlopez.github.io/Stitch",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat9.CatalogTool_5",
+      "name": "LOLBAS (Living Off The Land Binaries)",
+      "url": "https://lolbas-project.github.io/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat10.CatalogTool_3",
+      "name": "SearchSploit (Exploit-DB CLI)",
+      "url": "https://gitlab.com/exploit-database/exploitdb",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat10.CatalogTool_4",
+      "name": "Exploit-DB (Online Archive)",
+      "url": "https://www.exploit-db.com/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat10.CatalogTool_5",
+      "name": "Metasploit Unleashed (Free Course)",
+      "url": "https://www.offsec.com/metasploit-unleashed/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat11.CatalogTool_5",
+      "name": "apktool (APK Decode/Rebuild)",
+      "url": "https://apktool.org/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat11.CatalogTool_6",
+      "name": "GDB (GNU Debugger)",
+      "url": "https://www.sourceware.org/gdb/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat11.CatalogTool_7",
+      "name": "binutils (strings / objdump / readelf)",
+      "url": "https://www.gnu.org/software/binutils/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat11.CatalogTool_8",
+      "name": "crackmes.one (RE Practice)",
+      "url": "https://crackmes.one/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat11.CatalogTool_9",
+      "name": "Malware Unicorn RE101 (Workshop)",
+      "url": "https://malwareunicorn.org/workshops/re101.html",
+      "kind": "external-reference"
+    },
+    {
+      "key": "ddos.SlowLoris",
+      "name": "SlowLoris",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "cat12.CatalogTool_6",
+      "name": "OWASP Denial of Service Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat14.CatalogTool_4",
+      "name": "PortSwigger \u2014 XSS Labs",
+      "url": "https://portswigger.net/web-security/cross-site-scripting",
+      "kind": "external-reference"
+    },
+    {
+      "key": "steganography.SteganoHide",
+      "name": "SteganoHide",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "cat15.CatalogTool_5",
+      "name": "ExifTool (metadata reader)",
+      "url": "https://exiftool.org/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat15.CatalogTool_6",
+      "name": "Aperi'Solve (all-in-one image stego)",
+      "url": "https://www.aperisolve.com/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat15.CatalogTool_7",
+      "name": "StegOnline (in-browser LSB explorer)",
+      "url": "https://georgeom.net/StegOnline/upload",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat15.CatalogTool_8",
+      "name": "Futureboy Stegano decoder",
+      "url": "https://futureboy.us/stegano/decinput.html",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat16.CatalogTool_9",
+      "name": "The Hacker Recipes (AD)",
+      "url": "https://www.thehacker.recipes/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat17.CatalogTool_5",
+      "name": "HackTricks Cloud (cloud pentest playbook)",
+      "url": "https://cloud.hacktricks.xyz/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat17.CatalogTool_6",
+      "name": "flaws.cloud (AWS Security Challenge)",
+      "url": "http://flaws.cloud/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat18.CatalogTool_3",
+      "name": "adb (Android Debug Bridge)",
+      "url": "https://developer.android.com/tools/adb",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat18.CatalogTool_4",
+      "name": "OWASP MAS (Mobile App Security)",
+      "url": "https://mas.owasp.org/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat18.CatalogTool_5",
+      "name": "Frida CodeShare",
+      "url": "https://codeshare.frida.re/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat19.SocialMediaBruteforceTools_0",
+      "name": "SocialMedia Bruteforce",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "cat19.AndroidAttackTools_1",
+      "name": "Android Hacking tools",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "cat19.IDNHomographAttackTools_3",
+      "name": "IDN Homograph Attack",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "cat19.EmailVerifyTools_4",
+      "name": "Email Verify tools",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "cat19.HashCrackingTools_5",
+      "name": "Hash cracking tools",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "cat19.WifiJammingTools_6",
+      "name": "Wifi Deauthenticate",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "cat19.SocialMediaFinderTools_7",
+      "name": "SocialMedia Finder",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "cat19.PayloadInjectorTools_8",
+      "name": "Payload Injector",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "cat19.WebCrawlingTools_9",
+      "name": "Web crawling",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "cat19.MixTools_10",
+      "name": "Mix tools",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "cat19.CatalogTool_11",
+      "name": "CyberChef (Cyber Swiss-Army Knife)",
+      "url": "https://gchq.github.io/CyberChef/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat20.CatalogTool_3",
+      "name": "CrackStation (online lookup)",
+      "url": "https://crackstation.net/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat20.CatalogTool_4",
+      "name": "hashes.com (hash identifier + lookup)",
+      "url": "https://hashes.com/en/tools/hash_identifier",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat20.CatalogTool_5",
+      "name": "CyberChef (the cyber swiss-army knife)",
+      "url": "https://gchq.github.io/CyberChef/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat20.CatalogTool_6",
+      "name": "GTFOBins (unix binary abuse)",
+      "url": "https://gtfobins.github.io/",
+      "kind": "external-reference"
+    },
+    {
+      "key": "cat21.UpdateTool_0",
+      "name": "Update Tool or System",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    },
+    {
+      "key": "cat21.UninstallTool_1",
+      "name": "Uninstall HackingTool",
+      "url": "",
+      "kind": "tool-group-or-no-source-url"
+    }
+  ]
+}

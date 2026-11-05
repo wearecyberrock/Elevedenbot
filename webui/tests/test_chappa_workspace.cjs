@@ -38,7 +38,7 @@ test('Managed tool selection, explicit module and CSV batches use the correct ba
  await page.selectOption('[data-lookup-module]','email');await page.locator('[data-fuse-target]').fill('fixture@example.org');await page.locator('[data-fuse-run]').click();
  await page.waitForTimeout(100);assert.deepEqual(calls.find(c=>c.path.endsWith('/investigate')).body,{caseId,target:'fixture@example.org',type:'email',toolId:'nose'});
  assert.equal(await page.locator('[data-tool-id=sherlock]').isDisabled(),true);
- await page.locator('[data-tool-id=subfinder]').click();assert.match(await page.locator('[data-tool-inspector]').innerText(),/fixture.*MIT/s);
+ await page.locator('[data-tool-expand=subfinder]').click();assert.match(await page.locator('[data-tool-inspector]').innerText(),/fixture.*MIT/s);await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'Batch',exact:true}).click();await page.locator('[data-fuse-csv]').setInputFiles({name:'targets.csv',mimeType:'text/csv',buffer:Buffer.from('target,notes\nalpha.example,"owned, fixture"\nbeta.example,test\nalpha.example,duplicate')});
  await page.waitForFunction(()=>document.querySelector('[data-fuse-list]').value.includes('alpha.example'));
  assert.equal(await page.locator('[data-batch-preview] li').count(),2);await page.locator('[data-fuse-run-all]').click();await page.waitForTimeout(100);
