@@ -19884,7 +19884,7 @@ def handle_post(handler, parsed) -> bool:
     if parsed.path == "/api/assimilis/library/install-skill":
         return _handle_library_skill_install(handler, body)
 
-    if parsed.path in tuple("/api/assimilis/chappa/nose/" + action for action in ("case", "scan", "batch", "upload", "report", "revoke", "cancel")):
+    if parsed.path in tuple("/api/assimilis/chappa/nose/" + action for action in ("case", "scan", "investigate", "investigateMany", "batch", "upload", "report", "revoke", "cancel")):
         from api import chappa_osint
         return j(handler, chappa_osint.post(parsed.path.rsplit("/", 1)[-1], body))
 

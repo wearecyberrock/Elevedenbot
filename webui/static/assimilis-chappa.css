@@ -850,6 +850,33 @@ button.as-chappa-card:hover{box-shadow:0 0 0 1px var(--c-side),0 10px 40px color
 .as-chappa .as-chappa-osint>#as-chappa-detail-title{min-height:50px;padding:8px 28px}
 
 /* ---- v3.4: last reading passes --------------------------------------- */
+/* Built-in module selection shares the single/batch form; external programs are not implied. */
+.as-chappa .gre-module-field{display:flex;flex-direction:column;gap:7px;max-width:440px;font:500 12px/1.5 var(--k-sans);color:var(--c-muted)}
+.as-chappa .gre-module-field select{width:100%;min-height:44px;font-size:13px}
+.as-chappa .gre-module-help{font:400 12px/1.5 var(--k-sans);color:var(--c-muted);max-width:650px;margin:8px 0 16px;overflow-wrap:anywhere}
+/* Geographic evidence: offline, attributed, keyboard-operable. Scoped away from Sekki. */
+.as-chappa .os-viewer{--map-bg:#06080e;--map-ink:#ece4e6;--map-grid:#2d839b;min-width:0}
+.as-chappa .gre-map-head{align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.as-chappa .gre-map-head>div{min-width:0;flex:1 1 200px}
+.as-chappa .gre-map-head p{font-size:13px;line-height:1.5;margin:4px 0 0;color:var(--c-muted)}
+.as-chappa .gre-map-head .gre-map-state{color:var(--c-ink)}
+.as-chappa .gre-map-controls{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+.as-chappa .gre-map-controls button{min-height:44px;font:500 13px/1.5 var(--k-sans);padding:8px 12px}
+.as-chappa .os-globe{height:clamp(280px,45dvh,560px);background:var(--map-bg);border-radius:8px}
+.as-chappa .os-viewer [data-globe-status]{font:400 13px/1.5 var(--k-sans);margin:0 0 8px}
+.as-chappa .gre-globe-credits{position:relative;min-height:28px;margin-top:8px;color:var(--map-ink);font-size:12px;line-height:1.5}
+.as-chappa .gre-globe-credits .cesium-credit-textContainer,.as-chappa .gre-globe-credits .cesium-credit-logoContainer{display:inline-block;vertical-align:middle}
+.as-chappa .gre-globe-credits a{color:var(--map-ink)}
+.as-chappa .os-viewer small{font:400 12px/1.5 var(--k-sans);overflow-wrap:anywhere}
+.as-chappa .gre-map-legend{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-top:16px;padding:16px;border-radius:8px;min-width:0}
+.as-chappa .gre-map-legend p{font:400 13px/1.5 var(--k-sans);margin:0;color:var(--c-muted);overflow-wrap:anywhere}
+.as-chappa .gre-map-legend>strong{font:600 14px/1.5 var(--k-sans)}
+.as-chappa .gre-location{display:block;min-width:0}
+.as-chappa .gre-location summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;color:var(--c-ink)}
+.as-chappa .gre-location summary span{overflow-wrap:anywhere;min-width:0}
+.as-chappa .gre-location p{padding:8px 0}
+.as-chappa .gre-location summary:focus-visible{outline:2px solid var(--c-blue);outline-offset:2px}
+@media(max-width:600px){.as-chappa .gre-map-head>button{min-height:44px}.as-chappa .gre-map-controls button{flex:1 1 auto}.as-chappa .os-globe{height:300px}}
 /* The queue heading and its sort note are one unit, not two paragraphs. */
 .as-chappa .sk-console .sk-queue>.sk-h{margin:0 8px 2px}
 .as-chappa .sk-console .sk-queue-help{

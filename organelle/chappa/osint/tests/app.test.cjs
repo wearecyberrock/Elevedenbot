@@ -57,6 +57,37 @@ test('No authorization case, no lookup; exact scope and revocation enforced',asy
  }finally{app.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
 
+test('Explicit external tools survive single and batch dispatch; unknown tools cannot widen case scope',()=>{
+ const dir=root(),seen=[],app=new Chappa({root:dir,executor:async job=>{seen.push(job.toolId);return {};}});
+ try{
+  const c=app.createCase({...permission,targets:[{target:'fixture_subject',type:'person'}]});
+  const before=JSON.stringify(app.getCase(c.id).targets);
+  assert.throws(()=>app.investigate({caseId:c.id,target:'never_recorded',toolId:'shell'}),/Unknown OSINT tool/);
+  assert.equal(JSON.stringify(app.getCase(c.id).targets),before);
+  const one=app.investigate({caseId:c.id,target:'fixture_subject',toolId:'sherlock',type:'person'});
+  assert.equal(one.scan.toolId,'sherlock');assert.equal(one.scan.toolVersion,'0.16.2');
+  const batch=app.investigateMany({caseId:c.id,targets:['fixture_alpha','fixture_beta'],toolId:'sherlock',type:'person'});
+  assert.ok(batch.scans.every(j=>j.toolId==='sherlock'));
+  assert.throws(()=>app.investigate({caseId:c.id,target:'person@example.com',toolId:'subfinder',type:'email'}),/supports domain/);
+  assert.ok(app.overview().tools.some(t=>t.id==='sherlock'&&t.available));
+ }finally{app.close();fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('Selected lookup modules apply to every batch target and reject invalid modules before scope changes',()=>{
+ const dir=root(),app=new Chappa({root:dir,executor:async()=>({})});
+ try{
+  const c=app.createCase({...permission,targets:[{target:'fixture_user',type:'person'}]});
+  const selected=app.investigateMany({caseId:c.id,type:'darkweb',targets:['fixture_alpha','fixture_beta']});
+  assert.deepEqual(selected.detected.map(t=>t.type),['darkweb','darkweb']);
+  assert.ok(selected.scans.every(j=>j.target.kind==='darkweb'));
+  const before=JSON.stringify(app.getCase(c.id).targets);
+  assert.throws(()=>app.investigateMany({caseId:c.id,type:'shell',targets:['never_recorded']}),/Unsupported target type/);
+  assert.equal(JSON.stringify(app.getCase(c.id).targets),before);
+  assert.throws(()=>app.investigateMany({caseId:c.id,type:'email',targets:['valid@example.test','not-an-email']}),/valid email/);
+  assert.equal(JSON.stringify(app.getCase(c.id).targets),before);
+ }finally{app.close();fs.rmSync(dir,{recursive:true,force:true});}
+});
+
 test('Fused investigate auto-detects, records the target under the case authorization, and fans out',()=>{
  const dir=root(),app=new Chappa({root:dir,executor:async()=>({})});
  try{

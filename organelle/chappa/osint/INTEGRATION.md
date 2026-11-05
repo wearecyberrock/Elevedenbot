@@ -26,6 +26,22 @@ Limits: one running scan, 20 queued / per batch, 20 photos per case, 100 scans p
 
 Legacy investigations are not reassigned to the owner or auto-run: their original authorization/actor context must be reconciled before any separate history import. No legacy data is erased by this deployment.
 
+## Built-in module selection and route repair
+
+The investigation form offers the installed Nose modules (or auto-detection) with each module's actual description. This selects the built-in scanner module, not arbitrary external programs from a pentest catalogue. Single and pasted/CSV batch requests preserve that explicit module. Photo analysis remains behind case-authorized uploads. Unsupported modules and malformed targets are rejected by the worker; selecting a module never starts a lookup. Batch sizes and the existing saved-case authorization remain enforced.
+
+The WebUI POST router must admit `investigate` and `investigateMany` as well as the older fixed actions. Worker-only browser fixtures bypass this router, so `webui/tests/test_chappa_route_dispatch.py` executes the actual route branch with a stubbed transport to catch omissions. It does not establish authenticated live admission or external-provider success. The browser module-picker test asserts the exact single/batch payload, no execution on selection and exclusion of unavailable/file modules.
+
+The sensor-style geographic view retains visible Cesium/Natural Earth attribution, bounds/source validation shared by pins and legend, native keyboard camera controls and empty/error recovery. It remains an offline basemap, not the full God's Eye View feed application. The referenced `gods-eye-view-free` source is MIT, but its third-party datasets/assets and provider terms are separate; no carved-out non-commercial data is added here. No licence for the referenced `hackingtool-plugin` was established, and its arbitrary-shell/sudo runner is not installed or exposed.
+
+## Real external-tool adapters
+
+The tool browser reads `tools` metadata from the worker. Nose remains the default; Sherlock 0.16.2 and Subfinder 2.17.0 are independent pinned upstream adapters, not renamed Nose target types. `toolId` and the pinned tool version survive single/batch dispatch, saved jobs and export. A missing or changed runtime is unavailable, not simulated. The normal case authorization and scope checks apply before dispatch.
+
+See `TOOLS_REVIEW.md` for catalogue triage, upstream pins, licences, static-screening limits and actual sandbox holdouts. `install_osint_tools.py` reproducibly stages the separately installed runtime without executing upstream installers. `lib/toolchain.json` binds the reviewed artifact hashes; promotion is separate. The API exposes no shell, sudo, custom command, data file, source list or proxy setting. Existing jobs without a tool ID remain Nose records.
+
+The real-engine holdout programs must run explicitly in a nonroot systemd `PrivateNetwork=yes` unit with restricted paths/resources and a disposable runtime directory. Do not include `external_http_holdout.cjs` in a broad test glob: its `CHAPPA_OFFLINE_HOLDOUT=1` guard is a fixture opt-in, not an OS network sandbox. Production runs retain the worker service's nonroot identity, private socket, filesystem and network/resource restrictions.
+
 ## Time display
 
 Chappa forces 12-hour display (`8:00pm`, `6:30am`) and accepts those forms in the schedule editor. Stored UTC values remain canonical for systemd. Display changes do not alter the owner's actual audit schedule. Native account chat and drafts are preserved.

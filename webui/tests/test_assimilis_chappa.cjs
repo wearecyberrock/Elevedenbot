@@ -14,19 +14,25 @@ const CASES=[
 const REQUESTS=[{id:2,text:'Who signed in over SSH today?',source:'whatsapp',mode:'full',model:'gpt-6.1-sol',status:'done',answer:'Only you.',created_at:'2026-11-03T23:40:00',finished_at:'2026-11-03T23:41:00'}];
 const ABILITIES=[{id:'watch_tls',name:'Certificate watch',group:'sensors',desc:'Read own TLS',live:true,on:true},{id:'feeds',name:'External feeds',group:'intel',desc:'Optional',live:false,on:false,needs:'Not connected'}];
 const LIVE={abilities:ABILITIES,available:true,at:'2026-11-03T17:00:07Z',found:['The firewall (UFW) is off.'],next:'2026-11-04T02:00:00+00:00',engine:true,cases:CASES,tools_mode:'limited',control_until:null,model:{name:'gpt-6.1-sol',provider:'openai-codex'},schedule:['02:00','12:00','17:00'],requests:REQUESTS};
-async function fixture({reduced=false,sekki=LIVE,width=1280,shell=false,light=false}={},fn){
- const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});
+async function fixture({reduced=false,sekki=LIVE,width=1280,shell=false,light=false,nose=null}={},fn){
+ const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader']});
  try{
   const page=await browser.newPage();await page.setViewport({width,height:800});
   if(reduced)await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
   const calls=[];await page.setRequestInterception(true);
   page.on('request',r=>{const u=new URL(r.url());calls.push(u.pathname+' '+r.method()+(r.postData()?' '+r.postData():''));
+   if(nose&&['blob:','data:'].includes(u.protocol))return r.continue();
+   if(nose&&u.origin!=='https://chappa.test')return r.abort();
+   if(nose?.boundaryFailure&&u.pathname.endsWith('/countries.json'))return r.respond({status:503,body:'Fixture boundary failure'});
+   if(nose&&u.pathname.startsWith('/assimilis/static/')){const file=path.resolve(stat,u.pathname.slice('/assimilis/static/'.length));if(!file.startsWith(stat+path.sep)||!fs.existsSync(file))return r.respond({status:404,body:''});return r.respond({status:200,contentType:file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.json')?'application/json':file.endsWith('.svg')?'image/svg+xml':'application/octet-stream',body:fs.readFileSync(file)});}
+   if(nose&&u.pathname.startsWith('/assimilis/api/assimilis/chappa/nose'))return r.respond({status:200,contentType:'application/json',body:JSON.stringify(u.pathname.endsWith('/report')?{ok:true,result:{scans:nose.jobs}}:nose)});
    if(u.pathname.endsWith('/style.css')||u.pathname.endsWith('/assimilis.css'))return r.respond({status:200,contentType:'text/css',body:fs.readFileSync(path.join(stat,path.basename(u.pathname)))});
    if(r.method()==='POST'&&u.pathname.startsWith('/assimilis/api/assimilis/chappa/sekki/'))return r.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,tools_mode:'full'})});
    if(u.pathname.endsWith('/assimilis-chappa.js'))return r.respond({status:200,contentType:'text/javascript',body:fs.readFileSync(path.join(stat,'assimilis-chappa.js'))});
    if(u.pathname.endsWith('/assimilis-chappa.css'))return r.respond({status:200,contentType:'text/css',body:fs.readFileSync(path.join(stat,'assimilis-chappa.css'))});
+   if(u.pathname.endsWith('/assimilis-redeye.css'))return r.respond({status:200,contentType:'text/css',body:fs.readFileSync(path.join(stat,'assimilis-redeye.css'))});
    if(u.pathname==='/assimilis/api/assimilis/chappa/sekki')return r.respond({status:200,contentType:'application/json',body:JSON.stringify(sekki)});
-   return r.respond({status:200,contentType:'text/html',body:'<!doctype html><html><head><meta charset="utf-8"><base href="/assimilis/"><link rel="stylesheet" href="static/assimilis-chappa.css"><script src="static/assimilis-chappa.js"></script></head><body><button id="opener">Tools</button><textarea id="msg">Preserved draft</textarea></body></html>'});});
+   return r.respond({status:200,contentType:'text/html',body:'<!doctype html><html><head><meta charset="utf-8"><base href="/assimilis/"><link rel="stylesheet" href="static/assimilis-chappa.css"><link rel="stylesheet" href="static/assimilis-redeye.css">'+(nose?'<script src="static/assimilis-chappa-globe.js"></script><script src="static/assimilis-chappa-osint.js"></script>':'')+'<script src="static/assimilis-chappa.js"></script></head><body><button id="opener">Tools</button><textarea id="msg">Preserved draft</textarea></body></html>'});});
   await page.goto('https://chappa.test/assimilis/');
   if(shell)await page.evaluate(async light=>{
    document.documentElement.classList.toggle('dark',!light);
@@ -38,6 +44,61 @@ async function fixture({reduced=false,sekki=LIVE,width=1280,shell=false,light=fa
  }finally{await browser.close();}
 }
 const open=async page=>{await page.focus('#opener');await page.evaluate(()=>AssimilisChappa.open(document.getElementById('opener')));await page.waitForSelector('.as-chappa.as-chappa-ready',{timeout:4000});};
+
+const MAP_CASE={id:'map-fixture',title:'Synthetic map fixture',purpose:'self',permission:'Synthetic authorized display data only',createdAt:'2026-11-04T12:00:00Z',targets:[]};
+const mapEntity=(id,lat,lon,sourceId='source')=>({id,type:'file',geo:{lat,lon,sourceId,approximate:false}});
+const MAP_JOB={id:'map-job',caseId:MAP_CASE.id,status:'completed',createdAt:MAP_CASE.createdAt,target:{kind:'file',value:'fixture.jpg'},result:{summary:'Synthetic fixture',findings:[],sources:[{id:'source',status:'completed'}],entities:[mapEntity('valid',18,-77),mapEntity('invalid',91,0),mapEntity('unverified',0,0,'missing')]}};
+const mapData=jobs=>({ok:true,available:true,cases:[MAP_CASE],jobs});
+const openMap=async page=>{await open(page);await page.click('.as-chappa-card[data-side=osint]');await page.waitForFunction(()=>document.querySelector('[data-case-select]')?.value==='map-fixture');await page.click('[data-open-globe]');await page.waitForSelector('[data-globe-ready=true]',{timeout:30000});};
+
+test('Map legend and globe count only finite in-range evidence from completed sources',()=>fixture({reduced:true,nose:mapData([MAP_JOB])},async(page,calls)=>{
+ await openMap(page);
+ assert.equal(await page.$eval('.gre-map-legend>strong',e=>e.textContent),'1 evidence-backed location');
+ assert.equal(await page.$eval('[data-globe-ready]',e=>e.dataset.pinCount),'1');
+ assert.match(await page.$eval('.gre-map-head',e=>e.textContent),/Offline.*No live tracking/s);
+ assert.equal(calls.some(c=>/\/(scan|investigate|investigateMany|batch) POST/.test(c)),false);
+}));
+
+test('Map credits remain visible and keyboard controls operate the actual offline globe on phone',()=>fixture({reduced:true,width:390,nose:mapData([MAP_JOB])},async(page,calls)=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));await openMap(page);
+ assert.equal(await page.$eval('.gre-globe-credits',e=>getComputedStyle(e).display==='none'),false,'Cesium attribution is not suppressed');
+ assert.match(await page.$eval('.os-viewer',e=>e.innerText),/CesiumJS.*Natural Earth/s);
+ await page.focus('[data-map-zoom=in]');await page.keyboard.press('Enter');
+ await page.focus('[data-map-reset]');await page.keyboard.press('Enter');
+ await page.focus('.gre-location summary');await page.keyboard.press('Enter');
+ assert.match(await page.$eval('.gre-location',e=>e.innerText),/18.0000, -77.0000.*Editable file claim/);
+ assert.equal(await page.$eval('.gre-panel:not([hidden])',e=>e.scrollWidth<=e.clientWidth+1),true);
+ assert.equal(await page.$$eval('.gre-map-controls button',es=>es.every(e=>e.getBoundingClientRect().height>=44)),true);
+ await page.focus('[data-gre-tab=map]');await page.keyboard.press('Home');
+ assert.equal(await page.evaluate(()=>document.activeElement.dataset.greTab),'investigate');
+ assert.equal(await page.$('.os-globe'),null,'leaving Explore disposes the globe');
+ assert.equal(calls.some(c=>/\/(scan|investigate|investigateMany|batch) POST/.test(c)),false);
+ assert.deepEqual(errors,[]);
+}));
+
+test('Empty maps explain missing evidence and keep Operate primary without lookups on open',()=>fixture({reduced:true,width:375,nose:mapData([])},async(page,calls)=>{
+ await openMap(page);
+ assert.deepEqual(await page.$$eval('.gre-tabs button',es=>es.map(e=>e.textContent)),['Investigate','Evidence','God’s Eye','Case access']);
+ assert.equal(await page.$eval('[data-globe-ready]',e=>e.dataset.pinCount),'0');
+ assert.match(await page.$eval('.gre-map-legend',e=>e.textContent),/No saved lookups.*Return to Investigate/s);
+ assert.equal(posts(calls).every(c=>c.includes('/report POST')),true,'only existing saved-report reads use POST');
+ await page.keyboard.press('Escape');assert.equal(await page.$eval('#msg',e=>e.value),'Preserved draft');
+}));
+
+test('Boundary failure keeps the evidence list and attribution, then Refresh recovers without a lookup',()=>{
+ const nose=mapData([MAP_JOB]);nose.boundaryFailure=true;
+ return fixture({reduced:true,nose},async(page,calls)=>{
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await open(page);await page.click('.as-chappa-card[data-side=osint]');await page.waitForFunction(()=>document.querySelector('[data-case-select]')?.value==='map-fixture');await page.click('[data-open-globe]');
+  await page.waitForFunction(()=>/3D view unavailable/.test(document.querySelector('[data-globe-status]')?.textContent));
+  assert.equal(await page.$('.os-globe'),null);
+  assert.match(await page.$eval('.os-viewer',e=>e.innerText),/Results and JSON export remain available.*CesiumJS.*Natural Earth/s);
+  assert.equal(await page.$eval('.gre-map-legend>strong',e=>e.textContent),'1 evidence-backed location');
+  nose.boundaryFailure=false;await page.click('.gre-map-head button');await page.waitForSelector('[data-globe-ready=true]',{timeout:30000});
+  assert.equal(await page.$eval('[data-globe-ready]',e=>e.dataset.pinCount),'1');
+  assert.equal(posts(calls).every(c=>c.includes('/report POST')),true);assert.deepEqual(errors,[]);
+ });
+});
 
 test('Chappa mode decodes its title, then shows OSINT, Blue and Red with honest states',()=>fixture({},async page=>{
  await page.evaluate(()=>AssimilisChappa.open());

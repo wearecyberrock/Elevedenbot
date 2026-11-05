@@ -223,6 +223,8 @@ class NoseService {
         caseId,
         actor,
         target,
+        toolId: input.toolId || "nose",
+        toolVersion: input.toolVersion || "1",
         activeProbes: input.activeProbes === true,
         status: "queued",
         createdAt,

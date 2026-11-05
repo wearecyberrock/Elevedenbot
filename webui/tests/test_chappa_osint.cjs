@@ -11,7 +11,7 @@ async function fixture(width,fn){
   const pathname=new URL(req.url,'http://fixture').pathname;
   if(pathname.startsWith('/static/')){const file=path.resolve(root,pathname.slice(8));if(!file.startsWith(root+path.sep)||!fs.existsSync(file)){res.writeHead(404).end();return;}
    res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.json')?'application/json':'application/octet-stream');fs.createReadStream(file).pipe(res);return;}
-  res.end('<!doctype html><html><head><meta charset="utf-8"><base href="/"><link rel="stylesheet" href="static/assimilis-chappa.css"><script src="static/assimilis-chappa-globe.js"></script><script src="static/assimilis-chappa-osint.js"></script><script src="static/assimilis-chappa.js"></script></head><body><textarea id="msg">Keep this draft</textarea></body></html>');
+  res.end('<!doctype html><html><head><meta charset="utf-8"><base href="/"><link rel="stylesheet" href="static/assimilis-chappa.css"><link rel="stylesheet" href="static/assimilis-redeye.css"><script src="static/assimilis-chappa-globe.js"></script><script src="static/assimilis-chappa-osint.js"></script><script src="static/assimilis-chappa.js"></script></head><body><textarea id="msg">Keep this draft</textarea></body></html>');
  });await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader']});
  try{const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.setViewport({width,height:850});await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
@@ -25,7 +25,7 @@ async function fixture(width,fn){
 }
 test('God Red Eye is one app with case navigation, real tabs and a progressive case dialog',()=>fixture(1280,async(page,app)=>{
  assert.ok(await page.$('.as-chappa.as-chappa-inside'),'choosing a side enters its workspace');
- assert.ok(await page.$('.as-chappa-detail.as-chappa-osint .as-chappa-back'),'a back control returns to the CHAPPA MODE entrance');
+ assert.ok(await page.$('.as-chappa-nav .as-chappa-home'),'the mode bar keeps its return to the CHAPPA MODE entrance');
  assert.ok(await page.$('[data-new-case]'),'case creation belongs behind a New case action');
  assert.equal(await page.$eval('[data-nose-case-form]',e=>e.closest('dialog').open),false);
  assert.deepEqual(await page.$$eval('[role=tablist][aria-label="God Red Eye views"] [role=tab]',es=>es.map(e=>e.textContent.trim())),['Investigate','Evidence','God’s Eye','Case access']);
@@ -36,6 +36,12 @@ test('God Red Eye is one app with case navigation, real tabs and a progressive c
  await page.keyboard.press('Escape');assert.ok(await page.$('.as-chappa[open]'),'escape dismisses only the case dialog');
  assert.equal(await page.$eval('[data-nose-case-form]',e=>e.closest('dialog').open),false);
  assert.equal(await page.$eval('#msg',e=>e.value),'Keep this draft');
+}));
+
+test('Operate chrome and target composer keep full touch geometry on phone',()=>fixture(390,async(page)=>{
+ const geometry=await page.evaluate(()=>({nav:[...document.querySelectorAll('.as-chappa-nav button')].filter(e=>e.getClientRects().length).map(e=>{const b=e.getBoundingClientRect();return {top:b.top,height:b.height};}),target:document.querySelector('[data-fuse-target]').getBoundingClientRect().width}));
+ assert.ok(geometry.nav.every(r=>r.top>=0&&r.height>=44),'mode controls stay fully inside the viewport');
+ assert.ok(geometry.target>=200,'mobile target field remains wide enough to enter a target');
 }));
 
 test('The fused one-box records a typed target under the case and fans out; paste runs a batch',()=>fixture(1280,async(page,app)=>{

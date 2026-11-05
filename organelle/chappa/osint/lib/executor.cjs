@@ -1,6 +1,7 @@
 'use strict';
 const {spawn}=require('node:child_process'),path=require('node:path');
 function execute(job,{signal,onProgress=()=>{}}={}){
+ if(job.toolId && job.toolId!=='nose')return require('./external-tools.cjs').execute(job,{signal,onProgress});
  return new Promise((resolve,reject)=>{
   if(signal?.aborted)return reject(new Error('Investigation cancelled.'));
   const script=path.join(__dirname,'safe_scanner.py');
