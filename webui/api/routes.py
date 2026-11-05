@@ -16221,6 +16221,15 @@ def handle_get(handler, parsed) -> bool:
         except Exception as exc:
             return _serve_shell_unavailable(handler, exc)
 
+    if parsed.path in ("/chappa", "/chappa/", "/chappa.html"):
+        chappa_path = (Path(__file__).parent.parent / "static" / "chappa.html").resolve()
+        try:
+            handler._frame_same_origin_preset = True
+            content = chappa_path.read_text(encoding="utf-8")
+            return t(handler, content, content_type="text/html; charset=utf-8")
+        except Exception as exc:
+            return _serve_shell_unavailable(handler, exc)
+
     if parsed.path == "/share" or parsed.path.startswith("/share/"):
         share_path = (Path(__file__).parent.parent / "static" / "share.html").resolve()
         # Same contract as the app shell: the share page renders with renderMd(),
