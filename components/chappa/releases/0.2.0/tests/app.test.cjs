@@ -96,6 +96,9 @@ test('Fused investigate auto-detects, records the target under the case authoriz
   assert.equal(one.detected,'person','a bare handle is detected as a username');
   assert.ok(one.scan&&one.scan.id,'a scan is started');
   assert.ok(app.getCase(c.id).targets.some(t=>t.kind==='person'&&t.value==='jdoe_handle'),'the typed target is recorded in scope');
+  const atHandle=app.investigate({caseId:c.id,target:'@agentshak.exe',toolId:'sherlock',type:'auto'});
+  assert.equal(atHandle.detected,'person','@agentshak.exe is detected as a person username, not a domain');
+  assert.equal(atHandle.target,'agentshak.exe','leading @ is normalized for Sherlock and Nose');
   // a spreadsheet/paste of mixed targets, with a blank and a duplicate, is deduped and detected per row
   const many=app.investigateMany({caseId:c.id,targets:['acme-corp.example','', 'ACME-CORP.EXAMPLE','+18765550999']});
   assert.deepEqual(many.detected.map(d=>d.type).sort(),['domain','phone'],'each row is auto-detected, duplicates and blanks dropped');

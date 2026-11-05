@@ -1,144 +1,314 @@
-/* God's Red Eye · Operate. Apple-derived split view, thin chrome and progressive
-   disclosure; Assimilis graphite/red identity, deliberately not Apple retail.
-   Everything scoped to the OSINT workspace: Sekki and entry remain untouched. */
+/* God's Red Eye · Hybrid Web/Terminal OSINT Workbench.
+   Aligned with Hermes WebUI (.sidebar / .main / .composer-box / .rightpanel),
+   Sekki (workspace.css flat luminance hierarchy) and Apple/OpenAI DESIGN.md. */
 .as-chappa .gre-operate {
-  --re-bg:#131416; --re-surface:#1b1c1f; --re-raised:#242529;
-  --re-line:#36383e; --re-ink:#f5f5f7; --re-muted:#b1b2ba;
-  --re-red:#f04c61; --re-red-hover:#f86b7d; --re-on:#101114;
-  --re-font:"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
-  --re-display:"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;
-  --re-radius:8px; --re-gap:16px; --re-motion:150ms;
+  --re-bg:#111214; --re-surface:#17181c; --re-raised:#1f2127; --re-term:#0c0d10;
+  --re-line:#272930; --re-line2:#363942; --re-ink:#f3f4f6; --re-muted:#9ca0ab;
+  --re-red:#e74c63; --re-red-hover:#f26479; --re-on:#ffffff;
+  --re-ok:#3fb950; --re-cyan:#38c6f4; --re-amber:#f5b942;
+  --re-font:var(--font-ui,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif);
+  --re-display:var(--font-ui,-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",system-ui,sans-serif);
+  --re-mono:var(--font-mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);
+  --re-radius:8px; --re-motion:150ms;
   --c-bg:var(--re-bg); --c-panel:var(--re-surface); --c-line:var(--re-line);
   --c-ink:var(--re-ink); --c-muted:var(--re-muted); --c-red:var(--re-red);
   --accent:var(--re-red); --accent-hover:var(--re-red-hover);
-  --k-line2:var(--re-line); --k-raised:var(--re-raised);
-  color:var(--re-ink); background:var(--re-bg);font:400 16px/1.5 var(--re-font);
-  display:flex;flex-direction:column;min-width:0;min-height:0;
+  --k-line2:var(--re-line2); --k-raised:var(--re-raised);
+  color:var(--re-ink); background:var(--re-bg); font:400 14px/1.5 var(--re-font);
+  display:flex; flex-direction:column; min-width:0; min-height:0;
 }
-/* Replace the redundant product title + explanation with one actionable toolbar. */
-.as-chappa .as-chappa-osint:has(.gre-operate){padding:0!important;gap:0;grid-template-rows:minmax(0,1fr)}
+
+/* Full-bleed Hermes/Sekki workbench frame */
+.as-chappa-inside:has(.gre-operate) .as-chappa-frame{max-width:100%;padding:0}
+.as-chappa .as-chappa-detail.as-chappa-osint:has(.gre-operate){max-width:100%;margin:0;padding:0!important;gap:0;grid-template-rows:minmax(0,1fr);border:0;border-radius:0;overflow:hidden}
 .as-chappa .as-chappa-osint:has(.gre-operate)>#as-chappa-detail-title{display:none!important}
 .as-chappa .as-chappa-osint:has(.gre-operate)>.as-chappa-body{grid-row:1;min-height:0}
 .as-chappa .as-chappa-body:has(>.gre-operate)>.gre-intro{display:none!important}
 .as-chappa:has(.gre-operate) .as-chappa-nav :is(button,a){min-height:44px}
-.as-chappa:has(.gre-operate) .as-chappa-nav{height:52px;min-height:52px}
+.as-chappa:has(.gre-operate) .as-chappa-nav{height:48px;min-height:48px;padding:0 16px}
 .as-chappa:has(.gre-operate) .as-chappa-nav .as-chappa-back{margin:0}
 .as-chappa .gre-operate [hidden]:not([hidden="until-found" i]){display:none!important}
 .as-chappa .gre-operate dialog:not([open]){display:none!important}
 .as-chappa .gre-operate :is(button,input,select,summary){min-height:44px}
-.as-chappa .gre-operate :is(input,select,textarea){font:400 16px/1.5 var(--re-font);background:var(--re-bg);color:var(--re-ink);border:1px solid var(--re-line);border-radius:var(--re-radius);padding:8px 12px;max-width:100%;min-width:0}
-.as-chappa .gre-operate :is(button,summary){font:500 14px/1.5 var(--re-font);letter-spacing:.02em;cursor:pointer;box-shadow:none}
+.as-chappa .gre-operate :is(input,select,textarea){font:400 13.5px/1.45 var(--re-font);background:var(--re-bg);color:var(--re-ink);border:1px solid var(--re-line2);border-radius:var(--re-radius);padding:6px 10px;max-width:100%;min-width:0}
+.as-chappa .gre-operate :is(button,summary){font:500 13px/1.35 var(--re-font);letter-spacing:0;cursor:pointer;box-shadow:none}
 .as-chappa .gre-operate :is(button,input,select,textarea,summary,a):focus-visible{outline:2px solid var(--re-red);outline-offset:2px;box-shadow:none}
-.as-chappa .gre-operate button:disabled{opacity:1;cursor:not-allowed;color:var(--re-muted)}
-.as-chappa .gre-operate :is(h4,p){margin:0;max-width:65ch}
-.as-chappa .gre-operate h4{font:600 20px/1.2 var(--re-display);text-transform:none;letter-spacing:-.015em;color:var(--re-ink)}
-.as-chappa .gre-operate p{font-size:16px;line-height:1.5;color:var(--re-muted)}
-.as-chappa .gre-operate .gre-eyebrow{font:500 12px/1.5 var(--re-font);letter-spacing:.08em;color:var(--re-muted);white-space:normal}
-.as-chappa .gre-operate .gre-toolbar{padding:12px 20px;gap:12px;border:0;border-bottom:1px solid var(--re-line);border-radius:0;background:var(--re-surface);flex-wrap:wrap}
-.as-chappa .gre-operate .gre-toolbar>div:first-child{flex:1 1 180px}
-.as-chappa .gre-operate .gre-toolbar [data-case-heading]{font:600 20px/1.2 var(--re-display);margin:4px 0 0;letter-spacing:-.015em;overflow-wrap:anywhere}
-.as-chappa .gre-operate .gre-primary{background:var(--re-red);border-color:var(--re-red);color:var(--re-on);border-radius:var(--re-radius);box-shadow:none}
-.as-chappa .gre-operate .gre-primary:hover{background:var(--re-red-hover);color:var(--re-on)}
-.as-chappa .gre-operate .os-status{padding:8px 20px;font:400 12px/1.5 var(--re-font);border:0;border-bottom:1px solid var(--re-line);background:var(--re-bg);color:var(--re-muted);max-width:none}
-.as-chappa .gre-operate .os-status[data-bad=true]{color:var(--re-red-hover)}
-.as-chappa .gre-operate .gre-layout{grid-template-columns:208px minmax(0,1fr);margin:0;border:0;border-radius:0;background:var(--re-bg)}
-.as-chappa .gre-operate .gre-case-rail{background:var(--re-surface);padding:16px 12px;border-right:1px solid var(--re-line)}
-.as-chappa .gre-operate .os-cases{margin-top:16px;gap:8px}
-.as-chappa .gre-operate .os-cases h4{font-size:14px;letter-spacing:.02em;text-transform:none;margin:0 8px}
-.as-chappa .gre-operate .gre-case-row{background:transparent;border:1px solid transparent;padding:12px 8px;border-radius:var(--re-radius);font-size:14px;box-shadow:none;color:var(--re-ink);text-align:left}
-.as-chappa .gre-operate .gre-case-row small{font-size:12px;letter-spacing:.01em;color:var(--re-muted)}
-.as-chappa .gre-operate .gre-case-row[aria-pressed=true]{background:var(--re-raised);border-color:var(--re-line);box-shadow:none}
-.as-chappa .gre-operate .gre-case-row[aria-pressed=true]>svg{color:var(--re-red)}
-.as-chappa .gre-operate .gre-tabs{padding:0 20px;gap:24px;border-color:var(--re-line);background:var(--re-bg)}
-.as-chappa .gre-operate .gre-tabs button{font-size:14px;min-height:52px;padding:12px 0;color:var(--re-muted);letter-spacing:.02em}
+.as-chappa .gre-operate button:disabled{opacity:.5;cursor:not-allowed;color:var(--re-muted)}
+.as-chappa .gre-operate :is(h4,p){margin:0;max-width:72ch}
+.as-chappa .gre-operate h4{font:600 16px/1.3 var(--re-display);text-transform:none;letter-spacing:-.015em;color:var(--re-ink)}
+.as-chappa .gre-operate p{font-size:13px;line-height:1.5;color:var(--re-muted)}
+.as-chappa .gre-operate .gre-eyebrow{font:500 11px/1.4 var(--re-mono);letter-spacing:.06em;color:var(--re-muted);white-space:normal}
+.as-chappa .gre-operate .gre-section-kicker{font:600 10.5px/1.3 var(--re-font);text-transform:uppercase;letter-spacing:.08em;color:var(--re-muted)}
+
+/* Top Header Bar (matches Sekki .sk-overview & Hermes .topbar) */
+.as-chappa .gre-operate .gre-toolbar{display:flex;align-items:center;min-height:54px;padding:6px 20px;gap:12px;border:0;border-bottom:1px solid var(--re-line);border-radius:0;background:var(--re-surface);flex-wrap:wrap}
+.as-chappa .gre-operate .gre-brand-cluster{display:flex;flex-direction:column;gap:1px;min-width:0;margin-right:auto}
+.as-chappa .gre-operate .gre-toolbar [data-case-heading]{font:600 16px/1.25 var(--re-display);margin:0;letter-spacing:-.02em;overflow-wrap:anywhere}
+.as-chappa .gre-operate .gre-tabs{display:flex;align-items:center;padding:0;gap:18px;border:0;background:transparent;margin:0}
+.as-chappa .gre-operate .gre-tabs :is(button,.gre-tab-link){display:inline-flex;align-items:center;gap:6px;font:500 13px/1.4 var(--re-font);min-height:44px;padding:8px 2px;color:var(--re-muted);background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;text-decoration:none;cursor:pointer}
+.as-chappa .gre-operate .gre-tabs :is(button,.gre-tab-link):hover{color:var(--re-ink)}
 .as-chappa .gre-operate .gre-tabs [aria-selected=true]{color:var(--re-ink);border-bottom-color:var(--re-red)}
-.as-chappa .gre-operate .gre-panes{overflow:auto;overscroll-behavior:contain}
-.as-chappa .gre-operate .gre-panel{padding:24px;min-height:100%}
-.as-chappa .gre-operate .gre-investigation{display:grid;grid-template-columns:224px minmax(0,1fr);padding:0;align-items:start}
-.as-chappa .gre-operate .gre-tool-browser{align-self:stretch;border-right:1px solid var(--re-line);padding:20px 16px;display:flex;flex-direction:column;gap:16px;min-width:0;background:var(--re-bg)}
-.as-chappa .gre-operate .gre-tool-browser h4{font-size:16px}
-.as-chappa .gre-operate label{display:flex;flex-direction:column;gap:8px;min-width:0;font:500 14px/1.5 var(--re-font);letter-spacing:.02em;color:var(--re-muted)}
-.as-chappa .gre-operate .gre-tool-list{display:flex;flex-direction:column;gap:8px;max-height:60dvh;overflow:auto;overscroll-behavior:contain}
-.as-chappa .gre-operate .gre-tool-row{display:flex;flex-direction:column;align-items:stretch;gap:4px;flex-shrink:0;padding:12px;text-align:left;background:transparent;border:1px solid transparent;border-radius:var(--re-radius);white-space:normal;color:var(--re-ink);width:100%;overflow-wrap:anywhere}
-.as-chappa .gre-operate .gre-tool-row strong{font-weight:600;font-size:16px}
-.as-chappa .gre-operate .gre-tool-row span{font-weight:400;font-size:14px;letter-spacing:0}
-.as-chappa .gre-operate .gre-tool-row small{font-size:12px;letter-spacing:.01em;color:var(--re-muted)}
-.as-chappa .gre-operate .gre-tool-row[aria-pressed=true]{border-color:var(--re-line);background:var(--re-raised)}
-.as-chappa .gre-operate .gre-tool-row[aria-pressed=true] strong{color:var(--re-red-hover)}
-.as-chappa .gre-operate .gre-tool-row:disabled{border:1px dashed var(--re-line)}
-.as-chappa .gre-operate .gre-run-column{padding:24px;min-width:0;display:flex;flex-direction:column;gap:24px}
-.as-chappa .gre-operate .gre-tool-inspector{padding:0 0 20px;border-bottom:1px solid var(--re-line);display:flex;flex-direction:column;gap:8px;min-width:0;overflow-wrap:anywhere}
-.as-chappa .gre-operate .gre-tool-inspector h4{font-size:28px;letter-spacing:-.015em}
-.as-chappa .gre-operate .gre-tool-meta{font-size:12px;letter-spacing:.01em}
-.as-chappa .gre-operate .gre-fuse{padding:0;background:transparent;border:0;box-shadow:none;border-radius:0;margin:0;display:flex;flex-direction:column;gap:16px}
-.as-chappa .gre-operate .gre-fuse-lead{font-size:14px;margin:0;line-height:1.5}
-.as-chappa .gre-operate .gre-module-field{max-width:none;font-size:14px}
-.as-chappa .gre-operate .gre-module-help{margin:0;font-size:14px}
-.as-chappa .gre-operate .gre-fuse-row{display:flex;flex-direction:row;gap:8px;margin:0;min-width:0}
-.as-chappa .gre-operate .gre-fuse-row input{flex:1;width:0}
-.as-chappa .gre-operate .gre-fuse-many{margin:0;border:0;border-top:1px solid var(--re-line);border-bottom:1px solid var(--re-line);padding:8px 0;border-radius:0;background:transparent}
-.as-chappa .gre-operate .gre-fuse-many>summary{display:flex;align-items:center;gap:8px;color:var(--re-ink)}
-.as-chappa .gre-operate .gre-fuse-manybody{display:flex;flex-direction:column;gap:16px;padding:16px 0}
-.as-chappa .gre-operate .gre-fuse-manybody textarea{width:100%;resize:vertical;min-height:112px}
-.as-chappa .gre-operate .gre-fuse-manybody input[type=file]{width:100%}
-.as-chappa .gre-operate input::file-selector-button{min-height:44px;background:var(--re-raised);color:var(--re-ink);border:1px solid var(--re-line);border-radius:var(--re-radius);margin-right:8px;padding:8px;cursor:pointer}
-.as-chappa .gre-operate .gre-batch-preview{border-top:1px solid var(--re-line);padding-top:12px;overflow-wrap:anywhere}
-.as-chappa .gre-operate .gre-batch-preview strong{font-size:14px;font-weight:500}
-.as-chappa .gre-operate .gre-batch-preview ol{padding-left:24px;max-height:160px;overflow:auto;font-size:14px;margin:8px 0}
-.as-chappa .gre-operate .os-scope{border:0;border-radius:0;padding:0;margin:0;display:flex;flex-direction:column;gap:12px}
-.as-chappa .gre-operate .os-scope h4{font-size:16px;margin:0}
-.as-chappa .gre-operate .os-scope>p{font-size:14px}
+.as-chappa .gre-operate .gre-case-select{max-width:210px;min-height:38px;background:var(--re-bg)}
+.as-chappa .gre-operate .gre-primary{background:var(--re-red);border-color:var(--re-red);color:var(--re-on);border-radius:var(--re-radius);box-shadow:none;font-weight:600}
+.as-chappa .gre-operate .gre-primary:hover:not(:disabled){background:var(--re-red-hover);border-color:var(--re-red-hover);color:var(--re-on)}
+.as-chappa .gre-operate .os-status{padding:5px 20px;font:400 12px/1.4 var(--re-font);border:0;border-bottom:1px solid var(--re-line);background:var(--re-bg);color:var(--re-muted);max-width:none}
+.as-chappa .gre-operate .os-status[data-bad=true]{color:#ffb3be}
+
+/* Main Workspace Container */
+.as-chappa .gre-operate .gre-layout{display:block;margin:0;border:0;border-radius:0;background:var(--re-bg);min-width:0}
+.as-chappa .gre-operate .gre-content{min-width:0}
+.as-chappa .gre-operate .gre-panes{overflow:auto;overscroll-behavior:contain;min-width:0}
+.as-chappa .gre-operate .gre-panel{padding:24px;min-height:100%;min-width:0}
+
+/* 3-Column Split Workbench: Left Sidebar (280px) | Center Main (1fr) | Right Full Assimilis Chat Panel (350px / 470px / swapped) */
+.as-chappa .gre-operate .gre-investigation{display:grid;grid-template-columns:280px minmax(0,1fr) 350px;padding:0;align-items:stretch;min-height:calc(100dvh - 134px);transition:grid-template-columns var(--re-motion)}
+.as-chappa .gre-operate .gre-investigation[data-morph=wide]{grid-template-columns:256px minmax(0,1fr) 470px}
+.as-chappa .gre-operate .gre-investigation[data-morph=swap]{grid-template-columns:256px minmax(0,1.1fr) minmax(360px,0.9fr)}
+.as-chappa .gre-operate .gre-investigation[data-morph=swap] .gre-intel-panel{grid-column:2;grid-row:1;border-left:0;border-right:1px solid var(--re-line)}
+.as-chappa .gre-operate .gre-investigation[data-morph=swap] .gre-run-column{grid-column:3;grid-row:1}
+
+/* 1. LEFT SIDEBAR (Complete 183-Tool Z4nzu/HackingTool Catalog) */
+.as-chappa .gre-operate .gre-tool-browser{border-right:1px solid var(--re-line);display:flex;flex-direction:column;min-width:0;background:var(--re-surface)}
+.as-chappa .gre-operate .gre-sidebar-top{padding:12px 12px 10px;border-bottom:1px solid var(--re-line);display:flex;flex-direction:column;gap:8px}
+.as-chappa .gre-operate label{display:flex;flex-direction:column;gap:5px;min-width:0;font:500 12px/1.35 var(--re-font);color:var(--re-muted)}
+.as-chappa .gre-operate .gre-cat-select{min-height:34px!important;font-size:12px;padding:4px 8px;background:var(--re-bg)}
+.as-chappa .gre-operate .gre-cat-strip{display:flex;flex-wrap:wrap;gap:4px}
+.as-chappa .gre-operate .gre-cat-chip{min-height:26px!important;padding:2px 8px;font:500 11px/1.3 var(--re-font);border-radius:6px;background:transparent;border:1px solid var(--re-line);color:var(--re-muted)}
+.as-chappa .gre-operate .gre-cat-chip:hover{color:var(--re-ink);background:var(--re-raised)}
+.as-chappa .gre-operate .gre-cat-chip[aria-pressed=true]{background:var(--re-raised);border-color:var(--re-line2);color:var(--re-ink)}
+
+/* Unified smooth scroll container for all 183 tools */
+.as-chappa .gre-operate .gre-sidebar-scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:10px 10px 20px;display:flex;flex-direction:column;gap:8px;max-height:calc(100dvh - 245px);scrollbar-width:thin}
+.as-chappa .gre-operate .gre-tool-list,.as-chappa .gre-operate .gre-ht-list{display:flex;flex-direction:column;gap:2px}
+.as-chappa .gre-operate .gre-tool-row,.as-chappa .gre-operate .gre-ht-row{display:flex;flex-direction:column;align-items:stretch;gap:2px;flex-shrink:0;padding:8px 10px;text-align:left;background:transparent;border:1px solid transparent;border-radius:var(--re-radius);white-space:normal;color:var(--re-ink);width:100%;overflow-wrap:anywhere;transition:background var(--re-motion)}
+.as-chappa .gre-operate .gre-tool-row:hover:not(:disabled),.as-chappa .gre-operate .gre-ht-row:hover{background:var(--re-raised)}
+.as-chappa .gre-operate .gre-tool-row-top{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.as-chappa .gre-operate .gre-tool-row strong,.as-chappa .gre-operate .gre-ht-row strong{font-weight:500;font-size:12.5px;color:var(--re-ink)}
+.as-chappa .gre-operate .gre-tool-row span,.as-chappa .gre-operate .gre-ht-row span{font-weight:400;font-size:11.5px;color:var(--re-muted);line-height:1.35}
+.as-chappa .gre-operate .gre-tool-row small,.as-chappa .gre-operate .gre-ht-row small{font-size:10px;font-family:var(--re-mono);color:var(--re-muted);flex-shrink:0}
+.as-chappa .gre-operate .gre-badge-ok{color:var(--re-ok)!important}
+.as-chappa .gre-operate .gre-tool-row[aria-pressed=true],.as-chappa .gre-operate .gre-ht-row[aria-pressed=true]{background:var(--re-raised);border-color:var(--re-line2);box-shadow:inset 2px 0 var(--re-red)}
+.as-chappa .gre-operate .gre-tool-row:disabled{opacity:.65;border:1px dashed var(--re-line)}
+.as-chappa .gre-operate .gre-ht-catalog,.as-chappa .gre-operate .gre-cases-drawer{border-top:1px solid var(--re-line);padding-top:8px;margin-top:4px}
+.as-chappa .gre-operate .gre-ht-summary{font:600 10.5px/1.3 var(--re-font);text-transform:uppercase;letter-spacing:.08em;color:var(--re-muted);display:flex;align-items:center;justify-content:space-between;min-height:32px!important;padding:4px 2px}
+.as-chappa .gre-operate .gre-cat-divider{font:600 10px/1.3 var(--re-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--re-cyan);padding:8px 8px 2px;opacity:.9}
+.as-chappa .gre-operate .gre-case-rail{padding-top:6px;display:flex;flex-direction:column;gap:6px}
+.as-chappa .gre-operate .os-cases{display:flex;flex-direction:column;gap:2px}
+.as-chappa .gre-operate .os-cases h4{font-size:11px;color:var(--re-muted);margin:2px 4px}
+.as-chappa .gre-operate .gre-case-row{display:flex;align-items:center;gap:6px;background:transparent;border:1px solid transparent;padding:6px 8px;border-radius:var(--re-radius);font-size:12.5px;color:var(--re-ink);text-align:left;min-height:36px!important}
+.as-chappa .gre-operate .gre-case-row small{margin-left:auto;font-size:11px;color:var(--re-muted)}
+.as-chappa .gre-operate .gre-case-row[aria-pressed=true]{background:var(--re-raised);border-color:var(--re-line2)}
+
+/* 2. CENTER MAIN COLUMN (HackingTool Interactive Terminal + Bottom Composer) */
+.as-chappa .gre-operate .gre-run-column{padding:0;min-width:0;display:flex;flex-direction:column;background:var(--re-bg)}
+.as-chappa .gre-operate .gre-tool-inspector{padding:12px 20px;border-bottom:1px solid var(--re-line);background:var(--re-bg);min-width:0;overflow-wrap:anywhere}
+.as-chappa .gre-operate .gre-inspector-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 16px}
+.as-chappa .gre-operate .gre-inspector-titles{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 260px}
+.as-chappa .gre-operate .gre-tool-inspector h4{font-size:18px;letter-spacing:-.02em}
+.as-chappa .gre-operate .gre-tool-meta{font:400 11.5px/1.4 var(--re-mono);color:var(--re-muted);margin:0}
+
+/* Flush Interactive HackingTool Terminal Core */
+.as-chappa .gre-operate .gre-terminal-card{display:flex;flex-direction:column;flex:1 1 320px;min-height:280px;border-bottom:1px solid var(--re-line);background:var(--re-term);overflow:hidden}
+.as-chappa .gre-operate .gre-term-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 20px;background:var(--re-surface);border-bottom:1px solid var(--re-line);flex-wrap:wrap}
+.as-chappa .gre-operate .gre-term-title-wrap{display:flex;align-items:center;gap:8px;min-width:0}
+.as-chappa .gre-operate .gre-term-status-dot{width:7px;height:7px;border-radius:50%;background:var(--re-ok);box-shadow:0 0 0 3px rgba(63,185,80,.15);flex-shrink:0}
+.as-chappa .gre-operate .gre-term-title{font:600 11px/1.2 var(--re-mono);letter-spacing:.04em;color:var(--re-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.as-chappa .gre-operate .gre-term-actions{display:flex;gap:4px;flex-shrink:0;flex-wrap:wrap}
+.as-chappa .gre-operate .gre-term-btn{min-height:28px!important;padding:3px 9px!important;font:500 11px/1.2 var(--re-font)!important;background:transparent;border:1px solid transparent;color:var(--re-muted);border-radius:6px}
+.as-chappa .gre-operate .gre-term-btn:hover{color:var(--re-ink);background:var(--re-raised);border-color:var(--re-line2)}
+.as-chappa .gre-operate .gre-term-btn-accent{color:var(--re-cyan);border-color:rgba(56,198,244,.3);background:rgba(56,198,244,.08)}
+.as-chappa .gre-operate .gre-term-btn-accent:hover{color:#fff;background:rgba(56,198,244,.18);border-color:var(--re-cyan)}
+.as-chappa .gre-operate .gre-term-screen{flex:1;padding:14px 20px;font:400 12px/1.55 var(--re-mono);color:#dcdfe6;overflow:auto;max-height:440px;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
+.as-chappa .gre-operate .gre-term-banner{margin:0;padding:8px 10px;background:rgba(255,255,255,.02);border:1px solid var(--re-line);border-radius:6px;font:400 11px/1.4 var(--re-mono);color:var(--re-muted);overflow-x:auto}
+.as-chappa .gre-operate .gre-term-toolcard{padding:10px 12px;background:var(--re-surface);border:1px solid var(--re-line2);border-left:3px solid var(--re-cyan);border-radius:6px;display:flex;flex-direction:column;gap:4px}
+.as-chappa .gre-operate .gre-term-toolcard-title{font:600 12.5px/1.3 var(--re-mono);color:var(--re-ink)}
+.as-chappa .gre-operate .gre-term-toolcard-desc{font:400 11.5px/1.4 var(--re-font);color:var(--re-muted)}
+.as-chappa .gre-operate .gre-term-line{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.as-chappa .gre-operate .gre-term-sys{color:var(--re-ok);border-bottom:1px solid var(--re-line);padding-bottom:6px;margin-bottom:2px;font-size:11.5px}
+.as-chappa .gre-operate .gre-term-ts{color:#666b7a;font-size:11px;font-variant-numeric:tabular-nums}
+.as-chappa .gre-operate .gre-term-prompt{color:var(--re-red);font-weight:700}
+.as-chappa .gre-operate .gre-term-cmd .gre-term-msg{color:#fff;font-weight:600}
+.as-chappa .gre-operate .gre-term-state{font-size:10.5px;padding:1px 6px;border-radius:4px;background:var(--re-raised);color:var(--re-muted)}
+.as-chappa .gre-operate .gre-term-finding{color:var(--re-ok)}
+.as-chappa .gre-operate .gre-term-source{color:var(--re-muted);font-size:11.5px}
+.as-chappa .gre-operate .gre-term-err{color:#ff9aa9}
+.as-chappa .gre-operate .gre-term-dim{color:#787d8c}
+.as-chappa .gre-operate .gre-term-pre{width:100%;margin:4px 0 0;padding:8px 10px;background:var(--re-bg);border:1px solid var(--re-line);border-radius:6px;font:400 11px/1.45 var(--re-mono);color:var(--re-muted);white-space:pre-wrap}
+
+/* Bottom Hybrid Composer Dock */
+.as-chappa .gre-operate .gre-fuse{padding:14px 20px;background:var(--re-bg);margin:0;border:0;border-top:1px solid var(--re-line);border-radius:0;box-shadow:none}
+.as-chappa .gre-operate .gre-composer-box{background:var(--re-surface);border:1px solid var(--re-line2);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;transition:border-color var(--re-motion),box-shadow var(--re-motion)}
+.as-chappa .gre-operate .gre-composer-box:focus-within{border-color:var(--re-red);box-shadow:0 0 0 3px rgba(231,76,99,.14)}
+.as-chappa .gre-operate .gre-composer-toprow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.as-chappa .gre-operate .gre-prompt-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--re-muted)}
+.as-chappa .gre-operate .gre-mode-badge{font:600 10.5px/1.2 var(--re-mono);padding:3px 8px;border-radius:999px;background:var(--re-bg);border:1px solid var(--re-line2);color:var(--re-muted)}
+.as-chappa .gre-operate .gre-mode-badge[data-mode=cmd]{color:var(--re-amber);border-color:rgba(245,185,66,.45);background:rgba(245,185,66,.1)}
+.as-chappa .gre-operate .gre-mode-badge[data-mode=batch]{color:var(--re-ok);border-color:rgba(63,185,80,.45);background:rgba(63,185,80,.1)}
+.as-chappa .gre-operate .gre-mode-badge[data-mode=ai]{color:var(--re-cyan);border-color:rgba(56,198,244,.45);background:rgba(56,198,244,.1)}
+.as-chappa .gre-operate .gre-fuse-row{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0;min-width:0}
+.as-chappa .gre-operate .gre-composer-input{flex:1;width:0;background:var(--re-bg);border:1px solid var(--re-line);border-radius:10px;font-family:var(--re-mono);font-size:13.5px;padding:8px 12px}
+.as-chappa .gre-operate .gre-send-btn{border-radius:10px;padding:8px 16px;flex-shrink:0}
+.as-chappa .gre-operate .gre-composer-footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding-top:4px;border-top:1px solid var(--re-line)}
+.as-chappa .gre-operate .gre-module-field{display:inline-flex;flex-direction:row;align-items:center;gap:6px;font-size:11.5px;color:var(--re-muted)}
+.as-chappa .gre-operate .gre-chip-select{min-height:30px!important;padding:3px 10px;border-radius:999px;background:var(--re-bg);border:1px solid var(--re-line2);font-size:12px}
+.as-chappa .gre-operate .gre-composer-quick{display:inline-flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap}
+.as-chappa .gre-operate .gre-quick-chip{min-height:28px!important;padding:3px 10px!important;font:500 11px/1.2 var(--re-mono)!important;border-radius:999px;background:var(--re-bg);border:1px solid var(--re-line2);color:var(--re-muted)}
+.as-chappa .gre-operate .gre-quick-chip:hover{color:var(--re-ink);border-color:var(--re-red);background:var(--re-raised)}
+.as-chappa .gre-operate .gre-module-help{margin:0;font-size:11.5px;color:var(--re-muted);flex:1 1 100%}
+
+/* Centered Comma-Separated Batch Input Popup Modal (.gre-fuse-many[open] > .gre-fuse-manybody) */
+.as-chappa .gre-operate .gre-fuse-many{margin:0;border:0;padding:0;background:transparent}
+.as-chappa .gre-operate .gre-fuse-many>summary{display:inline-flex;align-items:center;gap:6px;color:var(--re-muted);font:500 11px/1.2 var(--re-mono)!important;min-height:28px!important;padding:3px 10px!important;border-radius:999px;background:var(--re-bg);border:1px solid var(--re-line2);list-style:none}
+.as-chappa .gre-operate .gre-fuse-many>summary::-webkit-details-marker{display:none}
+.as-chappa .gre-operate .gre-fuse-many>summary .gre-icon{width:13px;height:13px}
+.as-chappa .gre-operate .gre-fuse-many>summary:hover{color:var(--re-ink);border-color:var(--re-red);background:var(--re-raised)}
+.as-chappa .gre-operate .gre-fuse-manybody{display:flex;flex-direction:column;gap:12px;padding:18px 20px;background:var(--re-surface);border:1px solid var(--re-line2);border-radius:14px;box-shadow:0 24px 64px rgba(0,0,0,.78),0 0 0 1px rgba(255,255,255,.04)}
+@media(min-width:901px){
+ .as-chappa .gre-operate .gre-fuse-many[open]>.gre-fuse-manybody{position:fixed;top:144px;left:50%;transform:translateX(-50%);width:min(540px,calc(100vw - 24px));max-height:calc(100dvh - 160px);overflow-y:auto;z-index:45}
+}
+.as-chappa .gre-operate .gre-batch-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--re-line)}
+.as-chappa .gre-operate .gre-batch-modal-head strong{font:600 15px/1.3 var(--re-display);color:var(--re-ink);display:block}
+.as-chappa .gre-operate .gre-batch-modal-sub{font-size:12px;color:var(--re-muted);margin-top:2px}
+.as-chappa .gre-operate .gre-fuse-manybody textarea{width:100%;resize:vertical;min-height:92px;font-family:var(--re-mono);font-size:12.5px;background:var(--re-bg)}
+.as-chappa .gre-operate .gre-fuse-manybody input[type=file]{width:100%;font-size:12px}
+.as-chappa .gre-operate input::file-selector-button{min-height:34px;background:var(--re-raised);color:var(--re-ink);border:1px solid var(--re-line2);border-radius:var(--re-radius);margin-right:8px;padding:4px 8px;cursor:pointer}
+.as-chappa .gre-operate .gre-batch-preview{border-top:1px solid var(--re-line);padding-top:10px;overflow-wrap:anywhere}
+.as-chappa .gre-operate .gre-batch-preview strong{font-size:12.5px;font-weight:600;color:var(--re-ink)}
+.as-chappa .gre-operate .gre-batch-preview ol{list-style:none;padding:0;max-height:140px;overflow:auto;font-size:12px;margin:8px 0 0;display:flex;flex-wrap:wrap;gap:6px}
+.as-chappa .gre-operate .gre-batch-preview li{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--re-bg);border:1px solid var(--re-line2);font-family:var(--re-mono);font-size:11.5px;color:var(--re-ink)}
+.as-chappa .gre-operate .gre-batch-preview li::after{content:attr(data-kind);font-size:9.5px;text-transform:uppercase;letter-spacing:.04em;padding:1px 5px;border-radius:4px;background:var(--re-raised);color:var(--re-muted)}
+
+/* Authorized Scope Footer inside Center Column */
+.as-chappa .gre-operate .os-scope{border-top:1px solid var(--re-line);padding:12px 20px;margin:0;background:var(--re-bg);display:flex;flex-direction:column;gap:8px}
+.as-chappa .gre-operate .os-scope h4{font-size:13.5px;margin:0}
+.as-chappa .gre-operate .os-scope>p{font-size:12px}
 .as-chappa .gre-operate .os-scope .sk-actions{padding:0;background:transparent;border:0;border-radius:0;display:flex;flex-wrap:wrap;gap:8px}
-.as-chappa .gre-operate .os-scope .sk-actions select{flex:1 1 100%}
-.as-chappa .gre-operate .os-scope label{padding:16px;border:1px dashed var(--re-line);border-radius:var(--re-radius);background:transparent;margin:0}
-.as-chappa .gre-operate .gre-empty{min-height:120px;padding:16px 0;margin:0;max-width:65ch;align-items:flex-start;text-align:left}
-.as-chappa .gre-operate .os-result{border:0;border-bottom:1px solid var(--re-line);background:transparent;border-radius:0;padding:20px 0;margin:0}
-.as-chappa .gre-operate .os-result h4{font-size:20px}
-.as-chappa .gre-operate .os-result :is(p,li){font-size:16px;line-height:1.5}
-.as-chappa .gre-operate .os-result small{font-size:14px}
-.as-chappa .gre-operate .gre-filters{gap:8px;flex-wrap:wrap}
+.as-chappa .gre-operate .os-scope .sk-actions select{flex:1 1 180px}
+.as-chappa .gre-operate .os-scope label{padding:10px;border:1px dashed var(--re-line2);border-radius:var(--re-radius);background:transparent;margin:0}
+.as-chappa .gre-operate .gre-empty{min-height:72px;padding:12px 20px;margin:0;max-width:65ch;align-items:flex-start;text-align:left}
+
+/* 3. RIGHT PANEL: Full Dedicated Assimilis Conversation with Chappa Skill Loaded */
+.as-chappa .gre-operate .gre-intel-panel{border-left:1px solid var(--re-line);background:var(--re-surface);display:flex;flex-direction:column;min-width:0;max-height:calc(100dvh - 134px);overflow:hidden}
+.as-chappa .gre-operate .gre-intel-head{padding:10px 14px;border-bottom:1px solid var(--re-line);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.as-chappa .gre-operate .gre-chat-brand{display:flex;align-items:center;gap:8px;min-width:0}
+.as-chappa .gre-operate .gre-chat-title-wrap{display:flex;flex-direction:column;gap:1px;min-width:0}
+.as-chappa .gre-operate .gre-chat-title{font:600 13.5px/1.2 var(--re-display);color:var(--re-ink)}
+.as-chappa .gre-operate .gre-skill-pill{font:500 10px/1.2 var(--re-mono);color:var(--re-cyan)}
+.as-chappa .gre-operate .gre-morph-controls{display:inline-flex;gap:4px;flex-wrap:wrap}
+.as-chappa .gre-operate .gre-morph-controls button[aria-pressed=true]{color:var(--re-ink);background:var(--re-raised);border-color:var(--re-red)}
+.as-chappa .gre-operate .gre-skill-context{padding:6px 14px;background:var(--re-bg);border-bottom:1px solid var(--re-line);font:500 10.5px/1.35 var(--re-mono);color:var(--re-muted)}
+.as-chappa .gre-operate .gre-ai-chat-body{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0;padding:12px 14px;gap:10px}
+.as-chappa .gre-operate .gre-ai-stream{flex:1;display:flex;flex-direction:column;gap:10px;overflow-y:auto;padding-right:4px;min-height:220px}
+.as-chappa .gre-operate .gre-ai-msg{padding:10px 12px;border-radius:10px;border:1px solid var(--re-line);background:var(--re-bg);display:flex;flex-direction:column;gap:5px}
+.as-chappa .gre-operate .gre-ai-msg-user{background:var(--re-raised);border-color:var(--re-line2)}
+.as-chappa .gre-operate .gre-ai-msg-assistant{border-left:2px solid var(--re-red)}
+.as-chappa .gre-operate .gre-ai-msg-triage{border-left:2px solid var(--re-ok)}
+.as-chappa .gre-operate .gre-ai-msg-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.as-chappa .gre-operate .gre-ai-msg-head strong{font-size:12px;font-weight:600;color:var(--re-ink)}
+.as-chappa .gre-operate .gre-ai-msg-head small{font:400 10px/1.2 var(--re-mono);color:var(--re-muted)}
+.as-chappa .gre-operate .gre-ai-msg p{font-size:12.5px;line-height:1.45;color:var(--re-ink)}
+.as-chappa .gre-operate .gre-intel-list{margin:2px 0 0;padding-left:16px;font-size:12px;display:flex;flex-direction:column;gap:4px;color:var(--re-muted)}
+.as-chappa .gre-operate .gre-ai-quick-prompts{display:flex;flex-wrap:wrap;gap:5px;padding-top:4px;border-top:1px solid var(--re-line)}
+.as-chappa .gre-operate .gre-ai-qp{min-height:26px!important;padding:3px 9px!important;font:500 11px/1.2 var(--re-font)!important;border-radius:999px;background:var(--re-bg);border:1px solid var(--re-line2);color:var(--re-muted)}
+.as-chappa .gre-operate .gre-ai-qp:hover{color:var(--re-ink);border-color:var(--re-cyan);background:var(--re-raised)}
+.as-chappa .gre-operate .gre-ai-composer{display:flex;gap:8px;align-items:flex-end;padding-top:6px;border-top:1px solid var(--re-line)}
+.as-chappa .gre-operate .gre-ai-input{flex:1;resize:none;min-height:48px;font-size:12.5px;border-radius:10px;background:var(--re-bg)}
+.as-chappa .gre-operate .gre-ai-send{min-height:48px!important;padding:0 14px;border-radius:10px;flex-shrink:0}
+
+/* 4. RELATIONSHIPS (ENTITY CONNECTION GRAPH) TAB + UPGRADED EVIDENCE & ACCESS */
+.as-chappa .gre-operate .gre-view-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--re-line);margin-bottom:16px}
+.as-chappa .gre-operate .gre-view-actions{display:flex;gap:8px;flex-wrap:wrap}
+.as-chappa .gre-operate .gre-kpi-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.as-chappa .gre-operate .gre-kpi-card{padding:12px 14px;border-radius:10px;background:var(--re-surface);border:1px solid var(--re-line);display:flex;flex-direction:column;gap:2px}
+.as-chappa .gre-operate .gre-kpi-label{font:500 11px/1.3 var(--re-font);color:var(--re-muted)}
+.as-chappa .gre-operate .gre-kpi-val{font:600 20px/1.2 var(--re-display);color:var(--re-ink);font-variant-numeric:tabular-nums}
+.as-chappa .gre-operate .gre-graph-filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.as-chappa .gre-operate .gre-graph-workbench{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+.as-chappa .gre-operate .gre-graph-canvas{background:var(--re-term);border:1px solid var(--re-line);border-radius:12px;padding:12px;min-height:380px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.as-chappa .gre-operate .gre-graph-svg{width:100%;height:auto;max-height:460px;font-family:var(--re-mono)}
+.as-chappa .gre-operate .gre-graph-inspector{background:var(--re-surface);border:1px solid var(--re-line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.as-chappa .gre-operate .gre-conn-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px;max-height:280px;overflow-y:auto}
+.as-chappa .gre-operate .gre-conn-item{padding:6px 10px;border-radius:6px;background:var(--re-bg);border:1px solid var(--re-line);font-size:11.5px;line-height:1.4}
+.as-chappa .gre-operate .gre-conn-arrow{color:var(--re-cyan);font-family:var(--re-mono)}
+
+/* Evidence, Map & Access Views */
+.as-chappa .gre-operate .os-result{border:1px solid var(--re-line);background:var(--re-surface);border-radius:12px;padding:16px 18px;margin:0 0 12px;display:flex;flex-direction:column;gap:8px}
+.as-chappa .gre-operate .gre-evidence-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.as-chappa .gre-operate .gre-evidence-card-btns{display:flex;gap:6px;flex-wrap:wrap}
+.as-chappa .gre-operate .os-result h4{font-size:15.5px}
+.as-chappa .gre-operate .os-result :is(p,li){font-size:13.5px;line-height:1.5}
+.as-chappa .gre-operate .os-result small{font-size:12px}
+.as-chappa .gre-operate .gre-filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .as-chappa .gre-operate .gre-filters input{flex:1 1 180px;width:0}
-.as-chappa .gre-operate .gre-map-legend{background:transparent;border:0;border-top:1px solid var(--re-line);border-radius:0;padding:20px 0;margin-top:20px}
-.as-chappa .gre-operate .gre-map-legend p{font-size:14px}
+.as-chappa .gre-operate .gre-map-soon-banner{padding:12px 16px;margin-bottom:16px;border-radius:10px;background:var(--re-surface);border:1px solid var(--re-line2);border-left:3px solid var(--re-red);display:flex;flex-direction:column;gap:4px}
+.as-chappa .gre-operate .gre-map-legend{background:transparent;border:0;border-top:1px solid var(--re-line);border-radius:0;padding:16px 0;margin-top:16px}
+.as-chappa .gre-operate .gre-map-legend p{font-size:13px}
 .as-chappa .gre-operate .gre-location{background:transparent;border-bottom:1px solid var(--re-line);border-radius:0;padding:4px 0}
-.as-chappa .gre-operate .gre-access{border:0;border-radius:0;background:transparent;padding:0}
-.as-chappa .gre-operate .gre-case-dialog{background:var(--re-surface);color:var(--re-ink);border-color:var(--re-line);border-radius:12px}
-.as-chappa .gre-operate .gre-case-dialog p{font-size:14px}
-.as-chappa .gre-operate .gre-menu-body{background:var(--re-raised);border-color:var(--re-line);max-width:calc(100vw - 40px)}
-@media(min-width:1200px){
- .as-chappa .gre-operate .gre-case-select{display:none}
- .as-chappa .gre-operate .gre-tool-browser{position:sticky;top:0;max-height:100%}
-}
+.as-chappa .gre-operate .gre-access{border:0;border-radius:0;background:transparent;padding:0;display:flex;flex-direction:column;gap:16px}
+.as-chappa .gre-operate .gre-access-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.as-chappa .gre-operate .gre-access-card{padding:16px 18px;border-radius:12px;background:var(--re-surface);border:1px solid var(--re-line);display:flex;flex-direction:column;gap:8px}
+.as-chappa .gre-operate .gre-access-quote{margin:0;padding:10px 12px;border-radius:8px;background:var(--re-bg);border-left:3px solid var(--re-cyan);font:400 13px/1.5 var(--re-font);color:var(--re-ink)}
+.as-chappa .gre-operate .gre-access-targets{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.as-chappa .gre-operate .gre-access-chip{padding:4px 10px;border-radius:999px;background:var(--re-bg);border:1px solid var(--re-line2);font:500 11.5px/1.2 var(--re-mono);color:var(--re-ink)}
+.as-chappa .gre-operate .gre-case-dialog{background:var(--re-surface);color:var(--re-ink);border-color:var(--re-line2);border-radius:12px}
+.as-chappa .gre-operate .gre-case-dialog p{font-size:13px}
+.as-chappa .gre-operate .gre-menu-body{background:var(--re-raised);border-color:var(--re-line2);max-width:calc(100vw - 40px)}
+.as-chappa .gre-operate .gre-tui-header{display:flex;align-items:center;gap:10px;padding:6px 10px;margin-bottom:8px;border-radius:6px;background:rgba(255,255,255,.03);border:1px solid var(--re-line);font:500 11.5px/1.3 var(--re-mono);color:var(--re-dim)}
+.as-chappa .gre-operate .gre-tui-brand{font-weight:700;color:var(--re-ink)}
+.as-chappa .gre-operate .gre-tui-crumb{color:var(--re-cyan);flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.as-chappa .gre-operate .gre-tui-nav-btns{display:flex;gap:6px;flex:0 0 auto}
+.as-chappa .gre-operate .gre-tui-nav-btn{padding:2px 8px;border-radius:4px;background:var(--re-surface);border:1px solid var(--re-line2);color:var(--re-ink);font:500 10.5px/1.3 var(--re-mono);cursor:pointer}
+.as-chappa .gre-operate .gre-tui-nav-btn:hover{border-color:var(--re-cyan);color:var(--re-cyan)}
+.as-chappa .gre-operate .gre-tui-viewport{display:flex;flex-direction:column;gap:6px}
+.as-chappa .gre-operate .gre-tui-logo{margin:0;font:700 9.5px/1.15 var(--re-mono);color:var(--re-red);letter-spacing:0;overflow-x:auto}
+.as-chappa .gre-operate .gre-tui-tagline{font:500 11.5px/1.4 var(--re-mono);color:var(--re-dim);padding-bottom:4px;border-bottom:1px dashed var(--re-line)}
+.as-chappa .gre-operate .gre-tui-section-label{font:600 11px/1.3 var(--re-mono);color:var(--re-ink);letter-spacing:.03em;margin-top:4px}
+.as-chappa .gre-operate .gre-tui-optionlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px;max-height:220px;overflow-y:auto;padding:4px 2px}
+.as-chappa .gre-operate .gre-tui-option{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:5px;border:1px solid transparent;background:rgba(255,255,255,.015);font:500 11.5px/1.35 var(--re-mono);color:var(--re-ink);cursor:pointer;user-select:none}
+.as-chappa .gre-operate .gre-tui-option:hover,.as-chappa .gre-operate .gre-tui-option.is-cursor{background:rgba(56,189,248,.1);border-color:rgba(56,189,248,.3)}
+.as-chappa .gre-operate .gre-tui-cursor{color:var(--re-cyan);font-weight:700;width:10px;flex:0 0 10px}
+.as-chappa .gre-operate .gre-tui-idx{color:var(--re-mute);min-width:26px}
+.as-chappa .gre-operate .gre-tui-opt-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.as-chappa .gre-operate .gre-tui-opt-meta{color:var(--re-dim);font-size:10.5px;flex:0 0 auto}
+.as-chappa .gre-operate .gre-tui-tooldetail{padding:10px 12px;border-radius:8px;background:rgba(255,255,255,.025);border:1px solid var(--re-line2);display:flex;flex-direction:column;gap:8px;font:400 12px/1.45 var(--re-mono)}
+.as-chappa .gre-operate .gre-tui-tool-head{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--re-ink)}
+.as-chappa .gre-operate .gre-tui-tool-desc{color:var(--re-dim)}
+.as-chappa .gre-operate .gre-tui-kv{display:flex;gap:8px;align-items:baseline;font-size:11.5px}
+.as-chappa .gre-operate .gre-tui-kv span{color:var(--re-mute);min-width:68px;flex:0 0 auto}
+.as-chappa .gre-operate .gre-tui-kv code{color:var(--re-cyan);word-break:break-all}
+.as-chappa .gre-operate .gre-tui-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.as-chappa .gre-operate .gre-tui-action-btn{padding:5px 10px;border-radius:6px;background:var(--re-surface);border:1px solid var(--re-line2);color:var(--re-ink);font:600 11.5px/1.3 var(--re-mono);cursor:pointer}
+.as-chappa .gre-operate .gre-tui-action-btn.is-primary{background:rgba(229,72,77,.15);border-color:rgba(229,72,77,.45);color:#fca5a5}
+.as-chappa .gre-operate .gre-tui-action-btn:hover{border-color:var(--re-cyan)}
+.as-chappa .gre-operate .gre-tui-palette{padding:8px 10px;border-radius:8px;background:var(--re-raised);border:1px solid var(--re-cyan);margin-bottom:8px;display:flex;flex-direction:column;gap:4px;font:500 11.5px/1.35 var(--re-mono)}
+.as-chappa .gre-operate .gre-tui-palette-title{color:var(--re-cyan);font-weight:700;margin-bottom:2px}
+.as-chappa .gre-operate .gre-tui-palette-row{display:flex;justify-content:space-between;padding:4px 8px;border-radius:4px;cursor:pointer}
+.as-chappa .gre-operate .gre-tui-palette-row:hover{background:rgba(56,189,248,.12)}
+.as-chappa .gre-operate .gre-tui-hint{font:400 11px/1.4 var(--re-mono);color:var(--re-mute);padding-top:4px;border-top:1px solid var(--re-line)}
+
 @media(max-width:1199px){
- .as-chappa .gre-operate .gre-layout{grid-template-columns:176px minmax(0,1fr)}
- .as-chappa .gre-operate .gre-investigation{grid-template-columns:192px minmax(0,1fr)}
- .as-chappa .gre-operate .gre-run-column{padding:20px}
+ .as-chappa .gre-operate .gre-investigation{grid-template-columns:256px minmax(0,1fr)}
+ .as-chappa .gre-operate .gre-intel-panel{grid-column:1/-1;border-left:0;border-top:1px solid var(--re-line);max-height:none}
+ .as-chappa .gre-operate .gre-graph-workbench{grid-template-columns:minmax(0,1fr)}
 }
-@media(max-width:950px){
- .as-chappa .gre-operate .gre-layout{grid-template-columns:minmax(0,1fr)}
- .as-chappa .gre-operate .gre-case-rail{display:none}
- .as-chappa .gre-operate .gre-case-select{display:block;max-width:240px}
+@media(max-width:900px){
+ .as-chappa .gre-operate .gre-investigation{grid-template-columns:minmax(0,1fr)}
+ .as-chappa .gre-operate .gre-tool-browser{border-right:0;border-bottom:1px solid var(--re-line)}
+ .as-chappa .gre-operate .gre-sidebar-scroll{max-height:280px}
 }
 @media(max-width:640px){
- .as-chappa .gre-operate .gre-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;padding:12px;gap:8px}
- .as-chappa .gre-operate .gre-toolbar [data-case-heading]{font-size:16px}
- .as-chappa .gre-operate .gre-toolbar .gre-eyebrow{font-size:12px}
- .as-chappa .gre-operate .gre-toolbar [data-new-case]{font-size:12px}
- .as-chappa .gre-operate .gre-case-select{grid-column:1/-1;grid-row:2;max-width:none;width:100%}
- .as-chappa .gre-operate .os-status{padding:8px 12px}
- .as-chappa .gre-operate .gre-tabs{padding:0 12px;gap:16px;justify-content:space-between}
- .as-chappa .gre-operate .gre-tabs button{font-size:12px;gap:4px}
+ .as-chappa .gre-operate .gre-toolbar{padding:8px 12px;gap:8px}
+ .as-chappa .gre-operate .gre-toolbar [data-case-heading]{font-size:15px}
+ .as-chappa .gre-operate .gre-tabs{width:100%;justify-content:space-between;order:3;border-top:1px solid var(--re-line);padding-top:4px;gap:6px;flex-wrap:wrap}
+ .as-chappa .gre-operate .gre-tabs :is(button,.gre-tab-link){font-size:12px;padding:6px 4px;gap:4px}
  .as-chappa .gre-operate .gre-tabs .gre-icon{display:none}
- .as-chappa .gre-operate .gre-investigation{grid-template-columns:minmax(0,1fr)}
- .as-chappa .gre-operate .gre-tool-browser{padding:16px;border-right:0;border-bottom:1px solid var(--re-line);gap:12px}
- .as-chappa .gre-operate .gre-tool-list{max-height:208px}
- .as-chappa .gre-operate .gre-tool-row{padding:12px}
- .as-chappa .gre-operate .gre-tool-row span{font-size:14px}
- .as-chappa .gre-operate .gre-run-column{padding:20px 16px}
- .as-chappa .gre-operate .gre-panel:not(.gre-investigation){padding:20px 16px}
- .as-chappa .gre-operate .gre-fuse-row{position:sticky;bottom:0;padding:8px 0;background:var(--re-bg);z-index:2}
- .as-chappa .gre-operate .gre-fuse-row .gre-primary{width:auto;padding-inline:16px}
- .as-chappa .gre-operate .gre-menu-body{min-width:240px}
+ .as-chappa .gre-operate .gre-case-select{max-width:none;flex:1 1 140px}
+ .as-chappa .gre-operate .gre-sidebar-scroll{max-height:220px}
+ .as-chappa .gre-operate .gre-tool-inspector,.as-chappa .gre-operate .gre-term-head,.as-chappa .gre-operate .gre-term-screen,.as-chappa .gre-operate .gre-fuse,.as-chappa .gre-operate .os-scope{padding-inline:12px}
+ .as-chappa .gre-operate .gre-panel:not(.gre-investigation){padding:16px 12px}
+ .as-chappa .gre-operate .gre-fuse-row .gre-primary{width:auto;padding-inline:14px}
+ .as-chappa .gre-operate .gre-menu-body{min-width:220px}
  .as-chappa .gre-operate .os-scope .sk-actions button{white-space:normal}
+ .as-chappa .gre-operate .gre-fuse-manybody{padding:14px;margin-top:8px}
 }
 @media(prefers-reduced-motion:reduce){.as-chappa .gre-operate *{transition:none!important;scroll-behavior:auto}}

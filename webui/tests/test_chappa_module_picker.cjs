@@ -78,3 +78,36 @@ test('Real tools browser filters metadata, disables unavailable tools and retain
   assert.equal(await page.$eval('[data-tool-id=subfinder]',n=>n.getAttribute('aria-pressed')),'true');
  },tools);
 });
+test('Hybrid composer supports cmd: direct tool execution, natural-language AI target extraction and comma-separated batch popup',async()=>{
+ await fixture(async(page,posts)=>{
+  await page.type('[data-fuse-target]','cmd: subfinder direct.example');
+  assert.equal(await page.$eval('[data-input-mode-badge]',n=>n.dataset.mode),'cmd');
+  await page.click('[data-fuse-run]');
+  await new Promise(r=>setTimeout(r,80));
+  assert.deepEqual(posts.find(p=>p.action==='investigate').body,{caseId,target:'direct.example',type:'domain',toolId:'subfinder'});
+  await page.$eval('[data-fuse-target]',n=>{n.value='';n.dispatchEvent(new Event('input',{bubbles:true}));});
+  await page.type('[data-fuse-target]','scan shakirrussel21@gmail.com, @agentshak.exe using nose');
+  assert.equal(await page.$eval('[data-input-mode-badge]',n=>n.dataset.mode),'ai');
+  await page.click('[data-fuse-run]');
+  await new Promise(r=>setTimeout(r,80));
+  assert.deepEqual(posts.find(p=>p.action==='investigateMany').body,{caseId,targets:['shakirrussel21@gmail.com','@agentshak.exe'],type:'auto',toolId:'nose'});
+  await page.click('.gre-fuse-many>summary');
+  await page.type('[data-fuse-list]','first.example, second.example, first.example');
+  assert.deepEqual(await page.$$eval('[data-batch-preview] li',es=>es.map(e=>e.textContent)),['first.example','second.example']);
+ },tools);
+});
+test('Full 219-tool HackingTool TUI catalog, Chappa-loaded Assimilis Chat and Relationships Entity Graph operate end-to-end',async()=>{
+ await fixture(async(page,posts)=>{
+  assert.equal(await page.$$eval('[data-catalog-tool]',es=>es.length),219,'all 219 Z4nzu/hackingtool v2 TUI tools are loaded in the left sidebar');
+  await page.click('[data-catalog-tool="information_gathering.Subfinder"]');
+  assert.match(await page.$eval('[data-terminal-screen]',n=>n.textContent),/Subfinder.*projectdiscovery\/subfinder/s);
+  assert.match(await page.$eval('[data-assimilis-chat-panel]',n=>n.textContent),/chappa-osint \+ hackingtool \(219\)/);
+  await page.type('[data-ai-chat-input]','Which HackingTool modules should I chain next?');
+  await page.click('[data-ai-chat-send]');
+  await page.waitForFunction(()=>document.querySelectorAll('.gre-ai-msg-user').length>=1,{timeout:3000});
+  assert.match(await page.$eval('[data-assimilis-chat-panel]',n=>n.textContent),/HackingTool/i);
+  await page.click('[data-gre-tab=graph]');
+  assert.equal(await page.$eval('[data-gre-tab=graph]',n=>n.getAttribute('aria-selected')),'true');
+  assert.ok(await page.$('.gre-graph-svg circle'),'Relationships tab renders the SVG entity connection graph');
+ },tools);
+});

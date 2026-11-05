@@ -133,7 +133,11 @@ function detectType(value) {
   )
     return "crypto";
   if (/^(?:[~/]|[A-Za-z]:[\\/])/.test(value)) return "file";
-  if (/^(?:https?:\/\/)?[a-z\d.-]+\.[a-z]{2,}(?:\/.*)?$/i.test(value))
+  if (
+    !value.startsWith("@") &&
+    !/\.exe$/i.test(value) &&
+    /^(?:https?:\/\/)?[a-z\d.-]+\.[a-z]{2,}(?:\/.*)?$/i.test(value)
+  )
     return "domain";
   return "person";
 }
@@ -154,6 +158,9 @@ function targetInput(input = {}) {
   let kind = normalizeType(input.type || "auto"),
     value = input.target.trim();
   if (kind === "auto") kind = detectType(value);
+  if (kind === "person" && value.startsWith("@") && value.length > 1) {
+    value = value.replace(/^@+/, "");
+  }
   if (kind === "domain") {
     try {
       value = new URL(/^https?:\/\//i.test(value) ? value : "https://" + value)
