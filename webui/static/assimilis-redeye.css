@@ -363,4 +363,30 @@
  .as-chappa .gre-operate .os-scope .sk-actions button{white-space:normal}
  .as-chappa .gre-operate .gre-fuse-manybody{padding:14px;margin-top:8px}
 }
+/* Release integration: consume the host's remaining height, not another viewport. */
+.as-chappa .gre-operate{position:relative;flex:1;height:100%;max-height:100%;min-height:0}
+.as-chappa .gre-operate .gre-toolbar,.as-chappa .gre-operate>.os-status{flex-shrink:0}
+.as-chappa .gre-operate .gre-toolbar{overflow-x:auto;overflow-y:hidden;justify-content:flex-start;scrollbar-width:thin}
+.as-chappa .gre-operate .gre-toolbar>*{flex-shrink:0}
+.as-chappa .gre-operate .gre-layout{height:auto;min-height:0}
+.as-chappa .gre-operate .gre-panes{min-height:0;overflow:hidden}
+.as-chappa .gre-operate .gre-panel{min-height:0}
+.as-chappa .gre-operate .gre-terminal-card{min-height:100px;flex:1 1 0}
+.as-chappa .gre-operate .gre-term-screen{max-height:none;min-height:0}
+.as-chappa .gre-operate .gre-fuse{flex-shrink:0}
+.as-chappa .gre-operate .gre-tool-browser{position:absolute;top:42px;width:min(380px,100%)}
+.as-chappa .gre-operate .gre-tool-drawer-backdrop{position:absolute}
+.as-chappa .gre-operate .gre-sidebar-scroll{min-height:0;max-height:none}
+.as-chappa .gre-operate .gre-intel-panel{max-height:100%;min-height:0}
+.as-chappa .gre-operate .gre-ai-stream{min-height:0}
+@media(max-width:900px){
+ .as-chappa .gre-operate .gre-intel-panel,.as-chappa .gre-operate .gre-intel-panel.open{position:absolute;width:min(480px,100%);z-index:40}
+}
+@media(max-width:640px){
+ .as-chappa .gre-operate .gre-toolbar{padding:0 8px}
+ .as-chappa .gre-operate .gre-tabs{width:auto;order:0;flex-wrap:nowrap;border:0;padding:0;gap:8px}
+ .as-chappa .gre-operate .gre-case-select{display:block;flex:0 0 140px;max-width:140px}
+ .as-chappa .gre-operate .gre-tool-inspector{padding-block:6px}
+ .as-chappa .gre-operate .os-scope{max-height:120px;overflow-y:auto;flex-shrink:0}
+}
 @media(prefers-reduced-motion:reduce){.as-chappa .gre-operate *{transition:none!important;scroll-behavior:auto}}

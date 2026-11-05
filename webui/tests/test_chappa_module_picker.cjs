@@ -15,7 +15,7 @@ async function fixture(run,tools){
    res.end(JSON.stringify({ok:true,available:true,tools,cases:[{id:caseId,title:'Module selector fixture',purpose:'self',permission:'Synthetic owned test fixture only.',targets:[],createdAt:'2026-11-04T00:00:00Z',revokedAt:null}],jobs:[],capabilities:[{id:'darkweb',name:'Indexed references',available:true,description:'Search references only; no verified incidents.'},{id:'email',name:'Email references',available:true,description:'Public references, not mailbox verification.'},{id:'file',name:'Photo EXIF',available:true},{id:'blocked',name:'Unreviewed external program',available:false,description:'Not approved.'}]}));return;
   }
   if(p.startsWith('/static/')){const f=path.resolve(root,p.slice(8));if(!f.startsWith(root+path.sep)||!fs.existsSync(f)){res.writeHead(404).end();return;}res.setHeader('Content-Type',f.endsWith('.css')?'text/css':f.endsWith('.js')?'text/javascript':'application/octet-stream');res.end(fs.readFileSync(f));return;}
-  res.setHeader('Content-Type','text/html');res.end('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/static/assimilis-chappa.css"><link rel="stylesheet" href="/static/assimilis-redeye.css"></head><body><main id="host" class="as-chappa"></main><script src="/static/assimilis-chappa.js"></script><script src="/static/assimilis-chappa-osint.js"></script><script>AssimilisChappaOSINT.mount(document.querySelector("#host"))</script></body></html>');
+  res.setHeader('Content-Type','text/html');res.end('<!doctype html><html><head><style>body{margin:0}#host{height:100dvh}</style><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/static/assimilis-chappa.css"><link rel="stylesheet" href="/static/assimilis-redeye.css"></head><body><main id="host" class="as-chappa"></main><script src="/static/assimilis-chappa.js"></script><script src="/static/assimilis-chappa-osint.js"></script><script>AssimilisChappaOSINT.mount(document.querySelector("#host"))</script></body></html>');
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});
@@ -42,6 +42,8 @@ test('Built-in module selector sends the same explicit module in single and batc
 const tools=[{id:'nose',name:'Nose',description:'Built-in public references',available:true,targetTypes:['auto','person','domain','email'],version:'built-in',license:'Local'},{id:'subfinder',name:'Subfinder',description:'Passive subdomain discovery',available:true,targetTypes:['domain'],version:'fixture-version',license:'MIT',category:'Infrastructure'},{id:'sherlock',name:'Sherlock',description:'Username discovery',available:false,targetTypes:['person'],reason:'Adapter not approved'}];
 test('Changing tools keeps keyboard focus on selection and supported target type through filtering',async()=>{
  await fixture(async(page)=>{
+  await page.click('[data-testid=tool-drawer-trigger]');
+  await page.waitForFunction(()=>document.querySelector('.gre-tool-browser').getBoundingClientRect().x>=-1);
   await page.focus('[data-tool-id=subfinder]');await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.toolId),'subfinder');
   await page.select('[data-tool-target-type]','domain');await page.type('[data-tool-search]','discovery');
@@ -63,9 +65,12 @@ test('Real tools browser filters metadata, disables unavailable tools and retain
   await page.waitForSelector('[data-tool-id=subfinder]',{timeout:3000});
   assert.equal(await page.$eval('[data-tool-id=sherlock]',n=>n.disabled),true);
   assert.match(await page.$eval('[data-tool-list]',n=>n.textContent),/Adapter not approved/);
+  await page.click('[data-testid=tool-drawer-trigger]');
+  await page.waitForFunction(()=>document.querySelector('.gre-tool-browser').getBoundingClientRect().x>=-1);
   await page.type('[data-tool-search]','subdomain');
   assert.equal(await page.$('[data-tool-id=nose]'),null);
   await page.click('[data-tool-id=subfinder]');
+  await page.keyboard.press('Escape');
   assert.match(await page.$eval('[data-tool-inspector]',n=>n.textContent),/fixture-version.*MIT/s);
   assert.equal(await page.$eval('[data-lookup-module]',n=>n.closest('label').hidden),true);
   assert.equal(posts.filter(p=>p.action!=='report').length,0);
@@ -85,12 +90,18 @@ test('Hybrid composer supports cmd: direct tool execution, natural-language AI t
   await page.click('[data-fuse-run]');
   await new Promise(r=>setTimeout(r,80));
   assert.deepEqual(posts.find(p=>p.action==='investigate').body,{caseId,target:'direct.example',type:'domain',toolId:'subfinder'});
+  await page.waitForFunction(()=>document.querySelector('.gre-intel-panel').getBoundingClientRect().right<=innerWidth+1,{timeout:3000});
+  await page.click('button[title="Close Visual Inspector (Esc)"]');
+  await page.waitForFunction(()=>document.querySelector('.gre-intel-panel').getBoundingClientRect().left>=innerWidth-1);
   await page.$eval('[data-fuse-target]',n=>{n.value='';n.dispatchEvent(new Event('input',{bubbles:true}));});
   await page.type('[data-fuse-target]','scan shakirrussel21@gmail.com, @agentshak.exe using nose');
   assert.equal(await page.$eval('[data-input-mode-badge]',n=>n.dataset.mode),'ai');
   await page.click('[data-fuse-run]');
   await new Promise(r=>setTimeout(r,80));
   assert.deepEqual(posts.find(p=>p.action==='investigateMany').body,{caseId,targets:['shakirrussel21@gmail.com','@agentshak.exe'],type:'auto',toolId:'nose'});
+  await page.waitForFunction(()=>document.querySelector('.gre-intel-panel').getBoundingClientRect().right<=innerWidth+1,{timeout:3000});
+  await page.click('button[title="Close Visual Inspector (Esc)"]');
+  await page.waitForFunction(()=>document.querySelector('.gre-intel-panel').getBoundingClientRect().left>=innerWidth-1);
   await page.click('.gre-fuse-many>summary');
   await page.type('[data-fuse-list]','first.example, second.example, first.example');
   assert.deepEqual(await page.$$eval('[data-batch-preview] li',es=>es.map(e=>e.textContent)),['first.example','second.example']);
@@ -99,7 +110,12 @@ test('Hybrid composer supports cmd: direct tool execution, natural-language AI t
 test('Full 219-tool HackingTool TUI catalog, Chappa-loaded Assimilis Chat and Relationships Entity Graph operate end-to-end',async()=>{
  await fixture(async(page,posts)=>{
   assert.equal(await page.$$eval('[data-catalog-tool]',es=>es.length),219,'all 219 Z4nzu/hackingtool v2 TUI tools are loaded in the left sidebar');
+  await page.click('[data-testid=tool-drawer-trigger]');
+  await page.waitForFunction(()=>document.querySelector('.gre-tool-browser').getBoundingClientRect().x>=-1);
   await page.click('[data-catalog-tool="information_gathering.Subfinder"]');
+  await page.click('.gre-tool-browser .gre-batch-modal-head button');
+  if(!await page.$eval('.gre-intel-panel',n=>n.classList.contains('open')))await page.click('[data-testid=inspector-toggle]');
+  await page.waitForFunction(()=>document.querySelector('.gre-intel-panel').getBoundingClientRect().right<=innerWidth+1,{timeout:3000});
   assert.match(await page.$eval('[data-terminal-screen]',n=>n.textContent),/Subfinder.*projectdiscovery\/subfinder/s);
   assert.match(await page.$eval('[data-assimilis-chat-panel]',n=>n.textContent),/chappa-osint \+ hackingtool \(219\)/);
   await page.type('[data-ai-chat-input]','Which HackingTool modules should I chain next?');

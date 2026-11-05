@@ -660,7 +660,9 @@ function mount(body){
    renderTerminal();
   }
   const parsed=parseSmartInput(rawVal,knownTools());
-  if(parsed.mode==='empty'){modeBadge.textContent='READY · TUI / AI / cmd: / comma';modeBadge.dataset.mode='ready';}
+  fuseRun.disabled=currentOmniMode!=='ai'&&currentTool()?.available!==true;
+  if(currentOmniMode==='ai'){modeBadge.textContent='✨ ASSIMILIS AI';modeBadge.dataset.mode='ai';return;}
+  if(parsed.mode==='empty'){modeBadge.textContent='⚡ CMD';modeBadge.dataset.mode='cmd';}
   else if(parsed.mode==='cmd-slash'||parsed.mode==='cmd-menu'||parsed.mode==='cmd-pick-ht'){modeBadge.textContent=`TUI · ${parsed.catalogItem?parsed.catalogItem.title:(parsed.slash||'Menu')}`;modeBadge.dataset.mode='cmd';}
   else if(parsed.mode.startsWith('cmd')){modeBadge.textContent=`CMD · Direct (${parsed.toolId||selectedTool})`;modeBadge.dataset.mode='cmd';}
   else if(parsed.mode==='batch'){modeBadge.textContent=`BATCH · ${parsed.targets.length} targets`;modeBadge.dataset.mode='batch';}
@@ -1289,6 +1291,13 @@ function mount(body){
  const needCase=()=>{if(selected&&data&&data.cases.some(c=>c.id===selected&&!c.revokedAt))return true;say('Record an authorization first — create a case.',true);dialog.showModal();title.focus();return false;};
  fuseRun.addEventListener('click',async()=>{
   const raw=fuseInput.value.trim();if(!raw)return say('Type a target to investigate.',true);
+  if(currentOmniMode==='ai'){
+   fuseRun.disabled=true;intelPanel.classList.add('open');
+   try{await sendAssimilisChatMessage(raw);fuseInput.value='';}
+   catch(_){say('The AI request could not be completed.',true);}
+   finally{chatSendBtn.disabled=false;updateModeBadge();}
+   return;
+  }
   if(raw.toLowerCase()==='clear'){termLogs.length=0;fuseInput.value='';updateModeBadge();renderTerminal();return;}
 
   const parsed=parseSmartInput(raw,knownTools());
@@ -1322,12 +1331,6 @@ function mount(body){
   if(!runnable()||!needCase())return;
   fuseRun.disabled=true;
 
-  if(currentOmniMode==='ai'||parsed.mode==='ai'){
-   intelPanel.classList.add('open');
-   await sendAssimilisChatMessage(raw);
-   fuseInput.value='';updateModeBadge();fuseRun.disabled=false;
-   return;
-  }
   if(parsed.mode==='ai'){
    pushAiTurn('user',raw,'Terminal Prompt');
    pushAiTurn('assistant',`Extracted ${targetsToRun.length} target(s) (${targetsToRun.join(', ')}) and routed execution to ${currentTool()?.name||selectedTool} (${runType()} module). Live stdout is streaming in the center terminal.`,'Assimilis · Chappa Skill Router');

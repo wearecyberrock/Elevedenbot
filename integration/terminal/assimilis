@@ -6,15 +6,21 @@ socket="$state/tmux.sock"
 S=assimilis
 pane=/root/.local/share/assimilis/tui-pane
 usage(){ printf '%s\n' 'Assimilis' \
- 'Usage: assimilis [--status|--help]' \
+ 'Usage: assimilis [--status|--reset|--classic|--help]' \
+ '       assimilis accounts ...      creator setup and single-use access keys' \
  '       assimilis engine ...        assimilation engine (status/show/verify)' \
  '       assimilis assimilate DIR --name NAME' \
  '       assimilated [hermes|vigil|agy|workers]   backup/original agents' \
  'Keys: F2 controls · F3 workers · F4 Assimilis · F6 scroll · F10 detach (keeps running)'; }
 case ${1:-} in
+  accounts) shift; exec /usr/sbin/runuser -u assimilis-account -- /usr/bin/python3 /opt/assimilis/controlplane/accounts_cli.py --state /var/lib/assimilis-controlplane "$@" ;;
   engine) shift; exec /usr/bin/node /opt/assimilis-engine/cli.mjs "$@" ;;
   assimilate) shift; exec /usr/bin/node /opt/assimilis-engine/cli.mjs assimilate "$@" ;;
   --help|-h) usage; exit 0 ;;
+  --classic) exec /root/.local/share/assimilis/legacy-bin/eden ;;
+  --reset|--respawn)
+    /usr/bin/tmux -S "$socket" respawn-pane -k -t "=$S:0.0" "$pane"
+    exec /usr/bin/tmux -S "$socket" attach-session -t "=$S" ;;
   --status) exec /usr/bin/tmux -S "$socket" list-panes -t "=$S" -F 'workspace=#{session_name} program=#{pane_current_command} pid=#{pane_pid} exited=#{pane_dead}' ;;
   '') ;;
   *) usage >&2; exit 2 ;;
