@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),{fixture}=require('./chappa_workspace_fixture.cjs');
 test('Tool popups distinguish toolbox installs, source packages, hardware and high-impact tools',()=>fixture(async page=>{
  await page.locator('[data-tool-expand="information_gathering.Masscan"]').click();const popup=page.locator('[data-tool-details]');
- assert.match(await popup.innerText(),/HIGH IMPACT/);assert.match(await popup.innerText(),/Toolbox installation/);assert.match(await popup.innerText(),/Source package/);assert.match(await popup.innerText(),/4.*parallel|parallel.*4/is);
+ assert.match(await popup.innerText(),/HIGH IMPACT/);assert.match(await popup.innerText(),/Toolbox installation/);assert.match(await popup.innerText(),/Collected archive review/);assert.match(await popup.innerText(),/not access to the native terminal menu/);assert.match(await popup.innerText(),/4.*parallel|parallel.*4/is);
  await page.keyboard.press('Escape');await page.locator('[data-tool-expand="mobile_security.Frida"]').click();assert.match(await popup.innerText(),/phone|device|emulator/i);
 },{toolbox:true}));
 test('Sidebar opens a real native menu in a new PTY inside the toolbox; shell accepts manual typing', {skip:process.env.CHAPPA_TOOLBOX_LIVE!=='1'},()=>fixture(async(page,{calls})=>{
