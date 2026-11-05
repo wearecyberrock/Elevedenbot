@@ -7,6 +7,11 @@
   function mount(container, options = {}) {
     container.innerHTML = WORKSPACE_HTML;
 
+    // Scoped element selector: finds inside container even if not attached to document
+    function $(id) {
+      return container.querySelector('#' + id) || document.getElementById(id);
+    }
+
     // Connect top navigation handlers
     const homeBtn = container.querySelector('.as-chappa-home');
     if (homeBtn) {
@@ -81,17 +86,17 @@
     let activeCaseName = 'Subfinder passive integration ve';
 
     // DOM References
-    const emptyState = document.getElementById('term-empty-state');
-    const activeViewport = document.getElementById('term-active-viewport');
-    const statusDot = document.getElementById('term-status-dot');
-    const statusText = document.getElementById('term-status-text');
-    const btnToggleConnect = document.getElementById('btn-toggle-connect');
-    const dockedScroll = document.getElementById('docked-terminal-scroll');
-    const popoutScroll = document.getElementById('popout-terminal-scroll');
-    const dockedInput = document.getElementById('docked-cli-input');
-    const popoutInput = document.getElementById('popout-cli-input');
-    const moduleTextInput = document.getElementById('module-text-input');
-    const btnRunModule = document.getElementById('btn-run-module');
+    const emptyState = $('term-empty-state');
+    const activeViewport = $('term-active-viewport');
+    const statusDot = $('term-status-dot');
+    const statusText = $('term-status-text');
+    const btnToggleConnect = $('btn-toggle-connect');
+    const dockedScroll = $('docked-terminal-scroll');
+    const popoutScroll = $('popout-terminal-scroll');
+    const dockedInput = $('docked-cli-input');
+    const popoutInput = $('popout-cli-input');
+    const moduleTextInput = $('module-text-input');
+    const btnRunModule = $('btn-run-module');
 
     /* ─── 4. Terminal Connection & Zero-Clipping Buffer ───────────────────── */
     function setTerminalConnected(connected, initialCommand = null) {
@@ -125,9 +130,9 @@
       setTerminalConnected(!isConnected);
     }
 
-    document.getElementById('btn-connect-terminal').onclick = () => setTerminalConnected(true);
+    $('btn-connect-terminal').onclick = () => setTerminalConnected(true);
     btnToggleConnect.onclick = toggleConnectTerminal;
-    document.getElementById('btn-run-tui').onclick = () => {
+    $('btn-run-tui').onclick = () => {
       setTerminalConnected(true);
       renderHackingToolTui();
     };
@@ -158,8 +163,8 @@
         appendTerminalLine('<span class="t-dim">Terminal buffer cleared. Ready for commands.</span>');
       }
     }
-    document.getElementById('btn-clear-term').onclick = clearTerminal;
-    document.getElementById('modal-btn-clear').onclick = clearTerminal;
+    $('btn-clear-term').onclick = clearTerminal;
+    $('modal-btn-clear').onclick = clearTerminal;
 
     /* ─── 5. HackingTool TUI Engine ───────────────────────────────────────── */
     function renderHackingToolTui() {
@@ -219,7 +224,7 @@
 
     function attachCategoryClickHandlers() {
       setTimeout(() => {
-        document.querySelectorAll('.tui-category-row').forEach(el => {
+        container.querySelectorAll('.tui-category-row').forEach(el => {
           el.onclick = () => {
             const cat = el.dataset.cat;
             const tool = el.dataset.tool;
@@ -229,8 +234,8 @@
               const num = parseInt(cat, 10);
               if (num === 99) {
                 appendTerminalLine('<span class="t-amber">[!] Exited HackingTool TUI to bash shell. Type "tui" to return.</span>');
-                document.getElementById('term-prompt-label').textContent = 'bash $';
-                document.getElementById('popout-prompt-label').textContent = 'bash $';
+                $('term-prompt-label').textContent = 'bash $';
+                $('popout-prompt-label').textContent = 'bash $';
               } else {
                 renderTuiCategory(num);
               }
@@ -260,8 +265,8 @@
           return;
         } else if (catNum === 99) {
           appendTerminalLine('<span class="t-amber">[!] Switched to bash shell mode.</span>');
-          document.getElementById('term-prompt-label').textContent = 'bash $';
-          document.getElementById('popout-prompt-label').textContent = 'bash $';
+          $('term-prompt-label').textContent = 'bash $';
+          $('popout-prompt-label').textContent = 'bash $';
           return;
         }
       }
@@ -281,8 +286,8 @@
 
         case 'tui':
         case 'menu':
-          document.getElementById('term-prompt-label').textContent = 'hackingtool >';
-          document.getElementById('popout-prompt-label').textContent = 'hackingtool >';
+          $('term-prompt-label').textContent = 'hackingtool >';
+          $('popout-prompt-label').textContent = 'hackingtool >';
           renderHackingToolTui();
           break;
 
@@ -300,7 +305,7 @@
           break;
 
         case 'holehe':
-          runHoleheScan(arg || document.getElementById('target-input').value || 'shakirrussel21@gmail.com');
+          runHoleheScan(arg || $('target-input').value || 'shakirrussel21@gmail.com');
           break;
 
         case 'sherlock':
@@ -312,7 +317,7 @@
           break;
 
         case 'nose':
-          runNoseScan(arg || document.getElementById('target-input').value || '192.168.1.1');
+          runNoseScan(arg || $('target-input').value || '192.168.1.1');
           break;
 
         default:
@@ -395,7 +400,7 @@
     function executeTool(toolId) {
       setTerminalConnected(true);
       if (toolId === 'holehe') {
-        runHoleheScan(document.getElementById('target-input').value || 'shakirrussel21@gmail.com');
+        runHoleheScan($('target-input').value || 'shakirrussel21@gmail.com');
       } else if (toolId === 'sherlock') {
         runSherlockScan('shakirrussel21');
       } else if (toolId === 'subfinder') {
@@ -403,7 +408,7 @@
       } else if (toolId === 'nose') {
         runNoseScan('192.168.1.1');
       } else {
-        appendTerminalLine(`<span class="t-cyan">[*] Launching ${toolId} on target: ${document.getElementById('target-input').value}...</span>`);
+        appendTerminalLine(`<span class="t-cyan">[*] Launching ${toolId} on target: ${$('target-input').value}...</span>`);
         setTimeout(() => {
           appendTerminalLine(`[✓] ${toolId} completed successfully. Findings saved to case.`);
         }, 400);
@@ -424,10 +429,10 @@
     setupCliInput(popoutInput);
 
     // Fast Trigger Chips
-    document.getElementById('chip-test-holehe').onclick = () => runHoleheScan('shakirrussel21@gmail.com');
-    document.getElementById('chip-sherlock').onclick = () => runSherlockScan('shakirrussel21');
-    document.getElementById('chip-subfinder').onclick = () => runSubfinderScan('elevedenbot.tech');
-    document.getElementById('chip-tui').onclick = () => {
+    $('chip-test-holehe').onclick = () => runHoleheScan('shakirrussel21@gmail.com');
+    $('chip-sherlock').onclick = () => runSherlockScan('shakirrussel21');
+    $('chip-subfinder').onclick = () => runSubfinderScan('elevedenbot.tech');
+    $('chip-tui').onclick = () => {
       setTerminalConnected(true);
       renderHackingToolTui();
     };
@@ -438,10 +443,10 @@
     };
 
     /* ─── 7. View Switcher (Terminal / Relationships) ────────────────────── */
-    const viewSelect = document.getElementById('workspace-view-select');
-    const terminalView = document.getElementById('terminal-view');
-    const resultView = document.getElementById('result-view');
-    const topTabTerminal = document.getElementById('top-tab-terminal');
+    const viewSelect = $('workspace-view-select');
+    const terminalView = $('terminal-view');
+    const resultView = $('result-view');
+    const topTabTerminal = $('top-tab-terminal');
 
     function switchView(viewName) {
       viewSelect.value = viewName;
@@ -457,17 +462,17 @@
         terminalView.hidden = true;
         resultView.hidden = false;
         topTabTerminal.classList.remove('active');
-        document.getElementById('graph-panel').style.display = 'flex';
-        document.getElementById('general-result-content').style.display = 'none';
+        $('graph-panel').style.display = 'flex';
+        $('general-result-content').style.display = 'none';
         renderNodeRelationshipGraph('target-network-svg');
         setTimeout(() => autoFitGraph('target-network-svg', graphState), 50);
       } else {
         terminalView.hidden = true;
         resultView.hidden = false;
         topTabTerminal.classList.remove('active');
-        document.getElementById('graph-panel').style.display = 'none';
-        document.getElementById('general-result-content').style.display = 'block';
-        document.getElementById('general-result-content').innerHTML = `
+        $('graph-panel').style.display = 'none';
+        $('general-result-content').style.display = 'block';
+        $('general-result-content').innerHTML = `
           <div style="padding:20px; background:var(--sidebar); border:1px solid var(--border); border-radius:8px;">
             <p><strong>View Active:</strong> ${viewName.toUpperCase()}</p>
             <p class="t-dim">Data stream connected to current case targets.</p>
@@ -479,7 +484,7 @@
 
     viewSelect.onchange = (e) => switchView(e.target.value);
     topTabTerminal.onclick = () => switchView('terminal');
-    document.getElementById('btn-back-to-terminal').onclick = () => switchView('terminal');
+    $('btn-back-to-terminal').onclick = () => switchView('terminal');
 
     /* ─── 8. Target Relationship Network Graph (Attachment 001) ──────────── */
     let graphNodes = [
@@ -525,18 +530,18 @@
     };
 
     function applyGraphTransform(svgId, state) {
-      const g = document.getElementById(svgId === 'target-network-svg' ? 'graph-viewport-g' : 'modal-graph-viewport-g');
+      const g = $(svgId === 'target-network-svg' ? 'graph-viewport-g' : 'modal-graph-viewport-g');
       if (g) {
         g.setAttribute('transform', `translate(${state.panX.toFixed(2)}, ${state.panY.toFixed(2)}) scale(${state.zoom.toFixed(3)})`);
       }
-      const label = document.getElementById('graph-zoom-label');
+      const label = $('graph-zoom-label');
       if (label && svgId === 'target-network-svg') {
         label.textContent = `${Math.round(state.zoom * 100)}% · Drag canvas / nodes`;
       }
     }
 
     function autoFitGraph(svgId, state) {
-      const svg = document.getElementById(svgId);
+      const svg = $(svgId);
       if (!svg || graphNodes.length === 0) return;
       const rect = svg.getBoundingClientRect();
       const w = rect.width || 800;
@@ -573,17 +578,17 @@
     function renderNodeRelationshipGraph(svgId = 'target-network-svg') {
       const isModal = svgId === 'modal-network-svg';
       const state = isModal ? modalGraphState : graphState;
-      const svg = document.getElementById(svgId);
+      const svg = $(svgId);
       if (!svg) return;
 
-      const edgesG = document.getElementById(isModal ? 'modal-graph-edges-g' : 'graph-edges-g');
-      const nodesG = document.getElementById(isModal ? 'modal-graph-nodes-g' : 'graph-nodes-g');
+      const edgesG = $(isModal ? 'modal-graph-edges-g' : 'graph-edges-g');
+      const nodesG = $(isModal ? 'modal-graph-nodes-g' : 'graph-nodes-g');
       if (!edgesG || !nodesG) return;
 
       edgesG.innerHTML = '';
       nodesG.innerHTML = '';
 
-      document.getElementById('graph-node-count').textContent = `${graphNodes.length} Nodes Correlated`;
+      $('graph-node-count').textContent = `${graphNodes.length} Nodes Correlated`;
 
       // 1. Render Edges
       graphEdges.forEach(edge => {
@@ -688,7 +693,7 @@
 
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
       const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-      const svg = document.getElementById(svgId);
+      const svg = $(svgId);
       const rect = svg.getBoundingClientRect();
 
       // Calculate cursor pos in SVG coordinate space
@@ -727,7 +732,7 @@
 
     // Canvas Background Drag-to-Pan & Wheel Zoom Logic
     function setupCanvasPanZoom(svgId, state) {
-      const svg = document.getElementById(svgId);
+      const svg = $(svgId);
       if (!svg) return;
 
       svg.addEventListener('mousedown', (e) => {
@@ -789,32 +794,32 @@
     setupCanvasPanZoom('modal-network-svg', modalGraphState);
 
     // Graph Toolbar Controls
-    document.getElementById('btn-graph-zoom-in').onclick = () => {
+    $('btn-graph-zoom-in').onclick = () => {
       graphState.zoom = Math.min(graphState.zoom * 1.25, 3.5);
       applyGraphTransform('target-network-svg', graphState);
     };
-    document.getElementById('btn-graph-zoom-out').onclick = () => {
+    $('btn-graph-zoom-out').onclick = () => {
       graphState.zoom = Math.max(graphState.zoom * 0.8, 0.25);
       applyGraphTransform('target-network-svg', graphState);
     };
-    document.getElementById('btn-graph-reset').onclick = () => {
+    $('btn-graph-reset').onclick = () => {
       graphState.panX = 0;
       graphState.panY = 0;
       graphState.zoom = 1.0;
       applyGraphTransform('target-network-svg', graphState);
     };
-    document.getElementById('btn-graph-fit').onclick = () => autoFitGraph('target-network-svg', graphState);
+    $('btn-graph-fit').onclick = () => autoFitGraph('target-network-svg', graphState);
 
     // AI Correlate
-    document.getElementById('btn-ai-correlate').onclick = () => {
+    $('btn-ai-correlate').onclick = () => {
       addAssistantMessage('Graph correlation synthesis complete: All connected targets cross-referenced across identity registries, GitHub repos, and social footprints.');
       alert(`⚡ Entity Network Correlated: ${graphNodes.length} nodes verified across target case.`);
     };
 
     /* ─── 9. Floating / Popout Relationship Window ───────────────────────── */
-    const graphPopoutModal = document.getElementById('graph-popout-modal');
-    const graphFloatingHeader = document.getElementById('graph-floating-header');
-    const graphFloatingWindow = document.getElementById('graph-floating-window');
+    const graphPopoutModal = $('graph-popout-modal');
+    const graphFloatingHeader = $('graph-floating-header');
+    const graphFloatingWindow = $('graph-floating-window');
 
     function openPopoutGraph() {
       graphPopoutModal.hidden = false;
@@ -827,24 +832,24 @@
       renderNodeRelationshipGraph('target-network-svg');
     }
 
-    document.getElementById('btn-graph-popout').onclick = openPopoutGraph;
-    document.getElementById('btn-close-graph-modal').onclick = closePopoutGraph;
+    $('btn-graph-popout').onclick = openPopoutGraph;
+    $('btn-close-graph-modal').onclick = closePopoutGraph;
 
-    document.getElementById('modal-graph-zoom-in').onclick = () => {
+    $('modal-graph-zoom-in').onclick = () => {
       modalGraphState.zoom = Math.min(modalGraphState.zoom * 1.25, 3.5);
       applyGraphTransform('modal-network-svg', modalGraphState);
     };
-    document.getElementById('modal-graph-zoom-out').onclick = () => {
+    $('modal-graph-zoom-out').onclick = () => {
       modalGraphState.zoom = Math.max(modalGraphState.zoom * 0.8, 0.25);
       applyGraphTransform('modal-network-svg', modalGraphState);
     };
-    document.getElementById('modal-graph-reset').onclick = () => {
+    $('modal-graph-reset').onclick = () => {
       modalGraphState.panX = 0;
       modalGraphState.panY = 0;
       modalGraphState.zoom = 1.0;
       applyGraphTransform('modal-network-svg', modalGraphState);
     };
-    document.getElementById('modal-graph-fit').onclick = () => autoFitGraph('modal-network-svg', modalGraphState);
+    $('modal-graph-fit').onclick = () => autoFitGraph('modal-network-svg', modalGraphState);
 
     // Draggable Window Header
     (function setupWindowDragging() {
@@ -875,12 +880,12 @@
     })();
 
     /* ─── 10. Concurrent Multi-Target Batch Runner ────────────────────────── */
-    const batchDialog = document.getElementById('batch-dialog');
-    const batchMonitorHud = document.getElementById('batch-monitor-hud');
-    const batchProgressBar = document.getElementById('batch-progress-bar');
-    const batchThreadsGrid = document.getElementById('batch-threads-grid');
-    const batchThreadsBadge = document.getElementById('batch-hud-threads-badge');
-    const batchElapsedLabel = document.getElementById('batch-hud-elapsed');
+    const batchDialog = $('batch-dialog');
+    const batchMonitorHud = $('batch-monitor-hud');
+    const batchProgressBar = $('batch-progress-bar');
+    const batchThreadsGrid = $('batch-threads-grid');
+    const batchThreadsBadge = $('batch-hud-threads-badge');
+    const batchElapsedLabel = $('batch-hud-elapsed');
 
     let batchInterval = null;
     let batchStartTime = null;
@@ -890,26 +895,26 @@
       batchDialog.showModal();
     }
 
-    document.getElementById('btn-batch-modal').onclick = openBatchModal;
-    document.getElementById('btn-cancel-batch').onclick = () => batchDialog.close();
+    $('btn-batch-modal').onclick = openBatchModal;
+    $('btn-cancel-batch').onclick = () => batchDialog.close();
 
-    document.getElementById('btn-load-demo-batch').onclick = () => {
-      document.getElementById('batch-targets-textarea').value =
+    $('btn-load-demo-batch').onclick = () => {
+      $('batch-targets-textarea').value =
 `shakirrussel21@gmail.com
 shakirrussel21
 assimilis-cyber.org`;
-      document.getElementById('batch-targets-count-badge').textContent = '3 targets';
+      $('batch-targets-count-badge').textContent = '3 targets';
     };
 
-    document.getElementById('btn-confirm-batch').onclick = () => {
-      const raw = document.getElementById('batch-targets-textarea').value;
+    $('btn-confirm-batch').onclick = () => {
+      const raw = $('batch-targets-textarea').value;
       const targets = raw.split('\n').map(t => t.trim()).filter(Boolean);
       if (targets.length === 0) {
         alert('Please enter at least one target.');
         return;
       }
-      const concurrency = parseInt(document.getElementById('batch-concurrency-select').value, 10) || 3;
-      const toolEngine = document.getElementById('batch-tool-select').value;
+      const concurrency = parseInt($('batch-concurrency-select').value, 10) || 3;
+      const toolEngine = $('batch-tool-select').value;
       batchDialog.close();
       startConcurrentBatchRun(targets, concurrency, toolEngine);
     };
@@ -1055,24 +1060,24 @@ assimilis-cyber.org`;
       renderNodeRelationshipGraph('modal-network-svg');
     }
 
-    document.getElementById('btn-batch-view-graph').onclick = () => switchView('relationships');
-    document.getElementById('btn-batch-pause').onclick = function() {
+    $('btn-batch-view-graph').onclick = () => switchView('relationships');
+    $('btn-batch-pause').onclick = function() {
       isBatchPaused = !isBatchPaused;
       this.textContent = isBatchPaused ? 'Resume' : 'Pause';
     };
-    document.getElementById('btn-batch-abort').onclick = () => {
+    $('btn-batch-abort').onclick = () => {
       clearInterval(batchInterval);
       batchMonitorHud.hidden = true;
       appendTerminalLine('<span class="t-amber">[!] Concurrent batch runner aborted by user.</span>');
     };
-    document.getElementById('btn-batch-close-hud').onclick = () => {
+    $('btn-batch-close-hud').onclick = () => {
       batchMonitorHud.hidden = true;
     };
 
     /* ─── 11. Tools Sidebar Population (Attachment 002) ──────────────────── */
-    const toolListContainer = document.getElementById('tool-list-container');
-    const toolSearch = document.getElementById('tool-search');
-    const toolCatSelect = document.getElementById('tool-category-select');
+    const toolListContainer = $('tool-list-container');
+    const toolSearch = $('tool-search');
+    const toolCatSelect = $('tool-category-select');
 
     HT_CATEGORIES.forEach(c => {
       const opt = document.createElement('option');
@@ -1196,10 +1201,10 @@ assimilis-cyber.org`;
     renderToolsList();
 
     /* ─── 12. Assimilis AI Co-Pilot Chat ─────────────────────────────────── */
-    const chatContainer = document.getElementById('chat-messages-container');
-    const chatForm = document.getElementById('chat-composer-form');
-    const chatTextarea = document.getElementById('chat-textarea');
-    const checkTermContext = document.getElementById('check-term-context');
+    const chatContainer = $('chat-messages-container');
+    const chatForm = $('chat-composer-form');
+    const chatTextarea = $('chat-textarea');
+    const checkTermContext = $('check-term-context');
 
     function addAssistantMessage(html) {
       const msg = document.createElement('div');
@@ -1233,24 +1238,24 @@ assimilis-cyber.org`;
         } else if (val.toLowerCase().includes('batch') || val.toLowerCase().includes('scan')) {
           addAssistantMessage(`The concurrent batch engine can run up to 8 threads simultaneously. Discovered targets automatically stream into the live Relationship Network.`);
         } else {
-          addAssistantMessage(`Processing query: "${val}". Context includes current target <code>${document.getElementById('target-input').value}</code> and verified repository tool status.`);
+          addAssistantMessage(`Processing query: "${val}". Context includes current target <code>${$('target-input').value}</code> and verified repository tool status.`);
         }
       }, 400);
     };
 
     // Chat Quick Actions
-    document.getElementById('pill-analyze-term').onclick = () => {
+    $('pill-analyze-term').onclick = () => {
       addUserMessage('Analyze terminal output');
       setTimeout(() => {
-        addAssistantMessage(`<strong>Terminal Log Analysis:</strong><br>• Active Target: <code>${document.getElementById('target-input').value}</code><br>• Discovered Accounts: GitHub (14 repos), Twitter/X, Instagram, Spotify User<br>• Recommended Next Step: Run <code>sherlock shakirrussel21</code> to trace handle across 350 platforms.`);
+        addAssistantMessage(`<strong>Terminal Log Analysis:</strong><br>• Active Target: <code>${$('target-input').value}</code><br>• Discovered Accounts: GitHub (14 repos), Twitter/X, Instagram, Spotify User<br>• Recommended Next Step: Run <code>sherlock shakirrussel21</code> to trace handle across 350 platforms.`);
       }, 350);
     };
 
-    document.getElementById('btn-analyze-term').onclick = () => {
-      document.getElementById('pill-analyze-term').click();
+    $('btn-analyze-term').onclick = () => {
+      $('pill-analyze-term').click();
     };
 
-    document.getElementById('btn-send-selection').onclick = () => {
+    $('btn-send-selection').onclick = () => {
       const sel = window.getSelection().toString() || 'Selected terminal line: [✓] holehe verified at /opt/assimilis/tools/holehe';
       addUserMessage(`Selected: "${sel}"`);
       setTimeout(() => {
@@ -1258,10 +1263,10 @@ assimilis-cyber.org`;
       }, 350);
     };
 
-    document.getElementById('pill-view-relationships').onclick = () => switchView('relationships');
-    document.getElementById('btn-expand-chat').onclick = () => switchView('relationships');
+    $('pill-view-relationships').onclick = () => switchView('relationships');
+    $('btn-expand-chat').onclick = () => switchView('relationships');
 
-    document.getElementById('pill-test-holehe').onclick = () => {
+    $('pill-test-holehe').onclick = () => {
       addUserMessage('View results summary');
       setTimeout(() => {
         addAssistantMessage(`<strong>Investigation Summary — Target: shakirrussel21@gmail.com</strong><br>• Confidence: High (98%)<br>• Footprint: 8 verified online services<br>• Critical pivot: Dev handle <code>shakirrussel21</code> on GitHub.`);
@@ -1269,7 +1274,7 @@ assimilis-cyber.org`;
     };
 
     /* ─── 13. Popout Fullscreen Terminal Modal ───────────────────────────── */
-    const popoutModal = document.getElementById('popout-terminal-modal');
+    const popoutModal = $('popout-terminal-modal');
 
     function openTerminalPopout() {
       setTerminalConnected(true);
@@ -1283,57 +1288,57 @@ assimilis-cyber.org`;
       dockedScroll.scrollTop = dockedScroll.scrollHeight;
     }
 
-    document.getElementById('top-tab-popout').onclick = openTerminalPopout;
-    document.getElementById('btn-popout-action').onclick = openTerminalPopout;
-    document.getElementById('btn-close-popout').onclick = closeTerminalPopout;
+    $('top-tab-popout').onclick = openTerminalPopout;
+    $('btn-popout-action').onclick = openTerminalPopout;
+    $('btn-close-popout').onclick = closeTerminalPopout;
 
-    document.getElementById('modal-btn-holehe').onclick = () => runHoleheScan('shakirrussel21@gmail.com');
-    document.getElementById('modal-btn-tui').onclick = () => renderHackingToolTui();
-    document.getElementById('modal-btn-analyze').onclick = () => {
+    $('modal-btn-holehe').onclick = () => runHoleheScan('shakirrussel21@gmail.com');
+    $('modal-btn-tui').onclick = () => renderHackingToolTui();
+    $('modal-btn-analyze').onclick = () => {
       closeTerminalPopout();
-      document.getElementById('pill-analyze-term').click();
+      $('pill-analyze-term').click();
     };
 
     // Tool Modal Details
-    const toolDetailsDialog = document.getElementById('tool-details-dialog');
+    const toolDetailsDialog = $('tool-details-dialog');
     function openToolModal(t) {
-      document.getElementById('tool-modal-title').textContent = t.name;
-      document.getElementById('tool-modal-cat').textContent = `Category: ${t.category} · Status: ${t.status || 'Ready'}`;
-      document.getElementById('tool-modal-desc').textContent = t.desc;
-      document.getElementById('tool-modal-path').textContent = `/opt/assimilis/tools/${t.id}`;
+      $('tool-modal-title').textContent = t.name;
+      $('tool-modal-cat').textContent = `Category: ${t.category} · Status: ${t.status || 'Ready'}`;
+      $('tool-modal-desc').textContent = t.desc;
+      $('tool-modal-path').textContent = `/opt/assimilis/tools/${t.id}`;
       toolDetailsDialog.showModal();
     }
-    document.getElementById('btn-close-tool-modal').onclick = () => toolDetailsDialog.close();
-    document.getElementById('btn-run-from-modal').onclick = () => {
+    $('btn-close-tool-modal').onclick = () => toolDetailsDialog.close();
+    $('btn-run-from-modal').onclick = () => {
       toolDetailsDialog.close();
       executeTool(activeSelectedTool?.id || 'holehe');
     };
 
     // New Case Dialog
-    const newCaseDialog = document.getElementById('new-case-dialog');
-    document.getElementById('btn-new-case').onclick = () => newCaseDialog.showModal();
-    document.getElementById('btn-cancel-case').onclick = () => newCaseDialog.close();
-    document.getElementById('btn-confirm-case').onclick = () => {
-      const title = document.getElementById('new-case-title').value.trim() || 'Investigation Alpha';
-      const target = document.getElementById('new-case-target').value.trim() || 'target@recon.local';
+    const newCaseDialog = $('new-case-dialog');
+    $('btn-new-case').onclick = () => newCaseDialog.showModal();
+    $('btn-cancel-case').onclick = () => newCaseDialog.close();
+    $('btn-confirm-case').onclick = () => {
+      const title = $('new-case-title').value.trim() || 'Investigation Alpha';
+      const target = $('new-case-target').value.trim() || 'target@recon.local';
       newCaseDialog.close();
       activeCaseName = title;
-      document.getElementById('case-name-text').textContent = title;
-      document.getElementById('chat-case-subhead').textContent = `${title} · Target: ${target}`;
-      document.getElementById('target-input').value = target;
+      $('case-name-text').textContent = title;
+      $('chat-case-subhead').textContent = `${title} · Target: ${target}`;
+      $('target-input').value = target;
       clearTerminal();
       appendTerminalLine(`<span class="t-cyan">[✓] Switched to new case: &lt;${title}&gt; | Target: &lt;${target}&gt;</span>`);
     };
 
-    document.getElementById('btn-case-dropdown').onclick = () => newCaseDialog.showModal();
+    $('btn-case-dropdown').onclick = () => newCaseDialog.showModal();
 
     // Mobile view switcher (< 900px)
-    document.querySelectorAll('.mobile-tab-btn').forEach(btn => {
+    container.querySelectorAll('.mobile-tab-btn').forEach(btn => {
       btn.onclick = () => {
-        document.querySelectorAll('.mobile-tab-btn').forEach(b => b.classList.remove('active'));
+        container.querySelectorAll('.mobile-tab-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         const v = btn.dataset.mobileView;
-        const layout = document.getElementById('workspace-layout');
+        const layout = $('workspace-layout');
         layout.classList.remove('show-tools', 'show-chat');
         if (v === 'tools') {
           layout.classList.add('show-tools');
@@ -1365,9 +1370,9 @@ assimilis-cyber.org`;
 
     return () => {
       if (typeof batchInterval !== 'undefined') clearInterval(batchInterval);
-      const popout = document.getElementById('popout-terminal-modal');
+      const popout = $('popout-terminal-modal');
       if (popout) popout.hidden = true;
-      const graphPopout = document.getElementById('graph-popout-modal');
+      const graphPopout = $('graph-popout-modal');
       if (graphPopout) graphPopout.hidden = true;
       container.innerHTML = '';
     };

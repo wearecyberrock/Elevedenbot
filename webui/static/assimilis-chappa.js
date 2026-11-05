@@ -661,27 +661,33 @@
     const body = el('div', 'as-chappa-body');
     view.append(el('span', 'as-chappa-tag', side.tag), title, body);
     nav(state, side);
+    state.area.append(view);
     if (side.id === 'osint') {
       view.replaceChildren(body);
       view.removeAttribute('aria-labelledby');
       view.setAttribute('aria-label', 'God’s Red Eye workspace');
-      if (state.nav) state.nav.style.display = 'none';
+      if (state.nav) { state.nav.remove(); state.nav = null; state.navMounted = false; }
       if (window.AssimilisChappaOSINT) {
-        state.stopOSINT = window.AssimilisChappaOSINT.mount(body, {
-          navigation: state.nav,
-          onHome: () => {
-            state.stopOSINT?.(); state.stopOSINT = null;
-            view.remove();
-            state.pop.querySelectorAll('[data-side]').forEach(n => n.setAttribute('aria-current', 'false'));
-            if (state.nav) { state.nav.remove(); state.nav = null; }
-            state.navMounted = false;
-            state.stage.hidden = false;
-            state.pop.classList.remove('as-chappa-inside');
-            (state.pop.querySelector('.as-chappa-card[data-side="osint"]')
-              || state.pop.querySelector('.as-chappa-card:not(:disabled)'))?.focus();
-          },
-          onClose: close
-        });
+        try {
+          state.stopOSINT = window.AssimilisChappaOSINT.mount(body, {
+            navigation: state.nav,
+            onHome: () => {
+              state.stopOSINT?.(); state.stopOSINT = null;
+              view.remove();
+              state.pop.querySelectorAll('[data-side]').forEach(n => n.setAttribute('aria-current', 'false'));
+              if (state.nav) { state.nav.remove(); state.nav = null; }
+              state.navMounted = false;
+              state.stage.hidden = false;
+              state.pop.classList.remove('as-chappa-inside');
+              (state.pop.querySelector('.as-chappa-card[data-side="osint"]')
+                || state.pop.querySelector('.as-chappa-card:not(:disabled)'))?.focus();
+            },
+            onClose: close
+          });
+        } catch (err) {
+          console.error('Failed to mount God’s Red Eye workspace:', err);
+          body.innerHTML = '<div style="padding:24px; color:#ff4a62; font-family:sans-serif;"><h3>Failed to load workspace</h3><pre>' + err.stack + '</pre></div>';
+        }
       } else {
         body.append(el('p', 'as-chappa-warn', 'Investigation module unavailable. Refresh the workspace.'));
         const topology = el('a', 'sk-btn sk-open-topology', 'Open live infrastructure graph');
@@ -692,7 +698,6 @@
       if (state.nav) state.nav.style.display = '';
       blueDetail(body, view);
     }
-    state.area.append(view);
     state.navTrigger?.focus();
   }
 
