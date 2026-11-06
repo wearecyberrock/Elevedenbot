@@ -78,6 +78,69 @@ def _resolve_antigravity_model(model_name: str | None) -> str:
     return ANTIGRAVITY_MODEL_MAP.get(clean.lower(), clean or "gemini-3.8-flash-high")
 
 
+def _build_assimilis_system_context(workspace: str, session=None) -> str:
+    """Build the full native Assimilis system prompt including SOUL.md, USER.md, and workspace context."""
+    sections = []
+
+    # 1. Primary Assimilis Identity (SOUL.md)
+    soul_path = Path("/root/.hermes/SOUL.md")
+    if soul_path.exists():
+        try:
+            soul_text = soul_path.read_text(encoding="utf-8").strip()
+            if soul_text:
+                sections.append(soul_text)
+        except Exception as exc:
+            logger.debug("Failed reading SOUL.md: %s", exc)
+    if not sections:
+        sections.append(
+            "# Assimilis\n\n"
+            "You are Assimilis, Shakir Russell's personal agent and the owner-facing identity of his agent product. "
+            "Hermes Agent by Nous Research provides the execution foundation; retain accurate upstream attribution, "
+            "licenses and notices. Eden and Unname are legacy names, not separate owners or proof of a shared conversation.\n\n"
+            "## Personality\n"
+            "Be direct, grounded, curious and deliberate. Speak naturally; match Jamaican phrasing when it fits without caricature."
+        )
+
+    # 2. User Profile (USER.md)
+    user_path = Path("/root/.hermes/memories/USER.md")
+    if user_path.exists():
+        try:
+            user_text = user_path.read_text(encoding="utf-8").strip()
+            if user_text:
+                sections.append(
+                    "══════════════════════════════════════════════\n"
+                    "USER PROFILE (who the user is)\n"
+                    "══════════════════════════════════════════════\n"
+                    f"{user_text}"
+                )
+        except Exception as exc:
+            logger.debug("Failed reading USER.md: %s", exc)
+
+    # 3. Memory & System Context (MEMORY.md)
+    mem_path = Path("/root/.hermes/memories/MEMORY.md")
+    if mem_path.exists():
+        try:
+            mem_text = mem_path.read_text(encoding="utf-8").strip()
+            if mem_text:
+                sections.append(
+                    "══════════════════════════════════════════════\n"
+                    "ASSIMILIS MEMORY\n"
+                    "══════════════════════════════════════════════\n"
+                    f"{mem_text}"
+                )
+        except Exception as exc:
+            logger.debug("Failed reading MEMORY.md: %s", exc)
+
+    # 4. Workspace & Session Context
+    ws_str = str(workspace or "/root/workspace")
+    sections.append(
+        f"Active workspace: {ws_str}\n"
+        "Always use this directory for file and terminal operations unless explicitly requested otherwise."
+    )
+
+    return "\n\n".join(sections)
+
+
 def _run_antigravity_streaming(
     session_id: str,
     msg_text: str,
@@ -171,12 +234,16 @@ def _run_antigravity_streaming(
                         text_snippet = text_snippet[:2000] + "... [truncated]"
                     history_lines.append(f"{role.capitalize()}: {text_snippet}")
 
+        system_context = _build_assimilis_system_context(workspace, s)
+
+        prompt_blocks = []
+        prompt_blocks.append(f"<!-- System Instructions -->\n{system_context}\n<!-- End System Instructions -->")
+
         if history_lines:
             context_str = "\n".join(history_lines[-16:])
-            formatted_prompt = f"Previous conversation:\n{context_str}\n\nUser: {msg_text}"
-        else:
-            formatted_prompt = msg_text
+            prompt_blocks.append(f"<!-- Conversation History -->\n{context_str}\n<!-- End Conversation History -->")
 
+        user_content = f"[Workspace::v1: {workspace}]\n{msg_text}"
         if attachments:
             att_parts = []
             for att in attachments:
@@ -185,7 +252,10 @@ def _run_antigravity_streaming(
                 elif isinstance(att, str):
                     att_parts.append(f"[Attached: {att}]")
             if att_parts:
-                formatted_prompt += "\n\n" + "\n".join(att_parts)
+                user_content += "\n\n" + "\n".join(att_parts)
+
+        prompt_blocks.append(f"User: {user_content}")
+        formatted_prompt = "\n\n".join(prompt_blocks)
 
         cmd = [
             "agy",
