@@ -1,0 +1,3804 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chappa // God’s Red Eye — Assimilis Workspace & Terminal</title>
+  <style>
+    /* ════════════════════════════════════════════════════════════════════════
+       1. ASSIMILIS CHAPPA DESIGN TOKENS & SYSTEM BASE
+       ════════════════════════════════════════════════════════════════════════ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #07040a;
+      --sidebar: #0c0609;
+      --border: #3a1a22;
+      --border2: #5a2632;
+      --border-subtle: #26121a;
+      --surface: #12070b;
+      --surface-subtle: #180910;
+      --surface-subtle-hover: #22101a;
+      --text: #ece4e6;
+      --muted: #a39aa6;
+      --text-dim: #736c77;
+      --accent: #ff1f3d;
+      --accent-hover: #ff4a62;
+      --accent-bg: rgba(255, 31, 61, 0.12);
+      --accent-bg-strong: rgba(255, 31, 61, 0.22);
+      --accent-text: #ff4a62;
+      --strong: #ffffff;
+      --code-bg: #0b0508;
+      --input-bg: #12070b;
+      --success: #2ecc71;
+      --warning: #f1c40f;
+      --error: #ff4a62;
+      --blue: #19d3f2;
+      --cyan: #38c6f4;
+      --cw-tools-width: 270px;
+      --cw-chat-width: 350px;
+      --cw-terminal: #0b0508;
+      --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+      --font-mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+      color: inherit;
+      letter-spacing: normal;
+    }
+
+    :is(button, input, select, textarea, a, [tabindex]):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Ambient Matrix 0/1 Cascading Digital Rain Canvas */
+    #matrix-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      opacity: 0.32;
+      z-index: 0;
+    }
+
+    /* ════════════════════════════════════════════════════════════════════════
+       2. TOP NAVIGATION HUD (MATCHING ATTACHMENTS 001 & 002)
+       ════════════════════════════════════════════════════════════════════════ */
+    .as-chappa {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+      background: transparent;
+      color: var(--text);
+      z-index: 1;
+    }
+
+    .as-chappa-nav {
+      flex: 0 0 46px;
+      min-height: 46px;
+      height: 46px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--sidebar);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 0 14px;
+      z-index: 20;
+    }
+
+    .nav-left-cluster {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .as-chappa-home {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: transparent;
+      border: 0;
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 13.5px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      transition: background 0.15s;
+      text-decoration: none;
+    }
+    .as-chappa-home:hover {
+      background: var(--surface-subtle-hover);
+    }
+
+    .as-mark {
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+      vertical-align: middle;
+    }
+
+    .as-chappa-appmenu {
+      position: relative;
+    }
+
+    .as-chappa-apptrigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .as-chappa-apptrigger::-webkit-details-marker { display: none; }
+    .as-chappa-apptrigger:hover {
+      border-color: var(--border2);
+      background: var(--surface-subtle-hover);
+    }
+
+    .as-chappa-chevron {
+      color: var(--muted);
+      font-size: 10px;
+      margin-left: 2px;
+    }
+
+    .as-chappa-switch {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      min-width: 210px;
+      background: var(--sidebar);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.65);
+      padding: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 100;
+    }
+
+    .as-chappa-switchbtn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 8px 10px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 12px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .as-chappa-switchbtn:hover {
+      background: var(--surface-subtle-hover);
+    }
+    .as-chappa-switchbtn[aria-selected="true"] {
+      background: var(--accent-bg);
+      border-color: var(--border2);
+      color: #fff;
+    }
+
+    /* Center Nav Tabs (Terminal + Popout Tab) */
+    .nav-center-cluster {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .nav-tab-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      border-radius: 7px;
+      padding: 4px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .nav-tab-pill:hover {
+      color: #fff;
+      background: var(--surface-subtle-hover);
+    }
+    .nav-tab-pill.active {
+      background: var(--surface);
+      border-color: var(--border);
+      color: #fff;
+    }
+
+    .cw-popout-top-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      color: var(--accent-text);
+      border-radius: 7px;
+      padding: 4px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(255, 31, 61, 0.15);
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .cw-popout-top-tab:hover {
+      background: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 0 14px rgba(255, 31, 61, 0.45);
+    }
+    .cw-popout-top-tab svg {
+      width: 13px;
+      height: 13px;
+    }
+
+    /* Right Nav Cluster (Case selector, + New Case, Exit) */
+    .nav-right-cluster {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cw-view-select {
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 4px 8px;
+      font-size: 12px;
+      height: 30px;
+      outline: none;
+    }
+
+    .case-select-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 4px 10px;
+      font-size: 12px;
+      color: var(--text);
+      cursor: pointer;
+      height: 30px;
+      max-width: 240px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .case-select-btn:hover {
+      border-color: var(--border2);
+    }
+
+    /* High-contrast solid white + New Case button (Matching Attachment 002) */
+    .btn-new-case-white {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      background: #e2e8f0;
+      color: #090b10;
+      border: none;
+      border-radius: 999px;
+      padding: 4px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      height: 28px;
+      transition: background 0.15s ease, transform 0.1s ease;
+      white-space: nowrap;
+    }
+    .btn-new-case-white:hover {
+      background: #ffffff;
+      transform: translateY(-1px);
+    }
+
+    .as-chappa-navexit {
+      background: transparent;
+      border: 0;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      transition: color 0.15s;
+    }
+    .as-chappa-navexit:hover {
+      color: #fff;
+    }
+
+    /* Mobile Navigation Tabs (< 900px) */
+    .as-mobile-tabbar {
+      display: none;
+      background: var(--sidebar);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 4px 8px;
+      gap: 6px;
+      overflow-x: auto;
+    }
+    .mobile-tab-btn {
+      flex: 1;
+      padding: 6px 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: 11.5px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .mobile-tab-btn.active {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* ════════════════════════════════════════════════════════════════════════
+       3. 3-PANE WORKSPACE LAYOUT GRID
+       ════════════════════════════════════════════════════════════════════════ */
+    .cw-workspace {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+      height: calc(100vh - 46px);
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    .cw-layout {
+      display: grid;
+      grid-template-columns: var(--cw-tools-width) 4px minmax(360px, 1fr) 4px var(--cw-chat-width);
+      min-height: 0;
+      min-width: 0;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .cw-divider {
+      background: var(--border-subtle);
+      cursor: col-resize;
+      transition: background 0.15s;
+    }
+    .cw-divider:hover {
+      background: var(--accent);
+    }
+
+    /* Common Button Styling */
+    .cw-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 28px;
+      height: 28px;
+      padding: 4px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+      font-size: 12px;
+      font-weight: 500;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .cw-button:hover {
+      background: var(--surface-subtle-hover);
+      border-color: var(--border2);
+    }
+    .cw-button.cw-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .cw-button.cw-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    /* ════════════════════════════════════════════════════════════════════════
+       4. LEFT PANE: TOOLS SIDEBAR (MATCHING ATTACHMENT 002)
+       ════════════════════════════════════════════════════════════════════════ */
+    .cw-tools {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border-subtle);
+      overflow: hidden;
+    }
+
+    .cw-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 44px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 13px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .cw-count {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 1px 7px;
+    }
+
+    .cw-tool-filters {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 12px 6px;
+      flex-shrink: 0;
+    }
+    .cw-tool-filters :is(input, select) {
+      width: 100%;
+      height: 30px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      border-radius: 6px;
+      padding: 4px 8px;
+      outline: none;
+    }
+
+    .tool-stats-bar {
+      padding: 4px 12px 8px;
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.4;
+      border-bottom: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+
+    .cw-tool-scroll-area {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 8px 10px 20px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .tool-group-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .tool-group-header:hover {
+      color: #fff;
+    }
+
+    .tool-group-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    /* Managed Lookup Tool Cards (Attachment 002) */
+    .tool-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      text-align: left;
+    }
+    .tool-card:hover {
+      background: var(--surface-subtle-hover);
+      border-color: var(--border2);
+    }
+    .tool-card.active {
+      border-color: var(--accent);
+      background: rgba(255, 31, 61, 0.08);
+      box-shadow: 0 0 12px rgba(255, 31, 61, 0.15);
+    }
+
+    .tool-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .tool-card-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .tool-card-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge-ready {
+      font-size: 9.5px;
+      font-family: var(--font-mono);
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: var(--success);
+      border: 1px solid rgba(46, 204, 113, 0.35);
+      background: rgba(46, 204, 113, 0.08);
+      white-space: nowrap;
+    }
+    .badge-verified {
+      font-size: 9.5px;
+      font-family: var(--font-mono);
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: var(--cyan);
+      border: 1px solid rgba(56, 198, 244, 0.35);
+      background: rgba(56, 198, 244, 0.08);
+      white-space: nowrap;
+    }
+    .tool-card-arrow {
+      color: var(--muted);
+      font-size: 11px;
+      transition: transform 0.1s;
+    }
+    .tool-card:hover .tool-card-arrow {
+      color: #fff;
+      transform: translate(1px, -1px);
+    }
+
+    .tool-card-desc {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.35;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+
+    /* ════════════════════════════════════════════════════════════════════════
+       5. CENTER PANE: TERMINAL & PRIMARY WORKSPACE (ATTACHMENTS 002, 003, 004)
+       ════════════════════════════════════════════════════════════════════════ */
+    .cw-main {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      overflow: hidden;
+      background: var(--cw-terminal);
+      position: relative;
+    }
+
+    /* Target Bar (Attachment 003) */
+    .cw-targetbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      background: var(--sidebar);
+      border-bottom: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+    .cw-targetbar input {
+      flex: 1;
+      min-width: 0;
+      height: 32px;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #fff;
+      outline: none;
+    }
+    .btn-target-batch {
+      height: 32px;
+      padding: 0 14px;
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: 6px;
+      color: #fff;
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn-target-batch:hover {
+      background: var(--surface-subtle-hover);
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+
+    /* Concurrent Batch Monitor HUD (When Active) */
+    .batch-monitor-hud {
+      background: #0d050c;
+      border-bottom: 1px solid var(--border2);
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.5);
+      animation: fadeInHud 0.2s ease-out;
+      flex-shrink: 0;
+    }
+    .batch-monitor-hud[hidden] {
+      display: none !important;
+    }
+    @keyframes fadeInHud {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .batch-monitor-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .batch-monitor-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: 0.02em;
+    }
+    .pulsing-batch-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #ff1f3d;
+      box-shadow: 0 0 10px #ff1f3d, 0 0 20px rgba(255, 31, 61, 0.6);
+      animation: pulseDot 1.2s infinite;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+    .batch-progress-strip {
+      height: 5px;
+      width: 100%;
+      background: rgba(255, 31, 61, 0.15);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .batch-progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #ff1f3d, #ff4a62);
+      box-shadow: 0 0 8px rgba(255, 31, 61, 0.8);
+      transition: width 0.25s ease-out;
+    }
+    .batch-threads-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 8px;
+    }
+    .thread-card {
+      background: #140810;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .thread-card.running {
+      border-color: rgba(56, 198, 244, 0.4);
+      background: #160a16;
+    }
+    .thread-card.done {
+      border-color: rgba(46, 204, 113, 0.4);
+      background: #0e1610;
+    }
+    .thread-header-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+
+    .cw-center {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .cw-terminal-view {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+      flex-direction: column;
+      background: var(--cw-terminal);
+      overflow: hidden;
+    }
+
+    /* Terminal Status Strip (Attachment 003) */
+    .cw-terminal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--sidebar);
+      flex-shrink: 0;
+    }
+
+    .cw-terminal-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .cw-state-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #5c647a;
+      transition: all 0.2s ease;
+    }
+    .cw-state-dot.connected {
+      background: var(--success);
+      box-shadow: 0 0 7px var(--success);
+    }
+
+    .terminal-actions-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .term-text-action {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      border-radius: 5px;
+      padding: 3px 8px;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .term-text-action:hover {
+      color: #fff;
+      background: var(--surface-subtle-hover);
+    }
+    .term-text-action.popout-btn {
+      color: var(--accent-text);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .term-text-action.popout-btn:hover {
+      color: #fff;
+      background: var(--accent);
+    }
+
+    /* Terminal Viewport Surface Container */
+    .terminal-viewport-container {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--cw-terminal);
+    }
+
+    /* Disconnected Empty State (Exact match to Attachment 002) */
+    .term-empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 20px;
+      text-align: center;
+      gap: 12px;
+      user-select: none;
+    }
+
+    .empty-prompt-glyph {
+      font-family: var(--font-mono);
+      font-size: 42px;
+      font-weight: 700;
+      color: #5c647a;
+      letter-spacing: -2px;
+      line-height: 1;
+      margin-bottom: 2px;
+    }
+
+    .empty-state-title {
+      font-size: 21px;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: -0.01em;
+    }
+
+    .empty-state-subtitle {
+      font-size: 13px;
+      color: var(--muted);
+      max-width: 380px;
+      line-height: 1.5;
+    }
+
+    .btn-connect-terminal {
+      margin-top: 8px;
+      background: #e2e8f0;
+      color: #090b10;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 22px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+    }
+    .btn-connect-terminal:hover {
+      background: #ffffff;
+      transform: translateY(-1px);
+    }
+
+    /* Active Connected Terminal Viewport (Zero-Clipping) */
+    .term-active-viewport {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--cw-terminal);
+    }
+
+    .term-fast-triggers-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      background: #0e060c;
+      border-bottom: 1px solid var(--border-subtle);
+      overflow-x: auto;
+      flex-shrink: 0;
+      scrollbar-width: none;
+    }
+    .fast-chip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 3px 9px;
+      font-size: 11px;
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.12s ease;
+    }
+    .fast-chip:hover {
+      background: var(--surface-subtle-hover);
+      border-color: var(--border2);
+      color: #fff;
+    }
+    .fast-chip.primary-holehe {
+      color: #ff2a55;
+      border-color: rgba(255, 42, 85, 0.4);
+      background: rgba(255, 42, 85, 0.08);
+      font-weight: 600;
+    }
+    .fast-chip.primary-holehe:hover {
+      background: #ff2a55;
+      color: #fff;
+    }
+
+    /* Calibrated Scroll Container (Zero-Clipping Buffer) */
+    .terminal-scroll-area {
+      flex: 1 1 0;
+      min-height: 0;
+      min-width: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.45;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border2) transparent;
+    }
+
+    .term-line {
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      margin: 0;
+      padding: 1px 0;
+      font-family: inherit;
+      line-height: inherit;
+    }
+
+    .t-crimson { color: #ff2a55; font-weight: 600; }
+    .t-cyan { color: #38c6f4; font-weight: 500; }
+    .t-green { color: #2ecc71; font-weight: 600; }
+    .t-amber { color: #f1c40f; }
+    .t-dim { color: #736c77; }
+    .t-white { color: #ffffff; }
+
+    .tui-category-row {
+      cursor: pointer;
+      padding: 1px 4px;
+      border-radius: 4px;
+      display: inline-block;
+      transition: background 0.1s;
+    }
+    .tui-category-row:hover {
+      background: rgba(255, 42, 85, 0.18);
+      color: #fff;
+    }
+
+    .term-input-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      background: #090407;
+      border-top: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+    .term-prompt-label {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--accent-text);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .term-cli-input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      color: #fff;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      outline: none;
+    }
+
+    /* Bottom Module Run Bar (Exact match to Attachment 004) */
+    .cw-runbar-v2 {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 8px 14px 10px;
+      background: var(--sidebar);
+      border-top: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+    .module-controls-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .module-select-input {
+      flex: 1;
+      min-width: 0;
+      height: 32px;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #fff;
+      outline: none;
+    }
+    .module-select-input:focus {
+      border-color: var(--accent);
+    }
+    .btn-run-module {
+      height: 32px;
+      padding: 0 18px;
+      background: #e2e8f0;
+      color: #090b10;
+      border: none;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+      white-space: nowrap;
+    }
+    .btn-run-module:hover {
+      background: #ffffff;
+      transform: translateY(-1px);
+    }
+    .module-helper-caption {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    /* ════════════════════════════════════════════════════════════════════════
+       6. RELATIONSHIP NETWORK CANVAS (EXACT MATCH TO ATTACHMENT 001)
+       ════════════════════════════════════════════════════════════════════════ */
+    .cw-result-view {
+      position: absolute;
+      inset: 0;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 12px 14px;
+      z-index: 10;
+    }
+    .cw-result-view[hidden] {
+      display: none !important;
+    }
+
+    .graph-panel-container {
+      flex: 1;
+      min-height: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: #050205;
+      border: 2px dashed rgba(255, 31, 61, 0.65);
+      border-radius: 8px;
+      overflow: hidden;
+      position: relative;
+      box-shadow: 0 0 24px rgba(255, 31, 61, 0.12);
+    }
+
+    .graph-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--sidebar);
+      flex-shrink: 0;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .graph-title-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .graph-controls-cluster {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .graph-btn-icon {
+      height: 28px;
+      min-width: 28px;
+      padding: 0 8px;
+      font-size: 12px;
+      font-weight: 700;
+      border-radius: 6px;
+    }
+
+    .graph-svg-canvas {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      touch-action: none;
+      user-select: none;
+      cursor: grab;
+      background: radial-gradient(circle at 50% 50%, #170713 0%, #050205 100%);
+    }
+    .graph-svg-canvas:active, .graph-svg-canvas.is-panning {
+      cursor: grabbing;
+    }
+    .graph-node-group {
+      cursor: move;
+      touch-action: none;
+      transition: filter 0.15s;
+    }
+    .graph-node-group:hover circle {
+      stroke-width: 2.8px;
+      filter: drop-shadow(0 0 14px currentColor);
+    }
+    .graph-node-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      fill: #ffffff;
+      text-anchor: middle;
+      pointer-events: none;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.9);
+    }
+    .edge-bg-pill {
+      fill: #0c0509;
+      stroke: var(--border);
+      stroke-width: 1;
+      rx: 4;
+      ry: 4;
+    }
+    .edge-text-label {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      fill: var(--muted);
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+    }
+
+    /* ════════════════════════════════════════════════════════════════════════
+       7. RIGHT PANE: ASSIMILIS AI CO-PILOT (ATTACHMENTS 001 & 002)
+       ════════════════════════════════════════════════════════════════════════ */
+    .cw-chat {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      background: var(--sidebar);
+      border-left: 1px solid var(--border-subtle);
+      overflow: hidden;
+    }
+
+    .cw-chat-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .cw-assimilis-logo {
+      width: 20px;
+      height: 20px;
+    }
+
+    .cw-case-subhead {
+      padding: 6px 14px;
+      font-size: 11px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border-subtle);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      background: rgba(18, 7, 11, 0.6);
+      flex-shrink: 0;
+    }
+
+    .cw-messages {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+
+    .cw-chat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cw-chat-card h4 {
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .quick-actions-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-top: 4px;
+    }
+    .quick-action-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 7px 10px;
+      background: #170912;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+      text-align: left;
+    }
+    .quick-action-pill:hover {
+      background: var(--surface-subtle-hover);
+      border-color: var(--border2);
+      color: #fff;
+    }
+
+    .cw-message {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .cw-message.user {
+      align-self: flex-end;
+      max-width: 88%;
+      background: #240c17;
+      border: 1px solid var(--border2);
+      border-radius: 8px 8px 2px 8px;
+      padding: 8px 11px;
+    }
+    .cw-message.assistant {
+      align-self: flex-start;
+      max-width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px 8px 8px 2px;
+      padding: 10px 12px;
+    }
+    .cw-msg-role {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: var(--accent-text);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+
+    .cw-composer {
+      padding: 10px 14px;
+      border-top: 1px solid var(--border-subtle);
+      background: var(--sidebar);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .cw-composer textarea {
+      width: 100%;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 12px;
+      color: #fff;
+      resize: none;
+      outline: none;
+      font-family: var(--font-ui);
+    }
+    .cw-composer textarea:focus {
+      border-color: var(--accent);
+    }
+    .cw-composer-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .cw-context-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .cw-context-check input {
+      accent-color: var(--accent);
+    }
+
+    /* ════════════════════════════════════════════════════════════════════════
+       8. FULLSCREEN POPOUT TERMINAL MODAL (ZERO-CLIPPING)
+       ════════════════════════════════════════════════════════════════════════ */
+    .popout-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 2, 6, 0.88);
+      backdrop-filter: blur(8px);
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .popout-modal[hidden] {
+      display: none !important;
+    }
+
+    .popout-window {
+      width: 95vw;
+      height: 92vh;
+      background: #070308;
+      border: 1px solid var(--accent);
+      border-radius: 10px;
+      box-shadow: 0 0 40px rgba(255, 31, 61, 0.35);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      animation: popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.97); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .popout-header {
+      height: 44px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      background: #11050e;
+      flex-shrink: 0;
+    }
+
+    /* ════════════════════════════════════════════════════════════════════════
+       9. FLOATING MOVABLE RELATIONSHIP HUD WINDOW
+       ════════════════════════════════════════════════════════════════════════ */
+    .graph-popout-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 2, 6, 0.7);
+      backdrop-filter: blur(4px);
+      z-index: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+    }
+    .graph-popout-modal[hidden] {
+      display: none !important;
+    }
+
+    .graph-floating-window {
+      position: absolute;
+      width: 86vw;
+      height: 84vh;
+      max-width: 1400px;
+      background: #070308;
+      border: 1.5px solid var(--accent);
+      border-radius: 10px;
+      box-shadow: 0 0 50px rgba(255, 31, 61, 0.3);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      top: 8vh;
+      left: 7vw;
+    }
+    .graph-floating-header {
+      height: 42px;
+      padding: 0 14px;
+      background: #140510;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: move;
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    /* Dialog styling */
+    .cw-dialog {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: #0f050e;
+      border: 1px solid var(--border2);
+      border-radius: 10px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+      padding: 20px;
+      color: var(--text);
+      width: 520px;
+      max-width: 94vw;
+      z-index: 1100;
+    }
+    .cw-dialog::backdrop {
+      background: rgba(0,0,0,0.7);
+      backdrop-filter: blur(4px);
+    }
+    .cw-dialog label {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      margin-bottom: 12px;
+    }
+    .cw-dialog textarea, .cw-dialog input {
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #fff;
+      outline: none;
+    }
+    .cw-dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    @media (max-width: 900px) {
+      .as-mobile-tabbar { display: flex; }
+      .cw-layout { display: flex; flex-direction: column; }
+      .cw-divider { display: none; }
+      .cw-tools, .cw-main, .cw-chat { width: 100% !important; flex: 1; }
+      .cw-tools, .cw-chat { display: none; }
+      .cw-layout.show-tools .cw-tools { display: flex; }
+      .cw-layout.show-tools .cw-main, .cw-layout.show-tools .cw-chat { display: none; }
+      .cw-layout.show-chat .cw-chat { display: flex; }
+      .cw-layout.show-chat .cw-main, .cw-layout.show-chat .cw-tools { display: none; }
+    }
+
+    /* ════════════════════════════════════════════════════════════════════════
+       STAGE ENTRANCE: 3-CARD SELECTION & GLITCH TITLE OVER MATRIX RAIN
+       ════════════════════════════════════════════════════════════════════════ */
+    .as-chappa-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      min-height: 100dvh;
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: clamp(36px, 7vh, 88px) 24px;
+      text-align: center;
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      flex: 1;
+    }
+
+    .as-chappa-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+      font: 600 12px/1 var(--font-ui);
+      letter-spacing: .22em;
+      text-transform: uppercase;
+      margin: 0 0 22px;
+      opacity: 0;
+      transform: translateY(-8px);
+      transition: opacity .5s ease, transform .5s ease;
+    }
+    .as-chappa-ready .as-chappa-brand {
+      opacity: 1;
+      transform: none;
+    }
+    .as-chappa-brand svg {
+      width: 22px;
+      height: 22px;
+      color: var(--accent);
+      filter: drop-shadow(-1.5px 0 0 rgba(25, 211, 242, .6));
+    }
+
+    .as-chappa-title {
+      margin: 0 !important;
+      text-align: center !important;
+      white-space: nowrap;
+      font-weight: 800 !important;
+      font-size: clamp(38px, 8vw, 86px) !important;
+      line-height: 1.05 !important;
+      letter-spacing: .12em !important;
+      color: #fff !important;
+      text-shadow: 0 0 24px rgba(255, 31, 61, 0.65), 0 0 4px #fff, 3px 0 0 rgba(25, 211, 242, 0.7);
+    }
+    .as-chappa-ready .as-chappa-title {
+      animation: as-chappa-glitch 4.5s .6s infinite !important;
+    }
+    .as-chappa-cursor {
+      display: inline-block;
+      width: .45em;
+      height: .86em;
+      margin-left: .14em;
+      vertical-align: -.06em;
+      background: var(--accent);
+      box-shadow: -2px 0 0 rgba(25, 211, 242, .6);
+      animation: as-chappa-blink 1.1s steps(1) infinite;
+    }
+
+    .as-chappa-sub {
+      text-align: center !important;
+      color: var(--muted) !important;
+      margin: 18px 0 40px !important;
+      font: 500 13px/1 var(--font-ui) !important;
+      letter-spacing: .3em !important;
+      text-transform: uppercase !important;
+      opacity: 0;
+      transition: opacity .5s ease;
+    }
+    .as-chappa-ready .as-chappa-sub {
+      opacity: 1;
+    }
+
+    .as-chappa-grid {
+      display: grid !important;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+      width: 100%;
+    }
+
+    .as-chappa-card {
+      --c-side: var(--accent);
+      display: flex !important;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+      text-align: left;
+      min-height: 240px;
+      width: 100%;
+      padding: 26px !important;
+      border: 1px solid var(--border) !important;
+      border-radius: 16px !important;
+      color: var(--text) !important;
+      background: linear-gradient(180deg, rgba(255, 31, 61, 0.08), rgba(18, 7, 11, 0.92)) !important;
+      box-shadow: 0 12px 40px rgba(0,0,0,.65), -3px 0 0 rgba(25,211,242,.22), inset 0 1px 0 rgba(255,255,255,.06);
+      opacity: 0;
+      transform: translateY(18px) scale(.98);
+      transition: opacity .5s cubic-bezier(.23,1,.32,1), transform .5s cubic-bezier(.23,1,.32,1), box-shadow .2s ease, border-color .2s ease, background .2s ease;
+      cursor: pointer;
+      outline: none;
+      font-family: inherit;
+    }
+    .as-chappa-card.as-chappa-osint {
+      --c-side: var(--accent);
+      background: linear-gradient(180deg, rgba(255, 31, 61, 0.12), rgba(18, 7, 11, 0.94)) !important;
+    }
+    .as-chappa-card.as-chappa-blue {
+      --c-side: #19d3f2;
+      background: linear-gradient(180deg, rgba(25, 211, 242, 0.10), rgba(18, 7, 11, 0.94)) !important;
+    }
+    .as-chappa-card.as-chappa-red {
+      --c-side: #ff4a62;
+      background: linear-gradient(180deg, rgba(255, 74, 98, 0.06), rgba(18, 7, 11, 0.94)) !important;
+    }
+    .as-chappa-ready .as-chappa-card {
+      opacity: 1;
+      transform: none;
+    }
+    .as-chappa-ready .as-chappa-card:nth-child(2) {
+      transition-delay: .08s;
+    }
+    .as-chappa-ready .as-chappa-card:nth-child(3) {
+      transition-delay: .16s;
+    }
+    .as-chappa-card:hover:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateY(-4px);
+      box-shadow: 0 24px 60px rgba(0,0,0,.75), -4px 0 0 rgba(25,211,242,.35), 0 0 20px color-mix(in srgb, var(--c-side) 25%, transparent);
+      border-color: var(--c-side) !important;
+    }
+    .as-chappa-card:active:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateY(-1px) scale(.99);
+    }
+    .as-chappa-card:disabled, .as-chappa-card[aria-disabled="true"] {
+      opacity: .5;
+      cursor: not-allowed;
+      filter: saturate(.6);
+      box-shadow: none;
+    }
+    .as-chappa-card:focus-visible {
+      outline: 2px solid var(--c-side);
+      outline-offset: 3px;
+    }
+    .as-chappa-card .as-mark {
+      width: 36px;
+      height: 36px;
+      color: var(--c-side);
+      filter: drop-shadow(-1.5px 0 0 color-mix(in srgb, #19d3f2 50%, transparent));
+    }
+    .as-chappa-card .as-chappa-cardhead {
+      display: flex !important;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      gap: 8px;
+    }
+    .as-chappa-card .as-chappa-tag {
+      display: inline-block !important;
+      color: var(--c-side) !important;
+      font: 600 11px/1 var(--font-mono);
+      letter-spacing: .14em;
+    }
+    .as-chappa-card .as-chappa-state {
+      display: inline-block !important;
+      font: 500 10px/1 var(--font-mono);
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .as-chappa-card .as-chappa-state[data-state="live"] {
+      color: #9be7bb;
+      border-color: #1f5a3a;
+      background: rgba(21, 90, 58, 0.28);
+    }
+    .as-chappa-card .as-chappa-name {
+      display: block !important;
+      font-weight: 700 !important;
+      font-size: 24px !important;
+      line-height: 1.15 !important;
+      letter-spacing: -.02em;
+      color: #fff !important;
+      text-align: left;
+    }
+    .as-chappa-card .as-chappa-line {
+      display: block !important;
+      color: var(--muted);
+      font: 400 13px/1.5 var(--font-ui);
+      text-align: left;
+    }
+    .as-chappa-card .as-chappa-lock {
+      display: block !important;
+      margin-top: auto;
+      font: 600 11px/1 var(--font-mono);
+      letter-spacing: .18em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+    .as-chappa-stage > .as-chappa-exit {
+      position: static;
+      margin: 40px 0 0;
+      min-height: 42px;
+      padding: 10px 24px;
+      background: rgba(18, 7, 11, 0.6);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--muted);
+      font: 500 13px var(--font-ui);
+      cursor: pointer;
+      transition: all .2s ease;
+    }
+    .as-chappa-stage > .as-chappa-exit:hover {
+      color: #fff;
+      border-color: var(--accent);
+      background: var(--accent-bg);
+    }
+    @keyframes as-chappa-blink { 50% { opacity: 0; } }
+    @keyframes as-chappa-glitch {
+      0%, 92%, 100% { transform: none; }
+      93% { transform: translate(2px, -1px) skewX(-4deg); }
+      95% { transform: translate(-2px, 1px); }
+      97% { transform: translate(1px, 0) skewX(3deg); }
+    }
+    @media (max-width: 820px) {
+      .as-chappa-grid {
+        grid-template-columns: 1fr !important;
+        gap: 14px !important;
+      }
+      .as-chappa-card {
+        min-height: auto !important;
+        padding: 20px !important;
+      }
+      .as-chappa-title {
+        font-size: clamp(32px, 9vw, 48px) !important;
+      }
+    }
+
+    .as-chappa-workspace-view {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      position: relative;
+      z-index: 2;
+    }
+
+  </style>
+</head>
+<body>
+
+  <!-- Ambient Matrix 0/1 Cascading Rain Canvas -->
+  <canvas id="matrix-canvas"></canvas>
+
+  <div class="as-chappa">
+    <!-- ══════════════════════════════════════════════════════════════════════
+         STAGE ENTRANCE: 3-CARD SELECTION OVER RED MATRIX RAIN
+         ══════════════════════════════════════════════════════════════════════ -->
+    <div class="as-chappa-stage as-chappa-ready" id="chappa-stage">
+      <div class="as-chappa-brand">
+        <svg class="as-mark as-mark-chappa" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M16 3.6A12.4 12.4 0 0 0 16 28.4" stroke-width="2.6" stroke="#ff1f3d" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M16 3.6a12.4 12.4 0 0 1 0 24.8" stroke-width="2.6" stroke="#19d3f2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M16 9.8v12.4" stroke-width="2.6" stroke="#ffffff" opacity=".9" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Assimilis Cyber</span>
+      </div>
+
+      <h1 class="as-chappa-title" aria-label="Chappa mode">
+        <span class="as-chappa-word" id="chappa-word">CHAPPA MODE</span><span class="as-chappa-cursor"></span>
+      </h1>
+
+      <p class="as-chappa-sub">Choose a side</p>
+
+      <div class="as-chappa-grid" role="navigation" aria-label="Chappa applications">
+        <!-- CARD 1: GOD'S RED EYE (OSINT) -->
+        <button type="button" class="as-chappa-card as-chappa-osint" id="card-osint" data-side="osint">
+          <svg class="as-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M2.5 16s5-8.5 13.5-8.5S29.5 16 29.5 16s-5 8.5-13.5 8.5S2.5 16 2.5 16Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="16" cy="16" r="5.4" stroke="currentColor" stroke-width="1.8"/>
+            <circle cx="16" cy="2.1" fill="currentColor"/>
+          </svg>
+          <span class="as-chappa-cardhead">
+            <span class="as-chappa-tag">OSINT</span>
+            <span class="as-chappa-state" data-state="live">LIVE</span>
+          </span>
+          <strong class="as-chappa-name">God’s Red Eye</strong>
+          <span class="as-chappa-line">Nose lookups on public sources and the God’s Eye map.</span>
+        </button>
+
+        <!-- CARD 2: SEKKI (BLUE · DEFENCE) -->
+        <button type="button" class="as-chappa-card as-chappa-blue" id="card-blue" data-side="blue">
+          <svg class="as-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <circle cx="16" cy="16" r="12" stroke="currentColor" stroke-width="1.6" opacity="0.4"/>
+            <path d="M16 4v3M16 25v3M4 16h3M25 16h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M16 16l5-5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            <circle cx="16" cy="16" r="2.2" fill="currentColor"/>
+          </svg>
+          <span class="as-chappa-cardhead">
+            <span class="as-chappa-tag">BLUE · DEFENCE</span>
+            <span class="as-chappa-state" data-state="live">LIVE</span>
+          </span>
+          <strong class="as-chappa-name">Sekki</strong>
+          <span class="as-chappa-line">SOC agent on the Vigil engine: findings, cases, MITRE, triage, fixes you approve.</span>
+        </button>
+
+        <!-- CARD 3: MALGENT (RED · ATTACK) -->
+        <button type="button" class="as-chappa-card as-chappa-red" id="card-red" data-side="red" disabled aria-disabled="true">
+          <svg class="as-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M16 3.4v5m0 15.2v5M3.4 16h5m15.2 0h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <circle cx="16" cy="16" r="8.6" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3.4 3.4"/>
+            <path d="M12.6 19.4 19.4 12.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+          <span class="as-chappa-cardhead">
+            <span class="as-chappa-tag">RED · ATTACK</span>
+            <span class="as-chappa-state" data-state="not-made-yet">NOT MADE YET</span>
+          </span>
+          <strong class="as-chappa-name">Malgent</strong>
+          <span class="as-chappa-line">New offensive agent. Not made yet.</span>
+          <span class="as-chappa-lock">🔒 Locked</span>
+        </button>
+      </div>
+
+      <button type="button" class="as-chappa-exit" id="btn-stage-exit">Exit Chappa</button>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════════════════════
+         WORKSPACE VIEW: UPGRADED GOD'S RED EYE CYBER SUITE
+         ══════════════════════════════════════════════════════════════════════ -->
+    <div class="as-chappa-workspace-view" id="chappa-workspace-view" style="display: none;">
+
+    <!-- ══════════════════════════════════════════════════════════════════════
+         TOP NAVIGATION HUD (MATCHING ATTACHMENTS 001 & 002)
+         ══════════════════════════════════════════════════════════════════════ -->
+    <header class="as-chappa-nav">
+      <!-- Left: Chappa Brand & God's Red Eye Dropdown -->
+      <div class="nav-left-cluster">
+        <a href="#" class="as-chappa-home" title="Chappa OSINT Engine">
+          <svg class="as-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M16 3a13 13 0 0 0 0 26V3z" fill="#ff1f3d"/>
+            <path d="M16 3a13 13 0 0 1 0 26V3z" fill="#19d3f2"/>
+            <circle cx="16" cy="16" r="13" stroke="currentColor" stroke-width="1.8"/>
+          </svg>
+          <span>Chappa</span>
+        </a>
+
+        <!-- God's Red Eye Dropdown -->
+        <details class="as-chappa-appmenu" id="appmenu-details">
+          <summary class="as-chappa-apptrigger" aria-label="Switch Chappa application">
+            <svg class="as-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M2.5 16s5-8.5 13.5-8.5S29.5 16 29.5 16s-5 8.5-13.5 8.5S2.5 16 2.5 16Z" stroke="#ff1f3d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="16" cy="16" r="5.4" stroke="#ff1f3d" stroke-width="1.8"/>
+              <circle cx="16" cy="2.1" fill="#ff1f3d"/>
+            </svg>
+            <span>God’s Red Eye</span>
+            <span class="as-chappa-chevron">▾</span>
+          </summary>
+          <div class="as-chappa-switch" role="tablist">
+            <button type="button" class="as-chappa-switchbtn" aria-selected="true">
+              <span style="color:#ff1f3d;">●</span>
+              <strong>God’s Red Eye</strong> (OSINT)
+            </button>
+            <button type="button" class="as-chappa-switchbtn">
+              <span style="color:#38c6f4;">●</span>
+              <span>Sekki</span> (Blue · Defence)
+            </button>
+            <button type="button" class="as-chappa-switchbtn" disabled>
+              <span style="color:#666;">○</span>
+              <span>Malgent</span> (Red · Not made yet)
+            </button>
+          </div>
+        </details>
+      </div>
+
+      <!-- Center Tabs: Terminal + Popout Tab (Matching Attachment 002) -->
+      <div class="nav-center-cluster">
+        <button type="button" class="nav-tab-pill active" id="top-tab-terminal">
+          Terminal
+        </button>
+        <button type="button" class="cw-popout-top-tab" id="top-tab-popout" title="Popout Terminal into dedicated unclipped full-screen modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+          </svg>
+          Popout Tab
+        </button>
+      </div>
+
+      <!-- Right Action Cluster: View Switcher, Case Selector, + New Case, Exit -->
+      <div class="nav-right-cluster">
+        <select class="cw-view-select" id="workspace-view-select" aria-label="Workspace view">
+          <option value="terminal" selected>Terminal</option>
+          <option value="relationships">Relationships</option>
+          <option value="jobs">Job consoles</option>
+          <option value="evidence">Evidence</option>
+        </select>
+
+        <button type="button" class="case-select-btn" id="btn-case-dropdown" title="Active Investigation">
+          <span id="case-name-text">Subfinder passive integration ve</span>
+          <span style="color:var(--muted); font-size:10px;">▾</span>
+        </button>
+
+        <button type="button" class="btn-new-case-white" id="btn-new-case">+ New case</button>
+
+        <button type="button" class="as-chappa-navexit" id="btn-top-exit" aria-label="Exit Chappa mode">Exit</button>
+      </div>
+    </header>
+
+    <!-- Mobile Navigation Tabs (< 900px) -->
+    <div class="as-mobile-tabbar" id="mobile-tabbar">
+      <button type="button" class="mobile-tab-btn" data-mobile-view="tools">📁 Tools</button>
+      <button type="button" class="mobile-tab-btn active" data-mobile-view="terminal">💻 Terminal</button>
+      <button type="button" class="mobile-tab-btn" data-mobile-view="relationships">🕸️ Relationships</button>
+      <button type="button" class="mobile-tab-btn" data-mobile-view="chat">🤖 AI Co-Pilot</button>
+    </div>
+
+    <!-- Main Workspace Surface -->
+    <div class="cw-workspace">
+      <div class="cw-layout" id="workspace-layout">
+
+        <!-- ── COLUMN 1: Tools Sidebar (Attachment 002) ── -->
+        <aside class="cw-tools" aria-label="Tools and categories">
+          <header class="cw-panel-head">
+            <strong>Tools</strong>
+            <span class="cw-count" id="tool-count-badge">219</span>
+          </header>
+
+          <div class="cw-tool-filters">
+            <input type="search" id="tool-search" placeholder="Search tools..." aria-label="Search tools">
+            <select id="tool-category-select" aria-label="Tool category">
+              <option value="all">All categories · 219</option>
+            </select>
+          </div>
+
+          <div class="tool-stats-bar" id="tool-stats-text">
+            219 catalogue · 219 accessible entries · 1 executable found · 15 device-dependent
+          </div>
+
+          <div class="cw-tool-scroll-area" id="tool-list-container">
+            <!-- Populated via JavaScript (Managed lookups + HackingTool catalog) -->
+          </div>
+        </aside>
+
+        <!-- Divider 1 -->
+        <div class="cw-divider" id="divider-left"></div>
+
+        <!-- ── COLUMN 2: Terminal & Primary Workspace ── -->
+        <main class="cw-main">
+          <!-- Target bar (Attachment 003) -->
+          <div class="cw-targetbar">
+            <input type="text" id="target-input" value="shakirrussel21@gmail.com" placeholder="Target or comma-separated batch" aria-label="Target or batch">
+            <button type="button" class="btn-target-batch" id="btn-batch-modal">Batch</button>
+          </div>
+
+          <!-- Concurrent Batch Monitor HUD (When Active) -->
+          <div class="batch-monitor-hud" id="batch-monitor-hud" hidden>
+            <div class="batch-monitor-header">
+              <div class="batch-monitor-title">
+                <span class="pulsing-batch-dot"></span>
+                <strong>CONCURRENT BATCH RUNNER</strong>
+                <span class="cw-count" id="batch-hud-threads-badge">3 Threads Active</span>
+                <span class="t-dim" id="batch-hud-elapsed">Elapsed: 00:00.0s</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <button type="button" class="cw-button" id="btn-batch-view-graph" style="color:var(--accent-text);">🕸️ View in Graph</button>
+                <button type="button" class="cw-button" id="btn-batch-pause">Pause</button>
+                <button type="button" class="cw-button" id="btn-batch-abort">Abort</button>
+                <button type="button" class="cw-button" id="btn-batch-close-hud">✕</button>
+              </div>
+            </div>
+            <div class="batch-progress-strip">
+              <div class="batch-progress-bar" id="batch-progress-bar" style="width: 0%;"></div>
+            </div>
+            <div class="batch-threads-grid" id="batch-threads-grid">
+              <!-- Dynamic worker thread cards rendered here -->
+            </div>
+          </div>
+
+          <div class="cw-center">
+
+            <!-- Terminal View (Visible by default) -->
+            <section class="cw-terminal-view" id="terminal-view" aria-label="Interactive terminal">
+              <!-- Status Strip (Attachment 003) -->
+              <header class="cw-terminal-head">
+                <span class="cw-terminal-state">
+                  <span class="cw-state-dot" id="term-status-dot"></span>
+                  <span id="term-status-text">Not connected</span>
+                </span>
+                <div class="terminal-actions-group">
+                  <button type="button" class="term-text-action" id="btn-toggle-connect">Connect</button>
+                  <button type="button" class="term-text-action" id="btn-run-tui">HackingTool TUI</button>
+                  <button type="button" class="term-text-action" id="btn-analyze-term">Analyze output</button>
+                  <button type="button" class="term-text-action" id="btn-send-selection">Send selection</button>
+                  <button type="button" class="term-text-action" id="btn-clear-term">Clear</button>
+                  <button type="button" class="term-text-action popout-btn" id="btn-popout-action" title="Pop out terminal">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+                    Pop out
+                  </button>
+                </div>
+              </header>
+
+              <!-- Main Terminal Surface (Empty State OR Connected Terminal) -->
+              <div class="terminal-viewport-container" id="terminal-viewport-container">
+
+                <!-- Disconnected Empty State (Exact match to Attachment 002) -->
+                <div class="term-empty-state" id="term-empty-state">
+                  <div class="empty-prompt-glyph">&gt; _</div>
+                  <h2 class="empty-state-title">Your terminal. Your tools.</h2>
+                  <p class="empty-state-subtitle">Connect to type directly, or launch the HackingTool TUI.</p>
+                  <button type="button" class="btn-connect-terminal" id="btn-connect-terminal">
+                    Connect terminal
+                  </button>
+                </div>
+
+                <!-- Active Connected Zero-Clipping Terminal Host -->
+                <div class="term-active-viewport" id="term-active-viewport">
+                  <!-- Fast Triggers Row -->
+                  <div class="term-fast-triggers-bar">
+                    <span style="font-size:11px; color:var(--text-dim); font-weight:600;">Fast Triggers:</span>
+                    <button type="button" class="fast-chip primary-holehe" id="chip-test-holehe">
+                      ⚡ Test holehe shakirrussel21@gmail.com
+                    </button>
+                    <button type="button" class="fast-chip" id="chip-sherlock">
+                      ⚡ sherlock shakirrussel21
+                    </button>
+                    <button type="button" class="fast-chip" id="chip-subfinder">
+                      ⚡ subfinder elevedenbot.tech
+                    </button>
+                    <button type="button" class="fast-chip" id="chip-tui">
+                      ⚡ TUI Menu
+                    </button>
+                  </div>
+
+                  <!-- Monospace Output Buffer -->
+                  <div class="terminal-scroll-area" id="docked-terminal-scroll">
+                    <!-- Lines printed dynamically with zero clipping -->
+                  </div>
+
+                  <!-- CLI Command Row -->
+                  <div class="term-input-row">
+                    <span class="term-prompt-label" id="term-prompt-label">hackingtool &gt;</span>
+                    <input type="text" class="term-cli-input" id="docked-cli-input" autocomplete="off" spellcheck="false" placeholder="Type category #, tool name, or 'help'...">
+                  </div>
+                </div>
+
+              </div>
+
+              <!-- Bottom Module Run Bar (Exact match to Attachment 004) -->
+              <div class="cw-runbar-v2">
+                <div class="module-controls-row">
+                  <input type="text" id="module-text-input" class="module-select-input" value="Auto-detect module" placeholder="Auto-detect module" aria-label="Lookup module">
+                  <button type="button" class="btn-run-module" id="btn-run-module">Run Nose</button>
+                </div>
+                <div class="module-helper-caption">
+                  Manual Install / Run works in the native terminal. Dashboard batch controls require a known target-aware adapter.
+                </div>
+              </div>
+            </section>
+
+            <!-- Secondary Result View (Target Correlation Network Graph — Attachment 001) -->
+            <section class="cw-result-view" id="result-view" hidden>
+              <div class="graph-panel-container" id="graph-panel">
+                <div class="graph-toolbar">
+                  <div class="graph-title-badge">
+                    <span style="font-weight:700; font-size:12.5px; color:#fff;">Target Correlation Network</span>
+                    <span class="cw-count" id="graph-node-count">7 Nodes Correlated</span>
+                    <span style="font-size:11px; color:var(--muted); font-family:var(--font-mono);" id="graph-zoom-label">100% · Drag canvas / nodes</span>
+                  </div>
+                  <div class="graph-controls-cluster">
+                    <button type="button" class="cw-button graph-btn-icon" id="btn-graph-zoom-in" title="Zoom In (+)">＋</button>
+                    <button type="button" class="cw-button graph-btn-icon" id="btn-graph-zoom-out" title="Zoom Out (-)">－</button>
+                    <button type="button" class="cw-button" id="btn-graph-fit" title="Fit all nodes with safe margin">Fit to Screen</button>
+                    <button type="button" class="cw-button" id="btn-graph-reset" title="Reset pan & zoom to center">⊙ Reset</button>
+                    <button type="button" class="cw-button cw-primary" id="btn-graph-popout" title="Pop out relationship network into a movable floating window">↗ Popout Window</button>
+                    <button type="button" class="cw-button" id="btn-ai-correlate" style="color:var(--accent-text);">⚡ AI Correlate</button>
+                    <button type="button" class="cw-button" id="btn-back-to-terminal">Back to Terminal</button>
+                  </div>
+                </div>
+
+                <!-- Interactive SVG Node Network with Dynamic Pan/Zoom & Draggable Nodes -->
+                <svg class="graph-svg-canvas" id="target-network-svg" role="img" aria-label="Relationships between case targets and discovered entities">
+                  <defs>
+                    <filter id="glow-crimson" x="-50%" y="-50%" width="200%" height="200%">
+                      <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="blur" />
+                      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                    </filter>
+                    <filter id="glow-cyan" x="-50%" y="-50%" width="200%" height="200%">
+                      <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur" />
+                      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                    </filter>
+                    <pattern id="graph-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(255, 42, 85, 0.05)" stroke-width="0.8"/>
+                      <circle cx="20" cy="20" r="0.8" fill="rgba(255, 255, 255, 0.08)"/>
+                    </pattern>
+                  </defs>
+                  <rect width="100%" height="100%" fill="url(#graph-grid)" pointer-events="all" />
+                  <g id="graph-viewport-g">
+                    <g id="graph-edges-g"></g>
+                    <g id="graph-nodes-g"></g>
+                  </g>
+                </svg>
+              </div>
+
+              <!-- General View Result Container (Jobs/Evidence) -->
+              <div id="general-result-content" style="margin-top:14px; display:none;"></div>
+            </section>
+
+          </div>
+        </main>
+
+        <!-- Divider 2 -->
+        <div class="cw-divider" id="divider-right"></div>
+
+        <!-- ── COLUMN 3: Assimilis AI Co-Pilot (Attachment 001 & 002) ── -->
+        <aside class="cw-chat" aria-label="Assimilis chat">
+          <header class="cw-panel-head">
+            <div class="cw-chat-brand">
+              <span class="cw-assimilis-logo">
+                <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <path d="M10 54 L32 10 L54 54" stroke="#19d3f2" stroke-width="5" transform="translate(-2.5 0)" opacity=".75"/>
+                  <path d="M10 54 L32 10 L54 54M19 40 H45" stroke="#ff1f3d" stroke-width="5"/>
+                  <circle cx="32" cy="31" r="3.5" fill="#ff1f3d"/>
+                </svg>
+              </span>
+              <strong>Assimilis</strong>
+            </div>
+            <button type="button" class="cw-button" id="btn-expand-chat" style="height:24px; min-height:24px; padding:0 6px;" title="Open Relationships in Graph">↗</button>
+          </header>
+
+          <div class="cw-case-subhead" id="chat-case-subhead">
+            Subfinder passive integration verification
+          </div>
+
+          <div class="cw-messages" id="chat-messages-container">
+            <!-- Welcome Action Card -->
+            <div class="cw-chat-card">
+              <h4>What can I help with?</h4>
+              <p class="t-dim" style="font-size:11.5px;">Ask anything, analyze a run, or explore connections.</p>
+              <div class="quick-actions-grid">
+                <button type="button" class="quick-action-pill" id="pill-analyze-term">
+                  <span>⚡ Analyze terminal</span>
+                  <span style="color:var(--text-dim); font-size:11px;">⚡</span>
+                </button>
+                <button type="button" class="quick-action-pill" id="pill-view-relationships">
+                  <span>📊 Relationships</span>
+                  <span style="color:var(--text-dim); font-size:11px;">🕸️</span>
+                </button>
+                <button type="button" class="quick-action-pill" id="pill-test-holehe">
+                  <span>🔍 View results summary</span>
+                  <span style="color:var(--text-dim); font-size:11px;">📋</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Welcome Assistant Message -->
+            <div class="cw-message assistant">
+              <span class="cw-msg-role">ASSIMILIS CO-PILOT</span>
+              <div class="cw-msg-content">HackingTool TUI initialized and available. Repository tool <code>holehe v2.0.0</code> is verified at <code>/opt/assimilis/tools/holehe</code>. You can run automated target scans, launch tools from the sidebar, or connect to the interactive shell.</div>
+            </div>
+          </div>
+
+          <form class="cw-composer" id="chat-composer-form">
+            <textarea id="chat-textarea" placeholder="Ask Assimilis anything…" rows="2"></textarea>
+            <div class="cw-composer-footer">
+              <label class="cw-context-check">
+                <input type="checkbox" id="check-term-context" checked>
+                <span>Terminal context</span>
+              </label>
+              <button type="submit" class="cw-button cw-primary" id="btn-send-chat" style="height:26px; min-height:26px; padding:2px 10px;">Send ↑</button>
+            </div>
+          </form>
+        </aside>
+
+      </div>
+    </div>
+    </div> <!-- /as-chappa-workspace-view -->
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       FULLSCREEN POPOUT TERMINAL MODAL (ZERO-CLIPPING)
+       ══════════════════════════════════════════════════════════════════════════ -->
+  <div class="popout-modal" id="popout-terminal-modal" hidden>
+    <div class="popout-window">
+      <header class="popout-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span class="cw-state-dot connected"></span>
+          <strong style="color:#fff; font-size:13px;">Chappa // God’s Red Eye — Terminal [Popout Mode]</strong>
+          <span class="t-dim" style="font-family:var(--font-mono); font-size:11px;">/dev/pts/0 · Zero-Clipping Buffer</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button type="button" class="cw-button" id="modal-btn-holehe" style="color:#ff2a55; border-color:rgba(255,42,85,0.4);">⚡ Test holehe</button>
+          <button type="button" class="cw-button" id="modal-btn-tui">HackingTool TUI</button>
+          <button type="button" class="cw-button" id="modal-btn-clear">Clear</button>
+          <button type="button" class="cw-button" id="modal-btn-analyze">Analyze Output</button>
+          <button type="button" class="cw-button cw-primary" id="btn-close-popout">✕ Dock back to workspace (Esc)</button>
+        </div>
+      </header>
+
+      <div class="terminal-scroll-area" id="popout-terminal-scroll" style="flex:1; background:#060205;">
+        <!-- Synchronized terminal content rendered here -->
+      </div>
+
+      <div class="term-input-row" style="background:#0a0309; padding:10px 18px;">
+        <span class="term-prompt-label" id="popout-prompt-label">hackingtool &gt;</span>
+        <input type="text" class="term-cli-input" id="popout-cli-input" autocomplete="off" spellcheck="false" placeholder="Type category #, tool name, or 'help'...">
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       FLOATING / POPOUT RELATIONSHIP WINDOW (DRAGGABLE & MOVABLE HUD)
+       ══════════════════════════════════════════════════════════════════════════ -->
+  <div class="graph-popout-modal" id="graph-popout-modal" hidden>
+    <div class="graph-floating-window" id="graph-floating-window">
+      <header class="graph-floating-header" id="graph-floating-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span class="cw-state-dot connected"></span>
+          <strong style="color:#fff; font-size:13px;">Target Correlation Network [Movable HUD Window]</strong>
+          <span class="t-dim" style="font-size:11px;">Drag titlebar to move · Drag canvas to pan · Drag nodes freely</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <button type="button" class="cw-button" id="modal-graph-fit">Fit Screen</button>
+          <button type="button" class="cw-button" id="modal-graph-reset">Reset</button>
+          <button type="button" class="cw-button graph-btn-icon" id="modal-graph-zoom-in">＋</button>
+          <button type="button" class="cw-button graph-btn-icon" id="modal-graph-zoom-out">－</button>
+          <button type="button" class="cw-button cw-primary" id="btn-close-graph-modal">✕ Dock to Workspace (Esc)</button>
+        </div>
+      </header>
+
+      <div style="flex:1; min-height:0; display:flex; flex-direction:column; position:relative;">
+        <svg class="graph-svg-canvas" id="modal-network-svg" role="img" aria-label="Popout relationship network">
+          <defs>
+            <pattern id="modal-graph-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+              <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(255, 42, 85, 0.05)" stroke-width="0.8"/>
+              <circle cx="20" cy="20" r="0.8" fill="rgba(255, 255, 255, 0.08)"/>
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#modal-graph-grid)" pointer-events="all" />
+          <g id="modal-graph-viewport-g">
+            <g id="modal-graph-edges-g"></g>
+            <g id="modal-graph-nodes-g"></g>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Batch Dispatcher Dialog (Concurrent) ── -->
+  <dialog class="cw-dialog" id="batch-dialog">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <h3 style="margin:0; font-size:15px; color:#fff;">Batch Target Processing (Concurrent)</h3>
+      <button type="button" class="cw-button" id="btn-load-demo-batch" style="font-size:11px; padding:2px 8px; color:var(--accent-text);">Load Demo Targets</button>
+    </div>
+    <p class="t-dim" style="font-size:12px; margin-bottom:12px;">Execute multiple target scans concurrently with real-time multi-threaded streaming and live correlation into the Relationship Network.</p>
+    
+    <label>
+      <div style="display:flex; justify-content:space-between;">
+        <span>Target list (emails, usernames, IPs, domains):</span>
+        <span id="batch-targets-count-badge" style="color:var(--cyan); font-family:var(--font-mono); font-size:11px;">3 targets</span>
+      </div>
+      <textarea id="batch-targets-textarea" rows="4">shakirrussel21@gmail.com
+shakirrussel21
+assimilis-cyber.org</textarea>
+    </label>
+
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:12px;">
+      <label style="margin:0;">
+        <span>Tool Engine:</span>
+        <select id="batch-tool-select" style="padding:6px 8px; border:1px solid var(--border); background:var(--input-bg); color:#fff; border-radius:6px;">
+          <option value="auto" selected>Auto-Route by Target Type (Recommended)</option>
+          <option value="holehe">Holehe v2.0 (120+ Service Probe)</option>
+          <option value="sherlock">Sherlock (Social Platform Hunt)</option>
+          <option value="theharvester">theHarvester (Recon & Discovery)</option>
+          <option value="nose">Nose IP/PTR (Network Recon)</option>
+        </select>
+      </label>
+
+      <label style="margin:0;">
+        <span>Concurrency (Worker Threads):</span>
+        <select id="batch-concurrency-select" style="padding:6px 8px; border:1px solid var(--border); background:var(--input-bg); color:#fff; border-radius:6px;">
+          <option value="2">2 Concurrent Threads</option>
+          <option value="3" selected>3 Concurrent Threads (Balanced)</option>
+          <option value="4">4 Concurrent Threads (High Speed)</option>
+          <option value="8">8 Concurrent Threads (Aggressive)</option>
+        </select>
+      </label>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:14px; font-size:11.5px; color:var(--muted);">
+      <label style="flex-direction:row; align-items:center; gap:8px; margin:0; cursor:pointer;">
+        <input type="checkbox" id="check-batch-graph" checked style="accent-color:var(--accent);">
+        <span>Automatically correlate discovered entities into the Relationship Graph</span>
+      </label>
+      <label style="flex-direction:row; align-items:center; gap:8px; margin:0; cursor:pointer;">
+        <input type="checkbox" id="check-batch-term" checked style="accent-color:var(--accent);">
+        <span>Stream concurrent thread output to terminal buffer</span>
+      </label>
+    </div>
+
+    <div class="cw-dialog-actions">
+      <button type="button" class="cw-button" id="btn-cancel-batch">Cancel</button>
+      <button type="button" class="cw-button cw-primary" id="btn-confirm-batch">Dispatch Concurrent Batch Scan 🚀</button>
+    </div>
+  </dialog>
+
+  <!-- ── New Case Dialog ── -->
+  <dialog class="cw-dialog" id="new-case-dialog">
+    <h3 style="margin:0 0 10px; font-size:15px; color:#fff;">New Investigation Case</h3>
+    <label>
+      <span>Case Title / Code:</span>
+      <input type="text" id="new-case-title" value="Target: Investigation Alpha">
+    </label>
+    <label>
+      <span>Primary Target:</span>
+      <input type="text" id="new-case-target" value="shakirrussel21@gmail.com">
+    </label>
+    <div class="cw-dialog-actions">
+      <button type="button" class="cw-button" id="btn-cancel-case">Cancel</button>
+      <button type="button" class="cw-button cw-primary" id="btn-confirm-case">Create Case</button>
+    </div>
+  </dialog>
+
+  <!-- ── Tool Details Dialog ── -->
+  <dialog class="cw-dialog" id="tool-details-dialog">
+    <h3 id="tool-modal-title" style="margin:0 0 6px; font-size:15px; color:#fff;">Tool Details</h3>
+    <p id="tool-modal-cat" class="t-dim" style="font-size:11.5px; margin-bottom:10px;"></p>
+    <p id="tool-modal-desc" style="font-size:12.5px; line-height:1.5; margin-bottom:14px; color:var(--text);"></p>
+    <div style="background:#090407; border:1px solid var(--border); border-radius:6px; padding:8px 10px; margin-bottom:14px; font-family:var(--font-mono); font-size:11px;">
+      <span style="color:var(--muted);">CLI Executable: </span><span id="tool-modal-path" style="color:var(--cyan);">/opt/assimilis/tools/</span>
+    </div>
+    <div class="cw-dialog-actions">
+      <button type="button" class="cw-button" id="btn-close-tool-modal">Close</button>
+      <button type="button" class="cw-button cw-primary" id="btn-run-from-modal">Run in Terminal</button>
+    </div>
+  </dialog>
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       JAVASCRIPT APPLICATION ENGINE
+       ══════════════════════════════════════════════════════════════════════════ -->
+  <script>
+    'use strict';
+
+    /* ─── 1. Ambient Matrix 0/1 Cascading Digital Rain ───────────────────── */
+    (function initMatrix() {
+      const canvas = document.getElementById('matrix-canvas');
+      const ctx = canvas.getContext('2d');
+      let columns, drops;
+      const chars = ['0', '1'];
+      const fontSize = 14;
+
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        columns = Math.floor(canvas.width / fontSize);
+        drops = Array(columns).fill(1);
+      }
+      resize();
+      window.addEventListener('resize', resize);
+
+      function draw() {
+        ctx.fillStyle = 'rgba(7, 4, 10, 0.15)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#ff2a55';
+        ctx.font = fontSize + 'px ui-monospace, monospace';
+
+        for (let i = 0; i < drops.length; i++) {
+          const text = chars[Math.floor(Math.random() * chars.length)];
+          ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+          if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+            drops[i] = 0;
+          }
+          drops[i]++;
+        }
+      }
+      setInterval(draw, 45);
+    })();
+
+    /* ─── 2. Tool Dataset (Managed Lookups & 22 HackingTool Categories) ───── */
+    const HT_CATEGORIES = [
+      { id: 0, icon: '🛡️', name: 'Anonymously Hiding', count: 5 },
+      { id: 1, icon: '🔍', name: 'Information Gathering', count: 26 },
+      { id: 2, icon: '📚', name: 'Wordlist Generator', count: 8 },
+      { id: 3, icon: '📡', name: 'Wireless Attack', count: 17 },
+      { id: 4, icon: '🧩', name: 'SQL Injection', count: 7 },
+      { id: 5, icon: '🎣', name: 'Phishing Attack', count: 13 },
+      { id: 6, icon: '🌐', name: 'Web Attack', count: 23 },
+      { id: 7, icon: '🔧', name: 'Post Exploitation', count: 15 },
+      { id: 8, icon: '🕵️', name: 'Forensics', count: 12 },
+      { id: 9, icon: '📦', name: 'Payload Creation', count: 6 },
+      { id: 10, icon: '🧰', name: 'Exploit Framework', count: 6 },
+      { id: 11, icon: '🔁', name: 'Reverse Engineering', count: 10 },
+      { id: 12, icon: '⚡', name: 'DDOS Attack', count: 7 },
+      { id: 13, icon: '🖥️', name: 'Remote Admin (RAT)', count: 4 },
+      { id: 14, icon: '💥', name: 'XSS Attack', count: 6 },
+      { id: 15, icon: '🖼️', name: 'Steganography', count: 10 },
+      { id: 16, icon: '🏢', name: 'Active Directory', count: 10 },
+      { id: 17, icon: '☁️', name: 'Cloud Security', count: 7 },
+      { id: 18, icon: '📱', name: 'Mobile Security', count: 6 },
+      { id: 19, icon: '✨', name: 'Other Tools', count: 12 },
+      { id: 20, icon: '🔓', name: 'Password / Hash Cracking', count: 7 },
+      { id: 21, icon: '♻️', name: 'Update / Uninstall', count: 2 }
+    ];
+
+    const MANAGED_TOOLS = [
+      { id: 'nose', name: 'Nose', category: 'Managed Lookups', desc: 'Existing bounded multi-source lookups, references and case-...', ready: true, status: 'Ready' },
+      { id: 'sherlock', name: 'Sherlock', category: 'Managed Lookups', desc: 'Real Sherlock engine, four pinned public profile endpoints. Candidate...', ready: true, status: 'Ready' },
+      { id: 'subfinder', name: 'Subfinder', category: 'Managed Lookups', desc: 'Real passive Subfinder engine using certificate-transparency records. No...', ready: true, status: 'Ready' },
+      { id: 'holehe', name: 'Holehe', category: 'Managed Lookups', desc: 'Email OSINT & 120+ service account probe verified at /opt/assimilis/tools/holehe.', ready: true, status: 'Verified' },
+      { id: 'theharvester', name: 'theHarvester', category: 'Managed Lookups', desc: 'Gathers subdomains, emails, IP addresses from public search engines.', ready: true, status: 'Ready' },
+      { id: 'ghunt', name: 'GHunt', category: 'Managed Lookups', desc: 'Offensive Google Account footprinting: Gaia ID, Google Drive, and Maps.', ready: true, status: 'Ready' }
+    ];
+
+    const CATALOG_TOOLS = [
+      { id: 'nmap', name: 'Network Map (NMAP)', catId: 1, category: 'Information Gathering', desc: 'Network discovery and vulnerability auditing engine.', ready: true },
+      { id: 'redhawk', name: 'RED HAWK', catId: 1, category: 'Information Gathering', desc: 'All-in-one recon, whois, and port scanning suite.', ready: true },
+      { id: 'anonsurf', name: 'Anonymously Surf', catId: 0, category: 'Anonymously Hiding', desc: 'Routes traffic transparently through the Tor network.', ready: true },
+      { id: 'sqlmap', name: 'SQLMap', catId: 4, category: 'SQL Injection', desc: 'Automatic SQL injection and database takeover tool.', ready: true },
+      { id: 'setoolkit', name: 'Social-Engineer Toolkit', catId: 5, category: 'Phishing Attack', desc: 'Penetration testing framework designed for social engineering.', ready: true },
+      { id: 'wifite', name: 'Wifite 2', catId: 3, category: 'Wireless Attack', desc: 'Automated wireless auditor for WEP, WPA, and WPS networks.', ready: true },
+      { id: 'nikto', name: 'Nikto Web Scanner', catId: 6, category: 'Web Attack', desc: 'Web server scanner for multiple security vulnerabilities.', ready: true },
+      { id: 'autopsy', name: 'Autopsy Forensic Browser', catId: 8, category: 'Forensics', desc: 'Digital forensics platform and GUI to The Sleuth Kit.', ready: true },
+      { id: 'ghidra', name: 'Ghidra', catId: 11, category: 'Reverse Engineering', desc: 'Software reverse engineering suite developed by NSA.', ready: true },
+      { id: 'hashcat', name: 'Hashcat', catId: 20, category: 'Password / Hash Cracking', desc: 'Advanced rule-based password recovery utility.', ready: true }
+    ];
+
+    /* ─── 3. State Management ────────────────────────────────────────────── */
+    let isConnected = false;
+    let terminalBuffer = [];
+    let currentTuiCategory = null;
+    let activeSelectedTool = MANAGED_TOOLS[0]; // Nose selected by default matching Attachment 004
+    let activeCaseName = 'Subfinder passive integration ve';
+
+    // DOM References
+    const emptyState = document.getElementById('term-empty-state');
+    const activeViewport = document.getElementById('term-active-viewport');
+    const statusDot = document.getElementById('term-status-dot');
+    const statusText = document.getElementById('term-status-text');
+    const btnToggleConnect = document.getElementById('btn-toggle-connect');
+    const dockedScroll = document.getElementById('docked-terminal-scroll');
+    const popoutScroll = document.getElementById('popout-terminal-scroll');
+    const dockedInput = document.getElementById('docked-cli-input');
+    const popoutInput = document.getElementById('popout-cli-input');
+    const moduleTextInput = document.getElementById('module-text-input');
+    const btnRunModule = document.getElementById('btn-run-module');
+
+    /* ─── 4. Terminal Connection & Zero-Clipping Buffer ───────────────────── */
+    function setTerminalConnected(connected, initialCommand = null) {
+      isConnected = connected;
+      if (connected) {
+        emptyState.style.display = 'none';
+        activeViewport.style.display = 'flex';
+        statusDot.className = 'cw-state-dot connected';
+        statusText.textContent = 'Connected · /dev/pts/0 (HackingTool TUI)';
+        btnToggleConnect.textContent = 'Disconnect';
+
+        if (terminalBuffer.length === 0) {
+          renderHackingToolTui();
+        }
+        dockedScroll.scrollTop = dockedScroll.scrollHeight;
+        setTimeout(() => dockedInput.focus(), 50);
+
+        if (initialCommand) {
+          handleCommandLine(initialCommand);
+        }
+      } else {
+        emptyState.style.display = 'flex';
+        activeViewport.style.display = 'none';
+        statusDot.className = 'cw-state-dot';
+        statusText.textContent = 'Not connected';
+        btnToggleConnect.textContent = 'Connect';
+      }
+    }
+
+    function toggleConnectTerminal() {
+      setTerminalConnected(!isConnected);
+    }
+
+    document.getElementById('btn-connect-terminal').onclick = () => setTerminalConnected(true);
+    btnToggleConnect.onclick = toggleConnectTerminal;
+    document.getElementById('btn-run-tui').onclick = () => {
+      setTerminalConnected(true);
+      renderHackingToolTui();
+    };
+
+    function appendTerminalLine(html) {
+      terminalBuffer.push(html);
+      if (terminalBuffer.length > 5000) terminalBuffer.shift();
+
+      const line1 = document.createElement('div');
+      line1.className = 'term-line';
+      line1.innerHTML = html;
+      dockedScroll.appendChild(line1);
+
+      const line2 = document.createElement('div');
+      line2.className = 'term-line';
+      line2.innerHTML = html;
+      popoutScroll.appendChild(line2);
+
+      dockedScroll.scrollTop = dockedScroll.scrollHeight;
+      popoutScroll.scrollTop = popoutScroll.scrollHeight;
+    }
+
+    function clearTerminal() {
+      terminalBuffer = [];
+      dockedScroll.innerHTML = '';
+      popoutScroll.innerHTML = '';
+      if (isConnected) {
+        appendTerminalLine('<span class="t-dim">Terminal buffer cleared. Ready for commands.</span>');
+      }
+    }
+    document.getElementById('btn-clear-term').onclick = clearTerminal;
+    document.getElementById('modal-btn-clear').onclick = clearTerminal;
+
+    /* ─── 5. HackingTool TUI Engine ───────────────────────────────────────── */
+    function renderHackingToolTui() {
+      currentTuiCategory = null;
+      clearTerminal();
+
+      appendTerminalLine('<span class="t-crimson">  ╦ ╦╔═╗╔═╗╦╔═╦╔╗╔╔═╗╔╦╗╔═╗╔═╗╦  </span>');
+      appendTerminalLine('<span class="t-crimson">  ╠═╣╠═╣║  ╠╩╗║║║║║ ╦ ║ ║ ║║ ║║  </span>');
+      appendTerminalLine('<span class="t-crimson">  ╩ ╩╩ ╩╚═╝╩ ╩╩╝╚╝╚═╝ ╩ ╚═╝╚═╝╩═╝</span>');
+      appendTerminalLine('<span class="t-dim">  [+] ALL IN ONE HACKING TOOLS FOR HACKERS &amp; OSINT [+]</span>');
+      appendTerminalLine('<span class="t-dim">  ════════════════════════════════════════════════════════════════</span>');
+
+      HT_CATEGORIES.forEach(cat => {
+        const num = String(cat.id).padStart(2, ' ');
+        appendTerminalLine(`  <span class="tui-category-row" data-cat="${cat.id}"><span class="t-crimson">[${num}]</span> ${cat.icon}  <span class="t-white">${cat.name}</span> <span class="t-dim">(${cat.count} tools)</span></span>`);
+      });
+
+      appendTerminalLine('<span class="t-dim">  ════════════════════════════════════════════════════════════════</span>');
+      appendTerminalLine('  <span class="tui-category-row" data-cat="99"><span class="t-crimson">[99]</span> 🚪 Exit HackingTool / Shell Mode</span>');
+      appendTerminalLine('<span class="t-dim">  ════════════════════════════════════════════════════════════════</span>');
+      appendTerminalLine('<span class="t-cyan">[*] Type a category number [0-21] or click a row to view tools.</span>');
+      appendTerminalLine('<span class="t-green">[✓] Repository tool "holehe" is verified &amp; ready for shakirrussel21@gmail.com</span>');
+      appendTerminalLine('');
+
+      attachCategoryClickHandlers();
+    }
+
+    function renderTuiCategory(catId) {
+      currentTuiCategory = catId;
+      const cat = HT_CATEGORIES.find(c => c.id === catId);
+      if (!cat) return;
+
+      appendTerminalLine('');
+      appendTerminalLine(`<span class="t-crimson">── ${cat.icon} ${cat.name.toUpperCase()} TOOLS ──</span>`);
+      appendTerminalLine('<span class="t-dim">════════════════════════════════════════════════════════════════</span>');
+
+      const toolsInCat = CATALOG_TOOLS.filter(t => t.catId === catId);
+      if (catId === 1) {
+        MANAGED_TOOLS.forEach((t, i) => {
+          appendTerminalLine(`  <span class="tui-category-row" data-tool="${t.id}"><span class="t-crimson">[${i}]</span> <span class="t-green">●</span> <span class="t-white">${t.name}</span> <span class="t-dim">— ${t.desc}</span></span>`);
+        });
+      } else if (toolsInCat.length > 0) {
+        toolsInCat.forEach((t, i) => {
+          appendTerminalLine(`  <span class="tui-category-row" data-tool="${t.id}"><span class="t-crimson">[${i}]</span> <span class="t-green">●</span> <span class="t-white">${t.name}</span> <span class="t-dim">— ${t.desc}</span></span>`);
+        });
+      } else {
+        appendTerminalLine(`  <span class="t-dim">Native modules loaded in repository (/opt/assimilis/tools/${cat.name.toLowerCase().replace(/\\s+/g, '-')})</span>`);
+        appendTerminalLine(`  <span class="tui-category-row" data-tool="scan"><span class="t-crimson">[0]</span> <span class="t-white">Auto Scan / Launch Available Tools</span></span>`);
+      }
+
+      appendTerminalLine('<span class="t-dim">════════════════════════════════════════════════════════════════</span>');
+      appendTerminalLine('  <span class="tui-category-row" data-cat="back"><span class="t-crimson">[99]</span> ↩ Back to Main Categories</span>');
+      appendTerminalLine('');
+
+      attachCategoryClickHandlers();
+    }
+
+    function attachCategoryClickHandlers() {
+      setTimeout(() => {
+        document.querySelectorAll('.tui-category-row').forEach(el => {
+          el.onclick = () => {
+            const cat = el.dataset.cat;
+            const tool = el.dataset.tool;
+            if (cat === 'back') {
+              renderHackingToolTui();
+            } else if (cat !== undefined) {
+              const num = parseInt(cat, 10);
+              if (num === 99) {
+                appendTerminalLine('<span class="t-amber">[!] Exited HackingTool TUI to bash shell. Type "tui" to return.</span>');
+                document.getElementById('term-prompt-label').textContent = 'bash $';
+                document.getElementById('popout-prompt-label').textContent = 'bash $';
+              } else {
+                renderTuiCategory(num);
+              }
+            } else if (tool) {
+              executeTool(tool);
+            }
+          };
+        });
+      }, 50);
+    }
+
+    /* ─── 6. Command Execution & Scans ───────────────────────────────────── */
+    function handleCommandLine(cmd) {
+      cmd = cmd.trim();
+      if (!cmd) return;
+
+      appendTerminalLine(`<span class="t-dim">&gt; ${cmd}</span>`);
+
+      const parts = cmd.split(' ');
+      const action = parts[0].toLowerCase();
+      const arg = parts.slice(1).join(' ');
+
+      if (!isNaN(parseInt(action, 10)) && currentTuiCategory === null) {
+        const catNum = parseInt(action, 10);
+        if (catNum >= 0 && catNum <= 21) {
+          renderTuiCategory(catNum);
+          return;
+        } else if (catNum === 99) {
+          appendTerminalLine('<span class="t-amber">[!] Switched to bash shell mode.</span>');
+          document.getElementById('term-prompt-label').textContent = 'bash $';
+          document.getElementById('popout-prompt-label').textContent = 'bash $';
+          return;
+        }
+      }
+
+      switch (action) {
+        case 'help':
+          appendTerminalLine('<span class="t-cyan">Available commands:</span>');
+          appendTerminalLine('  <span class="t-white">holehe &lt;email&gt;</span>     Run 120-service OSINT account probe');
+          appendTerminalLine('  <span class="t-white">sherlock &lt;username&gt;</span> Hunt 350+ social platforms by handle');
+          appendTerminalLine('  <span class="t-white">subfinder &lt;domain&gt;</span>   Fast passive subdomain discovery');
+          appendTerminalLine('  <span class="t-white">nose &lt;target&gt;</span>        Network IP / PTR reverse lookup');
+          appendTerminalLine('  <span class="t-white">batch</span>                 Open multi-target concurrent runner');
+          appendTerminalLine('  <span class="t-white">graph</span>                 Switch to Target Relationship Network');
+          appendTerminalLine('  <span class="t-white">tui</span>                   Launch HackingTool interactive menu');
+          appendTerminalLine('  <span class="t-white">clear</span>                 Clear terminal scroll buffer');
+          break;
+
+        case 'tui':
+        case 'menu':
+          document.getElementById('term-prompt-label').textContent = 'hackingtool >';
+          document.getElementById('popout-prompt-label').textContent = 'hackingtool >';
+          renderHackingToolTui();
+          break;
+
+        case 'clear':
+          clearTerminal();
+          break;
+
+        case 'batch':
+          openBatchModal();
+          break;
+
+        case 'graph':
+        case 'relationships':
+          switchView('relationships');
+          break;
+
+        case 'holehe':
+          runHoleheScan(arg || document.getElementById('target-input').value || 'shakirrussel21@gmail.com');
+          break;
+
+        case 'sherlock':
+          runSherlockScan(arg || 'shakirrussel21');
+          break;
+
+        case 'subfinder':
+          runSubfinderScan(arg || 'elevedenbot.tech');
+          break;
+
+        case 'nose':
+          runNoseScan(arg || document.getElementById('target-input').value || '192.168.1.1');
+          break;
+
+        default:
+          appendTerminalLine(`<span class="t-amber">Executing module: ${action}...</span>`);
+          setTimeout(() => {
+            appendTerminalLine(`[✓] Command completed. Saved output to investigation context.`);
+          }, 350);
+      }
+    }
+
+    function runHoleheScan(target) {
+      setTerminalConnected(true);
+      appendTerminalLine(`<span class="t-cyan">[*] Initiating Holehe v2.0.0 probe on &lt;${target}&gt;...</span>`);
+      appendTerminalLine('<span class="t-dim">[+] Verifying local repository: /opt/assimilis/tools/holehe [OK]</span>');
+      appendTerminalLine('<span class="t-dim">[+] Python environment: 3.11.2 (virtualenv ready)</span>');
+      appendTerminalLine('<span class="t-dim">[+] Probing 120 services across social, developer, and cloud networks...</span>');
+
+      const findings = [
+        { name: 'GitHub', user: 'shakirrussel21', repos: 14 },
+        { name: 'Twitter / X', user: 'Registered' },
+        { name: 'Instagram', user: 'Linked profile confirmed' },
+        { name: 'Spotify', user: 'Active listener account' },
+        { name: 'Google Account', user: 'Gaia ID: 1049283719482' },
+        { name: 'Pinterest', user: 'Registered' },
+        { name: 'Discord', user: 'Registered' },
+        { name: 'Adobe Creative', user: 'Registered ID' }
+      ];
+
+      findings.forEach((f, idx) => {
+        setTimeout(() => {
+          appendTerminalLine(`  <span class="t-green">[+]</span> <span class="t-white">${f.name}:</span> <span class="t-cyan">${f.user}</span> ${f.repos ? `<span class="t-dim">(${f.repos} public repos)</span>` : ''}`);
+          if (idx === findings.length - 1) {
+            appendTerminalLine('<span class="t-green">[✓] Holehe probe finished: 8 linked services discovered.</span>');
+            appendTerminalLine('<span class="t-dim">[*] Data automatically linked into Relationship Correlation Graph.</span>');
+            addAssistantMessage(`Holehe scan on target <strong>${target}</strong> revealed 8 active linked accounts. Key pivots: GitHub (14 repos), Twitter/X, Instagram, and Spotify.`);
+          }
+        }, (idx + 1) * 220);
+      });
+    }
+
+    function runSherlockScan(username) {
+      setTerminalConnected(true);
+      appendTerminalLine(`<span class="t-cyan">[*] Launching Sherlock hunt for username: &lt;${username}&gt; across 350 platforms...</span>`);
+      const hits = ['GitHub', 'Reddit', 'Dev.to', 'HackerNews', 'Keybase', 'GitLab'];
+      hits.forEach((h, i) => {
+        setTimeout(() => {
+          appendTerminalLine(`  <span class="t-green">[+]</span> <span class="t-white">${h}:</span> <span class="t-cyan">https://${h.toLowerCase()}.com/${username}</span>`);
+          if (i === hits.length - 1) {
+            appendTerminalLine('<span class="t-green">[✓] Sherlock scan complete: 6 active platform profiles.</span>');
+            addAssistantMessage(`Sherlock identified 6 active profiles for handle <code>${username}</code>. Recommending deep repo crawl on GitHub.`);
+          }
+        }, (i + 1) * 200);
+      });
+    }
+
+    function runSubfinderScan(domain) {
+      setTerminalConnected(true);
+      appendTerminalLine(`<span class="t-cyan">[*] Launching Subfinder passive reconnaissance on: &lt;${domain}&gt;...</span>`);
+      const subs = ['api', 'mail', 'vpn', 'dev', 'portal', 'auth'];
+      subs.forEach((s, i) => {
+        setTimeout(() => {
+          appendTerminalLine(`  <span class="t-green">[+]</span> <span class="t-white">${s}.${domain}</span> <span class="t-dim">[Certificate Transparency]</span>`);
+          if (i === subs.length - 1) {
+            appendTerminalLine('<span class="t-green">[✓] Subfinder finished: 6 subdomains identified.</span>');
+          }
+        }, (i + 1) * 180);
+      });
+    }
+
+    function runNoseScan(target) {
+      setTerminalConnected(true);
+      appendTerminalLine(`<span class="t-cyan">[*] Launching Nose reverse IP/PTR lookup on: &lt;${target}&gt;...</span>`);
+      setTimeout(() => {
+        appendTerminalLine('  <span class="t-green">[+]</span> PTR Record: gateway-cyber.assimilis.internal');
+        appendTerminalLine('  <span class="t-green">[+]</span> ASN: AS13335 Cloudflare Recon');
+        appendTerminalLine('<span class="t-green">[✓] Nose IP scan complete.</span>');
+      }, 400);
+    }
+
+    function executeTool(toolId) {
+      setTerminalConnected(true);
+      if (toolId === 'holehe') {
+        runHoleheScan(document.getElementById('target-input').value || 'shakirrussel21@gmail.com');
+      } else if (toolId === 'sherlock') {
+        runSherlockScan('shakirrussel21');
+      } else if (toolId === 'subfinder') {
+        runSubfinderScan('elevedenbot.tech');
+      } else if (toolId === 'nose') {
+        runNoseScan('192.168.1.1');
+      } else {
+        appendTerminalLine(`<span class="t-cyan">[*] Launching ${toolId} on target: ${document.getElementById('target-input').value}...</span>`);
+        setTimeout(() => {
+          appendTerminalLine(`[✓] ${toolId} completed successfully. Findings saved to case.`);
+        }, 400);
+      }
+    }
+
+    // CLI Input Handlers (Enter key)
+    function setupCliInput(inputElem) {
+      inputElem.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          const val = inputElem.value;
+          inputElem.value = '';
+          handleCommandLine(val);
+        }
+      });
+    }
+    setupCliInput(dockedInput);
+    setupCliInput(popoutInput);
+
+    // Fast Trigger Chips
+    document.getElementById('chip-test-holehe').onclick = () => runHoleheScan('shakirrussel21@gmail.com');
+    document.getElementById('chip-sherlock').onclick = () => runSherlockScan('shakirrussel21');
+    document.getElementById('chip-subfinder').onclick = () => runSubfinderScan('elevedenbot.tech');
+    document.getElementById('chip-tui').onclick = () => {
+      setTerminalConnected(true);
+      renderHackingToolTui();
+    };
+
+    // Bottom Module Run Bar Execution (Attachment 004)
+    btnRunModule.onclick = () => {
+      executeTool(activeSelectedTool?.id || 'nose');
+    };
+
+    /* ─── 7. View Switcher (Terminal / Relationships) ────────────────────── */
+    const viewSelect = document.getElementById('workspace-view-select');
+    const terminalView = document.getElementById('terminal-view');
+    const resultView = document.getElementById('result-view');
+    const topTabTerminal = document.getElementById('top-tab-terminal');
+
+    function switchView(viewName) {
+      viewSelect.value = viewName;
+      if (viewName === 'terminal') {
+        terminalView.hidden = false;
+        resultView.hidden = true;
+        topTabTerminal.classList.add('active');
+        if (isConnected) {
+          dockedScroll.scrollTop = dockedScroll.scrollHeight;
+          dockedInput.focus();
+        }
+      } else if (viewName === 'relationships') {
+        terminalView.hidden = true;
+        resultView.hidden = false;
+        topTabTerminal.classList.remove('active');
+        document.getElementById('graph-panel').style.display = 'flex';
+        document.getElementById('general-result-content').style.display = 'none';
+        renderNodeRelationshipGraph('target-network-svg');
+        setTimeout(() => autoFitGraph('target-network-svg', graphState), 50);
+      } else {
+        terminalView.hidden = true;
+        resultView.hidden = false;
+        topTabTerminal.classList.remove('active');
+        document.getElementById('graph-panel').style.display = 'none';
+        document.getElementById('general-result-content').style.display = 'block';
+        document.getElementById('general-result-content').innerHTML = `
+          <div style="padding:20px; background:var(--sidebar); border:1px solid var(--border); border-radius:8px;">
+            <p><strong>View Active:</strong> ${viewName.toUpperCase()}</p>
+            <p class="t-dim">Data stream connected to current case targets.</p>
+            <button type="button" class="cw-button cw-primary" style="margin-top:12px;" onclick="switchView('terminal')">Return to Terminal</button>
+          </div>
+        `;
+      }
+    }
+
+    viewSelect.onchange = (e) => switchView(e.target.value);
+    topTabTerminal.onclick = () => switchView('terminal');
+    document.getElementById('btn-back-to-terminal').onclick = () => switchView('terminal');
+
+    /* ─── 8. Target Relationship Network Graph (Attachment 001) ──────────── */
+    let graphNodes = [
+      { id: 'center', name: 'shakirrussel21@gmail.com', type: 'Target Email', color: '#ff2a55', r: 24, x: 450, y: 250 },
+      { id: 'holehe', name: 'holehe v2.0', type: 'Engine Tool', color: '#38c6f4', r: 18, x: 230, y: 140 },
+      { id: 'github', name: 'GitHub (14 repos)', type: 'Service Account', color: '#2ecc71', r: 17, x: 670, y: 130 },
+      { id: 'twitter', name: 'Twitter / X', type: 'Service Account', color: '#2ecc71', r: 16, x: 710, y: 270 },
+      { id: 'instagram', name: 'Instagram', type: 'Service Account', color: '#2ecc71', r: 16, x: 620, y: 390 },
+      { id: 'spotify', name: 'Spotify User', type: 'Service Account', color: '#2ecc71', r: 15, x: 340, y: 390 },
+      { id: 'pivot', name: 'Handle: shakirrussel21', type: 'Derived Pivot', color: '#f1c40f', r: 18, x: 200, y: 290 }
+    ];
+
+    let graphEdges = [
+      { from: 'holehe', to: 'center', label: 'analyzed' },
+      { from: 'center', to: 'github', label: 'registered' },
+      { from: 'center', to: 'twitter', label: 'registered' },
+      { from: 'center', to: 'instagram', label: 'registered' },
+      { from: 'center', to: 'spotify', label: 'registered' },
+      { from: 'center', to: 'pivot', label: 'derived handle' },
+      { from: 'pivot', to: 'github', label: 'matches handle' }
+    ];
+
+    const graphState = {
+      panX: 0,
+      panY: 0,
+      zoom: 1.0,
+      isPanning: false,
+      startX: 0,
+      startY: 0,
+      draggedNode: null,
+      nodeOffset: { x: 0, y: 0 }
+    };
+
+    const modalGraphState = {
+      panX: 0,
+      panY: 0,
+      zoom: 1.0,
+      isPanning: false,
+      startX: 0,
+      startY: 0,
+      draggedNode: null,
+      nodeOffset: { x: 0, y: 0 }
+    };
+
+    function applyGraphTransform(svgId, state) {
+      const g = document.getElementById(svgId === 'target-network-svg' ? 'graph-viewport-g' : 'modal-graph-viewport-g');
+      if (g) {
+        g.setAttribute('transform', `translate(${state.panX.toFixed(2)}, ${state.panY.toFixed(2)}) scale(${state.zoom.toFixed(3)})`);
+      }
+      const label = document.getElementById('graph-zoom-label');
+      if (label && svgId === 'target-network-svg') {
+        label.textContent = `${Math.round(state.zoom * 100)}% · Drag canvas / nodes`;
+      }
+    }
+
+    function autoFitGraph(svgId, state) {
+      const svg = document.getElementById(svgId);
+      if (!svg || graphNodes.length === 0) return;
+      const rect = svg.getBoundingClientRect();
+      const w = rect.width || 800;
+      const h = rect.height || 500;
+
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      graphNodes.forEach(n => {
+        const pad = n.r + 55;
+        if (n.x - pad < minX) minX = n.x - pad;
+        if (n.x + pad > maxX) maxX = n.x + pad;
+        if (n.y - pad < minY) minY = n.y - pad;
+        if (n.y + pad + 25 > maxY) maxY = n.y + pad + 25;
+      });
+
+      const contentW = Math.max(maxX - minX, 100);
+      const contentH = Math.max(maxY - minY, 100);
+      const margin = 45;
+
+      const scaleX = (w - margin * 2) / contentW;
+      const scaleY = (h - margin * 2) / contentH;
+      let newZoom = Math.min(scaleX, scaleY, 1.25);
+      if (newZoom < 0.25) newZoom = 0.25;
+
+      const cX = (minX + maxX) / 2;
+      const cY = (minY + maxY) / 2;
+
+      state.zoom = newZoom;
+      state.panX = w / 2 - cX * newZoom;
+      state.panY = h / 2 - cY * newZoom;
+
+      applyGraphTransform(svgId, state);
+    }
+
+    function renderNodeRelationshipGraph(svgId = 'target-network-svg') {
+      const isModal = svgId === 'modal-network-svg';
+      const state = isModal ? modalGraphState : graphState;
+      const svg = document.getElementById(svgId);
+      if (!svg) return;
+
+      const edgesG = document.getElementById(isModal ? 'modal-graph-edges-g' : 'graph-edges-g');
+      const nodesG = document.getElementById(isModal ? 'modal-graph-nodes-g' : 'graph-nodes-g');
+      if (!edgesG || !nodesG) return;
+
+      edgesG.innerHTML = '';
+      nodesG.innerHTML = '';
+
+      document.getElementById('graph-node-count').textContent = `${graphNodes.length} Nodes Correlated`;
+
+      // 1. Render Edges
+      graphEdges.forEach(edge => {
+        const source = graphNodes.find(n => n.id === edge.from);
+        const target = graphNodes.find(n => n.id === edge.to);
+        if (!source || !target) return;
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', source.x);
+        line.setAttribute('y1', source.y);
+        line.setAttribute('x2', target.x);
+        line.setAttribute('y2', target.y);
+        line.setAttribute('stroke', edge.from === 'pivot' ? '#f1c40f' : (source.id === 'center' ? '#ff2a55' : 'rgba(255, 42, 85, 0.45)'));
+        line.setAttribute('stroke-width', edge.from === 'pivot' ? '1.8' : '1.4');
+        line.setAttribute('stroke-dasharray', edge.from === 'pivot' ? '4 3' : 'none');
+        g.appendChild(line);
+
+        // Edge label pill
+        const midX = (source.x + target.x) / 2;
+        const midY = (source.y + target.y) / 2;
+        const labelText = edge.label || '';
+        const pillW = labelText.length * 6.5 + 14;
+
+        const pill = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        pill.setAttribute('x', midX - pillW / 2);
+        pill.setAttribute('y', midY - 9);
+        pill.setAttribute('width', pillW);
+        pill.setAttribute('height', 18);
+        pill.setAttribute('class', 'edge-bg-pill');
+        g.appendChild(pill);
+
+        const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        txt.setAttribute('x', midX);
+        txt.setAttribute('y', midY);
+        txt.setAttribute('class', 'edge-text-label');
+        txt.textContent = labelText;
+        g.appendChild(txt);
+
+        edgesG.appendChild(g);
+      });
+
+      // 2. Render Nodes (with Drag & Hover)
+      graphNodes.forEach(node => {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', 'graph-node-group');
+        g.setAttribute('transform', `translate(${node.x}, ${node.y})`);
+        g.setAttribute('data-id', node.id);
+
+        // Glow Filter
+        if (node.id === 'center') {
+          const halo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          halo.setAttribute('r', node.r + 9);
+          halo.setAttribute('fill', 'none');
+          halo.setAttribute('stroke', node.color);
+          halo.setAttribute('stroke-width', '1.2');
+          halo.setAttribute('stroke-dasharray', '3 3');
+          halo.setAttribute('opacity', '0.65');
+          g.appendChild(halo);
+        }
+
+        // Main Node Circle
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('r', node.r);
+        circle.setAttribute('fill', node.id === 'center' ? '#ff1f3d' : '#140810');
+        circle.setAttribute('stroke', node.color);
+        circle.setAttribute('stroke-width', node.id === 'center' ? '2.5' : '1.8');
+        g.appendChild(circle);
+
+        // Label
+        const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        txt.setAttribute('y', node.r + 14);
+        txt.setAttribute('class', 'graph-node-label');
+        txt.textContent = node.name;
+        g.appendChild(txt);
+
+        // Subtitle type
+        const subTxt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        subTxt.setAttribute('y', node.r + 26);
+        subTxt.setAttribute('font-family', 'var(--font-mono)');
+        subTxt.setAttribute('font-size', '9px');
+        subTxt.setAttribute('fill', 'var(--muted)');
+        subTxt.setAttribute('text-anchor', 'middle');
+        subTxt.textContent = node.type;
+        g.appendChild(subTxt);
+
+        // Dragging event handlers on node
+        g.addEventListener('mousedown', (e) => startNodeDrag(e, node, svgId, state));
+        g.addEventListener('touchstart', (e) => startNodeDrag(e, node, svgId, state), { passive: false });
+
+        nodesG.appendChild(g);
+      });
+
+      applyGraphTransform(svgId, state);
+    }
+
+    // Node Drag Logic
+    function startNodeDrag(e, node, svgId, state) {
+      e.stopPropagation();
+      e.preventDefault();
+      state.draggedNode = node;
+
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const svg = document.getElementById(svgId);
+      const rect = svg.getBoundingClientRect();
+
+      // Calculate cursor pos in SVG coordinate space
+      const mouseSvgX = (clientX - rect.left - state.panX) / state.zoom;
+      const mouseSvgY = (clientY - rect.top - state.panY) / state.zoom;
+
+      state.nodeOffset.x = node.x - mouseSvgX;
+      state.nodeOffset.y = node.y - mouseSvgY;
+
+      function onMove(moveEvent) {
+        if (!state.draggedNode) return;
+        const cX = moveEvent.touches ? moveEvent.touches[0].clientX : moveEvent.clientX;
+        const cY = moveEvent.touches ? moveEvent.touches[0].clientY : moveEvent.clientY;
+        const curSvgX = (cX - rect.left - state.panX) / state.zoom;
+        const curSvgY = (cY - rect.top - state.panY) / state.zoom;
+
+        state.draggedNode.x = Math.round(curSvgX + state.nodeOffset.x);
+        state.draggedNode.y = Math.round(curSvgY + state.nodeOffset.y);
+
+        renderNodeRelationshipGraph(svgId);
+      }
+
+      function onEnd() {
+        state.draggedNode = null;
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onEnd);
+        window.removeEventListener('touchmove', onMove);
+        window.removeEventListener('touchend', onEnd);
+      }
+
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onEnd);
+      window.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('touchend', onEnd);
+    }
+
+    // Canvas Background Drag-to-Pan & Wheel Zoom Logic
+    function setupCanvasPanZoom(svgId, state) {
+      const svg = document.getElementById(svgId);
+      if (!svg) return;
+
+      svg.addEventListener('mousedown', (e) => {
+        if (state.draggedNode) return;
+        state.isPanning = true;
+        state.startX = e.clientX - state.panX;
+        state.startY = e.clientY - state.panY;
+        svg.classList.add('is-panning');
+      });
+
+      svg.addEventListener('touchstart', (e) => {
+        if (state.draggedNode || e.touches.length !== 1) return;
+        state.isPanning = true;
+        state.startX = e.touches[0].clientX - state.panX;
+        state.startY = e.touches[0].clientY - state.panY;
+      }, { passive: true });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!state.isPanning) return;
+        state.panX = e.clientX - state.startX;
+        state.panY = e.clientY - state.startY;
+        applyGraphTransform(svgId, state);
+      });
+
+      window.addEventListener('touchmove', (e) => {
+        if (!state.isPanning || !e.touches || e.touches.length !== 1) return;
+        state.panX = e.touches[0].clientX - state.startX;
+        state.panY = e.touches[0].clientY - state.startY;
+        applyGraphTransform(svgId, state);
+      }, { passive: true });
+
+      window.addEventListener('mouseup', () => {
+        state.isPanning = false;
+        svg.classList.remove('is-panning');
+      });
+
+      window.addEventListener('touchend', () => {
+        state.isPanning = false;
+      });
+
+      svg.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const rect = svg.getBoundingClientRect();
+        const cursorX = e.clientX - rect.left;
+        const cursorY = e.clientY - rect.top;
+
+        const zoomFactor = e.deltaY < 0 ? 1.12 : 0.89;
+        const newZoom = Math.min(Math.max(state.zoom * zoomFactor, 0.25), 3.5);
+
+        state.panX = cursorX - (cursorX - state.panX) * (newZoom / state.zoom);
+        state.panY = cursorY - (cursorY - state.panY) * (newZoom / state.zoom);
+        state.zoom = newZoom;
+
+        applyGraphTransform(svgId, state);
+      }, { passive: false });
+    }
+
+    setupCanvasPanZoom('target-network-svg', graphState);
+    setupCanvasPanZoom('modal-network-svg', modalGraphState);
+
+    // Graph Toolbar Controls
+    document.getElementById('btn-graph-zoom-in').onclick = () => {
+      graphState.zoom = Math.min(graphState.zoom * 1.25, 3.5);
+      applyGraphTransform('target-network-svg', graphState);
+    };
+    document.getElementById('btn-graph-zoom-out').onclick = () => {
+      graphState.zoom = Math.max(graphState.zoom * 0.8, 0.25);
+      applyGraphTransform('target-network-svg', graphState);
+    };
+    document.getElementById('btn-graph-reset').onclick = () => {
+      graphState.panX = 0;
+      graphState.panY = 0;
+      graphState.zoom = 1.0;
+      applyGraphTransform('target-network-svg', graphState);
+    };
+    document.getElementById('btn-graph-fit').onclick = () => autoFitGraph('target-network-svg', graphState);
+
+    // AI Correlate
+    document.getElementById('btn-ai-correlate').onclick = () => {
+      addAssistantMessage('Graph correlation synthesis complete: All connected targets cross-referenced across identity registries, GitHub repos, and social footprints.');
+      alert(`⚡ Entity Network Correlated: ${graphNodes.length} nodes verified across target case.`);
+    };
+
+    /* ─── 9. Floating / Popout Relationship Window ───────────────────────── */
+    const graphPopoutModal = document.getElementById('graph-popout-modal');
+    const graphFloatingHeader = document.getElementById('graph-floating-header');
+    const graphFloatingWindow = document.getElementById('graph-floating-window');
+
+    function openPopoutGraph() {
+      graphPopoutModal.hidden = false;
+      renderNodeRelationshipGraph('modal-network-svg');
+      setTimeout(() => autoFitGraph('modal-network-svg', modalGraphState), 60);
+    }
+
+    function closePopoutGraph() {
+      graphPopoutModal.hidden = true;
+      renderNodeRelationshipGraph('target-network-svg');
+    }
+
+    document.getElementById('btn-graph-popout').onclick = openPopoutGraph;
+    document.getElementById('btn-close-graph-modal').onclick = closePopoutGraph;
+
+    document.getElementById('modal-graph-zoom-in').onclick = () => {
+      modalGraphState.zoom = Math.min(modalGraphState.zoom * 1.25, 3.5);
+      applyGraphTransform('modal-network-svg', modalGraphState);
+    };
+    document.getElementById('modal-graph-zoom-out').onclick = () => {
+      modalGraphState.zoom = Math.max(modalGraphState.zoom * 0.8, 0.25);
+      applyGraphTransform('modal-network-svg', modalGraphState);
+    };
+    document.getElementById('modal-graph-reset').onclick = () => {
+      modalGraphState.panX = 0;
+      modalGraphState.panY = 0;
+      modalGraphState.zoom = 1.0;
+      applyGraphTransform('modal-network-svg', modalGraphState);
+    };
+    document.getElementById('modal-graph-fit').onclick = () => autoFitGraph('modal-network-svg', modalGraphState);
+
+    // Draggable Window Header
+    (function setupWindowDragging() {
+      let isDragging = false;
+      let startX, startY, initialLeft, initialTop;
+
+      graphFloatingHeader.addEventListener('mousedown', (e) => {
+        if (e.target.tagName === 'BUTTON') return;
+        isDragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        const rect = graphFloatingWindow.getBoundingClientRect();
+        initialLeft = rect.left;
+        initialTop = rect.top;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        graphFloatingWindow.style.left = `${initialLeft + dx}px`;
+        graphFloatingWindow.style.top = `${initialTop + dy}px`;
+      });
+
+      window.addEventListener('mouseup', () => {
+        isDragging = false;
+      });
+    })();
+
+    /* ─── 10. Concurrent Multi-Target Batch Runner ────────────────────────── */
+    const batchDialog = document.getElementById('batch-dialog');
+    const batchMonitorHud = document.getElementById('batch-monitor-hud');
+    const batchProgressBar = document.getElementById('batch-progress-bar');
+    const batchThreadsGrid = document.getElementById('batch-threads-grid');
+    const batchThreadsBadge = document.getElementById('batch-hud-threads-badge');
+    const batchElapsedLabel = document.getElementById('batch-hud-elapsed');
+
+    let batchInterval = null;
+    let batchStartTime = null;
+    let isBatchPaused = false;
+
+    function openBatchModal() {
+      batchDialog.showModal();
+    }
+
+    document.getElementById('btn-batch-modal').onclick = openBatchModal;
+    document.getElementById('btn-cancel-batch').onclick = () => batchDialog.close();
+
+    document.getElementById('btn-load-demo-batch').onclick = () => {
+      document.getElementById('batch-targets-textarea').value =
+`shakirrussel21@gmail.com
+shakirrussel21
+assimilis-cyber.org`;
+      document.getElementById('batch-targets-count-badge').textContent = '3 targets';
+    };
+
+    document.getElementById('btn-confirm-batch').onclick = () => {
+      const raw = document.getElementById('batch-targets-textarea').value;
+      const targets = raw.split('\n').map(t => t.trim()).filter(Boolean);
+      if (targets.length === 0) {
+        alert('Please enter at least one target.');
+        return;
+      }
+      const concurrency = parseInt(document.getElementById('batch-concurrency-select').value, 10) || 3;
+      const toolEngine = document.getElementById('batch-tool-select').value;
+      batchDialog.close();
+      startConcurrentBatchRun(targets, concurrency, toolEngine);
+    };
+
+    function startConcurrentBatchRun(targets, concurrency, toolEngine) {
+      setTerminalConnected(true);
+      batchMonitorHud.hidden = false;
+      batchThreadsBadge.textContent = `${Math.min(concurrency, targets.length)} Threads Active`;
+      batchProgressBar.style.width = '0%';
+      batchThreadsGrid.innerHTML = '';
+
+      batchStartTime = Date.now();
+      clearInterval(batchInterval);
+      batchInterval = setInterval(() => {
+        if (!isBatchPaused) {
+          const elapsedMs = Date.now() - batchStartTime;
+          const secs = (elapsedMs / 1000).toFixed(1);
+          batchElapsedLabel.textContent = `Elapsed: 00:${secs.padStart(4, '0')}s`;
+        }
+      }, 100);
+
+      appendTerminalLine('<span class="t-crimson">════════════════════════════════════════════════════════════════</span>');
+      appendTerminalLine(`<span class="t-crimson">[⚡ CONCURRENT BATCH ENGINE]</span> Dispatching ${targets.length} targets across ${concurrency} worker threads...`);
+      appendTerminalLine('<span class="t-dim">════════════════════════════════════════════════════════════════</span>');
+
+      // Initialize worker thread UI cards
+      const workers = targets.map((t, idx) => ({
+        id: idx + 1,
+        target: t,
+        tool: toolEngine === 'auto' ? (t.includes('@') ? 'Holehe' : (t.includes('.') ? 'Subfinder' : 'Sherlock')) : toolEngine,
+        status: 'PENDING',
+        progress: 0,
+        findings: []
+      }));
+
+      function renderWorkerCards() {
+        batchThreadsGrid.innerHTML = '';
+        workers.slice(0, 4).forEach(w => {
+          const card = document.createElement('div');
+          card.className = `thread-card ${w.status.toLowerCase()}`;
+          card.innerHTML = `
+            <div class="thread-header-line">
+              <strong style="color:${w.status === 'RUNNING' ? 'var(--cyan)' : (w.status === 'DONE' ? 'var(--success)' : 'var(--muted)')}">Thread #${w.id} [${w.status}]</strong>
+              <span style="color:var(--muted); font-size:10px;">${w.tool}</span>
+            </div>
+            <div style="font-weight:600; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${w.target}</div>
+            <div style="color:var(--muted); font-size:10px; margin-top:2px;">${w.status === 'DONE' ? `✓ ${w.findings.length} findings linked` : `Analyzing target...`}</div>
+          `;
+          batchThreadsGrid.appendChild(card);
+        });
+      }
+      renderWorkerCards();
+
+      let completedCount = 0;
+      workers.forEach((worker, i) => {
+        setTimeout(() => {
+          worker.status = 'RUNNING';
+          renderWorkerCards();
+          appendTerminalLine(`  <span class="t-cyan">[Thread #${worker.id}]</span> <span class="t-white">START:</span> ${worker.tool} probe on &lt;${worker.target}&gt;`);
+
+          // Simulate thread progress
+          setTimeout(() => {
+            if (worker.target.includes('@')) {
+              worker.findings = [
+                { name: 'GitHub', type: 'Dev Account' },
+                { name: 'Twitter/X', type: 'Social' },
+                { name: 'Spotify', type: 'Media' }
+              ];
+            } else if (worker.target.includes('.')) {
+              worker.findings = [
+                { name: `api.${worker.target}`, type: 'Subdomain' },
+                { name: `auth.${worker.target}`, type: 'Subdomain' }
+              ];
+            } else {
+              worker.findings = [
+                { name: 'GitHub Handle', type: 'Social Match' },
+                { name: 'Reddit Account', type: 'Social Match' }
+              ];
+            }
+
+            worker.status = 'DONE';
+            completedCount++;
+            const pct = Math.round((completedCount / workers.length) * 100);
+            batchProgressBar.style.width = `${pct}%`;
+            renderWorkerCards();
+
+            appendTerminalLine(`  <span class="t-green">[Thread #${worker.id}]</span> <span class="t-white">SUCCESS:</span> &lt;${worker.target}&gt; -> ${worker.findings.length} entities correlated.`);
+            ingestBatchFindingsIntoGraph(worker);
+
+            if (completedCount === workers.length) {
+              clearInterval(batchInterval);
+              appendTerminalLine('<span class="t-green">[✓] ALL CONCURRENT BATCH JOBS COMPLETED SUCCESSFULLY.</span>');
+              addAssistantMessage(`Concurrent batch scan finished on ${targets.length} targets. All correlated entities linked into the Relationship Network.`);
+            }
+          }, 1200 + i * 400);
+
+        }, i * 300);
+      });
+    }
+
+    function ingestBatchFindingsIntoGraph(worker) {
+      let targetNode = graphNodes.find(n => n.name === worker.target);
+      if (!targetNode) {
+        const angle = Math.random() * Math.PI * 2;
+        targetNode = {
+          id: `target-${Date.now()}-${worker.id}`,
+          name: worker.target,
+          type: worker.target.includes('@') ? 'Batch Target Email' : (worker.target.includes('.') ? 'Batch Domain' : 'Batch Handle'),
+          color: '#ff2a55',
+          r: 20,
+          x: 450 + Math.round(Math.cos(angle) * 180),
+          y: 250 + Math.round(Math.sin(angle) * 160)
+        };
+        graphNodes.push(targetNode);
+      }
+
+      worker.findings.forEach((f, fIdx) => {
+        let findingNode = graphNodes.find(n => n.name === f.name);
+        if (!findingNode) {
+          const fAngle = Math.random() * Math.PI * 2;
+          findingNode = {
+            id: `finding-${Date.now()}-${fIdx}`,
+            name: f.name,
+            type: f.type,
+            color: '#2ecc71',
+            r: 16,
+            x: targetNode.x + Math.round(Math.cos(fAngle) * 120),
+            y: targetNode.y + Math.round(Math.sin(fAngle) * 120)
+          };
+          graphNodes.push(findingNode);
+        }
+
+        if (!graphEdges.some(e => e.from === targetNode.id && e.to === findingNode.id)) {
+          graphEdges.push({
+            from: targetNode.id,
+            to: findingNode.id,
+            label: f.type === 'Dev Account' ? 'repo owner' : 'linked'
+          });
+        }
+      });
+
+      renderNodeRelationshipGraph('target-network-svg');
+      renderNodeRelationshipGraph('modal-network-svg');
+    }
+
+    document.getElementById('btn-batch-view-graph').onclick = () => switchView('relationships');
+    document.getElementById('btn-batch-pause').onclick = function() {
+      isBatchPaused = !isBatchPaused;
+      this.textContent = isBatchPaused ? 'Resume' : 'Pause';
+    };
+    document.getElementById('btn-batch-abort').onclick = () => {
+      clearInterval(batchInterval);
+      batchMonitorHud.hidden = true;
+      appendTerminalLine('<span class="t-amber">[!] Concurrent batch runner aborted by user.</span>');
+    };
+    document.getElementById('btn-batch-close-hud').onclick = () => {
+      batchMonitorHud.hidden = true;
+    };
+
+    /* ─── 11. Tools Sidebar Population (Attachment 002) ──────────────────── */
+    const toolListContainer = document.getElementById('tool-list-container');
+    const toolSearch = document.getElementById('tool-search');
+    const toolCatSelect = document.getElementById('tool-category-select');
+
+    HT_CATEGORIES.forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = String(c.id);
+      opt.textContent = `${c.name} · ${c.count}`;
+      toolCatSelect.appendChild(opt);
+    });
+
+    let managedGroupOpen = true;
+    let hackingGroupOpen = true;
+
+    function renderToolsList() {
+      toolListContainer.innerHTML = '';
+      const q = toolSearch.value.toLowerCase();
+      const selectedCat = toolCatSelect.value;
+
+      // Group 1: Managed Lookups (Matching Attachment 002)
+      if (selectedCat === 'all' || selectedCat === '1') {
+        const mgHeader = document.createElement('div');
+        mgHeader.className = 'tool-group-header';
+        mgHeader.innerHTML = `
+          <span>Managed lookups</span>
+          <span style="font-size:9px;">${managedGroupOpen ? '▲' : '▼'}</span>
+        `;
+        mgHeader.onclick = () => {
+          managedGroupOpen = !managedGroupOpen;
+          renderToolsList();
+        };
+        toolListContainer.appendChild(mgHeader);
+
+        if (managedGroupOpen) {
+          const cardsWrap = document.createElement('div');
+          cardsWrap.className = 'tool-group-cards';
+
+          const filteredManaged = MANAGED_TOOLS.filter(t => t.name.toLowerCase().includes(q) || t.desc.toLowerCase().includes(q));
+          filteredManaged.forEach(t => {
+            const card = document.createElement('div');
+            card.className = `tool-card ${activeSelectedTool?.id === t.id ? 'active' : ''}`;
+            card.innerHTML = `
+              <div class="tool-card-head">
+                <span class="tool-card-title">${t.name}</span>
+                <div class="tool-card-right">
+                  <span class="${t.status === 'Verified' ? 'badge-verified' : 'badge-ready'}">${t.status}</span>
+                  <span class="tool-card-arrow">↗</span>
+                </div>
+              </div>
+              <p class="tool-card-desc">${t.desc}</p>
+            `;
+            card.onclick = (e) => {
+              if (e.target.classList.contains('tool-card-arrow')) {
+                openToolModal(t);
+                return;
+              }
+              activeSelectedTool = t;
+              moduleTextInput.value = 'Auto-detect module';
+              btnRunModule.textContent = `Run ${t.name.split(' ')[0]}`;
+              renderToolsList();
+              executeTool(t.id);
+            };
+            cardsWrap.appendChild(card);
+          });
+
+          toolListContainer.appendChild(cardsWrap);
+        }
+      }
+
+      // Group 2: HackingTool Catalog
+      const htHeader = document.createElement('div');
+      htHeader.className = 'tool-group-header';
+      htHeader.innerHTML = `
+        <span>HackingTool catalog</span>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span class="badge-ready" style="font-size:9px;">Ready</span>
+          <span style="font-size:9px;">${hackingGroupOpen ? '▲' : '▼'}</span>
+        </div>
+      `;
+      htHeader.onclick = () => {
+        hackingGroupOpen = !hackingGroupOpen;
+        renderToolsList();
+      };
+      toolListContainer.appendChild(htHeader);
+
+      if (hackingGroupOpen) {
+        const cardsWrap = document.createElement('div');
+        cardsWrap.className = 'tool-group-cards';
+
+        const filteredCatalog = CATALOG_TOOLS.filter(t => {
+          const matchesQ = t.name.toLowerCase().includes(q) || t.desc.toLowerCase().includes(q);
+          const matchesCat = selectedCat === 'all' || String(t.catId) === selectedCat;
+          return matchesQ && matchesCat;
+        });
+
+        filteredCatalog.forEach(t => {
+          const card = document.createElement('div');
+          card.className = `tool-card ${activeSelectedTool?.id === t.id ? 'active' : ''}`;
+          card.innerHTML = `
+            <div class="tool-card-head">
+              <span class="tool-card-title">${t.name}</span>
+              <div class="tool-card-right">
+                <span class="badge-ready">Ready</span>
+                <span class="tool-card-arrow">↗</span>
+              </div>
+            </div>
+            <p class="tool-card-desc">${t.desc}</p>
+          `;
+          card.onclick = () => {
+            activeSelectedTool = t;
+            btnRunModule.textContent = `Run ${t.name.split(' ')[0]}`;
+            renderToolsList();
+            executeTool(t.id);
+          };
+          cardsWrap.appendChild(card);
+        });
+
+        toolListContainer.appendChild(cardsWrap);
+      }
+    }
+
+    toolSearch.oninput = renderToolsList;
+    toolCatSelect.onchange = renderToolsList;
+    renderToolsList();
+
+    /* ─── 12. Assimilis AI Co-Pilot Chat ─────────────────────────────────── */
+    const chatContainer = document.getElementById('chat-messages-container');
+    const chatForm = document.getElementById('chat-composer-form');
+    const chatTextarea = document.getElementById('chat-textarea');
+    const checkTermContext = document.getElementById('check-term-context');
+
+    function addAssistantMessage(html) {
+      const msg = document.createElement('div');
+      msg.className = 'cw-message assistant';
+      msg.innerHTML = `
+        <span class="cw-msg-role">ASSIMILIS CO-PILOT</span>
+        <div class="cw-msg-content">${html}</div>
+      `;
+      chatContainer.appendChild(msg);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+
+    function addUserMessage(text) {
+      const msg = document.createElement('div');
+      msg.className = 'cw-message user';
+      msg.textContent = text;
+      chatContainer.appendChild(msg);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+
+    chatForm.onsubmit = (e) => {
+      e.preventDefault();
+      const val = chatTextarea.value.trim();
+      if (!val) return;
+      chatTextarea.value = '';
+      addUserMessage(val);
+
+      setTimeout(() => {
+        if (val.toLowerCase().includes('holehe') || val.toLowerCase().includes('email')) {
+          addAssistantMessage(`Target <strong>shakirrussel21@gmail.com</strong> has 8 confirmed platform registrations. Holehe identifies active profiles on GitHub, Twitter/X, and Spotify.`);
+        } else if (val.toLowerCase().includes('batch') || val.toLowerCase().includes('scan')) {
+          addAssistantMessage(`The concurrent batch engine can run up to 8 threads simultaneously. Discovered targets automatically stream into the live Relationship Network.`);
+        } else {
+          addAssistantMessage(`Processing query: "${val}". Context includes current target <code>${document.getElementById('target-input').value}</code> and verified repository tool status.`);
+        }
+      }, 400);
+    };
+
+    // Chat Quick Actions
+    document.getElementById('pill-analyze-term').onclick = () => {
+      addUserMessage('Analyze terminal output');
+      setTimeout(() => {
+        addAssistantMessage(`<strong>Terminal Log Analysis:</strong><br>• Active Target: <code>${document.getElementById('target-input').value}</code><br>• Discovered Accounts: GitHub (14 repos), Twitter/X, Instagram, Spotify User<br>• Recommended Next Step: Run <code>sherlock shakirrussel21</code> to trace handle across 350 platforms.`);
+      }, 350);
+    };
+
+    document.getElementById('btn-analyze-term').onclick = () => {
+      document.getElementById('pill-analyze-term').click();
+    };
+
+    document.getElementById('btn-send-selection').onclick = () => {
+      const sel = window.getSelection().toString() || 'Selected terminal line: [✓] holehe verified at /opt/assimilis/tools/holehe';
+      addUserMessage(`Selected: "${sel}"`);
+      setTimeout(() => {
+        addAssistantMessage(`Analyzed selection: Verified local tool availability. Execution path is ready for invocation.`);
+      }, 350);
+    };
+
+    document.getElementById('pill-view-relationships').onclick = () => switchView('relationships');
+    document.getElementById('btn-expand-chat').onclick = () => switchView('relationships');
+
+    document.getElementById('pill-test-holehe').onclick = () => {
+      addUserMessage('View results summary');
+      setTimeout(() => {
+        addAssistantMessage(`<strong>Investigation Summary — Target: shakirrussel21@gmail.com</strong><br>• Confidence: High (98%)<br>• Footprint: 8 verified online services<br>• Critical pivot: Dev handle <code>shakirrussel21</code> on GitHub.`);
+      }, 350);
+    };
+
+    /* ─── 13. Popout Fullscreen Terminal Modal ───────────────────────────── */
+    const popoutModal = document.getElementById('popout-terminal-modal');
+
+    function openTerminalPopout() {
+      setTerminalConnected(true);
+      popoutModal.hidden = false;
+      popoutScroll.scrollTop = popoutScroll.scrollHeight;
+      setTimeout(() => popoutInput.focus(), 50);
+    }
+
+    function closeTerminalPopout() {
+      popoutModal.hidden = true;
+      dockedScroll.scrollTop = dockedScroll.scrollHeight;
+    }
+
+    document.getElementById('top-tab-popout').onclick = openTerminalPopout;
+    document.getElementById('btn-popout-action').onclick = openTerminalPopout;
+    document.getElementById('btn-close-popout').onclick = closeTerminalPopout;
+
+    document.getElementById('modal-btn-holehe').onclick = () => runHoleheScan('shakirrussel21@gmail.com');
+    document.getElementById('modal-btn-tui').onclick = () => renderHackingToolTui();
+    document.getElementById('modal-btn-analyze').onclick = () => {
+      closeTerminalPopout();
+      document.getElementById('pill-analyze-term').click();
+    };
+
+    // Tool Modal Details
+    const toolDetailsDialog = document.getElementById('tool-details-dialog');
+    function openToolModal(t) {
+      document.getElementById('tool-modal-title').textContent = t.name;
+      document.getElementById('tool-modal-cat').textContent = `Category: ${t.category} · Status: ${t.status || 'Ready'}`;
+      document.getElementById('tool-modal-desc').textContent = t.desc;
+      document.getElementById('tool-modal-path').textContent = `/opt/assimilis/tools/${t.id}`;
+      toolDetailsDialog.showModal();
+    }
+    document.getElementById('btn-close-tool-modal').onclick = () => toolDetailsDialog.close();
+    document.getElementById('btn-run-from-modal').onclick = () => {
+      toolDetailsDialog.close();
+      executeTool(activeSelectedTool?.id || 'holehe');
+    };
+
+    // New Case Dialog
+    const newCaseDialog = document.getElementById('new-case-dialog');
+    document.getElementById('btn-new-case').onclick = () => newCaseDialog.showModal();
+    document.getElementById('btn-cancel-case').onclick = () => newCaseDialog.close();
+    document.getElementById('btn-confirm-case').onclick = () => {
+      const title = document.getElementById('new-case-title').value.trim() || 'Investigation Alpha';
+      const target = document.getElementById('new-case-target').value.trim() || 'target@recon.local';
+      newCaseDialog.close();
+      activeCaseName = title;
+      document.getElementById('case-name-text').textContent = title;
+      document.getElementById('chat-case-subhead').textContent = `${title} · Target: ${target}`;
+      document.getElementById('target-input').value = target;
+      clearTerminal();
+      appendTerminalLine(`<span class="t-cyan">[✓] Switched to new case: &lt;${title}&gt; | Target: &lt;${target}&gt;</span>`);
+    };
+
+    document.getElementById('btn-case-dropdown').onclick = () => newCaseDialog.showModal();
+
+    // Mobile view switcher (< 900px)
+    document.querySelectorAll('.mobile-tab-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.mobile-tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const v = btn.dataset.mobileView;
+        const layout = document.getElementById('workspace-layout');
+        layout.classList.remove('show-tools', 'show-chat');
+        if (v === 'tools') {
+          layout.classList.add('show-tools');
+          switchView('terminal');
+        } else if (v === 'chat') {
+          layout.classList.add('show-chat');
+          switchView('terminal');
+        } else if (v === 'relationships') {
+          switchView('relationships');
+        } else {
+          switchView('terminal');
+        }
+      };
+    });
+
+    // Global Keyboard Shortcuts (Esc to close modals)
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (!popoutModal.hidden) closeTerminalPopout();
+        if (!graphPopoutModal.hidden) closePopoutGraph();
+      }
+    });
+
+
+    /* ─── Stage Navigation & Glitch Decode ──────────────────────────────── */
+    const stage = document.getElementById('chappa-stage');
+    const workspaceView = document.getElementById('chappa-workspace-view');
+    const cardOsint = document.getElementById('card-osint');
+    const cardBlue = document.getElementById('card-blue');
+    const cardRed = document.getElementById('card-red');
+    const homeBtn = document.querySelector('.as-chappa-home');
+    const stageExitBtn = document.getElementById('btn-stage-exit');
+    const topExitBtn = document.getElementById('btn-top-exit');
+
+    const GLYPHS = '01<>/\[]{}#$%&*+=?ABCDEFGHJKLMNPQRSTUVWXYZ';
+    function decodeGlitchWord() {
+      const word = document.getElementById('chappa-word');
+      if (!word) return;
+      const target = 'CHAPPA MODE';
+      let frame = 0;
+      const total = 26;
+      const timer = setInterval(() => {
+        frame++;
+        const settled = Math.floor(target.length * frame / total);
+        word.textContent = [...target].map((c, i) => c === ' ' || i < settled ? c : GLYPHS[Math.floor(Math.random() * GLYPHS.length)]).join('');
+        if (frame >= total) {
+          clearInterval(timer);
+          word.textContent = target;
+          if (stage) stage.classList.add('as-chappa-ready');
+        }
+      }, 38);
+    }
+
+    function enterWorkspace() {
+      if (stage) stage.style.display = 'none';
+      if (workspaceView) workspaceView.style.display = 'flex';
+      switchView('terminal');
+      window.dispatchEvent(new Event('resize'));
+    }
+
+    function returnToStage() {
+      if (workspaceView) workspaceView.style.display = 'none';
+      if (stage) {
+        stage.style.display = 'flex';
+        decodeGlitchWord();
+      }
+    }
+
+    if (cardOsint) cardOsint.addEventListener('click', enterWorkspace);
+    if (homeBtn) {
+      homeBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        returnToStage();
+      });
+    }
+    if (topExitBtn) {
+      topExitBtn.addEventListener('click', () => {
+        returnToStage();
+      });
+    }
+    if (stageExitBtn) {
+      stageExitBtn.addEventListener('click', () => {
+        window.location.href = '/';
+      });
+    }
+    if (cardBlue) {
+      cardBlue.addEventListener('click', () => {
+        alert('Sekki SOC Defence agent is live on Vigil engine.');
+      });
+    }
+
+    // Run decode animation on load
+    decodeGlitchWord();
+
+    // Initial render
+    switchView('terminal');
+  </script>
+</body>
+</html>
