@@ -14,6 +14,8 @@
   window._botName = 'Assimilis';
 
   function applyBrandIdentity() {
+    window._botName = 'Assimilis';
+
     // Document title
     if (!document.title || document.title === 'Hermes' || document.title.includes('Hermes')) {
       document.title = 'Assimilis';
@@ -26,6 +28,29 @@
       const hasActiveSession = typeof S !== 'undefined' && S && S.session && S.session.title;
       if (!hasActiveSession) {
         titleEl.textContent = 'Assimilis';
+      }
+    }
+
+    // Message input placeholder
+    const msg = document.getElementById('msg');
+    if (msg && (!msg.placeholder || msg.placeholder.includes('Hermes') || msg.placeholder === 'Message …')) {
+      msg.placeholder = 'Message Assimilis…';
+    }
+
+    // Sidebar header / logo
+    const sidebarH1 = document.querySelector('.sidebar-header h1');
+    if (sidebarH1 && (sidebarH1.textContent === 'Hermes' || !sidebarH1.textContent.trim())) {
+      sidebarH1.textContent = 'Assimilis';
+    }
+    const logo = document.querySelector('.sidebar-header .logo');
+    if (logo && logo.textContent === 'H') {
+      logo.textContent = 'A';
+    }
+    const topbarTitle = document.getElementById('topbarTitle');
+    if (topbarTitle && (topbarTitle.textContent === 'Hermes' || !topbarTitle.textContent.trim())) {
+      const hasActiveSession = typeof S !== 'undefined' && S && S.session && S.session.title;
+      if (!hasActiveSession) {
+        topbarTitle.textContent = 'Assimilis';
       }
     }
 
@@ -434,7 +459,7 @@
     initNavigationLabels();
     initToolNavigation();
 
-    // Hook mutation observer or periodic sync for titlebar consistency
+    // Hook mutation observer for branding consistency
     const observer = new MutationObserver(function() {
       applyBrandIdentity();
     });
@@ -442,6 +467,10 @@
     const titleEl = document.getElementById('appTitlebarTitle');
     if (titleEl) {
       observer.observe(titleEl, { childList: true, characterData: true, subtree: true });
+    }
+    const msg = document.getElementById('msg');
+    if (msg) {
+      observer.observe(msg, { attributes: true, attributeFilter: ['placeholder'] });
     }
   }
 

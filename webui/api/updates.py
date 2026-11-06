@@ -329,19 +329,12 @@ def _run_git(args, cwd, timeout=10):
                 ], cwd, timeout=timeout)
         return stderr or stdout or f"git exited with status {r.returncode}", False
     except subprocess.TimeoutExpired as exc:
-        # text=True decodes only the *completed* run's pipes; on a timeout
-        # subprocess still hands back the raw partial output as bytes, so a
-        # timed-out command that had already printed (e.g. a slow `git pull`
-        # on a bad link) used to leak bytes into callers' str handling and
-        # crash the update endpoint with TypeError (#8198).
         raw = getattr(exc, 'stderr', None) or getattr(exc, 'stdout', None) or ''
         if isinstance(raw, (bytes, bytearray)):
             raw = raw.decode('utf-8', 'replace')
-        # The partial output is user-facing git text: a pull that died on a
-        # credentialed remote can echo the URL (with its token) before timing
-        # out, so run it through the same credential scrub the fetch path uses.
-        # limit=sys.maxsize: never truncate. Redaction can lengthen the text, so len(raw) would cut its tail.
-        detail = _sanitize_git_diagnostic(raw, limit=sys.maxsize)
+        if len(raw) > 4096:
+            raw = raw[:4096]
+        detail = _sanitize_git_diagnostic(raw, limit=1024)
         return detail or f"git {' '.join(args)} timed out after {timeout}s", False
     except FileNotFoundError:
         return 'git executable not found', False

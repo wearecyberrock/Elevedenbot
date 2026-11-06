@@ -563,6 +563,10 @@ def sanitize_git_diagnostic(
     if not output:
         return ""
     sanitized = str(output)
+    # Bound the scanned text to prevent catastrophic regex processing on giant outputs
+    max_scan = max(limit * 2, 8192) if limit < sys.maxsize else 16384
+    if len(sanitized) > max_scan:
+        sanitized = sanitized[:max_scan]
     for path in sorted((str(value) for value in sensitive_paths if value), key=len, reverse=True):
         sanitized = sanitized.replace(path, "<redacted-path>")
         try:

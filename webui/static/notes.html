@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assimilis Notes — OneNote Hierarchy, Google Docs Ribbon & Obsidian Web</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <!-- KaTeX for high-fidelity offline mathematics -->
+  <link rel="stylesheet" href="vendor/katex/0.16.22/katex.min.css">
+  <script src="vendor/katex/0.16.22/katex.min.js"></script>
+  <!-- Master Stylesheet -->
+  <link rel="stylesheet" href="assimilis-notes.css?v=2.5.1">
+</head>
+<body>
+  <div id="app">
+    <!-- 1. TOP GLOBAL HEADER -->
+    <header class="notes-header">
+      <div class="header-left">
+        <a href="/assimilis/" class="brand-badge" title="Go to Assimilis Hub">
+          <div class="crest">A</div>
+          <span>Assimilis Notes</span>
+        </a>
+        <div class="breadcrumbs" id="breadcrumbs">
+          <!-- Injected dynamically -->
+        </div>
+      </div>
+
+      <!-- CENTER VIEWPORT MODE CONTROLS -->
+      <div class="header-center">
+        <button class="mode-btn active" id="modeBtn-page" onclick="AssimilisNotes.setMode('page')">
+          <span>📖</span> Page Mode
+        </button>
+        <button class="mode-btn" id="modeBtn-infinite" onclick="AssimilisNotes.setMode('infinite')">
+          <span>🌐</span> Infinite Canvas
+        </button>
+        <button class="mode-btn" id="modeBtn-ink" onclick="AssimilisNotes.toggleInk()">
+          <span>✏️</span> Ink / Stylus
+        </button>
+      </div>
+
+      <!-- HEADER RIGHT ACTIONS -->
+      <div class="header-right">
+        <div class="sync-pill" id="syncStatus">
+          <span class="pulse-dot"></span> Synced & Local-Ready
+        </div>
+        <button class="action-icon-btn" title="Open Obsidian Knowledge Graph Web" onclick="AssimilisNotes.openGraphModal()">
+          <span>🕸️</span>
+        </button>
+        <button class="action-icon-btn" id="copilotToggleBtn" title="Toggle AI Copilot & Planner" onclick="AssimilisNotes.toggleCopilot()">
+          <span>🤖</span>
+        </button>
+        <a href="/chappa" class="action-icon-btn" title="Open Chappa Cyber Terminal" style="text-decoration:none;">
+          <span>🛡️</span>
+        </a>
+        <a href="/assimilis/" class="action-icon-btn" title="Assimilis Hub" style="text-decoration:none;">
+          <span>🏠</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- 2. GOOGLE DOCS-STYLE MENU BAR & ACTION RIBBON -->
+    <div class="docs-header-bar">
+      <!-- TOP MENU ROW (File, Edit, View, Insert, Format, Tools, Copilot) -->
+      <div class="docs-menu-row">
+        <!-- FILE MENU -->
+        <div class="menu-item" id="menu-file">
+          <button class="menu-trigger-btn" onclick="AssimilisNotes.toggleMenu('menu-file')">File</button>
+          <div class="menu-dropdown">
+            <div class="menu-option" onclick="AssimilisNotes.createNewPage()"><span>+ New Page</span><span class="shortcut">Ctrl+N</span></div>
+            <div class="menu-option" onclick="AssimilisNotes.createNewBook()"><span>+ New Notebook</span></div>
+            <div class="menu-divider"></div>
+            <div class="menu-option" onclick="AssimilisNotes.exportNote('markdown')"><span>Export Markdown</span></div>
+            <div class="menu-option" onclick="AssimilisNotes.exportNote('html')"><span>Export HTML</span></div>
+          </div>
+        </div>
+
+        <!-- EDIT MENU -->
+        <div class="menu-item" id="menu-edit">
+          <button class="menu-trigger-btn" onclick="AssimilisNotes.toggleMenu('menu-edit')">Edit</button>
+          <div class="menu-dropdown">
+            <div class="menu-option" onclick="document.execCommand('undo')"><span>Undo</span><span class="shortcut">Ctrl+Z</span></div>
+            <div class="menu-option" onclick="document.execCommand('redo')"><span>Redo</span><span class="shortcut">Ctrl+Y</span></div>
+            <div class="menu-divider"></div>
+            <div class="menu-option" onclick="AssimilisNotes.focusSearch()"><span>Find & Filter</span><span class="shortcut">Ctrl+F</span></div>
+          </div>
+        </div>
+
+        <!-- VIEW MENU -->
+        <div class="menu-item" id="menu-view">
+          <button class="menu-trigger-btn" onclick="AssimilisNotes.toggleMenu('menu-view')">View</button>
+          <div class="menu-dropdown">
+            <div class="menu-option" onclick="AssimilisNotes.toggleSidebar()"><span>Toggle Notebooks Sidebar</span><span class="shortcut">Ctrl+B</span></div>
+            <div class="menu-option" onclick="AssimilisNotes.togglePagesColumn()"><span>Toggle Pages List</span></div>
+            <div class="menu-divider"></div>
+            <div class="menu-option" onclick="AssimilisNotes.setMode('page')"><span>Page Layout</span></div>
+            <div class="menu-option" onclick="AssimilisNotes.setMode('infinite')"><span>Infinite Canvas</span></div>
+            <div class="menu-option" onclick="AssimilisNotes.openGraphModal()"><span>🕸️ Knowledge Graph View</span></div>
+          </div>
+        </div>
+
+        <!-- INSERT MENU (NESTED SUBMENUS) -->
+        <div class="menu-item" id="menu-insert">
+          <button class="menu-trigger-btn" onclick="AssimilisNotes.toggleMenu('menu-insert')">Insert</button>
+          <div class="menu-dropdown">
+            <!-- MATH SUBMENU -->
+            <div class="menu-option menu-has-sub">
+              <span>🧮 Mathematics</span><span>▶</span>
+              <div class="menu-dropdown-sub">
+                <div class="menu-option" onclick="AssimilisNotes.insertEquationBlock()"><span>Equation (KaTeX)</span></div>
+                <div class="menu-option" onclick="AssimilisNotes.insert2DGraph()"><span>Reactive 2D Graph</span></div>
+                <div class="menu-option" onclick="AssimilisNotes.insert3DPlot()"><span>3D Multivariable Surface</span></div>
+                <div class="menu-option" onclick="AssimilisNotes.insertMatrixStudio()"><span>Dynamic Matrix Studio</span></div>
+              </div>
+            </div>
+
+            <!-- CODE & LEARN SUBMENU -->
+            <div class="menu-option menu-has-sub">
+              <span>💻 Code & Learning</span><span>▶</span>
+              <div class="menu-dropdown-sub">
+                <div class="menu-option" onclick="AssimilisNotes.insertCodeStudio()"><span>Socratic Python Studio</span></div>
+                <div class="menu-option" onclick="AssimilisNotes.insertLearnTable()"><span>Master Learn Table</span></div>
+              </div>
+            </div>
+
+            <!-- MEDIA SUBMENU -->
+            <div class="menu-option menu-has-sub">
+              <span>📎 Media & Attachments</span><span>▶</span>
+              <div class="menu-dropdown-sub">
+                <div class="menu-option" onclick="AssimilisNotes.triggerImageUpload()"><span>Upload / Paste Image</span></div>
+                <div class="menu-option" onclick="AssimilisNotes.insertAudioRecorder()"><span>🎙️ Audio Voice Note</span></div>
+                <div class="menu-option" onclick="AssimilisNotes.insertVideoWidget()"><span>📹 Video Player / Scanner</span></div>
+              </div>
+            </div>
+
+            <!-- REFERENCE SUBMENU -->
+            <div class="menu-option menu-has-sub">
+              <span>🕸️ Node Referral</span><span>▶</span>
+              <div class="menu-dropdown-sub">
+                <div class="menu-option" onclick="AssimilisNotes.openRefPicker()"><span>Link to Page (@ref)</span></div>
+                <div class="menu-option" onclick="AssimilisNotes.openRefPicker()"><span>Semantic Relationship (1:1, 1:N)</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- FORMAT MENU -->
+        <div class="menu-item" id="menu-format">
+          <button class="menu-trigger-btn" onclick="AssimilisNotes.toggleMenu('menu-format')">Format</button>
+          <div class="menu-dropdown">
+            <div class="menu-option" onclick="AssimilisNotes.applyFormat('bold')"><span>Bold</span><span class="shortcut">Ctrl+B</span></div>
+            <div class="menu-option" onclick="AssimilisNotes.applyFormat('italic')"><span>Italic</span><span class="shortcut">Ctrl+I</span></div>
+            <div class="menu-option" onclick="AssimilisNotes.applyFormat('underline')"><span>Underline</span><span class="shortcut">Ctrl+U</span></div>
+            <div class="menu-option" onclick="AssimilisNotes.applyFormat('strikeThrough')"><span>Strikethrough</span></div>
+            <div class="menu-divider"></div>
+            <div class="menu-option" onclick="AssimilisNotes.applyFormat('insertUnorderedList')"><span>Bulleted List</span></div>
+            <div class="menu-option" onclick="AssimilisNotes.applyFormat('insertOrderedList')"><span>Numbered List</span></div>
+          </div>
+        </div>
+
+        <!-- TOOLS MENU -->
+        <div class="menu-item" id="menu-tools">
+          <button class="menu-trigger-btn" onclick="AssimilisNotes.toggleMenu('menu-tools')">Tools</button>
+          <div class="menu-dropdown">
+            <div class="menu-option" onclick="AssimilisNotes.scanAndPlan()"><span>📋 Scan Note & Make Study Plan</span></div>
+            <div class="menu-option" onclick="AssimilisNotes.generateQuiz()"><span>❓ Build Practice Quiz</span></div>
+            <div class="menu-option" onclick="AssimilisNotes.openAltStudio()"><span>✍️ Creative Alt Wording</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ACTION RIBBON TOOLBAR (Google Docs / Word Style) -->
+      <div class="docs-action-ribbon" id="docsActionRibbon">
+        <button class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="Toggle Notebooks Sidebar (Ctrl+B)" onclick="AssimilisNotes.toggleSidebar()">
+          <span>◀</span>
+        </button>
+
+        <div class="ribbon-group">
+          <button class="ribbon-btn" title="Undo (Ctrl+Z)" onclick="document.execCommand('undo')">↩</button>
+          <button class="ribbon-btn" title="Redo (Ctrl+Y)" onclick="document.execCommand('redo')">↪</button>
+          <button class="ribbon-btn" title="Print Document" onclick="window.print()">🖨️</button>
+        </div>
+
+        <div class="ribbon-group">
+          <select class="ribbon-select" id="ribbonStyleSelect" title="Text Style" onchange="AssimilisNotes.applyStyle(this.value)">
+            <option value="p">Normal text</option>
+            <option value="h1">Title (H1)</option>
+            <option value="h2">Subtitle (H2)</option>
+            <option value="h3">Heading 1</option>
+            <option value="h4">Heading 2</option>
+            <option value="blockquote">Quote</option>
+          </select>
+
+          <select class="ribbon-select" id="ribbonFontSelect" title="Font Family" onchange="AssimilisNotes.applyFont(this.value)">
+            <option value="editorial">Charter / Serif</option>
+            <option value="ui">Sans-Serif (System)</option>
+            <option value="arial">Arial</option>
+            <option value="roboto">Roboto</option>
+            <option value="times">Times New Roman</option>
+            <option value="georgia">Georgia</option>
+            <option value="mono">JetBrains Mono</option>
+          </select>
+
+          <select class="ribbon-select ribbon-size-select" id="ribbonFontSizeSelect" title="Font Size" onchange="AssimilisNotes.applyFontSize(this.value)">
+            <option value="1">9 pt</option>
+            <option value="2">10 pt</option>
+            <option value="3" selected>11 pt</option>
+            <option value="4">12 pt</option>
+            <option value="5">14 pt</option>
+            <option value="6">18 pt</option>
+            <option value="7">24 pt</option>
+          </select>
+        </div>
+
+        <div class="ribbon-group">
+          <button class="ribbon-btn" title="Bold (Ctrl+B)" onclick="AssimilisNotes.applyFormat('bold')"><strong>B</strong></button>
+          <button class="ribbon-btn" title="Italic (Ctrl+I)" onclick="AssimilisNotes.applyFormat('italic')"><em>I</em></button>
+          <button class="ribbon-btn" title="Underline (Ctrl+U)" onclick="AssimilisNotes.applyFormat('underline')"><u>U</u></button>
+          <button class="ribbon-btn" title="Strikethrough" onclick="AssimilisNotes.applyFormat('strikeThrough')"><s>S</s></button>
+          
+          <!-- COLOR PICKERS -->
+          <label class="ribbon-color-wrap" title="Text Color">
+            <span style="font-weight:700;border-bottom:3px solid #ff1f43;padding-bottom:1px;">A</span>
+            <input type="color" class="ribbon-hidden-color" value="#ff1f43" onchange="AssimilisNotes.applyColor(this.value)" />
+          </label>
+          <label class="ribbon-color-wrap" title="Highlight Color">
+            <span style="background:rgba(25,211,242,0.3);padding:1px 3px;border-radius:2px;">🖍️</span>
+            <input type="color" class="ribbon-hidden-color" value="#19d3f2" onchange="AssimilisNotes.applyHighlight(this.value)" />
+          </label>
+        </div>
+
+        <div class="ribbon-group">
+          <button class="ribbon-btn" title="Align Left" onclick="AssimilisNotes.applyFormat('justifyLeft')">⇤</button>
+          <button class="ribbon-btn" title="Align Center" onclick="AssimilisNotes.applyFormat('justifyCenter')">≡</button>
+          <button class="ribbon-btn" title="Align Right" onclick="AssimilisNotes.applyFormat('justifyRight')">⇥</button>
+          <button class="ribbon-btn" title="Justify" onclick="AssimilisNotes.applyFormat('justifyFull')">⇕</button>
+        </div>
+
+        <div class="ribbon-group">
+          <button class="ribbon-btn" title="Checklist" onclick="AssimilisNotes.applyChecklist()">☑️</button>
+          <button class="ribbon-btn" title="Bulleted List" onclick="AssimilisNotes.applyFormat('insertUnorderedList')">•≡</button>
+          <button class="ribbon-btn" title="Numbered List" onclick="AssimilisNotes.applyFormat('insertOrderedList')">1≡</button>
+          <button class="ribbon-btn" title="Decrease Indent" onclick="AssimilisNotes.applyFormat('outdent')">⇤-</button>
+          <button class="ribbon-btn" title="Increase Indent" onclick="AssimilisNotes.applyFormat('indent')">-⇥</button>
+          <button class="ribbon-btn" title="Clear Formatting" onclick="AssimilisNotes.clearFormatting()">T̸</button>
+        </div>
+
+        <!-- COMPACT INSERT TOOLS DROPDOWN (Zero-Clipping Ribbon) -->
+        <div class="ribbon-group" style="border-right:none;position:relative;">
+          <div class="ribbon-dropdown-wrap" id="ribbonInsertDropdown">
+            <button class="ribbon-pill-btn highlight" id="btnInsertDropdown" onclick="AssimilisNotes.toggleInsertDropdown(event)" title="Insert Math, Graphs, Code, Table, Media or Cross-Links">
+              <span style="font-weight:700;">+ Insert Block ▾</span>
+            </button>
+            <div class="ribbon-dropdown-menu" id="ribbonInsertMenu">
+              <div class="ribbon-menu-section-label">MATH & COMPUTATION</div>
+              <div class="ribbon-dropdown-item" onclick="AssimilisNotes.insertEquationBlock();AssimilisNotes.closeInsertDropdown();">
+                <span>🧮 Math Equation (KaTeX)</span>
+              </div>
+              <div class="ribbon-dropdown-item" onclick="AssimilisNotes.insert2DGraph();AssimilisNotes.closeInsertDropdown();">
+                <span>📈 Reactive 2D Math Graph</span>
+              </div>
+              <div class="ribbon-dropdown-item" onclick="AssimilisNotes.insert3DPlot();AssimilisNotes.closeInsertDropdown();">
+                <span>🌐 3D Multivariable Surface</span>
+              </div>
+              <div class="ribbon-dropdown-item" onclick="AssimilisNotes.insertMatrixStudio();AssimilisNotes.closeInsertDropdown();">
+                <span>🌀 Dynamic Matrix Studio</span>
+              </div>
+              <div class="ribbon-dropdown-divider"></div>
+              <div class="ribbon-menu-section-label">CODE & KNOWLEDGE</div>
+              <div class="ribbon-dropdown-item" onclick="AssimilisNotes.insertCodeStudio();AssimilisNotes.closeInsertDropdown();">
+                <span>💻 Socratic Python Studio</span>
+              </div>
+              <div class="ribbon-dropdown-item" onclick="AssimilisNotes.insertLearnTable();AssimilisNotes.closeInsertDropdown();">
+                <span>📋 Master Learn Table</span>
+              </div>
+              <div class="ribbon-dropdown-divider"></div>
+              <div class="ribbon-menu-section-label">MEDIA ATTACHMENTS</div>
+              <div class="ribbon-dropdown-item" onclick="AssimilisNotes.insertAudioRecorder();AssimilisNotes.closeInsertDropdown();">
+                <span>🎙️ Audio Voice Note</span>
+              </div>
+              <div class="ribbon-dropdown-item" onclick="AssimilisNotes.insertVideoWidget();AssimilisNotes.closeInsertDropdown();">
+                <span>📹 Video Scanner / Player</span>
+              </div>
+              <div class="ribbon-dropdown-divider"></div>
+              <div class="ribbon-menu-section-label">CROSS-REFERENCE & OBSIDIAN GRAPH</div>
+              <div class="ribbon-dropdown-item" onclick="AssimilisNotes.openRefPicker();AssimilisNotes.closeInsertDropdown();">
+                <span style="color:var(--accent-cyan);">📌 Link to Note (@ref)</span>
+              </div>
+              <div class="ribbon-dropdown-item" onclick="AssimilisNotes.openGraphModal();AssimilisNotes.closeInsertDropdown();">
+                <span style="color:var(--accent-purple);">🌌 Obsidian Knowledge Galaxy</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- FAST COMPACT SHORTCUTS -->
+          <button class="ribbon-pill-btn" onclick="AssimilisNotes.insertEquationBlock()" title="Quick Math">+ 🧮 Math</button>
+          <button class="ribbon-pill-btn" onclick="AssimilisNotes.insert2DGraph()" title="Quick Graph">+ 📈 Graph</button>
+          <button class="ribbon-pill-btn" onclick="AssimilisNotes.openRefPicker()" title="Refer Knowledge Node" style="color:var(--accent-cyan);border-color:rgba(25,211,242,0.4);">+ 📌 Refer</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. MAIN BODY WORKSPACE (Resizable & Collapsible Panels) -->
+    <div class="notes-workspace" id="notesWorkspace">
+      <!-- LEFT ONENOTE HIERARCHY SIDEBAR -->
+      <aside class="notes-sidebar" id="notesSidebar">
+        <div class="sidebar-library-box">
+          <select class="library-select" id="librarySelect">
+            <!-- Injected dynamically -->
+          </select>
+        </div>
+        <div class="sidebar-scrollable" id="sidebarContent">
+          <!-- Injected dynamically -->
+        </div>
+      </aside>
+
+      <!-- RESIZER 1 (Between Sidebar & Pages) -->
+      <div class="panel-resizer" id="resizer1"></div>
+
+      <!-- PAGES COLUMN -->
+      <section class="pages-column" id="pagesColumn">
+        <div class="pages-col-header">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <span style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;">Pages</span>
+            <button class="sidebar-collapse-btn" title="Toggle Pages" onclick="AssimilisNotes.togglePagesColumn()">◀</button>
+          </div>
+          <input type="text" class="pages-search" id="pagesSearchInput" placeholder="Filter pages... (Ctrl+K)" />
+          <button class="new-page-btn" id="newPageBtn">
+            <span>+</span> New Page
+          </button>
+        </div>
+        <div class="pages-list" id="pagesList">
+          <!-- Injected dynamically -->
+        </div>
+      </section>
+
+      <!-- RESIZER 2 (Between Pages & Canvas) -->
+      <div class="panel-resizer" id="resizer2"></div>
+
+      <!-- MAIN CANVAS CONTAINER -->
+      <main class="notes-main-canvas" id="mainCanvasArea">
+        <!-- 1. PAGE MODE VIEWPORT (Word / Docs Document) -->
+        <div class="page-viewport" id="pageViewport" onclick="AssimilisNotes.handlePageViewportClick(event)">
+          <div id="docContainer" style="width:100%;display:flex;justify-content:center;">
+            <!-- Document rendered dynamically -->
+          </div>
+        </div>
+
+        <!-- 2. INFINITE CANVAS VIEWPORT -->
+        <div class="infinite-canvas-viewport" id="infiniteCanvasViewport" onmousedown="AssimilisNotes.handleCanvasMouseDown(event)">
+          <!-- FLOATING FLOWCHART & LOGIC TOOLBAR -->
+          <div class="infinite-flow-toolbar" id="infiniteFlowToolbar">
+            <div class="flow-tool-group">
+              <span class="flow-tool-label">Nodes:</span>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('card')" title="Add Rich Spatial Note Card">+ 📝 Note Card</button>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('decision')" title="Add Decision Diamond">+ ⯁ Decision</button>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('input')" title="Add Input Variable">+ ▱ Input</button>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('output')" title="Add Output Result">+ ▭ Output</button>
+            </div>
+            <div class="flow-tool-group">
+              <span class="flow-tool-label">Logic Gates:</span>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('gate', 'AND')">AND</button>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('gate', 'OR')">OR</button>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('gate', 'XOR')">XOR</button>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('gate', 'NOT')">NOT</button>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('gate', 'NAND')">NAND</button>
+            </div>
+            <div class="flow-tool-group" style="border-right:none;">
+              <button class="flow-tool-btn highlight" onclick="AssimilisNotes.evaluateFlow()" title="Simulate connections & AI scan">⚡ Evaluate Flow / AI Scan Circuit</button>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.clearConnections()" title="Remove all connections">Disconnect All</button>
+            </div>
+          </div>
+
+          <div class="canvas-plane" id="canvasPlane">
+            <!-- SVG CONNECTORS & RELATIONSHIP ARROWS LAYER -->
+            <svg id="canvasConnectionsSvg" class="connections-svg-layer">
+              <defs>
+                <marker id="arrow-flow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#19d3f2" />
+                </marker>
+                <marker id="arrow-flow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#ff1f43" />
+                </marker>
+                <marker id="arrow-bi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#a855f7" />
+                </marker>
+              </defs>
+              <g id="connectionsGroup"></g>
+              <path id="tempConnectionPath" class="temp-connection-path" d="" style="display:none;"></path>
+            </svg>
+
+            <!-- VECTOR INK DRAWING LAYER (LOCKED TO INFINITE CANVAS PLANE & ZOOM) -->
+            <svg id="infiniteInkSvg" class="infinite-ink-svg">
+              <g id="infiniteInkPaths"></g>
+              <path id="currentInkPath" fill="none" stroke="#ff1f43" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="" style="display:none;"></path>
+            </svg>
+
+            <!-- SPATIAL NODES CONTAINER (Cards, Diamonds, Inputs, Outputs, Gates) -->
+            <div id="spatialNodesContainer" class="spatial-nodes-container">
+              <!-- Dynamically injected -->
+            </div>
+          </div>
+        </div>
+
+        <!-- FLOATING INK TOOLBAR (Synced to Infinite Canvas & Document Page) -->
+        <div class="ink-toolbar" id="inkToolbar" style="display:none;">
+          <span style="font-size:11.5px;font-weight:600;color:var(--text-white);">Pen:</span>
+          <button class="ink-color-btn active" style="background:#ff1f43;" onclick="AssimilisNotesDraw.setColor('#ff1f43')" title="Red"></button>
+          <button class="ink-color-btn" style="background:#19d3f2;" onclick="AssimilisNotesDraw.setColor('#19d3f2')" title="Cyan"></button>
+          <button class="ink-color-btn" style="background:#2ecc71;" onclick="AssimilisNotesDraw.setColor('#2ecc71')" title="Green"></button>
+          <button class="ink-color-btn" style="background:#f5b041;" onclick="AssimilisNotesDraw.setColor('#f5b041')" title="Yellow"></button>
+          <button class="ink-color-btn" style="background:#ffffff;" onclick="AssimilisNotesDraw.setColor('#ffffff')" title="White"></button>
+          <select class="ribbon-select" id="inkWidthSelect" onchange="AssimilisNotesDraw.setWidth(this.value)" style="padding:2px 4px;font-size:11px;" title="Stroke Thickness">
+            <option value="2">Fine (2px)</option>
+            <option value="3" selected>Medium (3px)</option>
+            <option value="5">Thick (5px)</option>
+            <option value="8">Marker (8px)</option>
+          </select>
+          <button class="fmt-btn" onclick="AssimilisNotesDraw.undo()" style="margin-left:4px;" title="Undo Stroke">↩ Undo</button>
+          <button class="fmt-btn" onclick="AssimilisNotesDraw.clear()" style="margin-left:4px;" title="Clear All Ink">Clear</button>
+        </div>
+        <!-- 4. BOTTOM PROMPT LANGUAGE BAR (prompt(...) interpreter) -->
+        <div class="prompt-language-bar" id="promptLanguageBar">
+          <div class="prompt-bar-prefix">
+            <span class="prompt-lang-badge">assimilis:prompt</span>
+          </div>
+          <input type="text" class="prompt-bar-input" id="promptBarInput" placeholder='Type prompt(graph); | prompt(math, "det(A)=0"); | prompt(gate, "AND"); | prompt(eval); and press Enter...' onkeydown="if(event.key==='Enter')AssimilisPrompt.submit(this.value)" />
+          <button class="prompt-bar-run-btn" onclick="AssimilisPrompt.submit(document.getElementById('promptBarInput').value)">⚡ Execute</button>
+        </div>
+      </main>
+
+      <!-- 4. SLIDE-OUT AI COPILOT & STUDY PLANNER DRAWER -->
+      <div class="copilot-drawer" id="copilotDrawer">
+        <div class="copilot-header">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:16px;">🤖</span>
+            <span style="font-weight:700;color:var(--text-white);">Assimilis Copilot</span>
+          </div>
+          <button class="sidebar-collapse-btn" onclick="AssimilisNotes.toggleCopilot()">✕</button>
+        </div>
+        <div class="copilot-messages" id="copilotMessages">
+          <div class="copilot-msg ai">
+            👋 Wah Gwan! I'm your Assimilis study copilot. I can scan your note, generate an exam study plan, build a practice quiz, or explain complex formulas line-by-line.
+          </div>
+        </div>
+        <div class="copilot-quick-actions">
+          <div class="copilot-pill" onclick="AssimilisNotes.scanAndPlan()">📋 Scan & Make Plan</div>
+          <div class="copilot-pill" onclick="AssimilisNotes.generateQuiz()">❓ Practice Quiz</div>
+          <div class="copilot-pill" onclick="AssimilisNotes.openAltStudio()">✍️ Creative Tone</div>
+        </div>
+        <div class="copilot-input-row">
+          <input type="text" class="copilot-input" id="copilotInput" placeholder="Ask AI about this note..." onkeydown="if(event.key==='Enter')AssimilisNotes.sendCopilotMsg()" />
+          <button class="copilot-send-btn" onclick="AssimilisNotes.sendCopilotMsg()">Send</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. OBSIDIAN-STYLE KNOWLEDGE GRAPH GALAXY MODAL -->
+    <div class="graph-modal-overlay" id="graphModalOverlay" onclick="if(event.target===this)AssimilisNotes.closeGraphModal()">
+      <div class="graph-modal-box">
+        <div class="graph-modal-header">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="font-size:18px;">🌌</span>
+            <span style="font-weight:700;font-size:15px;color:var(--text-white);">Obsidian Knowledge Galaxy (Agent OS Graph)</span>
+            <span class="widget-summary-pill" id="graphStatsPill" style="font-size:11px;">Loading constellations...</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:11px;color:var(--text-muted);margin-right:4px;">🖱️ Drag background to pan | Scroll to zoom | Drag nodes</span>
+            <button class="fmt-btn" onclick="AssimilisNotes.zoomGraph(1.2)" title="Zoom In (+)">+ Zoom</button>
+            <button class="fmt-btn" onclick="AssimilisNotes.zoomGraph(0.8)" title="Zoom Out (-)">- Zoom</button>
+            <button class="fmt-btn" onclick="AssimilisNotes.resetGraphView()" title="Reset Galaxy Center">🎯 Reset</button>
+            <button class="sidebar-collapse-btn" onclick="AssimilisNotes.closeGraphModal()" title="Close Galaxy">✕</button>
+          </div>
+        </div>
+        <div style="position:relative;flex:1;width:100%;height:100%;overflow:hidden;">
+          <canvas class="graph-modal-canvas" id="graphModalCanvas"></canvas>
+          <div class="graph-hover-tooltip" id="graphHoverTooltip" style="display:none;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. OBSIDIAN NODE REFERENCE PICKER MODAL -->
+    <div class="graph-modal-overlay" id="refPickerModal" onclick="if(event.target===this)AssimilisNotes.closeRefPicker()">
+      <div class="ref-picker-box">
+        <div class="ref-picker-header">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:16px;">📌</span>
+            <span style="font-weight:700;color:var(--text-white);font-size:14px;">Link to Page or Node (@ref)</span>
+          </div>
+          <button class="sidebar-collapse-btn" onclick="AssimilisNotes.closeRefPicker()">✕</button>
+        </div>
+        <div style="padding:10px 14px;border-bottom:1px solid var(--border-subtle);">
+          <input type="text" class="pages-search" id="refSearchInput" placeholder="Search page title or ID to create Obsidian node link..." oninput="AssimilisNotes.filterRefNodes(this.value)" />
+        </div>
+        <div class="ref-picker-list" id="refPickerList">
+          <!-- Injected dynamically -->
+        </div>
+      </div>
+    </div>
+
+    <!-- 6. SLASH COMMAND FLOATING INSERTER POPUP -->
+    <div class="slash-menu-popup" id="slashMenuPopup" style="display:none;">
+      <div class="slash-menu-header">Insert Widget or Block</div>
+      <div class="slash-menu-item" onclick="AssimilisNotes.insertEquationBlock()">
+        <span class="icon">🧮</span>
+        <div><div class="title">Math Equation</div><div class="desc">Render LaTeX formula with KaTeX</div></div>
+      </div>
+      <div class="slash-menu-item" onclick="AssimilisNotes.insert2DGraph()">
+        <span class="icon">📈</span>
+        <div><div class="title">Reactive 2D Graph</div><div class="desc">Function plotting with sliders & area shading</div></div>
+      </div>
+      <div class="slash-menu-item" onclick="AssimilisNotes.insert3DPlot()">
+        <span class="icon">🌐</span>
+        <div><div class="title">3D Multivariable Surface</div><div class="desc">Interactive WebGL orbital visualizer</div></div>
+      </div>
+      <div class="slash-menu-item" onclick="AssimilisNotes.insertMatrixStudio()">
+        <span class="icon">🌀</span>
+        <div><div class="title">Dynamic Matrix Studio</div><div class="desc">Linear transformations and basis warping</div></div>
+      </div>
+      <div class="slash-menu-item" onclick="AssimilisNotes.insertCodeStudio()">
+        <span class="icon">💻</span>
+        <div><div class="title">Socratic Python Studio</div><div class="desc">In-browser code execution & concept mentor</div></div>
+      </div>
+      <div class="slash-menu-item" onclick="AssimilisNotes.insertLearnTable()">
+        <span class="icon">📋</span>
+        <div><div class="title">Master Learn Table</div><div class="desc">Structured law, rule, meaning & pitfall table</div></div>
+      </div>
+      <div class="slash-menu-item" onclick="AssimilisNotes.insertAudioRecorder()">
+        <span class="icon">🎙️</span>
+        <div><div class="title">Audio Voice Note</div><div class="desc">Record voice lectures and study audio</div></div>
+      </div>
+      <div class="slash-menu-item" onclick="AssimilisNotes.insertVideoWidget()">
+        <span class="icon">📹</span>
+        <div><div class="title">Video Studio / Scanner</div><div class="desc">Embed video file, webcam recording or scan</div></div>
+      </div>
+      <div class="slash-menu-item" onclick="AssimilisNotes.triggerImageUpload()">
+        <span class="icon">🖼️</span>
+        <div><div class="title">Insert / Paste Image</div><div class="desc">Upload screenshot or image attachment</div></div>
+      </div>
+      <div class="slash-menu-item" onclick="AssimilisNotes.openRefPicker()">
+        <span class="icon">📌</span>
+        <div><div class="title">Refer Node (@ref)</div><div class="desc">Link to another page in Obsidian knowledge graph</div></div>
+      </div>
+    </div>
+
+    <!-- 7. EXPANDED TOOL FULLSCREEN / MODAL VIEW -->
+    <div class="graph-modal-overlay" id="toolModalOverlay" onclick="if(event.target===this)AssimilisNotes.closeToolModal()">
+      <div class="tool-modal-box">
+        <div class="tool-modal-header">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:16px;" id="toolModalIcon">🔧</span>
+            <span style="font-weight:700;color:var(--text-white);font-size:14px;" id="toolModalTitle">Expanded Tool Studio</span>
+          </div>
+          <button class="sidebar-collapse-btn" onclick="AssimilisNotes.closeToolModal()">✕</button>
+        </div>
+        <div class="tool-modal-body" id="toolModalBody">
+          <!-- Expanded tool clone injected dynamically -->
+        </div>
+      </div>
+    </div>
+
+    <!-- 8. LOGIC GATE TRUTH TABLE MODAL -->
+    <div class="graph-modal-overlay" id="truthTableModalOverlay" onclick="if(event.target===this)AssimilisNotes.closeTruthTableModal()">
+      <div class="tool-modal-box" style="max-width:560px;">
+        <div class="tool-modal-header">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:16px;">📋</span>
+            <span style="font-weight:700;color:var(--text-white);" id="truthTableTitle">Logic Gate Truth Table & Boolean Algebra</span>
+          </div>
+          <button class="sidebar-collapse-btn" onclick="AssimilisNotes.closeTruthTableModal()">✕</button>
+        </div>
+        <div class="tool-modal-body" id="truthTableBody" style="padding:18px;">
+          <!-- Injected dynamically -->
+        </div>
+      </div>
+    </div>
+
+    <!-- HIDDEN FILE INPUTS FOR MEDIA ATTACHMENTS -->
+    <input type="file" id="imgFileInput" accept="image/*" style="display:none;" onchange="AssimilisNotes.handleFileSelect(event)" />
+    <input type="file" id="audioFileInput" accept="audio/*" style="display:none;" onchange="AssimilisNotes.handleAudioFileSelect(event)" />
+    <input type="file" id="videoFileInput" accept="video/*" style="display:none;" onchange="AssimilisNotes.handleVideoFileSelect(event)" />
+  </div>
+
+  <!-- PWA SERVICE WORKER REGISTRATION (Redirect-Proof Canonical Scope) -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        try {
+          if (window.location.pathname === '/assimilis/notes') {
+            window.history.replaceState(null, '', '/assimilis/notes/' + window.location.search + window.location.hash);
+          }
+          const baseHref = window.location.pathname.endsWith('/') ? window.location.pathname : window.location.pathname.replace(/\/[^\/]*$/, '/');
+          const swUrl = new URL('service_worker.js', window.location.href).href;
+          navigator.serviceWorker.register(swUrl, { scope: baseHref })
+            .then(reg => console.log('Assimilis Notes ServiceWorker active:', reg.scope))
+            .catch(err => {
+              // Local fallback without loud errors
+              console.warn('Offline cache fallback active (PWA):', err && err.message ? err.message : err);
+            });
+        } catch (e) {
+          console.warn('ServiceWorker initialization skipped:', e);
+        }
+      });
+    }
+  </script>
+
+  <!-- ASSIMILIS NOTES MASTER LOGIC -->
+  <script src="assimilis-notes.js?v=2.5.1"></script>
+</body>
+</html>

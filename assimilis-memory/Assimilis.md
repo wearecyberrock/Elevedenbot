@@ -30,4 +30,5 @@ note's `health` property; until it runs, every part shows `unknown`.
 
 - `school/computer-science/`: class notes (start at [[Computer Science]])
 - `dashboards/`: live tables of the system ([[System Status]])
+- Incident memories: [[Error Memory]]
 - Waiting work: [[Assimilation Queue]], [[Assimilis Vault]]
