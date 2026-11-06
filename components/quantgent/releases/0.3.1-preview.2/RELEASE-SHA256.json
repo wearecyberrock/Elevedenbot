@@ -42,7 +42,7 @@
   "modules/quantgent/quantgentEngine.js": "e2e7979447e0f5a17a54d1fabe7733e1555fcc7d92ae8e78d4d4e7ffe522c799",
   "modules/quantgent/workstationRoutes.js": "d98babd15c2bb8b8f618f88b7d15f86fb1d03564902a077c638a9cb0037e4b86",
   "modules/quantgent/chartAnalysis.js": "861e7dd4a3a4fbf5b6bb80fc3ee2aefe0a8848e9ae192acaa74a219537c910f1",
-  "modules/quantgent/strategies.js": "ebeac310f6b2dbfa37eac297476e95fb756269627017fb573b67106d5b1e4add",
+  "modules/quantgent/strategies.js": "aeeb51af61f0052886390991dc9dd0c92e3ea08851f1b92e024f146aa8aa8c86",
   "modules/quantgent/tradingState.js": "29eaaa6c7cc71abf714d00d2b9c1ab4f0d3cc4a270d198286dc63f74bc819fdc",
   "modules/quantgent/riskDiagnostics.js": "fe6a95cae198cf49410209f51c30c2fc5e87dcb8fcb2ab6ec833e938a2f643b7",
   "modules/quantgent/quantRoutes.js": "c66748a789c13f8cc969049db74d300537cdfbd42690b1b7d3d2c432805a7565",

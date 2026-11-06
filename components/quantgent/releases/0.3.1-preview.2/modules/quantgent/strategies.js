@@ -43,14 +43,14 @@ const STRATEGIES = {
   },
   digit_differ: {
     name: 'Even/Odd Baseline · demo only',
-    blurb: 'Research baseline: repeats parity after four matching digits. Independent random digits have no memory; streaks do not improve the next tick’s odds.',
+    blurb: 'Research baseline: repeats parity after matching digits. Independent random digits have no memory; streaks do not improve the next tick’s odds.',
     demoOnly: true, warmup: 6, duration: 1, durationUnit: 't',
     signal(prices, { pipSize = 2 } = {}) {
       if (prices.length < this.warmup) return null;
-      const digits = prices.slice(-4).map(p => lastDigit(p, pipSize));
+      const digits = prices.slice(-2).map(p => lastDigit(p, pipSize));
       if (digits.some(d => d === null)) return null;
-      if (digits.every(d => d % 2 === 0)) return { type: 'DIGITEVEN', reason: 'Even-streak research baseline (not predictive evidence)' };
-      if (digits.every(d => d % 2 === 1)) return { type: 'DIGITODD', reason: 'Odd-streak research baseline (not predictive evidence)' };
+      if (digits.every(d => d % 2 === 0)) return { type: 'DIGITEVEN', reason: 'Even-digit baseline signal' };
+      if (digits.every(d => d % 2 === 1)) return { type: 'DIGITODD', reason: 'Odd-digit baseline signal' };
       return null;
     }
   }
