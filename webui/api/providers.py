@@ -1370,9 +1370,8 @@ def _provider_has_key(provider_id: str) -> bool:
     5. ``config.yaml → custom_providers[].api_key`` (for custom providers)
     """
     if str(provider_id or "").strip().lower() == "antigravity":
-        import shutil as _shutil
-        token_file = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
-        return bool(_shutil.which("agy") and token_file.exists())
+        from api.oauth import _read_antigravity_credentials
+        return _read_antigravity_credentials() is not None
 
     env_var = _provider_env_var_for(provider_id)
     if env_var:
@@ -2697,7 +2696,20 @@ def get_providers() -> dict[str, Any]:
         # Determine key source
         key_source = "none"
         auth_error = None
-        if is_oauth:
+        account_email = None
+
+        if pid == "antigravity":
+            is_oauth = True
+            try:
+                from api.oauth import get_antigravity_account_info
+                ag_info = get_antigravity_account_info()
+                has_key = bool(ag_info.get("connected"))
+                account_email = ag_info.get("email") or None
+                key_source = "oauth"
+                auth_error = None
+            except Exception:
+                logger.debug("Failed to get Antigravity account info", exc_info=True)
+        elif is_oauth:
             key_source = "oauth"
             # Check if actually authenticated via hermes_cli.
             # IMPORTANT: do not unconditionally overwrite has_key from _provider_has_key().
@@ -2907,6 +2919,7 @@ def get_providers() -> dict[str, Any]:
             "is_plugin_provider": _is_plugin,
             "is_oauth": is_oauth,
             "key_source": key_source,
+            "account_email": account_email,
             "auth_error": auth_error,
             "models": models,
             # models_total reflects the complete catalog size (e.g. 396 for

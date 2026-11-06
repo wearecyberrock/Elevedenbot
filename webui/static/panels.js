@@ -12210,7 +12210,7 @@ function _attachCodexProviderLogin(body,p){
 function _attachAntigravityProviderLogin(body,p){
   const button=document.createElement('button');
   button.type='button';button.className='provider-card-btn';button.dataset.antigravityLogin='';
-  button.textContent=p.has_key?'Reconnect Google account':'Sign in with Google';
+  button.textContent=p.account_email?`Switch Google Account (${p.account_email})`:(p.has_key?'Reconnect Google Account':'Sign in with Google');
   const flow=document.createElement('div');flow.className='provider-card-hint';flow.setAttribute('aria-live','polite');
   body.append(button,flow);
   let generation=0,flowId=null,timer=null,observer=null;
@@ -12285,6 +12285,7 @@ function _attachAntigravityProviderLogin(body,p){
           if(res?.ok){
             finish('Google account connected! Antigravity models are ready.');
             if(typeof showToast==='function')showToast('Antigravity connected via Google OAuth');
+            if(typeof populateModelDropdown==='function')populateModelDropdown({freshness:'session_visit'}).catch(()=>{});
             await loadProvidersPanel();
           }else{
             submitBtn.disabled=false;codeInput.disabled=false;
@@ -12356,7 +12357,12 @@ function _buildProviderCard(p){
         : (p.has_key ? t('providers_status_api_key') : t('providers_status_not_configured_label'));
   const metaParts=[];
   if(modelCount>0) metaParts.push(modelCount+(modelCount===1?' model':' models'));
-  metaParts.push(sourceLabel);
+  if(p.id==='antigravity'&&p.account_email){
+    metaParts.push('Google OAuth');
+    metaParts.push(p.account_email);
+  }else{
+    metaParts.push(sourceLabel);
+  }
   const metaText=metaParts.join(' · ');
 
   // Clickable header (toggles body)
@@ -12398,10 +12404,25 @@ function _buildProviderCard(p){
       body.appendChild(hint);
       _attachCodexProviderLogin(body,p);
     }else if(p.id==='antigravity'){
-      if(!p.has_key&&!p.auth_error&&p.key_source!=='config_yaml'){
+      if(p.has_key&&p.account_email){
+        const badge=document.createElement('div');
+        badge.className='provider-account-badge';
+        badge.style.cssText='background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.3);border-radius:8px;padding:12px 14px;margin-bottom:12px;font-size:13px;line-height:1.5;';
+        badge.innerHTML=`
+          <div style="font-weight:600;display:flex;align-items:center;gap:6px;color:var(--text);">
+            <span style="color:#22c55e;">✓</span> Connected to Google Account: <span style="font-family:monospace;color:var(--accent);font-weight:bold;">${esc(p.account_email)}</span>
+          </div>
+          <div style="color:var(--muted);margin-top:4px;font-size:12px;">
+            Google OAuth 2.0 active · Quota auto-refreshed · Antigravity engine active
+          </div>
+        `;
+        body.appendChild(badge);
+      }else if(!p.has_key&&!p.auth_error&&p.key_source!=='config_yaml'){
         hint.textContent='Connect your Google account securely in your browser to access Antigravity models. No manual CLI installation required.';
+        body.appendChild(hint);
+      }else{
+        body.appendChild(hint);
       }
-      body.appendChild(hint);
       _attachAntigravityProviderLogin(body,p);
     }else body.appendChild(hint);
     card.appendChild(body);

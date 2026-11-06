@@ -262,6 +262,13 @@ def _invalidate_provider_state_caches(provider: str) -> None:
     except Exception:
         logger.debug("Failed to invalidate providers cache after %s credential change", provider, exc_info=True)
 
+    try:
+        from api.config import invalidate_models_cache
+
+        invalidate_models_cache(delete_disk=True)
+    except Exception:
+        logger.debug("Failed to invalidate models cache after %s credential change", provider, exc_info=True)
+
 
 def _persist_codex_credentials(hermes_home: Path, token_data: dict[str, Any]) -> Path:
     """Persist Codex OAuth credentials to active-profile auth.json."""
@@ -559,7 +566,7 @@ def _remove_anthropic_link_marker(hermes_home: Path) -> None:
 
 # ── Antigravity credential linking & PKCE OAuth ─────────────────────────────
 
-def _read_antigravity_credentials() -> dict[str, Any] | None:
+def _read_antigravity_credentials(hermes_home: Path | None = None) -> dict[str, Any] | None:
     """Read Antigravity OAuth credentials from the host without exposing secrets."""
     token_file = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
     if token_file.exists():
@@ -569,7 +576,66 @@ def _read_antigravity_credentials() -> dict[str, Any] | None:
                 return data
         except Exception as exc:
             logger.debug("Could not read Antigravity credentials: %s", exc)
+
+    # Fall back to Hermes auth.json credential_pool
+    try:
+        home = hermes_home or _get_active_hermes_home()
+        auth_path = Path(home) / "auth.json"
+        auth = _read_auth_json(auth_path)
+        pool = auth.get("credential_pool", {}).get("antigravity", [])
+        if isinstance(pool, list):
+            for entry in pool:
+                if isinstance(entry, dict) and (entry.get("access_token") or entry.get("refresh_token")):
+                    return {
+                        "token": {
+                            "access_token": entry.get("access_token", ""),
+                            "refresh_token": entry.get("refresh_token", ""),
+                            "expiry": entry.get("expiry", ""),
+                        },
+                        "auth_method": entry.get("source", "google_oauth"),
+                        "id_token": entry.get("id_token", ""),
+                    }
+    except Exception as exc:
+        logger.debug("Could not read Antigravity from auth.json: %s", exc)
     return None
+
+
+def get_antigravity_account_info(hermes_home: Path | None = None) -> dict[str, Any]:
+    """Return identity and status for the connected Google Antigravity account."""
+    email = ""
+    auth_method = "google_oauth"
+    connected = False
+    expiry = None
+
+    creds = _read_antigravity_credentials(hermes_home)
+    id_token = ""
+    token_obj = {}
+
+    if creds:
+        id_token = str(creds.get("id_token") or "").strip()
+        token_obj = creds.get("token") if isinstance(creds.get("token"), dict) else {}
+        auth_method = str(creds.get("auth_method") or "google_oauth")
+        connected = bool(token_obj.get("access_token") or token_obj.get("refresh_token") or id_token)
+        expiry = token_obj.get("expiry")
+
+    # Decode email from id_token JWT payload if available
+    if id_token and "." in id_token:
+        try:
+            parts = id_token.split(".")
+            if len(parts) >= 2:
+                payload_segment = parts[1]
+                padded = payload_segment + "=" * (-len(payload_segment) % 4)
+                decoded = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+                email = str(decoded.get("email") or "").strip()
+        except Exception:
+            pass
+
+    return {
+        "email": email,
+        "auth_method": auth_method,
+        "connected": connected,
+        "expiry": expiry,
+    }
 
 
 def _generate_google_oauth_url() -> tuple[str, str, str]:

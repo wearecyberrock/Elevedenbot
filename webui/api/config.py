@@ -1351,7 +1351,7 @@ _FALLBACK_MODELS = [
 
 # Provider display names for known Hermes provider IDs
 _PROVIDER_DISPLAY = {
-    "antigravity": "Antigravity",
+    "antigravity": "Google Antigravity (OAuth)",
     "nous": "Nous Portal",
     "openrouter": "OpenRouter",
     "anthropic": "Anthropic",
@@ -2020,21 +2020,21 @@ _PROVIDER_MODELS = {
         {"id": "mai-code-1-flash-picker", "label": "MAI Code 1 Flash"},
         {"id": "gpt-4o", "label": "GPT-4o"},
     ],
-    # Antigravity — models served via Antigravity CLI (agy)
+    # Antigravity — models served via Antigravity Google OAuth
     "antigravity": [
-        {"id": "gemini-4-argon-high", "label": "Gemini 4 Argon (High)"},
-        {"id": "gemini-4-argon-medium", "label": "Gemini 4 Argon (Medium)"},
-        {"id": "gemini-4-argon-low", "label": "Gemini 4 Argon (Low)"},
-        {"id": "gemini-3.8-flash-high", "label": "Gemini 3.8 Flash (High)"},
-        {"id": "gemini-3.8-flash-medium", "label": "Gemini 3.8 Flash (Medium)"},
-        {"id": "gemini-3.8-flash-low", "label": "Gemini 3.8 Flash (Low)"},
-        {"id": "claude-opus-5-5-high", "label": "Claude Opus 5.5 (High)"},
-        {"id": "claude-opus-5-5-medium", "label": "Claude Opus 5.5 (Medium)"},
-        {"id": "claude-opus-5-5-low", "label": "Claude Opus 5.5 (Low)"},
-        {"id": "claude-sonnet-5-5-high", "label": "Claude Sonnet 5.5 (High)"},
-        {"id": "claude-sonnet-5-5-medium", "label": "Claude Sonnet 5.5 (Medium)"},
-        {"id": "claude-sonnet-5-5-low", "label": "Claude Sonnet 5.5 (Low)"},
-        {"id": "gpt-oss-120b-medium", "label": "GPT-OSS 120B (Medium)"},
+        {"id": "gemini-4-argon-high", "label": "Gemini 4 Argon (High) · Google OAuth"},
+        {"id": "gemini-4-argon-medium", "label": "Gemini 4 Argon (Medium) · Google OAuth"},
+        {"id": "gemini-4-argon-low", "label": "Gemini 4 Argon (Low) · Google OAuth"},
+        {"id": "gemini-3.8-flash-high", "label": "Gemini 3.8 Flash (High) · Google OAuth"},
+        {"id": "gemini-3.8-flash-medium", "label": "Gemini 3.8 Flash (Medium) · Google OAuth"},
+        {"id": "gemini-3.8-flash-low", "label": "Gemini 3.8 Flash (Low) · Google OAuth"},
+        {"id": "claude-opus-5-5-high", "label": "Claude Opus 5.5 (High) · Google OAuth"},
+        {"id": "claude-opus-5-5-medium", "label": "Claude Opus 5.5 (Medium) · Google OAuth"},
+        {"id": "claude-opus-5-5-low", "label": "Claude Opus 5.5 (Low) · Google OAuth"},
+        {"id": "claude-sonnet-5-5-high", "label": "Claude Sonnet 5.5 (High) · Google OAuth"},
+        {"id": "claude-sonnet-5-5-medium", "label": "Claude Sonnet 5.5 (Medium) · Google OAuth"},
+        {"id": "claude-sonnet-5-5-low", "label": "Claude Sonnet 5.5 (Low) · Google OAuth"},
+        {"id": "gpt-oss-120b-medium", "label": "GPT-OSS 120B (Medium) · Google OAuth"},
     ],
     # Cursor ACP — models served via Cursor CLI agent acp
     "cursor-acp": [
@@ -10689,8 +10689,13 @@ def get_available_models(*, prefer_cache: bool = False, force_refresh: bool = Fa
 
         try:
             import shutil as _shutil
-            if _shutil.which("agy") and (Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token").exists():
+            token_file = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+            if _shutil.which("agy") or token_file.exists():
                 detected_providers.add("antigravity")
+            else:
+                from api.oauth import _read_antigravity_credentials
+                if _read_antigravity_credentials():
+                    detected_providers.add("antigravity")
         except Exception:
             logger.debug("Failed to detect Antigravity", exc_info=True)
 
@@ -10784,6 +10789,14 @@ def get_available_models(*, prefer_cache: bool = False, force_refresh: bool = Fa
                             )
                     continue
                 provider_name = _effective_provider_display_name(pid, _PROVIDER_DISPLAY)
+                if pid == "antigravity":
+                    try:
+                        from api.oauth import get_antigravity_account_info
+                        _ag_info = get_antigravity_account_info()
+                        if _ag_info.get("email"):
+                            provider_name = f"Google Antigravity (OAuth - {_ag_info['email']})"
+                    except Exception:
+                        pass
                 if pid == "openrouter":
                     # OpenRouter has two model surfaces:
                     #   (1) curated tool-supporting catalog via hermes_cli.models.fetch_openrouter_models()

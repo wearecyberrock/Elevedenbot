@@ -92,3 +92,68 @@ def test_find_antigravity_bin_finds_existing(monkeypatch):
     monkeypatch.setattr("shutil.which", lambda name: "/usr/local/bin/agy" if name == "agy" else None)
     bin_path = _find_or_provision_antigravity_bin()
     assert bin_path == "/usr/local/bin/agy"
+
+
+def test_get_antigravity_account_info(tmp_path, monkeypatch):
+    import base64
+    from api.oauth import get_antigravity_account_info
+
+    gemini_dir = tmp_path / ".gemini" / "antigravity-cli"
+    gemini_dir.mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+
+    # Fake JWT with email: testuser@gmail.com
+    jwt_header = base64.urlsafe_b64encode(b'{"alg":"RS256"}').decode("ascii").rstrip("=")
+    jwt_payload = base64.urlsafe_b64encode(b'{"email":"testuser@gmail.com","email_verified":true}').decode("ascii").rstrip("=")
+    fake_id_token = f"{jwt_header}.{jwt_payload}.fakesig"
+
+    token_file = gemini_dir / "antigravity-oauth-token"
+    token_file.write_text(json.dumps({
+        "token": {"access_token": "token123", "refresh_token": "ref123"},
+        "id_token": fake_id_token,
+        "auth_method": "consumer"
+    }), encoding="utf-8")
+
+    info = get_antigravity_account_info()
+    assert info["connected"] is True
+    assert info["email"] == "testuser@gmail.com"
+
+
+def test_antigravity_provider_and_models_display(tmp_path, monkeypatch):
+    import base64
+    from api.providers import get_providers, invalidate_providers_cache
+    from api.config import get_available_models, invalidate_models_cache
+
+    gemini_dir = tmp_path / ".gemini" / "antigravity-cli"
+    gemini_dir.mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+
+    jwt_header = base64.urlsafe_b64encode(b'{"alg":"RS256"}').decode("ascii").rstrip("=")
+    jwt_payload = base64.urlsafe_b64encode(b'{"email":"shakirrussel21@gmail.com"}').decode("ascii").rstrip("=")
+    fake_id_token = f"{jwt_header}.{jwt_payload}.fakesig"
+
+    token_file = gemini_dir / "antigravity-oauth-token"
+    token_file.write_text(json.dumps({
+        "token": {"access_token": "token123", "refresh_token": "ref123"},
+        "id_token": fake_id_token,
+        "auth_method": "consumer"
+    }), encoding="utf-8")
+
+    invalidate_providers_cache()
+    invalidate_models_cache()
+
+    provs = get_providers()
+    ag_prov = next((p for p in provs.get("providers", []) if p.get("id") == "antigravity"), None)
+    assert ag_prov is not None
+    assert ag_prov["display_name"] == "Google Antigravity (OAuth)"
+    assert ag_prov["is_oauth"] is True
+    assert ag_prov["has_key"] is True
+    assert ag_prov["key_source"] == "oauth"
+    assert ag_prov["account_email"] == "shakirrussel21@gmail.com"
+
+    models = get_available_models()
+    ag_group = next((g for g in models.get("groups", []) if g.get("provider_id") == "antigravity"), None)
+    assert ag_group is not None
+    assert "Google Antigravity (OAuth" in ag_group["provider"]
+    assert "shakirrussel21@gmail.com" in ag_group["provider"]
+    assert any("· Google OAuth" in m.get("label", "") for m in ag_group["models"])
