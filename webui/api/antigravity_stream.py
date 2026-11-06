@@ -257,6 +257,37 @@ def _run_antigravity_streaming(
         prompt_blocks.append(f"User: {user_content}")
         formatted_prompt = "\n\n".join(prompt_blocks)
 
+        import shutil as _shutil
+
+        if not _shutil.which("agy"):
+            err_msg = (
+                "Antigravity CLI ('agy') is not installed or not in PATH on this server. "
+                "Please verify that the Antigravity binary is installed."
+            )
+            logger.error(err_msg)
+            put("apperror", {
+                "label": "Antigravity Not Found",
+                "type": "cli_not_found",
+                "message": err_msg,
+            })
+            put("done", {})
+            return
+
+        token_file = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+        if not token_file.exists():
+            err_msg = (
+                "Antigravity OAuth token not found (~/.gemini/antigravity-cli/antigravity-oauth-token). "
+                "If the token was deleted or revoked, run 'agy' in the terminal to sign in with Google."
+            )
+            logger.error(err_msg)
+            put("apperror", {
+                "label": "Antigravity Authentication Required",
+                "type": "auth_required",
+                "message": err_msg,
+            })
+            put("done", {})
+            return
+
         cmd = [
             "agy",
             "--model", target_model,
@@ -368,6 +399,12 @@ def _run_antigravity_streaming(
 
         if proc.returncode != 0 and not full_assistant_text:
             err_msg = stderr_out.strip() or f"Antigravity exited with code {proc.returncode}"
+            lowered = err_msg.lower()
+            if "not signed in" in lowered or "auth" in lowered or "token" in lowered or "login" in lowered:
+                err_msg = (
+                    f"Antigravity authentication expired or missing ({err_msg}). "
+                    "Run 'agy' in the terminal to sign in with Google, or reconnect via Settings."
+                )
             logger.error("Antigravity process error: %s", err_msg)
             put("apperror", {
                 "label": "Antigravity Error",

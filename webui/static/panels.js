@@ -12283,6 +12283,14 @@ function _buildProviderCard(p){
       }
       body.appendChild(hint);
       _attachCodexProviderLogin(body,p);
+    }else if(p.id==='antigravity'){
+      if(p.has_key){
+        hint.textContent='Authenticated via Google OAuth token (~/.gemini/antigravity-cli/antigravity-oauth-token).';
+      }else{
+        hint.textContent='Not authenticated. Run agy in your terminal to sign in with Google OAuth.';
+        hint.style.color='var(--muted)';
+      }
+      body.appendChild(hint);
     }else body.appendChild(hint);
     card.appendChild(body);
     header.addEventListener('click',()=>card.classList.toggle('open'));

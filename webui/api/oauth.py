@@ -40,8 +40,9 @@ CODEX_BASE_URL = "https://chatgpt.com/backend-api/codex"
 CODEX_USER_AGENT = "codex_cli_rs/0.0.0 (Hermes WebUI)"
 CODEX_FLOW_MAX_WAIT_SECONDS = 15 * 60
 
-_ALLOWED_ONBOARDING_OAUTH_PROVIDERS = {"openai-codex", "anthropic", "claude", "claude-code"}
+_ALLOWED_ONBOARDING_OAUTH_PROVIDERS = {"openai-codex", "anthropic", "claude", "claude-code", "antigravity", "agy"}
 _ANTHROPIC_PROVIDER_ALIASES = {"anthropic", "claude", "claude-code"}
+_ANTIGRAVITY_PROVIDER_ALIASES = {"antigravity", "agy"}
 _REJECTED_ONBOARDING_OAUTH_PROVIDERS = {
     "nous",
     "qwen-oauth",
@@ -56,6 +57,10 @@ _REJECTED_ONBOARDING_OAUTH_PROVIDERS = {
 ANTHROPIC_CREDENTIAL_POLL_SECONDS = 5
 ANTHROPIC_FLOW_MAX_WAIT_SECONDS = 15 * 60
 ANTHROPIC_PUBLIC_LINK_ERROR = "Claude Code credential linking failed. Check server logs."
+
+ANTIGRAVITY_CREDENTIAL_POLL_SECONDS = 3
+ANTIGRAVITY_FLOW_MAX_WAIT_SECONDS = 15 * 60
+ANTIGRAVITY_PUBLIC_LINK_ERROR = "Antigravity credential check failed. Check server logs."
 
 _OAUTH_FLOWS: dict[str, dict[str, Any]] = {}
 _OAUTH_FLOWS_LOCK = threading.Lock()
@@ -139,10 +144,12 @@ def resolve_runtime_provider_with_anthropic_env_lock(resolver, *args, **kwargs):
 
 
 def _normalize_onboarding_oauth_provider(provider: str) -> str:
-    """Normalize Anthropic aliases (claude, claude-code) to 'anthropic'; defaults to 'openai-codex' when blank."""
+    """Normalize Anthropic and Antigravity aliases; defaults to 'openai-codex' when blank."""
     provider = str(provider or "").strip().lower()
     if provider in _ANTHROPIC_PROVIDER_ALIASES:
         return "anthropic"
+    if provider in _ANTIGRAVITY_PROVIDER_ALIASES:
+        return "antigravity"
     return provider or "openai-codex"
 
 
@@ -532,6 +539,146 @@ def _remove_anthropic_link_marker(hermes_home: Path) -> None:
     _invalidate_provider_state_caches("anthropic")
 
 
+# ── Antigravity credential linking ──────────────────────────────────────────
+
+def _read_antigravity_credentials() -> dict[str, Any] | None:
+    """Read Antigravity OAuth credentials from the host without exposing secrets."""
+    token_file = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+    if token_file.exists():
+        try:
+            data = json.loads(token_file.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and (data.get("token") or data.get("id_token")):
+                return data
+        except Exception as exc:
+            logger.debug("Could not read Antigravity credentials: %s", exc)
+    return None
+
+
+def _antigravity_public_start_payload(flow_id: str, flow: dict[str, Any]) -> dict[str, Any]:
+    """Build the browser-safe start payload for an Antigravity credential flow."""
+    payload: dict[str, Any] = {
+        "ok": True,
+        "provider": "antigravity",
+        "flow_id": flow_id,
+        "status": flow.get("status", "pending"),
+        "poll_interval_seconds": flow.get("poll_interval_seconds", ANTIGRAVITY_CREDENTIAL_POLL_SECONDS),
+    }
+    if flow.get("status") == "pending":
+        payload["action_required"] = (
+            "Antigravity OAuth credentials were not found on this server. "
+            "Please run 'agy' in a terminal on the host to complete Google authentication, "
+            "then return here — this page will detect the credentials automatically."
+        )
+    if flow.get("expires_at"):
+        payload["expires_at"] = flow["expires_at"]
+    return payload
+
+
+def _antigravity_public_status_payload(flow_id: str, flow: dict[str, Any]) -> dict[str, Any]:
+    """Build the browser-safe status payload for an Antigravity flow."""
+    payload: dict[str, Any] = {
+        "ok": True,
+        "provider": "antigravity",
+        "flow_id": flow_id,
+        "status": flow.get("status", "error"),
+    }
+    if flow.get("status") == "error" and flow.get("error"):
+        payload["error"] = ANTIGRAVITY_PUBLIC_LINK_ERROR
+    return payload
+
+
+def _spawn_antigravity_credential_worker(flow_id: str) -> None:
+    """Launch a daemon thread that polls for Antigravity credentials."""
+    worker = threading.Thread(
+        target=_run_antigravity_credential_worker, args=(flow_id,), daemon=True,
+    )
+    worker.start()
+
+
+def _run_antigravity_credential_worker(flow_id: str) -> None:
+    """Poll for Antigravity credential appearance until found, cancelled, or expired."""
+    while True:
+        with _OAUTH_FLOWS_LOCK:
+            flow = dict(_OAUTH_FLOWS.get(flow_id) or {})
+        if not flow:
+            return
+        if flow.get("status") != "pending":
+            return
+        if float(flow.get("expires_at") or 0) <= time.time():
+            _set_flow_status(flow_id, "expired")
+            return
+
+        time.sleep(max(1, int(flow.get("poll_interval_seconds") or ANTIGRAVITY_CREDENTIAL_POLL_SECONDS)))
+
+        with _OAUTH_FLOWS_LOCK:
+            live = _OAUTH_FLOWS.get(flow_id)
+            if not live or live.get("status") != "pending":
+                return
+
+        try:
+            creds = _read_antigravity_credentials()
+            if creds is None:
+                continue
+
+            with _OAUTH_FLOWS_LOCK:
+                current = _OAUTH_FLOWS.get(flow_id)
+                if not current or current.get("status") != "pending":
+                    return
+                current["status"] = "success"
+                current["updated_at"] = time.time()
+                _drop_sensitive_flow_fields(current)
+
+            _invalidate_provider_state_caches("antigravity")
+            return
+        except Exception as exc:
+            logger.warning("Antigravity credential polling failed: %s", exc)
+            with _OAUTH_FLOWS_LOCK:
+                current = _OAUTH_FLOWS.get(flow_id)
+                if current and current.get("status") == "pending":
+                    current["status"] = "error"
+                    current["updated_at"] = time.time()
+                    current["error"] = str(exc)
+                    _drop_sensitive_flow_fields(current)
+            return
+
+
+def _start_antigravity_flow(hermes_home: Path) -> dict[str, Any]:
+    """Start or immediately complete the Antigravity credential flow."""
+    creds = _read_antigravity_credentials()
+    flow_id = uuid.uuid4().hex
+
+    if creds:
+        flow = {
+            "provider": "antigravity",
+            "status": "success",
+            "hermes_home": str(hermes_home),
+            "created_at": time.time(),
+            "updated_at": time.time(),
+        }
+        with _OAUTH_FLOWS_LOCK:
+            _OAUTH_FLOWS[flow_id] = flow
+        return _public_start_payload(flow_id, flow)
+
+    expires_at = time.time() + ANTIGRAVITY_FLOW_MAX_WAIT_SECONDS
+    flow = {
+        "provider": "antigravity",
+        "status": "pending",
+        "expires_at": expires_at,
+        "poll_interval_seconds": ANTIGRAVITY_CREDENTIAL_POLL_SECONDS,
+        "hermes_home": str(hermes_home),
+        "created_at": time.time(),
+        "updated_at": time.time(),
+    }
+    with _OAUTH_FLOWS_LOCK:
+        existing = _pending_oauth_flow_for_locked("antigravity", hermes_home)
+        if existing is not None:
+            flow_id, flow = existing
+            return _public_start_payload(flow_id, flow)
+        _OAUTH_FLOWS[flow_id] = flow
+    _spawn_antigravity_credential_worker(flow_id)
+    return _public_start_payload(flow_id, flow)
+
+
 # ── Codex protocol ──────────────────────────────────────────────────────────
 
 def _json_request(url: str, payload: dict[str, Any], *, form: bool = False) -> dict[str, Any]:
@@ -621,6 +768,8 @@ def _public_start_payload(flow_id: str, flow: dict[str, Any]) -> dict[str, Any]:
     provider = flow.get("provider", "openai-codex")
     if provider == "anthropic":
         return _anthropic_public_start_payload(flow_id, flow)
+    if provider == "antigravity":
+        return _antigravity_public_start_payload(flow_id, flow)
     return _codex_public_start_payload(flow_id, flow)
 
 
@@ -629,6 +778,8 @@ def _public_status_payload(flow_id: str, flow: dict[str, Any]) -> dict[str, Any]
     provider = flow.get("provider", "openai-codex")
     if provider == "anthropic":
         return _anthropic_public_status_payload(flow_id, flow)
+    if provider == "antigravity":
+        return _antigravity_public_status_payload(flow_id, flow)
     return _codex_public_status_payload(flow_id, flow)
 
 
@@ -785,6 +936,10 @@ def start_onboarding_oauth_flow(body: dict[str, Any] | None) -> dict[str, Any]:
     # Normalize Claude aliases to canonical "anthropic"
     if provider in _ANTHROPIC_PROVIDER_ALIASES:
         return _start_anthropic_flow(_get_active_hermes_home())
+
+    # Antigravity flow
+    if provider in _ANTIGRAVITY_PROVIDER_ALIASES:
+        return _start_antigravity_flow(_get_active_hermes_home())
 
     # Codex flow
     hermes_home = _get_active_hermes_home()
