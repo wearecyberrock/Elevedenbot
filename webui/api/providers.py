@@ -872,6 +872,7 @@ _PROVIDER_CREDENTIAL_ENV_VARS = _provider_credential_env_vars()
 # Providers that use OAuth or token flows — their credentials are managed
 # through the Hermes CLI, not via API keys.  The WebUI cannot set these.
 _OAUTH_PROVIDERS = frozenset({
+    "antigravity",
     "copilot",
     "copilot-acp",
     "nous",
@@ -1368,6 +1369,11 @@ def _provider_has_key(provider_id: str) -> bool:
     4. ``config.yaml → providers.<id>.api_key``
     5. ``config.yaml → custom_providers[].api_key`` (for custom providers)
     """
+    if str(provider_id or "").strip().lower() == "antigravity":
+        import shutil as _shutil
+        token_file = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+        return bool(_shutil.which("agy") and token_file.exists())
+
     env_var = _provider_env_var_for(provider_id)
     if env_var:
         env_path = _get_hermes_home() / ".env"

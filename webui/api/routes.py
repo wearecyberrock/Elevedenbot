@@ -12813,6 +12813,7 @@ from api.streaming import (
     _CompactEchoIndex,
 )
 from api.gateway_chat import _run_gateway_chat_streaming, webui_gateway_chat_enabled
+from api.antigravity_stream import _run_antigravity_streaming
 from api.run_journal import (
     runtime_model_from_events,
     _parse_run_journal_event_id as _shared_parse_run_journal_event_id,
@@ -27449,8 +27450,14 @@ def _start_regeneration_stream_locked(
     abort_worker = threading.Event()
     worker_thread = None
 
+    _is_antigravity = (
+        str(model_provider or "").strip().lower() == "antigravity"
+        or str(model or "").strip().lower().startswith("@antigravity:")
+    )
     worker_target = (
-        _run_gateway_chat_streaming if backend_is_gateway else _run_agent_streaming
+        _run_antigravity_streaming
+        if _is_antigravity
+        else (_run_gateway_chat_streaming if backend_is_gateway else _run_agent_streaming)
     )
     if backend_is_gateway:
         worker_kwargs = {
@@ -28095,7 +28102,15 @@ def _start_chat_stream_for_session(
                     if goal_related:
                         STREAM_GOAL_RELATED[stream_id] = True
                     diag.stage("worker_thread_start") if diag else None
-                    worker_target = _run_gateway_chat_streaming if backend_is_gateway else _run_agent_streaming
+                    _is_antigravity = (
+                        str(model_provider or "").strip().lower() == "antigravity"
+                        or str(model or "").strip().lower().startswith("@antigravity:")
+                    )
+                    worker_target = (
+                        _run_antigravity_streaming
+                        if _is_antigravity
+                        else (_run_gateway_chat_streaming if backend_is_gateway else _run_agent_streaming)
+                    )
                     if backend_is_gateway:
                         worker_kwargs = {
                             "model_provider": model_provider,

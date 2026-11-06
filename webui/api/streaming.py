@@ -13675,6 +13675,21 @@ def _run_agent_streaming(
     When ephemeral=True, session mutations are skipped — used by /btw to get
     a streaming answer without persisting to the parent session.
     """
+    if str(model_provider or "").strip().lower() == "antigravity" or str(model or "").strip().lower().startswith("@antigravity:"):
+        from api.antigravity_stream import _run_antigravity_streaming
+        return _run_antigravity_streaming(
+            session_id,
+            msg_text,
+            model,
+            workspace,
+            stream_id,
+            attachments=attachments,
+            ephemeral=ephemeral,
+            model_provider=model_provider,
+            goal_related=goal_related,
+            moa_config=moa_config,
+        )
+
     _turn_route_model = model
     _turn_route_provider = model_provider
     cancel_event = threading.Event()

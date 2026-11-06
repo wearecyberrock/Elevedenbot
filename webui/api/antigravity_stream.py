@@ -1,0 +1,398 @@
+"""Antigravity CLI streaming runner for Assimilis Chat.
+
+Executes turns using `agy` in stream-json mode and streams SSE tokens
+directly into Assimilis WebUI's STREAMS pipeline.
+"""
+
+import json
+import logging
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from api.config import (
+    AGENT_INSTANCES,
+    CANCEL_FLAGS,
+    STREAM_GOAL_RELATED,
+    STREAMS,
+    STREAMS_LOCK,
+    STREAM_LAST_EVENT_ID,
+    STREAM_LIVE_TOOL_CALLS,
+    STREAM_PARTIAL_TEXT,
+    STREAM_REASONING_TEXT,
+    _get_session_agent_lock,
+    clear_session_writeback_owner_if_owned,
+    peek_stream,
+    register_active_run,
+    release_stream_owned_registries,
+    unregister_active_run,
+    unregister_stream_owner,
+)
+from api.helpers import redact_session_data
+from api.metering import meter
+from api.models import get_session
+from api.run_journal import RunJournalWriter
+from api.turn_journal import append_turn_journal_event_for_stream
+from api.streaming import _session_payload_with_full_messages
+
+logger = logging.getLogger(__name__)
+
+ANTIGRAVITY_MODEL_MAP = {
+    "gemini-4-argon-high": "gemini-4-argon-high",
+    "gemini-4-argon-medium": "gemini-4-argon-medium",
+    "gemini-4-argon-low": "gemini-4-argon-low",
+    "claude-opus-5-5-high": "claude-opus-5-5-high",
+    "claude-opus-5-5-medium": "claude-opus-5-5-medium",
+    "claude-opus-5-5-low": "claude-opus-5-5-low",
+    "claude-sonnet-5-5-high": "claude-sonnet-5-5-high",
+    "claude-sonnet-5-5-medium": "claude-sonnet-5-5-medium",
+    "claude-sonnet-5-5-low": "claude-sonnet-5-5-low",
+    "gemini-3.8-flash-high": "gemini-3.8-flash-high",
+    "gemini-3.8-flash-medium": "gemini-3.8-flash-medium",
+    "gemini-3.8-flash-low": "gemini-3.8-flash-low",
+    "gpt-oss-120b-medium": "gpt-oss-120b-medium",
+    # Display label variants:
+    "gemini 4 argon (high)": "gemini-4-argon-high",
+    "gemini 4 argon (medium)": "gemini-4-argon-medium",
+    "gemini 4 argon (low)": "gemini-4-argon-low",
+    "claude opus 5.5 (high)": "claude-opus-5-5-high",
+    "claude opus 5.5 (medium)": "claude-opus-5-5-medium",
+    "claude opus 5.5 (low)": "claude-opus-5-5-low",
+    "claude sonnet 5.5 (high)": "claude-sonnet-5-5-high",
+    "claude sonnet 5.5 (medium)": "claude-sonnet-5-5-medium",
+    "claude sonnet 5.5 (low)": "claude-sonnet-5-5-low",
+    "gemini 3.8 flash (high)": "gemini-3.8-flash-high",
+    "gemini 3.8 flash (medium)": "gemini-3.8-flash-medium",
+    "gemini 3.8 flash (low)": "gemini-3.8-flash-low",
+    "gpt-oss 120b (medium)": "gpt-oss-120b-medium",
+}
+
+
+def _resolve_antigravity_model(model_name: str | None) -> str:
+    clean = str(model_name or "").strip()
+    if clean.startswith("@antigravity:"):
+        clean = clean[len("@antigravity:"):]
+    elif clean.startswith("@"):
+        clean = clean.split(":", 1)[-1]
+    return ANTIGRAVITY_MODEL_MAP.get(clean.lower(), clean or "gemini-3.8-flash-high")
+
+
+def _run_antigravity_streaming(
+    session_id: str,
+    msg_text: str,
+    model: str,
+    workspace: str,
+    stream_id: str,
+    attachments: list | None = None,
+    *,
+    ephemeral: bool = False,
+    model_provider: str | None = None,
+    goal_related: bool = False,
+    moa_config: dict | None = None,
+    persisted_model: str | None = None,
+    persisted_model_provider: str | None = None,
+    regeneration: bool = False,
+    **kwargs,
+) -> None:
+    """Run an Antigravity CLI turn in the background thread, streaming SSE events."""
+    cancel_event = threading.Event()
+    q = peek_stream(stream_id)
+    if q is not None:
+        with STREAMS_LOCK:
+            cancel_event = CANCEL_FLAGS.get(stream_id, cancel_event)
+            if stream_id not in STREAMS or cancel_event.is_set():
+                q = None
+            else:
+                CANCEL_FLAGS[stream_id] = cancel_event
+                STREAM_PARTIAL_TEXT[stream_id] = ""
+                STREAM_REASONING_TEXT[stream_id] = ""
+                STREAM_LIVE_TOOL_CALLS[stream_id] = []
+                register_active_run(
+                    stream_id,
+                    session_id=session_id,
+                    started_at=time.time(),
+                    phase="starting",
+                    workspace=str(workspace),
+                    model=model,
+                    provider="antigravity",
+                    ephemeral=bool(ephemeral),
+                    backend="antigravity",
+                )
+                from api.config import retire_pre_admission_claim_if_owned
+                retire_pre_admission_claim_if_owned(stream_id, streams_lock_held=True)
+
+    if q is None:
+        release_stream_owned_registries(stream_id, session_id=session_id)
+        return
+
+    try:
+        run_journal = RunJournalWriter(session_id, stream_id)
+    except Exception:
+        run_journal = None
+
+    def put(event: str, data: dict):
+        if cancel_event.is_set() and event not in ("cancel", "apperror"):
+            return
+        event_id = None
+        if run_journal is not None:
+            try:
+                journaled = run_journal.append_sse_event(event, data)
+                event_id = (journaled or {}).get("event_id") if isinstance(journaled, dict) else None
+                if event_id:
+                    STREAM_LAST_EVENT_ID[stream_id] = event_id
+            except Exception:
+                pass
+        if event_id and hasattr(q, "note_last_event_id"):
+            try:
+                q.note_last_event_id(event_id)
+            except Exception:
+                pass
+        try:
+            queue_item = (event, data, event_id) if hasattr(q, "subscribe_with_snapshot") else (event, data)
+            q.put_nowait(queue_item)
+        except Exception:
+            pass
+
+    proc = None
+    target_model = _resolve_antigravity_model(model)
+
+    try:
+        # Build prompt incorporating previous turns for conversation continuity
+        s = get_session(session_id)
+        history_lines = []
+        if s and getattr(s, "messages", None):
+            for m in s.messages:
+                role = m.get("role")
+                content = m.get("content")
+                if role in ("user", "assistant") and content and not m.get("_error"):
+                    text_snippet = str(content)
+                    if len(text_snippet) > 2000:
+                        text_snippet = text_snippet[:2000] + "... [truncated]"
+                    history_lines.append(f"{role.capitalize()}: {text_snippet}")
+
+        if history_lines:
+            context_str = "\n".join(history_lines[-16:])
+            formatted_prompt = f"Previous conversation:\n{context_str}\n\nUser: {msg_text}"
+        else:
+            formatted_prompt = msg_text
+
+        if attachments:
+            att_parts = []
+            for att in attachments:
+                if isinstance(att, dict) and att.get("path"):
+                    att_parts.append(f"[Attached file: {att.get('path')}]")
+                elif isinstance(att, str):
+                    att_parts.append(f"[Attached: {att}]")
+            if att_parts:
+                formatted_prompt += "\n\n" + "\n".join(att_parts)
+
+        cmd = [
+            "agy",
+            "--model", target_model,
+            "--input-format", "stream-json",
+            "--output-format", "stream-json",
+            "--dangerously-skip-permissions",
+        ]
+
+        cwd_path = str(workspace) if workspace and Path(str(workspace)).is_dir() else "/opt/assimilis"
+
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            cwd=cwd_path,
+            bufsize=1,
+        )
+
+        def _cancel_monitor():
+            cancel_event.wait()
+            if proc and proc.poll() is None:
+                try:
+                    proc.terminate()
+                    time.sleep(0.3)
+                    if proc.poll() is None:
+                        proc.kill()
+                except Exception:
+                    pass
+
+        cancel_watcher = threading.Thread(target=_cancel_monitor, daemon=True)
+        cancel_watcher.start()
+
+        # Send turn NDJSON over stdin
+        prompt_obj = {"event": "user", "message": {"content": formatted_prompt}}
+        proc.stdin.write(json.dumps(prompt_obj) + "\n")
+        proc.stdin.flush()
+        proc.stdin.close()
+
+        full_assistant_text = []
+        usage = {
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "thinking_tokens": 0,
+            "total_tokens": 0,
+        }
+        output_tokens_count = 0
+
+        # Read stdout line by line
+        for line in proc.stdout:
+            if cancel_event.is_set():
+                break
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                data = json.loads(line)
+            except Exception:
+                continue
+
+            event_type = data.get("event")
+            if event_type == "step_update":
+                step = data.get("step_update", {})
+                step_type = step.get("step_type")
+                if step_type == "agent_response":
+                    delta = step.get("text_delta")
+                    if delta:
+                        full_assistant_text.append(delta)
+                        if stream_id in STREAM_PARTIAL_TEXT:
+                            STREAM_PARTIAL_TEXT[stream_id] += delta
+                        put("token", {"text": delta})
+                        output_tokens_count += 1
+                        meter().record_token(stream_id, output_tokens_count)
+                        stats = meter().get_stats(stream_id)
+                        stats["session_id"] = session_id
+                        put("metering", stats)
+                elif step_type == "tool":
+                    tool_info = step.get("tool_info", {})
+                    tool_name = tool_info.get("name") or step.get("tool_name", "tool")
+                    put("tool_progress", {
+                        "label": f"Tool: {tool_name}",
+                        "tool": tool_name,
+                        "state": step.get("state"),
+                    })
+            elif event_type == "result":
+                res = data.get("result", {})
+                raw_usage = res.get("usage", {})
+                if isinstance(raw_usage, dict):
+                    usage["input_tokens"] = raw_usage.get("input_tokens", 0)
+                    usage["output_tokens"] = raw_usage.get("output_tokens", 0)
+                    usage["thinking_tokens"] = raw_usage.get("thinking_tokens", 0)
+                    usage["total_tokens"] = raw_usage.get("total_tokens", 0)
+                final_resp = res.get("response", "")
+                if not full_assistant_text and final_resp:
+                    full_assistant_text.append(final_resp)
+                    put("token", {"text": final_resp})
+
+        proc.wait(timeout=10)
+        stderr_out = ""
+        try:
+            stderr_out = proc.stderr.read()
+        except Exception:
+            pass
+
+        if cancel_event.is_set():
+            put("cancel", {"message": "Cancelled by user"})
+            return
+
+        if proc.returncode != 0 and not full_assistant_text:
+            err_msg = stderr_out.strip() or f"Antigravity exited with code {proc.returncode}"
+            logger.error("Antigravity process error: %s", err_msg)
+            put("apperror", {
+                "label": "Antigravity Error",
+                "type": "subprocess_error",
+                "message": err_msg,
+            })
+            return
+
+        assistant_text = "".join(full_assistant_text)
+        if not assistant_text:
+            assistant_text = "*(No output received from Antigravity)*"
+
+        if not ephemeral:
+            with _get_session_agent_lock(session_id):
+                s = get_session(session_id)
+                if s:
+                    now_ts = time.time()
+                    user_msg = {
+                        "role": "user",
+                        "content": msg_text,
+                        "timestamp": now_ts,
+                    }
+                    if attachments:
+                        user_msg["attachments"] = attachments
+                    assistant_msg = {
+                        "role": "assistant",
+                        "content": assistant_text,
+                        "timestamp": now_ts + 0.001,
+                        "model": target_model,
+                        "provider": "antigravity",
+                    }
+                    if not getattr(s, "messages", None):
+                        s.messages = []
+
+                    # Deduplicate user message if already checkpointed
+                    if not (s.messages and s.messages[-1].get("role") == "user" and s.messages[-1].get("content") == msg_text):
+                        s.messages.append(user_msg)
+                    s.messages.append(assistant_msg)
+
+                    s.input_tokens = (getattr(s, "input_tokens", 0) or 0) + usage.get("input_tokens", 0)
+                    s.output_tokens = (getattr(s, "output_tokens", 0) or 0) + usage.get("output_tokens", 0)
+                    s.model = target_model
+                    s.model_provider = "antigravity"
+                    s.active_stream_id = None
+                    s.pending_user_message = None
+                    s.save()
+
+                    try:
+                        append_turn_journal_event_for_stream(
+                            session_id,
+                            stream_id,
+                            {"event": "completed", "created_at": time.time()},
+                        )
+                    except Exception:
+                        pass
+
+                    raw_session = _session_payload_with_full_messages(s, tool_calls=[])
+                    put("done", {
+                        "session": redact_session_data(raw_session),
+                        "usage": usage,
+                        "answer": assistant_text,
+                    })
+        else:
+            put("done", {
+                "session": {"session_id": session_id, "messages": []},
+                "usage": usage,
+                "ephemeral": True,
+                "answer": assistant_text,
+            })
+
+        put("stream_end", {"session_id": session_id})
+
+    except Exception as exc:
+        logger.exception("Antigravity streaming failed for session %s: %s", session_id, exc)
+        put("apperror", {
+            "label": "Antigravity Error",
+            "type": "runner_error",
+            "message": str(exc),
+        })
+    finally:
+        if proc and proc.poll() is None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+        with STREAMS_LOCK:
+            AGENT_INSTANCES.pop(stream_id, None)
+            CANCEL_FLAGS.pop(stream_id, None)
+            STREAM_GOAL_RELATED.pop(stream_id, None)
+            STREAM_PARTIAL_TEXT.pop(stream_id, None)
+            STREAM_REASONING_TEXT.pop(stream_id, None)
+            STREAM_LIVE_TOOL_CALLS.pop(stream_id, None)
+            STREAM_LAST_EVENT_ID.pop(stream_id, None)
+            STREAMS.pop(stream_id, None)
+        release_stream_owned_registries(stream_id, session_id=session_id)
+        unregister_stream_owner(stream_id)
+        unregister_active_run(stream_id)
+        clear_session_writeback_owner_if_owned(session_id, stream_id)

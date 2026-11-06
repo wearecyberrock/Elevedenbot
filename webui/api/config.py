@@ -1351,6 +1351,7 @@ _FALLBACK_MODELS = [
 
 # Provider display names for known Hermes provider IDs
 _PROVIDER_DISPLAY = {
+    "antigravity": "Antigravity",
     "nous": "Nous Portal",
     "openrouter": "OpenRouter",
     "anthropic": "Anthropic",
@@ -2018,6 +2019,15 @@ _PROVIDER_MODELS = {
         {"id": "gemini-2.5-pro", "label": "Gemini 2.5 Pro"},
         {"id": "mai-code-1-flash-picker", "label": "MAI Code 1 Flash"},
         {"id": "gpt-4o", "label": "GPT-4o"},
+    ],
+    # Antigravity — models served via Antigravity CLI (agy)
+    "antigravity": [
+        {"id": "gemini-4-argon-high", "label": "Gemini 4 Argon (High)"},
+        {"id": "gemini-4-argon-medium", "label": "Gemini 4 Argon (Medium)"},
+        {"id": "claude-opus-5-5-high", "label": "Claude Opus 5.5 (High)"},
+        {"id": "claude-sonnet-5-5-high", "label": "Claude Sonnet 5.5 (High)"},
+        {"id": "gemini-3.8-flash-high", "label": "Gemini 3.8 Flash (High)"},
+        {"id": "gpt-oss-120b-medium", "label": "GPT-OSS 120B (Medium)"},
     ],
     # Cursor ACP — models served via Cursor CLI agent acp
     "cursor-acp": [
@@ -4988,7 +4998,7 @@ def apply_custom_provider_connection_authority(
 # Subprocess ACP transports (Cursor/Copilot CLI). Model IDs often contain '/'
 # but must still route via explicit @provider:model so they do not fall through
 # to the configured default HTTP provider (e.g. openai-codex).
-_ACP_SUBPROCESS_PROVIDERS = frozenset({"cursor-acp", "copilot-acp"})
+_ACP_SUBPROCESS_PROVIDERS = frozenset({"cursor-acp", "copilot-acp", "antigravity"})
 
 
 def model_with_provider_context(model_id: str, model_provider: str | None = None) -> str:
@@ -10669,6 +10679,13 @@ def get_available_models(*, prefer_cache: bool = False, force_refresh: bool = Fa
                     detected_providers.add("moa")
         except Exception:
             logger.debug("Failed to inspect MoA presets for model picker", exc_info=True)
+
+        try:
+            import shutil as _shutil
+            if _shutil.which("agy") and (Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token").exists():
+                detected_providers.add("antigravity")
+        except Exception:
+            logger.debug("Failed to detect Antigravity", exc_info=True)
 
         # 5. Build model groups
         if detected_providers:
