@@ -12207,6 +12207,120 @@ function _attachCodexProviderLogin(body,p){
   });
 }
 
+function _attachAntigravityProviderLogin(body,p){
+  const button=document.createElement('button');
+  button.type='button';button.className='provider-card-btn';button.dataset.antigravityLogin='';
+  button.textContent=p.has_key?'Reconnect Google account':'Sign in with Google';
+  const flow=document.createElement('div');flow.className='provider-card-hint';flow.setAttribute('aria-live','polite');
+  body.append(button,flow);
+  let generation=0,flowId=null,timer=null,observer=null;
+  const cancelRemote=id=>api('/api/onboarding/oauth/cancel',{method:'POST',body:JSON.stringify({flow_id:id})}).catch(()=>{});
+  function stop(){
+    generation++;clearTimeout(timer);timer=null;
+    if(flowId){cancelRemote(flowId);flowId=null;}
+    if(observer){observer.disconnect();observer=null;}
+    window.removeEventListener('pagehide',stop);
+    flow.replaceChildren();button.disabled=false;
+  }
+  function finish(message){
+    flowId=null;clearTimeout(timer);timer=null;
+    if(observer){observer.disconnect();observer=null;}
+    window.removeEventListener('pagehide',stop);
+    flow.textContent=message;button.disabled=false;
+  }
+  button.addEventListener('click',async()=>{
+    if(button.disabled)return;
+    const run=++generation;button.disabled=true;flow.textContent='Generating Google Sign-in authorization…';
+    window.addEventListener('pagehide',stop,{once:true});
+    observer=new MutationObserver(()=>{if(!body.isConnected)stop();});
+    observer.observe(document.body,{childList:true,subtree:true});
+    try{
+      const start=await api('/api/onboarding/oauth/start',{method:'POST',body:JSON.stringify({provider:'antigravity'})});
+      if(run!==generation||!body.isConnected){if(start?.flow_id)cancelRemote(start.flow_id);return;}
+      flowId=start?.flow_id;
+      if(start?.error)throw Error(start.error);
+      const url=start?.verification_uri;
+      if(!flowId||!url)throw Error('Invalid Google sign-in response.');
+      flow.replaceChildren();
+
+      const link=document.createElement('a');
+      link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+      link.className='provider-card-btn';
+      link.textContent='↗ Open Google Sign-In';
+      link.style.cssText='display:inline-block;margin:8px 0;text-decoration:none;text-align:center';
+
+      const instructions=document.createElement('p');
+      instructions.textContent='Click the button above to sign in with your Google account. After approving, paste the authorization code below:';
+
+      const inputRow=document.createElement('div');
+      inputRow.style.cssText='display:flex;gap:8px;margin:8px 0;align-items:center';
+
+      const codeInput=document.createElement('input');
+      codeInput.type='text';
+      codeInput.className='provider-card-input';
+      codeInput.placeholder='Paste authorization code here (4/0A...)';
+      codeInput.autocomplete='off';
+      codeInput.style.cssText='flex:1;font-family:monospace;font-size:13px;padding:6px 10px';
+
+      const submitBtn=document.createElement('button');
+      submitBtn.type='button';
+      submitBtn.className='provider-card-btn';
+      submitBtn.textContent='Submit Code';
+
+      const cancel=document.createElement('button');
+      cancel.type='button';cancel.className='provider-card-btn provider-card-btn-ghost';
+      cancel.textContent='Cancel';
+      cancel.onclick=()=>{stop();flow.textContent='Google sign-in cancelled.';};
+
+      inputRow.append(codeInput,submitBtn);
+      flow.append(instructions,link,inputRow,cancel);
+
+      submitBtn.addEventListener('click',async()=>{
+        const code=(codeInput.value||'').trim();
+        if(!code){codeInput.focus();return;}
+        submitBtn.disabled=true;codeInput.disabled=true;
+        flow.textContent='Exchanging code with Google…';
+        try{
+          const res=await api('/api/onboarding/oauth/exchange',{method:'POST',body:JSON.stringify({flow_id:flowId,code:code})});
+          if(res?.ok){
+            finish('Google account connected! Antigravity models are ready.');
+            if(typeof showToast==='function')showToast('Antigravity connected via Google OAuth');
+            await loadProvidersPanel();
+          }else{
+            submitBtn.disabled=false;codeInput.disabled=false;
+            throw Error(res?.error||'Failed to authenticate with Google.');
+          }
+        }catch(err){
+          submitBtn.disabled=false;codeInput.disabled=false;
+          flow.replaceChildren(instructions,link,inputRow,cancel);
+          const errDiv=document.createElement('div');
+          errDiv.style.cssText='color:var(--accent);margin-top:6px;font-size:12px';
+          errDiv.textContent=err.message||'Authentication failed. Please check the code.';
+          flow.appendChild(errDiv);
+        }
+      });
+
+      const delay=Math.min(10000,Math.max(1000,(Number(start.poll_interval_seconds)||3)*1000));
+      async function poll(){
+        if(run!==generation||!body.isConnected)return;
+        try{
+          const result=await api('/api/onboarding/oauth/poll?flow_id='+encodeURIComponent(flowId));
+          if(run!==generation||!body.isConnected)return;
+          if(result?.status==='pending'){timer=setTimeout(poll,delay);return;}
+          if(result?.status==='success'){
+            finish('Google account connected! Antigravity models are ready.');
+            if(typeof showToast==='function')showToast('Antigravity connected via Google OAuth');
+            await loadProvidersPanel();
+          }
+        }catch(e){}
+      }
+      timer=setTimeout(poll,delay);
+    }catch(error){
+      if(run===generation&&body.isConnected){stop();flow.textContent=error.message||'Unable to start Google sign-in.';}
+    }
+  });
+}
+
 function _buildProviderCard(p){
   const card=document.createElement('div');
   card.className='provider-card';
@@ -12284,13 +12398,11 @@ function _buildProviderCard(p){
       body.appendChild(hint);
       _attachCodexProviderLogin(body,p);
     }else if(p.id==='antigravity'){
-      if(p.has_key){
-        hint.textContent='Authenticated via Google OAuth token (~/.gemini/antigravity-cli/antigravity-oauth-token).';
-      }else{
-        hint.textContent='Not authenticated. Run agy in your terminal to sign in with Google OAuth.';
-        hint.style.color='var(--muted)';
+      if(!p.has_key&&!p.auth_error&&p.key_source!=='config_yaml'){
+        hint.textContent='Connect your Google account securely in your browser to access Antigravity models. No manual CLI installation required.';
       }
       body.appendChild(hint);
+      _attachAntigravityProviderLogin(body,p);
     }else body.appendChild(hint);
     card.appendChild(body);
     header.addEventListener('click',()=>card.classList.toggle('open'));

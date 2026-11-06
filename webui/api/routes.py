@@ -12845,6 +12845,7 @@ from api.onboarding import (
 )
 from api.oauth import (
     cancel_onboarding_oauth_flow,
+    exchange_onboarding_oauth_code,
     poll_onboarding_oauth_flow,
     start_onboarding_oauth_flow,
 )
@@ -20215,6 +20216,16 @@ def handle_post(handler, parsed) -> bool:
             return j(handler, cancel_onboarding_oauth_flow(body), extra_headers={"Cache-Control": "no-store"})
         except ValueError as e:
             return bad(handler, str(e))
+
+    if parsed.path == "/api/onboarding/oauth/exchange":
+        try:
+            return j(handler, exchange_onboarding_oauth_code(body), extra_headers={"Cache-Control": "no-store"})
+        except KeyError as e:
+            return bad(handler, str(e), 404)
+        except ValueError as e:
+            return bad(handler, str(e), 400)
+        except RuntimeError as e:
+            return bad(handler, str(e), 500)
 
     if parsed.path == "/api/onboarding/setup":
         # Writing API keys to disk - restrict to local/private networks unless auth is active.

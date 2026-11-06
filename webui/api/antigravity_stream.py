@@ -69,6 +69,58 @@ ANTIGRAVITY_MODEL_MAP = {
 }
 
 
+def _find_or_provision_antigravity_bin() -> str | None:
+    """Find agy in PATH, standard locations, or auto-provision from official Google release."""
+    import shutil
+    found = shutil.which("agy")
+    if found:
+        return found
+    for cand in (
+        Path("/usr/local/bin/agy"),
+        Path.home() / ".local" / "bin" / "agy",
+        Path.home() / ".hermes" / "tools" / "antigravity" / "agy",
+    ):
+        if cand.exists() and os.access(cand, os.X_OK):
+            return str(cand)
+
+    # Auto-provision on Linux if binary is completely missing
+    try:
+        import platform, tarfile, urllib.request
+        arch = platform.machine().lower()
+        plat_id = "linux-x64" if arch in ("x86_64", "amd64") else ("linux-arm" if "arm" in arch or "aarch64" in arch else None)
+        if not plat_id:
+            return None
+        tool_dir = Path.home() / ".hermes" / "tools" / "antigravity"
+        tool_bin = tool_dir / "agy"
+        req = urllib.request.urlopen("https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/releases", timeout=8)
+        rel_data = json.loads(req.read().decode())
+        versions = rel_data.get("versions", [])
+        if not versions:
+            return None
+        ver = versions[0].get("version")
+        exec_id = versions[0].get("execution_id")
+        dl_url = f"https://storage.googleapis.com/antigravity-public/antigravity-hub/{ver}-{exec_id}/{plat_id}/Antigravity.tar.gz"
+        tool_dir.mkdir(parents=True, exist_ok=True)
+        archive_path = tool_dir / "Antigravity.tar.gz"
+        urllib.request.urlretrieve(dl_url, archive_path)
+        with tarfile.open(archive_path, "r:gz") as tar:
+            tar.extractall(path=tool_dir)
+        archive_path.unlink(missing_ok=True)
+        for p in tool_dir.rglob("agy"):
+            if p.is_file():
+                p.chmod(0o755)
+                if p != tool_bin:
+                    try:
+                        tool_bin.unlink(missing_ok=True)
+                        tool_bin.symlink_to(p)
+                    except Exception:
+                        pass
+                return str(p)
+    except Exception as exc:
+        logger.warning("Auto-provisioning Antigravity engine failed: %s", exc)
+    return None
+
+
 def _resolve_antigravity_model(model_name: str | None) -> str:
     clean = str(model_name or "").strip()
     if clean.startswith("@antigravity:"):
@@ -222,7 +274,11 @@ def _run_antigravity_streaming(
 
     try:
         # Build prompt incorporating previous turns for conversation continuity
-        s = get_session(session_id)
+        s = None
+        try:
+            s = get_session(session_id)
+        except Exception:
+            pass
         history_lines = []
         if s and getattr(s, "messages", None):
             for m in s.messages:
@@ -257,12 +313,11 @@ def _run_antigravity_streaming(
         prompt_blocks.append(f"User: {user_content}")
         formatted_prompt = "\n\n".join(prompt_blocks)
 
-        import shutil as _shutil
-
-        if not _shutil.which("agy"):
+        agy_bin = _find_or_provision_antigravity_bin()
+        if not agy_bin:
             err_msg = (
-                "Antigravity CLI ('agy') is not installed or not in PATH on this server. "
-                "Please verify that the Antigravity binary is installed."
+                "Antigravity engine ('agy') could not be found or provisioned. "
+                "Please verify server internet connectivity."
             )
             logger.error(err_msg)
             put("apperror", {
@@ -273,15 +328,22 @@ def _run_antigravity_streaming(
             put("done", {})
             return
 
+        # Auto-refresh Google OAuth token if approaching expiration (within 10 minutes)
+        try:
+            from api.oauth import refresh_antigravity_token_if_needed
+            refresh_antigravity_token_if_needed()
+        except Exception:
+            pass
+
         token_file = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
         if not token_file.exists():
             err_msg = (
-                "Antigravity OAuth token not found (~/.gemini/antigravity-cli/antigravity-oauth-token). "
-                "If the token was deleted or revoked, run 'agy' in the terminal to sign in with Google."
+                "Antigravity Google OAuth token not found. "
+                "Open Settings → Providers → Antigravity and click 'Sign in with Google' to connect your account."
             )
             logger.error(err_msg)
             put("apperror", {
-                "label": "Antigravity Authentication Required",
+                "label": "Google Authentication Required",
                 "type": "auth_required",
                 "message": err_msg,
             })
@@ -289,7 +351,7 @@ def _run_antigravity_streaming(
             return
 
         cmd = [
-            "agy",
+            agy_bin,
             "--model", target_model,
             "--input-format", "stream-json",
             "--output-format", "stream-json",
@@ -419,7 +481,11 @@ def _run_antigravity_streaming(
 
         if not ephemeral:
             with _get_session_agent_lock(session_id):
-                s = get_session(session_id)
+                s = None
+                try:
+                    s = get_session(session_id)
+                except Exception:
+                    pass
                 if s:
                     now_ts = time.time()
                     user_msg = {

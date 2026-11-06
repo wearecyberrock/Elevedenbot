@@ -8,9 +8,12 @@ tokens stay server-side and are persisted to the active Hermes profile's
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import logging
 import os
+import secrets
 import stat
 import threading
 import time
@@ -18,7 +21,7 @@ import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +64,21 @@ ANTHROPIC_PUBLIC_LINK_ERROR = "Claude Code credential linking failed. Check serv
 ANTIGRAVITY_CREDENTIAL_POLL_SECONDS = 3
 ANTIGRAVITY_FLOW_MAX_WAIT_SECONDS = 15 * 60
 ANTIGRAVITY_PUBLIC_LINK_ERROR = "Antigravity credential check failed. Check server logs."
+
+ANTIGRAVITY_CLIENT_ID = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com"
+ANTIGRAVITY_CLIENT_SECRET = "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"
+ANTIGRAVITY_REDIRECT_URI = "https://antigravity.google/oauth-callback"
+ANTIGRAVITY_TOKEN_URL = "https://oauth2.googleapis.com/token"
+ANTIGRAVITY_AUTH_URL = "https://accounts.google.com/o/oauth2/auth"
+ANTIGRAVITY_SCOPES = (
+    "https://www.googleapis.com/auth/cloud-platform "
+    "https://www.googleapis.com/auth/userinfo.email "
+    "https://www.googleapis.com/auth/userinfo.profile "
+    "https://www.googleapis.com/auth/cclog "
+    "https://www.googleapis.com/auth/experimentsandconfigs "
+    "https://www.googleapis.com/auth/aicode "
+    "openid"
+)
 
 _OAUTH_FLOWS: dict[str, dict[str, Any]] = {}
 _OAUTH_FLOWS_LOCK = threading.Lock()
@@ -539,7 +557,7 @@ def _remove_anthropic_link_marker(hermes_home: Path) -> None:
     _invalidate_provider_state_caches("anthropic")
 
 
-# ── Antigravity credential linking ──────────────────────────────────────────
+# ── Antigravity credential linking & PKCE OAuth ─────────────────────────────
 
 def _read_antigravity_credentials() -> dict[str, Any] | None:
     """Read Antigravity OAuth credentials from the host without exposing secrets."""
@@ -554,21 +572,258 @@ def _read_antigravity_credentials() -> dict[str, Any] | None:
     return None
 
 
+def _generate_google_oauth_url() -> tuple[str, str, str]:
+    """Generate PKCE verifier, challenge, state, and authorization URL for Google OAuth."""
+    code_verifier = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
+    code_challenge = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+    state = secrets.token_urlsafe(16)
+
+    params = {
+        "access_type": "offline",
+        "client_id": ANTIGRAVITY_CLIENT_ID,
+        "code_challenge": code_challenge,
+        "code_challenge_method": "S256",
+        "prompt": "consent",
+        "redirect_uri": ANTIGRAVITY_REDIRECT_URI,
+        "response_type": "code",
+        "scope": ANTIGRAVITY_SCOPES,
+        "state": state,
+    }
+    auth_url = f"{ANTIGRAVITY_AUTH_URL}?{urllib.parse.urlencode(params)}"
+    return auth_url, code_verifier, state
+
+
+def _persist_antigravity_credentials(hermes_home: Path, token_data: dict[str, Any]) -> None:
+    """Persist Antigravity Google OAuth credentials to both the gemini token file and auth.json."""
+    access_token = str(token_data.get("access_token") or "").strip()
+    refresh_token = str(token_data.get("refresh_token") or "").strip()
+    id_token = str(token_data.get("id_token") or "").strip()
+    expires_in = int(token_data.get("expires_in") or 3599)
+    now_dt = datetime.now(timezone.utc)
+    expiry_iso = (now_dt + timedelta(seconds=expires_in)).isoformat().replace("+00:00", "Z")
+
+    gemini_token_path = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+    gemini_token_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if not refresh_token and gemini_token_path.exists():
+        try:
+            prev = json.loads(gemini_token_path.read_text(encoding="utf-8"))
+            refresh_token = prev.get("token", {}).get("refresh_token", "")
+        except Exception:
+            pass
+
+    token_obj = {
+        "token": {
+            "access_token": access_token,
+            "token_type": str(token_data.get("token_type") or "Bearer"),
+            "refresh_token": refresh_token,
+            "expiry": expiry_iso,
+            "expires_in": expires_in,
+        },
+        "auth_method": "consumer",
+        "id_token": id_token,
+    }
+
+    tmp = gemini_token_path.with_name(f"{gemini_token_path.name}.tmp.{os.getpid()}.{uuid.uuid4().hex}")
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(json.dumps(token_obj, indent=2) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            tmp.chmod(0o600)
+        except OSError:
+            pass
+        tmp.replace(gemini_token_path)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+    # Save to auth.json credential_pool as well
+    auth_path = Path(hermes_home) / "auth.json"
+    auth = _read_auth_json(auth_path)
+    auth.setdefault("version", 1)
+    pool = auth.setdefault("credential_pool", {})
+    if not isinstance(pool, dict):
+        pool = {}
+        auth["credential_pool"] = pool
+    entries = pool.setdefault("antigravity", [])
+    if not isinstance(entries, list):
+        entries = []
+        pool["antigravity"] = entries
+
+    now = _now_iso()
+    entry = None
+    for candidate in entries:
+        if isinstance(candidate, dict) and candidate.get("source") in ("google_oauth", "antigravity_oauth"):
+            entry = candidate
+            break
+    if entry is None:
+        entry = {
+            "id": "antigravity-oauth-" + uuid.uuid4().hex[:12],
+            "label": "Antigravity Google OAuth",
+            "auth_type": "oauth",
+            "priority": 0,
+            "source": "google_oauth",
+            "created_at": now,
+        }
+        entries.insert(0, entry)
+
+    entry.update({
+        "label": "Antigravity Google OAuth",
+        "auth_type": "oauth",
+        "priority": 0,
+        "source": "google_oauth",
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "id_token": id_token,
+        "last_refresh": now,
+        "updated_at": now,
+    })
+    auth["updated_at"] = now
+    _write_auth_json(auth, auth_path)
+    _invalidate_provider_state_caches("antigravity")
+
+
+def refresh_antigravity_token_if_needed() -> bool:
+    """Refresh the Google OAuth token if it is nearing expiration (within 10 minutes)."""
+    token_file = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+    if not token_file.exists():
+        return False
+    try:
+        data = json.loads(token_file.read_text(encoding="utf-8"))
+        tok = data.get("token", {})
+        refresh_token = tok.get("refresh_token")
+        if not refresh_token:
+            return False
+
+        expiry_str = tok.get("expiry")
+        if expiry_str:
+            try:
+                exp_clean = expiry_str.split(".")[0].replace("Z", "+00:00")
+                exp_dt = datetime.fromisoformat(exp_clean)
+                if exp_dt - datetime.now(timezone.utc) > timedelta(minutes=10):
+                    return True
+            except Exception:
+                pass
+
+        payload = {
+            "client_id": ANTIGRAVITY_CLIENT_ID,
+            "client_secret": ANTIGRAVITY_CLIENT_SECRET,
+            "refresh_token": refresh_token,
+            "grant_type": "refresh_token",
+        }
+        form_data = urllib.parse.urlencode(payload).encode("utf-8")
+        req = urllib.request.Request(
+            ANTIGRAVITY_TOKEN_URL,
+            data=form_data,
+            method="POST",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            new_tokens = json.loads(resp.read().decode("utf-8"))
+
+        new_access_token = new_tokens.get("access_token")
+        if not new_access_token:
+            return False
+
+        expires_in = int(new_tokens.get("expires_in") or 3599)
+        now_dt = datetime.now(timezone.utc)
+        tok["access_token"] = new_access_token
+        tok["expires_in"] = expires_in
+        tok["expiry"] = (now_dt + timedelta(seconds=expires_in)).isoformat().replace("+00:00", "Z")
+        if new_tokens.get("id_token"):
+            data["id_token"] = new_tokens["id_token"]
+
+        token_file.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        logger.debug("Successfully refreshed Antigravity Google OAuth token")
+        return True
+    except Exception as exc:
+        logger.warning("Antigravity token auto-refresh failed: %s", exc)
+        return False
+
+
+def exchange_onboarding_oauth_code(body: dict[str, Any] | None) -> dict[str, Any]:
+    """Exchange a Google OAuth authorization code for tokens and persist them."""
+    flow_id = str((body or {}).get("flow_id") or "").strip()
+    code = str((body or {}).get("code") or "").strip()
+    if not flow_id or not code:
+        raise ValueError("flow_id and code are required")
+
+    with _OAUTH_FLOWS_LOCK:
+        flow = _OAUTH_FLOWS.get(flow_id)
+        if not flow:
+            raise KeyError("OAuth flow not found or expired")
+        code_verifier = flow.get("code_verifier")
+        hermes_home = Path(flow.get("hermes_home") or _get_active_hermes_home())
+
+    if not code_verifier:
+        raise ValueError("Flow missing code_verifier")
+
+    payload = {
+        "client_id": ANTIGRAVITY_CLIENT_ID,
+        "client_secret": ANTIGRAVITY_CLIENT_SECRET,
+        "code": code,
+        "code_verifier": code_verifier,
+        "grant_type": "authorization_code",
+        "redirect_uri": ANTIGRAVITY_REDIRECT_URI,
+    }
+    form_data = urllib.parse.urlencode(payload).encode("utf-8")
+    req = urllib.request.Request(
+        ANTIGRAVITY_TOKEN_URL,
+        data=form_data,
+        method="POST",
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+            "User-Agent": "Antigravity/1.5.2 (Assimilis)",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            token_response = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        err_msg = exc.read().decode("utf-8", errors="replace")
+        logger.warning("Google token exchange failed: %s %s", exc.code, err_msg)
+        try:
+            parsed_err = json.loads(err_msg)
+            desc = parsed_err.get("error_description") or parsed_err.get("error") or err_msg
+        except Exception:
+            desc = err_msg
+        raise RuntimeError(f"Google authorization failed: {desc}") from exc
+    except Exception as exc:
+        logger.warning("Google token exchange network error: %s", exc)
+        raise RuntimeError(f"Network error communicating with Google: {exc}") from exc
+
+    access_token = token_response.get("access_token")
+    if not access_token:
+        raise RuntimeError("Google did not return an access_token")
+
+    _persist_antigravity_credentials(hermes_home, token_response)
+    with _OAUTH_FLOWS_LOCK:
+        live = _OAUTH_FLOWS.get(flow_id)
+        if live:
+            live["status"] = "success"
+            live["updated_at"] = time.time()
+            _drop_sensitive_flow_fields(live)
+
+    return {"ok": True, "provider": "antigravity", "status": "success"}
+
+
 def _antigravity_public_start_payload(flow_id: str, flow: dict[str, Any]) -> dict[str, Any]:
-    """Build the browser-safe start payload for an Antigravity credential flow."""
+    """Build the browser-safe start payload for an Antigravity Google OAuth flow."""
     payload: dict[str, Any] = {
         "ok": True,
         "provider": "antigravity",
         "flow_id": flow_id,
         "status": flow.get("status", "pending"),
+        "verification_uri": flow.get("verification_uri", ""),
         "poll_interval_seconds": flow.get("poll_interval_seconds", ANTIGRAVITY_CREDENTIAL_POLL_SECONDS),
     }
-    if flow.get("status") == "pending":
-        payload["action_required"] = (
-            "Antigravity OAuth credentials were not found on this server. "
-            "Please run 'agy' in a terminal on the host to complete Google authentication, "
-            "then return here — this page will detect the credentials automatically."
-        )
     if flow.get("expires_at"):
         payload["expires_at"] = flow["expires_at"]
     return payload
@@ -643,26 +898,17 @@ def _run_antigravity_credential_worker(flow_id: str) -> None:
 
 
 def _start_antigravity_flow(hermes_home: Path) -> dict[str, Any]:
-    """Start or immediately complete the Antigravity credential flow."""
-    creds = _read_antigravity_credentials()
+    """Start the in-app Google OAuth flow with PKCE."""
+    auth_url, code_verifier, state = _generate_google_oauth_url()
     flow_id = uuid.uuid4().hex
-
-    if creds:
-        flow = {
-            "provider": "antigravity",
-            "status": "success",
-            "hermes_home": str(hermes_home),
-            "created_at": time.time(),
-            "updated_at": time.time(),
-        }
-        with _OAUTH_FLOWS_LOCK:
-            _OAUTH_FLOWS[flow_id] = flow
-        return _public_start_payload(flow_id, flow)
-
     expires_at = time.time() + ANTIGRAVITY_FLOW_MAX_WAIT_SECONDS
+
     flow = {
         "provider": "antigravity",
         "status": "pending",
+        "verification_uri": auth_url,
+        "code_verifier": code_verifier,
+        "state": state,
         "expires_at": expires_at,
         "poll_interval_seconds": ANTIGRAVITY_CREDENTIAL_POLL_SECONDS,
         "hermes_home": str(hermes_home),
@@ -670,10 +916,6 @@ def _start_antigravity_flow(hermes_home: Path) -> dict[str, Any]:
         "updated_at": time.time(),
     }
     with _OAUTH_FLOWS_LOCK:
-        existing = _pending_oauth_flow_for_locked("antigravity", hermes_home)
-        if existing is not None:
-            flow_id, flow = existing
-            return _public_start_payload(flow_id, flow)
         _OAUTH_FLOWS[flow_id] = flow
     _spawn_antigravity_credential_worker(flow_id)
     return _public_start_payload(flow_id, flow)
