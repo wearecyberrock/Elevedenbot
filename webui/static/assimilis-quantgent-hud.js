@@ -5,6 +5,8 @@
   if (window.AssimilisQuantgentHud) return;
 
   const STORAGE_KEY = 'assimilis-qg-hud-state';
+  const isDesk = window.location.pathname.includes('/quantgent');
+
   let pollTimer = null;
   let lastData = null;
   let lastTradeCount = 0;
@@ -29,6 +31,48 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (_) {}
+  }
+
+  // Network helpers for both Assimilis WebUI and Quantgent Workstation
+  async function fetchStatus() {
+    const endpoints = isDesk
+      ? ['api/status', '/assimilis/quantgent/api/status', '/api/assimilis/quantgent/status']
+      : ['/api/assimilis/quantgent/status', '/assimilis/quantgent/api/status', 'api/status'];
+    for (const ep of endpoints) {
+      try {
+        const target = ep.startsWith('/') ? ep : new URL(ep, document.baseURI).pathname;
+        const resp = await fetch(target, { cache: 'no-store' });
+        if (resp.ok) {
+          return await resp.json();
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  async function postControl(action, body = {}) {
+    const endpoints = isDesk
+      ? [`api/${action}`, `/assimilis/quantgent/api/${action}`, `/api/assimilis/quantgent/control/${action}`]
+      : [`/api/assimilis/quantgent/control/${action}`, `/assimilis/quantgent/api/${action}`, `api/${action}`];
+    let lastError = null;
+    for (const ep of endpoints) {
+      try {
+        const target = ep.startsWith('/') ? ep : new URL(ep, document.baseURI).pathname;
+        const resp = await fetch(target, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        if (resp.ok) {
+          return await resp.json();
+        }
+        const errJson = await resp.json().catch(() => ({}));
+        lastError = new Error(errJson.error || `HTTP ${resp.status}`);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw lastError || new Error('Network error');
   }
 
   // Helper DOM creator
@@ -140,7 +184,7 @@
     const expand = el('span', 'as-qg-pill-expand', '⤢');
 
     pill.append(dot, label, expand);
-    pill.addEventListener('click', (e) => {
+    pill.addEventListener('click', () => {
       if (isDragging) return;
       state.expanded = true;
       saveState();
@@ -159,7 +203,6 @@
     const running = !!trading.running;
     const inTrade = !!trading.inTrade;
     const stats = trading.stats || {};
-    const risk = trading.risk || {};
     const account = trading.account || {};
     const netProfit = Number(stats.netProfit || 0);
     const balance = Number(account.balance || stats.balance || 0).toFixed(2);
@@ -295,11 +338,7 @@
       try {
         const action = running ? 'stop' : 'start';
         const body = running ? {} : { strategyId: 'trend_follow', symbol: 'R_100', executionMode: 'auto' };
-        await fetch(`/api/assimilis/quantgent/control/${action}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
-        });
+        await postControl(action, body);
         await poll();
       } catch (err) {
         showToast(`Control failed: ${err.message}`, false);
@@ -313,11 +352,7 @@
     killBtn.onclick = async () => {
       if (!confirm('Activate Emergency Kill Switch for Quantgent?')) return;
       try {
-        await fetch('/api/assimilis/quantgent/control/kill', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: '{}'
-        });
+        await postControl('kill', {});
         showToast('Quantgent Kill Switch Activated', false);
         await poll();
       } catch (err) {
@@ -325,11 +360,11 @@
       }
     };
 
-    const deskLink = el('a', 'as-qg-btn', '↗ Desk');
-    deskLink.href = '/assimilis/quantgent/';
-    deskLink.target = '_blank';
+    const deskLink = el('a', 'as-qg-btn', isDesk ? '↗ Assimilis' : '↗ Desk');
+    deskLink.href = isDesk ? '/assimilis/' : '/assimilis/quantgent/';
+    deskLink.target = isDesk ? '_self' : '_blank';
     deskLink.rel = 'noopener';
-    deskLink.title = 'Open Full Workstation';
+    deskLink.title = isDesk ? 'Return to Assimilis Shell' : 'Open Full Workstation';
 
     actions.append(toggleBtn, killBtn, deskLink);
 
@@ -343,7 +378,7 @@
       root.remove();
       return;
     }
-    if (!root.isConnected) {
+    if (!root.isConnected && document.body) {
       document.body.appendChild(root);
     }
     if (state.expanded) {
@@ -357,9 +392,8 @@
   async function poll() {
     clearTimeout(pollTimer);
     try {
-      const resp = await fetch('/api/assimilis/quantgent/status', { cache: 'no-store' });
-      if (resp.ok) {
-        const data = await resp.json();
+      const data = await fetchStatus();
+      if (data) {
         lastData = data;
 
         // Check for order transitions
@@ -431,8 +465,16 @@
     }
   });
 
-  // Start polling if visible
-  if (state.visible) {
-    poll();
+  // Start initialization
+  function init() {
+    if (state.visible) {
+      poll();
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
   }
 })();
