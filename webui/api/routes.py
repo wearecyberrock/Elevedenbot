@@ -17383,6 +17383,10 @@ def handle_get(handler, parsed) -> bool:
         from api import chappa
         return j(handler, chappa.sekki_overview())
 
+    if parsed.path == "/api/assimilis/quantgent/status":
+        from api import quantgent_proxy
+        return j(handler, quantgent_proxy.get_status())
+
     if parsed.path == "/api/assimilis/devices":
         return _handle_devices_get(handler)
 
@@ -19904,6 +19908,10 @@ def handle_post(handler, parsed) -> bool:
         # Chappa mode, Blue side: owner decisions on Sekki's cases (fixed values only; Sekki re-checks every fix).
         from api import chappa
         return j(handler, chappa.sekki_post(parsed.path.rsplit("/", 1)[-1], body))
+
+    if parsed.path in tuple("/api/assimilis/quantgent/control/" + act for act in ("start", "stop", "kill")):
+        from api import quantgent_proxy
+        return j(handler, quantgent_proxy.post_control(parsed.path.rsplit("/", 1)[-1], body))
 
     if parsed.path == "/api/skills/delete":
         return _handle_skill_delete(handler, body)

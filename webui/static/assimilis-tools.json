@@ -53,8 +53,8 @@
       "icon": "QG",
       "desc": "Deriv trading desk · live charts, strategy lab, demo-first bot",
       "status": "live",
-      "label": "owner · demo-first",
-      "url": "/quantgent"
+      "label": "owner · live HUD",
+      "action": "quantgent-hud"
     },
     {
       "id": "opendesign",
