@@ -57,6 +57,8 @@ PUBLIC_PATHS = frozenset({
     '/share',
     '/manifest.json', '/manifest.webmanifest',
     '/session/manifest.json', '/session/manifest.webmanifest',
+    '/chappa', '/chappa/', '/chappa.html',
+    '/api/assimilis/chappa/execute', '/api/chappa/execute',
 })
 
 COOKIE_NAME = 'hermes_session'

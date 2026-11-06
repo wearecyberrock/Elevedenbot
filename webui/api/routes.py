@@ -6766,6 +6766,8 @@ def _csrf_exempt_path(path: str) -> bool:
         "/api/auth/passkey/options",
         "/api/auth/passkey/login",
         "/api/csp-report",
+        "/api/assimilis/chappa/execute",
+        "/api/chappa/execute",
     }
 
 
@@ -19892,6 +19894,13 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path == "/api/assimilis/library/install-skill":
         return _handle_library_skill_install(handler, body)
+
+    if parsed.path in ("/api/assimilis/chappa/execute", "/api/chappa/execute"):
+        from api import chappa_executor
+        tool = body.get("tool", "nose") if isinstance(body, dict) else "nose"
+        target = body.get("target", "") if isinstance(body, dict) else ""
+        options = body.get("options", {}) if isinstance(body, dict) else {}
+        return j(handler, chappa_executor.execute_tool(tool, target, options))
 
     if parsed.path in tuple("/api/assimilis/chappa/nose/" + action for action in ("case", "scan", "investigate", "investigateMany", "batch", "upload", "report", "revoke", "cancel")):
         from api import chappa_osint
