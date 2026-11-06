@@ -672,6 +672,12 @@
     if (view !== "trade") setView("trade");
     mode(false);
     $("adaptiveRisk").checked = true;
+    if (!user?.deriv) {
+      try {
+        await api("connect-deriv", {});
+        await refreshMe();
+      } catch (_) {}
+    }
     if (user?.deriv) {
       try {
         const r = await api("start", {
@@ -749,7 +755,30 @@
       error(e);
     }
   }
-  $("refreshAccount").onclick = account;
+  $("refreshAccount").onclick = async () => {
+    $("refreshAccount").disabled = true;
+    try {
+      if (!user?.deriv) {
+        await api("connect-deriv", {});
+        await refreshMe();
+      }
+      await account();
+    } catch (e) {
+      error(e);
+    } finally {
+      $("refreshAccount").disabled = false;
+    }
+  };
+  if ($("connectionBadge")) {
+    $("connectionBadge").style.cursor = "pointer";
+    $("connectionBadge").title = "Click to connect / refresh broker";
+    $("connectionBadge").onclick = () => $("refreshAccount").click();
+  }
+  if ($("accountLabel")) {
+    $("accountLabel").style.cursor = "pointer";
+    $("accountLabel").title = "Click to connect / refresh broker";
+    $("accountLabel").onclick = () => $("refreshAccount").click();
+  }
   $("journalRefresh").onclick = account;
   function renderTable(id, rows) {
     const target = $(id);
@@ -1523,7 +1552,19 @@
 
   async function boot() {
     await refreshMe();
-    await loadCredentialSettings();await loadLivePermission();
+    const creds = await loadCredentialSettings();
+    if (creds?.patSet && !user?.deriv) {
+      try {
+        await api("connect-deriv", {});
+        await refreshMe();
+      } catch (err) {
+        console.warn("Quantgent auto-connect to Deriv failed:", err);
+      }
+    }
+    if (user?.deriv) {
+      try { await account(); } catch (_) {}
+    }
+    await loadLivePermission();
     $("auth").hidden = true;
     $("desk").hidden = false;
     workspace = await api("workspace");await loadDemoAllocation();
