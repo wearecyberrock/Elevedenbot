@@ -6766,6 +6766,7 @@ def _csrf_exempt_path(path: str) -> bool:
         "/api/auth/passkey/options",
         "/api/auth/passkey/login",
         "/api/csp-report",
+        "/api/asci/run",
     }
 
 
@@ -18006,6 +18007,9 @@ def handle_post(handler, parsed) -> bool:
             return bad(handler, "Update check failed, see server log for details", status=500)
         logger.info("update check completed")
         return j(handler, payload)
+
+    if parsed.path == "/api/asci/run":
+        return _handle_asci_run(handler, body)
 
     if parsed.path == "/api/extensions/toggle":
         from api.extensions import ExtensionToggleError, set_extension_user_enabled
@@ -35234,6 +35238,309 @@ def _handle_notes_item(handler, parsed):
         return j(handler, {"source": "joplin", "note": _joplin_get_note(note_id)})
     except ValueError as exc:
         return j(handler, {"source": "joplin", "error": str(exc)}, status=502)
+
+
+def _handle_asci_run(handler, body):
+    """Native compiler and virtual runtime execution for Assimilis Object World ASCI nodes."""
+    import os
+    import re
+    import shutil
+    import subprocess
+    import tempfile
+    import time
+
+    if not isinstance(body, dict):
+        return bad(handler, "Invalid JSON body", status=400)
+
+    code = str(body.get("code") or "")
+    lang = str(body.get("language") or "python").lower().strip()
+    stdin_data = str(body.get("stdin") or "")
+
+    if not code.strip():
+        return j(handler, {
+            "supported": True,
+            "status": "error",
+            "exit_code": 1,
+            "stdout": "",
+            "stderr": "Source buffer is empty.",
+            "diagnostics": "Source buffer is empty.",
+            "elapsed_ms": 0.0,
+        })
+
+    t0 = time.time()
+    MAX_OUTPUT_CHARS = 60000
+
+    def _truncate(s: str) -> str:
+        s = str(s or "")
+        if len(s) > MAX_OUTPUT_CHARS:
+            return s[:MAX_OUTPUT_CHARS] + f"\n\n[... Truncated {len(s) - MAX_OUTPUT_CHARS} characters of output ...]"
+        return s
+
+    # C
+    if lang in ("c", "c99", "c11", "c17"):
+        with tempfile.TemporaryDirectory(prefix="asci_c_") as tmpdir:
+            src = os.path.join(tmpdir, "main.c")
+            bin_path = os.path.join(tmpdir, "main")
+            with open(src, "w", encoding="utf-8") as f:
+                f.write(code)
+
+            compiler = "gcc" if shutil.which("gcc") else ("tcc" if shutil.which("tcc") else None)
+            if not compiler:
+                return j(handler, {
+                    "supported": False,
+                    "error": "Neither gcc nor tcc compiler is installed on server",
+                })
+
+            if compiler == "gcc":
+                comp_cmd = ["gcc", "-O2", "-pipe", src, "-o", bin_path, "-lm"]
+            else:
+                comp_cmd = ["tcc", "-o", bin_path, src, "-lm"]
+
+            try:
+                comp = subprocess.run(comp_cmd, capture_output=True, text=True, timeout=6.0)
+            except subprocess.TimeoutExpired:
+                return j(handler, {
+                    "supported": True,
+                    "status": "compile_error",
+                    "exit_code": 124,
+                    "stdout": "",
+                    "stderr": "Compilation timed out after 6.0s.",
+                    "diagnostics": "Compilation timed out after 6.0s.",
+                    "elapsed_ms": round((time.time() - t0) * 1000, 1),
+                })
+
+            if comp.returncode != 0:
+                return j(handler, {
+                    "supported": True,
+                    "status": "compile_error",
+                    "exit_code": comp.returncode,
+                    "stdout": "",
+                    "stderr": _truncate(comp.stderr),
+                    "diagnostics": _truncate(comp.stderr),
+                    "elapsed_ms": round((time.time() - t0) * 1000, 1),
+                })
+
+            try:
+                run = subprocess.run(
+                    [bin_path],
+                    input=stdin_data,
+                    capture_output=True,
+                    text=True,
+                    timeout=6.0,
+                )
+                dt = round((time.time() - t0) * 1000, 1)
+                status = "ok" if run.returncode == 0 else "runtime_error"
+                diag = _truncate(comp.stderr).strip() or ("0 errors, 0 warnings (C GCC/TCC build passed)" if run.returncode == 0 else _truncate(run.stderr).strip())
+                return j(handler, {
+                    "supported": True,
+                    "status": status,
+                    "exit_code": run.returncode,
+                    "stdout": _truncate(run.stdout),
+                    "stderr": _truncate(run.stderr),
+                    "diagnostics": diag,
+                    "elapsed_ms": dt,
+                })
+            except subprocess.TimeoutExpired:
+                return j(handler, {
+                    "supported": True,
+                    "status": "runtime_error",
+                    "exit_code": 124,
+                    "stdout": "",
+                    "stderr": "Runtime timed out (limit: 6.0s). Check for infinite loops.",
+                    "diagnostics": "Execution timed out after 6.0s",
+                    "elapsed_ms": 6000.0,
+                })
+
+    # C++
+    elif lang in ("cpp", "c++", "cxx"):
+        if not shutil.which("g++"):
+            return j(handler, {"supported": False, "error": "g++ compiler is not installed on server"})
+        with tempfile.TemporaryDirectory(prefix="asci_cpp_") as tmpdir:
+            src = os.path.join(tmpdir, "main.cpp")
+            bin_path = os.path.join(tmpdir, "main")
+            with open(src, "w", encoding="utf-8") as f:
+                f.write(code)
+
+            try:
+                comp = subprocess.run(
+                    ["g++", "-O2", "-std=c++20", src, "-o", bin_path, "-lm"],
+                    capture_output=True,
+                    text=True,
+                    timeout=8.0,
+                )
+            except subprocess.TimeoutExpired:
+                return j(handler, {
+                    "supported": True,
+                    "status": "compile_error",
+                    "exit_code": 124,
+                    "stdout": "",
+                    "stderr": "C++ compilation timed out after 8.0s.",
+                    "diagnostics": "C++ compilation timed out after 8.0s.",
+                    "elapsed_ms": round((time.time() - t0) * 1000, 1),
+                })
+
+            if comp.returncode != 0:
+                return j(handler, {
+                    "supported": True,
+                    "status": "compile_error",
+                    "exit_code": comp.returncode,
+                    "stdout": "",
+                    "stderr": _truncate(comp.stderr),
+                    "diagnostics": _truncate(comp.stderr),
+                    "elapsed_ms": round((time.time() - t0) * 1000, 1),
+                })
+
+            try:
+                run = subprocess.run(
+                    [bin_path],
+                    input=stdin_data,
+                    capture_output=True,
+                    text=True,
+                    timeout=6.0,
+                )
+                dt = round((time.time() - t0) * 1000, 1)
+                status = "ok" if run.returncode == 0 else "runtime_error"
+                diag = _truncate(comp.stderr).strip() or ("0 errors, 0 warnings (C++ build passed)" if run.returncode == 0 else _truncate(run.stderr).strip())
+                return j(handler, {
+                    "supported": True,
+                    "status": status,
+                    "exit_code": run.returncode,
+                    "stdout": _truncate(run.stdout),
+                    "stderr": _truncate(run.stderr),
+                    "diagnostics": diag,
+                    "elapsed_ms": dt,
+                })
+            except subprocess.TimeoutExpired:
+                return j(handler, {
+                    "supported": True,
+                    "status": "runtime_error",
+                    "exit_code": 124,
+                    "stdout": "",
+                    "stderr": "Runtime timed out (limit: 6.0s). Check for infinite loops.",
+                    "diagnostics": "Execution timed out after 6.0s",
+                    "elapsed_ms": 6000.0,
+                })
+
+    # Python
+    elif lang in ("python", "python3", "py"):
+        py_bin = shutil.which("python3") or "/usr/bin/python3"
+        with tempfile.TemporaryDirectory(prefix="asci_py_") as tmpdir:
+            src = os.path.join(tmpdir, "main.py")
+            with open(src, "w", encoding="utf-8") as f:
+                f.write(code)
+
+            try:
+                run = subprocess.run(
+                    [py_bin, "-u", src],
+                    input=stdin_data,
+                    capture_output=True,
+                    text=True,
+                    timeout=6.0,
+                )
+                dt = round((time.time() - t0) * 1000, 1)
+                status = "ok" if run.returncode == 0 else ("compile_error" if "SyntaxError" in run.stderr else "runtime_error")
+                diag = ("0 errors, 0 warnings (Python 3 passed)" if run.returncode == 0 else _truncate(run.stderr).strip())
+                return j(handler, {
+                    "supported": True,
+                    "status": status,
+                    "exit_code": run.returncode,
+                    "stdout": _truncate(run.stdout),
+                    "stderr": _truncate(run.stderr),
+                    "diagnostics": diag,
+                    "elapsed_ms": dt,
+                })
+            except subprocess.TimeoutExpired:
+                return j(handler, {
+                    "supported": True,
+                    "status": "runtime_error",
+                    "exit_code": 124,
+                    "stdout": "",
+                    "stderr": "Runtime timed out (limit: 6.0s). Check for infinite loops.",
+                    "diagnostics": "Execution timed out after 6.0s",
+                    "elapsed_ms": 6000.0,
+                })
+
+    # JavaScript / Node.js
+    elif lang in ("javascript", "js", "node"):
+        node_bin = shutil.which("node") or "/usr/bin/node"
+        with tempfile.TemporaryDirectory(prefix="asci_js_") as tmpdir:
+            src = os.path.join(tmpdir, "main.js")
+            with open(src, "w", encoding="utf-8") as f:
+                f.write(code)
+
+            try:
+                run = subprocess.run(
+                    [node_bin, src],
+                    input=stdin_data,
+                    capture_output=True,
+                    text=True,
+                    timeout=6.0,
+                )
+                dt = round((time.time() - t0) * 1000, 1)
+                status = "ok" if run.returncode == 0 else "runtime_error"
+                diag = ("0 errors, 0 warnings (Node.js passed)" if run.returncode == 0 else _truncate(run.stderr).strip())
+                return j(handler, {
+                    "supported": True,
+                    "status": status,
+                    "exit_code": run.returncode,
+                    "stdout": _truncate(run.stdout),
+                    "stderr": _truncate(run.stderr),
+                    "diagnostics": diag,
+                    "elapsed_ms": dt,
+                })
+            except subprocess.TimeoutExpired:
+                return j(handler, {
+                    "supported": True,
+                    "status": "runtime_error",
+                    "exit_code": 124,
+                    "stdout": "",
+                    "stderr": "Runtime timed out (limit: 6.0s). Check for infinite loops.",
+                    "diagnostics": "Execution timed out after 6.0s",
+                    "elapsed_ms": 6000.0,
+                })
+
+    # Bash / Shell
+    elif lang in ("bash", "sh", "shell"):
+        with tempfile.TemporaryDirectory(prefix="asci_sh_") as tmpdir:
+            src = os.path.join(tmpdir, "script.sh")
+            with open(src, "w", encoding="utf-8") as f:
+                f.write(code)
+
+            try:
+                run = subprocess.run(
+                    ["bash", src],
+                    input=stdin_data,
+                    capture_output=True,
+                    text=True,
+                    timeout=6.0,
+                )
+                dt = round((time.time() - t0) * 1000, 1)
+                status = "ok" if run.returncode == 0 else "runtime_error"
+                diag = ("0 errors, 0 warnings (Bash passed)" if run.returncode == 0 else _truncate(run.stderr).strip())
+                return j(handler, {
+                    "supported": True,
+                    "status": status,
+                    "exit_code": run.returncode,
+                    "stdout": _truncate(run.stdout),
+                    "stderr": _truncate(run.stderr),
+                    "diagnostics": diag,
+                    "elapsed_ms": dt,
+                })
+            except subprocess.TimeoutExpired:
+                return j(handler, {
+                    "supported": True,
+                    "status": "runtime_error",
+                    "exit_code": 124,
+                    "stdout": "",
+                    "stderr": "Runtime timed out (limit: 6.0s). Check for infinite loops.",
+                    "diagnostics": "Execution timed out after 6.0s",
+                    "elapsed_ms": 6000.0,
+                })
+
+    return j(handler, {
+        "supported": False,
+        "error": f"Language '{lang}' does not have a native server runner. Falling back to AI/virtual simulation.",
+    })
 
 
 def _handle_mcp_servers_list(handler):

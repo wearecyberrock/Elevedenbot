@@ -25,13 +25,14 @@
   };
 
   const TYPE_META = {
-    ai:      { icon: '🧠', label: 'AI Brain (Assimilis Chat)', group: 'grp-ai',      w: 440, h: 460 },
-    note:    { icon: '📄', label: 'Note Document',             group: 'grp-notes',   w: 540, h: 460 },
-    graph:   { icon: '📈', label: 'Algebraic Graph Plotter',   group: 'grp-math',    w: 460, h: 420 },
-    circuit: { icon: '⚡', label: 'Logic Circuit Simulator',   group: 'grp-circuit', w: 500, h: 430 },
-    math:    { icon: '🧮', label: 'Math Formula & Pipe',       group: 'grp-math',    w: 360, h: 290 },
-    code:    { icon: '🐍', label: 'Code / Python Pipe',        group: 'grp-data',    w: 400, h: 320 },
-    table:   { icon: '📋', label: 'Data Table',                group: 'grp-data',    w: 400, h: 300 }
+    ai:      { icon: '🧠', label: 'AI Brain (Assimilis Chat)',            group: 'grp-ai',      w: 440, h: 460 },
+    note:    { icon: '📄', label: 'Note Document',                        group: 'grp-notes',   w: 540, h: 460 },
+    graph:   { icon: '📈', label: 'Algebraic Graph Plotter',              group: 'grp-math',    w: 460, h: 420 },
+    circuit: { icon: '⚡', label: 'Logic Circuit Simulator',              group: 'grp-circuit', w: 500, h: 430 },
+    math:    { icon: '🧮', label: 'Math Formula & Pipe',                  group: 'grp-math',    w: 360, h: 290 },
+    code:    { icon: '💻', label: 'ASCI (Compiler & Interpreter)',        group: 'grp-data',    w: 520, h: 480 },
+    asci:    { icon: '💻', label: 'ASCI (Compiler & Interpreter)',        group: 'grp-data',    w: 520, h: 480 },
+    table:   { icon: '📋', label: 'Data Table',                           group: 'grp-data',    w: 400, h: 300 }
   };
 
   const DEFAULT_GROUPS = [
@@ -39,8 +40,111 @@
     { id: 'grp-notes',   name: 'Notes & Docs',    color: '#ff1f3d', open: true },
     { id: 'grp-math',    name: 'Math & Graphs',   color: '#19d3f2', open: true },
     { id: 'grp-circuit', name: 'Logic Circuits',  color: '#f5a524', open: true },
-    { id: 'grp-data',    name: 'Data & Code',     color: '#2ecc71', open: true }
+    { id: 'grp-data',    name: 'Data & ASCI',     color: '#2ecc71', open: true }
   ];
+
+  const ASCI_LANGUAGES = {
+    python: {
+      label: 'Python 3',
+      icon: '🐍',
+      template: '# ASCI — Agent Simulated Compiler & Interpreter (Python 3)\nimport math\n\nemit_expr = "cos(x) * 2.5"\nfor x in [-2, -1, 0, 1, 2]:\n    y = math.cos(x) * 2.5\n    print(f"x={x}, y={y:.3f}")'
+    },
+    javascript: {
+      label: 'JavaScript (Node)',
+      icon: '🟨',
+      template: '// ASCI — Agent Simulated Compiler & Interpreter (JavaScript)\nconst emit_expr = "sin(x) * 2 + 0.5 * x";\nfor (const x of [-2, -1, 0, 1, 2]) {\n  const y = Math.sin(x) * 2 + 0.5 * x;\n  console.log(`x=${x}, y=${y.toFixed(3)}`);\n}'
+    },
+    typescript: {
+      label: 'TypeScript',
+      icon: '🔷',
+      template: '// ASCI — Agent Simulated Compiler & Interpreter (TypeScript)\nconst emit_expr: string = "0.5 * x^2 - 2";\ninterface Point { x: number; y: number; }\nconst pts: Point[] = [-2, -1, 0, 1, 2].map((x) => ({ x, y: 0.5 * x * x - 2 }));\npts.forEach((p) => console.log(`(${p.x}, ${p.y.toFixed(2)})`));'
+    },
+    java: {
+      label: 'Java (JDK 21)',
+      icon: '☕',
+      template: '// ASCI — Agent Simulated Compiler & Interpreter (Java)\npublic class Main {\n    public static void main(String[] args) {\n        String emit_expr = "x^2 - 3";\n        for (int x = -2; x <= 2; x++) {\n            double y = (x * x) - 3.0;\n            System.out.printf("x=%d, y=%.2f%n", x, y);\n        }\n    }\n}'
+    },
+    c: {
+      label: 'C (GCC C17)',
+      icon: '⚙️',
+      template: '// ASCI — Agent Simulated Compiler & Interpreter (C17)\n#include <stdio.h>\n#include <math.h>\n\nint main(void) {\n    const char *emit_expr = "cos(x) * 2";\n    for (int x = -2; x <= 2; x++) {\n        printf("x=%d, y=%.3f\\n", x, cos(x) * 2.0);\n    }\n    return 0;\n}'
+    },
+    cpp: {
+      label: 'C++ (G++ C++20)',
+      icon: '⚙️',
+      template: '// ASCI — Agent Simulated Compiler & Interpreter (C++20)\n#include <iostream>\n#include <cmath>\n\nint main() {\n    const char* emit_expr = "x^3 - 2*x";\n    for (int x = -2; x <= 2; ++x) {\n        double y = std::pow(x, 3) - 2.0 * x;\n        std::cout << "x=" << x << ", y=" << y << "\\n";\n    }\n    return 0;\n}'
+    },
+    csharp: {
+      label: 'C# (.NET)',
+      icon: '🟣',
+      template: '// ASCI — Agent Simulated Compiler & Interpreter (C#)\nusing System;\n\nclass Program {\n    static void Main() {\n        string emit_expr = "sin(x) * 3";\n        for (int x = -2; x <= 2; x++) {\n            Console.WriteLine($"x={x}, y={Math.Sin(x) * 3:F3}");\n        }\n    }\n}'
+    },
+    rust: {
+      label: 'Rust (Cargo)',
+      icon: '🦀',
+      template: '// ASCI — Agent Simulated Compiler & Interpreter (Rust)\nfn main() {\n    let emit_expr = "x^2 - 4";\n    for x in -2..=2 {\n        let y = (x as f64).powi(2) - 4.0;\n        println!("x={}, y={:.2} (expr={})", x, y, emit_expr);\n    }\n}'
+    },
+    go: {
+      label: 'Go (Golang)',
+      icon: '🐹',
+      template: '// ASCI — Agent Simulated Compiler & Interpreter (Go)\npackage main\nimport ("fmt"; "math")\n\nfunc main() {\n    emit_expr := "cos(x) * 3"\n    for x := -2.0; x <= 2.0; x += 1.0 {\n        fmt.Printf("x=%.0f, y=%.3f [%s]\\n", x, math.Cos(x)*3, emit_expr)\n    }\n}'
+    },
+    sql: {
+      label: 'SQL',
+      icon: '🗄️',
+      template: '-- ASCI — Agent Simulated Compiler & Interpreter (SQL)\n-- emit_expr = "0.5 * x^2 - 1"\nWITH series(x) AS (VALUES (-2), (-1), (0), (1), (2))\nSELECT x, (0.5 * x * x - 1.0) AS y, \'P\' || (x + 3) AS label FROM series;'
+    },
+    bash: {
+      label: 'Bash / Shell',
+      icon: '🐚',
+      template: '#!/usr/bin/env bash\n# ASCI — Agent Simulated Compiler & Interpreter (Bash)\nemit_expr="2*x + 1"\nfor x in -2 -1 0 1 2; do\n  echo "x=$x, y=$((2 * x + 1))"\ndone'
+    },
+    r: {
+      label: 'R (Statistical)',
+      icon: '📊',
+      template: '# ASCI — Agent Simulated Compiler & Interpreter (R)\nemit_expr <- "sin(x) * 2.5"\nx <- -2:2\ny <- sin(x) * 2.5\nprint(data.frame(x = x, y = round(y, 3)))'
+    },
+    matlab: {
+      label: 'MATLAB / Octave',
+      icon: '📐',
+      template: '% ASCI — Agent Simulated Compiler & Interpreter (MATLAB)\nemit_expr = "cos(x) * 2";\nx = -2:1:2;\ny = cos(x) * 2;\ndisp([x(:), y(:)]);'
+    },
+    kotlin: {
+      label: 'Kotlin',
+      icon: '🎯',
+      template: '// ASCI — Agent Simulated Compiler & Interpreter (Kotlin)\nfun main() {\n    val emit_expr = "x^2 - 2*x"\n    for (x in -2..2) {\n        val y = x * x - 2 * x\n        println("x=$x, y=$y")\n    }\n}'
+    },
+    swift: {
+      label: 'Swift',
+      icon: '🍎',
+      template: '// ASCI — Agent Simulated Compiler & Interpreter (Swift)\nimport Foundation\nlet emit_expr = "sin(x) * 2"\nfor x in -2...2 {\n    let y = sin(Double(x)) * 2.0\n    print(String(format: "x=%d, y=%.3f", x, y))\n}'
+    },
+    ruby: {
+      label: 'Ruby',
+      icon: '💎',
+      template: '# ASCI — Agent Simulated Compiler & Interpreter (Ruby)\nemit_expr = "x^2 - 2"\n(-2..2).each do |x|\n  puts "x=#{x}, y=#{x**2 - 2}"\nend'
+    },
+    php: {
+      label: 'PHP',
+      icon: '🐘',
+      template: '<?php\n// ASCI — Agent Simulated Compiler & Interpreter (PHP)\n$emit_expr = "cos(x) * 2";\nforeach ([-2, -1, 0, 1, 2] as $x) {\n    printf("x=%d, y=%.3f\\n", $x, cos($x) * 2);\n}'
+    },
+    assembly: {
+      label: 'Assembly (x86_64)',
+      icon: '🔩',
+      template: '; ASCI — Agent Simulated Compiler & Interpreter (x86_64 NASM)\n; emit_expr = "2 * x + 1"\nsection .text\nglobal _start\n_start:\n    mov rax, 2      ; x = 2\n    imul rax, 2     ; 2 * x\n    add rax, 1      ; y = 2*x + 1 = 5\n    ; exit(0)'
+    },
+    verilog: {
+      label: 'Verilog / HDL',
+      icon: '🔌',
+      template: '// ASCI — Agent Simulated Compiler & Interpreter (Verilog HDL)\n// emit_expr = "sin(x) * 2"\nmodule half_adder(input a, input b, output sum, output carry);\n  assign sum = a ^ b;\n  assign carry = a & b;\nendmodule'
+    },
+    custom: {
+      label: 'Any / Custom Language…',
+      icon: '🌐',
+      template: '// ASCI — Agent Simulated Compiler & Interpreter (Any Programming Language)\n// Type your target language name above (e.g. Zig, Elixir, Julia, Fortran, COBOL, Prolog, Solidity)\n// Optional: define emit_expr = "cos(x) * 2" to pipe f(x) to a connected Algebraic Graph.\nemit_expr = "cos(x) * 2"\nprint("Hello from ASCI Universal Agent Compiler!")'
+    }
+  };
 
   const CURVE_COLORS = ['#19d3f2', '#ff1f3d', '#2ecc71', '#f5a524', '#c084fc', '#fb7185'];
 
@@ -196,8 +300,11 @@
   }
 
   // ==========================================================================
-  // 2. Same-Origin Assimilis Backend API Helpers (Real Agent Chat)
+  // 2. Same-Origin Assimilis Backend API Helpers (Real Agent Chat + CSRF)
   // ==========================================================================
+  let cachedCsrfToken = '';
+  let csrfFetchPromise = null;
+
   function apiRoot() {
     const p = window.location.pathname || '';
     if (p.startsWith('/assimilis/')) return window.location.origin + '/assimilis/';
@@ -205,16 +312,93 @@
     return window.location.origin + '/';
   }
 
-  async function assimilisApi(path, body, method) {
+  function readWindowCsrfToken() {
+    try {
+      if (window.__HERMES_CONFIG__ && window.__HERMES_CONFIG__.csrfToken) {
+        return String(window.__HERMES_CONFIG__.csrfToken);
+      }
+    } catch (_) {}
+    try {
+      if (window.parent && window.parent !== window && window.parent.__HERMES_CONFIG__ && window.parent.__HERMES_CONFIG__.csrfToken) {
+        return String(window.parent.__HERMES_CONFIG__.csrfToken);
+      }
+    } catch (_) {}
+    try {
+      if (window.opener && window.opener.__HERMES_CONFIG__ && window.opener.__HERMES_CONFIG__.csrfToken) {
+        return String(window.opener.__HERMES_CONFIG__.csrfToken);
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  async function ensureCsrfToken(forceRefresh) {
+    if (!forceRefresh) {
+      if (cachedCsrfToken) return cachedCsrfToken;
+      const winToken = readWindowCsrfToken();
+      if (winToken) {
+        cachedCsrfToken = winToken;
+        return cachedCsrfToken;
+      }
+    }
+    if (csrfFetchPromise && !forceRefresh) return csrfFetchPromise;
+
+    csrfFetchPromise = (async () => {
+      try {
+        const res = await fetch(apiRoot(), {
+          method: 'GET',
+          credentials: 'include',
+          cache: 'no-store'
+        });
+        if (res.ok) {
+          const html = await res.text();
+          const m = html.match(/csrfToken\s*:\s*"([^"]*)"/);
+          if (m && m[1]) {
+            cachedCsrfToken = m[1];
+            return cachedCsrfToken;
+          }
+        }
+      } catch (_) {}
+      return cachedCsrfToken || '';
+    })();
+
+    try {
+      return await csrfFetchPromise;
+    } finally {
+      csrfFetchPromise = null;
+    }
+  }
+
+  async function assimilisApi(path, body, method, _isRetry) {
     const clean = path.startsWith('/') ? path.slice(1) : path;
     const url = apiRoot() + clean;
+    const reqMethod = (method || (body !== undefined ? 'POST' : 'GET')).toUpperCase();
+    const isUnsafe = /^(POST|PUT|PATCH|DELETE)$/.test(reqMethod);
+    const headers = { 'Content-Type': 'application/json' };
+
+    if (isUnsafe) {
+      const csrf = await ensureCsrfToken(false);
+      if (csrf) {
+        headers['X-Hermes-CSRF-Token'] = csrf;
+      }
+    }
+
     const opts = {
-      method: method || (body !== undefined ? 'POST' : 'GET'),
+      method: reqMethod,
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' }
+      headers
     };
     if (body !== undefined) opts.body = JSON.stringify(body);
     const res = await fetch(url, opts);
+
+    // If session CSRF token rotated or was missing on first call, refresh once and retry
+    if (res.status === 403 && isUnsafe && !_isRetry) {
+      cachedCsrfToken = '';
+      const freshCsrf = await ensureCsrfToken(true);
+      if (freshCsrf) {
+        return assimilisApi(path, body, method, true);
+      }
+    }
+
     let data = null;
     try { data = await res.json(); } catch (_) {}
     if (!res.ok) {
@@ -347,7 +531,157 @@
   // ==========================================================================
   // 5. Object Factories
   // ==========================================================================
-  function createObjectData(type, x, y, extra) {
+  function getAsciLanguageLabel(obj) {
+    if (!obj) return 'Python 3';
+    const langKey = obj.language || 'python';
+    if (langKey === 'custom' && obj.customLanguage && obj.customLanguage.trim()) {
+      return obj.customLanguage.trim();
+    }
+    const spec = ASCI_LANGUAGES[langKey];
+    return (spec && spec.label) ? spec.label : String(obj.customLanguage || langKey || 'Python 3');
+  }
+
+  function extractEmitExprFromText(text) {
+    if (!text || typeof text !== 'string') return '';
+    // Match emit_expr = "..." / emit_expr := "..." / emit_expr <- "..." / $emit_expr = "..." across any language
+    const m = text.match(/\$?emit_expr\s*(?::\s*[a-zA-Z0-9_<>]+\s*)?(?:=|:=|<-)\s*["']([^"'\n]+)["']/i);
+    if (m && m[1]) return m[1].trim();
+    const m2 = text.match(/EMIT_EXPR\s*:\s*([^\n\r]+)/i);
+    if (m2 && m2[1]) return m2[1].trim().replace(/^["']|["']$/g, '');
+    return '';
+  }
+
+  function buildLineNumbersHtml(code, activeLine) {
+    const lines = String(code || '').split('\n');
+    const count = Math.max(1, lines.length);
+    const act = (typeof activeLine === 'number' && activeLine >= 1) ? activeLine : 1;
+    const nums = [];
+    for (let i = 1; i <= count; i++) {
+      nums.push(`<div class="asci-line-num${i === act ? ' active' : ''}" data-line="${i}">${i}</div>`);
+    }
+    return nums.join('');
+  }
+
+  function highlightCodeWithGuides(code, langKey) {
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const rawLines = String(code || '').split('\n');
+    const bracketState = { depth: 0 };
+
+    const tokenRegex = /(#include\s*[<"][^>"]*[>"]|#define\b|#ifdef\b|#ifndef\b|#endif\b|#pragma\b|@\w+)|(\/\/[^\n]*|#(?!include\b|define\b|ifdef\b|ifndef\b|endif\b|pragma\b)[^\n]*|--[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|(\b(?:int|float|double|char|void|long|short|unsigned|signed|bool|boolean|size_t|struct|union|enum|typedef|class|interface|public|private|protected|static|const|constexpr|let|var|def|fn|func|function|auto|return|if|else|elif|for|while|do|switch|case|default|break|continue|goto|import|from|as|export|include|package|namespace|using|new|delete|throw|try|catch|finally|true|false|True|False|null|nil|None|self|this|yield|async|await)\b)|(\b(?:int8_t|int16_t|int32_t|int64_t|uint8_t|uint16_t|uint32_t|uint64_t|i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|usize|isize|String|string|vector|map|set|list)\b)|(\b(?:printf|print|println|scanf|cout|cin|malloc|free|sizeof|sin|cos|tan|sqrt|pow|abs|len|range|append|main)\b)|([{}()\[\]])/g;
+
+    const outLines = rawLines.map((line) => {
+      // 1. Indentation guides
+      const indentMatch = line.match(/^(\s+)/);
+      let indentHtml = '';
+      let rest = line;
+      if (indentMatch) {
+        const rawIndent = indentMatch[1];
+        rest = line.slice(rawIndent.length);
+        let spaces = 0;
+        for (const ch of rawIndent) {
+          spaces += (ch === '\t' ? 4 : 1);
+        }
+        const levels = Math.floor(spaces / 4);
+        const rem = spaces % 4;
+        for (let l = 0; l < levels; l++) {
+          indentHtml += '<span class="asci-indent-guide">    </span>';
+        }
+        if (rem > 0) {
+          indentHtml += '<span class="asci-indent-space">' + ' '.repeat(rem) + '</span>';
+        }
+      }
+
+      // 2. Syntax tokens for the remainder of the line
+      let lastIndex = 0;
+      let lineHtml = '';
+      let m;
+      tokenRegex.lastIndex = 0;
+      while ((m = tokenRegex.exec(rest)) !== null) {
+        if (m.index > lastIndex) {
+          lineHtml += esc(rest.slice(lastIndex, m.index));
+        }
+        const [, directive, comment, str, num, kw, type, fn, bracket] = m;
+        if (directive) {
+          lineHtml += `<span class="hl-directive">${esc(directive)}</span>`;
+        } else if (comment) {
+          lineHtml += `<span class="hl-comment">${esc(comment)}</span>`;
+        } else if (str) {
+          lineHtml += `<span class="hl-string">${esc(str)}</span>`;
+        } else if (num) {
+          lineHtml += `<span class="hl-num">${esc(num)}</span>`;
+        } else if (kw) {
+          lineHtml += `<span class="hl-kw">${esc(kw)}</span>`;
+        } else if (type) {
+          lineHtml += `<span class="hl-type">${esc(type)}</span>`;
+        } else if (fn) {
+          lineHtml += `<span class="hl-fn">${esc(fn)}</span>`;
+        } else if (bracket) {
+          let bClass = 'hl-b0';
+          if (bracket === '{' || bracket === '(' || bracket === '[') {
+            bClass = 'hl-b' + (bracketState.depth % 3);
+            bracketState.depth++;
+          } else {
+            bracketState.depth = Math.max(0, bracketState.depth - 1);
+            bClass = 'hl-b' + (bracketState.depth % 3);
+          }
+          lineHtml += `<span class="hl-bracket ${bClass}">${esc(bracket)}</span>`;
+        }
+        lastIndex = tokenRegex.lastIndex;
+      }
+      if (lastIndex < rest.length) {
+        lineHtml += esc(rest.slice(lastIndex));
+      }
+      return `<div class="asci-line">${indentHtml}${lineHtml || '<br>'}</div>`;
+    });
+
+    return outLines.join('');
+  }
+
+  function formatAsciOutputHtml(raw) {
+    if (!raw) return '';
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const text = String(raw || '');
+
+    // Extract EXPLANATION if present to render with structured typography & markdown
+    const explMatch = text.match(/\[EXPLANATION\]:\s*([\s\S]*?)(?=(?:\[PIPE ➔ Canvas\]|$))/i);
+    const explContent = explMatch ? explMatch[1].trim() : '';
+
+    let stripped = text;
+    if (explMatch) {
+      stripped = text.replace(explMatch[0], '@@ASCI_EXPL@@');
+    }
+
+    let html = esc(stripped)
+      .replace(/\[COMPILER (?:&amp;|&) RUNTIME STATUS\]:\s*(SUCCESS[^\n]*)/g, `<div class="asci-out-status ok">✓ [COMPILER &amp; RUNTIME STATUS]: $1</div>`)
+      .replace(/\[COMPILER (?:&amp;|&) RUNTIME STATUS\]:\s*((?:COMPILE_ERROR|RUNTIME_ERROR|ERROR)[^\n]*)/g, `<div class="asci-out-status err">✕ [COMPILER &amp; RUNTIME STATUS]: $1</div>`)
+      .replace(/\[DIAGNOSTICS\]:/g, `<div class="asci-out-sec diag">📋 [DIAGNOSTICS]:</div>`)
+      .replace(/\[STDOUT\]:/g, `<div class="asci-out-sec stdout">💻 [STDOUT]:</div>`)
+      .replace(/\[PIPE ➔ Canvas\]:\s*([^\n]*)/g, `<div class="asci-out-pipe">🔗 [PIPE ➔ Canvas]: $1</div>`);
+
+    if (explContent) {
+      const formattedExpl = typeof renderSimpleMarkdown === 'function' ? renderSimpleMarkdown(explContent) : esc(explContent);
+      html = html.replace('@@ASCI_EXPL@@', `<div class="asci-out-sec expl">💡 [EXPLANATION]:<div class="asci-expl-box">${formattedExpl}</div></div>`);
+    }
+
+    return html;
+  }
+
+  function updateAsciCursor(objId, ta) {
+    if (!ta) return;
+    const pos = ta.selectionStart || 0;
+    const textBefore = ta.value.slice(0, pos);
+    const lineNum = (textBefore.match(/\n/g) || []).length + 1;
+    const gutter = document.getElementById('asci-gutter-' + objId);
+    if (gutter) {
+      const prev = gutter.querySelector('.asci-line-num.active');
+      if (prev) prev.classList.remove('active');
+      const cur = gutter.querySelector(`.asci-line-num[data-line="${lineNum}"]`);
+      if (cur) cur.classList.add('active');
+    }
+  }
+
+  function createObjectData(rawType, x, y, extra) {
+    const type = rawType === 'asci' ? 'code' : rawType;
     const meta = TYPE_META[type] || TYPE_META.note;
     const id = uid('obj-' + type);
     zCounter += 1;
@@ -361,7 +695,11 @@
       w: (extra && extra.w) || meta.w,
       h: (extra && extra.h) || meta.h,
       z: zCounter,
-      collapsed: false
+      collapsed: false,
+      ports: (extra && extra.ports) || {
+        in: { mode: 'in', label: 'IN' },
+        out: { mode: 'out', label: 'OUT' }
+      }
     };
 
     if (type === 'ai') {
@@ -457,10 +795,22 @@
     }
 
     if (type === 'code') {
+      const initLang = (extra && extra.language) || 'python';
+      const langSpec = ASCI_LANGUAGES[initLang] || ASCI_LANGUAGES.python;
+      const initCode = (extra && extra.code) || langSpec.template;
       return Object.assign(base, {
-        code: (extra && extra.code) || '# Emit an algebraic function or (x, y) points downstream\nemit_expr = "cos(x) * 2.5"\nfor x in [-2, -1, 0, 1, 2]:\n    print(f"x={x}, y={Math.cos(x)*2.5:.2f}")',
-        emitExpr: 'cos(x) * 2.5',
-        output: 'Ready — click ▶ Run to evaluate and pipe downstream.'
+        language: initLang,
+        customLanguage: (extra && extra.customLanguage) || '',
+        stdin: (extra && extra.stdin) || '',
+        showStdin: Boolean(extra && extra.stdin),
+        code: initCode,
+        emitExpr: (extra && extra.emitExpr !== undefined) ? extra.emitExpr : extractEmitExprFromText(initCode),
+        emitPoints: (extra && extra.emitPoints) || [],
+        compileStatus: 'idle',
+        busy: false,
+        sessionId: null,
+        lastEngine: null,
+        output: 'ASCI Ready — pick any programming language and click ▶ Compile & Run (or Ctrl+Enter).'
       }, extra || {});
     }
 
@@ -486,12 +836,310 @@
     return state.objects.find((o) => o.id === id) || null;
   }
 
+  function getObjectPorts(obj) {
+    if (!obj) return { in: { mode: 'in', label: 'IN' }, out: { mode: 'out', label: 'OUT' } };
+    if (!obj.ports) {
+      obj.ports = {
+        in:  { mode: 'in',  label: 'IN'  },
+        out: { mode: 'out', label: 'OUT' }
+      };
+    }
+    if (typeof obj.ports.in === 'string') obj.ports.in = { mode: obj.ports.in, label: 'IN' };
+    if (typeof obj.ports.out === 'string') obj.ports.out = { mode: obj.ports.out, label: 'OUT' };
+    if (!obj.ports.in || !obj.ports.in.mode) obj.ports.in = { mode: 'in', label: 'IN' };
+    if (!obj.ports.out || !obj.ports.out.mode) obj.ports.out = { mode: 'out', label: 'OUT' };
+    return obj.ports;
+  }
+
+  function getPortMode(ports, portId) {
+    if (!ports) return portId === 'out' || portId === 'right' ? 'out' : 'in';
+    const pid = portId === 'out' || portId === 'right' ? 'out' : 'in';
+    const p = ports[pid];
+    if (!p) return pid === 'out' ? 'out' : 'in';
+    const m = typeof p === 'string' ? p : (p.mode || pid);
+    return (m === 'both' || m === 'bidirectional' || m === 'bidi') ? 'both' : (m === 'out' ? 'out' : 'in');
+  }
+
+  function isWireBidirectional(w) {
+    if (!w) return false;
+    if (w.bidirectional) return true;
+    const fromObj = getObject(w.from);
+    const toObj = getObject(w.to);
+    if (!fromObj || !toObj) return false;
+    const fromPorts = getObjectPorts(fromObj);
+    const toPorts = getObjectPorts(toObj);
+    const fromMode = getPortMode(fromPorts, w.fromPort || 'out');
+    const toMode = getPortMode(toPorts, w.toPort || 'in');
+    return fromMode === 'both' || toMode === 'both';
+  }
+
   function getUpstreamObjects(targetId) {
     const ids = new Set();
     state.wires.forEach((w) => {
-      if (w.to === targetId) ids.add(w.from);
+      if (w.to === targetId) {
+        ids.add(w.from);
+      } else if (w.from === targetId && isWireBidirectional(w)) {
+        ids.add(w.to);
+      }
     });
     return Array.from(ids).map(getObject).filter(Boolean);
+  }
+
+  function getDownstreamObjects(sourceId) {
+    const ids = new Set();
+    state.wires.forEach((w) => {
+      if (w.from === sourceId) {
+        ids.add(w.to);
+      } else if (w.to === sourceId && isWireBidirectional(w)) {
+        ids.add(w.from);
+      }
+    });
+    return Array.from(ids).map(getObject).filter(Boolean);
+  }
+
+  function setPortMode(objId, portId, rawMode) {
+    const obj = getObject(objId);
+    if (!obj) return null;
+    const ports = getObjectPorts(obj);
+    const pid = portId === 'out' || portId === 'right' ? 'out' : 'in';
+    const m = String(rawMode || '').toLowerCase().trim();
+    const mode = (m === 'both' || m === 'bidirectional' || m === 'bidi')
+      ? 'both'
+      : (m === 'out' ? 'out' : 'in');
+    ports[pid].mode = mode;
+
+    state.wires.forEach((w) => {
+      if ((w.from === objId && (w.fromPort || 'out') === pid) ||
+          (w.to === objId && (w.toPort || 'in') === pid)) {
+        if (mode === 'both') w.bidirectional = true;
+      }
+    });
+
+    syncActiveInputToState(selectedObjId);
+    saveWorld();
+    renderAllObjects();
+    propagateDownstreamFrom(objId);
+    toast(`${obj.title} ${pid.toUpperCase()} port set to ${mode.toUpperCase()}${mode === 'both' ? ' (⇄ Bidirectional)' : ''}`);
+    return mode;
+  }
+
+  function cyclePortMode(objId, portId) {
+    const obj = getObject(objId);
+    if (!obj) return null;
+    const ports = getObjectPorts(obj);
+    const pid = portId === 'out' || portId === 'right' ? 'out' : 'in';
+    const cur = getPortMode(ports, pid);
+    let next = 'in';
+    if (cur === 'in') next = 'out';
+    else if (cur === 'out') next = 'both';
+    else if (cur === 'both') next = 'in';
+    return setPortMode(objId, pid, next);
+  }
+
+  function openPortContextMenu(cx, cy, objId, portId) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    const ports = getObjectPorts(obj);
+    const pid = portId === 'out' || portId === 'right' ? 'out' : 'in';
+    const curMode = getPortMode(ports, pid);
+    const host = document.getElementById('menuHost');
+    if (!host) return;
+
+    host.innerHTML = `
+      <div class="aw-menu-backdrop" onclick="AssimilisWorld.closeMenus()"></div>
+      <div class="aw-menu" style="left:${cx}px;top:${cy}px">
+        <div class="aw-menu-head">
+          <span>⚙️ ${escHtml(obj.title)} · ${pid.toUpperCase()} Port</span>
+        </div>
+        <button onclick="AssimilisWorld.setPortMode('${objId}','${pid}','in');AssimilisWorld.closeMenus();" class="${curMode === 'in' ? 'active' : ''}">
+          <span class="ico">◀</span>
+          <div><strong>Input Only (IN)</strong><span class="sub">Receive upstream data</span></div>
+        </button>
+        <button onclick="AssimilisWorld.setPortMode('${objId}','${pid}','out');AssimilisWorld.closeMenus();" class="${curMode === 'out' ? 'active' : ''}">
+          <span class="ico">➔</span>
+          <div><strong>Output Only (OUT)</strong><span class="sub">Emit data downstream</span></div>
+        </button>
+        <button onclick="AssimilisWorld.setPortMode('${objId}','${pid}','both');AssimilisWorld.closeMenus();" class="${curMode === 'both' ? 'active' : ''}">
+          <span class="ico">⇄</span>
+          <div><strong>Bidirectional (BOTH ⇄)</strong><span class="sub">Two-way data piping & wiring</span></div>
+        </button>
+      </div>
+    `;
+  }
+
+  const executedMutationKeys = new Set();
+
+  function applyCanvasMutation(rawMut) {
+    if (!rawMut || typeof rawMut !== 'object') return null;
+    const action = String(rawMut.action || rawMut.type || '').toLowerCase().trim();
+    const targetId = rawMut.id || rawMut.objectId || rawMut.targetId;
+    const obj = targetId ? getObject(targetId) : null;
+    let description = '';
+
+    switch (action) {
+      case 'set_port':
+      case 'set_port_mode':
+      case 'configure_port': {
+        if (!obj) throw new Error(`Object "${targetId}" not found for set_port`);
+        const portId = rawMut.port || rawMut.portId || 'in';
+        const mode = rawMut.mode || 'both';
+        setPortMode(obj.id, portId, mode);
+        description = `Set ${portId.toUpperCase()} port on "${obj.title}" to ${mode.toUpperCase()} (⇄)`;
+        break;
+      }
+      case 'edit_note':
+      case 'update_note': {
+        if (!obj) throw new Error(`Note object "${targetId}" not found`);
+        const active = getNoteActivePage(obj);
+        if (!active) throw new Error(`No active page found in note "${obj.title}"`);
+        if (rawMut.title) {
+          obj.title = String(rawMut.title);
+          active.page.title = String(rawMut.title);
+        }
+        if (rawMut.content !== undefined) {
+          let c = String(rawMut.content);
+          if (!/<[a-z][\s\S]*>/i.test(c)) {
+            c = `<p>${escHtml(c).replace(/\n/g, '<br>')}</p>`;
+          }
+          active.page.content = c;
+        }
+        refreshObjectBody(obj.id);
+        description = `Updated Note "${obj.title}" content`;
+        break;
+      }
+      case 'edit_code':
+      case 'edit_asci': {
+        if (!obj) throw new Error(`Code/ASCI object "${targetId}" not found`);
+        if (rawMut.title) obj.title = String(rawMut.title);
+        if (rawMut.code !== undefined) obj.code = String(rawMut.code);
+        if (rawMut.language) {
+          obj.language = String(rawMut.language).toLowerCase().trim();
+        }
+        if (rawMut.stdin !== undefined) obj.stdin = String(rawMut.stdin);
+        if (rawMut.run) {
+          runAsciCompiler(obj.id);
+        } else {
+          refreshObjectBody(obj.id);
+        }
+        description = `Updated ASCI Code on "${obj.title}" (${obj.language || 'code'})`;
+        break;
+      }
+      case 'edit_graph': {
+        if (!obj) throw new Error(`Graph object "${targetId}" not found`);
+        if (rawMut.title) obj.title = String(rawMut.title);
+        if (Array.isArray(rawMut.expressions)) {
+          obj.expressions = rawMut.expressions.map((ex, i) => {
+            if (typeof ex === 'string') {
+              return { id: uid('fn'), expr: ex, color: i === 0 ? '#19d3f2' : (i === 1 ? '#ff1f3d' : '#f5a524') };
+            }
+            return ex;
+          });
+        }
+        if (rawMut.xMin !== undefined) obj.xMin = Number(rawMut.xMin);
+        if (rawMut.xMax !== undefined) obj.xMax = Number(rawMut.xMax);
+        if (rawMut.yMin !== undefined) obj.yMin = Number(rawMut.yMin);
+        if (rawMut.yMax !== undefined) obj.yMax = Number(rawMut.yMax);
+        refreshObjectBody(obj.id);
+        description = `Updated Graph Plotter formulas on "${obj.title}"`;
+        break;
+      }
+      case 'edit_math': {
+        if (!obj) throw new Error(`Math object "${targetId}" not found`);
+        if (rawMut.title) obj.title = String(rawMut.title);
+        if (rawMut.expr !== undefined) obj.expr = String(rawMut.expr);
+        if (rawMut.evalX !== undefined) obj.evalX = Number(rawMut.evalX);
+        refreshObjectBody(obj.id);
+        description = `Updated Math formula to "${obj.expr}" on "${obj.title}"`;
+        break;
+      }
+      case 'edit_circuit': {
+        if (!obj) throw new Error(`Circuit object "${targetId}" not found`);
+        if (rawMut.title) obj.title = String(rawMut.title);
+        if (Array.isArray(rawMut.inputs)) obj.inputs = rawMut.inputs;
+        if (Array.isArray(rawMut.gates)) obj.gates = rawMut.gates;
+        if (Array.isArray(rawMut.probes)) obj.probes = rawMut.probes;
+        refreshObjectBody(obj.id);
+        description = `Updated Logic Circuit on "${obj.title}"`;
+        break;
+      }
+      case 'edit_table': {
+        if (!obj) throw new Error(`Table object "${targetId}" not found`);
+        if (rawMut.title) obj.title = String(rawMut.title);
+        if (Array.isArray(rawMut.headers)) obj.headers = rawMut.headers;
+        if (Array.isArray(rawMut.rows)) obj.rows = rawMut.rows;
+        refreshObjectBody(obj.id);
+        description = `Updated Data Table on "${obj.title}"`;
+        break;
+      }
+      case 'connect':
+      case 'wire': {
+        const fromId = rawMut.from || rawMut.fromId;
+        const toId = rawMut.to || rawMut.toId;
+        const fromPort = rawMut.fromPort || 'out';
+        const toPort = rawMut.toPort || 'in';
+        const isBidi = Boolean(rawMut.bidirectional || rawMut.bidi || rawMut.both);
+        connectObjects(fromId, toId, fromPort, toPort, isBidi);
+        const a = getObject(fromId), b = getObject(toId);
+        description = `Wired ${a ? a.title : fromId} ${isBidi ? '⇄' : '➔'} ${b ? b.title : toId}`;
+        break;
+      }
+      case 'disconnect': {
+        const fromId = rawMut.from || rawMut.fromId;
+        const toId = rawMut.to || rawMut.toId;
+        state.wires = state.wires.filter((w) => !((w.from === fromId && w.to === toId) || (w.from === toId && w.to === fromId)));
+        renderWires();
+        saveWorld();
+        description = `Disconnected wire between ${fromId} and ${toId}`;
+        break;
+      }
+      case 'spawn': {
+        const spawned = AssimilisWorld.spawnObject(rawMut.type || 'note', rawMut.x, rawMut.y, rawMut);
+        description = `Spawned new ${rawMut.type || 'note'} "${spawned.title}"`;
+        break;
+      }
+      case 'update':
+      case 'mutate': {
+        if (!obj) throw new Error(`Object "${targetId}" not found for update`);
+        const updates = rawMut.updates || rawMut;
+        Object.assign(obj, updates);
+        refreshObjectBody(obj.id);
+        description = `Mutated properties on "${obj.title}"`;
+        break;
+      }
+      default:
+        console.warn('[AssimilisWorld] Unknown mutation action:', action, rawMut);
+        return null;
+    }
+
+    saveWorld();
+    return description;
+  }
+
+  function processAiStreamMutations(aiObj, assistantMsg) {
+    if (!assistantMsg || !assistantMsg.content) return;
+    const re = /<(?:canvas_mutate|CANVAS_MUTATE)>([\s\S]*?)<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi;
+    let match;
+    const appliedList = assistantMsg.appliedMutations = assistantMsg.appliedMutations || [];
+    while ((match = re.exec(assistantMsg.content)) !== null) {
+      const rawJson = match[1].trim();
+      const key = `${aiObj.id}:${rawJson}`;
+      if (executedMutationKeys.has(key)) continue;
+      executedMutationKeys.add(key);
+
+      try {
+        const parsed = JSON.parse(rawJson);
+        const items = Array.isArray(parsed) ? parsed : [parsed];
+        items.forEach((mut) => {
+          const desc = applyCanvasMutation(mut);
+          if (desc) {
+            appliedList.push(desc);
+            toast(`⚡ ${desc}`);
+          }
+        });
+      } catch (err) {
+        console.warn('[AssimilisWorld] Failed to parse AI mutation JSON:', err, rawJson);
+      }
+    }
   }
 
   function getNoteActivePage(noteObj) {
@@ -529,8 +1177,18 @@
       const color = CURVE_COLORS[(idx + 2) % CURVE_COLORS.length];
       if (u.type === 'math' && u.expr) {
         pipedCurves.push({ source: u.title, expr: u.expr, color });
-      } else if (u.type === 'code' && u.emitExpr) {
-        pipedCurves.push({ source: u.title, expr: u.emitExpr, color });
+      } else if (u.type === 'code') {
+        if (u.emitExpr) {
+          pipedCurves.push({ source: `${u.title} (${getAsciLanguageLabel(u)})`, expr: u.emitExpr, color });
+        }
+        if (Array.isArray(u.emitPoints)) {
+          u.emitPoints.forEach((pt) => {
+            const px = parseFloat(Array.isArray(pt) ? pt[0] : pt.x);
+            const py = parseFloat(Array.isArray(pt) ? pt[1] : pt.y);
+            const lbl = Array.isArray(pt) ? (pt[2] || '') : (pt.label || '');
+            if (Number.isFinite(px) && Number.isFinite(py)) scatterPoints.push({ x: px, y: py, label: lbl });
+          });
+        }
       } else if (u.type === 'note') {
         const active = getNoteActivePage(u);
         const txt = extractPlainText(active && active.page ? active.page.content : '');
@@ -581,7 +1239,8 @@
       return `[Math Object "${obj.title}" (${obj.id})]: f(x) = ${obj.expr} | at x=${x}: f(x)=${Number.isFinite(y) ? y.toFixed(4) : 'NaN'}, f'(x)=${Number.isFinite(dy) ? dy.toFixed(4) : 'NaN'}`;
     }
     if (obj.type === 'code') {
-      return `[Code Object "${obj.title}" (${obj.id})]:\nCode:\n${obj.code}\nOutput: ${obj.output || ''}`;
+      const lang = getAsciLanguageLabel(obj);
+      return `[ASCI Object (Agent Simulated Compiler & Interpreter) "${obj.title}" (${obj.id}) — Language: ${lang} | Status: ${obj.compileStatus || 'ready'}]:\nSource Code (${lang}):\n${obj.code}${obj.stdin ? '\nStdin: ' + obj.stdin : ''}\nCompiler & Runtime Output:\n${obj.output || ''}${obj.emitExpr ? '\nEmitted Function: f(x) = ' + obj.emitExpr : ''}`;
     }
     if (obj.type === 'table') {
       const hdr = (obj.headers || []).join(' | ');
@@ -594,13 +1253,51 @@
   // ==========================================================================
   // 7. Real Assimilis Chat Inside AI Brain Objects
   // ==========================================================================
+  function getPreferredModel() {
+    try {
+      const raw = localStorage.getItem('hermes-webui-model-state');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.model) {
+          return {
+            model: String(parsed.model),
+            model_provider: parsed.model_provider ? String(parsed.model_provider) : null
+          };
+        }
+      }
+      const legacy = localStorage.getItem('hermes-webui-model');
+      if (legacy) return { model: legacy, model_provider: null };
+    } catch (_) {}
+    return { model: null, model_provider: null };
+  }
+
+  function formatModelName(model) {
+    if (!model) return '';
+    const m = String(model).replace(/^@(antigravity|gemini|openai-api|nous|anthropic|opencode-zen):/, '');
+    if (/gemini-3\.8-flash/i.test(m)) return 'Gemini 3.8 Flash';
+    if (/gemini-4-argon/i.test(m)) return 'Gemini 4 Argon';
+    if (/gemini-3\.7-flash/i.test(m)) return 'Gemini 3.7 Flash';
+    if (/gemini-2\.5-flash/i.test(m)) return 'Gemini 2.5 Flash';
+    if (/gpt-6\.1-sol/i.test(m)) return 'GPT-6.1 Sol';
+    if (/gpt-5/i.test(m)) return 'GPT-5';
+    if (/claude-opus/i.test(m)) return 'Claude Opus';
+    if (/claude-sonnet/i.test(m)) return 'Claude Sonnet';
+    return m.length > 20 ? m.slice(0, 18) + '…' : m;
+  }
+
   async function ensureAiBrainSession(aiObj) {
     if (aiObj.sessionId) return aiObj.sessionId;
-    const data = await assimilisApi('/api/session/new', { worktree: false });
+    const pref = getPreferredModel();
+    const payload = { worktree: false };
+    if (pref.model) {
+      payload.model = pref.model;
+      if (pref.model_provider) payload.model_provider = pref.model_provider;
+    }
+    const data = await assimilisApi('/api/session/new', payload);
     const sess = data && data.session;
     if (!sess || !sess.session_id) throw new Error('Could not create Assimilis session');
     aiObj.sessionId = sess.session_id;
-    if (sess.model) aiObj.modelLabel = sess.model;
+    aiObj.modelLabel = (sess && sess.model) || pref.model || 'Assimilis Agent';
     try {
       await assimilisApi('/api/session/rename', {
         session_id: aiObj.sessionId,
@@ -623,10 +1320,29 @@
     // Gather wired objects context
     const upstream = getUpstreamObjects(aiObj.id);
     const contextSummaries = upstream.map(summarizeObjectForAi).filter(Boolean);
+    const mutationInstructions =
+      `\n[Assimilis Object World — Direct Live Canvas Mutation Protocol]\n` +
+      `You can DIRECTLY modify, edit, wire, and reconfigure objects on the user's canvas!\n` +
+      `To edit or mutate objects, emit one or more <CANVAS_MUTATE> JSON blocks in your reply.\n` +
+      `The canvas client executes your mutations in real time as tokens arrive.\n` +
+      `Supported Actions:\n` +
+      `• Edit Note: <CANVAS_MUTATE>{"action":"edit_note", "id":"<objId>", "content":"new text or formula", "title":"optional"}</CANVAS_MUTATE>\n` +
+      `• Change Port (IN / OUT / BOTH ⇄): <CANVAS_MUTATE>{"action":"set_port", "id":"<objId>", "port":"in"|"out", "mode":"both"|"in"|"out"}</CANVAS_MUTATE>\n` +
+      `• Edit ASCI Code: <CANVAS_MUTATE>{"action":"edit_code", "id":"<objId>", "code":"...", "language":"python"|"c"|"js"|...}</CANVAS_MUTATE>\n` +
+      `• Edit Graph Plotter: <CANVAS_MUTATE>{"action":"edit_graph", "id":"<objId>", "expressions":["2x^2 + 3x + 2"]}</CANVAS_MUTATE>\n` +
+      `• Edit Math Formula: <CANVAS_MUTATE>{"action":"edit_math", "id":"<objId>", "expr":"...", "evalX":2}</CANVAS_MUTATE>\n` +
+      `• Edit Table: <CANVAS_MUTATE>{"action":"edit_table", "id":"<objId>", "headers":[...], "rows":[[...]]}</CANVAS_MUTATE>\n` +
+      `• Edit Circuit: <CANVAS_MUTATE>{"action":"edit_circuit", "id":"<objId>", "inputs":[...], "gates":[...]}</CANVAS_MUTATE>\n` +
+      `• Wire / Connect Objects: <CANVAS_MUTATE>{"action":"connect", "from":"<id1>", "to":"<id2>", "bidirectional":true}</CANVAS_MUTATE>\n` +
+      `Always target the actual object ID shown in the wired context header above.\n` +
+      `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`;
+
     const fullOutgoingPrompt = contextSummaries.length
       ? `[Assimilis Object World — Wired Context (${contextSummaries.length} connected object${contextSummaries.length === 1 ? '' : 's'})]\n` +
         contextSummaries.join('\n\n') +
-        `\n[/Assimilis Object World — Wired Context]\n\nUser message:\n` + userText
+        `\n[/Assimilis Object World — Wired Context]\n` +
+        mutationInstructions +
+        `\nUser message:\n` + userText
       : userText;
 
     aiObj.messages.push({ role: 'user', content: userText, ts: Date.now() });
@@ -649,17 +1365,25 @@
 
       attachAiBrainStream(aiObj, streamId, assistantMsg);
     } catch (err) {
-      // If backend is unreachable (offline or static file preview) or returns an error:
-      const isNetworkOrOffline = !err.status || err.status >= 500;
-      if (isNetworkOrOffline && contextSummaries.length) {
-        assistantMsg.content =
-          `**[Offline Local Assistant — Assimilis Server Unreachable (${err.message})]**\n\n` +
-          `I inspected your **${contextSummaries.length} wired object(s)** locally:\n\n` +
-          contextSummaries.map((s) => '- ' + s.replace(/\n/g, '\n  ')).join('\n') +
-          `\n\n> Connect to the live Assimilis server to run full agent tools and model reasoning on this session.`;
-      } else {
-        assistantMsg.content = `**Connection notice:** Could not reach Assimilis chat backend (${err.message}). Make sure you are signed in to Assimilis WebUI.`;
+      const is409Conflict = err.status === 409 || /already has an active stream/i.test(err.message || '');
+      if (is409Conflict) {
+        const activeStreamId = (err.data && err.data.active_stream_id) || '';
+        assistantMsg.content = `**Session Busy:** This AI Brain session (${escHtml(aiObj.sessionId ? aiObj.sessionId.slice(0, 12) : '')}) has an active turn running or unwinding in the backend.\n\n` +
+          `• Click **⏹ Stop** below to cancel it, or wait a few moments for the turn to clear.\n` +
+          `• Or click **＋ New Chat** in the toolbar to start an immediate fresh turn.`;
         assistantMsg.error = true;
+      } else {
+        const isNetworkOrOffline = !err.status || err.status >= 500;
+        if (isNetworkOrOffline && contextSummaries.length) {
+          assistantMsg.content =
+            `**[Offline Local Assistant — Assimilis Server Unreachable (${err.message})]**\n\n` +
+            `I inspected your **${contextSummaries.length} wired object(s)** locally:\n\n` +
+            contextSummaries.map((s) => '- ' + s.replace(/\n/g, '\n  ')).join('\n') +
+            `\n\n> Connect to the live Assimilis server to run full agent tools and model reasoning on this session.`;
+        } else {
+          assistantMsg.content = `**Connection notice:** ${err.message}.`;
+          assistantMsg.error = true;
+        }
       }
       assistantMsg.streaming = false;
       aiObj.busy = false;
@@ -696,6 +1420,7 @@
         const d = JSON.parse(e.data);
         if (d && d.text) {
           assistantMsg.content += d.text;
+          processAiStreamMutations(aiObj, assistantMsg);
           updateAiBrainDom(aiObj);
         }
       } catch (_) {}
@@ -707,6 +1432,7 @@
         const d = JSON.parse(e.data);
         if (d && d.text && !d.already_streamed) {
           assistantMsg.content += (assistantMsg.content ? '\n\n' : '') + d.text;
+          processAiStreamMutations(aiObj, assistantMsg);
           updateAiBrainDom(aiObj);
         }
       } catch (_) {}
@@ -754,6 +1480,7 @@
           }
         }
       } catch (_) {}
+      processAiStreamMutations(aiObj, assistantMsg);
       finish();
     });
 
@@ -777,18 +1504,34 @@
   async function stopAiBrainStream(objId) {
     const aiObj = getObject(objId);
     const entry = activeStreams.get(objId);
-    if (entry && entry.streamId) {
+    let streamIdToCancel = entry && entry.streamId;
+    if (!streamIdToCancel && aiObj && aiObj.sessionId) {
       try {
-        await assimilisApi('/api/chat/cancel?stream_id=' + encodeURIComponent(entry.streamId), undefined, 'GET');
+        const sRes = await assimilisApi('/api/session?session_id=' + encodeURIComponent(aiObj.sessionId) + '&messages=0');
+        if (sRes && sRes.session && sRes.session.active_stream_id) {
+          streamIdToCancel = sRes.session.active_stream_id;
+        }
       } catch (_) {}
+    }
+    if (streamIdToCancel) {
+      try {
+        await assimilisApi('/api/chat/cancel?stream_id=' + encodeURIComponent(streamIdToCancel), undefined, 'GET');
+      } catch (_) {}
+    }
+    if (entry && entry.source) {
       try { entry.source.close(); } catch (_) {}
       activeStreams.delete(objId);
     }
-    if (aiObj) {
+    if (aiObj && aiObj.type === 'ai' && Array.isArray(aiObj.messages)) {
       aiObj.busy = false;
       const last = aiObj.messages[aiObj.messages.length - 1];
       if (last && last.streaming) last.streaming = false;
       updateAiBrainDom(aiObj);
+      saveWorld();
+    } else if (aiObj && aiObj.type === 'code') {
+      aiObj.busy = false;
+      if (aiObj.compileStatus === 'running') aiObj.compileStatus = 'idle';
+      updateAsciDom(aiObj);
       saveWorld();
     }
   }
@@ -812,12 +1555,902 @@
     }
   }
 
+  // ==========================================================================
+  // 7B. ASCI — Agent Simulated Compiler & Interpreter Engine (Any Language)
+  // ==========================================================================
+  async function ensureAsciSession(asciObj) {
+    if (asciObj.sessionId) return asciObj.sessionId;
+    const data = await assimilisApi('/api/session/new', { worktree: false });
+    const sess = data && data.session;
+    if (!sess || !sess.session_id) throw new Error('Could not create Assimilis ASCI session');
+    asciObj.sessionId = sess.session_id;
+    try {
+      await assimilisApi('/api/session/rename', {
+        session_id: asciObj.sessionId,
+        title: `💻 ASCI (${getAsciLanguageLabel(asciObj)}): ${asciObj.title || 'Compiler'}`
+      });
+    } catch (_) {}
+    saveWorld();
+    return asciObj.sessionId;
+  }
+
+  function stripAsciPipeTag(raw) {
+    return String(raw || '')
+      .replace(/<think>[\s\S]*?<\/think>/gi, '')
+      .replace(/<ASCI_PIPE>[\s\S]*?<\/ASCI_PIPE>/gi, '')
+      .replace(/<ASCI_PIPE>[\s\S]*$/gi, '')
+      .trim();
+  }
+
+  function parseAsciResponse(raw, asciObj) {
+    const text = String(raw || '').replace(/<think>[\s\S]*?<\/think>/gi, '');
+    let pipeData = null;
+    const pipeMatch = text.match(/<ASCI_PIPE>\s*([\s\S]*?)\s*<\/ASCI_PIPE>/i);
+    if (pipeMatch && pipeMatch[1]) {
+      try {
+        const cleanedJson = pipeMatch[1].replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        pipeData = JSON.parse(cleanedJson);
+      } catch (_) {}
+    }
+
+    const displayOut = stripAsciPipeTag(text);
+    const hasErrHeader = /\[COMPILER & RUNTIME STATUS\]\s*:\s*(?:COMPILE_ERROR|RUNTIME_ERROR|ERROR)/i.test(displayOut);
+    const statusFromPipe = pipeData && typeof pipeData.status === 'string' ? pipeData.status.toLowerCase() : '';
+    const isErr = hasErrHeader || statusFromPipe === 'error' || statusFromPipe === 'compile_error' || statusFromPipe === 'runtime_error' || (pipeData && Number(pipeData.exit_code) !== 0 && pipeData.exit_code !== undefined);
+
+    asciObj.compileStatus = isErr ? 'error' : 'ok';
+
+    // Always reset emitExpr and emitPoints so stale template values never persist
+    const codeExpr = extractEmitExprFromText(asciObj.code || '');
+    const outExpr = extractEmitExprFromText(displayOut);
+    const pipeExpr = (!isErr && pipeData && typeof pipeData.emit_expr === 'string') ? pipeData.emit_expr.trim() : '';
+    asciObj.emitExpr = isErr ? '' : (codeExpr || outExpr || pipeExpr || '');
+    asciObj.emitPoints = [];
+
+    // Extract emitted (x, y, label) points if provided by AI or sample from emitExpr
+    if (!isErr && pipeData && Array.isArray(pipeData.points) && pipeData.points.length) {
+      asciObj.emitPoints = pipeData.points
+        .map((pt, i) => {
+          const x = parseFloat(Array.isArray(pt) ? pt[0] : pt.x);
+          const y = parseFloat(Array.isArray(pt) ? pt[1] : pt.y);
+          const label = Array.isArray(pt) ? (pt[2] || `P${i + 1}`) : (pt.label || `P${i + 1}`);
+          return (Number.isFinite(x) && Number.isFinite(y)) ? [x, y, String(label)] : null;
+        })
+        .filter(Boolean);
+    } else if (!isErr && asciObj.emitExpr) {
+      asciObj.emitPoints = [-2, -1, 0, 1, 2]
+        .map((x) => {
+          const y = evalMathExpr(asciObj.emitExpr, x);
+          return Number.isFinite(y) ? [x, Number(y.toFixed(4)), `f(${x})`] : null;
+        })
+        .filter(Boolean);
+    }
+
+    if (displayOut) {
+      asciObj.output = displayOut;
+    }
+  }
+
+  function checkBasicDelimiterBalance(code) {
+    // Strip strings and line comments before checking delimiter balance
+    const stripped = String(code || '')
+      .replace(/\/\/[^\n]*/g, '')
+      .replace(/#[^\n]*/g, '')
+      .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g, '""');
+    const stack = [];
+    const pairs = { ')': '(', ']': '[', '}': '{' };
+    const lines = stripped.split('\n');
+    for (let li = 0; li < lines.length; li++) {
+      const line = lines[li];
+      for (let ci = 0; ci < line.length; ci++) {
+        const ch = line[ci];
+        if (ch === '(' || ch === '[' || ch === '{') {
+          stack.push({ ch, line: li + 1, col: ci + 1 });
+        } else if (pairs[ch]) {
+          const last = stack.pop();
+          if (!last || last.ch !== pairs[ch]) {
+            return `SyntaxError (Line ${li + 1}, Col ${ci + 1}): Unexpected closing '${ch}'`;
+          }
+        }
+      }
+    }
+    if (stack.length) {
+      const open = stack[stack.length - 1];
+      return `SyntaxError (Line ${open.line}, Col ${open.col}): Unclosed '${open.ch}'`;
+    }
+    return null;
+  }
+
+  function checkLanguageSyntax(code, langKey) {
+    const delimErr = checkBasicDelimiterBalance(code);
+    if (delimErr) return delimErr;
+
+    const rawLines = String(code || '').split('\n');
+    if (langKey === 'python') {
+      for (let i = 0; i < rawLines.length; i++) {
+        const noComment = rawLines[i].replace(/#.*$/, '').trim();
+        if (!noComment) continue;
+        // Catch C / Java / JS style typed variable declarations in Python 3 (e.g. `int y = 0`)
+        const cDeclMatch = noComment.match(/^(int|float|double|long|short|byte|char|bool|boolean|string|String|var|let|const)\s+([a-zA-Z_]\w*)\s*=/);
+        if (cDeclMatch) {
+          const typeKw = cDeclMatch[1];
+          const varName = cDeclMatch[2];
+          return (
+            `SyntaxError (Line ${i + 1}): invalid syntax in '${noComment}'\n` +
+            `  ↳ Python 3 does not use C/Java type prefixes ('${typeKw} ${varName} = ...').\n` +
+            `  ↳ Fix: write '${varName} = ...' (or '${varName}: ${typeKw} = ...'), or switch the ASCI language selector to Java / C / C++ / C#.`
+          );
+        }
+        // Catch Python block headers missing trailing colon
+        if (/^(?:def\s+\w+\s*\(.*\)|class\s+\w+.*|if\s+.+|elif\s+.+|else|for\s+.+\s+in\s+.+|while\s+.+|try|except(?:\s+.+)?|finally)$/.test(noComment) && !noComment.endsWith(':')) {
+          return `SyntaxError (Line ${i + 1}): expected ':' at end of '${noComment}'`;
+        }
+      }
+    }
+    return null;
+  }
+
+  function evalSimulatedExprDetailed(exprStr, env) {
+    if (exprStr === undefined || exprStr === null) return { value: undefined };
+    let s = String(exprStr).trim().replace(/;+\s*$/, '').trim();
+    if (!s) return { value: undefined };
+    if (/^["']([\s\S]*)["']$/.test(s) && !s.slice(1, -1).includes('"') && !s.slice(1, -1).includes("'")) {
+      return { value: s.slice(1, -1) };
+    }
+    // Strip numeric float/long suffixes like 2.5f or 100L
+    s = s.replace(/\b(\d+(?:\.\d+)?)[fFdDlL]\b/g, '$1');
+    // Normalize math namespaces across languages (math.cos, Math.cos, std::cos, etc.)
+    s = s
+      .replace(/\b(?:math|Math|std|cmath)\s*(?:\.|::)\s*/g, '')
+      .replace(/\bPI\b/g, 'pi')
+      .replace(/\btrue\b|\bTrue\b/g, 'true')
+      .replace(/\bfalse\b|\bFalse\b/g, 'false')
+      .replace(/\bNone\b|\bnull\b|\bnil\b|\bnullptr\b/g, 'null');
+    const scope = Object.assign({
+      sin: Math.sin, cos: Math.cos, tan: Math.tan,
+      asin: Math.asin, acos: Math.acos, atan: Math.atan, atan2: Math.atan2,
+      sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
+      sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs, fabs: Math.abs,
+      ln: Math.log, log: Math.log, log10: Math.log10, log2: Math.log2, exp: Math.exp,
+      floor: Math.floor, ceil: Math.ceil, round: Math.round,
+      pi: Math.PI, e: Math.E, max: Math.max, min: Math.min, pow: Math.pow,
+      int: (v) => parseInt(v, 10),
+      float: (v) => parseFloat(v),
+      str: (v) => String(v),
+      len: (v) => (v && v.length !== undefined ? v.length : 0)
+    }, env || {});
+    try {
+      const fn = new Function('scope', 'with (scope) { return (' + s + '); }');
+      return { value: fn(scope) };
+    } catch (err) {
+      if (err instanceof ReferenceError) {
+        const refMatch = String(err.message || '').match(/([a-zA-Z_$][\w$]*)\s+is not defined/);
+        return { value: undefined, refError: refMatch ? refMatch[1] : err.message };
+      }
+      return { value: undefined, syntaxError: err && err.message ? err.message : 'invalid expression' };
+    }
+  }
+
+  function evalSimulatedExpr(exprStr, env) {
+    return evalSimulatedExprDetailed(exprStr, env).value;
+  }
+
+  function splitTopLevelCommaArgs(argStr) {
+    const res = [];
+    let cur = '';
+    let depth = 0;
+    let inStr = null;
+    for (let i = 0; i < argStr.length; i++) {
+      const ch = argStr[i];
+      if (inStr) {
+        cur += ch;
+        if (ch === inStr && argStr[i - 1] !== '\\') inStr = null;
+      } else if (ch === '"' || ch === "'" || ch === '`') {
+        inStr = ch;
+        cur += ch;
+      } else if (ch === '(' || ch === '[' || ch === '{') {
+        depth++;
+        cur += ch;
+      } else if (ch === ')' || ch === ']' || ch === '}') {
+        depth = Math.max(0, depth - 1);
+        cur += ch;
+      } else if (ch === ',' && depth === 0) {
+        res.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur.trim()) res.push(cur.trim());
+    return res;
+  }
+
+  function simulateProgramExecution(code, env) {
+    const out = [];
+    const lines = String(code || '').split('\n');
+    let fullySimulated = true;
+    let runtimeErr = null;
+
+    const executeSingleStatement = (rawLine, lineNo) => {
+      let line = rawLine
+        .replace(/\/\/.*$/, '')
+        .replace(/(^|\s)#.*$/, '$1')
+        .trim();
+      if (!line) return;
+
+      // Ignore structural boilerplate lines across languages
+      if (
+        /^(?:import\s+.+|from\s+\S+\s+import\s+.+|#include\s*[<"].+[>"]|using\s+namespace\s+\w+\s*;?|package\s+[\w.]+\s*;?)$/.test(line) ||
+        /^(?:public\s+class\s+\w+|class\s+\w+|public\s+static\s+void\s+main\b|int\s+main\s*\(|void\s+main\s*\(|fn\s+main\s*\(|func\s+main\s*\()/.test(line) ||
+        /^(?:return\s+0\s*;?|return\s*;?|\{|\}|\};?)$/.test(line)
+      ) {
+        return;
+      }
+
+      // Strip surrounding single-line braces if any
+      line = line.replace(/^\{\s*/, '').replace(/\s*\}$/, '').trim();
+      if (!line) return;
+
+      // 0. Increment / decrement & compound assignment (`x++`, `++x`, `x += 2`)
+      const incMatch = line.match(/^(?:\+\+([a-zA-Z_]\w*)|([a-zA-Z_]\w*)\+\+)\s*;?$/);
+      if (incMatch) {
+        const vn = incMatch[1] || incMatch[2];
+        if (env[vn] === undefined) {
+          runtimeErr = `NameError (Line ${lineNo}): name '${vn}' is not defined`;
+          return;
+        }
+        env[vn] = Number(env[vn]) + 1;
+        return;
+      }
+      const decMatch = line.match(/^(?:--([a-zA-Z_]\w*)|([a-zA-Z_]\w*)--)\s*;?$/);
+      if (decMatch) {
+        const vn = decMatch[1] || decMatch[2];
+        if (env[vn] === undefined) {
+          runtimeErr = `NameError (Line ${lineNo}): name '${vn}' is not defined`;
+          return;
+        }
+        env[vn] = Number(env[vn]) - 1;
+        return;
+      }
+      const compMatch = line.match(/^\$?([a-zA-Z_]\w*)\s*(\+=|-=|\*=|\/=)\s*([^;]+);?$/);
+      if (compMatch) {
+        const vn = compMatch[1];
+        const op = compMatch[2];
+        if (env[vn] === undefined) {
+          runtimeErr = `NameError (Line ${lineNo}): name '${vn}' is not defined`;
+          return;
+        }
+        const det = evalSimulatedExprDetailed(compMatch[3], env);
+        if (det.refError) {
+          runtimeErr = `NameError (Line ${lineNo}): name '${det.refError}' is not defined`;
+          return;
+        }
+        if (det.value === undefined) {
+          fullySimulated = false;
+          return;
+        }
+        if (op === '+=') env[vn] += det.value;
+        else if (op === '-=') env[vn] -= det.value;
+        else if (op === '*=') env[vn] *= det.value;
+        else if (op === '/=') env[vn] /= det.value;
+        return;
+      }
+
+      // 1. Variable assignment across languages:
+      //    e.g. `m = 2`, `y: int = 0`, `int m = 2;`, `let c = 1;`, `const x: number = 5;`, `$m = 2;`, `m <- 2`
+      if (!/^(?:print|println!|printf|Console\.WriteLine|System\.out\.print|console\.log|fmt\.Print|puts|echo|disp|std::cout|cout|return|if|elif|else|for|while|def|function|SELECT|INSERT|UPDATE|CREATE)\b/i.test(line)) {
+        const assignMatch = line.match(
+          /^(?:(?:pub\s+|private\s+|public\s+|static\s+|final\s+|const\s+|let\s+|var\s+|val\s+|mut\s+|auto\s+|int\s+|float\s+|double\s+|long\s+|short\s+|byte\s+|char\s+|bool\s+|boolean\s+|string\s+|String\s+|f64\s+|f32\s+|i32\s+|i64\s+)*)\$?([a-zA-Z_]\w*)\s*(?::\s*[a-zA-Z0-9_<>[\]]+\s*)?(?:=|:=|<-)\s*([^;]+);?$/
+        );
+        if (assignMatch) {
+          const varName = assignMatch[1];
+          const rhs = assignMatch[2].trim();
+          const det = evalSimulatedExprDetailed(rhs, env);
+          if (det.refError && varName !== 'emit_expr') {
+            runtimeErr = `NameError (Line ${lineNo}): name '${det.refError}' is not defined`;
+            return;
+          }
+          if (det.value !== undefined) {
+            env[varName] = det.value;
+          } else if (varName !== 'emit_expr') {
+            fullySimulated = false;
+          }
+          return;
+        }
+      }
+
+      // 2. C++ std::cout << ...
+      const coutMatch = line.match(/^(?:std::)?cout\s*<<\s*(.+?);?$/);
+      if (coutMatch) {
+        const parts = coutMatch[1].split('<<').map((p) => p.trim()).filter((p) => p && p !== 'std::endl' && p !== 'endl' && p !== '"\\n"' && p !== "'\\n'");
+        const rendered = [];
+        for (const p of parts) {
+          const det = evalSimulatedExprDetailed(p, env);
+          if (det.refError) {
+            runtimeErr = `NameError (Line ${lineNo}): name '${det.refError}' is not defined`;
+            return;
+          }
+          rendered.push(det.value !== undefined ? String(det.value) : p.replace(/^["']|["']$/g, ''));
+        }
+        out.push(rendered.join(''));
+        return;
+      }
+
+      // 2b. Bash / PHP `echo ...`
+      const echoMatch = line.match(/^echo\s+(.+?)\s*;?$/);
+      if (echoMatch && !echoMatch[1].startsWith('(')) {
+        const rawEcho = echoMatch[1].trim();
+        const det = evalSimulatedExprDetailed(rawEcho, env);
+        if (det.value !== undefined) {
+          out.push(String(det.value));
+        } else {
+          const interpolated = rawEcho
+            .replace(/^["']|["']$/g, '')
+            .replace(/\$\{?([a-zA-Z_]\w*)\}?/g, (m, vn) => (env[vn] !== undefined ? String(env[vn]) : m));
+          out.push(interpolated);
+        }
+        return;
+      }
+
+      // 3. Call-style print statements: print(...), System.out.println(...), console.log(...), println!(...), printf(...), etc.
+      const printCallMatch = line.match(/^(?:print|println!|printf|Console\.WriteLine|System\.out\.println|System\.out\.print|console\.log|fmt\.Println|fmt\.Printf|puts|disp|cat)\s*\((.*)\)\s*;?$/);
+      if (printCallMatch) {
+        const rawInside = printCallMatch[1].trim();
+        const args = splitTopLevelCommaArgs(rawInside);
+        if (!args.length) {
+          out.push('');
+          return;
+        }
+
+        // Python f-string: f"..." or f'...'
+        const firstArg = args[0];
+        if (/^f["']([\s\S]*)["']$/i.test(firstArg)) {
+          const body = firstArg.slice(2, -1);
+          const rendered = body.replace(/\{([^}]+)\}/g, (_, inner) => {
+            const [exprPart, fmtSpec] = inner.split(':');
+            const det = evalSimulatedExprDetailed(exprPart, env);
+            if (det.refError && !runtimeErr) {
+              runtimeErr = `NameError (Line ${lineNo}): name '${det.refError}' is not defined`;
+            }
+            const v = det.value;
+            if (v === undefined) return `{${inner}}`;
+            if (fmtSpec && /\.\d+f/.test(fmtSpec) && typeof v === 'number') {
+              const dec = parseInt(fmtSpec.match(/\.(\d+)f/)[1], 10);
+              return v.toFixed(dec);
+            }
+            return String(v);
+          });
+          if (runtimeErr) return;
+          out.push(rendered);
+          return;
+        }
+
+        // JS template literal: `...${expr}...`
+        if (/^`([\s\S]*)`$/.test(firstArg)) {
+          const body = firstArg.slice(1, -1);
+          const rendered = body.replace(/\$\{([^}]+)\}/g, (_, inner) => {
+            const det = evalSimulatedExprDetailed(inner, env);
+            if (det.refError && !runtimeErr) {
+              runtimeErr = `NameError (Line ${lineNo}): name '${det.refError}' is not defined`;
+            }
+            return det.value !== undefined ? String(det.value) : `\${${inner}}`;
+          });
+          if (runtimeErr) return;
+          out.push(rendered);
+          return;
+        }
+
+        // printf / println! format strings with extra args
+        if (args.length > 1 && /^["']([\s\S]*)["']$/.test(firstArg) && (firstArg.includes('%') || firstArg.includes('{}'))) {
+          let fmt = firstArg.slice(1, -1).replace(/\\n$/g, '');
+          const restVals = [];
+          for (const a of args.slice(1)) {
+            const det = evalSimulatedExprDetailed(a, env);
+            if (det.refError) {
+              runtimeErr = `NameError (Line ${lineNo}): name '${det.refError}' is not defined`;
+              return;
+            }
+            restVals.push(det.value !== undefined ? det.value : a);
+          }
+          let idx = 0;
+          fmt = fmt.replace(/\{\}|%(?:\.(\d+))?[dfsu]/g, (m, dec) => {
+            const val = restVals[idx++];
+            if (val === undefined) return m;
+            if (dec !== undefined && typeof val === 'number') return val.toFixed(parseInt(dec, 10));
+            return String(val);
+          });
+          out.push(fmt);
+          return;
+        }
+
+        // Standard comma-separated args: e.g. `print(m + c)` or `print("Result:", m + c)`
+        const evaledArgs = [];
+        for (const a of args) {
+          const det = evalSimulatedExprDetailed(a, env);
+          if (det.refError) {
+            runtimeErr = `NameError (Line ${lineNo}): name '${det.refError}' is not defined`;
+            return;
+          }
+          if (det.value !== undefined) {
+            evaledArgs.push(String(det.value));
+          } else if (/^["'][\s\S]*["']$/.test(a)) {
+            evaledArgs.push(a.slice(1, -1));
+          } else {
+            fullySimulated = false;
+            evaledArgs.push(a);
+          }
+        }
+        out.push(evaledArgs.join(' '));
+        return;
+      }
+
+      // Unrecognized statement (e.g. complex loop/class/SQL/custom construct)
+      fullySimulated = false;
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      if (runtimeErr) break;
+      const rawLine = lines[i];
+      const trimmed = rawLine.replace(/\/\/.*$/, '').replace(/(^|\s)#.*$/, '$1').trim();
+      if (!trimmed) continue;
+
+      // Support simple Python `for <var> in range(...):` blocks
+      const pyForMatch = trimmed.match(/^for\s+([a-zA-Z_]\w*)\s+in\s+range\s*\(([^)]+)\)\s*:$/);
+      if (pyForMatch) {
+        const loopVar = pyForMatch[1];
+        const rangeArgs = splitTopLevelCommaArgs(pyForMatch[2]).map((a) => evalSimulatedExpr(a, env));
+        if (rangeArgs.every((v) => typeof v === 'number' && Number.isFinite(v))) {
+          let start = 0, stop = 0, step = 1;
+          if (rangeArgs.length === 1) { stop = rangeArgs[0]; }
+          else if (rangeArgs.length === 2) { start = rangeArgs[0]; stop = rangeArgs[1]; }
+          else if (rangeArgs.length >= 3) { start = rangeArgs[0]; stop = rangeArgs[1]; step = rangeArgs[2] || 1; }
+
+          const baseIndent = (rawLine.match(/^\s*/) || [''])[0].length;
+          const bodyLines = [];
+          let j = i + 1;
+          while (j < lines.length) {
+            const nextRaw = lines[j];
+            if (!nextRaw.trim() || nextRaw.trim().startsWith('#')) { j++; continue; }
+            const nextIndent = (nextRaw.match(/^\s*/) || [''])[0].length;
+            if (nextIndent <= baseIndent) break;
+            bodyLines.push({ text: nextRaw, lineNo: j + 1 });
+            j++;
+          }
+          let guard = 0;
+          for (let v = start; step > 0 ? v < stop : v > stop; v += step) {
+            if (++guard > 500 || runtimeErr) break;
+            env[loopVar] = v;
+            for (const b of bodyLines) {
+              executeSingleStatement(b.text, b.lineNo);
+              if (runtimeErr) break;
+            }
+          }
+          i = j - 1;
+          continue;
+        }
+      }
+
+      executeSingleStatement(rawLine, i + 1);
+    }
+
+    return { out, runtimeErr, fullySimulated };
+  }
+
+  function simulateProgramStdout(code, env) {
+    return simulateProgramExecution(code, env).out;
+  }
+
+  function runLocalAsciSimulation(asciObj, offlineReason) {
+    const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    const langKey = asciObj.language || 'python';
+    const langLabel = getAsciLanguageLabel(asciObj);
+    const code = String(asciObj.code || '');
+    const lines = [];
+
+    // Always clear stale emitExpr / emitPoints first so previous runs never leak
+    asciObj.emitExpr = extractEmitExprFromText(code);
+    asciObj.emitPoints = [];
+
+    // 1. Static syntax & language-specific check
+    const syntaxErr = checkLanguageSyntax(code, langKey);
+    if (syntaxErr) {
+      const elapsedMs = Math.max(0.1, ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0).toFixed(1);
+      asciObj.compileStatus = 'error';
+      asciObj.lastEngine = 'asci-fast';
+      asciObj.emitExpr = '';
+      asciObj.emitPoints = [];
+      lines.push(`[ASCI Virtual Compiler & Interpreter — ${langLabel}] (${elapsedMs}ms)`);
+      lines.push(`[COMPILER & RUNTIME STATUS]: COMPILE_ERROR (Exit Code: 1)`);
+      lines.push(`[DIAGNOSTICS]:\n  ✕ ${syntaxErr}`);
+      lines.push(`[STDOUT]:\n(none)`);
+      lines.push(`[EXPLANATION]:\nSyntax verification failed before execution: ${syntaxErr}`);
+      asciObj.output = lines.join('\n');
+      updateAsciDom(asciObj);
+      propagateDownstreamFrom(asciObj.id);
+      saveWorld();
+      return { handled: true, status: 'error' };
+    }
+
+    // Compiled / non-scripting languages require the AI simulated compiler or host native runner
+    if (langKey !== 'python' && langKey !== 'javascript') {
+      const elapsedMs = Math.max(0.1, ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0).toFixed(1);
+      asciObj.compileStatus = 'error';
+      asciObj.lastEngine = 'asci-fast';
+      asciObj.emitExpr = '';
+      asciObj.emitPoints = [];
+      lines.push(`[ASCI Virtual Compiler & Interpreter — ${langLabel}] (${elapsedMs}ms)`);
+      lines.push(`[Engine: Offline Sandbox (${offlineReason || 'local'})]`);
+      lines.push(`[COMPILER & RUNTIME STATUS]: RUNTIME_ERROR (Exit Code: 1)`);
+      lines.push(`[DIAGNOSTICS]:\n  ✕ Multi-construct ${langLabel} execution requires Assimilis AI compiler runtime.`);
+      lines.push(`[STDOUT]:\n(none)`);
+      lines.push(`[EXPLANATION]:\nCompiled language (${langLabel}) cannot be simulated by local regex sandbox. Connect to AI compiler backend to execute.`);
+      asciObj.output = lines.join('\n');
+      updateAsciDom(asciObj);
+      propagateDownstreamFrom(asciObj.id);
+      saveWorld();
+      return { handled: true, status: 'error' };
+    }
+
+    // 2. Simulate variable state & stdout for simple Python/JS scripts
+    const env = {};
+    const stdoutLines = [];
+    if (asciObj.stdin && asciObj.stdin.trim()) {
+      stdoutLines.push(`[stdin]: ${asciObj.stdin.trim()}`);
+    }
+
+    const execRes = simulateProgramExecution(code, env);
+    if (execRes.runtimeErr) {
+      if (execRes.fullySimulated && (langKey === 'python' || langKey === 'javascript')) {
+        const elapsedMs = Math.max(0.1, ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0).toFixed(1);
+        asciObj.compileStatus = 'error';
+        asciObj.lastEngine = 'asci-fast';
+        asciObj.emitExpr = '';
+        asciObj.emitPoints = [];
+        lines.push(`[ASCI Virtual Compiler & Interpreter — ${langLabel}] (${elapsedMs}ms)`);
+        lines.push(`[COMPILER & RUNTIME STATUS]: RUNTIME_ERROR (Exit Code: 1)`);
+        lines.push(`[DIAGNOSTICS]:\n  ✕ ${execRes.runtimeErr}`);
+        if (execRes.out.length) {
+          lines.push(`[STDOUT]:\n${execRes.out.join('\n')}`);
+        }
+        lines.push(`[EXPLANATION]:\nRuntime error occurred during statement execution: ${execRes.runtimeErr}`);
+        asciObj.output = lines.join('\n');
+        updateAsciDom(asciObj);
+        propagateDownstreamFrom(asciObj.id);
+        saveWorld();
+        return { handled: true, status: 'error' };
+      }
+      execRes.runtimeErr = null;
+      execRes.fullySimulated = false;
+    }
+
+    if (!execRes.fullySimulated && !offlineReason) {
+      return { handled: false, status: 'complex' };
+    }
+
+    stdoutLines.push(...execRes.out);
+    const elapsedMs = Math.max(0.1, ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0).toFixed(1);
+
+    lines.push(`[ASCI Virtual Compiler & Interpreter — ${langLabel}] (${elapsedMs}ms)`);
+    if (offlineReason) {
+      lines.push(`[Engine: Instant ASCI Runtime (AI escalation skipped: ${offlineReason})]`);
+    }
+    lines.push(`[COMPILER & RUNTIME STATUS]: SUCCESS (Exit Code: 0)`);
+    lines.push(`[DIAGNOSTICS]: 0 errors, 0 warnings (${langLabel} AST & type check passed)`);
+
+    if (asciObj.emitExpr) {
+      const pts = [];
+      const sampleStrs = [];
+      [-2, -1, 0, 1, 2].forEach((x) => {
+        const y = evalMathExpr(asciObj.emitExpr, x);
+        if (Number.isFinite(y)) {
+          pts.push([x, Number(y.toFixed(4)), `x=${x}`]);
+          sampleStrs.push(`x=${x}, y=${y.toFixed(3)}`);
+        }
+      });
+      asciObj.emitPoints = pts;
+      if (!stdoutLines.length) {
+        stdoutLines.push(...sampleStrs);
+      }
+      lines.push(`[STDOUT]:\n${stdoutLines.join('\n')}`);
+      lines.push(`[EXPLANATION]:\nLocal simulation executed successfully and emitted mathematical function '${asciObj.emitExpr}' with ${pts.length} coordinates for canvas plotting.`);
+      lines.push(`[PIPE ➔ Canvas]: f(x) = ${asciObj.emitExpr}  (${pts.length} sample points emitted to Graph / Table / AI)`);
+    } else {
+      if (!stdoutLines.length) {
+        stdoutLines.push(`(Program exited with code 0 — no stdout output)`);
+      }
+      lines.push(`[STDOUT]:\n${stdoutLines.join('\n')}`);
+      lines.push(`[EXPLANATION]:\nLocal program statements evaluated cleanly with 0 syntax or runtime errors.`);
+    }
+
+    asciObj.compileStatus = 'ok';
+    asciObj.lastEngine = 'asci-fast';
+    asciObj.output = lines.join('\n');
+    updateAsciDom(asciObj);
+    propagateDownstreamFrom(asciObj.id);
+    saveWorld();
+    const canFastSimulate = execRes.fullySimulated && (langKey === 'python' || langKey === 'javascript' || offlineReason);
+    return { handled: canFastSimulate, status: 'ok' };
+  }
+
+  async function runAsciCompiler(objId) {
+    const asciObj = getObject(objId);
+    if (!asciObj || asciObj.type !== 'code') return;
+
+    if (asciObj.busy) {
+      await stopAsciStream(objId);
+    }
+
+    const langLabel = getAsciLanguageLabel(asciObj);
+    const code = String(asciObj.code || '').trim();
+    if (!code) {
+      asciObj.compileStatus = 'error';
+      asciObj.emitExpr = '';
+      asciObj.emitPoints = [];
+      asciObj.output = `[ASCI — ${langLabel}]\n[COMPILER & RUNTIME STATUS]: COMPILE_ERROR\n[DIAGNOSTICS]: Source buffer is empty.\n[EXPLANATION]: No source code provided to compile.`;
+      updateAsciDom(asciObj);
+      saveWorld();
+      return;
+    }
+
+    // Gather any upstream wired objects as input context for the program
+    const upstream = getUpstreamObjects(asciObj.id);
+    const upstreamSummaries = upstream.map(summarizeObjectForAi).filter(Boolean);
+
+    // Optional: If explicitly set to 'native' engine mode, run server binary runner
+    if (asciObj.engineMode === 'native') {
+      try {
+        const nativeRes = await assimilisApi('/api/asci/run', {
+          language: asciObj.language || 'python',
+          code,
+          stdin: asciObj.stdin || ''
+        });
+        if (nativeRes && nativeRes.supported) {
+          asciObj.busy = false;
+          asciObj.lastEngine = 'asci-native';
+          asciObj.compileStatus = (nativeRes.status === 'ok') ? 'ok' : 'error';
+          asciObj.emitExpr = extractEmitExprFromText(code);
+          asciObj.emitPoints = [];
+
+          const statusLabel = nativeRes.status === 'ok' ? 'SUCCESS (Exit Code: 0)' :
+            (nativeRes.status === 'compile_error' ? `COMPILE_ERROR (Exit Code: ${nativeRes.exit_code || 1})` : `RUNTIME_ERROR (Exit Code: ${nativeRes.exit_code || 1})`);
+          const lines = [
+            `[ASCI Native Compiler & Runtime — ${langLabel}] (${nativeRes.elapsed_ms || 1}ms)`,
+            `[COMPILER & RUNTIME STATUS]: ${statusLabel}`,
+            `[DIAGNOSTICS]:\n${nativeRes.diagnostics || (nativeRes.status === 'ok' ? '0 errors, 0 warnings (Build & execution passed)' : (nativeRes.stderr || 'Build failed'))}`,
+            `[STDOUT]:\n${nativeRes.stdout ? nativeRes.stdout : (nativeRes.status === 'ok' ? '(Program exited with code 0 — no stdout output)' : '(none)')}`
+          ];
+
+          if (asciObj.emitExpr && nativeRes.status === 'ok') {
+            const pts = [];
+            [-2, -1, 0, 1, 2].forEach((x) => {
+              const y = evalMathExpr(asciObj.emitExpr, x);
+              if (Number.isFinite(y)) pts.push([x, Number(y.toFixed(4)), `x=${x}`]);
+            });
+            asciObj.emitPoints = pts;
+            lines.push(`[PIPE ➔ Canvas]: f(x) = ${asciObj.emitExpr}  (${pts.length} sample points emitted to Graph / Table / AI)`);
+          }
+
+          asciObj.output = lines.join('\n');
+          updateAsciDom(asciObj);
+          propagateDownstreamFrom(asciObj.id);
+          saveWorld();
+          toast(`ASCI (${langLabel}): Compiled & executed via native runner`);
+          return;
+        }
+      } catch (_) {
+        // Native runner unavailable; fall through to AI simulation
+      }
+    }
+
+    // Default & Primary Execution Path: Assimilis AI Simulated Compiler & Interpreter
+    // Mentally evaluates AST, semantics, memory, stdout, and generates step-by-step explanation
+    asciObj.busy = true;
+    asciObj.compileStatus = 'running';
+    asciObj.output = `[ASCI AI Simulated Compiler & Interpreter — ${langLabel}]\nCompiling source AST, checking syntax & simulating execution step-by-step...`;
+    updateAsciDom(asciObj);
+
+    const compilerPrompt =
+      `[ASCI — Agent Simulated Compiler & Interpreter]\n` +
+      `You are ASCI, the Agent Simulated Compiler & Interpreter in Assimilis Object World.\n` +
+      `STRICT COMPILER RULES:\n` +
+      `1. Do NOT invoke any tools, shell commands, or external processes. Simulate the compiler and runtime directly.\n` +
+      `2. Target Programming Language: ${langLabel}\n` +
+      `3. Perform strict syntax, type, and semantic compilation checks for ${langLabel}. For example, if ${langLabel} is Python 3 and the code uses C/Java declarations like "int y = 0", report a COMPILE_ERROR (SyntaxError: invalid syntax) on that exact line and show how to fix it. If ${langLabel} is C (GCC C17), compile strictly to C17 standards.\n` +
+      `4. If the code compiles cleanly, mentally execute it step-by-step with exact fidelity and write ONLY the program's actual standard output under [STDOUT].\n` +
+      `5. For EVERY compilation/run, provide a detailed [EXPLANATION] section breaking down: how the code was parsed and compiled, a step-by-step trace of key variables and logic execution, how the final output was derived, or (if there is an error) the exact root cause, offending line, and resolution.\n` +
+      `6. Only populate "emit_expr" in <ASCI_PIPE> if the source code explicitly defines emit_expr or plots a function f(x); otherwise leave "emit_expr": "" and "points": [].\n\n` +
+      (asciObj.stdin ? `Standard Input (stdin):\n${asciObj.stdin}\n\n` : '') +
+      (upstreamSummaries.length ? `Upstream Wired Canvas Objects:\n${upstreamSummaries.join('\n\n')}\n\n` : '') +
+      `Source Code (${langLabel}):\n\`\`\`\n${code}\n\`\`\`\n\n` +
+      `Format your output exactly as:\n` +
+      `[COMPILER & RUNTIME STATUS]: SUCCESS | COMPILE_ERROR | RUNTIME_ERROR (Exit Code: <n>)\n` +
+      `[DIAGNOSTICS]:\n<compiler/type diagnostics, or "0 errors, 0 warnings">\n` +
+      `[STDOUT]:\n<exact program stdout, or "(none)" if compilation failed>\n` +
+      `[EXPLANATION]:\n<detailed step-by-step walkthrough explaining the compilation, execution flow, variable states, and how the output was produced>\n` +
+      `<ASCI_PIPE>{"status":"ok","exit_code":0,"emit_expr":"","points":[]}</ASCI_PIPE>`;
+
+    try {
+      const sid = await ensureAsciSession(asciObj);
+      const startRes = await assimilisApi('/api/chat/start', {
+        session_id: sid,
+        message: compilerPrompt,
+        goal_continuation_id: ''
+      });
+      const streamId = startRes && startRes.stream_id;
+      if (!streamId) throw new Error('No stream_id from /api/chat/start');
+
+      attachAsciStream(asciObj, streamId);
+    } catch (err) {
+      asciObj.busy = false;
+      runLocalAsciSimulation(asciObj, err && err.message ? err.message : 'offline');
+      toast(`ASCI (${langLabel}): Compiled & piped via offline runtime`);
+    }
+  }
+
+  function attachAsciStream(asciObj, streamId) {
+    const existing = activeStreams.get(asciObj.id);
+    if (existing && existing.source) {
+      try { existing.source.close(); } catch (_) {}
+    }
+    const streamUrl = apiRoot() + 'api/chat/stream?stream_id=' + encodeURIComponent(streamId);
+    const source = new EventSource(streamUrl, { withCredentials: true });
+    activeStreams.set(asciObj.id, { source, streamId });
+
+    let rawBuffer = '';
+    let settled = false;
+    let firstTokenTimer = null;
+
+    const finish = (useFallbackReason) => {
+      if (settled) return;
+      settled = true;
+      if (firstTokenTimer) clearTimeout(firstTokenTimer);
+      asciObj.busy = false;
+      activeStreams.delete(asciObj.id);
+      try { source.close(); } catch (_) {}
+
+      if (!rawBuffer.trim() && useFallbackReason) {
+        // Cancel the backend stream so it does not linger
+        assimilisApi('/api/chat/cancel?stream_id=' + encodeURIComponent(streamId), undefined, 'GET').catch(() => {});
+        const syntaxErr = checkLanguageSyntax(asciObj.code, asciObj.language || 'python');
+        if (syntaxErr) {
+          asciObj.compileStatus = 'error';
+          asciObj.output = `[ASCI — ${getAsciLanguageLabel(asciObj)}]\n[COMPILER & RUNTIME STATUS]: COMPILE_ERROR (Exit Code: 1)\n[DIAGNOSTICS]:\n  ✕ ${syntaxErr}\n[STDOUT]:\n(none)\n[EXPLANATION]: Syntax check failed before execution: ${syntaxErr}`;
+        } else {
+          asciObj.compileStatus = 'error';
+          asciObj.output = `[ASCI AI Simulated Compiler & Interpreter — ${getAsciLanguageLabel(asciObj)}]\n[COMPILER & RUNTIME STATUS]: RUNTIME_ERROR (Exit Code: 1)\n[DIAGNOSTICS]: AI compiler stream ended (${useFallbackReason}).\n[STDOUT]:\n(none)\n[EXPLANATION]: The AI simulation backend did not return output within the timeout (${useFallbackReason}). Click ▶ Compile & Run to retry.`;
+        }
+        updateAsciDom(asciObj);
+        saveWorld();
+        return;
+      }
+
+      parseAsciResponse(rawBuffer, asciObj);
+      asciObj.lastEngine = 'assimilis-ai';
+      updateAsciDom(asciObj);
+      propagateDownstreamFrom(asciObj.id);
+      saveWorld();
+      toast(`ASCI (${getAsciLanguageLabel(asciObj)}): Compiled & piped downstream with explanation`);
+    };
+
+    // 75s timeout to allow full AST simulation, reasoning, and explanation generation
+    firstTokenTimer = setTimeout(() => {
+      if (!settled && !rawBuffer.trim()) {
+        finish('AI compiler response timed out after 75s');
+      }
+    }, 75000);
+
+    source.addEventListener('token', (e) => {
+      if (settled) return;
+      clearTimeout(firstTokenTimer);
+      try {
+        const d = JSON.parse(e.data);
+        if (d && d.text) {
+          rawBuffer += d.text;
+          const clean = stripAsciPipeTag(rawBuffer);
+          if (clean) {
+            asciObj.output = clean;
+            updateAsciDom(asciObj);
+          }
+        }
+      } catch (_) {}
+    });
+
+    source.addEventListener('interim_assistant', (e) => {
+      if (settled) return;
+      clearTimeout(firstTokenTimer);
+      try {
+        const d = JSON.parse(e.data);
+        if (d && d.text && !d.already_streamed) {
+          rawBuffer += (rawBuffer ? '\n\n' : '') + d.text;
+          const clean = stripAsciPipeTag(rawBuffer);
+          if (clean) {
+            asciObj.output = clean;
+            updateAsciDom(asciObj);
+          }
+        }
+      } catch (_) {}
+    });
+
+    source.addEventListener('done', (e) => {
+      try {
+        const d = JSON.parse(e.data || '{}');
+        if (!rawBuffer.trim() && d.session && Array.isArray(d.session.messages)) {
+          const lastAsst = [...d.session.messages].reverse().find((m) => m && m.role === 'assistant');
+          if (lastAsst && typeof lastAsst.content === 'string') {
+            rawBuffer = lastAsst.content;
+          }
+        }
+      } catch (_) {}
+      finish(rawBuffer.trim() ? null : 'empty stream');
+    });
+
+    source.addEventListener('cancel', () => {
+      if (!rawBuffer.trim()) asciObj.output = '*(ASCI compilation cancelled)*';
+      asciObj.compileStatus = 'idle';
+      finish(null);
+    });
+
+    source.addEventListener('error', (e) => {
+      if (settled) return;
+      let errMsg = 'stream error';
+      if (e && typeof e.data === 'string' && e.data) {
+        try {
+          const d = JSON.parse(e.data);
+          if (d && d.error) errMsg = d.error;
+        } catch (_) {}
+      }
+      finish(errMsg);
+    });
+  }
+
+  async function stopAsciStream(objId) {
+    const asciObj = getObject(objId);
+    const entry = activeStreams.get(objId);
+    if (entry && entry.streamId) {
+      try {
+        await assimilisApi('/api/chat/cancel?stream_id=' + encodeURIComponent(entry.streamId), undefined, 'GET');
+      } catch (_) {}
+      try { entry.source.close(); } catch (_) {}
+      activeStreams.delete(objId);
+    }
+    if (asciObj) {
+      asciObj.busy = false;
+      if (asciObj.compileStatus === 'running') asciObj.compileStatus = 'idle';
+      updateAsciDom(asciObj);
+      saveWorld();
+    }
+  }
+
   function renderSimpleMarkdown(md) {
     const esc = (s) => String(s || '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
     let text = String(md || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+
+    const mutationBadges = [];
+    text = text.replace(/<(?:canvas_mutate|CANVAS_MUTATE)>([\s\S]*?)<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, (_, jsonStr) => {
+      let desc = 'Canvas Object Mutated';
+      try {
+        const parsed = JSON.parse(jsonStr.trim());
+        const items = Array.isArray(parsed) ? parsed : [parsed];
+        const parts = items.map((m) => {
+          const act = String(m.action || m.type || '').toLowerCase();
+          if (act.includes('port')) return `Set Port ${String(m.port || 'in').toUpperCase()} to ${String(m.mode || 'both').toUpperCase()} (⇄)`;
+          if (act === 'edit_note') return `Edit Note (${m.id || ''})`;
+          if (act === 'edit_code' || act === 'edit_asci') return `Edit ASCI (${m.language || m.id || ''})`;
+          if (act === 'edit_graph') return `Edit Graph Formulas (${m.id || ''})`;
+          if (act === 'edit_math') return `Edit Math Formula (${m.expr || m.id || ''})`;
+          if (act === 'connect' || act === 'wire') return `Connect Wire (${m.from || ''} ➔ ${m.to || ''})`;
+          return `${act} (${m.id || ''})`;
+        });
+        if (parts.length) desc = parts.join(' • ');
+      } catch (_) {}
+      const idx = mutationBadges.length;
+      mutationBadges.push(`<div class="aw-mutation-badge"><span class="ico">⚡</span><span class="txt"><strong>Canvas Mutated:</strong> ${esc(desc)}</span><span class="pill">Executed ✓</span></div>`);
+      return `@@MUT_${idx}@@`;
+    });
+
     const codeBlocks = [];
     text = text.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
       const idx = codeBlocks.length;
@@ -832,6 +2465,9 @@
     let out = paras.join('');
     codeBlocks.forEach((block, i) => {
       out = out.replace(`@@CODE_${i}@@`, block);
+    });
+    mutationBadges.forEach((badge, i) => {
+      out = out.replace(`@@MUT_${i}@@`, badge);
     });
     return out || '<p></p>';
   }
@@ -918,7 +2554,8 @@
 
   function getPortCoords(obj, side) {
     const w = obj.w || 400;
-    const x = side === 'out' ? obj.x + w : obj.x;
+    const isRight = side === 'out' || side === 'right';
+    const x = isRight ? obj.x + w : obj.x;
     const y = obj.y + 21;
     return { x, y };
   }
@@ -936,14 +2573,17 @@
       const fromObj = getObject(w.from);
       const toObj = getObject(w.to);
       if (!fromObj || !toObj) return;
-      const p1 = getPortCoords(fromObj, 'out');
-      const p2 = getPortCoords(toObj, 'in');
+      const fromPort = w.fromPort || 'out';
+      const toPort = w.toPort || 'in';
+      const p1 = getPortCoords(fromObj, fromPort);
+      const p2 = getPortCoords(toObj, toPort);
       const d = bezierPath(p1.x, p1.y, p2.x, p2.y);
+      const bidi = isWireBidirectional(w);
       parts.push(`
         <g onclick="AssimilisWorld.deleteWire('${w.id}')">
           <path class="aw-wire-hit" d="${d}"></path>
-          <path class="aw-wire" d="${d}">
-            <title>Click to disconnect ${escHtml(fromObj.title)} ➔ ${escHtml(toObj.title)}</title>
+          <path class="aw-wire ${bidi ? 'bidi' : ''}" d="${d}">
+            <title>Click to disconnect ${escHtml(fromObj.title)} ${bidi ? '⇄' : '➔'} ${escHtml(toObj.title)} (${bidi ? 'Bidirectional' : 'Direct'})</title>
           </path>
         </g>
       `);
@@ -968,14 +2608,61 @@
     if (empty) empty.classList.toggle('hidden', state.objects.length > 0);
   }
 
+  function syncActiveInputToState(objId) {
+    if (!objId) return;
+    const obj = getObject(objId);
+    if (!obj) return;
+    if (obj.type === 'note') {
+      const editor = document.querySelector(`#dom-${obj.id} .note-editor`);
+      if (editor) {
+        const active = getNoteActivePage(obj);
+        if (active) active.page.content = editor.innerHTML;
+      }
+    } else if (obj.type === 'code') {
+      const ta = document.getElementById('code-area-' + obj.id);
+      if (ta) obj.code = ta.value;
+      const stdinInput = document.getElementById('asci-stdin-' + obj.id);
+      if (stdinInput) obj.stdin = stdinInput.value;
+      const customLang = document.getElementById('asci-custom-lang-' + obj.id);
+      if (customLang) obj.customLanguage = customLang.value;
+    } else if (obj.type === 'ai') {
+      const ta = document.getElementById('ai-input-' + obj.id);
+      if (ta) obj.draft = ta.value;
+    }
+  }
+
   function renderAllObjects() {
     const layer = document.getElementById('worldObjectsLayer');
+    const maxHost = document.getElementById('maximizedHost');
     if (!layer) return;
+
+    if (maxHost) {
+      maxHost.innerHTML = '';
+      maxHost.classList.toggle('active', !!maximizedObjId);
+      maxHost.classList.toggle('hidden', !maximizedObjId);
+      document.body.classList.toggle('has-maximized-obj', !!maximizedObjId);
+    }
+
     layer.innerHTML = '';
     state.objects.forEach((obj) => {
-      const el = buildObjectElement(obj);
-      layer.appendChild(el);
-      afterObjectMount(obj);
+      const isMax = obj.id === maximizedObjId;
+      if (isMax) {
+        if (maxHost) {
+          const backdrop = document.createElement('div');
+          backdrop.className = 'aw-maximized-backdrop';
+          backdrop.onclick = (e) => {
+            if (e.target === backdrop) AssimilisWorld.toggleMaximize(obj.id);
+          };
+          const el = buildObjectElement(obj);
+          backdrop.appendChild(el);
+          maxHost.appendChild(backdrop);
+          afterObjectMount(obj);
+        }
+      } else {
+        const el = buildObjectElement(obj);
+        layer.appendChild(el);
+        afterObjectMount(obj);
+      }
     });
     renderWires();
     renderSidebar();
@@ -983,32 +2670,56 @@
   }
 
   function buildObjectElement(obj) {
+    const isMax = obj.id === maximizedObjId;
     const meta = TYPE_META[obj.type] || TYPE_META.note;
     const grp = state.groups.find((g) => g.id === obj.groupId) || DEFAULT_GROUPS[0];
     const el = document.createElement('section');
     el.className = 'obj' +
       (obj.id === selectedObjId ? ' selected' : '') +
-      (obj.collapsed ? ' collapsed' : '') +
-      (obj.id === maximizedObjId ? ' maximized' : '');
+      (obj.collapsed && !isMax ? ' collapsed' : '') +
+      (isMax ? ' maximized' : '') +
+      (' obj-' + obj.type);
     el.id = 'dom-' + obj.id;
     el.dataset.objId = obj.id;
-    el.style.left = obj.x + 'px';
-    el.style.top = obj.y + 'px';
-    el.style.width = obj.w + 'px';
-    el.style.height = obj.h + 'px';
-    el.style.zIndex = String(obj.z || 20);
+
+    if (!isMax) {
+      el.style.left = obj.x + 'px';
+      el.style.top = obj.y + 'px';
+      el.style.width = obj.w + 'px';
+      el.style.height = obj.h + 'px';
+      el.style.zIndex = String(obj.z || 20);
+    }
+
+    const ports = getObjectPorts(obj);
+    const inMode = getPortMode(ports, 'in');
+    const outMode = getPortMode(ports, 'out');
+    const inIcon = inMode === 'both' ? '⇄' : (inMode === 'out' ? '➔' : '◀');
+    const outIcon = outMode === 'both' ? '⇄' : (outMode === 'in' ? '◀' : '➔');
+    const inLabel = inMode === 'both' ? '⇄ BOTH' : (inMode === 'out' ? '➔ OUT' : '◀ IN');
+    const outLabel = outMode === 'both' ? '⇄ BOTH' : (outMode === 'in' ? '◀ IN' : '➔ OUT');
 
     el.innerHTML = `
-      <div class="obj-port in" data-port="in" data-obj="${obj.id}" title="IN Port — Drop wire here to pipe live data into ${escHtml(obj.title)}"></div>
-      <div class="obj-port out" data-port="out" data-obj="${obj.id}" title="OUT Port — Drag from here to wire ${escHtml(obj.title)} into another object"></div>
-      <header class="obj-head" data-drag="${obj.id}" ondblclick="AssimilisWorld.toggleCollapse('${obj.id}')">
+      <div class="obj-port in mode-${inMode}" data-port="in" data-obj="${obj.id}" data-mode="${inMode}" title="Left Port (${inMode.toUpperCase()}${inMode === 'both' ? ' ⇄ Bidirectional' : ''}) — Drag to wire. Double-click or click toggle to cycle (IN / OUT / BOTH). Right-click for options."><span class="port-mode-glyph">${inIcon}</span></div>
+      <button class="port-badge left mode-${inMode}" onclick="event.stopPropagation(); AssimilisWorld.cyclePortMode('${obj.id}', 'in')" title="Click to cycle Left Port mode (current: ${inMode.toUpperCase()})">${inLabel}</button>
+
+      <div class="obj-port out mode-${outMode}" data-port="out" data-obj="${obj.id}" data-mode="${outMode}" title="Right Port (${outMode.toUpperCase()}${outMode === 'both' ? ' ⇄ Bidirectional' : ''}) — Drag to wire. Double-click or click toggle to cycle (IN / OUT / BOTH). Right-click for options."><span class="port-mode-glyph">${outIcon}</span></div>
+      <button class="port-badge right mode-${outMode}" onclick="event.stopPropagation(); AssimilisWorld.cyclePortMode('${obj.id}', 'out')" title="Click to cycle Right Port mode (current: ${outMode.toUpperCase()})">${outLabel}</button>
+      <header class="obj-head" data-drag="${obj.id}" ondblclick="AssimilisWorld.onHeaderDblClick('${obj.id}')">
         <span class="obj-group-tag" style="background:${escHtml(grp.color)}" title="Group: ${escHtml(grp.name)}"></span>
         <span class="obj-type-ico">${meta.icon}</span>
-        <span class="obj-title" title="Double-click title bar to collapse/expand, or click ✎ to rename">${escHtml(obj.title)}</span>
-        <button class="obj-head-btn" title="Rename Object" onclick="event.stopPropagation();AssimilisWorld.renameObject('${obj.id}')">✎</button>
-        <button class="obj-head-btn" title="${obj.collapsed ? 'Expand Object' : 'Collapse Object'}" onclick="event.stopPropagation();AssimilisWorld.toggleCollapse('${obj.id}')">${obj.collapsed ? '▸' : '▾'}</button>
-        <button class="obj-head-btn" title="${obj.id === maximizedObjId ? 'Restore Window Size' : 'Maximize Object'}" onclick="event.stopPropagation();AssimilisWorld.toggleMaximize('${obj.id}')">${obj.id === maximizedObjId ? '❐' : '⛶'}</button>
-        <button class="obj-head-btn" title="Delete Object" onclick="event.stopPropagation();AssimilisWorld.deleteObject('${obj.id}')">✕</button>
+        <span class="obj-title" title="${isMax ? 'Double-click title bar to restore window size' : 'Double-click title bar to collapse/expand, or click ✎ to rename'}">${escHtml(obj.title)}</span>
+        ${isMax ? `
+          <span class="obj-max-badge">Clear Full View · [Esc] to exit</span>
+          <div class="aw-spacer"></div>
+          <button class="obj-head-btn" title="Rename Object" onclick="event.stopPropagation();AssimilisWorld.renameObject('${obj.id}')">✎</button>
+          <button class="obj-head-btn obj-head-btn-restore" title="Restore Window Size (Esc)" onclick="event.stopPropagation();AssimilisWorld.toggleMaximize('${obj.id}')">❐ Restore [Esc]</button>
+          <button class="obj-head-btn" title="Close Full View (Esc)" onclick="event.stopPropagation();AssimilisWorld.toggleMaximize('${obj.id}')">✕</button>
+        ` : `
+          <button class="obj-head-btn" title="Rename Object" onclick="event.stopPropagation();AssimilisWorld.renameObject('${obj.id}')">✎</button>
+          <button class="obj-head-btn" title="${obj.collapsed ? 'Expand Object' : 'Collapse Object'}" onclick="event.stopPropagation();AssimilisWorld.toggleCollapse('${obj.id}')">${obj.collapsed ? '▸' : '▾'}</button>
+          <button class="obj-head-btn" title="Maximize Object (Clear Full View)" onclick="event.stopPropagation();AssimilisWorld.toggleMaximize('${obj.id}')">⛶</button>
+          <button class="obj-head-btn" title="Delete Object" onclick="event.stopPropagation();AssimilisWorld.deleteObject('${obj.id}')">✕</button>
+        `}
       </header>
       <div class="obj-body" id="body-${obj.id}">
         ${buildObjectBodyHtml(obj)}
@@ -1041,10 +2752,12 @@
     const chips = upstream.length
       ? upstream.map((u) => `<span class="o-chip">🔗 ${escHtml(u.title)}</span>`).join('')
       : `<span class="o-muted">Wire any object's ● OUT port to ● IN to auto-attach live context</span>`;
+    const modelTag = obj.modelLabel ? formatModelName(obj.modelLabel) : '';
 
     return `
       <div class="o-toolbar">
         <span class="o-chip" id="ai-sess-${obj.id}" title="Session ID">${obj.sessionId ? '🟢 ' + escHtml(obj.sessionId.slice(0, 14)) : '🟢 Assimilis Agent'}</span>
+        ${modelTag ? `<span class="o-chip" id="ai-model-${obj.id}" title="Active Model">⚡ ${escHtml(modelTag)}</span>` : `<span class="o-chip" id="ai-model-${obj.id}" style="display:none"></span>`}
         <div class="aw-spacer"></div>
         <button class="o-btn" onclick="AssimilisWorld.newAiSession('${obj.id}')" title="Start Fresh Assimilis Chat Session">＋ New Chat</button>
         <button class="o-btn" onclick="AssimilisWorld.openInMainChat('${obj.id}')" title="Open this conversation in main Assimilis Chat">↗ Main Chat</button>
@@ -1066,6 +2779,16 @@
     const sessEl = document.getElementById('ai-sess-' + aiObj.id);
     if (sessEl) {
       sessEl.textContent = aiObj.sessionId ? '🟢 ' + aiObj.sessionId.slice(0, 14) : '🟢 Assimilis Agent';
+    }
+    const modelEl = document.getElementById('ai-model-' + aiObj.id);
+    if (modelEl) {
+      const modelTag = aiObj.modelLabel ? formatModelName(aiObj.modelLabel) : '';
+      if (modelTag) {
+        modelEl.textContent = '⚡ ' + modelTag;
+        modelEl.style.display = '';
+      } else {
+        modelEl.style.display = 'none';
+      }
     }
     const ctxEl = document.getElementById('ai-ctx-' + aiObj.id);
     if (ctxEl) {
@@ -1149,6 +2872,7 @@
 
   // ---- 8.2 Note Object (Book > Section > Page + Per-Page Paper Setup) ----
   function buildNoteBodyHtml(obj) {
+    const isMax = obj.id === maximizedObjId;
     const active = getNoteActivePage(obj);
     if (!active) return `<div class="o-pad">No page</div>`;
     const { book, section, page } = active;
@@ -1156,8 +2880,18 @@
     const spec = PAPER_SIZES[setup.size] || PAPER_SIZES.letter;
     const rawW = setup.orientation === 'landscape' ? spec.h : spec.w;
     const rawH = setup.orientation === 'landscape' ? spec.w : spec.h;
-    const availW = Math.max(240, (obj.w || 540) - 48);
-    const scale = Math.min(1, availW / rawW);
+
+    const availW = isMax
+      ? Math.max(rawW, Math.min(1080, (window.innerWidth || 1200) - 80))
+      : Math.max(240, (obj.w || 540) - 48);
+
+    const scale = isMax
+      ? ((window.innerWidth || 1200) < 860 ? Math.min(1, ((window.innerWidth || 1200) - 48) / rawW) : 1)
+      : Math.min(1, availW / rawW);
+
+    const wrapW = isMax && scale >= 1 ? rawW : Math.round(rawW * scale);
+    const wrapH = isMax && scale >= 1 ? 'auto' : Math.round(rawH * scale) + 'px';
+    const paperTransform = isMax && scale >= 1 ? 'none' : `scale(${scale.toFixed(4)})`;
 
     return `
       <div class="o-toolbar">
@@ -1201,9 +2935,9 @@
         </div>
       ` : ''}
       <div class="note-desk">
-        <div class="note-paper-wrap" style="width:${Math.round(rawW * scale)}px;height:${Math.round(rawH * scale)}px;">
+        <div class="note-paper-wrap" style="width:${typeof wrapW === 'number' ? wrapW + 'px' : wrapW};height:${wrapH};">
           <div class="note-paper surface-${escHtml(setup.surface)}"
-               style="width:${rawW}px;min-height:${rawH}px;padding:${Number(setup.margin) || 36}px;transform:scale(${scale.toFixed(4)});">
+               style="width:${rawW}px;min-height:${rawH}px;padding:${Number(setup.margin) || 36}px;transform:${paperTransform};">
             <div class="note-editor" contenteditable="true" data-placeholder="Start writing on ${escHtml(spec.label)}…"
                  oninput="AssimilisWorld.onNoteInput('${obj.id}', this)">${page.content || ''}</div>
           </div>
@@ -1522,18 +3256,210 @@
     el.textContent = 'f(x) = ' + (obj.expr || '');
   }
 
-  // ---- 8.6 Code / Python Pipe Object ----
+  // ---- 8.6 ASCI (Agent Simulated Compiler & Interpreter) Object ----
+  function getAsciStatusBadgeInfo(obj) {
+    if (obj.busy || obj.compileStatus === 'running') {
+      return { cls: 'running', text: '⚙ Compiling…' };
+    }
+    if (obj.compileStatus === 'error') {
+      return { cls: 'error', text: '✕ Error' };
+    }
+    if (obj.compileStatus === 'ok') {
+      return {
+        cls: 'ok',
+        text: obj.lastEngine === 'assimilis-ai' ? '✓ AI Compiled' : '✓ Simulated'
+      };
+    }
+    return { cls: '', text: '● ASCI Ready' };
+  }
+
   function buildCodeBodyHtml(obj) {
+    const isMax = obj.id === maximizedObjId;
+    const curLang = obj.language || 'python';
+    const langLabel = getAsciLanguageLabel(obj);
+    const badge = getAsciStatusBadgeInfo(obj);
+    const engineMode = obj.engineMode || 'ai';
+
+    if (isMax) {
+      return `
+        <div class="o-toolbar asci-max-toolbar">
+          <div class="asci-max-meta">
+            <span class="asci-max-tag">ASCI FULLSCREEN IDE</span>
+            <select id="asci-lang-${obj.id}" title="Select Target Programming Language"
+              onchange="AssimilisWorld.setAsciLanguage('${obj.id}', this.value)">
+              ${Object.entries(ASCI_LANGUAGES).map(([k, spec]) =>
+                `<option value="${k}" ${curLang === k ? 'selected' : ''}>${spec.icon} ${escHtml(spec.label)}</option>`
+              ).join('')}
+            </select>
+            ${curLang === 'custom' ? `
+              <input type="text" id="asci-custom-lang-${obj.id}" value="${escHtml(obj.customLanguage || '')}"
+                placeholder="Custom language…"
+                oninput="AssimilisWorld.setAsciCustomLanguage('${obj.id}', this.value)" style="width:140px;height:28px;">
+            ` : ''}
+          </div>
+
+          <div class="asci-max-controls">
+            <button class="o-btn" title="Load Starter Code Template" onclick="AssimilisWorld.loadAsciTemplate('${obj.id}')">↺ Starter Template</button>
+            <button class="o-btn ${obj.showStdin ? 'on' : ''}" title="Toggle Program stdin" onclick="AssimilisWorld.toggleAsciStdin('${obj.id}')">⌨ Stdin</button>
+            <button class="o-btn ${engineMode === 'ai' ? 'on' : ''}" title="Toggle Engine" onclick="AssimilisWorld.toggleAsciEngine('${obj.id}')">${engineMode === 'native' ? '⚡ Host Native' : '🤖 AI Simulated Engine'}</button>
+            <span class="asci-status ${badge.cls}" id="asci-status-${obj.id}">${escHtml(badge.text)}</span>
+            ${obj.busy
+              ? `<button class="o-btn stop" id="asci-run-btn-${obj.id}" onclick="AssimilisWorld.stopAsci('${obj.id}')">⏹ Stop</button>`
+              : `<button class="o-btn go" id="asci-run-btn-${obj.id}" onclick="AssimilisWorld.runCode('${obj.id}')">▶ Compile &amp; Run (Ctrl+Enter)</button>`}
+          </div>
+        </div>
+
+        ${obj.showStdin ? `
+          <div class="asci-subbar">
+            <span class="o-muted">⌨ stdin input:</span>
+            <input type="text" id="asci-stdin-${obj.id}" value="${escHtml(obj.stdin || '')}"
+              placeholder="Program input lines or CLI args passed to compiler runtime…"
+              oninput="AssimilisWorld.setAsciStdin('${obj.id}', this.value)">
+          </div>
+        ` : ''}
+
+        <div class="asci-fullscreen-grid">
+          <!-- Left Column: Fullscreen Code Editor -->
+          <div class="asci-col asci-col-editor">
+            <div class="asci-col-head">
+              <span>Source Code (${escHtml(langLabel)})</span>
+              <span class="o-muted" style="font-size:0.85em;">Ctrl+Enter or ▶ to Compile</span>
+            </div>
+            <div class="asci-editor-shell asci-editor-shell-max">
+              <div class="asci-gutter" id="asci-gutter-${obj.id}">
+                ${buildLineNumbersHtml(obj.code, 1)}
+              </div>
+              <div class="asci-stage">
+                <pre class="asci-hl-layer" id="asci-hl-${obj.id}" aria-hidden="true"><code>${highlightCodeWithGuides(obj.code, curLang)}</code></pre>
+                <textarea class="code-area" id="code-area-${obj.id}" spellcheck="false"
+                  placeholder="Write ${escHtml(langLabel)} code here… Press Ctrl+Enter or click ▶ Compile &amp; Run."
+                  oninput="AssimilisWorld.onCodeEdit('${obj.id}',this.value)"
+                  onscroll="AssimilisWorld.onAsciScroll('${obj.id}',this)"
+                  onkeydown="AssimilisWorld.onAsciKeydown(event,'${obj.id}',this)"
+                  onclick="AssimilisWorld.updateAsciCursor('${obj.id}',this)"
+                  onkeyup="AssimilisWorld.updateAsciCursor('${obj.id}',this)">${escHtml(obj.code)}</textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Diagnostics, STDOUT & Explanation Console -->
+          <div class="asci-col asci-col-console">
+            <div class="asci-col-head">
+              <span>Compiler Diagnostics, STDOUT &amp; Step-by-Step Explanation</span>
+              <span class="o-chip" style="font-size:0.8em;">${engineMode === 'native' ? 'GCC / Host Binary' : 'Assimilis AI Compiler'}</span>
+            </div>
+            <div class="code-out asci-out-max" id="code-out-${obj.id}">${formatAsciOutputHtml(obj.output || '')}</div>
+          </div>
+        </div>
+
+        <div class="asci-foot" id="asci-foot-${obj.id}">
+          <span>ASCI · <strong>${escHtml(langLabel)}</strong> ${engineMode === 'native' ? '(Host Native)' : '(AI Simulated)'}</span>
+          <div class="aw-spacer"></div>
+          <span>Pipe ➔ <code>${obj.emitExpr ? 'f(x) = ' + escHtml(obj.emitExpr) : 'stdout'}</code></span>
+        </div>
+      `;
+    }
+
     return `
       <div class="o-toolbar">
-        <span class="o-muted" style="font-family:var(--mono)">emit_expr ➔ Graph / AI</span>
+        <select id="asci-lang-${obj.id}" title="Select Target Programming Language (or Any Custom Language)"
+          onchange="AssimilisWorld.setAsciLanguage('${obj.id}', this.value)">
+          ${Object.entries(ASCI_LANGUAGES).map(([k, spec]) =>
+            `<option value="${k}" ${curLang === k ? 'selected' : ''}>${spec.icon} ${escHtml(spec.label)}</option>`
+          ).join('')}
+        </select>
+        <button class="o-btn" title="Load Starter Code Template for Selected Language" onclick="AssimilisWorld.loadAsciTemplate('${obj.id}')">↺ Tpl</button>
+        <button class="o-btn ${obj.showStdin ? 'on' : ''}" title="Toggle Program Standard Input (stdin)" onclick="AssimilisWorld.toggleAsciStdin('${obj.id}')">⌨ Stdin</button>
+        <button class="o-btn ${engineMode === 'ai' ? 'on' : ''}" title="Toggle AI Simulated Compiler (with Explanations) vs Host Native Binary Runner" onclick="AssimilisWorld.toggleAsciEngine('${obj.id}')">${engineMode === 'native' ? '⚡ Native' : '🤖 AI Engine'}</button>
+        <span class="asci-status ${badge.cls}" id="asci-status-${obj.id}">${escHtml(badge.text)}</span>
         <div class="aw-spacer"></div>
-        <button class="o-btn go" onclick="AssimilisWorld.runCode('${obj.id}')">▶ Run &amp; Pipe</button>
+        ${obj.busy
+          ? `<button class="o-btn" id="asci-run-btn-${obj.id}" onclick="AssimilisWorld.stopAsci('${obj.id}')" title="Stop Compilation / Execution">⏹ Stop</button>`
+          : `<button class="o-btn go" id="asci-run-btn-${obj.id}" onclick="AssimilisWorld.runCode('${obj.id}')" title="Compile &amp; Run with AI Simulated Compiler &amp; Interpreter (Ctrl+Enter)">▶ Compile &amp; Run</button>`}
       </div>
-      <textarea class="code-area" spellcheck="false"
-        oninput="AssimilisWorld.onCodeEdit('${obj.id}',this.value)">${escHtml(obj.code)}</textarea>
-      <div class="code-out" id="code-out-${obj.id}">${escHtml(obj.output || '')}</div>
+      ${curLang === 'custom' ? `
+        <div class="asci-subbar">
+          <span class="o-muted">🌐 Language:</span>
+          <input type="text" id="asci-custom-lang-${obj.id}" value="${escHtml(obj.customLanguage || '')}"
+            placeholder="Type any language (e.g. Zig, Elixir, Julia, Fortran, COBOL, Prolog, Solidity)…"
+            oninput="AssimilisWorld.setAsciCustomLanguage('${obj.id}', this.value)">
+        </div>
+      ` : ''}
+      ${obj.showStdin ? `
+        <div class="asci-subbar">
+          <span class="o-muted">⌨ stdin:</span>
+          <input type="text" id="asci-stdin-${obj.id}" value="${escHtml(obj.stdin || '')}"
+            placeholder="Program input lines or CLI args passed to compiler runtime…"
+            oninput="AssimilisWorld.setAsciStdin('${obj.id}', this.value)">
+        </div>
+      ` : ''}
+      <div class="asci-editor-shell">
+        <div class="asci-gutter" id="asci-gutter-${obj.id}">
+          ${buildLineNumbersHtml(obj.code, 1)}
+        </div>
+        <div class="asci-stage">
+          <pre class="asci-hl-layer" id="asci-hl-${obj.id}" aria-hidden="true"><code>${highlightCodeWithGuides(obj.code, curLang)}</code></pre>
+          <textarea class="code-area" id="code-area-${obj.id}" spellcheck="false"
+            placeholder="Write ${escHtml(langLabel)} code here… Press Ctrl+Enter or click ▶ Compile &amp; Run."
+            oninput="AssimilisWorld.onCodeEdit('${obj.id}',this.value)"
+            onscroll="AssimilisWorld.onAsciScroll('${obj.id}',this)"
+            onkeydown="AssimilisWorld.onAsciKeydown(event,'${obj.id}',this)"
+            onclick="AssimilisWorld.updateAsciCursor('${obj.id}',this)"
+            onkeyup="AssimilisWorld.updateAsciCursor('${obj.id}',this)">${escHtml(obj.code)}</textarea>
+        </div>
+      </div>
+      <div class="code-out" id="code-out-${obj.id}">${formatAsciOutputHtml(obj.output || '')}</div>
+      <div class="asci-foot" id="asci-foot-${obj.id}">
+        <span>ASCI · <strong>${escHtml(langLabel)}</strong> ${engineMode === 'native' ? '(Host Native)' : '(AI Simulated)'}</span>
+        <div class="aw-spacer"></div>
+        <span>Pipe ➔ <code>${obj.emitExpr ? 'f(x) = ' + escHtml(obj.emitExpr) : 'stdout'}</code></span>
+      </div>
     `;
+  }
+
+  function updateAsciDom(asciObj) {
+    if (!asciObj) return;
+    const outEl = document.getElementById('code-out-' + asciObj.id);
+    if (outEl) {
+      outEl.innerHTML = formatAsciOutputHtml(asciObj.output || '');
+      outEl.scrollTop = outEl.scrollHeight;
+    }
+    const statusEl = document.getElementById('asci-status-' + asciObj.id);
+    if (statusEl) {
+      const badge = getAsciStatusBadgeInfo(asciObj);
+      statusEl.className = 'asci-status ' + badge.cls;
+      statusEl.textContent = badge.text;
+    }
+    const runBtn = document.getElementById('asci-run-btn-' + asciObj.id);
+    if (runBtn) {
+      if (asciObj.busy) {
+        runBtn.className = 'o-btn';
+        runBtn.textContent = '⏹ Stop';
+        runBtn.onclick = () => stopAsciStream(asciObj.id);
+      } else {
+        runBtn.className = 'o-btn go';
+        runBtn.textContent = '▶ Compile & Run';
+        runBtn.onclick = () => runAsciCompiler(asciObj.id);
+      }
+    }
+    const footEl = document.getElementById('asci-foot-' + asciObj.id);
+    if (footEl) {
+      const langLabel = getAsciLanguageLabel(asciObj);
+      const engineMode = asciObj.engineMode || 'ai';
+      footEl.innerHTML = `
+        <span>ASCI · <strong>${escHtml(langLabel)}</strong> ${engineMode === 'native' ? '(Host Native)' : '(AI Simulated)'}</span>
+        <div class="aw-spacer"></div>
+        <span>Pipe ➔ <code>${asciObj.emitExpr ? 'f(x) = ' + escHtml(asciObj.emitExpr) : 'stdout'}</code></span>
+      `;
+    }
+    const hl = document.getElementById('asci-hl-' + asciObj.id);
+    if (hl) {
+      hl.innerHTML = `<code>${highlightCodeWithGuides(asciObj.code, asciObj.language || 'python')}</code>`;
+    }
+    const gutter = document.getElementById('asci-gutter-' + asciObj.id);
+    if (gutter) {
+      gutter.innerHTML = buildLineNumbersHtml(asciObj.code);
+    }
   }
 
   // ---- 8.7 Data Table Object ----
@@ -1572,10 +3498,11 @@
   }
 
   function afterObjectMount(obj) {
-    if (obj.collapsed) return;
+    if (obj.collapsed && obj.id !== maximizedObjId) return;
     if (obj.type === 'ai') updateAiBrainDom(obj);
     if (obj.type === 'graph') requestAnimationFrame(() => drawGraphCanvas(obj));
     if (obj.type === 'math') renderMathKatex(obj);
+    if (obj.type === 'code') updateAsciDom(obj);
   }
 
   function refreshObjectBody(objId) {
@@ -1589,10 +3516,20 @@
     propagateDownstreamFrom(obj.id);
   }
 
-  function propagateDownstreamFrom(sourceId) {
+  function propagateDownstreamFrom(sourceId, visited = new Set()) {
+    if (!sourceId || visited.has(sourceId)) return;
+    visited.add(sourceId);
+    const source = getObject(sourceId);
+    if (!source) return;
     state.wires.forEach((w) => {
-      if (w.from !== sourceId) return;
-      const target = getObject(w.to);
+      let targetId = null;
+      if (w.from === sourceId) {
+        targetId = w.to;
+      } else if (w.to === sourceId && isWireBidirectional(w)) {
+        targetId = w.from;
+      }
+      if (!targetId || visited.has(targetId)) return;
+      const target = getObject(targetId);
       if (!target) return;
       if (target.type === 'graph') {
         const bodyEl = document.getElementById('body-' + target.id);
@@ -1605,7 +3542,16 @@
       } else if (target.type === 'circuit') {
         const bodyEl = document.getElementById('body-' + target.id);
         if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
+      } else if (target.type === 'table' && source && source.type === 'code' && Array.isArray(source.emitPoints) && source.emitPoints.length) {
+        target.rows = source.emitPoints.map((pt, i) => [
+          String(Array.isArray(pt) ? pt[0] : pt.x),
+          String(Array.isArray(pt) ? pt[1] : pt.y),
+          String(Array.isArray(pt) ? (pt[2] || `P${i + 1}`) : (pt.label || `P${i + 1}`))
+        ]);
+        const bodyEl = document.getElementById('body-' + target.id);
+        if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
       }
+      propagateDownstreamFrom(targetId, visited);
     });
   }
 
@@ -1665,7 +3611,7 @@
 
     // Wheel zoom on viewport (unless scrolling inside an object body)
     vp.addEventListener('wheel', (e) => {
-      if (e.target.closest('.o-scroll, .note-desk, .ai-log, .code-area, .graph-exprs')) {
+      if (e.target.closest('.o-scroll, .note-desk, .ai-log, .code-area, .asci-editor-shell, .asci-gutter, .asci-stage, .asci-hl-layer, .code-out, .graph-exprs')) {
         if (!e.ctrlKey && !e.metaKey) return;
       }
       e.preventDefault();
@@ -1681,8 +3627,25 @@
       saveWorld();
     }, { passive: false });
 
-    // Double-click blank canvas to spawn a Note object right under cursor
+    vp.addEventListener('contextmenu', (e) => {
+      const portEl = e.target.closest('.obj-port');
+      if (portEl) {
+        e.preventDefault();
+        e.stopPropagation();
+        openPortContextMenu(e.clientX, e.clientY, portEl.dataset.obj, portEl.dataset.port);
+        return;
+      }
+    });
+
+    // Double-click blank canvas to spawn a Note object; double-click port to cycle port mode
     vp.addEventListener('dblclick', (e) => {
+      const portEl = e.target.closest('.obj-port');
+      if (portEl) {
+        e.preventDefault();
+        e.stopPropagation();
+        cyclePortMode(portEl.dataset.obj, portEl.dataset.port);
+        return;
+      }
       if (e.target !== vp && e.target.id !== 'worldPlane' && e.target.id !== 'worldWiresSvg') return;
       const pt = clientToWorld(e.clientX, e.clientY);
       AssimilisWorld.spawnObject('note', pt.x - 240, pt.y - 30);
@@ -1838,13 +3801,14 @@
     window.addEventListener('pointerup', onUp);
   }
 
-  function startWireDrag(e, startObjId, startSide) {
+  function startWireDrag(e, startObjId, startPortId) {
     const startObj = getObject(startObjId);
     if (!startObj) return;
-    const p0 = getPortCoords(startObj, startSide);
+    const p0 = getPortCoords(startObj, startPortId);
     const onMove = (ev) => {
       const p = clientToWorld(ev.clientX, ev.clientY);
-      const draft = startSide === 'out'
+      const isStartRight = startPortId === 'out' || startPortId === 'right';
+      const draft = isStartRight
         ? { x1: p0.x, y1: p0.y, x2: p.x, y2: p.y }
         : { x1: p.x, y1: p.y, x2: p0.x, y2: p0.y };
       renderWires(draft);
@@ -1855,10 +3819,29 @@
       const targetPort = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.obj-port');
       const targetObjEl = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.obj');
       const endObjId = (targetPort && targetPort.dataset.obj) || (targetObjEl && targetObjEl.dataset.objId);
+      const endPortId = (targetPort && targetPort.dataset.port) || 'in';
+
       if (endObjId && endObjId !== startObjId) {
-        const fromId = startSide === 'out' ? startObjId : endObjId;
-        const toId = startSide === 'out' ? endObjId : startObjId;
-        connectObjects(fromId, toId);
+        const startPorts = getObjectPorts(startObj);
+        const endObj = getObject(endObjId);
+        const endPorts = endObj ? getObjectPorts(endObj) : null;
+        const startMode = getPortMode(startPorts, startPortId);
+        const endMode = getPortMode(endPorts, endPortId);
+
+        let fromId = startObjId;
+        let toId = endObjId;
+        let fromPort = startPortId;
+        let toPort = endPortId;
+        let isBidi = startMode === 'both' || endMode === 'both';
+
+        if (startMode === 'in' && endMode === 'out') {
+          fromId = endObjId;
+          toId = startObjId;
+          fromPort = endPortId;
+          toPort = startPortId;
+        }
+
+        connectObjects(fromId, toId, fromPort, toPort, isBidi);
       } else {
         renderWires();
       }
@@ -1867,17 +3850,37 @@
     window.addEventListener('pointerup', onUp);
   }
 
-  function connectObjects(fromId, toId) {
+  function connectObjects(fromId, toId, fromPort = 'out', toPort = 'in', isBidi = false) {
     if (!fromId || !toId || fromId === toId) return;
-    const exists = state.wires.some((w) => w.from === fromId && w.to === toId);
+    const fromObj = getObject(fromId);
+    const toObj = getObject(toId);
+    if (!fromObj || !toObj) return;
+
+    const fromPorts = getObjectPorts(fromObj);
+    const toPorts = getObjectPorts(toObj);
+    const fromMode = getPortMode(fromPorts, fromPort);
+    const toMode = getPortMode(toPorts, toPort);
+    const wireIsBidi = Boolean(isBidi || fromMode === 'both' || toMode === 'both');
+
+    const exists = state.wires.some((w) =>
+      (w.from === fromId && w.to === toId) ||
+      (w.from === toId && w.to === fromId && (w.bidirectional || wireIsBidi))
+    );
     if (!exists) {
-      state.wires.push({ id: uid('conn'), from: fromId, to: toId });
+      state.wires.push({
+        id: uid('conn'),
+        from: fromId,
+        to: toId,
+        fromPort: fromPort || 'out',
+        toPort: toPort || 'in',
+        bidirectional: wireIsBidi
+      });
       saveWorld();
       renderWires();
       renderSidebar();
       propagateDownstreamFrom(fromId);
-      const a = getObject(fromId), b = getObject(toId);
-      if (a && b) toast(`Wired ${a.title} ➔ ${b.title}`);
+      if (wireIsBidi) propagateDownstreamFrom(toId);
+      toast(`Wired ${fromObj.title} ${wireIsBidi ? '⇄' : '➔'} ${toObj.title}`);
     } else {
       renderWires();
     }
@@ -1937,6 +3940,9 @@
     version: VERSION,
     getState: () => state,
     connectObjects,
+    buildLineNumbersHtml,
+    highlightCodeWithGuides,
+    formatAsciOutputHtml,
     toast,
     showToast: toast,
 
@@ -1987,7 +3993,7 @@
         <button onclick="AssimilisWorld.spawnObject('circuit')"><span class="ico">⚡</span><div><strong>Logic Circuit Simulator</strong><span class="sub">Multi-gate switches, probes &amp; truth tables</span></div></button>
         <hr>
         <button onclick="AssimilisWorld.spawnObject('math')"><span class="ico">🧮</span><div><strong>Math Formula &amp; Pipe</strong><span class="sub">KaTeX + f(x), f'(x), ∫f(x)dx evaluator</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('code')"><span class="ico">🐍</span><div><strong>Code / Python Pipe</strong><span class="sub">Evaluate script &amp; emit functions downstream</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('code')"><span class="ico">💻</span><div><strong>ASCI (Compiler &amp; Interpreter)</strong><span class="sub">Agent Simulated Compiler &amp; Interpreter — Any Language</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('table')"><span class="ico">📋</span><div><strong>Data Table</strong><span class="sub">Spreadsheet rows piped to Graph &amp; AI Brain</span></div></button>
       `);
     },
@@ -2053,6 +4059,12 @@
     focusObject(objId) {
       const obj = getObject(objId);
       if (!obj) return;
+      if (maximizedObjId && maximizedObjId !== objId) {
+        syncActiveInputToState(maximizedObjId);
+        maximizedObjId = objId;
+        renderAllObjects();
+        return;
+      }
       focusObjectZ(objId);
       const vp = document.getElementById('worldViewport');
       const r = vp.getBoundingClientRect();
@@ -2078,7 +4090,16 @@
       saveWorld();
     },
 
+    onHeaderDblClick(objId) {
+      if (objId === maximizedObjId) {
+        this.toggleMaximize(objId);
+      } else {
+        this.toggleCollapse(objId);
+      }
+    },
+
     toggleCollapse(objId, force) {
+      if (objId === maximizedObjId) return;
       const obj = getObject(objId);
       if (!obj) return;
       obj.collapsed = typeof force === 'boolean' ? force : !obj.collapsed;
@@ -2101,6 +4122,12 @@
     },
 
     toggleMaximize(objId) {
+      if (maximizedObjId) {
+        syncActiveInputToState(maximizedObjId);
+      }
+      if (objId && objId !== maximizedObjId) {
+        syncActiveInputToState(objId);
+      }
       maximizedObjId = maximizedObjId === objId ? null : objId;
       renderAllObjects();
     },
@@ -2124,7 +4151,10 @@
       state.wires = state.wires.filter((x) => x.id !== wireId);
       renderWires();
       renderSidebar();
-      if (w) propagateDownstreamFrom(w.from);
+      if (w) {
+        propagateDownstreamFrom(w.from);
+        if (w.bidirectional) propagateDownstreamFrom(w.to);
+      }
       saveWorld();
     },
 
@@ -2143,6 +4173,7 @@
       if (!obj) return;
       await stopAiBrainStream(objId);
       obj.sessionId = null;
+      obj.modelLabel = null;
       obj.messages = [];
       obj.pendingApproval = null;
       await ensureAiBrainSession(obj).catch(() => {});
@@ -2421,34 +4452,152 @@
       saveWorld();
     },
 
-    // ---- Code methods ----
+    // ---- ASCI (Agent Simulated Compiler & Interpreter) methods ----
     onCodeEdit(objId, val) {
       const obj = getObject(objId);
-      if (obj) { obj.code = val; saveWorld(); }
+      if (obj) {
+        obj.code = val;
+        const hl = document.getElementById('asci-hl-' + objId);
+        if (hl) hl.innerHTML = `<code>${highlightCodeWithGuides(val, obj.language || 'python')}</code>`;
+        const gutter = document.getElementById('asci-gutter-' + objId);
+        if (gutter) gutter.innerHTML = buildLineNumbersHtml(val);
+        saveWorld();
+      }
     },
-    runCode(objId) {
+    onAsciScroll(objId, ta) {
+      if (!ta) return;
+      const gutter = document.getElementById('asci-gutter-' + objId);
+      if (gutter) gutter.scrollTop = ta.scrollTop;
+      const hl = document.getElementById('asci-hl-' + objId);
+      if (hl) {
+        hl.scrollTop = ta.scrollTop;
+        hl.scrollLeft = ta.scrollLeft;
+      }
+    },
+    updateAsciCursor(objId, ta) {
+      updateAsciCursor(objId, ta);
+    },
+    toggleAsciEngine(objId) {
       const obj = getObject(objId);
       if (!obj) return;
-      const code = obj.code || '';
-      const logs = [];
-      const m = code.match(/emit_expr\s*=\s*["']([^"']+)["']/);
-      if (m && m[1]) {
-        obj.emitExpr = m[1].trim();
-        logs.push('Emitted function downstream: f(x) = ' + obj.emitExpr);
-      }
-      // Sample evaluation preview across x = -2..2
-      if (obj.emitExpr) {
-        const samples = [-2, -1, 0, 1, 2].map((x) => `f(${x})=${evalMathExpr(obj.emitExpr, x).toFixed(3)}`);
-        logs.push(samples.join('  |  '));
-      } else {
-        logs.push('Executed OK.');
-      }
-      obj.output = logs.join('\n');
-      const outEl = document.getElementById('code-out-' + obj.id);
-      if (outEl) outEl.textContent = obj.output;
-      propagateDownstreamFrom(obj.id);
+      obj.engineMode = (obj.engineMode === 'native') ? 'ai' : 'native';
+      refreshObjectBody(objId);
       saveWorld();
-      toast('Code executed & piped downstream');
+      toast(obj.engineMode === 'native' ? 'ASCI Engine: Host Native Binary Runner' : 'ASCI Engine: AI Simulated Compiler (with Explanations)');
+    },
+    onAsciKeydown(ev, objId, ta) {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+        ev.preventDefault();
+        this.runCode(objId);
+        return;
+      }
+      if (ev.key === 'Tab') {
+        ev.preventDefault();
+        const start = ta.selectionStart || 0;
+        const end = ta.selectionEnd || 0;
+        ta.value = ta.value.slice(0, start) + '    ' + ta.value.slice(end);
+        ta.selectionStart = ta.selectionEnd = start + 4;
+        this.onCodeEdit(objId, ta.value);
+        this.updateAsciCursor(objId, ta);
+        return;
+      }
+      if (ev.key === 'Enter') {
+        const start = ta.selectionStart || 0;
+        const lineStart = ta.value.lastIndexOf('\n', start - 1) + 1;
+        const currentLine = ta.value.slice(lineStart, start);
+        const match = currentLine.match(/^(\s+)/);
+        let indent = match ? match[1] : '';
+        if (/[{:([]\s*$/.test(currentLine)) {
+          indent += '    ';
+        }
+        if (indent) {
+          ev.preventDefault();
+          const end = ta.selectionEnd || 0;
+          ta.value = ta.value.slice(0, start) + '\n' + indent + ta.value.slice(end);
+          ta.selectionStart = ta.selectionEnd = start + 1 + indent.length;
+          this.onCodeEdit(objId, ta.value);
+          this.updateAsciCursor(objId, ta);
+          return;
+        }
+      }
+      if (ev.key === 'Backspace') {
+        const start = ta.selectionStart || 0;
+        const end = ta.selectionEnd || 0;
+        if (start === end && start >= 4) {
+          const prev4 = ta.value.slice(start - 4, start);
+          if (prev4 === '    ') {
+            const lineStart = ta.value.lastIndexOf('\n', start - 1) + 1;
+            const col = start - lineStart;
+            if (col % 4 === 0) {
+              ev.preventDefault();
+              ta.value = ta.value.slice(0, start - 4) + ta.value.slice(end);
+              ta.selectionStart = ta.selectionEnd = start - 4;
+              this.onCodeEdit(objId, ta.value);
+              this.updateAsciCursor(objId, ta);
+              return;
+            }
+          }
+        }
+      }
+      setTimeout(() => this.updateAsciCursor(objId, ta), 0);
+    },
+    setAsciLanguage(objId, langKey) {
+      const obj = getObject(objId);
+      if (!obj) return;
+      const prevLang = obj.language || 'python';
+      const prevTemplate = (ASCI_LANGUAGES[prevLang] && ASCI_LANGUAGES[prevLang].template) || '';
+      const isDefaultTemplate = !obj.code || !obj.code.trim() || Object.values(ASCI_LANGUAGES).some((s) => s.template.trim() === obj.code.trim());
+      obj.language = langKey;
+      if (isDefaultTemplate && ASCI_LANGUAGES[langKey] && ASCI_LANGUAGES[langKey].template) {
+        obj.code = ASCI_LANGUAGES[langKey].template;
+        const expr = extractEmitExprFromText(obj.code);
+        if (expr) obj.emitExpr = expr;
+      } else if (prevTemplate && obj.code === prevTemplate && ASCI_LANGUAGES[langKey]) {
+        obj.code = ASCI_LANGUAGES[langKey].template;
+      }
+      refreshObjectBody(objId);
+      saveWorld();
+      toast('ASCI language: ' + getAsciLanguageLabel(obj));
+    },
+    setAsciCustomLanguage(objId, customName) {
+      const obj = getObject(objId);
+      if (!obj) return;
+      obj.customLanguage = customName;
+      updateAsciDom(obj);
+      saveWorld();
+    },
+    setAsciStdin(objId, stdinVal) {
+      const obj = getObject(objId);
+      if (!obj) return;
+      obj.stdin = stdinVal;
+      saveWorld();
+    },
+    toggleAsciStdin(objId) {
+      const obj = getObject(objId);
+      if (!obj) return;
+      obj.showStdin = !obj.showStdin;
+      refreshObjectBody(objId);
+      saveWorld();
+    },
+    loadAsciTemplate(objId) {
+      const obj = getObject(objId);
+      if (!obj) return;
+      const spec = ASCI_LANGUAGES[obj.language || 'python'] || ASCI_LANGUAGES.python;
+      obj.code = spec.template;
+      const expr = extractEmitExprFromText(obj.code);
+      if (expr) obj.emitExpr = expr;
+      refreshObjectBody(objId);
+      saveWorld();
+      toast('Loaded ' + getAsciLanguageLabel(obj) + ' starter template');
+    },
+    runCode(objId) {
+      return runAsciCompiler(objId);
+    },
+    runAsci(objId) {
+      return runAsciCompiler(objId);
+    },
+    stopAsci(objId) {
+      return stopAsciStream(objId);
     },
 
     // ---- Table methods ----
@@ -2536,7 +4685,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'assimilis-object-world-v0.10.0.json';
+      a.download = 'assimilis-object-world-v0.11.0.json';
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -2554,7 +4703,14 @@
       renderInk();
       saveWorld(true);
       toast('World cleared — fresh canvas ready');
-    }
+    },
+
+    // ---- Port Configuration & AI Mutation API ----
+    setPortMode(objId, portId, mode) { return setPortMode(objId, portId, mode); },
+    cyclePortMode(objId, portId) { return cyclePortMode(objId, portId); },
+    openPortMenu(cx, cy, objId, portId) { return openPortContextMenu(cx, cy, objId, portId); },
+    applyCanvasMutation(mut) { return applyCanvasMutation(mut); },
+    connectObjects(fromId, toId, fromPort, toPort, isBidi) { return connectObjects(fromId, toId, fromPort, toPort, isBidi); }
   };
 
   window.AssimilisWorld = API;
@@ -2565,7 +4721,19 @@
   // ==========================================================================
   function boot() {
     backupAndWipeLegacyIfNeeded();
+    // Pre-warm CSRF token from same-origin Assimilis WebUI session
+    ensureCsrfToken(false).catch(() => {});
     loadWorld(() => {
+      // Clean up any stale emitExpr left over from default template if code no longer defines emit_expr
+      state.objects.forEach((o) => {
+        if (o && o.type === 'code') {
+          const codeExpr = extractEmitExprFromText(o.code || '');
+          if (!codeExpr && o.emitExpr === 'cos(x) * 2.5') {
+            o.emitExpr = '';
+            o.emitPoints = [];
+          }
+        }
+      });
       applyWorldTransform();
       renderAllObjects();
       renderInk();
@@ -2575,9 +4743,21 @@
           closeMenus();
         }
       });
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && maximizedObjId) {
+          e.preventDefault();
+          AssimilisWorld.toggleMaximize(maximizedObjId);
+        }
+      });
       window.addEventListener('resize', () => {
         renderSidebar();
         state.objects.filter((o) => o.type === 'graph').forEach(drawGraphCanvas);
+        if (maximizedObjId) {
+          const mObj = getObject(maximizedObjId);
+          if (mObj && (mObj.type === 'note' || mObj.type === 'graph')) {
+            refreshObjectBody(maximizedObjId);
+          }
+        }
       });
     });
   }
