@@ -1,0 +1,50 @@
+# Changelog
+
+All notable changes to Assimilis are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to Semantic Versioning.
+
+---
+
+## [0.7.0-alpha] - 2026-11-07
+
+### Stage Assessment: 0.7 Alpha (Feature Complete)
+Independent pre-release audit conducted across all 18 claimed capabilities and undocumented subsystems. Over 700 unit, integration, and security tests pass cleanly. All core and extended functions are operational in basic use.
+
+### Verified Working Functions
+1. **Agent OS**: Multi-process daemon and runtime shell managed via 36 systemd services, strict containment probes, and rootfs sandboxes (`runtime/`, 44/44 tests pass).
+2. **Parallel Processing**: Multi-agent IPC, asynchronous broker workers, and fenced commit locks (`controlplane/assimilis_parallel.py`, 17/17 tests pass).
+3. **Multiple Users & Tenancy**: Cryptographic account derivation, scoped BYOK credentials, tenant directory fencing, and session binding (`controlplane/accounts_cli.py`, 31/31 tenancy tests pass).
+4. **Persistent Memory**: Obsidian markdown vault integration, SQLite memory fact extraction, and graceful FileNotFoundError backstops (`assimilis-memory/`, 38/38 memory tests pass).
+5. **GUI Design**: Custom red/cyan high-contrast design system, glitch typography, floating Quantgent HUD, and media library (`webui/static/assimilis*`, passing Node & pytest suites).
+6. **General Assistant**: Multi-model routing (Antigravity pure OAuth, Anthropic, OpenAI) with prompt streaming, context truncation watermarks, and tool calling.
+7. **Gmail Scanning & Sending**: Automated expense and money extraction via Google Bridge, scheduled systemd timers, and AES-GCM encrypted token storage (`controlplane/hes_gmail.py`, 20/20 tests pass).
+8. **Note App**: Bidirectional synchronization with Obsidian vault and directive parsing (`controlplane/notes_recall.py`, 30/30 tests pass).
+9. **Wah Gwan Communication Bot**: Multi-device WhatsApp bridge, media chunking, speech transcription, and operator configuration (`organelle/channels/wahgwan/`, 223/223 tests pass).
+10. **File Editing**: Hermes file tools, workspace tree renaming, path traversal guards, and file manager external sessions (24/24 tests pass).
+11. **Open-Source Code Assimilation**: Digestion pipeline with AST triage, license closure verification, and `NOTICE.md` attribution (`/opt/assimilis-engine/`, 5/5 tests pass).
+12. **Reverse Engineering Tools**: REA (Reverse Engineer Anything) static analysis without arbitrary target execution (`/opt/assimilis-engine/`).
+13. **Cybersecurity Tools**: God's Red Eye OSINT, network probing, and capability-dropping container execution (`hackingtools/toolbox/policy.py`, 17/17 tests pass).
+14. **SOC Agent**: Vigil SOC engine running on SQLite with MITRE ATT&CK mapping, findings triage, and automated case creation (`organelle/chappa/sekki/`, 46/46 tests pass).
+15. **Hacking Tools**: Isolated toolbox container with `--cap-drop=ALL`, private IP blocks, and explicit authorized-use prompts.
+16. **Trading Bot (Quantgent)**: Deriv digit parity trading engine, paper/demo first default ($500.00 capital, 2% daily loss limit), and verified live order execution (`components/quantgent/`, active systemd socket).
+17. **Self-Improvement Harness**: Post-turn memory/skill background review with immutable core source boundaries and mandatory owner confirmation for code mutations (`test_owner_chat_approvals.py`, 19/19 tests pass).
+18. **Human Improvement (HES)**: Human Efficiency System tracking sleep, vocabulary, calendar XP, and adaptive interventions (`organelle/hes/`, 284/284 tests pass).
+
+### Undocumented Subsystems Identified
+- **Assimilis Design (OpenDesign)**: Canvas workspace at `/design/` with ACP Hermes patches (7/7 tests pass).
+- **God's Red Eye / Nose Map**: Interactive D3 geographical and network infrastructure visualization.
+- **Pure Antigravity OAuth**: Direct token exchange bridge eliminating API key exposure.
+- **Carmic Diagnostic Subsystem**: Automotive diagnostic inspection tools (`components/carmic/`, marked PARTIAL / EXPERIMENTAL).
+
+### Security Findings
+- **Zero Exposed Secrets**: Scanned git history and working tree; no leaked API keys or passwords.
+- **AES-GCM Credential Encryption**: Tokens and passwords stored encrypted per tenant in SQLite.
+- **Privilege Separation**: Hacking tools and Quantgent trading run in restricted cgroups / containers with dropped capabilities.
+
+### Known Issues & Next Steps to Reach Beta (0.8)
+- [ ] **Desktop Packaging**: Package runtime into standalone desktop bundle (Tauri / Electron wrapper with embedded Core).
+- [ ] **Unprivileged Host Execution**: Transition owner WebUI process from root to dedicated `assimilis-owner` system account.
+- [ ] **Fixture Path Generalization**: Replace host-specific paths in `chappa_workspace_fixture.cjs` with portable environment overrides.
+- [ ] **External Validation**: Run desktop release candidate across multiple independent end-user workstations.

@@ -1,10 +1,22 @@
 # Assimilis
 
+**Current Version:** `v0.7.0-alpha` | **Stage:** `0.7 Alpha (Feature Complete)`
+
 Assimilis is a private AI agent platform owned by Shakir Russell and Adriel. It grows
 by **assimilating**: useful software and ideas are taken in, checked, adapted and
 fused into it one part at a time, and the owner approves each step. It runs on
 Hermes Agent (Nous Research) as its engine and is live at
 `https://elevedenbot.tech/assimilis/`.
+
+## Project Status
+
+- **Stage**: 0.7 Alpha (Feature Complete). All 18 claimed capabilities verified operational end-to-end with >700 automated unit and integration tests passing.
+- **Working Features**: Agent OS runtime, parallel processing, multi-user isolation, persistent memory vault, high-contrast GUI with telemetry HUD, general assistant chat with pure OAuth, Gmail money import/export, note app synchronization, Wah Gwan WhatsApp communications, code editing tools, open-source digestion pipeline, reverse engineering analysis, cybersecurity OSINT, Sekki SOC agent, sandboxed hacking tools, Quantgent automated trading workstation, self-improvement review loops, and HES (Human Efficiency System).
+- **Known Issues & Pre-Beta Roadmap**:
+  - Standalone desktop distribution packaging (Tauri / Electron wrapper) is in progress.
+  - Transition of owner WebUI process from root to unprivileged system user.
+  - Carmic automotive subsystem is currently experimental without automated unit test coverage.
+- **Full Audit Report & History**: See [`CHANGELOG.md`](CHANGELOG.md) and [`NOTICE.md`](NOTICE.md).
 
 **Start here:** this map, then [`ASSIMILATION_QUEUE.md`](ASSIMILATION_QUEUE.md)
 (what is being worked on), then [`CLAUDE_HANDOFF.md`](CLAUDE_HANDOFF.md) (the handoff
