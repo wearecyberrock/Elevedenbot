@@ -1,16 +1,16 @@
-// Assimilis Notes PWA Service Worker (v3.0.0)
+// Assimilis World PWA Service Worker (v0.10.0)
 // Network-First strategy with Cache Fallback for instant updates and offline support
 
-const CACHE_NAME = 'assimilis-notes-v3.0.0';
+const CACHE_NAME = 'assimilis-notes-v0.10.0';
 
 const PRECACHE_ASSETS = [
   './',
   'notes.html',
-  'notes.html?v=2.6.0',
+  'notes.html?v=0.10.0',
   'assimilis-notes.css',
-  'assimilis-notes.css?v=2.6.0',
+  'assimilis-notes.css?v=0.10.0',
   'assimilis-notes.js',
-  'assimilis-notes.js?v=2.6.0',
+  'assimilis-notes.js?v=0.10.0',
   'favicon.svg',
   'vendor/katex/0.16.22/katex.min.css',
   'vendor/katex/0.16.22/katex.min.js',
@@ -22,12 +22,9 @@ const PRECACHE_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      console.log('[ServiceWorker] Pre-caching Assimilis Notes v3.0.0 assets');
       return Promise.all(
         PRECACHE_ASSETS.map((asset) =>
-          cache.add(asset).catch((err) => {
-            console.warn('[ServiceWorker] Some pre-cache assets skipped:', asset, err);
-          })
+          cache.add(asset).catch(() => {})
         )
       );
     }).then(() => self.skipWaiting())
@@ -39,10 +36,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((name) => {
-          if (name !== CACHE_NAME) {
-            console.log('[ServiceWorker] Purging obsolete cache:', name);
-            return caches.delete(name);
-          }
+          if (name !== CACHE_NAME) return caches.delete(name);
         })
       );
     }).then(() => self.clients.claim())
@@ -51,8 +45,6 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-
-  // Network-First with Cache Fallback (including ignoreSearch so versioned queries always hit cache offline)
   event.respondWith(
     fetch(event.request)
       .then((networkResponse) => {

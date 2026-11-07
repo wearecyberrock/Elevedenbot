@@ -46,9 +46,9 @@ const SHELL_ASSETS = [
   './static/vendor/katex/0.16.22/fonts/KaTeX_Size1-Regular.woff2',
   './static/notes.html',
   './static/assimilis-notes.css',
-  './static/assimilis-notes.css?v=2.6.0',
+  './static/assimilis-notes.css?v=0.10.0',
   './static/assimilis-notes.js',
-  './static/assimilis-notes.js?v=2.6.0',
+  './static/assimilis-notes.js?v=0.10.0',
   './static/favicon.svg',
   './static/favicon-32.png',
   './manifest.json',
@@ -207,7 +207,7 @@ self.addEventListener('fetch', (event) => {
           '<div id="notesList">Loading your local notes…</div>' +
           '</div>' +
           '<script>' +
-          'var KEY="assimilis_notes_state_v2_3";' +
+          'var KEY="assimilis_world_state_v0_10";' +
           'function loadNotes(){' +
           '  try{' +
           '    var raw = localStorage.getItem(KEY);' +
