@@ -1,0 +1,87 @@
+# Assimilis Notes & Agent OS Engineering Rules (Antigravity Persistent Memory)
+
+These rules are permanently stored in agent memory and apply to all development on Assimilis Notes, Assimilis WebUI, and Agent OS workspaces.
+
+---
+
+## 1. UI Architecture & Invariants
+
+* **OneNote Hierarchy & Deterministic IDs**:
+  - Always preserve the 4-tier hierarchy: `Library (Vault)` > `Book (Notebook)` > `Section` > `Pages`.
+  - Every entity (Library, Notebook, Section, Page, Block, Spatial Note, Connector Arrow) MUST possess a unique, persistent ID prefix (`lib-`, `book-`, `sec-`, `page-`, `blk-`, `node-`, `conn-`).
+  - IDs are used for agent recall, bidirectional cross-linking (`@ref`), and Obsidian graph linking. Never discard IDs during state serializations or mutations.
+
+* **Dual-Engine Workspace & Per-Page Setup**:
+  - **Page Mode**: Google Docs / Microsoft Word-style structured typography. Formatting ribbon controls text style (H1–H4), font family, font size, inline formats (bold, italic, underline), alignments, checklists, and bulleted/numbered lists. Content is editable with click-anywhere capability.
+  - **Per-Page Draughting & Paper Studio**: Each page (`state.pagesData[pageId]`) stores its own independent `pageSetup` (`size`, `orientation`, `margins`, `surface`, `zoom`) ranging from **US Letter** ($8.5\text{"}\times 11\text{"}$) through **A4/Legal/Tabloid/A3/A2/A1** up to **Cartridge Paper** ($22\text{"}\times 30\text{"}$ / $2112\times 2880\text{px}$) and **Arch D Poster** ($24\text{"}\times 36\text{"}$), with surface presets (`plain`, `ruled`, `grid`, `dots`, `blueprint`, `cartridge-ivory`).
+  - **Infinite Canvas Mode**: Free-plane panning and zooming ($0.2\times - 3.0\times$), spatial note cards, decision diamonds, input/output registers, and logic gates with truth tables and connector routing.
+
+* **Prompt Language (`prompt(...)`)**:
+  - The in-note command language uses functional syntax `prompt(action, args)` (e.g. `prompt(graph)`, `prompt(math)`, `prompt(plot3d)`, `prompt(code)`, `prompt(table)`, `prompt(gate, "AND")`, `prompt(decision)`, `prompt(eval)`).
+  - Do not revert back to `/` slash commands for note blocks; maintain `prompt(...)` as the canonical execution protocol.
+  - `window.AssimilisPrompt` MUST remain inside the `AssimilisNotes` IIFE closure so it has direct lexical access to `state`.
+
+---
+
+## 2. Critical UI, Mobile & CSS Layout Rules (Learned from Incidents)
+
+* **Stacking Context & Fixed-Viewport Dropdown Visibility**:
+  - `.docs-header-bar` MUST have `position: relative; z-index: 1000; overflow: visible;`.
+  - Because `.docs-menu-row` and `.docs-action-ribbon` scroll horizontally on mobile (`@media (max-width: 768px)`), open dropdown menus (`.menu-item.open > .menu-dropdown` and `.ribbon-dropdown-menu.open`) MUST use `position: fixed !important; z-index: 99999 !important; display: flex !important;` positioned dynamically via `getBoundingClientRect()` (`positionFixedDropdown()`).
+  - On mobile/touch viewports, nested submenus (`.menu-sub-dropdown`) expand inline as touch-friendly accordions (`toggleSubMenu(event, el)`).
+
+* **Compact Action Ribbon & Mobile Ergonomics**:
+  - Insert tools must never be rendered as a sprawling row of 8+ wide buttons.
+  - Keep `+ Insert Block ▾` and `📐 Page Setup` at the front (leftmost position) of `.docs-action-ribbon` so they are immediately visible on mobile without horizontal scrolling.
+  - Provide slide-over drawer toggles (`📚 Vault` and `📑 Pages`) with a backdrop overlay on viewports $\le 1024\text{px}$.
+
+---
+
+## 3. Infinite Canvas, Spatial Engine & Vector Ink Rules
+
+* **Pointer Coordinate Transformation**:
+  - When drawing vector ink or spawning spatial nodes, NEVER use raw `e.clientX` / `e.clientY`.
+  - Always compute coordinates relative to the canvas viewport and account for pan and zoom offsets:
+    ```js
+    const rect = canvas.getBoundingClientRect();
+    const worldX = (e.clientX - rect.left - panX) / zoom;
+    const worldY = (e.clientY - rect.top - panY) / zoom;
+    ```
+  - New spatial nodes must spawn centered directly under the user's active cursor/crosshair coordinates (or viewport center on mobile toolbar tap).
+
+* **Vector Ink & Stylus Touch Capture**:
+  - When Ink mode is active, `.infinite-canvas-viewport.ink-active` and `.page-viewport.ink-active` MUST set `touch-action: none !important;`.
+  - `pointerdown` and `pointermove` handlers on the ink SVG MUST call `e.preventDefault()`, `e.stopPropagation()`, and `svg.setPointerCapture(e.pointerId)` so mobile browsers never hijack the gesture as a scroll/pan after a 2mm tick.
+  - Persist all ink strokes to `state.infiniteInkStrokes` and `pageData.inkStrokes` (`saveVaultToStorage()`), and re-hydrate SVG paths on mode switch and reload.
+
+* **Logic Gates & Flowchart Connectors**:
+  - Support connectors in `1:1`, `1:N`, `N:1`, and bidirectional configurations with cubic Bezier curves (`M x1 y1 C cx1 cy1, cx2 cy2, x2 y2`).
+  - Preserve logic gate state (AND, OR, XOR, NOT, NAND) with interactive truth tables and automated circuit simulation triggered via `⚡ Evaluate Flow`.
+
+---
+
+## 4. Graph Visualization Physics (Obsidian Knowledge Galaxy)
+
+* **Prevent Node Clumping & Overlapping**:
+  - Never rely on weak repulsion forces ($k < 5000$) or strong linear center gravity.
+  - Repulsive force MUST be Coulomb electrostatic: $F_r = \frac{k}{d^2 + 100}$ with $k = 22{,}000 - 60{,}000$.
+  - Initial node placement MUST be seeded in polar quadrants around parent hubs, never in a central point.
+  - Node titles MUST render inside non-colliding dark capsule badges (`ctx.roundRect` with solid background and notebook-colored border) to prevent unreadable text overlap.
+  - Always provide interactive mouse drag panning, wheel zoom ($0.3\times - 3.0\times$), and a view reset button.
+
+---
+
+## 5. Git-First Deployment, PWA & Caching Protocol
+
+* **Strict Git-First Deployment (NO Direct SSH/SCP/Tar to Server)**:
+  - **NEVER deploy directly to the production VPS via SSH, SCP, or tar.**
+  - Always commit and push changes to git (`main` branch on `origin`, `https://github.com/wearecyberrock/Elevedenbot.git`). The production server automatically pulls from `main`.
+  - Keep local desktop mirror (`c:\Users\shaki\Desktop\assimlis notes\`) synced with `webui/static/`.
+
+* **Service Worker W3C Compliance & Offline Storage**:
+  - W3C forbids redirects during service worker script fetching.
+  - The service worker script (`service_worker.js`) MUST be served directly with HTTP `200 OK`, `Content-Type: application/javascript`, and `Service-Worker-Allowed: /assimilis/notes/`.
+  - Persist vault state to both `localStorage` and `IndexedDB` (`AssimilisNotesVaultDB`) so large multi-page Cartridge Paper notebooks and vector ink strokes survive offline reloads without quota loss.
+
+* **Asset Cache Busting Discipline**:
+  - Whenever updating `assimilis-notes.js` or `assimilis-notes.css`, ALWAYS increment the query parameter in `notes.html`, `service_worker.js`, and `sw.js` (e.g. `?v=2.6.0`).

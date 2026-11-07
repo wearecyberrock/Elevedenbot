@@ -19,6 +19,74 @@
     return id;
   }
 
+  // ── PAPER SIZE PRESETS (1 Letter all the way up to Cartridge Paper & Poster) ──
+  const PAPER_SIZES = {
+    letter:    { id: 'letter',    name: 'US Letter',       label: '8.5" × 11"',   w: 816,  h: 1056, desc: 'Standard correspondence & academic sheet' },
+    legal:     { id: 'legal',     name: 'US Legal',        label: '8.5" × 14"',   w: 816,  h: 1344, desc: 'Extended legal & long-form proofs' },
+    a5:        { id: 'a5',        name: 'ISO A5',          label: '148 × 210 mm', w: 559,  h: 794,  desc: 'Compact field journal' },
+    a4:        { id: 'a4',        name: 'ISO A4',          label: '210 × 297 mm', w: 794,  h: 1123, desc: 'International academic standard' },
+    tabloid:   { id: 'tabloid',   name: 'Tabloid / ANSI B',label: '11" × 17"',    w: 1056, h: 1632, desc: 'Double-letter ledger spread' },
+    a3:        { id: 'a3',        name: 'ISO A3',          label: '297 × 420 mm', w: 1123, h: 1587, desc: 'Technical tables & wide matrices' },
+    a2:        { id: 'a2',        name: 'ISO A2',          label: '420 × 594 mm', w: 1587, h: 2245, desc: 'Medium architectural draughting sheet' },
+    a1:        { id: 'a1',        name: 'ISO A1',          label: '594 × 841 mm', w: 2245, h: 3179, desc: 'Large engineering schematic' },
+    cartridge: { id: 'cartridge', name: 'Cartridge Paper', label: '22" × 30"',    w: 2112, h: 2880, desc: 'Full Imperial draughting & art sheet' },
+    poster:    { id: 'poster',    name: 'Arch D / Poster', label: '24" × 36"',    w: 2304, h: 3456, desc: 'Master system blueprint broadsheet' },
+    custom:    { id: 'custom',    name: 'Custom Size',     label: 'Custom W × H', w: 1200, h: 1600, desc: 'User-defined pixel dimensions' }
+  };
+
+  let currentPageRenderScale = 1.0;
+
+  function getPageSetup(pageData) {
+    if (!pageData) {
+      return { size: 'letter', orientation: 'portrait', margins: 'normal', surface: 'plain', zoom: 'fit', customW: 816, customH: 1056 };
+    }
+    if (!pageData.pageSetup) {
+      if (pageData.id === 'page-spanning-trees') {
+        pageData.pageSetup = { size: 'cartridge', orientation: 'landscape', margins: 'draughting', surface: 'blueprint', zoom: 'fit', customW: 2112, customH: 2880 };
+      } else if (pageData.id === 'page-truth-tables') {
+        pageData.pageSetup = { size: 'a4', orientation: 'portrait', margins: 'normal', surface: 'grid', zoom: 'fit', customW: 794, customH: 1123 };
+      } else {
+        pageData.pageSetup = { size: 'letter', orientation: 'portrait', margins: 'normal', surface: 'plain', zoom: 'fit', customW: 816, customH: 1056 };
+      }
+    }
+    const s = pageData.pageSetup;
+    return {
+      size: PAPER_SIZES[s.size] ? s.size : 'letter',
+      orientation: s.orientation === 'landscape' ? 'landscape' : 'portrait',
+      margins: ['compact', 'normal', 'wide', 'draughting'].includes(s.margins) ? s.margins : 'normal',
+      surface: ['plain', 'ruled', 'grid', 'dots', 'blueprint', 'cartridge-ivory'].includes(s.surface) ? s.surface : 'plain',
+      zoom: s.zoom || 'fit',
+      customW: parseInt(s.customW, 10) || 816,
+      customH: parseInt(s.customH, 10) || 1056
+    };
+  }
+
+  function getEffectivePageDimensions(setup) {
+    const spec = PAPER_SIZES[setup.size] || PAPER_SIZES.letter;
+    const baseW = setup.size === 'custom' ? (setup.customW || 1200) : spec.w;
+    const baseH = setup.size === 'custom' ? (setup.customH || 1600) : spec.h;
+    const effW = setup.orientation === 'landscape' ? Math.max(baseW, baseH) : Math.min(baseW, baseH);
+    const effH = setup.orientation === 'landscape' ? Math.min(baseW, baseH) : Math.max(baseW, baseH);
+    return { spec, effW, effH };
+  }
+
+  function findBlockAnywhere(blkId) {
+    const page = state.pagesData[state.currentPageId];
+    if (page && Array.isArray(page.blocks)) {
+      const found = page.blocks.find(b => b.id === blkId);
+      if (found) return { block: found, container: page.blocks, isSpatial: false };
+    }
+    if (Array.isArray(state.spatialNodes)) {
+      for (const node of state.spatialNodes) {
+        if (node.type === 'card' && Array.isArray(node.blocks)) {
+          const found = node.blocks.find(b => b.id === blkId);
+          if (found) return { block: found, container: node.blocks, isSpatial: true, node };
+        }
+      }
+    }
+    return null;
+  }
+
   // ── DEFAULT DATA SEEDING (OneNote Hierarchy) ──────────────────────────────
   const DEFAULT_STATE = {
     currentLibraryId: 'lib-user-academic',
@@ -469,9 +537,30 @@
   window.addEventListener('online', updateSyncStatus);
   window.addEventListener('offline', updateSyncStatus);
 
+  function saveToIndexedDB(dataObj) {
+    try {
+      if (!window.indexedDB) return;
+      const req = window.indexedDB.open('AssimilisNotesVaultDB', 1);
+      req.onupgradeneeded = (ev) => {
+        const db = ev.target.result;
+        if (!db.objectStoreNames.contains('vault')) {
+          db.createObjectStore('vault');
+        }
+      };
+      req.onsuccess = (ev) => {
+        try {
+          const db = ev.target.result;
+          const tx = db.transaction('vault', 'readwrite');
+          tx.objectStore('vault').put(JSON.stringify(dataObj), 'assimilis_notes_state_v2_3');
+        } catch (err) {}
+      };
+    } catch (e) {}
+  }
+
   function persistState() {
     try {
       localStorage.setItem('assimilis_notes_state_v2_3', JSON.stringify(state));
+      saveToIndexedDB(state);
       updateSyncStatus();
     } catch (e) {}
   }
@@ -507,12 +596,17 @@
 
     persistState();
     updateSyncStatus();
-    if (window.innerWidth <= 768) {
+    if (window.innerWidth <= 960) {
       const sb = document.getElementById('notesSidebar');
       const pc = document.getElementById('pagesColumn');
       if (sb) sb.classList.add('collapsed');
       if (pc) pc.classList.add('collapsed');
+      AssimilisNotes.fitInfiniteCanvasNodes(false);
     }
+    window.addEventListener('resize', () => {
+      if (state.mode === 'page') renderCurrentPage();
+      AssimilisNotes.syncMobileBackdrop();
+    });
   });
 
   // ── RENDER HIERARCHY (OneNote Structure) ──────────────────────────────────
@@ -587,6 +681,9 @@
         renderSidebarHierarchy();
         renderPagesList();
         renderCurrentPage();
+        if (window.innerWidth <= 960) {
+          AssimilisNotes.switchMobileDrawerToPages();
+        }
       };
     });
 
@@ -622,15 +719,21 @@
     const sec = book?.sections.find(s => s.id === state.currentSectionId);
     const pages = sec?.pages || [];
 
-    pagesListEl.innerHTML = pages.map(p => `
-      <div class="page-card ${p.id === state.currentPageId ? 'active' : ''}" data-page-id="${p.id}">
-        <div class="page-card-title">${p.title || 'Untitled'}</div>
-        <div class="page-card-meta">
-          <span class="page-card-id">${p.id}</span>
-          <span>${p.updatedAt || ''}</span>
+    pagesListEl.innerHTML = pages.map(p => {
+      const pData = state.pagesData[p.id];
+      const setup = getPageSetup(pData || { id: p.id });
+      const spec = PAPER_SIZES[setup.size] || PAPER_SIZES.letter;
+      const orientShort = setup.orientation === 'landscape' ? 'Land' : 'Port';
+      return `
+        <div class="page-card ${p.id === state.currentPageId ? 'active' : ''}" data-page-id="${p.id}">
+          <div class="page-card-title">${p.title || 'Untitled'}</div>
+          <div class="page-card-meta">
+            <span class="page-card-id">${p.id}</span>
+            <span style="color:#fbbf24;font-family:var(--font-mono);font-size:9.5px;">📐 ${spec.name} (${orientShort})</span>
+          </div>
         </div>
-      </div>
-    `).join('');
+      `;
+    }).join('');
 
     pagesListEl.querySelectorAll('.page-card').forEach(card => {
       card.onclick = () => {
@@ -638,6 +741,9 @@
         persistState();
         renderPagesList();
         renderCurrentPage();
+        if (window.innerWidth <= 960) {
+          AssimilisNotes.closeMobileDrawers();
+        }
       };
     });
 
@@ -647,18 +753,50 @@
     }
   }
 
-  // ── RENDER CURRENT PAGE DOCUMENT ──────────────────────────────────────────
+  // ── RENDER CURRENT PAGE DOCUMENT (With Individual Per-Page Paper Setup) ──
   function renderCurrentPage() {
     if (!mainDocEl) return;
     const currentLib = state.libraries.find(l => l.id === state.currentLibraryId);
     const book = currentLib?.books.find(b => b.id === state.currentBookId);
     const sec = book?.sections.find(s => s.id === state.currentSectionId);
-    const pageData = state.pagesData[state.currentPageId] || {
-      id: state.currentPageId,
-      title: 'Blank Page',
-      tags: [],
-      blocks: [{ id: genId('blk'), type: 'text', content: 'Start typing here...' }]
-    };
+    if (!state.pagesData[state.currentPageId]) {
+      state.pagesData[state.currentPageId] = {
+        id: state.currentPageId,
+        title: 'Blank Page',
+        tags: ['Draft'],
+        pageSetup: { size: 'letter', orientation: 'portrait', margins: 'normal', surface: 'plain', zoom: 'fit', customW: 816, customH: 1056 },
+        blocks: [{ id: genId('blk'), type: 'text', content: 'Start typing here...' }]
+      };
+    }
+    const pageData = state.pagesData[state.currentPageId];
+    const setup = getPageSetup(pageData);
+    pageData.pageSetup = setup;
+    const { spec, effW, effH } = getEffectivePageDimensions(setup);
+
+    // Compute viewport scaling for large sheets (e.g. Cartridge 2112px) or mobile screens
+    const pageViewport = document.getElementById('pageViewport');
+    const availW = pageViewport ? Math.max(300, pageViewport.clientWidth - (window.innerWidth <= 768 ? 16 : 48)) : (window.innerWidth - 40);
+    let scale = 1.0;
+    if (setup.zoom === 'fit') {
+      if (availW < effW) {
+        scale = Math.max(0.22, Number((availW / effW).toFixed(3)));
+      } else {
+        scale = 1.0;
+      }
+    } else {
+      const numericZoom = parseFloat(setup.zoom);
+      if (!isNaN(numericZoom) && numericZoom > 10) {
+        scale = numericZoom / 100;
+      }
+    }
+    currentPageRenderScale = scale;
+
+    const orientLabel = setup.orientation === 'landscape' ? 'Landscape' : 'Portrait';
+    const dimText = setup.size === 'custom' ? `${effW}×${effH}px` : spec.label;
+    const headerLabel = document.getElementById('headerPageSizeLabel');
+    if (headerLabel) {
+      headerLabel.textContent = `${spec.name} (${dimText})`;
+    }
 
     if (breadcrumbsEl) {
       breadcrumbsEl.innerHTML = `
@@ -672,8 +810,14 @@
       `;
     }
 
+    const scaleStyle = scale !== 1.0
+      ? `zoom: ${scale};`
+      : '';
+
     mainDocEl.innerHTML = `
-      <div class="page-document" id="activeDocument" style="position:relative;">
+      <div class="page-document surface-${setup.surface} margin-${setup.margins}" id="activeDocument"
+           data-paper-size="${setup.size}" data-orientation="${setup.orientation}"
+           style="width:${effW}px;min-height:${effH}px;${scaleStyle}">
         <!-- VECTOR INK DRAWING LAYER (LOCKED TO DOCUMENT SCROLL) -->
         <svg id="pageInkSvg" class="page-ink-svg">
           <g id="pageInkPaths"></g>
@@ -681,9 +825,12 @@
         </svg>
         <div class="doc-header">
           <input type="text" class="doc-title-input" id="docTitleInput" value="${pageData.title}" placeholder="Page Title" />
-          <div class="doc-meta-bar">
+          <div class="doc-meta-bar" style="flex-wrap:wrap;">
             <span>ID: <code style="color:var(--accent-cyan)">${pageData.id}</code></span>
-            <span>Modified: Today</span>
+            <span class="page-spec-pill" onclick="AssimilisNotes.openPageSetupModal()" title="Click to configure Paper Size, Orientation, Surface & Margins for this page">
+              📐 ${spec.name} • ${dimText} (${effW}×${effH}px • ${orientLabel}) ▾
+            </span>
+            <span>Scale: <strong>${Math.round(scale * 100)}%</strong></span>
             ${(pageData.tags || []).map(t => `<span class="doc-tag">${t}</span>`).join('')}
           </div>
         </div>
@@ -692,6 +839,22 @@
         </div>
       </div>
     `;
+
+    // Restore saved per-page ink strokes
+    const pageInkGroup = document.getElementById('pageInkPaths');
+    if (pageInkGroup && Array.isArray(pageData.inkStrokes)) {
+      pageData.inkStrokes.forEach(s => {
+        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p.setAttribute('d', s.d);
+        p.setAttribute('stroke', s.color || '#ff1f43');
+        p.setAttribute('stroke-width', s.width || 3);
+        p.setAttribute('stroke-opacity', s.opacity || 1);
+        p.setAttribute('fill', 'none');
+        p.setAttribute('stroke-linecap', 'round');
+        p.setAttribute('stroke-linejoin', 'round');
+        pageInkGroup.appendChild(p);
+      });
+    }
 
     const titleInput = document.getElementById('docTitleInput');
     if (titleInput) {
@@ -704,7 +867,7 @@
       };
     }
 
-    document.querySelectorAll('.editable-text').forEach(blockEl => {
+    mainDocEl.querySelectorAll('.editable-text').forEach(blockEl => {
       blockEl.oninput = () => {
         const blkId = blockEl.dataset.blkId;
         const blk = pageData.blocks.find(b => b.id === blkId);
@@ -715,7 +878,6 @@
 
     initInteractiveWidgets(pageData);
   }
-
   // ── BLOCK RENDERERS (Expandable & Fullscreen Capable) ─────────────────────
   function renderBlockHTML(block, index) {
     if (block.type === 'text') {
@@ -1468,13 +1630,82 @@
   // ── UNIFIED VECTOR INK SYSTEM (Locked to Canvas Plane & Document Scroll) ─────
   let currentInkColor = '#ff1f43';
   let currentInkWidth = 3;
+  let currentInkTool = 'pen'; // 'pen' | 'highlighter' | 'eraser'
   let isInkDrawing = false;
+  let activeInkPointerId = null;
   let inkStrokePoints = [];
   let currentInkElement = null;
+
+  function renderSavedInfiniteInk() {
+    const infGroup = document.getElementById('infiniteInkPaths');
+    if (!infGroup) return;
+    infGroup.innerHTML = '';
+    if (Array.isArray(state.infiniteInkStrokes)) {
+      state.infiniteInkStrokes.forEach(s => {
+        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p.setAttribute('d', s.d);
+        p.setAttribute('stroke', s.color || '#ff1f43');
+        p.setAttribute('stroke-width', s.width || 3);
+        p.setAttribute('stroke-opacity', s.opacity || 1);
+        p.setAttribute('fill', 'none');
+        p.setAttribute('stroke-linecap', 'round');
+        p.setAttribute('stroke-linejoin', 'round');
+        infGroup.appendChild(p);
+      });
+    }
+  }
+
+  function syncDomStrokesToState() {
+    if (state.mode === 'infinite') {
+      const infGroup = document.getElementById('infiniteInkPaths');
+      if (infGroup) {
+        state.infiniteInkStrokes = Array.from(infGroup.querySelectorAll('path')).map(p => ({
+          d: p.getAttribute('d'),
+          color: p.getAttribute('stroke'),
+          width: p.getAttribute('stroke-width'),
+          opacity: p.getAttribute('stroke-opacity') || '1'
+        }));
+      }
+    } else {
+      const pageGroup = document.getElementById('pageInkPaths');
+      const pageData = state.pagesData[state.currentPageId];
+      if (pageGroup && pageData) {
+        pageData.inkStrokes = Array.from(pageGroup.querySelectorAll('path')).map(p => ({
+          d: p.getAttribute('d'),
+          color: p.getAttribute('stroke'),
+          width: p.getAttribute('stroke-width'),
+          opacity: p.getAttribute('stroke-opacity') || '1'
+        }));
+      }
+    }
+    persistState();
+  }
+
+  function buildSmoothSvgPath(pts) {
+    if (!pts || pts.length === 0) return '';
+    if (pts.length === 1) {
+      const p = pts[0];
+      return `M ${p.x.toFixed(1)} ${p.y.toFixed(1)} L ${(p.x + 0.5).toFixed(1)} ${(p.y + 0.5).toFixed(1)}`;
+    }
+    if (pts.length === 2) {
+      return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} L ${pts[1].x.toFixed(1)} ${pts[1].y.toFixed(1)}`;
+    }
+    let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const midX = (pts[i].x + pts[i + 1].x) / 2;
+      const midY = (pts[i].y + pts[i + 1].y) / 2;
+      d += ` Q ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)} ${midX.toFixed(1)} ${midY.toFixed(1)}`;
+    }
+    const last = pts[pts.length - 1];
+    d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+    return d;
+  }
 
   function setupVectorInkSystem() {
     const infViewport = document.getElementById('infiniteCanvasViewport');
     const pageViewport = document.getElementById('pageViewport');
+
+    renderSavedInfiniteInk();
 
     function getCoords(e) {
       if (state.mode === 'infinite') {
@@ -1487,20 +1718,60 @@
         const docEl = document.getElementById('activeDocument');
         if (!docEl) return null;
         const rect = docEl.getBoundingClientRect();
+        const scale = currentPageRenderScale || 1.0;
         return {
-          x: e.clientX - rect.left,
-          y: e.clientY - rect.top
+          x: (e.clientX - rect.left) / scale,
+          y: (e.clientY - rect.top) / scale
         };
       }
     }
 
+    function eraseNearPoint(pt) {
+      const targetGroup = state.mode === 'infinite'
+        ? document.getElementById('infiniteInkPaths')
+        : document.getElementById('pageInkPaths');
+      if (!targetGroup) return;
+      const threshold = 24;
+      let removed = false;
+      Array.from(targetGroup.querySelectorAll('path')).forEach(pathEl => {
+        const d = pathEl.getAttribute('d') || '';
+        const nums = (d.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+        for (let i = 0; i < nums.length - 1; i += 2) {
+          if (Math.hypot(nums[i] - pt.x, nums[i + 1] - pt.y) < threshold) {
+            pathEl.remove();
+            removed = true;
+            break;
+          }
+        }
+      });
+      if (removed) syncDomStrokesToState();
+    }
+
     function onPointerDown(e) {
       if (!state.inkActive) return;
-      if (e.button !== 0) return; // Only primary pointer
+      if (e.target.closest('.ink-toolbar') || e.target.closest('.infinite-flow-toolbar') || e.target.closest('.infinite-zoom-hud') || e.target.closest('.prompt-language-bar')) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
       const pt = getCoords(e);
       if (!pt) return;
 
+      e.preventDefault();
+      e.stopPropagation();
+
+      try {
+        if (e.currentTarget && e.currentTarget.setPointerCapture && e.pointerId !== undefined) {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }
+      } catch (err) {}
+
       isInkDrawing = true;
+      activeInkPointerId = e.pointerId;
+
+      if (currentInkTool === 'eraser') {
+        eraseNearPoint(pt);
+        return;
+      }
+
       inkStrokePoints = [pt];
 
       const strokePath = state.mode === 'infinite'
@@ -1509,34 +1780,48 @@
 
       if (strokePath) {
         currentInkElement = strokePath;
-        const width = e.pressure ? Math.max(1.5, e.pressure * currentInkWidth * 2) : currentInkWidth;
+        const baseW = currentInkTool === 'highlighter' ? Math.max(14, currentInkWidth * 3.5) : currentInkWidth;
+        const width = (e.pressure && e.pressure > 0 && e.pointerType === 'pen') ? Math.max(1.5, e.pressure * baseW * 1.8) : baseW;
         currentInkElement.setAttribute('stroke', currentInkColor);
         currentInkElement.setAttribute('stroke-width', width);
-        currentInkElement.setAttribute('d', `M ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`);
+        currentInkElement.setAttribute('stroke-opacity', currentInkTool === 'highlighter' ? '0.38' : '1');
+        currentInkElement.setAttribute('d', buildSmoothSvgPath(inkStrokePoints));
         currentInkElement.style.display = 'block';
       }
-      e.stopPropagation();
     }
 
     function onPointerMove(e) {
-      if (!isInkDrawing || !state.inkActive || !currentInkElement) return;
+      if (!isInkDrawing || !state.inkActive) return;
+      if (activeInkPointerId !== null && e.pointerId !== undefined && e.pointerId !== activeInkPointerId) return;
+
       const pt = getCoords(e);
       if (!pt) return;
 
-      inkStrokePoints.push(pt);
-
-      let d = `M ${inkStrokePoints[0].x.toFixed(1)} ${inkStrokePoints[0].y.toFixed(1)}`;
-      for (let i = 1; i < inkStrokePoints.length; i++) {
-        d += ` L ${inkStrokePoints[i].x.toFixed(1)} ${inkStrokePoints[i].y.toFixed(1)}`;
-      }
-      currentInkElement.setAttribute('d', d);
+      e.preventDefault();
       e.stopPropagation();
+
+      if (currentInkTool === 'eraser') {
+        eraseNearPoint(pt);
+        return;
+      }
+
+      if (!currentInkElement) return;
+      const prev = inkStrokePoints[inkStrokePoints.length - 1];
+      if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y) >= 1.5) {
+        inkStrokePoints.push(pt);
+        currentInkElement.setAttribute('d', buildSmoothSvgPath(inkStrokePoints));
+      }
     }
 
-    function onPointerUp(e) {
+    function finishInkStroke(e) {
       if (!isInkDrawing) return;
+      if (e && activeInkPointerId !== null && e.pointerId !== undefined && e.pointerId !== activeInkPointerId) return;
       isInkDrawing = false;
-      if (!currentInkElement || inkStrokePoints.length < 2) {
+      activeInkPointerId = null;
+
+      if (currentInkTool === 'eraser') return;
+
+      if (!currentInkElement || inkStrokePoints.length === 0) {
         if (currentInkElement) currentInkElement.style.display = 'none';
         inkStrokePoints = [];
         return;
@@ -1548,13 +1833,15 @@
 
       if (targetGroup) {
         const newPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        newPath.setAttribute('d', currentInkElement.getAttribute('d'));
+        newPath.setAttribute('d', buildSmoothSvgPath(inkStrokePoints));
         newPath.setAttribute('stroke', currentInkElement.getAttribute('stroke'));
         newPath.setAttribute('stroke-width', currentInkElement.getAttribute('stroke-width'));
+        newPath.setAttribute('stroke-opacity', currentInkElement.getAttribute('stroke-opacity') || '1');
         newPath.setAttribute('fill', 'none');
         newPath.setAttribute('stroke-linecap', 'round');
         newPath.setAttribute('stroke-linejoin', 'round');
         targetGroup.appendChild(newPath);
+        syncDomStrokesToState();
       }
 
       currentInkElement.style.display = 'none';
@@ -1562,21 +1849,31 @@
     }
 
     if (infViewport) {
-      infViewport.addEventListener('pointerdown', onPointerDown);
-      infViewport.addEventListener('pointermove', onPointerMove);
+      infViewport.addEventListener('pointerdown', onPointerDown, { passive: false });
+      infViewport.addEventListener('pointermove', onPointerMove, { passive: false });
+      infViewport.addEventListener('pointerup', finishInkStroke);
     }
     if (pageViewport) {
-      pageViewport.addEventListener('pointerdown', onPointerDown);
-      pageViewport.addEventListener('pointermove', onPointerMove);
+      pageViewport.addEventListener('pointerdown', onPointerDown, { passive: false });
+      pageViewport.addEventListener('pointermove', onPointerMove, { passive: false });
+      pageViewport.addEventListener('pointerup', finishInkStroke);
     }
-    window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('pointerup', finishInkStroke);
+    window.addEventListener('pointercancel', finishInkStroke);
 
     window.AssimilisNotesDraw = {
+      setTool: (tool) => {
+        currentInkTool = tool || 'pen';
+        ['Pen', 'Highlighter', 'Eraser'].forEach(t => {
+          const btn = document.getElementById('inkTool' + t);
+          if (btn) btn.classList.toggle('active', t.toLowerCase() === currentInkTool);
+        });
+      },
       setColor: (col) => {
         currentInkColor = col;
+        if (currentInkTool === 'eraser') window.AssimilisNotesDraw.setTool('pen');
         document.querySelectorAll('.ink-color-btn').forEach(b => {
-          b.classList.toggle('active', b.style.backgroundColor === col || b.style.background === col);
+          b.classList.toggle('active', b.dataset.col === col || b.style.backgroundColor === col);
         });
       },
       setWidth: (val) => {
@@ -1588,18 +1885,22 @@
           : document.getElementById('pageInkPaths');
         if (targetGroup && targetGroup.lastElementChild) {
           targetGroup.removeChild(targetGroup.lastElementChild);
+          syncDomStrokesToState();
         }
       },
       clear: () => {
         const targetGroup = state.mode === 'infinite'
           ? document.getElementById('infiniteInkPaths')
           : document.getElementById('pageInkPaths');
-        if (targetGroup) targetGroup.innerHTML = '';
+        if (targetGroup) {
+          targetGroup.innerHTML = '';
+          syncDomStrokesToState();
+        }
       }
     };
   }
 
-  // ── INFINITE CANVAS PANNING, ZOOMING & SPATIAL CARDS ──────────────────────
+  // ── INFINITE CANVAS PANNING, PINCH-ZOOMING & SPATIAL CARDS ─────────────────
   let panX = 0;
   let panY = 0;
   let zoom = 1.0;
@@ -1609,14 +1910,21 @@
   let lastMouseCanvasX = null;
   let lastMouseCanvasY = null;
 
+  function updateInfiniteCanvasTransform() {
+    const canvasPlane = document.getElementById('canvasPlane');
+    if (canvasPlane) {
+      canvasPlane.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+    }
+    const label = document.getElementById('infiniteZoomLabel');
+    if (label) {
+      label.textContent = `${Math.round(zoom * 100)}%`;
+    }
+  }
+
   function setupInfiniteCanvas() {
     const infViewport = document.getElementById('infiniteCanvasViewport');
     const canvasPlane = document.getElementById('canvasPlane');
     if (!infViewport || !canvasPlane) return;
-
-    function updateTransform() {
-      canvasPlane.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
-    }
 
     function updateMouseCanvasCoords(e) {
       const rect = infViewport.getBoundingClientRect();
@@ -1626,21 +1934,12 @@
       }
     }
 
-    infViewport.addEventListener('mousemove', updateMouseCanvasCoords);
-    window.addEventListener('mousemove', (e) => {
-      if (state.mode === 'infinite') {
-        const rect = infViewport.getBoundingClientRect();
-        if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
-          lastMouseCanvasX = Math.round((e.clientX - rect.left - panX) / zoom);
-          lastMouseCanvasY = Math.round((e.clientY - rect.top - panY) / zoom);
-        }
-      }
-    });
+    infViewport.addEventListener('pointermove', updateMouseCanvasCoords);
 
     infViewport.addEventListener('wheel', (e) => {
       e.preventDefault();
       const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
-      const newZoom = Math.min(3.0, Math.max(0.25, zoom * zoomFactor));
+      const newZoom = Math.min(3.0, Math.max(0.2, zoom * zoomFactor));
 
       const rect = infViewport.getBoundingClientRect();
       const mouseX = e.clientX - rect.left;
@@ -1649,14 +1948,30 @@
       panX = mouseX - (mouseX - panX) * (newZoom / zoom);
       panY = mouseY - (mouseY - panY) * (newZoom / zoom);
       zoom = newZoom;
-      updateTransform();
+      updateInfiniteCanvasTransform();
       updateMouseCanvasCoords(e);
     }, { passive: false });
 
-    infViewport.addEventListener('mousedown', (e) => {
-      if (state.inkActive && e.button === 0) return; // In stylus mode, left-click draws ink
-      if (e.target.closest('.spatial-card') || e.target.closest('.decision-node') || e.target.closest('.io-node') || e.target.closest('.logic-gate-node') || e.target.closest('button') || e.target.closest('input')) return;
-      if (e.button === 1 || e.button === 0 || e.code === 'Space') {
+    // Multi-touch Pinch-to-Zoom & 1-Finger Touch/Mouse Panning
+    const activePointers = new Map();
+    let initialPinchDist = null;
+    let initialPinchZoom = 1;
+
+    infViewport.addEventListener('pointerdown', (e) => {
+      if (state.inkActive) return;
+      updateMouseCanvasCoords(e);
+      if (e.target.closest('.spatial-node') || e.target.closest('.infinite-flow-toolbar') || e.target.closest('.infinite-zoom-hud') || e.target.closest('.ink-toolbar') || e.target.closest('.conn-relation-badge') || e.target.closest('button') || e.target.closest('input')) {
+        return;
+      }
+
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size === 2) {
+        isPanning = false;
+        const pts = Array.from(activePointers.values());
+        initialPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        initialPinchZoom = zoom;
+      } else if (activePointers.size === 1 && (e.pointerType !== 'mouse' || e.button === 0 || e.button === 1)) {
         isPanning = true;
         startPanX = e.clientX - panX;
         startPanY = e.clientY - panY;
@@ -1664,20 +1979,53 @@
       }
     });
 
-    window.addEventListener('mousemove', (e) => {
+    window.addEventListener('pointermove', (e) => {
+      if (state.inkActive) return;
+      if (activePointers.has(e.pointerId)) {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      if (activePointers.size === 2 && initialPinchDist) {
+        const pts = Array.from(activePointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (dist > 10) {
+          const newZoom = Math.min(3.0, Math.max(0.2, initialPinchZoom * (dist / initialPinchDist)));
+          const rect = infViewport.getBoundingClientRect();
+          const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+          const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+          panX = midX - (midX - panX) * (newZoom / zoom);
+          panY = midY - (midY - panY) * (newZoom / zoom);
+          zoom = newZoom;
+          updateInfiniteCanvasTransform();
+        }
+        return;
+      }
+
       if (!isPanning) return;
       panX = e.clientX - startPanX;
       panY = e.clientY - startPanY;
-      updateTransform();
+      updateInfiniteCanvasTransform();
     });
 
-    window.addEventListener('mouseup', () => {
-      isPanning = false;
-      if (infViewport) infViewport.style.cursor = state.inkActive ? 'crosshair' : 'grab';
-    });
+    function endPanOrPinch(e) {
+      if (e && e.pointerId !== undefined) {
+        activePointers.delete(e.pointerId);
+      }
+      if (activePointers.size < 2) {
+        initialPinchDist = null;
+      }
+      if (activePointers.size === 0) {
+        isPanning = false;
+        if (infViewport) infViewport.style.cursor = state.inkActive ? 'crosshair' : 'grab';
+      }
+    }
+
+    window.addEventListener('pointerup', endPanOrPinch);
+    window.addEventListener('pointercancel', endPanOrPinch);
 
     infViewport.addEventListener('dblclick', (e) => {
-      if (e.target.closest('.spatial-card') || e.target.closest('.decision-node') || e.target.closest('.io-node') || e.target.closest('.logic-gate-node') || e.target.closest('button')) return;
+      if (state.inkActive) return;
+      if (e.target.closest('.spatial-node') || e.target.closest('.infinite-flow-toolbar') || e.target.closest('button')) return;
       const rect = infViewport.getBoundingClientRect();
       const clickX = Math.round((e.clientX - rect.left - panX) / zoom);
       const clickY = Math.round((e.clientY - rect.top - panY) / zoom);
@@ -1685,8 +2033,6 @@
       AssimilisNotes.addSpatialNode('card', null, Math.round(clickX - 180), Math.round(clickY - 25));
     });
   }
-
-  
   // ── LOGIC GATE COMPUTATION & SYMBOLS ─────────────────────────────────────
   function computeGateOutput(type, a, b) {
     const valA = !!a;
@@ -1903,21 +2249,26 @@
       return '';
     }).join('');
 
-    // Attach dragging to node headers
+    // Attach Unified Pointer Events (Mouse + Touch + Stylus) to node headers
     container.querySelectorAll('.spatial-card-header').forEach(header => {
-      header.onmousedown = (e) => {
-        if (e.target.closest('button') || e.target.isContentEditable) return;
+      header.style.touchAction = 'none';
+      header.onpointerdown = (e) => {
+        if (state.inkActive) return;
+        if (e.target.closest('button') || (e.target.isContentEditable && document.activeElement === e.target)) return;
         const nodeId = header.dataset.nodeId;
         const nodeEl = document.getElementById(nodeId);
         const nodeObj = state.spatialNodes.find(n => n.id === nodeId);
         if (!nodeEl || !nodeObj) return;
 
+        e.stopPropagation();
         let startX = e.clientX;
         let startY = e.clientY;
         let origX = nodeObj.x;
         let origY = nodeObj.y;
+        const dragPid = e.pointerId;
 
-        function onMouseMove(moveEvt) {
+        function onPointerMove(moveEvt) {
+          if (dragPid !== undefined && moveEvt.pointerId !== undefined && moveEvt.pointerId !== dragPid) return;
           const dx = (moveEvt.clientX - startX) / zoom;
           const dy = (moveEvt.clientY - startY) / zoom;
           nodeObj.x = Math.round(origX + dx);
@@ -1927,21 +2278,27 @@
           renderConnections();
         }
 
-        function onMouseUp() {
-          window.removeEventListener('mousemove', onMouseMove);
-          window.removeEventListener('mouseup', onMouseUp);
+        function onPointerUp(upEvt) {
+          if (dragPid !== undefined && upEvt.pointerId !== undefined && upEvt.pointerId !== dragPid) return;
+          window.removeEventListener('pointermove', onPointerMove);
+          window.removeEventListener('pointerup', onPointerUp);
+          window.removeEventListener('pointercancel', onPointerUp);
           persistState();
         }
 
-        window.addEventListener('mousemove', onMouseMove);
-        window.addEventListener('mouseup', onMouseUp);
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointerup', onPointerUp);
+        window.addEventListener('pointercancel', onPointerUp);
       };
     });
 
-    // Attach connection port mouse down
+    // Attach Unified Pointer Events to connection ports (Touch + Mouse)
     container.querySelectorAll('.connector-port').forEach(port => {
-      port.onmousedown = (e) => {
+      port.style.touchAction = 'none';
+      port.onpointerdown = (e) => {
+        if (state.inkActive) return;
         e.stopPropagation();
+        e.preventDefault();
         const fromNode = port.dataset.nodeId;
         const fromPort = port.dataset.port;
         const startCoords = getNodePortCoords(fromNode, fromPort);
@@ -1962,14 +2319,25 @@
         }
 
         function onConnUp(upEvt) {
-          window.removeEventListener('mousemove', onConnMove);
-          window.removeEventListener('mouseup', onConnUp);
+          window.removeEventListener('pointermove', onConnMove);
+          window.removeEventListener('pointerup', onConnUp);
+          window.removeEventListener('pointercancel', onConnUp);
           if (tempPath) tempPath.style.display = 'none';
 
-          const targetPortEl = document.elementFromPoint(upEvt.clientX, upEvt.clientY)?.closest('.connector-port');
-          if (targetPortEl && activeDragConnection) {
-            const toNode = targetPortEl.dataset.nodeId;
-            const toPort = targetPortEl.dataset.port;
+          const elUnder = document.elementFromPoint(upEvt.clientX, upEvt.clientY);
+          const targetPortEl = elUnder?.closest('.connector-port');
+          const targetNodeEl = elUnder?.closest('.spatial-node');
+
+          if (activeDragConnection) {
+            let toNode = null;
+            let toPort = 'left';
+            if (targetPortEl) {
+              toNode = targetPortEl.dataset.nodeId;
+              toPort = targetPortEl.dataset.port || 'left';
+            } else if (targetNodeEl && targetNodeEl.id !== activeDragConnection.fromNode) {
+              toNode = targetNodeEl.id;
+              toPort = 'left';
+            }
             if (toNode && toNode !== activeDragConnection.fromNode) {
               if (!state.spatialConnections) state.spatialConnections = [];
               state.spatialConnections.push({
@@ -1988,8 +2356,21 @@
           activeDragConnection = null;
         }
 
-        window.addEventListener('mousemove', onConnMove);
-        window.addEventListener('mouseup', onConnUp);
+        window.addEventListener('pointermove', onConnMove);
+        window.addEventListener('pointerup', onConnUp);
+        window.addEventListener('pointercancel', onConnUp);
+      };
+    });
+
+    // Bind editable-text saving inside spatial cards
+    container.querySelectorAll('.editable-text').forEach(blockEl => {
+      blockEl.oninput = () => {
+        const blkId = blockEl.dataset.blkId;
+        const found = findBlockAnywhere(blkId);
+        if (found && found.block) {
+          found.block.content = blockEl.innerHTML;
+          persistState();
+        }
       };
     });
 
@@ -2000,7 +2381,6 @@
 
     renderConnections();
   }
-
   function getNodePortCoords(nodeId, portPos) {
     const node = state.spatialNodes.find(n => n.id === nodeId);
     if (!node) return { x: 0, y: 0 };
@@ -2130,10 +2510,24 @@
   }
 
   // ── GOOGLE DOCS MENU BAR & DISMISSAL ───────────────────────────────────────
+  function closeAllMenus() {
+    document.querySelectorAll('.menu-item.open').forEach(m => m.classList.remove('open'));
+    document.querySelectorAll('.menu-has-sub.sub-open').forEach(s => s.classList.remove('sub-open'));
+    const insertMenu = document.getElementById('ribbonInsertMenu');
+    if (insertMenu) insertMenu.classList.remove('open');
+  }
+
   function setupMenuDismissal() {
     document.addEventListener('click', (e) => {
+      // If user clicked an executable menu-option (not a submenu parent), close menus after action
+      const clickedOption = e.target.closest('.menu-option');
+      if (clickedOption && !clickedOption.classList.contains('menu-has-sub')) {
+        setTimeout(closeAllMenus, 20);
+        return;
+      }
       if (!e.target.closest('.menu-item')) {
-        document.querySelectorAll('.menu-item').forEach(m => m.classList.remove('open'));
+        document.querySelectorAll('.menu-item.open').forEach(m => m.classList.remove('open'));
+        document.querySelectorAll('.menu-has-sub.sub-open').forEach(s => s.classList.remove('sub-open'));
       }
       if (!e.target.closest('.slash-menu-popup') && !e.target.closest('.editable-text')) {
         const popup = document.getElementById('slashMenuPopup');
@@ -2640,28 +3034,135 @@
       }
     },
 
+    showToast: (msg) => {
+      let toast = document.getElementById('assimilisToastPill');
+      if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'assimilisToastPill';
+        toast.style.cssText = 'position:fixed;top:52px;left:50%;transform:translateX(-50%);background:rgba(16,6,12,0.96);border:1px solid var(--accent-cyan);color:#fff;padding:7px 16px;border-radius:999px;font-size:12px;font-weight:600;z-index:100000;box-shadow:0 8px 24px rgba(0,0,0,0.85);pointer-events:none;transition:opacity 0.2s ease;';
+        document.body.appendChild(toast);
+      }
+      toast.textContent = msg;
+      toast.style.opacity = '1';
+      clearTimeout(toast._hideTimer);
+      toast._hideTimer = setTimeout(() => {
+        toast.style.opacity = '0';
+      }, 2400);
+    },
+
+    handleCanvasMouseDown: () => {},
+
+    syncMobileBackdrop: () => {
+      const backdrop = document.getElementById('mobileDrawerBackdrop');
+      const sb = document.getElementById('notesSidebar');
+      const pc = document.getElementById('pagesColumn');
+      if (!backdrop) return;
+      if (window.innerWidth <= 960) {
+        const anyOpen = (sb && !sb.classList.contains('collapsed')) || (pc && !pc.classList.contains('collapsed'));
+        backdrop.classList.toggle('active', !!anyOpen);
+      } else {
+        backdrop.classList.remove('active');
+      }
+    },
+
+    toggleMobileVaultDrawer: () => {
+      const sb = document.getElementById('notesSidebar');
+      const pc = document.getElementById('pagesColumn');
+      if (!sb) return;
+      const anyOpen = !sb.classList.contains('collapsed') || (pc && !pc.classList.contains('collapsed'));
+      if (anyOpen) {
+        sb.classList.add('collapsed');
+        if (pc) pc.classList.add('collapsed');
+      } else {
+        sb.classList.remove('collapsed');
+        if (pc) pc.classList.add('collapsed');
+      }
+      AssimilisNotes.syncMobileBackdrop();
+    },
+
+    switchMobileDrawerToPages: () => {
+      const sb = document.getElementById('notesSidebar');
+      const pc = document.getElementById('pagesColumn');
+      if (sb) sb.classList.add('collapsed');
+      if (pc) pc.classList.remove('collapsed');
+      AssimilisNotes.syncMobileBackdrop();
+    },
+
+    switchMobileDrawerToVault: () => {
+      const sb = document.getElementById('notesSidebar');
+      const pc = document.getElementById('pagesColumn');
+      if (pc) pc.classList.add('collapsed');
+      if (sb) sb.classList.remove('collapsed');
+      AssimilisNotes.syncMobileBackdrop();
+    },
+
+    closeMobileDrawers: () => {
+      const sb = document.getElementById('notesSidebar');
+      const pc = document.getElementById('pagesColumn');
+      if (sb) sb.classList.add('collapsed');
+      if (pc) pc.classList.add('collapsed');
+      AssimilisNotes.syncMobileBackdrop();
+    },
+
+    filterPagesList: (query) => {
+      const q = (query || '').toLowerCase();
+      document.querySelectorAll('.page-card').forEach(card => {
+        const title = (card.querySelector('.page-card-title')?.textContent || '').toLowerCase();
+        card.style.display = title.includes(q) ? 'flex' : 'none';
+      });
+    },
+
     toggleSidebar: () => {
       const sb = document.getElementById('notesSidebar');
+      const pc = document.getElementById('pagesColumn');
       const btn = document.getElementById('sidebarCollapseBtn');
       if (!sb) return;
       sb.classList.toggle('collapsed');
       const isCollapsed = sb.classList.contains('collapsed');
       if (btn) btn.innerHTML = isCollapsed ? '<span>▶</span>' : '<span>◀</span>';
+      if (window.innerWidth <= 960 && !isCollapsed && pc) {
+        pc.classList.add('collapsed');
+      }
+      AssimilisNotes.syncMobileBackdrop();
     },
 
     togglePagesColumn: () => {
       const col = document.getElementById('pagesColumn');
+      const sb = document.getElementById('notesSidebar');
       if (!col) return;
       col.classList.toggle('collapsed');
+      if (window.innerWidth <= 960 && !col.classList.contains('collapsed') && sb) {
+        sb.classList.add('collapsed');
+      }
+      AssimilisNotes.syncMobileBackdrop();
     },
 
-    toggleMenu: (menuId) => {
+    toggleMenu: (menuId, evt) => {
+      if (evt) evt.stopPropagation();
       const target = document.getElementById(menuId);
       const wasOpen = target?.classList.contains('open');
-      document.querySelectorAll('.menu-item').forEach(m => m.classList.remove('open'));
+      closeAllMenus();
       if (!wasOpen && target) {
         target.classList.add('open');
+        const btn = target.querySelector('.menu-trigger-btn');
+        const dropdown = target.querySelector('.menu-dropdown');
+        if (btn && dropdown) {
+          const rect = btn.getBoundingClientRect();
+          dropdown.style.top = (rect.bottom + 4) + 'px';
+          const maxLeft = Math.max(8, window.innerWidth - 230);
+          dropdown.style.left = Math.max(8, Math.min(rect.left, maxLeft)) + 'px';
+        }
       }
+    },
+
+    toggleSubMenu: (evt, el) => {
+      if (evt) evt.stopPropagation();
+      if (!el) return;
+      const wasSubOpen = el.classList.contains('sub-open');
+      el.parentElement?.querySelectorAll('.menu-has-sub.sub-open').forEach(sib => {
+        if (sib !== el) sib.classList.remove('sub-open');
+      });
+      el.classList.toggle('sub-open', !wasSubOpen);
     },
 
     focusSearch: () => {
@@ -2785,10 +3286,9 @@
 
     // ── EXPANDABLE / COLLAPSIBLE TOOL PANELS ─────────────────────────────────
     toggleWidgetCollapse: (blkId) => {
-      const page = state.pagesData[state.currentPageId];
-      if (!page) return;
-      const blk = page.blocks.find(b => b.id === blkId);
-      if (!blk) return;
+      const found = findBlockAnywhere(blkId);
+      if (!found) return;
+      const blk = found.block;
       blk.collapsed = !blk.collapsed;
       persistState();
 
@@ -2857,11 +3357,13 @@
     },
 
     deleteBlock: (blkId) => {
-      const page = state.pagesData[state.currentPageId];
-      if (!page) return;
-      page.blocks = page.blocks.filter(b => b.id !== blkId);
+      const found = findBlockAnywhere(blkId);
+      if (!found) return;
+      const idx = found.container.findIndex(b => b.id === blkId);
+      if (idx !== -1) found.container.splice(idx, 1);
       persistState();
-      renderCurrentPage();
+      if (found.isSpatial) renderSpatialNodes();
+      else renderCurrentPage();
     },
 
     // ── FORMATTING RIBBON ACTIONS (Google Docs Style) ─────────────────────────
@@ -2920,9 +3422,8 @@
     },
 
     updateEquationLatex: (blkId, newLatex) => {
-      const page = state.pagesData[state.currentPageId];
-      if (!page) return;
-      const blk = page.blocks.find(b => b.id === blkId);
+      const found = findBlockAnywhere(blkId);
+      const blk = found?.block;
       if (blk) {
         blk.latex = newLatex;
         persistState();
@@ -3414,12 +3915,244 @@
     toggleInsertDropdown: (e) => {
       e?.stopPropagation();
       const menu = document.getElementById('ribbonInsertMenu');
-      if (menu) menu.classList.toggle('open');
+      const btn = document.getElementById('btnInsertDropdown');
+      if (!menu) return;
+      const wasOpen = menu.classList.contains('open');
+      closeAllMenus();
+      if (!wasOpen) {
+        menu.classList.add('open');
+        if (btn) {
+          const rect = btn.getBoundingClientRect();
+          menu.style.top = (rect.bottom + 6) + 'px';
+          const maxLeft = Math.max(8, window.innerWidth - 285);
+          menu.style.left = Math.max(8, Math.min(rect.left, maxLeft)) + 'px';
+        }
+      }
     },
 
     closeInsertDropdown: () => {
       const menu = document.getElementById('ribbonInsertMenu');
       if (menu) menu.classList.remove('open');
+    },
+
+    // ── INFINITE CANVAS ZOOM & FIT HUD ───────────────────────────────────────
+    zoomInfiniteCanvas: (factor) => {
+      const infViewport = document.getElementById('infiniteCanvasViewport');
+      const newZoom = Math.min(3.0, Math.max(0.2, zoom * factor));
+      if (infViewport) {
+        const rect = infViewport.getBoundingClientRect();
+        const cx = rect.width / 2;
+        const cy = rect.height / 2;
+        panX = cx - (cx - panX) * (newZoom / zoom);
+        panY = cy - (cy - panY) * (newZoom / zoom);
+      }
+      zoom = newZoom;
+      updateInfiniteCanvasTransform();
+    },
+
+    resetInfiniteCanvasView: () => {
+      panX = 0;
+      panY = 0;
+      zoom = 1.0;
+      updateInfiniteCanvasTransform();
+    },
+
+    fitInfiniteCanvasNodes: (showNotice = true) => {
+      const infViewport = document.getElementById('infiniteCanvasViewport');
+      const nodes = state.spatialNodes || [];
+      if (!infViewport || nodes.length === 0) {
+        AssimilisNotes.resetInfiniteCanvasView();
+        return;
+      }
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      nodes.forEach(n => {
+        minX = Math.min(minX, n.x);
+        minY = Math.min(minY, n.y);
+        maxX = Math.max(maxX, n.x + (n.w || 300));
+        maxY = Math.max(maxY, n.y + (n.h || 220));
+      });
+      const contentW = Math.max(400, maxX - minX + 120);
+      const contentH = Math.max(300, maxY - minY + 140);
+      const vw = Math.max(320, infViewport.clientWidth || window.innerWidth);
+      const vh = Math.max(320, (infViewport.clientHeight || window.innerHeight - 140));
+      zoom = Math.min(1.2, Math.max(0.22, Math.min(vw / contentW, vh / contentH)));
+      panX = Math.round((vw - (maxX - minX) * zoom) / 2 - minX * zoom);
+      panY = Math.round(Math.max(54, (vh - (maxY - minY) * zoom) / 2) - minY * zoom);
+      updateInfiniteCanvasTransform();
+      if (showNotice) AssimilisNotes.showToast('Fitted all spatial nodes to screen (' + Math.round(zoom * 100) + '%)');
+    },
+
+    // ── PER-PAGE SETUP & DRAUGHTING PAPER STUDIO (Letter → Cartridge) ───────
+    _draftSetup: null,
+
+    openPageSetupModal: () => {
+      closeAllMenus();
+      const modal = document.getElementById('pageSetupModal');
+      const grid = document.getElementById('paperSizeGrid');
+      const subtitle = document.getElementById('pageSetupTargetSubtitle');
+      if (!modal || !grid) return;
+
+      const pageData = state.pagesData[state.currentPageId];
+      const currentSetup = getPageSetup(pageData);
+      AssimilisNotes._draftSetup = { ...currentSetup };
+
+      if (subtitle && pageData) {
+        subtitle.textContent = `Page: "${pageData.title}" [${pageData.id}] — Individual Per-Page Configuration`;
+      }
+
+      const wInput = document.getElementById('customPageWidthInput');
+      const hInput = document.getElementById('customPageHeightInput');
+      if (wInput) wInput.value = currentSetup.customW || 1200;
+      if (hInput) hInput.value = currentSetup.customH || 1600;
+
+      AssimilisNotes.renderPaperSizeGrid();
+      AssimilisNotes.syncPageSetupButtons();
+      AssimilisNotes.updatePageSetupPreview();
+      modal.classList.add('active');
+    },
+
+    closePageSetupModal: () => {
+      const modal = document.getElementById('pageSetupModal');
+      if (modal) modal.classList.remove('active');
+    },
+
+    renderPaperSizeGrid: () => {
+      const grid = document.getElementById('paperSizeGrid');
+      if (!grid || !AssimilisNotes._draftSetup) return;
+      const draft = AssimilisNotes._draftSetup;
+
+      grid.innerHTML = Object.values(PAPER_SIZES).map(spec => `
+        <div class="paper-size-card ${draft.size === spec.id ? 'active' : ''}" data-paper-id="${spec.id}" onclick="AssimilisNotes.selectPaperSize('${spec.id}')">
+          <div class="paper-name">
+            <span>${spec.name}</span>
+            ${spec.id === 'cartridge' ? '<span style="font-size:10px;background:var(--accent-red);color:#fff;padding:1px 5px;border-radius:4px;">MAX</span>' : ''}
+          </div>
+          <div class="paper-dims">${spec.label} (${spec.w}×${spec.h}px)</div>
+          <div class="paper-desc">${spec.desc}</div>
+        </div>
+      `).join('');
+
+      const customSec = document.getElementById('customDimensionsSection');
+      if (customSec) {
+        customSec.style.display = draft.size === 'custom' ? 'flex' : 'none';
+      }
+    },
+
+    syncPageSetupButtons: () => {
+      const draft = AssimilisNotes._draftSetup;
+      if (!draft) return;
+      document.querySelectorAll('#setupOrientationGroup .setup-choice-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.orient === draft.orientation);
+      });
+      document.querySelectorAll('#setupMarginsGroup .setup-choice-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.margin === draft.margins);
+      });
+      document.querySelectorAll('#setupSurfaceGroup .setup-choice-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.surface === draft.surface);
+      });
+      document.querySelectorAll('#setupZoomGroup .setup-choice-btn').forEach(btn => {
+        btn.classList.toggle('active', String(btn.dataset.zoom) === String(draft.zoom));
+      });
+    },
+
+    selectPaperSize: (sizeId) => {
+      if (!AssimilisNotes._draftSetup || !PAPER_SIZES[sizeId]) return;
+      AssimilisNotes._draftSetup.size = sizeId;
+      AssimilisNotes.renderPaperSizeGrid();
+      AssimilisNotes.updatePageSetupPreview();
+    },
+
+    selectPageOrientation: (orient) => {
+      if (!AssimilisNotes._draftSetup) return;
+      AssimilisNotes._draftSetup.orientation = orient === 'landscape' ? 'landscape' : 'portrait';
+      AssimilisNotes.syncPageSetupButtons();
+      AssimilisNotes.updatePageSetupPreview();
+    },
+
+    selectPageMargin: (margin) => {
+      if (!AssimilisNotes._draftSetup) return;
+      AssimilisNotes._draftSetup.margins = margin;
+      AssimilisNotes.syncPageSetupButtons();
+      AssimilisNotes.updatePageSetupPreview();
+    },
+
+    selectPageSurface: (surface) => {
+      if (!AssimilisNotes._draftSetup) return;
+      AssimilisNotes._draftSetup.surface = surface;
+      AssimilisNotes.syncPageSetupButtons();
+      AssimilisNotes.updatePageSetupPreview();
+    },
+
+    selectPageZoomModal: (zoomVal) => {
+      if (!AssimilisNotes._draftSetup) return;
+      AssimilisNotes._draftSetup.zoom = zoomVal;
+      AssimilisNotes.syncPageSetupButtons();
+      AssimilisNotes.updatePageSetupPreview();
+    },
+
+    updatePageSetupPreview: () => {
+      const draft = AssimilisNotes._draftSetup;
+      if (!draft) return;
+      const wInput = document.getElementById('customPageWidthInput');
+      const hInput = document.getElementById('customPageHeightInput');
+      if (wInput) draft.customW = Math.max(360, Math.min(6000, parseInt(wInput.value, 10) || 1200));
+      if (hInput) draft.customH = Math.max(480, Math.min(8000, parseInt(hInput.value, 10) || 1600));
+
+      const { spec, effW, effH } = getEffectivePageDimensions(draft);
+      const sheet = document.getElementById('pageSetupPreviewSheet');
+      const dimText = document.getElementById('pageSetupPreviewDimText');
+      const title = document.getElementById('pageSetupPreviewTitle');
+      const desc = document.getElementById('pageSetupPreviewDesc');
+
+      if (sheet) {
+        const ratio = effW / effH;
+        if (ratio >= 1) {
+          sheet.style.width = '64px';
+          sheet.style.height = Math.round(64 / ratio) + 'px';
+        } else {
+          sheet.style.height = '64px';
+          sheet.style.width = Math.round(64 * ratio) + 'px';
+        }
+      }
+      if (dimText) dimText.textContent = draft.size === 'custom' ? `${effW}×${effH}` : spec.label;
+      if (title) title.textContent = `${spec.name} (${draft.orientation === 'landscape' ? 'Landscape' : 'Portrait'}) — ${draft.surface} surface`;
+      if (desc) desc.textContent = `Dimensions: ${effW} × ${effH} px • Margins: ${draft.margins} • Zoom: ${draft.zoom === 'fit' ? 'Auto-Fit Screen' : draft.zoom + '%'}`;
+    },
+
+    savePageSetup: (applyToSection = false) => {
+      const draft = AssimilisNotes._draftSetup;
+      if (!draft) return;
+      const pageData = state.pagesData[state.currentPageId];
+      if (pageData) {
+        pageData.pageSetup = { ...draft };
+      }
+      if (applyToSection) {
+        const currentLib = state.libraries.find(l => l.id === state.currentLibraryId);
+        const book = currentLib?.books.find(b => b.id === state.currentBookId);
+        const sec = book?.sections.find(s => s.id === state.currentSectionId);
+        (sec?.pages || []).forEach(p => {
+          if (state.pagesData[p.id]) {
+            state.pagesData[p.id].pageSetup = { ...draft };
+          }
+        });
+      }
+      persistState();
+      renderPagesList();
+      renderCurrentPage();
+      AssimilisNotes.closePageSetupModal();
+      const spec = PAPER_SIZES[draft.size] || PAPER_SIZES.letter;
+      AssimilisNotes.showToast(`Saved Page Setup: ${spec.name} (${draft.orientation})${applyToSection ? ' for entire section' : ''}`);
+    },
+
+    setPageZoom: (zoomVal) => {
+      const pageData = state.pagesData[state.currentPageId];
+      if (!pageData) return;
+      const setup = getPageSetup(pageData);
+      setup.zoom = zoomVal;
+      pageData.pageSetup = setup;
+      persistState();
+      renderCurrentPage();
+      AssimilisNotes.showToast(`Page Zoom: ${zoomVal === 'fit' ? 'Auto-Fit to Screen' : zoomVal + '%'}`);
     },
 
     // ── AI COPILOT & STUDY PLANNER ───────────────────────────────────────────
@@ -3905,8 +4638,6 @@
     }
   };
 
-})();
-
   // ── GLOBAL ASSIMILIS PROMPT LANGUAGE INTERPRETER (prompt(...);) ───────────
   window.AssimilisPrompt = {
     submit: (raw) => {
@@ -4035,6 +4766,24 @@
           else AssimilisNotes.setMode('page');
           break;
 
+        case 'setup':
+        case 'paper':
+          if (args && PAPER_SIZES[args.toLowerCase()]) {
+            const pData = state.pagesData[state.currentPageId];
+            if (pData) {
+              const s = getPageSetup(pData);
+              s.size = args.toLowerCase();
+              pData.pageSetup = s;
+              persistState();
+              renderPagesList();
+              renderCurrentPage();
+              AssimilisNotes.showToast('Page size set to ' + PAPER_SIZES[s.size].name);
+            }
+          } else {
+            AssimilisNotes.openPageSetupModal();
+          }
+          break;
+
         case 'help':
           AssimilisNotes.showToast('Commands: prompt(graph), prompt(math), prompt(matrix), prompt(plot3d), prompt(code), prompt(table), prompt(gate, "AND"), prompt(decision), prompt(eval)');
           break;
@@ -4044,3 +4793,5 @@
       }
     }
   };
+
+})();

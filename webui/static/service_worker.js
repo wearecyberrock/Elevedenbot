@@ -1,16 +1,16 @@
-// Assimilis Notes PWA Service Worker (v2.5.1)
+// Assimilis Notes PWA Service Worker (v2.6.0)
 // Network-First strategy with Cache Fallback for instant updates and offline support
 
-const CACHE_NAME = 'assimilis-notes-v2.5.1';
+const CACHE_NAME = 'assimilis-notes-v2.6.0';
 
 const PRECACHE_ASSETS = [
   './',
   'notes.html',
-  'notes.html?v=2.5.1',
+  'notes.html?v=2.6.0',
   'assimilis-notes.css',
-  'assimilis-notes.css?v=2.5.1',
+  'assimilis-notes.css?v=2.6.0',
   'assimilis-notes.js',
-  'assimilis-notes.js?v=2.5.1',
+  'assimilis-notes.js?v=2.6.0',
   'favicon.svg',
   'vendor/katex/0.16.22/katex.min.css',
   'vendor/katex/0.16.22/katex.min.js',
@@ -22,10 +22,14 @@ const PRECACHE_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      console.log('[ServiceWorker] Pre-caching Assimilis Notes v2.5.1 assets');
-      return cache.addAll(PRECACHE_ASSETS).catch((err) => {
-        console.warn('[ServiceWorker] Some pre-cache assets skipped:', err);
-      });
+      console.log('[ServiceWorker] Pre-caching Assimilis Notes v2.6.0 assets');
+      return Promise.all(
+        PRECACHE_ASSETS.map((asset) =>
+          cache.add(asset).catch((err) => {
+            console.warn('[ServiceWorker] Some pre-cache assets skipped:', asset, err);
+          })
+        )
+      );
     }).then(() => self.skipWaiting())
   );
 });
@@ -47,9 +51,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
 
-  // Network-First with Cache Fallback
+  // Network-First with Cache Fallback (including ignoreSearch so versioned queries always hit cache offline)
   event.respondWith(
     fetch(event.request)
       .then((networkResponse) => {
