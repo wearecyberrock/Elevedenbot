@@ -1,7 +1,7 @@
-// Assimilis Notes PWA Service Worker (v2.6.0)
+// Assimilis Notes PWA Service Worker (v2.6.1)
 // Network-First strategy with Cache Fallback for instant updates and offline support
 
-const CACHE_NAME = 'assimilis-notes-v2.6.0';
+const CACHE_NAME = 'assimilis-notes-v2.6.1';
 
 const PRECACHE_ASSETS = [
   './',
@@ -22,7 +22,7 @@ const PRECACHE_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      console.log('[ServiceWorker] Pre-caching Assimilis Notes v2.6.0 assets');
+      console.log('[ServiceWorker] Pre-caching Assimilis Notes v2.6.1 assets');
       return Promise.all(
         PRECACHE_ASSETS.map((asset) =>
           cache.add(asset).catch((err) => {

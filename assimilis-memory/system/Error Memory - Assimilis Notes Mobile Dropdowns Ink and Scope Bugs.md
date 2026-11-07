@@ -87,3 +87,22 @@ On mobile portrait ($390\times 844$) and landscape ($844\times 390$) viewports‚Ä
 - **Headless Chrome CDP Verification (`verify_notes_v2_6_0.cjs`):**
   - Desktop ($1440\times 900$), Mobile Portrait ($390\times 844$), and Mobile Landscape ($844\times 390$) tested end-to-end with **0 runtime errors**.
   - Verified fixed dropdown bounds (`position: 'fixed', fullyInViewport: true`), continuous multi-point Bezier ink paths (`firstPathLength: 862px, persistedStrokesCount: 2`), and independent per-page Cartridge Paper ($2112\text{px}$) vs A4 ($794\text{px}$) dimensions.
+
+
+---
+
+## 5. Incident #8: Appearance Settings (Theme, Skin & Font Size) Had Zero Visual Effect
+
+* **Symptom:** Changing **Theme** (`Light` / `Dark` / `System`), **Skin** (`Poseidon`, `Catppuccin`, `Graphite`, `Codex`, `Terracotta`, `Neon`, etc.), or **Font Size** in **Assimilis WebUI Settings -> Appearance** (or switching Paper Surface / Appearance in **Assimilis Notes**) left the UI looking identical.
+* **Why It Happened (3 Compounding Root Causes):**
+  1. **Global `:root !important` Lock in `assimilis-redeye.css`:**
+     - `index.html` loads `static/assimilis-redeye.css` globally. Line 5 declared `:root, .as-chappa, ...` with `!important` on all 25 core CSS variables (`--bg: #07040a !important`, `--sidebar: #0c0609 !important`, `--surface: #12070b !important`, `--text: #ece4e6 !important`, `--accent: #ff1f3d !important`, etc.), plus `:root { font-size: 13px; }` on line 65.
+     - Because `:root` had `!important`, every theme class (`.dark` / `:not(.dark)`), `[data-skin="..."]` selector, and `[data-font-size="..."]` rule in `style.css` was completely overridden.
+  2. **Unscoped `:root.dark` / `:root:not(.dark)` in `assimilis.css`:**
+     - `assimilis.css` loads after `style.css` and defined `:root, :root.dark` and `:root:not(.dark)` without `:not([data-skin])`, overriding light-mode skins and keeping `--as-red` and dark surfaces locked on accent skins (`poseidon`, `sisyphus`, `charizard`, `slate`, `mono`, `ares`).
+  3. **Lack of `hermes-theme` / `hermes-skin` Sync & Hardcoded `#0d060a` Grid Background in `assimilis-notes.css`:**
+     - `notes.html` did not read `hermes-theme`, `hermes-skin`, or `hermes-font-size` from `localStorage`, `.page-document.surface-grid` had a hardcoded dark `background-color: #0d060a`, and `#infiniteCanvasViewport` did not receive `.surface-${setup.surface}` classes.
+* **Permanent Fix (`v2.6.1`):**
+  - Scoped `assimilis-redeye.css` strictly to `.as-chappa` containers (zero `:root` rules).
+  - Scoped default Assimilis palettes in `assimilis.css` to `:not([data-skin])`, `[data-skin="default"]`, and `[data-skin="assimilis"]`, mapped `--as-red: var(--accent)`, and added full surface palettes for `poseidon`, `sisyphus`, `charizard`, `slate`, `mono`, and `ares`.
+  - Synced `notes.html`, `assimilis-notes.css`, and `assimilis-notes.js` (`v2.6.1`) with `hermes-theme`, `hermes-skin`, and `hermes-font-size`, added interactive Theme & Skin selectors inside `üìê Page Setup`, and applied `.surface-*` classes to both `.page-document` and `#infiniteCanvasViewport`.

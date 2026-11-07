@@ -603,6 +603,12 @@
       if (pc) pc.classList.add('collapsed');
       AssimilisNotes.fitInfiniteCanvasNodes(false);
     }
+    AssimilisNotes.applyAppearanceFromStorage();
+    window.addEventListener('storage', (e) => {
+      if (!e.key || e.key.startsWith('hermes-')) {
+        AssimilisNotes.applyAppearanceFromStorage();
+      }
+    });
     window.addEventListener('resize', () => {
       if (state.mode === 'page') renderCurrentPage();
       AssimilisNotes.syncMobileBackdrop();
@@ -813,6 +819,13 @@
     const scaleStyle = scale !== 1.0
       ? `zoom: ${scale};`
       : '';
+
+    // Sync active page surface texture onto Infinite Canvas viewport as well
+    const infVp = document.getElementById('infiniteCanvasViewport');
+    if (infVp) {
+      ['plain', 'ruled', 'grid', 'dots', 'blueprint', 'cartridge-ivory'].forEach(s => infVp.classList.remove('surface-' + s));
+      infVp.classList.add('surface-' + (setup.surface || 'plain'));
+    }
 
     mainDocEl.innerHTML = `
       <div class="page-document surface-${setup.surface} margin-${setup.margins}" id="activeDocument"
@@ -4053,6 +4066,14 @@
       document.querySelectorAll('#setupZoomGroup .setup-choice-btn').forEach(btn => {
         btn.classList.toggle('active', String(btn.dataset.zoom) === String(draft.zoom));
       });
+      const curTheme = (localStorage.getItem('hermes-theme') || 'dark').toLowerCase();
+      const curSkin = (localStorage.getItem('hermes-skin') || 'default').toLowerCase();
+      document.querySelectorAll('#setupThemeGroup .setup-choice-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.themeVal === curTheme);
+      });
+      document.querySelectorAll('#setupSkinGroup .setup-choice-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.skinVal === curSkin);
+      });
     },
 
     selectPaperSize: (sizeId) => {
@@ -4081,6 +4102,14 @@
       AssimilisNotes._draftSetup.surface = surface;
       AssimilisNotes.syncPageSetupButtons();
       AssimilisNotes.updatePageSetupPreview();
+      const docEl = document.getElementById('activeDocument');
+      const infVp = document.getElementById('infiniteCanvasViewport');
+      ['plain', 'ruled', 'grid', 'dots', 'blueprint', 'cartridge-ivory'].forEach(s => {
+        if (docEl) docEl.classList.remove('surface-' + s);
+        if (infVp) infVp.classList.remove('surface-' + s);
+      });
+      if (docEl) docEl.classList.add('surface-' + surface);
+      if (infVp) infVp.classList.add('surface-' + surface);
     },
 
     selectPageZoomModal: (zoomVal) => {
@@ -4142,6 +4171,45 @@
       AssimilisNotes.closePageSetupModal();
       const spec = PAPER_SIZES[draft.size] || PAPER_SIZES.letter;
       AssimilisNotes.showToast(`Saved Page Setup: ${spec.name} (${draft.orientation})${applyToSection ? ' for entire section' : ''}`);
+    },
+
+    applyAppearanceFromStorage: () => {
+      try {
+        const t = (localStorage.getItem('hermes-theme') || 'dark').toLowerCase();
+        const s = (localStorage.getItem('hermes-skin') || 'default').toLowerCase();
+        const fs = localStorage.getItem('hermes-font-size') || 'default';
+        const effT = t === 'system'
+          ? (window.matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light')
+          : t;
+        document.documentElement.dataset.theme = effT;
+        document.documentElement.classList.toggle('dark', effT === 'dark');
+        if (s && s !== 'default') {
+          document.documentElement.dataset.skin = s;
+        } else {
+          delete document.documentElement.dataset.skin;
+        }
+        if (fs && fs !== 'default') {
+          document.documentElement.dataset.fontSize = fs;
+        } else {
+          delete document.documentElement.dataset.fontSize;
+        }
+      } catch (e) {}
+    },
+
+    setWorkspaceTheme: (themeVal) => {
+      const clean = ['light', 'dark', 'system'].includes(themeVal) ? themeVal : 'dark';
+      localStorage.setItem('hermes-theme', clean);
+      AssimilisNotes.applyAppearanceFromStorage();
+      AssimilisNotes.syncPageSetupButtons();
+      AssimilisNotes.showToast('Theme updated: ' + clean.toUpperCase());
+    },
+
+    setWorkspaceSkin: (skinVal) => {
+      const clean = (skinVal || 'default').toLowerCase();
+      localStorage.setItem('hermes-skin', clean);
+      AssimilisNotes.applyAppearanceFromStorage();
+      AssimilisNotes.syncPageSetupButtons();
+      AssimilisNotes.showToast('Skin updated: ' + clean.toUpperCase());
     },
 
     setPageZoom: (zoomVal) => {

@@ -2,7 +2,7 @@
 /* ════════════════════════════════════════════════════════════════════════
    ASSIMILIS GOD'S RED EYE — CRIMSON CYBER SYSTEM TOKENS
    ════════════════════════════════════════════════════════════════════════ */
-:root, .as-chappa, .as-chappa-inside, .as-chappa-detail, .as-chappa-workspace-view, .cw-workspace {
+.as-chappa, .as-chappa-inside, .as-chappa-detail, .as-chappa-workspace-view, .cw-workspace {
   --bg: #07040a !important;
   --sidebar: #0c0609 !important;
   --border: #3a1a22 !important;
@@ -62,49 +62,10 @@
        ════════════════════════════════════════════════════════════════════════ */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-    :root {
-      --bg: #07040a;
-      --sidebar: #0c0609;
-      --border: #3a1a22;
-      --border2: #5a2632;
-      --border-subtle: #26121a;
-      --surface: #12070b;
-      --surface-subtle: #180910;
-      --surface-subtle-hover: #22101a;
-      --text: #ece4e6;
-      --muted: #a39aa6;
-      --text-dim: #736c77;
-      --accent: #ff1f3d;
-      --accent-hover: #ff4a62;
-      --accent-bg: rgba(255, 31, 61, 0.12);
-      --accent-bg-strong: rgba(255, 31, 61, 0.22);
-      --accent-text: #ff4a62;
-      --strong: #ffffff;
-      --code-bg: #0b0508;
-      --input-bg: #12070b;
-      --success: #2ecc71;
-      --warning: #f1c40f;
-      --error: #ff4a62;
-      --blue: #19d3f2;
-      --cyan: #38c6f4;
-      --cw-tools-width: 270px;
-      --cw-chat-width: 350px;
-      --cw-terminal: #0b0508;
-      --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
-      --font-mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
-      font-family: var(--font-ui);
-      font-size: 13px;
-      line-height: 1.5;
-      color: var(--text);
-      background: var(--bg);
+    .as-chappa {
     }
 
-    html, body {
-      height: 100%;
-      width: 100%;
-      overflow: hidden;
-      background: var(--bg);
-      color: var(--text);
+    .as-chappa {
     }
 
     button, input, select, textarea {

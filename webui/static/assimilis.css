@@ -8,9 +8,8 @@
 
 /* ── Assimilis palette: near-black base, Assimilis red primary, cyan channel-split secondary.
    Design ref: Elevedenbot glitch-reveal-video (@83750d96); layout principles: Stylekit (AnxForever, MIT). ── */
-:root,
-:root.dark,
-:root[data-skin="assimilis"],
+:root.dark:not([data-skin]),
+:root.dark[data-skin="default"],
 :root.dark[data-skin="assimilis"] {
   --bg: #07040a;
   --sidebar: #0c0609;
@@ -58,9 +57,10 @@
   --font-conversation: var(--font-ui);
 }
 
-/* ── Light mode: same identity, red accent on paper ── */
-:root:not(.dark),
-:root[data-theme="light"]:not(.dark) {
+/* ── Light mode (Default / Assimilis skin): red accent on paper ── */
+:root:not(.dark):not([data-skin]),
+:root:not(.dark)[data-skin="default"],
+:root:not(.dark)[data-skin="assimilis"] {
   --bg: #fbf8f8; --sidebar: #f4eeef; --surface: #ffffff; --surface-subtle: #f4eeef; --surface-subtle-hover: #ebe2e4;
   --border: #e0d3d6; --border2: #c9b6bb; --border-subtle: #ebe2e4; --border-muted: #e0d3d6;
   --text: #1a0d11; --strong: #07040a; --muted: #6d5e63; --em: #3d2c31;
@@ -70,6 +70,51 @@
   --focus-ring: rgba(209,15,44,0.3); --focus-glow: rgba(209,15,44,0.1);
   --user-bubble-bg: #f4e4e7; --user-bubble-border: #e0c6cc; --user-bubble-text: #1a0d11;
   --as-red: #d10f2c; --as-cyan: #0a8fa6;
+}
+
+/* ── Dynamic brand accent mapping for all non-default skins ── */
+:root[data-skin]:not([data-skin="default"]):not([data-skin="assimilis"]) {
+  --as-red: var(--accent);
+  --as-cyan: var(--blue, #19d3f2);
+}
+
+/* ── Complete surface + accent palettes for accent skins (Poseidon, Sisyphus, Charizard, Slate, Mono, Ares) ── */
+:root.dark[data-skin="poseidon"] {
+  --bg: #07131f; --sidebar: #091929; --surface: #0d2238; --surface-subtle: #112a45; --surface-subtle-hover: #163656;
+  --border: #1e3f63; --border2: #2b5787; --border-subtle: #152f4a; --border-muted: #1b3959;
+  --text: #e2f1ff; --strong: #ffffff; --muted: #8cb2d9; --em: #b8d8f8;
+  --topbar-bg: rgba(9, 25, 41, 0.96); --main-bg: #07131f; --input-bg: #0d2238;
+  --user-bubble-bg: #102a45; --user-bubble-border: #25507d; --user-bubble-text: #e2f1ff;
+}
+:root:not(.dark)[data-skin="poseidon"] {
+  --bg: #f0f7ff; --sidebar: #e3f0fc; --surface: #ffffff; --surface-subtle: #e8f3fe; --surface-subtle-hover: #d8eafc;
+  --border: #bfd9f2; --border2: #96c0e8; --text: #0b2239; --strong: #041221; --muted: #4b6b8a;
+  --topbar-bg: rgba(240, 247, 255, 0.96); --main-bg: #f0f7ff; --input-bg: #ffffff;
+}
+:root.dark[data-skin="sisyphus"] {
+  --bg: #120d1d; --sidebar: #181126; --surface: #211833; --surface-subtle: #281d3d; --surface-subtle-hover: #32244b;
+  --border: #3d2c5e; --border2: #553d82; --text: #ede6f9; --strong: #ffffff; --muted: #a594c4;
+  --topbar-bg: rgba(24, 17, 38, 0.96); --main-bg: #120d1d; --input-bg: #211833;
+}
+:root.dark[data-skin="charizard"] {
+  --bg: #160c08; --sidebar: #1f110b; --surface: #29170f; --surface-subtle: #331d13; --surface-subtle-hover: #402418;
+  --border: #4d2c1e; --border2: #6e3f2b; --text: #f9ebe5; --strong: #ffffff; --muted: #c29987;
+  --topbar-bg: rgba(31, 17, 11, 0.96); --main-bg: #160c08; --input-bg: #29170f;
+}
+:root.dark[data-skin="slate"] {
+  --bg: #0f141c; --sidebar: #141b26; --surface: #1b2432; --surface-subtle: #212c3d; --surface-subtle-hover: #29374c;
+  --border: #2e3d52; --border2: #415570; --text: #e3e8f0; --strong: #ffffff; --muted: #94a3b8;
+  --topbar-bg: rgba(20, 27, 38, 0.96); --main-bg: #0f141c; --input-bg: #1b2432;
+}
+:root.dark[data-skin="mono"] {
+  --bg: #0a0a0a; --sidebar: #111111; --surface: #171717; --surface-subtle: #1f1f1f; --surface-subtle-hover: #292929;
+  --border: #2e2e2e; --border2: #454545; --text: #e5e5e5; --strong: #ffffff; --muted: #999999;
+  --topbar-bg: rgba(17, 17, 17, 0.96); --main-bg: #0a0a0a; --input-bg: #171717;
+}
+:root.dark[data-skin="ares"] {
+  --bg: #110708; --sidebar: #18090b; --surface: #220d10; --surface-subtle: #2b1115; --surface-subtle-hover: #36151a;
+  --border: #471c22; --border2: #692932; --text: #f5e6e8; --strong: #ffffff; --muted: #b89499;
+  --topbar-bg: rgba(24, 9, 11, 0.96); --main-bg: #110708; --input-bg: #220d10;
 }
 
 /* ── Product Title & Submark ── */

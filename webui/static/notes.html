@@ -22,8 +22,23 @@
   <!-- KaTeX for high-fidelity offline mathematics -->
   <link rel="stylesheet" href="vendor/katex/0.16.22/katex.min.css">
   <script src="vendor/katex/0.16.22/katex.min.js"></script>
+  <script>/* ASSIMILIS_NOTES_THEME_BOOT */
+    (function(){
+      try {
+        var t = (localStorage.getItem('hermes-theme') || 'dark').toLowerCase();
+        var s = (localStorage.getItem('hermes-skin') || 'default').toLowerCase();
+        var fs = localStorage.getItem('hermes-font-size') || 'default';
+        var effT = t === 'system' ? (window.matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light') : t;
+        document.documentElement.dataset.theme = effT;
+        document.documentElement.classList.toggle('dark', effT === 'dark');
+        if (s && s !== 'default') document.documentElement.dataset.skin = s;
+        else delete document.documentElement.dataset.skin;
+        if (fs && fs !== 'default') document.documentElement.dataset.fontSize = fs;
+      } catch (e) {}
+    })();
+  </script>
   <!-- Master Stylesheet -->
-  <link rel="stylesheet" href="assimilis-notes.css?v=2.6.0">
+  <link rel="stylesheet" href="assimilis-notes.css?v=2.6.1">
 </head>
 <body>
   <div id="app">
@@ -683,6 +698,30 @@
           <button class="sidebar-collapse-btn" onclick="AssimilisNotes.closePageSetupModal()">✕</button>
         </div>
         <div class="page-setup-modal-body">
+          <!-- 0. WORKSPACE APPEARANCE (THEME & SKIN PALETTE — Synced with Assimilis Settings) -->
+          <div class="setup-controls-row" style="padding-bottom:10px;border-bottom:1px solid var(--border-subtle);">
+            <div class="setup-col">
+              <div class="setup-section-title">🎨 Workspace Theme Mode</div>
+              <div class="setup-pill-group" id="setupThemeGroup">
+                <button type="button" class="setup-choice-btn" data-theme-val="dark" onclick="AssimilisNotes.setWorkspaceTheme('dark')">🌙 Dark</button>
+                <button type="button" class="setup-choice-btn" data-theme-val="light" onclick="AssimilisNotes.setWorkspaceTheme('light')">☀️ Light Paper</button>
+                <button type="button" class="setup-choice-btn" data-theme-val="system" onclick="AssimilisNotes.setWorkspaceTheme('system')">💻 System</button>
+              </div>
+            </div>
+            <div class="setup-col">
+              <div class="setup-section-title">🎭 Color Skin Palette</div>
+              <div class="setup-pill-group" id="setupSkinGroup">
+                <button type="button" class="setup-choice-btn" data-skin-val="default" onclick="AssimilisNotes.setWorkspaceSkin('default')">🔴 Crimson</button>
+                <button type="button" class="setup-choice-btn" data-skin-val="poseidon" onclick="AssimilisNotes.setWorkspaceSkin('poseidon')">🌊 Poseidon</button>
+                <button type="button" class="setup-choice-btn" data-skin-val="catppuccin" onclick="AssimilisNotes.setWorkspaceSkin('catppuccin')">🐱 Catppuccin</button>
+                <button type="button" class="setup-choice-btn" data-skin-val="graphite" onclick="AssimilisNotes.setWorkspaceSkin('graphite')">🪨 Graphite</button>
+                <button type="button" class="setup-choice-btn" data-skin-val="codex" onclick="AssimilisNotes.setWorkspaceSkin('codex')">🌿 Codex</button>
+                <button type="button" class="setup-choice-btn" data-skin-val="terracotta" onclick="AssimilisNotes.setWorkspaceSkin('terracotta')">🏺 Terracotta</button>
+                <button type="button" class="setup-choice-btn" data-skin-val="neon" onclick="AssimilisNotes.setWorkspaceSkin('neon')">⚡ Neon</button>
+              </div>
+            </div>
+          </div>
+
           <!-- PAPER SIZE GRID (1 Letter all the way up to Cartridge Paper & Architectural Poster) -->
           <div class="setup-section">
             <div class="setup-section-title">1. Paper Size Preset (Per-Page Individual Dimension)</div>
@@ -797,6 +836,6 @@
   </script>
 
   <!-- ASSIMILIS NOTES MASTER LOGIC -->
-  <script src="assimilis-notes.js?v=2.6.0"></script>
+  <script src="assimilis-notes.js?v=2.6.1"></script>
 </body>
 </html>
