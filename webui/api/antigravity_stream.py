@@ -391,6 +391,7 @@ def _run_antigravity_streaming(
         proc.stdin.close()
 
         full_assistant_text = []
+        full_reasoning_text = []
         usage = {
             "input_tokens": 0,
             "output_tokens": 0,
@@ -398,6 +399,51 @@ def _run_antigravity_streaming(
             "total_tokens": 0,
         }
         output_tokens_count = 0
+
+        conv_id_holder = [None]
+        transcript_stop = threading.Event()
+
+        def _transcript_watcher():
+            for _ in range(120):
+                if conv_id_holder[0] or transcript_stop.is_set():
+                    break
+                time.sleep(0.05)
+            cid = conv_id_holder[0]
+            if not cid:
+                return
+
+            t_file = Path.home() / ".gemini" / "antigravity-cli" / "brain" / cid / ".system_generated" / "logs" / "transcript.jsonl"
+            seen_steps = set()
+            while not transcript_stop.is_set():
+                if t_file.exists():
+                    try:
+                        with open(t_file, "r", encoding="utf-8") as tf:
+                            for tline in tf:
+                                if transcript_stop.is_set():
+                                    break
+                                tline = tline.strip()
+                                if not tline:
+                                    continue
+                                try:
+                                    tdata = json.loads(tline)
+                                    s_idx = tdata.get("step_index")
+                                    if s_idx is not None and s_idx not in seen_steps:
+                                        seen_steps.add(s_idx)
+                                        th = tdata.get("thinking")
+                                        if th:
+                                            th_str = str(th).strip() + "\n\n"
+                                            full_reasoning_text.append(th_str)
+                                            if stream_id in STREAM_REASONING_TEXT:
+                                                STREAM_REASONING_TEXT[stream_id] += th_str
+                                            put("reasoning", {"text": th_str})
+                                except Exception:
+                                    pass
+                    except Exception:
+                        pass
+                time.sleep(0.2)
+
+        watcher_thread = threading.Thread(target=_transcript_watcher, daemon=True)
+        watcher_thread.start()
 
         # Read stdout line by line
         for line in proc.stdout:
@@ -412,7 +458,9 @@ def _run_antigravity_streaming(
                 continue
 
             event_type = data.get("event")
-            if event_type == "step_update":
+            if event_type == "init":
+                conv_id_holder[0] = data.get("conversation_id")
+            elif event_type == "step_update":
                 step = data.get("step_update", {})
                 step_type = step.get("step_type")
                 if step_type == "agent_response":
@@ -430,11 +478,37 @@ def _run_antigravity_streaming(
                 elif step_type == "tool":
                     tool_info = step.get("tool_info", {})
                     tool_name = tool_info.get("name") or step.get("tool_name", "tool")
-                    put("tool_progress", {
-                        "label": f"Tool: {tool_name}",
-                        "tool": tool_name,
-                        "state": step.get("state"),
-                    })
+                    step_idx = step.get("step_index", 0)
+                    tool_id = f"call_{step_idx}_{tool_name}"
+                    tool_state = step.get("state")
+                    tool_params = tool_info.get("parameters") or {}
+                    if tool_state == "ACTIVE":
+                        with STREAMS_LOCK:
+                            if stream_id in STREAM_LIVE_TOOL_CALLS:
+                                STREAM_LIVE_TOOL_CALLS[stream_id].append({
+                                    "name": tool_name,
+                                    "args": tool_params if isinstance(tool_params, dict) else {},
+                                    "done": False,
+                                    "tid": tool_id,
+                                })
+                        put("tool", {
+                            "event_type": "tool.started",
+                            "name": tool_name,
+                            "preview": f"Running {tool_name}...",
+                            "args": tool_params if isinstance(tool_params, dict) else {},
+                            "tid": tool_id,
+                        })
+                    elif tool_state == "DONE":
+                        with STREAMS_LOCK:
+                            if stream_id in STREAM_LIVE_TOOL_CALLS:
+                                for tc in STREAM_LIVE_TOOL_CALLS[stream_id]:
+                                    if tc.get("tid") == tool_id:
+                                        tc["done"] = True
+                        put("tool_complete", {
+                            "name": tool_name,
+                            "tid": tool_id,
+                            "output": step.get("tool_result") or "Completed.",
+                        })
             elif event_type == "result":
                 res = data.get("result", {})
                 raw_usage = res.get("usage", {})
@@ -448,6 +522,7 @@ def _run_antigravity_streaming(
                     full_assistant_text.append(final_resp)
                     put("token", {"text": final_resp})
 
+        transcript_stop.set()
         proc.wait(timeout=10)
         stderr_out = ""
         try:
@@ -502,6 +577,8 @@ def _run_antigravity_streaming(
                         "model": target_model,
                         "provider": "antigravity",
                     }
+                    if full_reasoning_text:
+                        assistant_msg["reasoning_content"] = "".join(full_reasoning_text).strip()
                     if not getattr(s, "messages", None):
                         s.messages = []
 
