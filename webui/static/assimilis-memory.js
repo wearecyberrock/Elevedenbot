@@ -12,7 +12,7 @@
   const nav=node('nav',null,'as-memory-tabs');nav.setAttribute('aria-label','Assimilis Memory sections');
   const body=node('section',null,'as-memory-body'),notice=node('p',null,'as-memory-status');notice.setAttribute('role','status');
   const state={pop,session:captured,anchor:anchor||document.activeElement,timer:null};current=state;
-  const alive=()=>current===state&&getSession()===captured&&getSession()?.session_id===capturedId;
+  const alive=()=>current===state&&getSession()===captured&&(getSession()?.session_id||null)===capturedId;
   async function native(panel){
    if(!alive()){close();return;}
    if(!['memory','kanban','todos','tasks'].includes(panel))return;
