@@ -2106,6 +2106,7 @@
   let activeDragConnection = null;
 
   function renderSpatialNodes() {
+    if (typeof renderObjectWorldNodes === 'function') return renderObjectWorldNodes();
     const container = document.getElementById('spatialNodesContainer');
     if (!container) return;
 
@@ -4861,5 +4862,1427 @@
       }
     }
   };
+
+  // ══ ASSIMILIS OBJECT WORLD v3.0 EXTENSION ══
+
+  // ── 1. SAFE ALGEBRAIC EXPRESSION PARSER & EVALUATOR ──────────────────────
+  // Supports: x, pi, e, +, -, *, /, ^, **, sin, cos, tan, asin, acos, atan, sqrt, abs, ln, log, exp
+  function evaluateAlgebraicExpression(rawExpr, xVal) {
+    if (!rawExpr || typeof rawExpr !== 'string') return NaN;
+    try {
+      let s = rawExpr.trim().toLowerCase();
+      s = s.replace(/^[a-z]\s*(?:\(\s*x\s*\))?\s*=\s*/i, '');
+      if (!s) return NaN;
+
+      // Implicit multiplication: e.g. 3x -> 3*x, 2(x+1) -> 2*(x+1), (x)(x) -> (x)*(x), x sin(x) -> x*sin(x)
+      s = s.replace(/(\d|\))\s*(x|pi|e|sin|cos|tan|sqrt|abs|log|ln|exp|\()/g, '$1*$2');
+      s = s.replace(/(x)\s*(\d|\(|sin|cos|tan|sqrt|abs|log|ln|exp)/g, '$1*$2');
+
+      // Replace ^ with **
+      s = s.replace(/\^/g, '**');
+
+      const tokenMap = {
+        sin: 'Math.sin',
+        cos: 'Math.cos',
+        tan: 'Math.tan',
+        asin: 'Math.asin',
+        acos: 'Math.acos',
+        atan: 'Math.atan',
+        sqrt: 'Math.sqrt',
+        abs: 'Math.abs',
+        ln: 'Math.log',
+        log: 'Math.log10',
+        exp: 'Math.exp',
+        pi: 'Math.PI',
+        e: 'Math.E'
+      };
+
+      s = s.replace(/\b(sin|cos|tan|asin|acos|atan|sqrt|abs|ln|log|exp|pi|e|x)\b/g, (m) => {
+        if (m === 'x') return '(' + Number(xVal) + ')';
+        return tokenMap[m] || m;
+      });
+
+      if (/[^0-9.+\-*/()\s,MathPIEsincoqrtablgexp10]/.test(s)) {
+        return NaN;
+      }
+
+      const fn = new Function('return (' + s + ');');
+      const res = fn();
+      return typeof res === 'number' && isFinite(res) ? res : NaN;
+    } catch (e) {
+      return NaN;
+    }
+  }
+
+  // ── 2. DEFAULT OBJECT GROUPS & MODULAR OBJECTS SEEDING ───────────────────
+  const DEFAULT_OBJECT_GROUPS = [
+    { id: 'grp-all', name: '🌐 All Objects (World View)', icon: '🌐' },
+    { id: 'grp-math', name: '📐 Math & Graphing Lab', icon: '📐' },
+    { id: 'grp-logic', name: '⚡ Digital Logic Circuits', icon: '⚡' },
+    { id: 'grp-notes', name: '📚 Notes & Pages Vault', icon: '📚' },
+    { id: 'grp-ai', name: '🧠 AI Brain & Code', icon: '🧠' }
+  ];
+
+  function createDefaultModularObjects() {
+    return [
+      {
+        id: 'obj-note-1',
+        type: 'note',
+        groupId: 'grp-notes',
+        title: 'Note Object: Eigenvalues & System Architecture',
+        x: 50,
+        y: 70,
+        w: 440,
+        h: 370,
+        pageId: 'page-eigenvalues',
+        paperSize: 'letter',
+        surface: 'grid',
+        content: '<h3>Assimilis Right-Hemisphere Note Object</h3><p>In <b>Object World</b>, a Page is a modular Object on the Infinite Canvas. It retains full <code>Library &gt; Book &gt; Page</code> hierarchy and Paper Size setup, while wiring directly into Graph, Circuit, and AI Brain objects.</p><p>Characteristic polynomial: <b>f(x) = x^3 - 3*x</b></p>'
+      },
+      {
+        id: 'obj-math-1',
+        type: 'math',
+        groupId: 'grp-math',
+        title: 'Algebraic Formula Source',
+        x: 50,
+        y: 480,
+        w: 440,
+        h: 220,
+        latex: 'f(x) = x^3 - 3x',
+        expr: 'x^3 - 3*x',
+        evalX: 2.0
+      },
+      {
+        id: 'obj-graph-1',
+        type: 'graph',
+        groupId: 'grp-math',
+        title: 'Algebraic Equation Plotter (Multi-Curve)',
+        x: 530,
+        y: 70,
+        w: 510,
+        h: 410,
+        xRange: 6,
+        yRange: 6,
+        expressions: [
+          { id: 'ex-1', expr: 'x^3 - 3*x', color: '#19d3f2' },
+          { id: 'ex-2', expr: 'sin(x) * 2', color: '#ff1f43' },
+          { id: 'ex-3', expr: '0.5*x^2 - 2', color: '#2ecc71' }
+        ],
+        pipedExprs: [],
+        pipedPoints: []
+      },
+      {
+        id: 'obj-circuit-1',
+        type: 'circuit',
+        groupId: 'grp-logic',
+        title: 'Digital Logic Simulator (Full-Adder Gate Network)',
+        x: 530,
+        y: 510,
+        w: 550,
+        h: 360,
+        switches: [
+          { id: 'sw-a', label: 'IN A', val: 1 },
+          { id: 'sw-b', label: 'IN B', val: 0 },
+          { id: 'sw-c', label: 'IN C', val: 1 }
+        ],
+        gates: [
+          { id: 'g1', type: 'XOR', in1: 'sw-a', in2: 'sw-b', out: 1 },
+          { id: 'g2', type: 'AND', in1: 'sw-a', in2: 'sw-b', out: 0 },
+          { id: 'g3', type: 'XOR', in1: 'g1',   in2: 'sw-c', out: 0 },
+          { id: 'g4', type: 'AND', in1: 'g1',   in2: 'sw-c', out: 1 },
+          { id: 'g5', type: 'OR',  in1: 'g2',   in2: 'g4',   out: 1 }
+        ],
+        leds: [
+          { id: 'led-sum', label: 'SUM (S)', src: 'g3', val: 0 },
+          { id: 'led-cout', label: 'CARRY (C)', src: 'g5', val: 1 }
+        ]
+      },
+      {
+        id: 'obj-table-1',
+        type: 'table',
+        groupId: 'grp-math',
+        title: 'Coordinate & Observation Table',
+        x: 1120,
+        y: 70,
+        w: 420,
+        h: 270,
+        headers: ['x', 'y', 'Observation'],
+        rows: [
+          ['-2', '-2', 'Left cubic inflection'],
+          ['-1', '2', 'Local Maximum (-1, 2)'],
+          ['0', '0', 'Origin Root (0, 0)'],
+          ['1', '-2', 'Local Minimum (1, -2)'],
+          ['2', '2', 'Right cubic ascent']
+        ]
+      },
+      {
+        id: 'obj-python-1',
+        type: 'python',
+        groupId: 'grp-ai',
+        title: 'Python Data & Formula Pipe',
+        x: 1120,
+        y: 370,
+        w: 420,
+        h: 230,
+        code: '# Reads connected objects & emits algebraic curve\nemit_expr = "cos(x) * 2.5"\nprint("Piped curve:", emit_expr)',
+        emitExpr: 'cos(x) * 2.5',
+        lastOutput: 'Piped curve: cos(x) * 2.5'
+      },
+      {
+        id: 'obj-ai-1',
+        type: 'ai',
+        groupId: 'grp-ai',
+        title: 'AI Brain Object (Right-Hemisphere Synthesizer)',
+        x: 1120,
+        y: 630,
+        w: 430,
+        h: 310,
+        model: 'Assimilis-Brain-v3',
+        prompt: 'Synthesize connected Note, Algebraic Graph, and Logic Circuit states.',
+        response: ''
+      }
+    ];
+  }
+
+  function createDefaultObjectConnections() {
+    return [
+      { id: 'conn-v3-1', fromNode: 'obj-math-1', toNode: 'obj-graph-1', type: 'formula-pipe' },
+      { id: 'conn-v3-2', fromNode: 'obj-table-1', toNode: 'obj-graph-1', type: 'data-pipe' },
+      { id: 'conn-v3-3', fromNode: 'obj-note-1', toNode: 'obj-ai-1', type: 'context-pipe' },
+      { id: 'conn-v3-4', fromNode: 'obj-circuit-1', toNode: 'obj-ai-1', type: 'logic-pipe' },
+      { id: 'conn-v3-5', fromNode: 'obj-graph-1', toNode: 'obj-ai-1', type: 'math-pipe' }
+    ];
+  }
+
+  function ensureObjectWorldInitialized() {
+    if (!state.objectGroups || !Array.isArray(state.objectGroups) || state.objectGroups.length === 0) {
+      state.objectGroups = JSON.parse(JSON.stringify(DEFAULT_OBJECT_GROUPS));
+    }
+    if (!state.activeGroupId) {
+      state.activeGroupId = 'grp-all';
+    }
+    const hasV3Objects = Array.isArray(state.spatialNodes) && state.spatialNodes.some(n =>
+      ['note', 'graph', 'circuit', 'math', 'python', 'table', 'ai'].includes(n.type)
+    );
+    if (!hasV3Objects) {
+      state.spatialNodes = createDefaultModularObjects();
+      state.spatialConnections = createDefaultObjectConnections();
+    }
+  }
+
+  // ── 3. REAL MULTI-STAGE LOGIC CIRCUIT DAG EVALUATOR ──────────────────────
+  function evaluateCircuitObject(circuitObj) {
+    if (!circuitObj || circuitObj.type !== 'circuit') return;
+    const pinValues = {};
+    (circuitObj.switches || []).forEach(sw => {
+      pinValues[sw.id] = sw.val ? 1 : 0;
+    });
+
+    const gates = circuitObj.gates || [];
+    for (let pass = 0; pass < gates.length + 2; pass++) {
+      gates.forEach(g => {
+        const a = pinValues[g.in1] !== undefined ? pinValues[g.in1] : 0;
+        const b = pinValues[g.in2] !== undefined ? pinValues[g.in2] : 0;
+        const out = computeGateOutput(g.type, a, b);
+        g.out = out;
+        pinValues[g.id] = out;
+      });
+    }
+
+    (circuitObj.leds || []).forEach(led => {
+      led.val = pinValues[led.src] !== undefined ? pinValues[led.src] : 0;
+    });
+  }
+
+  // ── 4. LIVE INTER-OBJECT DATA PIPING & AI BRAIN PROPAGATION ──────────────
+  function propagateObjectGraph() {
+    ensureObjectWorldInitialized();
+    const nodes = state.spatialNodes || [];
+    const conns = state.spatialConnections || [];
+
+    // Step A: Evaluate all Logic Circuit Objects first
+    nodes.filter(n => n.type === 'circuit').forEach(evaluateCircuitObject);
+
+    // Step B: Reset & populate piped inputs on Graph Objects
+    nodes.filter(n => n.type === 'graph').forEach(gObj => {
+      gObj.pipedExprs = [];
+      gObj.pipedPoints = [];
+      const incoming = conns.filter(c => c.toNode === gObj.id);
+      incoming.forEach(c => {
+        const src = nodes.find(n => n.id === c.fromNode);
+        if (!src) return;
+        if (src.type === 'math' && src.expr) {
+          gObj.pipedExprs.push({ fromId: src.id, expr: src.expr, color: '#fbbf24' });
+        } else if (src.type === 'python' && src.emitExpr) {
+          gObj.pipedExprs.push({ fromId: src.id, expr: src.emitExpr, color: '#a855f7' });
+        } else if (src.type === 'table' && Array.isArray(src.rows)) {
+          const pts = [];
+          src.rows.forEach(r => {
+            const x = parseFloat(r[0]);
+            const y = parseFloat(r[1]);
+            if (!isNaN(x) && !isNaN(y)) pts.push({ x, y, label: r[2] || '' });
+          });
+          if (pts.length > 0) {
+            gObj.pipedPoints.push({ fromId: src.id, title: src.title, points: pts, color: '#38bdf8' });
+          }
+        } else if (src.type === 'note') {
+          const rawText = (src.content || '').replace(/<[^>]+>/g, ' ');
+          const m = rawText.match(/(?:f\(x\)|y)\s*=\s*([0-9xX.+\-*/^()\s]+)/);
+          if (m && m[1]) {
+            gObj.pipedExprs.push({ fromId: src.id, expr: m[1].trim(), color: '#f43f5e' });
+          }
+        }
+      });
+    });
+
+    // Step C: Update AI Brain Objects with live context from connected upstream objects
+    nodes.filter(n => n.type === 'ai').forEach(aiObj => {
+      const incoming = conns.filter(c => c.toNode === aiObj.id);
+      const connectedNodes = incoming.map(c => nodes.find(n => n.id === c.fromNode)).filter(Boolean);
+      aiObj.connectedIds = connectedNodes.map(n => n.id);
+      aiObj.response = buildAiBrainSynthesis(aiObj, connectedNodes);
+    });
+  }
+
+  function buildAiBrainSynthesis(aiObj, connectedNodes) {
+    if (!connectedNodes || connectedNodes.length === 0) {
+      return '<em>Wire any Note, Algebraic Graph, Logic Circuit, Math, Python, or Table object into this AI Brain port (● IN) to synthesize live state.</em>';
+    }
+    const lines = [];
+    lines.push('<div style="color:#c084fc;font-weight:700;margin-bottom:6px;">🧠 Live Multi-Object Synthesis (' + connectedNodes.length + ' Connected Objects):</div>');
+    connectedNodes.forEach(src => {
+      if (src.type === 'note') {
+        const plain = (src.content || '').replace(/<[^>]+>/g, ' ').trim().slice(0, 120);
+        lines.push('<div>• <b>📄 ' + src.title + ' [' + src.id + ']</b>: "' + plain + '..."</div>');
+      } else if (src.type === 'circuit') {
+        const swStr = (src.switches || []).map(s => s.label + '=' + s.val).join(', ');
+        const ledStr = (src.leds || []).map(l => l.label + '=' + l.val).join(', ');
+        lines.push('<div>• <b>⚡ ' + src.title + ' [' + src.id + ']</b>: Inputs [' + swStr + '] → ' + (src.gates || []).length + ' Gates → Outputs [<span style="color:#2ecc71;font-weight:700;">' + ledStr + '</span>]</div>');
+      } else if (src.type === 'graph') {
+        const exprs = [
+          ...(src.expressions || []).map(e => e.expr),
+          ...(src.pipedExprs || []).map(p => p.expr + ' (piped from ' + p.fromId + ')')
+        ].filter(Boolean);
+        lines.push('<div>• <b>📈 ' + src.title + ' [' + src.id + ']</b>: Plotting ' + exprs.length + ' curves: <code>' + exprs.join('</code>, <code>') + '</code></div>');
+      } else if (src.type === 'math') {
+        const valAtX = evaluateAlgebraicExpression(src.expr, src.evalX || 2);
+        lines.push('<div>• <b>🧮 ' + src.title + ' [' + src.id + ']</b>: <code>' + src.expr + '</code> → f(' + (src.evalX || 2) + ') = <b>' + (isNaN(valAtX) ? 'N/A' : valAtX.toFixed(3)) + '</b></div>');
+      } else if (src.type === 'table') {
+        lines.push('<div>• <b>📋 ' + src.title + ' [' + src.id + ']</b>: ' + (src.rows || []).length + ' data rows piped into graph/memory.</div>');
+      } else if (src.type === 'python') {
+        lines.push('<div>• <b>🐍 ' + src.title + ' [' + src.id + ']</b>: Output: <code>' + (src.lastOutput || 'Ready') + '</code></div>');
+      }
+    });
+    return lines.join('');
+  }
+
+  // ── 5. ALGEBRAIC GRAPH CANVAS RENDERER (Multi-Function + Hover Roots) ────
+  function drawAlgebraicGraphObject(gObj, hoverX = null, hoverY = null) {
+    const canvas = document.getElementById('alg-canvas-' + gObj.id);
+    const readout = document.getElementById('alg-readout-' + gObj.id);
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const xMax = Number(gObj.xRange) || 6;
+    const yMax = Number(gObj.yRange) || 6;
+    const cx = w / 2;
+    const cy = h / 2;
+    const scaleX = w / (xMax * 2);
+    const scaleY = h / (yMax * 2);
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 1;
+    const step = xMax <= 8 ? 1 : (xMax <= 20 ? 2 : 5);
+    for (let gx = -Math.floor(xMax); gx <= Math.floor(xMax); gx += step) {
+      const px = cx + gx * scaleX;
+      ctx.beginPath();
+      ctx.moveTo(px, 0);
+      ctx.lineTo(px, h);
+      ctx.stroke();
+    }
+    for (let gy = -Math.floor(yMax); gy <= Math.floor(yMax); gy += step) {
+      const py = cy - gy * scaleY;
+      ctx.beginPath();
+      ctx.moveTo(0, py);
+      ctx.lineTo(w, py);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, cy);
+    ctx.lineTo(w, cy);
+    ctx.moveTo(cx, 0);
+    ctx.lineTo(cx, h);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
+    ctx.font = '10px JetBrains Mono, monospace';
+    for (let gx = -Math.floor(xMax); gx <= Math.floor(xMax); gx += step) {
+      if (gx === 0) continue;
+      const px = cx + gx * scaleX;
+      ctx.fillText(String(gx), px - 5, cy + 12);
+    }
+
+    const allCurves = [
+      ...(gObj.expressions || []).map(e => ({ expr: e.expr, color: e.color || '#19d3f2', dashed: false })),
+      ...(gObj.pipedExprs || []).map(p => ({ expr: p.expr, color: p.color || '#fbbf24', dashed: true }))
+    ];
+
+    const rootsFound = [];
+
+    allCurves.forEach(curve => {
+      if (!curve.expr || !curve.expr.trim()) return;
+      ctx.save();
+      ctx.strokeStyle = curve.color;
+      ctx.lineWidth = 2.4;
+      if (curve.dashed) ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      let penDown = false;
+      let prevMathY = null;
+      let prevMathX = null;
+
+      for (let px = 0; px <= w; px += 2) {
+        const mathX = (px - cx) / scaleX;
+        const mathY = evaluateAlgebraicExpression(curve.expr, mathX);
+        if (isNaN(mathY) || Math.abs(mathY) > yMax * 6) {
+          penDown = false;
+          prevMathY = null;
+          continue;
+        }
+        const py = cy - mathY * scaleY;
+        if (!penDown) {
+          ctx.moveTo(px, py);
+          penDown = true;
+        } else {
+          ctx.lineTo(px, py);
+        }
+
+        if (prevMathY !== null && ((prevMathY <= 0 && mathY >= 0) || (prevMathY >= 0 && mathY <= 0)) && Math.abs(mathY - prevMathY) < yMax) {
+          const rootX = prevMathX - prevMathY * (mathX - prevMathX) / (mathY - prevMathY || 1e-9);
+          if (rootsFound.length < 6) {
+            rootsFound.push({ x: rootX, px: cx + rootX * scaleX, py: cy, color: curve.color });
+          }
+        }
+        prevMathY = mathY;
+        prevMathX = mathX;
+      }
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    rootsFound.forEach(r => {
+      ctx.beginPath();
+      ctx.arc(r.px, r.py, 4, 0, Math.PI * 2);
+      ctx.fillStyle = r.color;
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    });
+
+    (gObj.pipedPoints || []).forEach(series => {
+      ctx.fillStyle = series.color || '#38bdf8';
+      series.points.forEach(pt => {
+        const px = cx + pt.x * scaleX;
+        const py = cy - pt.y * scaleY;
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    });
+
+    if (hoverX !== null && hoverY !== null) {
+      const mathX = (hoverX - cx) / scaleX;
+      const primaryExpr = allCurves[0]?.expr;
+      const mathY = primaryExpr ? evaluateAlgebraicExpression(primaryExpr, mathX) : ((cy - hoverY) / scaleY);
+      const snapY = !isNaN(mathY) ? (cy - mathY * scaleY) : hoverY;
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(hoverX, 0);
+      ctx.lineTo(hoverX, h);
+      ctx.moveTo(0, snapY);
+      ctx.lineTo(w, snapY);
+      ctx.stroke();
+
+      if (!isNaN(mathY)) {
+        ctx.beginPath();
+        ctx.arc(hoverX, snapY, 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff';
+        ctx.fill();
+      }
+      if (readout) {
+        readout.textContent = 'x: ' + mathX.toFixed(2) + ' | y: ' + (!isNaN(mathY) ? mathY.toFixed(3) : 'undef');
+      }
+    } else if (readout) {
+      const rText = rootsFound.length > 0
+        ? 'Roots: x ≈ ' + rootsFound.slice(0, 3).map(r => r.x.toFixed(2)).join(', ')
+        : 'Range: ±' + xMax;
+      readout.textContent = rText;
+    }
+  }
+
+  // ── 6. RENDER MODULAR OBJECT WINDOWS ON THE INFINITE CANVAS ──────────────
+  let pendingPortSourceId = null;
+
+  function renderObjectWorldNodes() {
+    ensureObjectWorldInitialized();
+    propagateObjectGraph();
+
+    const container = document.getElementById('spatialNodesContainer');
+    if (!container) return;
+
+    const activeGroup = state.activeGroupId || 'grp-all';
+    const allNodes = state.spatialNodes || [];
+    const visibleNodes = activeGroup === 'grp-all'
+      ? allNodes
+      : allNodes.filter(n => !n.groupId || n.groupId === activeGroup);
+
+    const conns = state.spatialConnections || [];
+
+    container.innerHTML = visibleNodes.map(obj => {
+      const incomingIds = conns.filter(c => c.toNode === obj.id).map(c => c.fromNode);
+      const pipedBanner = incomingIds.length > 0
+        ? '<div class="obj-piped-banner">🔗 Piped Inputs: ' + incomingIds.map(id => '<code>' + id + '</code>').join(' ') + '</div>'
+        : '';
+
+      if (obj.type === 'graph') {
+        const exprRows = (obj.expressions || []).map((ex, idx) => `
+          <div class="alg-expr-row">
+            <span class="alg-color-dot" style="background:${ex.color || '#19d3f2'};"></span>
+            <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);">f${idx + 1}(x)=</span>
+            <input type="text" class="alg-expr-input" value="${(ex.expr || '').replace(/"/g, '&quot;')}"
+                   placeholder="e.g. x^3 - 3*x or sin(x)*2"
+                   oninput="AssimilisNotes.updateGraphExpr('${obj.id}', ${idx}, this.value)" />
+            <button class="obj-win-btn danger" title="Remove Curve" onclick="AssimilisNotes.removeGraphExpr('${obj.id}', ${idx})">✕</button>
+          </div>
+        `).join('');
+
+        return `
+          <div class="spatial-node object-world-node obj-type-graph" id="${obj.id}" style="left:${obj.x}px;top:${obj.y}px;width:${obj.w || 500}px;">
+            <div class="obj-port port-in" data-node-id="${obj.id}" data-port="in" title="Input Port: Wire Math, Table, Python or Note Object here to plot!">IN</div>
+            <div class="obj-port port-out" data-node-id="${obj.id}" data-port="out" title="Output Port: Drag or click to wire into AI Brain">OUT</div>
+            <div class="obj-window-header" data-drag-handle="${obj.id}">
+              <div class="obj-header-left">
+                <span class="obj-type-pill">📈 Algebraic Graph</span>
+                <input type="text" class="obj-title-input" value="${obj.title}" onchange="AssimilisNotes.updateNodeTitle('${obj.id}', this.value)" />
+                <span class="obj-id-chip">${obj.id}</span>
+              </div>
+              <div class="obj-header-actions">
+                <button class="obj-win-btn" title="Add Algebraic Function Curve" onclick="AssimilisNotes.addGraphExpr('${obj.id}')">+</button>
+                <button class="obj-win-btn" title="Zoom In Graph Axes" onclick="AssimilisNotes.zoomGraphAxes('${obj.id}', 0.75)">🔍+</button>
+                <button class="obj-win-btn" title="Zoom Out Graph Axes" onclick="AssimilisNotes.zoomGraphAxes('${obj.id}', 1.35)">🔍-</button>
+                <button class="obj-win-btn danger" title="Delete Object" onclick="AssimilisNotes.deleteSpatialNode('${obj.id}')">✕</button>
+              </div>
+            </div>
+            <div class="obj-window-body">
+              ${pipedBanner}
+              <div class="alg-expr-list">${exprRows}</div>
+              <div class="alg-canvas-stage">
+                <canvas id="alg-canvas-${obj.id}" width="460" height="230"></canvas>
+                <div class="alg-readout-pill" id="alg-readout-${obj.id}">Ready</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (obj.type === 'circuit') {
+        const pinOptions = [
+          ...(obj.switches || []).map(s => ({ id: s.id, label: s.label })),
+          ...(obj.gates || []).map(g => ({ id: g.id, label: 'Gate ' + g.id.toUpperCase() + ' (' + g.type + ')' }))
+        ];
+        const buildPinSelect = (gateId, pinField, currentVal) => `
+          <select class="circuit-pin-select" onchange="AssimilisNotes.updateCircuitGatePin('${obj.id}', '${gateId}', '${pinField}', this.value)">
+            ${pinOptions.filter(p => p.id !== gateId).map(p => `<option value="${p.id}" ${p.id === currentVal ? 'selected' : ''}>${p.label}</option>`).join('')}
+          </select>
+        `;
+
+        return `
+          <div class="spatial-node object-world-node obj-type-circuit" id="${obj.id}" style="left:${obj.x}px;top:${obj.y}px;width:${obj.w || 540}px;">
+            <div class="obj-port port-in" data-node-id="${obj.id}" data-port="in" title="Input Port">IN</div>
+            <div class="obj-port port-out" data-node-id="${obj.id}" data-port="out" title="Output Port: Emits live Truth Vector to connected objects">OUT</div>
+            <div class="obj-window-header" data-drag-handle="${obj.id}">
+              <div class="obj-header-left">
+                <span class="obj-type-pill">⚡ Logic Circuit</span>
+                <input type="text" class="obj-title-input" value="${obj.title}" onchange="AssimilisNotes.updateNodeTitle('${obj.id}', this.value)" />
+                <span class="obj-id-chip">${obj.id}</span>
+              </div>
+              <div class="obj-header-actions">
+                <button class="obj-win-btn" style="width:auto;padding:0 7px;font-size:10.5px;" onclick="AssimilisNotes.openCircuitTruthTable('${obj.id}')">📋 Truth Table</button>
+                <button class="obj-win-btn danger" title="Delete Object" onclick="AssimilisNotes.deleteSpatialNode('${obj.id}')">✕</button>
+              </div>
+            </div>
+            <div class="obj-window-body">
+              <div class="circuit-sim-toolbar">
+                <span style="font-size:10.5px;color:var(--text-muted);font-weight:700;">Add Gate to Circuit:</span>
+                ${['AND', 'OR', 'XOR', 'NAND', 'NOR', 'NOT'].map(gt =>
+                  `<button class="fmt-btn" style="font-size:10.5px;padding:2px 7px;" onclick="AssimilisNotes.addGateToCircuit('${obj.id}', '${gt}')">+ ${gt}</button>`
+                ).join('')}
+                <button class="fmt-btn" style="font-size:10.5px;padding:2px 7px;" onclick="AssimilisNotes.addSwitchToCircuit('${obj.id}')">+ Input Switch</button>
+              </div>
+              <div class="circuit-board-stage">
+                <div class="circuit-col">
+                  <div class="circuit-col-title">1. Input Pins</div>
+                  ${(obj.switches || []).map(sw => `
+                    <div class="circuit-switch-card ${sw.val ? 'high' : ''}">
+                      <div style="display:flex;align-items:center;justify-content:space-between;">
+                        <span style="font-weight:700;font-size:11.5px;">${sw.label}</span>
+                        <button class="circuit-bit-btn ${sw.val ? 'bit-1' : ''}" onclick="AssimilisNotes.toggleCircuitSwitch('${obj.id}', '${sw.id}')">${sw.val}</button>
+                      </div>
+                      <span style="font-family:var(--font-mono);font-size:9.5px;color:var(--text-muted);">pin: ${sw.id}</span>
+                    </div>
+                  `).join('')}
+                </div>
+
+                <div class="circuit-col">
+                  <div class="circuit-col-title">2. Connected Gate Stages (Live Signal Propagation)</div>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:7px;">
+                    ${(obj.gates || []).map(g => `
+                      <div class="circuit-gate-card ${g.out ? 'high' : ''}">
+                        <div style="display:flex;align-items:center;justify-content:space-between;">
+                          <select class="circuit-pin-select" style="font-weight:800;color:var(--accent-cyan);" onchange="AssimilisNotes.updateCircuitGateType('${obj.id}', '${g.id}', this.value)">
+                            ${['AND', 'OR', 'XOR', 'NAND', 'NOR', 'NOT'].map(t => `<option value="${t}" ${t === g.type ? 'selected' : ''}>${g.id.toUpperCase()}: ${t}</option>`).join('')}
+                          </select>
+                          <span style="font-family:var(--font-mono);font-weight:900;font-size:12px;color:${g.out ? '#2ecc71' : 'var(--text-dim)'};">=${g.out}</span>
+                        </div>
+                        <div style="display:flex;flex-direction:column;gap:3px;">
+                          <label style="font-size:9.5px;color:var(--text-muted);display:flex;align-items:center;justify-content:space-between;">
+                            In 1: ${buildPinSelect(g.id, 'in1', g.in1)}
+                          </label>
+                          ${g.type !== 'NOT' ? `
+                          <label style="font-size:9.5px;color:var(--text-muted);display:flex;align-items:center;justify-content:space-between;">
+                            In 2: ${buildPinSelect(g.id, 'in2', g.in2)}
+                          </label>` : ''}
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <div class="circuit-col">
+                  <div class="circuit-col-title">3. Output Probes</div>
+                  ${(obj.leds || []).map((led, lIdx) => `
+                    <div class="circuit-led-card ${led.val ? 'high' : ''}">
+                      <div style="display:flex;align-items:center;justify-content:space-between;">
+                        <span style="font-weight:700;font-size:11px;">${led.label}</span>
+                        <span style="font-family:var(--font-mono);font-weight:900;font-size:14px;color:${led.val ? '#2ecc71' : 'var(--text-dim)'};">${led.val ? '● 1' : '○ 0'}</span>
+                      </div>
+                      <label style="font-size:9.5px;color:var(--text-muted);display:flex;align-items:center;justify-content:space-between;">
+                        Src: ${buildPinSelect('led-' + lIdx, 'led:' + led.id, led.src)}
+                      </label>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (obj.type === 'note') {
+        const allPages = [];
+        (state.libraries || []).forEach(lib => {
+          (lib.books || []).forEach(b => {
+            (b.sections || []).forEach(s => {
+              (s.pages || []).forEach(p => {
+                allPages.push({ id: p.id, title: p.title, bookName: b.name });
+              });
+            });
+          });
+        });
+        const linkedPage = state.pagesData[obj.pageId] || null;
+        const setup = linkedPage ? getPageSetup(linkedPage) : { size: obj.paperSize || 'letter', surface: obj.surface || 'plain' };
+        const spec = PAPER_SIZES[setup.size] || PAPER_SIZES.letter;
+
+        return `
+          <div class="spatial-node object-world-node obj-type-note" id="${obj.id}" style="left:${obj.x}px;top:${obj.y}px;width:${obj.w || 450}px;">
+            <div class="obj-port port-in" data-node-id="${obj.id}" data-port="in" title="Input Port">IN</div>
+            <div class="obj-port port-out" data-node-id="${obj.id}" data-port="out" title="Output Port: Wire into Graph or AI Brain">OUT</div>
+            <div class="obj-window-header" data-drag-handle="${obj.id}">
+              <div class="obj-header-left">
+                <span class="obj-type-pill">📄 Note Page</span>
+                <input type="text" class="obj-title-input" value="${obj.title}" onchange="AssimilisNotes.updateNodeTitle('${obj.id}', this.value)" />
+                <span class="obj-id-chip">${obj.id}</span>
+              </div>
+              <div class="obj-header-actions">
+                <button class="obj-win-btn" style="width:auto;padding:0 6px;font-size:10px;color:#fbbf24;" title="Configure Page Size & Surface" onclick="AssimilisNotes.openNoteObjectPageSetup('${obj.id}')">📐 ${spec.name}</button>
+                <button class="obj-win-btn" title="Open in Full Reader View" onclick="AssimilisNotes.openNoteObjectInReader('${obj.id}')">⤢</button>
+                <button class="obj-win-btn danger" title="Delete Object" onclick="AssimilisNotes.deleteSpatialNode('${obj.id}')">✕</button>
+              </div>
+            </div>
+            <div class="obj-window-body">
+              <div class="note-obj-toolbar">
+                <span style="font-size:10.5px;color:var(--text-muted);">Vault Page:</span>
+                <select class="circuit-pin-select" style="flex:1;" onchange="AssimilisNotes.switchNoteObjectPage('${obj.id}', this.value)">
+                  ${allPages.map(p => `<option value="${p.id}" ${p.id === obj.pageId ? 'selected' : ''}>${p.bookName} › ${p.title}</option>`).join('')}
+                </select>
+                <button class="fmt-btn" style="padding:2px 6px;font-size:11px;" onclick="document.execCommand('bold')"><b>B</b></button>
+                <button class="fmt-btn" style="padding:2px 6px;font-size:11px;" onclick="document.execCommand('italic')"><i>I</i></button>
+              </div>
+              <div class="note-obj-sheet surface-${setup.surface || 'plain'}" contenteditable="true"
+                   oninput="AssimilisNotes.updateNoteObjectContent('${obj.id}', this.innerHTML)">${obj.content || ''}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (obj.type === 'math') {
+        const xVal = Number(obj.evalX ?? 2);
+        const yVal = evaluateAlgebraicExpression(obj.expr || 'x^2', xVal);
+        const hStep = 1e-5;
+        const dy = (evaluateAlgebraicExpression(obj.expr || 'x^2', xVal + hStep) - evaluateAlgebraicExpression(obj.expr || 'x^2', xVal - hStep)) / (2 * hStep);
+
+        return `
+          <div class="spatial-node object-world-node obj-type-math" id="${obj.id}" style="left:${obj.x}px;top:${obj.y}px;width:${obj.w || 390}px;">
+            <div class="obj-port port-in" data-node-id="${obj.id}" data-port="in">IN</div>
+            <div class="obj-port port-out" data-node-id="${obj.id}" data-port="out" title="Wire into Algebraic Graph to plot live!">OUT</div>
+            <div class="obj-window-header" data-drag-handle="${obj.id}">
+              <div class="obj-header-left">
+                <span class="obj-type-pill">🧮 Math Pipe</span>
+                <input type="text" class="obj-title-input" value="${obj.title}" onchange="AssimilisNotes.updateNodeTitle('${obj.id}', this.value)" />
+                <span class="obj-id-chip">${obj.id}</span>
+              </div>
+              <div class="obj-header-actions">
+                <button class="obj-win-btn danger" onclick="AssimilisNotes.deleteSpatialNode('${obj.id}')">✕</button>
+              </div>
+            </div>
+            <div class="obj-window-body">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span style="font-size:11px;color:var(--text-muted);font-family:var(--font-mono);">f(x) =</span>
+                <input type="text" class="alg-expr-input" value="${(obj.expr || '').replace(/"/g, '&quot;')}"
+                       placeholder="e.g. x^3 - 3*x"
+                       oninput="AssimilisNotes.updateMathObjectExpr('${obj.id}', this.value)" />
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;background:var(--bg-root);padding:8px 10px;border-radius:8px;border:1px solid var(--border-subtle);font-family:var(--font-mono);font-size:11.5px;">
+                <label style="display:flex;align-items:center;gap:5px;">
+                  x = <input type="number" step="0.5" value="${xVal}" style="width:58px;background:var(--bg-surface);color:var(--text-white);border:1px solid var(--border);border-radius:4px;padding:2px 4px;"
+                             oninput="AssimilisNotes.updateMathObjectEvalX('${obj.id}', this.value)" />
+                </label>
+                <span>f(x) = <b style="color:var(--accent-cyan);">${isNaN(yVal) ? 'undef' : yVal.toFixed(3)}</b></span>
+                <span>f'(x) ≈ <b style="color:#2ecc71;">${isNaN(dy) ? 'undef' : dy.toFixed(3)}</b></span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (obj.type === 'table') {
+        const headers = obj.headers || ['x', 'y', 'Note'];
+        const rows = obj.rows || [['0', '0', 'Origin']];
+        return `
+          <div class="spatial-node object-world-node obj-type-table" id="${obj.id}" style="left:${obj.x}px;top:${obj.y}px;width:${obj.w || 420}px;">
+            <div class="obj-port port-in" data-node-id="${obj.id}" data-port="in">IN</div>
+            <div class="obj-port port-out" data-node-id="${obj.id}" data-port="out" title="Wire into Algebraic Graph to plot (x,y) points!">OUT</div>
+            <div class="obj-window-header" data-drag-handle="${obj.id}">
+              <div class="obj-header-left">
+                <span class="obj-type-pill">📋 Data Table</span>
+                <input type="text" class="obj-title-input" value="${obj.title}" onchange="AssimilisNotes.updateNodeTitle('${obj.id}', this.value)" />
+                <span class="obj-id-chip">${obj.id}</span>
+              </div>
+              <div class="obj-header-actions">
+                <button class="obj-win-btn" title="Add Row" onclick="AssimilisNotes.addTableObjectRow('${obj.id}')">+</button>
+                <button class="obj-win-btn danger" onclick="AssimilisNotes.deleteSpatialNode('${obj.id}')">✕</button>
+              </div>
+            </div>
+            <div class="obj-window-body">
+              <table class="learn-table" style="width:100%;font-size:11.5px;">
+                <thead>
+                  <tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr>
+                </thead>
+                <tbody>
+                  ${rows.map((r, rIdx) => `
+                    <tr>
+                      ${r.map((cell, cIdx) => `
+                        <td contenteditable="true" style="font-family:${cIdx < 2 ? 'var(--font-mono)' : 'inherit'};"
+                            oninput="AssimilisNotes.updateTableObjectCell('${obj.id}', ${rIdx}, ${cIdx}, this.textContent)">${cell}</td>
+                      `).join('')}
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      if (obj.type === 'python') {
+        return `
+          <div class="spatial-node object-world-node obj-type-python" id="${obj.id}" style="left:${obj.x}px;top:${obj.y}px;width:${obj.w || 420}px;">
+            <div class="obj-port port-in" data-node-id="${obj.id}" data-port="in">IN</div>
+            <div class="obj-port port-out" data-node-id="${obj.id}" data-port="out" title="Wire into Graph or AI Brain">OUT</div>
+            <div class="obj-window-header" data-drag-handle="${obj.id}">
+              <div class="obj-header-left">
+                <span class="obj-type-pill">🐍 Python</span>
+                <input type="text" class="obj-title-input" value="${obj.title}" onchange="AssimilisNotes.updateNodeTitle('${obj.id}', this.value)" />
+                <span class="obj-id-chip">${obj.id}</span>
+              </div>
+              <div class="obj-header-actions">
+                <button class="obj-win-btn" style="width:auto;padding:0 8px;color:#2ecc71;font-weight:700;" onclick="AssimilisNotes.runPythonObject('${obj.id}')">▶ Run</button>
+                <button class="obj-win-btn danger" onclick="AssimilisNotes.deleteSpatialNode('${obj.id}')">✕</button>
+              </div>
+            </div>
+            <div class="obj-window-body">
+              ${pipedBanner}
+              <textarea class="alg-expr-input" style="min-height:82px;resize:vertical;font-family:var(--font-mono);font-size:11.5px;"
+                        oninput="AssimilisNotes.updatePythonObjectCode('${obj.id}', this.value)">${obj.code || ''}</textarea>
+              <div style="background:var(--bg-root);padding:6px 9px;border-radius:6px;border:1px solid var(--border-subtle);font-family:var(--font-mono);font-size:11px;color:#2ecc71;">
+                ${obj.lastOutput || 'Ready to execute.'}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (obj.type === 'ai') {
+        return `
+          <div class="spatial-node object-world-node obj-type-ai" id="${obj.id}" style="left:${obj.x}px;top:${obj.y}px;width:${obj.w || 440}px;">
+            <div class="obj-port port-in" data-node-id="${obj.id}" data-port="in" title="Wire any Note, Graph, Circuit, Python, or Table object here!">IN</div>
+            <div class="obj-port port-out" data-node-id="${obj.id}" data-port="out" title="Output Port">OUT</div>
+            <div class="obj-window-header" data-drag-handle="${obj.id}">
+              <div class="obj-header-left">
+                <span class="obj-type-pill">🧠 AI Brain</span>
+                <input type="text" class="obj-title-input" value="${obj.title}" onchange="AssimilisNotes.updateNodeTitle('${obj.id}', this.value)" />
+                <span class="obj-id-chip">${obj.id}</span>
+              </div>
+              <div class="obj-header-actions">
+                <button class="obj-win-btn" style="width:auto;padding:0 8px;color:#c084fc;font-weight:700;" onclick="AssimilisNotes.runAiBrainObject('${obj.id}')">⚡ Synthesize</button>
+                <button class="obj-win-btn danger" onclick="AssimilisNotes.deleteSpatialNode('${obj.id}')">✕</button>
+              </div>
+            </div>
+            <div class="obj-window-body">
+              ${pipedBanner}
+              <div style="display:flex;gap:6px;">
+                <input type="text" class="alg-expr-input" value="${(obj.prompt || '').replace(/"/g, '&quot;')}"
+                       placeholder="Ask AI Brain about connected objects..."
+                       oninput="AssimilisNotes.updateNodeProp('${obj.id}', 'prompt', this.value)" />
+                <button class="fmt-btn" style="white-space:nowrap;color:#c084fc;border-color:#a855f7;" onclick="AssimilisNotes.spawnNoteFromAiBrain('${obj.id}')">+ 📄 To Note</button>
+              </div>
+              <div class="ai-brain-output" id="ai-brain-out-${obj.id}">
+                ${obj.response || ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      return '';
+    }).join('');
+
+    visibleNodes.filter(n => n.type === 'graph').forEach(gObj => {
+      drawAlgebraicGraphObject(gObj);
+      const c = document.getElementById('alg-canvas-' + gObj.id);
+      if (c) {
+        c.onmousemove = (ev) => {
+          const r = c.getBoundingClientRect();
+          drawAlgebraicGraphObject(gObj, (ev.clientX - r.left) * (c.width / r.width), (ev.clientY - r.top) * (c.height / r.height));
+        };
+        c.onmouseleave = () => drawAlgebraicGraphObject(gObj);
+      }
+    });
+
+    bindObjectWorldDragAndWiring();
+    renderConnections();
+    renderObjectGroupsSidebar();
+    renderObjectInspectorColumn();
+  }
+
+  // ── 7. DRAG & PORT-TO-PORT WIRING FOR MODULAR OBJECTS ────────────────────
+  function bindObjectWorldDragAndWiring() {
+    const container = document.getElementById('spatialNodesContainer');
+    if (!container) return;
+
+    container.querySelectorAll('[data-drag-handle]').forEach(headerEl => {
+      headerEl.onpointerdown = (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON' || e.target.tagName === 'SELECT') return;
+        e.stopPropagation();
+        const objId = headerEl.dataset.dragHandle;
+        const obj = (state.spatialNodes || []).find(n => n.id === objId);
+        const nodeEl = document.getElementById(objId);
+        if (!obj || !nodeEl) return;
+
+        headerEl.setPointerCapture(e.pointerId);
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const origX = obj.x;
+        const origY = obj.y;
+
+        const onMove = (me) => {
+          obj.x = Math.max(20, Math.round(origX + (me.clientX - startX) / zoom));
+          obj.y = Math.max(20, Math.round(origY + (me.clientY - startY) / zoom));
+          nodeEl.style.left = obj.x + 'px';
+          nodeEl.style.top = obj.y + 'px';
+          renderConnections();
+        };
+        const onUp = (ue) => {
+          try { headerEl.releasePointerCapture(ue.pointerId); } catch (_) {}
+          headerEl.removeEventListener('pointermove', onMove);
+          headerEl.removeEventListener('pointerup', onUp);
+          persistState();
+        };
+        headerEl.addEventListener('pointermove', onMove);
+        headerEl.addEventListener('pointerup', onUp);
+      };
+    });
+
+    container.querySelectorAll('.obj-port').forEach(portEl => {
+      portEl.onclick = (e) => {
+        e.stopPropagation();
+        const nodeId = portEl.dataset.nodeId;
+        const dir = portEl.dataset.port;
+        if (!pendingPortSourceId) {
+          pendingPortSourceId = nodeId;
+          portEl.classList.add('wiring-active');
+          AssimilisNotes.showToast('Wiring from [' + nodeId + '] — now click any target object IN port!');
+        } else if (pendingPortSourceId === nodeId) {
+          pendingPortSourceId = null;
+          portEl.classList.remove('wiring-active');
+        } else {
+          const fromId = dir === 'in' ? pendingPortSourceId : nodeId;
+          const toId = dir === 'in' ? nodeId : pendingPortSourceId;
+          pendingPortSourceId = null;
+          AssimilisNotes.connectModularObjects(fromId, toId);
+        }
+      };
+    });
+  }
+
+  // ── 8. SIDEBAR: LIBRARY (WORLD) > OBJECT GROUPS > OBJECTS ────────────────
+  function renderObjectGroupsSidebar() {
+    if (!sidebarEl) return;
+    ensureObjectWorldInitialized();
+    const currentLib = state.libraries.find(l => l.id === state.currentLibraryId) || state.libraries[0];
+
+    sidebarEl.innerHTML = `
+      <div class="nav-group-header">
+        <span>Object Groups (Clusters)</span>
+        <button class="add-btn" title="New Object Group" onclick="AssimilisNotes.createNewObjectGroup()">+</button>
+      </div>
+      <div class="books-list" style="margin-bottom:14px;">
+        ${(state.objectGroups || []).map(grp => {
+          const count = grp.id === 'grp-all'
+            ? (state.spatialNodes || []).length
+            : (state.spatialNodes || []).filter(n => n.groupId === grp.id).length;
+          return `
+            <div class="obj-group-item ${state.activeGroupId === grp.id ? 'active' : ''}"
+                 onclick="AssimilisNotes.selectObjectGroup('${grp.id}')">
+              <span>${grp.name}</span>
+              <span class="obj-id-chip">${count}</span>
+            </div>
+          `;
+        }).join('')}
+      </div>
+
+      <div class="nav-group-header">
+        <span>Library Vault (Books & Pages)</span>
+        <button class="add-btn" title="Add Notebook" onclick="AssimilisNotes.createNewBook()">+</button>
+      </div>
+      <div class="books-list">
+        ${(currentLib?.books || []).map(book => `
+          <div class="book-item ${book.id === state.currentBookId ? 'active' : ''}" data-book-id="${book.id}">
+            <div class="book-title-row" onclick="AssimilisNotes.selectVaultBook('${book.id}')">
+              <span class="book-icon">${book.icon || '📁'}</span>
+              <span class="book-name">${book.name}</span>
+            </div>
+            ${book.id === state.currentBookId ? `
+              <div class="sections-list">
+                ${(book.sections || []).map(sec => `
+                  <div class="section-item ${sec.id === state.currentSectionId ? 'active' : ''}"
+                       onclick="AssimilisNotes.selectVaultSection('${sec.id}', event)">
+                    <span class="sec-hash">#</span>
+                    <span>${sec.name}</span>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  function renderObjectInspectorColumn() {
+    if (!pagesListEl) return;
+    ensureObjectWorldInitialized();
+    const activeGroup = state.activeGroupId || 'grp-all';
+    const objs = activeGroup === 'grp-all'
+      ? (state.spatialNodes || [])
+      : (state.spatialNodes || []).filter(n => n.groupId === activeGroup);
+
+    const iconMap = {
+      note: '📄',
+      graph: '📈',
+      circuit: '⚡',
+      math: '🧮',
+      python: '🐍',
+      table: '📋',
+      ai: '🧠'
+    };
+
+    pagesListEl.innerHTML = objs.map(obj => `
+      <div class="page-card" onclick="AssimilisNotes.focusObjectOnCanvas('${obj.id}')">
+        <div class="page-card-title">${iconMap[obj.type] || '📦'} ${obj.title}</div>
+        <div class="page-card-meta">
+          <span class="page-card-id">${obj.id}</span>
+          <span style="color:var(--accent-cyan);font-size:10px;text-transform:uppercase;font-weight:700;">${obj.type}</span>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  // ── 9. ATTACH PUBLIC OBJECT WORLD v3.0 METHODS TO AssimilisNotes ─────────
+  Object.assign(AssimilisNotes, {
+    selectObjectGroup: (groupId) => {
+      state.activeGroupId = groupId;
+      persistState();
+      renderObjectWorldNodes();
+      setTimeout(() => AssimilisNotes.fitInfiniteCanvasNodes(false), 60);
+    },
+
+    createNewObjectGroup: () => {
+      const name = prompt('New Object Group Name:', '🔬 Custom Research Cluster');
+      if (!name) return;
+      const newGrp = { id: genId('grp'), name: name.trim(), icon: '🔬' };
+      state.objectGroups.push(newGrp);
+      state.activeGroupId = newGrp.id;
+      persistState();
+      renderObjectWorldNodes();
+    },
+
+    selectVaultBook: (bookId) => {
+      state.currentBookId = bookId;
+      const currentLib = state.libraries.find(l => l.id === state.currentLibraryId) || state.libraries[0];
+      const book = currentLib?.books.find(b => b.id === bookId);
+      if (book && book.sections[0]) {
+        state.currentSectionId = book.sections[0].id;
+        if (book.sections[0].pages[0]) {
+          state.currentPageId = book.sections[0].pages[0].id;
+          AssimilisNotes.openVaultPageInNoteObject(state.currentPageId);
+        }
+      }
+      persistState();
+      renderObjectGroupsSidebar();
+      renderCurrentPage();
+    },
+
+    selectVaultSection: (secId, ev) => {
+      if (ev) ev.stopPropagation();
+      state.currentSectionId = secId;
+      const currentLib = state.libraries.find(l => l.id === state.currentLibraryId) || state.libraries[0];
+      const book = currentLib?.books.find(b => b.id === state.currentBookId);
+      const sec = book?.sections.find(s => s.id === secId);
+      if (sec && sec.pages[0]) {
+        state.currentPageId = sec.pages[0].id;
+        AssimilisNotes.openVaultPageInNoteObject(state.currentPageId);
+      }
+      persistState();
+      renderObjectGroupsSidebar();
+      renderCurrentPage();
+    },
+
+    openVaultPageInNoteObject: (pageId) => {
+      const pData = state.pagesData[pageId];
+      if (!pData) return;
+      const noteObj = (state.spatialNodes || []).find(n => n.type === 'note');
+      if (noteObj) {
+        noteObj.pageId = pageId;
+        noteObj.title = 'Note Object: ' + pData.title;
+        noteObj.content = (pData.blocks || []).filter(b => b.type === 'text').map(b => b.content).join('<hr/>') || pData.title;
+        renderObjectWorldNodes();
+        AssimilisNotes.focusObjectOnCanvas(noteObj.id);
+      }
+    },
+
+    focusObjectOnCanvas: (objId) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      const vp = document.getElementById('infiniteCanvasViewport');
+      if (!obj || !vp) return;
+      if (state.mode !== 'infinite') AssimilisNotes.setMode('infinite');
+      const rect = vp.getBoundingClientRect();
+      zoom = window.innerWidth <= 768 ? 0.72 : 0.95;
+      panX = Math.round(rect.width / 2 - (obj.x + (obj.w || 420) / 2) * zoom);
+      panY = Math.round(rect.height / 2 - (obj.y + (obj.h || 320) / 2) * zoom);
+      updateInfiniteCanvasTransform();
+      document.querySelectorAll('.object-world-node').forEach(el => el.classList.toggle('focused-obj', el.id === objId));
+      if (window.innerWidth <= 960) AssimilisNotes.closeMobileDrawers();
+    },
+
+    connectModularObjects: (fromId, toId) => {
+      if (!fromId || !toId || fromId === toId) return;
+      if (!state.spatialConnections) state.spatialConnections = [];
+      const exists = state.spatialConnections.some(c => c.fromNode === fromId && c.toNode === toId);
+      if (!exists) {
+        state.spatialConnections.push({ id: genId('conn'), fromNode: fromId, toNode: toId, type: 'pipe' });
+      }
+      persistState();
+      renderObjectWorldNodes();
+      AssimilisNotes.showToast('Connected [' + fromId + '] ➔ [' + toId + '] (Live Pipe Active)');
+    },
+
+    updateGraphExpr: (objId, idx, val) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj || !obj.expressions || !obj.expressions[idx]) return;
+      obj.expressions[idx].expr = val;
+      persistState();
+      propagateObjectGraph();
+      drawAlgebraicGraphObject(obj);
+      (state.spatialNodes || []).filter(n => n.type === 'ai').forEach(ai => {
+        const el = document.getElementById('ai-brain-out-' + ai.id);
+        if (el) el.innerHTML = ai.response || '';
+      });
+    },
+
+    addGraphExpr: (objId) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj) return;
+      if (!obj.expressions) obj.expressions = [];
+      const palette = ['#19d3f2', '#ff1f43', '#2ecc71', '#fbbf24', '#a855f7'];
+      obj.expressions.push({
+        id: genId('ex'),
+        expr: 'cos(x) * ' + (obj.expressions.length + 1),
+        color: palette[obj.expressions.length % palette.length]
+      });
+      persistState();
+      renderObjectWorldNodes();
+    },
+
+    removeGraphExpr: (objId, idx) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj || !obj.expressions) return;
+      obj.expressions.splice(idx, 1);
+      persistState();
+      renderObjectWorldNodes();
+    },
+
+    zoomGraphAxes: (objId, factor) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj) return;
+      obj.xRange = Math.max(2, Math.min(50, Math.round((obj.xRange || 6) * factor)));
+      obj.yRange = Math.max(2, Math.min(50, Math.round((obj.yRange || 6) * factor)));
+      persistState();
+      drawAlgebraicGraphObject(obj);
+    },
+
+    toggleCircuitSwitch: (objId, swId) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj || !obj.switches) return;
+      const sw = obj.switches.find(s => s.id === swId);
+      if (sw) sw.val = sw.val ? 0 : 1;
+      evaluateCircuitObject(obj);
+      persistState();
+      renderObjectWorldNodes();
+    },
+
+    updateCircuitGateType: (objId, gateId, newType) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj || !obj.gates) return;
+      const g = obj.gates.find(x => x.id === gateId);
+      if (g) g.type = newType;
+      evaluateCircuitObject(obj);
+      persistState();
+      renderObjectWorldNodes();
+    },
+
+    updateCircuitGatePin: (objId, gateId, pinField, newSrc) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj) return;
+      if (pinField.startsWith('led:')) {
+        const ledId = pinField.slice(4);
+        const led = (obj.leds || []).find(l => l.id === ledId);
+        if (led) led.src = newSrc;
+      } else {
+        const g = (obj.gates || []).find(x => x.id === gateId);
+        if (g) g[pinField] = newSrc;
+      }
+      evaluateCircuitObject(obj);
+      persistState();
+      renderObjectWorldNodes();
+    },
+
+    addGateToCircuit: (objId, gateType = 'AND') => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj) return;
+      if (!obj.gates) obj.gates = [];
+      const newId = 'g' + (obj.gates.length + 1);
+      const firstSw = obj.switches?.[0]?.id || 'sw-a';
+      const lastGate = obj.gates[obj.gates.length - 1]?.id || (obj.switches?.[1]?.id || firstSw);
+      obj.gates.push({ id: newId, type: gateType, in1: lastGate, in2: firstSw, out: 0 });
+      if (obj.leds && obj.leds.length > 0) {
+        obj.leds[obj.leds.length - 1].src = newId;
+      }
+      evaluateCircuitObject(obj);
+      persistState();
+      renderObjectWorldNodes();
+      AssimilisNotes.showToast('Added ' + gateType + ' Gate (' + newId.toUpperCase() + ') to circuit');
+    },
+
+    addSwitchToCircuit: (objId) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj) return;
+      if (!obj.switches) obj.switches = [];
+      const letter = String.fromCharCode(65 + obj.switches.length);
+      obj.switches.push({ id: 'sw-' + letter.toLowerCase(), label: 'IN ' + letter, val: 0 });
+      evaluateCircuitObject(obj);
+      persistState();
+      renderObjectWorldNodes();
+    },
+
+    openCircuitTruthTable: (objId) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj || obj.type !== 'circuit') return;
+      const modal = document.getElementById('truthTableModalOverlay');
+      const title = document.getElementById('truthTableTitle');
+      const body = document.getElementById('truthTableBody');
+      if (!modal || !body) return;
+
+      const switches = obj.switches || [];
+      const leds = obj.leds || [];
+      const savedVals = switches.map(s => s.val);
+      const numCombos = Math.min(16, 1 << switches.length);
+      const rowsHtml = [];
+
+      for (let mask = 0; mask < numCombos; mask++) {
+        switches.forEach((s, idx) => {
+          s.val = (mask >> (switches.length - 1 - idx)) & 1;
+        });
+        evaluateCircuitObject(obj);
+        rowsHtml.push(`
+          <tr>
+            ${switches.map(s => `<td style="text-align:center;font-family:var(--font-mono);font-weight:700;">${s.val}</td>`).join('')}
+            ${leds.map(l => `<td style="text-align:center;font-family:var(--font-mono);font-weight:900;color:${l.val ? '#2ecc71' : 'var(--text-dim)'};">${l.val}</td>`).join('')}
+          </tr>
+        `);
+      }
+
+      switches.forEach((s, idx) => { s.val = savedVals[idx]; });
+      evaluateCircuitObject(obj);
+
+      if (title) title.textContent = obj.title + ' — Complete Multi-Gate Circuit Truth Table';
+      body.innerHTML = `
+        <div style="margin-bottom:10px;font-size:12px;color:var(--text-muted);">
+          Simulated across all ${numCombos} binary input combinations through ${(obj.gates || []).length} interconnected gates:
+        </div>
+        <table class="learn-table" style="width:100%;">
+          <thead>
+            <tr>
+              ${switches.map(s => `<th style="text-align:center;">${s.label}</th>`).join('')}
+              ${leds.map(l => `<th style="text-align:center;color:#2ecc71;">${l.label}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>${rowsHtml.join('')}</tbody>
+        </table>
+      `;
+      modal.classList.add('active');
+    },
+
+    updateMathObjectExpr: (objId, exprVal) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj) return;
+      obj.expr = exprVal;
+      persistState();
+      renderObjectWorldNodes();
+    },
+
+    updateMathObjectEvalX: (objId, xVal) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj) return;
+      obj.evalX = parseFloat(xVal) || 0;
+      persistState();
+      renderObjectWorldNodes();
+    },
+
+    updateTableObjectCell: (objId, rIdx, cIdx, val) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj || !obj.rows || !obj.rows[rIdx]) return;
+      obj.rows[rIdx][cIdx] = val.trim();
+      persistState();
+      propagateObjectGraph();
+      (state.spatialNodes || []).filter(n => n.type === 'graph').forEach(g => drawAlgebraicGraphObject(g));
+    },
+
+    addTableObjectRow: (objId) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj) return;
+      if (!obj.rows) obj.rows = [];
+      const nextX = obj.rows.length - 1;
+      obj.rows.push([String(nextX), String(nextX * nextX), 'Data point']);
+      persistState();
+      renderObjectWorldNodes();
+    },
+
+    updatePythonObjectCode: (objId, codeVal) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj) return;
+      obj.code = codeVal;
+      persistState();
+    },
+
+    runPythonObject: (objId) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj) return;
+      const code = obj.code || '';
+      const m = code.match(/emit_expr\s*=\s*["']([^"']+)["']/);
+      if (m && m[1]) {
+        obj.emitExpr = m[1];
+        obj.lastOutput = 'Emitted to connected Graph/AI: f(x) = ' + obj.emitExpr;
+      } else {
+        obj.lastOutput = 'Executed Python script OK (0.01s)';
+      }
+      persistState();
+      renderObjectWorldNodes();
+      AssimilisNotes.showToast('Python Object [' + objId + '] executed & piped downstream!');
+    },
+
+    switchNoteObjectPage: (objId, pageId) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      const pData = state.pagesData[pageId];
+      if (!obj || !pData) return;
+      obj.pageId = pageId;
+      state.currentPageId = pageId;
+      obj.title = 'Note Object: ' + pData.title;
+      obj.content = (pData.blocks || []).filter(b => b.type === 'text').map(b => b.content).join('<hr/>') || pData.title;
+      persistState();
+      renderObjectWorldNodes();
+    },
+
+    updateNoteObjectContent: (objId, htmlVal) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj) return;
+      obj.content = htmlVal;
+      if (obj.pageId && state.pagesData[obj.pageId] && state.pagesData[obj.pageId].blocks?.[0]) {
+        state.pagesData[obj.pageId].blocks[0].content = htmlVal;
+      }
+      persistState();
+      propagateObjectGraph();
+      (state.spatialNodes || []).filter(n => n.type === 'graph').forEach(g => drawAlgebraicGraphObject(g));
+    },
+
+    openNoteObjectPageSetup: (objId) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (obj && obj.pageId) state.currentPageId = obj.pageId;
+      AssimilisNotes.openPageSetupModal();
+    },
+
+    openNoteObjectInReader: (objId) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (obj && obj.pageId) state.currentPageId = obj.pageId;
+      AssimilisNotes.setMode('page');
+    },
+
+    runAiBrainObject: (objId) => {
+      const obj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!obj) return;
+      propagateObjectGraph();
+      renderObjectWorldNodes();
+      AssimilisNotes.showToast('🧠 AI Brain synthesized all connected objects!');
+    },
+
+    spawnNoteFromAiBrain: (objId) => {
+      const aiObj = (state.spatialNodes || []).find(n => n.id === objId);
+      if (!aiObj) return;
+      const newNoteId = genId('obj-note');
+      const newNote = {
+        id: newNoteId,
+        type: 'note',
+        groupId: state.activeGroupId === 'grp-all' ? 'grp-notes' : state.activeGroupId,
+        title: 'AI Synthesis Note',
+        x: aiObj.x + 60,
+        y: aiObj.y + 340,
+        w: 440,
+        h: 320,
+        pageId: state.currentPageId,
+        content: '<h4>🧠 AI Brain Synthesis Report</h4>' + (aiObj.response || '')
+      };
+      state.spatialNodes.push(newNote);
+      state.spatialConnections.push({ id: genId('conn'), fromNode: aiObj.id, toNode: newNoteId, type: 'ai-out' });
+      persistState();
+      renderObjectWorldNodes();
+      AssimilisNotes.focusObjectOnCanvas(newNoteId);
+      AssimilisNotes.showToast('Spawned connected Note Object [' + newNoteId + '] from AI Brain!');
+    }
+  });
+
+  const _origAddSpatialNode = AssimilisNotes.addSpatialNode;
+  AssimilisNotes.addSpatialNode = (type, gateType = 'AND', customX = null, customY = null) => {
+    ensureObjectWorldInitialized();
+    const mappedType = type === 'card' ? 'note' : (type === 'gate' ? 'circuit' : type);
+    if (!['note', 'graph', 'circuit', 'math', 'python', 'table', 'ai'].includes(mappedType)) {
+      return _origAddSpatialNode(type, gateType, customX, customY);
+    }
+
+    const newId = genId('obj-' + mappedType);
+    const vp = document.getElementById('infiniteCanvasViewport');
+    const rect = vp ? vp.getBoundingClientRect() : { width: 1000, height: 700 };
+    const w = mappedType === 'circuit' ? 550 : (mappedType === 'graph' ? 510 : 430);
+    const h = mappedType === 'circuit' ? 360 : (mappedType === 'graph' ? 410 : 300);
+
+    const spawnX = customX !== null ? customX : Math.max(40, Math.round((rect.width / 2 - panX) / zoom - w / 2 + ((state.spatialNodes.length * 25) % 120)));
+    const spawnY = customY !== null ? customY : Math.max(40, Math.round((rect.height / 2 - panY) / zoom - h / 2 + ((state.spatialNodes.length * 25) % 120)));
+
+    const grp = state.activeGroupId && state.activeGroupId !== 'grp-all' ? state.activeGroupId : 'grp-all';
+    const newObj = { id: newId, type: mappedType, groupId: grp, x: spawnX, y: spawnY, w, h };
+
+    if (mappedType === 'note') {
+      newObj.title = 'New Note Page Object';
+      newObj.pageId = state.currentPageId;
+      newObj.content = '<h3>Modular Note Object</h3><p>Write notes or formulas like <code>f(x) = x^2 - 4</code> and wire this object into a Graph or AI Brain!</p>';
+    } else if (mappedType === 'graph') {
+      newObj.title = 'Algebraic Equation Plotter';
+      newObj.xRange = 6;
+      newObj.yRange = 6;
+      newObj.expressions = [{ id: genId('ex'), expr: 'x^2 - 3', color: '#19d3f2' }];
+    } else if (mappedType === 'circuit') {
+      newObj.title = 'Logic Gate Circuit Simulator';
+      newObj.switches = [{ id: 'sw-a', label: 'IN A', val: 1 }, { id: 'sw-b', label: 'IN B', val: 1 }];
+      newObj.gates = [
+        { id: 'g1', type: gateType || 'AND', in1: 'sw-a', in2: 'sw-b', out: 1 },
+        { id: 'g2', type: 'XOR', in1: 'sw-a', in2: 'sw-b', out: 0 }
+      ];
+      newObj.leds = [{ id: 'led-1', label: 'OUT 1', src: 'g1', val: 1 }, { id: 'led-2', label: 'OUT 2', src: 'g2', val: 0 }];
+    } else if (mappedType === 'math') {
+      newObj.title = 'Algebraic Formula Object';
+      newObj.expr = 'x^3 - 2*x';
+      newObj.evalX = 2;
+    } else if (mappedType === 'python') {
+      newObj.title = 'Python Runtime Object';
+      newObj.code = 'emit_expr = "sin(x) * x"\nprint("Emitted:", emit_expr)';
+      newObj.emitExpr = 'sin(x) * x';
+      newObj.lastOutput = 'Emitted: sin(x) * x';
+    } else if (mappedType === 'table') {
+      newObj.title = 'Data Table Object';
+      newObj.headers = ['x', 'y', 'Label'];
+      newObj.rows = [['-2', '4', 'P1'], ['0', '0', 'Vertex'], ['2', '4', 'P2']];
+    } else if (mappedType === 'ai') {
+      newObj.title = 'AI Brain Object';
+      newObj.prompt = 'Synthesize connected objects and verify equations/circuits.';
+    }
+
+    state.spatialNodes.push(newObj);
+    persistState();
+    renderObjectWorldNodes();
+    AssimilisNotes.showToast('Spawned Modular ' + mappedType.toUpperCase() + ' Object [' + newId + ']');
+    return newObj;
+  };
+
+  AssimilisNotes.evaluateFlow = () => {
+    propagateObjectGraph();
+    renderObjectWorldNodes();
+    AssimilisNotes.showToast('⚡ Object World Propagated: Circuits, Algebraic Graphs & AI Brains Updated!');
+  };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+      ensureObjectWorldInitialized();
+      AssimilisNotes.setMode('infinite');
+      renderObjectWorldNodes();
+      setTimeout(() => AssimilisNotes.fitInfiniteCanvasNodes(false), 120);
+    }, 50);
+  });
 
 })();

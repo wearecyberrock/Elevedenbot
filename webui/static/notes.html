@@ -38,7 +38,7 @@
     })();
   </script>
   <!-- Master Stylesheet -->
-  <link rel="stylesheet" href="assimilis-notes.css?v=2.6.1">
+  <link rel="stylesheet" href="assimilis-notes.css?v=3.0.0">
 </head>
 <body>
   <div id="app">
@@ -51,7 +51,7 @@
         </button>
         <a href="/assimilis/" class="brand-badge" title="Go to Assimilis Hub">
           <div class="crest">A</div>
-          <span>Assimilis Notes</span>
+          <span>Assimilis Object World</span>
         </a>
         <div class="breadcrumbs" id="breadcrumbs">
           <!-- Injected dynamically -->
@@ -443,23 +443,18 @@
           <!-- FLOATING FLOWCHART & LOGIC TOOLBAR -->
           <div class="infinite-flow-toolbar" id="infiniteFlowToolbar">
             <div class="flow-tool-group">
-              <span class="flow-tool-label">Nodes:</span>
-              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('card')" title="Add Rich Spatial Note Card">+ 📝 Note Card</button>
-              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('decision')" title="Add Decision Diamond">+ ⯁ Decision</button>
-              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('input')" title="Add Input Variable">+ ▱ Input</button>
-              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('output')" title="Add Output Result">+ ▭ Output</button>
-            </div>
-            <div class="flow-tool-group">
-              <span class="flow-tool-label">Logic Gates:</span>
-              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('gate', 'AND')">AND</button>
-              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('gate', 'OR')">OR</button>
-              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('gate', 'XOR')">XOR</button>
-              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('gate', 'NOT')">NOT</button>
-              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('gate', 'NAND')">NAND</button>
+              <span class="flow-tool-label">Spawn Object:</span>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('note')" title="Spawn Modular Note / Library Page Window">+ 📄 Note Page</button>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('graph')" title="Spawn Real Algebraic Equation Graph Plotter">+ 📈 Algebraic Graph</button>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('circuit')" title="Spawn Interactive Multi-Gate Logic Circuit Simulator">+ ⚡ Logic Circuit</button>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('math')" title="Spawn Symbolic Math & Formula Pipe Object">+ 🧮 Math</button>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('python')" title="Spawn Modular Python Runtime Object">+ 🐍 Python</button>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.addSpatialNode('table')" title="Spawn Data Table Object">+ 📋 Table</button>
+              <button class="flow-tool-btn" style="border-color:#a855f7;color:#e9d5ff;" onclick="AssimilisNotes.addSpatialNode('ai')" title="Spawn AI Brain Node (Connects & Synthesizes Objects)">+ 🧠 AI Brain</button>
             </div>
             <div class="flow-tool-group" style="border-right:none;">
-              <button class="flow-tool-btn highlight" onclick="AssimilisNotes.evaluateFlow()" title="Simulate connections & AI scan">⚡ Evaluate Flow</button>
-              <button class="flow-tool-btn" onclick="AssimilisNotes.clearConnections()" title="Remove all connections">Disconnect All</button>
+              <button class="flow-tool-btn highlight" onclick="AssimilisNotes.evaluateFlow()" title="Propagate All Signals, Equations & AI Brains">⚡ Propagate World</button>
+              <button class="flow-tool-btn" onclick="AssimilisNotes.fitInfiniteCanvasNodes(true)" title="Fit All Objects in View">🎯 Fit All</button>
             </div>
           </div>
 
@@ -836,6 +831,6 @@
   </script>
 
   <!-- ASSIMILIS NOTES MASTER LOGIC -->
-  <script src="assimilis-notes.js?v=2.6.1"></script>
+  <script src="assimilis-notes.js?v=3.0.0"></script>
 </body>
 </html>

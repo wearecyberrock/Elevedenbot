@@ -3293,3 +3293,425 @@ body.resizing-col {
   color: var(--text-main) !important;
   border-color: var(--border) !important;
 }
+
+/* ══ ASSIMILIS OBJECT WORLD v3.0 (RIGHT HEMISPHERE MODULAR ENGINE) ══ */
+.object-world-node {
+  position: absolute;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  transition: box-shadow 0.16s ease, border-color 0.16s ease;
+  user-select: none;
+}
+
+.object-world-node:hover,
+.object-world-node.focused-obj {
+  border-color: var(--accent-cyan);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(25, 211, 242, 0.28);
+}
+
+.object-world-node.obj-type-ai {
+  border-color: #a855f7;
+}
+.object-world-node.obj-type-circuit {
+  border-color: #f59e0b;
+}
+.object-world-node.obj-type-graph {
+  border-color: #19d3f2;
+}
+.object-world-node.obj-type-note {
+  border-color: var(--accent-red);
+}
+
+.obj-window-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  background: var(--bg-surface-elevated);
+  border-bottom: 1px solid var(--border);
+  border-radius: 12px 12px 0 0;
+  cursor: grab;
+}
+.obj-window-header:active {
+  cursor: grabbing;
+}
+
+.obj-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.obj-type-pill {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(25, 211, 242, 0.15);
+  color: var(--accent-cyan);
+  border: 1px solid rgba(25, 211, 242, 0.35);
+  white-space: nowrap;
+}
+.obj-type-note .obj-type-pill {
+  background: rgba(255, 31, 67, 0.16);
+  color: var(--accent-red);
+  border-color: rgba(255, 31, 67, 0.4);
+}
+.obj-type-circuit .obj-type-pill {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.4);
+}
+.obj-type-ai .obj-type-pill {
+  background: rgba(168, 85, 247, 0.18);
+  color: #c084fc;
+  border-color: rgba(168, 85, 247, 0.45);
+}
+
+.obj-title-input {
+  background: transparent;
+  border: none;
+  color: var(--text-white);
+  font-weight: 700;
+  font-size: 13px;
+  outline: none;
+  min-width: 80px;
+  flex: 1;
+  text-overflow: ellipsis;
+}
+.obj-title-input:focus {
+  border-bottom: 1px solid var(--accent-cyan);
+}
+
+.obj-id-chip {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--text-muted);
+  background: var(--bg-root);
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.obj-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.obj-win-btn {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.obj-win-btn:hover {
+  color: var(--text-white);
+  border-color: var(--accent-cyan);
+  background: var(--bg-surface-hover);
+}
+.obj-win-btn.danger:hover {
+  color: #fff;
+  background: var(--accent-red);
+  border-color: var(--accent-red);
+}
+
+.obj-window-body {
+  flex: 1;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: auto;
+  color: var(--text-main);
+  font-size: 12.5px;
+  user-select: text;
+}
+
+/* Input / Output Wiring Ports on Every Modular Object */
+.obj-port {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bg-surface-elevated);
+  border: 2.5px solid var(--accent-cyan);
+  box-shadow: 0 0 10px rgba(25, 211, 242, 0.55);
+  cursor: crosshair;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8px;
+  font-weight: 900;
+  color: var(--accent-cyan);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.obj-port:hover,
+.obj-port.wiring-active {
+  transform: translateY(-50%) scale(1.32);
+  background: var(--accent-cyan);
+  color: #041017;
+}
+.obj-port.port-in {
+  left: -11px;
+}
+.obj-port.port-out {
+  right: -11px;
+  border-color: #2ecc71;
+  color: #2ecc71;
+  box-shadow: 0 0 10px rgba(46, 204, 113, 0.5);
+}
+.obj-port.port-out:hover {
+  background: #2ecc71;
+  color: #04170b;
+}
+
+/* Resize Handle */
+.obj-resize-handle {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  color: var(--text-dim);
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 25;
+}
+
+/* Piped Input Upstream Banner */
+.obj-piped-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 5px 8px;
+  background: rgba(25, 211, 242, 0.09);
+  border: 1px dashed rgba(25, 211, 242, 0.4);
+  border-radius: 7px;
+  font-size: 11px;
+  color: var(--accent-cyan);
+}
+
+/* 1. ALGEBRAIC GRAPH OBJECT */
+.alg-expr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.alg-expr-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.alg-color-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.alg-expr-input {
+  flex: 1;
+  background: var(--bg-root);
+  border: 1px solid var(--border);
+  color: var(--text-white);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  outline: none;
+}
+.alg-expr-input:focus {
+  border-color: var(--accent-cyan);
+}
+.alg-canvas-stage {
+  position: relative;
+  background: #060911;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+:root[data-theme="light"] .alg-canvas-stage {
+  background: #f8fafc;
+}
+.alg-readout-pill {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(8, 14, 26, 0.86);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+/* 2. LOGIC CIRCUIT SIMULATOR OBJECT */
+.circuit-sim-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.circuit-board-stage {
+  display: grid;
+  grid-template-columns: 115px 1fr 125px;
+  gap: 10px;
+  align-items: stretch;
+  background: rgba(6, 12, 20, 0.65);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  position: relative;
+}
+:root[data-theme="light"] .circuit-board-stage {
+  background: #f1f5f9;
+}
+.circuit-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 2;
+}
+.circuit-col-title {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+.circuit-switch-card,
+.circuit-gate-card,
+.circuit-led-card {
+  background: var(--bg-surface-elevated);
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: all 0.14s ease;
+}
+.circuit-switch-card.high,
+.circuit-gate-card.high,
+.circuit-led-card.high {
+  border-color: #2ecc71;
+  box-shadow: 0 0 12px rgba(46, 204, 113, 0.25);
+}
+.circuit-pin-select {
+  background: var(--bg-root);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 2px 5px;
+}
+.circuit-bit-btn {
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 12px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--bg-root);
+  color: var(--text-muted);
+}
+.circuit-bit-btn.bit-1 {
+  background: rgba(46, 204, 113, 0.22);
+  color: #2ecc71;
+  border-color: #2ecc71;
+}
+
+/* 3. NOTE / LIBRARY PAGE OBJECT */
+.note-obj-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.note-obj-sheet {
+  flex: 1;
+  min-height: 210px;
+  padding: 16px 18px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-page);
+  color: var(--text-main);
+  font-family: var(--font-editorial);
+  font-size: 14.5px;
+  line-height: 1.65;
+  outline: none;
+  overflow-y: auto;
+}
+
+/* 4. AI BRAIN OBJECT */
+.ai-brain-output {
+  background: var(--bg-root);
+  border: 1px solid rgba(168, 85, 247, 0.4);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-main);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+/* Object Groups Sidebar Pills */
+.obj-group-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--text-main);
+  border: 1px solid transparent;
+  transition: all 0.12s ease;
+}
+.obj-group-item:hover {
+  background: var(--bg-surface-hover);
+}
+.obj-group-item.active {
+  background: rgba(25, 211, 242, 0.14);
+  border-color: rgba(25, 211, 242, 0.4);
+  color: var(--text-white);
+  font-weight: 700;
+}
