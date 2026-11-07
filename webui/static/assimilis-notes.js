@@ -1,11 +1,11 @@
 /* ============================================================================
-   Assimilis World — Notes v0.10.0-alpha (Clean From-Scratch Build)
+   Assimilis World — Notes v0.12.0-alpha (60fps Compositor, History & Subgraphs)
    Architecture: Library (World) > Object Groups > Modular Objects (obj-*)
    ============================================================================ */
 (function () {
   'use strict';
 
-  const VERSION = '0.10.0-alpha';
+  const VERSION = '0.12.0-alpha';
   const STORAGE_KEY = 'assimilis_world_state_v0_10';
   const MIGRATED_KEY = 'assimilis_world_v0_10_migrated';
   const LEGACY_KEYS = ['assimilis_notes_state_v2_3', 'assimilis_notes_state_v2', 'assimilis_notes_state'];
@@ -32,15 +32,17 @@
     math:    { icon: '🧮', label: 'Math Formula & Pipe',                  group: 'grp-math',    w: 360, h: 290 },
     code:    { icon: '💻', label: 'ASCI (Compiler & Interpreter)',        group: 'grp-data',    w: 520, h: 480 },
     asci:    { icon: '💻', label: 'ASCI (Compiler & Interpreter)',        group: 'grp-data',    w: 520, h: 480 },
-    table:   { icon: '📋', label: 'Data Table',                           group: 'grp-data',    w: 400, h: 300 }
+    table:   { icon: '📋', label: 'Data Table',                           group: 'grp-data',    w: 400, h: 300 },
+    frame:   { icon: '🔲', label: 'Container Frame',                      group: 'grp-frames',  w: 640, h: 480 }
   };
 
   const DEFAULT_GROUPS = [
-    { id: 'grp-ai',      name: 'AI Brains',       color: '#c084fc', open: true },
-    { id: 'grp-notes',   name: 'Notes & Docs',    color: '#ff1f3d', open: true },
-    { id: 'grp-math',    name: 'Math & Graphs',   color: '#19d3f2', open: true },
-    { id: 'grp-circuit', name: 'Logic Circuits',  color: '#f5a524', open: true },
-    { id: 'grp-data',    name: 'Data & ASCI',     color: '#2ecc71', open: true }
+    { id: 'grp-ai',      name: 'AI Brains',          color: '#c084fc', open: true },
+    { id: 'grp-notes',   name: 'Notes & Docs',       color: '#ff1f3d', open: true },
+    { id: 'grp-math',    name: 'Math & Graphs',      color: '#19d3f2', open: true },
+    { id: 'grp-circuit', name: 'Logic Circuits',     color: '#f5a524', open: true },
+    { id: 'grp-data',    name: 'Data & ASCI',        color: '#2ecc71', open: true },
+    { id: 'grp-frames',  name: 'Frames & Subgraphs', color: '#38bdf8', open: true }
   ];
 
   const ASCI_LANGUAGES = {
@@ -826,6 +828,18 @@
       }, extra || {});
     }
 
+    if (type === 'frame') {
+      return Object.assign(base, {
+        title: (extra && extra.title) || 'Container Frame',
+        color: (extra && extra.color) || '#38bdf8',
+        w: (extra && extra.w) || 640,
+        h: (extra && extra.h) || 480,
+        z: 10,
+        collapsed: false,
+        memberIds: (extra && extra.memberIds) || []
+      }, extra || {});
+    }
+
     return base;
   }
 
@@ -906,6 +920,10 @@
     const mode = (m === 'both' || m === 'bidirectional' || m === 'bidi')
       ? 'both'
       : (m === 'out' ? 'out' : 'in');
+
+    if (ports[pid].mode !== mode) {
+      pushHistorySnapshot(`Set Port ${obj.title} ${pid.toUpperCase()} to ${mode.toUpperCase()}`);
+    }
     ports[pid].mode = mode;
 
     state.wires.forEach((w) => {
@@ -1106,6 +1124,12 @@
         description = `Mutated properties on "${obj.title}"`;
         break;
       }
+      case 'undo':
+      case 'revert': {
+        undoCanvas();
+        description = 'Reverted canvas mutation to prior state';
+        break;
+      }
       default:
         console.warn('[AssimilisWorld] Unknown mutation action:', action, rawMut);
         return null;
@@ -1129,6 +1153,7 @@
       try {
         const parsed = JSON.parse(rawJson);
         const items = Array.isArray(parsed) ? parsed : [parsed];
+        pushHistorySnapshot('AI Mutation (' + (items[0]?.action || 'mutate') + ')');
         items.forEach((mut) => {
           const desc = applyCanvasMutation(mut);
           if (desc) {
@@ -2447,7 +2472,7 @@
         if (parts.length) desc = parts.join(' • ');
       } catch (_) {}
       const idx = mutationBadges.length;
-      mutationBadges.push(`<div class="aw-mutation-badge"><span class="ico">⚡</span><span class="txt"><strong>Canvas Mutated:</strong> ${esc(desc)}</span><span class="pill">Executed ✓</span></div>`);
+      mutationBadges.push(`<div class="aw-mutation-badge"><span class="ico">⚡</span><span class="txt"><strong>Canvas Mutated:</strong> ${esc(desc)}</span><button class="aw-revert-btn" onclick="AssimilisWorld.undo()" title="Rollback this AI canvas mutation">Revert ↶</button><span class="pill">Executed ✓</span></div>`);
       return `@@MUT_${idx}@@`;
     });
 
@@ -2473,8 +2498,127 @@
   }
 
   // ==========================================================================
-  // 8. DOM Rendering — Sidebar, Wires, Ink, and Object Windows
+  // 8. DOM Rendering — 60fps Compositor, History Snapshots, and Object Windows
   // ==========================================================================
+  const raf = (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function')
+    ? window.requestAnimationFrame.bind(window)
+    : (fn) => setTimeout(fn, 16);
+  const cancelRaf = (typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function')
+    ? window.cancelAnimationFrame.bind(window)
+    : (id) => clearTimeout(id);
+
+  // ---- Canvas History Engine (Undo / Redo & Mutation Snapshots) ----
+  const MAX_HISTORY = 32;
+  const historyStack = [];
+  const redoStack = [];
+
+  function captureCanvasSnapshot(actionLabel = 'Action') {
+    return {
+      label: actionLabel,
+      time: Date.now(),
+      objects: JSON.parse(JSON.stringify(state.objects || [])),
+      wires: JSON.parse(JSON.stringify(state.wires || [])),
+      groups: JSON.parse(JSON.stringify(state.groups || []))
+    };
+  }
+
+  function pushHistorySnapshot(actionLabel = 'Action') {
+    historyStack.push(captureCanvasSnapshot(actionLabel));
+    if (historyStack.length > MAX_HISTORY) {
+      historyStack.shift();
+    }
+    redoStack.length = 0;
+    updateUndoRedoUI();
+  }
+
+  function undoCanvas() {
+    if (historyStack.length === 0) {
+      toast('Nothing to undo');
+      return false;
+    }
+    const current = captureCanvasSnapshot('Current State');
+    redoStack.push(current);
+    if (redoStack.length > MAX_HISTORY) redoStack.shift();
+
+    const previous = historyStack.pop();
+    state.objects = previous.objects;
+    state.wires = previous.wires;
+    if (previous.groups) state.groups = previous.groups;
+
+    saveWorld();
+    renderAllObjects();
+    updateUndoRedoUI();
+    toast(`↺ Undid: ${previous.label}`);
+    return true;
+  }
+
+  function redoCanvas() {
+    if (redoStack.length === 0) {
+      toast('Nothing to redo');
+      return false;
+    }
+    const current = captureCanvasSnapshot('Current State');
+    historyStack.push(current);
+    if (historyStack.length > MAX_HISTORY) historyStack.shift();
+
+    const next = redoStack.pop();
+    state.objects = next.objects;
+    state.wires = next.wires;
+    if (next.groups) state.groups = next.groups;
+
+    saveWorld();
+    renderAllObjects();
+    updateUndoRedoUI();
+    toast(`↻ Redid: ${next.label}`);
+    return true;
+  }
+
+  function updateUndoRedoUI() {
+    const undoBtn = document.getElementById('undoCanvasBtn');
+    const redoBtn = document.getElementById('redoCanvasBtn');
+    if (undoBtn) {
+      const canU = historyStack.length > 0;
+      undoBtn.disabled = !canU;
+      undoBtn.classList.toggle('disabled', !canU);
+      const top = historyStack[historyStack.length - 1];
+      undoBtn.title = top ? `Undo (${top.label}) [Ctrl+Z]` : 'Undo Canvas Action [Ctrl+Z]';
+    }
+    if (redoBtn) {
+      const canR = redoStack.length > 0;
+      redoBtn.disabled = !canR;
+      redoBtn.classList.toggle('disabled', !canR);
+      const top = redoStack[redoStack.length - 1];
+      redoBtn.title = top ? `Redo (${top.label}) [Ctrl+Y]` : 'Redo Canvas Action [Ctrl+Y]';
+    }
+  }
+
+  // ---- Spatial Viewport Culling & Virtualization ----
+  let cullingRafId = null;
+
+  function updateViewportCulling() {
+    if (cullingRafId) return;
+    cullingRafId = raf(() => {
+      cullingRafId = null;
+      const vp = document.getElementById('worldViewport');
+      if (!vp) return;
+      const r = vp.getBoundingClientRect();
+      const margin = 120;
+      const minX = -state.panX / state.zoom - margin;
+      const minY = -state.panY / state.zoom - margin;
+      const maxX = (r.width - state.panX) / state.zoom + margin;
+      const maxY = (r.height - state.panY) / state.zoom + margin;
+
+      state.objects.forEach((obj) => {
+        const el = document.getElementById('dom-' + obj.id);
+        if (!el || obj.id === maximizedObjId) return;
+        const w = obj.w || 400;
+        const h = obj.h || 320;
+        const inView = (obj.x + w >= minX) && (obj.x <= maxX) && (obj.y + h >= minY) && (obj.y <= maxY);
+        el.classList.toggle('is-culled', !inView);
+      });
+    });
+  }
+
   function escHtml(s) {
     return String(s ?? '')
       .replace(/&/g, '&amp;')
@@ -2488,7 +2632,7 @@
     const zoomLbl = document.getElementById('zoomLabel');
     const vp = document.getElementById('worldViewport');
     if (plane) {
-      plane.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+      plane.style.transform = `translate3d(${state.panX}px, ${state.panY}px, 0) scale(${state.zoom})`;
     }
     if (zoomLbl) {
       zoomLbl.textContent = Math.round(state.zoom * 100) + '%';
@@ -2565,7 +2709,10 @@
     return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
   }
 
-  function renderWires(draftWire) {
+  let wireRenderRafId = null;
+  let latestDraftWire = null;
+
+  function renderWiresNow(draftWire) {
     const svg = document.getElementById('worldWiresSvg');
     if (!svg) return;
     const parts = [];
@@ -2593,6 +2740,19 @@
       parts.push(`<path class="aw-wire draft" d="${d}"></path>`);
     }
     svg.innerHTML = parts.join('');
+  }
+
+  function requestWireRender(draftWire) {
+    if (draftWire !== undefined) latestDraftWire = draftWire;
+    if (wireRenderRafId) return;
+    wireRenderRafId = raf(() => {
+      wireRenderRafId = null;
+      renderWiresNow(latestDraftWire);
+    });
+  }
+
+  function renderWires(draftWire) {
+    requestWireRender(draftWire);
   }
 
   function renderInk() {
@@ -2667,6 +2827,20 @@
     renderWires();
     renderSidebar();
     renderEmptyState();
+    updateUndoRedoUI();
+    updateViewportCulling();
+  }
+
+  function getFrameMemberObjects(frameObj) {
+    if (!frameObj) return [];
+    return state.objects.filter((o) => {
+      if (o.id === frameObj.id || o.type === 'frame') return false;
+      const ox = o.x, oy = o.y, ow = o.w || 400, oh = o.h || 300;
+      const cx = ox + ow * 0.5;
+      const cy = oy + oh * 0.5;
+      return cx >= frameObj.x && cx <= frameObj.x + frameObj.w &&
+             cy >= frameObj.y && cy <= frameObj.y + frameObj.h;
+    });
   }
 
   function buildObjectElement(obj) {
@@ -2705,7 +2879,7 @@
       <div class="obj-port out mode-${outMode}" data-port="out" data-obj="${obj.id}" data-mode="${outMode}" title="Right Port (${outMode.toUpperCase()}${outMode === 'both' ? ' ⇄ Bidirectional' : ''}) — Drag to wire. Double-click or click toggle to cycle (IN / OUT / BOTH). Right-click for options."><span class="port-mode-glyph">${outIcon}</span></div>
       <button class="port-badge right mode-${outMode}" onclick="event.stopPropagation(); AssimilisWorld.cyclePortMode('${obj.id}', 'out')" title="Click to cycle Right Port mode (current: ${outMode.toUpperCase()})">${outLabel}</button>
       <header class="obj-head" data-drag="${obj.id}" ondblclick="AssimilisWorld.onHeaderDblClick('${obj.id}')">
-        <span class="obj-group-tag" style="background:${escHtml(grp.color)}" title="Group: ${escHtml(grp.name)}"></span>
+        <span class="obj-group-tag" style="background:${escHtml(obj.color || grp.color)}" title="Group: ${escHtml(grp.name)}"></span>
         <span class="obj-type-ico">${meta.icon}</span>
         <span class="obj-title" title="${isMax ? 'Double-click title bar to restore window size' : 'Double-click title bar to collapse/expand, or click ✎ to rename'}">${escHtml(obj.title)}</span>
         ${isMax ? `
@@ -2714,12 +2888,18 @@
           <button class="obj-head-btn" title="Rename Object" onclick="event.stopPropagation();AssimilisWorld.renameObject('${obj.id}')">✎</button>
           <button class="obj-head-btn obj-head-btn-restore" title="Restore Window Size (Esc)" onclick="event.stopPropagation();AssimilisWorld.toggleMaximize('${obj.id}')">❐ Restore [Esc]</button>
           <button class="obj-head-btn" title="Close Full View (Esc)" onclick="event.stopPropagation();AssimilisWorld.toggleMaximize('${obj.id}')">✕</button>
+        ` : (obj.type === 'frame' ? `
+          <button class="obj-head-btn" title="Auto-fit frame tightly around contained objects" onclick="event.stopPropagation();AssimilisWorld.autoFitFrame('${obj.id}')">⛶</button>
+          <button class="obj-head-btn" title="Cycle Frame Color" onclick="event.stopPropagation();AssimilisWorld.pickFrameColor('${obj.id}')">🎨</button>
+          <button class="obj-head-btn" title="Rename Frame" onclick="event.stopPropagation();AssimilisWorld.renameObject('${obj.id}')">✎</button>
+          <button class="obj-head-btn" title="${obj.collapsed ? 'Expand Frame' : 'Collapse Frame'}" onclick="event.stopPropagation();AssimilisWorld.toggleCollapse('${obj.id}')">${obj.collapsed ? '▸' : '▾'}</button>
+          <button class="obj-head-btn" title="Delete Frame" onclick="event.stopPropagation();AssimilisWorld.deleteObject('${obj.id}')">✕</button>
         ` : `
           <button class="obj-head-btn" title="Rename Object" onclick="event.stopPropagation();AssimilisWorld.renameObject('${obj.id}')">✎</button>
           <button class="obj-head-btn" title="${obj.collapsed ? 'Expand Object' : 'Collapse Object'}" onclick="event.stopPropagation();AssimilisWorld.toggleCollapse('${obj.id}')">${obj.collapsed ? '▸' : '▾'}</button>
           <button class="obj-head-btn" title="Maximize Object (Clear Full View)" onclick="event.stopPropagation();AssimilisWorld.toggleMaximize('${obj.id}')">⛶</button>
           <button class="obj-head-btn" title="Delete Object" onclick="event.stopPropagation();AssimilisWorld.deleteObject('${obj.id}')">✕</button>
-        `}
+        `)}
       </header>
       <div class="obj-body" id="body-${obj.id}">
         ${buildObjectBodyHtml(obj)}
@@ -2742,8 +2922,27 @@
       case 'math':    return buildMathBodyHtml(obj);
       case 'code':    return buildCodeBodyHtml(obj);
       case 'table':   return buildTableBodyHtml(obj);
+      case 'frame':   return buildFrameBodyHtml(obj);
       default:        return `<div class="o-pad">Unknown object type</div>`;
     }
+  }
+
+  function buildFrameBodyHtml(obj) {
+    const members = getFrameMemberObjects(obj);
+    return `
+      <div class="frame-body">
+        <div class="frame-backdrop" style="border-color:${escHtml(obj.color || '#38bdf8')}">
+          <div class="frame-watermark">${escHtml(obj.title)}</div>
+        </div>
+        <div class="frame-info">
+          <span class="frame-tag" style="background:${escHtml(obj.color || '#38bdf8')}">Subgraph Frame</span>
+          <span class="frame-count">${members.length} nested object${members.length === 1 ? '' : 's'}</span>
+          <div class="aw-spacer"></div>
+          <button class="o-btn xs" onclick="AssimilisWorld.autoFitFrame('${obj.id}')" title="Fit frame to contained objects">⛶ Auto-Fit</button>
+          <button class="o-btn xs" onclick="AssimilisWorld.pickFrameColor('${obj.id}')" title="Change frame accent color">🎨 Color</button>
+        </div>
+      </div>
+    `;
   }
 
   // ---- 8.1 AI Brain (Real Assimilis Chat) ----
@@ -3500,7 +3699,7 @@
   function afterObjectMount(obj) {
     if (obj.collapsed && obj.id !== maximizedObjId) return;
     if (obj.type === 'ai') updateAiBrainDom(obj);
-    if (obj.type === 'graph') requestAnimationFrame(() => drawGraphCanvas(obj));
+    if (obj.type === 'graph') raf(() => drawGraphCanvas(obj));
     if (obj.type === 'math') renderMathKatex(obj);
     if (obj.type === 'code') updateAsciDom(obj);
   }
@@ -3733,24 +3932,55 @@
     }
   }
 
+  let panRafId = null;
+  let targetPanX = 0;
+  let targetPanY = 0;
+
+  function schedulePanApply(x, y) {
+    targetPanX = x;
+    targetPanY = y;
+    if (panRafId) return;
+    panRafId = raf(() => {
+      panRafId = null;
+      state.panX = targetPanX;
+      state.panY = targetPanY;
+      applyWorldTransform();
+      updateViewportCulling();
+    });
+  }
+
   function startCanvasPan(e) {
     const vp = document.getElementById('worldViewport');
     vp.classList.add('panning');
     const sx = e.clientX, sy = e.clientY;
     const px = state.panX, py = state.panY;
     const onMove = (ev) => {
-      state.panX = px + (ev.clientX - sx);
-      state.panY = py + (ev.clientY - sy);
-      applyWorldTransform();
+      schedulePanApply(px + (ev.clientX - sx), py + (ev.clientY - sy));
     };
     const onUp = () => {
       vp.classList.remove('panning');
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       saveWorld();
+      updateViewportCulling();
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+  }
+
+  let dragRafId = null;
+  let dragPending = null;
+
+  function scheduleDragMove(fn) {
+    dragPending = fn;
+    if (dragRafId) return;
+    dragRafId = raf(() => {
+      dragRafId = null;
+      if (dragPending) {
+        dragPending();
+        dragPending = null;
+      }
+    });
   }
 
   function startObjectDrag(e, objId) {
@@ -3758,20 +3988,59 @@
     const el = document.getElementById('dom-' + objId);
     if (!obj || !el) return;
     focusObjectZ(objId);
+    el.classList.add('is-dragging');
+
     const sx = e.clientX, sy = e.clientY;
     const ox = obj.x, oy = obj.y;
+    const initialSnapshot = captureCanvasSnapshot('Move ' + obj.title);
+
+    const isFrame = obj.type === 'frame';
+    const memberCoords = isFrame
+      ? getFrameMemberObjects(obj).map((m) => ({
+          obj: m,
+          el: document.getElementById('dom-' + m.id),
+          initX: m.x,
+          initY: m.y
+        }))
+      : [];
+
     const onMove = (ev) => {
-      obj.x = Math.round(ox + (ev.clientX - sx) / state.zoom);
-      obj.y = Math.round(oy + (ev.clientY - sy) / state.zoom);
-      el.style.left = obj.x + 'px';
-      el.style.top = obj.y + 'px';
-      renderWires();
+      const dx = Math.round((ev.clientX - sx) / state.zoom);
+      const dy = Math.round((ev.clientY - sy) / state.zoom);
+      obj.x = ox + dx;
+      obj.y = oy + dy;
+
+      scheduleDragMove(() => {
+        el.style.left = obj.x + 'px';
+        el.style.top = obj.y + 'px';
+        if (isFrame && memberCoords.length) {
+          memberCoords.forEach((mc) => {
+            mc.obj.x = mc.initX + dx;
+            mc.obj.y = mc.initY + dy;
+            if (mc.el) {
+              mc.el.style.left = mc.obj.x + 'px';
+              mc.el.style.top = mc.obj.y + 'px';
+            }
+          });
+        }
+        requestWireRender();
+      });
     };
+
     const onUp = () => {
+      el.classList.remove('is-dragging');
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      if (obj.x !== ox || obj.y !== oy) {
+        historyStack.push(initialSnapshot);
+        if (historyStack.length > MAX_HISTORY) historyStack.shift();
+        redoStack.length = 0;
+        updateUndoRedoUI();
+      }
       saveWorld();
+      updateViewportCulling();
     };
+
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
   }
@@ -3783,20 +4052,33 @@
     focusObjectZ(objId);
     const sx = e.clientX, sy = e.clientY;
     const ow = obj.w || 400, oh = obj.h || 320;
+    const initialSnapshot = captureCanvasSnapshot('Resize ' + obj.title);
+
     const onMove = (ev) => {
-      if (dir.includes('e')) obj.w = Math.max(240, Math.round(ow + (ev.clientX - sx) / state.zoom));
-      if (dir.includes('s')) obj.h = Math.max(160, Math.round(oh + (ev.clientY - sy) / state.zoom));
-      el.style.width = obj.w + 'px';
-      el.style.height = obj.h + 'px';
-      if (obj.type === 'graph') drawGraphCanvas(obj);
-      renderWires();
+      if (dir.includes('e')) obj.w = Math.max(220, Math.round(ow + (ev.clientX - sx) / state.zoom));
+      if (dir.includes('s')) obj.h = Math.max(120, Math.round(oh + (ev.clientY - sy) / state.zoom));
+      scheduleDragMove(() => {
+        el.style.width = obj.w + 'px';
+        el.style.height = obj.h + 'px';
+        if (obj.type === 'graph') drawGraphCanvas(obj);
+        requestWireRender();
+      });
     };
+
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      if (obj.w !== ow || obj.h !== oh) {
+        historyStack.push(initialSnapshot);
+        if (historyStack.length > MAX_HISTORY) historyStack.shift();
+        redoStack.length = 0;
+        updateUndoRedoUI();
+      }
       if (obj.type === 'note') refreshObjectBody(obj.id);
       saveWorld();
+      updateViewportCulling();
     };
+
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
   }
@@ -3811,11 +4093,12 @@
       const draft = isStartRight
         ? { x1: p0.x, y1: p0.y, x2: p.x, y2: p.y }
         : { x1: p.x, y1: p.y, x2: p0.x, y2: p0.y };
-      renderWires(draft);
+      requestWireRender(draft);
     };
     const onUp = (ev) => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      requestWireRender(null);
       const targetPort = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.obj-port');
       const targetObjEl = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.obj');
       const endObjId = (targetPort && targetPort.dataset.obj) || (targetObjEl && targetObjEl.dataset.objId);
@@ -3843,7 +4126,7 @@
 
         connectObjects(fromId, toId, fromPort, toPort, isBidi);
       } else {
-        renderWires();
+        requestWireRender();
       }
     };
     window.addEventListener('pointermove', onMove);
@@ -3867,6 +4150,7 @@
       (w.from === toId && w.to === fromId && (w.bidirectional || wireIsBidi))
     );
     if (!exists) {
+      pushHistorySnapshot(`Connect ${fromObj.title} ${wireIsBidi ? '⇄' : '➔'} ${toObj.title}`);
       state.wires.push({
         id: uid('conn'),
         from: fromId,
@@ -3876,13 +4160,13 @@
         bidirectional: wireIsBidi
       });
       saveWorld();
-      renderWires();
+      requestWireRender();
       renderSidebar();
       propagateDownstreamFrom(fromId);
       if (wireIsBidi) propagateDownstreamFrom(toId);
       toast(`Wired ${fromObj.title} ${wireIsBidi ? '⇄' : '➔'} ${toObj.title}`);
     } else {
-      renderWires();
+      requestWireRender();
     }
   }
 
@@ -3991,6 +4275,7 @@
         <button onclick="AssimilisWorld.spawnObject('note')"><span class="ico">📄</span><div><strong>Note Document</strong><span class="sub">Book &gt; Section &gt; Page + Letter to Cartridge setup</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('graph')"><span class="ico">📈</span><div><strong>Algebraic Graph Plotter</strong><span class="sub">Plot f(x) equations, roots &amp; piped data</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('circuit')"><span class="ico">⚡</span><div><strong>Logic Circuit Simulator</strong><span class="sub">Multi-gate switches, probes &amp; truth tables</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('frame')"><span class="ico">🔲</span><div><strong>Container Frame (Subgraph)</strong><span class="sub">Visual frame to group &amp; move objects together</span></div></button>
         <hr>
         <button onclick="AssimilisWorld.spawnObject('math')"><span class="ico">🧮</span><div><strong>Math Formula &amp; Pipe</strong><span class="sub">KaTeX + f(x), f'(x), ∫f(x)dx evaluator</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('code')"><span class="ico">💻</span><div><strong>ASCI (Compiler &amp; Interpreter)</strong><span class="sub">Agent Simulated Compiler &amp; Interpreter — Any Language</span></div></button>
@@ -4013,7 +4298,20 @@
           <div><strong>Cycle Color Skin (${escHtml(curSkin)})</strong><span class="sub">Default · Poseidon · Catppuccin · Graphite · Codex</span></div>
         </button>
         <hr>
-        <button onclick="AssimilisWorld.exportWorldJson()"><span class="ico">💾</span><div><strong>Export World JSON</strong><span class="sub">Download full Object World snapshot</span></div></button>
+        <button onclick="AssimilisWorld.exportTopology('python')">
+          <span class="ico">🐍</span>
+          <div><strong>Export Pipeline (Python Script)</strong><span class="sub">Runnable Python pipeline generated from topology</span></div>
+        </button>
+        <button onclick="AssimilisWorld.exportTopology('markdown')">
+          <span class="ico">📝</span>
+          <div><strong>Export Topology (Markdown + Mermaid)</strong><span class="sub">Structured research doc with Mermaid DAG diagram</span></div>
+        </button>
+        <button onclick="AssimilisWorld.exportTopology('json')">
+          <span class="ico">📊</span>
+          <div><strong>Export Topology (JSON DAG)</strong><span class="sub">Graph nodes, ports &amp; bidirectional wires</span></div>
+        </button>
+        <hr>
+        <button onclick="AssimilisWorld.exportWorldJson()"><span class="ico">💾</span><div><strong>Export Full World Backup</strong><span class="sub">Download complete Object World JSON state</span></div></button>
         <button onclick="AssimilisWorld.clearWorldConfirm()"><span class="ico">🗑️</span><div><strong style="color:var(--accent2)">Clear World (Wipe Canvas)</strong><span class="sub">Remove all objects, wires &amp; ink</span></div></button>
       `);
     },
@@ -4041,6 +4339,8 @@
       const n = state.objects.length;
       const defaultX = (r.width * 0.5 - state.panX) / state.zoom - 210 + (n % 5) * 34;
       const defaultY = (r.height * 0.45 - state.panY) / state.zoom - 180 + (n % 5) * 28;
+      const meta = TYPE_META[type] || TYPE_META.note;
+      pushHistorySnapshot('Spawn ' + (meta.label || type));
       const obj = createObjectData(type, customX ?? defaultX, customY ?? defaultY, extra);
       state.objects.push(obj);
       selectedObjId = obj.id;
@@ -4049,9 +4349,11 @@
         const el = buildObjectElement(obj);
         layer.appendChild(el);
         afterObjectMount(obj);
+        updateViewportCulling();
       }
       renderSidebar();
       renderEmptyState();
+      updateUndoRedoUI();
       saveWorld();
       return obj;
     },
@@ -4133,6 +4435,8 @@
     },
 
     deleteObject(objId) {
+      const obj = getObject(objId);
+      if (obj) pushHistorySnapshot('Delete ' + obj.title);
       stopAiBrainStream(objId);
       state.objects = state.objects.filter((o) => o.id !== objId);
       state.wires = state.wires.filter((w) => w.from !== objId && w.to !== objId);
@@ -4143,19 +4447,25 @@
       renderWires();
       renderSidebar();
       renderEmptyState();
+      updateUndoRedoUI();
+      updateViewportCulling();
       saveWorld();
+      toast(obj ? `Deleted ${obj.title}` : 'Object deleted');
     },
 
     deleteWire(wireId) {
       const w = state.wires.find((x) => x.id === wireId);
-      state.wires = state.wires.filter((x) => x.id !== wireId);
-      renderWires();
-      renderSidebar();
       if (w) {
+        pushHistorySnapshot('Disconnect wire');
+        state.wires = state.wires.filter((x) => x.id !== wireId);
+        renderWires();
+        renderSidebar();
+        updateUndoRedoUI();
         propagateDownstreamFrom(w.from);
         if (w.bidirectional) propagateDownstreamFrom(w.to);
+        saveWorld();
+        toast('Wire disconnected');
       }
-      saveWorld();
     },
 
     // ---- AI Brain methods ----
@@ -4685,7 +4995,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'assimilis-object-world-v0.11.0.json';
+      a.download = 'assimilis-object-world-v0.12.0.json';
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -4694,6 +5004,7 @@
     clearWorldConfirm() {
       closeMenus();
       state.objects.forEach((o) => stopAiBrainStream(o.id));
+      pushHistorySnapshot('Clear Canvas');
       state.objects = [];
       state.wires = [];
       state.ink = [];
@@ -4705,6 +5016,27 @@
       toast('World cleared — fresh canvas ready');
     },
 
+    // ---- History & Undo / Redo API ----
+    undo() { return undoCanvas(); },
+    redo() { return redoCanvas(); },
+    canUndo() { return historyStack.length > 0; },
+    canRedo() { return redoStack.length > 0; },
+    getHistoryCount() { return { undo: historyStack.length, redo: redoStack.length }; },
+
+    // ---- Container Frame & Subgraph API ----
+    autoFitFrame(frameId) { return autoFitFrame(frameId); },
+    pickFrameColor(frameId) { return pickFrameColor(frameId); },
+    getFrameMembers(frameId) { const f = getObject(frameId); return getFrameMemberObjects(f); },
+
+    // ---- Topology Pipeline Exporter ----
+    exportTopology(format) { return exportTopology(format); },
+    generateTopology(format) {
+      if (format === 'python') return generatePythonTopology();
+      if (format === 'json') return JSON.stringify({ worldName: state.worldName, version: VERSION, objects: state.objects, wires: state.wires }, null, 2);
+      return generateMarkdownTopology();
+    },
+    updateViewportCulling() { return updateViewportCulling(); },
+
     // ---- Port Configuration & AI Mutation API ----
     setPortMode(objId, portId, mode) { return setPortMode(objId, portId, mode); },
     cyclePortMode(objId, portId) { return cyclePortMode(objId, portId); },
@@ -4712,6 +5044,210 @@
     applyCanvasMutation(mut) { return applyCanvasMutation(mut); },
     connectObjects(fromId, toId, fromPort, toPort, isBidi) { return connectObjects(fromId, toId, fromPort, toPort, isBidi); }
   };
+
+  function autoFitFrame(frameId) {
+    const frame = getObject(frameId);
+    if (!frame || frame.type !== 'frame') return;
+    const members = getFrameMemberObjects(frame);
+    if (!members.length) {
+      toast('No objects inside frame to fit');
+      return;
+    }
+    pushHistorySnapshot('Auto-Fit Frame ' + frame.title);
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    members.forEach((m) => {
+      const mw = m.w || 400, mh = m.h || 320;
+      if (m.x < minX) minX = m.x;
+      if (m.y < minY) minY = m.y;
+      if (m.x + mw > maxX) maxX = m.x + mw;
+      if (m.y + mh > maxY) maxY = m.y + mh;
+    });
+    const pad = 36;
+    frame.x = Math.max(0, Math.round(minX - pad));
+    frame.y = Math.max(0, Math.round(minY - pad - 42));
+    frame.w = Math.round(maxX - minX + pad * 2);
+    frame.h = Math.round(maxY - minY + pad * 2 + 42);
+
+    const el = document.getElementById('dom-' + frame.id);
+    if (el) {
+      el.style.left = frame.x + 'px';
+      el.style.top = frame.y + 'px';
+      el.style.width = frame.w + 'px';
+      el.style.height = frame.h + 'px';
+    }
+    saveWorld();
+    requestWireRender();
+    toast(`Auto-fit ${frame.title} to ${members.length} objects`);
+  }
+
+  function pickFrameColor(frameId) {
+    const frame = getObject(frameId);
+    if (!frame) return;
+    const palette = ['#38bdf8', '#ff1f3d', '#19d3f2', '#2ecc71', '#f5a524', '#c084fc', '#ec4899', '#94a3b8'];
+    const curIdx = palette.indexOf(frame.color || '#38bdf8');
+    const nextColor = palette[(curIdx + 1) % palette.length];
+    pushHistorySnapshot('Change Frame Color');
+    frame.color = nextColor;
+    refreshObjectBody(frame.id);
+    saveWorld();
+    toast('Frame color: ' + nextColor);
+  }
+
+  function generateMarkdownTopology() {
+    const lines = [];
+    lines.push(`# ${state.worldName || 'Assimilis Object World'} — Topology Pipeline`);
+    lines.push(`**Version:** ${VERSION} · **Exported:** ${new Date().toLocaleString()}`);
+    lines.push(`**Objects:** ${state.objects.length} · **Wires:** ${state.wires.length}\n`);
+
+    lines.push('## Architecture Graph');
+    lines.push('```mermaid');
+    lines.push('graph LR');
+    if (!state.wires.length) {
+      state.objects.forEach((o) => {
+        lines.push(`  ${o.id.replace(/[^a-zA-Z0-9_]/g, '_')}["${(TYPE_META[o.type]?.icon || '📦')} ${escHtml(o.title)}"]`);
+      });
+    } else {
+      state.wires.forEach((w) => {
+        const f = getObject(w.from), t = getObject(w.to);
+        if (!f || !t) return;
+        const fid = f.id.replace(/[^a-zA-Z0-9_]/g, '_');
+        const tid = t.id.replace(/[^a-zA-Z0-9_]/g, '_');
+        const fTitle = `${(TYPE_META[f.type]?.icon || '📦')} ${f.title}`;
+        const tTitle = `${(TYPE_META[t.type]?.icon || '📦')} ${t.title}`;
+        const bidi = isWireBidirectional(w);
+        if (bidi) {
+          lines.push(`  ${fid}["${escHtml(fTitle)}"] <-->|BOTH ⇄ BOTH| ${tid}["${escHtml(tTitle)}"]`);
+        } else {
+          lines.push(`  ${fid}["${escHtml(fTitle)}"] -->|${(w.fromPort || 'out').toUpperCase()} ➔ ${(w.toPort || 'in').toUpperCase()}| ${tid}["${escHtml(tTitle)}"]`);
+        }
+      });
+    }
+    lines.push('```\n');
+
+    lines.push('## Canvas Objects & Specifications');
+    state.objects.forEach((o, i) => {
+      lines.push(`### ${i + 1}. ${(TYPE_META[o.type]?.icon || '📦')} ${o.title} (\`${o.id}\`)`);
+      lines.push(`- **Type:** \`${o.type}\``);
+      lines.push(`- **Position:** x: ${o.x}, y: ${o.y}, w: ${o.w}, h: ${o.h}`);
+      if (o.type === 'note') {
+        const act = getNoteActivePage(o);
+        const txt = act ? extractPlainText(act.page.content) : '';
+        lines.push(`- **Page:** ${act ? act.page.title : 'None'}`);
+        lines.push('```text\n' + (txt || '(empty)') + '\n```');
+      } else if (o.type === 'graph') {
+        lines.push(`- **Domain:** [${o.xMin}, ${o.xMax}], Range: [${o.yMin}, ${o.yMax}]`);
+        lines.push('- **Expressions:** ' + (o.expressions || []).map((e) => `\`f(x) = ${e.expr}\``).join(', '));
+      } else if (o.type === 'code') {
+        lines.push(`- **Language:** \`${o.language || 'python'}\``);
+        lines.push('```' + (o.language || 'python') + '\n' + (o.code || '') + '\n```');
+      } else if (o.type === 'math') {
+        lines.push(`- **Formula:** \`${o.expr}\``);
+      } else if (o.type === 'circuit') {
+        lines.push('- **Inputs:** ' + (o.inputs || []).map((inp) => `${inp.label}=${inp.val}`).join(', '));
+        lines.push('- **Gates:** ' + (o.gates || []).map((g) => `${g.op}(${g.inA}, ${g.inB})`).join(', '));
+      } else if (o.type === 'frame') {
+        const mem = getFrameMemberObjects(o);
+        lines.push(`- **Nested Objects (${mem.length}):** ` + mem.map((m) => `\`${m.title}\``).join(', '));
+      }
+      lines.push('');
+    });
+
+    lines.push('## Active Wires & Routing');
+    state.wires.forEach((w) => {
+      const f = getObject(w.from), t = getObject(w.to);
+      const bidi = isWireBidirectional(w);
+      lines.push(`- \`${f ? f.title : w.from}\` [${w.fromPort || 'out'}] ${bidi ? '⇄' : '➔'} \`${t ? t.title : w.to}\` [${w.toPort || 'in'}] (${bidi ? 'Bidirectional' : 'Direct'})`);
+    });
+
+    return lines.join('\n');
+  }
+
+  function generatePythonTopology() {
+    const lines = [];
+    lines.push('"""');
+    lines.push(`Assimilis Object World — Runnable Topology Script`);
+    lines.push(`World: ${state.worldName || 'Assimilis Object World'}`);
+    lines.push(`Version: ${VERSION}`);
+    lines.push(`Generated: ${new Date().toISOString()}`);
+    lines.push('"""\n');
+    lines.push('import math\n');
+
+    lines.push('# Generic pipe runner');
+    lines.push('def pipe(data, receiver):');
+    lines.push('    if callable(receiver): return receiver(data)');
+    lines.push('    return data\n');
+
+    lines.push('# Objects defined on canvas');
+    state.objects.forEach((o) => {
+      const safeId = o.id.replace(/[^a-zA-Z0-9_]/g, '_');
+      if (o.type === 'code') {
+        lines.push(`# ASCI Node: ${o.title} (${o.language || 'python'})`);
+        lines.push(`def run_${safeId}(pipe_in=None):`);
+        const codeLines = (o.code || 'pass').split('\n');
+        codeLines.forEach((cl) => lines.push('    ' + cl));
+        lines.push(`    return locals().get('emit_expr', locals().get('out', None))\n`);
+      } else if (o.type === 'graph') {
+        lines.push(`# Algebraic Graph: ${o.title}`);
+        lines.push(`class Graph_${safeId}:`);
+        lines.push(`    domain = (${o.xMin}, ${o.xMax})`);
+        lines.push(`    expressions = ${JSON.stringify((o.expressions || []).map(e => e.expr))}\n`);
+      } else if (o.type === 'note') {
+        const act = getNoteActivePage(o);
+        const txt = act ? extractPlainText(act.page.content) : '';
+        lines.push(`# Note Node: ${o.title}`);
+        lines.push(`NOTE_${safeId} = ${JSON.stringify(txt)}\n`);
+      }
+    });
+
+    lines.push('if __name__ == "__main__":');
+    lines.push('    print("Assimilis Object World pipeline initialized.")');
+    lines.push(`    print("Total objects: ${state.objects.length}, Wires: ${state.wires.length}")`);
+    return lines.join('\n');
+  }
+
+  function exportTopology(format = 'markdown') {
+    closeMenus();
+    const fmt = String(format || 'markdown').toLowerCase();
+    let content = '';
+    let filename = 'assimilis-topology';
+    let mime = 'text/plain';
+
+    if (fmt === 'python') {
+      filename += '.py';
+      mime = 'text/x-python';
+      content = generatePythonTopology();
+    } else if (fmt === 'json') {
+      filename += '.json';
+      mime = 'application/json';
+      content = JSON.stringify({
+        worldName: state.worldName || 'Assimilis Object World',
+        version: VERSION,
+        exportedAt: new Date().toISOString(),
+        objects: state.objects,
+        wires: state.wires,
+        groups: state.groups
+      }, null, 2);
+    } else {
+      filename += '.md';
+      mime = 'text/markdown';
+      content = generateMarkdownTopology();
+    }
+
+    try {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (_) {}
+
+    toast(`Exported ${fmt.toUpperCase()} Topology (${filename})`);
+    return content;
+  }
 
   window.AssimilisWorld = API;
   window.AssimilisNotes = API;
@@ -4738,27 +5274,49 @@
       renderAllObjects();
       renderInk();
       bindCanvasInteractions();
-      window.addEventListener('click', (e) => {
-        if (!e.target.closest('.aw-menu') && !e.target.closest('#spawnMenuBtn') && !e.target.closest('#worldMenuBtn')) {
-          closeMenus();
-        }
-      });
-      window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && maximizedObjId) {
-          e.preventDefault();
-          AssimilisWorld.toggleMaximize(maximizedObjId);
-        }
-      });
-      window.addEventListener('resize', () => {
-        renderSidebar();
-        state.objects.filter((o) => o.type === 'graph').forEach(drawGraphCanvas);
-        if (maximizedObjId) {
-          const mObj = getObject(maximizedObjId);
-          if (mObj && (mObj.type === 'note' || mObj.type === 'graph')) {
-            refreshObjectBody(maximizedObjId);
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('click', (e) => {
+          if (!e.target.closest('.aw-menu') && !e.target.closest('#spawnMenuBtn') && !e.target.closest('#worldMenuBtn')) {
+            closeMenus();
           }
-        }
-      });
+        });
+        window.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && maximizedObjId) {
+            e.preventDefault();
+            AssimilisWorld.toggleMaximize(maximizedObjId);
+            return;
+          }
+          // Global Canvas Undo / Redo shortcuts
+          const isMod = e.ctrlKey || e.metaKey;
+          if (isMod && (e.key === 'z' || e.key === 'Z')) {
+            const inInput = e.target.closest('input, textarea, [contenteditable="true"]');
+            if (!inInput) {
+              e.preventDefault();
+              if (e.shiftKey) {
+                AssimilisWorld.redo();
+              } else {
+                AssimilisWorld.undo();
+              }
+            }
+          } else if (isMod && (e.key === 'y' || e.key === 'Y')) {
+            const inInput = e.target.closest('input, textarea, [contenteditable="true"]');
+            if (!inInput) {
+              e.preventDefault();
+              AssimilisWorld.redo();
+            }
+          }
+        });
+        window.addEventListener('resize', () => {
+          renderSidebar();
+          state.objects.filter((o) => o.type === 'graph').forEach(drawGraphCanvas);
+          if (maximizedObjId) {
+            const mObj = getObject(maximizedObjId);
+            if (mObj && (mObj.type === 'note' || mObj.type === 'graph')) {
+              refreshObjectBody(maximizedObjId);
+            }
+          }
+        });
+      }
     });
   }
 

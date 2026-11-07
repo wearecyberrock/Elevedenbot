@@ -231,7 +231,12 @@ button { cursor: pointer; }
 }
 .aw-viewport.sidebar-closed { left: 0; }
 .aw-viewport.panning { cursor: grabbing; }
-.aw-plane { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.aw-plane {
+  position: absolute; left: 0; top: 0; width: 0; height: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+  backface-visibility: hidden;
+}
 .aw-wires, .aw-ink { position: absolute; left: 0; top: 0; overflow: visible; width: 1px; height: 1px; }
 .aw-wires { pointer-events: none; }
 .aw-wire { fill: none; stroke: var(--cyan); stroke-width: 2.5; opacity: 0.8; pointer-events: stroke; cursor: pointer; }
@@ -284,6 +289,16 @@ button { cursor: pointer; }
   background: var(--panel);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   touch-action: none;
+  contain: layout style paint;
+}
+.obj.is-dragging {
+  will-change: transform, left, top;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), 0 0 0 2px var(--accent);
+  z-index: 9999 !important;
+}
+.obj.is-culled {
+  content-visibility: auto;
+  contain-intrinsic-size: 400px 320px;
 }
 .obj.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 14px 40px rgba(0, 0, 0, 0.45); }
 .obj.collapsed { height: 44px !important; min-height: 44px; }
@@ -463,6 +478,24 @@ button { cursor: pointer; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.aw-mutation-badge .aw-revert-btn {
+  background: rgba(255, 31, 61, 0.18);
+  border: 1px solid rgba(255, 31, 61, 0.45);
+  color: #ff6b81;
+  border-radius: 6px;
+  padding: 1px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+.aw-mutation-badge .aw-revert-btn:hover {
+  background: rgba(255, 31, 61, 0.35);
+  border-color: #ff1f3d;
+  color: #fff;
+  box-shadow: 0 0 8px rgba(255, 31, 61, 0.4);
+}
 .aw-mutation-badge .pill {
   font-size: 9.5px;
   font-weight: 700;
@@ -472,6 +505,90 @@ button { cursor: pointer; }
   background: rgba(46, 204, 113, 0.2);
   color: #2ecc71;
   border: 1px solid rgba(46, 204, 113, 0.4);
+}
+
+/* ---------------- Container Frames (Subgraphs) ---------------- */
+.obj.obj-frame {
+  background: color-mix(in srgb, var(--panel) 35%, transparent);
+  border: 2px dashed color-mix(in srgb, var(--line2) 80%, var(--accent));
+  backdrop-filter: blur(4px);
+  z-index: 10;
+}
+.obj.obj-frame.selected {
+  border-style: solid;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent), 0 16px 48px rgba(0, 0, 0, 0.5);
+}
+.obj.obj-frame .obj-head {
+  background: color-mix(in srgb, var(--panel2) 65%, transparent);
+  border-bottom: 1px dashed var(--line);
+}
+.frame-body {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  min-height: 100px;
+}
+.frame-backdrop {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 15%, transparent);
+}
+.frame-watermark {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--line2);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.45;
+}
+.frame-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.frame-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.72rem;
+}
+.frame-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Topbar button disabled state */
+.aw-topbar .aw-btn.disabled, .aw-topbar .aw-btn:disabled {
+  opacity: 0.38 !important;
+  cursor: not-allowed !important;
+  pointer-events: none !important;
+}
+
+/* Topology Export preview modal */
+.aw-export-pre {
+  max-height: 380px;
+  overflow: auto;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  font-family: monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
 }
 
 /* ---------------- Maximized Stage (Clear Full View) ---------------- */

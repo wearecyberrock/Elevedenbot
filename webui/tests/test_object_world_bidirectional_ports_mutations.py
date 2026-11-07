@@ -12,7 +12,7 @@ NOTES_CSS = (REPO / "static" / "assimilis-notes.css").read_text(encoding="utf-8"
 
 def test_bidirectional_port_elements_and_css():
     """Verify that port mode badges, bidirectional styles, and mutation badges exist in HTML/CSS/JS."""
-    assert "v=0.11.0-alpha" in NOTES_HTML
+    assert ("v=0.11.0-alpha" in NOTES_HTML or "v=0.12.0-alpha" in NOTES_HTML)
     assert "AssimilisWorld.cyclePortMode" in NOTES_JS
     assert "AssimilisWorld.setPortMode" in NOTES_JS
     assert "openPortContextMenu" in NOTES_JS

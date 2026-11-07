@@ -36,7 +36,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.11.0-alpha">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.12.0-alpha">
 </head>
 <body>
   <!-- Top Header Bar -->
@@ -63,8 +63,18 @@
     <button class="aw-btn" id="quickAsciBtn" onclick="AssimilisWorld.spawnObject('asci')" title="Spawn ASCI Object (Agent Simulated Compiler &amp; Interpreter — Any Language)">
       <span>💻</span><span class="lbl">ASCI</span>
     </button>
+    <button class="aw-btn" id="quickFrameBtn" onclick="AssimilisWorld.spawnObject('frame')" title="Spawn Container Frame (Group &amp; Drag Nodes Together)">
+      <span>🔲</span><span class="lbl">Frame</span>
+    </button>
 
     <div class="aw-spacer"></div>
+
+    <button class="aw-btn disabled" id="undoCanvasBtn" onclick="AssimilisWorld.undo()" title="Undo Canvas Action [Ctrl+Z]" disabled>
+      <span>↺</span><span class="lbl">Undo</span>
+    </button>
+    <button class="aw-btn disabled" id="redoCanvasBtn" onclick="AssimilisWorld.redo()" title="Redo Canvas Action [Ctrl+Y]" disabled>
+      <span>↻</span><span class="lbl">Redo</span>
+    </button>
 
     <button class="aw-btn" id="inkToggleBtn" onclick="AssimilisWorld.toggleInkMode()" title="Vector Ink / Stylus Drawing">
       <span>✏️</span><span class="lbl">Ink</span>
@@ -72,10 +82,10 @@
     <button class="aw-btn" id="collapseAllBtn" onclick="AssimilisWorld.toggleCollapseAll()" title="Collapse or Expand All Objects">
       <span>▾</span><span class="lbl">Collapse All</span>
     </button>
-    <button class="aw-btn" id="worldMenuBtn" onclick="AssimilisWorld.openWorldMenu(event)" title="World Settings, Appearance, Export &amp; Clear">
+    <button class="aw-btn" id="worldMenuBtn" onclick="AssimilisWorld.openWorldMenu(event)" title="World Settings, Appearance, Topology Export &amp; Clear">
       <span>⚙️</span><span class="lbl">World ▾</span>
     </button>
-    <span class="aw-status" id="worldStatusBadge">● Assimilis v0.10.0</span>
+    <span class="aw-status" id="worldStatusBadge">● Assimilis v0.12.0-alpha</span>
   </header>
 
   <!-- Resizable & Collapsible Sidebar: Library (World) > Object Groups > Objects -->
@@ -158,6 +168,6 @@
       });
     }
   </script>
-  <script src="assimilis-notes.js?v=0.11.0-alpha"></script>
+  <script src="assimilis-notes.js?v=0.12.0-alpha"></script>
 </body>
 </html>
