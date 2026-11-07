@@ -67,12 +67,16 @@
       dialog.className = 'assimilis-install-dialog';
       dialog.setAttribute('aria-labelledby', 'assimilis-install-title');
       dialog.innerHTML = '<header><h2 id="assimilis-install-title">Install Assimilis</h2><button type="button" class="assimilis-install-close" aria-label="Close install instructions">&times;</button></header>' +
-        '<p>Open Assimilis from an app icon on your computer or phone. This installs a website shortcut, not a local AI engine.</p>' +
-        '<p data-assimilis-install-status role="status" aria-live="polite"></p><button type="button" data-assimilis-install-action hidden>Install Assimilis</button>' +
+        '<p>Open Assimilis from an app icon on your computer or phone. When offline or without Wi-Fi, the app boots directly into <strong>Assimilis Notes</strong> with all your notes stored locally.</p>' +
+        '<div style="margin:14px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">' +
+        '<a href="static/notes.html" style="display:inline-flex;align-items:center;gap:6px;padding:9px 16px;background:#19d3f2;color:#07040a;border-radius:8px;font-weight:700;text-decoration:none;font-size:13px;box-shadow:0 2px 10px rgba(25,211,242,.25);">📝 Open Assimilis Notes (Offline Ready)</a>' +
+        '<button type="button" data-assimilis-install-action hidden style="padding:9px 16px;background:var(--accent,#ff1f3d);color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px;">Install Assimilis</button>' +
+        '</div>' +
+        '<p data-assimilis-install-status role="status" aria-live="polite"></p>' +
         '<section data-assimilis-ios><h3>iPhone / iPad — Safari</h3><ol><li>Open this website in Safari.</li><li>Tap Share, then Add to Home Screen (you may need to scroll).</li><li>Confirm Add. Open Assimilis from its new icon.</li></ol></section>' +
         '<section><h3>Desktop — Chrome / Edge</h3><p>Use the install icon in the address bar, or the browser menu → Install Assimilis / Install this site as an app (wording varies).</p><p>To pin it yourself on Windows: open the installed app, right-click its taskbar icon, then choose Pin to taskbar. On macOS use the Dock menu → Options → Keep in Dock.</p></section>' +
         '<section><h3>Android — Chrome / Edge</h3><p>Open the browser menu → Install app or Add to Home screen, then confirm. Your browser controls the available option.</p></section>' +
-        '<p>Installation requires a supported browser and usually HTTPS. If it is not offered, use a browser bookmark. Taskbar, Dock, or home-screen placement is controlled by your browser and operating system, not automatically pinned by this website. Your existing sign-in is still required; this does not enable offline AI.</p>';
+        '<p>Installation requires a supported browser and usually HTTPS. When offline, your installed shortcut launches Assimilis Notes directly so you can write and browse notes with no Wi-Fi needed.</p>';
       var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       dialog.querySelector('[data-assimilis-ios]').hidden = !ios;
       dialog.querySelector('[data-assimilis-install-action]').addEventListener('click', install);

@@ -510,7 +510,10 @@
         <span id="offlineDetails" data-i18n="offline_browser_detail">Your browser reports that this device is offline.</span>
         <span id="offlineAutorefresh" data-i18n="offline_autorefresh">I will refresh this page automatically when Hermes is reachable again.</span>
       </div>
-      <button class="offline-action" id="offlineCheckNow" type="button" onclick="checkOfflineRecoveryNow()" data-i18n="offline_check_now">Check now</button>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <a href="static/notes.html" class="offline-action" style="text-decoration:none;background:#19d3f2;color:#07040a;font-weight:700;display:inline-flex;align-items:center;gap:6px;"><span>📝</span> Open Notes (Offline)</a>
+        <button class="offline-action" id="offlineCheckNow" type="button" onclick="checkOfflineRecoveryNow()" data-i18n="offline_check_now">Check now</button>
+      </div>
     </div>
     <div class="agent-health-banner" id="agentHealthBanner" role="alert" aria-live="assertive" hidden>
       <div class="agent-health-copy">

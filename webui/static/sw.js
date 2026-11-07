@@ -39,6 +39,16 @@ const SHELL_ASSETS = [
   './static/vendor/smd.min.js' + VQ,
   './static/vendor/katex/0.16.22/katex.min.css' + VQ,
   './static/vendor/katex/0.16.22/katex.min.js' + VQ,
+  './static/vendor/katex/0.16.22/katex.min.css',
+  './static/vendor/katex/0.16.22/katex.min.js',
+  './static/vendor/katex/0.16.22/fonts/KaTeX_Main-Regular.woff2',
+  './static/vendor/katex/0.16.22/fonts/KaTeX_Math-Italic.woff2',
+  './static/vendor/katex/0.16.22/fonts/KaTeX_Size1-Regular.woff2',
+  './static/notes.html',
+  './static/assimilis-notes.css',
+  './static/assimilis-notes.css?v=2.5.1',
+  './static/assimilis-notes.js',
+  './static/assimilis-notes.js?v=2.5.1',
   './static/favicon.svg',
   './static/favicon-32.png',
   './manifest.json',
@@ -52,19 +62,31 @@ function deleteOldShellCaches() {
   );
 }
 
-// Install: prune old shell caches first, then pre-cache the app shell. Doing
-// this before caches.open(CACHE_NAME) avoids a temporary double-cache window on
-// quota-sensitive browsers during frequent version bumps.
+// Install: prune old shell caches first, then pre-cache the app shell.
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    deleteOldShellCaches().then(() =>
-      caches.open(CACHE_NAME).then((cache) => {
-        return cache.addAll(SHELL_ASSETS).catch((err) => {
-          // Non-fatal: if any asset fails, still activate
-          console.warn('[sw] Shell pre-cache partial failure:', err);
-        });
-      })
-    )
+    deleteOldShellCaches().then(async () => {
+      const cache = await caches.open(CACHE_NAME);
+      // Pre-cache all shell assets individually so one network hiccup never discards others
+      await Promise.all(
+        SHELL_ASSETS.map((asset) =>
+          cache.add(asset).catch((err) => {
+            console.warn('[sw] Non-fatal pre-cache skip:', asset, err);
+          })
+        )
+      );
+      // Ensure notes.html is available under all navigation alias keys
+      const notesRes = await cache.match('./static/notes.html');
+      if (notesRes) {
+        await Promise.all([
+          cache.put('./notes.html', notesRes.clone()).catch(() => {}),
+          cache.put('./notes', notesRes.clone()).catch(() => {}),
+          cache.put('/assimilis/notes', notesRes.clone()).catch(() => {}),
+          cache.put('/assimilis/notes/', notesRes.clone()).catch(() => {}),
+          cache.put('/assimilis/static/notes.html', notesRes.clone()).catch(() => {}),
+        ]);
+      }
+    })
   );
   self.skipWaiting();
 });
@@ -119,25 +141,106 @@ self.addEventListener('fetch', (event) => {
   // otherwise hide the server's 302-to-login after auth expiry, or ignore a
   // freshly set login cookie until the user manually refreshes.
   if (event.request.mode === 'navigate') {
+    const isNotesNav = url.pathname.includes('/notes') || url.pathname.endsWith('/notes');
     event.respondWith(
-      fetch(new Request(event.request, { cache: 'no-store' })).then((response) => {
+      fetch(event.request).then((response) => {
         if (
           event.request.method === 'GET' &&
           response.status === 200 &&
           !response.redirected
         ) {
           const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('./', clone));
+          caches.open(CACHE_NAME).then((cache) => cache.put(isNotesNav ? './static/notes.html' : './', clone));
         }
         return response;
-      }).catch(() => {
-        return caches.match('./').then((cached) => cached || new Response(
-          '<html><body style="font-family:sans-serif;padding:2rem;background:#1a1a1a;color:#ccc">' +
-          '<h2>You are offline</h2>' +
-          '<p>Hermes requires a server connection. Please check your network and try again.</p>' +
+      }).catch(async () => {
+        // Resolve cached notes across all potential cache keys
+        const getNotes = async () => {
+          return (await caches.match('./static/notes.html', { ignoreSearch: true }))
+            || (await caches.match('./notes.html', { ignoreSearch: true }))
+            || (await caches.match('./notes', { ignoreSearch: true }))
+            || (await caches.match('/assimilis/notes/', { ignoreSearch: true }))
+            || (await caches.match('/assimilis/notes', { ignoreSearch: true }))
+            || (await caches.match('/assimilis/static/notes.html', { ignoreSearch: true }))
+            || (await caches.match('/notes', { ignoreSearch: true }));
+        };
+
+        // When network fetch fails (offline), boot directly into Assimilis Notes
+        // on both phone and laptop. Chat requires a live backend LLM, so serving
+        // the chat shell offline leaves the device stranded on a disabled gray screen.
+        const notes = await getNotes();
+        if (notes) return notes;
+
+        // Emergency self-contained notes view if cache was unpopulated:
+        // Reads directly from localStorage and allows note creation
+        return new Response(
+          '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Assimilis Notes — Offline</title>' +
+          '<style>' +
+          'body{background:#07040a;color:#ece4e6;font-family:system-ui,-apple-system,sans-serif;margin:0;padding:24px;min-height:100vh;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;}' +
+          '.wrap{width:100%;max-width:680px;display:flex;flex-direction:column;gap:16px;}' +
+          'h1{color:#19d3f2;font-size:22px;letter-spacing:.05em;margin:0;display:flex;align-items:center;gap:10px;}' +
+          '.badge{display:inline-block;padding:4px 10px;background:#1e1422;border:1px solid #4a2838;color:#a39aa6;border-radius:20px;font-size:12px;font-weight:600;}' +
+          '#notesList{display:flex;flex-direction:column;gap:12px;}' +
+          '.card{background:#12070b;border:1px solid #3d1b26;border-radius:10px;padding:16px;box-shadow:0 4px 14px rgba(0,0,0,.5);}' +
+          '.card h3{margin:0 0 8px 0;font-size:16px;color:#19d3f2;}' +
+          '.card p{margin:0;font-size:14px;color:#d8ccd0;white-space:pre-wrap;line-height:1.5;}' +
+          '.editor{background:#12070b;border:1px solid #3d1b26;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px;}' +
+          'textarea{width:100%;height:100px;background:#07040a;color:#ece4e6;border:1px solid #5a2632;border-radius:8px;padding:12px;font:inherit;box-sizing:border-box;resize:vertical;}' +
+          'input{width:100%;background:#07040a;color:#ece4e6;border:1px solid #5a2632;border-radius:8px;padding:10px 12px;font:inherit;box-sizing:border-box;}' +
+          '.actions{display:flex;gap:10px;align-items:center;}' +
+          '.btn{padding:10px 18px;background:#19d3f2;color:#07040a;border:none;border-radius:8px;font-weight:800;cursor:pointer;font-size:14px;}' +
+          '.btn-sec{background:#1e1422;color:#ece4e6;border:1px solid #4a2838;}' +
+          '</style></head><body>' +
+          '<div class="wrap">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;">' +
+          '<h1><span>📝</span> Assimilis Notes</h1>' +
+          '<span class="badge">Offline Storage</span>' +
+          '</div>' +
+          '<div class="editor">' +
+          '<input id="newTitle" placeholder="Note Title (Optional)..." />' +
+          '<textarea id="newBody" placeholder="Write your note here... Saved directly to local storage."></textarea>' +
+          '<div class="actions">' +
+          '<button class="btn" onclick="addNote()">Save Note Locally</button>' +
+          '<button class="btn btn-sec" onclick="window.location.reload()">🔄 Reconnect</button>' +
+          '</div>' +
+          '</div>' +
+          '<div id="notesList">Loading your local notes…</div>' +
+          '</div>' +
+          '<script>' +
+          'var KEY="assimilis_notes_state_v2_3";' +
+          'function loadNotes(){' +
+          '  try{' +
+          '    var raw = localStorage.getItem(KEY);' +
+          '    var el = document.getElementById("notesList");' +
+          '    if(!raw){ el.innerHTML = "<div class=\'card\'><p>No notes saved in local storage yet. Use the editor above to create your first note.</p></div>"; return; }' +
+          '    var state = JSON.parse(raw);' +
+          '    var pages = (state.pages && state.pages.length) ? state.pages : (state.currentBook ? state.currentBook.pages : []);' +
+          '    if(!pages || !pages.length){ el.innerHTML = "<div class=\'card\'><p>Your notebooks are saved. Write a new note above.</p></div>"; return; }' +
+          '    el.innerHTML = pages.map(function(p){' +
+          '      return "<div class=\'card\'><h3>" + (p.title || "Untitled Note") + "</h3><p>" + (p.content || p.body || "(Empty)") + "</p></div>";' +
+          '    }).join("");' +
+          '  }catch(e){ document.getElementById("notesList").innerHTML = "<p>Error loading notes: " + e.message + "</p>"; }' +
+          '}' +
+          'function addNote(){' +
+          '  var title = document.getElementById("newTitle").value.trim() || "Quick Note " + new Date().toLocaleDateString();' +
+          '  var body = document.getElementById("newBody").value.trim();' +
+          '  if(!body){ alert("Please write some text in the note first."); return; }' +
+          '  try{' +
+          '    var raw = localStorage.getItem(KEY) || "{}";' +
+          '    var state = JSON.parse(raw);' +
+          '    if(!state.pages) state.pages = [];' +
+          '    state.pages.unshift({ id: "offline-" + Date.now(), title: title, content: body, updated: Date.now() });' +
+          '    localStorage.setItem(KEY, JSON.stringify(state));' +
+          '    document.getElementById("newTitle").value = "";' +
+          '    document.getElementById("newBody").value = "";' +
+          '    loadNotes();' +
+          '  }catch(e){ alert("Save failed: " + e.message); }' +
+          '}' +
+          'loadNotes();' +
+          '</script>' +
           '</body></html>',
-          { headers: { 'Content-Type': 'text/html' } }
-        ));
+          { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+        );
       })
     );
     return;
@@ -151,7 +254,8 @@ self.addEventListener('fetch', (event) => {
     ? url.pathname.slice(scopePath.length)
     : url.pathname.replace(/^\/+/, '');
   const shellPath = './' + relPath.replace(/^\/+/, '') + url.search;
-  if (!SHELL_ASSETS.includes(shellPath)) return;
+  const isNotesAsset = relPath.includes('assimilis-notes') || relPath.includes('notes.html') || relPath.includes('katex');
+  if (!SHELL_ASSETS.includes(shellPath) && !isNotesAsset) return;
 
   // Shell assets: network-first with cache fallback. This keeps offline support
   // but avoids executing stale JS/CSS after a local hotfix when WEBUI_VERSION
@@ -166,9 +270,18 @@ self.addEventListener('fetch', (event) => {
         caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
       }
       return response;
-    }).catch(() => caches.match(event.request).then((cached) => cached || new Response('Offline', {
-      status: 503,
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    }).catch(() => caches.match(event.request).then((cached) => cached || caches.match(shellPath, { ignoreSearch: true }).then((shellCached) => {
+      if (shellCached) return shellCached;
+      const altPath = shellPath.startsWith('./static/')
+        ? './' + shellPath.slice('./static/'.length)
+        : './static/' + shellPath.slice('./'.length);
+      return caches.match(altPath, { ignoreSearch: true }).then((altCached) => {
+        if (altCached) return altCached;
+        return new Response('Offline', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      });
     })))
   );
 });

@@ -2303,3 +2303,108 @@ body.resizing-col {
   background: #ff3355;
   box-shadow: 0 0 10px var(--accent-red-glow);
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   RESPONSIVE DESIGN (Tablets & Mobile Phones)
+   ══════════════════════════════════════════════════════════════════════════ */
+@media (max-width: 900px) {
+  .breadcrumbs {
+    display: none !important;
+  }
+  .brand-badge span {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .notes-header {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+  .header-left {
+    min-width: auto;
+  }
+  .header-center {
+    gap: 2px;
+    padding: 2px;
+  }
+  .mode-btn {
+    padding: 5px 8px;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .sync-pill {
+    padding: 3px 8px;
+    font-size: 10.5px;
+  }
+  .action-icon-btn {
+    width: 28px;
+    height: 28px;
+    font-size: 13px;
+  }
+  .docs-menu-row {
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: none;
+  }
+  .docs-menu-row::-webkit-scrollbar {
+    display: none;
+  }
+  .docs-action-ribbon {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    white-space: nowrap;
+    padding: 4px 6px;
+    gap: 4px;
+  }
+  .docs-action-ribbon::-webkit-scrollbar {
+    display: none;
+  }
+  .notes-sidebar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1400;
+    width: 270px;
+    max-width: 85vw;
+    background: var(--bg-sidebar);
+    box-shadow: 6px 0 28px rgba(0, 0, 0, 0.8);
+    transition: margin-left 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .notes-sidebar.collapsed {
+    margin-left: -290px !important;
+  }
+  .pages-column {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1300;
+    width: 270px;
+    max-width: 85vw;
+    background: var(--bg-surface);
+    box-shadow: 6px 0 28px rgba(0, 0, 0, 0.8);
+    transition: margin-left 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .pages-column.collapsed {
+    margin-left: -290px !important;
+  }
+  .panel-resizer {
+    display: none !important;
+  }
+  .page-viewport {
+    padding: 12px 8px 80px 8px;
+  }
+  .page-document {
+    padding: 16px 12px 60px 12px;
+  }
+  .prompt-floating-bar {
+    left: 6px;
+    right: 6px;
+    bottom: 8px;
+    max-width: none;
+  }
+}
+

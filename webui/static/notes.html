@@ -3,8 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>
+    (function(){
+      var p = location.pathname;
+      var base = location.origin + (p.includes('/static/') ? p.slice(0, p.indexOf('/static/') + 8) : (p.startsWith('/assimilis') ? '/assimilis/static/' : '/static/'));
+      if (!base.endsWith('/')) base += '/';
+      document.write('<base href="' + base + '">');
+    })();
+  </script>
   <title>Assimilis Notes — OneNote Hierarchy, Google Docs Ribbon & Obsidian Web</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="manifest" href="manifest.json?v=install-v2" crossorigin="use-credentials">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Assimilis Notes">
+  <link rel="apple-touch-icon" sizes="512x512" href="static/assimilis-app-512.png">
   <!-- KaTeX for high-fidelity offline mathematics -->
   <link rel="stylesheet" href="vendor/katex/0.16.22/katex.min.css">
   <script src="vendor/katex/0.16.22/katex.min.js"></script>
@@ -172,6 +186,9 @@
       <div class="docs-action-ribbon" id="docsActionRibbon">
         <button class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="Toggle Notebooks Sidebar (Ctrl+B)" onclick="AssimilisNotes.toggleSidebar()">
           <span>◀</span>
+        </button>
+        <button class="sidebar-collapse-btn" id="pagesCollapseBtn" title="Toggle Pages List" onclick="AssimilisNotes.togglePagesColumn()">
+          <span>📑</span>
         </button>
 
         <div class="ribbon-group">
@@ -585,17 +602,14 @@
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         try {
-          if (window.location.pathname === '/assimilis/notes') {
-            window.history.replaceState(null, '', '/assimilis/notes/' + window.location.search + window.location.hash);
+          if (navigator.serviceWorker.controller) {
+            console.log('Assimilis Notes ServiceWorker active (controlled)');
+            return;
           }
-          const baseHref = window.location.pathname.endsWith('/') ? window.location.pathname : window.location.pathname.replace(/\/[^\/]*$/, '/');
-          const swUrl = new URL('service_worker.js', window.location.href).href;
-          navigator.serviceWorker.register(swUrl, { scope: baseHref })
-            .then(reg => console.log('Assimilis Notes ServiceWorker active:', reg.scope))
-            .catch(err => {
-              // Local fallback without loud errors
-              console.warn('Offline cache fallback active (PWA):', err && err.message ? err.message : err);
-            });
+          const swPath = window.location.pathname.startsWith('/assimilis') ? '/assimilis/sw.js' : 'sw.js';
+          navigator.serviceWorker.register(swPath).catch(() => {
+            navigator.serviceWorker.register('service_worker.js').catch(() => {});
+          });
         } catch (e) {
           console.warn('ServiceWorker initialization skipped:', e);
         }
