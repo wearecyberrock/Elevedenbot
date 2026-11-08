@@ -260,12 +260,10 @@ class Link {
               log('code', {account, code});
               fs.writeFileSync(path.join(this.stateDir, `code-${account}.txt`), code);
             }).catch(e => {
-              const errDetail = e?.type?.value?.text || e?.type?.name || e?.message || String(e);
+              const errDetail = e?.type?.value?.text || (typeof e?.type?.name === 'string' && e.type.name !== 't' ? e.type.name : null) || e?.message || String(e);
               log('pair_code_failed', {account, error: errDetail});
-              if (errDetail === 'rate-overlimit' || e?.type?.value?.code === 429) {
-                entry.lastPairRequest = Date.now() + 20 * 60 * 1000;
-                client.cancelPairingCode?.().catch(() => {});
-              }
+              entry.lastPairRequest = Date.now() + 20 * 60 * 1000;
+              client.cancelPairingCode?.().catch(() => {});
             });
           }
         }
@@ -491,7 +489,28 @@ class Link {
 module.exports = {Link, HermesPool, infer, turns, WATCH, mediaText, localTranscribe};
 
 if (require.main === module) {
+  process.on('unhandledRejection', reason => {
+    log('unhandled_rejection', {error: reason?.message || String(reason)});
+  });
+  process.on('uncaughtException', error => {
+    log('uncaught_exception', {error: error?.message || String(error)});
+  });
+
   const {Client, LocalAuth} = require('whatsapp-web.js');
+  const origInject = Client.prototype.inject;
+  if (typeof origInject === 'function') {
+    Client.prototype.inject = async function() {
+      try {
+        return await origInject.call(this);
+      } catch (err) {
+        if (/Execution context was destroyed|Target closed|Protocol error|Session closed/i.test(err?.message || '')) {
+          log('inject_skipped', {error: err.message});
+          return;
+        }
+        throw err;
+      }
+    };
+  }
   const QRCode = require('qrcode');
   const stateDir = process.env.LINK_STATE || '/var/lib/assimilis-wahgwan-link';
   const link = new Link({
