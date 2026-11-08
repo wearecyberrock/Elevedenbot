@@ -1,0 +1,14 @@
+[Unit]
+Description=Assimilis owner-session access gate
+After=network.target eleveden.service
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/node /opt/assimilis/webui/deployment/owner-gate.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+[Install]
+WantedBy=multi-user.target

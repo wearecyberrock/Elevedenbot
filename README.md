@@ -18,9 +18,9 @@ Hermes Agent (Nous Research) as its engine and is live at
   - Carmic automotive subsystem is currently experimental without automated unit test coverage.
 - **Full Audit Report & History**: See [`CHANGELOG.md`](CHANGELOG.md) and [`NOTICE.md`](NOTICE.md).
 
-**Start here:** this map, then [`ASSIMILATION_QUEUE.md`](ASSIMILATION_QUEUE.md)
-(what is being worked on), then [`CLAUDE_HANDOFF.md`](CLAUDE_HANDOFF.md) (the handoff
-for AI agents finishing the code: where to start and what to preserve).
+**Start here:** 
+- **Running locally on your PC (Windows, Mac, Linux):** See [`LOCAL_QUICKSTART.md`](LOCAL_QUICKSTART.md) (`./start-pc.sh` or `.\start-pc.ps1`).
+- **Architecture map:** this map, then [`ASSIMILATION_QUEUE.md`](ASSIMILATION_QUEUE.md) (what is being worked on), then [`CLAUDE_HANDOFF.md`](CLAUDE_HANDOFF.md) (the handoff for AI agents finishing the code: where to start and what to preserve).
 
 ## How assimilation flows
 
