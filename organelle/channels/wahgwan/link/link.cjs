@@ -259,7 +259,14 @@ class Link {
             client.requestPairingCode(pn).then(code => {
               log('code', {account, code});
               fs.writeFileSync(path.join(this.stateDir, `code-${account}.txt`), code);
-            }).catch(e => log('pair_code_failed', {account, error: e.message}));
+            }).catch(e => {
+              const errDetail = e?.type?.value?.text || e?.type?.name || e?.message || String(e);
+              log('pair_code_failed', {account, error: errDetail});
+              if (errDetail === 'rate-overlimit' || e?.type?.value?.code === 429) {
+                entry.lastPairRequest = Date.now() + 20 * 60 * 1000;
+                client.cancelPairingCode?.().catch(() => {});
+              }
+            });
           }
         }
       } catch (error) { log('qr_failed', {account, error: error.message}); }
