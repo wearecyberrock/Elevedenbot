@@ -193,7 +193,7 @@ class OwnerHesTests(unittest.TestCase):
         self.hes.alarm_email = lambda uid: 'me@example.com'
         result = self.service.test_alerts(self.owner_user['id'])
         self.assertEqual(pushes, [TEST_ALERT_PAYLOAD])
-        self.assertEqual(fake.sent[0]['to'], '18765550100')
+        self.assertEqual(fake.sent[0]['to'], '18763293677')
         self.assertEqual(fake.sent[0]['text'], HES_MARK + TEST_ALERT_TEXT, 'marked so it is never read back as the owner\'s words')
         self.assertEqual(mails, [('me@example.com', 'Assimilis test alert')])
         self.assertEqual((result['popup'], result['whatsapp']['sent'], result['email']),

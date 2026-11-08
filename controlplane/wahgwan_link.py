@@ -32,6 +32,10 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / 'organelle'))
 import assimilis_tools  # noqa: E402
 import assimilis_memory  # noqa: E402
 from assimilis_memory import WorkspaceMemory  # noqa: E402
+try:
+    import note_language  # noqa: E402
+except Exception:
+    note_language = None
 from storage import PROVIDERS  # noqa: E402
 
 log = logging.getLogger('wahgwan.link')
@@ -897,10 +901,12 @@ class LinkService:
             self.hub.add_agent_message(scope, 'assistant', decision, source='web')
             return 'owner-decision'
         history = self.hub.agent_history(scope)
-        self.hub.add_agent_message(scope, 'user', text, source='web')
+        tenant = self.tenant_id(scope) if self.memory else None
+        remembered, memory_steps = self.memory.recall_steps(tenant, text) if (tenant and self.memory) else ('', [])
+        self.hub.add_agent_message(scope, 'user', text, source='web', memory=memory_steps)
 
-        def answer(reply):
-            self.hub.add_agent_message(scope, 'assistant', reply, status='done', source='web')
+        def answer(reply, memory=None):
+            self.hub.add_agent_message(scope, 'assistant', reply, status='done', source='web', memory=memory or [])
 
         def run():
             try:
@@ -917,11 +923,21 @@ class LinkService:
                     return answer('Saved. Approve it in Wha Gwan → Wha Gwan System → Requests. Nothing has run yet; '
                                   'the result will show here and on your WhatsApp.')
                 hes = self.hes_context(actor) if self.hes else ''
+                extra = dict(hes=hes) if hes else {}
+                if remembered:
+                    extra['remembered'] = remembered
+                if self.memory:
+                    extra['memory_prompt'] = assimilis_memory.PROMPT
                 result = self.owner_agent('owner_turn', actor=actor, text=text, history=history,
-                                          who=self.store.user(actor['id'])['username'], act=False, **(dict(hes=hes) if hes else {}))
+                                          who=self.store.user(actor['id'])['username'], act=False, **extra)
                 reply = str(result.get('text') or '') if result.get('ok') else (
                     'None of my agents could answer just now: %s' % str(result.get('error') or 'no answer')[:200])
-                answer(self.hes_reply(actor, reply, 'agent_owner') if result.get('ok') and self.hes else reply)
+                steps = []
+                if result.get('ok') and tenant and self.memory and '```remember' in reply:
+                    reply, steps = self.memory.learn_steps(tenant, reply)
+                if result.get('ok') and self.hes:
+                    reply = self.hes_reply(actor, reply, 'agent_owner')
+                answer(reply, memory=steps)
             except Exception as error:
                 answer('Something went wrong: %s' % str(error)[:200])
 
@@ -1589,11 +1605,30 @@ class LinkService:
                     reply += ' Review this request in your authenticated workspace.'
             else:
                 history = self.hub.conversation_turns(account_id, conversation)[:-1]
+                tenant = self.tenant_id(state['scope']) if self.memory else None
+                if note_language and tenant and self.memory:
+                    try:
+                        directives = note_language.parse(request)
+                        facts = note_language.remembered_facts(directives)
+                        if facts:
+                            self.memory.learn_steps(tenant, note_language.remember_block(facts))
+                    except Exception:
+                        pass
+                remembered, _ = self.memory.recall_steps(tenant, request) if (tenant and self.memory) else ('', [])
                 extra = dict(hes=self.hes_context(actor)) if self.hes else {}
+                if remembered:
+                    extra['remembered'] = remembered
+                if self.memory:
+                    extra['memory_prompt'] = assimilis_memory.PROMPT
                 result = self.owner_agent('owner_turn', actor=actor, text=request, history=history,
                                           who=self.store.user(state['owner_id'])['username'], act=False, **{k: v for k, v in extra.items() if v})
-                if result.get('ok') and self.hes:
-                    result = dict(result, text=self.hes_reply(actor, str(result.get('text') or ''), 'agent_owner'))
+                if result.get('ok'):
+                    raw_text = str(result.get('text') or '')
+                    if tenant and self.memory and '```remember' in raw_text:
+                        raw_text, _ = self.memory.learn_steps(tenant, raw_text)
+                        result['text'] = raw_text
+                    if self.hes:
+                        result = dict(result, text=self.hes_reply(actor, raw_text, 'agent_owner'))
                 reply = self.owner_text(result, account_id)
         else:
             # A client's self chat is their own Assimilis agent when it is set up and running.
@@ -1712,12 +1747,21 @@ class LinkService:
     def run_approved(self, actor, decided):
         try:
             number = self.hub.link_status(actor, decided['account_id'])['number']
+            tenant = self.tenant_id(self.hub._scope(actor)) if self.memory else None
+            remembered, _ = self.memory.recall_steps(tenant, decided['text']) if (tenant and self.memory) else ('', [])
+            extra = dict(remembered=remembered) if remembered else {}
+            if self.memory:
+                extra['memory_prompt'] = assimilis_memory.PROMPT
             result = self.owner_agent('owner_turn', actor=actor, text=decided['text'], history=[],
-                                      who=self.store.user(actor['id'])['username'], act=True)
+                                      who=self.store.user(actor['id'])['username'], act=True, **extra)
             if actor.get('id') == self.store.creator_id:
                 # Requests sent from the dashboard chat get their result there too.
                 done = str(result.get('text') or '') if result.get('ok') else 'It failed: %s' % str(result.get('error'))[:200]
-                self.hub.add_agent_message(self.hub._scope(actor), 'assistant', 'Approved request done.\n\n' + done, status='done', source='web')
+                steps = []
+                if result.get('ok') and tenant and self.memory and '```remember' in done:
+                    done, steps = self.memory.learn_steps(tenant, done)
+                    result['text'] = done
+                self.hub.add_agent_message(self.hub._scope(actor), 'assistant', 'Approved request done.\n\n' + done, status='done', source='web', memory=steps)
             if number:
                 conversation = 'wa:' + number
                 state = self.hub.engine_context(decided['account_id'], conversation)

@@ -517,6 +517,25 @@ class OwnerLineTests(LinkEngineTests):
         time.sleep(0.4)
         self.assertEqual(len(agents.inferred), 1)
 
+    def test_self_chat_recalls_and_learns_memory(self):
+        tenant = self.service.tenant_id(self.hub._scope({'id': self.store.creator_id}))
+        self.service.memory.add(tenant, 'Shakir favourite colour is red', source='person', trusted=True)
+        agents = self.owner(lambda m: dict(ok=True, engine='hermes', text='Understood.\n```remember\nShakir prefers concise answers\nwhy: efficiency\n```'))
+        fake = self.link()
+        self.own(fake, 'What colour do I like?', 'self-mem-1')
+        wait(lambda: fake.sent)
+        req = agents.inferred[-1]
+        self.assertIn('Shakir favourite colour is red', req.get('remembered', ''))
+        self.assertIn('You have a long-term memory for this workspace', req.get('memory_prompt', ''))
+        self.assertEqual(fake.sent[0]['text'], 'Assimilis · Understood.')
+        facts = [f['content'] for f in self.service.memory.items(tenant)['facts']]
+        self.assertIn('Shakir prefers concise answers', facts)
+        # Note directive in user text
+        self.own(fake, 'remember(office is in Portmore)', 'self-mem-2')
+        wait(lambda: len(fake.sent) == 2)
+        facts2 = [f['content'] for f in self.service.memory.items(tenant)['facts']]
+        self.assertIn('office is in Portmore', facts2)
+
     def test_hes_free_text_supplies_trusted_actor_to_owner_bridge(self):
         from unittest import mock
         self.store.save_tool_key(self.client, 'GOOGLE_BRIDGE_TOKEN', 'fixture-token')

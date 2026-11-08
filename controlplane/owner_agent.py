@@ -95,6 +95,10 @@ def owner_turn(request, workdir):
         if isinstance(request.get('hes'), str) and request['hes'].strip():
             # HES contract and summary from the accounts service; the reply's ```hes block is stripped there.
             prompt += '\n\n' + request['hes'][:8000]
+    if isinstance(request.get('remembered'), str) and request['remembered'].strip():
+        prompt += '\n\n' + request['remembered'][:8000]
+    if isinstance(request.get('memory_prompt'), str) and request['memory_prompt'].strip():
+        prompt += '\n\n' + request['memory_prompt']
     # The private accounts socket has already authorized this creator-only payload.
     bridge = request.get('tool_env')
     bridge = bridge if isinstance(bridge, dict) and all(isinstance(bridge.get(k), str) and bridge[k] for k in BRIDGE_KEYS) else {}
@@ -103,8 +107,8 @@ def owner_turn(request, workdir):
         engine_prompt = prompt + BRIDGE_PROMPT if engine == 'hermes' and bridge else prompt
         text, error = run(argv(engine_prompt), TIMEOUT[engine], workdir, tool_env=bridge if engine == 'hermes' else None)
         if text:
-            # Room for a trailing ```hes block; the accounts service strips it and trims the reply.
-            return dict(ok=True, text=text[:8000 if request.get('hes') else 3500], engine=engine, failed=failures)
+            # Room for a trailing ```hes or ```remember block; the accounts service strips it and trims the reply.
+            return dict(ok=True, text=text[:8000 if (request.get('hes') or request.get('memory_prompt')) else 3500], engine=engine, failed=failures)
         failures.append('%s: %s' % (engine, error))
         log.info('owner agent %s failed', engine)
     return dict(ok=False, error='; '.join(failures)[:400])

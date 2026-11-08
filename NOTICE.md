@@ -21,6 +21,10 @@ keep their own licence files, which must stay with any copy.
 | Obsidian plugin: Copilot | `assimilis-memory/.obsidian/plugins/copilot/` | Logan Yang | AGPL-3.0 |
 | Obsidian plugin: Advanced Tables | `assimilis-memory/.obsidian/plugins/table-editor-obsidian/` | Tony Grosinger | GPL-3.0 |
 | Obsidian plugin: Smart Connections | `assimilis-memory/.obsidian/plugins/smart-connections/` | Jobsi, Inc. | Smart Plugins licence (custom) |
+| Agent Reach (multi-platform reader) | `components/agent-reach/` | Neo Reid / Agent Eyes | MIT |
+| Dembrandt (design system extractor & MCP) | `components/dembrandt/` | Esa Juhana / thevangelist | MIT |
+| Mermaid (diagramming parser & headless renderer) | `components/mermaid/` | Knut Sveidqvist / Mermaid-JS contributors | MIT |
+| Aaron Marketing Skills (120 marketing skills suite) | `components/aaron-marketing/` | Aaron He Zhu | Apache-2.0 |
 
 The Obsidian plugins are kept only so the vault opens with them in Obsidian;
 their code is not part of Assimilis and must not be copied into it.

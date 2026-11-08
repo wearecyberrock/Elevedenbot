@@ -119,6 +119,13 @@ class OwnerAgentTests(unittest.TestCase):
         self.assertIn('--strict-mcp-config', call)
         self.assertNotIn('--dangerously-skip-permissions', call)
 
+    def test_owner_turn_includes_remembered_and_memory_prompt(self):
+        res = self.turn({}, remembered='What you remember:\nShakir likes red #always', memory_prompt='Use ```remember')
+        self.assertTrue(res['ok'])
+        prompt = self.calls()[0][2]
+        self.assertIn('What you remember:\nShakir likes red #always', prompt)
+        self.assertIn('Use ```remember', prompt)
+
     def test_bridge_answers_requests_over_the_socket(self):
         path = str(self.root / 'owner.sock')
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

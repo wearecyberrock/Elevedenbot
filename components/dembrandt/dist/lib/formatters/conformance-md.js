@@ -1,0 +1,41 @@
+const CATEGORY_LABEL = {
+    color: 'Colour',
+    radius: 'Radius',
+    fontSize: 'Font size',
+};
+function cell(s) {
+    return String(s ?? '').replace(/\|/g, '\\|');
+}
+function distanceLabel(row) {
+    if (row.distance === null)
+        return '';
+    return row.category === 'color' ? `ΔE ${row.distance}` : `${row.distance}px`;
+}
+/**
+ * A wiki page for one run: counts per category, then the off-token values with
+ * their nearest token. Plain Markdown tables only, so it renders anywhere.
+ */
+export function generateConformanceMd(report, options = {}) {
+    const total = report.offToken.length;
+    const noun = `${total} off-token value${total === 1 ? '' : 's'}`;
+    const verdict = options.maxOffToken === undefined
+        ? noun
+        : `${noun}, ${total > options.maxOffToken ? 'above' : 'within'} the limit of ${options.maxOffToken}`;
+    const lines = [
+        `# Rendered values against tokens`,
+        ``,
+        `${report.url} · ${report.checkedAt}${report.commit ? ` · ${report.commit.slice(0, 12)}` : ''}${options.version ? ` · dembrandt ${options.version}` : ''}`,
+        ``,
+        `**${verdict}.** Tokens read from ${report.tokenSources.join(', ')}: ${report.tokens.color} colours, ${report.tokens.radius} radii, ${report.tokens.fontSize} font sizes${report.tokens.dimension ? `, ${report.tokens.dimension} unnamed dimensions standing in where a kind has none` : ''}.`,
+        ``,
+        `| Category | Tokens | Rendered values | Off token |`,
+        `|---|---|---|---|`,
+        ...['color', 'radius', 'fontSize'].map((c) => `| ${CATEGORY_LABEL[c]} | ${report.categories[c].tokens || 'none of this type'} | ${report.categories[c].checked} | ${report.categories[c].offToken} |`),
+        ``,
+    ];
+    if (total > 0) {
+        lines.push(`## Off-token values`, ``, `| Category | Rendered | Seen | Nearest token | Distance |`, `|---|---|---|---|---|`, ...report.offToken.map((r) => `| ${CATEGORY_LABEL[r.category]} | \`${cell(r.value)}\` | ${r.count} | ${r.nearest ? `\`${cell(r.nearest.name)}\` (${cell(r.nearest.value)})` : 'none'} | ${distanceLabel(r)} |`), ``);
+    }
+    return lines.join('\n');
+}
+//# sourceMappingURL=conformance-md.js.map
