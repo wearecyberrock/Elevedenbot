@@ -17390,6 +17390,19 @@ def handle_get(handler, parsed) -> bool:
         from api import quantgent_proxy
         return j(handler, quantgent_proxy.get_status())
 
+    if parsed.path == "/api/assimilis/agent-reach/overview":
+        from api import agent_reach_api
+        return j(handler, agent_reach_api.overview())
+    if parsed.path == "/api/assimilis/agent-reach/doctor":
+        from api import agent_reach_api
+        return j(handler, agent_reach_api.doctor())
+    if parsed.path == "/api/assimilis/agent-reach/channels":
+        from api import agent_reach_api
+        return j(handler, agent_reach_api.channels())
+    if parsed.path == "/api/assimilis/agent-reach/browser":
+        from api import agent_reach_api
+        return j(handler, agent_reach_api.browser_status())
+
     if parsed.path == "/api/assimilis/devices":
         return _handle_devices_get(handler)
 
@@ -19924,6 +19937,16 @@ def handle_post(handler, parsed) -> bool:
     if parsed.path in tuple("/api/assimilis/quantgent/control/" + act for act in ("start", "stop", "kill")):
         from api import quantgent_proxy
         return j(handler, quantgent_proxy.post_control(parsed.path.rsplit("/", 1)[-1], body))
+
+    if parsed.path == "/api/assimilis/agent-reach/query":
+        from api import agent_reach_api
+        return j(handler, agent_reach_api.query(body))
+    if parsed.path == "/api/assimilis/agent-reach/check":
+        from api import agent_reach_api
+        return j(handler, agent_reach_api.check_channel(body))
+    if parsed.path == "/api/assimilis/agent-reach/manage":
+        from api import agent_reach_api
+        return j(handler, agent_reach_api.manage_channel(body))
 
     if parsed.path == "/api/skills/delete":
         return _handle_skill_delete(handler, body)

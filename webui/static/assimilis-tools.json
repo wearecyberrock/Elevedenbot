@@ -57,6 +57,15 @@
       "action": "quantgent-hud"
     },
     {
+      "id": "agent-reach",
+      "name": "Agent Reach",
+      "icon": "AR",
+      "desc": "Multi-platform intelligence & web reading · GitHub, YouTube, Reddit, X/Twitter, Bilibili, V2EX, Jobs, Stocks",
+      "status": "live",
+      "label": "owner · verified",
+      "action": "agent-reach"
+    },
+    {
       "id": "opendesign",
       "name": "Assimilis Design",
       "icon": "AD",

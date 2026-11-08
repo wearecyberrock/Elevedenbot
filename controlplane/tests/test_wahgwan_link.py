@@ -635,6 +635,12 @@ class OwnerLineTests(LinkEngineTests):
         agents.write(type='owner_send', req='s2', to='12345', text='x')
         wait(lambda: len([m for m in agents.inferred if m.get('type') == 'owner_send_done']) == 2)
         self.assertFalse([m for m in agents.inferred if m.get('type') == 'owner_send_done'][1]['ok'])
+        agents.write(type='owner_send', req='s3', to='+18761234567', text='From requested line', **{'from': '18765550100'})
+        wait(lambda: len([m for m in agents.inferred if m.get('type') == 'owner_send_done']) == 3)
+        self.assertTrue([m for m in agents.inferred if m.get('type') == 'owner_send_done'][2]['ok'])
+        agents.write(type='owner_send', req='s4', to='+18761234567', text='Bad line', **{'from': '0000000000'})
+        wait(lambda: len([m for m in agents.inferred if m.get('type') == 'owner_send_done']) == 4)
+        self.assertFalse([m for m in agents.inferred if m.get('type') == 'owner_send_done'][3]['ok'])
 
     def test_send_tool_round_trip_through_the_spool(self):
         import assimilis_send
@@ -653,7 +659,7 @@ class OwnerLineTests(LinkEngineTests):
         image.write_bytes(b'\x89PNG fake')
         import contextlib, io
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            code = assimilis_send.main(['--to', '+18761234567', '--text', 'Flyer', '--image', str(image)], spool=spool, wait=5)
+            code = assimilis_send.main(['--to', '+18761234567', '--from', '8763293677', '--text', 'Flyer', '--image', str(image)], spool=spool, wait=5)
         self.assertEqual((code, json.loads(out.getvalue())['provider_id']), (0, 'p1'))
 
 

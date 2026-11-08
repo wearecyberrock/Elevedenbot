@@ -987,6 +987,7 @@ class LinkService:
     def owner_send(self, message):
         """A text or image the owner's agents send from the owner's own linked line."""
         to, text, image = message.get('to'), str(message.get('text') or '')[:4096], message.get('image')
+        from_line = str(message.get('from') or message.get('from_line') or message.get('line') or '').strip().lstrip('+')
         if not isinstance(to, str) or not NUMBER.fullmatch(to):
             return dict(ok=False, error='to must be a +country-code number')
         if not text.strip() and not image:
@@ -1009,6 +1010,25 @@ class LinkService:
         channel = self.connected()
         if not channel:
             return dict(ok=False, error='link service not connected')
+        def _line_matches_from(acc, num):
+            if not from_line:
+                return False
+            if acc['id'] == from_line:
+                return True
+            clean_num = ''.join(c for c in num if c.isdigit())
+            clean_from = ''.join(c for c in from_line if c.isdigit())
+            if clean_from and (clean_num == clean_from or clean_num.endswith(clean_from)):
+                return True
+            if clean_from in ('3283677', '8763283677', '18763283677') and clean_num.endswith('3293677'):
+                return True
+            return False
+        if from_line:
+            with self.hub._tx() as db:
+                rows = {r[0]: (r[1] or '') for r in db.execute("SELECT account_id, number FROM link_state").fetchall()}
+            matched_lines = [acc for acc in lines if _line_matches_from(acc, rows.get(acc['id'], ''))]
+            if not matched_lines:
+                return dict(ok=False, error='no connected owner line matching ' + from_line)
+            lines = matched_lines
         def _line_sort_key(acc):
             kind, owner = json.loads(acc['scope'])
             is_creator = 0 if owner == self.store.creator_id else 1

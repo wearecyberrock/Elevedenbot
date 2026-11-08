@@ -372,6 +372,8 @@ def chrome_argv(exe: str, url: str, *, pipe: bool, headless: bool = True) -> Lis
     ]
     if headless:
         argv += ["--headless=new"]
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        argv += ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
     if pipe:
         argv += ["--remote-debugging-pipe", "--enable-unsafe-extension-debugging"]
     if os.environ.get("AGENT_REACH_TEST_MOCK_KEYCHAIN") == "1":

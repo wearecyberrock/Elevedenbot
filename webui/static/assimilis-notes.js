@@ -11,6 +11,11 @@
   const LEGACY_KEYS = ['assimilis_notes_state_v2_3', 'assimilis_notes_state_v2', 'assimilis_notes_state'];
   const IDB_NAME = 'AssimilisWorldDB_v0_10';
   const LEGACY_IDB = 'AssimilisNotesVaultDB';
+  const CANVASES_INDEX_KEY = 'assimilis_world_canvases_index_v1';
+  const ACTIVE_CANVAS_ID_KEY = 'assimilis_active_canvas_id';
+  const CANVAS_STORAGE_PREFIX = 'assimilis_world_canvas_state_';
+  const MIN_CANVAS_ZOOM = 0.05;
+  const MAX_CANVAS_ZOOM = 3.0;
 
   const PAPER_SIZES = {
     letter:    { label: 'US Letter (8.5" × 11")',       w: 816,  h: 1056 },
@@ -174,20 +179,21 @@
   let inkWidth = 3.5;
   let activeStreams = new Map(); // objId -> { source, streamId }
   let zCounter = 20;
+  let activeCanvasId = 'default';
 
   function uid(prefix) {
     return prefix + '-' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3);
   }
 
-  function createEmptyWorldState() {
+  function createEmptyWorldState(worldName) {
     return {
       version: VERSION,
-      libraryId: 'lib-world-main',
-      worldName: 'Assimilis Object World',
+      libraryId: 'lib-world-' + Math.random().toString(36).slice(2, 8),
+      worldName: worldName || 'Assimilis Object World',
       panX: 60,
       panY: 40,
       zoom: 1,
-      sidebarOpen: window.innerWidth > 1024,
+      sidebarOpen: typeof window !== 'undefined' && window.innerWidth > 1024,
       sidebarWidth: 260,
       groups: JSON.parse(JSON.stringify(DEFAULT_GROUPS)),
       objects: [],
@@ -240,14 +246,79 @@
     }
   }
 
+  // ==========================================================================
+  // 1.1 Multi-Canvas Registry & Storage System
+  // ==========================================================================
+  function getCanvasStorageKey(id) {
+    if (!id || id === 'default') return STORAGE_KEY;
+    return CANVAS_STORAGE_PREFIX + id;
+  }
+
+  function getActiveCanvasId() {
+    try {
+      return localStorage.getItem(ACTIVE_CANVAS_ID_KEY) || 'default';
+    } catch (_) {
+      return 'default';
+    }
+  }
+
+  function getCanvasesList() {
+    try {
+      const raw = localStorage.getItem(CANVASES_INDEX_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (_) {}
+    const curName = (state && state.worldName) || 'Main Canvas';
+    const initial = [{
+      id: 'default',
+      name: curName,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      objectCount: (state && state.objects ? state.objects.length : 0)
+    }];
+    saveCanvasesList(initial);
+    return initial;
+  }
+
+  function saveCanvasesList(list) {
+    try {
+      localStorage.setItem(CANVASES_INDEX_KEY, JSON.stringify(list));
+    } catch (_) {}
+  }
+
+  function getCanvasMeta(id) {
+    return getCanvasesList().find((c) => c.id === id) || null;
+  }
+
+  function touchCanvasMeta(id, name, objectCount) {
+    const list = getCanvasesList();
+    let item = list.find((c) => c.id === id);
+    if (!item) {
+      item = { id, name: name || 'Canvas', createdAt: Date.now() };
+      list.push(item);
+    }
+    if (name) item.name = name;
+    if (typeof objectCount === 'number') item.objectCount = objectCount;
+    item.updatedAt = Date.now();
+    saveCanvasesList(list);
+    updateCanvasSwitcherUi();
+  }
+
   let saveTimer = null;
   function saveWorld(immediate) {
     if (saveTimer) clearTimeout(saveTimer);
     const run = () => {
       try {
         const raw = JSON.stringify(state);
-        localStorage.setItem(STORAGE_KEY, raw);
-        saveToIndexedDB(raw);
+        const storeKey = getCanvasStorageKey(activeCanvasId);
+        localStorage.setItem(storeKey, raw);
+        if (activeCanvasId === 'default') {
+          localStorage.setItem(STORAGE_KEY, raw);
+        }
+        saveToIndexedDB(raw, storeKey);
+        touchCanvasMeta(activeCanvasId, state.worldName || 'Untitled Canvas', (state.objects || []).length);
       } catch (e) {
         console.warn('[AssimilisWorld] Save warning:', e);
       }
@@ -256,8 +327,9 @@
     else saveTimer = setTimeout(run, 180);
   }
 
-  function saveToIndexedDB(raw) {
+  function saveToIndexedDB(raw, key) {
     if (!window.indexedDB) return;
+    const storeKey = key || getCanvasStorageKey(activeCanvasId);
     try {
       const req = window.indexedDB.open(IDB_NAME, 1);
       req.onupgradeneeded = (e) => {
@@ -268,24 +340,88 @@
         try {
           const db = e.target.result;
           const tx = db.transaction('world', 'readwrite');
-          tx.objectStore('world').put(raw, STORAGE_KEY);
+          tx.objectStore('world').put(raw, storeKey);
+          if (storeKey !== STORAGE_KEY && activeCanvasId === 'default') {
+            tx.objectStore('world').put(raw, STORAGE_KEY);
+          }
         } catch (_) {}
       };
     } catch (_) {}
   }
 
-  function loadWorld(cb) {
+  function resolveMediaUrl(src) {
+    if (!src) return '';
+    const s = String(src).trim();
+    if (s.startsWith('data:') || s.startsWith('blob:') || s.startsWith('http://') || s.startsWith('https://')) {
+      return s;
+    }
+    let clean = s;
+    if (clean.startsWith('/assimilis/static/')) return clean;
+    if (clean.startsWith('/static/')) return '/assimilis' + clean;
+    if (clean.startsWith('static/')) clean = clean.slice(7);
+    if (clean.startsWith('/')) clean = clean.slice(1);
+    return '/assimilis/static/' + clean;
+  }
+
+  const DERIV_AD_FILES = [
+    { key: '01', alt: 'margin', file: 'ad_01_mt5_margin_boost.png' },
+    { key: '02', alt: 'synthetic', file: 'ad_02_synthetic_indices_flip.png' },
+    { key: '03', alt: 'anywhere', file: 'ad_03_trade_anywhere_247.png' },
+    { key: '04', alt: 'trust', file: 'ad_04_broker_trust_awards.png' },
+    { key: '05', alt: 'spider', file: 'ad_05_spiderverse_volatility.png' },
+    { key: '06', alt: 'choice', file: 'ad_06_side_by_side_broker_choice.png' },
+    { key: '07', alt: 'funding', file: 'ad_07_instant_funding_wallet.png' },
+    { key: '08', alt: 'execution', file: 'ad_08_sub_millisecond_order_flow.png' },
+    { key: '09', alt: 'multipliers', file: 'ad_09_options_multipliers_risk.png' },
+    { key: '10', alt: 'exclusive', file: 'ad_10_limited_burmonte_exclusive.png' }
+  ];
+
+  function normalizeStateObjects(s) {
+    if (!s || !Array.isArray(s.objects)) return;
+    s.objects.forEach((obj, idx) => {
+      if (!obj) return;
+      if (obj.type === 'frame') {
+        obj.z = 1;
+      }
+      if (obj.type === 'image') {
+        let curUrl = obj.imageUrl || obj.src;
+        if (!curUrl || curUrl === 'undefined' || curUrl === 'null' || !curUrl.includes('/')) {
+          const haystack = `${obj.id} ${obj.title} ${obj.prompt || ''}`.toLowerCase();
+          const match = DERIV_AD_FILES.find((f) => haystack.includes(f.key) || haystack.includes(f.alt));
+          if (match) {
+            curUrl = '/assimilis/static/deriv-ads/' + match.file;
+          } else if (idx < 10) {
+            curUrl = '/assimilis/static/deriv-ads/' + DERIV_AD_FILES[idx % 10].file;
+          }
+        }
+        if (curUrl) {
+          const norm = resolveMediaUrl(curUrl);
+          obj.imageUrl = norm;
+          obj.src = norm;
+        }
+      }
+    });
+  }
+
+  function loadWorld(cb, targetCanvasId) {
+    const cid = targetCanvasId || getActiveCanvasId();
+    activeCanvasId = cid;
+    const storeKey = getCanvasStorageKey(cid);
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(storeKey) || (cid === 'default' ? localStorage.getItem(STORAGE_KEY) : null);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.objects)) {
           state = Object.assign(createEmptyWorldState(), parsed);
+          normalizeStateObjects(state);
+          const meta = getCanvasMeta(cid);
+          if (!state.worldName) state.worldName = (meta && meta.name) || 'Assimilis Object World';
           cb();
           return;
         }
       }
     } catch (_) {}
+
     if (!window.indexedDB) { cb(); return; }
     try {
       const req = window.indexedDB.open(IDB_NAME, 1);
@@ -297,15 +433,34 @@
         try {
           const db = e.target.result;
           const tx = db.transaction('world', 'readonly');
-          const getReq = tx.objectStore('world').get(STORAGE_KEY);
+          const getReq = tx.objectStore('world').get(storeKey);
           getReq.onsuccess = () => {
             if (getReq.result) {
               try {
                 const parsed = JSON.parse(getReq.result);
                 if (parsed && Array.isArray(parsed.objects)) {
                   state = Object.assign(createEmptyWorldState(), parsed);
+                  normalizeStateObjects(state);
+                  const meta = getCanvasMeta(cid);
+                  if (!state.worldName) state.worldName = (meta && meta.name) || 'Assimilis Object World';
                 }
               } catch (_) {}
+            } else if (cid === 'default') {
+              const fbReq = tx.objectStore('world').get(STORAGE_KEY);
+              fbReq.onsuccess = () => {
+                if (fbReq.result) {
+                  try {
+                    const parsed = JSON.parse(fbReq.result);
+                    if (parsed && Array.isArray(parsed.objects)) {
+                      state = Object.assign(createEmptyWorldState(), parsed);
+                      normalizeStateObjects(state);
+                    }
+                  } catch (_) {}
+                }
+                cb();
+              };
+              fbReq.onerror = () => cb();
+              return;
             }
             cb();
           };
@@ -1448,7 +1603,13 @@
         if (rawMut.prompt !== undefined) obj.prompt = String(rawMut.prompt);
         if (rawMut.aspect) obj.aspect = String(rawMut.aspect);
         if (rawMut.style) obj.style = String(rawMut.style);
-        generateImageOnNode(obj.id);
+        if (rawMut.imageUrl || rawMut.src) {
+          obj.imageUrl = resolveMediaUrl(rawMut.imageUrl || rawMut.src);
+          obj.src = obj.imageUrl;
+          updateImageDom(obj);
+        } else {
+          generateImageOnNode(obj.id);
+        }
         description = `Updated Image Generator on "${obj.title}"`;
         break;
       }
@@ -1492,6 +1653,15 @@
       case 'spawn': {
         const spawned = AssimilisWorld.spawnObject(rawMut.type || 'note', rawMut.x, rawMut.y, rawMut);
         description = `Spawned new ${rawMut.type || 'note'} "${spawned.title}"`;
+        break;
+      }
+      case 'delete':
+      case 'remove': {
+        const idToDelete = rawMut.id || targetId;
+        if (idToDelete) {
+          AssimilisWorld.deleteObject(idToDelete);
+          description = `Deleted object "${idToDelete}"`;
+        }
         break;
       }
       case 'update':
@@ -3071,7 +3241,9 @@
     const zoomLbl = document.getElementById('zoomLabel');
     const vp = document.getElementById('worldViewport');
     if (plane) {
-      plane.style.transform = `translate3d(${state.panX}px, ${state.panY}px, 0) scale(${state.zoom})`;
+      const px = Math.round(state.panX);
+      const py = Math.round(state.panY);
+      plane.style.transform = `translate(${px}px, ${py}px) scale(${state.zoom})`;
     }
     if (zoomLbl) {
       zoomLbl.textContent = Math.round(state.zoom * 100) + '%';
@@ -3080,7 +3252,42 @@
       const step = Math.max(12, Math.round(24 * state.zoom));
       vp.style.backgroundSize = `${step}px ${step}px`;
       vp.style.backgroundPosition = `${Math.round(state.panX)}px ${Math.round(state.panY)}px`;
+      if (state.zoom < 0.55) {
+        vp.classList.add('zoom-far');
+      } else {
+        vp.classList.remove('zoom-far');
+      }
     }
+  }
+
+  function updateCanvasSwitcherUi() {
+    const btnLbl = document.getElementById('canvasMenuBtnLbl');
+    const nameInp = document.getElementById('worldNameInput');
+    const curMeta = getCanvasMeta(activeCanvasId);
+    const canvasName = state.worldName || (curMeta ? curMeta.name : 'Main Canvas');
+    if (btnLbl) {
+      btnLbl.textContent = `${canvasName} ▾`;
+    }
+    if (nameInp && document.activeElement !== nameInp) {
+      nameInp.value = canvasName;
+    }
+    renderSidebarCanvases();
+  }
+
+  function renderSidebarCanvases() {
+    const container = document.getElementById('sidebarCanvasesList');
+    if (!container) return;
+    const canvases = getCanvasesList();
+    container.innerHTML = canvases.map((c) => {
+      const isActive = c.id === activeCanvasId;
+      return `
+        <div class="aw-canvas-item ${isActive ? 'active' : ''}" onclick="AssimilisWorld.switchCanvas('${c.id}')" title="Switch to ${escHtml(c.name)}">
+          <span style="font-size:1.1em">${isActive ? '🎨' : '📄'}</span>
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${escHtml(c.name)}</span>
+          <span class="aw-canvas-count">${c.objectCount || 0}</span>
+        </div>
+      `;
+    }).join('');
   }
 
   function renderSidebar() {
@@ -3094,6 +3301,7 @@
     if (nameInp && document.activeElement !== nameInp) {
       nameInp.value = state.worldName || 'Assimilis Object World';
     }
+    updateCanvasSwitcherUi();
     document.documentElement.style.setProperty('--sidebar-w', (state.sidebarWidth || 260) + 'px');
 
     if (sb) sb.classList.toggle('closed', !state.sidebarOpen);
@@ -3252,7 +3460,12 @@
     }
 
     layer.innerHTML = '';
-    state.objects.forEach((obj) => {
+    const sorted = [...state.objects].sort((a, b) => {
+      if (a.type === 'frame' && b.type !== 'frame') return -1;
+      if (a.type !== 'frame' && b.type === 'frame') return 1;
+      return (a.z || 10) - (b.z || 10);
+    });
+    sorted.forEach((obj) => {
       const isMax = obj.id === maximizedObjId;
       if (isMax) {
         if (maxHost) {
@@ -3309,7 +3522,7 @@
       el.style.top = obj.y + 'px';
       el.style.width = obj.w + 'px';
       el.style.height = obj.h + 'px';
-      el.style.zIndex = String(obj.z || 20);
+      el.style.zIndex = obj.type === 'frame' ? '1' : String(obj.z || 20);
     }
 
     const ports = getObjectPorts(obj);
@@ -3349,7 +3562,7 @@
           <button class="obj-head-btn" title="Cycle Frame Color" onclick="event.stopPropagation();AssimilisWorld.pickFrameColor('${obj.id}')">🎨</button>
           <button class="obj-head-btn" title="Rename Frame" onclick="event.stopPropagation();AssimilisWorld.renameObject('${obj.id}')">✎</button>
           <button class="obj-head-btn" title="${obj.collapsed ? 'Expand Frame' : 'Collapse Frame'}" onclick="event.stopPropagation();AssimilisWorld.toggleCollapse('${obj.id}')">${obj.collapsed ? '▸' : '▾'}</button>
-          <button class="obj-head-btn" title="Delete Frame" onclick="event.stopPropagation();AssimilisWorld.deleteObject('${obj.id}')">✕</button>
+          <button class="obj-head-btn" title="Remove Frame (Keeps all contained objects intact)" onclick="event.stopPropagation();AssimilisWorld.deleteObject('${obj.id}')" style="color:var(--accent,#ff1f3d)">✕</button>
         ` : `
           <button class="obj-head-btn" title="Rename Object" onclick="event.stopPropagation();AssimilisWorld.renameObject('${obj.id}')">✎</button>
           <button class="obj-head-btn" title="${obj.collapsed ? 'Expand Object' : 'Collapse Object'}" onclick="event.stopPropagation();AssimilisWorld.toggleCollapse('${obj.id}')">${obj.collapsed ? '▸' : '▾'}</button>
@@ -3398,15 +3611,12 @@
     const members = getFrameMemberObjects(obj);
     return `
       <div class="frame-body">
-        <div class="frame-backdrop" style="border-color:${escHtml(obj.color || '#38bdf8')}">
-          <div class="frame-watermark">${escHtml(obj.title)}</div>
-        </div>
         <div class="frame-info">
-          <span class="frame-tag" style="background:${escHtml(obj.color || '#38bdf8')}">Subgraph Frame</span>
-          <span class="frame-count">${members.length} nested object${members.length === 1 ? '' : 's'}</span>
-          <div class="aw-spacer"></div>
-          <button class="o-btn xs" onclick="AssimilisWorld.autoFitFrame('${obj.id}')" title="Fit frame to contained objects">⛶ Auto-Fit</button>
-          <button class="o-btn xs" onclick="AssimilisWorld.pickFrameColor('${obj.id}')" title="Change frame accent color">🎨 Color</button>
+          <span class="frame-tag" style="background:${escHtml(obj.color || '#38bdf8')}">Frame</span>
+          <span class="frame-count">${members.length} object${members.length === 1 ? '' : 's'}</span>
+          <button class="o-btn xs" onclick="event.stopPropagation();AssimilisWorld.autoFitFrame('${obj.id}')" title="Fit frame tightly to contained objects">⛶ Auto-Fit</button>
+          <button class="o-btn xs" onclick="event.stopPropagation();AssimilisWorld.pickFrameColor('${obj.id}')" title="Change frame accent color">🎨</button>
+          <button class="o-btn xs" onclick="event.stopPropagation();AssimilisWorld.deleteObject('${obj.id}')" title="Remove frame outline (preserves all cards)" style="color:var(--accent,#ff1f3d)">✕ Unframe</button>
         </div>
       </div>
     `;
@@ -3932,6 +4142,10 @@
   // ---- 8.10 Image Generation & Asset Object ----
   function buildImageBodyHtml(obj) {
     const curAspect = obj.aspect || '1:1';
+    const rawSrc = obj.imageUrl || obj.src || '';
+    const resolvedUrl = resolveMediaUrl(rawSrc);
+    const hasImage = Boolean(resolvedUrl);
+
     return `
       <div class="media-img-shell" id="img-shell-${obj.id}">
         <div class="media-aspect-bar">
@@ -3941,8 +4155,14 @@
           <button class="media-aspect-btn ${curAspect === '4:5' ? 'active' : ''}" onclick="AssimilisWorld.setImageAspect('${obj.id}','4:5')">4:5 Feed</button>
         </div>
 
-        <div class="media-preview-container" id="img-container-${obj.id}">
-          <canvas class="media-preview-canvas" id="img-cv-${obj.id}"></canvas>
+        <div class="media-preview-container" id="img-container-${obj.id}" onclick="AssimilisWorld.openImageLightbox('${obj.id}')" title="Click to view full-resolution ad asset">
+          <img class="media-preview-img" id="img-el-${obj.id}" 
+               src="${escHtml(resolvedUrl)}" 
+               alt="${escHtml(obj.title)}" 
+               loading="eager"
+               style="${hasImage ? 'display:block;' : 'display:none;'}"
+               onerror="AssimilisWorld.onImagePreviewError('${obj.id}')">
+          <canvas class="media-preview-canvas" id="img-cv-${obj.id}" style="${hasImage ? 'display:none;' : 'display:block;'}"></canvas>
         </div>
 
         <div style="display:flex;gap:6px;align-items:center">
@@ -3970,10 +4190,76 @@
       const ta = document.querySelector(`#img-shell-${obj.id} textarea`);
       if (ta && document.activeElement !== ta) ta.value = obj.prompt;
     }
+    const rawSrc = obj.imageUrl || obj.src;
+    const resolvedUrl = resolveMediaUrl(rawSrc);
+    const imgEl = document.getElementById('img-el-' + obj.id);
     const canvas = document.getElementById('img-cv-' + obj.id);
-    if (canvas) {
+
+    if (resolvedUrl) {
+      if (imgEl) {
+        if (imgEl.src !== resolvedUrl) {
+          imgEl.src = resolvedUrl;
+        }
+        imgEl.style.display = 'block';
+      }
+      if (canvas) {
+        canvas.style.display = 'none';
+      }
+    } else if (canvas) {
+      if (imgEl) imgEl.style.display = 'none';
+      canvas.style.display = 'block';
       renderProceduralImage(canvas, obj.prompt || 'Commercial Product', obj.aspect || '1:1', obj.style || 'photorealistic', obj.seed || 42);
     }
+  }
+
+  function onImagePreviewError(objId) {
+    const imgEl = document.getElementById('img-el-' + objId);
+    const canvas = document.getElementById('img-cv-' + objId);
+    if (imgEl) imgEl.style.display = 'none';
+    if (canvas) {
+      canvas.style.display = 'block';
+      const obj = getObject(objId);
+      if (obj) {
+        renderProceduralImage(canvas, obj.prompt || 'Commercial Product', obj.aspect || '1:1', obj.style || 'photorealistic', obj.seed || 42);
+      }
+    }
+  }
+
+  function openImageLightbox(objId) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    const rawSrc = obj.imageUrl || obj.src;
+    const resolvedUrl = resolveMediaUrl(rawSrc);
+    let lb = document.getElementById('awImageLightbox');
+    if (!lb) {
+      lb = document.createElement('div');
+      lb.id = 'awImageLightbox';
+      lb.className = 'aw-media-lightbox';
+      lb.onclick = (e) => {
+        if (e.target === lb || (e.target && e.target.classList && e.target.classList.contains('aw-media-lightbox-close'))) {
+          lb.classList.add('hidden');
+        }
+      };
+      document.body.appendChild(lb);
+    }
+    lb.innerHTML = `
+      <button class="aw-media-lightbox-close aw-btn" style="position:absolute;top:18px;right:22px;font-size:18px;z-index:100000;cursor:pointer;">✕ Close</button>
+      <div style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:12px;text-align:center;">${escHtml(obj.title)}</div>
+      ${resolvedUrl ? `
+        <img class="aw-media-lightbox-content" src="${escHtml(resolvedUrl)}" alt="${escHtml(obj.title)}">
+      ` : `
+        <div style="color:var(--muted);padding:40px;">No static image file attached; procedural canvas only.</div>
+      `}
+      <div class="aw-media-lightbox-bar">
+        <span>Aspect: <strong>${escHtml(obj.aspect || '1:1')}</strong></span>
+        <span>•</span>
+        <span>Style: <strong>${escHtml(obj.style || 'photorealistic')}</strong></span>
+        ${resolvedUrl ? `
+          <a class="aw-btn" href="${escHtml(resolvedUrl)}" download="${escHtml(obj.title || 'ad')}.png" target="_blank" style="margin-left:12px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">📥 Download Full-Res 1080p</a>
+        ` : ''}
+      </div>
+    `;
+    lb.classList.remove('hidden');
   }
 
   function setImageAspect(objId, aspect) {
@@ -4009,18 +4295,36 @@
     const obj = getObject(objId);
     if (!obj) return;
     obj.seed = Math.floor(Math.random() * 999999);
+    obj.imageUrl = '';
+    obj.src = '';
+    const imgEl = document.getElementById('img-el-' + obj.id);
+    if (imgEl) imgEl.style.display = 'none';
     updateImageDom(obj);
     saveWorld();
     toast(`✨ Generated ${obj.aspect} (${obj.style}) Image Asset`);
   }
 
   function downloadImageNode(objId) {
+    const obj = getObject(objId);
+    const rawSrc = obj ? (obj.imageUrl || obj.src) : '';
+    const resolvedUrl = resolveMediaUrl(rawSrc);
+    if (resolvedUrl) {
+      const a = document.createElement('a');
+      a.download = `${(obj && obj.title) || 'ad'}.png`;
+      a.href = resolvedUrl;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast('📥 Downloaded ' + ((obj && obj.title) || 'Image'));
+      return;
+    }
     const canvas = document.getElementById('img-cv-' + objId);
     if (!canvas) return;
     try {
       const a = document.createElement('a');
       a.download = `assimilis-image-${objId}.png`;
       a.href = canvas.toDataURL('image/png');
+      document.body.appendChild(a);
       a.click();
       a.remove();
       toast('📥 Image Downloaded');
@@ -4113,7 +4417,11 @@
     prodGrad.addColorStop(1, '#0e1017');
     ctx.fillStyle = prodGrad;
     ctx.beginPath();
-    ctx.roundRect(-boxW * 0.5, -boxH * 0.5, boxW, boxH, [12, 12, 10, 10]);
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(-boxW * 0.5, -boxH * 0.5, boxW, boxH, [12, 12, 10, 10]);
+    } else {
+      ctx.rect(-boxW * 0.5, -boxH * 0.5, boxW, boxH);
+    }
     ctx.fill();
 
     ctx.shadowColor = 'transparent';
@@ -5785,11 +6093,19 @@
     const obj = getObject(objId);
     if (!obj) return;
     selectedObjId = objId;
-    zCounter += 1;
-    obj.z = zCounter;
+    if (obj.type === 'frame') {
+      obj.z = 1;
+    } else {
+      zCounter += 1;
+      obj.z = zCounter;
+    }
     document.querySelectorAll('.obj').forEach((el) => {
-      el.classList.toggle('selected', el.dataset.objId === objId);
-      if (el.dataset.objId === objId) el.style.zIndex = String(obj.z);
+      const isSel = el.dataset.objId === objId;
+      el.classList.toggle('selected', isSel);
+      const o = getObject(el.dataset.objId);
+      if (o) {
+        el.style.zIndex = o.type === 'frame' ? '1' : String(o.z || 10);
+      }
     });
     document.querySelectorAll('.aw-obj-item').forEach((el) => {
       el.classList.toggle('selected', el.getAttribute('onclick')?.includes(objId));
@@ -5842,7 +6158,7 @@
       }
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.1 : 0.9;
-      const nextZoom = Math.max(0.25, Math.min(2.5, state.zoom * factor));
+      const nextZoom = Math.max(MIN_CANVAS_ZOOM, Math.min(MAX_CANVAS_ZOOM, +(state.zoom * factor).toFixed(3)));
       const r = vp.getBoundingClientRect();
       const mx = e.clientX - r.left;
       const my = e.clientY - r.top;
@@ -6278,6 +6594,9 @@
     setImagePrompt,
     generateImageOnNode,
     downloadImageNode,
+    openImageLightbox,
+    onImagePreviewError,
+    resolveMediaUrl,
 
     // Audio
     setAudioGenre,
@@ -7072,8 +7391,14 @@
     clearInk() { state.ink = []; renderInk(); saveWorld(); },
 
     // ---- Zoom & World management ----
+    MIN_ZOOM: MIN_CANVAS_ZOOM,
+    MAX_ZOOM: MAX_CANVAS_ZOOM,
     zoomBy(delta) {
-      state.zoom = Math.max(0.25, Math.min(2.5, +(state.zoom + delta).toFixed(2)));
+      let step = 0.15;
+      if (state.zoom < 0.20) step = 0.03;
+      else if (state.zoom < 0.45) step = 0.06;
+      const next = delta > 0 ? (state.zoom + step) : (state.zoom - step);
+      state.zoom = Math.max(MIN_CANVAS_ZOOM, Math.min(MAX_CANVAS_ZOOM, +next.toFixed(2)));
       applyWorldTransform();
       saveWorld();
     },
@@ -7085,6 +7410,7 @@
     fitWorld() {
       if (!state.objects.length) { this.resetView(); return; }
       const vp = document.getElementById('worldViewport');
+      if (!vp) return;
       const r = vp.getBoundingClientRect();
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       state.objects.forEach((o) => {
@@ -7093,13 +7419,329 @@
         maxX = Math.max(maxX, o.x + (o.w || 420));
         maxY = Math.max(maxY, o.y + (o.collapsed ? 44 : (o.h || 320)));
       });
-      const bw = Math.max(300, maxX - minX + 120);
-      const bh = Math.max(240, maxY - minY + 120);
-      state.zoom = Math.max(0.28, Math.min(1.2, Math.min(r.width / bw, r.height / bh)));
+      const bw = Math.max(300, maxX - minX + 160);
+      const bh = Math.max(240, maxY - minY + 160);
+      state.zoom = Math.max(MIN_CANVAS_ZOOM, Math.min(1.2, Math.min(r.width / bw, r.height / bh)));
       state.panX = Math.round((r.width - (minX + maxX) * state.zoom) * 0.5);
       state.panY = Math.round((r.height - (minY + maxY) * state.zoom) * 0.5);
       applyWorldTransform();
       saveWorld();
+    },
+
+    // ---- Multi-Canvas Management API ----
+    getCanvases: () => getCanvasesList(),
+    getActiveCanvasId: () => activeCanvasId,
+    switchCanvas(targetId) {
+      if (!targetId || targetId === activeCanvasId) return;
+      saveWorld(true);
+      state.objects.forEach((o) => {
+        if (o.type === 'ai') stopAiBrainStream(o.id);
+        if (o.type === 'code') stopAsciStream(o.id);
+      });
+      closeMenus();
+      activeCanvasId = targetId;
+      try { localStorage.setItem(ACTIVE_CANVAS_ID_KEY, activeCanvasId); } catch (_) {}
+      loadWorld(() => {
+        historyStack.length = 0;
+        redoStack.length = 0;
+        maximizedObjId = null;
+        renderAllObjects();
+        renderInk();
+        applyWorldTransform();
+        updateCanvasSwitcherUi();
+        toast(`Switched to "${state.worldName || 'Canvas'}"`);
+      }, targetId);
+    },
+    createCanvas(name, initialData) {
+      saveWorld(true);
+      const newId = 'canvas_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+      const canvasName = (name && name.trim()) || `Canvas ${getCanvasesList().length + 1}`;
+      const meta = {
+        id: newId,
+        name: canvasName,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        objectCount: initialData && Array.isArray(initialData.objects) ? initialData.objects.length : 0
+      };
+      const list = getCanvasesList();
+      list.push(meta);
+      saveCanvasesList(list);
+
+      const newState = initialData ? Object.assign(createEmptyWorldState(canvasName), initialData) : createEmptyWorldState(canvasName);
+      newState.worldName = canvasName;
+      try {
+        localStorage.setItem(getCanvasStorageKey(newId), JSON.stringify(newState));
+      } catch (_) {}
+
+      activeCanvasId = newId;
+      try { localStorage.setItem(ACTIVE_CANVAS_ID_KEY, newId); } catch (_) {}
+      state = newState;
+
+      historyStack.length = 0;
+      redoStack.length = 0;
+      maximizedObjId = null;
+      renderAllObjects();
+      renderInk();
+      applyWorldTransform();
+      updateCanvasSwitcherUi();
+      toast(`Created new canvas "${canvasName}"`);
+      return newId;
+    },
+    duplicateCanvas(sourceId) {
+      saveWorld(true);
+      const srcId = sourceId || activeCanvasId;
+      const srcMeta = getCanvasMeta(srcId);
+      const copyName = `${(srcMeta && srcMeta.name) || state.worldName || 'Canvas'} (Copy)`;
+      const clonedData = JSON.parse(JSON.stringify(state));
+      clonedData.libraryId = 'lib-world-' + Math.random().toString(36).slice(2, 8);
+      clonedData.worldName = copyName;
+      return this.createCanvas(copyName, clonedData);
+    },
+    renameCanvas(targetId, newName) {
+      const cid = targetId || activeCanvasId;
+      const trimmed = (newName || '').trim();
+      if (!trimmed) return;
+      const list = getCanvasesList();
+      const item = list.find((c) => c.id === cid);
+      if (item) {
+        item.name = trimmed;
+        item.updatedAt = Date.now();
+        saveCanvasesList(list);
+      }
+      if (cid === activeCanvasId) {
+        state.worldName = trimmed;
+        saveWorld(true);
+      }
+      updateCanvasSwitcherUi();
+      toast(`Renamed canvas to "${trimmed}"`);
+    },
+    deleteCanvas(targetId) {
+      const list = getCanvasesList();
+      if (list.length <= 1) {
+        toast('Cannot delete the only canvas');
+        return false;
+      }
+      const cid = targetId || activeCanvasId;
+      const item = list.find((c) => c.id === cid);
+      const delName = item ? item.name : 'Canvas';
+
+      const remaining = list.filter((c) => c.id !== cid);
+      saveCanvasesList(remaining);
+      try {
+        localStorage.removeItem(getCanvasStorageKey(cid));
+      } catch (_) {}
+
+      toast(`Deleted canvas "${delName}"`);
+      if (cid === activeCanvasId) {
+        state.objects.forEach((o) => {
+          if (o.type === 'ai') stopAiBrainStream(o.id);
+          if (o.type === 'code') stopAsciStream(o.id);
+        });
+        activeCanvasId = remaining[0].id;
+        try { localStorage.setItem(ACTIVE_CANVAS_ID_KEY, activeCanvasId); } catch (_) {}
+        loadWorld(() => {
+          historyStack.length = 0;
+          redoStack.length = 0;
+          maximizedObjId = null;
+          renderAllObjects();
+          renderInk();
+          applyWorldTransform();
+          updateCanvasSwitcherUi();
+        }, activeCanvasId);
+      } else {
+        updateCanvasSwitcherUi();
+      }
+      return true;
+    },
+    createCanvasPrompt() {
+      closeMenus();
+      const count = getCanvasesList().length + 1;
+      const name = prompt('New Canvas Name:', `Canvas ${count}`);
+      if (name && name.trim()) {
+        this.createCanvas(name.trim());
+      }
+    },
+    renameCanvasPrompt() {
+      closeMenus();
+      const curName = state.worldName || 'Main Canvas';
+      const name = prompt('Rename Current Canvas:', curName);
+      if (name && name.trim()) {
+        this.renameCanvas(activeCanvasId, name.trim());
+      }
+    },
+    deleteCanvasConfirm(targetId) {
+      closeMenus();
+      const cid = targetId || activeCanvasId;
+      const list = getCanvasesList();
+      if (list.length <= 1) {
+        toast('Cannot delete the only canvas');
+        return;
+      }
+      const meta = getCanvasMeta(cid);
+      const name = meta ? meta.name : (state.worldName || 'Canvas');
+      if (confirm(`Are you sure you want to delete canvas "${name}"? This action cannot be undone.`)) {
+        this.deleteCanvas(cid);
+      }
+    },
+    openCanvasMenu(ev) {
+      if (ev) ev.stopPropagation();
+      const btn = document.getElementById('canvasMenuBtn') || document.getElementById('worldNameInput');
+      const canvases = getCanvasesList();
+      const curMeta = getCanvasMeta(activeCanvasId);
+      const curName = state.worldName || (curMeta ? curMeta.name : 'Main Canvas');
+
+      openFixedMenu(btn, `
+        <div style="padding:6px 12px 4px;font-size:0.75em;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);font-weight:700;">
+          Canvases / Workspaces (${canvases.length})
+        </div>
+        ${canvases.map((c) => `
+          <button onclick="AssimilisWorld.switchCanvas('${c.id}')" class="${c.id === activeCanvasId ? 'active' : ''}">
+            <span class="ico">${c.id === activeCanvasId ? '✓' : '🎨'}</span>
+            <div style="flex:1;text-align:left">
+              <strong>${escHtml(c.name)}</strong>
+              <span class="sub">${c.objectCount || 0} objects · ${c.id === activeCanvasId ? 'Active Canvas' : 'Click to Switch'}</span>
+            </div>
+          </button>
+        `).join('')}
+        <hr>
+        <button onclick="AssimilisWorld.createCanvasPrompt()">
+          <span class="ico">＋</span>
+          <div><strong>New Empty Canvas</strong><span class="sub">Create a fresh clean canvas workspace</span></div>
+        </button>
+        <button onclick="AssimilisWorld.duplicateCanvas()">
+          <span class="ico">📋</span>
+          <div><strong>Duplicate Current Canvas</strong><span class="sub">Clone all objects and wires to a new canvas</span></div>
+        </button>
+        <button onclick="AssimilisWorld.renameCanvasPrompt()">
+          <span class="ico">✏️</span>
+          <div><strong>Rename Current Canvas</strong><span class="sub">Change name of "${escHtml(curName)}"</span></div>
+        </button>
+        <hr>
+        <button onclick="AssimilisWorld.loadBurmonteDerivPreset()">
+          <span class="ico">🚀</span>
+          <div><strong style="color:var(--accent)">Burmonte x Deriv Ad Pipeline</strong><span class="sub">10 Image Ads + PPU Transformer + Fan-Out Demux</span></div>
+        </button>
+        ${canvases.length > 1 ? `
+        <hr>
+        <button onclick="AssimilisWorld.deleteCanvasConfirm('${activeCanvasId}')">
+          <span class="ico">🗑️</span>
+          <div><strong style="color:var(--accent2)">Delete Canvas "${escHtml(curName)}"</strong><span class="sub">Permanently delete current canvas</span></div>
+        </button>` : ''}
+      `);
+    },
+    loadBurmonteDerivPreset() {
+      closeMenus();
+      const canvasName = 'Burmonte x Deriv Campaign';
+      const list = getCanvasesList();
+      let target = list.find((c) => c.name.toLowerCase() === canvasName.toLowerCase());
+      if (!target) {
+        const newId = 'canvas_deriv_' + Date.now().toString(36);
+        target = {
+          id: newId,
+          name: canvasName,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          objectCount: 13
+        };
+        list.push(target);
+        saveCanvasesList(list);
+      }
+
+      activeCanvasId = target.id;
+      try { localStorage.setItem(ACTIVE_CANVAS_ID_KEY, activeCanvasId); } catch (_) {}
+
+      const briefNote = createObjectData('note', 100, 100, {
+        title: 'Burmonte x Deriv Campaign Brief',
+        pageTitle: 'Campaign Brief & Value Props',
+        content: `<h3>Burmonte x Deriv Affiliate Campaign</h3>
+<p><strong>Affiliate Partner:</strong> Burmonte</p>
+<p><strong>Core Offers:</strong> Deriv MT5 20% Margin Boost, 24/7 Synthetic Indices (Flip 150/300/500/1000), Sub-millisecond execution, Instant Funding Wallets.</p>
+<p><strong>Target Personas:</strong> High-frequency scalpers, synthetic volatility traders, mobile forex traders.</p>`
+      });
+
+      const ppuProc = createObjectData('ppu', 680, 100, {
+        title: 'PPU Deriv Angle Transformer',
+        opcode: 'TRANSFORM',
+        aluMode: 'gate',
+        ir: 'Transform core Deriv offer into 10 multi-channel affiliate creative variations',
+        registers: {
+          r0: 'Burmonte x Deriv MT5 Affiliate Campaign',
+          r1: 'Angles: Margin Boost, Flip 150/300/500/1000, 24/7 Synthetics',
+          r2: 'Aspects: 1:1 Feed & 9:16 Vertical Story',
+          r3: 'Styles: Photorealistic, Spider-Verse, Cyberpunk, Cinematic'
+        }
+      });
+
+      const fanoutDemux = createObjectData('fanout', 1300, 100, {
+        title: 'Fan-Out Demux (10 Ad Angles)',
+        strategy: 'angles',
+        n: 10,
+        masterInput: 'Burmonte x Deriv: CFDs, MT5 20% Margin Boost & Synthetic Volatility Indices'
+      });
+
+      const ads = [
+        { file: 'ad_01_mt5_margin_boost.png', title: 'Ad 1: MT5 20% Margin Boost', aspect: '4:5', style: 'photorealistic', prompt: 'Deposit now and get more trading margin - 20% Margin Boost' },
+        { file: 'ad_02_synthetic_indices_flip.png', title: 'Ad 2: Flip Synthetic Indices', aspect: '9:16', style: 'cyberpunk', prompt: 'Flip 150/300/500/1000 Crash/Boom Synthetic Volatility Indices' },
+        { file: 'ad_03_trade_anywhere_247.png', title: 'Ad 3: Trade Anywhere 24/7', aspect: '4:5', style: 'photorealistic', prompt: 'Trading for anyone. Anywhere. Anytime. 24/7 Trading on Mobile' },
+        { file: 'ad_04_broker_trust_awards.png', title: 'Ad 4: 25 Years Trusted Broker', aspect: '1:1', style: 'cinematic', prompt: 'Most Trusted Broker, Best Customer Service Global Forex Awards 2024' },
+        { file: 'ad_05_spiderverse_volatility.png', title: 'Ad 5: Spider-Verse Scalper', aspect: '1:1', style: 'spiderverse', prompt: 'Spider-Verse dynamic volatility scalper graphic with neon halftone glow' },
+        { file: 'ad_06_side_by_side_broker_choice.png', title: 'Ad 6: Broker Comparison', aspect: '1:1', style: 'photorealistic', prompt: 'Side-by-side broker choice comparison: Tight spreads, zero hidden fees' },
+        { file: 'ad_07_instant_funding_wallet.png', title: 'Ad 7: Instant Funding Wallet', aspect: '1:1', style: 'cinematic', prompt: 'Instant funding and zero-fee deposits across crypto, cards and e-wallets' },
+        { file: 'ad_08_sub_millisecond_order_flow.png', title: 'Ad 8: Sub-Millisecond Execution', aspect: '1:1', style: 'cyberpunk', prompt: 'Ultra-fast sub-millisecond execution order flow on institutional liquidity' },
+        { file: 'ad_09_options_multipliers_risk.png', title: 'Ad 9: Multipliers & Risk Control', aspect: '1:1', style: 'photorealistic', prompt: 'Trade Multipliers with defined risk: maximize upside with capped loss' },
+        { file: 'ad_10_limited_burmonte_exclusive.png', title: 'Ad 10: Burmonte Exclusive Bonus', aspect: '1:1', style: 'spiderverse', prompt: 'Burmonte Affiliate exclusive VIP deposit bonus and private trading signals' }
+      ];
+
+      const imgObjs = [];
+      const imgStartY = 800;
+      ads.forEach((ad, idx) => {
+        const col = idx % 5;
+        const row = Math.floor(idx / 5);
+        const x = 100 + col * 460;
+        const y = imgStartY + row * 520;
+        const imgObj = createObjectData('image', x, y, {
+          title: ad.title,
+          aspect: ad.aspect,
+          style: ad.style,
+          prompt: ad.prompt,
+          imageUrl: '/assimilis/static/deriv-ads/' + ad.file,
+          src: '/assimilis/static/deriv-ads/' + ad.file,
+          w: 420,
+          h: 490
+        });
+        imgObjs.push(imgObj);
+      });
+
+      const frameObj = createObjectData('frame', 60, 40, {
+        title: 'Burmonte x Deriv Affiliate Pipeline',
+        color: '#ff1f3d',
+        w: 2420,
+        h: 1940,
+        memberIds: [briefNote.id, ppuProc.id, fanoutDemux.id, ...imgObjs.map(o => o.id)]
+      });
+
+      state = createEmptyWorldState(canvasName);
+      state.worldName = canvasName;
+      state.objects = [frameObj, briefNote, ppuProc, fanoutDemux, ...imgObjs];
+      state.wires = [
+        { id: uid('wire'), from: briefNote.id, to: ppuProc.id, fromPort: 'out', toPort: 'r0' },
+        { id: uid('wire'), from: ppuProc.id, to: fanoutDemux.id, fromPort: 'out', toPort: 'in' },
+        ...imgObjs.map((img) => ({
+          id: uid('wire'),
+          from: fanoutDemux.id,
+          to: img.id,
+          fromPort: 'out',
+          toPort: 'prompt'
+        }))
+      ];
+
+      saveWorld(true);
+      renderAllObjects();
+      renderInk();
+      applyWorldTransform();
+      updateCanvasSwitcherUi();
+      this.fitWorld();
+      toast('🚀 Burmonte x Deriv Ad Engine Loaded (10 Images + PPU)');
     },
     exportWorldJson() {
       closeMenus();
@@ -7423,6 +8065,7 @@
       applyWorldTransform();
       renderAllObjects();
       renderInk();
+      updateCanvasSwitcherUi();
       bindCanvasInteractions();
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         window.addEventListener('click', (e) => {

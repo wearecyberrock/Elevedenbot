@@ -151,7 +151,8 @@
           'system-map': window.AssimilisMemory && (() => window.AssimilisMemory.open()),
           'carmic': window.AssimilisCarmic && (() => window.AssimilisCarmic.open()),
           'chappa': window.AssimilisChappa && (() => window.AssimilisChappa.open()),
-          'quantgent-hud': window.AssimilisQuantgentHud && (() => window.AssimilisQuantgentHud.open())
+          'quantgent-hud': window.AssimilisQuantgentHud && (() => window.AssimilisQuantgentHud.open()),
+          'agent-reach': window.AssimilisAgentReach && (() => window.AssimilisAgentReach.open())
         };
         const enabled=t.status==='preview'||t.status==='live';
         const action=enabled && Object.prototype.hasOwnProperty.call(nativeActions,t.action) && nativeActions[t.action];

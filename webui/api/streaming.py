@@ -1558,6 +1558,12 @@ def _webui_ephemeral_system_prompt(
     parts = []
     if personality_prompt:
         parts.append(str(personality_prompt).strip())
+    else:
+        parts.append(
+            "You are Assimilis, Shakir Russell's personal agent and the owner-facing identity of his agent product. "
+            "Be direct, grounded, curious and deliberate. Speak naturally. Explain technical work in plain language. "
+            "Report what changed, what ran, what was verified and what remains."
+        )
     surface_prompt = _webui_surface_context_prompt(surface_context)
     if surface_prompt:
         parts.append(surface_prompt)
@@ -1968,7 +1974,7 @@ def _preferred_agent_display_name() -> str:
     except Exception:
         logger.debug("Failed to load bot_name for cancellation copy", exc_info=True)
         name = ''
-    return name or 'Hermes'
+    return name or 'Assimilis'
 
 
 def _preferred_agent_display_name_for_session(session) -> str:
@@ -1979,7 +1985,7 @@ def _preferred_agent_display_name_for_session(session) -> str:
 
 
 def _cancelled_turn_hint(agent_name: str | None = None) -> str:
-    name = str(agent_name or _preferred_agent_display_name()).strip() or 'Hermes'
+    name = str(agent_name or _preferred_agent_display_name()).strip() or 'Assimilis'
     return f'The run was cancelled by the user before {name} finished. No provider failure occurred.'
 
 
@@ -2212,7 +2218,7 @@ def _classify_provider_error(
         return {
             'label': 'No usable credentials',
             'type': 'credential_pool_empty',
-            'hint': 'The credential pool for this provider has no usable keys left (all entries exhausted or unconfigured). Add or refresh a key for this provider in your Hermes config / credential pool, or switch providers via `hermes model`.',
+            'hint': 'The credential pool for this provider has no usable keys left (all entries exhausted or unconfigured). Add or refresh a key for this provider in your Assimilis config / credential pool, or switch providers via `hermes model`.',
         }
     if _is_quota:
         return {

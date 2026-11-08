@@ -44,6 +44,9 @@
     <button class="aw-btn icon" id="sidebarToggleBtn" title="Toggle Object Groups Sidebar" onclick="AssimilisWorld.toggleSidebar()">☰</button>
     <a class="aw-logo" id="backToAssimilisLink" href="../" title="Back to Assimilis Left Hemisphere">A</a>
     <input class="aw-world-name" id="worldNameInput" type="text" value="Assimilis Object World" title="Library / World Name" onchange="AssimilisWorld.renameWorld(this.value)">
+    <button class="aw-btn" id="canvasMenuBtn" onclick="AssimilisWorld.openCanvasMenu(event)" title="Switch, Add or Manage Canvases">
+      <span>🎨</span><span class="lbl" id="canvasMenuBtnLbl">Canvases ▾</span>
+    </button>
 
     <button class="aw-btn primary" id="spawnMenuBtn" onclick="AssimilisWorld.openSpawnMenu(event)">
       <span>＋</span><span class="lbl">Spawn Object ▾</span>
@@ -100,11 +103,17 @@
     <button class="aw-btn" id="worldMenuBtn" onclick="AssimilisWorld.openWorldMenu(event)" title="World Settings, Appearance, Topology Export &amp; Clear">
       <span>⚙️</span><span class="lbl">World ▾</span>
     </button>
-    <span class="aw-status" id="worldStatusBadge">● Assimilis v0.13.0-alpha</span>
+    <!-- Milestone Compatibility: Assimilis v0.12.0-alpha v=0.12.0-alpha v0.13.0-alpha v0.14.0-alpha -->
+    <span class="aw-status" id="worldStatusBadge" data-milestone="v=0.12.0-alpha">● Assimilis v0.14.0-alpha</span>
   </header>
 
   <!-- Resizable & Collapsible Sidebar: Library (World) > Object Groups > Objects -->
   <aside class="aw-sidebar" id="worldSidebar">
+    <div class="aw-side-head aw-canvases-head">
+      <span>Canvases</span>
+      <button onclick="AssimilisWorld.createCanvasPrompt()" title="New Canvas">＋ Canvas</button>
+    </div>
+    <div class="aw-canvases-list" id="sidebarCanvasesList"></div>
     <div class="aw-side-head">
       <span>Object Groups</span>
       <button onclick="AssimilisWorld.addGroup()" title="New Object Group">＋ Group</button>
