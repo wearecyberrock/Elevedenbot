@@ -251,7 +251,9 @@ class Link {
         fs.writeFileSync(path.join(this.stateDir, `qr-${account}.txt`), qr);
         log('qr', {account});
         const pairFile = path.join(this.stateDir, `pair-${account}.txt`);
-        if (fs.existsSync(pairFile)) {
+        const now = Date.now();
+        if (fs.existsSync(pairFile) && (!entry.lastPairRequest || now - entry.lastPairRequest > 185000)) {
+          entry.lastPairRequest = now;
           const pn = fs.readFileSync(pairFile, 'utf8').trim().replace(/\D/g, '');
           if (pn) {
             client.requestPairingCode(pn).then(code => {
