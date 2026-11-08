@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.13.0-alpha';
+  const VERSION = '0.14.0-alpha';
   const STORAGE_KEY = 'assimilis_world_state_v0_10';
   const MIGRATED_KEY = 'assimilis_world_v0_10_migrated';
   const LEGACY_KEYS = ['assimilis_notes_state_v2_3', 'assimilis_notes_state_v2', 'assimilis_notes_state'];
@@ -25,36 +25,39 @@
   };
 
   const TYPE_META = {
-    ai:          { icon: '🧠', label: 'AI Brain (Assimilis Chat)',            group: 'grp-ai',      w: 440, h: 460 },
-    ppu:         { icon: '🎛️', label: 'PPU (Prompt Processing Unit)',         group: 'grp-ppu',     w: 580, h: 560 },
-    fanout:      { icon: '🔀', label: 'Fan-Out Demux (1-to-N)',              group: 'grp-media',   w: 520, h: 480 },
-    image:       { icon: '🖼️', label: 'Image Asset & Generator',             group: 'grp-media',   w: 480, h: 500 },
-    audio:       { icon: '🎵', label: 'Audio Synth & Waveform',              group: 'grp-media',   w: 480, h: 380 },
-    video:       { icon: '🎬', label: 'Motion & Video Player',               group: 'grp-media',   w: 480, h: 420 },
-    doc:         { icon: '📚', label: 'Document & Pitch Compiler',           group: 'grp-media',   w: 500, h: 480 },
-    eden_graph:  { icon: '🕸️', label: 'Eden Knowledge Graph',               group: 'grp-os',      w: 540, h: 500 },
-    process_bus: { icon: '⚙️', label: 'Process & Task Bus',                  group: 'grp-os',      w: 520, h: 460 },
-    vault:       { icon: '🔒', label: 'Tenant Scope Vault',                  group: 'grp-os',      w: 480, h: 400 },
-    note:        { icon: '📄', label: 'Note Document',                        group: 'grp-notes',   w: 540, h: 460 },
-    graph:       { icon: '📈', label: 'Algebraic Graph Plotter',              group: 'grp-math',    w: 460, h: 420 },
-    circuit:     { icon: '⚡', label: 'Logic Circuit Simulator',              group: 'grp-circuit', w: 500, h: 430 },
-    math:        { icon: '🧮', label: 'Math Formula & Pipe',                  group: 'grp-math',    w: 360, h: 290 },
-    code:        { icon: '💻', label: 'ASCI (Compiler & Interpreter)',        group: 'grp-data',    w: 520, h: 480 },
-    asci:        { icon: '💻', label: 'ASCI (Compiler & Interpreter)',        group: 'grp-data',    w: 520, h: 480 },
-    table:       { icon: '📋', label: 'Data Table',                           group: 'grp-data',    w: 400, h: 300 },
-    frame:       { icon: '🔲', label: 'Container Frame',                      group: 'grp-frames',  w: 640, h: 480 }
+    ai:          { icon: '🧠', label: 'AI Brain (Assimilis Chat)',            group: 'grp-ai',           w: 440, h: 460 },
+    ppu:         { icon: '🎛️', label: 'PPU (Prompt Processing Unit)',         group: 'grp-ppu',          w: 580, h: 560 },
+    mcp:         { icon: '🔌', label: 'MCP Tool Runner (Model Context Protocol)', group: 'grp-integrations', w: 540, h: 500 },
+    api:         { icon: '🌐', label: 'REST API & Webhook Client',            group: 'grp-integrations', w: 540, h: 520 },
+    fanout:      { icon: '🔀', label: 'Fan-Out Demux (1-to-N)',              group: 'grp-media',        w: 520, h: 480 },
+    image:       { icon: '🖼️', label: 'Image Asset & Generator',             group: 'grp-media',        w: 480, h: 500 },
+    audio:       { icon: '🎵', label: 'Audio Synth & Waveform',              group: 'grp-media',        w: 480, h: 380 },
+    video:       { icon: '🎬', label: 'Motion & Video Player',               group: 'grp-media',        w: 480, h: 420 },
+    doc:         { icon: '📚', label: 'Document & Pitch Compiler',           group: 'grp-media',        w: 500, h: 480 },
+    eden_graph:  { icon: '🕸️', label: 'Eden Knowledge Graph',               group: 'grp-os',           w: 540, h: 500 },
+    process_bus: { icon: '⚙️', label: 'Process & Task Bus',                  group: 'grp-os',           w: 520, h: 460 },
+    vault:       { icon: '🔒', label: 'Tenant Scope Vault',                  group: 'grp-os',           w: 480, h: 400 },
+    note:        { icon: '📄', label: 'Note Document',                        group: 'grp-notes',        w: 540, h: 460 },
+    graph:       { icon: '📈', label: 'Algebraic Graph Plotter',              group: 'grp-math',         w: 460, h: 420 },
+    circuit:     { icon: '⚡', label: 'Logic Circuit Simulator',              group: 'grp-circuit',      w: 500, h: 430 },
+    math:        { icon: '🧮', label: 'Math Formula & Pipe',                  group: 'grp-math',         w: 360, h: 290 },
+    code:        { icon: '💻', label: 'ASCI (Compiler & Interpreter)',        group: 'grp-data',         w: 520, h: 480 },
+    asci:        { icon: '💻', label: 'ASCI (Compiler & Interpreter)',        group: 'grp-data',         w: 520, h: 480 },
+    table:       { icon: '📋', label: 'Data Table',                           group: 'grp-data',         w: 400, h: 300 },
+    frame:       { icon: '🔲', label: 'Container Frame',                      group: 'grp-frames',       w: 640, h: 480 }
   };
 
   const DEFAULT_GROUPS = [
-    { id: 'grp-ai',      name: 'AI Brains',          color: '#c084fc', open: true },
-    { id: 'grp-ppu',     name: 'PPU Micro-Chips',    color: '#ec4899', open: true },
-    { id: 'grp-media',   name: 'Media & Fan-Out',    color: '#e11d48', open: true },
-    { id: 'grp-os',      name: 'Agent OS & System',  color: '#06b6d4', open: true },
-    { id: 'grp-notes',   name: 'Notes & Docs',       color: '#ff1f3d', open: true },
-    { id: 'grp-math',    name: 'Math & Graphs',      color: '#19d3f2', open: true },
-    { id: 'grp-circuit', name: 'Logic Circuits',     color: '#f5a524', open: true },
-    { id: 'grp-data',    name: 'Data & ASCI',        color: '#2ecc71', open: true },
-    { id: 'grp-frames',  name: 'Frames & Subgraphs', color: '#38bdf8', open: true }
+    { id: 'grp-ai',           name: 'AI Brains',          color: '#c084fc', open: true },
+    { id: 'grp-ppu',          name: 'PPU Micro-Chips',    color: '#ec4899', open: true },
+    { id: 'grp-integrations', name: 'MCP & External APIs',color: '#10b981', open: true },
+    { id: 'grp-media',        name: 'Media & Fan-Out',    color: '#e11d48', open: true },
+    { id: 'grp-os',           name: 'Agent OS & System',  color: '#06b6d4', open: true },
+    { id: 'grp-notes',        name: 'Notes & Docs',       color: '#ff1f3d', open: true },
+    { id: 'grp-math',         name: 'Math & Graphs',      color: '#19d3f2', open: true },
+    { id: 'grp-circuit',      name: 'Logic Circuits',     color: '#f5a524', open: true },
+    { id: 'grp-data',         name: 'Data & ASCI',        color: '#2ecc71', open: true },
+    { id: 'grp-frames',       name: 'Frames & Subgraphs', color: '#38bdf8', open: true }
   ];
 
   const ASCI_LANGUAGES = {
@@ -1022,6 +1025,51 @@
       }, extra || {});
     }
 
+    if (type === 'mcp') {
+      return Object.assign(base, {
+        title: (extra && extra.title) || 'MCP Tool Runner',
+        server: (extra && extra.server) || 'github',
+        tool: (extra && extra.tool) || 'list_issues',
+        arguments: (extra && extra.arguments) || '{\n  "owner": "shakirrussell",\n  "repo": "assimilis"\n}',
+        result: (extra && extra.result) || '',
+        status: (extra && extra.status) || 'idle',
+        elapsedMs: (extra && extra.elapsedMs) || 0,
+        busy: false,
+        serversList: (extra && extra.serversList) || ['github', 'filesystem', 'postgres', 'airtable', 'default'],
+        toolsList: (extra && extra.toolsList) || ['list_issues', 'get_issue', 'create_issue', 'read_file', 'query'],
+        ports: (extra && extra.ports) || {
+          args: { mode: 'in',  label: 'ARGS',   side: 'left',  top: 44,  title: 'JSON Arguments / Parameters' },
+          trig: { mode: 'in',  label: 'TRIG',   side: 'left',  top: 76,  title: 'Execution Trigger Signal' },
+          out:  { mode: 'out', label: 'RESULT', side: 'right', top: 44,  title: 'Tool Execution Result (JSON / Text)' },
+          err:  { mode: 'out', label: 'ERROR',  side: 'right', top: 76,  title: 'Tool Error Output' }
+        }
+      }, extra || {});
+    }
+
+    if (type === 'api') {
+      return Object.assign(base, {
+        title: (extra && extra.title) || 'REST API Client',
+        endpoint: (extra && extra.endpoint) || 'https://httpbin.org/get',
+        method: (extra && extra.method) || 'GET',
+        headers: (extra && extra.headers) || '{\n  "Accept": "application/json"\n}',
+        reqBody: (extra && extra.reqBody) || '',
+        showDetails: Boolean(extra && extra.showDetails),
+        responseStatus: (extra && extra.responseStatus) || null,
+        statusText: (extra && extra.statusText) || '',
+        responseData: (extra && extra.responseData) || '',
+        elapsedMs: (extra && extra.elapsedMs) || 0,
+        busy: false,
+        ports: (extra && extra.ports) || {
+          url:  { mode: 'in',  label: 'URL',    side: 'left',  top: 44,  title: 'Endpoint URL' },
+          body: { mode: 'in',  label: 'BODY',   side: 'left',  top: 76,  title: 'Request Body (JSON / Text)' },
+          hdrs: { mode: 'in',  label: 'HDRS',   side: 'left',  top: 108, title: 'HTTP Headers (JSON)' },
+          trig: { mode: 'in',  label: 'TRIG',   side: 'left',  top: 140, title: 'Execution Trigger' },
+          out:  { mode: 'out', label: 'DATA',   side: 'right', top: 44,  title: 'Response Body / Data' },
+          stat: { mode: 'out', label: 'STATUS', side: 'right', top: 76,  title: 'HTTP Status Code & Latency' }
+        }
+      }, extra || {});
+    }
+
     return base;
   }
 
@@ -1107,6 +1155,14 @@
       }
       case 'vault': {
         return `[Tenant Scope]: ${obj.activeTenant || 'Prime'} [${obj.auditStatus || 'CERTIFIED'}]`;
+      }
+      case 'mcp': {
+        if (portId === 'err') return obj.status === 'error' ? String(obj.result || '') : '';
+        return String(obj.result || '');
+      }
+      case 'api': {
+        if (portId === 'stat') return String(obj.responseStatus || '') + (obj.statusText ? ` ${obj.statusText}` : '');
+        return typeof obj.responseData === 'object' ? JSON.stringify(obj.responseData, null, 2) : String(obj.responseData || '');
       }
       case 'code': {
         return obj.output || obj.code || '';
@@ -1640,6 +1696,15 @@
       return `[Tenant Scope Vault Object "${obj.title}" (${obj.id})]:\n` +
         `Tenant: ${obj.activeTenant || 'Prime (Owner: Shakir Russell)'}\n` +
         `Boundary Audit: ${obj.auditStatus || 'PASS — Zero Cross-Tenant Bleed'}`;
+    }
+    if (obj.type === 'mcp') {
+      return `[MCP Tool Object "${obj.title}" (${obj.id}) — Server: ${obj.server || 'default'} | Tool: ${obj.tool || 'none'} | Status: ${obj.status || 'idle'} (${obj.elapsedMs || 0}ms)]:\n` +
+        `Arguments:\n${obj.arguments || '{}'}\n` +
+        `Result Output:\n${obj.result || '(none)'}`;
+    }
+    if (obj.type === 'api') {
+      return `[REST API Object "${obj.title}" (${obj.id}) — ${obj.method} ${obj.endpoint} | Status: ${obj.responseStatus || 'uncalled'} (${obj.elapsedMs || 0}ms)]:\n` +
+        `Response Data:\n${typeof obj.responseData === 'object' ? JSON.stringify(obj.responseData, null, 2) : (obj.responseData || '(empty)')}`;
     }
     return `[Object "${obj.title}" (${obj.id})]`;
   }
@@ -3316,6 +3381,8 @@
       case 'eden_graph':  return buildEdenGraphBodyHtml(obj);
       case 'process_bus': return buildProcessBusBodyHtml(obj);
       case 'vault':       return buildVaultBodyHtml(obj);
+      case 'mcp':         return buildMcpBodyHtml(obj);
+      case 'api':         return buildApiBodyHtml(obj);
       case 'note':        return buildNoteBodyHtml(obj);
       case 'graph':       return buildGraphBodyHtml(obj);
       case 'circuit':     return buildCircuitBodyHtml(obj);
@@ -4547,6 +4614,327 @@
     toast('🛡️ Tenant Boundary Audit: 100% PASSED');
   }
 
+  // ---- 8.17 Dedicated MCP Tool Runner Object ----
+  function buildMcpBodyHtml(obj) {
+    const isOk = obj.status === 'ok';
+    const isErr = obj.status === 'error';
+    const isRunning = Boolean(obj.busy || obj.status === 'running');
+    const statusClass = isRunning ? 'running' : (isErr ? 'error' : (isOk ? 'ok' : 'idle'));
+    const statusText = isRunning ? '⚙ Running…' : (isErr ? '✕ Error' : (isOk ? `✓ OK (${obj.elapsedMs || 0}ms)` : 'Idle'));
+
+    const servers = Array.isArray(obj.serversList) && obj.serversList.length
+      ? obj.serversList
+      : ['github', 'filesystem', 'postgres', 'airtable', 'default'];
+    const tools = Array.isArray(obj.toolsList) && obj.toolsList.length
+      ? obj.toolsList
+      : ['list_issues', 'get_issue', 'create_issue', 'read_file', 'query'];
+
+    return `
+      <div class="mcp-shell" id="mcp-shell-${obj.id}">
+        <div class="mcp-head-row">
+          <div class="mcp-status-pill ${statusClass}">${statusText}</div>
+          <div class="aw-spacer"></div>
+          <button class="o-btn xs" onclick="AssimilisWorld.discoverMcpServers('${obj.id}')" title="Query Hermes MCP runtime for active servers and tools">🔍 Discover</button>
+          <button class="o-btn xs" onclick="AssimilisWorld.copyMcpResult('${obj.id}')" title="Copy result to clipboard">📋 Copy</button>
+          <button class="o-btn xs primary" style="background:#10b981;border-color:#10b981;color:#fff;" onclick="AssimilisWorld.executeMcp('${obj.id}')" ${isRunning ? 'disabled' : ''}>▶ Run Tool</button>
+        </div>
+
+        <div class="mcp-fields-grid">
+          <div class="mcp-field">
+            <label class="mcp-label">MCP Server</label>
+            <input type="text" class="mcp-input" value="${escHtml(obj.server || '')}" placeholder="e.g. github, filesystem" oninput="AssimilisWorld.setMcpServer('${obj.id}', this.value)" list="mcp-servers-${obj.id}">
+            <datalist id="mcp-servers-${obj.id}">
+              ${servers.map((s) => `<option value="${escHtml(s)}">`).join('')}
+            </datalist>
+          </div>
+          <div class="mcp-field">
+            <label class="mcp-label">Tool Name</label>
+            <input type="text" class="mcp-input" value="${escHtml(obj.tool || '')}" placeholder="e.g. list_issues" oninput="AssimilisWorld.setMcpTool('${obj.id}', this.value)" list="mcp-tools-${obj.id}">
+            <datalist id="mcp-tools-${obj.id}">
+              ${tools.map((t) => `<option value="${escHtml(t)}">`).join('')}
+            </datalist>
+          </div>
+        </div>
+
+        <div class="mcp-args-box">
+          <div class="mcp-section-hdr">Arguments (JSON Payload)</div>
+          <textarea class="mcp-textarea" rows="4" placeholder='{\\n  "owner": "shakirrussell",\\n  "repo": "assimilis"\\n}' oninput="AssimilisWorld.setMcpArgs('${obj.id}', this.value)">${escHtml(obj.arguments || '')}</textarea>
+        </div>
+
+        <div class="mcp-result-box">
+          <div class="mcp-section-hdr">Execution Output</div>
+          <pre class="mcp-output-pre ${isErr ? 'err' : ''}">${escHtml(obj.result || 'Click ▶ Run Tool or trigger via ARGS port to execute.')}</pre>
+        </div>
+      </div>
+    `;
+  }
+
+  function updateMcpDom(obj) {
+    if (!obj || obj.type !== 'mcp') return;
+    const bodyEl = document.getElementById('body-' + obj.id);
+    if (bodyEl) {
+      bodyEl.innerHTML = buildMcpBodyHtml(obj);
+    }
+  }
+
+  function setMcpServer(objId, val) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    obj.server = String(val || '').trim();
+    saveWorld();
+  }
+
+  function setMcpTool(objId, val) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    obj.tool = String(val || '').trim();
+    saveWorld();
+  }
+
+  function setMcpArgs(objId, val) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    obj.arguments = String(val || '');
+    saveWorld();
+  }
+
+  function copyMcpResult(objId) {
+    const obj = getObject(objId);
+    if (!obj || !obj.result) {
+      toast('No MCP result to copy');
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(obj.result).then(() => toast('📋 Copied MCP Result')).catch(() => toast('Failed to copy'));
+    }
+  }
+
+  async function discoverMcpServers(objId) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    try {
+      toast('🔍 Querying Hermes MCP runtime...');
+      const srvRes = await assimilisApi('/api/mcp/servers', undefined, 'GET');
+      if (srvRes && srvRes.servers) {
+        obj.serversList = Object.keys(srvRes.servers);
+      }
+      const toolRes = await assimilisApi('/api/mcp/tools', undefined, 'GET');
+      if (toolRes && toolRes.tools && Array.isArray(toolRes.tools)) {
+        obj.toolsList = toolRes.tools.map((t) => (typeof t === 'string' ? t : (t.name || t.tool || ''))).filter(Boolean);
+      }
+      updateMcpDom(obj);
+      saveWorld();
+      toast(`✓ Found ${obj.serversList?.length || 0} MCP servers, ${obj.toolsList?.length || 0} tools`);
+    } catch (e) {
+      toast('MCP Discovery: ' + (e.message || String(e)));
+    }
+  }
+
+  async function executeMcp(objId) {
+    const obj = typeof objId === 'string' ? getObject(objId) : objId;
+    if (!obj || obj.type !== 'mcp' || obj.busy) return;
+
+    // Pull from connected port if any
+    const argsIn = getPortInputData(obj.id, 'args');
+    if (argsIn && argsIn.trim()) obj.arguments = argsIn;
+
+    obj.busy = true;
+    obj.status = 'running';
+    updateMcpDom(obj);
+
+    let parsedArgs = {};
+    if (obj.arguments && obj.arguments.trim()) {
+      try {
+        parsedArgs = JSON.parse(obj.arguments);
+      } catch (_) {
+        parsedArgs = { raw: obj.arguments };
+      }
+    }
+
+    try {
+      const res = await assimilisApi('/api/mcp/execute', {
+        server: obj.server || '',
+        tool: obj.tool || '',
+        arguments: parsedArgs
+      });
+
+      if (res && res.status === 'ok') {
+        obj.status = 'ok';
+        obj.elapsedMs = res.elapsed_ms || 0;
+        obj.result = typeof res.result === 'object' ? JSON.stringify(res.result, null, 2) : String(res.result ?? '');
+      } else {
+        obj.status = 'error';
+        obj.elapsedMs = res && res.elapsed_ms ? res.elapsed_ms : 0;
+        obj.result = (res && res.error) || 'MCP execution failed without detailed error message.';
+      }
+    } catch (e) {
+      obj.status = 'error';
+      obj.result = 'Network/RPC Error: ' + (e.message || String(e));
+    } finally {
+      obj.busy = false;
+      updateMcpDom(obj);
+      saveWorld();
+      propagateDownstreamFrom(obj.id);
+      toast(`🔌 MCP [${obj.tool || 'tool'}]: ${obj.status === 'ok' ? '✓ OK' : '✕ Error'}`);
+    }
+  }
+
+  // ---- 8.18 Dedicated REST API Client Object ----
+  function buildApiBodyHtml(obj) {
+    const isRunning = Boolean(obj.busy);
+    const statusCode = obj.responseStatus;
+    const isOk = statusCode && statusCode >= 200 && statusCode < 300;
+    const isErr = statusCode && statusCode >= 400;
+    const statusClass = isRunning ? 'running' : (isErr ? 'error' : (isOk ? 'ok' : 'idle'));
+    const statusText = isRunning ? '⚙ Fetching…' : (statusCode ? `${statusCode} ${obj.statusText || ''} (${obj.elapsedMs || 0}ms)` : 'Ready');
+
+    return `
+      <div class="api-shell" id="api-shell-${obj.id}">
+        <div class="api-head-row">
+          <select class="api-method-select" onchange="AssimilisWorld.setApiMethod('${obj.id}', this.value)">
+            ${['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].map((m) => `<option value="${m}" ${obj.method === m ? 'selected' : ''}>${m}</option>`).join('')}
+          </select>
+          <input type="text" class="api-url-input" value="${escHtml(obj.endpoint || '')}" placeholder="https://api.example.com/data" oninput="AssimilisWorld.setApiEndpoint('${obj.id}', this.value)">
+          <button class="o-btn xs primary" style="background:#06b6d4;border-color:#06b6d4;color:#fff;" onclick="AssimilisWorld.executeApi('${obj.id}')" ${isRunning ? 'disabled' : ''}>▶ Send</button>
+        </div>
+
+        <div class="api-status-bar">
+          <span class="api-status-pill ${statusClass}">${statusText}</span>
+          <div class="aw-spacer"></div>
+          <button class="o-btn xs" onclick="AssimilisWorld.toggleApiDetails('${obj.id}')">${obj.showDetails ? 'Hide Options' : 'Headers &amp; Body'}</button>
+          <button class="o-btn xs" onclick="AssimilisWorld.copyApiResponse('${obj.id}')" title="Copy response data to clipboard">📋 Copy</button>
+        </div>
+
+        <div class="api-details-panel ${obj.showDetails ? 'open' : ''}" id="api-details-${obj.id}">
+          <div class="api-section-hdr">Request Headers (JSON)</div>
+          <textarea class="api-textarea" rows="2" placeholder='{\\n  "Accept": "application/json"\\n}' oninput="AssimilisWorld.setApiHeaders('${obj.id}', this.value)">${escHtml(obj.headers || '')}</textarea>
+          ${['POST', 'PUT', 'PATCH', 'DELETE'].includes(obj.method) ? `
+            <div class="api-section-hdr" style="margin-top:6px;">Request Body (JSON / Text)</div>
+            <textarea class="api-textarea" rows="3" placeholder='{"query": "data"}' oninput="AssimilisWorld.setApiBody('${obj.id}', this.value)">${escHtml(obj.reqBody || '')}</textarea>
+          ` : ''}
+        </div>
+
+        <div class="api-response-box">
+          <div class="api-section-hdr">Response Body</div>
+          <pre class="api-output-pre ${isErr ? 'err' : ''}">${escHtml(typeof obj.responseData === 'object' ? JSON.stringify(obj.responseData, null, 2) : (obj.responseData || 'Click ▶ Send or trigger via URL/TRIG ports to execute.'))}</pre>
+        </div>
+      </div>
+    `;
+  }
+
+  function updateApiDom(obj) {
+    if (!obj || obj.type !== 'api') return;
+    const bodyEl = document.getElementById('body-' + obj.id);
+    if (bodyEl) {
+      bodyEl.innerHTML = buildApiBodyHtml(obj);
+    }
+  }
+
+  function setApiMethod(objId, val) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    obj.method = String(val || 'GET').toUpperCase();
+    const bodyEl = document.getElementById('body-' + obj.id);
+    if (bodyEl) bodyEl.innerHTML = buildApiBodyHtml(obj);
+    saveWorld();
+  }
+
+  function setApiEndpoint(objId, val) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    obj.endpoint = String(val || '').trim();
+    saveWorld();
+  }
+
+  function setApiHeaders(objId, val) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    obj.headers = String(val || '');
+    saveWorld();
+  }
+
+  function setApiBody(objId, val) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    obj.reqBody = String(val || '');
+    saveWorld();
+  }
+
+  function toggleApiDetails(objId) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    obj.showDetails = !obj.showDetails;
+    const bodyEl = document.getElementById('body-' + obj.id);
+    if (bodyEl) bodyEl.innerHTML = buildApiBodyHtml(obj);
+    saveWorld();
+  }
+
+  function copyApiResponse(objId) {
+    const obj = getObject(objId);
+    if (!obj || obj.responseData === undefined || obj.responseData === '') {
+      toast('No response data to copy');
+      return;
+    }
+    const txt = typeof obj.responseData === 'object' ? JSON.stringify(obj.responseData, null, 2) : String(obj.responseData);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(() => toast('📋 Copied API Response')).catch(() => toast('Failed to copy'));
+    }
+  }
+
+  async function executeApi(objId) {
+    const obj = typeof objId === 'string' ? getObject(objId) : objId;
+    if (!obj || obj.type !== 'api' || obj.busy) return;
+
+    // Pull from connected wire ports if any
+    const urlIn = getPortInputData(obj.id, 'url');
+    if (urlIn && urlIn.trim()) obj.endpoint = urlIn.trim();
+    const bodyIn = getPortInputData(obj.id, 'body');
+    if (bodyIn && bodyIn.trim()) obj.reqBody = bodyIn;
+    const hdrsIn = getPortInputData(obj.id, 'hdrs');
+    if (hdrsIn && hdrsIn.trim()) obj.headers = hdrsIn;
+
+    obj.busy = true;
+    updateApiDom(obj);
+
+    let headersObj = {};
+    if (obj.headers && obj.headers.trim()) {
+      try {
+        headersObj = JSON.parse(obj.headers);
+      } catch (_) {}
+    }
+
+    let bodyPayload = obj.reqBody;
+    if (bodyPayload && typeof bodyPayload === 'string') {
+      try {
+        bodyPayload = JSON.parse(bodyPayload);
+      } catch (_) {}
+    }
+
+    try {
+      const res = await assimilisApi('/api/http/proxy', {
+        url: obj.endpoint,
+        method: obj.method || 'GET',
+        headers: headersObj,
+        body: ['POST', 'PUT', 'PATCH', 'DELETE'].includes(obj.method) ? bodyPayload : undefined
+      });
+
+      obj.responseStatus = res.status;
+      obj.statusText = res.statusText || (res.status === 200 ? 'OK' : '');
+      obj.elapsedMs = res.elapsed_ms || 0;
+      obj.responseData = res.data !== undefined ? res.data : (res.error || '');
+    } catch (e) {
+      obj.responseStatus = 502;
+      obj.statusText = 'Bad Gateway';
+      obj.responseData = 'Proxy Error: ' + (e.message || String(e));
+    } finally {
+      obj.busy = false;
+      updateApiDom(obj);
+      saveWorld();
+      propagateDownstreamFrom(obj.id);
+      toast(`🌐 API ${obj.method}: ${obj.responseStatus || 'Done'} ${obj.statusText || ''}`);
+    }
+  }
+
   // ---- 8.1 AI Brain (Real Assimilis Chat) ----
   function buildAiBodyHtml(obj) {
     const upstream = getUpstreamObjects(obj.id);
@@ -5313,6 +5701,8 @@
     if (obj.type === 'eden_graph') updateEdenGraphDom(obj);
     if (obj.type === 'process_bus') updateProcessBusDom(obj);
     if (obj.type === 'vault') updateVaultDom(obj);
+    if (obj.type === 'mcp') updateMcpDom(obj);
+    if (obj.type === 'api') updateApiDom(obj);
   }
 
   function refreshObjectBody(objId) {
@@ -5364,6 +5754,20 @@
         updateVideoDom(target);
       } else if (target.type === 'doc') {
         updateDocDom(target);
+      } else if (target.type === 'mcp') {
+        const argsIn = getPortInputData(target.id, 'args');
+        if (argsIn && !target.busy) {
+          target.arguments = argsIn;
+          updateMcpDom(target);
+        }
+      } else if (target.type === 'api') {
+        const urlIn = getPortInputData(target.id, 'url');
+        if (urlIn) target.endpoint = urlIn.trim();
+        const bodyIn = getPortInputData(target.id, 'body');
+        if (bodyIn) target.reqBody = bodyIn;
+        const hdrsIn = getPortInputData(target.id, 'hdrs');
+        if (hdrsIn) target.headers = hdrsIn;
+        updateApiDom(target);
       } else if (target.type === 'table' && source && source.type === 'code' && Array.isArray(source.emitPoints) && source.emitPoints.length) {
         target.rows = source.emitPoints.map((pt, i) => [
           String(Array.isArray(pt) ? pt[0] : pt.x),
@@ -5902,6 +6306,23 @@
     // Tenant Scope Vault
     auditVaultBoundaries,
 
+    // MCP Tool Runner
+    executeMcp,
+    discoverMcpServers,
+    setMcpServer,
+    setMcpTool,
+    setMcpArgs,
+    copyMcpResult,
+
+    // REST API Client
+    executeApi,
+    setApiMethod,
+    setApiEndpoint,
+    setApiHeaders,
+    setApiBody,
+    toggleApiDetails,
+    copyApiResponse,
+
     toggleSidebar(force) {
       state.sidebarOpen = typeof force === 'boolean' ? force : !state.sidebarOpen;
       renderSidebar();
@@ -5947,6 +6368,10 @@
         <button onclick="AssimilisWorld.spawnObject('ai')"><span class="ico">🧠</span><div><strong>AI Brain (Assimilis Chat)</strong><span class="sub">Live Assimilis agent session wired to objects</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('ppu')"><span class="ico">🎛️</span><div><strong>PPU (Prompt Processing Unit)</strong><span class="sub">Registers, Fast Logic Gates &amp; ALU Switching</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('code')"><span class="ico">💻</span><div><strong>ASCI (Compiler &amp; Interpreter)</strong><span class="sub">Agent Simulated Compiler &amp; Interpreter — Any Language</span></div></button>
+        <hr>
+        <div style="font-size:9.5px;font-weight:900;color:#10b981;padding:4px 10px;text-transform:uppercase;letter-spacing:0.5px">MCP &amp; External Integrations</div>
+        <button onclick="AssimilisWorld.spawnObject('mcp')"><span class="ico">🔌</span><div><strong>MCP Tool Runner (Client)</strong><span class="sub">Execute tools across Hermes MCP servers (GitHub, DB, etc.)</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('api')"><span class="ico">🌐</span><div><strong>REST API &amp; Webhook Client</strong><span class="sub">HTTP GET/POST/JSON fetch with live status &amp; wire pipe</span></div></button>
         <hr>
         <div style="font-size:9.5px;font-weight:900;color:#e11d48;padding:4px 10px;text-transform:uppercase;letter-spacing:0.5px">Media &amp; Creative Multipliers</div>
         <button onclick="AssimilisWorld.spawnObject('fanout')"><span class="ico">🔀</span><div><strong>Fan-Out Demux (1-to-N)</strong><span class="sub">30 Creative Angles &amp; Batch Media Spawner</span></div></button>
@@ -6855,6 +7280,11 @@
         lines.push(`- **Daemons Monitored:** assimilis-webui (:8790), assimilis-webui-gate (:8792)`);
       } else if (o.type === 'vault') {
         lines.push(`- **Tenant Scope:** \`${o.activeTenant}\` (Isolated)`);
+      } else if (o.type === 'mcp') {
+        lines.push(`- **MCP Server:** \`${o.server || 'default'}\` | **Tool:** \`${o.tool || 'none'}\` | **Status:** \`${o.status || 'idle'}\``);
+        lines.push(`- **Arguments:** \`${(o.arguments || '').slice(0, 80)}\``);
+      } else if (o.type === 'api') {
+        lines.push(`- **Method:** \`${o.method || 'GET'}\` | **Endpoint:** \`${o.endpoint || ''}\` | **Status:** \`${o.responseStatus || 'uncalled'}\``);
       }
       lines.push('');
     });
@@ -6903,6 +7333,19 @@
         const txt = act ? extractPlainText(act.page.content) : '';
         lines.push(`# Note Node: ${o.title}`);
         lines.push(`NOTE_${safeId} = ${JSON.stringify(txt)}\n`);
+      } else if (o.type === 'mcp') {
+        lines.push(`# MCP Tool Runner: ${o.title}`);
+        lines.push(`def run_${safeId}(args=None):`);
+        lines.push(`    # Dispatches to Hermes MCP tool: ${o.server || 'default'}.${o.tool || 'tool'}`);
+        lines.push(`    payload = args or ${JSON.stringify(o.arguments || '{}')}`);
+        lines.push(`    return f"[MCP Result from ${o.server || 'default'}.${o.tool || 'tool'}]: {payload}"\n`);
+      } else if (o.type === 'api') {
+        lines.push(`# REST API Client: ${o.title}`);
+        lines.push(`def run_${safeId}(body=None):`);
+        lines.push(`    import urllib.request, json`);
+        lines.push(`    url = "${o.endpoint || ''}"`);
+        lines.push(`    # Method: ${o.method || 'GET'}`);
+        lines.push(`    return f"[API Response from ${o.endpoint || ''}]"\n`);
       }
     });
 

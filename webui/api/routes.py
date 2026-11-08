@@ -6767,6 +6767,8 @@ def _csrf_exempt_path(path: str) -> bool:
         "/api/auth/passkey/login",
         "/api/csp-report",
         "/api/asci/run",
+        "/api/mcp/execute",
+        "/api/http/proxy",
     }
 
 
@@ -18010,6 +18012,12 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path == "/api/asci/run":
         return _handle_asci_run(handler, body)
+
+    if parsed.path == "/api/mcp/execute":
+        return _handle_mcp_execute(handler, body)
+
+    if parsed.path == "/api/http/proxy":
+        return _handle_http_proxy(handler, body)
 
     if parsed.path == "/api/extensions/toggle":
         from api.extensions import ExtensionToggleError, set_extension_user_enabled
@@ -35541,6 +35549,237 @@ def _handle_asci_run(handler, body):
         "supported": False,
         "error": f"Language '{lang}' does not have a native server runner. Falling back to AI/virtual simulation.",
     })
+
+
+def _handle_mcp_execute(handler, body):
+    """Execute an MCP tool or registered agent tool directly from Assimilis Object World MCP nodes."""
+    import time
+    import json
+    import urllib.request
+    import urllib.error
+
+    if not isinstance(body, dict):
+        return bad(handler, "Invalid JSON body", status=400)
+
+    server = str(body.get("server") or "").strip()
+    tool = str(body.get("tool") or "").strip()
+    arguments = body.get("arguments") or {}
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments) if arguments.strip() else {}
+        except Exception as exc:
+            return j(handler, {
+                "status": "error",
+                "error": f"Invalid arguments JSON: {exc}",
+                "elapsed_ms": 0.0,
+            })
+
+    if not tool:
+        return j(handler, {
+            "status": "error",
+            "error": "Tool name is required",
+            "elapsed_ms": 0.0,
+        })
+
+    t0 = time.time()
+
+    # 1. First attempt: dispatch via in-process tool registry if tool is registered
+    try:
+        from tools.registry import registry
+        registered_names = set(registry.get_all_tool_names())
+        candidate_names = [tool]
+        if server:
+            candidate_names.extend([
+                f"mcp-{server}.{tool}",
+                f"{server}.{tool}",
+                f"mcp-{server}_{tool}",
+            ])
+        matched = next((name for name in candidate_names if name in registered_names), None)
+        if matched:
+            result = registry.dispatch(matched, arguments)
+            dt = round((time.time() - t0) * 1000, 1)
+            return j(handler, {
+                "status": "ok",
+                "result": result,
+                "elapsed_ms": dt,
+                "server": server,
+                "tool": matched,
+                "dispatched_by": "registry",
+            })
+    except Exception as exc:
+        logger.debug("Registry dispatch failed for MCP tool %s: %s", tool, exc)
+
+    # 2. Second attempt: Check configured mcp_servers for an HTTP/SSE remote endpoint
+    try:
+        cfg = get_config_for_profile_home(get_active_hermes_home())
+        mcp_servers = cfg.get("mcp_servers", {}) if isinstance(cfg, dict) else {}
+        server_cfg = mcp_servers.get(server, {}) if server else {}
+        if not server_cfg and len(mcp_servers) == 1:
+            server_cfg = next(iter(mcp_servers.values()))
+
+        server_url = server_cfg.get("url") or server_cfg.get("endpoint")
+        if server_url and isinstance(server_url, str):
+            custom_headers = dict(server_cfg.get("headers") or {})
+            custom_headers["Content-Type"] = "application/json"
+            custom_headers.setdefault("User-Agent", "Assimilis-MCP-Node/1.0")
+
+            rpc_payload = json.dumps({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                    "name": tool,
+                    "arguments": arguments,
+                }
+            }).encode("utf-8")
+
+            req = urllib.request.Request(server_url, data=rpc_payload, headers=custom_headers, method="POST")
+            timeout_sec = float(server_cfg.get("timeout") or 30.0)
+            with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+                resp_text = resp.read().decode("utf-8", errors="replace")
+                try:
+                    resp_json = json.loads(resp_text)
+                    result_content = resp_json.get("result") or resp_json
+                except Exception:
+                    result_content = resp_text
+
+                dt = round((time.time() - t0) * 1000, 1)
+                return j(handler, {
+                    "status": "ok",
+                    "result": result_content,
+                    "elapsed_ms": dt,
+                    "server": server,
+                    "tool": tool,
+                    "dispatched_by": "mcp_http_rpc",
+                })
+    except urllib.error.HTTPError as exc:
+        dt = round((time.time() - t0) * 1000, 1)
+        err_body = exc.read().decode("utf-8", errors="replace")
+        return j(handler, {
+            "status": "error",
+            "error": f"MCP Server HTTP {exc.code}: {err_body or exc.reason}",
+            "elapsed_ms": dt,
+            "server": server,
+            "tool": tool,
+        })
+    except Exception as exc:
+        dt = round((time.time() - t0) * 1000, 1)
+        logger.warning("Remote MCP HTTP call error for %s: %s", tool, exc)
+
+    # 3. Third attempt: try tools.mcp_tool_handlers directly
+    try:
+        from tools.mcp_tool_handlers import _make_tool_handler
+        handler_fn = _make_tool_handler(server or "default", tool, 30.0)
+        result = handler_fn(arguments)
+        dt = round((time.time() - t0) * 1000, 1)
+        return j(handler, {
+            "status": "ok",
+            "result": result,
+            "elapsed_ms": dt,
+            "server": server,
+            "tool": tool,
+            "dispatched_by": "mcp_tool_handler",
+        })
+    except Exception as exc:
+        dt = round((time.time() - t0) * 1000, 1)
+        return j(handler, {
+            "status": "error",
+            "error": f"MCP execution failed: {exc}",
+            "elapsed_ms": dt,
+            "server": server,
+            "tool": tool,
+        })
+
+
+def _handle_http_proxy(handler, body):
+    """Secure HTTP proxy for Assimilis Object World API nodes (avoids browser CORS restrictions)."""
+    import time
+    import json
+    import urllib.request
+    import urllib.error
+
+    if not isinstance(body, dict):
+        return bad(handler, "Invalid JSON body", status=400)
+
+    url = str(body.get("url") or "").strip()
+    if not url:
+        return j(handler, {"status": 400, "statusText": "Bad Request", "error": "URL is required", "elapsed_ms": 0.0})
+
+    if not (url.startswith("http://") or url.startswith("https://")):
+        return j(handler, {"status": 400, "statusText": "Bad Request", "error": "URL must start with http:// or https://", "elapsed_ms": 0.0})
+
+    method = str(body.get("method") or "GET").upper().strip()
+    if method not in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}:
+        method = "GET"
+
+    raw_headers = body.get("headers") or {}
+    if isinstance(raw_headers, str):
+        try:
+            raw_headers = json.loads(raw_headers) if raw_headers.strip() else {}
+        except Exception:
+            raw_headers = {}
+    if not isinstance(raw_headers, dict):
+        raw_headers = {}
+
+    headers = {str(k): str(v) for k, v in raw_headers.items()}
+    headers.setdefault("User-Agent", "Assimilis-Object-World/1.0 (REST API Client)")
+
+    raw_body = body.get("body")
+    encoded_body = None
+    if method in {"POST", "PUT", "PATCH", "DELETE"} and raw_body is not None:
+        if isinstance(raw_body, (dict, list)):
+            encoded_body = json.dumps(raw_body).encode("utf-8")
+            headers.setdefault("Content-Type", "application/json")
+        else:
+            raw_str = str(raw_body)
+            if raw_str.strip():
+                encoded_body = raw_str.encode("utf-8")
+                headers.setdefault("Content-Type", "text/plain; charset=utf-8")
+
+    t0 = time.time()
+    try:
+        req = urllib.request.Request(url, data=encoded_body, headers=headers, method=method)
+        timeout_sec = min(max(float(body.get("timeout") or 15.0), 1.0), 45.0)
+        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+            resp_bytes = resp.read()
+            resp_text = resp_bytes.decode("utf-8", errors="replace")
+            try:
+                parsed_data = json.loads(resp_text)
+            except Exception:
+                parsed_data = resp_text
+
+            resp_headers = {str(k): str(v) for k, v in resp.headers.items()}
+            dt = round((time.time() - t0) * 1000, 1)
+            return j(handler, {
+                "status": resp.status,
+                "statusText": getattr(resp, "reason", "OK") or "OK",
+                "headers": resp_headers,
+                "data": parsed_data,
+                "elapsed_ms": dt,
+            })
+    except urllib.error.HTTPError as exc:
+        resp_text = exc.read().decode("utf-8", errors="replace")
+        try:
+            parsed_data = json.loads(resp_text)
+        except Exception:
+            parsed_data = resp_text
+        dt = round((time.time() - t0) * 1000, 1)
+        return j(handler, {
+            "status": exc.code,
+            "statusText": exc.reason,
+            "headers": {str(k): str(v) for k, v in exc.headers.items()} if hasattr(exc, "headers") else {},
+            "data": parsed_data,
+            "error": f"HTTP {exc.code}: {exc.reason}",
+            "elapsed_ms": dt,
+        })
+    except Exception as exc:
+        dt = round((time.time() - t0) * 1000, 1)
+        return j(handler, {
+            "status": 502,
+            "statusText": "Bad Gateway",
+            "error": str(exc),
+            "elapsed_ms": dt,
+        })
 
 
 def _handle_mcp_servers_list(handler):
