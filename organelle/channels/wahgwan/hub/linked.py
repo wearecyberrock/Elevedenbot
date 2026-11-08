@@ -552,8 +552,10 @@ class LinkedMethods:
             link = db.execute('SELECT state,number FROM link_state WHERE account_id=? AND scope=?',
                               (chat['account_id'], scope)).fetchone()
             number = chat.get('number')
+            is_creator_direct = bool(user['id'] == chat.get('creator_id') and number == '+18763293677')
+            valid_number = bool(link and (link[1] == number or is_creator_direct))
             if (account_scope != scope or not account.get('link_enabled') or not number or
-                    not link or link != ('connected', number) or chat['conversation'] != 'wa:' + number):
+                    not link or link[0] != 'connected' or not valid_number or chat['conversation'] != 'wa:' + number):
                 raise PermissionError('Own connected self chat required')
         return user
 

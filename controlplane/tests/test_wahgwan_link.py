@@ -1090,5 +1090,49 @@ class AgentTests(LinkEngineTests):
         self.assertEqual([m for m in fake.inferred if m['type'] == 'agent_turn'], [])
 
 
+    def test_creator_line_prioritizes_8090451_and_routes_to_3293677(self):
+        link = self.link()
+        creator = self.store.developer()
+        creator_scope = self.hub._user_scope(creator)
+        # Create bot line in creator scope
+        bot_acc = self.hub.create_account(creator, dict(label='Assimilis Bot Line', channel='whatsapp', connection_mode='qr'))
+        self.hub.set_link_enabled(creator, bot_acc['id'], True)
+        self.hub.set_link_state(bot_acc['id'], 'connected', number='+18768090451')
+        # Also create personal line in creator scope
+        personal_acc = self.hub.create_account(creator, dict(label='Shakir Personal', channel='whatsapp', connection_mode='qr'))
+        self.hub.set_link_enabled(creator, personal_acc['id'], True)
+        self.hub.set_link_state(personal_acc['id'], 'connected', number='+18763293677')
+        
+        # owner_line_number must pick 8090451
+        chosen_line = self.service.owner_line_number(creator_scope)
+        self.assertIsNotNone(chosen_line)
+        self.assertEqual(chosen_line[0], bot_acc['id'])
+        self.assertEqual(chosen_line[1], '+18768090451')
+
+        # notify must route to +18763293677
+        sent_before = len(link.sent)
+        sent = self.service.notify(creator['id'], dict(text='Wake up check'), line=chosen_line)
+        self.assertEqual(sent, 1)
+        self.assertEqual(link.sent[-1]['account'], bot_acc['id'])
+        self.assertEqual(link.sent[-1]['to'], '18763293677')
+        self.assertIn('Wake up check', link.sent[-1]['text'])
+
+    def test_creator_inbound_from_3293677_treated_as_trusted_owner(self):
+        link = self.link()
+        creator = self.store.developer()
+        creator_scope = self.hub._user_scope(creator)
+        bot_acc = self.hub.create_account(creator, dict(label='Assimilis Bot Line', channel='whatsapp', connection_mode='qr'))
+        self.hub.set_link_enabled(creator, bot_acc['id'], True)
+        self.hub.set_link_state(bot_acc['id'], 'connected', number='+18768090451')
+
+        # Inbound message from +18763293677 to the bot line asking for requests
+        msg = dict(number='+18763293677', text='requests', id='creator-msg-1', timestamp=time.time())
+        self.service.handle_inbound(bot_acc['id'], msg)
+        wait(lambda: link.sent)
+        self.assertEqual(link.sent[-1]['account'], bot_acc['id'])
+        self.assertEqual(link.sent[-1]['to'], '18763293677')
+        self.assertIn('No recent pending Requests', link.sent[-1]['text'])
+
+
 if __name__ == '__main__':
     unittest.main()

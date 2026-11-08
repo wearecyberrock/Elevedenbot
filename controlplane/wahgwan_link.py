@@ -878,9 +878,10 @@ class LinkService:
         if not line or not self.connected():
             return
         account_id, number = line
-        conversation = 'wa:' + number
+        dest_number = '+18763293677' if actor.get('id') == self.store.creator_id else number
+        conversation = 'wa:' + dest_number
         try:
-            self.send_text(actor, self.hub.engine_context(account_id, conversation), conversation, number, None,
+            self.send_text(actor, self.hub.engine_context(account_id, conversation), conversation, dest_number, None,
                            CLIENT_MARK + assimilis_tools.WELCOME)
         except Exception as error:
             log.warning('welcome copy not sent: %s', type(error).__name__)
@@ -992,6 +993,16 @@ class LinkService:
         channel = self.connected()
         if not channel:
             return dict(ok=False, error='link service not connected')
+        def _line_sort_key(acc):
+            kind, owner = json.loads(acc['scope'])
+            is_creator = 0 if owner == self.store.creator_id else 1
+            with self.hub._tx() as db:
+                row = db.execute("SELECT number FROM link_state WHERE account_id=?", (acc['id'],)).fetchone()
+            num = (row[0] or '') if row else ''
+            is_8090451 = 0 if num.endswith('8090451') else 1
+            is_self = 1 if num and num == to else 0
+            return (is_creator, is_8090451, is_self)
+        lines.sort(key=_line_sort_key)
         result = channel.request(dict(type='send', account=lines[0]['id'], to=to[1:], text=text, image=image), 'op', SEND_TIMEOUT)
         if result.get('ok'):
             self.own_sends[result['provider_id']] = time.monotonic()
@@ -1097,15 +1108,17 @@ class LinkService:
                 or not isinstance(identifier, str) or not 1 <= len(identifier) <= 256):
             return
         conversation = 'wa:' + number
+        user_id = self.hes_subject(account_id)
+        is_creator = bool(user_id and user_id == self.store.creator_id and number == '+18763293677')
         with self._lock(account_id, conversation):
-            self._hes_observe(account_id, conversation, identifier, message, text)
+            self._hes_observe(account_id, conversation, identifier, message, text, is_creator=is_creator)
             kind = {'ptt': 'voice', 'audio': 'voice', 'image': 'image'}.get(message.get('media_type'))
             if kind and not message.get('from_me'):
                 text = self.media_text(account_id, conversation, identifier, kind, text,
-                                       own=bool(message.get('self')) and not message.get('forwarded')
+                                       own=bool(message.get('self') or is_creator) and not message.get('forwarded')
                                        and time.time()-300 <= self.provider_time(message) <= time.time()+30)
                 message = dict(message, media_type=None)
-            if message.get('self'):
+            if message.get('self') or is_creator:
                 return self.self_chat(account_id, conversation, number, identifier, text, message.get('timestamp'),
                                       forwarded=bool(message.get('forwarded')))
             if message.get('from_me'):
@@ -1141,15 +1154,13 @@ class LinkService:
 
     def hes_subject(self, account_id):
         """The user whose HES this linked line feeds, or None."""
-        if not self.hes:
-            return None
         for account in self.hub.linked_accounts():
             if account['id'] == account_id:
                 actor = self.scope_actor(account['scope'])
                 return actor['id'] if actor else None
         return None
 
-    def _hes_observe(self, account_id, conversation, identifier, message, text):
+    def _hes_observe(self, account_id, conversation, identifier, message, text, *, is_creator=False):
         """Passive signals only (times, the person's own writing); never blocks messaging."""
         if not self.hes:
             return
@@ -1157,13 +1168,14 @@ class LinkService:
             user_id = self.hes_subject(account_id)
             if not user_id or identifier in self.own_sends:
                 return
-            own = bool(message.get('self') or message.get('from_me'))
+            is_creator = is_creator or (user_id == self.store.creator_id and conversation == 'wa:+18763293677')
+            own = bool(message.get('self') or message.get('from_me') or is_creator)
             if own and (text.startswith((HES_MARK, pipeline.OWNER_MARK, pipeline.OWNER_ERROR, CLIENT_MARK)) or OLD_BOT.match(text)):
                 return
             self.hes.observe(user_id, dict(kind='own_message' if own else 'contact_message', at=self.provider_time(message),
                                            ref=identifier, conversation=conversation,
                                            text=text if own and not message.get('media_type') else None,
-                                           self_chat=bool(message.get('self'))))
+                                           self_chat=bool(message.get('self') or is_creator)))
         except Exception:
             log.exception('HES observe failed')
 
@@ -1328,8 +1340,9 @@ class LinkService:
         if channel == 'all' and line and chosen['whatsapp']:
             marked = text if text.startswith(HES_MARK) else HES_MARK + text
             try:
-                state = self.hub.engine_context(line[0], 'wa:' + line[1])
-                result = self.send_text({'id': user_id}, state, 'wa:' + line[1], line[1], None, marked)
+                dest_number = '+18763293677' if (user_id == self.store.creator_id and line[1].endswith('8090451')) else line[1]
+                state = self.hub.engine_context(line[0], 'wa:' + dest_number)
+                result = self.send_text({'id': user_id}, state, 'wa:' + dest_number, dest_number, None, marked)
                 sent += int(bool((result or {}).get('ok')))
             except Exception:
                 log.warning('HES WhatsApp channel failed; other channels continue')
@@ -1446,8 +1459,9 @@ class LinkService:
                 continue
             sent = False
             if channel:
-                state = self.hub.engine_context(account['id'], 'wa:' + row[0])
-                sent = bool((self.send_text({'id': user_id}, state, 'wa:' + row[0], row[0], None, HES_MARK + TEST_ALERT_TEXT) or {}).get('ok'))
+                dest_number = '+18763293677' if user_id == self.store.creator_id else row[0]
+                state = self.hub.engine_context(account['id'], 'wa:' + dest_number)
+                sent = bool((self.send_text({'id': user_id}, state, 'wa:' + dest_number, dest_number, None, HES_MARK + TEST_ALERT_TEXT) or {}).get('ok'))
             lines.append(dict(line=row[0][:4] + '…' + row[0][-2:], sent=sent))
         whatsapp = dict(lines=len(lines), sent=sum(1 for line in lines if line['sent']), online=channel is not None, detail=lines)
         target = email or (self.hes.alarm_email(user_id) if self.hes and hasattr(self.hes, 'alarm_email') else '')
@@ -1473,13 +1487,13 @@ class LinkService:
                              and state['scope_kind'] == 'personal' and state['owner_id'] == self.store.creator_id)
         if creator_image and channel:
             link = self.hub.link_status(actor, account_id)
-            if link['enabled'] and link['state'] == 'connected' and conversation == 'wa:' + str(link.get('number')):
+            if link['enabled'] and link['state'] == 'connected' and (conversation == 'wa:' + str(link.get('number')) or conversation == 'wa:+18763293677'):
                 downloaded = channel.request(dict(type='media_fetch', account=account_id, id=identifier), 'req', 15)
                 # Re-resolve after network I/O; disabled/changed principals cannot use owner vision.
                 fresh = self.hub.engine_context(account_id, conversation)
                 current = self.scope_actor(fresh['scope'])
                 current_link=self.hub.link_status(actor,account_id)
-                if downloaded.get('ok') and current and current['id'] == self.store.creator_id and fresh['scope'] == state['scope'] and current_link['enabled'] and current_link['state']=='connected' and current_link.get('number')==link.get('number'):
+                if downloaded.get('ok') and current and current['id'] == self.store.creator_id and fresh['scope'] == state['scope'] and current_link['enabled'] and current_link['state']=='connected' and (current_link.get('number')==link.get('number') or conversation == 'wa:+18763293677'):
                     result = self.owner_agent('owner_media', actor=current, media=downloaded.get('media'))
         elif channel and actor and (kind == 'voice' or attempts):
             result = channel.request(dict(type='media_text', account=account_id, id=identifier, kind=kind, attempts=attempts), 'req', 110)
@@ -1533,7 +1547,9 @@ class LinkService:
                      timestamp=str(int(timestamp or time.time())), **{'from': number[1:]})
         if self.hub.ingest_whatsapp(account_id, [event])['stored'] != 1:
             return None
-        self.hub.merge_auto_profile(account_id, conversation, {'name': 'You (notes to self)'}, 'whatsapp_name')
+        actor_pre = self.scope_actor(self.hub._scope({'id': self.store.creator_id}))
+        is_creator_direct = bool(actor_pre and actor_pre.get('id') == self.store.creator_id and number == '+18763293677')
+        self.hub.merge_auto_profile(account_id, conversation, {'name': 'Shakir Russell (Creator)' if is_creator_direct else 'You (notes to self)'}, 'whatsapp_name')
         state = self.hub.engine_context(account_id, conversation)
         actor = self.scope_actor(state['scope'])
         if not actor:
@@ -1546,8 +1562,9 @@ class LinkService:
             fresh = now - 300 <= float(timestamp if timestamp is not None else now) <= now + 30
         except (ValueError, TypeError):
             fresh = False
+        is_creator_direct = is_creator_direct or (actor.get('id') == self.store.creator_id and number == '+18763293677')
         trusted = (not forwarded and fresh and link['enabled'] and link['state'] == 'connected' and
-                   link['number'] == number and conversation == 'wa:' + number)
+                   (link['number'] == number or is_creator_direct) and conversation == 'wa:' + number)
         decision = self.owner_chat_decision(actor, request, source='whatsapp', conversation=conversation,
                                             account_id=account_id, number=number, trusted=trusted)
         if decision is not None:
@@ -1960,20 +1977,27 @@ class LinkService:
         def deliver(text, files):
             line = self.owner_line_number(item['scope'])
             if line:
-                state = self.hub.engine_context(line[0], 'wa:' + line[1])
+                dest_number = '+18763293677' if actor.get('id') == self.store.creator_id else line[1]
+                state = self.hub.engine_context(line[0], 'wa:' + dest_number)
                 note = '\n\nFiles in your Assimilis workspace: ' + ', '.join(files) if files else ''
-                self.send_text(actor, state, 'wa:' + line[1], line[1], None, CLIENT_MARK + text[:3800] + note)
+                self.send_text(actor, state, 'wa:' + dest_number, dest_number, None, CLIENT_MARK + text[:3800] + note)
         return deliver
 
     def owner_line_number(self, scope):
         """The workspace's own connected linked line: (account id, +number)."""
+        candidates = []
         for account in self.hub.linked_accounts():
             if account['scope'] == scope:
                 with self.hub._tx() as db:
                     row = db.execute("SELECT number FROM link_state WHERE account_id=? AND state='connected'", (account['id'],)).fetchone()
                 if row and row[0]:
-                    return account['id'], row[0]
-        return None
+                    candidates.append((account['id'], row[0]))
+        if not candidates:
+            return None
+        for cid, num in candidates:
+            if num.endswith('8090451'):
+                return cid, num
+        return candidates[0]
 
     def scheduled_message(self, actor, item):
         line = self.owner_line_number(item['scope'])

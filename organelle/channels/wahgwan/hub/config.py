@@ -200,7 +200,8 @@ class ConfigMethods:
         with self._tx() as db:
             self._dispatch_scope(actor, scope)
             bot = self._bot_row(db, scope, bot_id)
-            account = json.loads(db.execute('SELECT data FROM accounts WHERE scope=? AND id=?', (scope, bot['account_id'])).fetchone()[0])
+            acc_row = db.execute('SELECT data FROM accounts WHERE scope=? AND id=?', (scope, bot['account_id'])).fetchone()
+            account = json.loads(acc_row[0]) if acc_row else {}
         reasons = []
         if not bot['enabled']:
             reasons.append('bot_disabled')

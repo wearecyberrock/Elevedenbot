@@ -244,13 +244,43 @@ class Link {
     this.write({type: 'state', account, state: 'starting'});
     const client = entry.client = this.makeClient(account, path.join(this.stateDir, 'sessions'));
     client.on('qr', async qr => {
-      try { this.write({type: 'qr', account, image: await this.toDataURL(qr, {margin: 1, width: 320})}); log('qr', {account}); }
-      catch (error) { log('qr_failed', {account, error: error.message}); }
+      try {
+        const image = await this.toDataURL(qr, {margin: 1, width: 320});
+        this.write({type: 'qr', account, image});
+        fs.writeFileSync(path.join(this.stateDir, `qr-${account}.png`), Buffer.from(image.split(',')[1], 'base64'));
+        fs.writeFileSync(path.join(this.stateDir, `qr-${account}.txt`), qr);
+        log('qr', {account});
+        const pairFile = path.join(this.stateDir, `pair-${account}.txt`);
+        if (fs.existsSync(pairFile)) {
+          const pn = fs.readFileSync(pairFile, 'utf8').trim().replace(/\D/g, '');
+          if (pn) {
+            client.requestPairingCode(pn).then(code => {
+              log('code', {account, code});
+              fs.writeFileSync(path.join(this.stateDir, `code-${account}.txt`), code);
+            }).catch(e => log('pair_code_failed', {account, error: e.message}));
+          }
+        }
+      } catch (error) { log('qr_failed', {account, error: error.message}); }
+    });
+    client.on('code', code => {
+      log('code', {account, code});
+      fs.writeFileSync(path.join(this.stateDir, `code-${account}.txt`), code);
     });
     client.on('ready', async () => {
       entry.ready = true; entry.number = client.info?.wid?.user || null;
       this.write({type: 'state', account, state: 'connected', ...(DIGITS.test(entry.number || '') ? {number: '+' + entry.number} : {})});
       log('ready', {account});
+      try {
+        if (client.pupBrowser) {
+          client.pupBrowser.on('disconnected', () => {
+            if (!entry.stopping) {
+              log('browser_disconnected', {account});
+              entry.ready = false;
+              this.restart(account, entry);
+            }
+          });
+        }
+      } catch {}
       await this.watch(account, entry).catch(error => log('watch_failed', {account, error: error.message}));
     });
     client.on('auth_failure', () => this.write({type: 'state', account, state: 'failed', detail: 'WhatsApp refused the saved login. Unlink and scan again.'}));
@@ -295,20 +325,36 @@ class Link {
 
   async check(account, entry) {
     const page = entry.client.pupPage;
-    if (entry.stopping || !page || page.isClosed()) return;
-    const me = await page.evaluate(() => {
-      try {
-        if (window.require('WAWebSocketModel').Socket.state !== 'CONNECTED') return null;
-        return window.require('WAWebUserPrefsMeUser').getMaybeMePnUser()?.user || null;
-      } catch { return null; }
-    });
-    if (!me) return;
-    if (!entry.ready) {
-      entry.ready = true; entry.number = me;
-      this.write({type: 'state', account, state: 'connected', ...(DIGITS.test(me) ? {number: '+' + me} : {})});
-      log('ready', {account, via: 'check'});
+    if (entry.stopping) return;
+    if (!page || (typeof page.isClosed === 'function' && page.isClosed())) {
+      if (entry.ready) {
+        log('page_closed', {account});
+        entry.ready = false;
+        this.restart(account, entry);
+      }
+      return;
     }
-    await this.watch(account, entry);
+    try {
+      const me = await page.evaluate(() => {
+        try {
+          if (window.require('WAWebSocketModel').Socket.state !== 'CONNECTED') return null;
+          return window.require('WAWebUserPrefsMeUser').getMaybeMePnUser()?.user || null;
+        } catch { return null; }
+      });
+      if (!me) return;
+      if (!entry.ready) {
+        entry.ready = true; entry.number = me;
+        this.write({type: 'state', account, state: 'connected', ...(DIGITS.test(me) ? {number: '+' + me} : {})});
+        log('ready', {account, via: 'check'});
+      }
+      await this.watch(account, entry);
+    } catch (error) {
+      if (/detached Frame|Target closed|Session closed|Execution context was destroyed|Protocol error/i.test(error?.message || '')) {
+        log('check_crashed', {account, error: error.message});
+        entry.ready = false;
+        this.restart(account, entry);
+      }
+    }
   }
 
   async watch(account, entry) {
@@ -415,6 +461,10 @@ class Link {
     } catch (error) {
       // After sendMessage starts we cannot know whether it went out.
       log('send_failed', {account, error: error.message});
+      if (/detached Frame|Target closed|Session closed|Execution context was destroyed|Protocol error/i.test(error?.message || '')) {
+        entry.ready = false;
+        this.restart(account, entry);
+      }
       return {ok: false, definite: false, error: 'send outcome unknown'};
     } finally {
       setTimeout(() => { const i = queue.indexOf(marker); if (i >= 0) queue.splice(i, 1); }, 60000).unref();

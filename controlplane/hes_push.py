@@ -61,6 +61,8 @@ def _hkdf(salt, ikm, info, length):
 
 def encrypt(payload, ua_public, auth, salt=None, as_private=None):
     """RFC 8291 body: salt | record size | key id length | ephemeral public key | ciphertext."""
+    if isinstance(payload, str):
+        payload = payload.encode('utf-8')
     as_private = as_private or ec.generate_private_key(ec.SECP256R1())
     as_public = as_private.public_key().public_bytes(X962, UNCOMPRESSED)
     secret = as_private.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), ua_public))

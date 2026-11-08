@@ -36,6 +36,12 @@ class PushTests(unittest.TestCase):
         plain = AESGCM(cek).decrypt(nonce, body[21 + idlen:], None)
         self.assertEqual(plain, b'{"title":"HES reminder"}\x02')
 
+    def test_string_payload_is_automatically_encoded(self):
+        ua = ec.generate_private_key(ec.SECP256R1())
+        ua_public = ua.public_key().public_bytes(hes_push.X962, hes_push.UNCOMPRESSED)
+        body = hes_push.encrypt('{"title":"HES reminder"}', ua_public, b'0123456789abcdef')
+        self.assertTrue(len(body) > 40)
+
     def test_vapid_token_is_signed_by_the_server_key(self):
         with tempfile.TemporaryDirectory() as tmp:
             key = hes_push.load_or_create_key(Path(tmp) / 'vapid.pem')
