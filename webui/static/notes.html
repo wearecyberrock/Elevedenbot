@@ -36,7 +36,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.12.0-alpha">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.13.0-alpha">
 </head>
 <body>
   <!-- Top Header Bar -->
@@ -50,6 +50,21 @@
     </button>
     <button class="aw-btn" id="quickBrainBtn" onclick="AssimilisWorld.spawnObject('ai')" title="Spawn Assimilis AI Brain Chat Object">
       <span>🧠</span><span class="lbl">AI Brain</span>
+    </button>
+    <button class="aw-btn" id="quickPpuBtn" onclick="AssimilisWorld.spawnObject('ppu')" title="Spawn PPU (Prompt Processing Unit — Registers, ALU &amp; Logic Switching)">
+      <span>🎛️</span><span class="lbl">PPU</span>
+    </button>
+    <button class="aw-btn" id="quickFanOutBtn" onclick="AssimilisWorld.spawnObject('fanout')" title="Spawn Fan-Out Demux Object (1-to-N Media &amp; Angle Splitter)">
+      <span>🔀</span><span class="lbl">Fan-Out</span>
+    </button>
+    <button class="aw-btn" id="quickImageBtn" onclick="AssimilisWorld.spawnObject('image')" title="Spawn Image Generator &amp; Asset Object">
+      <span>🖼️</span><span class="lbl">Image</span>
+    </button>
+    <button class="aw-btn" id="quickAudioBtn" onclick="AssimilisWorld.spawnObject('audio')" title="Spawn Audio Synth &amp; HTML5 Waveform Object">
+      <span>🎵</span><span class="lbl">Audio</span>
+    </button>
+    <button class="aw-btn" id="quickEdenBtn" onclick="AssimilisWorld.spawnObject('eden_graph')" title="Spawn Eden Knowledge Graph &amp; Provenance Object">
+      <span>🕸️</span><span class="lbl">Eden Graph</span>
     </button>
     <button class="aw-btn" id="quickNoteBtn" onclick="AssimilisWorld.spawnObject('note')" title="Spawn Note Object (Book > Section > Page)">
       <span>📄</span><span class="lbl">Note</span>
@@ -85,7 +100,7 @@
     <button class="aw-btn" id="worldMenuBtn" onclick="AssimilisWorld.openWorldMenu(event)" title="World Settings, Appearance, Topology Export &amp; Clear">
       <span>⚙️</span><span class="lbl">World ▾</span>
     </button>
-    <span class="aw-status" id="worldStatusBadge">● Assimilis v0.12.0-alpha</span>
+    <span class="aw-status" id="worldStatusBadge">● Assimilis v0.13.0-alpha</span>
   </header>
 
   <!-- Resizable & Collapsible Sidebar: Library (World) > Object Groups > Objects -->
@@ -112,12 +127,14 @@
     <!-- Empty World Prompt -->
     <div class="aw-empty" id="worldEmptyState">
       <h2>Assimilis Object World</h2>
-      <p>Your Right-Hemisphere modular canvas is clean and ready. Spawn a <strong>Note</strong>, <strong>AI Brain (Assimilis Chat)</strong>, <strong>Algebraic Graph</strong>, <strong>Logic Circuit</strong>, <strong>Math</strong>, <strong>ASCI (Agent Simulated Compiler &amp; Interpreter)</strong>, or <strong>Table</strong> object and wire their ports together.</p>
+      <p>Your Right-Hemisphere modular canvas is clean and ready. Spawn a <strong>PPU (Prompt Processing Unit)</strong>, <strong>Fan-Out Demux (1-to-N)</strong>, <strong>Image / Audio / Video / Doc</strong>, <strong>Eden Knowledge Graph</strong>, <strong>AI Brain (Assimilis Chat)</strong>, <strong>ASCI Compiler</strong>, <strong>Logic Circuit</strong>, or <strong>Note</strong> and wire their typed ports together.</p>
       <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
         <button class="aw-btn primary" onclick="AssimilisWorld.openSpawnMenu(event)">＋ Spawn Object</button>
-        <button class="aw-btn" onclick="AssimilisWorld.spawnObject('ai')">🧠 Spawn AI Brain Chat</button>
-        <button class="aw-btn" onclick="AssimilisWorld.spawnObject('asci')">💻 Spawn ASCI Compiler</button>
-        <button class="aw-btn" onclick="AssimilisWorld.spawnObject('note')">📄 Spawn Note</button>
+        <button class="aw-btn" onclick="AssimilisWorld.spawnObject('ppu')">🎛️ Spawn PPU</button>
+        <button class="aw-btn" onclick="AssimilisWorld.spawnObject('fanout')">🔀 Spawn Fan-Out</button>
+        <button class="aw-btn" onclick="AssimilisWorld.spawnObject('image')">🖼️ Spawn Image</button>
+        <button class="aw-btn" onclick="AssimilisWorld.spawnObject('ai')">🧠 Spawn AI Brain</button>
+        <button class="aw-btn" onclick="AssimilisWorld.spawnObject('asci')">💻 Spawn ASCI</button>
       </div>
     </div>
   </main>
@@ -168,6 +185,6 @@
       });
     }
   </script>
-  <script src="assimilis-notes.js?v=0.12.0-alpha"></script>
+  <script src="assimilis-notes.js?v=0.13.0-alpha"></script>
 </body>
 </html>
