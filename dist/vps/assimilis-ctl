@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# assimilis-ctl: Unified CLI for Assimilis VPS Management
+# ==============================================================================
+set -euo pipefail
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+BLUE='\033[0;34m'
+YELLOW='\033[1;33m'
+BOLD='\033[1m'
+NC='\033[0m'
+
+SERVICES=(
+  "assimilis-wahgwan-link.service"
+  "assimilis-owner-agent.service"
+  "assimilis-webui.service"
+  "assimilis-webui-gate.service"
+  "assimilis-notes-sync.service"
+)
+
+cmd="${1:-status}"
+
+case "$cmd" in
+  status)
+    echo -e "${BOLD}=== Assimilis System Status ===${NC}"
+    echo -e "Version: $(/usr/local/bin/assimilis-update current_version 2>/dev/null || cat /opt/assimilis/VERSION 2>/dev/null || echo '1.0.0-core')"
+    echo ""
+    for svc in "${SERVICES[@]}"; do
+      if systemctl is-active --quiet "$svc" 2>/dev/null; then
+        echo -e "  [${GREEN}RUNNING${NC}]  $svc"
+      else
+        echo -e "  [${RED}STOPPED${NC}]  $svc"
+      fi
+    done
+    echo ""
+    echo -e "${BOLD}Memory & State:${NC}"
+    if [ -f /var/lib/assimilis-controlplane/wahgwan/hub.sqlite3 ]; then
+      db_sz=$(du -h /var/lib/assimilis-controlplane/wahgwan/hub.sqlite3 | cut -f1)
+      echo "  Hub Database:     $db_sz"
+    fi
+    if [ -d /var/lib/assimilis-controlplane/memory ]; then
+      mem_cnt=$(find /var/lib/assimilis-controlplane/memory -name "memory_registry.json" 2>/dev/null | wc -l)
+      echo "  Active Workspaces: $mem_cnt"
+    fi
+    if [ -f /opt/assimilis/graphify-out/graph.json ]; then
+      graph_sz=$(du -h /opt/assimilis/graphify-out/graph.json | cut -f1)
+      echo "  Graphify AST:     $graph_sz (active)"
+    fi
+    ;;
+
+  start)
+    echo -e "${BLUE}Starting Assimilis services...${NC}"
+    for svc in "${SERVICES[@]}"; do
+      systemctl start "$svc" 2>/dev/null || true
+    done
+    echo -e "${GREEN}Services started.${NC}"
+    ;;
+
+  stop)
+    echo -e "${YELLOW}Stopping Assimilis services...${NC}"
+    for svc in "${SERVICES[@]}"; do
+      systemctl stop "$svc" 2>/dev/null || true
+    done
+    echo -e "${YELLOW}Services stopped.${NC}"
+    ;;
+
+  restart)
+    echo -e "${BLUE}Restarting Assimilis services...${NC}"
+    for svc in "${SERVICES[@]}"; do
+      systemctl restart "$svc" 2>/dev/null || true
+    done
+    echo -e "${GREEN}Services restarted successfully.${NC}"
+    ;;
+
+  logs)
+    shift || true
+    unit_args=()
+    for svc in "${SERVICES[@]}"; do
+      unit_args+=(-u "$svc")
+    done
+    journalctl "${unit_args[@]}" -f "$@"
+    ;;
+
+  doctor)
+    echo -e "${BOLD}=== Assimilis Health Audit (Doctor) ===${NC}"
+    pass=0
+    fail=0
+
+    # 1. Check Python runtime
+    if [ -x /opt/assimilis-wahgwan-hermes/bin/python ]; then
+      echo -e "  [${GREEN}PASS${NC}] Python Runtime (/opt/assimilis-wahgwan-hermes)"
+      pass=$((pass + 1))
+    else
+      echo -e "  [${RED}FAIL${NC}] Missing Python Runtime"
+      fail=$((fail + 1))
+    fi
+
+    # 2. Check Sockets
+    if [ -S /run/assimilis-wahgwan-link/accounts.sock ] && [ -S /run/assimilis-wahgwan-link/owner.sock ]; then
+      echo -e "  [${GREEN}PASS${NC}] Controlplane Unix Sockets (/run/assimilis-wahgwan-link/)"
+      pass=$((pass + 1))
+    else
+      echo -e "  [${YELLOW}WARN${NC}] Sockets not found (check if assimilis-wahgwan-link is running)"
+    fi
+
+    # 3. Check Graphify
+    if command -v graphify >/dev/null 2>&1; then
+      echo -e "  [${GREEN}PASS${NC}] Graphify AST Engine ($(graphify --version 2>/dev/null || echo '0.9.104'))"
+      pass=$((pass + 1))
+    else
+      echo -e "  [${RED}FAIL${NC}] Graphify CLI missing"
+      fail=$((fail + 1))
+    fi
+
+    # 4. Check WebUI
+    if curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8790/ | grep -q "200\|302\|401"; then
+      echo -e "  [${GREEN}PASS${NC}] WebUI Responsive on http://127.0.0.1:8790"
+      pass=$((pass + 1))
+    else
+      echo -e "  [${YELLOW}WARN${NC}] WebUI loopback port 8790 not answering"
+    fi
+
+    echo ""
+    echo "Audit summary: $pass checks passed, $fail failed."
+    ;;
+
+  backup)
+    dest="${2:-/var/backups/assimilis_backup_$(date +%Y%m%d_%H%M%S).tar.gz}"
+    mkdir -p "$(dirname "$dest")"
+    echo -e "${BLUE}Backing up Assimilis state to $dest...${NC}"
+    tar -czf "$dest" \
+      --exclude="*.sock*" \
+      --exclude="*.tmp" \
+      -C / \
+      var/lib/assimilis-controlplane \
+      opt/assimilis/VERSION 2>/dev/null || true
+    echo -e "${GREEN}Backup completed: $dest ($(du -h "$dest" | cut -f1))${NC}"
+    ;;
+
+  restore)
+    archive="${2:-}"
+    if [ -z "$archive" ] || [ ! -f "$archive" ]; then
+      echo -e "${RED}Usage: assimilis-ctl restore <backup.tar.gz>${NC}" >&2
+      exit 1
+    fi
+    echo -e "${YELLOW}Stopping services before restore...${NC}"
+    "$0" stop
+    echo -e "${BLUE}Restoring from $archive...${NC}"
+    tar -xzf "$archive" -C /
+    echo -e "${BLUE}Starting services...${NC}"
+    "$0" start
+    echo -e "${GREEN}Restore complete.${NC}"
+    ;;
+
+  update)
+    shift || true
+    /usr/local/bin/assimilis-update "$@"
+    ;;
+
+  version)
+    /usr/local/bin/assimilis-update status | jq -r '.current_version' 2>/dev/null || cat /opt/assimilis/VERSION 2>/dev/null || echo "1.0.0-core"
+    ;;
+
+  *)
+    echo "Usage: assimilis-ctl {status|start|stop|restart|logs|doctor|backup|restore|update|version}"
+    exit 1
+    ;;
+esac

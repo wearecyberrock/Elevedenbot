@@ -1,0 +1,12 @@
+[Unit]
+Description=Read-only Assimilis toolbox installation inventory
+After=assimilis-hackingtools.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/assimilis/integration/hackingtool/mirror.py
+TimeoutStartSec=12
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/assimilis-toolbox /root/.hermes/cache/scratch
+NoNewPrivileges=yes

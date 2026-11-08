@@ -30,6 +30,7 @@ from memory_compact import MemoryCompactor
 from memory_core import MemoryRegistry
 from memory_policy import MemoryPolicyEngine
 from memory_trace import MemoryTrace
+from graphify_memory_adapter import GraphifyMemoryAdapter
 
 TRUSTED = 0.9
 CANDIDATE = 0.5
@@ -236,6 +237,18 @@ class WorkspaceMemory:
                 trace.retrieving(message='Listed %d other kept memor%s as headlines, so none is out of reach'
                                  % (len(index), 'y' if len(index) == 1 else 'ies'), items=len(index))
                 parts.append('Also in memory (headlines; use any that apply):\n' + '\n'.join('- ' + l for l in index))
+            # Graphify AST knowledge graph lookup for codebase/architectural context
+            graph_adapter = GraphifyMemoryAdapter(self._dir(tenant))
+            if not graph_adapter.is_indexed():
+                system_adapter = GraphifyMemoryAdapter('/opt/assimilis')
+                if system_adapter.is_indexed():
+                    graph_adapter = system_adapter
+            if graph_adapter.is_indexed():
+                subgraph = graph_adapter.query_subgraph(query, max_nodes=4)
+                if subgraph.get('ok') and subgraph.get('context_block'):
+                    trace.retrieving(message='Queried Graphify AST knowledge graph (%d nodes matched)' % subgraph.get('matched_count', 0),
+                                     nodes=subgraph.get('matched_count', 0))
+                    parts.append('Codebase AST knowledge graph (Graphify verified):\n' + subgraph['context_block'])
             if chosen:
                 trace.assimilating(message='Used %d remembered fact%s in this answer' % (len(chosen), '' if len(chosen) == 1 else 's'),
                                    items=len(chosen))

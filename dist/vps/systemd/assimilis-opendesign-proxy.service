@@ -1,0 +1,17 @@
+[Unit]
+Description=Assimilis Design front proxy (starts the workspace on first use, stops it when idle)
+Requires=assimilis-opendesign.service
+After=assimilis-opendesign.service
+# Hand the socket back to systemd when the proxy exits, so the next visit starts it again.
+Requires=assimilis-opendesign.socket
+After=assimilis-opendesign.socket
+
+[Service]
+# Waits for the daemon's port, then proxies. --exit-idle-time is what makes this on-demand:
+# after 20 minutes with no connection the proxy exits and the workspace is stopped with it.
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=20min 127.0.0.1:7457
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost

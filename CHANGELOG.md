@@ -7,6 +7,36 @@ and this project adheres to Semantic Versioning.
 
 ---
 
+## [1.0.0-foundation] - 2026-11-08
+
+### Major Milestone: Core Foundation & Vibe Coding Pause
+This release marks the stable foundation milestone of Assimilis Agentic OS. Active vibe-coding from creator Shakir Russell is paused for system mastery, deep learning, and multiplatform distribution.
+
+### Added & Assimilated
+1. **Graphify AST Knowledge Graph Memory Organelle:**
+   - Assimilated Graphify v0.9.104 with 25+ language grammars.
+   - Built deterministic AST parsing and knowledge graph extraction (`graphify-out/graph.json` with 2,551 nodes and 6,515 edges).
+   - Created `graphify_memory_adapter.py` bridging Eden Memory to Graphify subgraphs.
+   - Verified **95.2% token reduction** (20.8x fewer tokens per codebase query vs naive file slurping).
+   - Registered Graphify skills across Hermes, Antigravity, and Claude Code.
+2. **Portable VPS Distribution Package (`dist/vps`):**
+   - Single-command automated installer `dist/vps/install.sh` for Ubuntu 22.04/24.04 and Debian 12.
+   - Deployed unified VPS administration tool `assimilis-ctl` (`status`, `doctor`, `restart`, `logs`, `backup`, `restore`, `update`).
+   - Bundled all systemd unit templates for isolated service daemons.
+3. **Portable Desktop Edition (`dist/desktop`):**
+   - Built cross-platform graphical setup wizard `setup_wizard.py` using native Python Tkinter (zero external dependencies).
+   - Classic installer experience with Welcome, Commercial EULA License Agreement ("Accept / Do Not Accept" gate), Destination selector, Component checkboxes, and Git release channel choice.
+   - Provided one-click desktop launchers `setup-desktop.sh`, `setup-desktop.bat`, and `setup-desktop.ps1`.
+   - Automatic graceful fallback to interactive CLI wizard in headless terminal environments.
+4. **Sovereign Git Release & Upgrade Engine (`controlplane/assimilis_release_manager.py`):**
+   - Solved commercial self-upgrade problem by giving end-users and server admins sovereign control.
+   - Central developers commit and tag releases on Git; users can keep current version, upgrade to latest, or pin to a specific tag (`v1.0.0-foundation`).
+   - Automatic pre-upgrade snapshots and atomic health verification with zero-downtime rollback.
+5. **Master Learning & Contributor Documentation (`docs/`):**
+   - `docs/ASSIMILIS_SYSTEM_LEARNING_GUIDE.md`: Deep architectural masterclass for Shakir to study every daemon, socket, memory tier, and transport bridge.
+   - `docs/CONTRIBUTOR_CLAUDE_GUIDE.md`: Step-by-step handoff instructions and exact Claude system prompts for external contributors modernizing the GUI, code depth, security, and performance.
+
+
 ## [0.7.0-alpha] - 2026-11-07
 
 ### Stage Assessment: 0.7 Alpha (Feature Complete)

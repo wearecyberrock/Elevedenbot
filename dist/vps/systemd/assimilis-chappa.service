@@ -1,0 +1,52 @@
+[Unit]
+Description=Assimilis Chappa authorized Nose investigations
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=assimilis-chappa
+Group=assimilis-chappa
+WorkingDirectory=/opt/assimilis/components/chappa/current
+ExecStart=/usr/bin/node /opt/assimilis/components/chappa/current/server.cjs
+Environment=CHAPPA_STATE_DIR=/var/lib/assimilis-chappa
+Environment=CHAPPA_SOCKET=/run/assimilis-chappa/http.sock
+Environment=TMPDIR=/run/assimilis-chappa
+Environment=NODE_ENV=production
+RuntimeDirectory=assimilis-chappa
+RuntimeDirectoryMode=0700
+StateDirectory=assimilis-chappa
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=10
+KillMode=control-group
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/assimilis-chappa /run/assimilis-chappa
+InaccessiblePaths=-/opt/Elevedenbot -/etc/assimilis -/var/lib/assimilis-controlplane -/var/lib/assimilis-sekki -/run/assimilis-wahgwan-link -/run/assimilis-owner-agent
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+ProtectProc=invisible
+ProcSubset=pid
+IPAddressAllow=127.0.0.53/32
+IPAddressDeny=127.0.0.0/8 ::1/128 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 0.0.0.0/8 224.0.0.0/4 fc00::/7 fe80::/10 ff00::/8
+MemoryMax=384M
+TasksMax=32
+CPUQuota=35%
+
+[Install]
+WantedBy=multi-user.target

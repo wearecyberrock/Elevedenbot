@@ -1,0 +1,30 @@
+[Unit]
+Description=Assimilis creator-funded model access and budget broker
+After=network.target assimilis-accounts.service assimilis-native-clients.service
+Requires=assimilis-accounts.service assimilis-shared-auth.service
+After=assimilis-shared-auth.service
+
+[Service]
+Type=simple
+User=root
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=ASSIMILIS_AUTH_PERSIST_SOCKET=/run/assimilis-shared-auth/persist.sock
+ExecStart=/opt/assimilis-wahgwan-hermes/bin/python -B /opt/assimilis/controlplane/shared_models_service.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadWritePaths=/run /var/lib/private/assimilis-shared-models /root/.hermes/auth.lock
+MemoryMax=512M
+TasksMax=96
+LimitNOFILE=2048
+
+[Install]
+WantedBy=multi-user.target

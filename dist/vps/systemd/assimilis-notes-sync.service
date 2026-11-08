@@ -1,0 +1,28 @@
+[Unit]
+Description=Assimilis Notes sync (Syncthing) for the assimilis-memory vault, so Obsidian on your devices edits the same notes
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/syncthing serve --no-browser --no-upgrade --home=/var/lib/assimilis-notes-sync --gui-address=127.0.0.1:8384
+Environment=STNODEFAULTFOLDER=1 STNOUPGRADE=1 HOME=/var/lib/assimilis-notes-sync
+Restart=on-failure
+RestartSec=10
+# Only the notes vault and Syncthing's own state are visible and writable; the rest of /root (keys, agent state) is hidden.
+ProtectSystem=strict
+TemporaryFileSystem=/root:ro
+BindPaths=/root/workspace/assimilis-memory
+ReadWritePaths=/var/lib/assimilis-notes-sync
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target

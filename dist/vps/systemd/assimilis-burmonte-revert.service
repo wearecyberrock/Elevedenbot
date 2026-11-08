@@ -1,0 +1,6 @@
+[Unit]
+Description=End Jordon's 14-day BURMONTE tool unlock (back to the normal client tools)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/assimilis-burmonte-tools revert

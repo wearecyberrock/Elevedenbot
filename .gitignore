@@ -55,3 +55,6 @@
 **/*.tar.gz
 **/.git/
 
+**/graphify-out/cache/
+**/graphify-out/.graphify_*
+/graphify-out
