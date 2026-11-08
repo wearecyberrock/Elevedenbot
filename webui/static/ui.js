@@ -6785,7 +6785,7 @@ function renderModelDropdown(){
       const hiddenCount=_effectiveHiddenCount(groupKey);
       const groupRows=_orderGroupRows(_modelData.filter(m=>
         m.groupKey===groupKey
-        && !configuredIds.has(m.value)
+        && (groupKey==='antigravity' || !configuredIds.has(m.value))
         && !m.endpointErrorOnly
         && matches(m)
         && (!m.hiddenByDefault || !!term)

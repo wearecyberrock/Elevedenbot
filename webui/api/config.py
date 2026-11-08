@@ -9474,6 +9474,7 @@ def _hermes_cli_supports_opencode_go_live_catalog() -> bool:
 def _models_from_live_provider_ids(provider_id: str, live_ids: list[str]) -> list[dict]:
     """Convert Hermes CLI model ids into WebUI picker model entries."""
     formatter = _format_ollama_label if provider_id in ("ollama", "ollama-cloud") else None
+    static_map = {m["id"]: m["label"] for m in _PROVIDER_MODELS.get(provider_id, [])} if provider_id in _PROVIDER_MODELS else {}
     models: list[dict] = []
     seen: set[str] = set()
     for mid in live_ids:
@@ -9481,7 +9482,10 @@ def _models_from_live_provider_ids(provider_id: str, live_ids: list[str]) -> lis
         if not mid_s or mid_s in seen:
             continue
         seen.add(mid_s)
-        label = formatter(mid_s) if formatter else _get_label_for_model(mid_s, [])
+        if mid_s in static_map:
+            label = static_map[mid_s]
+        else:
+            label = formatter(mid_s) if formatter else _get_label_for_model(mid_s, [])
         models.append({"id": mid_s, "label": label})
     return models
 
@@ -10952,6 +10956,25 @@ def get_available_models(*, prefer_cache: bool = False, force_refresh: bool = Fa
 
                     if not raw_models:
                         raw_models = copy.deepcopy(_PROVIDER_MODELS.get("openai-codex", []))
+
+                    if raw_models:
+                        _append_picker_group(provider_name, pid, raw_models)
+                elif pid == "antigravity":
+                    raw_models = copy.deepcopy(_PROVIDER_MODELS.get("antigravity", []))
+                    seen_ids = {m["id"] for m in raw_models}
+                    ag_ids = []
+                    try:
+                        from hermes_cli.models import provider_model_ids as _provider_model_ids
+                        ag_ids = [mid for mid in (_memoized_live_lookup(pid, lambda pid=pid: _provider_model_ids(pid, force_refresh=force_refresh)) or []) if mid]
+                    except Exception:
+                        logger.warning("Failed to load Antigravity models from hermes_cli")
+
+                    static_ag = {m["id"]: m["label"] for m in _PROVIDER_MODELS.get("antigravity", [])}
+                    for mid in ag_ids:
+                        if mid not in seen_ids:
+                            lbl = static_ag.get(mid) or _get_label_for_model(mid, [])
+                            raw_models.append({"id": mid, "label": lbl})
+                            seen_ids.add(mid)
 
                     if raw_models:
                         _append_picker_group(provider_name, pid, raw_models)

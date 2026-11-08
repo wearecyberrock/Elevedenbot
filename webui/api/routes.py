@@ -25533,6 +25533,12 @@ def _handle_live_models(handler, parsed):
             logger.debug("provider_model_ids import failed for %s: %s", provider, _import_err)
             ids = []
 
+        if provider == "antigravity":
+            from api.config import _PROVIDER_MODELS as _pm
+            _static_ids = [m["id"] for m in _pm.get("antigravity", [])]
+            _seen = set(_static_ids)
+            ids = list(_static_ids) + [i for i in (ids or []) if i and i not in _seen]
+
         if not ids:
             custom_provider_entry = None
 
@@ -25788,8 +25794,12 @@ def _handle_live_models(handler, parsed):
             _model_supports_fast_tier_for_provider,
         )
 
+        _static_ag_map = {m["id"]: m["label"] for m in _pm.get("antigravity", [])} if provider == "antigravity" else {}
+
         def _make_label(mid):
             """Best-effort human label from a model ID string."""
+            if provider == "antigravity" and mid in _static_ag_map:
+                return _static_ag_map[mid]
             if provider in ("ollama", "ollama-cloud"):
                 return _fmt_ollama(mid)
             # Preserve slashes for router IDs like "anthropic/claude-sonnet-4.6"
