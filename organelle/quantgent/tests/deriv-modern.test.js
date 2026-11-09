@@ -20,6 +20,7 @@ function fixture({real=false,otpReal=false,invalidProfit=false}={}) {
    if(m.proposal_open_contract)out={proposal_open_contract:{contract_id:42,is_sold:1,status:'sold',profit:invalidProfit?null:.95,payout:1.95}};
    if(m.balance)out={balance:{balance:1000,currency:'USD',loginid:'VRTC1'}};
    if(m.proposal)out={proposal:{id:'p1',ask_price:m.amount,payout:m.amount*1.9,spot:100}};
+   if(m.ping)out={ping:'pong'};
    queueMicrotask(()=>ws.onmessage({data:JSON.stringify({...out,req_id:m.req_id})}));
   }};
   queueMicrotask(()=>ws.onopen());return ws;
@@ -47,4 +48,13 @@ test('market availability uses current active_symbols shape, not removed website
  const c=new DerivClient(),sent=[];
  c.send=async m=>{sent.push(m);assert.equal(m.website_status,undefined);assert.equal(m.product_type,undefined);return {active_symbols:[{underlying_symbol:'R_100',exchange_is_open:1,is_trading_suspended:0}]};};
  const s=await c.marketStatus('R_100');assert.equal(s.available,true);assert.equal(s.siteStatus,'up');assert.equal(sent.length,1);
+});
+test('client maintains keepalive ping and handles pong',async()=>{
+ const f=fixture(),c=new DerivClient({...f,pingIntervalMs:50});
+ try{
+  await c.connect();
+  const pong=await c.ping();
+  assert.equal(pong.ping,'pong');
+  assert(f.messages.some(m=>m.ping===1));
+ }finally{c.close();}
 });

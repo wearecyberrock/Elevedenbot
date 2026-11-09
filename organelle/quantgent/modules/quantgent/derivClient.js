@@ -14,7 +14,7 @@ function brokerNumber(value){if(value==null||!['number','string'].includes(typeo
 const DEFAULT_URL = 'wss://api.derivws.com/trading/v1/options/ws/public';
 
 class DerivClient extends EventEmitter {
-  constructor({ token, appId, accountId, accountType = 'demo', realPermission = () => false, fetch: fetchImpl = globalThis.fetch, url, wsFactory, autoReconnect = false } = {}) {
+  constructor({ token, appId, accountId, accountType = 'demo', realPermission = () => false, fetch: fetchImpl = globalThis.fetch, url, wsFactory, autoReconnect = false, pingIntervalMs = 30000 } = {}) {
     super();
     this.token = token;
     if(!['demo','real'].includes(accountType))throw Error('Invalid account environment');
@@ -30,6 +30,8 @@ class DerivClient extends EventEmitter {
       return new (require('ws'))(u, { agent, handshakeTimeout: 15000 });
     });
     this.autoReconnect = autoReconnect;
+    this.pingIntervalMs = pingIntervalMs;
+    this.pingTimer = null;
     this.ws = null;
     this.nextReq = 1;
     this.pending = new Map();      // req_id -> {resolve, reject, timer}
@@ -75,6 +77,7 @@ class DerivClient extends EventEmitter {
         try {
 
           this.reconnectMs = 1000;
+          this._startPing();
           this.emit('open', this.authorized);
           if (!settled) { settled = true; resolve(this.authorized); }
         } catch (e) { if (!settled) { settled = true; reject(e); } }
@@ -86,6 +89,7 @@ class DerivClient extends EventEmitter {
         if (this.listenerCount('error')) this.emit('error', error);
       };
       ws.onclose = () => {
+        this._stopPing();
         if (!settled) { settled = true; reject(new Error('Connection closed before authorization')); }
         this.emit('close');
         for (const { reject: rj, timer } of this.pending.values()) { clearTimeout(timer); rj(new Error('Connection closed')); }
@@ -93,6 +97,28 @@ class DerivClient extends EventEmitter {
         if (!this.closed && this.autoReconnect) setTimeout(() => this._reconnect(), this.reconnectMs = Math.min(this.reconnectMs * 2, 30000));
       };
     });
+  }
+
+  _startPing(intervalMs = this.pingIntervalMs) {
+    this._stopPing();
+    if (!intervalMs || intervalMs <= 0) return;
+    this.pingTimer = setInterval(async () => {
+      if (this.ws && this.ws.readyState === 1) {
+        try { await this.ping(); } catch {}
+      }
+    }, intervalMs);
+    this.pingTimer.unref?.();
+  }
+
+  _stopPing() {
+    if (this.pingTimer) {
+      clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
+  }
+
+  ping() {
+    return this.send({ ping: 1 }, { timeoutMs: 10000 });
   }
 
   async _reconnect() {
@@ -114,6 +140,7 @@ class DerivClient extends EventEmitter {
     if (msg.tick) this.emit('tick', { symbol: msg.tick.symbol, quote: Number(msg.tick.quote), epoch: msg.tick.epoch, pip_size: msg.tick.pip_size });
     if (msg.proposal_open_contract) this.emit('contract', msg.proposal_open_contract);
     if (msg.balance) this.emit('balance', { balance: Number(msg.balance.balance), currency: msg.balance.currency });
+    if (msg.ping) this.emit('pong', msg);
   }
 
   send(payload, { timeoutMs = 20000 } = {}) {
@@ -211,7 +238,7 @@ class DerivClient extends EventEmitter {
     return { ...bought, ...settled };
   }
 
-  close() { this.closed = true; try { this.ws?.close(); } catch {} }
+  close() { this.closed = true; this._stopPing(); try { this.ws?.close(); } catch {} }
 }
 
 module.exports = { DerivClient, DEFAULT_URL };
