@@ -1,0 +1,3812 @@
+import { Fragment, createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Icon } from '../../shared/icons'
+import { InfoTip } from '../../shared/InfoTip'
+import { LevelBadge } from '../../shared/LevelBadge'
+import { EmptyState, Popup, TextInput, Toggle, activateOnKey } from '../../shared/ui'
+import { Markdown } from '../../shared/Markdown'
+import { type Workflow, type AgentTemplate, type Skill, prettyHandle, skillUsageText } from '../../data/appData'
+import { useWorkflows, useAgents, useAgentMeta, useSkills, workflowsOffered, modelSource, type Phase } from './useWorkflowsData'
+import { TITLES } from '../../data/data'
+import { approvalsApi, workflowApi, agentsApi, findingsApi, casesApi, type GeneratedDraft, type ReplayReport } from '../../services/api'
+import DescribeDialog from './DescribeDialog'
+import WorkflowReaderPane from './WorkflowReaderPane'
+import { AgentDrawer } from './AgentDrawer'
+import { SkillDeleteModal, SkillDrawer } from './SkillDrawer'
+import { skillsApi } from '../../services/skillsApi'
+import { useAuth } from '../../contexts/AuthContext'
+import type { ConsoleScreenProps } from '../../shared/types'
+import { Cost } from '../../shared/cost'
+import { COMMANDS, LIVE_COMMANDS } from '../../shell/commandBarModel'
+import { WatchRun } from './WatchRun'
+import { explanationColor, explanationWord } from '../cases/caseFold'
+import { HypothesisWord, KeepGoing, OpenCheckpoint, bearings, liveGap, provenanceTag, type Bearing } from './huntParts'
+import {
+  IN_FLIGHT, callLine, errMsg, fmtDuration, investigationOf, runStatusColor, useInvestigateReplay, useRunDetail, verdictOf,
+  type HuntCheckpoint, type HuntEvidence, type HuntGap, type HuntHandoff, type HuntMove,
+  type HuntQuestion, type HuntRecall, type HuntStanding, type HuntStrength, type HuntView,
+  type InvestigateDecisionView, type RecalledFrom, type RecalledWindow,
+  type WfRun, type WfRunDetail,
+} from './runRead'
+
+/** The body of POST /workflows/custom for a draft, so the server checks it as it would any other. */
+const draftPayload = (d: GeneratedDraft) => ({
+  name: (d.name ?? '').trim(),
+  description: (d.description ?? '').trim(),
+  use_case: d.use_case ?? '',
+  trigger_examples: d.trigger_examples ?? [],
+  phases: d.phases,
+})
+
+type WfTab = 'workflows' | 'agents' | 'skills' | 'commands'
+
+/** One list's hook result. The screen owns the three lists so a tab chip counts
+ *  the same rows the tab shows, and a mutation in a tab updates the chip. */
+export interface Feed<T> {
+  rows: T[]
+  phase: Phase
+  error: string | null
+  reload: () => void
+}
+
+const [PAGE_TITLE, PAGE_DESC] = TITLES.workflows
+
+export default function WorkflowsScreen({ goSettings }: ConsoleScreenProps) {
+  // ?tab= picks the opening tab, e.g. Home's "Add a custom skill" step
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [tab, setTab] = useState<WfTab>(() => {
+    const wanted = searchParams.get('tab')
+    return wanted === 'agents' || wanted === 'skills' || wanted === 'commands' ? wanted : 'workflows'
+  })
+  // lifted so the header's "New workflow" opens the same dialog from any tab
+  const [describing, setDescribing] = useState(false)
+  const [draft, setDraft] = useState<GeneratedDraft | null>(null)
+  const workflows = useWorkflows()
+  const agents = useAgents()
+  const skills = useSkills()
+  // ?run=<id> opens one run in place of the catalog, so a case activity can deep-link to it.
+  const runId = searchParams.get('run')
+  const saveDraft = () => workflowApi.createCustom(draftPayload(draft!)).then(() => { setDraft(null); workflows.reload() })
+  const backToCatalog = useCallback(() => setSearchParams({}), [setSearchParams])
+  // no chip while a list is loading or failed: a count of 0 would read as empty
+  const count = (feed: { rows: unknown[]; phase: Phase }) => (feed.phase === 'ready' ? feed.rows.length : null)
+  const tabs: [WfTab, string, number | null][] = [
+    ['workflows', 'Workflows', count(workflows)],
+    ['agents', 'Agents', count(agents)],
+    ['skills', 'Skills', count(skills)],
+    ['commands', 'Commands', COMMANDS.length],
+  ]
+  // the Watch a run page carries its own header, as the board has it; the tab strip comes back with the catalog
+  const watching = tab === 'workflows' && runId !== null
+  return (
+    <>
+      <div className={`flex flex-col gap-3.5 px-[26px] pt-5${watching ? ' hidden' : ''}`}>
+        <div className="flex items-end justify-between gap-5">
+          <div className="flex flex-col gap-[5px] min-w-0">
+            {/* inline weight: the shell's unlayered h1 rule would beat a utility class */}
+            <h1 className="m-0 text-[20px] leading-[1.25] tracking-[-0.2px] text-tx" style={{ fontWeight: 700 }}>{PAGE_TITLE}</h1>
+            <p className="m-0 text-[13px] leading-[1.5] text-tx-2 max-w-[760px]">{PAGE_DESC}</p>
+          </div>
+          <button className="btn primary wf-new" onClick={() => setDescribing(true)}><Icon name="plus" /> New workflow</button>
+        </div>
+        <div className="wf-tabs" role="tablist" aria-label="Workflow views">
+          {tabs.map(([k, label, n]) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={tab === k}
+              aria-label={n === null ? label : `${label} ${n}`}
+              className="wf-tab"
+              onClick={() => setTab(k)}
+            >
+              {label}
+              {n !== null && <span className="wf-count">{n}</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+      {tab === 'workflows' && draft && <WorkflowReaderPane draft={draft} onBack={() => setDraft(null)} onSave={saveDraft} />}
+      {tab === 'workflows' && !draft && (runId ? <RunView key={runId} runId={runId} onBack={backToCatalog} /> : <WorkflowCatalog feed={workflows} onCreate={() => setDescribing(true)} goSettings={goSettings} />)}
+      {tab === 'agents' && <AgentsTab feed={agents} skillCount={skills.phase === 'ready' ? skills.rows.length : null} onToggled={workflows.reload} />}
+      {tab === 'skills' && <SkillsTab feed={skills} workflows={workflows} agents={agents} />}
+      {tab === 'commands' && <CommandsTab />}
+      {describing && <DescribeDialog onClose={() => setDescribing(false)} onDrafted={(d) => { setDescribing(false); setTab('workflows'); setDraft(d) }} />}
+    </>
+  )
+}
+
+const CMD_GRID = 'grid grid-cols-[150px_minmax(0,2fr)_minmax(0,1.6fr)_170px_56px] gap-3 px-4'
+
+/** The command bar's rows, read from COMMANDS. Later rows are marked and carry
+ *  nothing focusable; nothing in the table runs a command. */
+function CommandsTab() {
+  return (
+    <div className="px-[22px] py-5 flex flex-col gap-3">
+      <span className="text-xs leading-[1.45] text-[var(--tx2)]">
+        Type a command in search or in Ask Vigil. Each command runs a workflow or an action; anything that changes something still asks you.
+      </span>
+      <div role="table" aria-label="Commands" className="bg-[var(--bg1)] border border-[var(--ln0)] rounded-[14px] overflow-hidden">
+        <div role="row" className={`${CMD_GRID} py-[11px] text-[11px] font-bold text-[var(--tx2)]`}>
+          <span role="columnheader">Command</span>
+          <span role="columnheader">What it does</span>
+          <span role="columnheader">Runs</span>
+          <span role="columnheader">Arguments</span>
+          <span role="columnheader" className="sr-only">Status</span>
+        </div>
+        {COMMANDS.map((command) => (
+          <div
+            key={command.id}
+            role="row"
+            aria-disabled={command.later || undefined}
+            className={`${CMD_GRID} items-center py-[11px] border-t border-[var(--ln0)]`}
+          >
+            <span role="cell" className="font-mono text-[13px] text-[var(--ac)] truncate">{command.name}</span>
+            <span role="cell" title={command.desc} className="text-xs text-[var(--tx1)] line-clamp-2">{command.desc}</span>
+            <span role="cell" title={command.runs} className="text-xs font-[650] text-[var(--tx0)] line-clamp-2">{command.runs}</span>
+            <span role="cell" title={command.hint} className="font-mono text-[11px] text-[var(--tx2)] truncate">{command.hint}</span>
+            <span role="cell" className="text-[11px] font-semibold text-[var(--tx2)]">{command.later ? 'Later' : ''}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** One run reached by URL rather than through History, opened as the Watch a run
+ *  page. Same hook as RunRow, so the run polls while in flight and stops at
+ *  terminal. Keyed on the id by the caller, so a new ?run= starts clean rather
+ *  than over the old detail.
+ *  No seed: the hook will not poll until getRun says the run is in flight, so a
+ *  missing run is asked for once. */
+function RunView({ runId, onBack }: { runId: string; onBack: () => void }) {
+  const { detail, dphase, setDphase, load } = useRunDetail(runId, true)
+  useEffect(() => {
+    setDphase('loading')
+    void load()
+  }, [load, setDphase])
+  if (dphase === 'ready' && detail) return <WatchRun d={detail} onBack={onBack} />
+  return (
+    <>
+      <div className="flex items-center gap-3 flex-wrap px-[22px] py-[13px] border-b border-line">
+        <button className="btn ghost" onClick={onBack}><Icon name="chevL" size={13} /> Workflows</button>
+        <span className="mono text-[11.5px] text-tx-3">{runId}</span>
+      </div>
+      <div className="px-[22px] py-5">
+        {dphase === 'error' ? <div className="muted">Couldn’t load run {runId}. It may have been removed, or the id may be wrong.</div> : <div className="muted">Loading run detail…</div>}
+      </div>
+    </>
+  )
+}
+
+function StateMsg({ children }: { children: React.ReactNode }) {
+  return (
+    <div style={{ padding: '10px 22px 22px' }}>
+      {children}
+    </div>
+  )
+}
+
+const KIND_LABEL: Record<string, string> = {
+  investigate: 'Investigation',
+  hunt: 'Hunt',
+  root_cause: 'Root cause',
+  adjudicate: 'Adjudication',
+  compose: 'Playbook',
+}
+const TRIGGER_LABEL: Record<string, string> = { alerts: 'On alerts', schedule: 'Nightly', shadow: 'Runs alongside' }
+
+type WfModal = { kind: 'run' | 'history' | 'edit' | 'delete'; wf: Workflow }
+
+/** One workflow on the board's card column. Clicking the card shows it in the
+ *  reader beside the column, whose header holds the actions. */
+function WorkflowCard({ wf: w, selected, onSelect }: { wf: Workflow; selected: boolean; onSelect: () => void }) {
+  const commands = LIVE_COMMANDS.filter((c) => c.workflowId === w.id)
+  // an absent triggers list (older backend) draws no chip at all, not "started by hand"
+  const triggers = w.triggers?.map((t) => TRIGGER_LABEL[t] ?? t) ?? []
+  if (w.triggers?.length === 0) triggers.push('Started by hand')
+  const agentMeta = useAgentMeta()
+  // a switched-off workflow reads "Off"; a blocked one is on but refused at Run
+  const blocked = w.enabled ? (w.blockedBy ?? []).map((id) => agentMeta(id).label) : []
+  const blockedText = `Can't run · ${blocked.join(', ')} ${blocked.length === 1 ? 'is' : 'are'} off`
+  return (
+    <div className={`wfk${w.enabled ? '' : ' off'}${selected ? ' sel' : ''}`}>
+      <div
+        role="button"
+        tabIndex={0}
+        className="wfk-main"
+        aria-pressed={selected}
+        onClick={onSelect}
+        onKeyDown={activateOnKey(onSelect)}
+      >
+        <span className="wfk-head">
+          <span className="wfk-name" title={w.name}>{w.name}</span>
+          {blocked.length === 0 && <LevelBadge variant="pill" level={w.successLevel} />}
+        </span>
+        <span className="wfk-chips">
+          {blocked.length > 0 && (
+            <span className="wfk-chip warn" title={blockedText}>{blockedText}</span>
+          )}
+          <span className="wfk-chip">{KIND_LABEL[w.runKind] ?? prettyHandle(w.runKind)}</span>
+          {triggers.map((t) => <span key={t} className="wfk-chip acc">{t}</span>)}
+          {commands.map((c) => <span key={c.id} className="wfk-chip acc">{c.name}</span>)}
+        </span>
+        <span className="wfk-line">
+          {w.enabled ? (
+            // each part is one unbreakable run, so a wrap lands between them
+            <>
+              <span>Ran {w.runs7d} {w.runs7d === 1 ? 'time' : 'times'} this week</span>
+              {' · '}<span>{w.successRate === null ? '—' : `${(w.successRate * 100).toFixed(1)}%`} succeeded</span>
+              {' · '}<span>{w.meanCostUsd === null ? '—' : <Cost usd={w.meanCostUsd} />} per run</span>
+            </>
+          ) : 'Off · not running'}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+/** Sizes an element to reach the bottom of the console's scrolling view, so the
+ *  card column and the reader each scroll on their own instead of the page. */
+function useFillHeight<T extends HTMLElement>() {
+  const ref = useRef<T | null>(null)
+  useEffect(() => {
+    const el = ref.current
+    const view = el?.closest('.view') as HTMLElement | null
+    if (!el || !view) return
+    const fit = () => {
+      const top = el.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop
+      el.style.height = `${Math.max(320, view.clientHeight - top)}px`
+    }
+    fit()
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit)
+    ro?.observe(view)
+    window.addEventListener('resize', fit)
+    return () => { ro?.disconnect(); window.removeEventListener('resize', fit) }
+  })
+  return ref
+}
+
+function WorkflowCatalog({ feed, onCreate, goSettings }: { feed: Feed<Workflow>; onCreate: () => void; goSettings: ConsoleScreenProps['goSettings'] }) {
+  const { rows, phase, error, reload } = feed
+  const [modal, setModal] = useState<WfModal | null>(null)
+  // the pane replaces the table; read from the rows so an edit or a delete shows in it
+  const [openId, setOpenId] = useState<string | null>(null)
+  const open = rows.find((w) => w.id === openId)
+  // bumped by a save, so the pane reads the edited definition again
+  const [saves, setSaves] = useState(0)
+  const close = () => setModal(null)
+  const list = rows
+  // the board always shows one workflow in the reader; the first row until one is chosen
+  const shown = open ?? (phase === 'ready' ? list[0] : undefined)
+  const layoutRef = useFillHeight<HTMLDivElement>()
+  return (
+    <>
+      {phase === 'loading' && <StateMsg><EmptyState loading compact icon="flow" title="Loading workflows…" /></StateMsg>}
+      {phase === 'error' && <StateMsg><EmptyState error icon="alert" title="Couldn’t load workflows" body={error} primary={{ label: 'Retry', onClick: reload, icon: 'refresh' }} /></StateMsg>}
+      {phase === 'ready' && list.length === 0 && (
+        <StateMsg>
+          <EmptyState
+            icon="flow"
+            title="No workflows yet"
+            body="Create a workflow manually or generate one with AI from a plain-language investigation goal."
+            primary={{ label: 'New workflow', onClick: onCreate, icon: 'plus' }}
+            secondary={{ label: 'Generate with AI', onClick: onCreate, icon: 'sparkle' }}
+          />
+        </StateMsg>
+      )}
+      {phase === 'ready' && list.length > 0 && (
+        <div className="wfk-layout" ref={layoutRef}>
+          <div className="wfk-col pl-[26px] pr-0 py-5">
+            {list.map((w) => (
+              <WorkflowCard key={w.id} wf={w} selected={shown?.id === w.id} onSelect={() => setOpenId(w.id)} />
+            ))}
+            <div className="wfk-new">
+              <span className="text-[13px] font-semibold leading-[1.35] text-tx">Start from a description</span>
+              <span className="text-[12px] leading-[1.45] text-tx-2">Describe how your team works a case and Vigil drafts the workflow for you to edit.</span>
+              <button className="btn ghost wfk-btn self-start" onClick={onCreate}><Icon name="sparkle" /> Generate with AI</button>
+            </div>
+          </div>
+          {shown && (
+            <div className="wfk-reader">
+              <WorkflowReaderPane
+                key={`${shown.id}:${saves}`}
+                wf={shown}
+                onHistory={() => setModal({ kind: 'history', wf: shown })}
+                onRun={() => setModal({ kind: 'run', wf: shown })}
+                onEdit={() => setModal({ kind: 'edit', wf: shown })}
+                onDelete={() => setModal({ kind: 'delete', wf: shown })}
+                onToggled={reload}
+              />
+            </div>
+          )}
+        </div>
+      )}
+      {modal?.kind === 'run' && <RunModal wf={modal.wf} onClose={close} onStarted={() => setModal({ kind: 'history', wf: modal.wf })} />}
+      {modal?.kind === 'history' && <HistoryModal wf={modal.wf} onClose={close} />}
+      {modal?.kind === 'edit' && <EditModal wf={modal.wf} onClose={close} onSaved={() => { close(); setSaves((n) => n + 1); reload() }} />}
+      {modal?.kind === 'delete' && <DeleteModal wf={modal.wf} onClose={close} onDeleted={() => { close(); reload() }} />}
+      {phase === 'ready' && rows.length === 0 && (
+        <div className="px-[22px] pb-5">
+          <button className="btn ghost" onClick={() => goSettings('ai-config')}><Icon name="gear" /> Configure AI models</button>
+        </div>
+      )}
+    </>
+  )
+}
+
+const INPUT_CLS = 'w-full bg-bg border border-line rounded-[7px] px-2.5 py-2 text-[13px] text-tx outline-none focus:border-accent-line'
+
+function Field({ label, value, onChange, placeholder, textarea, mono, hint, rows = 3 }: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  placeholder?: string
+  textarea?: boolean
+  mono?: boolean
+  hint?: string
+  rows?: number
+}) {
+  const cls = `${INPUT_CLS}${mono ? ' font-mono' : ''}`
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-[11px] uppercase tracking-[0.06em] text-tx-3">{label}</span>
+      {textarea ? (
+        // resize-y + max-w-full: grow vertically only, never wider than the modal
+        <textarea className={`${cls} resize-y max-w-full`} rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      ) : (
+        <input className={cls} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      )}
+      {hint && <span className="text-[11px] text-tx-3">{hint}</span>}
+    </label>
+  )
+}
+
+/** uses the console's .drop-menu, not the native datalist chrome */
+function ComboField({ label, value, onChange, placeholder, options, hint }: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  placeholder?: string
+  options: { id: string; label?: string }[]
+  hint?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDoc = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', onDoc)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey) }
+  }, [open])
+
+  const q = value.trim().toLowerCase()
+  const filtered = options
+    .filter((o) => !q || o.id.toLowerCase().includes(q) || (o.label || '').toLowerCase().includes(q))
+    .slice(0, 50)
+
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-[11px] uppercase tracking-[0.06em] text-tx-3">{label}</span>
+      <div className="drop field-drop" ref={ref}>
+        <input
+          className={`${INPUT_CLS} font-mono`}
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => { onChange(e.target.value); setOpen(true) }}
+          onFocus={() => setOpen(true)}
+        />
+        {open && filtered.length > 0 && (
+          <div className="drop-menu field-menu" role="listbox">
+            {filtered.map((o) => (
+              <button key={o.id} type="button" role="option" aria-selected={o.id === value} className={o.id === value ? 'sel' : ''} onMouseDown={(e) => { e.preventDefault(); onChange(o.id); setOpen(false) }}>
+                <span className="font-mono">{o.id}</span>{o.label ? <span className="text-tx-3"> · {o.label}</span> : null}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {hint && <span className="text-[11px] text-tx-3">{hint}</span>}
+    </label>
+  )
+}
+
+/** Confirms the run reached the server, then hands off to History rather than
+ *  becoming a second live view of it. */
+function StartedRun({ runId, onView, onClose }: { runId: string; onView: () => void; onClose: () => void }) {
+  const { detail, load } = useRunDetail(runId, true, 'running')
+  useEffect(() => { void load() }, [load])
+
+  return (
+    <div className="flex flex-col items-center gap-3.5 text-center">
+      <div className="w-11 h-11 rounded-full grid place-items-center bg-ok-dim" style={{ color: 'var(--ok)' }}>
+        <Icon name="check" size={22} />
+      </div>
+      <p className="text-[14.5px] font-semibold">Started</p>
+      <p className="text-[12.5px] text-tx-3 leading-[1.5] max-w-[340px]">
+        It runs on the server whether this stays open or not. Everything from here — beliefs, evidence, cost and
+        any checkpoint it raises — lives in History.
+      </p>
+      <span className="mono text-[11.5px] text-tx-3 bg-bg-2 border border-line rounded-md px-2.5 py-1">{runId.slice(0, 8)}</span>
+      <StartedPreview detail={detail} />
+      <div className="flex gap-2.5 w-full pt-1">
+        <button className="btn ghost flex-1 justify-center" onClick={onClose}>Close</button>
+        <button className="btn primary flex-1 justify-center" onClick={onView}>View in History <Icon name="chevR" size={14} /></button>
+      </div>
+    </div>
+  )
+}
+
+/** The first seconds of the run, so Started is a fact about the ledger and not
+ *  just about the POST — a hunt raises its approval checkpoint immediately. */
+function StartedPreview({ detail }: { detail: WfRunDetail | null }) {
+  if (detail === null) {
+    return <div className="muted text-[12px] w-full text-left px-3 py-2.5 rounded-[9px] border border-line-soft bg-bg">Waiting for the run to open its ledger…</div>
+  }
+  const hunt = detail.hunt ?? null
+  const open = hunt?.open_checkpoint ?? null
+  return (
+    <div className="w-full text-left rounded-[9px] border border-line-soft bg-bg px-3 py-2.5">
+      <div className="text-[11.5px] font-semibold flex items-center gap-1.5" style={{ color: runStatusColor(detail.status) }}>
+        <span className="w-1.5 h-1.5 rounded-full bg-current" />{detail.status}
+      </div>
+      {open === null && (
+        <div className="text-[12px] text-tx-3 leading-[1.5] mt-1.5">
+          {hunt ? `Iteration ${hunt.iteration} · ${hunt.evidence_count} piece(s) of evidence` : 'No checkpoint raised.'}
+        </div>
+      )}
+      {hunt !== null && <OpenCheckpoint hunt={hunt} />}
+    </div>
+  )
+}
+
+/** Pre-run facts: what a hunt costs at most, and what this deployment cannot answer. */
+interface WfLimits {
+  capabilities?: { bound: string[]; unbound: string[] }
+  budgets?: { max_iterations: number; max_cost_usd: number }
+  /** set when a phase's agent is turned off: the server will refuse the run. */
+  roles_note?: string | null
+  /** exact, zero or unknown — how confidently the model's rate resolved. */
+  pricing?: { model: string; source: string }
+}
+
+/** The ceiling, not an estimate: per-call cost varies several-fold as the transcript
+ *  grows, so a per-turn figure would be invented precision. */
+function turnsHint(asked: string, cost: string, limits: WfLimits | null): string {
+  const turns = asked.trim() === '' ? limits?.budgets?.max_iterations : Number(asked)
+  const cap = cost.trim() === '' ? limits?.budgets?.max_cost_usd : Number(cost)
+  const where = cap === undefined || !Number.isFinite(cap) ? '' : ` It stops at $${cap.toFixed(2)} whatever happens.`
+  if (turns === undefined) return 'Turns the hunt may take before it stops and reports.'
+  return `${turns} turn(s): each is a lead decision, the workers it dispatches and the pass that argues against them.${where}`
+}
+
+/** What the run will not be able to look at, said before it costs anything.
+ *  The same fact reaches the journal only once the run is over. */
+function Blindness({ unbound, investigation = false }: { unbound: string[]; investigation?: boolean }) {
+  if (unbound.length === 0) return null
+  const blind = unbound.includes('telemetry_search')
+  const noun = investigation ? 'investigation' : 'hunt'
+  return (
+    <div className="text-[12.5px] leading-[1.5]" style={{ color: 'var(--high)' }}>
+      No tool here answers {unbound.join(', ')}.{' '}
+      {blind
+        ? investigation
+          ? 'Without telemetry_search the investigation can read findings and indicators but not the SIEM, and will record the gap.'
+          : 'Without telemetry_search the hunt cannot query a SIEM, so it can corroborate nothing and will report that nothing was proven — a fact about this deployment, not about your estate.'
+        : `The roles that need it will run without it, and the ${noun} will record the gap.`}
+    </div>
+  )
+}
+
+/** One belief per line — the same split the server does, so a pasted paragraph
+ *  with hard wraps is shown as the beliefs it would really become. */
+function parsedHypotheses(text: string): string[] {
+  return text.split('\n').map((line) => line.trim()).filter((line) => line !== '')
+}
+
+/** The two fragment shapes that turn up: a lead-in ending in a colon, and a
+ *  wrapped line that does not start a sentence. */
+function looksUnfinished(line: string): boolean {
+  return line.endsWith(':') || /^[a-z]/.test(line)
+}
+
+/** The ten kinds a key can carry, held to the hunt's own closed set by the spec
+ *  loader, which refuses anything else rather than coercing it. Spelled here so
+ *  the operator is told before submitting, and ratcheted against
+ *  `plugins/hunt/types.ts` by `test_recall_contract_agrees` — a list that
+ *  drifts tells them a key is fine that no reader will ever query. */
+const ENTITY_TYPES = ['ip', 'domain', 'host', 'url', 'email', 'hash', 'arn', 'aws_key', 'user', 'process']
+
+/** `type:value`, comma separated — the form the hunt already writes an entity in.
+ *  Split on the first colon, because a url value carries its own. */
+function parsedSubjects(raw: string): { keys: string[]; bad: string[] } {
+  const keys: string[] = []
+  const bad: string[] = []
+  for (const piece of raw.split(',').map((one) => one.trim()).filter((one) => one !== '')) {
+    const at = piece.indexOf(':')
+    const kind = at < 1 ? '' : piece.slice(0, at).trim().toLowerCase()
+    const value = at < 1 ? '' : piece.slice(at + 1).trim()
+    if (value !== '' && ENTITY_TYPES.includes(kind)) keys.push(`${kind}:${value}`)
+    else bad.push(piece)
+  }
+  return { keys, bad }
+}
+
+/** What each belief is about, keyed by the belief itself. Editing a statement drops
+ *  its subjects, which is the honest outcome: they were about the older claim. */
+function subjectsAsked(text: string, held: Record<string, string>): Record<string, string[]> {
+  const asked: Record<string, string[]> = {}
+  for (const belief of parsedHypotheses(text)) {
+    const { keys } = parsedSubjects(held[belief] ?? '')
+    if (keys.length > 0) asked[belief] = keys
+  }
+  return asked
+}
+
+function malformedSubjects(text: string, held: Record<string, string>): string[] {
+  return parsedHypotheses(text).flatMap((belief) => parsedSubjects(held[belief] ?? '').bad)
+}
+
+function HypothesisPreview({
+  text,
+  subjects,
+  onSubject,
+}: {
+  text: string
+  subjects: Record<string, string>
+  onSubject: (belief: string, raw: string) => void
+}) {
+  const beliefs = parsedHypotheses(text)
+  if (beliefs.length === 0) return null
+  const suspect = beliefs.filter(looksUnfinished).length
+
+  return (
+    <div className="hyp-preview">
+      <div className="hyp-preview-head">
+        This puts <b>{beliefs.length}</b> belief{beliefs.length === 1 ? '' : 's'} on the board, plus the benign
+        account as the claim to beat.
+      </div>
+      <ol className="hyp-preview-list">
+        {beliefs.map((belief, at) => {
+          const raw = subjects[belief] ?? ''
+          const { bad } = parsedSubjects(raw)
+          return (
+            <li key={at} className={looksUnfinished(belief) ? 'suspect' : undefined}>
+              <span className="hyp-preview-n">H{at + 1}</span>
+              <span className="hyp-preview-belief">
+                <span>{belief}</span>
+                <input
+                  className={bad.length > 0 ? 'hyp-preview-subject bad' : 'hyp-preview-subject'}
+                  value={raw}
+                  onChange={(e) => onSubject(belief, e.target.value)}
+                  placeholder="About — host:dev-830, ip:45.77.53.176"
+                  aria-label={`What H${at + 1} is about`}
+                />
+                {bad.length > 0 && (
+                  <span className="hyp-preview-bad">
+                    {bad.join(', ')} — each subject is type:value, where type is one of {ENTITY_TYPES.join(', ')}.
+                  </span>
+                )}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+      {suspect > 0 && (
+        <div className="hyp-preview-warn">
+          {suspect === 1 ? 'One line reads' : `${suspect} lines read`} as a fragment rather than a claim — a
+          wrapped sentence, or a lead-in. One belief per line: join the wrapped ones up, and drop anything that
+          is not a claim the hunt can argue against.
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** An unpriced model cannot be held to a cost ceiling, so the hunt stops a few
+ *  calls in. Said here, before the spend, rather than after it. */
+function Unpriced({ pricing }: { pricing?: { model: string; source: string } }) {
+  if (pricing === undefined || pricing.source !== 'unknown') return null
+  return (
+    <div className="text-[12.5px] leading-[1.5]" style={{ color: 'var(--high)' }}>
+      Nothing here can price {pricing.model}, so the hunt cannot hold itself to a cost
+      ceiling and will stop after its first few calls rather than run uncosted. Set a rate
+      for it, or pick a model that has one, before starting.
+    </div>
+  )
+}
+
+/** What `/workflows/threat-hunt/coverage` answers. `in_flight` rows arrive on
+ *  `running`, `concluded` rows plus a `proposal` on `concluded`, only the
+ *  `proposal` on `uncovered`. The proposal is an execute body as-is. */
+interface HuntProposal {
+  hypothesis: string
+  hypothesis_subjects: Record<string, string[]>
+  approve_hypotheses?: boolean
+}
+interface InFlightRow {
+  run_id: string
+  status: string
+  matched_keys: string[]
+  matched_techniques: string[]
+}
+interface ConcludedRow {
+  statement: string
+  outcome: string
+  concluded_at: string | null
+  origin_run_id: string | null
+  matched_keys: string[]
+  matched_techniques: string[]
+}
+interface HuntCoverage {
+  status: 'running' | 'concluded' | 'uncovered'
+  keys: string[]
+  techniques: string[]
+  matched_keys: string[]
+  unmatched_keys: string[]
+  matched_techniques: string[]
+  unmatched_techniques: string[]
+  in_flight?: InFlightRow[]
+  concluded?: ConcludedRow[]
+  proposal?: HuntProposal
+}
+
+/** Matched and unmatched keys/T-IDs side by side, so a report only half
+ *  covered reads as half covered rather than as covered. */
+function CoverageSplit({ answer }: { answer: HuntCoverage }) {
+  const rows: [string, string[]][] = [
+    ['Matched', [...answer.matched_keys, ...answer.matched_techniques]],
+    ['Unmatched', [...answer.unmatched_keys, ...answer.unmatched_techniques]],
+  ]
+  return (
+    <div className="flex flex-col gap-1 text-[12px] leading-[1.5]">
+      {rows.map(([label, list]) => (
+        <div key={label}>
+          <span className="text-tx-3">{label}: </span>
+          <span className="font-mono">{list.length > 0 ? list.join(', ') : '—'}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** The `?run=` deep link WorkflowsScreen already honours; following it swaps the
+ *  catalog, and this modal with it, for the run. */
+function RunLink({ runId }: { runId: string }) {
+  return (
+    <Link to={{ search: `?run=${encodeURIComponent(runId)}` }} className="font-mono underline">
+      {runId.slice(0, 8)}
+    </Link>
+  )
+}
+
+/** Report in, one of three answers out. Owns only the report text and the answer:
+ *  the hypothesis, subjects and approve state stay in RunModal, which is why the
+ *  two prefill actions hand a proposal back up rather than posting anything. Errors
+ *  land in the modal's one error slot, and only the existing Run button executes. */
+function CoveragePanel({ entityKeys, onError, onProposal }: {
+  entityKeys: string[]
+  onError: (msg: string | null) => void
+  onProposal: (p: HuntProposal) => void
+}) {
+  const [report, setReport] = useState('')
+  const [answer, setAnswer] = useState<HuntCoverage | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [extended, setExtended] = useState<Record<string, 'sending' | 'sent'>>({})
+
+  const canCheck = !checking && (report.trim() !== '' || entityKeys.length > 0)
+  // A check can run on typed subjects alone, but an extend with nothing to say is no directive.
+  const canExtend = report.trim() !== ''
+
+  const check = async () => {
+    setChecking(true)
+    onError(null)
+    try {
+      const res = await workflowApi.checkCoverage({
+        ...(report.trim() && { report: report.trim() }),
+        ...(entityKeys.length > 0 && { entity_keys: entityKeys }),
+      })
+      setAnswer(res.data as HuntCoverage)
+      setExtended({})
+    } catch (e) {
+      onError(errMsg(e))
+      setAnswer(null) // the old answer was about a different report
+    }
+    setChecking(false)
+  }
+
+  // One directive of kind extend, carrying the report text, against the run that already covers it.
+  const extend = (runId: string) => {
+    setExtended((held) => ({ ...held, [runId]: 'sending' }))
+    workflowApi.steer(runId, 'extend', report.trim())
+      .then(() => setExtended((held) => ({ ...held, [runId]: 'sent' })))
+      .catch((e) => {
+        onError(errMsg(e))
+        setExtended((held) => { const next = { ...held }; delete next[runId]; return next })
+      })
+  }
+
+  const verdict = (a: HuntCoverage) => {
+    switch (a.status) {
+      case 'running':
+        return (
+          <>
+            <div className="text-[12.5px] leading-[1.5]">Already being hunted. Extend a run with this report rather than starting another.</div>
+            <ul className="flex flex-col gap-1.5 text-[12px] leading-[1.5]" aria-label="In-flight hunts">
+              {(a.in_flight ?? []).map((row) => {
+                const state = extended[row.run_id]
+                return (
+                  <li key={row.run_id} className="flex items-center gap-2 flex-wrap">
+                    <RunLink runId={row.run_id} />
+                    <span className="text-tx-3">{row.status}</span>
+                    <span className="font-mono text-tx-3">{[...row.matched_keys, ...row.matched_techniques].join(', ')}</span>
+                    <button
+                      className="btn ghost"
+                      disabled={!canExtend || state !== undefined}
+                      title={canExtend ? undefined : 'Paste the report to extend with'}
+                      aria-label={`Extend ${row.run_id.slice(0, 8)}`}
+                      onClick={() => extend(row.run_id)}
+                    >
+                      {state === 'sent' ? 'Extended' : state === 'sending' ? 'Extending…' : 'Extend'}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
+        )
+      case 'concluded':
+        return (
+          <>
+            <div className="text-[12.5px] leading-[1.5]">Hunted before. Reopen puts the proposal in the form below; Run starts it.</div>
+            <ul className="flex flex-col gap-1.5 text-[12px] leading-[1.5]" aria-label="Concluded verdicts">
+              {(a.concluded ?? []).map((row, at) => (
+                <li key={at} className="flex items-center gap-2 flex-wrap">
+                  {row.origin_run_id ? <RunLink runId={row.origin_run_id} /> : null}
+                  <span>{row.statement}</span>
+                  <span className="text-tx-3">{row.outcome} · {fmtStarted(row.concluded_at)}</span>
+                </li>
+              ))}
+            </ul>
+            {a.proposal && (
+              <div><button className="btn ghost" onClick={() => onProposal(a.proposal as HuntProposal)}>Reopen</button></div>
+            )}
+          </>
+        )
+      case 'uncovered':
+        return (
+          <>
+            <div className="text-[12.5px] leading-[1.5]">Nobody has hunted this. Use proposal fills the form below; Run starts it.</div>
+            {a.proposal && (
+              <div><button className="btn ghost" onClick={() => onProposal(a.proposal as HuntProposal)}>Use proposal</button></div>
+            )}
+          </>
+        )
+      default: {
+        const never: never = a.status
+        return never
+      }
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2.5 p-3 rounded border border-line">
+      <Field
+        label="Report"
+        value={report}
+        onChange={setReport}
+        placeholder="Paste a threat report — STIX JSON or text with indicators and T-IDs…"
+        textarea
+        hint="Checks whether its indicators are already being hunted, were hunted, or are untouched. Read-only: nothing starts until you press Run."
+      />
+      <div className="flex justify-end">
+        <button className="btn ghost" disabled={!canCheck} style={{ opacity: canCheck ? 1 : 0.5 }} onClick={check}>
+          {checking ? 'Checking…' : 'Check coverage'}
+        </button>
+      </div>
+      {answer && (
+        <div className="flex flex-col gap-2" data-testid="coverage-answer" data-status={answer.status}>
+          <div className="text-[11px] uppercase tracking-[0.06em] text-tx-3">Coverage · {answer.status}</div>
+          <CoverageSplit answer={answer} />
+          {verdict(answer)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Run a workflow — collects a target, starts it on the agent layer, then hands
+    off to History, which reports phases, beliefs and anything the run waits on. */
+export function RunModal({ wf, onStarted, onClose }: { wf: Workflow; onStarted: () => void; onClose: () => void }) {
+  const [findingId, setFindingId] = useState('')
+  const [caseId, setCaseId] = useState('')
+  const [context, setContext] = useState('')
+  const [hypothesis, setHypothesis] = useState('')
+  const [subjects, setSubjects] = useState<Record<string, string>>({})
+  const [approve, setApprove] = useState(false)
+  const [iterations, setIterations] = useState('')
+  const [maxCost, setMaxCost] = useState('')
+  const [starting, setStarting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [startedId, setStartedId] = useState<string | null>(null) // watched in place, rather than closing
+  const [limits, setLimits] = useState<WfLimits | null>(null)
+  const [findingOpts, setFindingOpts] = useState<{ id: string; label: string }[]>([])
+  const [caseOpts, setCaseOpts] = useState<{ id: string; label: string }[]>([])
+
+  useEffect(() => {
+    let cancelled = false
+    findingsApi.getAll({ limit: 50 }).then((r) => {
+      if (cancelled) return
+      const list = (r.data?.findings || []) as { finding_id: string; title?: string; severity?: string }[]
+      setFindingOpts(list.map((f) => ({ id: f.finding_id, label: [f.severity, f.title].filter(Boolean).join(' · ') })))
+    }).catch(() => {})
+    casesApi.getAll().then((r) => {
+      if (cancelled) return
+      setCaseOpts(
+        r.data.cases
+          .filter((c): c is typeof c & { case_id: string } => Boolean(c.case_id))
+          .map((c) => ({ id: c.case_id, label: c.title || '' })),
+      )
+    }).catch(() => {})
+    workflowApi.preflight(wf.id).then((r) => {
+      if (!cancelled) setLimits(r.data as WfLimits)
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [wf.id])
+
+  // The backend's own answer, not a list of kinds held here. A hunt-like kind gets
+  // the ceilings and the unbound-tool warning. Everything else, root-cause included,
+  // gets the finding, case, and context dialog.
+  const isHuntLike = wf.huntLike
+  const isInvestigate = wf.runKind === 'investigate'
+  const turns = Number(iterations)
+  const turnsBad = iterations.trim() !== '' && (!Number.isInteger(turns) || turns < 1 || turns > 40)
+  const cost = Number(maxCost)
+  const costBad = maxCost.trim() !== '' && (!Number.isFinite(cost) || cost <= 0 || cost > 100)
+
+  const params = {
+    ...(findingId.trim() && { finding_id: findingId.trim() }),
+    ...(caseId.trim() && { case_id: caseId.trim() }),
+    ...(context.trim() && { context: context.trim() }),
+    ...(hypothesis.trim() && { hypothesis: hypothesis.trim() }),
+  }
+  const asked = subjectsAsked(hypothesis, subjects)
+  const malformed = malformedSubjects(hypothesis, subjects)
+  // A turn count says how long to run, never what to run on, so it is not a target.
+  const withTurns = {
+    ...params,
+    ...(isHuntLike && Object.keys(asked).length > 0 && { hypothesis_subjects: asked }),
+    ...(isHuntLike && !turnsBad && iterations.trim() && { iterations: turns }),
+    ...(isHuntLike && !costBad && maxCost.trim() && { max_cost_usd: cost }),
+    ...(isHuntLike && approve && { approve_hypotheses: true }),
+  }
+  // Checked on Run, not per keystroke: a button dead through a sentence reads as an argument.
+  const needsHypothesis = isHuntLike && hypothesis.trim() === ''
+  const canRun = Object.keys(params).length > 0 && !turnsBad && !costBad && !starting
+
+  // The proposal is an execute body already; it lands in the same three fields the
+  // operator would have typed, so Run sends it through the same withTurns build.
+  const takeProposal = (p: HuntProposal) => {
+    setHypothesis(p.hypothesis)
+    setSubjects(Object.fromEntries(Object.entries(p.hypothesis_subjects).map(([line, keys]) => [line, keys.join(', ')])))
+    setApprove(p.approve_hypotheses === true)
+  }
+
+  const run = async () => {
+    if (needsHypothesis) {
+      setError('This run tests a claim you state. Put at least one in Hypothesis — the benign account is added for you.')
+      return
+    }
+    // Refused rather than dropped: a subject that does not reach the run is a
+    // verdict nobody can recall later, and silence about it is the worst outcome.
+    if (malformed.length > 0) {
+      setError(`Not an entity key: ${malformed.join(', ')}. Each subject is type:value — host:dev-830, ip:45.77.53.176.`)
+      return
+    }
+    setStarting(true)
+    setError(null)
+    try {
+      const res = await workflowApi.execute(wf.id, withTurns)
+      const started = (res.data as { run_id?: string })?.run_id ?? null
+      setStarting(false)
+      if (started === null) onStarted() // nothing to confirm or link to
+      else setStartedId(started)
+    } catch (e) {
+      setError(errMsg(e))
+      setStarting(false)
+    }
+  }
+
+  if (startedId !== null) {
+    return (
+      <Popup open onClose={onClose} title={`Run · ${wf.name}`}>
+        <StartedRun runId={startedId} onView={onStarted} onClose={onClose} />
+      </Popup>
+    )
+  }
+
+  return (
+    <Popup open onClose={onClose} title={`Run · ${wf.name}`}>
+      <div className="flex flex-col gap-3.5">
+        <p className="text-[12.5px] text-tx-3 leading-[1.5]">Provide at least one target, then start the run — the agents work it on the server and History reports where it got to. A finding or case gives the run something to work from, and the report comes back onto the case you pick. A run that tests beliefs takes what you state: each line of Hypothesis goes on the board as its own, and the benign explanation goes up beside them as the claim to beat.</p>
+        {error && <div className="text-[12.5px] leading-[1.5]" style={{ color: 'var(--crit)' }}>{error}</div>}
+        {isHuntLike && limits?.roles_note && (
+          <div className="text-[12.5px] leading-[1.5]" style={{ color: 'var(--high)' }}>{limits.roles_note}</div>
+        )}
+        {isHuntLike && <Unpriced pricing={limits?.pricing} />}
+        {(isHuntLike || isInvestigate) && (
+          <Blindness unbound={limits?.capabilities?.unbound ?? []} investigation={isInvestigate} />
+        )}
+        <ComboField label="Finding ID" value={findingId} onChange={setFindingId} placeholder="f-20260614-3b5c585e" options={findingOpts} hint={findingOpts.length ? `${findingOpts.length} recent findings — start typing to filter.` : undefined} />
+        <ComboField label="Case ID" value={caseId} onChange={setCaseId} placeholder="case-2026-0142" options={caseOpts} />
+        <Field label="Context" value={context} onChange={setContext} placeholder="Active ransomware on HOST-42…" textarea />
+        {isHuntLike && (
+          <CoveragePanel entityKeys={Object.values(asked).flat()} onError={setError} onProposal={takeProposal} />
+        )}
+        <Field
+          label="Hypothesis"
+          value={hypothesis}
+          onChange={setHypothesis}
+          placeholder="Credentials taken from HOST-42 were reused on another host…"
+          textarea
+          hint={isHuntLike
+            ? 'One belief per line, each a claim the run can argue against. The benign account is added for you as the claim to beat. Say what each one is about below, so its verdict can be found again by that host or address.'
+            : undefined}
+        />
+        {isHuntLike && (
+          <HypothesisPreview
+            text={hypothesis}
+            subjects={subjects}
+            onSubject={(belief, raw) => setSubjects((held) => ({ ...held, [belief]: raw }))}
+          />
+        )}
+        {isHuntLike && (
+          <Field
+            label="Iterations"
+            value={iterations}
+            onChange={setIterations}
+            placeholder={String(limits?.budgets?.max_iterations ?? 8)}
+            hint={turnsBad ? 'A whole number of turns between 1 and 40.' : turnsHint(iterations, maxCost, limits)}
+          />
+        )}
+        {isHuntLike && (
+          <Field
+            label="Cost ceiling"
+            value={maxCost}
+            onChange={setMaxCost}
+            placeholder={(limits?.budgets?.max_cost_usd ?? 15).toFixed(2)}
+            hint={costBad
+              ? 'A dollar amount above 0 and no more than 100.'
+              : 'Dollars this run may spend before it stops and reports on what it has. The turn count above is the other ceiling; whichever it reaches first ends the run.'}
+          />
+        )}
+        {isHuntLike && (
+          <label className="flex items-start gap-2 text-[12.5px] leading-[1.5] text-tx-2 cursor-pointer">
+            <input type="checkbox" className="mt-0.5" checked={approve} onChange={(e) => setApprove(e.target.checked)} />
+            <span>
+              Ask me before it starts. The run puts its board up and waits for approval in
+              History rather than approving itself — which is what a run with nobody watching
+              has to do, and why nothing asked you last time.
+            </span>
+          </label>
+        )}
+        <div className="flex justify-end gap-2.5 pt-1">
+          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn primary" disabled={!canRun} onClick={run}>
+            <Icon name="play" /> {starting ? 'Starting…' : 'Run workflow'}
+          </button>
+        </div>
+      </div>
+    </Popup>
+  )
+}
+
+/** A secondary badge for the terminals the three-value status folds together.
+ *  completed and failed already say what they are. */
+const OUTCOME_BADGE: Record<string, string> = {
+  budget_exhausted: 'stopped at budget',
+  abandoned: 'abandoned',
+  aborted: 'aborted',
+}
+
+function OutcomeBadge({ outcome, reason }: { outcome?: string | null; reason?: string | null }) {
+  const label = outcome ? OUTCOME_BADGE[outcome] : undefined
+  if (!label) return null
+  return (
+    <span className="status ml-2" style={{ background: 'transparent', color: 'var(--tx-2)', border: '1px solid var(--line)' }} title={reason || undefined}>{label}</span>
+  )
+}
+
+function fmtStarted(iso?: string | null): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString()
+}
+
+export function HistoryModal({ wf, onClose }: { wf: Workflow; onClose: () => void }) {
+  const [runs, setRuns] = useState<WfRun[]>([])
+  const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(() => {
+    let cancelled = false
+    setPhase('loading')
+    setError(null)
+    workflowApi
+      .listRuns(wf.id, { limit: 50 })
+      .then((res) => {
+        if (cancelled) return
+        setRuns((res.data?.runs || []) as WfRun[])
+        setPhase('ready')
+      })
+      .catch((e) => {
+        if (cancelled) return
+        setError(errMsg(e))
+        setPhase('error')
+      })
+    return () => { cancelled = true }
+  }, [wf.id])
+
+  useEffect(() => load(), [load])
+
+  return (
+    <Popup open onClose={onClose} title={`History · ${wf.name}`} width="min(1400px, 94vw)">
+      {phase === 'loading' && <EmptyState loading compact icon="clock" title="Loading run history…" />}
+      {phase === 'error' && <EmptyState error compact icon="alert" title="Couldn’t load history" body={error} primary={{ label: 'Retry', onClick: load, icon: 'refresh' }} />}
+      {phase === 'ready' && runs.length === 0 && <EmptyState compact icon="clock" title="No runs yet" body="Run this workflow to capture execution history, duration, trigger, and cost." />}
+      {phase === 'ready' && runs.length > 0 && (
+        <div className="table-wrap">
+          <table className="tbl">
+            <thead><tr><th /><th>Status</th><th>Started</th><th>Duration</th><th>Trigger</th><th>Cost</th><th /></tr></thead>
+            <tbody>
+              {runs.map((r) => <RunRow key={r.run_id} run={r} onRemoved={load} onWatch={onClose} />)}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Popup>
+  )
+}
+
+/** One step of a root-cause trace as last written. A name on a step that is not
+ *  proven arrives already as [unlinked]. */
+interface RootCauseStep {
+  step_id: string
+  event: string
+  who: string
+  at: string
+  link: string
+  artifact: string
+  cause_id: string | null
+  origin: boolean
+  link_status: string
+  origin_status: string
+  proven: boolean
+}
+interface RootCauseSearch {
+  tool: string
+  args: string
+  rows: number
+  failed: boolean
+}
+/** A root-cause run's projection. `recent_searches` is capped; `searches` is the total. */
+interface RootCauseView {
+  run_kind: 'root_cause'
+  status: string
+  cost_usd: number | null
+  max_cost_usd: number | null
+  steps: RootCauseStep[]
+  proven: number
+  notices: string[]
+  searches: number
+  recent_searches: RootCauseSearch[]
+  /** Why it ended, in the run's words: the verdict line's headline. */
+  reason: string | null
+  /** Present only for a v3 run that produced a section worth a tab. */
+  v3: RootCauseV3 | null
+}
+
+interface V3Query { ref: string; purpose: string; query: string; rows: number | null; error: string | null }
+interface V3Move { n: number; move: string; targetId: string; reason: string; queries: V3Query[] }
+interface V3Account {
+  alert: { id: string; title: string; observedAt: string } | null
+  disposition: string
+  exit: string | null
+  rootCause: { id: string; label: string; justification: string } | null
+  conclusion: string | null
+  accounts: { name: string; role: string; usedBy: string[]; seenAs: string[] }[]
+}
+interface V3Evidence { polarity: string; strength: string; source: string; summary: string; turn: number | null; refs: string[] }
+interface V3ChainEvent {
+  id: string
+  label: string
+  status: string
+  confidence: number | null
+  domain: string
+  observedAt: string
+  isRoot: boolean
+  rootJustification: string
+  legitimate: boolean
+  boundary: { origin: string; targetDomain: string; reason: string } | null
+  tie: { confidence: number | null; inferred: boolean; disputed: boolean } | null
+  together: { id: string; label: string; status: string; confidence: number | null }[]
+  evidence: V3Evidence[]
+}
+interface V3Chain { score: number | null; events: V3ChainEvent[]; alternatives: { nodeIds: string[]; score: number | null }[] }
+interface V3Timeline {
+  events: { id: string; label: string; observedAt: string; onChain: boolean; ranAs: string[]; operatedBy: string[] }[]
+  impersonation: { nodeId: string; summary: string }[]
+  exonerated: { actor: string; nodeId: string; label: string }[]
+}
+interface V3Finding { id: string; label: string; status: string; confidence: number | null; domain: string; observedAt: string; lastEvidence: string }
+interface V3Targeted { id: string; sourcetype: string; found: boolean; result: string; refs: string[] }
+interface V3Question { kind: string; id: string; text: string }
+interface RootCauseV3 {
+  account: V3Account | null
+  chain: V3Chain | null
+  timeline: V3Timeline | null
+  otherFindings: V3Finding[] | null
+  targeted: V3Targeted[] | null
+  openQuestions: V3Question[] | null
+  moves: V3Move[] | null
+  report: string | null
+}
+
+const asRec = (v: unknown): Record<string, unknown> | null =>
+  (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null)
+const asStr = (v: unknown): string => (typeof v === 'string' ? v : '')
+const asNum = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+const asStrs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x !== '') : [])
+
+function accountOf(v: unknown): V3Account | null {
+  const o = asRec(v)
+  if (!o) return null
+  const alert = asRec(o.alert)
+  const root = asRec(o.root_cause)
+  const conclusion = asRec(o.conclusion)
+  const accounts = Array.isArray(o.accounts) ? o.accounts.flatMap((raw) => {
+    const a = asRec(raw)
+    if (!a || typeof a.name !== 'string' || a.name === '') return []
+    return [{ name: a.name, role: asStr(a.role), usedBy: asStrs(a.usedBy), seenAs: asStrs(a.seenAs) }]
+  }) : []
+  return {
+    alert: alert && typeof alert.title === 'string'
+      ? { id: asStr(alert.id), title: alert.title, observedAt: asStr(alert.observedAt) }
+      : null,
+    disposition: asStr(o.disposition),
+    exit: typeof o.exit === 'string' && o.exit ? o.exit : null,
+    rootCause: root && (typeof root.id === 'string' || typeof root.label === 'string')
+      ? { id: asStr(root.id), label: asStr(root.label), justification: asStr(root.justification) }
+      : null,
+    conclusion: conclusion && typeof conclusion.text === 'string' ? conclusion.text : null,
+    accounts,
+  }
+}
+
+function evidenceOf(v: unknown): V3Evidence[] {
+  if (!Array.isArray(v)) return []
+  return v.flatMap((raw) => {
+    const e = asRec(raw)
+    if (!e) return []
+    return [{
+      polarity: asStr(e.polarity), strength: asStr(e.strength), source: asStr(e.source),
+      summary: asStr(e.summary), turn: asNum(e.turn), refs: asStrs(e.refs),
+    }]
+  })
+}
+
+function chainOf(v: unknown): V3Chain | null {
+  const o = asRec(v)
+  if (!o || !Array.isArray(o.events)) return null
+  const events = o.events.flatMap((raw): V3ChainEvent[] => {
+    const e = asRec(raw)
+    if (!e || typeof e.id !== 'string' || e.id === '') return []
+    const boundary = asRec(e.boundary)
+    const tie = asRec(e.tie)
+    const together = Array.isArray(e.together) ? e.together.flatMap((item) => {
+      const t = asRec(item)
+      if (!t || typeof t.id !== 'string') return []
+      return [{ id: t.id, label: asStr(t.label), status: asStr(t.status), confidence: asNum(t.confidence) }]
+    }) : []
+    return [{
+      id: e.id, label: asStr(e.label), status: asStr(e.status), confidence: asNum(e.confidence),
+      domain: asStr(e.domain), observedAt: asStr(e.observedAt), isRoot: e.isRoot === true,
+      rootJustification: asStr(e.rootJustification), legitimate: e.legitimate === true,
+      boundary: boundary ? { origin: asStr(boundary.originNodeId), targetDomain: asStr(boundary.targetDomain), reason: asStr(boundary.reason) } : null,
+      tie: tie ? { confidence: asNum(tie.confidence), inferred: tie.inferred === true, disputed: tie.disputed === true } : null,
+      together, evidence: evidenceOf(e.evidence),
+    }]
+  })
+  const alternatives = Array.isArray(o.alternatives) ? o.alternatives.flatMap((raw) => {
+    const a = asRec(raw)
+    if (!a) return []
+    return [{ nodeIds: asStrs(a.nodeIds), score: asNum(a.score) }]
+  }) : []
+  return { score: asNum(o.score), events, alternatives }
+}
+
+function timelineOf(v: unknown): V3Timeline | null {
+  const o = asRec(v)
+  if (!o) return null
+  const events = Array.isArray(o.events) ? o.events.flatMap((raw) => {
+    const e = asRec(raw)
+    if (!e || typeof e.id !== 'string' || e.id === '') return []
+    return [{ id: e.id, label: asStr(e.label), observedAt: asStr(e.observedAt), onChain: e.onChain === true, ranAs: asStrs(e.ranAs), operatedBy: asStrs(e.operatedBy) }]
+  }) : []
+  const impersonation = Array.isArray(o.impersonation) ? o.impersonation.flatMap((raw) => {
+    const e = asRec(raw)
+    if (!e) return []
+    return [{ nodeId: asStr(e.nodeId), summary: asStr(e.summary) }]
+  }) : []
+  const exonerated = Array.isArray(o.exonerated) ? o.exonerated.flatMap((raw) => {
+    const e = asRec(raw)
+    if (!e) return []
+    return [{ actor: asStr(e.actor), nodeId: asStr(e.nodeId), label: asStr(e.label) }]
+  }) : []
+  return { events, impersonation, exonerated }
+}
+
+function findingsOf(v: unknown): V3Finding[] | null {
+  if (!Array.isArray(v)) return null
+  return v.flatMap((raw) => {
+    const e = asRec(raw)
+    if (!e || typeof e.id !== 'string' || e.id === '') return []
+    return [{ id: e.id, label: asStr(e.label), status: asStr(e.status), confidence: asNum(e.confidence), domain: asStr(e.domain), observedAt: asStr(e.observedAt), lastEvidence: asStr(e.lastEvidence) }]
+  })
+}
+
+function targetedOf(v: unknown): V3Targeted[] | null {
+  if (!Array.isArray(v)) return null
+  return v.flatMap((raw) => {
+    const e = asRec(raw)
+    if (!e) return []
+    return [{ id: asStr(e.id), sourcetype: asStr(e.sourcetype), found: e.found === true, result: asStr(e.result), refs: asStrs(e.refs) }]
+  })
+}
+
+function questionsOf(v: unknown): V3Question[] | null {
+  if (!Array.isArray(v)) return null
+  return v.flatMap((raw) => {
+    const e = asRec(raw)
+    if (!e || typeof e.text !== 'string' || e.text === '') return []
+    return [{ kind: asStr(e.kind), id: asStr(e.id), text: e.text }]
+  })
+}
+
+function movesOf(v: unknown): V3Move[] | null {
+  if (!Array.isArray(v)) return null
+  return v.flatMap((raw) => {
+    const e = asRec(raw)
+    if (!e || typeof e.move !== 'string' || e.move === '') return []
+    const queries = Array.isArray(e.queries) ? e.queries.flatMap((item) => {
+      const q = asRec(item)
+      if (!q) return []
+      return [{ ref: asStr(q.ref), purpose: asStr(q.purpose), query: asStr(q.query), rows: asNum(q.rows), error: typeof q.error === 'string' && q.error ? q.error : null }]
+    }) : []
+    return [{ n: asNum(e.n) ?? 0, move: e.move, targetId: asStr(e.targetId), reason: asStr(e.reason), queries }]
+  })
+}
+
+/** A v3 run's sections, or null when this is a kernel run or none of them can be read.
+ *  One section that is the wrong shape is dropped; the others still tab. */
+function v3Of(raw: Record<string, unknown>): RootCauseV3 | null {
+  if (raw.engine !== 'rootcause-v3') return null
+  const timeline = timelineOf(raw.timeline)
+  const v3: RootCauseV3 = {
+    account: accountOf(raw.account),
+    chain: chainOf(raw.chain),
+    timeline,
+    otherFindings: findingsOf(raw.other_findings),
+    targeted: targetedOf(raw.targeted_searches),
+    openQuestions: questionsOf(raw.open_questions),
+    moves: movesOf(raw.moves),
+    report: typeof raw.report === 'string' && raw.report.trim() ? raw.report : null,
+  }
+  const timelineHas = timeline !== null && (timeline.events.length > 0 || timeline.impersonation.length > 0 || timeline.exonerated.length > 0)
+  const any = v3.account !== null || v3.chain !== null || timelineHas
+    || (v3.otherFindings?.length ?? 0) > 0 || (v3.targeted?.length ?? 0) > 0
+    || (v3.openQuestions?.length ?? 0) > 0 || (v3.moves?.length ?? 0) > 0 || v3.report !== null
+  return any ? v3 : null
+}
+
+function rootCauseOf(projection: unknown): RootCauseView | null {
+  if (typeof projection !== 'object' || projection === null) return null
+  const view = projection as Partial<RootCauseView>
+  if (view.run_kind !== 'root_cause' || !Array.isArray(view.steps)) return null
+  return {
+    run_kind: 'root_cause',
+    status: typeof view.status === 'string' ? view.status : '',
+    cost_usd: typeof view.cost_usd === 'number' ? view.cost_usd : null,
+    max_cost_usd: typeof view.max_cost_usd === 'number' ? view.max_cost_usd : null,
+    steps: view.steps,
+    proven: typeof view.proven === 'number' ? view.proven : 0,
+    notices: Array.isArray(view.notices) ? view.notices : [],
+    searches: typeof view.searches === 'number' ? view.searches : 0,
+    recent_searches: Array.isArray(view.recent_searches) ? view.recent_searches : [],
+    reason: typeof view.reason === 'string' && view.reason ? view.reason : null,
+    v3: v3Of(projection as Record<string, unknown>),
+  }
+}
+
+/** Takes a finished run out of History. Two clicks rather than a browser confirm,
+ *  since the row is one of fifty. A run in flight is ended with cancel, not this. */
+function RemoveRun({ run, onRemoved }: { run: WfRun; onRemoved: () => void }) {
+  const [asked, setAsked] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
+
+  if (IN_FLIGHT.includes(run.status)) return null
+
+  const remove = () => {
+    setBusy(true)
+    setFailed(null)
+    workflowApi
+      .deleteRun(run.run_id)
+      .then(() => onRemoved())
+      .catch((e) => { setFailed(errMsg(e)); setBusy(false); setAsked(false) })
+  }
+
+  if (failed !== null) return <span className="text-[11px]" style={{ color: 'var(--crit)' }} title={failed}>failed</span>
+  if (!asked) {
+    return (
+      <button className="btn ghost icon" title="Remove this run from History" onClick={() => setAsked(true)}>
+        <Icon name="trash" size={13} />
+      </button>
+    )
+  }
+  return (
+    <span className="flex gap-1.5 items-center">
+      <button className="btn ghost text-[11px]" disabled={busy} onClick={remove}>{busy ? 'removing…' : 'remove'}</button>
+      <button className="btn ghost text-[11px]" disabled={busy} onClick={() => setAsked(false)}>keep</button>
+    </span>
+  )
+}
+
+/** A run row that lazily fetches its full detail (getRun) when expanded. */
+function RunRow({ run, onRemoved, onWatch }: { run: WfRun; onRemoved: () => void; onWatch: () => void }) {
+  const [open, setOpen] = useState(false)
+  const { detail, dphase, setDphase, load } = useRunDetail(run.run_id, open, run.status)
+
+  const toggle = () => {
+    const next = !open
+    setOpen(next)
+    if (next && dphase === 'idle') {
+      setDphase('loading')
+      void load()
+    }
+  }
+
+  return (
+    <>
+      <tr className="clickable" onClick={toggle}>
+        <td style={{ width: 24 }}><span className="caret" style={{ transform: open ? 'rotate(90deg)' : 'none' }}><Icon name="chevR" size={13} /></span></td>
+        <td>
+          <span className="status" style={{ background: 'transparent', color: runStatusColor(run.status), border: `1px solid ${runStatusColor(run.status)}55` }}>{run.status}</span>
+          <OutcomeBadge outcome={run.outcome} reason={run.reason} />
+          {run.error && <span className="ml-2" style={{ color: 'var(--crit)' }} title={run.error}>⚠</span>}
+        </td>
+        <td className="muted">{fmtStarted(run.started_at)}</td>
+        <td className="muted">{fmtDuration(run.duration_ms)}</td>
+        <td className="muted">{run.triggered_by || '—'}</td>
+        <td className="muted"><Cost usd={run.total_cost_usd} digits={3} /></td>
+        <td className="tight" onClick={(e) => e.stopPropagation()}>
+          <span className="flex items-center gap-1.5 justify-end">
+            {/* closes History as it navigates; the cell above keeps the row from expanding */}
+            <Link to={{ search: `?run=${encodeURIComponent(run.run_id)}` }} className="btn ghost no-underline" onClick={onWatch}>
+              <Icon name="play" size={13} /> Watch it run
+            </Link>
+            <RemoveRun run={run} onRemoved={onRemoved} />
+          </span>
+        </td>
+      </tr>
+      {open && (
+        <tr className="run-detail-row">
+          <td colSpan={7}>
+            {dphase === 'loading' && <div className="muted" style={{ padding: '10px 4px' }}>Loading run detail…</div>}
+            {dphase === 'error' && <div className="muted" style={{ padding: '10px 4px' }}>Couldn’t load run detail.</div>}
+            {dphase === 'ready' && detail && <RunDetail d={detail} onSteered={load} />}
+          </td>
+        </tr>
+      )}
+    </>
+  )
+}
+
+/** A hunt that hit its own ceiling and waits to be told what to do next. It is not
+ *  a checkpoint and not an ending, so nothing else on the panel reports it. */
+function Parked({ hunt }: { hunt: HuntView }) {
+  if (hunt.status !== 'parked' || hunt.open_checkpoint) return null
+  return (
+    <div className="text-[12.5px] leading-[1.5] mt-2" style={{ color: 'var(--high)' }}>
+      Stopped and waiting: {hunt.reason || 'the hunt reached one of its own ceilings'}. It keeps
+      everything it has found: use <b>Keep going</b> below to let it carry on from here, or
+      conclude to have it write up what it has.
+    </div>
+  )
+}
+
+/** H1, H2 … in board order, so a table of records reads as beliefs rather than
+ *  hashes. The id stays on the element's title, since the ledger and report use it. */
+const HypLabels = createContext<ReadonlyMap<string, string>>(new Map())
+
+function labelsOf(hypotheses: readonly HuntStanding[]): ReadonlyMap<string, string> {
+  return new Map(hypotheses.map((h, at) => [h.hypothesis_id, `H${at + 1}`]))
+}
+
+/** Falls back to the id rather than hiding a reference the board does not hold: a
+ *  link to a hypothesis this projection never carried is worth seeing, not eliding. */
+function Hyp({ id }: { id?: string | null }) {
+  const labels = useContext(HypLabels)
+  if (!id) return <span className="muted">unattributed</span>
+  return <span className="hyp-ref" title={id}>{labels.get(id) ?? id}</span>
+}
+
+/** What the hunt is asking someone to do — the one thing here somebody acts on. */
+function HuntActions({ hunt }: { hunt: HuntView }) {
+  const steps = hunt.narrative?.next_steps ?? []
+  if (steps.length === 0) return null
+  return (
+    <div className="hunt-actions">
+      <div className="hunt-actions-head">What to do now</div>
+      <ol className="hunt-actions-list">
+        {steps.map((step, at) => (
+          <li key={at}>
+            <span className="hunt-actions-n">{at + 1}</span>
+            <span>{step}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+/** Exported for test: the run detail panel is the whole of what a hunt shows an
+ *  operator, and driving the screen down to it would test the History modal instead. */
+export function RunDetail({ d, onSteered }: { d: WfRunDetail; onSteered: () => void }) {
+  const hunt = d.hunt ?? null
+  const trace = hunt === null ? rootCauseOf(d.projection) : null
+  // A hunt already answers its wait through OpenCheckpoint. A phase gate is an
+  // approval row, and only a phase-walking run has one.
+  const phaseGated = hunt === null && (d.phases ?? []).some((p) => p.status === 'pending_approval')
+  return (
+    <div className="run-detail">
+      <RunBar d={d} hunt={hunt} trace={trace} onSteered={onSteered} />
+      {hunt && <OpenCheckpoint hunt={hunt} />}
+      {phaseGated && <PhaseGate runId={d.run_id} onAnswered={onSteered} />}
+      {hunt && <Parked hunt={hunt} />}
+      {hunt?.reason && !IN_FLIGHT.includes(d.status) && (
+        <div className="muted text-[12px] leading-[1.5] mt-2">Why it ended: {hunt.reason}</div>
+      )}
+      {d.error && d.error !== hunt?.reason && (
+        <div className="modal-section">
+          <h4 style={{ color: 'var(--crit)' }}>Error</h4>
+          <pre className="font-mono text-[11.5px] leading-[1.5] whitespace-pre-wrap m-0" style={{ color: 'var(--crit)' }}>{d.error}</pre>
+        </div>
+      )}
+      {trace && <RootCauseTrace trace={trace} />}
+      {hunt ? <HuntTabs d={d} hunt={hunt} onReload={onSteered} /> : (
+        <RunWithoutHunt d={d} inFlight={IN_FLIGHT.includes(d.status)} />
+      )}
+      {IN_FLIGHT.includes(d.status) && <Steer runId={d.run_id} hunt={hunt !== null} onSteered={onSteered} />}
+    </div>
+  )
+}
+
+/** What the run is doing, and Stop. It sits with the status rather than among the
+ *  steering directives, which are only notes the lead reads at its next turn. Under
+ *  it, one line saying what the run concluded. */
+function RunBar({ d, hunt, trace, onSteered }: { d: WfRunDetail; hunt: HuntView | null; trace: RootCauseView | null; onSteered: () => void }) {
+  // The row's total is written only when the run ends; a projection prices it as it goes.
+  const cost = hunt?.cost_usd ?? trace?.cost_usd ?? d.total_cost_usd
+  const budgets = hunt?.budgets
+  const ceiling = budgets?.max_cost_usd ?? trace?.max_cost_usd ?? undefined
+  const spent = typeof cost === 'number' && ceiling !== undefined && ceiling > 0
+    ? Math.min(100, (cost / ceiling) * 100)
+    : null
+  const verdict = verdictOf(d, trace?.reason ?? null)
+  return (
+    <>
+      <div className="run-bar">
+        <span className="pill" style={{ color: runStatusColor(d.status) }}><span className="dot" />{d.status}</span>
+        {hunt?.outcome && !IN_FLIGHT.includes(d.status) && (
+          <span className="muted text-[11.5px]" title={hunt.reason ?? undefined}>{hunt.outcome}</span>
+        )}
+        {!hunt && <OutcomeBadge outcome={d.outcome} reason={d.reason} />}
+        <span className="mono text-[11.5px] text-tx-3">{d.run_id.slice(0, 13)}</span>
+        <span className="flex-1" />
+        <div className="meta">
+          {hunt && <span>Iteration <b>{hunt.iteration}</b>{budgets && ` of ${budgets.max_iterations}`}</span>}
+          <span><b><Cost usd={cost} /></b>{typeof cost === 'number' && ceiling !== undefined && ` of $${ceiling.toFixed(2)}`}</span>
+          {spent !== null && (
+            <div className="budget-track" title={`${spent.toFixed(0)}% of the cost ceiling`}>
+              <div className="budget-fill" style={{ width: `${spent}%` }} />
+            </div>
+          )}
+        </div>
+        {IN_FLIGHT.includes(d.status) && (
+          <>
+            <span className="sep" />
+            <StopRun runId={d.run_id} onStopped={onSteered} />
+          </>
+        )}
+      </div>
+      {(verdict.disposition || verdict.headline) && (
+        <div className="flex items-center gap-2 min-w-0 pt-2 text-[12.5px]" aria-label="Verdict">
+          {verdict.disposition && <span className="chip shrink-0">{verdict.disposition}</span>}
+          {verdict.headline && <span className="line-clamp-1 min-w-0 text-tx-2" title={verdict.headline}>{verdict.headline}</span>}
+        </div>
+      )}
+    </>
+  )
+}
+
+/** What a root-cause trace has recorded and asked so far, off the same poll as the
+ *  run. The checked summary below it is still the report; this is how it got there.
+ *  A v3 run that produced sections reads them in the hunt's tabs; anything else
+ *  stays the kernel table. */
+function RootCauseTrace({ trace }: { trace: RootCauseView }) {
+  if (trace.v3) return <V3Trace v3={trace.v3} />
+  return <KernelRootCause trace={trace} />
+}
+
+function KernelRootCause({ trace }: { trace: RootCauseView }) {
+  const steps = trace.steps.length
+  return (
+    <div className="modal-section">
+      <h4>Trace</h4>
+      <div className="muted text-[11.5px] mb-2">
+        {steps} {steps === 1 ? 'step' : 'steps'} · {trace.proven} proven · {trace.searches} {trace.searches === 1 ? 'search' : 'searches'}
+      </div>
+      {trace.notices.map((text) => (
+        <div key={text} className="muted text-[12px] leading-[1.5] mb-2">{text}</div>
+      ))}
+      {steps === 0 ? (
+        <div className="muted text-[12.5px]">No step recorded yet.</div>
+      ) : (
+        <div className="table-wrap">
+          <table className="tbl">
+            <thead><tr><th>Step</th><th>Event</th><th>Tied by</th><th>Proof</th></tr></thead>
+            <tbody>
+              {trace.steps.map((s) => (
+                <tr key={s.step_id}>
+                  <td className="mono tight" style={{ fontSize: 11 }}>{s.step_id}</td>
+                  <td>
+                    {s.event}
+                    <div className="muted text-[11px]">{s.at}{s.who && ` · ${s.who}`}</div>
+                  </td>
+                  <td className="muted">{tiedBy(s)}</td>
+                  <td className="tight"><span style={{ color: s.proven ? 'var(--ok)' : 'var(--med)' }}>{s.proven ? 'proven' : 'unproven'}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {trace.recent_searches.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <h4>Latest searches</h4>
+          <ul className="text-[12px] mt-1 mb-0" style={{ paddingLeft: 18 }}>
+            {trace.recent_searches.map((q, at) => (
+              <li key={at}>
+                <span className="font-mono">{q.args || q.tool}</span>{' '}
+                <span className="muted">{q.failed ? 'failed' : `${q.rows} ${q.rows === 1 ? 'row' : 'rows'}`}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** What a step claims ties it into the trace, and where that claim stands. */
+function tiedBy(s: RootCauseStep): string {
+  const claims: string[] = []
+  if (s.cause_id) claims.push(`link ${s.link || '—'} to ${s.cause_id}: ${s.link_status}`)
+  if (s.origin) claims.push(`origin: ${s.origin_status}`)
+  return claims.join(' · ') || 'nothing yet'
+}
+
+type V3Tab = 'account' | 'chain' | 'timeline' | 'others' | 'targeted' | 'decisions' | 'open' | 'report'
+
+function v3Tabs(v3: RootCauseV3): [V3Tab, string, number | null][] {
+  // The count is the event list. Impersonation and exonerated are the lines under it,
+  // and they count only when they are the reason the tab is open.
+  const timelineCount = v3.timeline === null ? 0
+    : v3.timeline.events.length || v3.timeline.impersonation.length + v3.timeline.exonerated.length
+  return [
+    ...(v3.account ? ([['account', 'Account', null]] as [V3Tab, string, number | null][]) : []),
+    ...(v3.chain ? ([['chain', 'Chain', v3.chain.events.length]] as [V3Tab, string, number | null][]) : []),
+    ...(timelineCount > 0 ? ([['timeline', 'Timeline', timelineCount]] as [V3Tab, string, number | null][]) : []),
+    ...(v3.otherFindings && v3.otherFindings.length > 0 ? ([['others', 'Other findings', v3.otherFindings.length]] as [V3Tab, string, number | null][]) : []),
+    ...(v3.targeted && v3.targeted.length > 0 ? ([['targeted', 'Targeted searches', v3.targeted.length]] as [V3Tab, string, number | null][]) : []),
+    ...(v3.moves && v3.moves.length > 0 ? ([['decisions', 'Decisions', v3.moves.length]] as [V3Tab, string, number | null][]) : []),
+    ...(v3.openQuestions && v3.openQuestions.length > 0 ? ([['open', 'Open questions', v3.openQuestions.length]] as [V3Tab, string, number | null][]) : []),
+    ...(v3.report ? ([['report', 'Report', null]] as [V3Tab, string, number | null][]) : []),
+  ]
+}
+
+/** Account when that section exists, otherwise the first tab that does. A poll
+ *  that drops the open tab falls back the same way rather than showing nothing. */
+function V3Trace({ v3 }: { v3: RootCauseV3 }) {
+  const tabs = v3Tabs(v3)
+  const [tab, setTab] = useState<V3Tab | null>(null)
+  const first = tabs[0]
+  if (!first) return null
+  const shown = tab !== null && tabs.some(([k]) => k === tab) ? tab : first[0]
+  return (
+    <div>
+      <div className="detail-tabs" role="tablist" aria-label="Root cause views">
+        {tabs.map(([k, label, count]) => (
+          <button key={k} role="tab" aria-selected={shown === k} className={`tab${shown === k ? ' active' : ''}`} onClick={() => setTab(k)}>
+            {label}{count !== null && <span className="mono text-[10.5px] text-tx-3 ml-1.5">{count}</span>}
+          </button>
+        ))}
+      </div>
+      <V3Panel tab={shown} v3={v3} />
+    </div>
+  )
+}
+
+function V3Panel({ tab, v3 }: { tab: V3Tab; v3: RootCauseV3 }) {
+  switch (tab) {
+    case 'account':
+      return v3.account ? <AccountTab account={v3.account} /> : null
+    case 'chain':
+      return v3.chain ? <ChainTab chain={v3.chain} moves={v3.moves ?? []} /> : null
+    case 'timeline':
+      return v3.timeline ? <TimelineTab timeline={v3.timeline} /> : null
+    case 'others':
+      return v3.otherFindings ? <FindingsTab findings={v3.otherFindings} /> : null
+    case 'targeted':
+      return v3.targeted ? <TargetedTab rows={v3.targeted} moves={v3.moves ?? []} /> : null
+    case 'decisions':
+      return v3.moves ? <DecisionsTab moves={v3.moves} /> : null
+    case 'open':
+      return v3.openQuestions ? <QuestionsTab questions={v3.openQuestions} /> : null
+    case 'report':
+      return v3.report ? <div className="py-3"><ReportBody md={v3.report} /></div> : null
+    default: {
+      const never: never = tab
+      return never
+    }
+  }
+}
+
+function TwoLines({ text, className = '' }: { text: string; className?: string }) {
+  if (!text) return null
+  return <span className={`line-clamp-2 break-words ${className}`} title={text}>{text}</span>
+}
+
+/** Header labels are nowrap by default, which lets one word widen the table past
+ *  the modal. These wrap inside the fixed column instead. */
+function Th({ children }: { children: string }) {
+  return <th style={{ whiteSpace: 'normal', padding: '8px 8px' }}>{children}</th>
+}
+
+function pct(n: number | null): string {
+  return n === null ? '—' : n.toFixed(2)
+}
+
+/** UTC, 24-hour, short enough for a column. An unreadable stamp is left as written. */
+function fmtAt(iso: string): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`
+}
+
+function standingColor(status: string): string {
+  if (status === 'confirmed') return 'var(--ok)'
+  if (status === 'ruled-out') return 'var(--crit)'
+  return 'var(--med)'
+}
+
+function queryOutcome(q: V3Query): string {
+  if (q.error) return q.error
+  if (q.rows === null) return '—'
+  return `${q.rows} ${q.rows === 1 ? 'row' : 'rows'}`
+}
+
+function queriesByRef(moves: readonly V3Move[]): Map<string, V3Query> {
+  const byRef = new Map<string, V3Query>()
+  for (const move of moves) for (const q of move.queries) if (q.ref && !byRef.has(q.ref)) byRef.set(q.ref, q)
+  return byRef
+}
+
+function AccountTab({ account }: { account: V3Account }) {
+  return (
+    <div style={{ marginTop: 12 }}>
+      {account.alert && (
+        <div className="mb-2">
+          <div className="text-[13px]">{account.alert.title}</div>
+          <div className="muted mono text-[11.5px]">{[account.alert.id, account.alert.observedAt].filter(Boolean).join(' · ')}</div>
+        </div>
+      )}
+      {account.disposition && <div className="text-[12.5px] text-tx-2 leading-[1.5]">{account.disposition}</div>}
+      {account.exit && <div className="muted text-[12px] mt-1">Exit {account.exit}</div>}
+      {account.rootCause && (
+        <div className="text-[12.5px] mt-2">
+          <span className="muted text-[11px] uppercase tracking-[0.06em] mr-1.5">Root cause</span>
+          {account.rootCause.id && <span className="mono text-[12px] mr-1.5">{account.rootCause.id}</span>}
+          {account.rootCause.label}
+          {account.rootCause.justification && <div className="muted text-[12px] mt-0.5 whitespace-pre-wrap break-words">{account.rootCause.justification}</div>}
+        </div>
+      )}
+      {account.conclusion && <div className="text-[12.5px] text-tx-2 leading-[1.5] mt-2 whitespace-pre-wrap break-words">{account.conclusion}</div>}
+      {account.accounts.length > 0 && (
+        <div className="table-wrap">
+          <table className="tbl" style={{ tableLayout: 'fixed' }}>
+            <thead><tr><Th>Account</Th><Th>Role</Th></tr></thead>
+            <tbody>
+              {account.accounts.map((a) => {
+                const aside = [
+                  a.usedBy.length > 0 ? `used by ${a.usedBy.join(', ')}` : '',
+                  a.seenAs.length > 0 ? `seen as ${a.seenAs.join(', ')}` : '',
+                ].filter(Boolean).join(' · ')
+                const role = [a.role, aside].filter(Boolean).join(' · ')
+                return (
+                  <tr key={a.name}>
+                    <td><TwoLines text={a.name} /></td>
+                    <td><TwoLines text={role} /></td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The boundary sentence the report prints in place of the node's label. */
+function eventLabel(ev: V3ChainEvent): string {
+  if (!ev.boundary) return ev.label
+  const where = ev.boundary.targetDomain || '—'
+  const origin = ev.boundary.origin || '—'
+  const why = ev.boundary.reason ? `: ${ev.boundary.reason}` : ''
+  return `cause of ${origin} believed to be in ${where}${why}`
+}
+
+function tieText(tie: V3ChainEvent['tie']): string {
+  if (!tie) return '—'
+  const bits = [pct(tie.confidence)]
+  if (tie.inferred) bits.push('inferred')
+  if (tie.disputed) bits.push('disputed')
+  return bits.join(' · ')
+}
+
+function ChainTab({ chain, moves }: { chain: V3Chain; moves: V3Move[] }) {
+  const [open, setOpen] = useState<string | null>(null)
+  const byRef = queriesByRef(moves)
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div className="table-wrap">
+        <table className="tbl" style={{ tableLayout: 'fixed' }}>
+          <colgroup>
+            <col style={{ width: '30%' }} />
+            <col style={{ width: '12%' }} />
+            <col style={{ width: '11%' }} />
+            <col style={{ width: '14%' }} />
+            <col style={{ width: '18%' }} />
+            <col style={{ width: '15%' }} />
+          </colgroup>
+          <thead><tr><Th>Event</Th><Th>Status</Th><Th>Confidence</Th><Th>Domain</Th><Th>Time</Th><Th>Tie</Th></tr></thead>
+          <tbody>
+            {chain.events.map((ev) => {
+              const label = eventLabel(ev)
+              const opened = open === ev.id
+              return (
+                <Fragment key={ev.id}>
+                  <tr className={`clickable${opened ? ' sel' : ''}`} onClick={() => setOpen(opened ? null : ev.id)}>
+                    <td>
+                      <button
+                        className="btn ghost mono text-[11px]"
+                        aria-expanded={opened}
+                        title="Show the evidence and the searches it cites."
+                        onClick={(e) => { e.stopPropagation(); setOpen(opened ? null : ev.id) }}
+                      >
+                        {ev.id}
+                      </button>
+                      <TwoLines text={label} />
+                      {ev.legitimate && <div className="muted text-[11px]">legitimate activity, not the attacker</div>}
+                      {ev.isRoot && ev.rootJustification && <TwoLines className="muted text-[11px]" text={`why root: ${ev.rootJustification}`} />}
+                      {ev.together.map((t) => (
+                        <TwoLines key={t.id} className="muted text-[11px]" text={`together with ${t.id} ${t.label} (${t.status} ${pct(t.confidence)})`} />
+                      ))}
+                    </td>
+                    <td><span style={{ color: standingColor(ev.status) }}>{ev.status || '—'}</span></td>
+                    <td className="mono">{pct(ev.confidence)}</td>
+                    <td><TwoLines text={ev.domain} /></td>
+                    <td className="mono" title={ev.observedAt || undefined}><span style={{ whiteSpace: 'nowrap' }}>{fmtAt(ev.observedAt)}</span></td>
+                    <td><TwoLines text={tieText(ev.tie)} /></td>
+                  </tr>
+                  {opened && (
+                    <tr>
+                      <td colSpan={6} style={{ background: 'var(--bg-2)' }}><ChainOpened ev={ev} byRef={byRef} /></td>
+                    </tr>
+                  )}
+                </Fragment>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      {chain.alternatives.length > 0 && (
+        <div className="mt-3">
+          <h4>Alternative chains</h4>
+          <ul className="text-[12px] mt-1 mb-0" style={{ paddingLeft: 18 }}>
+            {chain.alternatives.map((alt, at) => (
+              <li key={at} className="break-words">
+                <span className="mono">{alt.nodeIds.join(' ')}</span>
+                <span className="muted"> score {pct(alt.score)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function stance(polarity: string): string {
+  if (polarity === 'supports') return 'for'
+  if (polarity === 'refutes') return 'against'
+  return polarity || '—'
+}
+
+function ChainOpened({ ev, byRef }: { ev: V3ChainEvent; byRef: Map<string, V3Query> }) {
+  return (
+    <div className="py-1" style={{ whiteSpace: 'normal' }}>
+      <div className="text-[12.5px] whitespace-pre-wrap break-words">{eventLabel(ev)}</div>
+      {ev.evidence.length === 0 && <div className="muted text-[12px] mt-2">No evidence recorded.</div>}
+      {ev.evidence.map((item, at) => (
+        <div key={at} className="mt-2">
+          <div className="text-[12px]">
+            <span style={{ color: item.polarity === 'refutes' ? 'var(--crit)' : 'var(--ok)' }}>{stance(item.polarity)}</span>
+            {item.strength && <span className="muted"> · {item.strength}</span>}
+            {item.source && <span className="muted"> · {item.source}</span>}
+            {item.turn !== null && <span className="muted"> · turn {item.turn}</span>}
+          </div>
+          {item.summary && <div className="text-[12.5px] whitespace-pre-wrap break-words">{item.summary}</div>}
+          {item.refs.map((ref) => {
+            const q = byRef.get(ref)
+            if (!q) return null
+            return (
+              <div key={ref} className="mt-1">
+                {q.purpose && <div className="text-[12px]">{q.purpose}</div>}
+                <div className="font-mono text-[11.5px] whitespace-pre-wrap break-words">{q.query}</div>
+                <div className="text-[11px]" style={{ color: q.error ? 'var(--high)' : 'var(--tx-3)' }}>{queryOutcome(q)}</div>
+              </div>
+            )
+          })}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function TimelineTab({ timeline }: { timeline: V3Timeline }) {
+  return (
+    <div style={{ marginTop: 12 }}>
+      {timeline.events.length > 0 && (
+        <div className="table-wrap">
+          <table className="tbl" style={{ tableLayout: 'fixed' }}>
+            <colgroup>
+              <col style={{ width: '18%' }} />
+              <col style={{ width: '34%' }} />
+              <col style={{ width: '12%' }} />
+              <col style={{ width: '18%' }} />
+              <col style={{ width: '18%' }} />
+            </colgroup>
+            <thead><tr><Th>Time</Th><Th>Event</Th><Th>Chain</Th><Th>Ran as</Th><Th>Operated by</Th></tr></thead>
+            <tbody>
+              {timeline.events.map((ev) => (
+                <tr key={ev.id}>
+                  <td className="mono" title={ev.observedAt || undefined}><span style={{ whiteSpace: 'nowrap' }}>{fmtAt(ev.observedAt)}</span></td>
+                  <td>
+                    <span className="mono text-[11px]">{ev.id}</span>
+                    <TwoLines text={ev.label} />
+                  </td>
+                  <td>{ev.onChain ? <span style={{ color: 'var(--ok)' }}>on chain</span> : <span className="muted">—</span>}</td>
+                  <td><TwoLines text={ev.ranAs.join(', ')} /></td>
+                  <td><TwoLines text={ev.operatedBy.join(', ')} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {timeline.impersonation.length > 0 && (
+        <div className="text-[12.5px] leading-[1.5] mt-3">
+          <span className="muted text-[11px] uppercase tracking-[0.06em] mr-1.5">Impersonation</span>
+          {timeline.impersonation.map((row, at) => (
+            <TwoLines key={at} text={`${row.nodeId}: ${row.summary}`} />
+          ))}
+        </div>
+      )}
+      {timeline.exonerated.length > 0 && (
+        <div className="text-[12.5px] leading-[1.5] mt-2">
+          <span className="muted text-[11px] uppercase tracking-[0.06em] mr-1.5">Exonerated</span>
+          {timeline.exonerated.map((row, at) => (
+            <TwoLines key={at} text={`${row.actor} for ${row.nodeId} ${row.label}`} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function FindingsTab({ findings }: { findings: V3Finding[] }) {
+  return (
+    <ul className="text-[12.5px] leading-[1.5] mt-3 mb-0" style={{ paddingLeft: 18 }}>
+      {findings.map((f) => (
+        <li key={f.id} className="mb-2">
+          <span className="mono text-[11px] mr-1.5">{f.id}</span>
+          <TwoLines text={f.label} />
+          <div className="muted text-[11.5px]">
+            <span style={{ color: standingColor(f.status) }}>{f.status || '—'}</span>
+            {' · '}{pct(f.confidence)}
+            {f.domain && ` · ${f.domain}`}
+            {f.observedAt && ` · ${fmtAt(f.observedAt)}`}
+          </div>
+          {f.lastEvidence && <TwoLines className="muted text-[11.5px]" text={f.lastEvidence} />}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function TargetedTab({ rows, moves }: { rows: V3Targeted[]; moves: V3Move[] }) {
+  const byRef = queriesByRef(moves)
+  return (
+    <div className="table-wrap" style={{ marginTop: 12 }}>
+      <table className="tbl" style={{ tableLayout: 'fixed' }}>
+        <colgroup>
+          <col style={{ width: '22%' }} />
+          <col />
+          <col style={{ width: '14%' }} />
+        </colgroup>
+        <thead><tr><Th>Sourcetype</Th><Th>Result</Th><Th>Found</Th></tr></thead>
+        <tbody>
+          {rows.map((row, at) => (
+            <tr key={row.id || at}>
+              <td><TwoLines text={row.sourcetype} /></td>
+              <td>
+                <TwoLines text={row.result} />
+                {row.refs.map((ref) => {
+                  const q = byRef.get(ref)
+                  if (!q) return null
+                  return (
+                    <div key={ref} className="mt-1">
+                      {q.purpose && <TwoLines className="muted text-[11px]" text={q.purpose} />}
+                      <TwoLines className="font-mono text-[11.5px]" text={q.query} />
+                    </div>
+                  )
+                })}
+              </td>
+              <td>{row.found ? 'found' : 'not found'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Rounds start at each theorize. Moves before the first one are the opening round. */
+function decisionRounds(moves: readonly V3Move[]): { label: string; moves: V3Move[] }[] {
+  const sorted = [...moves].sort((a, b) => a.n - b.n)
+  const rounds: { label: string; moves: V3Move[] }[] = []
+  let bucket: V3Move[] = []
+  let round = 0
+  const flush = (label: string) => {
+    if (bucket.length === 0) return
+    rounds.push({ label, moves: bucket })
+    bucket = []
+  }
+  for (const move of sorted) {
+    if (move.move === 'theorize') {
+      flush(round === 0 ? 'Opening' : `Round ${round}`)
+      round += 1
+      bucket = [move]
+    } else {
+      bucket.push(move)
+    }
+  }
+  flush(round === 0 ? 'Opening' : `Round ${round}`)
+  return rounds
+}
+
+function DecisionsTab({ moves }: { moves: V3Move[] }) {
+  const rounds = decisionRounds(moves)
+  return (
+    <div style={{ marginTop: 12 }}>
+      {rounds.map((round) => (
+        <div key={round.label} className="mb-3">
+          <h4>{round.label}</h4>
+          {round.moves.map((move, at) => (
+            <div key={`${move.n}-${at}`} className="mb-2">
+              <div className="text-[12px]">
+                <span className="muted">Turn {move.n}</span>
+                <span className="font-mono ml-1.5">{move.move}{move.targetId ? ` ${move.targetId}` : ''}</span>
+              </div>
+              {move.reason && <div className="text-[12.5px] text-tx-2 leading-[1.5] whitespace-pre-wrap break-words">{move.reason}</div>}
+              {move.queries.map((q, qi) => (
+                <div key={q.ref || qi} className="mt-1">
+                  {q.purpose && <TwoLines text={q.purpose} />}
+                  <TwoLines className="font-mono text-[11.5px]" text={q.query} />
+                  <div className="text-[11px]" style={{ color: q.error ? 'var(--high)' : 'var(--tx-3)' }}>{queryOutcome(q)}</div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function QuestionsTab({ questions }: { questions: V3Question[] }) {
+  return (
+    <ul className="text-[12.5px] leading-[1.5] mt-3 mb-0" style={{ paddingLeft: 18 }}>
+      {questions.map((q, at) => (
+        <li key={q.id || at} className="mb-1.5">
+          {q.kind && <span className="chip mr-1.5" style={{ fontSize: 10 }}>{q.kind}</span>}
+          <TwoLines text={q.text} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Ending a run cannot be undone, so it asks first. Goes through cancel, not steer:
+ *  a queued abort needs a live worker, and cancel escalates behind one that cannot. */
+function StopRun({ runId, onStopped }: { runId: string; onStopped: () => void }) {
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState<string | null>(null)
+
+  const stop = () => {
+    setBusy(true)
+    workflowApi
+      .cancelRun(runId, 'stopped from the console')
+      .then(() => { setSaid('stopping — it settles itself if it can'); onStopped() })
+      .catch((e) => setSaid(errMsg(e)))
+      .finally(() => setBusy(false))
+  }
+
+  if (said !== null) return <span className="muted text-[11.5px]">{said}</span>
+  if (!asking) {
+    return (
+      <button className="btn danger" onClick={() => setAsking(true)}>
+        <Icon name="stop" size={13} /> Stop
+      </button>
+    )
+  }
+  return (
+    <div className="flex items-center gap-2 flex-wrap">
+      <span className="text-[11.5px] text-tx-2">Stop this run? It cannot be resumed.</span>
+      <button className="btn danger solid" disabled={busy} onClick={stop}>
+        {busy ? 'Stopping…' : 'Confirm'}
+      </button>
+      <button className="btn ghost" disabled={busy} onClick={() => setAsking(false)}>Cancel</button>
+    </div>
+  )
+}
+
+type HuntTab = 'memory' | 'hyp' | 'evidence' | 'moves' | 'frontier' | 'gaps' | 'esc' | 'report' | 'next'
+
+/** Views of one run as tabs rather than stacked tables. A view with nothing in it
+ *  is not offered rather than offered empty. */
+function HuntTabs({ d, hunt, onReload }: { d: WfRunDetail; hunt: HuntView; onReload: () => void }) {
+  const found = hunt.evidence ?? []
+  // Live, not only from the finalized report, so gaps are visible mid-run.
+  const gaps = hunt.report?.gaps ?? found.filter((one) => one.is_gap).map(liveGap)
+  const checkpoints = hunt.report?.checkpoints ?? []
+  const handoffs = hunt.handoffs ?? []
+  const report = hunt.report_markdown ?? d.result_summary ?? ''
+  const supervision = handoffs.length + checkpoints.length
+  const moves = hunt.moves ?? []
+  const frontier = hunt.open_questions ?? []
+  const steps = hunt.narrative?.next_steps ?? []
+  const memory = hunt.recall ?? null
+  const remembered = memory === null ? null : recalledCount(memory)
+  const tabs: [HuntTab, string, number | null][] = [
+    ['hyp', 'Hypotheses', hunt.hypotheses.length],
+    ...(hunt.evidence_count > 0 ? ([['evidence', 'Evidence', hunt.evidence_count]] as [HuntTab, string, number][]) : []),
+    // After what this run gathered, because it is not one of that: memory is what
+    // earlier investigations left behind, and reading it first invites it to be
+    // taken for a finding of this hunt's own. Absent entirely when the run never
+    // asked, so an older run does not grow an empty tab.
+    ...(memory !== null ? ([['memory', 'Memory', remembered]] as [HuntTab, string, number | null][]) : []),
+    ...(moves.length > 0 ? ([['moves', 'Moves', moves.length]] as [HuntTab, string, number][]) : []),
+    ...(frontier.length > 0 ? ([['frontier', 'Frontier', frontier.length]] as [HuntTab, string, number][]) : []),
+    ...(gaps.length > 0 ? ([['gaps', 'Gaps', gaps.length]] as [HuntTab, string, number][]) : []),
+    ...(supervision > 0 ? ([['esc', 'Escalations & checkpoints', supervision]] as [HuntTab, string, number][]) : []),
+    ['report', 'Report', null],
+    ...(steps.length > 0 ? ([['next', 'Next steps', steps.length]] as [HuntTab, string, number][]) : []),
+  ]
+  const [tab, setTab] = useState<HuntTab>(report === '' ? 'hyp' : 'report') // at mount, so a poll cannot move it
+  const shown = tabs.some(([k]) => k === tab) ? tab : 'hyp'
+
+  return (
+    <HypLabels.Provider value={labelsOf(hunt.hypotheses)}>
+      <div className="detail-tabs" role="tablist" aria-label="Hunt views">
+        {tabs.map(([k, label, count]) => (
+          <button key={k} role="tab" aria-selected={shown === k} className={`tab${shown === k ? ' active' : ''}`} onClick={() => setTab(k)}>
+            {label}{count !== null && <span className="mono text-[10.5px] text-tx-3 ml-1.5">{count}</span>}
+          </button>
+        ))}
+      </div>
+      {shown === 'memory' && memory !== null && <HuntMemory recall={memory} />}
+      {shown === 'hyp' && <HuntStandings hunt={hunt} />}
+      {shown === 'evidence' && <HuntEvidenceTable found={found} total={hunt.evidence_count} />}
+      {shown === 'moves' && <HuntMoves runId={d.run_id} moves={moves} evidence={hunt.evidence ?? []} evidenceCount={hunt.evidence_count} />}
+      {shown === 'frontier' && <HuntFrontier runId={d.run_id} frontier={frontier} inFlight={IN_FLIGHT.includes(d.status)} />}
+      {shown === 'gaps' && <HuntGaps gaps={gaps} />}
+      {shown === 'esc' && (
+        <>
+          <HuntEscalations handoffs={handoffs} />
+          <HuntCheckpoints checkpoints={checkpoints} />
+        </>
+      )}
+      {shown === 'report' && (report === ''
+        ? <div className="muted text-[12.5px] py-3">The report is written when the hunt reaches a terminal state — completed, cancelled, or stopped at its budget.</div>
+        : (
+          <HuntAccount
+            hunt={hunt}
+            report={report}
+            gaps={gaps.length}
+            onGo={setTab}
+            // A run still going writes its own account when it ends, so rewriting one
+            // now buys a page about to be replaced.
+            rewrite={IN_FLIGHT.includes(d.status) ? null : { runId: d.run_id, onRewritten: onReload }}
+          />
+        ))}
+      {shown === 'next' && <HuntActions hunt={hunt} />}
+    </HypLabels.Provider>
+  )
+}
+
+/** The account, laid out — what happened, with the tabs carrying the evidence and
+ *  metadata the report also lists. The markdown itself is untouched. */
+function HuntAccount({ hunt, report, gaps, onGo, rewrite }: { hunt: HuntView; report: string; gaps: number; onGo: (tab: HuntTab) => void; rewrite: RewriteTarget | null }) {
+  const account = hunt.narrative ?? null
+  if (account === null) { // no narrative written: show the whole report rather than nothing
+    return (
+      <>
+        <div className="hunt-account-foot" style={{ marginTop: 0, borderTop: 'none', paddingTop: 0 }}>
+          <span className="muted text-[11.5px]">No account was written for this run.</span>
+          <span className="flex-1" />
+          {rewrite && <Rewrite target={rewrite} label="write the account" />}
+          <CopyReport md={report} />
+        </div>
+        <ReportBody md={withoutHeader(report)} />
+      </>
+    )
+  }
+
+  return (
+    <div className="hunt-account">
+      <p className="hunt-lede">{account.summary}</p>
+      <VerdictStrip hunt={hunt} onGo={onGo} />
+      <OpenedOn hunt={hunt} onGo={onGo} />
+      <Incidents md={account.what_happened} />
+      <div className="hunt-account-foot">
+        <span className="muted text-[11.5px]">
+          {hunt.evidence_count} record(s) gathered · {gaps} blind spot(s)
+        </span>
+        <button className="btn ghost text-[11px]" onClick={() => onGo('evidence')}>Evidence ▸</button>
+        {gaps > 0 && <button className="btn ghost text-[11px]" onClick={() => onGo('gaps')}>Gaps ▸</button>}
+        <span className="flex-1" />
+        {rewrite && <Rewrite target={rewrite} label="rewrite" />}
+        <CopyReport md={report} />
+      </div>
+      <div className="muted text-[11px] mt-2">
+        Written from the ledger by {account.model_id}. The tabs above are the hunt's own record; this is an account of it.
+      </div>
+    </div>
+  )
+}
+
+/** Drops the report's metadata header, which the run bar above already shows. The
+ *  markdown the copy control hands over keeps it. */
+function withoutHeader(md: string): string {
+  const at = md.indexOf('\n## ')
+  return at === -1 ? md : md.slice(at + 1)
+}
+
+/** The account writes what happened as a section per incident; split on the headings
+ *  it already put there rather than rendering one continuous wall. */
+function Incidents({ md }: { md: string }) {
+  const parts = md.split(/^### /m).map((part) => part.trim()).filter((part) => part !== '')
+  if (!md.trimStart().startsWith('### ') || parts.length < 2) return <ReportBody md={md} /> // one story, told whole
+
+  return (
+    <div className="incidents">
+      {parts.map((part, at) => {
+        const brk = part.indexOf('\n')
+        const title = (brk === -1 ? part : part.slice(0, brk)).trim()
+        const body = brk === -1 ? '' : part.slice(brk + 1).trim()
+        return (
+          <section className="incident" key={at}>
+            <h4 className="incident-h">
+              <span className="incident-n">{String(at + 1).padStart(2, '0')}</span>
+              <span>{title}</span>
+            </h4>
+            {body !== '' && <ReportBody md={body} />}
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
+/** One line on the account: what the run started from. The account says what
+ *  happened; the markdown carries the same fact, but this branch renders the
+ *  narrative rather than the report, so without this the read is invisible here. */
+function OpenedOn({ hunt, onGo }: { hunt: HuntView; onGo: (tab: HuntTab) => void }) {
+  const recall = hunt.recall ?? null
+  if (recall === null) return null
+  const asked = recall.keys.length === 0 ? 'no entities' : recall.keys.join(', ')
+  const found = recalledCount(recall)
+
+  return (
+    <div className="muted text-[11.5px]" style={{ marginTop: 8 }}>
+      {found === null
+        ? <>Episodic memory could not be read, so this hunt opened on nothing.</>
+        : found === 0
+          ? <>No earlier investigation had looked at <span className="mono">{asked}</span>.</>
+          : <>Opened on {found} record{found === 1 ? '' : 's'} earlier investigations left about <span className="mono">{asked}</span>.</>}
+      {' '}
+      <button className="btn ghost text-[11px]" onClick={() => onGo('memory')}>Memory ▸</button>
+    </div>
+  )
+}
+
+/** Where the beliefs landed, grouped by standing — a chip per belief would restate
+ *  the board rather than report a verdict. */
+function VerdictStrip({ hunt, onGo }: { hunt: HuntView; onGo: (tab: HuntTab) => void }) {
+  if (hunt.hypotheses.length === 0) return null
+  const asked = hunt.hypotheses.filter((h) => h.provenance !== 'base_rate') // the loop's own claim, not the operator's
+  if (asked.length === 0) return null
+  const tallies = bearings(hunt.evidence ?? [])
+  const byWord = new Map<string, number>()
+  for (const h of asked) {
+    const word = explanationWord(h.status, h.supports ?? tallies.get(h.hypothesis_id)?.supports ?? 0, h.weakens ?? tallies.get(h.hypothesis_id)?.weakens ?? 0)
+    byWord.set(word, (byWord.get(word) ?? 0) + 1)
+  }
+
+  return (
+    <div className="verdict-strip">
+      {[...byWord].map(([word, n]) => (
+        <span key={word} className="verdict-chip">
+          <span className="dot" style={{ background: explanationColor(word) }} />
+          <b>{n}</b>
+          <span style={{ color: explanationColor(word) }}>{word}</span>
+        </span>
+      ))}
+      <button className="btn ghost text-[11px]" onClick={() => onGo('hyp')}>
+        {asked.length} belief{asked.length === 1 ? '' : 's'} tested ▸
+      </button>
+    </div>
+  )
+}
+
+/** The markdown is the deliverable; not rendering it inline is not taking it away. */
+interface RewriteTarget { runId: string; onRewritten: () => void }
+
+/** Another pass over the same ledger. One press is a whole model call over the run's
+ *  record, so the button is the only thing stopping two: nothing on the server refuses
+ *  a second while the first is still writing. The answer comes back on the response,
+ *  but the reload is what renders it — the ledger, not this call, is the account. */
+function Rewrite({ target, label }: { target: RewriteTarget; label: string }) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
+
+  const ask = () => {
+    setBusy(true)
+    setFailed(null)
+    workflowApi
+      .narrateRun(target.runId)
+      .then(() => { setBusy(false); target.onRewritten() })
+      .catch((e) => { setFailed(errMsg(e)); setBusy(false) })
+  }
+
+  return (
+    <span className="flex gap-1.5 items-center">
+      {/* The reason, not "failed": a timeout here means it is still being written. */}
+      {failed !== null && (
+        <span className="text-[11px] max-w-[320px] truncate" style={{ color: 'var(--crit)' }} title={failed}>{failed}</span>
+      )}
+      <button className="btn ghost text-[11px]" disabled={busy} onClick={ask}>
+        {busy ? 'writing…' : label}
+      </button>
+    </span>
+  )
+}
+
+function CopyReport({ md }: { md: string }) {
+  const [said, setSaid] = useState(false)
+  const copy = () => {
+    void navigator.clipboard?.writeText(md).then(() => {
+      setSaid(true)
+      setTimeout(() => setSaid(false), 1600)
+    })
+  }
+  return (
+    <button className="btn ghost text-[11px]" onClick={copy}>{said ? 'copied' : 'copy full report'}</button>
+  )
+}
+
+/** The leads waiting to be taken. Pinning is queued like every other directive, so
+ *  the row says the ask was sent rather than that the hunt obeyed. */
+function HuntFrontier({ runId, frontier, inFlight }: { runId: string; frontier: HuntQuestion[]; inFlight: boolean }) {
+  const [pinned, setPinned] = useState<Record<string, string>>({})
+  const pin = (questionId: string) => {
+    setPinned((held) => ({ ...held, [questionId]: 'sending' }))
+    workflowApi
+      .steer(runId, 'boost', '', { question_id: questionId })
+      .then(() => setPinned((held) => ({ ...held, [questionId]: 'pinned for the next turn' })))
+      .catch((e) => setPinned((held) => ({ ...held, [questionId]: errMsg(e) })))
+  }
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div className="muted text-[11.5px] mb-2">Open leads, in the order a worker would take them.</div>
+      <div className="table-wrap">
+        <table className="tbl">
+          <thead><tr><th className="tight">Opened</th><th>Lead</th><th className="tight">Bears on</th><th className="tight" /></tr></thead>
+          <tbody>
+            {frontier.map((q) => (
+              <tr key={q.question_id}>
+                <td className="muted tight">{q.spawned_iteration ?? '—'}</td>
+                <td>
+                  {q.question}
+                  {q.entity_key && <div className="muted mono text-[11px]">{q.entity_key}</div>}
+                </td>
+                <td className="muted tight"><Hyp id={q.hypothesis_id} /></td>
+                <td className="tight">
+                  {pinned[q.question_id]
+                    ? <span className="muted text-[11px]">{pinned[q.question_id]}</span>
+                    : inFlight && <button className="btn ghost" onClick={() => pin(q.question_id)} title="Ask the lead to take this one next.">take next</button>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+/** Why an emission was refused, without the emission. The rejection carries the
+ *  validator's complaint and then the whole payload it complained about — hundreds of
+ *  characters of the model's own prose, cut off mid-word, in a table cell. The
+ *  complaint names the field; the payload is the digest the lead already reads. */
+function refusalReason(rejection: string): string {
+  const payloadAt = rejection.indexOf('{')
+  const complaint = (payloadAt === -1 ? rejection : rejection.slice(0, payloadAt)).replace(/[:\s]+$/, '')
+  if (complaint === '') return 'the emission did not match the schema'
+  return complaint.length > 160 ? `${complaint.slice(0, 160)}…` : complaint
+}
+
+/** One move opened for its digest. Replay folds the whole ledger, so it is asked for
+ *  on the click and held here; the poll that refreshes `moves` never touches it. */
+interface OpenedMove { id: string; report: ReplayReport | null; failed: string | null }
+
+/** Every move the lead made and why — the only account of what a turn decided, and
+ *  of a turn that stalled. Choosing one shows what the lead was looking at when it
+ *  decided. */
+function HuntMoves({ runId, moves, evidence, evidenceCount }: { runId: string; moves: HuntMove[]; evidence: HuntEvidence[]; evidenceCount: number }) {
+  const [opened, setOpened] = useState<OpenedMove | null>(null)
+  const pick = (decisionId: string) => {
+    if (opened?.id === decisionId) { setOpened(null); return }
+    setOpened({ id: decisionId, report: null, failed: null })
+    workflowApi
+      .getReplay(runId, decisionId)
+      .then((r) => setOpened((held) => (held?.id === decisionId ? { ...held, report: r.data } : held)))
+      .catch((e) => setOpened((held) => (held?.id === decisionId ? { ...held, failed: errMsg(e) } : held)))
+  }
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div className="muted text-[11.5px] mb-2">Newest first. One decision per turn; a turn may re-ask after a refused emission. Choose a move to see what the lead was shown.</div>
+      <div className="table-wrap">
+        <table className="tbl">
+          <thead><tr><th className="tight">Turn</th><th className="tight">Move</th><th>Why</th><th className="tight">On</th></tr></thead>
+          <tbody>
+            {moves.map((m) => (
+              <Fragment key={m.decision_id}>
+                {/* The row takes the click; the action is the control a keyboard reaches,
+                    so the table keeps its own semantics rather than posing as a button. */}
+                <tr className={`clickable${opened?.id === m.decision_id ? ' sel' : ''}`} onClick={() => pick(m.decision_id)}>
+                  <td className="muted tight">{m.iteration}</td>
+                  <td className="tight">
+                    <button
+                      className="btn ghost mono text-[11px]"
+                      aria-expanded={opened?.id === m.decision_id}
+                      title="Show what the lead was looking at when it decided this."
+                      onClick={(e) => { e.stopPropagation(); pick(m.decision_id) }}
+                    >
+                      {m.action}
+                    </button>
+                  </td>
+                  <td>
+                    {m.rationale}
+                    {m.query_intent && <div className="muted text-[11px] mt-0.5">asked: {m.query_intent}</div>}
+                    {/* The entity and the worker live here rather than in On: an ip or a
+                        role name in a tight column wrapped a character to a line. */}
+                    {(m.target_entity || m.worker_agent_id) && (
+                      <div className="flex gap-1.5 flex-wrap mt-1">
+                        {m.target_entity && <span className="chip mono" style={{ fontSize: 10 }}>{m.target_entity}</span>}
+                        {m.worker_agent_id && <span className="chip" style={{ fontSize: 10 }}>{m.worker_agent_id}</span>}
+                      </div>
+                    )}
+                    {!!m.rejected_attempts?.length && (
+                      <div className="text-[11px] mt-1" style={{ color: 'var(--high)' }}>
+                        {m.rejected_attempts.length} emission(s) refused first — {refusalReason(m.rejected_attempts[0]!)}
+                      </div>
+                    )}
+                  </td>
+                  <td className="tight"><Hyp id={m.target_hypothesis_id} /></td>
+                </tr>
+                {opened?.id === m.decision_id && (
+                  <tr>
+                    <td colSpan={4} style={{ background: 'var(--bg-2)' }}><MoveDigest opened={opened} evidence={evidence} evidenceCount={evidenceCount} /></td>
+                  </tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+/** The digest one decision was shown, as the record has it, and whether folding the
+ *  ledger again reproduces it. The recorded half is rendered — that is what the lead
+ *  read — and the rebuilt half is what the mismatch line speaks for. */
+function MoveDigest({ opened, evidence, evidenceCount }: { opened: OpenedMove; evidence: HuntEvidence[]; evidenceCount: number }) {
+  if (opened.failed !== null) {
+    return <div className="text-[12px] py-1" style={{ color: 'var(--high)' }}>Could not read what this move was shown — {opened.failed}</div>
+  }
+  const decision = opened.report?.decisions[0]
+  if (opened.report === null) return <div className="muted text-[12px] py-1">Reading what this move was shown from the ledger…</div>
+  if (decision === undefined) return <div className="muted text-[12px] py-1">Replay returned nothing for this decision.</div>
+
+  const seen = decision.recorded
+  const recalled = opened.report.recalled
+  // the bearings as the lead saw them: what earlier turns gathered; the capped list drops the oldest
+  const tallies = bearings(evidence.filter((e) => e.iteration < seen.iteration))
+  const partial = evidence.length < evidenceCount
+  return (
+    <div className="py-1" style={{ whiteSpace: 'normal' }}>
+      <div className="flex gap-1.5 items-center flex-wrap mb-2">
+        <h4 style={{ margin: 0 }}>What the lead was shown at turn {decision.iteration}</h4>
+        {decision.rebuilt === null
+          ? <span className="chip" style={{ fontSize: 10 }}>as recorded — not rebuilt</span>
+          : decision.mismatch === null
+            ? <span className="chip sel" style={{ fontSize: 10 }}>rebuild matches the record</span>
+            : <span className="chip" style={{ fontSize: 10, color: 'var(--high)' }}>{decision.mismatch}</span>}
+        {decision.rebuilt !== null && !decision.exact && (
+          <span className="muted text-[11px]">prefix inferred — the ledger predates digest_seq, so a difference may be the boundary rather than drift</span>
+        )}
+      </div>
+
+      <div className="text-[12.5px]">{seen.narrative || <span className="muted">No narrative was in the digest.</span>}</div>
+      <div className="muted text-[11px] mt-1">
+        focus {seen.focus.entity ? <span className="mono">{seen.focus.entity}</span> : 'no entity'} · <Hyp id={seen.focus.hypothesis} />
+        {' '}· {seen.budget_remaining.iterations} turn(s) and ${seen.budget_remaining.cost_usd.toFixed(2)} left
+      </div>
+
+      {seen.hypotheses.length > 0 && (
+        <div style={{ marginTop: 10 }}>
+          <h4>Beliefs as they stood ({seen.hypotheses.length})</h4>
+          <div className="table-wrap">
+            <table className="tbl">
+              <tbody>
+                {seen.hypotheses.map((h) => (
+                  <tr key={h.hypothesis_id}>
+                    <td className="tight"><Hyp id={h.hypothesis_id} /></td>
+                    <td>{h.statement}</td>
+                    <td className="tight"><HypothesisWord status={h.status} supports={tallies.get(h.hypothesis_id)?.supports} weakens={tallies.get(h.hypothesis_id)?.weakens} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {partial && <div className="muted text-[11px] mt-1">Standing counted over the {evidence.length} most recent records.</div>}
+        </div>
+      )}
+
+      {(seen.recent_evidence.length > 0 || seen.omitted.count > 0) && (
+        <div style={{ marginTop: 10 }}>
+          <h4>Recent evidence ({seen.recent_evidence.length}{seen.omitted.count > 0 && `, ${seen.omitted.count} routine omitted`})</h4>
+          {seen.recent_evidence.length === 0
+            ? <div className="muted text-[12px]">Every record in the window was routine; the lead saw only the count.</div>
+            : (
+              <div className="table-wrap">
+                <table className="tbl">
+                  <tbody>
+                    {seen.recent_evidence.map((one) => (
+                      <tr key={one.evidence_id}>
+                        <td className="muted tight">{one.source_system || '—'}</td>
+                        <td>
+                          {one.summary}
+                          {one.why_notable && <div className="muted text-[11px]">{one.why_notable}</div>}
+                          <div className="text-[11px] mt-0.5 flex gap-2 flex-wrap">
+                            <span className="muted">{one.salience}</span>
+                            {one.instruction_like && <span style={{ color: 'var(--crit)' }}>reads as instruction</span>}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+        </div>
+      )}
+
+      {seen.open_questions.length > 0 && <DigestList title="Open questions" rows={seen.open_questions} />}
+      {seen.directives.length > 0 && <DigestList title="Operator directives" rows={seen.directives} />}
+      {seen.notes.length > 0 && <DigestList title="Notes" rows={seen.notes} />}
+
+      <div style={{ marginTop: 10 }}>
+        <h4>Recalled from earlier investigations ({recalled.length})</h4>
+        <div className="muted text-[11.5px] mb-1">
+          Read off the run's own recall event — the record it opened on, not a live re-read of memory.
+        </div>
+        {recalled.length === 0
+          ? <div className="muted text-[12px]">Nothing recalled: the run never read memory, or the read could not be served.</div>
+          : <ul className="text-[12px]" style={{ paddingLeft: 18, margin: 0 }}>{recalled.map((row, at) => <li key={at}>{row}</li>)}</ul>}
+      </div>
+    </div>
+  )
+}
+
+function DigestList({ title, rows }: { title: string; rows: string[] }) {
+  return (
+    <div style={{ marginTop: 10 }}>
+      <h4>{title} ({rows.length})</h4>
+      <ul className="text-[12px]" style={{ paddingLeft: 18, margin: 0 }}>{rows.map((row, at) => <li key={at}>{row}</li>)}</ul>
+    </div>
+  )
+}
+
+/** The lead rules every observation against every active belief, so most rulings are
+ *  `neither`. Those stay on the ledger rather than filling a cell. */
+type Bears = NonNullable<HuntEvidence['bears_on']>
+
+function bearing(links: HuntEvidence['bears_on']): { shown: Bears; ruledOut: number } {
+  const all: Bears = links ?? []
+  const shown = all.filter((link) => link.relation !== 'neither')
+  return { shown, ruledOut: all.length - shown.length }
+}
+
+/** Grouped by relation, not one line per link: a record weakening three beliefs
+ *  printed "weakens" three times down a narrow column and made the row taller than
+ *  the summary it belongs to. The relation is the fact; the beliefs are a list. */
+function BearsOn({ links }: { links: HuntEvidence['bears_on'] }) {
+  const { shown, ruledOut } = bearing(links)
+  if (shown.length > 0) {
+    const byRelation = new Map<string, string[]>()
+    for (const link of shown) byRelation.set(link.relation, [...(byRelation.get(link.relation) ?? []), link.hypothesis_id])
+    return (
+      <>
+        {[...byRelation].map(([relation, ids]) => (
+          <div key={relation} className="whitespace-nowrap">
+            {relation}{' '}
+            {ids.map((id) => <Fragment key={id}><Hyp id={id} /> </Fragment>)}
+          </div>
+        ))}
+      </>
+    )
+  }
+  // A record weighed and set aside is not one nobody has ruled on yet.
+  if (ruledOut > 0) return <span className="muted" title={`ruled against ${ruledOut} belief(s), bears on none`}>bears on none</span>
+  return <span className="muted">nothing yet</span>
+}
+
+/** Whether a verdict may rest on this record, and which values an adversary chose.
+ *  "attacker-influenceable" was on every record of a real run: in a hunt the adversary's
+ *  behaviour is the signal, so attacker-caused is universal and said nothing. What a
+ *  reader needs is whether anything here was attested by the telemetry. */
+function Attested({ record }: { record: HuntEvidence }) {
+  const authored = (record.rests_on ?? []).filter((basis) => basis.authored !== 'sensor')
+  const attested = record.sensor_attested ?? !record.attacker_influenceable
+  return (
+    <>
+      {!attested && (
+        <span style={{ color: 'var(--high)' }} title="No value this finding rests on was attested by the telemetry, so it cannot carry a verdict on its own.">
+          nothing sensor-attested
+        </span>
+      )}
+      {authored.length > 0 && (
+        <span className="muted" title={authored.map((basis) => `${basis.field}: ${basis.authored}`).join(', ')}>
+          {authored.length} attacker-authored field{authored.length === 1 ? '' : 's'}
+        </span>
+      )}
+    </>
+  )
+}
+
+function HuntEvidenceTable({ found, total }: { found: HuntEvidence[]; total: number }) {
+  const [showRoutine, setShowRoutine] = useState(false)
+  if (found.length === 0) {
+    return <div className="muted text-[12.5px] py-3">{total} record(s) gathered, none reported by this run yet.</div>
+  }
+  // A negative result is evidence, so routine records are folded rather than dropped.
+  const routine = found.filter((one) => one.salience === 'routine' && !one.is_gap)
+  const rows = showRoutine ? found : found.filter((one) => !routine.includes(one))
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div className="muted text-[11.5px] mb-2 flex gap-2 items-center flex-wrap">
+        <span>Newest first{found.length < total && `, showing ${found.length} of ${total}`}.</span>
+        {routine.length > 0 && (
+          <button className="btn ghost text-[11px]" onClick={() => setShowRoutine((v) => !v)}>
+            {showRoutine ? `hide ${routine.length} routine` : `${routine.length} routine hidden`}
+          </button>
+        )}
+      </div>
+      <div className="table-wrap">
+        <table className="tbl">
+          <thead><tr><th className="tight">Turn</th><th className="tight">Source</th><th>What it says</th><th className="tight">Bears on</th></tr></thead>
+          <tbody>
+            {rows.map((one) => (
+              <tr key={one.evidence_id}>
+                <td className="muted tight">{one.iteration}</td>
+                <td className="muted tight">{one.source_system || '—'}</td>
+                <td>
+                  {one.summary}
+                  {one.why_notable && <div className="muted text-[11px]">{one.why_notable}</div>}
+                  <div className="text-[11px] mt-0.5 flex gap-2 flex-wrap">
+                    {one.is_gap && <span style={{ color: 'var(--high)' }}>could not look — a blind spot, not a finding</span>}
+                    {one.is_gap && one.gap_detail && <span className="muted mono break-all">{one.gap_detail}</span>}
+                    {one.salience && !one.is_gap && <span className="muted">{one.salience}</span>}
+                    {one.attack_technique && <span className="muted mono">{one.attack_technique}</span>}
+                    <Attested record={one} />
+                    {one.instruction_like && <span style={{ color: 'var(--crit)' }}>reads as instruction</span>}
+                  </div>
+                </td>
+                <td className="muted"><BearsOn links={one.bears_on} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+/** Title, description, and reason live on the approval, not on the phase row. */
+interface GateApproval {
+  action_id: string
+  title?: string
+  description?: string
+  reason?: string
+}
+
+/** Approve / Reject for a phase the playbook marked approval_required. Same calls
+ *  as the approvals inbox: they resume the run. Reject needs a reason. */
+function PhaseGate({ runId, onAnswered }: { runId: string; onAnswered: () => void }) {
+  const [actions, setActions] = useState<GateApproval[] | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [answered, setAnswered] = useState(false)
+  const [rejectFor, setRejectFor] = useState<GateApproval | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    approvalsApi
+      .list({ status: 'pending', workflow_run_id: runId })
+      .then((res) => {
+        if (cancelled) return
+        const body = res.data as { actions?: GateApproval[] }
+        setActions(body.actions ?? [])
+      })
+      .catch((e) => { if (!cancelled) setFailed(errMsg(e)) })
+    return () => { cancelled = true }
+  }, [runId])
+
+  const settle = (actionId: string, call: Promise<unknown>) => {
+    setBusy(true)
+    setFailed(null)
+    call
+      .then(() => {
+        setAnswered(true)
+        setActions((rows) => (rows ?? []).filter((a) => a.action_id !== actionId))
+        setRejectFor(null)
+        onAnswered()
+      })
+      .catch((e) => setFailed(errMsg(e)))
+      .finally(() => setBusy(false))
+  }
+
+  return (
+    <div className="modal-section run-ask">
+      <div className="flex items-center gap-2" style={{ color: 'var(--high)' }}>
+        <Icon name="alert" size={15} />
+        <h4 style={{ color: 'var(--tx)', margin: 0 }}>Waiting on approval</h4>
+      </div>
+      {actions === null && failed === null && <div className="muted text-[12.5px] mt-2">Loading the approval…</div>}
+      {actions !== null && actions.length === 0 && (
+        <div className="muted text-[12.5px] mt-2">
+          {answered
+            ? 'Answer sent. The run picks it up from here.'
+            : 'This phase is waiting, but no pending approval is on file for this run.'}
+        </div>
+      )}
+      {actions?.map((action) => (
+        <div key={action.action_id} className="mt-2">
+          <div className="text-[12.5px] leading-[1.55]">{action.title || action.action_id}</div>
+          {action.description && action.description !== action.title && (
+            <div className="muted text-[12px] mt-1">{action.description}</div>
+          )}
+          {action.reason && <div className="text-[12.5px] mt-1">{action.reason}</div>}
+          <div className="flex gap-2 items-center flex-wrap mt-2">
+            <button className="btn primary" disabled={busy} onClick={() => settle(action.action_id, approvalsApi.approve(action.action_id))}>
+              <Icon name="check2" /> Approve
+            </button>
+            <button className="btn danger" disabled={busy} onClick={() => setRejectFor(action)}>
+              <Icon name="x2" /> Reject
+            </button>
+          </div>
+        </div>
+      ))}
+      {failed && <div className="text-[11.5px] mt-2" style={{ color: 'var(--crit)' }}>{failed}</div>}
+      <RejectPhaseGate
+        open={rejectFor !== null}
+        title={rejectFor?.title || rejectFor?.action_id || ''}
+        busy={busy}
+        onClose={() => { if (!busy) setRejectFor(null) }}
+        onConfirm={(reason) => {
+          if (!rejectFor) return
+          settle(rejectFor.action_id, approvalsApi.reject(rejectFor.action_id, reason))
+        }}
+      />
+    </div>
+  )
+}
+
+function RejectPhaseGate({
+  open, title, busy, onClose, onConfirm,
+}: {
+  open: boolean
+  title: string
+  busy: boolean
+  onClose: () => void
+  onConfirm: (reason: string) => void
+}) {
+  const [reason, setReason] = useState('')
+  useEffect(() => { if (open) setReason('') }, [open])
+
+  const submit = () => {
+    const text = reason.trim()
+    if (!text || busy) return
+    onConfirm(text)
+  }
+
+  return (
+    <Popup open={open} onClose={onClose} title="Reject action" width={520}>
+      <div className="flex flex-col gap-3.5">
+        <p className="text-[13px] text-tx-2 m-0">{title}</p>
+        <Field
+          label="Rejection reason"
+          hint="Required. Recorded on the workflow run’s audit trail."
+          textarea
+          value={reason}
+          onChange={setReason}
+          placeholder="Why is this action being rejected?"
+        />
+        <div className="flex justify-end gap-2.5">
+          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn danger" disabled={!reason.trim() || busy} onClick={submit}>
+            {busy ? 'Rejecting…' : 'Reject'}
+          </button>
+        </div>
+      </div>
+    </Popup>
+  )
+}
+
+function RunWithoutHunt({ d, inFlight }: { d: WfRunDetail; inFlight: boolean }) {
+  const replay = useInvestigateReplay(d.run_id, inFlight)
+  const record = investigationOf(d.projection)
+  return (
+    <>
+      {record && <InvestigationTabs record={record} />}
+      {replay.kind === 'investigate' && <InvestigateDecisions decisions={replay.decisions} />}
+      {replay.kind === 'failed' && (
+        <div className="text-[12.5px] py-2" style={{ color: 'var(--crit)' }}>
+          Couldn’t read decisions — {replay.message}
+        </div>
+      )}
+      <ComposeDetail d={d} suppressEmpty={replay.kind === 'pending' || replay.kind === 'investigate'} />
+    </>
+  )
+}
+
+type InvestigationTab = 'hyp' | 'evidence' | 'open'
+
+/** An investigation's record in the hunt's own tabs. A view with nothing in it is not
+ *  offered, but Explanations always is: an empty board is itself the answer. */
+function InvestigationTabs({ record }: { record: HuntView }) {
+  const open = record.open_questions ?? []
+  const tabs: [InvestigationTab, string, number][] = [
+    ['hyp', 'Explanations', record.hypotheses.length],
+    ...(record.evidence_count > 0 ? ([['evidence', 'Evidence', record.evidence_count]] as [InvestigationTab, string, number][]) : []),
+    ...(open.length > 0 ? ([['open', 'Open questions', open.length]] as [InvestigationTab, string, number][]) : []),
+  ]
+  const [tab, setTab] = useState<InvestigationTab>('hyp')
+  const shown = tabs.some(([k]) => k === tab) ? tab : 'hyp'
+  return (
+    <HypLabels.Provider value={labelsOf(record.hypotheses)}>
+      <div className="detail-tabs" role="tablist" aria-label="Investigation views">
+        {tabs.map(([k, label, count]) => (
+          <button key={k} role="tab" aria-selected={shown === k} className={`tab${shown === k ? ' active' : ''}`} onClick={() => setTab(k)}>
+            {label}<span className="mono text-[10.5px] text-tx-3 ml-1.5">{count}</span>
+          </button>
+        ))}
+      </div>
+      {shown === 'hyp' && <HuntStandings hunt={record} />}
+      {shown === 'evidence' && <HuntEvidenceTable found={record.evidence ?? []} total={record.evidence_count} />}
+      {shown === 'open' && (
+        <ul className="text-[12.5px] leading-[1.5] mt-3 mb-0" style={{ paddingLeft: 18 }}>
+          {open.map((q) => (
+            <li key={q.question_id} className="mb-1">
+              {q.question}
+              {q.hypothesis_id && <span className="muted text-[11.5px]"> · on <Hyp id={q.hypothesis_id} /></span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </HypLabels.Provider>
+  )
+}
+
+function InvestigateDecisions({ decisions }: { decisions: InvestigateDecisionView[] }) {
+  return (
+    <div className="modal-section">
+      <h4>Decisions</h4>
+      {decisions.length === 0 ? (
+        <div className="muted text-[12.5px]">No decisions recorded.</div>
+      ) : (
+        decisions.map((decision) => (
+          <div key={decision.iteration} className="mb-3">
+            <div className="flex gap-2 items-baseline flex-wrap">
+              <span className="muted text-[11.5px]">Iteration {decision.iteration}</span>
+              <span className="font-mono text-[12px]">{decision.action}</span>
+              <span className="muted text-[11.5px]"><Cost usd={decision.cost_usd} digits={3} /></span>
+            </div>
+            <div className="text-[12.5px] text-tx-2 leading-[1.5] mt-1">
+              <span className="muted text-[11px] uppercase tracking-[0.06em] mr-1.5">model text</span>
+              {decision.rationale || '—'}
+            </div>
+            <DecisionCalls calls={decision.calls} />
+          </div>
+        ))
+      )}
+    </div>
+  )
+}
+
+function DecisionCalls({ calls }: { calls: unknown[] }) {
+  if (calls.length === 0) return <div className="muted text-[11.5px] mt-1">No calls followed.</div>
+  return (
+    <ul className="text-[12px] mt-1 mb-0" style={{ paddingLeft: 18 }}>
+      {calls.map((call, at) => {
+        const line = callLine(call)
+        return (
+          <li key={at}>
+            <span className="font-mono">{line.tool}</span>
+            {line.rest !== '' && <span className="muted"> {line.rest}</span>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** A run that walks phases has steps and a summary; there is nothing to tab between.
+ *  `suppressEmpty` holds the placeholder while a replay read is still out, and while
+ *  an investigate body is already showing its decisions. */
+function ComposeDetail({ d, suppressEmpty = false }: { d: WfRunDetail; suppressEmpty?: boolean }) {
+  const agentMeta = useAgentMeta()
+  if (!d.result_summary && !d.phases?.length) {
+    if (d.error || suppressEmpty) return null
+    // Not compose (no phases, no summary) and nothing folded to read: say so rather than imply it is empty.
+    const unreadable = !d.hunt && (typeof d.projection !== 'object' || d.projection === null) && !IN_FLIGHT.includes(d.status)
+    return <div className="muted" style={{ padding: '10px 4px' }}>{unreadable ? 'Couldn’t read this run’s record' : 'No additional detail recorded for this run.'}</div>
+  }
+  return (
+    <>
+      {d.result_summary && (
+        <div className="modal-section">
+          <h4>Result summary</h4>
+          <ReportBody md={d.result_summary} />
+        </div>
+      )}
+      {!!d.phases?.length && (
+        <div className="modal-section">
+          <h4>Phases</h4>
+          <div className="table-wrap">
+            <table className="tbl">
+              <thead><tr><th>#</th><th>Agent</th><th>Status</th><th>Duration</th><th>Cost</th></tr></thead>
+              <tbody>
+                {d.phases.map((p) => (
+                  <tr key={p.phase_id}>
+                    <td className="muted tight">{p.phase_order}</td>
+                    <td>{agentMeta(p.agent_id).label}{p.error && <span className="ml-2" style={{ color: 'var(--crit)' }} title={p.error}>⚠</span>}</td>
+                    <td className="tight"><span style={{ color: runStatusColor(p.status) }}>{p.status}</span></td>
+                    <td className="muted tight">{fmtDuration(p.duration_ms)}</td>
+                    <td className="muted tight"><Cost usd={p.cost_usd} digits={3} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Markdown at the panel's type scale rather than the document scale it is written at. */
+function ReportBody({ md }: { md: string }) {
+  return (
+    <div className="text-[12.5px] text-tx-2 leading-[1.55] [&_h1]:text-[15px] [&_h1]:font-semibold [&_h2]:text-[13.5px] [&_h2]:font-semibold [&_h3]:text-[12.5px] [&_h3]:font-semibold [&_h1]:mt-1 [&_h2]:mt-2.5 [&_h3]:mt-2">
+      <Markdown>{md}</Markdown>
+    </div>
+  )
+}
+
+/** queued for the worker holding the ledger, so nothing here is instant — the
+ *  panel re-reads rather than claiming the run obeyed */
+function Steer({ runId, hunt, onSteered }: { runId: string; hunt: boolean; onSteered: () => void }) {
+  const [note, setNote] = useState('')
+  const [entity, setEntity] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [said, setSaid] = useState<string | null>(null)
+
+  const send = (kind: string, text: string, fields?: Record<string, unknown>) => {
+    setBusy(kind)
+    setSaid(null)
+    workflowApi
+      .steer(runId, kind, text, fields)
+      .then(() => { setSaid(`${kind} queued`); setNote(''); setEntity(''); onSteered() })
+      .catch((e) => setSaid(errMsg(e)))
+      .finally(() => setBusy(null))
+  }
+
+  return (
+    <div className="modal-section">
+      <h4>Steer</h4>
+      {hunt && <SteerExtend busy={busy !== null} note={note} send={send} />}
+      <div className="flex gap-2 items-center flex-wrap">
+        {hunt && (
+          <button className="btn ghost" disabled={busy !== null} onClick={() => send('conclude', note.trim())}>
+            conclude
+          </button>
+        )}
+        <TextInput
+          className="grow"
+          placeholder="A note for the run — sent with the button you press, or on its own."
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+        <button className="btn ghost" disabled={busy !== null || !note.trim()} onClick={() => send('note', note.trim())}>
+          note
+        </button>
+      </div>
+      {hunt && <SteerEntity busy={busy !== null} entity={entity} setEntity={setEntity} note={note} send={send} />}
+      {said && <div className="muted text-[11.5px] mt-2">{said}</div>}
+    </div>
+  )
+}
+
+/** Keep going on the run page: the shared control, sending the shared directive with the note typed below. */
+function SteerExtend({
+  busy, note, send,
+}: {
+  busy: boolean
+  note: string
+  send: (kind: string, text: string, fields?: Record<string, unknown>) => void
+}) {
+  return (
+    <div className="mb-2">
+      <KeepGoing busy={busy} onGrant={(grant) => send('extend', note.trim(), { grant })} />
+    </div>
+  )
+}
+
+/** The directives that name something rather than just say something, and so need a
+ *  typed field the note cannot carry. */
+function SteerEntity({
+  busy, entity, setEntity, note, send,
+}: {
+  busy: boolean
+  entity: string
+  setEntity: (value: string) => void
+  note: string
+  send: (kind: string, text: string, fields?: Record<string, string>) => void
+}) {
+  return (
+    <div className="flex gap-2 items-center flex-wrap mt-2">
+      <TextInput
+        className="grow"
+        placeholder="type:value — e.g. ip:45.77.53.176"
+        value={entity}
+        onChange={(e) => setEntity(e.target.value)}
+      />
+      <button
+        className="btn ghost"
+        disabled={busy || !entity.trim()}
+        title="Mark known-benign: its evidence stands, the hunt opens no new work on it."
+        onClick={() => send('benign', note.trim(), { entity_key: entity.trim() })}
+      >
+        known-benign
+      </button>
+      <button
+        className="btn ghost"
+        disabled={busy || !note.trim()}
+        title="Put a lead on the frontier — what you want looked at, and the entity it is about."
+        onClick={() => send('lead', note.trim(), entity.trim() ? { entity_key: entity.trim() } : undefined)}
+      >
+        add lead
+      </button>
+      <button
+        className="btn ghost"
+        disabled={busy || !note.trim()}
+        title="Declare a blind spot no query will report — 'we have no EDR on that subnet'."
+        onClick={() => send('gap', note.trim())}
+      >
+        declare gap
+      </button>
+    </div>
+  )
+}
+
+/** What evidence actually cited, falling back to a declared technique so a run
+ *  from before the two were separated still reads correctly. */
+function techniquesOf(h: HuntStanding): string {
+  const cited = h.techniques_cited ?? []
+  return cited.length > 0 ? cited.join(', ') : h.attack_technique || ''
+}
+
+/** The corroboration a verdict rested on, in the report's own words. */
+function strengthLine(s: HuntStrength): string {
+  return [
+    `${s.corroborating_sources} corroborating source ${s.corroborating_sources === 1 ? 'system' : 'systems'}`,
+    `${s.contradicting_records} contradicting ${s.contradicting_records === 1 ? 'record' : 'records'}`,
+    `${s.open_gaps} open ${s.open_gaps === 1 ? 'gap' : 'gaps'}`,
+    s.attacker_influenceable_only ? 'support is attacker-influenceable only' : 'support is not attacker-authored alone',
+    s.survived_disconfirmation ? 'survived disconfirmation' : 'did not survive disconfirmation',
+  ].join(', ')
+}
+
+/** What a hunt has tested and how each belief stands — its equivalent of phase rows. */
+/** A belief nothing has been ruled against yet reads differently from one every record
+ *  was weighed against and set aside: the second is a hunt that looked. */
+function BearingCell({ tally }: { tally?: Bearing }) {
+  if (tally === undefined || tally.supports + tally.weakens + tally.ruledOut === 0) {
+    return <span className="muted">nothing ruled yet</span>
+  }
+  if (tally.supports + tally.weakens === 0) {
+    return <span className="muted" title={`weighed against ${tally.ruledOut} record(s), none bore on it`}>not engaged</span>
+  }
+  return (
+    <span className="whitespace-nowrap">
+      <b>{tally.supports}</b> for · <b>{tally.weakens}</b> against
+    </span>
+  )
+}
+
+function HuntStandings({ hunt }: { hunt: HuntView }) {
+  const strengthOf = (id: string) =>
+    hunt.report?.hypotheses.find((h) => h.hypothesis_id === id)?.evidence_strength ?? null
+  // Sorted rather than filtered: the benign account is what the others are measured against.
+  const ordered = [...hunt.hypotheses].sort(
+    (a, b) => Number(a.provenance === 'base_rate') - Number(b.provenance === 'base_rate'),
+  )
+  const tallies = bearings(hunt.evidence ?? [])
+  // One run-level fact, said once. A terminal coerces every unresolved belief with the
+  // same sentence, which printed per row is the run bar's news repeated nine times.
+  const reasons = new Set(ordered.map((h) => h.resolution_reason).filter((why) => !!why))
+  const shared = reasons.size === 1 && ordered.length > 1 ? [...reasons][0] : null
+  // The rulings are counted over the records the projection carries, which is capped.
+  const partial = (hunt.evidence?.length ?? 0) < hunt.evidence_count
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div className="muted text-[11.5px] mb-2">
+        {hunt.evidence_count} piece{hunt.evidence_count === 1 ? '' : 's'} of evidence gathered so far.
+        {partial && ` Rulings counted over the ${hunt.evidence?.length} most recent.`}
+        {shared !== null && <> All of them: {shared}.</>}
+      </div>
+      {hunt.hypotheses.length === 0 && <div className="muted" style={{ padding: '4px 0' }}>No hypotheses on the board yet.</div>}
+      {hunt.hypotheses.length > 0 && (
+        <div className="table-wrap">
+          <table className="tbl">
+            <thead><tr><th className="tight" /><th>Statement</th><th className="tight">Evidence</th><th>Techniques cited</th><th>Standing</th></tr></thead>
+            <tbody>
+              {ordered.map((h) => {
+                const strength = strengthOf(h.hypothesis_id)
+                const tag = provenanceTag(h.provenance)
+                return (
+                  <tr key={h.hypothesis_id}>
+                    <td className="tight"><Hyp id={h.hypothesis_id} /></td>
+                    <td>
+                      {h.statement}
+                      {tag && <span className="chip ml-2" style={{ fontSize: 10 }} title={tag.title}>{tag.text}</span>}
+                      {h.resolution_reason && shared === null && <div className="muted text-[11px]">{h.resolution_reason}</div>}
+                      {strength && <div className="muted text-[11px]">{strengthLine(strength)}</div>}
+                    </td>
+                    <td className="tight"><BearingCell tally={tallies.get(h.hypothesis_id)} /></td>
+                    <td className="muted">{techniquesOf(h) || '—'}</td>
+                    <td className="tight"><HypothesisWord status={h.status} supports={h.supports ?? tallies.get(h.hypothesis_id)?.supports} weakens={h.weakens ?? tallies.get(h.hypothesis_id)?.weakens} /></td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Questions the hunt could not answer. Its own section because "not there" and
+ *  "could not look" read identically otherwise, and only one clears a hypothesis. */
+/** Rows across all three kinds. Null when the read could not be served: a zero there
+ *  would read as "memory holds nothing about these entities", which is what an
+ *  answered read that came back empty says. */
+function recalledCount(recall: HuntRecall): number | null {
+  if (recall.unavailable !== undefined) return null
+  return (recall.verdicts?.length ?? 0) + (recall.gaps?.length ?? 0) + (recall.sightings?.length ?? 0)
+}
+
+function fmtWindow(w: RecalledWindow): string {
+  return w.first_seen === w.last_seen ? fmtStarted(w.first_seen) : `${fmtStarted(w.first_seen)} → ${fmtStarted(w.last_seen)}`
+}
+
+/** Which investigation left the row, not which run read it: one read returns rows
+ *  from many, and a Case is not a hunt. */
+function RecalledFromCell({ row }: { row: RecalledFrom }) {
+  return (
+    <>
+      <span className="mono text-[11px]">{row.investigation_id}</span>
+      <div className="muted text-[11px]">{row.investigation_kind}, concluded {fmtStarted(row.concluded_at)}</div>
+    </>
+  )
+}
+
+/** Per kind and per reason: a per-key cap says one entity had more history than its
+ *  share, an overall cap says the read was simply broad, and summing them keeps the
+ *  number while discarding the half a reader would act on. */
+function droppedNote(recall: HuntRecall): string | null {
+  const dropped = recall.dropped
+  if (dropped === undefined) return null
+  const held: string[] = []
+  for (const kind of ['verdicts', 'gaps', 'sightings'] as const) {
+    const rows = dropped[kind]
+    if (rows === undefined) continue
+    if (rows.per_key_cap > 0) held.push(`${rows.per_key_cap} ${kind} past one entity's share`)
+    if (rows.overall_cap > 0) held.push(`${rows.overall_cap} ${kind} past the read's own limit`)
+  }
+  return held.length === 0 ? null : `Some history was not carried: ${held.join(', ')}.`
+}
+
+/** What the hunt was shown before its first decision. Rendered from the payload the
+ *  run journaled, so this is the record it actually opened on — re-reading memory
+ *  here would show a neighbourhood that has moved since. */
+function HuntMemory({ recall }: { recall: HuntRecall }) {
+  const asked = recall.keys.length === 0 ? 'no entities' : recall.keys.join(', ')
+
+  if (recall.unavailable !== undefined) {
+    return (
+      <div style={{ marginTop: 12 }}>
+        <h4>What this hunt knew going in</h4>
+        <div className="text-[12.5px]">Episodic memory could not be read, so the hunt ran without it.</div>
+        <div className="muted text-[11.5px] mt-2">{recall.unavailable}</div>
+        <div className="muted text-[11.5px] mt-2">
+          It would have asked about <span className="mono">{asked}</span>. Nothing this hunt concluded rests on what
+          earlier investigations found.
+        </div>
+      </div>
+    )
+  }
+
+  const verdicts = recall.verdicts ?? []
+  const gaps = recall.gaps ?? []
+  const sightings = recall.sightings ?? []
+  const dropped = droppedNote(recall)
+
+  return (
+    <div style={{ marginTop: 12 }}>
+      <h4>What this hunt knew going in</h4>
+      <div className="muted text-[11.5px] mb-2">
+        Read on <span className="mono">{asked}</span>, as of {fmtStarted(recall.as_of)}. The state of memory read by
+        the hunt when opened.
+      </div>
+
+      {verdicts.length + gaps.length + sightings.length === 0 && (
+        <div className="muted text-[12.5px] py-2">
+          Nothing had been concluded about {recall.keys.length === 1 ? 'this entity' : 'these entities'} before this
+          hunt. The read ran and came back empty: this is the first investigation on record to look.
+        </div>
+      )}
+
+      {verdicts.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <h4>Settled by earlier investigations ({verdicts.length})</h4>
+          <div className="table-wrap">
+            <table className="tbl">
+              <thead><tr><th>Outcome</th><th>Claim</th><th>Subjects</th><th>From</th></tr></thead>
+              <tbody>
+                {verdicts.map((v) => (
+                  <tr key={`${v.investigation_id}|${v.hypothesis_id}`}>
+                    <td className="tight">{v.outcome}</td>
+                    <td>
+                      {v.statement}
+                      {v.rationale && <div className="muted text-[11px]">{v.rationale}</div>}
+                      {v.attacker_influenceable_only && (
+                        <div className="muted text-[11px]">Rests only on evidence an adversary could have written.</div>
+                      )}
+                      <div className="muted text-[11px]">
+                        activity {fmtWindow(v.window)}{v.window_source === 'asserted' ? ' (asserted)' : ''} · {v.trust}
+                      </div>
+                    </td>
+                    <td className="mono tight text-[11px]">{v.subject_entities.join(', ')}</td>
+                    <td className="tight"><RecalledFromCell row={v} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {gaps.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <h4>Left unanswered by earlier investigations ({gaps.length})</h4>
+          <div className="muted text-[11.5px] mb-2">Asked before and never settled — an open question, not a finding.</div>
+          <div className="table-wrap">
+            <table className="tbl">
+              <thead><tr><th>Claim</th><th>Why it stands open</th><th>Subjects</th><th>From</th></tr></thead>
+              <tbody>
+                {gaps.map((g) => (
+                  <tr key={`${g.investigation_id}|${g.hypothesis_id}`}>
+                    <td>{g.statement}</td>
+                    {/* Not tight: the disposition is one word but the reason under it is a
+                        sentence, and nowrap on a sentence takes the whole row -- which leaves
+                        the claim beside it a column one character wide. */}
+                    <td>
+                      {g.disposition}
+                      {g.reason && <div className="muted text-[11px]">{g.reason}</div>}
+                    </td>
+                    <td className="mono tight text-[11px]">{g.subject_entities.join(', ')}</td>
+                    <td className="tight"><RecalledFromCell row={g} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {sightings.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <h4>Seen by earlier investigations ({sightings.length})</h4>
+          <div className="muted text-[11.5px] mb-2">Where an entity turned up before. A lead, not a conclusion.</div>
+          <div className="table-wrap">
+            <table className="tbl">
+              <thead><tr><th>Entity</th><th>Source</th><th>Hits</th><th>Window</th><th>From</th></tr></thead>
+              <tbody>
+                {sightings.map((one) => (
+                  <tr key={`${one.investigation_id}|${one.entity_key}|${one.source_system}`}>
+                    <td className="mono tight text-[11px]">
+                      {one.entity_key}
+                      {one.attacker_influenceable && <div className="muted text-[11px]">attacker-influenceable</div>}
+                    </td>
+                    <td className="muted tight">{one.source_system}</td>
+                    <td className="muted tight">{one.hit_count}</td>
+                    <td className="muted tight text-[11px]">{fmtWindow(one.window)}</td>
+                    <td className="tight"><RecalledFromCell row={one} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {dropped !== null && <div className="muted text-[11px] mt-2">{dropped}</div>}
+    </div>
+  )
+}
+
+function HuntGaps({ gaps }: { gaps: HuntGap[] }) {
+  if (gaps.length === 0) return null
+  const asked = groupedGaps(gaps)
+  return (
+    <div style={{ marginTop: 12 }}>
+      <h4>Visibility gaps ({gaps.length})</h4>
+      <div className="muted text-[11.5px] mb-2">Each is a blind spot, not a finding.</div>
+      <div className="table-wrap">
+        <table className="tbl">
+          <thead><tr><th>Iteration</th><th>Bears on</th><th>What went unanswered</th></tr></thead>
+          <tbody>
+            {asked.map((g) => (
+              <tr key={g.key}>
+                <td className="muted tight">{g.iteration}</td>
+                <td className="muted tight"><Hyp id={g.hypothesis_id} /></td>
+                <td>
+                  {g.query_intent || g.reasons[0]}
+                  {g.query_intent && g.reasons.map((reason) => (
+                    <div key={reason} className="muted text-[11px]">{reason}</div>
+                  ))}
+                  {g.workers > 1 && <div className="muted text-[11px]">{g.workers} workers, same question.</div>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+/** One row per question, not per worker: a fan-out sends the same query_intent to
+ *  every worker, so a failure would otherwise repeat it and bury the reasons. */
+function groupedGaps(gaps: HuntGap[]) {
+  const byQuestion = new Map<string, { key: string; iteration: number; hypothesis_id: string | null; query_intent: string; reasons: string[]; workers: number }>()
+  for (const gap of gaps) {
+    const intent = gap.query_intent ?? ''
+    const key = `${gap.iteration}|${gap.hypothesis_id ?? ''}|${intent}`
+    const held = byQuestion.get(key)
+    if (held === undefined) {
+      byQuestion.set(key, {
+        key,
+        iteration: gap.iteration,
+        hypothesis_id: gap.hypothesis_id ?? null,
+        query_intent: intent,
+        reasons: [gap.summary],
+        workers: 1,
+      })
+      continue
+    }
+    held.workers += 1
+    if (!held.reasons.includes(gap.summary)) held.reasons.push(gap.summary)
+  }
+  return [...byQuestion.values()]
+}
+
+function HuntEscalations({ handoffs }: { handoffs: HuntHandoff[] }) {
+  if (handoffs.length === 0) return null
+  return (
+    <div style={{ marginTop: 12 }}>
+      <h4>Escalated to incident response ({handoffs.length})</h4>
+      <div className="table-wrap">
+        <table className="tbl">
+          <thead><tr><th>Case</th><th>Hypothesis</th><th>Why</th></tr></thead>
+          <tbody>
+            {handoffs.map((h, i) => (
+              <tr key={`${h.case_id}:${h.handoff_key ?? i}`}>
+                <td className="mono tight" style={{ fontSize: 11 }}>
+                  <Link to={{ pathname: '/cases', search: `?case=${encodeURIComponent(h.case_id)}` }} className="underline" title={h.handoff_key ? `The hunt calls it ${h.handoff_key}` : undefined}>
+                    {h.case_id}
+                  </Link>
+                </td>
+                <td className="muted tight"><Hyp id={h.hypothesis_id} /></td>
+                <td>{h.rationale}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+/** Where a human was in the loop, and where policy stood in for one. */
+function HuntCheckpoints({ checkpoints }: { checkpoints: HuntCheckpoint[] }) {
+  if (checkpoints.length === 0) return null
+  return (
+    <div style={{ marginTop: 16 }}>
+      <h4>Checkpoints ({checkpoints.length})</h4>
+      <div className="table-wrap">
+        <table className="tbl">
+          <thead><tr><th>Class</th><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            {checkpoints.map((c) => (
+              <tr key={c.checkpoint_id}>
+                <td className="muted tight">{c.class}</td>
+                <td>{c.question}</td>
+                <td className="muted">
+                  {c.resolution ? `${c.resolution.answer} by ${c.resolution.actor}${c.resolution.text ? ` — ${c.resolution.text}` : ''}` : 'still pending'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+function EditModal({ wf, onClose, onSaved }: { wf: Workflow; onClose: () => void; onSaved: () => void }) {
+  const [name, setName] = useState(wf.name)
+  const [description, setDescription] = useState(wf.desc)
+  const [useCase, setUseCase] = useState(wf.useCase)
+  const [triggers, setTriggers] = useState(wf.cmds.join('\n'))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const save = () => {
+    setBusy(true)
+    setError(null)
+    workflowApi
+      .updateCustom(wf.id, {
+        name: name.trim(),
+        description: description.trim(),
+        use_case: useCase.trim(),
+        trigger_examples: triggers.split('\n').map((t) => t.trim()).filter(Boolean),
+      })
+      .then(onSaved)
+      .catch((e) => { setError(errMsg(e)); setBusy(false) })
+  }
+
+  return (
+    <Popup open onClose={onClose} title={`Edit · ${wf.name}`}>
+      <div className="flex flex-col gap-3.5">
+        <Field label="Name" value={name} onChange={setName} />
+        <Field label="Description" value={description} onChange={setDescription} textarea />
+        <Field label="Use case" value={useCase} onChange={setUseCase} textarea />
+        <Field label="Trigger examples (one per line)" value={triggers} onChange={setTriggers} textarea mono />
+        <p className="text-[11.5px] text-tx-3">Stages are not editable yet.</p>
+        {error && <div className="text-[12.5px]" style={{ color: 'var(--crit)' }}>{error}</div>}
+        <div className="flex justify-end gap-2.5 pt-1">
+          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn primary" disabled={busy || !name.trim()} onClick={save}>{busy ? 'Saving…' : 'Save changes'}</button>
+        </div>
+      </div>
+    </Popup>
+  )
+}
+
+function DeleteModal({ wf, onClose, onDeleted }: { wf: Workflow; onClose: () => void; onDeleted: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const del = () => {
+    setBusy(true)
+    setError(null)
+    workflowApi
+      .deleteCustom(wf.id)
+      .then(onDeleted)
+      .catch((e) => { setError(errMsg(e)); setBusy(false) })
+  }
+
+  return (
+    <Popup open onClose={onClose} title="Delete workflow" width={460}>
+      <div className="flex flex-col gap-3.5">
+        <p className="text-[13px] text-tx-2 leading-[1.5]">Delete <strong>{wf.name}</strong>? This removes the custom workflow definition. Past run history is retained.</p>
+        {error && <div className="text-[12.5px]" style={{ color: 'var(--crit)' }}>{error}</div>}
+        <div className="flex justify-end gap-2.5 pt-1">
+          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn danger" disabled={busy} style={{ opacity: busy ? 0.5 : 1 }} onClick={del}><Icon name="trash" /> {busy ? 'Deleting…' : 'Delete'}</button>
+        </div>
+      </div>
+    </Popup>
+  )
+}
+
+const CHANGES_LABEL = { read_only: 'Read-only', asks_first: 'Asks first', on_its_own: 'On its own' } as const
+const CHANGES_TIP = 'Its actions wait for you unless Settings lets a high-confidence reversible one through.'
+const SUCCESS_TIP = {
+  source: 'Workflow steps and chat turns.',
+  calculation: 'The share that ran to the end.',
+  limit: 'Running to the end does not mean the conclusion was right.',
+}
+const ASSIGNMENT_NOTE = 'Workflow runs use the investigation assignment in Settings › AI models.'
+
+/** `onToggled` runs after an agent is switched, so the workflow cards (which say when an agent they need is off) read the new state. */
+function AgentsTab({ feed, skillCount, onToggled }: { feed: Feed<AgentTemplate>; skillCount: number | null; onToggled: () => void }) {
+  const { rows, phase, error, reload } = feed
+  const [busy, setBusy] = useState<string | null>(null)
+  const [editId, setEditId] = useState<string | null>(null)
+  const [creating, setCreating] = useState<false | 'blank' | 'describe'>(false)
+  const [deleteAgent, setDeleteAgent] = useState<AgentTemplate | null>(null)
+  // optimistic On switches, dropped when the list reloads
+  const [enabledNow, setEnabledNow] = useState<Record<string, boolean>>({})
+  const [toggleErr, setToggleErr] = useState<string | null>(null)
+  useEffect(() => setEnabledNow({}), [rows])
+
+  const builtins = rows.filter((a) => !a.custom)
+  const ordered = [...builtins, ...rows.filter((a) => a.custom)]
+  // by id, not by row: a fresh copy is open before the reloaded list has it
+  const builtinOpen = !!editId && !editId.startsWith('custom-')
+
+  const fork = (handle: string) => {
+    setBusy(handle)
+    agentsApi
+      .forkAgent(handle)
+      .then((res) => {
+        reload()
+        const newId = res.data?.id
+        if (newId) setEditId(newId)
+      })
+      .finally(() => setBusy(null))
+  }
+
+  const setEnabled = (a: AgentTemplate, on: boolean) => {
+    setToggleErr(null)
+    setEnabledNow((m) => ({ ...m, [a.handle]: on }))
+    agentsApi.setEnabled(a.handle, on).then(onToggled).catch((e) => {
+      setEnabledNow((m) => ({ ...m, [a.handle]: !on }))
+      setToggleErr(`Couldn’t turn ${a.name} ${on ? 'on' : 'off'}: ${(e as { message?: string })?.message || 'request failed'}`)
+    })
+  }
+
+  return (
+    <div className="ag-page">
+      <div className="ag-bar">
+        <span className="ag-summary">
+          {phase === 'ready' ? `${builtins.length} built-in agent${builtins.length === 1 ? '' : 's'} plus your own. Each can use its own model.` : 'Built-in agents plus your own. Each can use its own model.'}
+        </span>
+        <button className="ag-btn" title="Refresh" aria-label="Refresh" onClick={reload}><Icon name="refresh" /></button>
+        <button className="ag-btn" onClick={() => setCreating('describe')}><Icon name="sparkle" /> Describe a new agent</button>
+        <button className="ag-btn primary" onClick={() => setCreating('blank')}><Icon name="plus" /> New agent</button>
+      </div>
+
+      {toggleErr && <div className="ag-err" role="alert">{toggleErr}</div>}
+      {phase === 'loading' && <StateMsg><EmptyState loading compact icon="brain" title="Loading agents…" /></StateMsg>}
+      {phase === 'error' && <StateMsg><EmptyState error icon="alert" title="Couldn’t load agents" body={error} primary={{ label: 'Retry', onClick: reload, icon: 'refresh' }} /></StateMsg>}
+      {phase === 'ready' && rows.length === 0 && <StateMsg><EmptyState icon="brain" title="No agents yet" body="Create a custom SOC agent or refresh to load built-in templates." primary={{ label: 'New agent', onClick: () => setCreating('blank'), icon: 'plus' }} secondary={{ label: 'Refresh', onClick: reload, icon: 'refresh' }} /></StateMsg>}
+
+      {phase === 'ready' && rows.length > 0 && (
+        <>
+          <AgentTable
+            agents={ordered.map((a) => ({ ...a, enabled: enabledNow[a.handle] ?? a.enabled }))}
+            onOpen={(a) => setEditId(a.handle)}
+            onToggle={setEnabled}
+            renderActions={(a) => a.custom ? (
+              <span className="row-act">
+                <button title="Edit" aria-label={`Edit ${a.name}`} onClick={() => setEditId(a.handle)}><Icon name="edit" /></button>
+                <button title="Fork into a new copy" aria-label={`Fork ${a.name}`} disabled={busy !== null} onClick={() => fork(a.handle)}><Icon name={busy === a.handle ? 'refresh' : 'copy'} /></button>
+                <button title="Delete" aria-label={`Delete ${a.name}`} onClick={() => setDeleteAgent(a)}><Icon name="trash" /></button>
+              </span>
+            ) : (
+              <span className="row-act">
+                <button title={`Open ${a.name}`} aria-label={`Open ${a.name}`} onClick={() => setEditId(a.handle)}><Icon name="fork" /></button>
+              </span>
+            )}
+          />
+          <p className="ag-foot">{ASSIGNMENT_NOTE}</p>
+        </>
+      )}
+
+      {(creating || editId) && (
+        <AgentDrawer
+          key={editId ?? 'new'} // a saved copy reopens as a fresh drawer
+          agentId={editId}
+          builtIn={builtinOpen}
+          describe={creating === 'describe'}
+          toolChanges={rows.find((a) => a.handle === editId)?.toolChanges}
+          skillCount={skillCount}
+          onClose={() => { setEditId(null); setCreating(false) }}
+          onSaved={(saved) => {
+            // a built-in's Save made a copy: reopen on it, in custom mode once the list has it
+            const copy = builtinOpen && saved.id ? saved.id : null
+            setEditId(copy); setCreating(false); reload()
+          }}
+        />
+      )}
+      {deleteAgent && <AgentDeleteModal agent={deleteAgent} onClose={() => setDeleteAgent(null)} onDeleted={() => { setDeleteAgent(null); reload() }} />}
+    </div>
+  )
+}
+
+function AgentTable({ agents, onOpen, onToggle, renderActions }: {
+  agents: AgentTemplate[]
+  onOpen: (a: AgentTemplate) => void
+  onToggle: (a: AgentTemplate, on: boolean) => void
+  renderActions: (a: AgentTemplate) => React.ReactNode
+}) {
+  // a click on the switch or a row action must not also open the row
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation()
+  return (
+    <div className="ag-card">
+      <table className="tbl agents-tbl">
+        <colgroup>
+          <col className="c-agent" /><col className="c-does" /><col className="c-model" /><col className="c-skills" /><col className="c-changes" />
+          <col className="c-runs" /><col className="c-success" /><col className="c-on" />
+        </colgroup>
+        <thead><tr>
+          <th>Agent</th><th>What it does</th><th>Model</th><th>Skills</th><th>Changes things?</th><th>Runs, 7 days</th>
+          <th><span className="ag-th-info">Success<InfoTip label="How success is calculated" {...SUCCESS_TIP} /></span></th><th>On</th>
+        </tr></thead>
+        <tbody>
+          {agents.map((a) => {
+            const source = modelSource(a)
+            return (
+              <tr key={a.handle} className={`clickable${a.enabled ? '' : ' ag-off'}`} onClick={() => onOpen(a)}>
+                <td>
+                  <div className="ag-agent">
+                    <button type="button" className="ag-who" title={a.custom ? `Edit ${a.name}` : `Open ${a.name}`}>
+                      <span className="ag-ini">{a.ini}</span>
+                      <span className="ag-who-txt"><span className="ag-name">{a.name}</span><span className="ag-sub">{a.custom ? 'Yours' : 'Built in'}</span></span>
+                    </button>
+                    <span onClick={stop}>{renderActions(a)}</span>
+                  </div>
+                </td>
+                <td><span className="ag-does" title={a.does}>{a.does}</span></td>
+                <td>
+                  {a.model
+                    ? <span className="ag-model"><span className="ag-model-name" title={a.model}>{a.model}</span>{source && <span className="ag-sub">{source}</span>}</span>
+                    : <span className="ag-dash">—</span>}
+                </td>
+                <td className="ag-num">{a.skills}</td>
+                <td>
+                  {a.changes
+                    ? <span className={`ag-chg ${a.changes}`} title={a.changes === 'asks_first' ? CHANGES_TIP : undefined}>{CHANGES_LABEL[a.changes]}</span>
+                    : <span className="ag-dash">—</span>}
+                </td>
+                <td className="ag-num">{a.runs7d === null ? '—' : a.runs7d.toLocaleString('en-US')}</td>
+                <td>
+                  <span className="ag-rate">
+                    {a.successPct === null ? '—' : `${a.successPct.toFixed(1)}%`}
+                    {a.successPct !== null && <LevelBadge variant="pill" level={a.successLevel} />}
+                  </span>
+                </td>
+                <td className="ag-on" onClick={stop}>
+                  <Toggle checked={a.enabled} label={`${a.name} on`} onChange={(v) => onToggle(a, v)} />
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function AgentDeleteModal({ agent, onClose, onDeleted }: { agent: AgentTemplate; onClose: () => void; onDeleted: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const del = () => {
+    setBusy(true)
+    setError(null)
+    agentsApi
+      .deleteCustom(agent.handle)
+      .then(onDeleted)
+      .catch((e) => { setError(errMsg(e)); setBusy(false) })
+  }
+
+  return (
+    <Popup open onClose={onClose} title="Delete agent" width={460}>
+      <div className="flex flex-col gap-3.5">
+        <p className="text-[13px] text-tx-2 leading-[1.5]">Delete <strong>{agent.name}</strong>? This cannot be undone. The built-in template it was forked from (if any) is unaffected.</p>
+        {error && <div className="text-[12.5px]" style={{ color: 'var(--crit)' }}>{error}</div>}
+        <div className="flex justify-end gap-2.5 pt-1">
+          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn danger" disabled={busy} style={{ opacity: busy ? 0.5 : 1 }} onClick={del}><Icon name="trash" /> {busy ? 'Deleting…' : 'Delete'}</button>
+        </div>
+      </div>
+    </Popup>
+  )
+}
+
+const SKILL_GRANT_INFO = 'Each of these is offered the whole library, not a chosen set. How much each skill is used is on its card.'
+const SKILL_USAGE_INFO = 'Reads of the skill body by an agent, counted over the last 7 days. Reads of a supporting file do not count again.'
+
+// The card's usage line (#1560): skill reads are recorded now, so this
+// renders the 7-day counts the API returns.
+function SkillUsage({ skill, align }: { skill: Skill; align: 'start' | 'end' }) {
+  return (
+    <span className="sk-usage">
+      {skillUsageText(skill.reads7d, skill.agents7d)}
+      <InfoTip label={SKILL_USAGE_INFO} text={SKILL_USAGE_INFO} align={align} />
+    </span>
+  )
+}
+
+function SkillsTab({ feed, workflows, agents }: { feed: Feed<Skill>; workflows: Feed<Workflow>; agents: ReturnType<typeof useAgents> }) {
+  const { rows, phase, error, reload } = feed
+  // Saving, importing and deleting answer 403 without it.
+  const canWrite = useAuth().hasPermission('settings.write')
+  const [editName, setEditName] = useState<string | null>(null)
+  const [building, setBuilding] = useState(false)
+  const [deleteSkill, setDeleteSkill] = useState<Skill | null>(null)
+  const [importing, setImporting] = useState(false)
+  const [importError, setImportError] = useState<string | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const offered = workflows.phase === 'ready' && agents.phase === 'ready'
+    ? workflowsOffered(workflows.rows, agents.grants)
+    : null
+  const offeredText = offered === null ? '…' : offered.join(', ')
+
+  const importFile = (file: File | undefined) => {
+    if (!file) return
+    setImporting(true)
+    setImportError(null)
+    skillsApi
+      .upload(file)
+      .then((skill) => { reload(); setEditName(skill.name) })
+      .catch((e) => setImportError(e?.response?.data?.detail || e?.message || 'Could not import the skill'))
+      .finally(() => setImporting(false))
+  }
+
+  return (
+    <>
+      <div className="flex items-center gap-3 px-[22px] pt-[14px]">
+        <div className="flex-1 min-w-0">
+          <span className="block text-[12px] leading-[1.45] text-tx-3">A skill is a folder with a SKILL.md file: when to use it, the steps, and any scripts. Agents read the skills they are given. Editing one saves a new version.</span>
+          <span className="sk-offered" title={`Every skill is offered to: ${offeredText}`}>
+            Every skill is offered to:
+            <InfoTip label={SKILL_GRANT_INFO} text={SKILL_GRANT_INFO} align="start" />
+            <span className="sk-offered-list">{offeredText}</span>
+          </span>
+        </div>
+        {canWrite && (
+          <>
+            <input ref={fileInput} type="file" accept=".md,.zip" hidden aria-label="Skill file" onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = '' }} />
+            <button className="btn ghost h-[34px] rounded-[10px] font-semibold shrink-0" disabled={phase !== 'ready' || importing} style={{ borderColor: 'var(--ln2)', color: 'var(--tx0)', opacity: phase === 'ready' && !importing ? 1 : 0.5 }} onClick={() => fileInput.current?.click()}><Icon name="upload" /> {importing ? 'Importing…' : 'Import SKILL.md or zip'}</button>
+            <button className="btn primary h-[34px] rounded-[10px] font-semibold" disabled={phase !== 'ready'} onClick={() => setBuilding(true)}><Icon name="sparkle" /> Build a skill</button>
+          </>
+        )}
+      </div>
+      {importError && <div role="alert" className="px-[22px] pt-2 text-[12.5px]" style={{ color: 'var(--crit)' }}>{importError}</div>}
+      {phase === 'loading' && <StateMsg><EmptyState loading compact icon="sparkle" title="Loading skills…" /></StateMsg>}
+      {phase === 'error' && <StateMsg><EmptyState error icon="alert" title="Couldn’t load skills" body={error} primary={{ label: 'Retry', onClick: reload, icon: 'refresh' }} /></StateMsg>}
+      {phase === 'ready' && rows.length === 0 && <StateMsg><EmptyState icon="sparkle" title="No skills found" body="Add skill files to the repository or the mounted skills directory and refresh." primary={{ label: 'Refresh', onClick: reload, icon: 'refresh' }} /></StateMsg>}
+      {phase === 'ready' && rows.length > 0 && (
+        <div className="grid gap-x-5 gap-y-[26px] px-[22px] pt-4 pb-24 [grid-template-columns:repeat(4,minmax(0,1fr))]">
+          {rows.map((s, i) => (
+            <div className={`sk-card${s.bundled ? '' : ' sk-custom'}`} key={s.id}>
+              <button type="button" className="sk-open" aria-label={`Edit ${s.name}`} onClick={() => setEditName(s.name)}>
+                <span className="sk-folder" aria-hidden="true">
+                  <span className="sk-tab" />
+                  <span className="sk-back" />
+                  <span className="sk-paper"><span className="sk-paper-name">SKILL.md</span><i /><i /><i /></span>
+                  <span className="sk-flap"><span className="sk-origin">{s.bundled ? 'Built in' : 'Yours'}</span><span className="sk-files">{s.fileCount} {s.fileCount === 1 ? 'file' : 'files'}</span></span>
+                </span>
+                <span className="sk-text">
+                  <span className="sk-name" title={s.name}>{s.name}</span>
+                  <span className="sk-desc" title={s.desc}>{s.desc}</span>
+                </span>
+              </button>
+              <div className="sk-meta">
+                {/* the last of the four columns opens its popover leftwards to stay on screen */}
+                <SkillUsage skill={s} align={i % 4 === 3 ? 'end' : 'start'} />
+                {s.bundled
+                  ? <span className="sk-ro">Read-only</span>
+                  : canWrite && <button className="btn ghost" onClick={() => setDeleteSkill(s)}>Delete</button>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {(editName || building) && (
+        <SkillDrawer
+          name={editName}
+          existingNames={rows.map((r) => r.name)}
+          onClose={() => { setEditName(null); setBuilding(false) }}
+          onSaved={() => { setEditName(null); setBuilding(false); reload() }}
+        />
+      )}
+      {deleteSkill && (
+        <SkillDeleteModal
+          skill={deleteSkill}
+          onClose={() => setDeleteSkill(null)}
+          onDeleted={() => { setDeleteSkill(null); reload() }}
+        />
+      )}
+    </>
+  )
+}

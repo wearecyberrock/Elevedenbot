@@ -1,0 +1,693 @@
+# Resolves a Playbook reference into the two layers the agent layer parses. The
+# reference is what the job carries; this is where it becomes a run's content.
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple
+
+import yaml
+
+from core.agents.enablement import disabled_agent_ids, disabled_message
+from core.integrations.atomic_red_team.descriptor import EXECUTE_IDS
+from core.llm.defaults import DEFAULT_MODEL
+from core.skills.skill_library import READ_SKILL_TOOL
+
+if TYPE_CHECKING:
+    from core.integrations.mcp.registry import MCPRegistry
+    from core.workflows.workflows_service import WorkflowDefinition, WorkflowsService
+
+logger = logging.getLogger(__name__)
+
+
+class UnknownPlaybook(Exception):
+    pass
+
+
+# Named for what the agent layer already defaults to, so a resolved config that
+# states nothing unusual states the same numbers a packaged one would.
+DEFAULT_SPEND = {"max_cost_usd": 5.0, "max_wall_ms": 1_800_000}
+DEFAULT_RUNTIME = {"max_turns": 8, "result_cap": 20_000, "recall_limit": 3}
+
+# Two attempts at the answer follow a phase's tool loop, so a phase costs at most
+# this many model calls.
+EMIT_ATTEMPTS = 2
+
+REMOTE = "remote"
+
+# What the investigate arch's lead asks for. Only telemetry_search needs an
+# integration; the rest are native tools. Naming them as capabilities is what lets
+# a missing one reach the run as a blind spot rather than a log line.
+INVESTIGATE_CAPABILITIES = (
+    "case_records",
+    "get_finding",
+    "telemetry_search",
+    "findings_search",
+    "indicator_lookup",
+)
+
+
+def _tool_catalogue(registry: Optional["MCPRegistry"]) -> Dict[str, Dict[str, Any]]:
+    from core.llm.tool_schemas import ALL_TOOLS
+
+    catalogue = {tool["name"]: tool for tool in ALL_TOOLS if tool.get("name")}
+    # The integrations this deployment carries, as tools with the same shape. A
+    # server that is not connected reports nothing, so it binds nothing.
+    for tool in _mcp_catalogue(registry):
+        catalogue.setdefault(tool["name"], tool)
+    return catalogue
+
+
+def _mcp_catalogue(registry: Optional["MCPRegistry"]) -> List[Dict[str, Any]]:
+    if registry is None:
+        return []
+    # Sync to the running client's live connection state first, so a server
+    # enabled+connected after boot binds here without a reload. No-op when there
+    # is no process client. Best effort in its own right: a refresh that fails
+    # must not cost us the registry we already hold, nor the cache fallback below.
+    try:
+        from core.integrations.mcp.registry import refresh_from_client
+
+        refresh_from_client(registry)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("MCP refresh failed while resolving tools: %s", exc)
+
+    try:
+        tools = registry.get_all_tools()
+        # An empty registry and a deployment with no integrations resolve differently,
+        # so fill from the cache before concluding a capability binds to nothing.
+        if not tools:
+            from core.integrations.mcp.registry import populate_from_cache
+
+            if populate_from_cache(registry):
+                tools = registry.get_all_tools()
+        return tools
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("MCP registry unavailable while resolving tools: %s", exc)
+        return []
+
+
+# One way a capability can be answered. server is the MCP server as mcp-config.json
+# names it, or None for a tool this backend implements itself; tools is that
+# server's own names in preference order.
+@dataclass(frozen=True)
+class Candidate:
+    server: Optional[str]
+    tools: Tuple[str, ...]
+
+    # get_all_tools() flattens to {server}_{tool}, doubling the prefix when a server's
+    # own names already carry it. Built rather than guessed.
+    def names(self) -> Tuple[str, ...]:
+        if self.server is None:
+            return self.tools
+        return tuple(f"{self.server}_{tool}" for tool in self.tools)
+
+
+# What an arch means when it asks for a capability, in the order a deployment
+# should prefer. First present wins; none present drops the capability, which the hunt
+# journals as a visibility gap rather than running blind.
+CAPABILITIES: Dict[str, Tuple[Candidate, ...]] = {
+    "telemetry_search": (
+        # In-repo servers, verified against their own list_tools() by a ratchet.
+        # splunk_execute first: it takes earliest, which nl_search cannot express.
+        Candidate("splunk-selfhosted", ("splunk_execute", "splunk_nl_search")),
+        Candidate("elastic", ("elastic_search_logs", "elastic_search_by_ioc")),
+        # Third-party servers: unverifiable from this repo, so these are preferences
+        # matched against whatever the server reports.
+        Candidate("splunk", ("run_splunk_search", "search", "oneshot_search")),
+        Candidate("azure-sentinel", ("query", "run_query", "search")),
+        Candidate("gcp-secops", ("search_security_events", "search")),
+        Candidate("crowdstrike", ("falcon_search_detects", "query", "search")),
+    ),
+    "indicator_lookup": (
+        Candidate(None, ("lookup_indicators",)),
+        Candidate("misp", ("misp_search_ioc",)),
+        Candidate("alienvault-otx", ("otx_check_ip", "otx_check_domain")),
+        Candidate("virustotal", ("get_ip_report", "get_domain_report")),
+    ),
+    "findings_search": (Candidate(None, ("search_findings",)),),
+    # One candidate and no fallback: episodic memory is Vigil's own tier, so a
+    # deployment either carries it or has no history to offer.
+    "entity_recall": (Candidate(None, ("recall_entity",)),),
+    "case_records": (Candidate(None, ("case_records",)),),
+    "get_finding": (Candidate(None, ("get_finding",)),),
+}
+
+
+# What one call of a capability may take and return, decided by the capability rather
+# than the server: a telemetry search scans a corpus, an indicator lookup reads a row.
+# The agent layer's 30s default is not a SIEM timeout, and a search that crosses it
+# reaches the hunt as a gap in visibility rather than as a search that was cut off.
+CAPABILITY_BOUNDS: Dict[str, Dict[str, int]] = {
+    "telemetry_search": {"timeout_ms": 120_000, "max_rows": 500},
+    "indicator_lookup": {"timeout_ms": 60_000, "max_rows": 200},
+    "findings_search": {"timeout_ms": 30_000, "max_rows": 200},
+    # A read of our own Postgres, so the findings timeout is generous. The row
+    # cap is stated because the bounds model requires one, not because it bites:
+    # recall answers with one envelope, and the injected `limit` is in
+    # RECALL_IGNORED_ARGS because memory caps each list itself.
+    "entity_recall": {"timeout_ms": 30_000, "max_rows": 200},
+    "case_records": {"max_rows": 100, "timeout_ms": 15_000},
+    # One row of our own Postgres. Its size is the record behind the alert, which
+    # result_cap bounds, so the row cap is only the shape the bounds model asks for.
+    "get_finding": {"timeout_ms": 15_000, "max_rows": 1},
+}
+
+
+# The tools that answer each capability the arch asked for, bound to what this
+# deployment reports. provides is what the agent layer matches a role's needs on.
+def _bound_capabilities(
+    needs: List[str], catalogue: Dict[str, Dict[str, Any]]
+) -> List[Dict[str, Any]]:
+    bound: List[Dict[str, Any]] = []
+    for capability in needs:
+        for name, server in _candidates_by_name(capability):
+            entry = catalogue.get(name)
+            if entry is None:
+                continue
+            bound.append(
+                {
+                    "id": name,
+                    "kind": REMOTE,
+                    "provides": capability,
+                    "description": entry.get("description", ""),
+                    "parameters": entry.get("input_schema") or {},
+                    # The integration behind it, so a hunt can name the system a
+                    # row came from. A tool this backend implements names none.
+                    **({"server": server} if server else {}),
+                    **CAPABILITY_BOUNDS.get(capability, {}),
+                }
+            )
+            break
+        else:
+            logger.warning(
+                "no tool in this deployment provides %s; roles needing it lose it",
+                capability,
+            )
+    return bound
+
+
+# Flattened once, so the caller matching the catalogue and the ratchet checking it
+# read from one definition.
+def _candidate_names(capability: str) -> Tuple[str, ...]:
+    return tuple(name for name, _server in _candidates_by_name(capability))
+
+
+def _candidates_by_name(capability: str) -> Tuple[Tuple[str, Optional[str]], ...]:
+    return tuple(
+        (name, candidate.server)
+        for candidate in CAPABILITIES.get(capability, ())
+        for name in candidate.names()
+    )
+
+
+# An agent's prompt is rendered now rather than read from a file: the memory block
+# depends on the agent's own grant, so a stored copy would describe another agent.
+def _profile_for(agent_id: str) -> Any:
+    from core.agents.manager import (
+        CUSTOM_AGENT_ID_PREFIX,
+        AgentManager,
+        SOCAgentLibrary,
+    )
+
+    # Built-in hit: catalog, no I/O. custom- miss: AgentManager refreshes from
+    # the DB in __init__ — the same seam as routers.agents._resolve_agent.
+    # SOCAgentLibrary stays the builtins catalog.
+    profile = SOCAgentLibrary.get_agent(agent_id)
+    if profile is None and agent_id and agent_id.startswith(CUSTOM_AGENT_ID_PREFIX):
+        profile = AgentManager().agents.get(agent_id)
+    if profile is None:
+        raise UnknownPlaybook(f"phase names agent {agent_id}, which does not exist")
+    if agent_id in disabled_agent_ids():
+        raise UnknownPlaybook(f"phase names {disabled_message(agent_id)}")
+    return profile
+
+
+# Phase agents that are turned off, in phase order. One read of the switch for the
+# whole definition.
+# A caller checking many definitions passes the set it already read.
+def disabled_phase_agents(
+    definition: Any, disabled: Optional[Set[str]] = None
+) -> List[str]:
+    if disabled is None:
+        disabled = disabled_agent_ids()
+    named = (
+        (phase or {}).get("agent") or (phase or {}).get("agent_id")
+        for phase in definition.phases
+    )
+    return [agent for agent in dict.fromkeys(named) if agent in disabled]
+
+
+def _prompt_for(agent_id: str) -> str:
+    return _profile_for(agent_id).system_prompt
+
+
+# Compose allows phase.tools. The prompt already tells an agent whose profile
+# recommends read_skill to call it, so that name has to be on the phase or the
+# call the prompt requires is refused. Other recommended tools stay off the
+# phase: the workflow author listed what this step may use.
+def _tools_for(phase: Dict[str, Any], recommended: List[str]) -> List[str]:
+    tools = list(phase.get("tools") or [])
+    if READ_SKILL_TOOL in recommended and READ_SKILL_TOOL not in tools:
+        tools.append(READ_SKILL_TOOL)
+    return tools
+
+
+# A file playbook writes one instructions block. A custom workflow authors the same
+# thing as purpose, numbered steps and an expected output, and all three are it.
+def _instructions_of(phase: Dict[str, Any]) -> str:
+    stated = (phase.get("instructions") or "").strip()
+    if stated:
+        return stated
+
+    parts = [(phase.get("purpose") or "").strip()]
+    steps = [str(s).strip() for s in (phase.get("steps") or []) if str(s).strip()]
+    if steps:
+        parts.append("\n".join(f"{i}. {s}" for i, s in enumerate(steps, start=1)))
+    expected = (phase.get("expected_output") or "").strip()
+    if expected:
+        parts.append(f"Expected output: {expected}")
+
+    return "\n\n".join(part for part in parts if part)
+
+
+def _phases_of(definition: Any) -> List[Dict[str, Any]]:
+    resolved: List[Dict[str, Any]] = []
+    for index, phase in enumerate(definition.phases):
+        phase = phase or {}
+        agent = phase.get("agent") or phase.get("agent_id") or ""
+        if not agent:
+            raise UnknownPlaybook(f"phase {index + 1} names no agent")
+
+        profile = _profile_for(agent)
+        resolved.append(
+            {
+                "id": phase.get("id") or phase.get("phase_id") or f"phase-{index + 1}",
+                "agent": agent,
+                "name": phase.get("name") or f"Phase {index + 1}",
+                "instructions": _instructions_of(phase),
+                "approval_required": bool(phase.get("approval_required")),
+                "tools": _tools_for(phase, profile.recommended_tools),
+                "prompt": profile.system_prompt,
+            }
+        )
+    return resolved
+
+
+# The tools the phases name, as this deployment carries them. A catalogue handed
+# to the registry would widen every grant to everything, which is deny-by-default
+# inverted. One the deployment lacks is dropped here and reported by _drop_missing.
+def _tools_of(
+    phases: List[Dict[str, Any]], catalogue: Dict[str, Dict[str, Any]]
+) -> List[Dict[str, Any]]:
+    wanted: List[str] = []
+    for phase in phases:
+        for tool in phase["tools"]:
+            if tool not in wanted:
+                wanted.append(tool)
+
+    tools: List[Dict[str, Any]] = []
+    for name in wanted:
+        entry = catalogue.get(name)
+        if entry is None:
+            # Dropped rather than fatal: a playbook naming a tool this deployment
+            # does not carry should lose that tool, not fail to run at all.
+            logger.warning("playbook names unknown tool %s; dropping it", name)
+            continue
+        tools.append(
+            {
+                "id": name,
+                "kind": REMOTE,
+                "description": entry.get("description", ""),
+                "parameters": entry.get("input_schema") or {},
+                **CAPABILITY_BOUNDS.get(name, {}),
+            }
+        )
+    return tools
+
+
+# Derived, not a constant: max_turns bounds a phase and this bounds the run, so a
+# flat ceiling would starve a long playbook part-way through. Cost and wall bind.
+def _budgets(phases: List[Dict[str, Any]]) -> Dict[str, Any]:
+    per_phase = int(DEFAULT_RUNTIME["max_turns"]) + EMIT_ATTEMPTS
+    return {"max_calls": max(len(phases), 1) * per_phase, **DEFAULT_SPEND}
+
+
+# A tool a phase named and this deployment lacks leaves its grant and is recorded
+# on the phase, so the run journals a blind spot rather than a log line.
+def _drop_missing(phases: List[Dict[str, Any]], declared: List[str]) -> None:
+    for phase in phases:
+        missing = [tool for tool in phase["tools"] if tool not in declared]
+        phase["tools"] = [tool for tool in phase["tools"] if tool in declared]
+        if missing:
+            phase["unavailable"] = [
+                {"tool": tool, "reason": f"no tool in this deployment answers {tool}"}
+                for tool in missing
+            ]
+
+
+# Only ART execute is gated. The id must be one config.tools actually carries:
+# spec.ts refuses an approvals name that is not declared. Native and MCP-flattened
+# spellings both count; whichever resolved is the one that goes on the list.
+def _approvals_of(tools: List[Dict[str, Any]]) -> List[str]:
+    return [tool["id"] for tool in tools if tool["id"] in EXECUTE_IDS]
+
+
+def resolve(
+    workflow_id: str,
+    model: Optional[str] = None,
+    workflows: Optional["WorkflowsService"] = None,
+    registry: Optional["MCPRegistry"] = None,
+    provider: Optional[str] = None,
+    effort: Optional[str] = None,
+) -> Tuple[str, str]:
+    """Return the playbook and config layers for ``workflow_id``, as YAML text."""
+    from core.workflows.workflows_service import WorkflowsService
+
+    definition = (workflows or WorkflowsService()).get_workflow(workflow_id)
+    if definition is None:
+        raise UnknownPlaybook(f"no such workflow: {workflow_id}")
+
+    phases = _phases_of(definition)
+    # A lead has no steps; its playbook is the objectives and the body. Compose
+    # with none completes instantly having done nothing, which reads exactly
+    # like a run that worked.
+    if not phases and definition.run_kind != "investigate":
+        raise UnknownPlaybook(
+            f"{workflow_id} declares no phases; there is nothing to run"
+        )
+
+    catalogue = _tool_catalogue(registry)
+    # A lead holds what it asked for; compose grants per phase and has no lead.
+    lead = (
+        _bound_capabilities(list(INVESTIGATE_CAPABILITIES), catalogue)
+        if definition.run_kind == "investigate"
+        else []
+    )
+    tools = lead + [
+        tool
+        for tool in _tools_of(phases, catalogue)
+        if tool["id"] not in {held["id"] for held in lead}
+    ]
+    _drop_missing(phases, [tool["id"] for tool in tools])
+
+    playbook = {
+        "name": definition.name,
+        "description": definition.description,
+        "use_case": definition.use_case,
+        "trigger_examples": list(definition.trigger_examples),
+        "objectives": list(definition.metadata.get("objectives") or []),
+        "scope": dict(definition.metadata.get("scope") or {}),
+        "directives": dict(definition.metadata.get("directives") or {}),
+        "phases": phases,
+        "narrative": definition.body,
+    }
+
+    config = {
+        "model": model or DEFAULT_MODEL,
+        **({"provider": provider} if provider else {}),
+        **({"effort": effort} if effort else {}),
+        "budgets": (
+            dict(INVESTIGATE_BUDGETS)
+            if definition.run_kind == "investigate"
+            else _budgets(phases)
+        ),
+        "runtime": DEFAULT_RUNTIME,
+        "tools": tools,
+        # ART execute parks until a human approves. Other grants, and a compose
+        # that never received execute, stay ungated. A phase checkpoint is
+        # separate (approval_required on the step) and is not a substitute.
+        "approvals": _approvals_of(tools),
+        "thresholds": {},
+    }
+
+    return _dump(playbook), _dump(config)
+
+
+# What the threathunt arch asks for, by capability. Duplicated across the language
+# boundary for the same reason RUN_KINDS is, and held to it by a ratchet.
+HUNT_CAPABILITIES = (
+    "findings_search",
+    # One alert's whole record, its raw source evidence included. A page of findings
+    # names each alert's hosts and users; this is for the few worth reading in full.
+    "get_finding",
+    "telemetry_search",
+    "indicator_lookup",
+    # Bound on the run rather than granted to every role: `needs` in the arch is
+    # what decides who holds it, and the lead and critic are not granted it.
+    "entity_recall",
+)
+
+# A hunt is bounded by iterations rather than phases. Separate ceilings: max_calls
+# only backstops a runaway turn, and the agent layer raises it to match the turn
+# count a run asks for.
+HUNT_ITERATIONS = 8
+
+# The model calls one iteration may spend: the hunt plugin's stated allowance
+# (services/agent/plugins/hunt/plugin.yaml), held to it by a ratchet.
+CALLS_PER_ITERATION = 60
+# 90 minutes of wall: at several minutes an iteration, a half-hour ceiling ends the
+# hunt on the clock with most of its cost budget unspent.
+HUNT_BUDGETS = {
+    "max_calls": HUNT_ITERATIONS * CALLS_PER_ITERATION,
+    "max_cost_usd": 15.0,
+    "max_wall_ms": 5_400_000,
+}
+
+# What a root-cause trace needs from the deployment. record and finish are the
+# trace's own tools; telemetry_search is the one an integration (a SIEM) answers, and
+# a handoff starts no trace the deployment cannot serve (run_bridge_router).
+ROOT_CAUSE_CAPABILITIES = ("telemetry_search",)
+
+# Above the harness defaults (8 turns, 12 calls) so the $15 and 90-minute ceilings
+# are what stop a trace, not the tool-turn cap.
+ROOT_CAUSE_MAX_TURNS = 1024
+ROOT_CAUSE_MAX_CALLS = 1024
+
+# Under thresholds rather than budgets: the agent layer's budget block refuses added
+# keys, and a turn is the hunt's unit rather than the harness's.
+HUNT_THRESHOLDS = {"max_iterations": HUNT_ITERATIONS}
+
+# An investigation has no phases to count: its lead decides until it concludes, so
+# it gets as many decisions as a hunt gets iterations, each with a full tool loop.
+INVESTIGATE_BUDGETS = {
+    "max_calls": HUNT_ITERATIONS * (int(DEFAULT_RUNTIME["max_turns"]) + EMIT_ATTEMPTS),
+    **DEFAULT_SPEND,
+}
+
+
+# What this deployment can and cannot answer, without resolving a whole playbook. The
+# console asks before a run starts, so the deployment gap is told before the spend.
+def capability_report(
+    registry: Optional["MCPRegistry"] = None,
+    needs: Tuple[str, ...] = HUNT_CAPABILITIES,
+) -> Dict[str, List[str]]:
+    catalogue = _tool_catalogue(registry)
+    bound = {
+        tool["provides"]
+        for tool in _bound_capabilities(list(needs), catalogue)
+        if tool.get("provides")
+    }
+    return {
+        "bound": [name for name in needs if name in bound],
+        "unbound": [name for name in needs if name not in bound],
+    }
+
+
+# The null hypothesis on the board from the start. Without it the benign
+# explanation is only ever an objection, never a competing claim -- which is the
+# whole protection against a loop that searches until it finds something.
+HUNT_HYPOTHESIS_LOOP = True
+
+
+def _strings(value: Any) -> List[str]:
+    if isinstance(value, str):
+        return [value]
+    return [str(item) for item in value or [] if str(item).strip()]
+
+
+# The two layers a hunt run needs. Same tools and the same dump as a compose one;
+# what differs is that a hunt states beliefs to test where a compose states steps.
+def resolve_hunt(
+    workflow_id: str,
+    model: Optional[str] = None,
+    workflows: Optional["WorkflowsService"] = None,
+    registry: Optional["MCPRegistry"] = None,
+    provider: Optional[str] = None,
+    effort: Optional[str] = None,
+) -> Tuple[str, str]:
+    from core.workflows.workflows_service import WorkflowsService
+
+    definition = (workflows or WorkflowsService()).get_workflow(workflow_id)
+    if definition is None:
+        raise UnknownPlaybook(f"no such workflow: {workflow_id}")
+
+    # Empty is the shipped case, not an error: what a hunt tests belongs to the caller.
+    # A run with none from either source is refused in execute_workflow.
+    hypotheses = _strings(definition.metadata.get("hypotheses"))
+
+    playbook = {
+        "name": definition.name,
+        "description": definition.description,
+        "use_case": definition.use_case,
+        "trigger_examples": list(definition.trigger_examples),
+        "objectives": _strings(definition.metadata.get("objectives")),
+        "scope": dict(definition.metadata.get("scope") or {}),
+        "directives": dict(definition.metadata.get("directives") or {}),
+        "hypotheses": hypotheses,
+        "attack_techniques": _strings(definition.metadata.get("attack_techniques")),
+        "data_domains": _strings(definition.metadata.get("data_domains")),
+        "narrative": definition.body,
+    }
+
+    config = {
+        "model": model or DEFAULT_MODEL,
+        **({"provider": provider} if provider else {}),
+        **({"effort": effort} if effort else {}),
+        "budgets": dict(HUNT_BUDGETS),
+        "runtime": DEFAULT_RUNTIME,
+        "tools": _bound_capabilities(list(HUNT_CAPABILITIES), _tool_catalogue(registry))
+        + [_expand_tool()],
+        # The hunt gates on its own checkpoint classes, which are a property of
+        # what it is about to conclude rather than of a tool it happens to call.
+        "approvals": [],
+        "thresholds": dict(HUNT_THRESHOLDS),
+        "hypothesis_loop": HUNT_HYPOTHESIS_LOOP,
+    }
+
+    # Checkpoint policies a definition declares. The agent merges these over its
+    # DEFAULT_CHECKPOINTS, so an unset policy keeps the default; omit the key
+    # entirely when the definition names none.
+    checkpoints = _checkpoints(definition)
+    if checkpoints:
+        config["checkpoints"] = checkpoints
+
+    return _dump(playbook), _dump(config)
+
+
+# A root-cause trace is one investigator, not a hunt. The grant is the telemetry
+# tool this deployment already bound; the v3 loop owns every other move.
+def resolve_root_cause(
+    workflow_id: str,
+    model: Optional[str] = None,
+    workflows: Optional["WorkflowsService"] = None,
+    registry: Optional["MCPRegistry"] = None,
+    provider: Optional[str] = None,
+    effort: Optional[str] = None,
+) -> Tuple[str, str]:
+    from core.workflows.workflows_service import WorkflowsService
+
+    definition = (workflows or WorkflowsService()).get_workflow(workflow_id)
+    if definition is None:
+        raise UnknownPlaybook(f"no such workflow: {workflow_id}")
+
+    playbook = {
+        "name": definition.name,
+        "description": definition.description,
+        "use_case": definition.use_case,
+        "trigger_examples": list(definition.trigger_examples),
+        "objectives": _strings(definition.metadata.get("objectives")),
+        "scope": dict(definition.metadata.get("scope") or {}),
+        "directives": dict(definition.metadata.get("directives") or {}),
+        "narrative": definition.body,
+    }
+
+    config = {
+        "model": model or DEFAULT_MODEL,
+        **({"provider": provider} if provider else {}),
+        **({"effort": effort} if effort else {}),
+        "budgets": {
+            "max_calls": ROOT_CAUSE_MAX_CALLS,
+            "max_cost_usd": HUNT_BUDGETS["max_cost_usd"],
+            "max_wall_ms": HUNT_BUDGETS["max_wall_ms"],
+        },
+        "runtime": {**DEFAULT_RUNTIME, "max_turns": ROOT_CAUSE_MAX_TURNS},
+        "tools": _bound_capabilities(
+            list(ROOT_CAUSE_CAPABILITIES), _tool_catalogue(registry)
+        ),
+        "approvals": [],
+        "thresholds": {},
+    }
+
+    checkpoints = _checkpoints(definition)
+    if checkpoints:
+        config["checkpoints"] = checkpoints
+
+    return _dump(playbook), _dump(config)
+
+
+# The policies the agent layer understands. Stated rather than imported, like
+# RUN_KINDS: the class list is CHECKPOINT_CLASSES in the agent's checkpoints.ts,
+# and only the two words are needed to tell a policy from a typo.
+CHECKPOINT_POLICIES = ("ask", "auto")
+
+# The four moments a hunt may stop and ask, and what each does unless a definition
+# says otherwise. Mirrored from services/agent/plugins/hunt/checkpoints.ts and
+# held to it by a ratchet, so the reader can show a class the engine really has.
+CHECKPOINT_CLASSES = (
+    "hypothesis_approval",
+    "scope_extension",
+    "verdict_review",
+    "budget_anomaly",
+)
+DEFAULT_CHECKPOINTS = {
+    "hypothesis_approval": "auto",
+    "scope_extension": "auto",
+    "verdict_review": "auto",
+    "budget_anomaly": "auto",
+}
+
+
+# Refused here rather than shrugged at. A WORKFLOW.md's front matter is text nobody
+# type-checks, and YAML reads `hypothesis_approval: yes` as the boolean True. The
+# agent layer now reads anything that is not "auto" as "ask", so a typo can no
+# longer switch an approval gate off -- but a run that parks when its author meant
+# it not to is still an author being misread, and this is where they can be told.
+# The class name is the agent's to know, so an unrecognised one passes through and
+# is dropped there.
+def _checkpoints(definition: "WorkflowDefinition") -> Dict[str, Any]:
+    declared = definition.metadata.get("checkpoints") or {}
+    if not isinstance(declared, dict):
+        raise UnknownPlaybook(
+            f"{definition.id}: checkpoints must be a mapping of "
+            f"checkpoint class to {' or '.join(CHECKPOINT_POLICIES)}"
+        )
+    wrong = {
+        name: policy
+        for name, policy in declared.items()
+        if policy not in CHECKPOINT_POLICIES
+    }
+    if wrong:
+        stated = ", ".join(f"{name}: {policy!r}" for name, policy in wrong.items())
+        raise UnknownPlaybook(
+            f"{definition.id} declares checkpoint policies that are neither "
+            f"{' nor '.join(CHECKPOINT_POLICIES)}: {stated}. Quote them if YAML is "
+            "reading one as a boolean."
+        )
+    return dict(declared)
+
+
+# Local, because the answer is the run's own ledger. Declared here so the lead's
+# granted expand resolves to something rather than posting to a backend.
+def _expand_tool() -> Dict[str, Any]:
+    return {
+        "id": "expand",
+        "kind": "local",
+        "description": "Return the raw payloads behind evidence ids from this run's own record.",
+        "parameters": {
+            "type": "object",
+            "required": ["evidence_ids"],
+            "properties": {
+                "evidence_ids": {"type": "array", "items": {"type": "string"}}
+            },
+        },
+    }
+
+
+# Block style and no aliases: the agent layer parses this, and a YAML anchor would
+# arrive as a shared reference nobody on that side asked for.
+def _dump(document: Dict[str, Any]) -> str:
+    return yaml.safe_dump(
+        document, default_flow_style=False, sort_keys=False, allow_unicode=True
+    )

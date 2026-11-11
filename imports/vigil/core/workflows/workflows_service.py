@@ -1,0 +1,743 @@
+"""Workflows service for discovering, parsing, and executing WORKFLOW.md workflow definitions."""
+
+import logging
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from core.agents.queue import new_run_id
+from core.agents.run_limits import MAX_COST_USD, MAX_ITERATIONS
+from core.documents.fence import fenced_document
+from core.frontmatter import FrontmatterError, split_frontmatter
+from core.workflows.custom_workflow_service import CustomWorkflowService
+from core.workflows.enablement import disabled_message, is_enabled
+from core.workflows.hypothesis_subjects import kept_subjects
+from core.workflows.workflow_run_service import WorkflowRunService
+
+logger = logging.getLogger(__name__)
+
+# What a workflow definition runs as, and how a job names one. Both belong to the
+# agent layer's vocabulary, so they are stated here once rather than inline.
+COMPOSE_RUN_KIND = "compose"
+HUNT_RUN_KIND = "hunt"
+INVESTIGATE_RUN_KIND = "investigate"
+ROOT_CAUSE_RUN_KIND = "root_cause"
+ADJUDICATE_RUN_KIND = "adjudicate"
+# hunt and adjudicate drive the hypothesis loop. root_cause does not: it traces
+# backward on its own workflow, so a gate on "is this the hunt loop?" must not
+# catch it. Everything that asks is_hunt_like reads this set.
+HUNT_LIKE_RUN_KINDS = frozenset({HUNT_RUN_KIND, ADJUDICATE_RUN_KIND})
+WORKFLOW_SCHEME = "workflow:"
+
+
+def is_hunt_like(run_kind: Optional[str]) -> bool:
+    """True when a run_kind drives the hunt hypothesis loop (hunt, adjudicate)."""
+    return run_kind in HUNT_LIKE_RUN_KINDS
+
+
+def _objectives(metadata: Dict[str, Any]) -> List[str]:
+    raw = metadata.get("objectives") or []
+    if not isinstance(raw, list):
+        return []
+    return [str(item) for item in raw if str(item).strip()]
+
+
+# None rather than a number, so a caller that says nothing leaves the definition's
+# count rather than pinning every run to whatever this file thinks.
+def _asked_iterations(parameters: Optional[Dict[str, Any]]) -> Optional[int]:
+    stated = (parameters or {}).get("iterations")
+    try:
+        return min(int(stated), MAX_ITERATIONS) if stated is not None else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+# The harness already takes an overrides block naming budgets or runtime, so a cost
+# ceiling needs no new contract. None leaves the resolver's, which is the shipped one.
+def _asked_overrides(parameters: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    stated = (parameters or {}).get("max_cost_usd")
+    if stated is None:
+        return None
+    try:
+        ceiling = float(stated)
+    except (TypeError, ValueError):
+        return None
+    if not 0 < ceiling < float("inf"):
+        return None
+    return {"budgets": {"max_cost_usd": min(ceiling, MAX_COST_USD)}}
+
+
+# A key carrying None is not an absent key: JSON null reaches TypeScript as a value,
+# which a reader checking `=== undefined` takes as one.
+def _omit_unset(request: Dict[str, Any]) -> Dict[str, Any]:
+    return {key: value for key, value in request.items() if value is not None}
+
+
+# One statement per line, so an operator can put up more than one belief without a
+# second field. Blank lines are spacing rather than an empty hypothesis.
+def _asked_hypotheses(parameters: Optional[Dict[str, Any]]) -> List[str]:
+    stated = (parameters or {}).get("hypothesis") or ""
+    return [line.strip() for line in str(stated).splitlines() if line.strip()]
+
+
+# None rather than an empty map, because this one goes through `_omit_unset`:
+# a key carrying nothing would reach the harness as a statement that the claims
+# are about nothing.
+def _asked_hypothesis_subjects(
+    parameters: Optional[Dict[str, Any]], asked: List[str]
+) -> Optional[Dict[str, List[str]]]:
+    return kept_subjects((parameters or {}).get("hypothesis_subjects"), asked) or None
+
+
+# A hunt argues the null against a claim, and neither "idk" nor "credential access"
+# can be argued against, though both clear a not-blank check.
+#
+# A heuristic: it recognises a sentence, not a true one. Four words is the shortest
+# real claim in a definition, and a verb is what separates a claim from a topic.
+MIN_HYPOTHESIS_WORDS = 4
+# Irregular past tenses are listed because "ed " catches only the regular ones.
+# Widening admits more claims; a subject label still carries no verb to match.
+_TOPIC_VERBS = (
+    " is ",
+    " are ",
+    " was ",
+    " were ",
+    " has ",
+    " have ",
+    " had ",
+    " been ",
+    " will ",
+    " can ",
+    " could ",
+    " does ",
+    " do ",
+    " did ",
+    " ran ",
+    " runs ",
+    " left ",
+    " took ",
+    " sent ",
+    " got ",
+    " made ",
+    " came ",
+    " went ",
+    " saw ",
+    " broke ",
+    " held ",
+    " kept ",
+    " lost ",
+    " found ",
+    " gave ",
+    " began ",
+    " wrote ",
+    " read ",
+    " built ",
+    " brought ",
+    " spoke ",
+    " stole ",
+    " hid ",
+    "s to ",
+    "ing ",
+    "ed ",
+)
+
+
+def _not_a_claim(statement: str) -> bool:
+    words = statement.split()
+    if len(words) < MIN_HYPOTHESIS_WORDS:
+        return True
+    padded = f" {statement.lower()} "
+    return not any(verb in padded for verb in _TOPIC_VERBS)
+
+
+# A hunt tests what it was given, from the definition or from this caller. Neither
+# must carry one alone; between them one is, or the run tests nothing.
+def _has_trace_target(parameters: Optional[Dict[str, Any]]) -> bool:
+    params = parameters or {}
+    return any(
+        str(params.get(key) or "").strip()
+        for key in ("context", "finding_id", "case_id")
+    )
+
+
+def _nothing_to_run(
+    workflow: "WorkflowDefinition", parameters: Optional[Dict[str, Any]] = None
+) -> str:
+    # A trace has no phases and no hypotheses. The target check is separate.
+    if workflow.run_kind == ROOT_CAUSE_RUN_KIND:
+        return ""
+    if is_hunt_like(workflow.run_kind):
+        if workflow.metadata.get("hypotheses"):
+            return ""
+        asked = _asked_hypotheses(parameters)
+        if not asked:
+            return "hypotheses"
+        return "claims" if all(_not_a_claim(one) for one in asked) else ""
+    # The lead's job is the objectives and the body, so an empty phase list is
+    # not an empty run. Compose still walks phases, and one with none has nothing.
+    if workflow.run_kind == "investigate":
+        return ""
+    return "" if workflow.phases else "phases"
+
+
+# A workflow with no or unreadable front matter is one with empty metadata; the
+# body is still loaded so the file shows up and the operator can see what is wrong.
+def _read_workflow_file(content: str) -> Tuple[Dict[str, Any], str]:
+    try:
+        metadata, body_start = split_frontmatter(content)
+    except FrontmatterError as exc:
+        logger.warning("unreadable workflow front matter: %s", exc)
+        return {}, content[exc.body_offset :].strip()
+    return metadata or {}, content[body_start:].strip()
+
+
+class WorkflowDefinition:
+    """Represents a parsed workflow from a WORKFLOW.md file."""
+
+    def __init__(
+        self,
+        workflow_id: str,
+        file_path: Optional[Path],
+        metadata: Dict[str, Any],
+        body: str,
+        source: str = "file",
+        updated_at: Optional[str] = None,
+        version: Optional[int] = None,
+    ):
+        self.id = workflow_id
+        self.file_path = file_path
+        self.metadata = metadata
+        self.body = body
+        self.source = source  # "file" or "custom"
+        # Custom rows only. File workflows leave this unset so to_dict omits it.
+        self.updated_at = updated_at
+        # Custom rows carry their row's version. A file workflow declares it in
+        # front matter; missing or not an int reads as 1.
+        if version is None:
+            declared = metadata.get("version")
+            version = (
+                declared
+                if isinstance(declared, int) and not isinstance(declared, bool)
+                else 1
+            )
+        self.version = version
+
+    @property
+    def name(self) -> str:
+        return self.metadata.get("name", self.id)
+
+    @property
+    def description(self) -> str:
+        return self.metadata.get("description", "")
+
+    @property
+    def phases(self) -> List[Dict[str, Any]]:
+        phases = self.metadata.get("phases") or []
+        return phases if isinstance(phases, list) else []
+
+    # Derived, never restated: the phase list already says which agents run and
+    # in what order, and a second copy is one edit away from disagreeing with it.
+    @property
+    def agents(self) -> List[str]:
+        seen: List[str] = []
+        for phase in self.phases:
+            agent = (phase or {}).get("agent") or (phase or {}).get("agent_id")
+            if agent and agent not in seen:
+                seen.append(agent)
+        return seen
+
+    @property
+    def tools_used(self) -> List[str]:
+        seen: List[str] = []
+        for phase in self.phases:
+            for tool in (phase or {}).get("tools") or []:
+                if tool not in seen:
+                    seen.append(tool)
+        return seen
+
+    # Which loop drives this definition. compose walks the phases in order; hunt
+    # runs the hypothesis loop over what the definition states. Declared, because
+    # a definition that states hypotheses is asking for a different thing.
+    @property
+    def run_kind(self) -> str:
+        declared = self.metadata.get("run_kind")
+        return str(declared) if declared else COMPOSE_RUN_KIND
+
+    @property
+    def use_case(self) -> str:
+        return self.metadata.get("use_case", "")
+
+    @property
+    def trigger_examples(self) -> List[str]:
+        examples = self.metadata.get("trigger_examples", [])
+        if isinstance(examples, str):
+            return [examples]
+        return examples
+
+    def to_dict(self, include_body: bool = False) -> Dict[str, Any]:
+        """Convert to JSON-serializable dictionary."""
+        result = {
+            "id": self.id,
+            "name": self.name,
+            "description": self.description,
+            "agents": self.agents,
+            "tools_used": self.tools_used,
+            "use_case": self.use_case,
+            "trigger_examples": self.trigger_examples,
+            "source": self.source,
+            # What a run records as workflow_version, so a run says which edit ran.
+            "version": self.version,
+            # The console reads this to know a run takes a turn count rather than
+            # walking phases, instead of keying off the workflow id.
+            "run_kind": self.run_kind,
+            # Derived, so the console asks whether a definition drives the
+            # hypothesis loop rather than listing the kinds that do. A new
+            # hunt-like kind joins HUNT_LIKE_RUN_KINDS and every client follows.
+            "hunt_like": is_hunt_like(self.run_kind),
+            # The reader shows these. None is an empty list and an empty map,
+            # the same shapes the resolver already reads.
+            "objectives": _objectives(self.metadata),
+            "checkpoints": self._checkpoints_on_wire(),
+        }
+        if self.source == "custom":
+            result["updated_at"] = self.updated_at
+        if include_body:
+            result["body"] = self.body
+        # Custom workflows carry structured phases for the reader pane
+        if "phases" in self.metadata:
+            result["phases"] = self.metadata["phases"]
+        return result
+
+    # Class to "ask" or "auto", validated the same way a run resolves them.
+    # An empty declaration is {}, not an omitted key.
+    def _checkpoints_on_wire(self) -> Dict[str, Any]:
+        from core.workflows.playbook_resolver import _checkpoints
+
+        if not self.metadata.get("checkpoints"):
+            return {}
+        return _checkpoints(self)
+
+
+def _custom_workflow_to_definition(wf: Dict[str, Any]) -> WorkflowDefinition:
+    """
+    Adapt a database-backed custom workflow dict into a WorkflowDefinition so
+    that existing execution code (build_execution_prompt, execute_workflow)
+    can consume it without changes.
+    """
+    phases = wf.get("phases") or []
+
+    # The same key set a file-based playbook carries, so both resolve identically
+    # and agents/tools stay derived from the phases rather than stated beside them.
+    metadata = {
+        "name": wf.get("name", wf.get("workflow_id")),
+        "description": wf.get("description", ""),
+        "use_case": wf.get("use_case", ""),
+        "trigger_examples": wf.get("trigger_examples") or [],
+        "phases": phases,
+    }
+
+    body = _render_custom_workflow_body(wf, phases)
+    updated_at = wf.get("updated_at")
+    if isinstance(updated_at, datetime):
+        updated_at = updated_at.isoformat()
+    elif updated_at is not None:
+        updated_at = str(updated_at)
+    return WorkflowDefinition(
+        workflow_id=wf["workflow_id"],
+        file_path=None,
+        metadata=metadata,
+        body=body,
+        source="custom",
+        updated_at=updated_at,
+        version=wf.get("version") or 1,
+    )
+
+
+def _render_custom_workflow_body(
+    wf: Dict[str, Any], phases: List[Dict[str, Any]]
+) -> str:
+    """Render a markdown body from structured phases, compatible with
+    build_execution_prompt()'s template."""
+    lines: List[str] = []
+    lines.append(f"# {wf.get('name', wf.get('workflow_id'))}")
+    if wf.get("description"):
+        lines.append("")
+        lines.append(wf["description"])
+    lines.append("")
+    lines.append("## Agent Sequence")
+    lines.append("")
+    for phase in phases:
+        order = phase.get("order", "?")
+        name = phase.get("name", f"Phase {order}")
+        agent = phase.get("agent_id", "")
+        lines.append(f"### Phase {order}: {name} ({agent})")
+        if phase.get("purpose"):
+            lines.append("")
+            lines.append(f"**Purpose:** {phase['purpose']}")
+        tools = phase.get("tools") or []
+        if tools:
+            lines.append("")
+            lines.append("**Tools:** " + ", ".join(f"`{t}`" for t in tools))
+        steps = phase.get("steps") or []
+        if steps:
+            lines.append("")
+            lines.append("**Steps:**")
+            for i, step in enumerate(steps, start=1):
+                lines.append(f"{i}. {step}")
+        if phase.get("expected_output"):
+            lines.append("")
+            lines.append(f"**Output:** {phase['expected_output']}")
+        if phase.get("approval_required"):
+            lines.append("")
+            lines.append("**Approval required before executing this phase.**")
+        lines.append("")
+    return "\n".join(lines).strip()
+
+
+class WorkflowsService:
+    """Service for discovering, parsing, and executing workflow definitions."""
+
+    def __init__(
+        self,
+        workflows_dir: Optional[Path] = None,
+        custom_workflows: Optional[CustomWorkflowService] = None,
+        workflow_runs: Optional[WorkflowRunService] = None,
+    ):
+        """
+        Initialize workflows service.
+
+        Args:
+            workflows_dir: Directory containing workflow definitions
+                (default: the bundled ``core/workflows/definitions/``)
+        """
+        if workflows_dir is None:
+            workflows_dir = Path(__file__).resolve().parent / "definitions"
+
+        self.workflows_dir = Path(workflows_dir)
+        self._custom_workflows = custom_workflows or CustomWorkflowService()
+        self._workflow_runs = workflow_runs or WorkflowRunService()
+        self._cache: Dict[str, WorkflowDefinition] = {}
+        self._cache_loaded_at: Optional[datetime] = None
+
+        # Load workflows on init
+        self._load_workflows()
+
+    def _load_workflows(self):
+        """Discover and parse all WORKFLOW.md files from the workflows directory."""
+        self._cache.clear()
+
+        if not self.workflows_dir.exists():
+            logger.warning(f"Workflows directory not found: {self.workflows_dir}")
+            return
+
+        for workflow_dir in sorted(self.workflows_dir.iterdir()):
+            if not workflow_dir.is_dir():
+                continue
+
+            workflow_file = workflow_dir / "WORKFLOW.md"
+            if not workflow_file.exists():
+                continue
+
+            try:
+                content = workflow_file.read_text(encoding="utf-8")
+                metadata, body = _read_workflow_file(content)
+
+                workflow_id = workflow_dir.name
+                workflow = WorkflowDefinition(
+                    workflow_id=workflow_id,
+                    file_path=workflow_file,
+                    metadata=metadata,
+                    body=body,
+                )
+
+                self._cache[workflow_id] = workflow
+                logger.info(f"Loaded workflow: {workflow_id} ({workflow.name})")
+
+            except Exception as e:
+                logger.error(f"Error loading workflow from {workflow_file}: {e}")
+
+        self._cache_loaded_at = datetime.now()
+        logger.info(f"Loaded {len(self._cache)} workflows from {self.workflows_dir}")
+
+    def reload(self):
+        """Force reload all workflows from disk."""
+        self._load_workflows()
+
+    def _get_custom_workflow(self, workflow_id: str) -> Optional[WorkflowDefinition]:
+        """Fetch a single custom workflow from the database by ID."""
+        try:
+            raw = self._custom_workflows.get(workflow_id)
+        except Exception as e:
+            logger.debug(f"Custom workflow lookup failed for {workflow_id}: {e}")
+            return None
+        if not raw or not raw.get("is_active", True):
+            return None
+        return _custom_workflow_to_definition(raw)
+
+    def _list_custom_workflows(self) -> List[WorkflowDefinition]:
+        """List active custom workflows from the database."""
+        try:
+            rows = self._custom_workflows.list(active_only=True)
+        except Exception as e:
+            logger.debug(f"Custom workflow listing failed: {e}")
+            return []
+        return [_custom_workflow_to_definition(r) for r in rows]
+
+    def list_workflows(self) -> List[Dict[str, Any]]:
+        """
+        Return metadata for all discovered workflows, merging file-based and
+        database-backed custom workflows. Custom workflows are listed first.
+        """
+        custom = [
+            wf.to_dict(include_body=False) for wf in self._list_custom_workflows()
+        ]
+        file_based = [wf.to_dict(include_body=False) for wf in self._cache.values()]
+        return custom + file_based
+
+    def get_workflow(self, workflow_id: str) -> Optional[WorkflowDefinition]:
+        """Get a specific workflow by ID (custom workflows take precedence)."""
+        custom = self._get_custom_workflow(workflow_id)
+        if custom:
+            return custom
+        return self._cache.get(workflow_id)
+
+    def version_of(self, workflow_id: str) -> Optional[int]:
+        """Version of a defined workflow, None when the id names none.
+
+        Tolerant: run recording is best-effort, so a failed lookup is None.
+        """
+        try:
+            workflow = self.get_workflow(workflow_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug(f"Version lookup failed for {workflow_id}: {exc}")
+            return None
+        return workflow.version if workflow else None
+
+    def get_workflow_dict(
+        self, workflow_id: str, include_body: bool = True
+    ) -> Optional[Dict[str, Any]]:
+        """Get a specific workflow as a dictionary."""
+        workflow = self.get_workflow(workflow_id)
+        if workflow:
+            return workflow.to_dict(include_body=include_body)
+        return None
+
+    # The whole of execution. The playbook decides the order, the agent layer runs
+    # it, and this enqueues the run and hands back the id the UI follows.
+    async def execute_workflow(
+        self,
+        workflow_id: str,
+        parameters: Dict[str, Any],
+        triggered_by: Optional[str] = None,
+        # Who started it, when that is not the same fact as what started it.
+        # triggered_by doubled as both until a caller had a reason to key on it:
+        # a root-cause run's is the handoff it traces back from, which is a join
+        # key and reads as nonsense in the "started by" an operator is shown.
+        actor: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Start a workflow as a compose run on the agent layer.
+
+        Returns ``{success, status: "queued", run_id, job_id}``. Progress
+        and the outcome are read back through the run record, which the
+        agent layer mirrors as each phase completes.
+        """
+        from core.agents.queue import build_start_job, enqueue_run
+
+        workflow = self.get_workflow(workflow_id)
+        if not workflow:
+            return {"success": False, "error": f"Workflow not found: {workflow_id}"}
+        # The one check every starter reaches, the router and the handoff alike.
+        if not is_enabled(workflow_id):
+            return {
+                "success": False,
+                "error": disabled_message(workflow_id),
+                "disabled": True,
+            }
+        # Caught here as well as in the resolver, so a definition with nothing to
+        # run is refused before it leaves a run record behind. The two loops read
+        # different sections, so they are empty in different ways.
+        missing = _nothing_to_run(workflow, parameters)
+        if missing == "claims":
+            return {
+                "success": False,
+                "error": (
+                    "A hypothesis has to be a claim the hunt can argue against. "
+                    '"credential access" names a subject; "credentials taken '
+                    'from HOST-42 were reused elsewhere" can be shown false.'
+                ),
+            }
+        if missing == "hypotheses":
+            return {
+                "success": False,
+                "error": (
+                    "A hunt needs a hypothesis to test. State one per line in "
+                    "Hypothesis -- what a hunt is out to test is a claim about "
+                    f"your estate, and {workflow_id} ships none."
+                ),
+            }
+        if missing:
+            return {
+                "success": False,
+                "error": f"Workflow declares no {missing}: {workflow_id}",
+            }
+        if workflow.run_kind == ROOT_CAUSE_RUN_KIND and not _has_trace_target(
+            parameters
+        ):
+            return {
+                "success": False,
+                "error": (
+                    "A root-cause trace needs a finding to trace. "
+                    "Pass context, finding_id, or case_id."
+                ),
+            }
+
+        workflow_dict = workflow.to_dict(include_body=False)
+        run_service = self._workflow_runs
+        # One id for one run: the workflow run record and the agent ledger are two
+        # views of the same thing, so a mirrored phase needs no id translation.
+        run_id = run_service.begin_run(
+            workflow_id=workflow.id,
+            workflow_name=workflow.name,
+            workflow_source=workflow_dict.get("source", "file"),
+            workflow_version=workflow_dict.get("version"),
+            # run_kind rides along so finalize_run can label the outcome without a
+            # column: the same value the start job below carries.
+            trigger_context={**dict(parameters or {}), "run_kind": workflow.run_kind},
+            triggered_by=triggered_by,
+            run_id=new_run_id(),
+        )
+        if not run_id:
+            return {"success": False, "error": "Could not persist run (DB unavailable)"}
+
+        asked = _asked_hypotheses(parameters)
+        job = build_start_job(
+            run_id=run_id,
+            # The definition's run_kind, so both entry points queue the same loop.
+            run_kind=workflow.run_kind,
+            request=_omit_unset(
+                {
+                    # A reference, not a path: the layers resolve at run start, so an
+                    # edited definition reaches the next run.
+                    "arch": "",
+                    "playbook": f"{WORKFLOW_SCHEME}{workflow.id}",
+                    "config": "",
+                    "prompt": self._build_target_context(parameters),
+                    # On the job, not in the playbook: the reference names a definition
+                    # every run of it shares.
+                    "hypotheses": asked,
+                    "hypothesis_subjects": _asked_hypothesis_subjects(
+                        parameters, asked
+                    ),
+                    "iterations": _asked_iterations(parameters),
+                    "overrides": _asked_overrides(parameters),
+                    # True only: _omit_unset keeps None out, so an unset flag leaves the
+                    # config's policy rather than pinning every run to this side's.
+                    "approve_hypotheses": (parameters or {}).get("approve_hypotheses")
+                    or None,
+                }
+            ),
+            enqueued_by=actor or triggered_by or "api",
+        )
+        try:
+            job_id = await enqueue_run(job)
+        except Exception as exc:  # noqa: BLE001
+            run_service.finalize_run(
+                run_id, status="failed", error=f"Could not enqueue run: {exc}"
+            )
+            logger.error("Could not enqueue workflow run %s: %s", run_id, exc)
+            return {
+                "success": False,
+                "error": "run queue unavailable",
+                "run_id": run_id,
+            }
+
+        return {
+            "success": True,
+            "status": "queued",
+            "run_id": run_id,
+            "job_id": job_id,
+            "workflow": workflow_dict,
+            "parameters": parameters,
+            "executed_at": datetime.now().isoformat(),
+        }
+
+    def _build_target_context(self, parameters: Dict[str, Any]) -> str:
+        """Build a context string from execution parameters."""
+        parts = []
+
+        finding_id = parameters.get("finding_id")
+        case_id = parameters.get("case_id")
+        context = parameters.get("context", "")
+        hypothesis = parameters.get("hypothesis", "")
+
+        if finding_id:
+            try:
+                from core.storage.database_data_service import DatabaseDataService
+
+                data_service = DatabaseDataService()
+                finding = data_service.get_finding(finding_id)
+                if finding:
+                    techniques = finding.get("predicted_techniques", [])
+                    technique_str = (
+                        ", ".join([t.get("technique_id", "") for t in techniques])
+                        if techniques
+                        else "None"
+                    )
+                    parts.append(f"""**Target Finding:**
+- Finding ID: {finding.get('finding_id')}
+- Severity: {finding.get('severity')}
+- Data Source: {finding.get('data_source')}
+- Timestamp: {finding.get('timestamp')}
+- Anomaly Score: {finding.get('anomaly_score', 'N/A')}
+- Description: {finding.get('description', 'N/A')}
+- MITRE ATT&CK Techniques: {technique_str}""")
+                else:
+                    parts.append(
+                        f"**Target Finding ID:** {finding_id} (details will be retrieved during execution)"
+                    )
+            except Exception:
+                parts.append(
+                    f"**Target Finding ID:** {finding_id} (use get_finding to retrieve details)"
+                )
+
+        if case_id:
+            try:
+                from core.storage.database_data_service import DatabaseDataService
+
+                data_service = DatabaseDataService()
+                case = data_service.get_case(case_id)
+                if case:
+                    parts.append(f"""**Target Case:**
+- Case ID: {case.get('case_id')}
+- Title: {case.get('title')}
+- Status: {case.get('status')}
+- Priority: {case.get('priority')}
+- Description: {case.get('description', 'N/A')}
+- Finding Count: {len(case.get('finding_ids', []))}""")
+                else:
+                    parts.append(
+                        f"**Target Case ID:** {case_id} (details will be retrieved during execution)"
+                    )
+            except Exception:
+                parts.append(
+                    f"**Target Case ID:** {case_id} (use get_case to retrieve details)"
+                )
+
+        if hypothesis:
+            parts.append(f"**Hunt Hypothesis:** {hypothesis}")
+
+        if context:
+            parts.append(f"**Additional Context:** {context}")
+
+        document = parameters.get("document")
+        if document:
+            parts.append(
+                "\n".join(["**Attached document:**", "", *fenced_document(document)])
+            )
+
+        if not parts:
+            parts.append(
+                "No specific target provided. Use available tools to identify relevant findings and cases."
+            )
+
+        return "\n\n".join(parts)

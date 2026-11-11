@@ -1,0 +1,392 @@
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '../../contexts/AuthContext'
+import { authApi, bootstrapApi } from '../../services/api'
+import { Icon } from '../../shared/icons'
+import AuthLayout from './AuthLayout'
+import { requestErrorMessage } from './requestErrorMessage'
+
+export default function LoginScreen() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const { login } = useAuth()
+
+  const [usernameOrEmail, setUsernameOrEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [mfaCode, setMfaCode] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [remember, setRemember] = useState(true)
+  const [showMfa, setShowMfa] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  // the reset screen hands off a "password updated" notice, or asks to open
+  // the forgot-password view
+  const navState = location.state as { notice?: string; forgot?: boolean } | null
+  const [notice, setNotice] = useState(navState?.notice ?? '')
+  const [forgot, setForgot] = useState(!!navState?.forgot)
+
+  // drop the handoff from history so a reload doesn't replay it
+  useEffect(() => {
+    if (navState?.notice || navState?.forgot) navigate('.', { replace: true, state: null })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const [resetSent, setResetSent] = useState(false)
+  const mfaInputRef = useRef<HTMLInputElement>(null)
+
+  // null until the bootstrap check resolves; true means the instance has no
+  // account yet, so show first-account creation instead of sign-in.
+  const [needsBootstrap, setNeedsBootstrap] = useState<boolean | null>(null)
+  const [email, setEmail] = useState('')
+
+  useEffect(() => {
+    if (showMfa) setTimeout(() => mfaInputRef.current?.focus(), 80)
+  }, [showMfa])
+
+  useEffect(() => {
+    // Fail closed to sign-in: a transient error shouldn't expose account
+    // creation on an instance that already has users.
+    bootstrapApi
+      .status()
+      .then((res) => setNeedsBootstrap(res.data.required))
+      .catch(() => setNeedsBootstrap(false))
+  }, [])
+
+  const handleBootstrap = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      await bootstrapApi.create({ username: usernameOrEmail, email, password })
+      await login(usernameOrEmail, password)
+      navigate('/')
+    } catch (err: any) {
+      setError(requestErrorMessage(err, 'Could not create your account.'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      await login(usernameOrEmail, password, showMfa ? mfaCode : undefined)
+      navigate('/')
+    } catch (err: any) {
+      if (err?.message === 'MFA_REQUIRED') {
+        setShowMfa(true)
+        setMfaCode('')
+        setError('Enter your 2FA code to continue.')
+      } else {
+        setError(
+          requestErrorMessage(
+            err,
+            err?.response?.status === 401
+              ? 'Sign in failed. Check your credentials.'
+              : 'Sign in failed. Please try again.',
+          ),
+        )
+      }
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const backToCredentials = () => {
+    setShowMfa(false)
+    setMfaCode('')
+    setError('')
+  }
+
+  const openForgot = () => {
+    setForgot(true)
+    setResetSent(false)
+    setError('')
+    setNotice('')
+    if (usernameOrEmail.includes('@')) setEmail(usernameOrEmail)
+  }
+
+  const closeForgot = () => {
+    setForgot(false)
+    setError('')
+    setNotice('')
+  }
+
+  // The server answers identically whether or not the account exists, so
+  // show its message verbatim and claim nothing more.
+  const handleResetRequest = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      const res = await authApi.requestPasswordReset(email.trim())
+      setNotice(res.data.message)
+      setResetSent(true)
+    } catch (err: any) {
+      setError(requestErrorMessage(err, 'Could not request a reset. Check the email and try again.'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const title = needsBootstrap
+    ? 'Create your account'
+    : forgot
+      ? 'Reset your password'
+      : showMfa
+        ? 'Two-factor authentication'
+        : 'Sign in'
+  const subtitle = needsBootstrap
+    ? 'No account exists yet. Set up the first administrator.'
+    : forgot
+      ? 'Enter the email on your account to request a reset link.'
+      : showMfa
+        ? 'Confirm your identity to finish signing in.'
+        : 'Authenticate to access the operations console.'
+
+  return (
+    <AuthLayout
+      screenLabel={forgot ? 'Forgot password' : 'Sign in'}
+      title={title}
+      subtitle={subtitle}
+      message={
+        error ? { text: error, info: showMfa && !forgot } : { text: notice, info: true }
+      }
+    >
+      {needsBootstrap ? (
+        <form onSubmit={handleBootstrap} autoComplete="on" noValidate>
+          <div className="field">
+            <label htmlFor="bs-user">Username</label>
+            <div className="ctrl">
+              <Icon name="user" className="lead" />
+              <input
+                id="bs-user"
+                name="username"
+                type="text"
+                placeholder="admin"
+                autoComplete="username"
+                autoFocus
+                disabled={loading}
+                value={usernameOrEmail}
+                onChange={(e) => setUsernameOrEmail(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="bs-email">Email</label>
+            <div className="ctrl">
+              <Icon name="send" className="lead" />
+              <input
+                id="bs-email"
+                name="email"
+                type="email"
+                placeholder="you@company.com"
+                autoComplete="email"
+                disabled={loading}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="bs-pass">Password</label>
+            <div className="ctrl">
+              <Icon name="lock" className="lead" />
+              <input
+                id="bs-pass"
+                name="new-password"
+                type={showPassword ? 'text' : 'password'}
+                placeholder="At least 12 characters"
+                autoComplete="new-password"
+                disabled={loading}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <button
+                className="reveal"
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                title={showPassword ? 'Hide password' : 'Show password'}
+              >
+                <Icon name="eye" size={17} />
+              </button>
+            </div>
+          </div>
+
+          <button
+            className="btn-signin"
+            type="submit"
+            disabled={loading || !usernameOrEmail || !email || !password}
+          >
+            {loading ? (
+              <span className="spin" aria-hidden="true" />
+            ) : (
+              <>
+                Create account
+                <Icon name="arrowR" />
+              </>
+            )}
+          </button>
+        </form>
+      ) : forgot ? (
+        <form onSubmit={handleResetRequest} autoComplete="on" noValidate>
+          {!resetSent && (
+            <>
+              <div className="field">
+                <label htmlFor="reset-email">Email</label>
+                <div className="ctrl">
+                  <Icon name="send" className="lead" />
+                  <input
+                    id="reset-email"
+                    name="email"
+                    type="email"
+                    placeholder="analyst@company.com"
+                    autoComplete="email"
+                    autoFocus
+                    disabled={loading}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <button
+                className="btn-signin"
+                type="submit"
+                disabled={loading || !email.trim()}
+              >
+                {loading ? (
+                  <span className="spin" aria-hidden="true" />
+                ) : (
+                  <>
+                    Send reset link
+                    <Icon name="arrowR" />
+                  </>
+                )}
+              </button>
+            </>
+          )}
+          <div className="mfa-back">
+            <button type="button" className="link" onClick={closeForgot}>
+              ← Back to sign in
+            </button>
+          </div>
+        </form>
+      ) : (
+      <form onSubmit={handleSubmit} autoComplete="on" noValidate>
+        {!showMfa ? (
+          <>
+            <div className="field">
+              <label htmlFor="auth-user">Username or email</label>
+              <div className="ctrl">
+                <Icon name="user" className="lead" />
+                <input
+                  id="auth-user"
+                  name="username"
+                  type="text"
+                  placeholder="analyst@company.com"
+                  autoComplete="username"
+                  autoFocus
+                  disabled={loading}
+                  value={usernameOrEmail}
+                  onChange={(e) => setUsernameOrEmail(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="field">
+              <label htmlFor="auth-pass">Password</label>
+              <div className="ctrl">
+                <Icon name="lock" className="lead" />
+                <input
+                  id="auth-pass"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="••••••••••••"
+                  autoComplete="current-password"
+                  disabled={loading}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <button
+                  className="reveal"
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  <Icon name="eye" size={17} />
+                </button>
+              </div>
+            </div>
+
+            <div className="row-between">
+              <label className="remember">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
+                />
+                <span className="box">
+                  <Icon name="check2" />
+                </span>
+                Keep me signed in
+              </label>
+              <button type="button" className="link" onClick={openForgot}>
+                Forgot password?
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="field">
+            <label htmlFor="auth-mfa">Authentication code</label>
+            <div className="ctrl">
+              <Icon name="shield" className="lead" />
+              <input
+                id="auth-mfa"
+                name="mfa"
+                type="text"
+                autoComplete="one-time-code"
+                maxLength={8}
+                placeholder="000000"
+                ref={mfaInputRef}
+                disabled={loading}
+                value={mfaCode}
+                onChange={(e) => {
+                  // 6-digit authenticator code or 8-character recovery code
+                  const v = e.target.value.replace(/[^a-z0-9]/gi, '')
+                  if (v.length <= 8) setMfaCode(v)
+                }}
+              />
+            </div>
+            <div className="mfa-back">
+              <button type="button" className="link" onClick={backToCredentials}>
+                ← Back to sign in
+              </button>
+            </div>
+          </div>
+        )}
+
+        <button
+          className="btn-signin"
+          type="submit"
+          disabled={loading || (showMfa && mfaCode.length !== 6 && mfaCode.length !== 8)}
+        >
+          {loading ? (
+            <span className="spin" aria-hidden="true" />
+          ) : (
+            <>
+              {showMfa ? 'Verify & sign in' : 'Sign in'}
+              <Icon name="arrowR" />
+            </>
+          )}
+        </button>
+      </form>
+      )}
+    </AuthLayout>
+  )
+}

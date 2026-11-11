@@ -1,0 +1,76 @@
+import api, { LLM_TIMEOUT } from './api'
+
+/**
+ * Skills API. The list is loaded from disk. Saves and deletes go to the
+ * operator root (`VIGIL_SKILLS_PATH`); the bundled library is never written.
+ */
+
+/** Wire row from GET /api/skills: a skill loaded from disk (#928, #1387). */
+export interface ApiSkill {
+  name: string
+  description: string
+  source_path: string
+  bundled: boolean
+  /** Regular files in the skill folder, SKILL.md included; same list the drawer shows. */
+  file_count: number
+  /** Reads of the skill body in the last 7 days, and the distinct agents that made them. Absent from an API that predates usage recording. */
+  reads_7d?: number
+  agents_7d?: number
+}
+
+/** A file in the skill folder: posix path relative to it, and size in bytes. */
+interface ApiSkillFile {
+  path: string
+  size: number
+}
+
+/** GET /api/skills/{name}: the Markdown body, without frontmatter, the folder's files and the version. */
+export interface ApiSkillDetail extends ApiSkill {
+  body: string
+  operator_root_set: boolean
+  version: number
+  files: ApiSkillFile[]
+}
+
+interface SkillWrite {
+  name: string
+  description: string
+  body: string
+  /** A loaded skill whose whole folder is copied under the new name. */
+  source?: string
+  /** The version the editor opened; an overwrite is refused (409) if it has moved. */
+  version?: number
+}
+
+/** POST /api/skills/{name}/test: the saved skill's evals/cases.json run on the chat model. */
+export interface ApiSkillTest {
+  /** True when the skill ships no cases; nothing was run. */
+  no_cases: boolean
+  model: string | null
+  results: { name: string; passed: boolean; missing: string[] }[]
+}
+
+export const skillsApi = {
+  list: () => api.get<ApiSkill[]>('/skills').then((r) => r.data),
+  get: (name: string) => api.get<ApiSkillDetail>(`/skills/${encodeURIComponent(name)}`).then((r) => r.data),
+  file: (name: string, path: string) =>
+    api
+      .get<{ path: string; content: string }>(
+        `/skills/${encodeURIComponent(name)}/files/${path.split('/').map(encodeURIComponent).join('/')}`,
+      )
+      .then((r) => r.data),
+  save: (skill: SkillWrite) => api.post<ApiSkill>('/skills', skill).then((r) => r.data),
+  /** Installs a SKILL.md or a skill .zip under the operator root; a taken name is refused (409). */
+  upload: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return api
+      .post<ApiSkill>('/skills/upload', form, { headers: { 'Content-Type': 'multipart/form-data' } })
+      .then((r) => r.data)
+  },
+  test: (name: string) =>
+    api
+      .post<ApiSkillTest>(`/skills/${encodeURIComponent(name)}/test`, null, { timeout: LLM_TIMEOUT })
+      .then((r) => r.data),
+  delete: (name: string) => api.delete(`/skills/${encodeURIComponent(name)}`).then((r) => r.data),
+}

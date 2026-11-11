@@ -1,0 +1,817 @@
+// Named rather than default: ajv is CJS, so under the image build's NodeNext
+// resolution a default import lands on module.exports.default. The named export
+// exists in both, so this one line satisfies `bundler` and NodeNext alike.
+import { Ajv, type ValidateFunction } from "ajv";
+import { GatewayExhausted } from "./limiter.js";
+import { ModelSilent, OutputCapReached } from "./wire.js";
+import { ZERO_TOKENS, type Refusal, type SpendPayload, type TokenCounts } from "../contracts/budget.js";
+import type { CheckpointPayload, DispatchPayload, NewEvent, ResolutionPayload, TerminalPayload } from "../contracts/events.js";
+import { hasRecall, isRecalled, recalledNotesOf, recalledNotes, type RecallPayload } from "../contracts/memory.js";
+import { ToolBoundsViolation, type RegisteredTool, type ToolResult } from "../contracts/tool.js";
+import {
+  approvalId,
+  TOOL_APPROVAL,
+  type Attempt,
+  type Harness,
+  type Outcome,
+  type Pending,
+  type Status,
+  type TurnConfig,
+} from "./loop.js";
+import { ProviderError, type Message, type ToolCall, type ToolSchema, type Turn, type TurnRequest } from "./provider.js";
+import { assemble, canonical, DEFAULT_FOLD, prefixOf, windowCeiling, type FoldPolicy, type Prefix } from "./context.js";
+import { createHash } from "node:crypto";
+import { scannerFor, wrap } from "./security.js";
+import type { State } from "./seams.js";
+
+// Journaled from record without a checkpoint. An approvals entry would park
+// the run before the check runs; the dispatch id is the call's, not an approval id.
+const CANDIDATE_CHECK = "check_detection_candidate";
+
+// What a run reports as it happens. The first three are the provider's, relayed;
+// the rest are the harness's, and a run ends on exactly one of the last three.
+export type StreamEvent<T = unknown> =
+  | { type: "text_delta"; text: string }
+  | { type: "usage"; payload: SpendPayload }
+  | { type: "tool_call"; call: ToolCall }
+  | { type: "tool_result"; call: ToolCall; attempt: Attempt; ref?: string }
+  | { type: "folded"; folded: number; remaining: number }
+  // Before every model call: what it is about to be shown. The caller journals it.
+  | { type: "frame"; frame: FrameSeen }
+  | { type: "approval_required"; pending: Pending }
+  | { type: "done"; outcome: Outcome<T> }
+  | { type: "failed"; outcome: Outcome<T> };
+
+export type TurnStream<T> = AsyncGenerator<StreamEvent<T>, Outcome<T>>;
+
+// One model call's input, in its parts. The transcript is the caller's history then this
+// stream's calls; a caller holding the ledger names those calls and hashes the rest.
+export interface FrameSeen {
+  role: string;
+  model_id: string;
+  provider_type: string;
+  sampling: Record<string, unknown>;
+  system: string;
+  task: string;
+  recall: string;
+  tools: readonly ToolSchema[];
+  // The caller's history: how many messages, and the messages themselves.
+  history: readonly Message[];
+  // Tool results this stream has added to the transcript since it started.
+  results: number;
+  fold: { policy: FoldPolicy | null; folded: number; ceiling?: number };
+  tail: string | null;
+  emit: Record<string, unknown> | null;
+  input: string;
+}
+
+// The one hash every reader of a frame agrees on: messages, tools and the
+// emission schema, key-sorted.
+export function inputHash(messages: readonly Message[], tools: readonly ToolSchema[], emit: Record<string, unknown> | null): string {
+  return contentHash(JSON.stringify(canonical({ messages, tools, emit })));
+}
+
+export function contentHash(text: string): string {
+  return `sha256:${createHash("sha256").update(text).digest("hex")}`;
+}
+
+// Generic over the workflow's kinds only so any workflow fits. The loop appends
+// none of them and reads only the domain-free set.
+export function streamTurn<T, Kinds extends Record<string, unknown> = Record<never, never>>(
+  cfg: TurnConfig,
+  harness: Harness<Kinds>,
+): TurnStream<T> {
+  return new Run<T, Kinds>(cfg, harness).execute();
+}
+
+// For a caller that wants the outcome and nothing that happened on the way to it.
+export async function drain<T>(stream: TurnStream<T>): Promise<Outcome<T>> {
+  for (;;) {
+    const next = await stream.next();
+    if (next.done) return next.value;
+  }
+}
+
+class Run<T, Kinds extends Record<string, unknown>> {
+  private readonly scan: ReturnType<typeof scannerFor>;
+  private readonly tools: readonly RegisteredTool[];
+  private readonly calls: Attempt[] = [];
+  private readonly rejected: string[] = [];
+  private readonly transcript: Message[] = [];
+  private prefix: Prefix = { system: "", tools: [], recall: "" };
+  private lastFold = 0;
+  // Null until a write-up dies: retrying the largest request a role can send, unchanged,
+  // is three times the cost for the same answer, so the retry sends less.
+  private tightened: FoldPolicy | null = null;
+  private folds = 0;
+  private turns = 0;
+  private capped = false;
+  private spent = 0;
+  private prose = "";
+  private results = 0;
+  // Set once the model has been asked to keep going, and the ask it is carrying.
+  private nudged = false;
+  private nudge: string | null = null;
+  private readonly folder: Folder<Kinds>;
+
+  constructor(
+    private readonly cfg: TurnConfig,
+    private readonly harness: Harness<Kinds>,
+  ) {
+    this.scan = scannerFor(cfg.verbs);
+    this.tools = harness.registry.granted(cfg.role);
+    this.folder = new Folder(harness.state, cfg.run_id);
+  }
+
+  // A provider that dies is a run that failed, which is what Outcome is for: it carries
+  // the status, the reason and the calls already made, where a thrown error loses all
+  // three. An abort still throws, because a cancelled run is not a run that answered.
+  async *execute(): TurnStream<T> {
+    try {
+      return yield* this.attempt();
+    } catch (error) {
+      if (this.cfg.signal?.aborted === true || hardStop(error)) throw error;
+      const reason = error instanceof Error ? error.message : String(error);
+      return yield* announce(this.done("failed", null, reason));
+    }
+  }
+
+  private async *attempt(): TurnStream<T> {
+    this.transcript.push(...(this.cfg.history ?? []));
+
+    // Recalled once and rendered into the opening turn, never re-recalled per
+    // tool turn: a prefix that changes mid-loop is a prefix that cannot cache.
+    this.prefix = prefixOf(this.cfg.system, this.tools.map(schemaOf), await this.recalled());
+
+    const schema = this.cfg.schema;
+    const ended = yield* this.toolLoop();
+    if (ended !== null) return yield* announce(ended);
+    // Prose was already streamed as it arrived, so asking for it again would bill
+    // a second call to be told the same thing.
+    if (schema === null) return yield* announce(this.done("completed", this.prose as T, "the role answered"));
+    return yield* announce(yield* this.emit(schema));
+  }
+
+  // Two reads, one prefix. Episodic recall is keyed on entities and its result is
+  // journaled, because the prefix carries the rows and nothing else records them:
+  // a rebuild that read memory again would read a neighbourhood that has moved
+  // since, which looks like a passing replay until it looks like a wrong answer.
+  // The prose the model reads is rendered from that event, so the rebuild renders
+  // the same bytes from the same rows.
+  //
+  // The cue-shaped read stays for the caller that carries a parent run's own notes
+  // forward: it names where to recall from rather than what to recall about.
+  private async recalled(): Promise<readonly string[]> {
+    const keys = this.cfg.recall_keys ?? [];
+    if (keys.length === 0) return await this.harness.memory.recall(this.cfg.task, this.cfg.recall_limit);
+
+    // Once per run and not once per turn. A workflow whose run is many turns --
+    // a lead taking a fresh turn each iteration -- would otherwise read again
+    // against a neighbourhood that has moved, moving the prefix inside the run and
+    // presenting a later decision with something the earlier ones never saw. The
+    // journaled event is that read, so a later turn and a resume re-render it.
+    const log = await this.harness.state.read(this.cfg.run_id);
+    if (hasRecall(log)) return recalledNotesOf(log);
+
+    // The run's own start rather than the moment this ran, so a resumed run and a
+    // replay sit inside the freshness boundary the first turn did. A turn driven
+    // with nothing behind it -- no workflow opened the run, so the ledger is empty
+    // -- is its own start, and there is no earlier stamp to read.
+    const asOf = log[0]?.ts ?? new Date().toISOString();
+    const payload = await this.read(keys, asOf);
+    // Journaled whether or not it found anything, and whether or not it happened:
+    // an empty read is known-to-be-none, and a replay cannot tell either of those
+    // from a read that never ran.
+    await this.write({ run_id: this.cfg.run_id, run_kind: this.cfg.run_kind, kind: "recall", payload });
+    return isRecalled(payload) ? recalledNotes(payload) : [];
+  }
+
+  // A read that cannot be served is journaled as itself and the run goes on.
+  // Memory reorders what to look at first and settles nothing, so a run that could
+  // not read it has lost an aid rather than an input: failing here would make one
+  // outage the end of every run in flight.
+  //
+  // The shape it is journaled as, and why it is not an empty result, are the
+  // contract's: see RecallUnavailable.
+  private async read(keys: readonly string[], asOf: string): Promise<RecallPayload> {
+    try {
+      return await this.harness.memory.entities({
+        keys,
+        asOf,
+        runId: this.cfg.run_id,
+        ...(this.cfg.signal === undefined ? {} : { signal: this.cfg.signal }),
+      });
+    } catch (error) {
+      if (this.cfg.signal?.aborted === true || hardStop(error)) throw error;
+      return { keys, as_of: asOf, unavailable: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  // Returns an outcome only when the run ends here; otherwise the loop stops
+  // because the model asked for no tools or because the cap stopped it.
+  private async *toolLoop(): AsyncGenerator<StreamEvent<T>, Outcome<T> | null> {
+    while (this.turns < this.cfg.max_turns) {
+      const fold = await this.folder.advance();
+      const settled = this.settled(fold);
+      if (settled !== null) return settled;
+
+      const refusal = await this.harness.budget.beginCall();
+      if (refusal !== null) return this.exhausted(refusal);
+
+      const tail = this.nudge;
+      this.nudge = null;
+      const messages = this.assembled(tail ?? "");
+      if (this.lastFold > 0) yield { type: "folded", folded: this.lastFold, remaining: messages.length };
+
+      const turn = yield* this.burn({ messages, tools: this.prefix.tools }, tail);
+      this.turns += 1;
+      this.prose = turn.content;
+      if (turn.tool_calls.length === 0) {
+        if (this.stoppedEarly()) {
+          this.nudged = true;
+          this.nudge = persistAsk(turn.content, this.gathered(), this.cfg.max_turns - this.turns);
+          continue;
+        }
+        // The plugin's own word on whether the work is settled: asked once, and only
+        // with turns left. A plugin with nothing open says nothing and the loop stops.
+        if (!this.nudged && this.cfg.unsettled !== undefined && this.turns < this.cfg.max_turns) {
+          const ask = await this.cfg.unsettled();
+          if (ask !== null) {
+            this.nudged = true;
+            this.nudge = ask;
+            continue;
+          }
+        }
+        return null;
+      }
+
+      this.transcript.push({ role: "assistant", content: turn.content, tool_calls: turn.tool_calls });
+      for (const call of turn.tool_calls) {
+        const tool = this.tools.find((granted) => granted.id === call.tool);
+        if (tool === undefined) {
+          yield* this.record(call, refused(`${call.tool} is not granted to ${this.cfg.role}`));
+          continue;
+        }
+        const gate = this.gate(tool, call.args, fold);
+        if (gate.kind === "park") return await this.park(gate.checkpoint_id, tool.id, call.args);
+        if (gate.kind === "rejected") {
+          yield* this.record(call, refused("a reviewer rejected this call"));
+          continue;
+        }
+        // Served from the ledger rather than run again: a resume replays the turn
+        // from an empty transcript, and a gated call that acts would act twice.
+        if (gate.kind === "served") {
+          yield* this.record(call, gate.result, gate.checkpoint_id);
+          continue;
+        }
+        const measured = await this.invoke(tool, call.args);
+        yield* this.record(call, measured.result, gate.checkpoint_id, measured.duration_ms);
+      }
+    }
+
+    // The cap stops the tool loop, not the run: a role that gathered something
+    // still answers over what it gathered, and says the set was truncated.
+    this.capped = true;
+    return null;
+  }
+
+  // Stopped with turns in hand and next to nothing gathered, and not yet asked.
+  private stoppedEarly(): boolean {
+    const persist = this.cfg.persist;
+    if (persist === undefined || this.nudged || this.turns >= this.cfg.max_turns) return false;
+    return this.gathered() < persist.min_results;
+  }
+
+  // Results from tools outside this process: what the run has looked at. A playbook or a
+  // record write is not looking; a resumed run's history counts whole.
+  private gathered(): number {
+    const local = new Set(this.tools.filter((tool) => tool.local).map((tool) => tool.id));
+    const prior = (this.cfg.history ?? []).filter((message) => message.role === "tool").length;
+    return prior + this.calls.filter((attempt) => !local.has(attempt.tool)).length;
+  }
+
+  // The store is the authority on whether the run is still going, so one
+  // cancelled or answered out of band is seen on the next pass rather than never.
+  private settled(fold: Fold): Outcome<T> | null {
+    if (fold.terminal !== null && this.cfg.after_terminal !== true) {
+      const status: Status = fold.terminal.outcome === "completed" ? "completed" : "failed";
+      return this.done(status, null, `the ledger already ended this run: ${fold.terminal.reason}`);
+    }
+    if (fold.open === null) return null;
+    const outcome = this.done("waiting_approval", null, `the ledger holds an open checkpoint, ${fold.open}`);
+    return { ...outcome, pending: { checkpoint_id: fold.open, tool: null, args: null } };
+  }
+
+  // An approval says a call may go through; the executed record says it already
+  // has. Only the second stops a resume making the same call a second time.
+  private gate(tool: RegisteredTool, args: string, fold: Fold): Gate {
+    if (!this.cfg.approvals.has(tool.id)) return { kind: "allowed" };
+    const checkpoint_id = approvalId(this.cfg.run_id, tool.id, args);
+    const served = fold.executed.get(checkpoint_id);
+    if (served !== undefined) return { kind: "served", checkpoint_id, result: served };
+    const answer = fold.answered.get(checkpoint_id);
+    if (answer === undefined) return { kind: "park", checkpoint_id };
+    return answer === "approve" ? { kind: "allowed", checkpoint_id } : { kind: "rejected" };
+  }
+
+  private async invoke(tool: RegisteredTool, rawArgs: string): Promise<{ result: ToolResult; duration_ms: number }> {
+    const started = performance.now();
+    const finish = (result: ToolResult): { result: ToolResult; duration_ms: number } => ({
+      result,
+      duration_ms: Math.max(0, Math.round(performance.now() - started)),
+    });
+    const args = parseArgs(tool.local ? rawArgs : (this.cfg.guards?.resolve(rawArgs) ?? rawArgs));
+    if (args === null) {
+      return finish({ ok: false, failure: { kind: "invalid_args", detail: "arguments were not valid JSON" } });
+    }
+    return finish(await this.harness.dispatch.invoke(tool, args, this.cfg.signal, this.cfg.agent_id));
+  }
+
+  // The one path a result takes, and where wrap scans it. A gated call is journaled
+  // with its outcome, so a later attempt is served from the ledger instead of run.
+  private async *record(
+    call: ToolCall,
+    result: ToolResult,
+    gated?: string,
+    duration_ms?: number,
+  ): AsyncGenerator<StreamEvent<T>, void> {
+    yield { type: "tool_call", call };
+    const refs = this.cfg.refs;
+    const ref = refs === undefined ? undefined : `${refs.prefix}${refs.offset + this.calls.length + 1}`;
+    const wrapped = wrap(call.tool, result, this.scan, this.cfg.result_cap, ref);
+    // Guarded: an estate result that answered goes to the reader, and the model sees
+    // its findings. A failure goes through the guards too: a backend's error can echo
+    // the query, and with it a value a handle filled in. Local tools are the run
+    // talking to itself, so they reach the model as they are.
+    const tool = this.tools.find((granted) => granted.id === call.tool);
+    const guards = this.cfg.guards;
+    const guardRef = ref ?? guards?.refAt(this.calls.length + 1) ?? "";
+    const guarded =
+      guards === undefined || tool === undefined || tool.local
+        ? undefined
+        : result.ok
+          ? await guards.read(call.tool, call.args, guardRef, result, wrapped)
+          : { shown: guards.failed(call.tool, guardRef, wrapped), read: null };
+    const attempt: Attempt = {
+      tool: call.tool,
+      args: call.args,
+      result,
+      wrapped,
+      ...(duration_ms === undefined ? {} : { duration_ms }),
+      ...(guarded === undefined ? {} : { shown: guarded.shown, read: guarded.read }),
+    };
+    this.calls.push(attempt);
+    this.transcript.push({ role: "tool", call_id: call.id, content: guarded?.shown ?? wrapped.text });
+    this.results += 1;
+    if (gated !== undefined) await this.journalExecuted(gated, call.tool, result);
+    else if (call.tool === CANDIDATE_CHECK) await this.journalExecuted(`dsp-${call.id}`, call.tool, result);
+    yield { type: "tool_result", call, attempt, ...(ref === undefined ? {} : { ref }) };
+  }
+
+  // The dispatch event's own id is the checkpoint's, so the next pass finds it by
+  // the same derivation that raised the approval.
+  private async journalExecuted(checkpointId: string, tool: string, result: ToolResult): Promise<void> {
+    const payload: DispatchPayload = {
+      dispatch_id: checkpointId,
+      agent_id: this.cfg.role,
+      status: result.ok ? "complete" : "failed",
+      question_id: null,
+      failure_reason: result.ok ? null : result.failure.kind,
+      result,
+    };
+    await this.write({ run_id: this.cfg.run_id, run_kind: this.cfg.run_kind, kind: "dispatch", payload });
+  }
+
+  private async *emit(schema: Record<string, unknown>): AsyncGenerator<StreamEvent<T>, Outcome<T>> {
+    const validate = compile(schema);
+    // The ask and any correction are the transient tail: they belong to this
+    // attempt, so they are re-rendered rather than written into the transcript.
+    let tail = "Emit your answer now as JSON matching the schema.";
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const refusal = await this.harness.budget.beginCall();
+      if (refusal !== null) return this.exhausted(refusal);
+
+      // A write-up that died has still gathered everything behind it, so the only thing
+      // worth changing before asking again is how much it is asked over.
+      let turn;
+      try {
+        turn = yield* this.burn({ messages: this.assembled(tail), tools: [], emit: schema }, tail);
+      } catch (error) {
+        // A silent model is a gateway fault, not a transcript too big to answer: asking
+        // again over less would only spend the empty replies again. Nor does folding
+        // give a model that thought through the whole output cap any more of it.
+        const tighter = FOLD_LADDER[this.folds];
+        if (error instanceof ModelSilent || error instanceof OutputCapReached || tighter === undefined || this.cfg.signal?.aborted === true) throw error;
+        this.tightened = tighter;
+        this.folds += 1;
+        this.rejected.push(`the emission call failed (${(error as Error).message}); asked again over a folded transcript`);
+        attempt -= 1;
+        continue;
+      }
+
+      const parsed = tryParse(turn.content);
+      if (parsed !== undefined && validate(parsed)) {
+        return this.done("completed", parsed as T, "the role answered");
+      }
+
+      // Pasting the body back is the right correction for a model that got the
+      // shape wrong, and the wrong one for a model that ran past the output
+      // ceiling: it makes the retry's input larger than the attempt that failed
+      // and asks for an answer just as long, so the ceiling is hit again. That is
+      // what the ladder already exists for, so a cut-off emission folds and is
+      // told what to do differently rather than shown itself.
+      if (parsed === undefined && cutOff(turn.content)) {
+        const tighter = FOLD_LADDER[this.folds];
+        this.rejected.push("the emission ran past the output ceiling and was cut off mid-JSON; asked again for a shorter answer");
+        tail = [
+          "Emit your answer now as JSON matching the schema.",
+          "Your previous emission was cut off mid-JSON because it ran past the output ceiling.",
+          "Keep every string field short. State a conclusion and cite ids rather than restating what they hold.",
+        ].join("\n\n");
+        if (tighter !== undefined) {
+          this.tightened = tighter;
+          this.folds += 1;
+          attempt -= 1;
+        }
+        continue;
+      }
+
+      const reason = parsed === undefined ? "the response was not valid JSON" : errorsOf(validate);
+      this.rejected.push(`${reason}: ${turn.content.slice(0, 400)}`);
+      // The rejected emission goes back as the assistant turn it was, or the model
+      // is asked to correct something it cannot see.
+      tail = [
+        "Emit your answer now as JSON matching the schema.",
+        turn.content,
+        `That emission was rejected -- ${reason}. Emit a valid answer.`,
+      ].join("\n\n");
+    }
+
+    const outcome = this.done("failed", null, `the role never emitted a valid answer: ${this.rejected.join(" | ")}`);
+    return { ...outcome, emission_rejected: true };
+  }
+
+  // Prefix, then the folded history, then a tail that is never persisted. What
+  // summarising drops is the fold's to decide, and the edges are never dropped.
+  private assembled(working = ""): Message[] {
+    const { messages, folded } = assemble(
+      this.prefix,
+      this.cfg.task,
+      this.transcript,
+      working,
+      summariseFolded,
+      this.tightened ?? DEFAULT_FOLD,
+      windowCeiling(this.cfg.context_window),
+    );
+    this.lastFold = folded;
+    return messages;
+  }
+
+  // One model call, journaled as the provider reports it rather than after it
+  // returns: a call that dies mid-turn has still put its spend on the ledger.
+  private async *burn(request: Omit<TurnRequest, "signal">, tail: string | null): AsyncGenerator<StreamEvent<T>, Omit<Turn, "tokens">> {
+    yield { type: "frame", frame: this.frame(request, tail) };
+    const signal = this.cfg.signal ? { signal: this.cfg.signal } : {};
+    const tool_calls: ToolCall[] = [];
+    let content = "";
+    let billed = false;
+    let settled = false;
+    // Flagged between the record and the write, because those are two failures with
+    // one reservation between them. record() is what hands the call back; if the
+    // ledger write then throws, a flag set after both would still be false and the
+    // finally below would hand the same call back twice. Math.max keeps the pool
+    // non-negative, so the symptom is not a crash but a ceiling that quietly shrinks
+    // -- the overrun this release exists to prevent, arriving by the other door.
+    const settle = async (tokens: TokenCounts): Promise<SpendPayload> => {
+      const payload = await this.priced(tokens);
+      settled = true;
+      await this.journal(payload);
+      return payload;
+    };
+
+    try {
+      for await (const event of this.harness.provider.stream({ ...request, ...signal })) {
+        if (event.type === "tool_call") tool_calls.push(event.call);
+        else if (event.type === "text_delta") {
+          content += event.text;
+          yield event;
+        } else {
+          billed = true;
+          yield { type: "usage", payload: await settle(event.tokens) };
+        }
+      }
+    } catch (error) {
+      // Only when the provider died without reporting: it carries what it burned
+      // precisely so a failure before the usage event is not spend the pool loses.
+      if (!billed) await settle(error instanceof ProviderError ? error.tokens : ZERO_TOKENS);
+      throw error;
+    } finally {
+      // beginCall held this call against the ceiling and nothing else hands it back:
+      // pricing can fail, and an abandoned generator never reaches either arm above.
+      if (!settled) this.harness.budget.release();
+    }
+
+    return { content, tool_calls };
+  }
+
+  private frame(request: Omit<TurnRequest, "signal">, tail: string | null): FrameSeen {
+    const emit = request.emit ?? null;
+    return {
+      role: this.cfg.role,
+      model_id: this.harness.provider.model,
+      provider_type: this.harness.provider.provider_type,
+      sampling: { ...(this.harness.provider.sampling ?? {}) },
+      system: this.prefix.system,
+      task: this.cfg.task,
+      recall: this.prefix.recall,
+      tools: request.tools,
+      history: this.cfg.history ?? [],
+      results: this.results,
+      fold: {
+        policy: this.tightened,
+        folded: this.lastFold,
+        ...(this.cfg.context_window === undefined ? {} : { ceiling: windowCeiling(this.cfg.context_window) }),
+      },
+      tail,
+      emit,
+      input: inputHash(request.messages, request.tools, emit),
+    };
+  }
+
+  // Priced before recorded, so the spend fold is in dollars and the pool has something
+  // to hold. Null when nothing priced it: an unpriced call is not a free one.
+  private async priced(tokens: TokenCounts): Promise<SpendPayload> {
+    const model_id = this.harness.provider.model;
+    const provider_type = this.harness.provider.provider_type;
+    const priced = await this.harness.budget.priceOf(model_id, provider_type, tokens);
+    const payload: SpendPayload = {
+      model_id,
+      provider_type,
+      role: this.cfg.role,
+      tokens,
+      cost_usd: priced.cost_usd,
+      pricing_source: priced.source,
+      rates: priced.rates,
+      fetched_at: priced.fetched_at,
+    };
+    this.harness.budget.record(payload);
+    this.spent += payload.cost_usd ?? 0;
+    return payload;
+  }
+
+  // Split from the pricing above so the reservation is handed back in one place and
+  // journalled in another: the caller marks the call settled between them.
+  private async journal(payload: SpendPayload): Promise<void> {
+    const to = this.cfg.spend_to;
+    if (to === undefined) {
+      await this.write({ run_id: this.cfg.run_id, run_kind: this.cfg.run_kind, kind: "spend", payload });
+      return;
+    }
+    const event = { run_id: to.run_id, run_kind: to.run_kind, kind: "spend", payload } as unknown as NewEvent<Kinds>;
+    await this.harness.state.append(to.run_id, [event]);
+  }
+
+  private async park(checkpoint_id: string, tool: string, args: string): Promise<Outcome<T>> {
+    const payload: CheckpointPayload = {
+      checkpoint_id,
+      checkpoint_class: TOOL_APPROVAL,
+      question: `${this.cfg.role} wants to call ${tool} with ${args}. Approve?`,
+      raised_at: new Date().toISOString(),
+    };
+    await this.write({ run_id: this.cfg.run_id, run_kind: this.cfg.run_kind, kind: "checkpoint", payload });
+    const outcome = this.done("waiting_approval", null, `parked on approval for ${tool}`);
+    return { ...outcome, pending: { checkpoint_id, tool, args } };
+  }
+
+  // Written as it happens, not returned to be written: a workflow cannot discard
+  // what is already on the ledger, and a killed process has still recorded it.
+  private async write(event: NewEvent<Record<never, never>>): Promise<void> {
+    await this.harness.state.append(this.cfg.run_id, [event as unknown as NewEvent<Kinds>]);
+  }
+
+  private exhausted(refusal: Refusal): Outcome<T> {
+    // Without this a run refused at $14.20 of $15.00 reads as a premature stop.
+    const committed =
+      refusal.reason === "cost_exhausted" && (refusal.in_flight_usd ?? 0) > 0
+        ? ` ($${refusal.used_usd.toFixed(4)} spent of $${refusal.limit_usd.toFixed(2)}, ` +
+          `with $${refusal.in_flight_usd!.toFixed(4)} committed to calls still open)`
+        : "";
+    const reason = `the budget refused another iteration: ${refusal.reason}${committed}`;
+    return { ...this.done("failed", null, reason), refusal };
+  }
+
+  private done(status: Status, value: T | null, reason: string): Outcome<T> {
+    return {
+      status,
+      value,
+      refusal: null,
+      pending: null,
+      capped: this.capped,
+      transcript: this.transcript,
+      calls: this.calls,
+      turns: this.turns,
+      rejected: this.rejected,
+      reason,
+      cost_usd: Number(this.spent.toFixed(6)),
+    };
+  }
+}
+
+// Not every throw is a turn that failed: an exhausted gateway cannot serve the next
+// call either, and a defect in this process is not a role that could not answer.
+export function hardStop(error: unknown): boolean {
+  if (error instanceof TypeError || error instanceof ReferenceError || error instanceof SyntaxError) return true;
+  return error instanceof GatewayExhausted || error instanceof ToolBoundsViolation;
+}
+
+// The last event a run yields and the outcome it returns are the same thing, so
+// a caller that reads only the stream and one that awaits it agree.
+async function* announce<T>(outcome: Outcome<T>): TurnStream<T> {
+  if (outcome.pending !== null) yield { type: "approval_required", pending: outcome.pending };
+  else yield { type: outcome.status === "completed" ? "done" : "failed", outcome };
+  return outcome;
+}
+
+type Gate =
+  | { kind: "allowed"; checkpoint_id?: string }
+  | { kind: "rejected" }
+  | { kind: "park"; checkpoint_id: string }
+  | { kind: "served"; checkpoint_id: string; result: ToolResult };
+
+interface Fold {
+  answered: ReadonlyMap<string, ResolutionPayload["answer"]>;
+  // Gated calls this run has already made, by the checkpoint that approved them.
+  executed: ReadonlyMap<string, ToolResult>;
+  // A checkpoint with no approving or rejecting resolution, which is what keeps
+  // a run parked whether or not this harness is the one that raised it.
+  open: string | null;
+  terminal: TerminalPayload | null;
+}
+
+// The three questions the loop asks of the store each pass, folded once and then
+// advanced. Re-reading the whole ledger every tool turn is quadratic in the run.
+class Folder<Kinds extends Record<string, unknown>> {
+  private readonly answered = new Map<string, ResolutionPayload["answer"]>();
+  private readonly executed = new Map<string, ToolResult>();
+  private readonly raised: string[] = [];
+  private terminal: TerminalPayload | null = null;
+  private next = 0;
+
+  constructor(private readonly state: State<Kinds>, private readonly runId: string) {}
+
+  async advance(): Promise<Fold> {
+    for (const event of await this.state.read(this.runId, { since: this.next })) {
+      this.next = Math.max(this.next, event.seq + 1);
+      if (event.kind === "resolution") {
+        const payload = event.payload as ResolutionPayload;
+        this.answered.set(payload.checkpoint_id, payload.answer);
+      }
+      if (event.kind === "checkpoint") this.raised.push((event.payload as CheckpointPayload).checkpoint_id);
+      if (event.kind === "dispatch") {
+        const payload = event.payload as DispatchPayload;
+        if (payload.result !== undefined) this.executed.set(payload.dispatch_id, payload.result as ToolResult);
+      }
+      if (event.kind === "terminal") this.terminal = event.payload as TerminalPayload;
+    }
+
+    return {
+      answered: this.answered,
+      executed: this.executed,
+      open: this.raised.find((id) => !this.answered.has(id)) ?? null,
+      terminal: this.terminal,
+    };
+  }
+}
+
+// Tried in order, one step per failed write-up. DEFAULT_FOLD already bounds a request
+// by weight, so this is the backstop rather than the mechanism: a ceiling lower than
+// the one DEFAULT_FOLD was set for, reached only after a write-up has already died.
+// Both ceilings are reachable, which matters: neither edge folds below one message, so
+// the floor is roughly two result_caps and a budget under that is a budget the fold can
+// never meet. It would spend the whole ladder failing to.
+const FOLD_LADDER: readonly FoldPolicy[] = [
+  { head: 2, tail: 4, max_messages: 10, max_chars: 60_000 },
+  { head: 1, tail: 1, max_messages: 4, max_chars: 40_000 },
+];
+
+// What a run that stopped early is asked, quoting its own words; its next answer stands.
+// When the answer comes by tool (`by`), the ask is that tool's refusal instead.
+export function persistAsk(said: string, gathered: number, left: number | null, by?: string): string {
+  return [
+    said.trim() === "" ? "You stopped without saying anything." : `You stopped here, saying:\n\n${said.trim()}`,
+    `You have ${gathered} tool result(s)${left === null ? "" : ` and ${left} turn(s) left`}. Your answer will be final and acted on.`,
+    by === undefined
+      ? "If a question you raised is still open and a tool you hold could answer it, keep investigating. Otherwise reply without calling a tool, and your answer will be asked for."
+      : `If a question you raised is still open and a tool you hold could answer it, keep investigating. Otherwise call ${by} again with your answer, and it stands.`,
+  ].join("\n\n");
+}
+
+// A model call's input rebuilt from its parts, as assembled() built it: what a
+// replay compares against the frame's input hash.
+export interface InputParts {
+  system: string;
+  tools: readonly ToolSchema[];
+  recall: string;
+  task: string;
+  transcript: readonly Message[];
+  tail: string | null;
+  emit: Record<string, unknown> | null;
+  policy: FoldPolicy | null;
+  ceiling?: number;
+}
+
+export function rebuiltInput(parts: InputParts): { messages: Message[]; input: string; folded: number } {
+  const prefix: Prefix = { system: parts.system, tools: parts.tools, recall: parts.recall };
+  const { messages, folded } = assemble(
+    prefix,
+    parts.task,
+    parts.transcript,
+    parts.tail ?? "",
+    summariseFolded,
+    parts.policy ?? DEFAULT_FOLD,
+    parts.ceiling ?? (parts.policy ?? DEFAULT_FOLD).max_chars,
+  );
+  return { messages, input: inputHash(messages, parts.tools, parts.emit), folded };
+}
+
+// Names what was dropped rather than reproducing it: a summary that quotes the
+// middle back is the middle, and folds nothing.
+function summariseFolded(folded: readonly Message[]): string {
+  const calls = folded.filter((one) => one.role === "tool").length;
+  return `[${folded.length} earlier messages folded away, including ${calls} tool results.]`;
+}
+
+function schemaOf(tool: RegisteredTool): ToolSchema {
+  return { id: tool.id, description: tool.description, parameters: tool.parameters };
+}
+
+function refused(detail: string): ToolResult {
+  return { ok: false, failure: { kind: "refused", detail } };
+}
+
+function parseArgs(raw: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(raw === "" ? "{}" : raw);
+    return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function tryParse(content: string): unknown {
+  try {
+    return JSON.parse(fenceless(content));
+  } catch {
+    return undefined;
+  }
+}
+
+// Truncation, read off the content rather than a token count: the ceiling lives in
+// the wire layer and no finish_reason is carried this far. Both halves are load-
+// bearing. An emission the model finished closes its own JSON, so unclosed is the
+// ceiling and malformed-but-closed is a shape error that takes the correction which
+// shows it back. And it has to have *started* an object, or a model answering in
+// prose -- which closes nothing either -- reads as a length problem and spends the
+// ladder being told to be brief about the wrong thing.
+function cutOff(content: string): boolean {
+  const body = opening(content);
+  const started = body.startsWith("{") || body.startsWith("[");
+  return started && !body.endsWith("}") && !body.endsWith("]");
+}
+
+// What fenceless cannot do: an emission cut off inside a fenced block has no closing
+// fence to match on, so its opening one is still there to strip.
+function opening(content: string): string {
+  return fenceless(content).trim().replace(/^```(?:json)?\s*/, "").trim();
+}
+
+// Some models return the object inside a markdown code fence, which is a correct
+// answer this layer would otherwise reject as unparseable and pay to ask again.
+function fenceless(content: string): string {
+  const fenced = /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/.exec(content);
+  return fenced === null ? content : fenced[1]!;
+}
+
+const ajv = new Ajv({ allErrors: true, strict: false });
+const compiled = new Map<string, ValidateFunction>();
+
+function compile(schema: Record<string, unknown>): ValidateFunction {
+  const key = JSON.stringify(schema);
+  const existing = compiled.get(key);
+  if (existing !== undefined) return existing;
+  const validate = ajv.compile(schema);
+  compiled.set(key, validate);
+  return validate;
+}
+
+// Why a value does not match a schema, or null when it does: for a caller that
+// takes an answer some other way than the emission, and holds it to the same shape.
+export function schemaErrors(schema: Record<string, unknown>, value: unknown): string | null {
+  const validate = compile(schema);
+  return validate(value) ? null : errorsOf(validate);
+}
+
+function errorsOf(validate: ValidateFunction): string {
+  return (validate.errors ?? []).map((error) => `${error.instancePath || "/"} ${error.message ?? ""}`).join("; ");
+}

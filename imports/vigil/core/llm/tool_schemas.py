@@ -1,0 +1,906 @@
+"""
+Claude API Tool Schemas
+Defines all tools available to Claude via function calling
+"""
+
+# The recall tool's signature is declared with the rest of the recall contract
+# (#729) rather than transcribed here: a schema that drifts from the handler's
+# arguments fails as "no history", which reads as an entity nobody has looked at.
+from core.memory.recall_contract import RECALL_PARAMETERS, RECALL_TOOL
+from core.skills.skill_library import READ_SKILL_TOOL
+
+# Security-Detections Tools (Core functionality)
+SECURITY_DETECTION_TOOLS = [
+    {
+        "name": "analyze_coverage",
+        "description": "Analyze detection coverage for MITRE ATT&CK techniques, or report per-technique layer verdicts for a sanctioned run. Pass techniques for catalog counts (Sigma / Splunk / Elastic / KQL). Pass run_id or an action-trace steps list for the run report: reconstruct on read, group by technique_id, verdicts rule | loglm | both | missed. Do not mix the two.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "techniques": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "List of MITRE technique IDs (e.g., ['T1059.001', 'T1071.001']). Catalog path; omit when reporting a run.",
+                },
+                "run_id": {
+                    "type": "string",
+                    "description": "Agent run id. Asks the agent layer for journaled execute traces, then reconstructs. Report path, not catalog counts.",
+                },
+                "steps": {
+                    "type": "array",
+                    "items": {"type": "object"},
+                    "description": "Action-trace steps (same shape as reconstruct_run). Report path without a ledger.",
+                },
+            },
+        },
+    },
+    {
+        "name": "search_detections",
+        "description": "Search across 7,200+ detection rules (Sigma, Splunk, Elastic, KQL) using keywords. Returns matching detection rules with metadata. Use this to find relevant detections for specific attack patterns or tools.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Search query - keywords or phrases (e.g., 'powershell base64', 'lateral movement', 'mimikatz')",
+                },
+                "source_type": {
+                    "type": "string",
+                    "enum": ["sigma", "splunk", "elastic", "kql"],
+                    "description": "Optional: Filter by detection format. Omit to search all formats.",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum number of results to return (default: 20)",
+                    "default": 20,
+                },
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "identify_gaps",
+        "description": "Identify detection gaps for a given context such as threat actor, attack type, or campaign. Analyzes which MITRE techniques have insufficient detection coverage. Use this for gap analysis and prioritization.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "context": {
+                    "type": "string",
+                    "description": "Context for gap analysis (e.g., 'ransomware', 'APT29', 'initial access', 'lateral movement')",
+                }
+            },
+            "required": ["context"],
+        },
+    },
+    {
+        "name": "get_coverage_stats",
+        "description": "Get overall detection coverage statistics including total detections, techniques covered, and breakdown by source format. Use this for high-level coverage overview.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "source_type": {
+                    "type": "string",
+                    "enum": ["sigma", "splunk", "elastic", "kql"],
+                    "description": "Optional: Get stats for specific source format only",
+                }
+            },
+        },
+    },
+    {
+        "name": "get_detection_count",
+        "description": "Get count of detection rules, optionally filtered by source format.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "source_type": {
+                    "type": "string",
+                    "enum": ["sigma", "splunk", "elastic", "kql"],
+                    "description": "Optional: Count for specific source format",
+                }
+            },
+        },
+    },
+    {
+        "name": "lint_detections",
+        "description": "Lint Sigma detection rules for match keys tied to a specific IP, hostname, user, or subnet. Returns rewrite guidance to make the rule behavioural. Pass rule_yaml for one rule or source_path to walk .yml files under an existing source. Does not block importing community rule sources.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "rule_yaml": {
+                    "type": "string",
+                    "description": "Sigma rule YAML to lint. Pass this or source_path, not both.",
+                },
+                "source_path": {
+                    "type": "string",
+                    "description": "Directory of Sigma .yml files (or a single .yml file) to lint.",
+                },
+            },
+        },
+    },
+    {
+        "name": "check_detection_candidate",
+        "description": "Lint a candidate Sigma rule and replay it against events the caller already has. Replay is one selection of field equality and |contains, AND-ed. Returns lint, replay, and candidate; candidate is set only when lint passed and an event matched. Does not query Findings or a SIEM and does not write a rule.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "rule_yaml": {
+                    "type": "string",
+                    "description": "Sigma rule YAML to lint and replay.",
+                },
+                "events": {
+                    "type": "array",
+                    "items": {"type": "object"},
+                    "description": "Events already in hand. Field names are matched to event keys as written.",
+                },
+                "technique_id": {
+                    "type": "string",
+                    "description": "Technique id of the missed step this candidate answers.",
+                },
+                "hostname": {
+                    "type": "string",
+                    "description": "Hostname of the missed step.",
+                },
+                "started_at": {
+                    "type": "string",
+                    "description": "Window start of the missed step.",
+                },
+                "ended_at": {
+                    "type": "string",
+                    "description": "Window end of the missed step.",
+                },
+            },
+            "required": [
+                "rule_yaml",
+                "events",
+                "technique_id",
+                "hostname",
+                "started_at",
+                "ended_at",
+            ],
+        },
+    },
+    {
+        "name": "reconstruct_run",
+        "description": "Reconstruct a red-run action trace into per-step detection verdicts. Correlates each step to ingested Findings by host, entity, and time. Verdict is rule, loglm, both, or missed. Cite matching Finding ids. Unknown keys on a step are ignored.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "steps": {
+                    "type": "array",
+                    "items": {"type": "object"},
+                    "description": "Action-trace steps. Join keys are host/entity/time (hostname, src_ip, user, started_at/ended_at or timestamp). Unknown keys are ignored.",
+                }
+            },
+            "required": ["steps"],
+        },
+    },
+]
+
+# DeepTempo Findings Tools (Already implemented in backend)
+DEEPTEMPO_FINDING_TOOLS = [
+    {
+        "name": "list_findings",
+        "description": "List security findings with server-side pagination and compact summaries. Each summary names the hosts, users and indicators the finding carries; use get_finding for the raw source record. Supports filtering by severity, data_source, state, and pagination via offset/limit. Each summary carries the finding's terminal state (e.g. waiting, working, resolved_auto, dismissed).",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "severity": {
+                    "type": "string",
+                    "enum": ["low", "medium", "high", "critical"],
+                    "description": "Filter by severity level",
+                },
+                "data_source": {
+                    "type": "string",
+                    "description": "Filter by data source (e.g., 'sysmon', 'cloudtrail')",
+                },
+                "state": {
+                    "type": "string",
+                    "enum": ["open", "dismissed", "resolved"],
+                    "description": "Filter by the finding's derived state: open (not dismissed and in no closed case), dismissed, or resolved (in a closed case). Omit for all.",
+                },
+                "cluster_id": {
+                    "type": "string",
+                    "description": "Filter by cluster id",
+                },
+                "min_anomaly_score": {
+                    "type": "number",
+                    "description": "Minimum anomaly score, inclusive",
+                },
+                "sort_by": {
+                    "type": "string",
+                    "enum": ["timestamp", "anomaly_score", "severity"],
+                    "description": "Column to sort by",
+                    "default": "timestamp",
+                },
+                "sort_order": {
+                    "type": "string",
+                    "enum": ["asc", "desc"],
+                    "description": "Sort direction",
+                    "default": "desc",
+                },
+                "offset": {
+                    "type": "integer",
+                    "description": "Pagination offset (0-based)",
+                    "default": 0,
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum number of findings to return",
+                    "default": 20,
+                },
+            },
+        },
+    },
+    {
+        "name": "search_findings",
+        "description": 'Search findings by text query across finding IDs, descriptions, and entity context. Returns counts over every match (total, by_severity, by_data_source, by_state as open/dismissed/resolved, and the top 10 by_source_ip / by_destination_ip, with *_omitted giving how many more addresses were left out), then one page of compact summaries, each naming the hosts, users and indicators the finding carries. Answer count questions ("how many findings involve X, by severity?") from those counts in one call with a low limit; do not page through results to count them. Use get_finding for the raw source record behind a specific result.',
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": 'Text search across finding IDs, descriptions and entity context. Terms split on whitespace or commas; a finding must match every term (e.g. "10.0.0.1 10.0.0.2" finds findings naming both hosts).',
+                },
+                "severity": {
+                    "type": "string",
+                    "enum": ["low", "medium", "high", "critical"],
+                    "description": "Filter by severity level",
+                },
+                "data_source": {
+                    "type": "string",
+                    "description": "Filter by data source",
+                },
+                "state": {
+                    "type": "string",
+                    "enum": ["open", "dismissed", "resolved"],
+                    "description": "Filter by the finding's derived state: open (not dismissed and in no closed case), dismissed, or resolved (in a closed case). Omit for all.",
+                },
+                "sort_by": {
+                    "type": "string",
+                    "enum": ["timestamp", "anomaly_score", "severity"],
+                    "default": "anomaly_score",
+                },
+                "sort_order": {
+                    "type": "string",
+                    "enum": ["asc", "desc"],
+                    "default": "desc",
+                },
+                "offset": {"type": "integer", "default": 0},
+                "limit": {"type": "integer", "default": 20},
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "get_findings_stats",
+        "description": "Get aggregate statistics about all findings without returning individual finding data. Returns counts by severity, data source and state (open, dismissed, resolved). Takes no filters: for counts over a subset, use search_findings. Use this to get an overview before drilling into specific findings.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_finding",
+        "description": "Get detailed information about a specific finding by ID. Returns full finding details including predicted techniques, every entity it names, and the raw source record under entity_context.source_evidence.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "finding_id": {
+                    "type": "string",
+                    "description": "The finding ID (e.g., 'f-20260209-001')",
+                }
+            },
+            "required": ["finding_id"],
+        },
+    },
+    {
+        "name": "dismiss_finding",
+        "description": "Dismiss a finding as noise. This is the finding's terminal state: it reads Dropped and leaves the Overview feed. Recorded with you as the actor and the reason you give.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "finding_id": {
+                    "type": "string",
+                    "description": "The finding ID to dismiss",
+                },
+                "reason": {
+                    "type": "string",
+                    "description": "Why this finding is noise. Required.",
+                },
+            },
+            "required": ["finding_id", "reason"],
+        },
+    },
+    {
+        "name": "list_cases",
+        "description": "List investigation cases with optional filters. Returns active and closed cases.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "string",
+                    "enum": ["open", "in_progress", "closed"],
+                    "description": "Filter by case status",
+                },
+                "severity": {
+                    "type": "string",
+                    "enum": ["low", "medium", "high", "critical"],
+                    "description": "Filter by severity (cases store this as priority)",
+                },
+                "priority": {
+                    "type": "string",
+                    "enum": ["low", "medium", "high", "critical"],
+                    "description": "Filter by priority",
+                },
+                "limit": {"type": "integer", "default": 50},
+            },
+        },
+    },
+    {
+        "name": "get_case",
+        "description": "Get detailed information about a specific case including all findings, timeline, activities, and MITRE techniques.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"case_id": {"type": "string", "description": "The case ID"}},
+            "required": ["case_id"],
+        },
+    },
+    {
+        "name": "case_records",
+        "description": "Read the case records held for an investigation.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "case_id": {
+                    "type": "string",
+                    "description": "The case whose records to read.",
+                }
+            },
+            "required": ["case_id"],
+        },
+    },
+    {
+        "name": "create_case",
+        "description": "Create a new investigation case. Use this to organize related findings into a case for tracking and investigation.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "Case title/summary"},
+                "description": {
+                    "type": "string",
+                    "description": "Detailed case description",
+                },
+                "severity": {
+                    "type": "string",
+                    "enum": ["low", "medium", "high", "critical"],
+                    "description": "Case severity. Used as priority when priority is omitted.",
+                },
+                "priority": {
+                    "type": "string",
+                    "enum": ["low", "medium", "high", "critical"],
+                    "description": "Case priority. Wins over severity when both are set.",
+                },
+                "status": {
+                    "type": "string",
+                    "description": "Initial status",
+                    "default": "new",
+                },
+                "assignee": {"type": "string", "description": "Assignee"},
+                "tags": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Tags applied after the case is created",
+                },
+                "finding_ids": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional: Initial findings to add to case",
+                },
+            },
+            "required": ["title"],
+        },
+    },
+    {
+        "name": "add_finding_to_case",
+        "description": "Add a finding to an existing case.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "case_id": {"type": "string"},
+                "finding_id": {"type": "string"},
+            },
+            "required": ["case_id", "finding_id"],
+        },
+    },
+    {
+        "name": "update_case",
+        "description": "Update an existing case's title, description, status, or priority.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "case_id": {"type": "string", "description": "The case ID to update"},
+                "title": {"type": "string", "description": "New title"},
+                "description": {
+                    "type": "string",
+                    "description": "New description or executive summary",
+                },
+                "status": {
+                    "type": "string",
+                    "enum": ["open", "investigating", "resolved", "closed"],
+                },
+                "priority": {
+                    "type": "string",
+                    "enum": ["low", "medium", "high", "critical"],
+                },
+                "assignee": {"type": "string", "description": "Assignee"},
+                "add_note": {
+                    "type": "string",
+                    "description": "Note appended to the case",
+                },
+            },
+            "required": ["case_id"],
+        },
+    },
+    {
+        "name": "add_resolution_step",
+        "description": "Add a resolution step to a case documenting a containment, eradication, or recovery action taken or recommended.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "case_id": {"type": "string", "description": "The case ID"},
+                "description": {
+                    "type": "string",
+                    "description": "What needs to be done or was done",
+                },
+                "action_taken": {
+                    "type": "string",
+                    "description": "The specific action taken or recommended",
+                },
+                "result": {
+                    "type": "string",
+                    "description": "Outcome or expected outcome of the action",
+                },
+            },
+            "required": ["case_id", "description", "action_taken"],
+        },
+    },
+    {
+        "name": "list_completed_hunts",
+        "description": (
+            "Return completed threat-hunt runs that finished in an "
+            "assessment window. Each hunt is the existing hunt projection: "
+            "hypotheses (with provenance), evidence provenance, verdict, "
+            "checkpoint resolutions (approver identity), and timestamps. "
+            "Hunts whose projection is not yet available are omitted."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "start": {
+                    "type": "string",
+                    "description": "Window start (ISO-8601 timestamp)",
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Window end (ISO-8601 timestamp)",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum number of completed hunts to return",
+                    "default": 200,
+                },
+            },
+            "required": ["start", "end"],
+        },
+    },
+    {
+        "name": "list_learning_episodes",
+        "description": (
+            "What Vigil learned in a window: one episode per concluded hunt or "
+            "case, read from distilled memory, and a finished compose run whose "
+            "projection has an execute trace. Each carries kind, "
+            "investigation_id, origin_run_id (null for a case), concluded_at, "
+            "and a payload of the verdicts (with source stances) and gaps that "
+            "investigation recorded. An investigation that concluded nothing is "
+            "still an episode. Read-only."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "start": {
+                    "type": "string",
+                    "description": "Window start (ISO-8601 timestamp or date)",
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Window end (ISO-8601 timestamp or date, inclusive)",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum number of episodes to return, newest first",
+                    "default": 200,
+                },
+            },
+            "required": ["start", "end"],
+        },
+    },
+    {
+        "name": "export_learning_episodes",
+        "description": (
+            "Write a chosen set of learning episodes to a JSONL file in the "
+            "exports directory, one episode per line, selected by "
+            "{kind, investigation_id} pairs from list_learning_episodes. A "
+            "finished compose run with an execute trace is included as kind "
+            "emulation. By default entity values are redacted to their type "
+            "(ip:*), and host, ip, user, and command are dropped from missed "
+            "emulation steps; pass identified=true to keep them. An empty "
+            "selection writes no file."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "episodes": {
+                    "type": "array",
+                    "description": "Episodes to export, as returned by list_learning_episodes",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "kind": {
+                                "type": "string",
+                                "enum": ["hunt", "case", "emulation"],
+                            },
+                            "investigation_id": {"type": "string"},
+                        },
+                        "required": ["kind", "investigation_id"],
+                    },
+                },
+                "identified": {
+                    "type": "boolean",
+                    "description": "Keep entity values instead of redacting them to their type",
+                    "default": False,
+                },
+                "name": {
+                    "type": "string",
+                    "description": "File stem under the exports directory; defaults to a timestamped name",
+                },
+            },
+            "required": ["episodes"],
+        },
+    },
+    {
+        "name": "replay_hunt",
+        "description": (
+            "Replay a completed threat hunt: for each decision the hunt lead "
+            "took, the digest it was shown is rebuilt from the ledger and "
+            "compared with the one recorded (rebuilt, recorded, mismatch), "
+            "alongside what memory recalled for the hunt. Answers a bounded "
+            "summary, not the digests: pass step (or from_step and to_step) "
+            "for the steps you need, or decision_id for one decision; with "
+            "none it answers the latest few steps. What a run is doing now, "
+            "or why it stopped, is in the case brief, not here."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "run_id": {
+                    "type": "string",
+                    "description": "Workflow run id of the hunt (a uuid)",
+                },
+                "decision_id": {
+                    "type": "string",
+                    "description": "Replay only this decision",
+                },
+                "step": {
+                    "type": "integer",
+                    "description": "Replay only this step (iteration)",
+                },
+                "from_step": {
+                    "type": "integer",
+                    "description": "First step of a range",
+                },
+                "to_step": {
+                    "type": "integer",
+                    "description": "Last step of a range",
+                },
+            },
+            "required": ["run_id"],
+        },
+    },
+]
+
+# Attack Layer Tools
+ATTACK_LAYER_TOOLS = [
+    {
+        "name": "get_technique_rollup",
+        "description": "Get rollup statistics for MITRE techniques showing finding counts and severity distribution.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "min_confidence": {
+                    "type": "number",
+                    "description": "Minimum technique confidence to count",
+                    "default": 0.0,
+                },
+                "time_range": {
+                    "type": "string",
+                    "enum": ["24h", "7d", "30d", "all"],
+                    "description": "Window over finding timestamps",
+                    "default": "all",
+                },
+            },
+        },
+    },
+]
+
+# Approval Tools
+APPROVAL_TOOLS = [
+    {
+        "name": "list_pending_approvals",
+        "description": "List pending actions awaiting approval. Returns actions that require analyst approval before execution (e.g., host isolation, IP blocking).",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum number of pending actions to return",
+                    "default": 50,
+                }
+            },
+        },
+    },
+    {
+        "name": "get_approval_action",
+        "description": "Get detailed information about a specific pending action by ID.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "action_id": {
+                    "type": "string",
+                    "description": "The action ID (e.g., 'action-20260209-001')",
+                }
+            },
+            "required": ["action_id"],
+        },
+    },
+    {
+        "name": "approve_action",
+        "description": "Approve a pending action for execution. The action will be executed automatically after approval.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "action_id": {
+                    "type": "string",
+                    "description": "The action ID to approve",
+                },
+            },
+            "required": ["action_id"],
+        },
+    },
+    {
+        "name": "reject_action",
+        "description": "Reject a pending action. The action will not be executed and will be marked as rejected.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "action_id": {
+                    "type": "string",
+                    "description": "The action ID to reject",
+                },
+                "reason": {"type": "string", "description": "Reason for rejection"},
+            },
+            "required": ["action_id", "reason"],
+        },
+    },
+    {
+        "name": "get_approval_stats",
+        "description": "Get statistics about approval actions including total, pending, approved, rejected, and executed counts.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+]
+
+# The local indicator database the threat-feed poller fills. Present whether or
+# not a deployment carries an external intel integration, which is why it is here
+# rather than left to MCP.
+THREAT_INTEL_TOOLS = [
+    {
+        "name": "lookup_indicators",
+        "description": (
+            "Look up observables in Vigil's threat-indicator database, populated "
+            "from the configured threat feeds. Returns one row per value asked "
+            "about, with known=false for any the feeds do not carry -- an "
+            "indicator no feed knows is a finding about the indicator."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "indicator_type": {
+                    "type": "string",
+                    "description": "What kind of observable these are",
+                    "enum": ["ip", "domain", "url", "md5", "sha1", "sha256"],
+                    "default": "ip",
+                },
+                "values": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "The observables to look up, in one batch",
+                },
+            },
+            "required": ["values"],
+        },
+    },
+    {
+        "name": "propose_feed_hunts",
+        "description": (
+            "Which recently fed threat indicators has nobody hunted? Reads the "
+            "newest rows of Vigil's threat-indicator database and runs each "
+            "through the same coverage check as `check_hunt_coverage`. Returns "
+            "one entry per uncovered indicator with its Entity Key, the feed row "
+            "(type, value, source, last_seen) and a `proposal` body for "
+            "POST /api/workflows/threat-hunt/execute; indicators already "
+            "`running` or `concluded` are counted and omitted. Read-only: this "
+            "never starts a hunt."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "type": "integer",
+                    "description": (
+                        "How many of the most recent indicators to classify "
+                        "(capped at 200)"
+                    ),
+                    "default": 200,
+                },
+            },
+        },
+    },
+]
+
+# Episodic memory (#732). Reading it is a backend tool rather than an MCP server
+# because the rows are Vigil's own: a deployment that has run a hunt has memory
+# to read, and one that has not gets empty lists.
+MEMORY_TOOLS = [
+    {
+        "name": RECALL_TOOL,
+        "description": (
+            "Recall what past investigations saw and concluded about an entity. "
+            "Returns the Sightings (what was observed, per investigation and "
+            "source), the Verdicts (what was concluded, with the stance of each "
+            "corroborating source) and the Declared Gaps (questions nobody "
+            "gathered evidence for) for each Entity Key given as `type:value`. "
+            "An entity nobody has investigated returns empty lists, which is an "
+            "answer and not an error. Results are capped per key and overall; "
+            "`dropped` says what was left out and `ranking` says on what basis. "
+            "Pass your own role in `caller_kind` and `caller_id`: every read is "
+            "logged for audit, and one that does not say who asked is logged as "
+            "`unknown`."
+        ),
+        "input_schema": RECALL_PARAMETERS,
+    },
+    {
+        "name": "check_hunt_coverage",
+        "description": (
+            "Before proposing a hunt from a threat report, ask whether one already "
+            "covers it. Pass the report text (STIX bundle or plain text) and/or "
+            "already-extracted Entity Keys (`type:value`) and ATT&CK technique ids. "
+            "Answers `running` (a hunt is on it now; extend that run via "
+            "POST /api/agent-runs/{run_id}/directives kind `extend`), `concluded` "
+            "(a past hunt reached a Verdict; rows carry outcome, date and "
+            "origin_run_id) or `uncovered`. The last two include a `proposal` body "
+            "for POST /api/workflows/threat-hunt/execute. Matched and unmatched "
+            "keys and techniques are listed. Read-only: this never starts a hunt."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "report": {
+                    "type": "string",
+                    "description": "The report: a STIX 2.x bundle or plain text",
+                },
+                "entity_keys": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Entity Keys already extracted, as `type:value`",
+                },
+                "techniques": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "ATT&CK technique ids already extracted (T1566)",
+                },
+            },
+        },
+    },
+]
+
+# Agent skills (#925). One static tool for every skill rather than one per
+# skill: the library is a set of documents, and the prompt lists which exist.
+SKILL_TOOLS = [
+    {
+        "name": READ_SKILL_TOOL,
+        "description": (
+            "Read a skill from the library listed in <available_skills>. Without "
+            "`file` this returns the skill's SKILL.md body: the procedure to follow. "
+            "A body may point at supporting files (references/, assets/); pass one "
+            "as `file`, a path relative to the skill directory, to read it. Text "
+            "only, nothing is executed, and a path outside the skill is refused."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "Skill name exactly as listed in <available_skills>",
+                },
+                "file": {
+                    "type": "string",
+                    "description": (
+                        "Optional file inside the skill directory, e.g. "
+                        "references/checklist.md. Omit for the SKILL.md body."
+                    ),
+                },
+            },
+            "required": ["name"],
+        },
+    },
+]
+
+# Combine all tools
+ALL_TOOLS = (
+    SECURITY_DETECTION_TOOLS
+    + DEEPTEMPO_FINDING_TOOLS
+    + ATTACK_LAYER_TOOLS
+    + THREAT_INTEL_TOOLS
+    + APPROVAL_TOOLS
+    + MEMORY_TOOLS
+    + SKILL_TOOLS
+)
+
+# Chat's door to the connected MCP integrations (#1959). Declared in place of
+# every integration's own schemas, which outgrew what a provider will take, and
+# kept out of ALL_TOOLS: hunts curate their integrations in playbook_resolver.
+FIND_INTEGRATION_TOOLS = "find_integration_tools"
+CALL_INTEGRATION_TOOL = "call_integration_tool"
+
+INTEGRATION_TOOLS = [
+    {
+        "name": FIND_INTEGRATION_TOOLS,
+        "description": (
+            "Search the tools of the connected integrations (the servers named in "
+            "the system prompt) by keyword. Returns at most 8 matches, each with "
+            "its full name, description and input schema. Call this before "
+            "call_integration_tool, and pass a matching tool's name to it."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "What the tool should do, e.g. 'sigma rules for T1059' or 'ip reputation'",
+                },
+                "server": {
+                    "type": "string",
+                    "description": "Optional integration server name to search within, e.g. splunk-selfhosted",
+                },
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": CALL_INTEGRATION_TOOL,
+        "description": (
+            "Run one connected integration tool that find_integration_tools "
+            "returned. Pass its exact name and arguments matching its input schema."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "The tool's full name as find_integration_tools returned it",
+                },
+                "arguments": {
+                    "type": "object",
+                    "description": "The tool's arguments, shaped by its input schema",
+                },
+            },
+            "required": ["name"],
+        },
+    },
+]

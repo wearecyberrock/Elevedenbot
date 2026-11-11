@@ -1,0 +1,561 @@
+import { SpanKind } from "@opentelemetry/api";
+import OpenAI from "openai";
+import type { TokenCounts } from "../contracts/budget.js";
+import { estimateTokens, Limiter, statusOf } from "./limiter.js";
+import {
+  ProviderError,
+  type Message,
+  type Provider,
+  type ProviderEvent,
+  type ToolCall,
+  type ToolSchema,
+  type Turn,
+  type TurnRequest,
+} from "./provider.js";
+import type { Effort } from "./spec.js";
+import { logger } from "./log.js";
+import { capture, traced } from "./tracing.js";
+import { noVirtualKey, type VirtualKey } from "./vk.js";
+
+// Unset, the gateway's own default cuts a long emission off mid-JSON, which
+// arrives as an unparseable answer rather than as a limit that was hit. Kept low by
+// default: a provider with a smaller output limit answers 400 to a larger one.
+const DEFAULT_MAX_OUTPUT_TOKENS = 12_000;
+
+// Read per call, so the value journaled is the value sent.
+export function maxOutputTokens(): number {
+  const raw = Number(process.env["AGENT_MAX_OUTPUT_TOKENS"]);
+  return Number.isInteger(raw) && raw > 0 ? raw : DEFAULT_MAX_OUTPUT_TOKENS;
+}
+
+const log = logger("agent.wire");
+
+export const EMIT_TOOL = "emit";
+
+type Body = Omit<OpenAI.Chat.ChatCompletionCreateParams, "stream" | "stream_options">;
+
+// Not every provider honours response_format, so a 400 downgrades once to a tool
+// whose parameters are the schema. Keyed by model and schema together, because the
+// refusal is a property of the schema as much as of the provider.
+const emitModes = new Map<string, "schema" | "tool" | "prompt">();
+
+// assembleSpec bakes each run's domains, techniques and worker ids into the schema, so
+// these keys are per-run in a process that outlives every run. Re-learning costs one call.
+const REMEMBERED_MODES = 256;
+
+function rememberMode(key: string, mode: "schema" | "tool" | "prompt"): void {
+  emitModes.set(key, mode);
+  if (emitModes.size <= REMEMBERED_MODES) return;
+  const oldest = emitModes.keys().next();
+  if (!oldest.done) emitModes.delete(oldest.value);
+}
+
+// Statuses that mean the gateway will not carry this shape, however often it is asked.
+// Everything else -- a 504, a 429, a dropped socket -- is a fact about load, not shape.
+const REFUSED = new Set([400, 404, 422, 501]);
+
+// Which field a model takes its output ceiling under: the reasoning families answer 400
+// to max_tokens. Remembered per model, for the reason emitModes is.
+type OutputCap = "max_tokens" | "max_completion_tokens";
+const outputCaps = new Map<string, OutputCap>();
+
+export function resetOutputCap(): void {
+  outputCaps.clear();
+}
+
+// A reply with nothing in it -- no text, no call, and no output billed -- is the
+// gateway or the model failing, not the model answering. Asked again after these
+// pauses; still empty, the call fails as a ModelSilent rather than handing the role
+// an empty answer it then blames on itself.
+let silentPauses: readonly number[] = [2_000, 8_000];
+
+export function setSilentPauses(pauses: readonly number[]): void {
+  silentPauses = pauses;
+}
+
+export class ModelSilent extends ProviderError {}
+
+// The output cap reached with nothing said: a reasoning model spent it all thinking.
+// Asking again over the same cap buys the same empty reply.
+export class OutputCapReached extends ProviderError {}
+
+// Ends the pause early when the run is aborted, rather than waiting out the 8 s.
+function pauseFor(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    function stop(): void {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    }
+    if (signal?.aborted) return stop();
+    signal?.addEventListener("abort", stop, { once: true });
+  });
+}
+
+// A forced emit with no arguments counts as nothing: "{}" at zero output tokens is the
+// gateway closing the call, not the model answering. A call to any other tool is an
+// answer even when it takes no arguments and the gateway billed it at zero.
+function said(response: OpenAI.Chat.ChatCompletion): boolean {
+  const message = response.choices[0]?.message;
+  const called = (message?.tool_calls ?? []).some((call) => {
+    if (call.type !== "function" || call.function.name !== EMIT_TOOL) return true;
+    const args = call.function.arguments.trim();
+    return args !== "" && args !== "{}";
+  });
+  return (message?.content ?? "").trim() !== "" || called;
+}
+
+function silent(response: OpenAI.Chat.ChatCompletion): boolean {
+  return !said(response) && (response.usage?.completion_tokens ?? 0) === 0;
+}
+
+// What the empty attempts were billed, carried onto the call that answered, so a
+// retry is not spend the pool loses.
+function plus(usage: OpenAI.CompletionUsage | undefined, wasted: TokenCounts): OpenAI.CompletionUsage | undefined {
+  if (usage === undefined || wasted.input + wasted.output === 0) return usage;
+  return {
+    ...usage,
+    prompt_tokens: usage.prompt_tokens + wasted.input,
+    completion_tokens: usage.completion_tokens + wasted.output,
+    total_tokens: usage.total_tokens + wasted.input + wasted.output,
+  };
+}
+
+// The gateway relays the upstream complaint, and it names the field. Matching on that
+// rather than on a model-id table, which goes stale on the next model release.
+function renamed(error: unknown, current: OutputCap): OutputCap | null {
+  if (statusOf(error) !== 400) return null;
+  const message = error instanceof Error ? error.message : String(error);
+  if (!message.includes(current)) return null;
+  return current === "max_tokens" ? "max_completion_tokens" : "max_tokens";
+}
+
+export function resetEmitMode(): void {
+  emitModes.clear();
+}
+
+// stream() reports usage once, but emit() discards every rung that carried the wrong
+// shape. Summed onto the turn that wins, or a billed call governs nothing.
+interface Tally {
+  count(turn: Turn): Turn;
+}
+
+function tally(): Tally {
+  let held: TokenCounts = { input: 0, output: 0, cache_read: 0, cache_write: 0 };
+  return {
+    count(turn: Turn): Turn {
+      held = {
+        input: held.input + turn.tokens.input,
+        output: held.output + turn.tokens.output,
+        cache_read: held.cache_read + turn.tokens.cache_read,
+        cache_write: held.cache_write + turn.tokens.cache_write,
+      };
+      return { ...turn, tokens: held };
+    },
+  };
+}
+
+// Where a component's reasoning effort rides, per provider: OpenRouter's
+// `reasoning` object, Anthropic's `output_config`. Nothing for the rest, or when
+// unset, so the model keeps its own default. Mirrors core/llm/defaults.effort_kwargs.
+export function effortFields(provider_type: string, effort: Effort | undefined): object {
+  if (effort === undefined) return {};
+  if (provider_type === "openrouter") return { reasoning: { effort } };
+  if (provider_type === "anthropic") return { output_config: { effort } };
+  return {};
+}
+
+export function openAiSurface(
+  client: OpenAI,
+  model: string,
+  limiter: Limiter,
+  provider_type: string,
+  wire_model: string = model,
+  vk: VirtualKey = noVirtualKey,
+  effort?: Effort,
+): Provider {
+  return new OpenAiSurface(client, model, limiter, provider_type, wire_model, vk, effort);
+}
+
+// The one surface built. The gateway routes to either provider family behind a
+// model name, so a second wire buys nothing until cache_control and thinking.
+class OpenAiSurface implements Provider {
+  // Two names for one model, and they are not interchangeable. `wire_model` is
+  // what the gateway is asked for and may be namespaced ("vertex/gemini-2.5-flash")
+  // so it routes to the intended provider rather than whichever one happens to
+  // claim the bare name first. `model` stays bare because that is the id the
+  // price catalogue is keyed by -- sending the namespaced form there matched
+  // nothing, and an unpriced call eventually stops the run.
+  constructor(
+    private readonly client: OpenAI,
+    readonly model: string,
+    private readonly limiter: Limiter,
+    readonly provider_type: string,
+    private readonly wire_model: string = model,
+    private readonly vk: VirtualKey = noVirtualKey,
+    private readonly effort?: Effort,
+  ) {}
+
+  // What every call is sent with besides its messages. No temperature is set, so
+  // the provider's default applies; the output ceiling and effort are this surface's.
+  get sampling(): Readonly<Record<string, unknown>> {
+    return {
+      wire_model: this.wire_model,
+      max_output_tokens: maxOutputTokens(),
+      ...effortFields(this.provider_type, this.effort),
+    };
+  }
+
+  // Assembled before the events are emitted, so usage precedes the tool calls. The
+  // deltas are not re-emitted: nothing downstream renders a partial turn.
+  async *stream(request: TurnRequest): AsyncGenerator<ProviderEvent> {
+    const turn = request.emit === undefined ? await this.ask(request) : await this.emit(request, request.emit);
+    if (turn.content !== "") yield { type: "text_delta", text: turn.content };
+    yield { type: "usage", tokens: turn.tokens };
+    for (const call of turn.tool_calls) yield { type: "tool_call", call };
+  }
+
+  private async ask(request: TurnRequest): Promise<Turn> {
+    const tools = request.tools.length === 0 ? {} : { tools: wireTools(request.tools) };
+    return turnOf(await this.call({ model: this.wire_model, messages: wire(request.messages), ...tools }, request.signal));
+  }
+
+  private async emit(request: TurnRequest, schema: Record<string, unknown>): Promise<Turn> {
+    const messages = wire(request.messages);
+    const mode = `${this.model}\n${JSON.stringify(schema)}`;
+    // Shared with viaTool, so a downgrade that spans both still reports one total.
+    const spend = tally();
+    if ((emitModes.get(mode) ?? "schema") === "schema") {
+      try {
+        const format = { type: "json_schema" as const, json_schema: { name: "emission", strict: false, schema } };
+        const turn = spend.count(turnOf(await this.call({ model: this.wire_model, messages, response_format: format }, request.signal)));
+        // A gateway that drops response_format answers 200 with an object of the model's
+        // own invention, so fall through to the tool, whose parameters it does forward.
+        if (honours(turn.content, schema)) return turn;
+        rememberMode(mode, "tool");
+      } catch (error) {
+        if (statusOf(error) !== 400) throw error;
+        rememberMode(mode, "tool");
+      }
+    }
+
+    if (emitModes.get(mode) !== "prompt") {
+      const carried = await this.viaTool(messages, schema, spend, request.signal);
+      if (carried !== null) return carried;
+      rememberMode(mode, "prompt");
+    }
+
+    // Neither wire carried it, so the schema goes in the prompt, which asks nothing of
+    // the gateway. What comes back is JSON the caller already parses and corrects.
+    const asked = [...messages, { role: "user" as const, content: prompted(schema) }];
+    const turn = spend.count(turnOf(await this.call({ model: this.wire_model, messages: asked }, request.signal)));
+    if (turn.content !== "" || turn.tool_calls.length === 0) return turn;
+
+    // No tools were offered and it called one anyway: a provider that finds a name in
+    // the transcript reaches for it rather than answering. Correct it, as viaTool does.
+    return spend.count(
+      turnOf(
+        await this.call(
+          { model: this.wire_model, messages: [...asked, { role: "user", content: instead(turn) }] },
+          request.signal,
+        ),
+      ),
+    );
+  }
+
+  // The emission carried by a forced tool call, or null when this wire cannot carry it.
+  // The tally is the caller's: an attempt that answers null was still billed.
+  private async viaTool(
+    messages: OpenAI.Chat.ChatCompletionMessageParam[],
+    schema: Record<string, unknown>,
+    spend: Tally,
+    signal?: AbortSignal,
+  ): Promise<Turn | null> {
+    const emit = { name: EMIT_TOOL, description: "Emit your answer.", parameters: schema };
+    const forced = {
+      model: this.wire_model,
+      messages,
+      tools: [{ type: "function" as const, function: emit }],
+      tool_choice: { type: "function" as const, function: { name: EMIT_TOOL } },
+    };
+
+    let turn: Turn;
+    try {
+      turn = spend.count(turnOf(await this.call(forced, signal)));
+    } catch (error) {
+      // Only a refusal: returning null claims this wire never works here, which a local
+      // fault (no status) and a ceiling ("not now") do not establish.
+      if (signal?.aborted === true || !REFUSED.has(statusOf(error) ?? 0)) throw error;
+      return null;
+    }
+
+    // The emission arrived as the tool's arguments. It is returned as content so
+    // the loop validates one shape whichever mode produced it.
+    const emitted = emissionOf(turn);
+    if (emitted !== undefined) return { ...turn, content: emitted, tool_calls: [] };
+
+    // Asked for the emission and handed a call to something else: a provider that does
+    // not enforce tool_choice reaches for a name out of the transcript. Say so plainly.
+    const corrected = spend.count(
+      turnOf(
+        await this.call(
+          { ...forced, messages: [...messages, { role: "user", content: instead(turn, `Call ${EMIT_TOOL} with your final answer, and call nothing else.`) }] },
+          signal,
+        ),
+      ),
+    );
+    const second = emissionOf(corrected);
+    return second === undefined ? null : { ...corrected, content: second, tool_calls: [] };
+  }
+
+  // Streamed, and not for the deltas: a buffered completion is subject to the gateway's
+  // non-streaming ceiling -- 30 seconds in Bifrost, returned as a 504.
+  private async call(body: Body, signal?: AbortSignal): Promise<OpenAI.Chat.ChatCompletion> {
+    // Before the limiter, not only inside the request: a call still queued behind
+    // a rate limit is the cheapest one to give up on.
+    signal?.throwIfAborted();
+    const cap = outputCaps.get(this.model) ?? "max_tokens";
+    try {
+      return await this.send(body, cap, signal);
+    } catch (error) {
+      const other = renamed(error, cap);
+      if (other === null) throw error;
+      outputCaps.set(this.model, other);
+      return await this.send(body, other, signal);
+    }
+  }
+
+  private async send(body: Body, cap: OutputCap, signal?: AbortSignal): Promise<OpenAI.Chat.ChatCompletion> {
+    let wasted: TokenCounts = { input: 0, output: 0, cache_read: 0, cache_write: 0 };
+    for (let attempt = 0; ; attempt += 1) {
+      const { response, reported } = await this.sendOnce(body, cap, signal);
+      if (response.choices[0]?.finish_reason === "length" && !said(response)) {
+        const spent = tokensOf(plus(response.usage, wasted));
+        throw new OutputCapReached(
+          `the model spent all ${maxOutputTokens()} output tokens before answering (finish_reason=length, empty reply) from ${this.wire_model}; ` +
+            "reasoning tokens count against the cap -- raise AGENT_MAX_OUTPUT_TOKENS",
+          spent,
+        );
+      }
+      if (!reported || !silent(response)) return { ...response, usage: plus(response.usage, wasted) };
+      const spent = tokensOf(response.usage);
+      wasted = { input: wasted.input + spent.input, output: wasted.output + spent.output, cache_read: 0, cache_write: 0 };
+      const pause = silentPauses[attempt];
+      if (pause === undefined) {
+        throw new ModelSilent(`the model stopped answering: ${attempt + 1} empty replies in a row from ${this.wire_model}`, wasted);
+      }
+      log.warn("model returned an empty reply, asking again", { model: this.wire_model, attempt: attempt + 1, pause_ms: pause });
+      await pauseFor(pause, signal);
+    }
+  }
+
+  // One request. `reported` says the gateway sent usage: a guessed usage cannot tell
+  // an empty reply from one the stream lost.
+  private async sendOnce(body: Body, cap: OutputCap, signal?: AbortSignal): Promise<{ response: OpenAI.Chat.ChatCompletion; reported: boolean }> {
+    let reported = false;
+    const ceiling = maxOutputTokens();
+    const limit = cap === "max_tokens" ? { max_tokens: ceiling } : { max_completion_tokens: ceiling };
+    const estimate = estimateTokens(JSON.stringify(body));
+    const attributes = {
+      "gen_ai.operation.name": "chat",
+      "gen_ai.provider.name": this.provider_type,
+      "gen_ai.request.model": this.wire_model,
+    };
+    // Opened before the limiter, so time queued behind a rate limit is on the span.
+    const response = await traced(`chat ${this.wire_model}`, attributes, async (span) => {
+      // What this call adds since the model last spoke: earlier spans hold the rest, and
+      // the whole history cut at the cap would keep the oldest turns, not the newest.
+      const spoke = body.messages.findLastIndex((message) => message.role === "assistant");
+      capture(span, "gen_ai.input.messages", body.messages.slice(spoke + 1));
+      // Assembled inside run() rather than after it, so the rate-limit slot is held
+      // for the whole call and a mid-stream failure is retried like any other.
+      const response = await this.limiter.run(estimate, async () => {
+        span.addEvent("admitted");
+        // Per request, not the client's defaultHeaders: the client is shared by every
+        // run, and a key changed in Settings has to reach the next call.
+        const vk = await this.vk();
+        const stream = await this.client.chat.completions.create(
+          { ...limit, ...body, ...effortFields(this.provider_type, this.effort), stream: true, stream_options: { include_usage: true } },
+          { ...(signal ? { signal } : {}), ...(vk === null ? {} : { headers: { "x-bf-vk": vk } }) },
+        );
+        if (!(Symbol.asyncIterator in stream)) {
+          throw new ProviderError("the gateway answered a stream request with a whole completion");
+        }
+        const response = await assemble(stream);
+        reported = response.usage !== undefined;
+        return response.usage === undefined ? { ...response, usage: guessed(estimate, response) } : response;
+      });
+      const tokens = tokensOf(response.usage);
+      span.setAttributes({
+        "gen_ai.response.model": response.model,
+        "gen_ai.response.finish_reasons": response.choices.map((choice) => choice.finish_reason),
+        "gen_ai.usage.input_tokens": tokens.input,
+        "gen_ai.usage.output_tokens": tokens.output,
+      });
+      capture(span, "gen_ai.output.messages", response.choices.map((choice) => choice.message));
+      return response;
+    }, { kind: SpanKind.CLIENT });
+    return { response, reported };
+  }
+}
+
+// The schema as an instruction, for a gateway carrying neither a response format nor a
+// tool. Indented, and explicit about prose, because a fenced answer costs a parse.
+function prompted(schema: Record<string, unknown>): string {
+  return [
+    "Emit your answer now as JSON matching this schema.",
+    "Reply with the JSON object only -- no prose, no code fence.",
+    "",
+    JSON.stringify(schema, null, 1),
+  ].join("\n");
+}
+
+// What to say to a model that answered with a call instead of an answer. Naming the
+// function it reached for is what makes the correction answerable.
+function instead(turn: Turn, ask = "Answer with the JSON object only, and call nothing."): string {
+  const called = turn.tool_calls.map((call) => call.tool).join(", ");
+  return `You called ${called === "" ? "no function" : called}, which is not available here. ${ask}`;
+}
+
+// The forced call's arguments, or undefined when the model called something else.
+function emissionOf(turn: Turn): string | undefined {
+  return turn.tool_calls.find((call) => call.tool === EMIT_TOOL)?.args;
+}
+
+// Whether an emission looks like the schema's rather than the model's own. Shallow on
+// purpose: this only decides which wire to use, and the caller validates properly.
+function honours(content: string, schema: Record<string, unknown>): boolean {
+  const required = schema["required"];
+  if (!Array.isArray(required) || required.length === 0) return true;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return false;
+  }
+  if (typeof parsed !== "object" || parsed === null) return false;
+  return required.every((key) => typeof key === "string" && key in (parsed as Record<string, unknown>));
+}
+
+// One completion out of its chunks. A tool call arrives split across them, so held ids
+// and names are kept rather than overwritten by the nulls that follow.
+async function assemble(stream: AsyncIterable<OpenAI.Chat.ChatCompletionChunk>): Promise<OpenAI.Chat.ChatCompletion> {
+  const calls = new Map<number, OpenAI.Chat.ChatCompletionMessageToolCall>();
+  let content = "";
+  let usage: OpenAI.CompletionUsage | undefined;
+  let finish: OpenAI.Chat.ChatCompletion.Choice["finish_reason"] = "stop";
+  let head: OpenAI.Chat.ChatCompletionChunk | undefined;
+
+  for await (const chunk of stream) {
+    head ??= chunk;
+    // Sent once, in a final chunk of its own that carries no choice at all.
+    if (chunk.usage) usage = chunk.usage;
+    const choice = chunk.choices[0];
+    if (choice === undefined) continue;
+    if (choice.finish_reason) finish = choice.finish_reason;
+    content += textOf(choice.delta.content);
+    for (const delta of choice.delta.tool_calls ?? []) {
+      const held = calls.get(delta.index);
+      calls.set(delta.index, {
+        id: delta.id ?? held?.id ?? "",
+        type: "function",
+        function: {
+          name: delta.function?.name ?? held?.function.name ?? "",
+          arguments: (held?.function.arguments ?? "") + (delta.function?.arguments ?? ""),
+        },
+      });
+    }
+  }
+
+  if (head === undefined) throw new ProviderError("the gateway closed the stream without sending anything");
+  const tool_calls = [...calls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call);
+  return {
+    id: head.id,
+    created: head.created,
+    model: head.model,
+    object: "chat.completion",
+    choices: [
+      {
+        index: 0,
+        finish_reason: finish,
+        logprobs: null,
+        message: { role: "assistant", content, refusal: null, ...(tool_calls.length === 0 ? {} : { tool_calls }) },
+      },
+    ],
+    ...(usage === undefined ? {} : { usage }),
+  };
+}
+
+// A gateway that does not honour stream_options sends no usage chunk, and zero tokens
+// price at $0 rather than null, so nothing would bind the run. An estimate is wrong by
+// some margin; $0 is wrong by the whole amount and looks deliberate.
+function guessed(promptTokens: number, response: OpenAI.Chat.ChatCompletion): OpenAI.CompletionUsage {
+  const message = response.choices[0]?.message;
+  const written = (message?.content ?? "") + (message?.tool_calls ?? []).map((call) => call.function.arguments).join("");
+  const completion_tokens = estimateTokens(written);
+  return { prompt_tokens: promptTokens, completion_tokens, total_tokens: promptTokens + completion_tokens };
+}
+
+function turnOf(response: OpenAI.Chat.ChatCompletion): Turn {
+  const tokens = tokensOf(response.usage);
+  const message = response.choices[0]?.message;
+  if (message === undefined) throw new ProviderError("the model returned no message", tokens);
+  return { content: textOf(message.content), tool_calls: callsOf(message.tool_calls), tokens };
+}
+
+function callsOf(calls: OpenAI.Chat.ChatCompletionMessageToolCall[] | undefined): ToolCall[] {
+  return (calls ?? []).flatMap((call) =>
+    call.type === "function" ? [{ id: call.id, tool: call.function.name, args: call.function.arguments }] : [],
+  );
+}
+
+// Some providers reply with a content-block list. Handing an array to JSON.parse
+// stringifies it to [object Object], throwing away an answer the model got right.
+function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((block) => (typeof block === "object" && block !== null ? String((block as { text?: unknown }).text ?? "") : ""))
+    .join("");
+}
+
+// Two surfaces disagreeing about an input token, normalised so input is always the
+// total: OpenAI already counts the cached share, Anthropic excludes both counters.
+function tokensOf(usage: OpenAI.CompletionUsage | undefined): TokenCounts {
+  const alternate = usage as
+    | (typeof usage & { cache_read_input_tokens?: number; cache_creation_input_tokens?: number })
+    | undefined;
+  const reported = usage?.prompt_tokens ?? 0;
+  const native = alternate?.cache_read_input_tokens !== undefined || alternate?.cache_creation_input_tokens !== undefined;
+  const cache_read = usage?.prompt_tokens_details?.cached_tokens ?? alternate?.cache_read_input_tokens ?? 0;
+  const cache_write = alternate?.cache_creation_input_tokens ?? 0;
+  return {
+    input: native ? reported + cache_read + cache_write : reported,
+    output: usage?.completion_tokens ?? 0,
+    cache_read,
+    cache_write,
+  };
+}
+
+function wire(messages: readonly Message[]): OpenAI.Chat.ChatCompletionMessageParam[] {
+  return messages.map((message) => {
+    if (message.role === "tool") return { role: "tool", tool_call_id: message.call_id, content: message.content };
+    if (message.role !== "assistant") return { role: message.role, content: message.content };
+    if (message.tool_calls.length === 0) return { role: "assistant", content: message.content };
+    return { role: "assistant", content: message.content, tool_calls: message.tool_calls.map(wireCall) };
+  });
+}
+
+function wireCall(call: ToolCall): OpenAI.Chat.ChatCompletionMessageToolCall {
+  return { id: call.id, type: "function", function: { name: call.tool, arguments: call.args } };
+}
+
+function wireTools(tools: readonly ToolSchema[]): OpenAI.Chat.ChatCompletionTool[] {
+  return tools.map((tool) => ({
+    type: "function",
+    function: { name: tool.id, description: tool.description, parameters: tool.parameters },
+  }));
+}

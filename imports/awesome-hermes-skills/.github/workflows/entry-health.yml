@@ -1,0 +1,111 @@
+name: Entry health
+
+# Catches the rot a link checker structurally cannot see.
+#
+# A renamed GitHub repo redirects and returns 200. An archived repo returns 200.
+# The weekly lychee sweep passes both, so they sit in the list indefinitely:
+# the renamed one credits the wrong owner, the archived one is dead weight.
+#
+# Advisory by design. This never runs on pull_request and never fails a build.
+# Link rot is not a contributor's fault and must not block their PR.
+
+on:
+  schedule:
+    # Off the hour deliberately. :00 is the most contended slot on GitHub's scheduler and runs
+    # there are silently DROPPED under load — this portfolio lost every scheduled run for a full
+    # week that way (2026-08-24 -> 2026-08-31) with every workflow still reporting state:active.
+    # The minute is allocated portfolio-wide in PORTFOLIO.json -> tooling.cron_minute_map.
+    # Do not "tidy" this back to :00.
+    - cron: "7 7 * * 1" # Mondays 07:07 UTC
+  workflow_dispatch:
+
+permissions:
+  # write, since 2026-09-02: the canonical-name step below does not merely report a rename,
+  # it rewrites the entry. Reporting a hijack surface and leaving it open is not a check.
+  contents: write
+  issues: write
+
+# One walk at a time, per repo. Every scheduled workflow here walks the same catalog through the
+# same installation-wide 5,000 REST calls/hour, so two overlapping walks drain each other
+# mid-walk regardless of the budget either one started with (AK evidence, 2026-08-27). The group
+# is shared by name across this repo's scheduled workflows, so the overlap is STRUCTURALLY
+# impossible rather than merely unlikely. QUEUE, never cancel: a catalog walk that gets killed
+# half-way publishes a partial catalog, which is the exact failure the shrink guard exists to
+# catch. pr-validate is deliberately NOT in this group — contributor PRs must never queue behind
+# a catalog walk.
+concurrency:
+  group: catalog-walk
+  cancel-in-progress: false
+
+jobs:
+  entry-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Re-resolve every entry against its canonical name
+        # SECURITY, not hygiene. When a repository is renamed or transferred, the old path keeps
+        # redirecting until somebody claims the vacated name; from that moment every link we
+        # publish points at whoever took it, and nothing looks broken in the meantime because the
+        # redirect returns 200 the whole time. Keyed by IMMUTABLE repository id: resolving the
+        # slug follows the redirect, so once a squatter holds the old name a slug-keyed lookup
+        # returns the squatter and confirms our stale link as canonical.
+        # Runs FIRST so a rename found today is already fixed on the page every step below reads.
+        # continue-on-error, not `if: always()` on everything downstream: a walk that could not
+        # establish 95% of its facts exits non-zero on purpose, and that must show as a failed
+        # step. It must not also cancel the catalog rebuild underneath it — the two read
+        # different sources and a REST hiccup in one is not a reason to publish nothing.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/resolve-names.mjs README.md CONTRIBUTING.md
+
+      - name: Add the canonical-name result to the run summary
+        # A silent clean run and a silent broken run look identical. The report always says how
+        # many were resolved by immutable id, how many by slug, and how many were not established.
+        if: always()
+        run: cat canonical-names-report.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Commit the canonical names
+        # The rewrite is the point. A run that found a rename and pushed nothing has left the
+        # vacated slug in the list for another week.
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          TRACKED="README.md CONTRIBUTING.md .github/data/repo-ids.json"
+          if git diff --quiet -- $TRACKED; then
+            echo "No canonical-name change."
+            exit 0
+          fi
+          git add $TRACKED
+          git commit -m "chore: re-resolve canonical entry names [skip ci]"
+          git push
+
+      - name: Resolve every linked repo through the GitHub API
+        id: check
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/entry-health.mjs README.md CONTRIBUTING.md
+
+      - name: Add result to the run summary
+        if: always()
+        run: cat entry-health-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open or update the entry-health issue
+        if: steps.check.outputs.findings != '0'
+        uses: peter-evans/create-issue-from-file@v5
+        with:
+          title: "🔁 Renamed, archived or deleted entries found"
+          content-filepath: ./entry-health-report.md
+          labels: broken-entry, automated
+
+      - name: Report clean run
+        if: steps.check.outputs.findings == '0'
+        run: echo "No renamed, archived or deleted entries."

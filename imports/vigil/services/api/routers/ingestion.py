@@ -1,0 +1,480 @@
+"""
+Data Ingestion API endpoints.
+
+Handles uploading and ingesting findings/cases from various file formats:
+- JSON files
+- CSV files
+- JSONL (JSON Lines) files
+- Parquet files
+- S3 objects (by key or prefix)
+"""
+
+import asyncio
+import logging
+import tempfile
+from datetime import datetime
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from botocore.exceptions import ClientError
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
+
+from core.auth.auth_service import AuthService
+from core.auth.current_user import get_current_user
+from core.auth.permissions import permission_gate
+from core.config import get_settings
+from core.ingestion.ingestion_jobs import (
+    IngestionJob,
+    IngestionJobConflict,
+    get_job_registry,
+    run_job,
+    summarize_stats,
+)
+from core.ingestion.ingestion_service import IngestionService
+from core.routing import Auth, RouterMeta
+from core.storage.models import User
+from core.storage.s3_service import S3_LIST_ERRORS, describe_s3_error
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+ROUTER_META = RouterMeta(
+    prefix="/api/ingest",
+    tags=["ingestion"],
+    auth=Auth.REQUIRED,
+)
+
+# Importing findings is findings.write. A folder sync can also import cases
+# from JSON, so it needs cases.write as well. Upload, string, and single-file
+# routes ask for cases.write only when the payload can create cases.
+_FINDINGS_WRITE = [permission_gate("findings.write")]
+_FINDINGS_AND_CASES = [
+    permission_gate("findings.write"),
+    permission_gate("cases.write"),
+]
+
+MAX_UPLOAD_SIZE_BYTES = get_settings().max_upload_size_mb * 1024 * 1024
+
+EXTENSION_FORMATS = {
+    ".json": "json",
+    ".csv": "csv",
+    ".jsonl": "jsonl",
+    ".ndjson": "jsonl",
+    ".parquet": "parquet",
+}
+
+_running_tasks: set = set()  # asyncio only weak-refs tasks; unheld ones get GC'd
+
+
+def _can_create_cases(data_type: str, fmt: Optional[str]) -> bool:
+    """JSON ingestion imports a ``cases`` array whatever ``data_type`` says."""
+    return data_type == "case" or fmt == "json"
+
+
+def _require_cases_write(user: User) -> None:
+    if AuthService.check_permission(str(user.user_id), "cases.write"):
+        return
+    raise HTTPException(
+        status_code=403, detail="Permission denied: cases.write required"
+    )
+
+
+class IngestionStats(BaseModel):
+    """Ingestion statistics response."""
+
+    findings_total: int
+    findings_imported: int
+    findings_skipped: int
+    findings_errors: int
+    cases_total: int
+    cases_imported: int
+    cases_skipped: int
+    cases_errors: int
+    success: bool
+    message: str
+
+
+class IngestionJobStatus(BaseModel):
+    """Snapshot of a background ingestion job."""
+
+    job_id: str
+    filename: str
+    format: str
+    data_type: str
+    status: str
+    determinate: bool
+    processed: int
+    total: int
+    created_at: datetime
+    finished_at: Optional[datetime]
+    message: str
+    error: Optional[str]
+    stats: Dict[str, int]
+
+
+async def _spool_upload(file: UploadFile, suffix: str) -> Path:
+    """Stream an upload to a temp file, enforcing the size cap as it goes."""
+
+    with tempfile.NamedTemporaryFile(
+        mode="wb", delete=False, suffix=suffix
+    ) as temp_file:
+        temp_path = Path(temp_file.name)
+        total_size = 0
+        while True:
+            chunk = await file.read(1024 * 1024)
+            if not chunk:
+                break
+            total_size += len(chunk)
+            if total_size > MAX_UPLOAD_SIZE_BYTES:
+                temp_file.close()
+                temp_path.unlink(missing_ok=True)
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"File too large. Maximum upload size is {MAX_UPLOAD_SIZE_BYTES // (1024*1024)}MB.",
+                )
+            temp_file.write(chunk)
+    return temp_path
+
+
+@router.post(
+    "/upload",
+    response_model=IngestionJobStatus,
+    status_code=202,
+    dependencies=_FINDINGS_WRITE,
+)
+async def upload_and_ingest_file(
+    file: UploadFile = File(...),
+    data_type: str = Form("finding"),
+    format: Optional[str] = Form(None),
+    current_user: User = Depends(get_current_user),
+):
+    """Accept a file and ingest it as a background job; poll /ingest/jobs/{id}."""
+    if data_type not in ["finding", "case"]:
+        raise HTTPException(
+            status_code=400, detail="data_type must be 'finding' or 'case'"
+        )
+
+    filename = file.filename or "upload"
+    if not format:
+        format = EXTENSION_FORMATS.get(Path(filename).suffix.lower())
+        if format is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Unable to detect file format. Please specify format parameter or use .json, .csv, .jsonl, or .parquet extension",
+            )
+
+    if format not in ["json", "csv", "jsonl", "parquet"]:
+        raise HTTPException(
+            status_code=400,
+            detail="format must be 'json', 'csv', 'jsonl', or 'parquet'",
+        )
+
+    if _can_create_cases(data_type, format):
+        _require_cases_write(current_user)
+
+    temp_path = await _spool_upload(file, f".{format}")
+
+    job = IngestionJob(filename=filename, fmt=format, data_type=data_type)
+    try:
+        get_job_registry().start(job)
+    except IngestionJobConflict as conflict:
+        temp_path.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=409,
+            detail=f"Already ingesting '{conflict.active.filename}'. Wait for it to finish.",
+        )
+
+    task = asyncio.create_task(run_in_threadpool(run_job, job, temp_path))
+    _running_tasks.add(task)
+    task.add_done_callback(_running_tasks.discard)
+
+    return IngestionJobStatus(**job.snapshot())
+
+
+@router.get("/jobs", response_model=List[IngestionJobStatus])
+async def list_ingestion_jobs():
+    """List recent jobs newest first, so the UI can re-attach to a running one."""
+    return [IngestionJobStatus(**job.snapshot()) for job in get_job_registry().recent()]
+
+
+@router.get("/jobs/{job_id}", response_model=IngestionJobStatus)
+async def get_ingestion_job(job_id: str):
+    """Get one job's status, progress, and final statistics."""
+    job = get_job_registry().get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"Unknown ingestion job '{job_id}'")
+    return IngestionJobStatus(**job.snapshot())
+
+
+@router.post(
+    "/ingest-string", response_model=IngestionStats, dependencies=_FINDINGS_WRITE
+)
+async def ingest_from_string(
+    data: str = Form(...),
+    format: str = Form("json"),
+    data_type: str = Form("finding"),
+    current_user: User = Depends(get_current_user),
+):
+    """Ingest data from a string; format is 'json', 'csv', or 'jsonl'."""
+    if data_type not in ["finding", "case"]:
+        raise HTTPException(
+            status_code=400, detail="data_type must be 'finding' or 'case'"
+        )
+
+    if format not in ["json", "csv", "jsonl"]:
+        raise HTTPException(
+            status_code=400, detail="format must be 'json', 'csv', or 'jsonl'"
+        )
+
+    if _can_create_cases(data_type, format):
+        _require_cases_write(current_user)
+
+    ingestion_service = IngestionService()
+    stats = ingestion_service.ingest_from_string(
+        data, format=format, data_type=data_type
+    )
+    success, message = summarize_stats(stats)
+    return IngestionStats(**stats, success=success, message=message)
+
+
+@router.post(
+    "/sync-s3-folder", response_model=IngestionStats, dependencies=_FINDINGS_AND_CASES
+)
+def sync_s3_folder(prefix: Optional[str] = Query(None)):
+    """
+    Discover and ingest all supported files from an S3 prefix.
+
+    Scans the given prefix (or the configured parquet_prefix) and auto-detects
+    file types by extension:
+      .parquet -> supported parquet ingestion
+      .csv     -> CSV finding ingestion
+      .json    -> JSON finding/case ingestion
+      .jsonl / .ndjson -> JSON-Lines finding ingestion
+
+    Unsupported file types are skipped.
+
+    Args:
+        prefix: S3 key prefix (folder) to scan. Overrides the configured
+                parquet_prefix if provided.
+
+    Returns:
+        Ingestion statistics
+    """
+    s3 = _get_s3_service()
+    if s3 is None:
+        raise HTTPException(
+            status_code=400,
+            detail="S3 is not configured. Please configure S3 in Settings first.",
+        )
+
+    if prefix is None:
+        from core.storage.config_service import get_config_service
+
+        config_service = get_config_service()
+        s3_config = config_service.get_integration_config("s3") or {}
+        prefix = s3_config.get("parquet_prefix", "")
+
+    logger.info(f"Starting S3 folder sync with prefix='{prefix}'")
+
+    ingestion_service = IngestionService()
+    try:
+        stats = ingestion_service.ingest_s3_folder(s3_service=s3, prefix=prefix)
+    except S3_LIST_ERRORS as e:
+        raise _s3_list_http_error(e) from e
+
+    success, summary = summarize_stats(stats)
+
+    prefix = []
+    fp = stats.get("files_processed", 0)
+    fs = stats.get("files_skipped", 0)
+    if fp > 0:
+        prefix.append(f"Processed {fp} file(s)")
+    if fs > 0:
+        prefix.append(f"Skipped {fs} unsupported file(s)")
+
+    if not prefix and summary == "No data imported":
+        message = "No supported files found or no data imported"
+    else:
+        message = ". ".join(prefix + [summary])
+
+    return IngestionStats(
+        findings_total=stats.get("findings_total", 0),
+        findings_imported=stats.get("findings_imported", 0),
+        findings_skipped=stats.get("findings_skipped", 0),
+        findings_errors=stats.get("findings_errors", 0),
+        cases_total=stats.get("cases_total", 0),
+        cases_imported=stats.get("cases_imported", 0),
+        cases_skipped=stats.get("cases_skipped", 0),
+        cases_errors=stats.get("cases_errors", 0),
+        success=success,
+        message=message,
+    )
+
+
+def _s3_list_http_error(exc: Exception) -> HTTPException:
+    """Map an S3 listing failure to an HTTP error carrying the botocore error code."""
+    denied = (
+        isinstance(exc, ClientError)
+        and exc.response.get("Error", {}).get("Code") == "AccessDenied"
+    )
+    return HTTPException(
+        status_code=403 if denied else 502,
+        detail=f"S3 listing failed: {describe_s3_error(exc)}",
+    )
+
+
+def _get_s3_service():
+    """
+    Build an S3Service directly from saved config.
+
+    Skips head_bucket so it works with IAM policies that only grant
+    list/get permissions.
+    """
+    from core.secrets_manager import get_secret
+    from core.storage.config_service import get_config_service
+    from core.storage.s3_service import S3Service
+
+    config_service = get_config_service()
+    s3_integration = config_service.get_integration_config("s3")
+    if not s3_integration:
+        return None
+
+    cfg = (
+        s3_integration.get("config")
+        if isinstance(s3_integration.get("config"), dict)
+        else s3_integration
+    )
+
+    raw_bucket = cfg.get("bucket_name", "")
+    if raw_bucket.startswith("s3://"):
+        bucket_name = raw_bucket[5:].split("/", 1)[0]
+    else:
+        bucket_name = raw_bucket
+
+    if not bucket_name:
+        return None
+
+    auth_method = cfg.get("auth_method", "credentials")
+    aws_profile = cfg.get("aws_profile", "")
+
+    if auth_method == "profile" and aws_profile:
+        return S3Service(
+            bucket_name=bucket_name,
+            region_name=cfg.get("region", "us-east-1"),
+            aws_profile=aws_profile,
+        )
+
+    access_key = get_secret("AWS_ACCESS_KEY_ID")
+    secret_key = get_secret("AWS_SECRET_ACCESS_KEY")
+    session_token = get_secret("AWS_SESSION_TOKEN")
+
+    return S3Service(
+        bucket_name=bucket_name,
+        region_name=cfg.get("region", "us-east-1"),
+        aws_access_key_id=access_key or None,
+        aws_secret_access_key=secret_key or None,
+        aws_session_token=session_token or None,
+    )
+
+
+@router.get("/s3-files")
+def list_s3_files(prefix: Optional[str] = Query("")):
+    """
+    List files in the configured S3 bucket with metadata.
+
+    Args:
+        prefix: S3 key prefix to filter by (default: "")
+
+    Returns:
+        List of files with key, size, and last_modified
+    """
+    s3 = _get_s3_service()
+    if s3 is None:
+        raise HTTPException(
+            status_code=400,
+            detail="S3 is not configured. Please configure S3 in Settings first.",
+        )
+
+    try:
+        files = s3.list_files_detailed(prefix=prefix or "")
+    except S3_LIST_ERRORS as e:
+        raise _s3_list_http_error(e) from e
+    return {"files": files, "count": len(files), "prefix": prefix or ""}
+
+
+class S3FileIngestRequest(BaseModel):
+    key: str
+
+
+@router.post("/s3-file", response_model=IngestionStats, dependencies=_FINDINGS_WRITE)
+def ingest_s3_file(
+    request: S3FileIngestRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Download and ingest a single file from S3 by key.
+
+    Auto-detects the file format from the extension.
+
+    Args:
+        request: S3 object key to ingest
+
+    Returns:
+        Ingestion statistics
+    """
+    key = request.key
+    requested_ext = Path(key).suffix.lower()
+    # Take the temp-file suffix from the allowlist, never from the key itself.
+    ext = next((e for e in EXTENSION_FORMATS if e == requested_ext), None)
+    fmt = EXTENSION_FORMATS.get(ext) if ext else None
+    if ext is None or fmt is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file extension '{requested_ext}'. Supported: {', '.join(EXTENSION_FORMATS.keys())}",
+        )
+
+    if _can_create_cases("finding", fmt):
+        _require_cases_write(current_user)
+
+    s3 = _get_s3_service()
+    if s3 is None:
+        raise HTTPException(
+            status_code=400,
+            detail="S3 is not configured. Please configure S3 in Settings first.",
+        )
+
+    content = s3.get_file(key)
+    if content is None:
+        raise HTTPException(
+            status_code=404, detail=f"Failed to download '{key}' from S3"
+        )
+
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
+            tmp.write(content)
+            tmp_path = Path(tmp.name)
+
+        ingestion_service = IngestionService()
+        stats = ingestion_service._ingest_file_by_format(tmp_path, fmt)
+    finally:
+        if tmp_path and tmp_path.exists():
+            tmp_path.unlink()
+
+    success, message = summarize_stats(stats)
+
+    return IngestionStats(
+        findings_total=stats.get("findings_total", 0),
+        findings_imported=stats.get("findings_imported", 0),
+        findings_skipped=stats.get("findings_skipped", 0),
+        findings_errors=stats.get("findings_errors", 0),
+        cases_total=stats.get("cases_total", 0),
+        cases_imported=stats.get("cases_imported", 0),
+        cases_skipped=stats.get("cases_skipped", 0),
+        cases_errors=stats.get("cases_errors", 0),
+        success=success,
+        message=message,
+    )

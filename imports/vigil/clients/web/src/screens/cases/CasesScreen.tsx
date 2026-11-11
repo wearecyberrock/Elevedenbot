@@ -1,0 +1,1004 @@
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { Icon } from '../../shared/icons'
+import { caseSearchApi, casesApi, workflowApi } from '../../services/api'
+import { mapQueueCase } from '../../data/mappers'
+import type { CaseRow } from '../../data/data'
+import type { ConsoleScreenProps } from '../../shared/types'
+import {
+  useCases,
+  useCaseDetail,
+  notifyCasesChanged,
+  CASES_CHANGED,
+  CASE_PAGE_LIMIT,
+  INITIAL_CASE_FILTERS,
+  CLOSURE_CATEGORIES,
+  type CaseFilters,
+  type Phase,
+} from './useCases'
+import { ConfirmDialog, EmptyState, FilterButton, FilterGroup, Popup, Select, activateOnKey } from '../../shared/ui'
+import { FilterChip } from '../../shared/FilterChip'
+import { PageHead } from '../../shared/PageHead'
+import { StatePill, statePill, type PillTone } from '../../shared/StatePill'
+import { SeverityMark } from '../../shared/SeverityMark'
+import { LevelBadge, slaLevel } from '../../shared/LevelBadge'
+import { InfoTip } from '../../shared/InfoTip'
+import { MeterBar } from '../../shared/MeterBar'
+import { useAuth } from '../../contexts/AuthContext'
+import { useToast } from '../../shell/toast'
+import { inputCls } from './CaseSections'
+import { CasePage } from './CasePage'
+import { LATER_RELEASE } from '../../shared/later'
+
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
+
+function caseActionError(error: unknown, fallback: string): string {
+  const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+  if (typeof detail === 'string' && detail.trim()) return detail
+  return (error as { message?: string })?.message || fallback
+}
+
+const CASE_PRIO_OPTIONS: { value: CaseRow['prio']; label: string }[] = [
+  { value: 'critical', label: 'Critical' },
+  { value: 'high', label: 'High' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'low', label: 'Low' },
+  { value: 'unknown', label: 'Unknown' },
+]
+const RATED_PRIO_OPTIONS = CASE_PRIO_OPTIONS.filter((o) => o.value !== 'unknown')
+
+const STATE_OPTIONS = [
+  { value: '', label: 'Open queue' },
+  { value: 'new', label: 'New' },
+  { value: 'open', label: 'Open' },
+  { value: 'investigating', label: 'Investigating' },
+  { value: 'assigned', label: 'Assigned' },
+  { value: 'executing', label: 'Executing' },
+  { value: 'waiting_approval', label: 'Waiting approval' },
+  { value: 'closed', label: 'Closed' },
+]
+
+/** Share of the cost cap used, 0–100. Null with no cap or no spend figure: never a made-up number. */
+function limitPct(c: CaseRow): number | null {
+  if (c.costUsd == null || c.maxCostUsd == null || c.maxCostUsd <= 0) return null
+  return Math.min(100, Math.max(0, (c.costUsd / c.maxCostUsd) * 100))
+}
+
+/** "4 alerts · step 9 · active 3h ago · age 2d": one line, the description is on hover. */
+function metaLine(c: CaseRow): string {
+  return [
+    `${c.findings} alert${c.findings === 1 ? '' : 's'}`,
+    c.iterations != null && `step ${c.iterations}`,
+    c.lastActive !== '—' && `active ${c.lastActive} ago`,
+    c.age !== '—' && `age ${c.age}`,
+  ].filter(Boolean).join(' · ')
+}
+
+const TIME_LEFT_TIP = {
+  source: 'The SLA policy attached to the case.',
+  calculation: 'Resolution due minus now. Good while under 75% of the response or resolution window has passed, Fair from 75%, Poor from 90% or once past due.',
+  limit: 'Paused while the case is on hold. Set per priority in Settings → SLA.',
+}
+const LIMIT_USED_TIP = {
+  source: 'Cost of the case’s latest investigation and its cost cap.',
+  calculation: 'Cost so far divided by the cap. Good under 75%, Fair from 75%, Poor from 90%.',
+  limit: 'Cases whose run has no cost cap show —.',
+}
+
+const STATE_WORDS = STATE_OPTIONS.filter((o) => o.value && o.value !== 'closed')
+const TONE_DOT: Record<PillTone, string> = {
+  needs: 'var(--poor)',
+  live: 'var(--ac)',
+  idle: 'var(--tx2)',
+  closed: 'var(--tx2)',
+}
+
+const KIND_WORDS: Record<string, string> = {
+  investigate: 'Investigation',
+  hunt: 'Hunt',
+  root_cause: 'Root cause',
+  adjudicate: 'Adjudicate',
+  compose: 'Compose',
+}
+const kindWord = (kind: string) => KIND_WORDS[kind] ?? cap(kind.replace(/_/g, ' '))
+
+/** The workflow catalog: distinct run kinds (known ones first) and workflow id → name. Empty while it loads or if it fails. */
+function useWorkflowCatalog(): { kinds: string[]; names: Record<string, string> } {
+  const [catalog, setCatalog] = useState<{ kinds: string[]; names: Record<string, string> }>({ kinds: [], names: {} })
+  useEffect(() => {
+    let cancelled = false
+    workflowApi
+      .listAll()
+      .then((res) => {
+        if (cancelled) return
+        const found = new Set<string>()
+        const names: Record<string, string> = {}
+        for (const w of res.data?.workflows ?? []) {
+          if (w.run_kind) found.add(w.run_kind)
+          if (w.id && w.name) names[w.id] = w.name
+        }
+        const known = Object.keys(KIND_WORDS)
+        setCatalog({ kinds: [...known.filter((k) => found.has(k)), ...[...found].filter((k) => !known.includes(k)).sort()], names })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return catalog
+}
+
+export default function CasesScreen({ setViewFull, viewFull, openCase, caseSeed, onCaseSeedConsumed }: ConsoleScreenProps) {
+  // the full page is a ?case=<id> param, so it is deep-linkable; rows open the drawer instead
+  const [searchParams, setSearchParams] = useSearchParams()
+  const selected = searchParams.get('case')
+  const [filters, setFilters] = useState(INITIAL_CASE_FILTERS)
+  const backToList = useCallback(() => setSearchParams({}), [setSearchParams])
+
+  useEffect(() => {
+    // the list fills the view and scrolls inside its card; the full page is full-bleed too, which
+    // is what pins the case composer to the bottom (#2457). Asked again whenever the shell clears
+    // it, as a tour starting does, or the page grows past the viewport and the composer falls under it.
+    if (viewFull !== true) setViewFull(true)
+  }, [setViewFull, viewFull])
+
+  return selected ? (
+    <CasesDetail id={selected} onBack={backToList} pageKey="cases" seed={caseSeed} onSeedConsumed={onCaseSeedConsumed} />
+  ) : (
+    <CasesTable filters={filters} onFilters={setFilters} onSelect={openCase} />
+  )
+}
+
+/* small state row spanning the whole grid */
+function StateRow({ children }: { children: ReactNode }) {
+  return (
+    <div role="row" className="cg-state">
+      <div role="cell">{children}</div>
+    </div>
+  )
+}
+
+function CasesTable({
+  filters,
+  onFilters,
+  onSelect,
+}: {
+  filters: CaseFilters
+  onFilters: (next: CaseFilters) => void
+  onSelect: (id: string) => void
+}) {
+  const { rows, total, strip, phase, error, reload } = useCases(filters)
+  const { kinds, names: workflowNames } = useWorkflowCatalog()
+  const me = useAuth().user?.username ?? ''
+  const [showAdvanced, setShowAdvanced] = useState(false)
+  // Advanced search replaces the page until cleared. Results stay in API order.
+  const [results, setResults] = useState<CaseRow[] | null>(null)
+  const [newOpen, setNewOpen] = useState(false)
+
+  // a case changed in the drawer over this list: its search results are stale
+  useEffect(() => {
+    const clear = () => setResults(null)
+    window.addEventListener(CASES_CHANGED, clear)
+    return () => window.removeEventListener(CASES_CHANGED, clear)
+  }, [])
+
+  const setFilters = (partial: Partial<CaseFilters>) =>
+    onFilters({
+      ...filters,
+      ...partial,
+      offset: 'offset' in partial ? partial.offset ?? 0 : 0,
+    })
+
+  // what the Filters panel holds; the chips own state, needs-you, kind and SLA
+  const panelFilters =
+    (filters.priority !== 'any' ? 1 : 0) +
+    (filters.assignee.trim() ? 1 : 0) +
+    (filters.workflow.trim() ? 1 : 0) +
+    (filters.dataSource.trim() ? 1 : 0)
+  const activeFilters =
+    panelFilters + (filters.state ? 1 : 0) + (filters.needsYou ? 1 : 0) + (filters.kind ? 1 : 0) + (filters.sla ? 1 : 0)
+  const showingSearch = results !== null
+  const display = showingSearch ? results : rows
+  const openCount = Object.values(strip.by_state).reduce((sum, n) => sum + n, 0)
+  const stateKeys = [
+    ...STATE_WORDS.map((o) => o.value),
+    ...Object.keys(strip.by_state).filter((k) => k !== 'closed' && !STATE_WORDS.some((o) => o.value === k)),
+  ].filter((k) => (strip.by_state[k] ?? 0) > 0 || k === filters.state)
+  const pageStart = total === 0 ? 0 : filters.offset + 1
+  const pageEnd = Math.min(filters.offset + rows.length, total)
+  const agentShare = strip.closed_today
+    ? `${Math.round(strip.agent_closure_share * 100)}%`
+    : '—'
+
+  const kindName = (c: CaseRow) => (c.workflowId && workflowNames[c.workflowId]) || c.workflowId || '—'
+
+  return (
+    <div className="cases-list">
+      <div className="cases-top">
+        <PageHead
+          title="Cases"
+          level="h1"
+          description="Every open case, who owns it and what it is waiting on."
+          actions={
+            <>
+              <div className="search">
+                <span><Icon name="search" /></span>
+                <input
+                  aria-label="Search cases"
+                  placeholder="Search cases by title, ID, owner…"
+                  value={filters.query}
+                  onChange={(e) => setFilters({ query: e.target.value })}
+                />
+              </div>
+              <FilterButton
+                activeCount={panelFilters}
+                onClearAll={() => setFilters({
+                  state: '',
+                  needsYou: false,
+                  kind: '',
+                  priority: 'any',
+                  sla: '',
+                  assignee: '',
+                  workflow: '',
+                  dataSource: '',
+                })}
+              >
+                <FilterGroup
+                  label="Priority"
+                  value={filters.priority}
+                  onSelect={(priority) => setFilters({ priority })}
+                  options={[{ value: 'any', label: 'Any' }, ...CASE_PRIO_OPTIONS]}
+                />
+                <label className="filter-grp">
+                  <span className="filter-grp-label">Assignee</span>
+                  <input aria-label="Assignee filter" className={inputCls} value={filters.assignee} onChange={(e) => setFilters({ assignee: e.target.value })} />
+                </label>
+                <label className="filter-grp">
+                  <span className="filter-grp-label">Workflow</span>
+                  <input aria-label="Workflow filter" className={inputCls} value={filters.workflow} onChange={(e) => setFilters({ workflow: e.target.value })} />
+                </label>
+                <label className="filter-grp">
+                  <span className="filter-grp-label">Data source</span>
+                  <input aria-label="Data source filter" className={inputCls} value={filters.dataSource} onChange={(e) => setFilters({ dataSource: e.target.value })} />
+                </label>
+              </FilterButton>
+              <button className="btn ghost" aria-pressed={showAdvanced} onClick={() => setShowAdvanced((v) => !v)}>
+                Advanced
+              </button>
+              <button className="btn ghost icon" title="Refresh" aria-label="Refresh" onClick={reload}><Icon name="refresh" /></button>
+              <button className="btn primary" onClick={() => setNewOpen(true)}><Icon name="plus" /> New case</button>
+            </>
+          }
+        />
+        <div className="cases-chips">
+          <div className="chip-group" role="group" aria-label="State">
+            <FilterChip list dot="var(--tx2)" label="All open" count={openCount} active={!filters.needsYou && !filters.state} onClick={() => setFilters({ state: '', needsYou: false })} />
+            <FilterChip list dot={TONE_DOT.needs} label="Needs you" count={strip.needs_you} active={filters.needsYou} onClick={() => setFilters({ needsYou: true, state: '' })} />
+            {stateKeys.map((key) => (
+              <FilterChip
+                key={key}
+                list
+                dot={TONE_DOT[statePill(key).tone]}
+                label={STATE_WORDS.find((o) => o.value === key)?.label ?? cap(key.replace(/_/g, ' '))}
+                count={strip.by_state[key] ?? 0}
+                active={!filters.needsYou && filters.state === key}
+                onClick={() => setFilters({ state: key, needsYou: false })}
+              />
+            ))}
+            <FilterChip
+              list
+              label="Closed today"
+              count={`${strip.closed_today} · ${agentShare} by an agent alone`}
+              active={filters.state === 'closed'}
+              onClick={() => setFilters({ state: filters.state === 'closed' ? '' : 'closed', needsYou: false })}
+            />
+          </div>
+          {kinds.length > 0 && (
+            <div className="chip-group" role="group" aria-label="Kind">
+              <FilterChip list label="All kinds" active={!filters.kind} onClick={() => setFilters({ kind: '' })} />
+              {kinds.map((kind) => (
+                <FilterChip key={kind} list label={kindWord(kind)} active={filters.kind === kind} onClick={() => setFilters({ kind })} />
+              ))}
+            </div>
+          )}
+          <div className="chip-group" role="group" aria-label="Owner">
+            <FilterChip list label="Everyone’s" active={!filters.assignee.trim() && !filters.sla} onClick={() => setFilters({ assignee: '', sla: '' })} />
+            {me && (
+              <FilterChip list label="Assigned to me" active={filters.assignee.trim() === me} onClick={() => setFilters({ assignee: me, sla: '' })} />
+            )}
+            <FilterChip list label="Near SLA" count={strip.sla_at_risk} active={filters.sla === 'risk'} onClick={() => setFilters({ sla: filters.sla === 'risk' ? '' : 'risk', assignee: '' })} />
+          </div>
+        </div>
+      </div>
+      {showAdvanced && <AdvancedSearchPanel onResults={setResults} rows={rows} />}
+      {results && (
+        <div className="adv-results-bar">
+          <span>Showing <b>{results.length}</b> search result{results.length === 1 ? '' : 's'}</span>
+          <button className="btn ghost" onClick={() => setResults(null)}>Clear search</button>
+        </div>
+      )}
+      <div className="cases-card list-scroll" data-testid="cases-scroll">
+        <div className="cases-grid" role="table" aria-label="Cases">
+          <div className="cg-row cg-head" role="row">
+            <span role="columnheader"><span className="sr-only">Select</span></span>
+            <span role="columnheader">Case</span>
+            <span role="columnheader">What it is</span>
+            <span role="columnheader">Kind</span>
+            <span role="columnheader">Severity</span>
+            <span role="columnheader">Status</span>
+            <span role="columnheader">Owner</span>
+            <span role="columnheader" className="cg-th-info">Time left (SLA)<InfoTip label="How time left is calculated" {...TIME_LEFT_TIP} /></span>
+            <span role="columnheader" className="cg-th-info">Limit used<InfoTip label="How limit used is calculated" {...LIMIT_USED_TIP} /></span>
+            <span role="columnheader"><span className="sr-only">Comments</span></span>
+          </div>
+          <div role="rowgroup">
+            {phase === 'loading' && <StateRow><EmptyState loading table compact icon="folder" title="Loading cases…" /></StateRow>}
+            {phase === 'error' && (
+              <StateRow>
+                <EmptyState error table icon="alert" title="Couldn’t load cases" body={error} primary={{ label: 'Retry', onClick: reload, icon: 'refresh' }} />
+              </StateRow>
+            )}
+            {phase === 'ready' && display.length === 0 && (
+              <StateRow>
+                <EmptyState
+                  table
+                  icon={showingSearch || activeFilters || filters.query ? 'filter' : 'folder'}
+                  title={showingSearch ? 'No cases match this search' : activeFilters || filters.query ? 'No cases match these filters' : 'No cases yet'}
+                  body={showingSearch || activeFilters || filters.query ? 'Clear the search and filters to return to the open queue.' : 'Create a case manually or link findings from the dashboard to start an investigation record.'}
+                  primary={showingSearch || activeFilters || filters.query ? { label: 'Clear filters', onClick: () => { setResults(null); onFilters({ ...INITIAL_CASE_FILTERS, limit: filters.limit }) }, icon: 'close' } : { label: 'New case', onClick: () => setNewOpen(true), icon: 'plus' }}
+                />
+              </StateRow>
+            )}
+            {phase === 'ready' &&
+              display.map((c) => {
+                const pct = limitPct(c)
+                const level = slaLevel(c.budgetHealth)
+                return (
+                  <div
+                    key={c.id}
+                    role="row"
+                    className={`cg-row cg-case${c.needsYou ? ' needs' : ''}`}
+                    tabIndex={0}
+                    onClick={() => onSelect(c.id)}
+                    onKeyDown={(e) => { if (e.target === e.currentTarget) activateOnKey(() => onSelect(c.id))(e) }}
+                  >
+                    <span role="cell" title={LATER_RELEASE} onClick={(e) => e.stopPropagation()}>
+                      <input type="checkbox" className="cg-check" disabled aria-label={`Select case ${c.id}`} />
+                    </span>
+                    <span role="cell" className="cg-id" title={c.id}>{c.id}</span>
+                    <span role="cell" className="cg-what" title={c.desc || c.title}>
+                      <span className="cg-title">{c.title}</span>
+                      <span className="cg-sub">{metaLine(c)}</span>
+                    </span>
+                    <span role="cell" className="cg-kind" title={kindName(c)}>{kindName(c)}</span>
+                    <span role="cell"><SeverityMark level={c.prio} /></span>
+                    <span role="cell"><StatePill state={c.status} needs={c.needsYou} /></span>
+                    <span role="cell" className="cg-owner">
+                      <span className="cg-avatar" aria-hidden="true">{c.owner}</span>
+                      <span className="cg-owner-name">
+                        {c.ownerName === 'unassigned' ? 'Unassigned' : c.ownerName}
+                        {me && c.ownerName === me && ' (you)'}
+                      </span>
+                    </span>
+                    <span role="cell" className="cg-time">
+                      <span>{c.timeLeft}</span>
+                      {!c.slaPaused && c.timeLeft !== '—' && <LevelBadge level={slaLevel(c.slaHealth)} variant="pill" />}
+                    </span>
+                    <span role="cell" className="cg-limit">
+                      {pct == null ? '—' : (
+                        <>
+                          <MeterBar pct={pct} level={level} label={`Limit used by ${c.id}`} />
+                          <span className="cg-pct">{Math.round(pct)}%</span>
+                        </>
+                      )}
+                    </span>
+                    <span role="cell" className={`cg-comments${c.comments ? '' : ' none'}`}>
+                      <Icon name="comment" size={13} />
+                      {c.comments ?? 0}
+                    </span>
+                  </div>
+                )
+              })}
+          </div>
+        </div>
+      </div>
+      {!showingSearch && (
+        <div className="cases-pager">
+          <label>
+            Rows per page
+            <select
+              aria-label="Rows per page"
+              value={filters.limit}
+              onChange={(e) => setFilters({ limit: Number(e.target.value) })}
+            >
+              {[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <span>
+            {total === 0 ? '0 of 0' : `${pageStart}–${pageEnd} of ${total}`}
+          </span>
+          <span className="cases-pager-nav">
+            <button aria-label="Previous page" disabled={filters.offset <= 0} onClick={() => setFilters({ offset: Math.max(0, filters.offset - filters.limit) })}><Icon name="chevL" size={14} /></button>
+            <button aria-label="Next page" disabled={filters.offset + rows.length >= total} onClick={() => setFilters({ offset: filters.offset + filters.limit })}><Icon name="chevR" size={14} /></button>
+          </span>
+        </div>
+      )}
+
+      <NewCaseDialog open={newOpen} onClose={() => setNewOpen(false)} onCreated={reload} />
+    </div>
+  )
+}
+
+function DeleteCaseDialog({
+  target,
+  onClose,
+  onDeleted,
+}: {
+  target: CaseRow | null
+  onClose: () => void
+  onDeleted: (deleted: CaseRow) => void
+}) {
+  const { notify } = useToast()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (target) setError('')
+  }, [target])
+
+  const remove = async () => {
+    if (!target || busy) return
+    const deleting = target
+    setBusy(true)
+    setError('')
+    try {
+      await casesApi.delete(deleting.id)
+      setBusy(false)
+      notify('ok', `Deleted ${deleting.id}. Linked findings were preserved.`)
+      onClose()
+      onDeleted(deleting)
+    } catch (cause) {
+      const message = caseActionError(cause, `Failed to delete ${deleting.id}`)
+      setBusy(false)
+      setError(message)
+      notify('err', message)
+    }
+  }
+
+  return (
+    <ConfirmDialog
+      open={target !== null}
+      title="Delete case?"
+      body={
+        <span className="flex flex-col gap-2">
+          <span>
+            Permanently delete case <span className="mono text-tx">{target?.id}</span>?
+          </span>
+          <span>
+            The case and its case-owned records will be removed. Linked findings will remain.
+            This cannot be undone.
+          </span>
+          {error && <span role="alert" style={{ color: 'var(--crit)' }}>{error}</span>}
+        </span>
+      }
+      confirmLabel="Delete case"
+      busy={busy}
+      onConfirm={remove}
+      onClose={() => {
+        if (!busy) onClose()
+      }}
+    />
+  )
+}
+
+function AdvancedSearchPanel({ onResults, rows }: { onResults: (r: CaseRow[] | null) => void; rows: CaseRow[] }) {
+  const [query, setQuery] = useState('')
+  const [priority, setPriority] = useState('')
+  const [status, setStatus] = useState('')
+  const [assignee, setAssignee] = useState('')
+  const [tags, setTags] = useState('')
+  const [start, setStart] = useState('')
+  const [end, setEnd] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [sugOpen, setSugOpen] = useState(false)
+
+  // typeahead suggestions drawn from loaded case titles/ids matching the query
+  const suggestions = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return [] as { value: string; meta: string }[]
+    const out: { value: string; meta: string }[] = []
+    const seen = new Set<string>()
+    for (const c of rows) {
+      if (out.length >= 6) break
+      const hay = `${c.title} ${c.id}`.toLowerCase()
+      if (hay.includes(q) && !seen.has(c.title)) {
+        seen.add(c.title)
+        out.push({ value: c.title, meta: c.id })
+      }
+    }
+    return out
+  }, [rows, query])
+
+  const run = async () => {
+    const filters: Record<string, unknown> = {}
+    if (priority) filters.priority = priority
+    if (status) filters.status = status
+    if (assignee.trim()) filters.assignee = assignee.trim()
+    const tagList = tags.split(',').map((t) => t.trim()).filter(Boolean)
+    if (tagList.length) filters.tags = tagList
+    if (start) filters.start_date = start
+    if (end) filters.end_date = end
+    if (!query.trim() && Object.keys(filters).length === 0) {
+      onResults(null)
+      return
+    }
+    setBusy(true)
+    setErr('')
+    try {
+      const res = await caseSearchApi.search({ query: query.trim(), filters, limit: 50 })
+      const cases = (res.data?.cases || []) as Parameters<typeof mapQueueCase>[0][]
+      onResults(cases.map((c) => mapQueueCase(c)))
+    } catch (e) {
+      setErr((e as { message?: string })?.message || 'Search failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const reset = () => {
+    setQuery(''); setPriority(''); setStatus(''); setAssignee(''); setTags(''); setStart(''); setEnd('')
+    setErr('')
+    onResults(null)
+  }
+
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Enter') run()
+  }
+
+  return (
+    <div className="adv-search">
+      <label className="af span-all"><span>Full-text query</span>
+        <div className="sug-wrap">
+          <input
+            className={inputCls}
+            placeholder="Search title, description, IOCs, or case ID…"
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setSugOpen(true) }}
+            onKeyDown={(e) => { if (e.key === 'Enter') setSugOpen(false); onKey(e) }}
+            onFocus={() => setSugOpen(true)}
+            onBlur={() => setTimeout(() => setSugOpen(false), 120)}
+            autoComplete="off"
+          />
+          {sugOpen && suggestions.length > 0 && (
+            <div className="drop-menu sug-menu" role="listbox">
+              {suggestions.map((s) => (
+                <button
+                  key={s.meta}
+                  type="button"
+                  role="option"
+                  onMouseDown={(e) => { e.preventDefault(); setQuery(s.value); setSugOpen(false) }}
+                >
+                  <span className="sug-val">{s.value}</span>
+                  <span className="sug-meta mono">{s.meta}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </label>
+      <label className="af"><span>Priority</span>
+        <Select
+          value={priority}
+          onSelect={setPriority}
+          placeholder="Any"
+          options={[
+            { value: '', label: 'Any' },
+            ...CASE_PRIO_OPTIONS,
+          ]}
+        />
+      </label>
+      <label className="af"><span>Status</span>
+        <Select
+          value={status}
+          onSelect={setStatus}
+          placeholder="Any"
+          options={[
+            { value: '', label: 'Any' },
+            { value: 'open', label: 'Open' },
+            { value: 'investigating', label: 'Investigating' },
+            { value: 'closed', label: 'Closed' },
+          ]}
+        />
+      </label>
+      <label className="af"><span>Assignee</span>
+        <input className={inputCls} placeholder="name or email" value={assignee} onChange={(e) => setAssignee(e.target.value)} onKeyDown={onKey} />
+      </label>
+      <label className="af"><span>Tags</span>
+        <input className={inputCls} placeholder="comma-separated" value={tags} onChange={(e) => setTags(e.target.value)} onKeyDown={onKey} />
+      </label>
+      <label className="af"><span>From</span>
+        <input className={inputCls} type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+      </label>
+      <label className="af"><span>To</span>
+        <input className={inputCls} type="date" value={end} onChange={(e) => setEnd(e.target.value)} />
+      </label>
+      <div className="af-actions">
+        {err && <span className="muted" style={{ color: 'var(--crit)' }}>{err}</span>}
+        <span style={{ flex: 1 }} />
+        <button className="btn ghost" onClick={reset}>Clear</button>
+        <button className="btn primary" onClick={run} disabled={busy}>{busy ? 'Searching…' : 'Search'}</button>
+      </div>
+    </div>
+  )
+}
+
+function NewCaseDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
+  const [title, setTitle] = useState('')
+  const [priority, setPriority] = useState('medium')
+  const [status, setStatus] = useState('open')
+  const [description, setDescription] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  const submit = async () => {
+    if (!title.trim()) {
+      setErr('Title is required.')
+      return
+    }
+    setBusy(true)
+    setErr('')
+    try {
+      await casesApi.create({
+        title: title.trim(),
+        description: description.trim(),
+        finding_ids: [],
+        priority,
+        status,
+      })
+      setTitle(''); setDescription(''); setPriority('medium'); setStatus('open')
+      onCreated()
+      onClose()
+    } catch (e) {
+      setErr((e as { message?: string })?.message || 'Failed to create case')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Popup open={open} onClose={onClose} title="New case" width={520}>
+      <div className="flex flex-col gap-3.5">
+        <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-tx-3">
+          <span>Title</span>
+          <input className={inputCls} placeholder="Case title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-tx-3">
+            <span>Priority</span>
+            <Select
+              value={priority}
+              onSelect={setPriority}
+              options={RATED_PRIO_OPTIONS}
+            />
+          </label>
+          <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-tx-3">
+            <span>Status</span>
+            <Select
+              value={status}
+              onSelect={setStatus}
+              options={[
+                { value: 'open', label: 'Open' },
+                { value: 'investigating', label: 'Investigating' },
+                { value: 'closed', label: 'Closed' },
+              ]}
+            />
+          </label>
+        </div>
+        <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-tx-3">
+          <span>Description</span>
+          <textarea className={inputCls} rows={4} placeholder="Optional description" value={description} onChange={(e) => setDescription(e.target.value)} style={{ resize: 'vertical' }} />
+        </label>
+        {err && <div className="text-[13px]" style={{ color: 'var(--crit)' }}>{err}</div>}
+        <div className="flex justify-end gap-2.5">
+          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn primary" onClick={submit} disabled={busy}>{busy ? 'Creating…' : 'Create case'}</button>
+        </div>
+      </div>
+    </Popup>
+  )
+}
+
+/** What a closer says a Case turned out to be. `duplicate` is bookkeeping rather
+ *  than a determination, so it records a category and mints no verdict. */
+type ClosureCategory = (typeof CLOSURE_CATEGORIES)[number]['value']
+
+function EditCaseDialog({ open, c, onClose, onSaved }: { open: boolean; c: CaseRow | null; onClose: () => void; onSaved: () => void }) {
+  const [title, setTitle] = useState('')
+  const [priority, setPriority] = useState('medium')
+  const [status, setStatus] = useState('open')
+  const [assignee, setAssignee] = useState('')
+  const [description, setDescription] = useState('')
+  const [category, setCategory] = useState<ClosureCategory>('resolved')
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    if (open && c) {
+      setTitle(c.title)
+      setPriority(c.prio)
+      setStatus(c.status)
+      setAssignee(c.ownerName && c.ownerName !== '—' && c.ownerName !== 'unassigned' ? c.ownerName : '')
+      setDescription(c.desc || '')
+      setCategory('resolved')
+      setReason('')
+      setErr('')
+    }
+  }, [open, c])
+
+  // Only a Case crossing into closed is being closed. Re-saving one that is
+  // already closed is an edit, and re-stamping it would move the closure's date
+  // and re-derive its verdict for a typo fix.
+  const closing = status === 'closed' && c?.status !== 'closed'
+
+  const submit = async () => {
+    if (!c) return
+    if (!title.trim()) { setErr('Title is required.'); return }
+    // The determination the epic exists for. "It is benign" with nothing behind it
+    // is the one claim nobody can weigh later, so it is the one reason required.
+    if (closing && category === 'false_positive' && !reason.trim()) {
+      setErr('Say why this is a false positive — it becomes the reason on the record.')
+      return
+    }
+    setBusy(true)
+    setErr('')
+    try {
+      // The status is left off when closing: the close endpoint sets it, and a
+      // PATCH carrying it too would stamp a second, unstated closure over the
+      // category chosen here.
+      await casesApi.update(c.id, {
+        title: title.trim(),
+        priority,
+        ...(closing ? {} : { status }),
+        // '' (not omitted) so clearing the field unassigns
+        assignee: assignee.trim(),
+        description: description.trim() || undefined,
+      })
+      // Second, so a close that fails leaves the edits saved and the Case open,
+      // rather than closed under a title that never landed.
+      if (closing) {
+        const said = reason.trim() || undefined
+        await casesApi.closeCase(c.id, {
+          closure_category: category,
+          ...(category === 'false_positive'
+            ? { false_positive_reason: said }
+            : { closure_notes: said }),
+        })
+      }
+      onSaved()
+      onClose()
+    } catch (e) {
+      setErr((e as { message?: string })?.message || 'Failed to save changes')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Popup open={open} onClose={onClose} title="Edit case" width={520}>
+      <div className="flex flex-col gap-3.5">
+        <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-tx-3">
+          <span>Title</span>
+          <input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-tx-3">
+            <span>Priority</span>
+            <Select value={priority} onSelect={setPriority} options={CASE_PRIO_OPTIONS} />
+          </label>
+          <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-tx-3">
+            <span>Status</span>
+            <Select value={status} onSelect={setStatus} options={[
+              { value: 'open', label: 'Open' }, { value: 'investigating', label: 'Investigating' }, { value: 'closed', label: 'Closed' },
+            ]} />
+          </label>
+        </div>
+        {closing && (
+          <>
+            <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-tx-3">
+              <span>What it turned out to be</span>
+              <Select value={category} onSelect={(v) => setCategory(v as ClosureCategory)} options={[...CLOSURE_CATEGORIES]} />
+            </label>
+            <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-tx-3">
+              <span>{category === 'false_positive' ? 'Why it is benign' : 'Reason'}</span>
+              <textarea
+                className={inputCls}
+                rows={3}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder={category === 'false_positive'
+                  ? 'The scanner runs from that host every Sunday…'
+                  : 'Optional — what a reader should know about how this ended.'}
+                style={{ resize: 'vertical' }}
+              />
+              <span className="text-[11.5px] font-normal normal-case tracking-normal text-tx-3 leading-[1.45]">
+                {category === 'duplicate'
+                  ? 'Recorded on the case as bookkeeping. A duplicate is not a finding about the estate, so it adds nothing to memory.'
+                  : 'Kept as the reason on the record, and read back as why this case ended.'}
+              </span>
+            </label>
+          </>
+        )}
+        <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-tx-3">
+          <span>Assignee</span>
+          <input className={inputCls} placeholder="name or email" value={assignee} onChange={(e) => setAssignee(e.target.value)} />
+        </label>
+        <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-tx-3">
+          <span>Description</span>
+          <textarea className={inputCls} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} style={{ resize: 'vertical' }} />
+        </label>
+        {err && <div className="text-[13px]" style={{ color: 'var(--crit)' }}>{err}</div>}
+        <div className="flex justify-end gap-2.5">
+          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn primary" onClick={submit} disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
+        </div>
+      </div>
+    </Popup>
+  )
+}
+
+function MergeCaseDialog({ open, c, onClose, onMerged }: { open: boolean; c: CaseRow | null; onClose: () => void; onMerged: () => void }) {
+  const [target, setTarget] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [rows, setRows] = useState<CaseRow[]>([])
+  const [phase, setPhase] = useState<Phase>('loading')
+  const [loadError, setLoadError] = useState('')
+  const [loadKey, setLoadKey] = useState(0)
+  const candidates = useMemo(() => rows.filter((r) => r.id !== c?.id), [rows, c])
+
+  // the picker loads its own list: the drawer holds none
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    setTarget('')
+    setErr('')
+    setPhase('loading')
+    casesApi
+      .getAll({ limit: CASE_PAGE_LIMIT })
+      .then((res) => {
+        if (cancelled) return
+        setRows((res.data.cases ?? []).map((x) => mapQueueCase(x)))
+        setPhase('ready')
+      })
+      .catch((e) => {
+        if (cancelled) return
+        setLoadError(caseActionError(e, 'Failed to load cases'))
+        setPhase('error')
+      })
+    return () => { cancelled = true }
+  }, [open, loadKey])
+
+  const submit = async () => {
+    if (!c) return
+    if (!target) { setErr('Select a case to merge into.'); return }
+    setBusy(true)
+    setErr('')
+    try {
+      await casesApi.merge(target, c.id)
+      onMerged()
+      onClose()
+    } catch (e) {
+      setErr((e as { message?: string })?.message || 'Merge failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Popup open={open} onClose={onClose} title="Merge case" width={520}>
+      <div className="flex flex-col gap-3.5">
+        <p className="text-[13px] text-tx-2 leading-[1.5] m-0">
+          Merge <span className="mono text-tx">{c?.id}</span> into another case. Its linked findings, IOCs and
+          evidence move to the target case, and this case is closed.
+        </p>
+        <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-tx-3">
+          <span>Merge into</span>
+          <Select
+            value={target}
+            onSelect={setTarget}
+            placeholder={phase === 'loading' ? 'Loading cases…' : 'Select target case…'}
+            options={candidates.map((r) => ({ value: r.id, label: `${r.id} — ${r.title}` }))}
+          />
+        </label>
+        {phase === 'error' && (
+          <div role="alert" className="text-[13px]" style={{ color: 'var(--crit)' }}>
+            Couldn’t load cases: {loadError}{' '}
+            <button type="button" className="btn ghost" onClick={() => setLoadKey((k) => k + 1)}>Retry</button>
+          </div>
+        )}
+        {err && <div className="text-[13px]" style={{ color: 'var(--crit)' }}>{err}</div>}
+        <div className="flex justify-end gap-2.5">
+          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn primary" onClick={submit} disabled={busy || phase !== 'ready'}>{busy ? 'Merging…' : 'Merge case'}</button>
+        </div>
+      </div>
+    </Popup>
+  )
+}
+
+export function CasesDetail({
+  id,
+  onBack,
+  onExpand,
+  pageKey,
+  seed,
+  onSeedConsumed,
+}: {
+  id: string
+  /** Leave the case: back to the list, or close the drawer. */
+  onBack: () => void
+  /** Set only in the drawer. */
+  onExpand?: () => void
+  pageKey: string
+  /** Command-bar text for this case's composer. */
+  seed?: string | null
+  onSeedConsumed?: () => void
+}) {
+  const { row: c, created, combinedState, investigations, closure, linkedFindings, phase, error, reload: reloadDetail, refresh } =
+    useCaseDetail(id)
+  const { hasPermission } = useAuth()
+  const canDelete = hasPermission('cases.delete')
+  const [action, setAction] = useState<'edit' | 'merge' | 'delete' | null>(null)
+  // a list left mounted behind the drawer reloads on this
+  const onChanged = () => { reloadDetail(); notifyCasesChanged() }
+
+  return (
+    <>
+      <CasePage
+        id={id}
+        c={c}
+        created={created}
+        combinedState={combinedState}
+        investigations={investigations}
+        closure={closure}
+        linkedFindings={linkedFindings}
+        phase={phase}
+        error={error}
+        pageKey={pageKey}
+        seed={seed}
+        onSeedConsumed={onSeedConsumed}
+        onBack={onBack}
+        onExpand={onExpand}
+        onEdit={() => setAction('edit')}
+        onMerge={() => setAction('merge')}
+        onDelete={() => setAction('delete')}
+        canDelete={canDelete}
+        onChanged={onChanged}
+        onRefresh={refresh}
+      />
+
+      <EditCaseDialog
+        open={action === 'edit'}
+        c={c}
+        onClose={() => setAction(null)}
+        onSaved={onChanged}
+      />
+      <MergeCaseDialog
+        open={action === 'merge'}
+        c={c}
+        onClose={() => setAction(null)}
+        onMerged={() => { notifyCasesChanged(); onBack() }}
+      />
+      <DeleteCaseDialog
+        target={action === 'delete' ? c : null}
+        onClose={() => setAction(null)}
+        onDeleted={() => {
+          notifyCasesChanged()
+          onBack()
+        }}
+      />
+    </>
+  )
+}
