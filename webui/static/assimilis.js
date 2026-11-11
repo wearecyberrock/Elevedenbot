@@ -152,7 +152,8 @@
           'carmic': window.AssimilisCarmic && (() => window.AssimilisCarmic.open()),
           'chappa': window.AssimilisChappa && (() => window.AssimilisChappa.open()),
           'quantgent-hud': window.AssimilisQuantgentHud && (() => window.AssimilisQuantgentHud.open()),
-          'agent-reach': window.AssimilisAgentReach && (() => window.AssimilisAgentReach.open())
+          'agent-reach': window.AssimilisAgentReach && (() => window.AssimilisAgentReach.open()),
+          'uwi': window.AssimilisUwi && (() => window.AssimilisUwi.open())
         };
         const enabled=t.status==='preview'||t.status==='live';
         const action=enabled && Object.prototype.hasOwnProperty.call(nativeActions,t.action) && nativeActions[t.action];
@@ -202,6 +203,7 @@
       tool.textContent = nav.matches('.rail') ? 'TL' : 'Tools';
       tool.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); toggleTools(tool); });
       chat.after(tool);
+
       const mcp=document.createElement('button');
       mcp.type='button';mcp.className='nav-tab has-tooltip'+(nav.matches('.rail')?' rail-btn':'');
       mcp.dataset.mcpEntry='';mcp.setAttribute('aria-label','MCP connections');mcp.dataset.tooltip='MCP connections';

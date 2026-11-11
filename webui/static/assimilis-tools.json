@@ -21,6 +21,15 @@
       "url": "/hes"
     },
     {
+      "id": "uwi",
+      "name": "UWI Academic",
+      "icon": "UW",
+      "desc": "UWI Mona Academic Intelligence · courses, coursework, timetable & study planner",
+      "status": "live",
+      "label": "owner · verified",
+      "url": "/uwi"
+    },
+    {
       "id": "memory",
       "name": "Assimilis Memory",
       "icon": "MM",

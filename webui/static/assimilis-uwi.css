@@ -1,0 +1,1606 @@
+/* Assimilis UWI Mona Academic Intelligence Stylesheet
+   Obsidian Cyber-Campus Architecture (v5).
+   Spider-Verse crimson (#ff2a5f) and UWI Mona gold (#f59e0b) accents.
+   Strictly deep obsidian dark theme (#07080f) — zero light leakage.
+*/
+
+:root {
+  --uwi-bg: #070913;
+  --uwi-bg-surface: #0c1022;
+  --uwi-card-bg: #10152b;
+  --uwi-card-border: rgba(255, 255, 255, 0.12);
+  --uwi-card-hover: #17203e;
+  --uwi-text: #ffffff;
+  --uwi-muted: #cbd5e1;
+  --uwi-dim: #94a3b8;
+  --uwi-crimson: #ff2a5f;
+  --uwi-crimson-hover: #ff4777;
+  --uwi-crimson-glow: rgba(255, 42, 95, 0.35);
+  --uwi-crimson-bg: rgba(255, 42, 95, 0.16);
+  --uwi-gold: #f59e0b;
+  --uwi-gold-hover: #fbbf24;
+  --uwi-gold-bg: rgba(245, 158, 11, 0.16);
+  --uwi-cyan: #00f0ff;
+  --uwi-cyan-bg: rgba(0, 240, 255, 0.14);
+  --uwi-emerald: #10b981;
+  --uwi-emerald-bg: rgba(16, 185, 129, 0.16);
+  --uwi-purple: #a855f7;
+  --uwi-purple-bg: rgba(168, 85, 247, 0.16);
+  --uwi-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --uwi-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   1. GLOBAL & FULL WEBSITE CONTAINER (HIGH CONTRAST, ZERO BLEED)
+   ══════════════════════════════════════════════════════════════════════════ */
+html,
+html.dark,
+:root {
+  background: #070913 !important;
+  background-color: #070913 !important;
+  color: #ffffff !important;
+  min-height: 100% !important;
+}
+
+body.as-uwi-body-standalone {
+  margin: 0 !important;
+  padding: 0 !important;
+  height: auto !important;
+  min-height: 100vh !important;
+  background: #070913 !important;
+  background-color: #070913 !important;
+  background-image: none !important;
+  color: #ffffff !important;
+  font-family: var(--uwi-font) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+.as-uwi-website,
+#uwiWebsiteRoot {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  width: 100%;
+  box-sizing: border-box;
+  background: #07080f !important;
+  background-color: #07080f !important;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   2. STICKY TOP BRAND HEADER
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: #0a0d1d !important;
+  border-bottom: 1px solid var(--uwi-card-border);
+  padding: 14px 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+}
+
+.as-uwi-branding {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.as-uwi-crest {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #ff2a5f, #b91c1c);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  font-size: 19px;
+  color: #fff;
+  letter-spacing: -0.04em;
+  box-shadow: 0 0 16px var(--uwi-crimson-glow);
+  flex-shrink: 0;
+}
+
+.as-uwi-title {
+  font-size: 19px;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  line-height: 1.2;
+}
+
+.as-uwi-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: rgba(245, 158, 11, 0.15);
+  color: var(--uwi-gold);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.as-uwi-badge-live {
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--uwi-emerald);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.as-uwi-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--uwi-emerald);
+  box-shadow: 0 0 8px var(--uwi-emerald);
+  animation: as-uwi-pulse 2s infinite ease-in-out;
+}
+
+@keyframes as-uwi-pulse {
+  0% { transform: scale(0.95); opacity: 0.8; }
+  50% { transform: scale(1.3); opacity: 1; }
+  100% { transform: scale(0.95); opacity: 0.8; }
+}
+
+.as-uwi-subtitle {
+  font-size: 13px;
+  color: var(--uwi-muted);
+  margin-top: 2px;
+}
+
+.as-uwi-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   3. BUTTONS & CONTROLS
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--uwi-card-border);
+  color: var(--uwi-text);
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+
+.as-uwi-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.as-uwi-btn-primary {
+  background: var(--uwi-crimson);
+  border-color: var(--uwi-crimson);
+  color: #fff;
+  box-shadow: 0 0 14px rgba(255, 42, 95, 0.3);
+}
+
+.as-uwi-btn-primary:hover {
+  background: var(--uwi-crimson-hover);
+  border-color: var(--uwi-crimson-hover);
+  box-shadow: 0 0 20px rgba(255, 42, 95, 0.5);
+}
+
+.as-uwi-btn-gold {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: var(--uwi-gold);
+}
+
+.as-uwi-btn-gold:hover {
+  background: rgba(245, 158, 11, 0.25);
+  border-color: var(--uwi-gold);
+  color: #fff;
+}
+
+.as-uwi-btn-cyan {
+  background: rgba(0, 240, 255, 0.12);
+  border-color: rgba(0, 240, 255, 0.35);
+  color: var(--uwi-cyan);
+}
+
+.as-uwi-btn-cyan:hover {
+  background: rgba(0, 240, 255, 0.22);
+  border-color: var(--uwi-cyan);
+  color: #fff;
+}
+
+.as-uwi-btn-downloaded {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.4);
+  color: var(--uwi-emerald);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   4. WEBSITE MAIN CONTENT & TABS BAR
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-site-main,
+.as-uwi-body {
+  max-width: 1580px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px 32px 80px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  box-sizing: border-box;
+  background: transparent !important;
+}
+
+.as-uwi-tabs-bar {
+  display: flex;
+  gap: 6px;
+  background: rgba(12, 16, 30, 0.94);
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--uwi-card-border);
+  overflow-x: auto;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.as-uwi-tab {
+  background: transparent;
+  border: none;
+  color: var(--uwi-muted);
+  padding: 10px 18px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.as-uwi-tab:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.as-uwi-tab.active {
+  color: #fff;
+  background: rgba(255, 42, 95, 0.18);
+  border: 1px solid rgba(255, 42, 95, 0.35);
+  box-shadow: 0 0 12px rgba(255, 42, 95, 0.2);
+}
+
+.as-uwi-tab-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.as-uwi-tab.active .as-uwi-tab-count {
+  background: var(--uwi-crimson);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   5. UNIFIED GLOBAL SEARCH & ADVANCED FILTER TOOLBAR
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-filter-panel {
+  background: var(--uwi-card-bg);
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 14px;
+  padding: 18px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.as-uwi-search-row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.as-uwi-search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 280px;
+}
+
+.as-uwi-search-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--uwi-muted);
+  pointer-events: none;
+}
+
+.as-uwi-global-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(8, 10, 18, 0.85);
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 10px;
+  padding: 11px 16px 11px 40px;
+  font-size: 14px;
+  color: #fff;
+  outline: none;
+  transition: all 0.18s ease;
+}
+
+.as-uwi-global-input:focus {
+  border-color: var(--uwi-crimson);
+  box-shadow: 0 0 12px var(--uwi-crimson-glow);
+}
+
+.as-uwi-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.as-uwi-filter-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--uwi-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-right: 4px;
+}
+
+.as-uwi-select {
+  background: rgba(8, 10, 18, 0.85);
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 8px;
+  color: #fff;
+  padding: 8px 12px;
+  font-size: 13px;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.as-uwi-select:focus {
+  border-color: var(--uwi-crimson);
+}
+
+.as-uwi-chip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.as-uwi-filter-chip {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--uwi-card-border);
+  color: var(--uwi-muted);
+  padding: 5px 11px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.as-uwi-filter-chip:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.as-uwi-filter-chip.active {
+  background: var(--uwi-crimson);
+  border-color: var(--uwi-crimson);
+  color: #fff;
+  box-shadow: 0 0 10px rgba(255, 42, 95, 0.4);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   6. STATS & ANALYTICS CARDS (GRID & CHARTS)
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.as-uwi-stat-card {
+  background: var(--uwi-card-bg);
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: all 0.2s ease;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.as-uwi-stat-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.2);
+  background: var(--uwi-card-hover);
+}
+
+.as-uwi-stat-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--uwi-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.as-uwi-stat-val {
+  font-size: 28px;
+  font-weight: 900;
+  color: #fff;
+  line-height: 1.1;
+  font-family: var(--uwi-mono);
+}
+
+.as-uwi-stat-sub {
+  font-size: 12.5px;
+  color: var(--uwi-muted);
+}
+
+/* Hero Next Class Card */
+.as-uwi-next-class-card {
+  background: linear-gradient(135deg, rgba(255, 42, 95, 0.15), rgba(16, 20, 36, 0.95));
+  border: 1px solid rgba(255, 42, 95, 0.35);
+  border-radius: 14px;
+  padding: 22px 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  box-shadow: 0 8px 30px rgba(255, 42, 95, 0.15);
+}
+
+.as-uwi-hero-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.as-uwi-hero-tag {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--uwi-crimson);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.as-uwi-hero-title {
+  font-size: 20px;
+  font-weight: 800;
+  color: #fff;
+  margin: 0;
+}
+
+.as-uwi-hero-meta {
+  font-size: 13.5px;
+  color: var(--uwi-muted);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   7. TIMETABLE GRID & CARDS (WITH STRICT DARK STYLING)
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-timetable-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.as-uwi-timetable-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 16px;
+  background: transparent !important;
+}
+
+.as-uwi-day-col {
+  background: var(--uwi-card-bg) !important;
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 340px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.as-uwi-day-header {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--uwi-gold);
+  border-bottom: 1px solid var(--uwi-card-border);
+  padding-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.as-uwi-class-card {
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 3px solid var(--uwi-crimson);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.as-uwi-class-card:hover {
+  background: rgba(255, 255, 255, 0.07);
+  transform: translateX(2px);
+}
+
+.as-uwi-class-card.lecture {
+  border-left-color: var(--uwi-crimson);
+}
+
+.as-uwi-class-card.lab {
+  border-left-color: var(--uwi-cyan);
+}
+
+.as-uwi-class-card.tutorial {
+  border-left-color: var(--uwi-emerald);
+}
+
+.as-uwi-class-card.seminar {
+  border-left-color: var(--uwi-gold);
+}
+
+.as-uwi-class-time {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--uwi-muted);
+  font-family: var(--uwi-mono);
+}
+
+.as-uwi-class-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.3;
+}
+
+.as-uwi-class-loc {
+  font-size: 11.5px;
+  color: var(--uwi-cyan);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   8. ENROLLED COURSES & DOSSIER MODAL / EXPANDED CARDS
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-courses-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 20px;
+}
+
+.as-uwi-course-card {
+  background: var(--uwi-card-bg);
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 14px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.as-uwi-course-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--uwi-crimson), var(--uwi-gold));
+  opacity: 0.7;
+}
+
+.as-uwi-course-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(255, 42, 95, 0.4);
+  background: var(--uwi-card-hover);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.as-uwi-course-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.as-uwi-course-code-badge {
+  font-size: 13px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(255, 42, 95, 0.15);
+  color: var(--uwi-crimson);
+  border: 1px solid rgba(255, 42, 95, 0.35);
+  font-family: var(--uwi-mono);
+}
+
+.as-uwi-course-title-text {
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+  margin: 0;
+  line-height: 1.3;
+}
+
+.as-uwi-course-purpose-p {
+  font-size: 13px;
+  color: var(--uwi-muted);
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.as-uwi-course-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  padding-top: 12px;
+  font-size: 12px;
+  color: var(--uwi-dim);
+}
+
+/* Course Deep Dossier View */
+.as-uwi-dossier-wrap {
+  background: var(--uwi-card-bg);
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 16px;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.as-uwi-dossier-hero {
+  border-bottom: 1px solid var(--uwi-card-border);
+  padding-bottom: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.as-uwi-dossier-purpose {
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 4px solid var(--uwi-crimson);
+  padding: 14px 18px;
+  border-radius: 0 8px 8px 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--uwi-text);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   9. EXAM CARDS & MEETING LINKS
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-exam-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.as-uwi-exam-card {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.08), rgba(16, 20, 36, 0.95));
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+}
+
+.as-uwi-exam-date {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--uwi-gold);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.as-uwi-exam-countdown {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.2);
+  color: var(--uwi-gold);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.as-uwi-meeting-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.as-uwi-meeting-card {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 10px;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   10. TABLES, ROWS & DATA LISTS (NO WHITE BACKGROUND)
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-table-wrap {
+  background: var(--uwi-card-bg) !important;
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 14px;
+  overflow: hidden;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.as-uwi-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+  background: transparent !important;
+}
+
+.as-uwi-table th {
+  background: rgba(255, 255, 255, 0.03) !important;
+  padding: 14px 20px;
+  color: var(--uwi-muted);
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  border-bottom: 1px solid var(--uwi-card-border);
+}
+
+.as-uwi-table td {
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  vertical-align: middle;
+  background: transparent !important;
+}
+
+.as-uwi-table tr:hover td {
+  background: rgba(255, 255, 255, 0.035) !important;
+}
+
+/* Status Chips */
+.as-uwi-status-chip {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.as-uwi-status-confirmed {
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--uwi-emerald);
+}
+
+.as-uwi-status-tentative {
+  background: rgba(245, 158, 11, 0.15);
+  color: var(--uwi-gold);
+}
+
+.as-uwi-status-missing {
+  background: rgba(148, 163, 184, 0.15);
+  color: var(--uwi-muted);
+}
+
+.as-uwi-status-changed {
+  background: rgba(255, 42, 95, 0.2);
+  color: var(--uwi-crimson);
+}
+
+.as-uwi-sub-unsubmitted {
+  color: #ef4444;
+  font-weight: 700;
+  background: rgba(239, 68, 68, 0.15);
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.as-uwi-sub-submitted {
+  color: var(--uwi-emerald);
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.15);
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   11. VENUES & MAP REFERENCE
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-venue-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.as-uwi-venue-card {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.as-uwi-venue-code {
+  font-weight: 800;
+  color: var(--uwi-cyan);
+  font-family: var(--uwi-mono);
+  font-size: 12px;
+}
+
+.as-uwi-venue-name {
+  font-weight: 700;
+  color: #fff;
+  font-size: 13px;
+}
+
+.as-uwi-venue-desc {
+  font-size: 11.5px;
+  color: var(--uwi-muted);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   12. SPINNER & TOAST
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  border-top-color: #fff;
+  animation: as-uwi-spin 0.6s linear infinite;
+}
+
+@keyframes as-uwi-spin {
+  to { transform: rotate(360deg); }
+}
+
+.as-uwi-scan-toast {
+  background: rgba(18, 22, 36, 0.96);
+  border-bottom: 1px solid var(--uwi-card-border);
+  padding: 12px 24px;
+  font-size: 13px;
+  color: var(--uwi-text);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   13. RESPONSIVE BREAKPOINTS
+   ══════════════════════════════════════════════════════════════════════════ */
+@media (max-width: 1100px) {
+  .as-uwi-timetable-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .as-uwi-header {
+    padding: 12px 16px;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .as-uwi-header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .as-uwi-site-main,
+  .as-uwi-body {
+    padding: 16px;
+  }
+  .as-uwi-timetable-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   14. GLOBAL SEARCH & MULTI-FILTER COMPONENT SUITE
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-global-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(16, 21, 43, 0.95);
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 10px;
+  padding: 8px 16px;
+  margin-bottom: 20px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+.as-uwi-global-search-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #fff;
+  font-size: 14px;
+  font-family: inherit;
+}
+.as-uwi-global-search-input::placeholder {
+  color: var(--uwi-dim);
+}
+
+.as-uwi-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  background: var(--uwi-card-bg);
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+}
+
+.as-uwi-filter-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--uwi-gold);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.as-uwi-filter-select,
+.as-uwi-filter-input {
+  background: rgba(7, 9, 19, 0.85);
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 6px;
+  color: #fff;
+  font-size: 12px;
+  padding: 6px 10px;
+  outline: none;
+  transition: border-color 0.15s ease;
+  min-width: 140px;
+}
+
+.as-uwi-filter-select:focus,
+.as-uwi-filter-input:focus {
+  border-color: var(--uwi-cyan);
+}
+
+.as-uwi-filter-reset-btn {
+  background: transparent;
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 6px;
+  color: var(--uwi-muted);
+  font-size: 11px;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.as-uwi-filter-reset-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   15. GRADE & PRODUCTIVITY CHARTS
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-chart-section {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 18px;
+  margin: 18px 0;
+}
+
+.as-uwi-chart-card {
+  background: var(--uwi-card-bg);
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.as-uwi-chart-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.as-uwi-chart-title {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--uwi-cyan);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.as-uwi-progress-bar-wrap {
+  width: 100%;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  overflow: hidden;
+  position: relative;
+}
+.as-uwi-progress-bar-fill {
+  height: 100%;
+  border-radius: 5px;
+  transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.as-uwi-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.as-uwi-bar-label {
+  width: 90px;
+  font-family: var(--uwi-mono);
+  font-weight: 600;
+  color: var(--uwi-muted);
+}
+.as-uwi-bar-val {
+  width: 36px;
+  text-align: right;
+  font-family: var(--uwi-mono);
+  font-weight: 700;
+  color: #fff;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   16. QUIZZES & STUDY LAB PLAYER
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-quiz-player {
+  background: var(--uwi-card-bg);
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 12px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.as-uwi-quiz-q-box {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #fff;
+}
+
+.as-uwi-quiz-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.as-uwi-quiz-opt {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: rgba(7, 9, 19, 0.7);
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-size: 14px;
+  color: var(--uwi-muted);
+}
+.as-uwi-quiz-opt:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #fff;
+}
+.as-uwi-quiz-opt.selected {
+  background: rgba(0, 240, 255, 0.12);
+  border-color: var(--uwi-cyan);
+  color: #fff;
+}
+.as-uwi-quiz-opt.correct {
+  background: rgba(16, 185, 129, 0.2) !important;
+  border-color: var(--uwi-emerald) !important;
+  color: #fff !important;
+}
+.as-uwi-quiz-opt.incorrect {
+  background: rgba(255, 42, 95, 0.2) !important;
+  border-color: var(--uwi-crimson) !important;
+  color: #fff !important;
+}
+
+.as-uwi-feedback-box {
+  border-radius: 8px;
+  padding: 14px 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.as-uwi-feedback-correct {
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid var(--uwi-emerald);
+  color: #a7f3d0;
+}
+.as-uwi-feedback-incorrect {
+  background: rgba(255, 42, 95, 0.15);
+  border: 1px solid var(--uwi-crimson);
+  color: #fecdd3;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   17. COURSE DOSSIER MODAL
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-dossier-modal {
+  max-width: 900px;
+  width: 95vw;
+  max-height: 90vh;
+  background: #090d1f;
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 14px;
+  color: #fff;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8);
+}
+.as-uwi-dossier-modal::backdrop {
+  background: rgba(4, 6, 14, 0.85);
+  backdrop-filter: blur(8px);
+}
+
+.as-uwi-dossier-header {
+  padding: 20px 24px;
+  background: #0f1530;
+  border-bottom: 1px solid var(--uwi-card-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.as-uwi-dossier-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 10px 24px;
+  background: #070a16;
+  border-bottom: 1px solid var(--uwi-card-border);
+  overflow-x: auto;
+}
+.as-uwi-dossier-tab-btn {
+  background: transparent;
+  border: none;
+  color: var(--uwi-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.as-uwi-dossier-tab-btn.active {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+.as-uwi-dossier-body {
+  padding: 24px;
+  overflow-y: auto;
+  max-height: calc(90vh - 150px);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   18. MULTI-CRITERIA GLOBAL FILTER CHIPS & SUGGESTIONS
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-filter-chips-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px 14px;
+  background: rgba(255, 255, 255, 0.02);
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+.as-uwi-chips-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 700;
+  color: var(--uwi-dim);
+}
+.as-uwi-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(0, 240, 255, 0.12);
+  border: 1px solid rgba(0, 240, 255, 0.4);
+  color: #00f0ff;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--uwi-mono);
+}
+.as-uwi-chip-remove {
+  background: transparent;
+  border: none;
+  color: #00f0ff;
+  cursor: pointer;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.75;
+  transition: opacity 0.15s ease;
+}
+.as-uwi-chip-remove:hover {
+  opacity: 1;
+}
+.as-uwi-suggestion-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-left: auto;
+}
+.as-uwi-suggestion-pill {
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  color: var(--uwi-muted);
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  transition: all 0.15s ease;
+}
+.as-uwi-suggestion-pill:hover {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: var(--uwi-gold);
+  color: #fff;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   19. ENHANCED CALENDAR & MONTH VIEW
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-cal-view-switch {
+  display: flex;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 4px;
+  border-radius: 8px;
+}
+.as-uwi-cal-view-btn {
+  background: transparent;
+  border: none;
+  color: var(--uwi-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.as-uwi-cal-view-btn.active {
+  background: var(--uwi-card-bg);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.as-uwi-cal-month-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  background: #0d1226;
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 10px;
+}
+.as-uwi-cal-month-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+  min-width: 140px;
+}
+
+.as-uwi-cal-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.as-uwi-cal-day-header-cell {
+  padding: 8px 6px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--uwi-dim);
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 6px;
+}
+
+.as-uwi-cal-day-cell {
+  background: #0d1226;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 8px 6px;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.as-uwi-cal-day-cell:hover {
+  background: #131a38;
+  border-color: rgba(0, 240, 255, 0.4);
+  transform: translateY(-2px);
+}
+.as-uwi-cal-day-cell.today {
+  border: 2px solid var(--uwi-gold) !important;
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.25);
+  background: #141829;
+}
+.as-uwi-cal-day-cell.other-month {
+  opacity: 0.3;
+}
+
+.as-uwi-cal-cell-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.as-uwi-cal-date-num {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+}
+.as-uwi-cal-week-badge {
+  font-size: 9px;
+  font-family: var(--uwi-mono);
+  color: var(--uwi-dim);
+  background: rgba(255, 255, 255, 0.06);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.as-uwi-cal-today-pill {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--uwi-gold);
+  background: var(--uwi-gold-bg);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.as-uwi-cal-event-pill {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  border-left: 3px solid transparent;
+}
+.as-uwi-cal-event-pill.lecture {
+  background: rgba(0, 240, 255, 0.12);
+  color: #38bdf8;
+  border-left-color: #38bdf8;
+}
+.as-uwi-cal-event-pill.tutorial {
+  background: rgba(16, 185, 129, 0.12);
+  color: #34d399;
+  border-left-color: #34d399;
+}
+.as-uwi-cal-event-pill.lab {
+  background: rgba(168, 85, 247, 0.12);
+  color: #c084fc;
+  border-left-color: #c084fc;
+}
+.as-uwi-cal-event-pill.seminar {
+  background: rgba(59, 130, 246, 0.12);
+  color: #60a5fa;
+  border-left-color: #60a5fa;
+}
+.as-uwi-cal-event-pill.deadline {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border-left-color: #f59e0b;
+}
+.as-uwi-cal-event-pill.exam {
+  background: rgba(255, 42, 95, 0.22);
+  color: #ff4777;
+  border-left-color: #ff2a5f;
+  font-weight: 700;
+  box-shadow: 0 0 8px rgba(255, 42, 95, 0.2);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   20. DAY TOPIC & RESOURCES DETAIL DRAWER / MODAL
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-cal-detail-modal {
+  max-width: 780px;
+  width: 92vw;
+  max-height: 88vh;
+  background: #090d1f;
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 14px;
+  color: #fff;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85);
+}
+.as-uwi-cal-detail-modal::backdrop {
+  background: rgba(4, 6, 14, 0.85);
+  backdrop-filter: blur(8px);
+}
+.as-uwi-cal-detail-header {
+  padding: 18px 24px;
+  background: #0f1530;
+  border-bottom: 1px solid var(--uwi-card-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.as-uwi-cal-detail-body {
+  padding: 24px;
+  overflow-y: auto;
+  max-height: calc(88vh - 120px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.as-uwi-cal-session-card {
+  background: #111733;
+  border: 1px solid var(--uwi-card-border);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.as-uwi-cal-session-topic {
+  background: rgba(0, 240, 255, 0.08);
+  border-left: 3px solid #00f0ff;
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #e0f2fe;
+}
+.as-uwi-cal-res-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.as-uwi-cal-res-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   21. QUIZ LAB 100+ QUESTION SELECTOR & OBJECT WORLD CARD
+   ══════════════════════════════════════════════════════════════════════════ */
+.as-uwi-count-group {
+  display: inline-flex;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 3px;
+  border-radius: 8px;
+}
+.as-uwi-count-btn {
+  background: transparent;
+  border: none;
+  color: var(--uwi-muted);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.as-uwi-count-btn.active {
+  background: var(--uwi-cyan-bg);
+  color: #00f0ff;
+  border: 1px solid rgba(0, 240, 255, 0.4);
+}
+.as-uwi-world-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.12), rgba(255, 42, 95, 0.12));
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  border-radius: 10px;
+  margin-top: 14px;
+}
+

@@ -16235,6 +16235,15 @@ def handle_get(handler, parsed) -> bool:
         except Exception as exc:
             return _serve_shell_unavailable(handler, exc)
 
+    if parsed.path in ("/uwi", "/uwi/", "/uwi.html"):
+        uwi_path = (Path(__file__).parent.parent / "static" / "uwi.html").resolve()
+        try:
+            handler._frame_same_origin_preset = True
+            content = uwi_path.read_text(encoding="utf-8")
+            return t(handler, content, content_type="text/html; charset=utf-8")
+        except Exception as exc:
+            return _serve_shell_unavailable(handler, exc)
+
     if parsed.path == "/share" or parsed.path.startswith("/share/"):
         share_path = (Path(__file__).parent.parent / "static" / "share.html").resolve()
         # Same contract as the app shell: the share page renders with renderMd(),
@@ -17402,6 +17411,72 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path == "/api/assimilis/agent-reach/browser":
         from api import agent_reach_api
         return j(handler, agent_reach_api.browser_status())
+
+    if parsed.path in ("/api/assimilis/uwi/overview", "/assimilis/api/assimilis/uwi/overview"):
+        from api import uwi_academic_api
+        return j(handler, uwi_academic_api.get_overview())
+    if parsed.path in ("/api/assimilis/uwi/courses", "/assimilis/api/assimilis/uwi/courses"):
+        from api import uwi_academic_api
+        return j(handler, uwi_academic_api.get_courses())
+    if parsed.path in ("/api/assimilis/uwi/deadlines", "/assimilis/api/assimilis/uwi/deadlines"):
+        from api import uwi_academic_api
+        return j(handler, uwi_academic_api.get_deadlines())
+    if parsed.path in ("/api/assimilis/uwi/timetable", "/assimilis/api/assimilis/uwi/timetable"):
+        from api import uwi_academic_api
+        return j(handler, uwi_academic_api.get_timetable())
+    if parsed.path in ("/api/assimilis/uwi/materials", "/assimilis/api/assimilis/uwi/materials"):
+        from api import uwi_academic_api
+        return j(handler, uwi_academic_api.get_materials())
+    if parsed.path in ("/api/assimilis/uwi/announcements", "/assimilis/api/assimilis/uwi/announcements"):
+        from api import uwi_academic_api
+        return j(handler, uwi_academic_api.get_announcements())
+    if parsed.path in ("/api/assimilis/uwi/briefing", "/assimilis/api/assimilis/uwi/briefing"):
+        from api import uwi_academic_api
+        return j(handler, uwi_academic_api.get_briefing())
+    if parsed.path in ("/api/assimilis/uwi/course-detail", "/assimilis/api/assimilis/uwi/course-detail"):
+        import urllib.parse
+        from api import uwi_academic_api
+        qs = urllib.parse.parse_qs(parsed.query)
+        course_ref = qs.get("course", [None])[0] or qs.get("id", [None])[0] or "COMP2201"
+        return j(handler, uwi_academic_api.get_course_detail(course_ref))
+    if parsed.path in ("/api/assimilis/uwi/exams", "/assimilis/api/assimilis/uwi/exams"):
+        from api import uwi_academic_api
+        return j(handler, uwi_academic_api.get_exams())
+    if parsed.path in ("/api/assimilis/uwi/meeting-links", "/assimilis/api/assimilis/uwi/meeting-links"):
+        from api import uwi_academic_api
+        return j(handler, uwi_academic_api.get_meeting_links())
+    if parsed.path in ("/api/assimilis/uwi/quizzes", "/assimilis/api/assimilis/uwi/quizzes"):
+        import urllib.parse
+        from api import uwi_academic_api
+        qs = urllib.parse.parse_qs(parsed.query)
+        course_code = qs.get("course", [None])[0] or qs.get("code", [None])[0]
+        return j(handler, uwi_academic_api.get_quizzes(course_code))
+    if parsed.path in ("/api/assimilis/uwi/material-file", "/assimilis/api/assimilis/uwi/material-file"):
+        import urllib.parse
+        from api import uwi_academic_api
+        qs = urllib.parse.parse_qs(parsed.query)
+        mid = qs.get("id", [None])[0]
+        return uwi_academic_api.serve_material_file(handler, mid)
+    if parsed.path in ("/api/assimilis/uwi/calendar", "/assimilis/api/assimilis/uwi/calendar"):
+        import urllib.parse
+        from api import uwi_academic_api
+        qs = urllib.parse.parse_qs(parsed.query)
+        month_raw = qs.get("month", [None])[0]
+        year = None
+        month = None
+        if month_raw and "-" in month_raw:
+            parts = month_raw.split("-")
+            try:
+                year, month = int(parts[0]), int(parts[1])
+            except ValueError:
+                pass
+        return j(handler, uwi_academic_api.get_calendar(year=year, month=month))
+    if parsed.path in ("/api/assimilis/uwi/chat-query", "/assimilis/api/assimilis/uwi/chat-query"):
+        import urllib.parse
+        from api import uwi_academic_api
+        qs = urllib.parse.parse_qs(parsed.query)
+        q = qs.get("q", [None])[0] or qs.get("query", ["today"])[0]
+        return j(handler, uwi_academic_api.get_chat_query(q))
 
     if parsed.path == "/api/assimilis/devices":
         return _handle_devices_get(handler)
@@ -19947,6 +20022,22 @@ def handle_post(handler, parsed) -> bool:
     if parsed.path == "/api/assimilis/agent-reach/manage":
         from api import agent_reach_api
         return j(handler, agent_reach_api.manage_channel(body))
+
+    if parsed.path in ("/api/assimilis/uwi/scan", "/assimilis/api/assimilis/uwi/scan"):
+        from api import uwi_academic_api
+        return j(handler, uwi_academic_api.post_scan(body))
+    if parsed.path in ("/api/assimilis/uwi/plan", "/assimilis/api/assimilis/uwi/plan"):
+        from api import uwi_academic_api
+        return j(handler, uwi_academic_api.post_plan(body))
+    if parsed.path in ("/api/assimilis/uwi/download-materials", "/assimilis/api/assimilis/uwi/download-materials"):
+        from api import uwi_academic_api
+        return j(handler, uwi_academic_api.post_download_materials(body))
+    if parsed.path in ("/api/assimilis/uwi/quiz/generate", "/assimilis/api/assimilis/uwi/quiz/generate"):
+        from api import uwi_academic_api
+        return j(handler, uwi_academic_api.post_generate_quiz(body))
+    if parsed.path in ("/api/assimilis/uwi/quiz/export-world", "/assimilis/api/assimilis/uwi/quiz/export-world"):
+        from api import uwi_academic_api
+        return j(handler, uwi_academic_api.post_quiz_export_world(body))
 
     if parsed.path == "/api/skills/delete":
         return _handle_skill_delete(handler, body)

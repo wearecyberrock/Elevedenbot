@@ -37,6 +37,10 @@ const COMMANDS=[
   {name:'reasoning', desc:t('cmd_reasoning'), fn:cmdReasoning, arg:'show|hide|none|minimal|low|medium|high|xhigh|max', subArgs:['show','hide','none','minimal','low','medium','high','xhigh','max'], noEcho:true},
   {name:'yolo', desc:t('cmd_yolo'), fn:cmdYolo, noEcho:true},
   {name:'branch', desc:t('cmd_branch'), fn:cmdBranch, arg:'[name]', noEcho:true},
+  {name:'uwi', desc:'UWI Mona Academic Intelligence Cockpit & Planner', fn:cmdUwi, noEcho:true},
+  {name:'class', desc:'Check today\'s scheduled UWI classes and venues', fn:cmdClassToday},
+  {name:'exam', desc:'Show UWI Mona Semester 1 final exam timetable', fn:cmdExams},
+  {name:'schedule', desc:'Display weekly course lecture & lab timetable', fn:cmdSchedule},
 ];
 
 const SLASH_SUBARG_SOURCES={
@@ -638,6 +642,52 @@ function cmdClear(){
   $('emptyState').style.display='';
   showToast(t('conversation_cleared'));
 }
+
+async function cmdUwi() {
+  if (window.AssimilisUwi && window.AssimilisUwi.open) {
+    window.AssimilisUwi.open();
+    showToast('Opened UWI Academic Intelligence Cockpit');
+  } else {
+    window.open('/uwi', '_blank');
+  }
+}
+
+async function cmdClassToday() {
+  try {
+    const res = await fetch('/api/assimilis/uwi/chat-query?q=class today');
+    const data = await res.json();
+    const text = data.answer || "No class schedule found.";
+    S.messages.push({ role: 'assistant', content: text });
+    renderMessages();
+  } catch (err) {
+    showToast('Failed to fetch class schedule: ' + err.message);
+  }
+}
+
+async function cmdExams() {
+  try {
+    const res = await fetch('/api/assimilis/uwi/chat-query?q=exam');
+    const data = await res.json();
+    const text = data.answer || "No final examination schedule found.";
+    S.messages.push({ role: 'assistant', content: text });
+    renderMessages();
+  } catch (err) {
+    showToast('Failed to fetch exam timetable: ' + err.message);
+  }
+}
+
+async function cmdSchedule() {
+  try {
+    const res = await fetch('/api/assimilis/uwi/chat-query?q=timetable');
+    const data = await res.json();
+    const text = data.answer || "No timetable schedule found.";
+    S.messages.push({ role: 'assistant', content: text });
+    renderMessages();
+  } catch (err) {
+    showToast('Failed to fetch timetable: ' + err.message);
+  }
+}
+
 
 // Find the best matching model <option> for a slash-command query.
 // Returns an exact id/label match if present, otherwise the shortest option

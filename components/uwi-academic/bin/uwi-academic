@@ -1,0 +1,3 @@
+#!/bin/bash
+export PYTHONPATH="/opt/assimilis/components/uwi-academic:${PYTHONPATH}"
+exec python3 -m uwi_academic.cli "$@"

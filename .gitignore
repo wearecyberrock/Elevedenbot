@@ -58,3 +58,8 @@
 **/graphify-out/cache/
 **/graphify-out/.graphify_*
 /graphify-out
+
+# UWI Academic Runtime & Storage Data
+/components/uwi-academic/data/storage/
+/components/uwi-academic/data/*.pdf
+/components/uwi-academic/data/quizzes/

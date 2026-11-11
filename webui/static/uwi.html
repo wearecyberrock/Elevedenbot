@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" class="dark" style="background:#07080f !important;background-color:#07080f !important;color:#f8fafc !important;min-height:100% !important;">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>UWI Mona Academic Intelligence — Shakir Russell</title>
+  <meta name="description" content="Academic Intelligence Cockpit for UWI Mona: Coursework deadlines, lecture timetable, materials vault & autonomous study planner.">
+  <link rel="icon" href="/assimilis/static/favicon.svg" type="image/svg+xml">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#07080f">
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+    :root, html, body {
+      background: #07080f !important;
+      background-color: #07080f !important;
+      color: #f8fafc !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      min-height: 100vh !important;
+      --bg: #07080f !important;
+      --sidebar: #07080f !important;
+      --surface: #0c0f1e !important;
+      --surface-subtle: #0c0f1e !important;
+    }
+  </style>
+  <link rel="stylesheet" href="/assimilis/static/assimilis-uwi.css?v=20261110-uwi-v8">
+</head>
+<body class="as-uwi-body-standalone">
+  <div id="uwiWebsiteRoot" class="as-uwi-website"></div>
+
+  <script src="/assimilis/static/assimilis-uwi.js?v=20261110-uwi-v8"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.AssimilisUwi && window.AssimilisUwi.mount) {
+        window.AssimilisUwi.mount(document.getElementById('uwiWebsiteRoot'), { standalone: true });
+      }
+    });
+  </script>
+</body>
+</html>

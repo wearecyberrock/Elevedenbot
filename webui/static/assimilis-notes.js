@@ -7617,6 +7617,14 @@
           <div><strong>Rename Current Canvas</strong><span class="sub">Change name of "${escHtml(curName)}"</span></div>
         </button>
         <hr>
+        <button onclick="AssimilisWorld.loadUwiAcademicCanvas('COMP2201')">
+          <span class="ico">🎓</span>
+          <div><strong style="color:#00f0ff">UWI Mona Academic Hub (COMP2201)</strong><span class="sub">Course Dossier + Flashcards + PPU Evaluator Canvas</span></div>
+        </button>
+        <button onclick="AssimilisWorld.loadComp2201Assignment2Canvas()">
+          <span class="ico">📐</span>
+          <div><strong style="color:#f59e0b">COMP2201 Assignment 2 (15 Questions + PPU Engine)</strong><span class="sub">Full 15-Question Topology, Math Notes &amp; PPU Solvers</span></div>
+        </button>
         <button onclick="AssimilisWorld.loadBurmonteDerivPreset()">
           <span class="ico">🚀</span>
           <div><strong style="color:var(--accent)">Burmonte x Deriv Ad Pipeline</strong><span class="sub">10 Image Ads + PPU Transformer + Fan-Out Demux</span></div>
@@ -7628,6 +7636,177 @@
           <div><strong style="color:var(--accent2)">Delete Canvas "${escHtml(curName)}"</strong><span class="sub">Permanently delete current canvas</span></div>
         </button>` : ''}
       `);
+    },
+    async loadUwiAcademicCanvas(courseCode = 'COMP2201', quizId = null) {
+      closeMenus();
+      const code = String(courseCode || 'COMP2201').toUpperCase();
+      const canvasName = `🎓 UWI Mona — ${code} Study Hub`;
+      const list = getCanvasesList();
+      let target = list.find((c) => c.name.toLowerCase() === canvasName.toLowerCase());
+      if (!target) {
+        const newId = 'canvas_uwi_' + Date.now().toString(36);
+        target = {
+          id: newId,
+          name: canvasName,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          objectCount: 16
+        };
+        list.push(target);
+        saveCanvasesList(list);
+      }
+      activeCanvasId = target.id;
+      try { localStorage.setItem(ACTIVE_CANVAS_ID_KEY, activeCanvasId); } catch (_) {}
+
+      // If specific quizId provided, export directly
+      if (quizId) {
+        try {
+          const res = await fetch('/api/assimilis/uwi/quiz/export-world', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ quiz_id: quizId })
+          });
+          const exp = await res.json();
+          if (exp && exp.status === 'ok' && exp.topology && exp.topology.objects) {
+            state = createEmptyWorldState(canvasName);
+            state.worldName = canvasName;
+            state.objects = exp.topology.objects;
+            state.wires = exp.topology.wires || [];
+            saveWorld(true);
+            renderAllObjects();
+            renderInk();
+            applyWorldTransform();
+            updateCanvasSwitcherUi();
+            this.fitWorld();
+            toast(`🎓 UWI Mona ${code} (Quiz #${quizId}) Loaded in Object World!`);
+            return;
+          }
+        } catch (_) {}
+      }
+
+      // Try fetching active generated quiz for this course from API
+      let quizData = null;
+      try {
+        const res = await fetch(`/api/assimilis/uwi/quizzes?course=${encodeURIComponent(code)}`);
+        const d = await res.json();
+        if (d && d.quizzes && d.quizzes.length) quizData = d.quizzes[0];
+      } catch (_) {}
+
+      // If no quiz, generate one
+      if (!quizData) {
+        try {
+          const res = await fetch('/api/assimilis/uwi/quiz/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ course_code: code, num_questions: 10 })
+          });
+          const d = await res.json();
+          if (d && d.quiz) quizData = d.quiz;
+        } catch (_) {}
+      }
+
+      // If we have a quiz, export directly to world topology
+      if (quizData && quizData.quiz_id) {
+        try {
+          const res = await fetch('/api/assimilis/uwi/quiz/export-world', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ quiz_id: quizData.quiz_id })
+          });
+          const exp = await res.json();
+          if (exp && exp.status === 'ok' && exp.topology && exp.topology.objects) {
+            state = createEmptyWorldState(canvasName);
+            state.worldName = canvasName;
+            state.objects = exp.topology.objects;
+            state.wires = exp.topology.wires || [];
+            saveWorld(true);
+            renderAllObjects();
+            renderInk();
+            applyWorldTransform();
+            updateCanvasSwitcherUi();
+            this.fitWorld();
+            toast(`🎓 UWI Mona ${code} Study Hub Loaded in Object World!`);
+            return;
+          }
+        } catch (_) {}
+      }
+
+      // Fallback local template if API call fails
+      const dossierNote = createObjectData('note', 100, 100, {
+        title: `${code} Course Dossier & Syllabus`,
+        pageTitle: `${code} Overview`,
+        content: `<h3>🎓 UWI Mona — ${code} Intelligence</h3>
+<p><strong>Faculty:</strong> Faculty of Science & Technology</p>
+<p><strong>Campus:</strong> Mona, Kingston, Jamaica</p>
+<p><strong>Status:</strong> Active Enrolled Course · Semester 1</p>
+<hr>
+<h4>Key Resources:</h4>
+<ul>
+  <li>Mona VLE: <a href="https://vle.mona.uwi.edu" target="_blank">vle.mona.uwi.edu</a></li>
+  <li>Official Final Exam Timetable: December 2026</li>
+</ul>`
+      });
+
+      const ppuEval = createObjectData('ppu', 620, 100, {
+        title: 'PPU Study Mastery Processor',
+        opcode: 'EVALUATE',
+        aluMode: 'gate',
+        ir: `Process active recall flashcards for ${code}`,
+        registers: {
+          r0: `${code} Study Session`,
+          r1: '10 Cards Loaded',
+          r2: 'Threshold: 85%',
+          r3: 'Target: EXAM_MASTERY'
+        }
+      });
+
+      const frameObj = createObjectData('frame', 60, 40, {
+        title: `🎓 UWI Mona — ${code} Study Hub`,
+        color: '#19d3f2',
+        w: 1600,
+        h: 900,
+        memberIds: [dossierNote.id, ppuEval.id]
+      });
+
+      state = createEmptyWorldState(canvasName);
+      state.worldName = canvasName;
+      state.objects = [frameObj, dossierNote, ppuEval];
+      state.wires = [
+        { id: uid('wire'), from: dossierNote.id, to: ppuEval.id, fromPort: 'out', toPort: 'r0' }
+      ];
+
+      saveWorld(true);
+      renderAllObjects();
+      renderInk();
+      applyWorldTransform();
+      updateCanvasSwitcherUi();
+      this.fitWorld();
+      toast(`🎓 UWI Mona ${code} Study Hub Loaded!`);
+    },
+    async loadComp2201Assignment2Canvas() {
+      closeMenus();
+      const canvasName = '🎓 COMP2201 Assignment 2 (15 Questions + PPU Engine)';
+      try {
+        const res = await fetch('uwi-comp2201-assignment2.json?v=' + Date.now());
+        const d = await res.json();
+        if (d && d.objects) {
+          state = createEmptyWorldState(canvasName);
+          state.worldName = canvasName;
+          state.objects = d.objects;
+          state.wires = d.wires || [];
+          saveWorld(true);
+          renderAllObjects();
+          renderInk();
+          applyWorldTransform();
+          updateCanvasSwitcherUi();
+          this.fitWorld();
+          toast('🎓 COMP2201 Assignment 2 Canvas & PPU Solvers Loaded!');
+          return;
+        }
+      } catch (e) {
+        console.error('Failed to load COMP2201 Assignment 2 canvas', e);
+      }
+      toast('Failed to load Assignment 2 canvas topology.');
     },
     loadBurmonteDerivPreset() {
       closeMenus();
@@ -8067,6 +8246,17 @@
       renderInk();
       updateCanvasSwitcherUi();
       bindCanvasInteractions();
+      try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const template = urlParams.get('template');
+        const course = urlParams.get('course');
+        const quizId = urlParams.get('quiz_id') || urlParams.get('quiz');
+        if (template === 'uwi' || template === 'uwi-academic' || course || quizId) {
+          setTimeout(() => {
+            AssimilisWorld.loadUwiAcademicCanvas(course || 'COMP2201', quizId);
+          }, 150);
+        }
+      } catch (_) {}
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         window.addEventListener('click', (e) => {
           if (!e.target.closest('.aw-menu') && !e.target.closest('#spawnMenuBtn') && !e.target.closest('#worldMenuBtn')) {

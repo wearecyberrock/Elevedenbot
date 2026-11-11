@@ -1571,6 +1571,13 @@ def _webui_ephemeral_system_prompt(
     delivery_prompt = _webui_delivery_context_prompt(config_data)
     if delivery_prompt:
         parts.append(delivery_prompt)
+    try:
+        from api import uwi_academic_api
+        academic_prompt = uwi_academic_api.get_chat_system_context()
+        if academic_prompt:
+            parts.append(academic_prompt)
+    except Exception:
+        pass
     # Last on purpose (#8148): the only per-session text in this prompt.
     session_id_prompt = _webui_session_id_prompt(surface_context, config_data)
     if session_id_prompt:
