@@ -36,7 +36,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.14.2-design">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.14.3-design">
 </head>
 <body>
   <!-- Top Header Bar -->
@@ -98,7 +98,7 @@
 
     <!-- Empty World Prompt -->
     <div class="aw-empty" id="worldEmptyState">
-      <img class="aw-empty-mascot" src="brand/assimilis-mascot-animated.svg" width="112" height="112" alt="">
+      <img class="aw-empty-logo" src="brand/assimilis-logo-animated.svg" width="88" height="88" alt="">
       <h2>An empty world</h2>
       <p>Add objects and wire their ports together. Each object is a tool: an AI Brain, a PPU, code, a note, an API call, a circuit.</p>
       <div class="aw-empty-actions">
@@ -129,6 +129,12 @@
     <button class="aw-btn primary" onclick="AssimilisWorld.toggleInkMode(false)">Done</button>
   </div>
 
+  <!-- Mascot: a small on-screen companion. Thinks while an AI Brain works. -->
+  <div class="aw-pet hidden" id="worldPet">
+    <button class="aw-pet-body" type="button" onclick="AssimilisWorld.petMascot()" title="Hello" aria-label="Assimilis mascot"><img id="worldPetImg" src="brand/assimilis-mascot-animated.svg" width="76" height="76" alt="" draggable="false"></button>
+    <button class="aw-pet-close" type="button" onclick="AssimilisWorld.setMascotVisible(false)" title="Hide mascot (World menu shows it again)" aria-label="Hide mascot">&times;</button>
+  </div>
+
   <!-- Zoom & Fit HUD -->
   <div class="aw-hud">
     <button onclick="AssimilisWorld.zoomBy(-0.15)" title="Zoom out" aria-label="Zoom out"><span data-ic="minus"></span></button>
@@ -157,6 +163,6 @@
       });
     }
   </script>
-  <script src="assimilis-notes.js?v=0.14.2-design"></script>
+  <script src="assimilis-notes.js?v=0.14.3-design"></script>
 </body>
 </html>

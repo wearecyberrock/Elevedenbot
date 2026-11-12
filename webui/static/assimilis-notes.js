@@ -124,6 +124,26 @@
     });
   }
 
+  // --------------------------------------------------------------------------
+  // Mascot overlay: decorative only. Hidden state is a per-viewer preference.
+  // --------------------------------------------------------------------------
+  const MASCOT_PREF_KEY = 'assimilis-world-mascot';
+  function mascotPreferred() {
+    try { return localStorage.getItem(MASCOT_PREF_KEY) !== 'off'; } catch (_) { return true; }
+  }
+  function applyMascotVisibility() {
+    const pet = typeof document !== 'undefined' ? document.getElementById('worldPet') : null;
+    if (pet) pet.classList.toggle('hidden', !mascotPreferred());
+  }
+  // Called whenever an AI Brain starts or stops working.
+  function updateMascotMood() {
+    const img = typeof document !== 'undefined' ? document.getElementById('worldPetImg') : null;
+    if (!img) return;
+    const busy = state.objects.some((o) => o && o.type === 'ai' && o.busy);
+    const want = busy ? 'brand/assimilis-mascot-thinking.svg' : 'brand/assimilis-mascot-animated.svg';
+    if (img.getAttribute('src') !== want) img.setAttribute('src', want);
+  }
+
   const DEFAULT_GROUPS = [
     { id: 'grp-ai',           name: 'AI Brains',          color: '#9d8ec7', open: true },
     { id: 'grp-ppu',          name: 'PPU Micro-Chips',    color: '#b98aa2', open: true },
@@ -2062,7 +2082,7 @@
     aiObj.messages.push({ role: 'user', content: userText, ts: Date.now() });
     const assistantMsg = { role: 'assistant', content: '', tools: [], streaming: true, ts: Date.now() };
     aiObj.messages.push(assistantMsg);
-    aiObj.busy = true;
+    aiObj.busy = true; updateMascotMood();
     aiObj.pendingApproval = null;
     updateAiBrainDom(aiObj);
     saveWorld();
@@ -2100,7 +2120,7 @@
         }
       }
       assistantMsg.streaming = false;
-      aiObj.busy = false;
+      aiObj.busy = false; updateMascotMood();
       updateAiBrainDom(aiObj);
       saveWorld();
     }
@@ -2120,7 +2140,7 @@
       if (settled) return;
       settled = true;
       assistantMsg.streaming = false;
-      aiObj.busy = false;
+      aiObj.busy = false; updateMascotMood();
       aiObj.pendingApproval = null;
       activeStreams.delete(aiObj.id);
       try { source.close(); } catch (_) {}
@@ -2237,13 +2257,13 @@
       activeStreams.delete(objId);
     }
     if (aiObj && aiObj.type === 'ai' && Array.isArray(aiObj.messages)) {
-      aiObj.busy = false;
+      aiObj.busy = false; updateMascotMood();
       const last = aiObj.messages[aiObj.messages.length - 1];
       if (last && last.streaming) last.streaming = false;
       updateAiBrainDom(aiObj);
       saveWorld();
     } else if (aiObj && aiObj.type === 'code') {
-      aiObj.busy = false;
+      aiObj.busy = false; updateMascotMood();
       if (aiObj.compileStatus === 'running') aiObj.compileStatus = 'idle';
       updateAsciDom(aiObj);
       saveWorld();
@@ -5451,7 +5471,7 @@
           }
           const body = m.content
             ? renderSimpleMarkdown(m.content)
-            : (m.streaming ? '<span class="ai-thinking"><img src="brand/assimilis-mascot-thinking.svg" width="28" height="28" alt=""><span class="o-muted">Thinking…</span></span>' : '<span class="o-muted">(no text)</span>');
+            : (m.streaming ? '<span class="ai-thinking"><img src="brand/assimilis-logo-thinking.svg" width="22" height="22" alt=""><span class="o-muted">Thinking…</span></span>' : '<span class="o-muted">(no text)</span>');
           html.push(`
             <div class="ai-msg assistant ${m.error ? 'error' : ''} ${m.streaming ? 'ai-typing' : ''}">
               ${body}
@@ -6893,6 +6913,10 @@
           <span class="ico">${svgIcon('palette', 16)}</span>
           <div><strong>Cycle Color Skin (${escHtml(curSkin)})</strong><span class="sub">Default · Poseidon · Catppuccin · Graphite · Codex · Terracotta · Neon</span></div>
         </button>
+        <button onclick="AssimilisWorld.setMascotVisible(${mascotPreferred() ? 'false' : 'true'})">
+          <span class="ico">${svgIcon('spark', 16)}</span>
+          <div><strong>${mascotPreferred() ? 'Hide' : 'Show'} mascot</strong><span class="sub">The little companion in the corner</span></div>
+        </button>
         <hr>
         <button onclick="AssimilisWorld.exportTopology('python')">
           <span class="ico">${svgIcon('code', 16)}</span>
@@ -6962,6 +6986,22 @@
       updateUndoRedoUI();
       saveWorld();
       return obj;
+    },
+
+    setMascotVisible(on) {
+      try { localStorage.setItem(MASCOT_PREF_KEY, on ? 'on' : 'off'); } catch (_) {}
+      closeMenus();
+      applyMascotVisibility();
+      if (on) updateMascotMood();
+    },
+
+    petMascot() {
+      const pet = document.getElementById('worldPet');
+      if (!pet) return;
+      pet.classList.remove('hop');
+      void pet.offsetWidth;
+      pet.classList.add('hop');
+      setTimeout(() => pet.classList.remove('hop'), 700);
     },
 
     focusObject(objId) {
@@ -8408,6 +8448,7 @@
   // ==========================================================================
   function boot() {
     hydrateIcons();
+    applyMascotVisibility();
     backupAndWipeLegacyIfNeeded();
     // Pre-warm CSRF token from same-origin Assimilis WebUI session
     ensureCsrfToken(false).catch(() => {});
