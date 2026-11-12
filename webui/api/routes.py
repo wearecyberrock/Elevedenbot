@@ -35730,6 +35730,18 @@ def _handle_mcp_execute(handler, body):
             ])
         matched = next((name for name in candidate_names if name in registered_names), None)
         if matched:
+            from api import canvas_tools
+
+            refused = canvas_tools.refusal(matched, registry.get_toolset_for_tool(matched))
+            if refused:
+                return j(handler, {
+                    "status": "error",
+                    "error": refused,
+                    "elapsed_ms": round((time.time() - t0) * 1000, 1),
+                    "server": server,
+                    "tool": matched,
+                    "dispatched_by": "refused",
+                })
             result = registry.dispatch(matched, arguments)
             dt = round((time.time() - t0) * 1000, 1)
             return j(handler, {
