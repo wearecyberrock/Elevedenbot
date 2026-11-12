@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import assimilis_memory
 from assimilis_memory import WorkspaceMemory
@@ -29,6 +30,9 @@ def full(block):
 
 class MemoryLanguageTests(unittest.TestCase):
     def setUp(self):
+        patcher = patch.object(assimilis_memory.GraphifyMemoryAdapter, 'is_indexed', return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.memory = WorkspaceMemory(Path(self.tmp.name) / 'memory')
 
@@ -85,6 +89,9 @@ class MeaningIndexWhyTests(unittest.TestCase):
     """Recall by meaning, the headline index, reasons (why:) and replace-or-keep-both."""
 
     def setUp(self):
+        patcher = patch.object(assimilis_memory.GraphifyMemoryAdapter, 'is_indexed', return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.memory = WorkspaceMemory(Path(self.tmp.name) / 'memory', meaning=FakeMeaning())
 
