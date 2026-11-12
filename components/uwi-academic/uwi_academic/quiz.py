@@ -19,9 +19,10 @@ from .db import AcademicDatabase
 
 logger = logging.getLogger("uwi_academic.quiz")
 
-STORAGE_ROOT = Path("/opt/assimilis/components/uwi-academic/data/storage")
-QUIZZES_DIR = Path("/opt/assimilis/components/uwi-academic/data/quizzes")
-QUIZZES_DIR.mkdir(parents=True, exist_ok=True)
+from . import paths
+
+STORAGE_ROOT = paths.storage_root()
+QUIZZES_DIR = paths.quizzes_dir()
 
 COURSE_CODE_MAP = {
     "COMP2130": "COMP2130_Systems_Programming",
@@ -849,6 +850,7 @@ class AcademicQuizGenerator:
         self.db = db or AcademicDatabase()
         self.storage_root = STORAGE_ROOT
         self.quizzes_dir = QUIZZES_DIR
+        self.quizzes_dir.mkdir(parents=True, exist_ok=True)
 
     def list_saved_quizzes(self, course_code: Optional[str] = None) -> List[Dict[str, Any]]:
         quizzes = []

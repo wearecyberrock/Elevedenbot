@@ -1,3 +1,5 @@
 #!/bin/bash
-export PYTHONPATH="/opt/assimilis/components/uwi-academic:${PYTHONPATH}"
+# Run the UWI Academic CLI from whichever checkout this script is in.
+HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+export PYTHONPATH="${HERE}${PYTHONPATH:+:${PYTHONPATH}}"
 exec python3 -m uwi_academic.cli "$@"

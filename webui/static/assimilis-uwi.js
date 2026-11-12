@@ -115,6 +115,20 @@
     return timeStr;
   }
 
+  // Everything shown here comes from the university VLE, so it is untrusted:
+  // escape it before it goes into HTML, and allow only http(s) or same-site links.
+  function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (ch) => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+    ));
+  }
+
+  function safeUrl(value) {
+    const s = String(value || '').trim();
+    if (/^https?:\/\//i.test(s) || /^\/(?!\/)/.test(s)) return esc(s);
+    return '#';
+  }
+
   function cleanHtml(str) {
     if (!str) return '';
     return str.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -188,13 +202,13 @@
     statsGrid.innerHTML = `
       <div class="as-uwi-stat-card">
         <span class="as-uwi-stat-label">Enrolled Courses <span>${ICONS.book}</span></span>
-        <span class="as-uwi-stat-val">${stats.courses_count || 5}</span>
+        <span class="as-uwi-stat-val">${esc(stats.courses_count || 0)}</span>
         <span class="as-uwi-stat-sub">Semester 1 (B.Sc. Computer Science)</span>
       </div>
       <div class="as-uwi-stat-card">
         <span class="as-uwi-stat-label">Upcoming Deadlines <span>${ICONS.clock}</span></span>
-        <span class="as-uwi-stat-val" style="color:var(--uwi-crimson)">${today.urgent_deadlines?.length || 0}</span>
-        <span class="as-uwi-stat-sub">${stats.unsubmitted_count || 0} total unsubmitted</span>
+        <span class="as-uwi-stat-val" style="color:var(--uwi-crimson)">${esc(today.urgent_deadlines?.length || 0)}</span>
+        <span class="as-uwi-stat-sub">${esc(stats.unsubmitted_count || 0)} total unsubmitted</span>
       </div>
       <div class="as-uwi-stat-card">
         <span class="as-uwi-stat-label">Today's Classes <span>${ICONS.calendar}</span></span>
@@ -203,7 +217,7 @@
       </div>
       <div class="as-uwi-stat-card">
         <span class="as-uwi-stat-label">Course Notes Vault <span>${ICONS.folder}</span></span>
-        <span class="as-uwi-stat-val" style="color:var(--uwi-emerald)">${stats.downloaded_materials_count || 77}</span>
+        <span class="as-uwi-stat-val" style="color:var(--uwi-emerald)">${esc(stats.downloaded_materials_count || 0)}</span>
         <span class="as-uwi-stat-sub">Saved offline in UWI vault</span>
       </div>
     `;
@@ -216,8 +230,8 @@
       callout.className = 'as-uwi-hero-callout';
       callout.innerHTML = `
         <div class="as-uwi-hero-info">
-          <h3><span>${ICONS.mapPin} Next Class Today (${today.day || 'Today'}):</span> <span style="color:var(--uwi-gold)">${nextClass.title}</span></h3>
-          <p>Time: <strong>${formatTime12(nextClass.start_time)} – ${formatTime12(nextClass.end_time)}</strong> &nbsp;|&nbsp; Venue: <code style="color:var(--uwi-cyan);font-weight:bold">${nextClass.location || 'Mona Campus'}</code></p>
+          <h3><span>${ICONS.mapPin} Next Class Today (${esc(today.day || 'Today')}):</span> <span style="color:var(--uwi-gold)">${esc(nextClass.title)}</span></h3>
+          <p>Time: <strong>${esc(formatTime12(nextClass.start_time))} – ${esc(formatTime12(nextClass.end_time))}</strong> &nbsp;|&nbsp; Venue: <code style="color:var(--uwi-cyan);font-weight:bold">${esc(nextClass.location || 'Mona Campus')}</code></p>
         </div>
         <div>
           <span class="as-uwi-badge" style="background:var(--uwi-crimson);color:#fff;border-color:var(--uwi-crimson);font-size:12px;padding:6px 12px">Today's Session</span>
@@ -365,7 +379,7 @@
 
     const leftTitle = document.createElement('div');
     leftTitle.className = 'as-uwi-sec-title';
-    leftTitle.innerHTML = `<span>${ICONS.calendar} Today's Mona Schedule (${today.day || 'TUE'})</span> <span class="as-uwi-badge">${todayClasses.length} Scheduled</span>`;
+    leftTitle.innerHTML = `<span>${ICONS.calendar} Today's Mona Schedule (${esc(today.day || 'TUE')})</span> <span class="as-uwi-badge">${todayClasses.length} Scheduled</span>`;
     leftCol.appendChild(leftTitle);
 
     const classList = document.createElement('div');
@@ -380,11 +394,11 @@
         item.className = `as-uwi-class-card ${etype}`;
         item.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center">
-            <span class="as-uwi-class-time">${formatTime12(c.start_time)} – ${formatTime12(c.end_time)}</span>
-            <span class="as-uwi-badge" style="font-size:10px">${c.event_type}</span>
+            <span class="as-uwi-class-time">${esc(formatTime12(c.start_time))} – ${esc(formatTime12(c.end_time))}</span>
+            <span class="as-uwi-badge" style="font-size:10px">${esc(c.event_type)}</span>
           </div>
-          <div class="as-uwi-class-title">${c.title}</div>
-          <div class="as-uwi-class-loc">${ICONS.mapPin} ${c.location || 'Campus Venue'}</div>
+          <div class="as-uwi-class-title">${esc(c.title)}</div>
+          <div class="as-uwi-class-loc">${ICONS.mapPin} ${esc(c.location || 'Campus Venue')}</div>
         `;
         classList.appendChild(item);
       }
@@ -416,14 +430,14 @@
         card.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:flex-start">
             <div>
-              <span class="as-uwi-meeting-platform">${m.platform}</span>
-              <div style="font-weight:600;font-size:13px;margin-top:4px">${formatCourseTitle(m.course_code)}</div>
-              <div style="font-size:12px;color:var(--uwi-muted)">${m.title}</div>
+              <span class="as-uwi-meeting-platform">${esc(m.platform)}</span>
+              <div style="font-weight:600;font-size:13px;margin-top:4px">${esc(formatCourseTitle(m.course_code))}</div>
+              <div style="font-size:12px;color:var(--uwi-muted)">${esc(m.title)}</div>
             </div>
-            <a href="${m.url}" target="_blank" rel="noopener" class="as-uwi-btn as-uwi-btn-primary" style="padding:4px 10px;font-size:11px">Join ↗</a>
+            <a href="${safeUrl(m.url)}" target="_blank" rel="noopener" class="as-uwi-btn as-uwi-btn-primary" style="padding:4px 10px;font-size:11px">Join ↗</a>
           </div>
-          ${m.schedule_note ? `<div style="font-size:11px;color:var(--uwi-dim);margin-top:6px">${ICONS.clock} ${m.schedule_note}</div>` : ''}
-          ${m.passcode ? `<div style="font-size:11px;color:var(--uwi-gold);font-family:var(--uwi-mono);margin-top:2px">Passcode: <code>${m.passcode}</code></div>` : ''}
+          ${m.schedule_note ? `<div style="font-size:11px;color:var(--uwi-dim);margin-top:6px">${ICONS.clock} ${esc(m.schedule_note)}</div>` : ''}
+          ${m.passcode ? `<div style="font-size:11px;color:var(--uwi-gold);font-family:var(--uwi-mono);margin-top:2px">Passcode: <code>${esc(m.passcode)}</code></div>` : ''}
         `;
         meetGrid.appendChild(card);
       }
@@ -450,12 +464,12 @@
       <div class="as-uwi-exam-grid">
         ${exams.map(ex => `
           <div class="as-uwi-exam-card">
-            <div class="as-uwi-exam-code">${ex.course_code}</div>
-            <div class="as-uwi-exam-title">${ex.course_title}</div>
-            <div class="as-uwi-exam-date">${ICONS.calendar} ${ex.exam_date}</div>
-            <div class="as-uwi-exam-time">${ICONS.clock} ${ex.exam_time}</div>
-            <div class="as-uwi-exam-venue">${ICONS.mapPin} ${ex.venue}</div>
-            ${ex.days_remaining !== null && ex.days_remaining !== undefined ? `<div class="as-uwi-exam-countdown">${ex.days_remaining} Days Remaining</div>` : ''}
+            <div class="as-uwi-exam-code">${esc(ex.course_code)}</div>
+            <div class="as-uwi-exam-title">${esc(ex.course_title)}</div>
+            <div class="as-uwi-exam-date">${ICONS.calendar} ${esc(ex.exam_date)}</div>
+            <div class="as-uwi-exam-time">${ICONS.clock} ${esc(ex.exam_time)}</div>
+            <div class="as-uwi-exam-venue">${ICONS.mapPin} ${esc(ex.venue)}</div>
+            ${ex.days_remaining !== null && ex.days_remaining !== undefined ? `<div class="as-uwi-exam-countdown">${esc(ex.days_remaining)} Days Remaining</div>` : ''}
           </div>
         `).join('')}
       </div>
@@ -609,16 +623,16 @@
         const typeBadge = a.mod_type === 'quiz' ? '📝 Quiz' : (a.mod_type === 'assign' ? '📄 Assignment' : a.mod_type);
 
         tr.innerHTML = `
-          <td><strong style="color:var(--uwi-gold)">${formatCourseTitle(a.course_shortname)}</strong></td>
+          <td><strong style="color:var(--uwi-gold)">${esc(formatCourseTitle(a.course_shortname))}</strong></td>
           <td>
-            <div style="font-weight:600">${a.title}</div>
-            ${a.section_name ? `<div style="font-size:11px;color:var(--uwi-dim)">${a.section_name}</div>` : ''}
+            <div style="font-weight:600">${esc(a.title)}</div>
+            ${a.section_name ? `<div style="font-size:11px;color:var(--uwi-dim)">${esc(a.section_name)}</div>` : ''}
           </td>
-          <td><span class="as-uwi-badge" style="font-size:10px">${typeBadge}</span></td>
-          <td><span style="font-size:12px;font-family:var(--uwi-mono)">${dueText}</span></td>
+          <td><span class="as-uwi-badge" style="font-size:10px">${esc(typeBadge)}</span></td>
+          <td><span style="font-size:12px;font-family:var(--uwi-mono)">${esc(dueText)}</span></td>
           <td>${statusBadge}</td>
           <td>
-            <a href="${a.url}" target="_blank" rel="noopener" class="as-uwi-btn" style="padding:4px 8px;font-size:11px">Open VLE ↗</a>
+            <a href="${safeUrl(a.url)}" target="_blank" rel="noopener" class="as-uwi-btn" style="padding:4px 8px;font-size:11px">Open VLE ↗</a>
           </td>
         `;
         tbody.appendChild(tr);
@@ -752,22 +766,22 @@
 
         // Direct local file URL if downloaded, else VLE file URL
         const openUrl = isDownloaded
-          ? resolveApiUrl(`/api/assimilis/uwi/material-file?id=${m.id}`)
+          ? resolveApiUrl(`/api/assimilis/uwi/material-file?id=${encodeURIComponent(m.id)}`)
           : m.file_url;
 
         tr.innerHTML = `
-          <td><strong style="color:var(--uwi-cyan)">${formatCourseTitle(m.course_shortname)}</strong></td>
+          <td><strong style="color:var(--uwi-cyan)">${esc(formatCourseTitle(m.course_shortname))}</strong></td>
           <td>
-            <div style="font-weight:600">${cleanTitle}</div>
-            <div style="font-size:11px;color:var(--uwi-dim);font-family:var(--uwi-mono)">${m.title}</div>
+            <div style="font-weight:600">${esc(cleanTitle)}</div>
+            <div style="font-size:11px;color:var(--uwi-dim);font-family:var(--uwi-mono)">${esc(m.title)}</div>
           </td>
-          <td><span style="font-size:12px;color:var(--uwi-muted)">${m.section_name || 'General'}</span></td>
-          <td><span class="as-uwi-badge" style="font-size:10px;text-transform:uppercase">${m.file_type || m.mod_type || 'doc'}</span></td>
+          <td><span style="font-size:12px;color:var(--uwi-muted)">${esc(m.section_name || 'General')}</span></td>
+          <td><span class="as-uwi-badge" style="font-size:10px;text-transform:uppercase">${esc(m.file_type || m.mod_type || 'doc')}</span></td>
           <td><span style="font-size:11px;font-family:var(--uwi-mono)">${sizeKb}</span></td>
           <td>${statusBadge}</td>
           <td>
             <div style="display:flex;gap:6px">
-              <a href="${openUrl}" target="_blank" rel="noopener" class="as-uwi-btn ${isDownloaded ? 'as-uwi-btn-primary' : ''}" style="padding:4px 8px;font-size:11px">
+              <a href="${safeUrl(openUrl)}" target="_blank" rel="noopener" class="as-uwi-btn ${isDownloaded ? 'as-uwi-btn-primary' : ''}" style="padding:4px 8px;font-size:11px">
                 ${isDownloaded ? `${ICONS.doc} Open File` : `${ICONS.ext} VLE Link`}
               </a>
             </div>
@@ -796,7 +810,7 @@
         downloadBanner.innerHTML = `<span style="color:var(--uwi-emerald);font-weight:bold">✓</span> <span>Download process started in background. Notes will appear in the vault as they finish.</span>`;
         setTimeout(() => { downloadBanner.style.display = 'none'; }, 6000);
       } catch (e) {
-        downloadBanner.innerHTML = `<span style="color:var(--uwi-crimson);font-weight:bold">✕</span> <span>Download failed: ${cleanHtml(e.message)}</span>`;
+        downloadBanner.innerHTML = `<span style="color:var(--uwi-crimson);font-weight:bold">✕</span> <span>Download failed: ${esc(cleanHtml(e.message))}</span>`;
       }
     });
 
@@ -819,14 +833,14 @@
     const dayClasses = dayData.classes || [];
     const dayDeadlines = dayData.deadlines || [];
     const dayExams = dayData.exams || [];
-    const dateFormatted = `${dayData.day_name}, ${dayData.date}`;
+    const dateFormatted = `${esc(dayData.day_name)}, ${esc(dayData.date)}`;
 
     dialog.innerHTML = `
       <div class="as-uwi-cal-detail-header">
         <div>
-          <h2 style="margin:0;font-size:18px;color:#fff">${dateFormatted}</h2>
+          <h2 style="margin:0;font-size:18px;color:#fff">${esc(dateFormatted)}</h2>
           <div style="font-size:12px;color:var(--uwi-cyan);margin-top:4px">
-            Academic Status: ${dayData.academic_week ? `Week ${dayData.academic_week}` : 'Recess / Examinations'} • ${dayClasses.length} Scheduled Class${dayClasses.length === 1 ? '' : 'es'} ${dayExams.length ? `• 🚨 ${dayExams.length} FINAL EXAM` : ''}
+            Academic Status: ${dayData.academic_week ? `Week ${esc(dayData.academic_week)}` : 'Recess / Examinations'} • ${dayClasses.length} Scheduled Class${dayClasses.length === 1 ? '' : 'es'} ${dayExams.length ? `• 🚨 ${dayExams.length} FINAL EXAM` : ''}
           </div>
         </div>
         <button type="button" class="as-uwi-close-btn" id="dayCloseBtn">✕</button>
@@ -848,15 +862,15 @@
         exBox.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center">
             <span style="font-weight:800;color:#ff2a5f;font-size:15px;letter-spacing:0.04em">🚨 OFFICIAL FINAL EXAMINATION</span>
-            <span class="as-uwi-badge" style="background:#ff2a5f;color:#fff;font-weight:700">${ex.time_slot || 'Official Time Slot'}</span>
+            <span class="as-uwi-badge" style="background:#ff2a5f;color:#fff;font-weight:700">${esc(ex.time_slot || 'Official Time Slot')}</span>
           </div>
-          <div style="font-size:16px;color:#fff;margin-top:8px;font-weight:700">${ex.course_code} — ${ex.course_name || ''}</div>
-          <div style="font-size:13px;color:#fecdd3;margin-top:6px">${ICONS.mapPin} Venue: <strong>${ex.venue || 'Mona Examination Center'}</strong></div>
+          <div style="font-size:16px;color:#fff;margin-top:8px;font-weight:700">${esc(ex.course_code)} — ${esc(ex.course_name || '')}</div>
+          <div style="font-size:13px;color:#fecdd3;margin-top:6px">${ICONS.mapPin} Venue: <strong>${esc(ex.venue || 'Mona Examination Center')}</strong></div>
           <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">
-            <button type="button" class="as-uwi-btn as-uwi-btn-primary" style="font-size:12px" id="exQuizBtn_${ex.course_code}">
+            <button type="button" class="as-uwi-btn as-uwi-btn-primary" style="font-size:12px" id="exQuizBtn_${esc(ex.course_code)}">
               🎯 Generate 100 Qs Master Exam Bank
             </button>
-            <a href="/assimilis/static/notes.html?template=uwi&course=${ex.course_code}" target="_blank" rel="noopener" class="as-uwi-btn" style="font-size:12px">
+            <a href="/assimilis/static/notes.html?template=uwi&course=${esc(ex.course_code)}" target="_blank" rel="noopener" class="as-uwi-btn" style="font-size:12px">
               🌐 Open Course Hub in Object World ↗
             </a>
           </div>
@@ -894,15 +908,15 @@
           <div style="display:flex;justify-content:space-between;align-items:flex-start">
             <div>
               <div style="display:flex;align-items:center;gap:8px">
-                <span class="as-uwi-badge" style="font-weight:700;color:var(--uwi-cyan);border-color:var(--uwi-cyan)">${ev.course_code}</span>
-                <span style="font-weight:700;font-size:14px;color:#fff">${ev.title}</span>
+                <span class="as-uwi-badge" style="font-weight:700;color:var(--uwi-cyan);border-color:var(--uwi-cyan)">${esc(ev.course_code)}</span>
+                <span style="font-weight:700;font-size:14px;color:#fff">${esc(ev.title)}</span>
               </div>
               <div style="font-size:12px;color:var(--uwi-muted);margin-top:4px">
-                ${ICONS.clock} <strong>${formatTime12(ev.start_time)} – ${formatTime12(ev.end_time)}</strong> •
-                ${ICONS.mapPin} ${venueInfo.name} <span style="color:var(--uwi-dim)">(${venueInfo.desc})</span>
+                ${ICONS.clock} <strong>${esc(formatTime12(ev.start_time))} – ${esc(formatTime12(ev.end_time))}</strong> •
+                ${ICONS.mapPin} ${esc(venueInfo.name)} <span style="color:var(--uwi-dim)">(${esc(venueInfo.desc)})</span>
               </div>
             </div>
-            <span class="as-uwi-badge">${ev.event_type}</span>
+            <span class="as-uwi-badge">${esc(ev.event_type)}</span>
           </div>
 
           <!-- TOPIC FOR THAT DAY -->
@@ -910,7 +924,7 @@
             <div style="font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:var(--uwi-cyan);margin-bottom:3px">
               📖 Syllabus Topic for Today:
             </div>
-            <div style="font-weight:600;font-size:13px;color:#fff">${cleanHtml(topic)}</div>
+            <div style="font-weight:600;font-size:13px;color:#fff">${esc(cleanHtml(topic))}</div>
           </div>
 
           <!-- RESOURCES NEEDED TO STUDY -->
@@ -923,7 +937,7 @@
                 <div class="as-uwi-cal-res-item">
                   <span style="display:inline-flex;align-items:center;gap:6px">
                     <span style="color:var(--uwi-gold)">📄</span>
-                    <span>${cleanHtml(res)}</span>
+                    <span>${esc(cleanHtml(res))}</span>
                   </span>
                   <a href="/uwi" target="_blank" class="as-uwi-btn" style="padding:2px 8px;font-size:11px">Vault ↗</a>
                 </div>
@@ -933,10 +947,10 @@
 
           <!-- ACTIONS: GENERATE QUIZ ON THIS TOPIC & OPEN IN OBJECT WORLD -->
           <div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap">
-            <button type="button" class="as-uwi-btn as-uwi-btn-primary" style="font-size:12px" id="dayGenQuizBtn_${ev.course_code}">
+            <button type="button" class="as-uwi-btn as-uwi-btn-primary" style="font-size:12px" id="dayGenQuizBtn_${esc(ev.course_code)}">
               🎯 Generate Quiz on this Topic
             </button>
-            <a href="/assimilis/static/notes.html?template=uwi&course=${ev.course_code}" target="_blank" rel="noopener" class="as-uwi-btn" style="font-size:12px">
+            <a href="/assimilis/static/notes.html?template=uwi&course=${esc(ev.course_code)}" target="_blank" rel="noopener" class="as-uwi-btn" style="font-size:12px">
               🌐 Open in Object World Canvas ↗
             </a>
           </div>
@@ -974,10 +988,10 @@
         item.style.alignItems = 'center';
         item.innerHTML = `
           <div>
-            <div style="font-weight:600;color:#fff">${cleanHtml(dl.title)}</div>
-            <div style="font-size:11px;color:var(--uwi-muted);margin-top:2px">Course: <strong>${dl.course_shortname}</strong> • Due: ${dl.due_date_str}</div>
+            <div style="font-weight:600;color:#fff">${esc(cleanHtml(dl.title))}</div>
+            <div style="font-size:11px;color:var(--uwi-muted);margin-top:2px">Course: <strong>${esc(dl.course_shortname)}</strong> • Due: ${esc(dl.due_date_str)}</div>
           </div>
-          <span class="as-uwi-badge" style="color:var(--uwi-gold)">${dl.submission_status || 'Pending'}</span>
+          <span class="as-uwi-badge" style="color:var(--uwi-gold)">${esc(dl.submission_status || 'Pending')}</span>
         `;
         body.appendChild(item);
       });
@@ -1120,12 +1134,12 @@
       mainCalContainer.innerHTML = `
         <div style="text-align:center;padding:50px">
           <div class="as-uwi-spinner" style="margin:0 auto 12px"></div>
-          <p style="color:var(--uwi-muted);font-size:13px">Loading Academic Calendar for ${state.calMonth}...</p>
+          <p style="color:var(--uwi-muted);font-size:13px">Loading Academic Calendar for ${esc(state.calMonth)}...</p>
         </div>
       `;
 
       try {
-        const calData = await apiFetch(`/api/assimilis/uwi/calendar?month=${state.calMonth}`);
+        const calData = await apiFetch(`/api/assimilis/uwi/calendar?month=${encodeURIComponent(state.calMonth)}`);
         const days = calData.days || [];
         const criteriaTokens = parseCriteria(state.globalSearchQuery);
 
@@ -1140,7 +1154,7 @@
         summaryBar.style.fontSize = '13px';
         summaryBar.style.color = 'var(--uwi-dim)';
         summaryBar.innerHTML = `
-          <span>Showing <strong>${calData.month_name} ${calData.year}</strong> (${days.length} days) • Click any day to see topics, resources & quizzes</span>
+          <span>Showing <strong>${esc(calData.month_name)} ${esc(calData.year)}</strong> (${days.length} days) • Click any day to see topics, resources & quizzes</span>
           <span style="display:flex;gap:12px;font-size:11px">
             <span style="display:inline-flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:2px;background:#38bdf8"></span> Lecture</span>
             <span style="display:inline-flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:2px;background:#34d399"></span> Tutorial</span>
@@ -1199,10 +1213,10 @@
           const cellTop = document.createElement('div');
           cellTop.className = 'as-uwi-cal-cell-top';
           cellTop.innerHTML = `
-            <span class="as-uwi-cal-date-num">${day.day}</span>
+            <span class="as-uwi-cal-date-num">${esc(day.day)}</span>
             <div style="display:flex;gap:4px;align-items:center">
               ${day.is_today ? '<span class="as-uwi-cal-today-pill">TODAY</span>' : ''}
-              ${day.academic_week ? `<span class="as-uwi-cal-week-badge">W${day.academic_week}</span>` : ''}
+              ${day.academic_week ? `<span class="as-uwi-cal-week-badge">W${esc(day.academic_week)}</span>` : ''}
             </div>
           `;
           dayCell.appendChild(cellTop);
@@ -1263,7 +1277,7 @@
 
         mainCalContainer.appendChild(grid);
       } catch (err) {
-        mainCalContainer.innerHTML = `<p style="color:var(--uwi-crimson);padding:20px;text-align:center">Failed to load calendar: ${cleanHtml(err.message)}</p>`;
+        mainCalContainer.innerHTML = `<p style="color:var(--uwi-crimson);padding:20px;text-align:center">Failed to load calendar: ${esc(cleanHtml(err.message))}</p>`;
       }
     }
 
@@ -1358,11 +1372,11 @@
               card.className = `as-uwi-class-card ${etype}`;
               card.innerHTML = `
                 <div style="display:flex;justify-content:space-between;align-items:center">
-                  <span class="as-uwi-class-time">${formatTime12(ev.start_time)} – ${formatTime12(ev.end_time)}</span>
-                  <span class="as-uwi-badge" style="font-size:9px">${ev.event_type}</span>
+                  <span class="as-uwi-class-time">${esc(formatTime12(ev.start_time))} – ${esc(formatTime12(ev.end_time))}</span>
+                  <span class="as-uwi-badge" style="font-size:9px">${esc(ev.event_type)}</span>
                 </div>
-                <div class="as-uwi-class-title">${ev.title}</div>
-                <div class="as-uwi-class-loc">${ICONS.mapPin} ${ev.location || 'Campus'}</div>
+                <div class="as-uwi-class-title">${esc(ev.title)}</div>
+                <div class="as-uwi-class-loc">${ICONS.mapPin} ${esc(ev.location || 'Campus')}</div>
               `;
               dayCol.appendChild(card);
             }
@@ -1437,7 +1451,7 @@
       empty.style.color = 'var(--uwi-muted)';
       empty.innerHTML = `
         <div style="font-size:32px;margin-bottom:8px">🔍</div>
-        <p>No courses match the active multi-criteria filters: <code>${cleanHtml(state.globalSearchQuery)}</code></p>
+        <p>No courses match the active multi-criteria filters: <code>${esc(cleanHtml(state.globalSearchQuery))}</code></p>
       `;
       container.appendChild(empty);
       return;
@@ -1455,16 +1469,16 @@
       const titleClean = formatCourseTitle(shortClean, c.fullname);
 
       card.innerHTML = `
-        <div class="as-uwi-course-code">${shortClean}</div>
-        <div class="as-uwi-course-name">${titleClean}</div>
+        <div class="as-uwi-course-code">${esc(shortClean)}</div>
+        <div class="as-uwi-course-name">${esc(titleClean)}</div>
         <div class="as-uwi-course-meta">
-          <span>${ICONS.clock} ${c.activities_count || 0} activities</span>
-          <span>${ICONS.folder} ${c.materials_count || 0} materials</span>
-          <span>${ICONS.check} ${c.submitted_count || 0} completed</span>
+          <span>${ICONS.clock} ${esc(c.activities_count || 0)} activities</span>
+          <span>${ICONS.folder} ${esc(c.materials_count || 0)} materials</span>
+          <span>${ICONS.check} ${esc(c.submitted_count || 0)} completed</span>
         </div>
         <div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center">
           <span class="as-uwi-badge" style="color:var(--uwi-cyan);border-color:var(--uwi-cyan)">Click to Open Dossier ↗</span>
-          <span class="as-uwi-badge" style="font-size:10px">${c.enrolled_status || 'active'}</span>
+          <span class="as-uwi-badge" style="font-size:10px">${esc(c.enrolled_status || 'active')}</span>
         </div>
       `;
 
@@ -1519,13 +1533,13 @@
         <button type="button" class="as-uwi-count-btn ${questionCount === 100 ? 'active' : ''}" data-count="100">🔥 100 Qs Bank</button>
       </div>
 
-      <input type="text" class="as-uwi-global-search-input" id="qzTopicInput" style="max-width:240px;padding:5px 10px;font-size:12px;margin-left:auto" placeholder="Topic filter (optional)..." value="${cleanHtml(initialTopic)}">
+      <input type="text" class="as-uwi-global-search-input" id="qzTopicInput" style="max-width:240px;padding:5px 10px;font-size:12px;margin-left:auto" placeholder="Topic filter (optional)..." value="${esc(cleanHtml(initialTopic))}">
 
       <button type="button" class="as-uwi-btn as-uwi-btn-primary" id="qzGenerateBtn">
         ${ICONS.refresh} <span>Generate Fresh Quiz</span>
       </button>
 
-      <a href="/assimilis/static/notes.html?template=uwi&course=${selectedCourse}" target="_blank" rel="noopener" class="as-uwi-btn" id="qzCanvasLink" title="Launch 2D Object World">
+      <a href="/assimilis/static/notes.html?template=uwi&course=${encodeURIComponent(selectedCourse)}" target="_blank" rel="noopener" class="as-uwi-btn" id="qzCanvasLink" title="Launch 2D Object World">
         🌐 Canvas ↗
       </a>
     `;
@@ -1551,7 +1565,7 @@
       playerBox.innerHTML = `
         <div style="text-align:center;padding:50px">
           <div class="as-uwi-spinner" style="margin:0 auto 12px"></div>
-          <p style="color:var(--uwi-muted);font-size:13px">Generating ${count} procedural active-recall questions for ${courseCode} ${topic ? `(Topic: ${topic})` : ''}...</p>
+          <p style="color:var(--uwi-muted);font-size:13px">Generating ${count} procedural active-recall questions for ${esc(courseCode)} ${topic ? `(Topic: ${esc(topic)})` : ''}...</p>
         </div>
       `;
 
@@ -1568,7 +1582,7 @@
 
         startQuizSession(genRes.quiz);
       } catch (err) {
-        playerBox.innerHTML = `<p style="color:var(--uwi-crimson);padding:20px;text-align:center">Failed to generate quiz: ${cleanHtml(err.message)}</p>`;
+        playerBox.innerHTML = `<p style="color:var(--uwi-crimson);padding:20px;text-align:center">Failed to generate quiz: ${esc(cleanHtml(err.message))}</p>`;
       }
     }
 
@@ -1602,8 +1616,8 @@
       qHeader.style.gap = '10px';
       qHeader.innerHTML = `
         <div>
-          <h3 style="margin:0;font-size:18px;color:#fff">${quiz.title}</h3>
-          <span style="font-size:12px;color:var(--uwi-cyan)">${quiz.topic || 'Full Course Mastery'} • ${questions.length} Questions</span>
+          <h3 style="margin:0;font-size:18px;color:#fff">${esc(quiz.title)}</h3>
+          <span style="font-size:12px;color:var(--uwi-cyan)">${esc(quiz.topic || 'Full Course Mastery')} • ${questions.length} Questions</span>
         </div>
         <div style="display:flex;align-items:center;gap:10px">
           <span class="as-uwi-badge" id="qzProgressBadge" style="font-size:12px">Question 1 of ${questions.length}</span>
@@ -1640,10 +1654,10 @@
               <div>
                 <div style="font-weight:700;color:#00f0ff;font-size:14px">🌐 Topology Exported to Assimilis Object World Canvas!</div>
                 <div style="font-size:12px;color:var(--uwi-muted);margin-top:4px">
-                  Generated <strong>${exportRes.object_count} canvas objects</strong> (${quiz.questions.length} flashcards + PPU evaluator node + neural wires).
+                  Generated <strong>${esc(exportRes.object_count)} canvas objects</strong> (${quiz.questions.length} flashcards + PPU evaluator node + neural wires).
                 </div>
               </div>
-              <a href="/assimilis/static/notes.html?template=uwi&course=${quiz.course_code}&quiz_id=${quiz.id || quiz.quiz_id}" target="_blank" rel="noopener" class="as-uwi-btn as-uwi-btn-primary" style="font-size:12px">
+              <a href="/assimilis/static/notes.html?template=uwi&course=${esc(quiz.course_code)}&quiz_id=${esc(quiz.id || quiz.quiz_id)}" target="_blank" rel="noopener" class="as-uwi-btn as-uwi-btn-primary" style="font-size:12px">
                 🚀 Open in Object World Canvas ↗
               </a>
             </div>
@@ -1669,7 +1683,7 @@
         const qItem = questions[idx];
         const qBox = document.createElement('div');
         qBox.className = 'as-uwi-quiz-q-box';
-        qBox.innerHTML = `<span style="color:var(--uwi-gold)">Q${idx + 1}.</span> ${qItem.q}`;
+        qBox.innerHTML = `<span style="color:var(--uwi-gold)">Q${idx + 1}.</span> ${esc(qItem.q)}`;
         qContent.appendChild(qBox);
 
         const optsList = document.createElement('div');
@@ -1682,7 +1696,7 @@
           optBtn.className = 'as-uwi-quiz-opt';
           optBtn.innerHTML = `
             <span style="font-weight:bold;font-family:var(--uwi-mono);color:var(--uwi-gold)">${String.fromCharCode(65 + oIdx)}.</span>
-            <span style="flex:1">${optText}</span>
+            <span style="flex:1">${esc(optText)}</span>
           `;
           optBtn.addEventListener('click', () => {
             if (optBtn.classList.contains('locked')) return;
@@ -1742,7 +1756,7 @@
           feedback.className = `as-uwi-feedback-box ${isCorrect ? 'as-uwi-feedback-correct' : 'as-uwi-feedback-incorrect'}`;
           feedback.innerHTML = `
             <strong>${isCorrect ? '✓ Correct!' : '✕ Incorrect'}</strong>
-            <p style="margin:6px 0 0">${qItem.explanation}</p>
+            <p style="margin:6px 0 0">${esc(qItem.explanation)}</p>
           `;
         });
 
@@ -1758,7 +1772,7 @@
                 <p style="font-size:16px;color:var(--uwi-muted)">Your Score: <strong style="color:var(--uwi-emerald);font-size:24px">${score} / ${questions.length}</strong> (${pct}%)</p>
                 <div style="margin-top:20px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap">
                   <button type="button" class="as-uwi-btn as-uwi-btn-primary" id="qzRetakeBtn">Retake Quiz</button>
-                  <a href="/assimilis/static/notes.html?template=uwi&course=${quiz.course_code}&quiz_id=${quiz.id || quiz.quiz_id}" target="_blank" rel="noopener" class="as-uwi-btn">
+                  <a href="/assimilis/static/notes.html?template=uwi&course=${esc(quiz.course_code)}&quiz_id=${esc(quiz.id || quiz.quiz_id)}" target="_blank" rel="noopener" class="as-uwi-btn">
                     🌐 Review on 2D Object World Canvas ↗
                   </a>
                 </div>
@@ -1775,7 +1789,7 @@
     controls.querySelector('#qzCourse').addEventListener('change', (e) => {
       const c = e.target.value;
       state.activeQuizCourse = c;
-      controls.querySelector('#qzCanvasLink').href = `/assimilis/static/notes.html?template=uwi&course=${c}`;
+      controls.querySelector('#qzCanvasLink').href = `/assimilis/static/notes.html?template=uwi&course=${encodeURIComponent(c)}`;
       loadQuizForCourse(c, questionCount, controls.querySelector('#qzTopicInput').value.trim());
     });
 
@@ -1807,7 +1821,7 @@
         <span class="as-uwi-badge" style="color:var(--uwi-emerald);border-color:var(--uwi-emerald)">Monitor Active</span>
       </div>
       <div style="font-size:13px;line-height:1.6;color:var(--uwi-muted)">
-        <p>Last Autonomous Scan: <strong>${scan.status || 'OK'}</strong> (Indexed ${scan.courses_scanned || 8} courses, ${scan.activities_found || 93} activities, ${state.materials?.materials?.length || 383} materials).</p>
+        <p>Last Autonomous Scan: <strong>${esc(scan.status || 'unknown')}</strong> (Indexed ${esc(scan.courses_scanned || 0)} courses, ${esc(scan.activities_found || 0)} activities, ${esc(state.materials?.materials?.length || 0)} materials).</p>
         <p>Auto-Scan Scheduler: Checking Mona VLE every 2 hours. Continuous delta detection active.</p>
       </div>
     `;
@@ -1825,12 +1839,12 @@
         item.style.padding = '16px 20px';
         item.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-            <strong style="color:var(--uwi-gold)">${formatCourseTitle(a.course_shortname)}</strong>
-            <span style="font-size:11px;color:var(--uwi-dim);font-family:var(--uwi-mono)">${a.posted_at_str || 'Recent'}</span>
+            <strong style="color:var(--uwi-gold)">${esc(formatCourseTitle(a.course_shortname))}</strong>
+            <span style="font-size:11px;color:var(--uwi-dim);font-family:var(--uwi-mono)">${esc(a.posted_at_str || 'Recent')}</span>
           </div>
-          <div style="font-weight:600;font-size:14px;color:#fff">${a.title}</div>
-          <div style="font-size:12px;color:var(--uwi-muted);margin-top:6px;line-height:1.5">${cleanHtml(a.content_text || a.content_html || '')}</div>
-          ${a.url ? `<a href="${a.url}" target="_blank" rel="noopener" class="as-uwi-btn" style="margin-top:10px;padding:4px 8px;font-size:11px">Read on VLE ↗</a>` : ''}
+          <div style="font-weight:600;font-size:14px;color:#fff">${esc(a.title)}</div>
+          <div style="font-size:12px;color:var(--uwi-muted);margin-top:6px;line-height:1.5">${esc(cleanHtml(a.content_text || a.content_html || ''))}</div>
+          ${a.url ? `<a href="${safeUrl(a.url)}" target="_blank" rel="noopener" class="as-uwi-btn" style="margin-top:10px;padding:4px 8px;font-size:11px">Read on VLE ↗</a>` : ''}
         `;
         list.appendChild(item);
       }
@@ -1857,7 +1871,7 @@
       <div class="as-uwi-dossier-header">
         <div>
           <span class="as-uwi-badge" style="color:var(--uwi-gold);border-color:var(--uwi-gold);font-size:11px">UWI Mona Course Dossier</span>
-          <h2 style="margin:6px 0 0;font-size:20px;color:#fff" id="dossierTitle">${courseRef}</h2>
+          <h2 style="margin:6px 0 0;font-size:20px;color:#fff" id="dossierTitle">${esc(courseRef)}</h2>
         </div>
         <button type="button" class="as-uwi-close-btn" id="dossierCloseBtn">✕ Close</button>
       </div>
@@ -1883,7 +1897,7 @@
     });
 
     try {
-      const data = await apiFetch(`/api/assimilis/uwi/course-detail?course=${courseRef}`);
+      const data = await apiFetch(`/api/assimilis/uwi/course-detail?course=${encodeURIComponent(courseRef)}`);
       const dos = data.dossier || {};
       const course = dos.course || {};
 
@@ -1901,20 +1915,20 @@
             <div style="display:flex;flex-direction:column;gap:16px">
               <div style="background:rgba(255,255,255,0.04);border:1px solid var(--uwi-card-border);border-radius:10px;padding:18px">
                 <h4 style="margin:0 0 8px;color:var(--uwi-cyan);font-size:14px">Academic Purpose & Scope</h4>
-                <p style="margin:0;font-size:14px;line-height:1.6;color:var(--uwi-muted)">${course.purpose || 'Official curriculum description from course outline.'}</p>
+                <p style="margin:0;font-size:14px;line-height:1.6;color:var(--uwi-muted)">${esc(course.purpose || 'Official curriculum description from course outline.')}</p>
               </div>
               <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:12px">
                 <div class="as-uwi-stat-card">
                   <span class="as-uwi-stat-label">Total Notes & Files</span>
-                  <span class="as-uwi-stat-val">${dos.materials_count || 0}</span>
+                  <span class="as-uwi-stat-val">${esc(dos.materials_count || 0)}</span>
                 </div>
                 <div class="as-uwi-stat-card">
                   <span class="as-uwi-stat-label">Coursework Tasks</span>
-                  <span class="as-uwi-stat-val">${dos.activities_count || 0}</span>
+                  <span class="as-uwi-stat-val">${esc(dos.activities_count || 0)}</span>
                 </div>
                 <div class="as-uwi-stat-card">
                   <span class="as-uwi-stat-label">Completed / Submitted</span>
-                  <span class="as-uwi-stat-val" style="color:var(--uwi-emerald)">${dos.submitted_count || 0}</span>
+                  <span class="as-uwi-stat-val" style="color:var(--uwi-emerald)">${esc(dos.submitted_count || 0)}</span>
                 </div>
               </div>
             </div>
@@ -1930,10 +1944,10 @@
               ${mats.map(m => `
                 <div class="as-uwi-meeting-card" style="display:flex;justify-content:space-between;align-items:center">
                   <div>
-                    <div style="font-weight:600;font-size:13px">${cleanMaterialTitle(m.title)}</div>
-                    <div style="font-size:11px;color:var(--uwi-dim)">${m.section_name || 'General'} • ${m.file_type || m.mod_type}</div>
+                    <div style="font-weight:600;font-size:13px">${esc(cleanMaterialTitle(m.title))}</div>
+                    <div style="font-size:11px;color:var(--uwi-dim)">${esc(m.section_name || 'General')} • ${esc(m.file_type || m.mod_type)}</div>
                   </div>
-                  <a href="${m.local_path ? resolveApiUrl(`/api/assimilis/uwi/material-file?id=${m.id}`) : m.file_url}" target="_blank" rel="noopener" class="as-uwi-btn as-uwi-btn-primary" style="padding:4px 8px;font-size:11px">
+                  <a href="${safeUrl(m.local_path ? resolveApiUrl(`/api/assimilis/uwi/material-file?id=${encodeURIComponent(m.id)}`) : m.file_url)}" target="_blank" rel="noopener" class="as-uwi-btn as-uwi-btn-primary" style="padding:4px 8px;font-size:11px">
                     ${m.local_path ? 'Open Local File 📄' : 'Open Link ↗'}
                   </a>
                 </div>
@@ -1951,10 +1965,10 @@
               ${acts.map(a => `
                 <div class="as-uwi-meeting-card" style="display:flex;justify-content:space-between;align-items:center">
                   <div>
-                    <div style="font-weight:600;font-size:13px">${a.title}</div>
-                    <div style="font-size:11px;color:var(--uwi-dim)">Due: ${cleanHtml(a.due_date_str) || 'No date'}</div>
+                    <div style="font-weight:600;font-size:13px">${esc(a.title)}</div>
+                    <div style="font-size:11px;color:var(--uwi-dim)">Due: ${esc(cleanHtml(a.due_date_str) || 'No date')}</div>
                   </div>
-                  <span class="as-uwi-badge" style="font-size:10px">${a.submission_status || 'Pending'}</span>
+                  <span class="as-uwi-badge" style="font-size:10px">${esc(a.submission_status || 'Pending')}</span>
                 </div>
               `).join('')}
             </div>
@@ -1968,7 +1982,7 @@
                 <h4 style="margin:0 0 8px;color:var(--uwi-gold)">Weekly Timetable</h4>
                 ${sch.length ? sch.map(s => `
                   <div style="font-size:13px;padding:6px 0;border-bottom:1px solid var(--uwi-card-border)">
-                    <strong>${(s.day_of_week || '').toUpperCase()}</strong>: ${formatTime12(s.start_time)} – ${formatTime12(s.end_time)} @ <code>${s.location || 'Campus'}</code> (${s.event_type})
+                    <strong>${esc((s.day_of_week || '').toUpperCase())}</strong>: ${esc(formatTime12(s.start_time))} – ${esc(formatTime12(s.end_time))} @ <code>${esc(s.location || 'Campus')}</code> (${esc(s.event_type)})
                   </div>
                 `).join('') : '<p style="color:var(--uwi-dim);font-size:12px">No fixed lectures listed.</p>'}
               </div>
@@ -1977,10 +1991,10 @@
                 ${meets.length ? meets.map(m => `
                   <div class="as-uwi-meeting-card" style="display:flex;justify-content:space-between;align-items:center">
                     <div>
-                      <div style="font-weight:600;font-size:13px">${m.platform}: ${m.title}</div>
-                      ${m.passcode ? `<div style="font-size:11px;color:var(--uwi-gold)">Passcode: <code>${m.passcode}</code></div>` : ''}
+                      <div style="font-weight:600;font-size:13px">${esc(m.platform)}: ${esc(m.title)}</div>
+                      ${m.passcode ? `<div style="font-size:11px;color:var(--uwi-gold)">Passcode: <code>${esc(m.passcode)}</code></div>` : ''}
                     </div>
-                    <a href="${m.url}" target="_blank" rel="noopener" class="as-uwi-btn as-uwi-btn-primary" style="padding:4px 8px;font-size:11px">Join ↗</a>
+                    <a href="${safeUrl(m.url)}" target="_blank" rel="noopener" class="as-uwi-btn as-uwi-btn-primary" style="padding:4px 8px;font-size:11px">Join ↗</a>
                   </div>
                 `).join('') : '<p style="color:var(--uwi-dim);font-size:12px">No virtual room links recorded.</p>'}
               </div>
@@ -1995,7 +2009,7 @@
 
       switchDossierTab('purpose');
     } catch (e) {
-      modal.querySelector('#dossierBody').innerHTML = `<p style="color:var(--uwi-crimson)">Failed to load dossier: ${cleanHtml(e.message)}</p>`;
+      modal.querySelector('#dossierBody').innerHTML = `<p style="color:var(--uwi-crimson)">Failed to load dossier: ${esc(cleanHtml(e.message))}</p>`;
     }
   }
 
@@ -2082,7 +2096,7 @@
         const chip = document.createElement('span');
         chip.className = 'as-uwi-chip';
         chip.innerHTML = `
-          <span>${cleanHtml(tok)}</span>
+          <span>${esc(cleanHtml(tok))}</span>
           <button type="button" class="as-uwi-chip-remove" title="Remove filter">✕</button>
         `;
         chip.querySelector('.as-uwi-chip-remove').addEventListener('click', (e) => {
@@ -2230,7 +2244,7 @@
           <div style="padding:60px 20px;text-align:center;color:var(--uwi-muted)">
             <div style="font-size:36px;margin-bottom:12px">⚠️</div>
             <h3 style="color:#fff;margin:0 0 8px">Unable to reach UWI Mona Intelligence Subsystem</h3>
-            <p style="font-size:13px;max-width:500px;margin:0 auto 16px">${cleanHtml(err.message)}</p>
+            <p style="font-size:13px;max-width:500px;margin:0 auto 16px">${esc(cleanHtml(err.message))}</p>
             <button type="button" class="as-uwi-btn as-uwi-btn-primary" id="asUwiRetryBtn">Retry Sync</button>
           </div>
         `;
@@ -2258,7 +2272,7 @@
         await loadAllData();
         setTimeout(() => { if (toast) toast.style.display = 'none'; }, 5000);
       } catch (e) {
-        toast.innerHTML = `<span style="color:var(--uwi-crimson);font-weight:bold">✕</span> <span>Scan failed: ${cleanHtml(e.message)}</span>`;
+        toast.innerHTML = `<span style="color:var(--uwi-crimson);font-weight:bold">✕</span> <span>Scan failed: ${esc(cleanHtml(e.message))}</span>`;
         setTimeout(() => { if (toast) toast.style.display = 'none'; }, 8000);
       } finally {
         scanBtn.innerHTML = `${ICONS.refresh} <span>Sync VLE</span>`;

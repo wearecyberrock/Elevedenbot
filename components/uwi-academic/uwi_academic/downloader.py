@@ -20,7 +20,9 @@ from .session import UwiSessionManager
 
 logger = logging.getLogger("uwi_academic.downloader")
 
-DEFAULT_STORAGE_ROOT = Path("/opt/assimilis/components/uwi-academic/data/storage")
+from . import paths
+
+DEFAULT_STORAGE_ROOT = paths.storage_root()
 
 class HTMLTextExtractor(HTMLParser):
     def __init__(self):

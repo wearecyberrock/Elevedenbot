@@ -11,7 +11,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-DEFAULT_DB_PATH = Path("/opt/assimilis/components/uwi-academic/data/uwi_academic.db")
+from . import paths
+
+DEFAULT_DB_PATH = paths.db_path()
 
 
 class AcademicDatabase:
@@ -166,6 +168,30 @@ class AcademicDatabase:
                     link_url TEXT,
                     is_read INTEGER NOT NULL DEFAULT 0,
                     created_at REAL NOT NULL
+                );
+
+                -- Final examinations (read by the briefing, API and UI; was never created,
+                -- so a fresh database crashed on first use)
+                CREATE TABLE IF NOT EXISTS exams (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    course_code TEXT NOT NULL,
+                    course_title TEXT,
+                    course_name TEXT,
+                    exam_date TEXT,
+                    exam_time TEXT,
+                    time_slot TEXT,
+                    venue TEXT
+                );
+
+                -- Online class meeting links (Zoom, Teams, ...)
+                CREATE TABLE IF NOT EXISTS meeting_links (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    course_code TEXT NOT NULL,
+                    platform TEXT,
+                    title TEXT,
+                    url TEXT,
+                    schedule_note TEXT,
+                    passcode TEXT
                 );
 
                 -- Indices for rapid querying

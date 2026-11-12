@@ -13,7 +13,9 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from .db import AcademicDatabase
 
 DAYS_OF_WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
-TIMETABLE_SEED_PATH = Path("/root/workspace/hes-timetable-import.json")
+from . import paths
+
+TIMETABLE_SEED_PATH = paths.timetable_seed_path()
 
 # Semester 1 2026-2027 Anchor Date: Week 1 begins on Monday, August 31, 2026
 SEMESTER_START = date(2026, 8, 31)

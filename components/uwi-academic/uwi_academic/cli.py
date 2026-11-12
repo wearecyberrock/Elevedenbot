@@ -52,7 +52,44 @@ def main(argv: Optional[list] = None) -> int:
     # Status / Health
     subparsers.add_parser("status", help="Inspect vault, session, and monitoring status")
 
+    # Credentials and profile (kept out of the code, in private files)
+    vs = subparsers.add_parser("vault-set", help="Save VLE login details, encrypted (the password is asked for, never echoed)")
+    vs.add_argument("--username", required=True, help="VLE username (student ID)")
+    vs.add_argument("--vle-url", default="https://vle.mona.uwi.edu")
+    vs.add_argument("--moodle-user-id", type=int, default=None)
+    subparsers.add_parser("vault-migrate", help="Encrypt an older plain-text vault in place")
+    ps = subparsers.add_parser("profile-set", help="Save the student's name, ID, programme and faculty")
+    for field in ("name", "student-id", "program", "faculty", "institution", "vle-url"):
+        ps.add_argument(f"--{field}", default=None)
+
     args = parser.parse_args(argv)
+
+    if args.command == "vault-set":
+        import getpass
+        from .vault import UwiCredentials
+        password = getpass.getpass("VLE password: ")
+        if not password:
+            print("No password entered; nothing saved.", file=sys.stderr)
+            return 1
+        UwiVault().save_credentials(UwiCredentials(
+            username=args.username, password=password,
+            vle_base_url=args.vle_url, moodle_user_id=args.moodle_user_id))
+        print("Saved, encrypted.")
+        return 0
+
+    if args.command == "vault-migrate":
+        changed = UwiVault().migrate()
+        print("Vault encrypted." if changed else "Nothing to do: no vault, or it is already encrypted.")
+        return 0
+
+    if args.command == "profile-set":
+        from .profile import save_profile
+        saved = save_profile({
+            "name": args.name, "student_id": args.student_id, "program": args.program,
+            "faculty": args.faculty, "institution": args.institution, "vle_url": args.vle_url,
+        })
+        print(f"Profile saved for {saved['name'] or '(no name set)'}.")
+        return 0
 
     db = AcademicDatabase()
     briefing = AcademicBriefing(db)
@@ -114,10 +151,15 @@ def main(argv: Optional[list] = None) -> int:
 
     elif cmd == "status":
         print("=== UWI Academic Intelligence Status ===")
+        from .profile import load_profile
         print(f"Vault Configured:   {vault.is_configured()}")
+        if vault.is_configured():
+            print(f"Vault Encrypted:    {vault.is_encrypted()}"
+                  + ("" if vault.is_encrypted() else "  (run: vault-migrate)"))
         creds = vault.load_credentials() if vault.is_configured() else None
         if creds:
-            print(f"Student:            {creds.full_name} (ID: {creds.username})")
+            prof = load_profile()
+            print(f"Student:            {prof['name'] or '(no profile set)'} (VLE user: {creds.username})")
             print(f"Target VLE:         {creds.vle_base_url}")
         courses = db.list_courses()
         print(f"Enrolled Courses:   {len(courses)}")

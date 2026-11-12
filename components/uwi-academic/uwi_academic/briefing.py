@@ -9,6 +9,7 @@ from datetime import datetime, date, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from .db import AcademicDatabase
+from .profile import load_profile
 from .planner import AcademicPlanner, DAYS_OF_WEEK
 
 # Time formatting: Jamaican 12-hour format with lowercase am/pm as requested in user profile
@@ -304,11 +305,19 @@ class AcademicBriefing:
         today_classes = self.db.list_timetable_events(day_of_week=day_abbr)
         exams = self.db.list_exams()
 
+        prof = load_profile()
+        who = prof["name"] or "the student"
+        details = ", ".join(x for x in (
+            f"ID {prof['student_id']}" if prof["student_id"] else "",
+            prof["program"], prof["faculty"]) if x)
+        courses = self.db.list_courses()
+        course_list = ", ".join(
+            f"{c['shortname']} ({c['fullname']})" for c in courses) or "none recorded yet"
         lines = [
-            "### UWI MONA ACADEMIC INTELLIGENCE (SHAKIR RUSSELL)",
-            f"- Student: Shakir Russell (ID 620181663, B.Sc. Computer Science, Faculty of Science & Technology)",
+            f"### {prof['institution'].upper()} ACADEMIC INTELLIGENCE ({who.upper()})",
+            f"- Student: {who}" + (f" ({details})" if details else ""),
             f"- Today: {day_name}, {today_date_str} (Kingston / Jamaica Time)",
-            f"- Enrolled Courses: COMP2201 (Discrete Math), COMP2130 (Systems Programming), COMP2140 (Software Engineering), COMP2190 (Net-Centric Computing), FOUN1014 (Critical Reading & Writing)"
+            f"- Enrolled Courses: {course_list}"
         ]
 
         # Today's classes
@@ -327,7 +336,7 @@ class AcademicBriefing:
             lines.append(f"  * {ex['course_code']} ({ex['course_title']}): {ex['exam_date']} at {ex['exam_time']} @ {ex.get('venue')}")
 
         lines.append("#### Instructions:")
-        lines.append("When Shakir asks about his classes, timetable, schedule, rooms, or final exams (e.g. 'what class do I have today?', 'when is my next exam?', 'where is COMP2201?'), answer immediately, accurately, and concisely using the schedule above.")
+        lines.append(f"When {who} asks about classes, timetable, schedule, rooms, or final exams (e.g. 'what class do I have today?', 'when is my next exam?'), answer immediately, accurately, and concisely using the schedule above.")
 
         return "\n".join(lines)
 

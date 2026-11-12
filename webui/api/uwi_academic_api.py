@@ -11,7 +11,13 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-_component_path = Path("/opt/assimilis/components/uwi-academic").resolve()
+# The component sits beside webui/ in every checkout (/opt/assimilis on the server);
+# UWI_ACADEMIC_HOME overrides it.
+import os as _os
+_component_path = Path(
+    _os.environ.get("UWI_ACADEMIC_HOME")
+    or (Path(__file__).resolve().parents[2] / "components" / "uwi-academic")
+).resolve()
 if str(_component_path) not in sys.path:
     sys.path.insert(0, str(_component_path))
 
@@ -23,6 +29,20 @@ from uwi_academic.vault import UwiVault
 from uwi_academic.monitor import UwiAcademicMonitor
 from uwi_academic.downloader import CourseMaterialsDownloader
 from uwi_academic.quiz import AcademicQuizGenerator
+from uwi_academic.profile import load_profile
+
+
+def _student_profile() -> Dict[str, Any]:
+    """The student's details from the private profile file, never from code."""
+    prof = load_profile()
+    return {
+        "name": prof["name"],
+        "id": prof["student_id"],
+        "program": prof["program"],
+        "faculty": prof["faculty"],
+        "institution": prof["institution"],
+        "vle_url": prof["vle_url"],
+    }
 
 logger = logging.getLogger("webui.api.uwi_academic")
 
@@ -73,14 +93,7 @@ def get_overview() -> Dict[str, Any]:
 
     return {
         "status": "ok",
-        "student": {
-            "name": "Shakir Russell",
-            "id": "620181663",
-            "program": "B.Sc. Computer Science",
-            "faculty": "Faculty of Science & Technology",
-            "institution": "University of the West Indies, Mona",
-            "vle_url": "https://vle.mona.uwi.edu",
-        },
+        "student": _student_profile(),
         "stats": {
             "courses_count": len(courses),
             "activities_total": len(activities),
