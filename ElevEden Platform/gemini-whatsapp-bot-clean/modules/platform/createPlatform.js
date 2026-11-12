@@ -30,17 +30,6 @@ function createPlatform({
     registry = new Registry(store);
   registerAdapters(registry);
   registerLocalTools(registry);
-  // Discover every Chappa tool without exposing command templates or executing it.
-  const toolsDir = path.join(__dirname, "../chappa-bot/tools");
-  const { validateToolDefinition } = require("../chappa-bot/loader");
-  for (const filename of fs.readdirSync(toolsDir).filter(f => f.endsWith(".json"))) {
-    const tool = JSON.parse(fs.readFileSync(path.join(toolsDir, filename), "utf8"));
-    if (validateToolDefinition(tool).valid) registry.registerTool({
-      id: "chappa:" + tool.id, name: tool.name, description: tool.description,
-      capabilities: ["code"], sideEffects: true, adminOnly: true,
-      workspace: "/chappa/", binary:tool.binary, category:"software_tool", implemented:true, execute: async () => { throw new Error("Use Chappa's explicit execution controls"); },
-    });
-  }
   const settings = store.get("settings", "platform", {
     dailyBudgetUsd: Number(env.PLATFORM_DAILY_BUDGET_USD || 10),
     tenantBudgetUsd: Number(env.PLATFORM_TENANT_BUDGET_USD || 5),
@@ -264,27 +253,6 @@ function installDefaults(runtime) {
         pricing: { text: rate, code: rate, math: rate, planning: rate },
       });
   }
-  registry.registerTool({
-    id: "market-data",
-    name: "Market observations",
-    capabilities: ["market"],
-    sideEffects: false,
-    execute: async ({ input }) => {
-      const tokens = String(input.text || "")
-        .trim()
-        .split(/\s+/);
-      const data =
-        await require("../quantgent/quantgentEngine").fetchMarketData(
-          input.symbol || tokens[0],
-          input.timeframe || tokens[1] || "1h",
-        );
-      return {
-        text: data.available ? JSON.stringify(data, null, 2) : data.reason,
-        data,
-        costUsd: 0,
-      };
-    },
-  });
   const definitions = [
     {
       id: "eden",
@@ -312,31 +280,6 @@ function installDefaults(runtime) {
       instructions:
         "You are Eden, an AI orchestrator. Complete work economically. State missing information and do not claim actions were executed without tool evidence.",
       cacheTtlMs: 300000,
-    },
-    {
-      id: "chappa",
-      name: "Chappa",
-      tenant: "chappa",
-      capabilities: ["text", "code", "math", "planning", "vision"],
-      providers: ["shared-gemini", "shared-gemini-latest"],
-      tools: ["calculator"],
-      workspace: "/chappa/",
-      instructions:
-        "You are Chappa, a software and security engineering specialist. Explain commands and evidence accurately. Generated code is an artifact, not automatically executed.",
-      cacheTtlMs: 300000,
-      voice: { profile: "chappa" },
-    },
-    {
-      id: "quantgent",
-      name: "Quantgent",
-      tenant: "quantgent",
-      capabilities: ["text", "math", "planning", "vision", "market"],
-      providers: ["shared-gemini", "shared-gemini-latest"],
-      tools: ["calculator", "market-data"],
-      workspace: "/quantgent/",
-      instructions:
-        "You are Quantgent. Analyse supplied market evidence and distinguish observations from assumptions. Do not invent live prices, calibrated probabilities or executed trades. Keep execution in the existing paper desk.",
-      voice: { profile: "quantgent" },
     },
   ];
   // Idempotently detach legacy specialist records, preserving their custom settings.

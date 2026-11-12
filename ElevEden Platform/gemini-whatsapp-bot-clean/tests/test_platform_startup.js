@@ -89,12 +89,11 @@ const fs = require("fs"),
     assert.equal(readiness.status,503,'unconfigured Hermes must fail public readiness instead of redirecting to login');
     assert.equal(readiness.headers.get('location'),null);
     assert.equal((await readiness.json()).checks.hermes,false);
-    const tradingEntry = await fetch(base + '/quantgent/', {redirect:'manual'});
-    assert.equal(tradingEntry.status,302);
-    assert.equal(tradingEntry.headers.get('location'),'/quantgent/trader');
-    assert.equal((await fetch(base + '/quantgent/trader')).status,200);
-    assert.equal((await fetch(base + '/api/quant/workspace')).status,401,'trader data needs its own login');
-    assert.equal((await fetch(base + '/quantgent/study',{redirect:'manual'})).status,302,'legacy study stays behind the platform login');
+    // Quantgent moved to Assimilis: its old paths are no longer public here.
+    const oldTrading = await fetch(base + '/quantgent/trader', {redirect:'manual'});
+    assert.equal(oldTrading.status,302);
+    assert.equal(oldTrading.headers.get('location'),'/login');
+    assert.equal((await fetch(base + '/api/quant/workspace')).status,401,'old trader API stays behind the platform login');
     const auth = await fetch(base + "/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -149,7 +148,8 @@ const fs = require("fs"),
     ).json();
     assert.equal(health.version, require("../package.json").version);
     assert.equal(health.primary.connected, false);
-    assert.equal(health.quantgent.liveTrading, false);
+    assert.equal(Object.hasOwn(health, 'quantgent'), false, 'Quantgent is no longer part of this bot');
+    assert.equal(Object.hasOwn(health, 'chappa'), false, 'Chappa is no longer part of this bot');
     const diagnosticFiles = ['evolution.json', 'chat_memory.json', 'knowledge/pending_lessons.md'];
     const metadata = () => diagnosticFiles.map(file => {
       const target = path.join(copy, file);

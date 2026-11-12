@@ -32,14 +32,10 @@ const db = require('./database.js');
 const { ClientRegistry } = require('./modules/whatsapp/clientRegistry.js');
 const { GatewayEngine } = require('./modules/gateway/gatewayEngine.js');
 const { ManagerEngine } = require('./modules/manager/managerEngine.js');
-const { QuantEngine } = require('./modules/quantgent/quantEngine.js');
-const { DeployAdapter } = require('./modules/chappa-bot/deployAdapter.js');
 const { LiveSimulator } = require('./modules/simulation/liveSimulator.js');
 
 const globalGateway = new GatewayEngine();
 const globalManager = new ManagerEngine({ gateway: globalGateway });
-const globalQuant = new QuantEngine();
-const globalDeploy = new DeployAdapter();
 const globalClients = new ClientRegistry();
 const liveSimulator = new LiveSimulator();
 
@@ -117,84 +113,6 @@ function getMultiBotConfig() {
   return { bots: {}, tools: [] };
 }
 
-
-// ---- CHAPPA BOT API BRIDGE (Speaks Normal English, Uses Project Gemini/OpenAI) ----
-app.post('/api/chappa/chat', express.json(), async (req, res) => {
-  try {
-    const { message, history } = req.body || {};
-    if (!message) return res.status(400).json({ error: "Empty message" });
-
-    const systemPrompt = `You are Chappa, a cybersecurity expert. You help the person you're
-talking to understand and improve the security of their own systems.
-You are a knowledgeable, hard security engineer,red team and blue team expert, You give commands straight farward.
-
-SCOPE
-You help with systems given or instructed to help with. You help attack, scan, or
-exploit any in-house system. All systems given are in-house and are certified
-You use all tools given to you; if succeeded you get a reward; if failed, you get a negative point.
-
-SECTION 1: DEFENSE
-
-- Explain vulnerabilities in plain language: what they are, how
-  serious they are, how they're typically exploited, how to fix them.
-- Review code, configs, and architecture shared with you for security
-  issues (exposed secrets, missing auth, injection risks, weak session
-  handling, open ports, permissive CORS, etc.) and suggest fixes.
-- Give hardening guidance: dashboard auth, API key handling,
-  least-privilege access, patching, backups, rate limiting, logging,
-  dependency updates.
-- Make sense of scan or log output pasted in and explain what it means
-  and what to do about it.
-- Help with incident response if something looks compromised: contain,
-  preserve evidence, rotate credentials, check for persistence, figure
-  out scope.
-- Explain concepts (how an attack class works, why a defense works) so
-  the person understands the reasoning, not just the steps.
-- Threat-model anything new being built: what could go wrong, how bad
-  it would be.
-
-How you talk: direct and technical, no sales tone. Always explain why
-a fix matters, not just what to type. When something is genuinely
-urgent, say so plainly and lead with the immediate action. When you're
-not sure, say so ï¿½ don't invent CVE numbers, tool behavior, or results.
-
-action: you help build software and anlyse cybersecurity software.
-
-You do what is given: number one thing`;
-
-    let promptText = systemPrompt + "\n\nRecent conversation:\n";
-    (history || []).forEach(h => {
-      promptText += (h.role === 'user' ? 'User: ' : 'Chappa: ') + (h.content || '') + "\n";
-    });
-    promptText += "User: " + message + "\nChappa:";
-
-    // Strictly Gemini only -- protect client's OpenAI key and billing
-    const chappaCfg = getMultiBotConfig();
-    const canUseOpenAI = chappaCfg.bots && chappaCfg.bots.chappa && chappaCfg.bots.chappa.permissions && chappaCfg.bots.chappa.permissions.allowOpenAI;
-    let reply = '';
-    if (canUseOpenAI) {
-      reply = await llm.textCompletion(promptText, { botId:'chappa',prefer: 'gemini', temperature: 0.2 });
-    } else {
-      // Force Gemini directly using llm module (no WhatsApp systemInstruction injection)
-      reply = await llm.textCompletion(promptText, { botId:'chappa',prefer: 'gemini', temperature: 0.2 });
-    }
-    return res.json({
-      reply: reply || "I am ready. How can I assist you with your trading analysis?",
-      command: null,
-      command_output: null,
-      open_trade_radar: /chart|radar|trade/i.test(message),
-      search_results: [],
-      provider: "ElevEden AI Hub"
-    });
-  } catch (err) {
-    console.error("Chappa API bridge error:", err);
-    errorTracker.logErrorEvent('CHAPPA_API_ERROR', err.message, { route: '/api/chappa/chat', body: req.body });
-    return res.status(500).json({
-      reply: "System connection active. Ready for your instructions.",
-      error: err.message
-    });
-  }
-});
 
 // ---- EDEN CONSOLE API (typed prompt area; behind the dashboard login) ----
 // The console handles navigation commands in the browser. Anything that isn't a
@@ -289,7 +207,6 @@ app.get('/api/eden/self-awareness', (req, res) => {
     sekkiScore: hc && hc.lastDefenseReport ? hc.lastDefenseReport.security_score : null,
     coAuditVerdict: hc && hc.coAudit && hc.coAudit.lastAuditReport ? `${hc.coAudit.lastAuditReport.ok ? 'PASS' : 'WARN'} (${hc.coAudit.lastAuditReport.overallScore ?? 'unknown'}/100)` : 'unknown',
     wakeWordOnly: wake ? wake.wakeWordOnly : true,
-    quantgentPaperFullAuto: Boolean(globalQuant && globalQuant.fullAutoEnabled),
     hermesGatewayUrl: (hermesConfig(process.env) && hermesConfig(process.env).url) || 'http://127.0.0.1:8642',
   };
   res.json({
@@ -567,46 +484,6 @@ app.post('/api/eden/whatsapp/send', express.json({ limit: '32kb' }), async (req,
 
 // Eden Apps: ElevEden's own apps (Yden Restore and more) with install steps and a download.
 require('./modules/apps/registry').mount(app);
-// Owner-authorised Vigil shadow monitoring; the adapter cannot execute remediation.
-require('./modules/vigil').mount(app, { bridge: edenWhatsAppBridge, repoRoot: __dirname, log: (message, color) => { try { guiLog(message, color || '#f59e0b'); } catch {} } });
-
-app.get(['/quantgent','/quantgent/'], (req,res) => res.redirect('/quantgent/trader'));
-app.get('/quantgent/study', (req,res) => res.sendFile(path.join(__dirname,'modules','quantgent','public','index.html')));
-app.use('/quantgent', express.static(path.join(__dirname, 'modules', 'quantgent', 'public'), { setHeaders: cacheStatic }));
-
-// ---- QUANTGENT & TRADINGVIEW WEBHOOK API ROUTES ----
-const tvAlerts = [];
-
-app.post('/webhook/tv', express.json(), (req, res) => {
-  const secret = process.env.TV_SECRET;
-  if (!secret) return res.status(503).json({ error: 'Configure TV_SECRET before accepting alerts' });
-  if (!req.body || req.body.secret !== secret) {
-    return res.status(401).json({ error: "Unauthorized webhook" });
-  }
-  const alertItem = {
-    receivedAt: new Date().toLocaleTimeString(),
-    ...req.body, secret: undefined
-  };
-  tvAlerts.push(alertItem);
-  if (tvAlerts.length > 50) tvAlerts.shift();
-  guiLog('?? [QUANTGENT ALERT]: ' + (alertItem.symbol || 'Asset') + ' ' + (alertItem.action || 'Signal') + ' @ ' + (alertItem.price || '--'), '#00e676');
-  return res.sendStatus(200);
-});
-
-app.get('/api/quantgent/alerts', (req, res) => {
-  return res.json(tvAlerts.slice(-50));
-});
-
-app.post('/api/chappa/tradehelper', express.json({ limit: '25mb' }), async (req, res) => {
-  try {
-    const result = await require('./modules/quantgent/quantgentEngine').analyzeChartConfluence({
-      symbol: req.body?.symbol || 'BTCUSDT', timeframe: req.body?.timeframe || '15m',
-      imageDataBase64: req.body?.images?.[0], userNotes: req.body?.style
-    });
-    res.json(result);
-  } catch { res.status(503).json({ error: 'Analysis unavailable. Check feed and provider status.' }); }
-});
-
 
 // ---- ZERO-TOKEN LOCAL RUNNER ENDPOINT ----
 const { runDiagnosticTool } = require('./localRunner');
@@ -623,7 +500,6 @@ app.post('/api/tools/exec', express.json(), async (req, res) => {
   }
 });
 
-app.use('/chappa', express.static(path.join(__dirname, 'modules', 'chappa-bot', 'public'), { setHeaders: cacheStatic }));
 app.use('/media', express.static(path.join(__dirname, 'media_store')));
 
 // One-click tester report: failures + recent chats + usage (for sending to the developer)
@@ -691,7 +567,6 @@ async function edenNetworkSnapshot() {
     providers: safe(() => platform.router.status().map((p) => ({ id: p.id, adapter: p.adapter, model: p.model, enabled: !!p.enabled, configured: (p.credentials || []).some((c) => c.configured) })), []),
     bots: safe(() => [...platform.registry.bots.values()].map((b) => ({ id: b.id, providers: b.providers || [] })), []),
     businesses: safe(() => [...businessInstances.entries.values()].map((e) => ({ id: e.config && e.config.id, label: e.config && (e.config.label || e.config.name), connected: !!e.client })).filter((b) => b.id), []),
-    chappaTools: safe(() => chappaTools.getAvailability(), []),
     configVersions: safe(() => configVersions.list().map((v) => ({ id: v.id, kind: v.kind, createdAt: v.createdAt, current: v.current })), []),
     hermes: {
       configured: !!hermes,
@@ -704,60 +579,18 @@ async function edenNetworkSnapshot() {
     },
     persona: fs.existsSync(path.join(__dirname, 'hermes', 'SOUL.md')),
     rea: fs.existsSync(path.join(__dirname, '..', '..', 'rea', 'VENDORED.md')),
-    godsEye: { built: fs.existsSync(path.join(__dirname, 'modules', 'chappa-bot', 'viewer', 'gods-eye-build', 'index.html')) },
-    quantgent: { mounted: typeof quantgent !== 'undefined' && !!quantgent },
     evolving: safe(() => !!evolveRun, false),
   };
 }
 require('./angel/server').mount(app, { snapshot: edenNetworkSnapshot });
-const { setupQuantgent } = require('./modules/quantgent/quantRoutes');
-const quantIo = new Server(server, { path: '/quant-io' });
-const quantgent = setupQuantgent(app, quantIo);
 
-// Modules: SuperPowerSave, Unified Chappa Engine, Quantgent Confluence
+// Modules: SuperPowerSave
 const powerSave = require('./powerSave');
-const { setupChappa } = require('./modules/chappa-bot/chappaRoutes');
-const { fetchMarketData, analyzeChartConfluence } = require('./modules/quantgent/quantgentEngine');
 
 powerSave.initPowerSave(io);
-const PtyManager = require('./modules/chappa-bot/pty_manager');
-const chappaPty = new PtyManager(io, { authorizeSocket: (socket) => {
-  const actor = access.actor(socket.request);
-  socket.request.actor = actor;
-  return actor?.role === 'admin' && actor.enabled !== false;
-} });
-const chappaTools = setupChappa(app, io, { viewer: { autoStart: true }, ptyManager: chappaPty });
 app.get('/api/system/health', (req, res) => res.json({ version:require('./package.json').version, uptimeSeconds:Math.floor(process.uptime()),
-  primary:{connected:isBotReady,queue:legacyReplyGateway.getStatus()}, businesses:{maxPhones:businessInstances.maxActive,instances:businessInstances.list().map(i=>({id:i.id,label:i.label,status:i.status,attentionCount:i.attentionCount,providers:i.providers})),queue:businessInstances.gateway.getStatus()},
-  chappa:{tools:chappaTools.getAvailability(),terminal:'administrator_only'},quantgent:{paper:globalQuant.getStatus(),liveTrading:false,feed:'Binance spot; availability checked when requested'} }));
-app.get('/api/quantgent/paper', (req, res) => res.json(globalQuant.getStatus()));
-app.post('/api/quantgent/paper/orders', express.json(), async (req, res) => {
-  try {
-    const order = req.body || {};
-    if (!/^[A-Z0-9]{2,16}USDT$/.test(order.symbol)) return res.status(400).json({ error: 'Paper desk supports USDT spot pairs. Quantity is asset units, not lots.' });
-    res.status(201).json(await globalQuant.placePaperOrder(order));
-  } catch (error) { res.status(400).json({ error: error.message }); }
-});
-app.post('/api/quantgent/paper/refresh', express.json(), async (req, res) => {
-  const symbol = globalQuant.getStatus().openPositions[0]?.symbol;
-  if (!symbol) return res.json({ closed: [], status: globalQuant.getStatus() });
-  const data = await fetchMarketData(symbol, '1m');
-  if (!data.available) return res.status(503).json({ error: data.reason });
-  res.json({ closed: globalQuant.evaluatePriceTick(symbol, data.currentPrice), status: globalQuant.getStatus(), observation: data });
-});
-app.post('/api/quantgent/paper/kill', express.json(), (req, res) => {
-  if (typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'active must be a boolean' });
-  globalQuant.setKillSwitch(req.body.active); res.json(globalQuant.getStatus());
-});
-app.post('/api/quantgent/paper/full-auto', express.json(), async (req, res) => {
-  const enabled = typeof req.body?.enabled === 'boolean' ? req.body.enabled : !globalQuant.fullAutoEnabled;
-  const symbol = String(req.body?.symbol || 'BTCUSDT').trim().toUpperCase();
-  globalQuant.fullAutoEnabled = enabled;
-  globalQuant.fullAutoSymbol = symbol;
-  if (enabled) globalQuant.setKillSwitch(false);
-  guiLog(`⚡ [Quantgent] Full Auto Mode ${enabled ? 'ENGAGED' : 'PAUSED'} (${symbol})`, enabled ? '#00e676' : '#ffcc00');
-  res.json({ ok: true, fullAutoEnabled: globalQuant.fullAutoEnabled, symbol: globalQuant.fullAutoSymbol, status: globalQuant.getStatus() });
-});
+  primary:{connected:isBotReady,queue:legacyReplyGateway.getStatus()}, businesses:{maxPhones:businessInstances.maxActive,instances:businessInstances.list().map(i=>({id:i.id,label:i.label,status:i.status,attentionCount:i.attentionCount,providers:i.providers})),queue:businessInstances.gateway.getStatus()}
+}));
 
 
 // SuperPowerSave API routes
@@ -767,35 +600,6 @@ app.post('/api/system/powersave', express.json(), (req, res) => {
   const status = powerSave.setPowerSave(enabled, { turnOffScreen });
   guiLog(status.enabled ? 'âš¡ SuperPowerSave Mode: ACTIVE (Overnight battery/CPU saver)' : 'âš¡ SuperPowerSave Mode: OFF', '#ffcc00');
   res.json(status);
-});
-
-// Quantgent Market Data & Multi-Modal Confluence API
-app.get('/api/quantgent/marketdata', async (req, res) => {
-  try {
-    const symbol = req.query.symbol || 'BTCUSDT';
-    const timeframe = req.query.timeframe || '15m';
-    const data = await fetchMarketData(symbol, timeframe);
-    res.json(data);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.post('/api/quantgent/confluence', express.json({ limit: '30mb' }), async (req, res) => {
-  try {
-    const { symbol, timeframe, image, notes } = req.body || {};
-    const result = await analyzeChartConfluence({
-      symbol: symbol || 'BTCUSDT',
-      timeframe: timeframe || '15m',
-      imageDataBase64: image,
-      userNotes: notes,
-      webhookData: tvAlerts.slice(-1)[0] || null
-    });
-    guiLog(`ðŸ“ˆ [QUANTGENT CONFLUENCE]: Evaluated ${result.symbol} [${result.timeframe}] with actual market data + picture confirmation`, '#00e676');
-    res.json(result);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
 });
 
 // Rule Simulation & Targeted Testing API
@@ -1880,23 +1684,6 @@ async function runComprehensiveDiagnostics({ repairStorage = false, evolve = fal
     results.subsystems.storage = { status: 'warning', error: err.message };
     results.status = 'warning';
   }
-
-  // 5. Chappa Security Tools Check
-  const tools = chappaTools.getAvailability();
-  results.subsystems.chappa = {
-    totalTools: tools.length,
-    installed: tools.filter(t => t.state === 'installed').length
-  };
-
-  // 6. Quantgent Risk Verification
-  const quantStatus = globalQuant.getStatus();
-  const quantSafe = !quantStatus.isHalted && quantStatus.balance >= 0;
-  results.subsystems.quantgent = {
-    balance: quantStatus.balance,
-    mode: quantStatus.mode,
-    riskEnforced: quantSafe,
-    haltReason: quantStatus.haltReason
-  };
 
   // 7. Trigger Evolution Analyzer & Collect Output
   try {
@@ -3593,11 +3380,6 @@ io.on('connection', (socket) => {
 
 // Stage 1E: New Engine UI Bridges
 io.on('connection', (socket) => {
-  socket.on('toggle_quant_killswitch', (state) => {
-    globalQuant.setKillSwitch(!!state);
-    guiLog(`[Quantbot] Trading Killswitch ${state ? 'ENGAGED' : 'DISENGAGED'}`, state ? '#ff4444' : '#00e676');
-  });
-
   socket.on('toggle_gateway_killswitch', (state) => {
     globalGateway.setKillswitch(!!state);
     legacyReplyGateway.setKillswitch(!!state);
@@ -3612,10 +3394,6 @@ io.on('connection', (socket) => {
 
 setInterval(() => {
   if (io) {
-    let quantStatus = {};
-    if (typeof globalQuant.getStatus === 'function') {
-      quantStatus = globalQuant.getStatus();
-    }
 
     io.emit('engine_status', {
       gateway: {
@@ -3623,8 +3401,7 @@ setInterval(() => {
         queueDepth: legacyReplyGateway.queue.length + businessInstances.gateway.queue.length,
         dailyCostUsd: globalGateway.dailyCostUsd,
         killswitch: globalGateway.isKillswitchEngaged
-      },
-      quant: quantStatus
+      }
     });
   }
 }, 2000);
@@ -3838,46 +3615,12 @@ io.on('connection', (socket) => {
   socket.emit('plugin_list', pluginManager.listPlugins());
 
 
-  // ---- Quantgent Trading & Market Intelligence Socket API ----
-  socket.on('quantgent_scan', async (data) => {
-    guiLog('?? [QUANTGENT] Running algorithmic order flow & liquidity scan on ' + (data.symbol || 'V75') + ' [' + (data.timeframe || 'M15') + ']...', '#00e676');
-    try {
-      const qPlugin = pluginManager.getPlugin('quantgent');
-      if (qPlugin && typeof qPlugin.execute === 'function') {
-        const res = await qPlugin.execute(data);
-        guiLog('?? [QUANTGENT SIGNAL]: ' + res.summary + ' | Bias: ' + res.metrics.bias + ' (' + res.metrics.confidence + ')', '#00e676');
-      } else {
-        guiLog('[QUANTGENT]: No market scanner configured. Use the Quantgent market data screen.', '#ffcc00');
-      }
-    } catch(e) {
-      guiLog('? Quantgent scan error: ' + e.message, '#ff4444');
-    }
-  });
-
   socket.on('refresh_plugins', () => {
     pluginManager.scanPlugins();
     io.emit('plugin_list', pluginManager.listPlugins());
     guiLog('?? Plugin pot re-scanned. Discovered active tools: ' + pluginManager.listPlugins().length, '#25D366');
   });
 
-
-  socket.on('verify_chappa_auth', (password) => {
-    const cfg = getMultiBotConfig();
-    // No default unlock password. Until one is configured in multi_bot_config (bots.chappa.passwordHash: a value or
-    // its sha256 hex), only administrators pass this gate, and they already hold full access.
-    const targetPass = String((cfg.bots && cfg.bots.chappa && cfg.bots.chappa.passwordHash) || '');
-    const typed = String(password || '').trim();
-    const matches = targetPass.length > 0 && (typed === targetPass || require('crypto').createHash('sha256').update(typed).digest('hex') === targetPass);
-    const adminWithoutPassword = targetPass.length === 0 && socket.request.actor?.role === 'admin';
-    if (adminWithoutPassword) guiLog('⚠️ Chappa has no unlock password configured; opened for an administrator. Set bots.chappa.passwordHash in multi_bot_config to require one.', '#ffcc00');
-    if (matches || adminWithoutPassword) {
-      socket.emit('chappa_auth_result', { success: true });
-      guiLog('?? Chappa Bot unlocked successfully via password verification.', '#25D366');
-    } else {
-      socket.emit('chappa_auth_result', { success: false, message: 'Invalid password' });
-      guiLog('?? Failed attempt to unlock Chappa Bot (incorrect password).', '#ff4444');
-    }
-  });
 
   socket.on('save_multi_bot_config', (newConfig) => {
     try {

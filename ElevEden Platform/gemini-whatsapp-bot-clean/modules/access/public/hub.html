@@ -63,8 +63,6 @@
   // ---- apps ----
   const APPS = [
     { id: 'whatsapp', name: 'Wahgwan Bot', href: '/studio', c: 'var(--wa)', icon: 'logo', text: 'Your bots, conversations and customer handoffs.' },
-    { id: 'chappa', name: 'Chappa', href: '/chappa/', c: 'var(--chappa)', icon: 'shield', text: 'Investigate, inspect and defend from one command desk.' },
-    { id: 'quantgent', name: 'Quantgent', href: '/quantgent/', c: 'var(--quant)', icon: 'chart', text: 'Charts, research and risk controls for your trading desk.' },
     { id: 'angel', name: 'Angel Network', href: '/angel/network', c: 'var(--cyan)', icon: 'link', text: 'Interactive Obsidian-style node map, agent swarm, and auto-healing engine.' },
     { id: 'apps', name: 'Eden Apps', href: '/apps', admin: true, c: 'var(--brand-2)', icon: 'download', text: 'Apps made by ElevEden, starting with Yden Restore. Who made them, how to install, and a download.' },
     { id: 'hermes', name: 'Eden Brain', href: '/hermes-ui', c: 'var(--brand-1)', icon: 'cpu', text: 'Your Eden conversation and explicit server controls, powered by Hermes Agent.' }
@@ -150,8 +148,8 @@
     const extras = [];
     for (const w of e.detail.workspaces || []) {
       const id = w.bot && w.bot.id;
-      // Permissions for Chappa / Quantgent come from the shared workspace registry.
-      if (id === 'chappa' || id === 'quantgent') { locked[id] = w.accessible === false; stat[id] = w.accessible === false ? 'PERMISSION REQUIRED' : (id === 'chappa' ? 'RED CHANNEL' : 'PAPER DESK'); continue; }
+      // Chappa and Quantgent moved to Assimilis; skip any old workspace records for them.
+      if (id === 'chappa' || id === 'quantgent') continue;
       if (w.tool) continue;                 // tools/functions are system plumbing -> listed in System
       if (w.download) { extras.push(w); continue; }
       if (w.platformBot && !CORE.has(id) && w.category !== 'business_bot' && !String(id).startsWith('business:')) extras.push(w);

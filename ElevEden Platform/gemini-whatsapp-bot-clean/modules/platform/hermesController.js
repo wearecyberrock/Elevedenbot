@@ -119,7 +119,7 @@ function createHermesController({
    * 2. Chappa Sekki Defense & Integrity Audit
    */
   async function runSekkiDefense() {
-    const script = path.join(repoRoot, 'modules', 'chappa-bot', 'scripts', 'defense_guard.py');
+    const script = path.join(repoRoot, 'scripts', 'defense_guard.py');
     const pyBin = process.platform === 'win32' ? 'py' : 'python3';
     const pyArgs = process.platform === 'win32' ? ['-3', script, '--json'] : [script, '--json'];
     const res = await execCmd(pyBin, pyArgs, { cwd: repoRoot, timeout: 20000 });

@@ -18,22 +18,13 @@ const {setupInstances} = require("../modules/instances/routes");
     assert.throws(()=>access.upsert({username:"creator",role:"staff",instances:["primary"],password:"123"}));
     assert.throws(()=>access.upsert({username:"system-owner",role:"owner",instances:["system"],password:"123"}));
     for(const [username,role,instances,toolPermissions] of [
-      ["bot-owner","owner",["primary","chappa"]], ["bot-staff","staff",["primary","chappa"],[]],
-      ["quant-owner","owner",["quantgent"]], ["foreign-staff","staff",["other"]],
+      ["bot-owner","owner",["primary"]], ["bot-staff","staff",["primary"],[]],
+      ["other-owner","owner",["other"]], ["foreign-staff","staff",["other"]],
     ])access.upsert({username,role,instances,password:"test-pass",...(toolPermissions ? {toolPermissions}: {})});
     const runtime=createPlatform({root:path.join(dir,"platform"),env:{GEMINI_API_KEY:"not-a-real-key"}});
     // Exercise upgrading persisted legacy records, not only fresh seeding.
-    for(const botId of ["chappa","quantgent"])runtime.registry.registerBot({...runtime.registry.bot(botId),tenant:"system",instructions:"Custom "+botId});
     runtime.store.remove("settings","specialist-scopes-v1");
     const upgraded=createPlatform({root:path.join(dir,"platform"),env:{GEMINI_API_KEY:"not-a-real-key"}});
-    for(const botId of ["chappa","quantgent"]){
-      assert.equal(upgraded.registry.bot(botId).tenant,botId);
-      assert.equal(upgraded.registry.bot(botId).instructions,"Custom "+botId);
-      assert(upgraded.registry.bot(botId).owner_view.endsWith("/owner"));
-      assert(upgraded.registry.bot(botId).staff_view.endsWith("/staff"));
-      assert(upgraded.router.candidates(upgraded.registry.bot(botId),{capability:"text",input:{text:"x"},maxOutputTokens:16}).length);
-    }
-    assert.equal(createPlatform({root:path.join(dir,"platform"),env:{}}).registry.bot("chappa").tenant,"chappa");
     const instances=new InstanceService({root:path.join(dir,"instances")});
     instances.create({id:"alpha",playbook:"Locked SOP"});
     access.upsert({username:"alpha-owner",role:"owner",instances:["alpha"],password:"test-pass"});
@@ -50,44 +41,38 @@ const {setupInstances} = require("../modules/instances/routes");
     for(const user of ["bot-owner","bot-staff"]){
       const r=await call(user,"/api/platform/catalogue");assert.equal(r.status,200);const catalogue=await r.json();
       assert.equal(catalogue.bots.filter(b=>b.name==="BURMONTE").length,1);
-      assert(catalogue.bots.some(b=>b.id==="quantgent"&&!b.accessible));
+      assert(!catalogue.bots.some(b=>["chappa","quantgent"].includes(b.id)),"removed specialist bots are gone");
       assert(catalogue.bots.every(b=>!Object.hasOwn(b,"instructions")&&!Object.hasOwn(b,"providers")));
-      assert(catalogue.tools.some(t=>t.id==="market-data"));
-      assert(catalogue.tools.some(t=>t.id==="chappa:ping"&&!t.accessible));
+      assert(!catalogue.tools.some(t=>t.id==="market-data"||t.id.startsWith("chappa:")),"removed tools are gone");
       assert.equal((await call(user,"/api/system/health")).status,403);
-      assert.equal((await call(user,"/api/platform/bots/chappa","PUT",{instructions:"attack"})).status,403);
+      assert.equal((await call(user,"/api/platform/bots/eden","PUT",{instructions:"attack"})).status,403);
       assert.equal((await call(user,"/api/platform/grants","PUT",{})).status,403);
-      assert.equal((await call(user,"/api/platform/jobs","POST",{botId:"quantgent",capability:"math",input:{text:"2+2"}})).status,403);
+      assert.equal((await call(user,"/api/platform/jobs","POST",{botId:"eden",capability:"math",input:{text:"2+2"}})).status,403);
     }
     assert.equal((await call("bot-staff","/instances")).status,403);
     assert.equal((await call("bot-staff","/bots/business%3Aprimary/owner")).status,403);
     assert.equal((await call("bot-owner","/bots/business%3Aprimary/owner")).status,200);
     assert.equal((await call("bot-staff","/bots/business%3Aprimary/staff")).status,200);
-    assert.equal((await call("quant-owner","/bots/chappa/owner")).status,403);
-    assert.equal((await call("quant-owner","/bots/quantgent/owner")).status,200);
+    assert.equal((await call("other-owner","/bots/business%3Aprimary/owner")).status,403);
     assert.equal((await call("bot-staff","/burmonte")).headers.get("location"),"/bots/business:primary/staff");
     assert.equal((await call("bot-owner","/burmonte")).headers.get("location"),"/bots/business:primary/owner");
     for(const body of [{playbook:"attack"},{instructions:"attack"},{providers:[]},{promptId:"pmpt_hackhack"}])assert.equal((await call("bot-owner","/api/bots/business%3Aprimary/settings","PUT",body)).status,403);
-    assert.equal((await call("bot-staff","/api/bots/chappa/settings","PUT",{enabled:false})).status,403);
-    assert.equal((await call("bot-owner","/api/bots/chappa/settings","PUT",{dailyBudgetUsd:2,jobBudgetUsd:0.01})).status,200);
-    assert.equal((await (await call("bot-owner","/api/bots/chappa")).json()).settings.dailyBudgetUsd,2);
-    const restarted=createPlatform({root:path.join(dir,"platform"),env:{}});applyOperations(restarted,restarted.registry.bot("chappa"));assert.equal(restarted.registry.bot("chappa").dailyBudgetUsd,2);
-    assert.equal((await call("bot-staff","/api/bots/chappa/team")).status,403);
-    assert.equal((await call("bot-owner","/api/bots/chappa/team","PUT",{username:"foreign-staff",assigned:true})).status,403);
-    assert.equal((await call("bot-owner","/api/bots/chappa/team","PUT",{username:"new-staff",password:"initial-password"})).status,200);
-    assert.deepEqual(access.authenticate("new-staff","initial-password").instances,["chappa"]);
-    assert.equal((await call("bot-owner","/api/bots/chappa/team","PUT",{username:"new-staff",instances:["quantgent"]})).status,403);
-    assert.equal((await call("bot-owner","/api/bots/chappa/team","PUT",{username:"new-staff",assigned:false})).status,200);
+    assert.equal((await call("bot-staff","/api/bots/business%3Aprimary/settings","PUT",{enabled:false})).status,403);
+    assert.equal((await call("bot-owner","/api/bots/business%3Aprimary/settings","PUT",{dailyBudgetUsd:2,jobBudgetUsd:0.01})).status,200);
+    assert.equal((await (await call("bot-owner","/api/bots/business%3Aprimary")).json()).settings.dailyBudgetUsd,2);
+    const restarted=createPlatform({root:path.join(dir,"platform"),env:{}});syncBusiness(restarted,{id:"primary",label:"BURMONTE",playbook:"Private primary SOP",dailyBudgetUsd:5});applyOperations(restarted,restarted.registry.bot("business:primary"));assert.equal(restarted.registry.bot("business:primary").dailyBudgetUsd,2);
+    assert.equal((await call("bot-staff","/api/bots/business%3Aprimary/team")).status,403);
+    assert.equal((await call("bot-owner","/api/bots/business%3Aprimary/team","PUT",{username:"foreign-staff",assigned:true})).status,403);
+    assert.equal((await call("bot-owner","/api/bots/business%3Aprimary/team","PUT",{username:"new-staff",password:"initial-password"})).status,200);
+    assert.deepEqual(access.authenticate("new-staff","initial-password").instances,["primary"]);
+    assert.equal((await call("bot-owner","/api/bots/business%3Aprimary/team","PUT",{username:"new-staff",instances:["other"]})).status,403);
+    assert.equal((await call("bot-owner","/api/bots/business%3Aprimary/team","PUT",{username:"new-staff",assigned:false})).status,200);
     assert.equal(access.authenticate("new-staff","initial-password"),null);
-    assert.equal((await call("bot-owner","/api/bots/chappa/team","PUT",{username:"new-staff",assigned:true})).status,200);
+    assert.equal((await call("bot-owner","/api/bots/business%3Aprimary/team","PUT",{username:"new-staff",assigned:true})).status,200);
     assert.equal(access.authenticate("new-staff","initial-password").role,"staff");
-    for(const url of ["/tools/calculator","/tools/market-data"])assert.equal((await call("bot-staff",url)).status,403);
+    for(const url of ["/tools/calculator"])assert.equal((await call("bot-staff",url)).status,403);
     assert.equal((await call("bot-owner","/tools/calculator")).status,302);
-    assert.equal((await call("bot-owner","/tools/market-data")).status,403);
-    assert.equal((await call("bot-owner","/tools/chappa%3Aping")).status,403);
-    const pingOpen=await call("root","/tools/chappa%3Aping");
-    if(require("../modules/catalog/readiness").toolReadiness(upgraded.registry.tools.get("chappa:ping")).state==="ready")assert.equal(pingOpen.headers.get("location"),"/chappa/");else assert.equal(pingOpen.status,503);
-    assert.equal((await call("bot-staff","/api/platform/jobs","POST",{botId:"chappa",input:{text:"2+2"},steps:[{id:"tool",capability:"math",toolId:"calculator",input:{text:"2+2"}}]})).status,403);
+    assert.equal((await call("bot-staff","/api/platform/jobs","POST",{botId:"business:primary",input:{text:"2+2"},steps:[{id:"tool",capability:"math",toolId:"calculator",input:{text:"2+2"}}]})).status,403);
     // Implicit calculator selection cannot bypass an explicit tool restriction.
     const restricted=access.authenticate("bot-staff","test-pass");
     const job=await upgraded.run(restricted,{botId:"business:primary",capability:"math",input:{text:"2+2"}});

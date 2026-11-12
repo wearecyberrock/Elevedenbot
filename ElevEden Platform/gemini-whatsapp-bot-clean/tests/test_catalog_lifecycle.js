@@ -40,7 +40,9 @@ try {
   assert.equal((await call('root','/api/catalog/tools/calculator','PUT',{capabilities:['math']})).status,409);
   assert.equal((await call('root','/api/catalog/tools/bad-copy','PUT',{implementationId:'calculator',capabilities:['code']})).status,400);
   assert.equal((await call('root','/api/catalog/tools/loop','PUT',{implementationId:'sum-copy',capabilities:['math']})).status,400);
-  const restricted=await json('root','/api/catalog/tools/chappa%3Aping/duplicate','POST',{id:'ping-copy',name:'Ping copy'});assert.equal(restricted.adminOnly,true);assert.equal(restricted.sideEffects,true);
+  // An admin-only tool with side effects must stay admin-only when duplicated.
+  runtime.registry.registerTool({id:'admin-fixture',name:'Admin fixture',description:'Fixture for the duplicate check.',capabilities:['code'],sideEffects:true,adminOnly:true,category:'software_tool',implemented:true,execute:async()=>{throw new Error('fixture only');}});
+  const restricted=await json('root','/api/catalog/tools/admin-fixture/duplicate','POST',{id:'ping-copy',name:'Ping copy'});assert.equal(restricted.adminOnly,true);assert.equal(restricted.sideEffects,true);
   await json('root','/api/catalog/tools/sum-copy','PUT',{implementationId:'calculator',capabilities:['math'],enabled:false});await assert.rejects(()=>runtime.registry.tools.get('sum-copy').execute({input:{text:'2+2'}}));
   assert.equal(botReadiness(runtime,runtime.registry.bot('business:source')).capabilities.text.state,'needs_setup');
   runtime.registry.registerProvider({id:'local-ai',adapter:'ollama',model:'test',credentials:[],capabilities:['text'],pricing:{text:{perRequest:0}}});

@@ -192,9 +192,7 @@ class AccessService {
     return (req, res, next) => {
       // Meta's WhatsApp webhook has no login; it is protected by the verify token and a signed body (instances/routes.js).
       if (req.path.startsWith('/webhook/whatsapp/') && /^[a-z0-9][a-z0-9_-]{0,47}$/.test(req.path.slice(18))) return next();
-      // Quantgent Trader is a public, self-service product with its own login (quantRoutes.js), not the admin login.
       if (['/eden/core.js','/eden/specialist.js','/eden/specialist.css'].includes(req.path)) return next();
-      if (['/quantgent','/quantgent/','/quantgent/trader'].includes(req.path) || req.path.startsWith('/api/quant/')) return next();
       const actor = this.actor(req);
       if (!actor || actor.enabled === false) {
         if (
@@ -202,7 +200,7 @@ class AccessService {
           !req.path.startsWith("/api/") &&
           !req.path.startsWith("/socket.io")
         )
-          return res.redirect(req.path.startsWith("/chappa") ? "/login?bot=chappa" : req.path.startsWith("/quantgent") ? "/login?bot=quantgent" : "/login");
+          return res.redirect("/login");
         if (req.headers.authorization) res.set("WWW-Authenticate", 'Basic realm="Eleveden"');
         return res.status(401).json({ error: "Login required" });
       }

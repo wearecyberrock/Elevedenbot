@@ -58,7 +58,7 @@ const { createEdenWakeRouter } = require('../modules/platform/edenWakeRouter');
     assert.equal(pulse.defense.integrityClean, null);
     assert.equal(pulse.brainResult.action, 'unavailable');
     assert.equal(pulse.daemonManaged, false);
-    const scanner = path.join(lab, 'modules/chappa-bot/scripts/defense_guard.py');
+    const scanner = path.join(lab, 'scripts/defense_guard.py');
     fs.mkdirSync(path.dirname(scanner), { recursive: true });
     fs.writeFileSync(scanner, 'import json\nprint(json.dumps({"security_score":100,"status":"unknown","scan_complete":False,"brute_force_attacks":{"failed_attempts":None},"recommendations":["Fixture warning"]}))\n');
     fs.writeFileSync(process.env.HERMES_CONTROLLER_FILE, JSON.stringify({ mode: 'off', useExistingModel: false }));

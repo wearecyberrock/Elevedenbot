@@ -1,5 +1,0 @@
-[submodule "ElevEden Platform/gemini-whatsapp-bot-clean/vigil"]
-	path = ElevEden Platform/gemini-whatsapp-bot-clean/vigil
-	url = https://github.com/wearecyberrock/vigil.git
-	branch = main
-	shallow = true

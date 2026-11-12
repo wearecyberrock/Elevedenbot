@@ -10,9 +10,10 @@ const { AccessService } = require('../modules/access/accessService');
   const { buildSelfAwarenessReply } = require('../modules/platform/hermesBrain');
   assert.match(buildSelfAwarenessReply({}), /unknown/i, 'missing telemetry must remain unknown, not 100/100');
   assert.match(buildSelfAwarenessReply({ sekkiScore: 0 }), /0\/100/, 'a zero defense score must be preserved');
-  const paperIdentity = buildSelfAwarenessReply({ quantgentPaperFullAuto: true });
-  assert.match(paperIdentity, /paper automation: ON/i);
-  assert.match(paperIdentity, /trader automation: not supplied/i, 'paper state must not claim live trader automation');
+  // Chappa and Quantgent moved to Assimilis; Eden must point there, not claim them.
+  const identity = buildSelfAwarenessReply({});
+  assert.match(identity, /Chappa and Quantgent\*\* now run inside Assimilis/);
+  assert.doesNotMatch(identity, /paper automation/i);
   const root = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'eden-clearance-'));
   const access = new AccessService({ file: path.join(root, 'users.json'), env: {} });
   const actors = {

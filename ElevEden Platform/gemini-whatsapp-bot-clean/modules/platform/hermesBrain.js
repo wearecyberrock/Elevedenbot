@@ -390,7 +390,6 @@ function buildSelfAwarenessReply(snapshot = {}) {
   const sekki = snapshot.sekkiScore != null ? `${snapshot.sekkiScore}/100` : 'unknown';
   const coAudit = snapshot.coAuditVerdict || 'unknown';
   const wakeOnly = snapshot.wakeWordOnly !== false ? 'ON ("Hey Eden" / "Yow Eden")' : 'OFF';
-  const qgPaperAuto = snapshot.quantgentPaperFullAuto === true ? 'ON' : snapshot.quantgentPaperFullAuto === false ? 'OFF' : 'unknown';
 
   return [
     `I'm Eden, the ElevEden platform assistant and manager, built on Hermes Agent by Nous Research.`,
@@ -398,14 +397,13 @@ function buildSelfAwarenessReply(snapshot = {}) {
     `### 🧠 Brain Node & Respect for Original Developers`,
     `- **Core Brain Engine:** My cognitive brain node is proudly powered by **Hermes Agent (\`${version}\`)**, originally created and open-sourced by **NousResearch** (\`https://github.com/NousResearch/hermes-agent\`, MIT License). Out of full respect for the original developers at **NousResearch**, I run their vendored Hermes Agent framework (\`ElevEden Platform/eden-agent\`) as my backbone, fused with ElevEden's \`hermes/SOUL.md\` persona and multi-agent safety gates.`,
     `- **Last reported monitoring state:** Schedule: **\`${mode}\`** (\`${state}\`) · Sekki Defense Score: **\`${sekki}\`** · Co-Audit: **\`${coAudit}\`**. A scan schedule does not prove an API daemon is running or that the server is secure.`,
-    `- **Additional Open-Source Credits:** **God's Eye View** 3D globe in Chappa by **Bilawal Sidhu** (MIT), **REA** (\`207-tool\` Reverse Engineering Assistant MCP skill), and **TradingView Lightweight Charts™** in Quantgent.`,
+    `- **Additional Open-Source Credits:** **REA** (\`207-tool\` Reverse Engineering Assistant MCP skill).`,
     '',
     `### Workspaces and controls`,
     `1. **Eden Brain (\`/hermes-ui\` & \`/system\`)**: ElevEden's control UI for Hermes-backed Eden, scheduled monitoring and approval-gated code proposals. It is not the original Hermes dashboard.`,
     `2. **📱 Wahgwan Bot & Multi-Channel Bridge (\`/studio\`, \`/burmonte\`)**: Flagship WhatsApp sales engine plus my context-aware wake-word router (**${wakeOnly}**), prefixing automated replies with \`[Eden]\` and addressing you as **Mr. Russell**.`,
-    `3. **🛡️ Chappa Security & Intelligence (\`/chappa/\`)**: **Nose** OSINT reconnaissance, **God's Red Eye** intelligence fusion, **God's Eye View** 3D globe, **Sekki** active host defense, and **REA** 207-tool binary analysis.`,
-    `4. **Quantgent (\`/quantgent/trader\`)**: Paper automation: ${qgPaperAuto}. Per-trader automation: not supplied; use the authenticated trader workspace. Paper state does not establish live-account status.`,
-    `5. **🪽 Eden's Angel (\`/angel\` & \`/angel/network\`)**: Multi-agent task board and live neural map coordinating **Hermes (Eden Brain)**, **Claude Code**, **Antigravity**, and **Codex (GPT Pro)**.`
+    `3. **Chappa and Quantgent** now run inside Assimilis (\`/assimilis/\`), not in this bot.`,
+    `4. **🪽 Eden's Angel (\`/angel\` & \`/angel/network\`)**: Multi-agent task board and live neural map coordinating **Hermes (Eden Brain)**, **Claude Code**, **Antigravity**, and **Codex (GPT Pro)**.`
   ].join('\n');
 }
 

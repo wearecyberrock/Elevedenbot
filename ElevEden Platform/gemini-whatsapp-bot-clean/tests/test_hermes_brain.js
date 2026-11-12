@@ -144,9 +144,9 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
         llmPrompts.push(prompt);
         return JSON.stringify({
           title: 'Harden Sekki port check and retry transient socket error',
-          files: ['modules/chappa-bot/scripts/defense_guard.py', 'index.js'],
+          files: ['scripts/defense_guard.py', 'index.js'],
           plan: 'Bind local diagnostic service strictly to 127.0.0.1 and guard socket write on reconnect.',
-          tests: 'node tests/test_super_osint_and_defense.js',
+          tests: 'node tests/test_hermes_brain.js',
         });
       },
     };
