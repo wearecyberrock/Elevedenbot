@@ -35,6 +35,9 @@ jobs:
       - name: Deployment units
         working-directory: controlplane
         run: python -B -m unittest tests.test_deploy_units
+      - name: Assimilis Memory and legacy import
+        working-directory: controlplane
+        run: python -B -m unittest tests.test_memory_unify tests.test_legacy_import_cli tests.test_owner_memory
       - name: Hacking toolbox policy
         run: |
           python hackingtools/toolbox/test_policy.py
