@@ -68,27 +68,32 @@ def test_wrong_key_is_refused(isolated, monkeypatch):
         v.load_credentials()
 
 
+# Long and distinctive: a short value like "p1" can appear by chance inside
+# random encrypted text and make the "not stored in plain text" checks flaky.
+PLAIN_PASSWORD = "plaintext-Password-0451"
+
+
 def test_old_plain_vault_still_loads_and_migrates(isolated):
     v = UwiVault()
     v.vault_path.parent.mkdir(parents=True)
-    v.vault_path.write_text(json.dumps({"username": "u1", "password": "p1"}))
+    v.vault_path.write_text(json.dumps({"username": "u1", "password": PLAIN_PASSWORD}))
     os.chmod(v.vault_path, 0o644)
     assert not v.is_encrypted()
-    assert v.load_credentials().password == "p1"
+    assert v.load_credentials().password == PLAIN_PASSWORD
     assert _mode(v.vault_path) == 0o600  # tightened on read
     assert v.migrate() is True
-    assert v.is_encrypted() and "p1" not in v.vault_path.read_text()
-    assert v.load_credentials().password == "p1"
+    assert v.is_encrypted() and PLAIN_PASSWORD not in v.vault_path.read_text()
+    assert v.load_credentials().password == PLAIN_PASSWORD
     assert v.migrate() is False
 
 
 def test_no_personal_defaults_in_credentials(isolated):
     v = UwiVault()
     v.vault_path.parent.mkdir(parents=True)
-    v.vault_path.write_text(json.dumps({"username": "u1", "password": "p1"}))
+    v.vault_path.write_text(json.dumps({"username": "u1", "password": PLAIN_PASSWORD}))
     c = v.load_credentials()
     assert c.moodle_user_id is None and c.full_name == ""
-    assert "p1" not in repr(c)
+    assert PLAIN_PASSWORD not in repr(c)
 
 
 def test_session_cache_sits_beside_the_vault_encrypted_and_expires(isolated):
