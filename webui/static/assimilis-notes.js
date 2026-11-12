@@ -5451,7 +5451,7 @@
           }
           const body = m.content
             ? renderSimpleMarkdown(m.content)
-            : (m.streaming ? '<span class="o-muted">Thinking…</span>' : '<span class="o-muted">(no text)</span>');
+            : (m.streaming ? '<span class="ai-thinking"><img src="brand/assimilis-mascot-thinking.svg" width="28" height="28" alt=""><span class="o-muted">Thinking…</span></span>' : '<span class="o-muted">(no text)</span>');
           html.push(`
             <div class="ai-msg assistant ${m.error ? 'error' : ''} ${m.streaming ? 'ai-typing' : ''}">
               ${body}
