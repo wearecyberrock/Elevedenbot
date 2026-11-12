@@ -5,9 +5,9 @@
       "id": "wahgwan",
       "name": "Wha Gwan",
       "icon": "WG",
-      "desc": "WhatsApp for your business: live chats, AI replies, hunt mode, follow-ups",
-      "status": "live",
-      "label": "live",
+      "desc": "WhatsApp for your business: chats, AI replies, hunt mode, follow-ups",
+      "status": "preview",
+      "label": "preview · sending off",
       "legacy_url": "https://elevedenbot.tech/studio",
       "url": "/wahgwan"
     },
@@ -25,8 +25,8 @@
       "name": "UWI Academic",
       "icon": "UW",
       "desc": "UWI Mona Academic Intelligence · courses, coursework, timetable & study planner",
-      "status": "live",
-      "label": "owner · verified",
+      "status": "preview",
+      "label": "owner · UWI Mona only",
       "url": "/uwi"
     },
     {
