@@ -52,17 +52,89 @@
     frame:       { icon: '🔲', label: 'Container Frame',                      group: 'grp-frames',       w: 640, h: 480 }
   };
 
+  // --------------------------------------------------------------------------
+  // Icons: one line-icon set for the whole World (top bar, object headers,
+  // menus). Strokes use currentColor so icons follow the theme; no emoji in
+  // chrome. Each entry is the SVG body on a 24x24 grid.
+  // --------------------------------------------------------------------------
+  const ICON_PATHS = {
+    spark:    '<path d="M12 3.5l2 6.5 6.5 2-6.5 2-2 6.5-2-6.5L3.5 12l6.5-2z"/>',
+    chip:     '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/>',
+    plug:     '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
+    globe:    '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.5 3.5 5.3 3.5 8.5s-1.1 6-3.5 8.5c-2.4-2.5-3.5-5.3-3.5-8.5s1.1-6 3.5-8.5z"/>',
+    split:    '<path d="M3.5 12H9l8-6.5M9 12h11M9 12l8 6.5M17 5.5h3v3M17 18.5h3v-3"/>',
+    image:    '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5-9.5 8.5"/>',
+    wave:     '<path d="M3.5 12h1.5M8 8.5v7M11.5 5.5v13M15 9v6M18.5 11v2"/>',
+    video:    '<rect x="3.5" y="6" width="12" height="12" rx="2"/><path d="M15.5 10.5l5-3v9l-5-3z"/>',
+    book:     '<path d="M5 4.5h10.5a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3zM5 16.5a3 3 0 0 1 3-3h10.5"/>',
+    nodes:    '<circle cx="6" cy="6.5" r="2.2"/><circle cx="18" cy="8.5" r="2.2"/><circle cx="9.5" cy="18" r="2.2"/><path d="M8.2 6.9l7.6 1.2M6.8 8.6l1.9 7.3M16.4 10.2l-5.3 6"/>',
+    pulse:    '<path d="M3.5 12h3.5l2.5-6.5 5 13 2.5-6.5h3.5"/>',
+    lock:     '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>',
+    note:     '<path d="M6.5 3.5h8l4 4v13h-12zM14.5 3.5v4h4M9.5 12h6M9.5 16h6M9.5 8h2"/>',
+    chart:    '<path d="M4 4v16h16M7.5 15l3.5-4.5 3 3 5-6.5"/>',
+    gate:     '<path d="M8 5.5h4a6.5 6.5 0 0 1 0 13H8zM3.5 9.5H8M3.5 14.5H8M18.5 12h2"/>',
+    sigma:    '<path d="M17.5 5H6.5l6 7-6 7h11"/>',
+    code:     '<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5l-3 14"/>',
+    table:    '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 10h17M3.5 15h17M9.5 4.5v15"/>',
+    frame:    '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2.6"/>',
+    plus:     '<path d="M12 5v14M5 12h14"/>',
+    minus:    '<path d="M5 12h14"/>',
+    menu:     '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    undo:     '<path d="M9 14L4.5 9.5 9 5M4.5 9.5h10a5 5 0 0 1 0 10h-3"/>',
+    redo:     '<path d="M15 14l4.5-4.5L15 5M19.5 9.5h-10a5 5 0 0 0 0 10h3"/>',
+    pen:      '<path d="M4 20l4.2-1L19 8.2 15.8 5 5 15.8zM13.8 7l3.2 3.2"/>',
+    fold:     '<path d="M7 4.5l5 5 5-5M7 19.5l5-5 5 5"/>',
+    sliders:  '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    layers:   '<path d="M12 3.5l8.5 4.5-8.5 4.5L3.5 8zM3.5 12.5l8.5 4.5 8.5-4.5"/>',
+    edit:     '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
+    down:     '<path d="M6.5 9.5l5.5 5.5 5.5-5.5"/>',
+    right:    '<path d="M9.5 6.5L15 12l-5.5 5.5"/>',
+    expand:   '<path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/>',
+    shrink:   '<path d="M4 14h6v6M20 10h-6V4M14 10l6.5-6.5M3.5 20.5L10 14"/>',
+    close:    '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    fit:      '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="2.5"/>',
+    palette:  '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1 0 1.5-.7 1.5-1.5 0-1-.8-1.4-.8-2.3 0-.9.7-1.5 1.6-1.5H17a3.5 3.5 0 0 0 3.5-3.5c0-4.6-3.8-8.2-8.5-8.2z"/><circle cx="8" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="10.5" r="1"/>',
+    trash:    '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>'
+  };
+
+  // Object type -> icon. Emoji stay in TYPE_META for text-only places (exports).
+  const TYPE_GLYPH = {
+    ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
+    audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
+    vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
+    code: 'code', asci: 'code', table: 'table', frame: 'frame'
+  };
+
+  function svgIcon(name, size) {
+    const body = ICON_PATHS[name] || ICON_PATHS.note;
+    const s = size || 16;
+    return `<svg class="ic" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
+  }
+
+  function typeIcon(type, size) {
+    return svgIcon(TYPE_GLYPH[type] || 'note', size);
+  }
+
+  // Static markup in notes.html marks icon slots with data-ic="name".
+  function hydrateIcons(root) {
+    const scope = root || (typeof document !== 'undefined' ? document : null);
+    if (!scope || typeof scope.querySelectorAll !== 'function') return;
+    scope.querySelectorAll('[data-ic]').forEach((el) => {
+      el.innerHTML = svgIcon(el.getAttribute('data-ic'), Number(el.getAttribute('data-ic-size')) || 16);
+    });
+  }
+
   const DEFAULT_GROUPS = [
-    { id: 'grp-ai',           name: 'AI Brains',          color: '#c084fc', open: true },
-    { id: 'grp-ppu',          name: 'PPU Micro-Chips',    color: '#ec4899', open: true },
-    { id: 'grp-integrations', name: 'MCP & External APIs',color: '#10b981', open: true },
-    { id: 'grp-media',        name: 'Media & Fan-Out',    color: '#e11d48', open: true },
-    { id: 'grp-os',           name: 'Agent OS & System',  color: '#06b6d4', open: true },
-    { id: 'grp-notes',        name: 'Notes & Docs',       color: '#ff1f3d', open: true },
-    { id: 'grp-math',         name: 'Math & Graphs',      color: '#19d3f2', open: true },
-    { id: 'grp-circuit',      name: 'Logic Circuits',     color: '#f5a524', open: true },
-    { id: 'grp-data',         name: 'Data & ASCI',        color: '#2ecc71', open: true },
-    { id: 'grp-frames',       name: 'Frames & Subgraphs', color: '#38bdf8', open: true }
+    { id: 'grp-ai',           name: 'AI Brains',          color: '#9d8ec7', open: true },
+    { id: 'grp-ppu',          name: 'PPU Micro-Chips',    color: '#b98aa2', open: true },
+    { id: 'grp-integrations', name: 'MCP & External APIs',color: '#5fb08f', open: true },
+    { id: 'grp-media',        name: 'Media & Fan-Out',    color: '#c48b7c', open: true },
+    { id: 'grp-os',           name: 'Agent OS & System',  color: '#7fa3c4', open: true },
+    { id: 'grp-notes',        name: 'Notes & Docs',       color: '#b5a283', open: true },
+    { id: 'grp-math',         name: 'Math & Graphs',      color: '#7db0b5', open: true },
+    { id: 'grp-circuit',      name: 'Logic Circuits',     color: '#c7a35e', open: true },
+    { id: 'grp-data',         name: 'Data & ASCI',        color: '#8fae7d', open: true },
+    { id: 'grp-frames',       name: 'Frames & Subgraphs', color: '#8a9bb5', open: true }
   ];
 
   const ASCI_LANGUAGES = {
@@ -826,13 +898,13 @@
     let html = esc(stripped)
       .replace(/\[COMPILER (?:&amp;|&) RUNTIME STATUS\]:\s*(SUCCESS[^\n]*)/g, `<div class="asci-out-status ok">✓ [COMPILER &amp; RUNTIME STATUS]: $1</div>`)
       .replace(/\[COMPILER (?:&amp;|&) RUNTIME STATUS\]:\s*((?:COMPILE_ERROR|RUNTIME_ERROR|ERROR)[^\n]*)/g, `<div class="asci-out-status err">✕ [COMPILER &amp; RUNTIME STATUS]: $1</div>`)
-      .replace(/\[DIAGNOSTICS\]:/g, `<div class="asci-out-sec diag">📋 [DIAGNOSTICS]:</div>`)
-      .replace(/\[STDOUT\]:/g, `<div class="asci-out-sec stdout">💻 [STDOUT]:</div>`)
-      .replace(/\[PIPE ➔ Canvas\]:\s*([^\n]*)/g, `<div class="asci-out-pipe">🔗 [PIPE ➔ Canvas]: $1</div>`);
+      .replace(/\[DIAGNOSTICS\]:/g, `<div class="asci-out-sec diag">[DIAGNOSTICS]:</div>`)
+      .replace(/\[STDOUT\]:/g, `<div class="asci-out-sec stdout">[STDOUT]:</div>`)
+      .replace(/\[PIPE ➔ Canvas\]:\s*([^\n]*)/g, `<div class="asci-out-pipe">[PIPE ➔ Canvas]: $1</div>`);
 
     if (explContent) {
       const formattedExpl = typeof renderSimpleMarkdown === 'function' ? renderSimpleMarkdown(explContent) : esc(explContent);
-      html = html.replace('@@ASCI_EXPL@@', `<div class="asci-out-sec expl">💡 [EXPLANATION]:<div class="asci-expl-box">${formattedExpl}</div></div>`);
+      html = html.replace('@@ASCI_EXPL@@', `<div class="asci-out-sec expl">[EXPLANATION]:<div class="asci-expl-box">${formattedExpl}</div></div>`);
     }
 
     return html;
@@ -1001,7 +1073,7 @@
     if (type === 'frame') {
       return Object.assign(base, {
         title: (extra && extra.title) || 'Container Frame',
-        color: (extra && extra.color) || '#38bdf8',
+        color: (extra && extra.color) || '#8a9bb5',
         w: (extra && extra.w) || 640,
         h: (extra && extra.h) || 480,
         z: 10,
@@ -1445,7 +1517,7 @@
       <div class="aw-menu-backdrop" onclick="AssimilisWorld.closeMenus()"></div>
       <div class="aw-menu" style="left:${cx}px;top:${cy}px">
         <div class="aw-menu-head">
-          <span>⚙️ ${escHtml(obj.title)} · ${pid.toUpperCase()} Port</span>
+          <span>${escHtml(obj.title)} · ${pid.toUpperCase()} port</span>
         </div>
         <button onclick="AssimilisWorld.setPortMode('${objId}','${pid}','in');AssimilisWorld.closeMenus();" class="${curMode === 'in' ? 'active' : ''}">
           <span class="ico">◀</span>
@@ -1714,7 +1786,7 @@
           const desc = applyCanvasMutation(mut);
           if (desc) {
             appliedList.push(desc);
-            toast(`⚡ ${desc}`);
+            toast(desc);
           }
         });
       } catch (err) {
@@ -2209,7 +2281,7 @@
     try {
       await assimilisApi('/api/session/rename', {
         session_id: asciObj.sessionId,
-        title: `💻 ASCI (${getAsciLanguageLabel(asciObj)}): ${asciObj.title || 'Compiler'}`
+        title: `ASCI (${getAsciLanguageLabel(asciObj)}): ${asciObj.title || 'Compiler'}`
       });
     } catch (_) {}
     saveWorld();
@@ -3105,7 +3177,7 @@
         if (parts.length) desc = parts.join(' • ');
       } catch (_) {}
       const idx = mutationBadges.length;
-      mutationBadges.push(`<div class="aw-mutation-badge"><span class="ico">⚡</span><span class="txt"><strong>Canvas Mutated:</strong> ${esc(desc)}</span><button class="aw-revert-btn" onclick="AssimilisWorld.undo()" title="Rollback this AI canvas mutation">Revert ↶</button><span class="pill">Executed ✓</span></div>`);
+      mutationBadges.push(`<div class="aw-mutation-badge"><span class="ico">${svgIcon('spark', 14)}</span><span class="txt"><strong>Canvas Mutated:</strong> ${esc(desc)}</span><button class="aw-revert-btn" onclick="AssimilisWorld.undo()" title="Rollback this AI canvas mutation">Revert ↶</button><span class="pill">Executed ✓</span></div>`);
       return `@@MUT_${idx}@@`;
     });
 
@@ -3290,7 +3362,8 @@
     const curMeta = getCanvasMeta(activeCanvasId);
     const canvasName = state.worldName || (curMeta ? curMeta.name : 'Main Canvas');
     if (btnLbl) {
-      btnLbl.textContent = `${canvasName} ▾`;
+      // The world name field already shows the canvas name; the button just opens the list.
+      btnLbl.textContent = 'Canvases';
     }
     if (nameInp && document.activeElement !== nameInp) {
       nameInp.value = canvasName;
@@ -3306,7 +3379,7 @@
       const isActive = c.id === activeCanvasId;
       return `
         <div class="aw-canvas-item ${isActive ? 'active' : ''}" onclick="AssimilisWorld.switchCanvas('${c.id}')" title="Switch to ${escHtml(c.name)}">
-          <span style="font-size:1.1em">${isActive ? '🎨' : '📄'}</span>
+          <span class="aw-obj-ico">${svgIcon('layers', 14)}</span>
           <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${escHtml(c.name)}</span>
           <span class="aw-canvas-count">${c.objectCount || 0}</span>
         </div>
@@ -3344,19 +3417,19 @@
       return `
         <div class="aw-group">
           <div class="aw-group-head" onclick="AssimilisWorld.toggleGroup('${g.id}')">
-            <span>${g.open ? '▾' : '▸'}</span>
+            <span class="aw-group-caret">${svgIcon(g.open ? 'down' : 'right', 12)}</span>
             <span class="aw-group-dot" style="background:${escHtml(g.color)}"></span>
             <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(g.name)}</span>
             <span class="aw-group-count">${objs.length}</span>
             <span class="aw-group-actions" onclick="event.stopPropagation()">
-              <button title="Rename Group" onclick="AssimilisWorld.renameGroup('${g.id}')">✎</button>
+              <button title="Rename group" aria-label="Rename group" onclick="AssimilisWorld.renameGroup('${g.id}')">${svgIcon('edit', 13)}</button>
             </span>
           </div>
           ${g.open ? objs.map((o) => {
             const meta = TYPE_META[o.type] || TYPE_META.note;
             return `
               <div class="aw-obj-item ${o.id === selectedObjId ? 'selected' : ''}" onclick="AssimilisWorld.focusObject('${o.id}')">
-                <span>${meta.icon}</span>
+                <span class="aw-obj-ico">${typeIcon(o.type, 14)}</span>
                 <span style="flex:1;overflow:hidden;text-overflow:ellipsis;">${escHtml(o.title)}</span>
                 <span style="font-size:0.78em;color:var(--dim)">${o.collapsed ? '▸' : ''}</span>
               </div>
@@ -3557,49 +3630,60 @@
       const isRight = portDef.side === 'right' || (!portDef.side && mode === 'out');
       const sideClass = isRight ? 'out' : 'in';
       const badgeSideClass = isRight ? 'right' : 'left';
-      const icon = mode === 'both' ? '⇄' : (mode === 'out' ? '➔' : '◀');
-      const label = portDef.label || (mode === 'both' ? '⇄ BOTH' : (mode === 'out' ? '➔ OUT' : '◀ IN'));
+      const modeWord = mode === 'both' ? 'in · out' : mode;
+      const label = portDef.label || modeWord.toUpperCase();
       const topOffset = typeof portDef.top === 'number' ? portDef.top : (12 + idx * 30);
-      const badgeTopOffset = topOffset + 1;
-      const title = portDef.title || `${isRight ? 'Right' : 'Left'} Port (${mode.toUpperCase()}${mode === 'both' ? ' ⇄ Bidirectional' : ''}) — Drag to wire. Click badge to cycle mode.`;
+      const badgeTopOffset = topOffset;
+      const title = portDef.title || `${isRight ? 'Right' : 'Left'} port (${modeWord}). Drag to wire; click the label to change direction.`;
 
       portsHtml += `
-        <div class="obj-port ${sideClass} mode-${mode} ${portEntries.length > 2 ? 'multi-pin' : ''}" data-port="${portId}" data-obj="${obj.id}" data-mode="${mode}" style="top:${topOffset}px" title="${escHtml(title)}"><span class="port-mode-glyph">${icon}</span></div>
-        <button class="port-badge ${badgeSideClass} mode-${mode}" style="top:${badgeTopOffset}px" onclick="event.stopPropagation(); AssimilisWorld.cyclePortMode('${obj.id}', '${portId}')" title="Click to cycle ${escHtml(label)} mode (current: ${mode.toUpperCase()})">${escHtml(label)}</button>
+        <div class="obj-port ${sideClass} mode-${mode} ${portEntries.length > 2 ? 'multi-pin' : ''}" data-port="${portId}" data-obj="${obj.id}" data-mode="${mode}" style="top:${topOffset}px" title="${escHtml(title)}"><span class="port-mode-glyph"></span></div>
+        <button class="port-badge ${badgeSideClass} mode-${mode}" style="top:${badgeTopOffset}px" onclick="event.stopPropagation(); AssimilisWorld.cyclePortMode('${obj.id}', '${portId}')" title="Change direction of ${escHtml(label)} (now ${modeWord})">${escHtml(label)}</button>
       `;
     });
+
+    const headBtn = (ic, title, call, extraClass) =>
+      `<button class="obj-head-btn${extraClass ? ' ' + extraClass : ''}" title="${escHtml(title)}" aria-label="${escHtml(title)}" onclick="event.stopPropagation();AssimilisWorld.${call}('${obj.id}')">${svgIcon(ic, 15)}</button>`;
+
+    let headActions;
+    if (isMax) {
+      headActions = `
+          <span class="obj-max-badge">Full view · Esc to exit</span>
+          <div class="aw-spacer"></div>
+          ${headBtn('edit', 'Rename', 'renameObject')}
+          ${headBtn('shrink', 'Restore size (Esc)', 'toggleMaximize', 'obj-head-btn-restore')}`;
+    } else if (obj.type === 'frame') {
+      headActions = `
+          <span class="obj-head-actions">
+            ${headBtn('fit', 'Fit frame to its objects', 'autoFitFrame')}
+            ${headBtn('palette', 'Change frame colour', 'pickFrameColor')}
+            ${headBtn('edit', 'Rename frame', 'renameObject')}
+            ${headBtn(obj.collapsed ? 'right' : 'down', obj.collapsed ? 'Expand frame' : 'Collapse frame', 'toggleCollapse', 'obj-collapse-btn')}
+            ${headBtn('close', 'Remove frame (keeps the objects inside)', 'deleteObject', 'danger')}
+          </span>`;
+    } else {
+      headActions = `
+          <span class="obj-head-actions">
+            ${headBtn('edit', 'Rename', 'renameObject')}
+            ${headBtn(obj.collapsed ? 'right' : 'down', obj.collapsed ? 'Expand' : 'Collapse', 'toggleCollapse', 'obj-collapse-btn')}
+            ${headBtn('expand', 'Full view', 'toggleMaximize')}
+            ${headBtn('close', 'Delete object', 'deleteObject', 'danger')}
+          </span>`;
+    }
 
     el.innerHTML = `
       ${portsHtml}
       <header class="obj-head" data-drag="${obj.id}" ondblclick="AssimilisWorld.onHeaderDblClick('${obj.id}')">
-        <span class="obj-group-tag" style="background:${escHtml(obj.color || grp.color)}" title="Group: ${escHtml(grp.name)}"></span>
-        <span class="obj-type-ico">${meta.icon}</span>
-        <span class="obj-title" title="${isMax ? 'Double-click title bar to restore window size' : 'Double-click title bar to collapse/expand, or click ✎ to rename'}">${escHtml(obj.title)}</span>
-        ${isMax ? `
-          <span class="obj-max-badge">Clear Full View · [Esc] to exit</span>
-          <div class="aw-spacer"></div>
-          <button class="obj-head-btn" title="Rename Object" onclick="event.stopPropagation();AssimilisWorld.renameObject('${obj.id}')">✎</button>
-          <button class="obj-head-btn obj-head-btn-restore" title="Restore Window Size (Esc)" onclick="event.stopPropagation();AssimilisWorld.toggleMaximize('${obj.id}')">❐ Restore [Esc]</button>
-          <button class="obj-head-btn" title="Close Full View (Esc)" onclick="event.stopPropagation();AssimilisWorld.toggleMaximize('${obj.id}')">✕</button>
-        ` : (obj.type === 'frame' ? `
-          <button class="obj-head-btn" title="Auto-fit frame tightly around contained objects" onclick="event.stopPropagation();AssimilisWorld.autoFitFrame('${obj.id}')">⛶</button>
-          <button class="obj-head-btn" title="Cycle Frame Color" onclick="event.stopPropagation();AssimilisWorld.pickFrameColor('${obj.id}')">🎨</button>
-          <button class="obj-head-btn" title="Rename Frame" onclick="event.stopPropagation();AssimilisWorld.renameObject('${obj.id}')">✎</button>
-          <button class="obj-head-btn" title="${obj.collapsed ? 'Expand Frame' : 'Collapse Frame'}" onclick="event.stopPropagation();AssimilisWorld.toggleCollapse('${obj.id}')">${obj.collapsed ? '▸' : '▾'}</button>
-          <button class="obj-head-btn" title="Remove Frame (Keeps all contained objects intact)" onclick="event.stopPropagation();AssimilisWorld.deleteObject('${obj.id}')" style="color:var(--accent,#ff1f3d)">✕</button>
-        ` : `
-          <button class="obj-head-btn" title="Rename Object" onclick="event.stopPropagation();AssimilisWorld.renameObject('${obj.id}')">✎</button>
-          <button class="obj-head-btn" title="${obj.collapsed ? 'Expand Object' : 'Collapse Object'}" onclick="event.stopPropagation();AssimilisWorld.toggleCollapse('${obj.id}')">${obj.collapsed ? '▸' : '▾'}</button>
-          <button class="obj-head-btn" title="Maximize Object (Clear Full View)" onclick="event.stopPropagation();AssimilisWorld.toggleMaximize('${obj.id}')">⛶</button>
-          <button class="obj-head-btn" title="Delete Object" onclick="event.stopPropagation();AssimilisWorld.deleteObject('${obj.id}')">✕</button>
-        `)}
+        <span class="obj-type-ico" style="--grp:${escHtml(obj.color || grp.color)}" title="${escHtml(meta.label)} · ${escHtml(grp.name)}">${typeIcon(obj.type, 15)}</span>
+        <span class="obj-title" title="${isMax ? 'Double-click to restore size' : 'Double-click to collapse or expand'}">${escHtml(obj.title)}</span>
+        ${headActions}
       </header>
       <div class="obj-body" id="body-${obj.id}">
         ${buildObjectBodyHtml(obj)}
       </div>
       <div class="obj-edge-r" data-resize="e" data-obj="${obj.id}"></div>
       <div class="obj-edge-b" data-resize="s" data-obj="${obj.id}"></div>
-      <div class="obj-resize" data-resize="se" data-obj="${obj.id}" title="Drag to reshape object window"></div>
+      <div class="obj-resize" data-resize="se" data-obj="${obj.id}" title="Drag to resize"></div>
     `;
 
     el.addEventListener('pointerdown', () => focusObjectZ(obj.id));
@@ -3636,10 +3720,10 @@
     return `
       <div class="frame-body">
         <div class="frame-info">
-          <span class="frame-tag" style="background:${escHtml(obj.color || '#38bdf8')}">Frame</span>
+          <span class="frame-tag" style="background:${escHtml(obj.color || '#8a9bb5')}">Frame</span>
           <span class="frame-count">${members.length} object${members.length === 1 ? '' : 's'}</span>
           <button class="o-btn xs" onclick="event.stopPropagation();AssimilisWorld.autoFitFrame('${obj.id}')" title="Fit frame tightly to contained objects">⛶ Auto-Fit</button>
-          <button class="o-btn xs" onclick="event.stopPropagation();AssimilisWorld.pickFrameColor('${obj.id}')" title="Change frame accent color">🎨</button>
+          <button class="o-btn xs" onclick="event.stopPropagation();AssimilisWorld.pickFrameColor('${obj.id}')" title="Change frame colour">${svgIcon('palette', 13)}</button>
           <button class="o-btn xs" onclick="event.stopPropagation();AssimilisWorld.deleteObject('${obj.id}')" title="Remove frame outline (preserves all cards)" style="color:var(--accent,#ff1f3d)">✕ Unframe</button>
         </div>
       </div>
@@ -3653,7 +3737,7 @@
     return `
       <div class="ppu-shell" id="ppu-shell-${obj.id}">
         <div class="ppu-bar">
-          <span class="ppu-label">⚡ PPU ALU</span>
+          <span class="ppu-label">PPU ALU</span>
           <select class="ppu-select" onchange="AssimilisWorld.setPpuOpcode('${obj.id}', this.value)" title="PPU Micro-Opcode">
             <option value="TRANSFORM" ${obj.opcode === 'TRANSFORM' ? 'selected' : ''}>OP: TRANSFORM (Regex / Reformat)</option>
             <option value="EXTRACT" ${obj.opcode === 'EXTRACT' ? 'selected' : ''}>OP: EXTRACT (JSON / Filter)</option>
@@ -3691,7 +3775,7 @@
 
         <div class="ppu-ir-shell">
           <div class="ppu-ir-head">
-            <span>📜 INSTRUCTION REGISTER (IR)</span>
+            <span>INSTRUCTION REGISTER (IR)</span>
             <span style="font-size:9px;color:var(--dim)">Wires to IR override template</span>
           </div>
           <textarea class="ppu-ir-textarea" id="ppu-ir-${obj.id}" onchange="AssimilisWorld.setPpuIr('${obj.id}',this.value)" placeholder="Enter directive or conditional check...">${escHtml(obj.ir || '')}</textarea>
@@ -3936,7 +4020,7 @@
       if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(obj);
       saveWorld();
       propagateDownstreamFrom(obj.id);
-      toast(`⚡ PPU Executed Cycle (${obj.opcode})`);
+      toast(`PPU Executed Cycle (${obj.opcode})`);
     }
   }
 
@@ -3972,8 +4056,8 @@
             <span id="fanout-n-val-${obj.id}" style="color:#e11d48;font-weight:900">${obj.n || 6}</span>
           </div>
           <div class="fanout-actions">
-            <button class="fanout-btn" onclick="AssimilisWorld.generateFanoutVariations('${obj.id}')" title="Generate angle variations">⚡ Variations</button>
-            <button class="fanout-btn primary" onclick="AssimilisWorld.spawnDownstreamMediaGrid('${obj.id}')" title="Spawn N connected Media cards in grid">🚀 Spawn Grid</button>
+            <button class="fanout-btn" onclick="AssimilisWorld.generateFanoutVariations('${obj.id}')" title="Generate angle variations">Variations</button>
+            <button class="fanout-btn primary" onclick="AssimilisWorld.spawnDownstreamMediaGrid('${obj.id}')" title="Spawn N connected Media cards in grid">Spawn Grid</button>
             <button class="fanout-btn" onclick="AssimilisWorld.batchRunFanout('${obj.id}')" title="Batch execute all variations">▶ Run All</button>
           </div>
         </div>
@@ -4096,7 +4180,7 @@
       `).join('');
     }
     saveWorld();
-    toast(`🔀 Generated ${n} Variations on Fan-Out Demux`);
+    toast(`Generated ${n} Variations on Fan-Out Demux`);
   }
 
   function spawnDownstreamMediaGrid(objId) {
@@ -4135,7 +4219,7 @@
     renderWires();
     renderSidebar();
     saveWorld();
-    toast(`🚀 Spawned & Wired ${variations.length} Media Objects in Grid`);
+    toast(`Spawned & Wired ${variations.length} Media Objects in Grid`);
   }
 
   async function batchRunFanout(objId) {
@@ -4145,7 +4229,7 @@
     const mediaNodes = downstream.filter((d) => d.type === 'image' || d.type === 'audio' || d.type === 'doc');
 
     if (!mediaNodes.length) {
-      toast('No downstream media cards connected. Click 🚀 Spawn Grid first!');
+      toast('No downstream media cards connected. Click Spawn Grid first.');
       return;
     }
 
@@ -4161,7 +4245,7 @@
       }
       await new Promise((r) => setTimeout(r, 60));
     }
-    toast(`✅ Batch Run Completed for ${mediaNodes.length} Cards`);
+    toast(`Batch Run Completed for ${mediaNodes.length} Cards`);
   }
 
   // ---- 8.10 Image Generation & Asset Object ----
@@ -4198,8 +4282,8 @@
             <option value="cinematic" ${obj.style === 'cinematic' ? 'selected' : ''}>Cinematic Studio Lighting</option>
             <option value="minimalist" ${obj.style === 'minimalist' ? 'selected' : ''}>Minimalist Tech Matte</option>
           </select>
-          <button class="fanout-btn primary" onclick="AssimilisWorld.generateImageOnNode('${obj.id}')">✨ Generate</button>
-          <button class="fanout-btn" onclick="AssimilisWorld.downloadImageNode('${obj.id}')" title="Download Image PNG">📥</button>
+          <button class="fanout-btn primary" onclick="AssimilisWorld.generateImageOnNode('${obj.id}')">Generate</button>
+          <button class="fanout-btn" onclick="AssimilisWorld.downloadImageNode('${obj.id}')" title="Download PNG" aria-label="Download PNG">${svgIcon('down', 14)}</button>
         </div>
 
         <textarea class="ppu-reg-input" style="min-height:44px" placeholder="Enter image prompt or pipe from Fan-Out / PPU..." onchange="AssimilisWorld.setImagePrompt('${obj.id}', this.value)">${escHtml(obj.prompt || '')}</textarea>
@@ -4280,7 +4364,7 @@
         <span>•</span>
         <span>Style: <strong>${escHtml(obj.style || 'photorealistic')}</strong></span>
         ${resolvedUrl ? `
-          <a class="aw-btn" href="${escHtml(resolvedUrl)}" download="${escHtml(obj.title || 'ad')}.png" target="_blank" style="margin-left:12px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">📥 Download Full-Res 1080p</a>
+          <a class="aw-btn" href="${escHtml(resolvedUrl)}" download="${escHtml(obj.title || 'ad')}.png" target="_blank" style="margin-left:12px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">Download Full-Res 1080p</a>
         ` : ''}
       </div>
     `;
@@ -4326,7 +4410,7 @@
     if (imgEl) imgEl.style.display = 'none';
     updateImageDom(obj);
     saveWorld();
-    toast(`✨ Generated ${obj.aspect} (${obj.style}) Image Asset`);
+    toast(`Generated ${obj.aspect} (${obj.style}) Image Asset`);
   }
 
   function downloadImageNode(objId) {
@@ -4340,7 +4424,7 @@
       document.body.appendChild(a);
       a.click();
       a.remove();
-      toast('📥 Downloaded ' + ((obj && obj.title) || 'Image'));
+      toast('Downloaded ' + ((obj && obj.title) || 'Image'));
       return;
     }
     const canvas = document.getElementById('img-cv-' + objId);
@@ -4352,7 +4436,7 @@
       document.body.appendChild(a);
       a.click();
       a.remove();
-      toast('📥 Image Downloaded');
+      toast('Image Downloaded');
     } catch (_) {}
   }
 
@@ -4632,7 +4716,7 @@
     if (!obj) return;
     const full = `[Genre: ${obj.genre}, BPM: ${obj.bpm}] ${obj.prompt || 'Synthwave dynamic lead with driving analog rhythm'}`;
     navigator.clipboard?.writeText(full).catch(() => {});
-    toast('🎵 Suno AI Music Prompt Copied to Clipboard');
+    toast('Suno AI Music Prompt Copied to Clipboard');
   }
 
   // ---- 8.12 Video Controller ----
@@ -4737,13 +4821,13 @@
             <option value="exec-brief" ${obj.docType === 'exec-brief' ? 'selected' : ''}>Executive Brief</option>
             <option value="datasheet" ${obj.docType === 'datasheet' ? 'selected' : ''}>Financial Datasheet (GridCraft)</option>
           </select>
-          <button class="fanout-btn primary" onclick="AssimilisWorld.compileDocContent('${obj.id}')">⚡ Compile</button>
-          <button class="fanout-btn" onclick="AssimilisWorld.exportDocMarkdown('${obj.id}')">📋 Copy MD</button>
+          <button class="fanout-btn primary" onclick="AssimilisWorld.compileDocContent('${obj.id}')">Compile</button>
+          <button class="fanout-btn" onclick="AssimilisWorld.exportDocMarkdown('${obj.id}')">Copy MD</button>
         </div>
 
         <div style="display:flex;gap:6px;flex:1;min-height:120px">
           <textarea class="ppu-reg-input" style="flex:1;min-height:120px;font-family:monospace" placeholder="Outline / sections..." onchange="AssimilisWorld.setDocOutline('${obj.id}', this.value)">${escHtml(obj.outline || '')}</textarea>
-          <div class="ppu-result-box" style="flex:1;min-height:120px;max-height:none" id="doc-preview-${obj.id}">${escHtml(obj.markdownOutput || '(Click ⚡ Compile to synthesize outline and wired data tables)')}</div>
+          <div class="ppu-result-box" style="flex:1;min-height:120px;max-height:none" id="doc-preview-${obj.id}">${escHtml(obj.markdownOutput || '(Click Compile to synthesize outline and wired data tables)')}</div>
         </div>
       </div>
     `;
@@ -4791,14 +4875,14 @@
     if (prev) prev.textContent = compiled;
     saveWorld();
     propagateDownstreamFrom(obj.id);
-    toast(`📚 Compiled ${typeLabel}`);
+    toast(`Compiled ${typeLabel}`);
   }
 
   function exportDocMarkdown(objId) {
     const obj = getObject(objId);
     if (!obj) return;
     navigator.clipboard?.writeText(obj.markdownOutput || obj.outline || '').catch(() => {});
-    toast('📋 Markdown Copied to Clipboard');
+    toast('Markdown Copied to Clipboard');
   }
 
   // ---- 8.14 Eden Knowledge Graph Object ----
@@ -4853,7 +4937,7 @@
       title: `Skill: ${skillKey}`,
       content: `<h2>Eden Skill: ${escHtml(skillKey)}</h2><p>This skill is active in Eden Memory substrate. Wire this Note to AI Brain or PPU for live execution.</p>`
     });
-    toast(`🕸️ Spawned Eden Node "${spawned.title}" on Canvas`);
+    toast(`Spawned Eden Node "${spawned.title}" on Canvas`);
   }
 
   // ---- 8.15 Process & Task Bus Object ----
@@ -4887,7 +4971,7 @@
       <div class="proc-bus-shell" id="proc-shell-${obj.id}">
         <div style="display:flex;align-items:center;justify-content:space-between">
           <span style="font-size:11px;font-weight:800;color:var(--text);text-transform:uppercase">Server health (live)</span>
-          <button class="fanout-btn" onclick="AssimilisWorld.refreshProcessBus('${obj.id}')">🔄 Refresh</button>
+          <button class="fanout-btn" onclick="AssimilisWorld.refreshProcessBus('${obj.id}')">Refresh</button>
         </div>
         ${rows}
       </div>
@@ -4941,7 +5025,7 @@
       <div class="vault-shell" id="vault-shell-${obj.id}">
         <div style="display:flex;align-items:center;justify-content:space-between">
           <span style="font-size:11px;font-weight:800;color:var(--warn);text-transform:uppercase">Tenant isolation: ${escHtml(obj.auditStatus || 'NOT CHECKED')}</span>
-          <button class="fanout-btn" onclick="AssimilisWorld.auditVaultBoundaries('${obj.id}')">🛡️ Run Audit</button>
+          <button class="fanout-btn" onclick="AssimilisWorld.auditVaultBoundaries('${obj.id}')">Run Audit</button>
         </div>
 
         <div class="vault-scope-card">
@@ -4978,7 +5062,7 @@
     const isErr = obj.status === 'error';
     const isRunning = Boolean(obj.busy || obj.status === 'running');
     const statusClass = isRunning ? 'running' : (isErr ? 'error' : (isOk ? 'ok' : 'idle'));
-    const statusText = isRunning ? '⚙ Running…' : (isErr ? '✕ Error' : (isOk ? `✓ OK (${obj.elapsedMs || 0}ms)` : 'Idle'));
+    const statusText = isRunning ? 'Running…' : (isErr ? '✕ Error' : (isOk ? `✓ OK (${obj.elapsedMs || 0}ms)` : 'Idle'));
 
     const servers = Array.isArray(obj.serversList) && obj.serversList.length
       ? obj.serversList
@@ -4992,8 +5076,8 @@
         <div class="mcp-head-row">
           <div class="mcp-status-pill ${statusClass}">${statusText}</div>
           <div class="aw-spacer"></div>
-          <button class="o-btn xs" onclick="AssimilisWorld.discoverMcpServers('${obj.id}')" title="Query Hermes MCP runtime for active servers and tools">🔍 Discover</button>
-          <button class="o-btn xs" onclick="AssimilisWorld.copyMcpResult('${obj.id}')" title="Copy result to clipboard">📋 Copy</button>
+          <button class="o-btn xs" onclick="AssimilisWorld.discoverMcpServers('${obj.id}')" title="Query Hermes MCP runtime for active servers and tools">Discover</button>
+          <button class="o-btn xs" onclick="AssimilisWorld.copyMcpResult('${obj.id}')" title="Copy result to clipboard">Copy</button>
           <button class="o-btn xs primary" style="background:#10b981;border-color:#10b981;color:#fff;" onclick="AssimilisWorld.executeMcp('${obj.id}')" ${isRunning ? 'disabled' : ''}>▶ Run Tool</button>
         </div>
 
@@ -5063,7 +5147,7 @@
       return;
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(obj.result).then(() => toast('📋 Copied MCP Result')).catch(() => toast('Failed to copy'));
+      navigator.clipboard.writeText(obj.result).then(() => toast('Copied MCP Result')).catch(() => toast('Failed to copy'));
     }
   }
 
@@ -5071,7 +5155,7 @@
     const obj = getObject(objId);
     if (!obj) return;
     try {
-      toast('🔍 Querying Hermes MCP runtime...');
+      toast('Querying Hermes MCP runtime...');
       const srvRes = await assimilisApi('/api/mcp/servers', undefined, 'GET');
       if (srvRes && srvRes.servers) {
         obj.serversList = Object.keys(srvRes.servers);
@@ -5133,7 +5217,7 @@
       updateMcpDom(obj);
       saveWorld();
       propagateDownstreamFrom(obj.id);
-      toast(`🔌 MCP [${obj.tool || 'tool'}]: ${obj.status === 'ok' ? '✓ OK' : '✕ Error'}`);
+      toast(`MCP [${obj.tool || 'tool'}]: ${obj.status === 'ok' ? '✓ OK' : '✕ Error'}`);
     }
   }
 
@@ -5144,7 +5228,7 @@
     const isOk = statusCode && statusCode >= 200 && statusCode < 300;
     const isErr = statusCode && statusCode >= 400;
     const statusClass = isRunning ? 'running' : (isErr ? 'error' : (isOk ? 'ok' : 'idle'));
-    const statusText = isRunning ? '⚙ Fetching…' : (statusCode ? `${statusCode} ${obj.statusText || ''} (${obj.elapsedMs || 0}ms)` : 'Ready');
+    const statusText = isRunning ? 'Fetching…' : (statusCode ? `${statusCode} ${obj.statusText || ''} (${obj.elapsedMs || 0}ms)` : 'Ready');
 
     return `
       <div class="api-shell" id="api-shell-${obj.id}">
@@ -5160,7 +5244,7 @@
           <span class="api-status-pill ${statusClass}">${statusText}</span>
           <div class="aw-spacer"></div>
           <button class="o-btn xs" onclick="AssimilisWorld.toggleApiDetails('${obj.id}')">${obj.showDetails ? 'Hide Options' : 'Headers &amp; Body'}</button>
-          <button class="o-btn xs" onclick="AssimilisWorld.copyApiResponse('${obj.id}')" title="Copy response data to clipboard">📋 Copy</button>
+          <button class="o-btn xs" onclick="AssimilisWorld.copyApiResponse('${obj.id}')" title="Copy response data to clipboard">Copy</button>
         </div>
 
         <div class="api-details-panel ${obj.showDetails ? 'open' : ''}" id="api-details-${obj.id}">
@@ -5235,7 +5319,7 @@
     }
     const txt = typeof obj.responseData === 'object' ? JSON.stringify(obj.responseData, null, 2) : String(obj.responseData);
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(txt).then(() => toast('📋 Copied API Response')).catch(() => toast('Failed to copy'));
+      navigator.clipboard.writeText(txt).then(() => toast('Copied API Response')).catch(() => toast('Failed to copy'));
     }
   }
 
@@ -5289,7 +5373,7 @@
       updateApiDom(obj);
       saveWorld();
       propagateDownstreamFrom(obj.id);
-      toast(`🌐 API ${obj.method}: ${obj.responseStatus || 'Done'} ${obj.statusText || ''}`);
+      toast(`API ${obj.method}: ${obj.responseStatus || 'Done'} ${obj.statusText || ''}`);
     }
   }
 
@@ -5297,14 +5381,14 @@
   function buildAiBodyHtml(obj) {
     const upstream = getUpstreamObjects(obj.id);
     const chips = upstream.length
-      ? upstream.map((u) => `<span class="o-chip">🔗 ${escHtml(u.title)}</span>`).join('')
+      ? upstream.map((u) => `<span class="o-chip">${escHtml(u.title)}</span>`).join('')
       : `<span class="o-muted">Wire any object's ● OUT port to ● IN to auto-attach live context</span>`;
     const modelTag = obj.modelLabel ? formatModelName(obj.modelLabel) : '';
 
     return `
       <div class="o-toolbar">
-        <span class="o-chip" id="ai-sess-${obj.id}" title="Session ID">${obj.sessionId ? '🟢 ' + escHtml(obj.sessionId.slice(0, 14)) : '🟢 Assimilis Agent'}</span>
-        ${modelTag ? `<span class="o-chip" id="ai-model-${obj.id}" title="Active Model">⚡ ${escHtml(modelTag)}</span>` : `<span class="o-chip" id="ai-model-${obj.id}" style="display:none"></span>`}
+        <span class="o-chip" id="ai-sess-${obj.id}" title="Session ID">${obj.sessionId ? '<span class="o-live"></span>' + escHtml(obj.sessionId.slice(0, 14)) : 'Assimilis Agent'}</span>
+        ${modelTag ? `<span class="o-chip" id="ai-model-${obj.id}" title="Active model">${escHtml(modelTag)}</span>` : `<span class="o-chip" id="ai-model-${obj.id}" style="display:none"></span>`}
         <div class="aw-spacer"></div>
         <button class="o-btn" onclick="AssimilisWorld.newAiSession('${obj.id}')" title="Start Fresh Assimilis Chat Session">＋ New Chat</button>
         <button class="o-btn" onclick="AssimilisWorld.openInMainChat('${obj.id}')" title="Open this conversation in main Assimilis Chat">↗ Main Chat</button>
@@ -5325,13 +5409,13 @@
   function updateAiBrainDom(aiObj) {
     const sessEl = document.getElementById('ai-sess-' + aiObj.id);
     if (sessEl) {
-      sessEl.textContent = aiObj.sessionId ? '🟢 ' + aiObj.sessionId.slice(0, 14) : '🟢 Assimilis Agent';
+      sessEl.innerHTML = aiObj.sessionId ? '<span class="o-live"></span>' + escHtml(aiObj.sessionId.slice(0, 14)) : 'Assimilis Agent';
     }
     const modelEl = document.getElementById('ai-model-' + aiObj.id);
     if (modelEl) {
       const modelTag = aiObj.modelLabel ? formatModelName(aiObj.modelLabel) : '';
       if (modelTag) {
-        modelEl.textContent = '⚡ ' + modelTag;
+        modelEl.textContent = modelTag;
         modelEl.style.display = '';
       } else {
         modelEl.style.display = 'none';
@@ -5341,7 +5425,7 @@
     if (ctxEl) {
       const upstream = getUpstreamObjects(aiObj.id);
       ctxEl.innerHTML = upstream.length
-        ? upstream.map((u) => `<span class="o-chip">🔗 ${escHtml(u.title)}</span>`).join('')
+        ? upstream.map((u) => `<span class="o-chip">${escHtml(u.title)}</span>`).join('')
         : `<span class="o-muted">Wire any object's ● OUT port to ● IN to auto-attach live context</span>`;
     }
     const logEl = document.getElementById('ai-log-' + aiObj.id);
@@ -5350,7 +5434,7 @@
     if (!aiObj.messages || !aiObj.messages.length) {
       logEl.innerHTML = `
         <div class="o-muted" style="padding:12px;border:1px dashed var(--line2);border-radius:10px;line-height:1.55;">
-          <strong>🧠 Assimilis AI Brain Chat</strong><br>
+          <strong>Assimilis AI Brain Chat</strong><br>
           Ask anything or wire <strong>Note</strong>, <strong>Graph</strong>, <strong>Logic Circuit</strong>, <strong>Math</strong>, <strong>Code</strong>, or <strong>Table</strong> objects into this brain's left port (<code>● IN</code>). Every message you send uses your live Assimilis agent session and tools.
         </div>
       `;
@@ -5373,7 +5457,7 @@
               ${body}
               ${!m.streaming && m.content ? `
                 <div class="meta">
-                  <button onclick="AssimilisWorld.spawnNoteFromAi('${aiObj.id}', ${idx})" title="Create a connected Note Object with this reply">📄 Spawn Note</button>
+                  <button onclick="AssimilisWorld.spawnNoteFromAi('${aiObj.id}', ${idx})" title="Create a connected Note Object with this reply">Spawn Note</button>
                 </div>
               ` : ''}
             </div>
@@ -5385,7 +5469,7 @@
         const cmd = ap.command || ap.description || ap.tool_name || JSON.stringify(ap);
         html.push(`
           <div class="ai-approval">
-            <strong>⚠️ Tool Approval Requested</strong>
+            <strong>Tool Approval Requested</strong>
             <pre>${escHtml(cmd)}</pre>
             <div class="row">
               <button class="o-btn go" onclick="AssimilisWorld.approveAi('${aiObj.id}','once')">Allow Once</button>
@@ -5443,15 +5527,15 @@
     return `
       <div class="o-toolbar">
         <select title="Book (Notebook)" onchange="AssimilisWorld.selectNoteBook('${obj.id}', this.value)">
-          ${obj.books.map((b) => `<option value="${b.id}" ${b.id === book.id ? 'selected' : ''}>📕 ${escHtml(b.title)}</option>`).join('')}
+          ${obj.books.map((b) => `<option value="${b.id}" ${b.id === book.id ? 'selected' : ''}>${escHtml(b.title)}</option>`).join('')}
         </select>
         <button class="o-btn" title="New Book" onclick="AssimilisWorld.addNoteBook('${obj.id}')">＋Book</button>
         <select title="Section" onchange="AssimilisWorld.selectNoteSection('${obj.id}', this.value)">
-          ${(book.sections || []).map((s) => `<option value="${s.id}" ${s.id === section.id ? 'selected' : ''}>📂 ${escHtml(s.title)}</option>`).join('')}
+          ${(book.sections || []).map((s) => `<option value="${s.id}" ${s.id === section.id ? 'selected' : ''}>${escHtml(s.title)}</option>`).join('')}
         </select>
         <button class="o-btn" title="New Section" onclick="AssimilisWorld.addNoteSection('${obj.id}')">＋Sec</button>
         <select title="Page" onchange="AssimilisWorld.selectNotePage('${obj.id}', this.value)">
-          ${(section.pages || []).map((p) => `<option value="${p.id}" ${p.id === page.id ? 'selected' : ''}>📄 ${escHtml(p.title)}</option>`).join('')}
+          ${(section.pages || []).map((p) => `<option value="${p.id}" ${p.id === page.id ? 'selected' : ''}>${escHtml(p.title)}</option>`).join('')}
         </select>
         <button class="o-btn" title="New Page" onclick="AssimilisWorld.addNotePage('${obj.id}')">＋Page</button>
         <button class="o-btn" title="Rename Current Page" onclick="AssimilisWorld.renameNotePage('${obj.id}')">✎</button>
@@ -5462,7 +5546,7 @@
         <button class="o-btn" onmousedown="event.preventDefault();AssimilisWorld.fmtNote('italic')" title="Italic"><i>I</i></button>
         <button class="o-btn" onmousedown="event.preventDefault();AssimilisWorld.fmtNote('underline')" title="Underline"><u>U</u></button>
         <button class="o-btn" onmousedown="event.preventDefault();AssimilisWorld.fmtNote('insertUnorderedList')" title="Bullet List">• List</button>
-        <button class="o-btn ${obj.showSetup ? 'on' : ''}" onclick="AssimilisWorld.toggleNoteSetup('${obj.id}')" title="Per-Page Paper Size &amp; Surface Setup">📐 ${escHtml(setup.size.toUpperCase())}</button>
+        <button class="o-btn ${obj.showSetup ? 'on' : ''}" onclick="AssimilisWorld.toggleNoteSetup('${obj.id}')" title="Page size and surface">${escHtml(setup.size.toUpperCase())}</button>
       </div>
       ${obj.showSetup ? `
         <div class="note-setup">
@@ -5518,7 +5602,7 @@
         ${pipedCurves.map((p) => `
           <div class="graph-expr piped">
             <span class="sw" style="background:${escHtml(p.color)}"></span>
-            <span style="font-family:var(--mono);font-size:0.82em;color:var(--cyan)">⚡ ${escHtml(p.source)}:</span>
+            <span style="font-family:var(--mono);font-size:0.82em;color:var(--cyan)">${escHtml(p.source)}:</span>
             <input type="text" value="${escHtml(p.expr)}" readonly>
           </div>
         `).join('')}
@@ -5663,7 +5747,7 @@
         <button class="o-btn go" onclick="AssimilisWorld.addCircuitGate('${obj.id}')">＋ Gate</button>
         <button class="o-btn" onclick="AssimilisWorld.addCircuitProbe('${obj.id}')">＋ Probe</button>
         <div class="aw-spacer"></div>
-        <button class="o-btn ${obj.showTruthTable ? 'on' : ''}" onclick="AssimilisWorld.toggleTruthTable('${obj.id}')">📋 Truth Table</button>
+        <button class="o-btn ${obj.showTruthTable ? 'on' : ''}" onclick="AssimilisWorld.toggleTruthTable('${obj.id}')">Truth Table</button>
       </div>
       <div class="o-scroll circ">
         <div class="o-label">Input Switches (Click 0/1 to toggle &amp; propagate)</div>
@@ -5806,10 +5890,10 @@
   // ---- 8.6 ASCI (Agent Simulated Compiler & Interpreter) Object ----
   function getAsciStatusBadgeInfo(obj) {
     if (obj.pendingAiRun) {
-      return { cls: 'error', text: '⚠ AI asked to run this on the server — review, then press Run' };
+      return { cls: 'error', text: 'AI asked to run this on the server — review, then press Run' };
     }
     if (obj.busy || obj.compileStatus === 'running') {
-      return { cls: 'running', text: '⚙ Compiling…' };
+      return { cls: 'running', text: 'Compiling…' };
     }
     if (obj.compileStatus === 'error') {
       return { cls: 'error', text: '✕ Error' };
@@ -5851,7 +5935,7 @@
           <div class="asci-max-controls">
             <button class="o-btn" title="Load Starter Code Template" onclick="AssimilisWorld.loadAsciTemplate('${obj.id}')">↺ Starter Template</button>
             <button class="o-btn ${obj.showStdin ? 'on' : ''}" title="Toggle Program stdin" onclick="AssimilisWorld.toggleAsciStdin('${obj.id}')">⌨ Stdin</button>
-            <button class="o-btn ${engineMode === 'ai' ? 'on' : ''}" title="Toggle Engine" onclick="AssimilisWorld.toggleAsciEngine('${obj.id}')">${engineMode === 'native' ? '⚡ Host Native' : '🤖 AI Simulated Engine'}</button>
+            <button class="o-btn ${engineMode === 'ai' ? 'on' : ''}" title="Toggle Engine" onclick="AssimilisWorld.toggleAsciEngine('${obj.id}')">${engineMode === 'native' ? 'Host Native' : 'AI Simulated Engine'}</button>
             <span class="asci-status ${badge.cls}" id="asci-status-${obj.id}">${escHtml(badge.text)}</span>
             ${obj.busy
               ? `<button class="o-btn stop" id="asci-run-btn-${obj.id}" onclick="AssimilisWorld.stopAsci('${obj.id}')">⏹ Stop</button>`
@@ -5920,7 +6004,7 @@
         </select>
         <button class="o-btn" title="Load Starter Code Template for Selected Language" onclick="AssimilisWorld.loadAsciTemplate('${obj.id}')">↺ Tpl</button>
         <button class="o-btn ${obj.showStdin ? 'on' : ''}" title="Toggle Program Standard Input (stdin)" onclick="AssimilisWorld.toggleAsciStdin('${obj.id}')">⌨ Stdin</button>
-        <button class="o-btn ${engineMode === 'ai' ? 'on' : ''}" title="Toggle AI Simulated Compiler (with Explanations) vs Host Native Binary Runner" onclick="AssimilisWorld.toggleAsciEngine('${obj.id}')">${engineMode === 'native' ? '⚡ Native' : '🤖 AI Engine'}</button>
+        <button class="o-btn ${engineMode === 'ai' ? 'on' : ''}" title="Toggle AI Simulated Compiler (with Explanations) vs Host Native Binary Runner" onclick="AssimilisWorld.toggleAsciEngine('${obj.id}')">${engineMode === 'native' ? 'Native' : 'AI Engine'}</button>
         <span class="asci-status ${badge.cls}" id="asci-status-${obj.id}">${escHtml(badge.text)}</span>
         <div class="aw-spacer"></div>
         ${obj.busy
@@ -5929,7 +6013,7 @@
       </div>
       ${curLang === 'custom' ? `
         <div class="asci-subbar">
-          <span class="o-muted">🌐 Language:</span>
+          <span class="o-muted">Language:</span>
           <input type="text" id="asci-custom-lang-${obj.id}" value="${escHtml(obj.customLanguage || '')}"
             placeholder="Type any language (e.g. Zig, Elixir, Julia, Fortran, COBOL, Prolog, Solidity)…"
             oninput="AssimilisWorld.setAsciCustomLanguage('${obj.id}', this.value)">
@@ -6140,6 +6224,34 @@
       }
       propagateDownstreamFrom(targetId, visited);
     });
+  }
+
+  // Nearest position to (x, y) where a w x h box overlaps no object (frames are
+  // ignored, objects go inside them). Searches rings outward on a grid.
+  function findFreeSpot(x, y, w, h) {
+    const gap = 24;
+    const others = state.objects.filter((o) => o.type !== 'frame');
+    const hits = (px, py) => others.some((o) =>
+      px < o.x + (o.w || 400) + gap && px + w + gap > o.x &&
+      py < o.y + (o.h || 300) + gap && py + h + gap > o.y);
+    if (!hits(x, y)) return { x, y };
+    const stepX = Math.max(80, Math.round(w / 2));
+    const stepY = Math.max(80, Math.round(h / 2));
+    for (let ring = 1; ring <= 12; ring++) {
+      let best = null;
+      for (let i = -ring; i <= ring; i++) {
+        for (let j = -ring; j <= ring; j++) {
+          if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
+          const px = x + i * stepX, py = y + j * stepY;
+          if (hits(px, py)) continue;
+          // Prefer right and below (reading order) over left and above.
+          const d = ((i * stepX) ** 2 + (j * stepY) ** 2) * (i < 0 ? 1.6 : 1) * (j < 0 ? 1.3 : 1);
+          if (!best || d < best.d) best = { x: px, y: py, d };
+        }
+      }
+      if (best) return { x: best.x, y: best.y };
+    }
+    return { x: x + others.length * 32, y: y + others.length * 32 };
   }
 
   function focusObjectZ(objId) {
@@ -6709,7 +6821,7 @@
     addGroup() {
       const name = prompt('New Object Group name:', 'Research Cluster');
       if (!name || !name.trim()) return;
-      const palette = ['#ff1f3d', '#19d3f2', '#2ecc71', '#f5a524', '#c084fc', '#38bdf8'];
+      const palette = ['#9d8ec7', '#5fb08f', '#7fa3c4', '#c7a35e', '#c48b7c', '#7db0b5'];
       state.groups.push({
         id: uid('grp'),
         name: name.trim(),
@@ -6736,34 +6848,34 @@
       if (ev) ev.stopPropagation();
       const btn = document.getElementById('spawnMenuBtn');
       openFixedMenu(btn, `
-        <div style="font-size:9.5px;font-weight:900;color:#c084fc;padding:4px 10px;text-transform:uppercase;letter-spacing:0.5px">Computational &amp; AI Units</div>
-        <button onclick="AssimilisWorld.spawnObject('ai')"><span class="ico">🧠</span><div><strong>AI Brain (Assimilis Chat)</strong><span class="sub">Live Assimilis agent session wired to objects</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('ppu')"><span class="ico">🎛️</span><div><strong>PPU (Prompt Processing Unit)</strong><span class="sub">Registers, Fast Logic Gates &amp; ALU Switching</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('code')"><span class="ico">💻</span><div><strong>ASCI (Compiler &amp; Interpreter)</strong><span class="sub">Agent Simulated Compiler &amp; Interpreter — Any Language</span></div></button>
+        <div class="aw-menu-label">Computational &amp; AI Units</div>
+        <button onclick="AssimilisWorld.spawnObject('ai')"><span class="ico">${typeIcon('ai', 16)}</span><div><strong>AI Brain (Assimilis Chat)</strong><span class="sub">Live Assimilis agent session wired to objects</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('ppu')"><span class="ico">${typeIcon('ppu', 16)}</span><div><strong>PPU (Prompt Processing Unit)</strong><span class="sub">Registers, Fast Logic Gates &amp; ALU Switching</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('code')"><span class="ico">${typeIcon('code', 16)}</span><div><strong>ASCI (Compiler &amp; Interpreter)</strong><span class="sub">Agent Simulated Compiler &amp; Interpreter — Any Language</span></div></button>
         <hr>
-        <div style="font-size:9.5px;font-weight:900;color:#10b981;padding:4px 10px;text-transform:uppercase;letter-spacing:0.5px">MCP &amp; External Integrations</div>
-        <button onclick="AssimilisWorld.spawnObject('mcp')"><span class="ico">🔌</span><div><strong>MCP Tool Runner (Client)</strong><span class="sub">Execute tools across Hermes MCP servers (GitHub, DB, etc.)</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('api')"><span class="ico">🌐</span><div><strong>REST API &amp; Webhook Client</strong><span class="sub">HTTP GET/POST/JSON fetch with live status &amp; wire pipe</span></div></button>
+        <div class="aw-menu-label">MCP &amp; External Integrations</div>
+        <button onclick="AssimilisWorld.spawnObject('mcp')"><span class="ico">${typeIcon('mcp', 16)}</span><div><strong>MCP Tool Runner (Client)</strong><span class="sub">Execute tools across Hermes MCP servers (GitHub, DB, etc.)</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('api')"><span class="ico">${typeIcon('api', 16)}</span><div><strong>REST API &amp; Webhook Client</strong><span class="sub">HTTP GET/POST/JSON fetch with live status &amp; wire pipe</span></div></button>
         <hr>
-        <div style="font-size:9.5px;font-weight:900;color:#e11d48;padding:4px 10px;text-transform:uppercase;letter-spacing:0.5px">Media &amp; Creative Multipliers</div>
-        <button onclick="AssimilisWorld.spawnObject('fanout')"><span class="ico">🔀</span><div><strong>Fan-Out Demux (1-to-N)</strong><span class="sub">30 Creative Angles &amp; Batch Media Spawner</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('image')"><span class="ico">🖼️</span><div><strong>Image Asset &amp; Generator</strong><span class="sub">Aspect Ratios (1:1, 9:16) &amp; Stylized Canvas</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('audio')"><span class="ico">🎵</span><div><strong>Audio Synth &amp; Waveform</strong><span class="sub">Web Audio Polyphonic Synth &amp; HTML5 Canvas</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('video')"><span class="ico">🎬</span><div><strong>Motion &amp; Video Player</strong><span class="sub">60FPS Canvas Compositor &amp; Camera Orbit</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('doc')"><span class="ico">📚</span><div><strong>Document &amp; Pitch Compiler</strong><span class="sub">Pitch Deck, Whitepaper &amp; Markdown Exporter</span></div></button>
+        <div class="aw-menu-label">Media &amp; Creative Multipliers</div>
+        <button onclick="AssimilisWorld.spawnObject('fanout')"><span class="ico">${typeIcon('fanout', 16)}</span><div><strong>Fan-Out Demux (1-to-N)</strong><span class="sub">30 Creative Angles &amp; Batch Media Spawner</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('image')"><span class="ico">${typeIcon('image', 16)}</span><div><strong>Image Asset &amp; Generator</strong><span class="sub">Aspect Ratios (1:1, 9:16) &amp; Stylized Canvas</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('audio')"><span class="ico">${typeIcon('audio', 16)}</span><div><strong>Audio Synth &amp; Waveform</strong><span class="sub">Web Audio Polyphonic Synth &amp; HTML5 Canvas</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('video')"><span class="ico">${typeIcon('video', 16)}</span><div><strong>Motion &amp; Video Player</strong><span class="sub">60FPS Canvas Compositor &amp; Camera Orbit</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('doc')"><span class="ico">${typeIcon('doc', 16)}</span><div><strong>Document &amp; Pitch Compiler</strong><span class="sub">Pitch Deck, Whitepaper &amp; Markdown Exporter</span></div></button>
         <hr>
-        <div style="font-size:9.5px;font-weight:900;color:#06b6d4;padding:4px 10px;text-transform:uppercase;letter-spacing:0.5px">Agent OS &amp; System Substrate</div>
-        <button onclick="AssimilisWorld.spawnObject('eden_graph')"><span class="ico">🕸️</span><div><strong>Eden Knowledge Graph</strong><span class="sub">Installed Skills, Memory &amp; Click-to-Spawn</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('process_bus')"><span class="ico">⚙️</span><div><strong>Process &amp; Task Bus</strong><span class="sub">Live Hermes Daemons (:8790/:8792) &amp; Telemetry</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('vault')"><span class="ico">🔒</span><div><strong>Tenant Scope Vault</strong><span class="sub">Prime vs Burmonte vs Jahtaria Isolation</span></div></button>
+        <div class="aw-menu-label">Agent OS &amp; System Substrate</div>
+        <button onclick="AssimilisWorld.spawnObject('eden_graph')"><span class="ico">${typeIcon('eden_graph', 16)}</span><div><strong>Eden Knowledge Graph</strong><span class="sub">Installed Skills, Memory &amp; Click-to-Spawn</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('process_bus')"><span class="ico">${typeIcon('process_bus', 16)}</span><div><strong>Process &amp; Task Bus</strong><span class="sub">Live Hermes Daemons (:8790/:8792) &amp; Telemetry</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('vault')"><span class="ico">${typeIcon('vault', 16)}</span><div><strong>Tenant Scope Vault</strong><span class="sub">Prime vs Burmonte vs Jahtaria Isolation</span></div></button>
         <hr>
-        <div style="font-size:9.5px;font-weight:900;color:#ff1f3d;padding:4px 10px;text-transform:uppercase;letter-spacing:0.5px">Documents, Math &amp; Circuits</div>
-        <button onclick="AssimilisWorld.spawnObject('note')"><span class="ico">📄</span><div><strong>Note Document</strong><span class="sub">Book &gt; Section &gt; Page + Letter to Cartridge</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('graph')"><span class="ico">📈</span><div><strong>Algebraic Graph Plotter</strong><span class="sub">Plot f(x) equations, roots &amp; piped data</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('circuit')"><span class="ico">⚡</span><div><strong>Logic Circuit Simulator</strong><span class="sub">Multi-gate switches, probes &amp; truth tables</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('table')"><span class="ico">📋</span><div><strong>Data Table</strong><span class="sub">Spreadsheet rows piped to Graph &amp; AI Brain</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('math')"><span class="ico">🧮</span><div><strong>Math Formula &amp; Pipe</strong><span class="sub">KaTeX + f(x), f'(x), ∫f(x)dx evaluator</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('frame')"><span class="ico">🔲</span><div><strong>Container Frame (Subgraph)</strong><span class="sub">Visual frame to group &amp; move objects together</span></div></button>
+        <div class="aw-menu-label">Documents, Math &amp; Circuits</div>
+        <button onclick="AssimilisWorld.spawnObject('note')"><span class="ico">${typeIcon('note', 16)}</span><div><strong>Note Document</strong><span class="sub">Book &gt; Section &gt; Page + Letter to Cartridge</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('graph')"><span class="ico">${typeIcon('graph', 16)}</span><div><strong>Algebraic Graph Plotter</strong><span class="sub">Plot f(x) equations, roots &amp; piped data</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('circuit')"><span class="ico">${typeIcon('circuit', 16)}</span><div><strong>Logic Circuit Simulator</strong><span class="sub">Multi-gate switches, probes &amp; truth tables</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('table')"><span class="ico">${typeIcon('table', 16)}</span><div><strong>Data Table</strong><span class="sub">Spreadsheet rows piped to Graph &amp; AI Brain</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('math')"><span class="ico">${typeIcon('math', 16)}</span><div><strong>Math Formula &amp; Pipe</strong><span class="sub">KaTeX + f(x), f'(x), ∫f(x)dx evaluator</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('frame')"><span class="ico">${typeIcon('frame', 16)}</span><div><strong>Container Frame (Subgraph)</strong><span class="sub">Visual frame to group &amp; move objects together</span></div></button>
       `);
     },
 
@@ -6774,29 +6886,29 @@
       const curSkin = document.documentElement.dataset.skin || 'default';
       openFixedMenu(btn, `
         <button onclick="AssimilisWorld.setAppearance('${curTheme === 'dark' ? 'light' : 'dark'}', null)">
-          <span class="ico">${curTheme === 'dark' ? '☀️' : '🌙'}</span>
+          <span class="ico">${svgIcon('sliders', 16)}</span>
           <div><strong>Switch to ${curTheme === 'dark' ? 'Light Paper' : 'Dark'} Mode</strong><span class="sub">Current: ${curTheme}</span></div>
         </button>
         <button onclick="AssimilisWorld.cycleSkin()">
-          <span class="ico">🎭</span>
-          <div><strong>Cycle Color Skin (${escHtml(curSkin)})</strong><span class="sub">Default · Poseidon · Catppuccin · Graphite · Codex</span></div>
+          <span class="ico">${svgIcon('palette', 16)}</span>
+          <div><strong>Cycle Color Skin (${escHtml(curSkin)})</strong><span class="sub">Default · Poseidon · Catppuccin · Graphite · Codex · Terracotta · Neon</span></div>
         </button>
         <hr>
         <button onclick="AssimilisWorld.exportTopology('python')">
-          <span class="ico">🐍</span>
+          <span class="ico">${svgIcon('code', 16)}</span>
           <div><strong>Export Pipeline (Python Script)</strong><span class="sub">Runnable Python pipeline generated from topology</span></div>
         </button>
         <button onclick="AssimilisWorld.exportTopology('markdown')">
-          <span class="ico">📝</span>
+          <span class="ico">${svgIcon('note', 16)}</span>
           <div><strong>Export Topology (Markdown + Mermaid)</strong><span class="sub">Structured research doc with Mermaid DAG diagram</span></div>
         </button>
         <button onclick="AssimilisWorld.exportTopology('json')">
-          <span class="ico">📊</span>
+          <span class="ico">${svgIcon('nodes', 16)}</span>
           <div><strong>Export Topology (JSON DAG)</strong><span class="sub">Graph nodes, ports &amp; bidirectional wires</span></div>
         </button>
         <hr>
-        <button onclick="AssimilisWorld.exportWorldJson()"><span class="ico">💾</span><div><strong>Export Full World Backup</strong><span class="sub">Download complete Object World JSON state</span></div></button>
-        <button onclick="AssimilisWorld.clearWorldConfirm()"><span class="ico">🗑️</span><div><strong style="color:var(--accent2)">Clear World (Wipe Canvas)</strong><span class="sub">Remove all objects, wires &amp; ink</span></div></button>
+        <button onclick="AssimilisWorld.exportWorldJson()"><span class="ico">${svgIcon('down', 16)}</span><div><strong>Export Full World Backup</strong><span class="sub">Download complete Object World JSON state</span></div></button>
+        <button onclick="AssimilisWorld.clearWorldConfirm()"><span class="ico">${svgIcon('trash', 16)}</span><div><strong style="color:var(--danger)">Clear World (Wipe Canvas)</strong><span class="sub">Remove all objects, wires &amp; ink</span></div></button>
       `);
     },
 
@@ -6820,14 +6932,23 @@
       closeMenus();
       const vp = document.getElementById('worldViewport');
       const r = vp.getBoundingClientRect();
-      const n = state.objects.length;
-      const defaultX = (r.width * 0.5 - state.panX) / state.zoom - 210 + (n % 5) * 34;
-      const defaultY = (r.height * 0.45 - state.panY) / state.zoom - 180 + (n % 5) * 28;
       const meta = TYPE_META[type] || TYPE_META.note;
       pushHistorySnapshot('Spawn ' + (meta.label || type));
-      const obj = createObjectData(type, customX ?? defaultX, customY ?? defaultY, extra);
+      const placeLater = customX == null || customY == null;
+      const obj = createObjectData(type, customX ?? 0, customY ?? 0, extra);
+      if (placeLater) {
+        // On narrow screens, fit the new object to the visible width.
+        const visibleW = r.width / state.zoom;
+        if (obj.type !== 'frame' && visibleW < obj.w + 32) obj.w = Math.max(280, Math.floor(visibleW - 32));
+        // Centre under the viewport centre; if that overlaps an object, take the
+        // nearest free spot so new objects never land on top of each other.
+        const cx = (r.width * 0.5 - state.panX) / state.zoom;
+        const cy = (r.height * 0.5 - state.panY) / state.zoom;
+        const spot = findFreeSpot(cx - obj.w / 2, cy - obj.h / 2, obj.w, obj.h);
+        obj.x = Math.round(spot.x);
+        obj.y = Math.round(spot.y);
+      }
       state.objects.push(obj);
-      selectedObjId = obj.id;
       const layer = document.getElementById('worldObjectsLayer');
       if (layer) {
         const el = buildObjectElement(obj);
@@ -6835,6 +6956,7 @@
         afterObjectMount(obj);
         updateViewportCulling();
       }
+      focusObjectZ(obj.id);
       renderSidebar();
       renderEmptyState();
       updateUndoRedoUI();
@@ -6892,8 +7014,11 @@
       const el = document.getElementById('dom-' + obj.id);
       if (el) {
         el.classList.toggle('collapsed', obj.collapsed);
-        const btns = el.querySelectorAll('.obj-head-btn');
-        if (btns[1]) btns[1].textContent = obj.collapsed ? '▸' : '▾';
+        const fold = el.querySelector('.obj-collapse-btn');
+        if (fold) {
+          fold.innerHTML = svgIcon(obj.collapsed ? 'right' : 'down', 15);
+          fold.title = obj.collapsed ? 'Expand' : 'Collapse';
+        }
         if (!obj.collapsed) afterObjectMount(obj);
       }
       renderWires();
@@ -7649,7 +7774,7 @@
         </div>
         ${canvases.map((c) => `
           <button onclick="AssimilisWorld.switchCanvas('${c.id}')" class="${c.id === activeCanvasId ? 'active' : ''}">
-            <span class="ico">${c.id === activeCanvasId ? '✓' : '🎨'}</span>
+            <span class="ico">${c.id === activeCanvasId ? '✓' : svgIcon('layers', 16)}</span>
             <div style="flex:1;text-align:left">
               <strong>${escHtml(c.name)}</strong>
               <span class="sub">${c.objectCount || 0} objects · ${c.id === activeCanvasId ? 'Active Canvas' : 'Click to Switch'}</span>
@@ -7693,7 +7818,7 @@
     async loadUwiAcademicCanvas(courseCode = 'COMP2201', quizId = null) {
       closeMenus();
       const code = String(courseCode || 'COMP2201').toUpperCase();
-      const canvasName = `🎓 UWI Mona — ${code} Study Hub`;
+      const canvasName = `UWI Mona — ${code} Study Hub`;
       const list = getCanvasesList();
       let target = list.find((c) => c.name.toLowerCase() === canvasName.toLowerCase());
       if (!target) {
@@ -7731,7 +7856,7 @@
             applyWorldTransform();
             updateCanvasSwitcherUi();
             this.fitWorld();
-            toast(`🎓 UWI Mona ${code} (Quiz #${quizId}) Loaded in Object World!`);
+            toast(`UWI Mona ${code} (Quiz #${quizId}) Loaded in Object World!`);
             return;
           }
         } catch (_) {}
@@ -7778,7 +7903,7 @@
             applyWorldTransform();
             updateCanvasSwitcherUi();
             this.fitWorld();
-            toast(`🎓 UWI Mona ${code} Study Hub Loaded in Object World!`);
+            toast(`UWI Mona ${code} Study Hub Loaded in Object World!`);
             return;
           }
         } catch (_) {}
@@ -7788,7 +7913,7 @@
       const dossierNote = createObjectData('note', 100, 100, {
         title: `${code} Course Dossier & Syllabus`,
         pageTitle: `${code} Overview`,
-        content: `<h3>🎓 UWI Mona — ${code} Intelligence</h3>
+        content: `<h3>UWI Mona — ${code} Intelligence</h3>
 <p><strong>Faculty:</strong> Faculty of Science & Technology</p>
 <p><strong>Campus:</strong> Mona, Kingston, Jamaica</p>
 <p><strong>Status:</strong> Active Enrolled Course · Semester 1</p>
@@ -7814,7 +7939,7 @@
       });
 
       const frameObj = createObjectData('frame', 60, 40, {
-        title: `🎓 UWI Mona — ${code} Study Hub`,
+        title: `UWI Mona — ${code} Study Hub`,
         color: '#19d3f2',
         w: 1600,
         h: 900,
@@ -7834,11 +7959,11 @@
       applyWorldTransform();
       updateCanvasSwitcherUi();
       this.fitWorld();
-      toast(`🎓 UWI Mona ${code} Study Hub Loaded!`);
+      toast(`UWI Mona ${code} Study Hub Loaded!`);
     },
     async loadComp2201Assignment2Canvas() {
       closeMenus();
-      const canvasName = '🎓 COMP2201 Assignment 2 (15 Questions + PPU Engine)';
+      const canvasName = 'COMP2201 Assignment 2 (15 Questions + PPU Engine)';
       try {
         const res = await fetch('uwi-comp2201-assignment2.json?v=' + Date.now());
         const d = await res.json();
@@ -7853,7 +7978,7 @@
           applyWorldTransform();
           updateCanvasSwitcherUi();
           this.fitWorld();
-          toast('🎓 COMP2201 Assignment 2 Canvas & PPU Solvers Loaded!');
+          toast('COMP2201 Assignment 2 Canvas & PPU Solvers Loaded!');
           return;
         }
       } catch (e) {
@@ -7973,7 +8098,7 @@
       applyWorldTransform();
       updateCanvasSwitcherUi();
       this.fitWorld();
-      toast('🚀 Burmonte x Deriv Ad Engine Loaded (10 Images + PPU)');
+      toast('Burmonte x Deriv Ad Engine Loaded (10 Images + PPU)');
     },
     exportWorldJson() {
       closeMenus();
@@ -8069,8 +8194,8 @@
   function pickFrameColor(frameId) {
     const frame = getObject(frameId);
     if (!frame) return;
-    const palette = ['#38bdf8', '#ff1f3d', '#19d3f2', '#2ecc71', '#f5a524', '#c084fc', '#ec4899', '#94a3b8'];
-    const curIdx = palette.indexOf(frame.color || '#38bdf8');
+    const palette = ['#8a9bb5', '#5fb08f', '#7fa3c4', '#c7a35e', '#9d8ec7', '#c48b7c', '#7db0b5', '#e5534b'];
+    const curIdx = palette.indexOf(frame.color || '#8a9bb5');
     const nextColor = palette[(curIdx + 1) % palette.length];
     pushHistorySnapshot('Change Frame Color');
     frame.color = nextColor;
@@ -8282,6 +8407,7 @@
   // 12. Boot Sequence
   // ==========================================================================
   function boot() {
+    hydrateIcons();
     backupAndWipeLegacyIfNeeded();
     // Pre-warm CSRF token from same-origin Assimilis WebUI session
     ensureCsrfToken(false).catch(() => {});
