@@ -124,6 +124,9 @@ install_environments() {
 install_services_and_ctl() {
   echo -e "${BLUE}[6/7] Deploying systemd daemons and CLI tooling...${NC}"
   cp "$INSTALL_DIR/dist/vps/systemd/"*.service /etc/systemd/system/ 2>/dev/null || true
+  # Timers start the scheduled jobs (Gmail HES import, Sekki checks, notes
+  # directives, toolbox inventory). Without them those jobs never run.
+  cp "$INSTALL_DIR/dist/vps/systemd/"*.timer /etc/systemd/system/ 2>/dev/null || true
   systemctl daemon-reload
 
   # Install master controller

@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh owner toolbox installation status
+
+[Timer]
+OnBootSec=20
+OnUnitInactiveSec=8
+AccuracySec=1
+Unit=assimilis-toolbox-inventory.service
+
+[Install]
+WantedBy=timers.target
