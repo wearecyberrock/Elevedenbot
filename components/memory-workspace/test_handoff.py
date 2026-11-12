@@ -1,11 +1,11 @@
 import importlib.util,json,os,tempfile,unittest
 from pathlib import Path
-P=Path('/opt/assimilis/components/memory-workspace/memory_workspace.py')
+P=Path(__file__).resolve().with_name('memory_workspace.py')
 spec=importlib.util.spec_from_file_location('memory_handoff',P);assert spec and spec.loader
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class HandoffTest(unittest.TestCase):
  def test_handoff_uses_same_board_and_denies_unknown_recipient(self):
-  with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as d:
+  with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as d:
    root=Path(d);board=root/'fixture-board.json';agents={n:{'id':n,'name':n,'role':'Agent','lastSeen':0,'status':'idle','task':None} for n in ('assimilis','codex')}
    board.write_text(json.dumps({'version':1,'agents':agents,'tasks':[],'log':[],'memory':[],'nextId':1,'createdAt':0,'updatedAt':0}))
    a=m.Adapter(root,board=board)

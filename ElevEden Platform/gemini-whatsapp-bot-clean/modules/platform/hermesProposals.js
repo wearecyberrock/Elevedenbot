@@ -14,7 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const angelLib = require('../../angel/lib');
+const angelLib = require('./angelHome').requireAngel('lib');
 const { askHermes, hermesConfig } = require('./hermesBrain');
 const { atomicWriteJson, checkAngelFileCollisions } = require('./liveHardeningGuard');
 
@@ -28,11 +28,12 @@ const FORBIDDEN_PATTERNS = [
   /^chat_memory\.json$/i,
   /^contacts\.json$/i,
   /^angel\/board\.json$/i,
+  /^components\/angel\/board\.json$/i,
   /(^|\/)\.git(\/|$)/i,
 ];
 
 const proposalsFile = () => process.env.HERMES_PROPOSALS_FILE || path.join(__dirname, '..', '..', 'data', 'hermes-proposals.json');
-const proposalsMarkdownFile = () => process.env.HERMES_PROPOSALS_MD || path.join(__dirname, '..', '..', 'angel', 'PROPOSALS.md');
+const proposalsMarkdownFile = () => process.env.HERMES_PROPOSALS_MD || path.join(require('./angelHome').angelHome(), 'PROPOSALS.md');
 
 function cleanText(v, max, label, required = true) {
   const s = String(v ?? '').trim();

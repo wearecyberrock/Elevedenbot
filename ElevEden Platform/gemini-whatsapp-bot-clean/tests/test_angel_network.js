@@ -31,8 +31,8 @@ fs.writeFileSync(process.env.ANGEL_BOARD, JSON.stringify({
     task('T-005', 'Update the God\'s Eye build', 'claimed', 'codex', ['modules/chappa-bot/viewer/gods-eye-build/index.html']),
   ],
 }));
-const { buildNetwork, areaForFile } = require('../angel/network');
-const lib = require('../angel/lib');
+const { buildNetwork, areaForFile } = require('../../../components/angel/network');
+const lib = require('../../../components/angel/lib');
 
 const FIXTURE_EDEN = { // TEST FIXTURE: what Eden's snapshot reports
   version: '3.1.0-beta.1', uptimeSeconds: 7200,
@@ -104,7 +104,7 @@ const repo = { root: 'Desktop', branch: 'main', changed: 2, remote: 'https://git
   console.log('  3. outside Eden, Eden\'s parts are "not reported", never invented ✓');
 
   // 4. Server: standalone and mounted inside Eden (with a snapshot, and with a failing snapshot)
-  const { start, mount } = require('../angel/server');
+  const { start, mount } = require('../../../components/angel/server');
   const alone2 = start({ port: 0 });
   await new Promise((r) => alone2.once('listening', r));
   const sbase = 'http://127.0.0.1:' + alone2.address().port;

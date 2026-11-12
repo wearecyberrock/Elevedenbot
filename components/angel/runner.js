@@ -15,7 +15,7 @@ const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const lib = require('./lib');
 
-const configFile = () => process.env.ANGEL_RUNNERS_FILE || path.join(__dirname, 'runners.json');
+const configFile = () => require('./lib').stateFile('runners.json', 'ANGEL_RUNNERS_FILE');
 const lockFile = () => configFile() + '.lock';
 const runsDir = () => path.join(path.dirname(configFile()), 'runs');
 
@@ -23,7 +23,7 @@ const DEFAULTS = {
   pollSeconds: 8, minGapSeconds: 20, maxRunsPerHour: 6, runTimeoutMinutes: 30, maxAttemptsPerTask: 3, retryAfterMissingCommandMinutes: 5,
   agents: {
     antigravity: { enabled: false, command: 'agy', args: ['--mode', 'accept-edits', '--print={prompt}'], note: 'Log in once first: run "agy" and sign in. Headless runs also need allow-rules for commands in the Antigravity settings.' },
-    claude: { enabled: false, command: 'claude', args: ['-p', '{prompt}', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash(node angel/angel.js:*)', 'Bash(node --check:*)', 'Bash(node tests/:*)', 'Bash(git status:*)', 'Bash(git diff:*)'], note: 'Needs the Claude Code command-line tool ("claude") on PATH.' },
+    claude: { enabled: false, command: 'claude', args: ['-p', '{prompt}', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash(node components/angel/angel.js:*)', 'Bash(node --check:*)', 'Bash(node tests/:*)', 'Bash(git status:*)', 'Bash(git diff:*)'], note: 'Needs the Claude Code command-line tool ("claude") on PATH.' },
     codex: { enabled: false, command: '', args: [], note: 'Codex runs in ChatGPT (cloud) and cannot be started from this computer. Give it tasks from angel/TASKS.md in the repo.' },
     hermes: { enabled: false, command: process.execPath, args: [path.join(__dirname, 'hermes_run.js'), '{prompt}'], note: 'Eden\'s brain: Hermes Agent on the server, reached through its API. Needs HERMES_API_URL and HERMES_API_KEY in .env (see README, Hermes section).' }
   }
@@ -53,13 +53,13 @@ function pendingFor(board, id, attempts, maxAttempts) {
 
 function buildPrompt(id) {
   return 'You are the "' + id + '" agent on the Angel task board for this repository (your current folder). Read AGENTS.md first. '
-    + 'Then run: node angel/angel.js check ' + id + ' . Do the work it shows. '
+    + 'Then run: node components/angel/angel.js check ' + id + ' . Do the work it shows. '
     + 'This is an AUTOMATIC run: do NOT commit and do NOT push; leave your changes in the working tree for the manager to review. '
-    + 'Never put secrets on the board. When a task is finished run: node angel/angel.js review ' + id + ' <task> "what you did, the files you changed, how you tested it". '
-    + 'If you cannot finish, run: node angel/angel.js block ' + id + ' <task> "why". Then run check once more and stop.';
+    + 'Never put secrets on the board. When a task is finished run: node components/angel/angel.js review ' + id + ' <task> "what you did, the files you changed, how you tested it". '
+    + 'If you cannot finish, run: node components/angel/angel.js block ' + id + ' <task> "why". Then run check once more and stop.';
 }
 
-function create({ repoRoot = path.join(__dirname, '..'), now = Date.now } = {}) {
+function create({ repoRoot = path.join(__dirname, '..', '..'), now = Date.now } = {}) {
   const state = {}; // id -> { running, pid, startedAt, lastRunAt, lastExit, lastError, blockedUntil, runs: [] }
   const attempts = new Map();
   let timer = null, owner = false;

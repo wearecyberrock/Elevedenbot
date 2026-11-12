@@ -2,7 +2,7 @@
 const assert = require('assert');
 const { searchWeb, fetchWebPage } = require('../modules/platform/edenWebTools');
 const { runAutoDecideAndFix } = require('../modules/platform/edenAutoDecide');
-const { buildNetwork } = require('../angel/network');
+const { buildNetwork } = require('../../../components/angel/network');
 
 (async () => {
   console.log('Testing buildNetwork web and auto-decide nodes...');

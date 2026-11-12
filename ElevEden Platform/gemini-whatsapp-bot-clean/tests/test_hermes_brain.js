@@ -68,7 +68,7 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
     console.log('  3. admins get Hermes, others the usual model; failures fall back and say why ✓');
 
     // 4. Angel runner bridge
-    const run = (args, extraEnv) => new Promise((resolve) => execFile(process.execPath, [path.join(__dirname, '..', 'angel', 'hermes_run.js'), ...args], { env: { ...process.env, HERMES_API_URL: '', HERMES_API_KEY: '', ...extraEnv } }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr })));
+    const run = (args, extraEnv) => new Promise((resolve) => execFile(process.execPath, [path.join(require('../modules/platform/angelHome').angelHome(), 'hermes_run.js'), ...args], { env: { ...process.env, HERMES_API_URL: '', HERMES_API_KEY: '', ...extraEnv } }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr })));
     let r = await run(['Fix T-012'], env);
     assert.equal(r.code, 0);
     assert.match(r.stdout, /tests pass/);
@@ -77,7 +77,7 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
     r = await run(['Fix T-012'], {});
     assert.equal(r.code, 1);
     assert.match(r.stderr, /not configured/);
-    const { DEFAULTS } = (() => { try { return { DEFAULTS: require('../angel/runner').DEFAULTS }; } catch { return {}; } })();
+    const { DEFAULTS } = (() => { try { return { DEFAULTS: require('../../../components/angel/runner').DEFAULTS }; } catch { return {}; } })();
     if (DEFAULTS) assert.equal(DEFAULTS.agents.hermes.enabled, false, 'the hermes runner starts switched off');
     console.log('  4. Angel "hermes" agent hands a task to Hermes and reports the result or why it could not ✓');
 
@@ -89,7 +89,7 @@ const { hermesConfig, askHermes, edenAnswer } = require('../modules/platform/her
     process.env.HERMES_PROPOSALS_FILE = path.join(tmpDir, 'proposals.json');
     process.env.HERMES_PROPOSALS_MD = path.join(tmpDir, 'PROPOSALS.md');
     const hp = require('../modules/platform/hermesProposals');
-    const angelLib = require('../angel/lib');
+    const angelLib = require('../../../components/angel/lib');
 
     // Forbidden files are strictly blocked
     for (const bad of ['.env', 'data/customers.json', 'sessions/primary', 'contacts.json', 'chat_memory.json', '../outside.js']) {

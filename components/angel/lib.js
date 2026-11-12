@@ -1,14 +1,24 @@
 'use strict';
 /**
  * Angel — the shared task board every AI agent (Claude Code, Antigravity, Codex — the same agent as GPT Pro) checks.
- * State lives in one local file (board.json) next to this module. Every write takes a lock and
+ * State lives in one local file (board.json). Angel moved from the old bot folder to components/angel;
+ * stateFile() keeps reading a board that is still in the old folder, so moving the code loses nothing. Every write takes a lock and
  * saves atomically, so several agents on the same computer can update it at the same time safely.
  * No network, no secrets: nothing here should ever contain a password or API key.
  */
 const fs = require('fs');
 const path = require('path');
 
-const boardFile = () => process.env.ANGEL_BOARD || path.join(__dirname, 'board.json');
+// Where local state lives: an explicit environment path, else beside this code, else the old bot folder
+// (where the live board stayed when Angel moved), else beside this code for a fresh start.
+const LEGACY_DIR = path.join(__dirname, '..', '..', 'ElevEden Platform', 'gemini-whatsapp-bot-clean', 'angel');
+function stateFile(name, envName) {
+  if (envName && process.env[envName]) return process.env[envName];
+  const here = path.join(__dirname, name), old = path.join(LEGACY_DIR, name);
+  if (fs.existsSync(here) || !fs.existsSync(old)) return here;
+  return old;
+}
+const boardFile = () => stateFile('board.json', 'ANGEL_BOARD');
 const PRIORITY = ['low', 'normal', 'high'];
 const LIMITS = { title: 140, detail: 4000, note: 2000, memory: 500, file: 200, role: 60, name: 40, device: 40 };
 const MAX_AGENTS = 20, MAX_CLAIMED = 3, MAX_PLAN = 50, MAX_FILES = 20, MAX_MEMORY = 100;
@@ -263,4 +273,4 @@ function exportMarkdown() {
   return L.join('\n') + '\n';
 }
 
-module.exports = { apply, view, exportMarkdown, boardFile, PRIORITY, LIMITS };
+module.exports = { apply, view, exportMarkdown, boardFile, stateFile, PRIORITY, LIMITS };

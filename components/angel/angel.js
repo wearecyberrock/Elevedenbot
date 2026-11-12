@@ -75,7 +75,7 @@ function run() {
     }
     case 'propose': {
       const me = need(who, 'your agent id');
-      const hp = require('../modules/platform/hermesProposals');
+      const hp = require(require('path').join(__dirname, '..', '..', 'ElevEden Platform', 'gemini-whatsapp-bot-clean', 'modules', 'platform', 'hermesProposals'));
       const p = hp.propose({
         by: me,
         title: need(a2, 'a proposal title'),
@@ -89,14 +89,14 @@ function run() {
       return;
     }
     case 'proposals': {
-      const hp = require('../modules/platform/hermesProposals');
+      const hp = require(require('path').join(__dirname, '..', '..', 'ElevEden Platform', 'gemini-whatsapp-bot-clean', 'modules', 'platform', 'hermesProposals'));
       const list = hp.list();
       if (!list.length) { console.log('No code change proposals.'); return; }
       for (const p of list) console.log('  ' + p.id + ' [' + p.status + (p.taskId ? ', ' + p.taskId : '') + '] ' + p.title + '  files: ' + p.files.join(', ') + '  - ' + p.by);
       return;
     }
     case 'coaudit': {
-      const coAudit = require('../modules/platform/hermesCoAudit');
+      const coAudit = require(require('path').join(__dirname, '..', '..', 'ElevEden Platform', 'gemini-whatsapp-bot-clean', 'modules', 'platform', 'hermesCoAudit'));
       coAudit.runCrossAudit({ skipFetch: flags['no-fetch'] === 'true' }).then((rep) => {
         if (!rep.ok) process.exitCode = 1;
         if (flags.json) { console.log(JSON.stringify(rep, null, 2)); return; }

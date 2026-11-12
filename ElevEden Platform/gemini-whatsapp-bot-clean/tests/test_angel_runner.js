@@ -8,9 +8,9 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'angel-run-'));
 process.env.ANGEL_BOARD = path.join(dir, 'board.json');
 process.env.ANGEL_CLOUD_SYNC = '0';
 process.env.ANGEL_RUNNERS_FILE = path.join(dir, 'runners.json');
-const ROOT = path.join(__dirname, '..'), CLI = path.join(ROOT, 'angel', 'angel.js');
-const lib = require('../angel/lib');
-const runnerLib = require('../angel/runner');
+const ROOT = path.join(__dirname, '..'), CLI = path.join(ROOT, '..', '..', 'components', 'angel', 'angel.js');
+const lib = require('../../../components/angel/lib');
+const runnerLib = require('../../../components/angel/runner');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 15000, msg = 'condition') => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return; await sleep(50); } throw new Error('Timed out waiting for ' + msg); };
 
@@ -48,7 +48,7 @@ async function main() {
   assert.equal(defaults.agents.codex.command, '', 'Codex runs in ChatGPT (cloud), so it cannot be launched from here');
   assert(defaults.agents.antigravity.command === 'agy' && defaults.agents.antigravity.args.every((a) => !/dangerously/i.test(a)), 'no "approve everything" flag by default');
   const prompt = runnerLib.buildPrompt('antigravity');
-  assert.match(prompt, /"antigravity" agent/); assert.match(prompt, /do NOT commit and do NOT push/); assert.match(prompt, /node angel\/angel\.js check antigravity/);
+  assert.match(prompt, /"antigravity" agent/); assert.match(prompt, /do NOT commit and do NOT push/); assert.match(prompt, /node components\/angel\/angel\.js check antigravity/);
   console.log('  1. safe defaults: all off, no auto-approve flag, no-commit prompt, Codex is cloud-only ✓');
 
   // ---- 2. a switched-on agent is launched, does the work, and the board shows it ----
@@ -127,7 +127,7 @@ async function main() {
 
   // ---- 7. Angel inside Eden: admin only ----
   const { AccessService } = require('../modules/access/accessService');
-  const { mount } = require('../angel/server');
+  const { mount } = require('../../../components/angel/server');
   const access = new AccessService({ file: path.join(dir, 'users.json'), env: { SEED_DEMO_USERS: "true",  DASHBOARD_USER: 'boss', DASHBOARD_PASS: 'boss-pass-123' } });
   access.upsert({ username: 'shopstaff', password: 'staff-pass-123', role: 'staff', instances: ['primary'] });
   access.upsert({ username: 'bigclient', password: 'client-pass-123', role: 'client', instances: ['*'] });

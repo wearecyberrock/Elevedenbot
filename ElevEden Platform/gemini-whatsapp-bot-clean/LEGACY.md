@@ -32,7 +32,6 @@ monitoring pulse) moved here from the old Chappa folder.
 | Human handoff, broadcast, follow-ups | `modules/handoff/`, `modules/broadcast/` |
 | Accounts, roles and the admin login | `modules/access/` |
 | Platform runtime, providers, budgets, Eden (Hermes) bridge | `modules/platform/`, `modules/gateway/`, `modules/manager/` |
-| Angel task board and network map | `angel/` |
 
 ## What outside this folder depends on it
 
@@ -40,7 +39,7 @@ monitoring pulse) moved here from the old Chappa folder.
 | --- | --- |
 | `webui/deployment/assimilis-webui.service` | `HERMES_WEBUI_AGENT_DIR` points at `../eden-agent` beside this folder |
 | `components/carmic/render_job.cjs` | Puppeteer from this folder's `node_modules` |
-| `components/memory-workspace` | `angel/lib.js` for coordination |
+| `components/angel` (moved out of this folder) | the live Angel board file still sits in this folder's `angel/board.json` on the server; Angel finds it there |
 | `integration/terminal` (`assimilated vigil`) | the saved Vigil state in `data/vigil/state.json`; it no longer updates, and the terminal labels it as saved evidence with its date |
 
 ## Tests

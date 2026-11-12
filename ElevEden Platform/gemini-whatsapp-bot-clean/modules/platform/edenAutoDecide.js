@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { buildNetwork } = require('../../angel/network');
+const { buildNetwork } = require('./angelHome').requireAngel('network');
 const { searchWeb, fetchWebPage } = require('./edenWebTools');
 
 /**

@@ -34,7 +34,7 @@ const { createEdenWakeRouter } = require('../modules/platform/edenWakeRouter');
     assert.equal((await executing).status, 'applied');
     assert.equal(calls, 1);
     assert.equal(hp.get(newer.id).status, 'pending', 'completion cannot overwrite newer proposals');
-    const angel = require('../angel/lib');
+    const angel = require('../../../components/angel/lib');
     const task = angel.apply('add', { title: 'Other agent editing index', files: ['ElevEden Platform/gemini-whatsapp-bot-clean/index.js'], for: 'codex' }, 'you');
     angel.apply('claim', { task: task.id, text: 'Fixture edit' }, 'codex');
     const collision = await hp.approve(overlapping.id, { by: 'admin', env: {}, askHermesImpl });

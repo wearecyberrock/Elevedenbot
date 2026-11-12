@@ -86,7 +86,7 @@ function makeHandler({ local, port, snapshot = null }) {
         const result = lib.apply(op, body.args || {}, by);
         if ((op === 'approve' || op === 'reject') && body.args && body.args.task) {
           try {
-            const hp = require('../modules/platform/hermesProposals');
+            const hp = require(require('path').join(__dirname, '..', '..', 'ElevEden Platform', 'gemini-whatsapp-bot-clean', 'modules', 'platform', 'hermesProposals'));
             const linked = hp.get(body.args.task);
             if (linked && linked.status === 'pending') {
               if (op === 'approve') await hp.approve(linked.id, { by, note: body.args.text || '' });

@@ -3,7 +3,7 @@
 // Angel runner bridge for the "hermes" agent: hands one task prompt to Hermes (Eden's brain on the server) through
 // its API and prints Hermes's answer. Hermes does the work itself in its working folder (the live Eden folder) with
 // its own tools, following AGENTS.md; this script only delivers the task and reports the result or the failure.
-const { askHermes, hermesConfig } = require('../modules/platform/hermesBrain');
+const { askHermes, hermesConfig } = require(require('path').join(__dirname, '..', '..', 'ElevEden Platform', 'gemini-whatsapp-bot-clean', 'modules', 'platform', 'hermesBrain'));
 
 const prompt = process.argv.slice(2).join(' ').trim();
 if (!prompt) { console.error('Usage: node angel/hermes_run.js "<task prompt>"'); process.exit(2); }

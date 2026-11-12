@@ -582,7 +582,7 @@ async function edenNetworkSnapshot() {
     evolving: safe(() => !!evolveRun, false),
   };
 }
-require('./angel/server').mount(app, { snapshot: edenNetworkSnapshot });
+require('./modules/platform/angelHome').requireAngel('server').mount(app, { snapshot: edenNetworkSnapshot });
 
 // Modules: SuperPowerSave
 const powerSave = require('./powerSave');

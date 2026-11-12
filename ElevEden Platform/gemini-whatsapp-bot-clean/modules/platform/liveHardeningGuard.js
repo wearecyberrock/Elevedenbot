@@ -168,7 +168,7 @@ function verifyRepoSyntaxAndConflicts(repoRoot, relativeFiles = ['index.js']) {
  * Checks whether any of the target files are currently claimed by another active agent on the Angel board.
  */
 function checkAngelFileCollisions(repoRoot, targetFiles = [], requestingAgent = 'hermes') {
-  const boardPath = process.env.ANGEL_BOARD || path.join(repoRoot, 'angel', 'board.json');
+  const boardPath = require('./angelHome').requireAngel('lib').boardFile();
   let board;
   try { board = JSON.parse(fs.readFileSync(boardPath, 'utf8')); }
   catch { return { available: false, hasCollision: false, collisions: [] }; }

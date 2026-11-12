@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 
+# The live Angel board file stayed in the old bot folder when Angel's code moved to components/angel.
 LEGACY = Path('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/angel')
 NOTE_ROOTS = ('.assimilis-system-map/notes', '.assimilis-memory/notes')
 MAX_NOTE = 65536

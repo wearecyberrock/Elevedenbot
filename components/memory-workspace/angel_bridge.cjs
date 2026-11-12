@@ -1,9 +1,11 @@
 'use strict';
-// Original Angel stays in place with its notices; only its lib is required, never server/CLI/cloudsync.
+// Angel lives in components/angel; only its lib is required, never server/CLI/cloudsync.
+// The board path always comes from ANGEL_BOARD (set by memory_workspace.py), never a guess.
 const fs=require('node:fs');
 const crypto=require('node:crypto');
-const source='/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/angel/lib.js';
-if(crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex')!=='800d54214fd09767ac8334359fb4ae90571276616c8612593c89af8f3898c80a')throw Error('Coordination source changed; review required before reuse');
+const source=require('node:path').join(__dirname,'..','angel','lib.js');
+if(!process.env.ANGEL_BOARD)throw Error('ANGEL_BOARD is required');
+if(crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex')!=='6e1918733b166882d42aec6a105c9abc2ef1da1bcb5f5bb1ca23b36ab66b6b4f')throw Error('Coordination source changed; review required before reuse');
 const lib=require(source);
 const allowed=new Set(['add','claim','note','review','done','block','release','handoff']);
 const statuses=new Set(['open','claimed','blocked','review','done']);

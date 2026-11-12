@@ -22,7 +22,7 @@ const llm = require(path.join(repoRoot, 'llm'));
 const { createHermesController } = require(path.join(repoRoot, 'modules', 'platform', 'hermesController'));
 const { createEdenWakeRouter } = require(path.join(repoRoot, 'modules', 'platform', 'edenWakeRouter'));
 const hermesProposals = require(path.join(repoRoot, 'modules', 'platform', 'hermesProposals'));
-const angelLib = require(path.join(repoRoot, 'angel', 'lib'));
+const angelLib = require('../modules/platform/angelHome').requireAngel('lib');
 
 function getChromePath() {
   const candidates = [

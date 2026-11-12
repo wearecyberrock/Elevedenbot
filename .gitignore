@@ -63,3 +63,12 @@
 /components/uwi-academic/data/storage/
 /components/uwi-academic/data/*.pdf
 /components/uwi-academic/data/quizzes/
+
+# Angel task board local state (never committed)
+components/angel/board.json
+components/angel/board.json.lock
+components/angel/runners.json
+components/angel/board.json.*.tmp
+components/angel/runners.json.lock
+components/angel/runs/
+components/angel/cloud-applied.json

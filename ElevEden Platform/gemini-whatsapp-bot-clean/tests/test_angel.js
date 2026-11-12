@@ -8,8 +8,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'angel-'));
 const board = path.join(dir, 'board.json');
 process.env.ANGEL_BOARD = board;
 const ROOT = path.join(__dirname, '..');
-const lib = require('../angel/lib');
-const CLI = path.join(ROOT, 'angel', 'angel.js');
+const lib = require('../../../components/angel/lib');
+const CLI = path.join(ROOT, '..', '..', 'components', 'angel', 'angel.js');
 const throws = (fn, re, msg) => assert.throws(fn, re, msg);
 
 async function main() {
@@ -171,7 +171,7 @@ async function main() {
   console.log('  9. CLI: check output, errors, plan from file, status, export ✓');
 
   // ---- 10. dashboard server: local only, writes need the header ----
-  const { start } = require('../angel/server');
+  const { start } = require('../../../components/angel/server');
   const server = start({ port: 0 });
   await new Promise((res) => server.once('listening', res));
   const port = server.address().port;

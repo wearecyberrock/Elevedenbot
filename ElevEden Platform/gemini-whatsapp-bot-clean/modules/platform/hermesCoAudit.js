@@ -250,7 +250,7 @@ async function runCrossAudit({
     const fetched = await execCmd('git', ['fetch', 'origin', '+refs/heads/main:refs/remotes/origin/main', '+refs/heads/codex/*:refs/remotes/origin/codex/*'], { cwd: repoRoot, timeout: 20000 });
     fetchStatus = fetched.ok ? 'fetched' : 'failed; local refs only';
     try {
-      const cloudsync = require('../../angel/cloudsync');
+      const cloudsync = require('./angelHome').requireAngel('cloudsync');
       const syncRes = await cloudsync.sync();
       cloudSyncApplied = syncRes.applied || 0;
     } catch { /* optional cloudsync */ }
