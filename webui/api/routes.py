@@ -16622,6 +16622,16 @@ def handle_get(handler, parsed) -> bool:
         j(handler, build_system_health_payload())
         return True
 
+    if parsed.path == "/api/world/runs":
+        from api import world_runs
+
+        try:
+            limit = int((parse_qs(parsed.query).get("limit") or ["50"])[0])
+        except ValueError:
+            limit = 50
+        j(handler, {"runs": world_runs.recent(limit)})
+        return True
+
     if parsed.path == "/api/model-routing":
         from api.model_routing import current_model_routing
         j(handler, current_model_routing())
@@ -18095,14 +18105,24 @@ def handle_post(handler, parsed) -> bool:
         logger.info("update check completed")
         return j(handler, payload)
 
-    if parsed.path == "/api/asci/run":
-        return _handle_asci_run(handler, body)
+    if parsed.path in ("/api/asci/run", "/api/mcp/execute", "/api/http/proxy"):
+        # Object World runs: refuse canvas-started runs that were not approved,
+        # and journal every run (what, why, outcome; never arguments or bodies).
+        from api import world_runs
 
-    if parsed.path == "/api/mcp/execute":
-        return _handle_mcp_execute(handler, body)
+        kind, run_handler = {
+            "/api/asci/run": ("asci", _handle_asci_run),
+            "/api/mcp/execute": ("mcp", _handle_mcp_execute),
+            "/api/http/proxy": ("http", _handle_http_proxy),
+        }[parsed.path]
 
-    if parsed.path == "/api/http/proxy":
-        return _handle_http_proxy(handler, body)
+        def _gated(h):
+            refusal = world_runs.gate(body)
+            if refusal:
+                return j(h, refusal, status=409)
+            return run_handler(h, body)
+
+        return world_runs.journaled(handler, kind, body, _gated)
 
     if parsed.path == "/api/extensions/toggle":
         from api.extensions import ExtensionToggleError, set_extension_user_enabled

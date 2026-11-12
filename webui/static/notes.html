@@ -36,7 +36,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.14.3-design">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.15.0-flow">
 </head>
 <body>
   <!-- Top Header Bar -->
@@ -129,6 +129,9 @@
     <button class="aw-btn primary" onclick="AssimilisWorld.toggleInkMode(false)">Done</button>
   </div>
 
+  <!-- Flow progress: shown while a chain of triggered objects runs. -->
+  <div class="aw-flowbar hidden" id="worldFlowBar" role="status" aria-live="polite"></div>
+
   <!-- Mascot: a small on-screen companion. Thinks while an AI Brain works. -->
   <div class="aw-pet hidden" id="worldPet">
     <button class="aw-pet-body" type="button" onclick="AssimilisWorld.petMascot()" title="Hello" aria-label="Assimilis mascot"><img id="worldPetImg" src="brand/assimilis-mascot-animated.svg" width="76" height="76" alt="" draggable="false"></button>
@@ -163,6 +166,6 @@
       });
     }
   </script>
-  <script src="assimilis-notes.js?v=0.14.3-design"></script>
+  <script src="assimilis-notes.js?v=0.15.0-flow"></script>
 </body>
 </html>

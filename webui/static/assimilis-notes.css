@@ -2400,3 +2400,102 @@ body.has-maximized-obj {
 @media print {
   .aw-topbar, .aw-sidebar, .aw-hud, .aw-inkbar, .aw-pet { display: none !important; }
 }
+
+/* ==========================================================================
+   Flows: run state, trigger ports and wires, approvals, run history
+   ========================================================================== */
+.obj-run-slot { display: inline-flex; flex: 0 1 auto; min-width: 0; }
+.obj-head .obj-title { min-width: 56px; }
+.aw-flow-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.obj-run {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 20px; padding: 0 8px; border-radius: 999px;
+  font-size: 0.74em; font-weight: 600; white-space: nowrap;
+  border: 1px solid var(--line2); color: var(--muted); background: var(--panel2);
+}
+.obj-run-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: 0 0 6px; }
+.obj-run.state-running { color: var(--accent2); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.obj-run.state-running .obj-run-dot { animation: runPulse 1s ease-in-out infinite; }
+.obj-run.state-waiting { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+.obj-run.state-done { color: var(--ok); }
+.obj-run.state-error { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.obj-run.state-skipped { color: var(--dim); }
+@keyframes runPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
+.obj.run-running { border-color: color-mix(in srgb, var(--accent) 70%, var(--line2)); }
+.obj.run-waiting { border-color: var(--warn); box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent), var(--shadow-card); }
+.obj.run-error { border-color: color-mix(in srgb, var(--danger) 60%, var(--line2)); }
+.obj-run-btn { color: var(--accent2); }
+.obj-run-btn:hover { color: var(--on-accent, #fff); background: var(--accent); }
+
+/* Trigger (signal) ports are diamonds; their labels say "trigger". */
+.obj-port.sig { border-radius: 2px; transform: rotate(45deg); width: 11px; height: 11px; }
+.obj-port.sig.in { left: -6px; }
+.obj-port.sig:hover, .obj-port.sig.hot { transform: rotate(45deg) scale(1.3); }
+.port-badge .pt { margin-left: 5px; font-weight: 500; text-transform: none; color: var(--dim); letter-spacing: 0; }
+.port-badge.sig { border-style: dashed; }
+
+/* Wires: trigger wires are dotted; a wire animates while its target runs. */
+.aw-wire.signal { stroke-dasharray: 2 5; stroke-linecap: round; stroke-width: 2.25; }
+.aw-wire.signal.on-error { stroke: color-mix(in srgb, var(--danger) 70%, var(--wire)); }
+.aw-wire.flowing { stroke: var(--accent2); stroke-width: 2.75; opacity: 1; stroke-dasharray: 8 6; animation: wireFlow 0.6s linear infinite; }
+.aw-wire.signal.flowing { stroke-dasharray: 2 5; animation-duration: 0.45s; }
+@keyframes wireFlow { to { stroke-dashoffset: -14; } }
+
+/* Approval card: sits over the top of the object's body. */
+.obj-approval {
+  position: absolute; left: 10px; right: 10px; top: 46px; z-index: 30;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 12px; border-radius: var(--radius);
+  background: var(--panel); border: 1px solid color-mix(in srgb, var(--warn) 60%, var(--line2));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+  animation: approvalIn 0.18s ease-out;
+  cursor: default;
+}
+.obj-approval-text { display: flex; flex-direction: column; gap: 4px; line-height: 1.45; }
+.obj-approval-text span { color: var(--muted); font-size: 0.9em; }
+.obj-approval-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+@keyframes approvalIn { from { opacity: 0; transform: translateY(-4px); } }
+
+/* Flow bar under the top bar. */
+.aw-flowbar {
+  position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 960;
+  display: flex; align-items: center; gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 6px 6px 12px; border-radius: 999px;
+  background: var(--panel); border: 1px solid var(--line2); box-shadow: var(--shadow);
+  font-size: 0.9em; color: var(--muted);
+}
+.aw-flowbar strong { color: var(--text); font-weight: 600; }
+.aw-flowbar .aw-btn { height: 28px; }
+.aw-flow-ico { display: grid; place-items: center; color: var(--accent2); }
+.aw-flow-ico.spin .ic { animation: flowSpin 1.6s linear infinite; }
+.aw-flowbar.has-error .aw-flow-ico { color: var(--danger); }
+@keyframes flowSpin { to { transform: rotate(360deg); } }
+.aw-inkbar:not(.hidden) ~ .aw-flowbar { bottom: 72px; }
+
+/* Run history */
+.aw-modal.aw-history { width: min(980px, 100%); padding: 0; display: flex; flex-direction: column; }
+.aw-modal-head { display: flex; align-items: center; gap: 10px; padding: 14px 14px 12px 18px; border-bottom: 1px solid var(--line); }
+.aw-modal-head .o-muted { flex: 1; font-size: 0.85em; }
+.aw-history-body { overflow: auto; max-height: calc(100vh - 140px); }
+.aw-history-table { width: 100%; border-collapse: collapse; font-size: 0.86em; }
+.aw-history-table th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600; color: var(--dim); font-size: 0.86em; text-transform: uppercase; letter-spacing: .05em; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.aw-history-table td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.aw-history-table td:first-child, .aw-history-table td:last-child { white-space: nowrap; color: var(--muted); }
+.aw-kind { font-family: var(--mono); font-size: 0.85em; color: var(--dim); text-transform: uppercase; margin-right: 4px; }
+.aw-outcome { font-weight: 600; }
+.out-ok .aw-outcome { color: var(--ok); }
+.out-error .aw-outcome { color: var(--danger); }
+.out-refused .aw-outcome, .out-needs_approval .aw-outcome { color: var(--warn); }
+.aw-history-err { margin-top: 2px; max-width: 380px; overflow-wrap: anywhere; }
+
+@media (max-width: 680px) {
+  .aw-flowbar { bottom: 66px; font-size: 0.82em; max-width: calc(100vw - 16px); }
+  .aw-flow-detail { display: none; }
+  .obj-run { padding: 0 6px; font-size: 0; gap: 0; }
+  .obj-run .obj-run-dot { width: 8px; height: 8px; flex-basis: 8px; }
+  .aw-history-table th:nth-child(4), .aw-history-table td:nth-child(4) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aw-wire.flowing, .obj-run.state-running .obj-run-dot, .aw-flow-ico.spin .ic, .obj-approval { animation: none; }
+}

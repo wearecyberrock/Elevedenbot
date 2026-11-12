@@ -94,7 +94,11 @@
     close:    '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
     fit:      '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="2.5"/>',
     palette:  '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1 0 1.5-.7 1.5-1.5 0-1-.8-1.4-.8-2.3 0-.9.7-1.5 1.6-1.5H17a3.5 3.5 0 0 0 3.5-3.5c0-4.6-3.8-8.2-8.5-8.2z"/><circle cx="8" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="10.5" r="1"/>',
-    trash:    '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>'
+    trash:    '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
+    play:     '<path d="M8 5.5v13l10.5-6.5z"/>',
+    stop:     '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>',
+    check:    '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    history:  '<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v4h4"/><path d="M12 8v4.5l3 2"/>'
   };
 
   // Object type -> icon. Emoji stay in TYPE_META for text-only places (exports).
@@ -1331,6 +1335,13 @@
         out: { mode: 'out', label: 'OUT', side: 'right', top: 12 }
       };
     }
+    // ASCI code can be started by a trigger wire (older saved objects get the port too).
+    if (obj.type === 'code' && !obj.ports.trig) {
+      ['in', 'out'].forEach((k) => {
+        if (obj.ports[k] && typeof obj.ports[k] === 'object' && typeof obj.ports[k].top !== 'number') obj.ports[k].top = 12;
+      });
+      obj.ports.trig = { mode: 'in', label: 'TRIG', side: 'left', top: 44, type: 'signal', title: 'Run this program when the wired object finishes' };
+    }
     const keys = Object.keys(obj.ports);
     keys.forEach((k, idx) => {
       let p = obj.ports[k];
@@ -1340,6 +1351,7 @@
       }
       if (!p.mode) p.mode = (k === 'out' || k.includes('out') || k === 'true' || k === 'false' || k === 'stat') ? 'out' : 'in';
       if (!p.label) p.label = k.toUpperCase();
+      if (!p.type) p.type = portDataType(obj, k);
       if (!p.side) p.side = (p.mode === 'out' || k === 'out' || k === 'true' || k === 'false' || k === 'stat') ? 'right' : 'left';
       if (typeof p.top !== 'number') {
         p.top = keys.length <= 2 ? 12 : (44 + idx * 32);
@@ -1613,7 +1625,7 @@
           refreshObjectBody(obj.id);
           toast('The AI wants to run this code on the server. Review it, then press Run to approve.');
         } else if (rawMut.run) {
-          runAsciCompiler(obj.id);
+          runObject(obj.id, { cause: 'ai' });
         } else {
           refreshObjectBody(obj.id);
         }
@@ -1676,14 +1688,14 @@
         if (rawMut.registers && typeof rawMut.registers === 'object') {
           Object.assign(obj.registers, rawMut.registers);
         }
-        if (rawMut.run) executePpu(obj.id);
+        if (rawMut.run) runObject(obj.id, { cause: 'ai' });
         else refreshObjectBody(obj.id);
         description = `Updated PPU (${obj.opcode}) on "${obj.title}"`;
         break;
       }
       case 'run_ppu': {
         if (!obj) throw new Error(`PPU object "${targetId}" not found`);
-        executePpu(obj.id);
+        runObject(obj.id, { cause: 'ai' });
         description = `Executed PPU Cycle on "${obj.title}"`;
         break;
       }
@@ -1735,9 +1747,11 @@
         const fromPort = rawMut.fromPort || 'out';
         const toPort = rawMut.toPort || 'in';
         const isBidi = Boolean(rawMut.bidirectional || rawMut.bidi || rawMut.both);
-        connectObjects(fromId, toId, fromPort, toPort, isBidi);
+        const wired = connectObjects(fromId, toId, fromPort, toPort, isBidi) !== false;
         const a = getObject(fromId), b = getObject(toId);
-        description = `Wired ${a ? a.title : fromId} ${isBidi ? '⇄' : '➔'} ${b ? b.title : toId}`;
+        description = wired
+          ? `Wired ${a ? a.title : fromId} ${isBidi ? '⇄' : '➔'} ${b ? b.title : toId}`
+          : `Could not wire ${a ? a.title : fromId} to ${b ? b.title : toId}: port types do not match`;
         break;
       }
       case 'disconnect': {
@@ -2906,7 +2920,7 @@
     return { handled: canFastSimulate, status: 'ok' };
   }
 
-  async function runAsciCompiler(objId) {
+  async function runAsciCompiler(objId, runCtx) {
     const asciObj = getObject(objId);
     if (!asciObj || asciObj.type !== 'code') return;
 
@@ -2936,11 +2950,11 @@
     // Optional: If explicitly set to 'native' engine mode, run server binary runner
     if (asciObj.engineMode === 'native') {
       try {
-        const nativeRes = await assimilisApi('/api/asci/run', {
+        const nativeRes = await assimilisApi('/api/asci/run', Object.assign({
           language: asciObj.language || 'python',
           code,
           stdin: asciObj.stdin || ''
-        });
+        }, worldRunFields(asciObj, runCtx)));
         if (nativeRes && nativeRes.supported) {
           asciObj.busy = false;
           asciObj.lastEngine = 'asci-native';
@@ -3499,11 +3513,15 @@
       const p2 = getPortCoords(toObj, toPort);
       const d = bezierPath(p1.x, p1.y, p2.x, p2.y);
       const bidi = isWireBidirectional(w);
+      const sig = isSignalPort(toObj, toPort);
+      const errWire = fromPort === 'err';
+      const cls = ['aw-wire', bidi ? 'bidi' : '', sig ? 'signal' : '', errWire ? 'on-error' : '', flowingWires.has(w.id) ? 'flowing' : ''].filter(Boolean).join(' ');
+      const kind = sig ? (errWire ? 'runs it when this fails' : 'runs it when this finishes') : (bidi ? 'two-way data' : 'data');
       parts.push(`
-        <g onclick="AssimilisWorld.deleteWire('${w.id}')">
+        <g onclick="AssimilisWorld.deleteWire('${w.id}')" data-wire="${w.id}">
           <path class="aw-wire-hit" d="${d}"></path>
-          <path class="aw-wire ${bidi ? 'bidi' : ''}" d="${d}">
-            <title>Click to disconnect ${escHtml(fromObj.title)} ${bidi ? '⇄' : '➔'} ${escHtml(toObj.title)} (${bidi ? 'Bidirectional' : 'Direct'})</title>
+          <path class="${cls}" d="${d}">
+            <title>${escHtml(fromObj.title)} ${bidi ? '⇄' : '➔'} ${escHtml(toObj.title)} (${kind}). Click to disconnect.</title>
           </path>
         </g>
       `);
@@ -3630,6 +3648,7 @@
       (obj.id === selectedObjId ? ' selected' : '') +
       (obj.collapsed && !isMax ? ' collapsed' : '') +
       (isMax ? ' maximized' : '') +
+      (runStates.get(obj.id) ? ' run-' + runStates.get(obj.id).state : '') +
       (' obj-' + obj.type);
     el.id = 'dom-' + obj.id;
     el.dataset.objId = obj.id;
@@ -3652,13 +3671,18 @@
       const badgeSideClass = isRight ? 'right' : 'left';
       const modeWord = mode === 'both' ? 'in · out' : mode;
       const label = portDef.label || modeWord.toUpperCase();
+      const dataType = portDataType(obj, portId);
+      const sigClass = dataType === 'signal' ? ' sig' : '';
+      const typeTag = dataType === 'signal' ? 'trigger' : dataType;
       const topOffset = typeof portDef.top === 'number' ? portDef.top : (12 + idx * 30);
       const badgeTopOffset = topOffset;
-      const title = portDef.title || `${isRight ? 'Right' : 'Left'} port (${modeWord}). Drag to wire; click the label to change direction.`;
+      const title = (portDef.title ? portDef.title + '. ' : '') + (dataType === 'signal'
+        ? 'Trigger: wire any object here to run this one when that object finishes.'
+        : `${isRight ? 'Output' : 'Input'} (${typeTag}). Drag to wire; click the label to change direction.`);
 
       portsHtml += `
-        <div class="obj-port ${sideClass} mode-${mode} ${portEntries.length > 2 ? 'multi-pin' : ''}" data-port="${portId}" data-obj="${obj.id}" data-mode="${mode}" style="top:${topOffset}px" title="${escHtml(title)}"><span class="port-mode-glyph"></span></div>
-        <button class="port-badge ${badgeSideClass} mode-${mode}" style="top:${badgeTopOffset}px" onclick="event.stopPropagation(); AssimilisWorld.cyclePortMode('${obj.id}', '${portId}')" title="Change direction of ${escHtml(label)} (now ${modeWord})">${escHtml(label)}</button>
+        <div class="obj-port ${sideClass} mode-${mode}${sigClass} ${portEntries.length > 2 ? 'multi-pin' : ''}" data-port="${portId}" data-type="${dataType}" data-obj="${obj.id}" data-mode="${mode}" style="top:${topOffset}px" title="${escHtml(title)}"><span class="port-mode-glyph"></span></div>
+        <button class="port-badge ${badgeSideClass} mode-${mode}${sigClass}" style="top:${badgeTopOffset}px" onclick="event.stopPropagation(); AssimilisWorld.cyclePortMode('${obj.id}', '${portId}')" title="${escHtml(title)}">${escHtml(label)}<span class="pt">${escHtml(typeTag)}</span></button>
       `;
     });
 
@@ -3683,6 +3707,7 @@
           </span>`;
     } else {
       headActions = `
+          ${isRunnable(obj) ? headBtn('play', 'Run, then run what it triggers', 'runFromHere', 'obj-run-btn') : ''}
           <span class="obj-head-actions">
             ${headBtn('edit', 'Rename', 'renameObject')}
             ${headBtn(obj.collapsed ? 'right' : 'down', obj.collapsed ? 'Expand' : 'Collapse', 'toggleCollapse', 'obj-collapse-btn')}
@@ -3696,6 +3721,7 @@
       <header class="obj-head" data-drag="${obj.id}" ondblclick="AssimilisWorld.onHeaderDblClick('${obj.id}')">
         <span class="obj-type-ico" style="--grp:${escHtml(obj.color || grp.color)}" title="${escHtml(meta.label)} · ${escHtml(grp.name)}">${typeIcon(obj.type, 15)}</span>
         <span class="obj-title" title="${isMax ? 'Double-click to restore size' : 'Double-click to collapse or expand'}">${escHtml(obj.title)}</span>
+        <span class="obj-run-slot">${runPillHtml(obj.id)}</span>
         ${headActions}
       </header>
       <div class="obj-body" id="body-${obj.id}">
@@ -3861,7 +3887,7 @@
     saveWorld();
   }
 
-  async function executePpu(objId) {
+  async function executePpu(objId, runCtx) {
     const obj = typeof objId === 'string' ? getObject(objId) : objId;
     if (!obj || obj.type !== 'ppu' || obj.busy) return;
     obj.busy = true;
@@ -5098,7 +5124,7 @@
           <div class="aw-spacer"></div>
           <button class="o-btn xs" onclick="AssimilisWorld.discoverMcpServers('${obj.id}')" title="Query Hermes MCP runtime for active servers and tools">Discover</button>
           <button class="o-btn xs" onclick="AssimilisWorld.copyMcpResult('${obj.id}')" title="Copy result to clipboard">Copy</button>
-          <button class="o-btn xs primary" style="background:#10b981;border-color:#10b981;color:#fff;" onclick="AssimilisWorld.executeMcp('${obj.id}')" ${isRunning ? 'disabled' : ''}>▶ Run Tool</button>
+          <button class="o-btn xs go" onclick="AssimilisWorld.executeMcp('${obj.id}')" ${isRunning ? 'disabled' : ''}>▶ Run Tool</button>
         </div>
 
         <div class="mcp-fields-grid">
@@ -5125,7 +5151,7 @@
 
         <div class="mcp-result-box">
           <div class="mcp-section-hdr">Execution Output</div>
-          <pre class="mcp-output-pre ${isErr ? 'err' : ''}">${escHtml(obj.result || 'Click ▶ Run Tool or trigger via ARGS port to execute.')}</pre>
+          <pre class="mcp-output-pre ${isErr ? 'err' : ''}">${escHtml(obj.result || 'Click ▶ Run Tool, or wire another object into TRIG to run when it finishes.')}</pre>
         </div>
       </div>
     `;
@@ -5192,7 +5218,7 @@
     }
   }
 
-  async function executeMcp(objId) {
+  async function executeMcp(objId, runCtx) {
     const obj = typeof objId === 'string' ? getObject(objId) : objId;
     if (!obj || obj.type !== 'mcp' || obj.busy) return;
 
@@ -5214,11 +5240,11 @@
     }
 
     try {
-      const res = await assimilisApi('/api/mcp/execute', {
+      const res = await assimilisApi('/api/mcp/execute', Object.assign({
         server: obj.server || '',
         tool: obj.tool || '',
         arguments: parsedArgs
-      });
+      }, worldRunFields(obj, runCtx)));
 
       if (res && res.status === 'ok') {
         obj.status = 'ok';
@@ -5231,7 +5257,9 @@
       }
     } catch (e) {
       obj.status = 'error';
-      obj.result = 'Network/RPC Error: ' + (e.message || String(e));
+      obj.result = e && e.status === 409
+        ? 'Not approved: ' + (e.message || 'the server refused a run that was not approved.')
+        : 'Network/RPC Error: ' + (e.message || String(e));
     } finally {
       obj.busy = false;
       updateMcpDom(obj);
@@ -5257,7 +5285,7 @@
             ${['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].map((m) => `<option value="${m}" ${obj.method === m ? 'selected' : ''}>${m}</option>`).join('')}
           </select>
           <input type="text" class="api-url-input" value="${escHtml(obj.endpoint || '')}" placeholder="https://api.example.com/data" oninput="AssimilisWorld.setApiEndpoint('${obj.id}', this.value)">
-          <button class="o-btn xs primary" style="background:#06b6d4;border-color:#06b6d4;color:#fff;" onclick="AssimilisWorld.executeApi('${obj.id}')" ${isRunning ? 'disabled' : ''}>▶ Send</button>
+          <button class="o-btn xs go" onclick="AssimilisWorld.executeApi('${obj.id}')" ${isRunning ? 'disabled' : ''}>▶ Send</button>
         </div>
 
         <div class="api-status-bar">
@@ -5278,7 +5306,7 @@
 
         <div class="api-response-box">
           <div class="api-section-hdr">Response Body</div>
-          <pre class="api-output-pre ${isErr ? 'err' : ''}">${escHtml(typeof obj.responseData === 'object' ? JSON.stringify(obj.responseData, null, 2) : (obj.responseData || 'Click ▶ Send or trigger via URL/TRIG ports to execute.'))}</pre>
+          <pre class="api-output-pre ${isErr ? 'err' : ''}">${escHtml(typeof obj.responseData === 'object' ? JSON.stringify(obj.responseData, null, 2) : (obj.responseData || 'Click ▶ Send, or wire another object into TRIG to send when it finishes.'))}</pre>
         </div>
       </div>
     `;
@@ -5343,7 +5371,7 @@
     }
   }
 
-  async function executeApi(objId) {
+  async function executeApi(objId, runCtx) {
     const obj = typeof objId === 'string' ? getObject(objId) : objId;
     if (!obj || obj.type !== 'api' || obj.busy) return;
 
@@ -5373,21 +5401,22 @@
     }
 
     try {
-      const res = await assimilisApi('/api/http/proxy', {
+      const res = await assimilisApi('/api/http/proxy', Object.assign({
         url: obj.endpoint,
         method: obj.method || 'GET',
         headers: headersObj,
         body: ['POST', 'PUT', 'PATCH', 'DELETE'].includes(obj.method) ? bodyPayload : undefined
-      });
+      }, worldRunFields(obj, runCtx)));
 
       obj.responseStatus = res.status;
       obj.statusText = res.statusText || (res.status === 200 ? 'OK' : '');
       obj.elapsedMs = res.elapsed_ms || 0;
       obj.responseData = res.data !== undefined ? res.data : (res.error || '');
     } catch (e) {
-      obj.responseStatus = 502;
-      obj.statusText = 'Bad Gateway';
-      obj.responseData = 'Proxy Error: ' + (e.message || String(e));
+      const refused = e && e.status === 409;
+      obj.responseStatus = refused ? 409 : 502;
+      obj.statusText = refused ? 'Not approved' : 'Bad Gateway';
+      obj.responseData = (refused ? 'Not approved: ' : 'Proxy Error: ') + (e.message || String(e));
     } finally {
       obj.busy = false;
       updateApiDom(obj);
@@ -6093,7 +6122,7 @@
       } else {
         runBtn.className = 'o-btn go';
         runBtn.textContent = '▶ Compile & Run';
-        runBtn.onclick = () => runAsciCompiler(asciObj.id);
+        runBtn.onclick = () => runObject(asciObj.id, { cause: 'manual' });
       }
     }
     const footEl = document.getElementById('asci-foot-' + asciObj.id);
@@ -6244,6 +6273,365 @@
       }
       propagateDownstreamFrom(targetId, visited);
     });
+  }
+
+  // ==========================================================================
+  // Object contract & flow engine
+  // --------------------------------------------------------------------------
+  // Every port has a data type. A wire into a SIGNAL port (TRIG, CLK) means
+  // "run this object when the source finishes"; a wire from an ERROR port fires
+  // only when the source failed. Runs started by the canvas (trigger, flow, AI)
+  // that have side effects wait for the person's approval, and the server
+  // refuses them without it (api/world_runs.py).
+  // ==========================================================================
+  const PORT_SPEC = {
+    mcp:   { args: 'json', trig: 'signal', out: 'json', err: 'text' },
+    api:   { url: 'url', body: 'text', hdrs: 'json', trig: 'signal', out: 'text', stat: 'text' },
+    ppu:   { clk: 'signal', stat: 'json' },
+    code:  { trig: 'signal' },
+    table: { out: 'table' },
+    image: { ref: 'media', out: 'media' },
+    audio: { out: 'media' },
+    video: { img: 'media', out: 'media' },
+    vault: {},
+    process_bus: { out: 'text' }
+  };
+  const PORT_TYPE_LABEL = { text: 'text', json: 'json', url: 'url', media: 'media', table: 'table', signal: 'signal' };
+  // What each input type accepts (null = anything).
+  const PORT_ACCEPTS = {
+    signal: null,
+    text: null,
+    json: ['json', 'text', 'table'],
+    url: ['url', 'text', 'media'],
+    media: ['media', 'url', 'text'],
+    table: ['table', 'text']
+  };
+
+  function portDataType(obj, portId) {
+    const p = obj && obj.ports && obj.ports[portId];
+    if (p && typeof p === 'object' && p.type && PORT_TYPE_LABEL[p.type]) return p.type;
+    const spec = obj ? (PORT_SPEC[obj.type] || {}) : {};
+    return spec[portId] || 'text';
+  }
+
+  function isSignalPort(obj, portId) {
+    return portDataType(obj, portId) === 'signal';
+  }
+
+  function wireCompatibility(fromObj, fromPort, toObj, toPort) {
+    const fromPorts = getObjectPorts(fromObj);
+    const toPorts = getObjectPorts(toObj);
+    if (getPortMode(fromPorts, fromPort) === 'both' || getPortMode(toPorts, toPort) === 'both') return { ok: true };
+    const want = portDataType(toObj, toPort);
+    const have = portDataType(fromObj, fromPort);
+    if (have === 'signal') return { ok: false, reason: `${portLabel(fromObj, fromPort)} is a trigger input, not an output.` };
+    const accepts = PORT_ACCEPTS[want];
+    if (!accepts || accepts.includes(have)) return { ok: true };
+    return {
+      ok: false,
+      reason: `${portLabel(toObj, toPort)} on ${toObj.title} takes ${want}; ${portLabel(fromObj, fromPort)} on ${fromObj.title} gives ${have}.`
+    };
+  }
+
+  function portLabel(obj, portId) {
+    const p = obj && obj.ports && obj.ports[portId];
+    return (p && p.label) || String(portId || '').toUpperCase();
+  }
+
+  function hostOf(url) {
+    try { return new URL(String(url || '')).host || String(url || ''); } catch (_) { return String(url || '').slice(0, 60); }
+  }
+
+  // Runnable object kinds: how to run, how to tell success, what the run touches.
+  const RUNNERS = {
+    mcp: {
+      run: (o, ctx) => executeMcp(o.id, ctx),
+      ok: (o) => o.status === 'ok',
+      effect: () => 'tool',
+      what: (o) => `MCP tool ${o.server ? o.server + ' · ' : ''}${o.tool || '(none)'}`
+    },
+    api: {
+      run: (o, ctx) => executeApi(o.id, ctx),
+      ok: (o) => Number(o.responseStatus) >= 200 && Number(o.responseStatus) < 400,
+      effect: (o) => (['GET', 'HEAD', 'OPTIONS'].includes(String(o.method || 'GET').toUpperCase()) ? 'network' : 'write'),
+      what: (o) => `${String(o.method || 'GET').toUpperCase()} ${hostOf(o.endpoint)}`
+    },
+    code: {
+      run: (o, ctx) => runAsciCompiler(o.id, ctx),
+      ok: (o) => o.compileStatus !== 'error',
+      effect: (o) => (o.engineMode === 'native' ? 'code' : 'ai'),
+      what: (o) => `${getAsciLanguageLabel(o)} program${o.engineMode === 'native' ? ' on the server' : ' (AI simulated)'}`
+    },
+    ppu: {
+      run: (o, ctx) => executePpu(o.id, ctx),
+      ok: (o) => !(o.flags && o.flags.error),
+      effect: (o) => (o.aluMode === 'gate' ? 'none' : 'ai'),
+      what: (o) => `PPU ${o.opcode || 'cycle'}`
+    }
+  };
+  const EFFECT_TEXT = {
+    none: 'runs locally',
+    network: 'reads from the internet',
+    write: 'sends data to a web service',
+    tool: 'calls an MCP tool',
+    code: 'runs code on the server (sandboxed)',
+    ai: 'uses the AI model (costs tokens)'
+  };
+  const FLOW_MAX_STEPS = 40;
+
+  // Transient run state per object (not saved): idle | running | waiting | done | error | skipped.
+  const runStates = new Map();
+  const flowingWires = new Set();
+  const flows = new Set();
+  let lastFlow = null;
+
+  function worldRunFields(obj, ctx) {
+    const cause = (ctx && ctx.cause) || 'manual';
+    const fields = { world_cause: cause, world_object_id: obj.id, world_object_title: obj.title };
+    if (cause !== 'manual') fields.world_approved = Boolean(ctx && ctx.approved);
+    return fields;
+  }
+
+  function isRunnable(obj) {
+    return Boolean(obj && RUNNERS[obj.type]);
+  }
+
+  function setRunState(objId, state, extra) {
+    runStates.set(objId, Object.assign({ state, at: Date.now() }, extra || {}));
+    renderRunPill(objId);
+    const el = document.getElementById('dom-' + objId);
+    if (el) {
+      ['running', 'waiting', 'done', 'error', 'skipped'].forEach((s2) => el.classList.toggle('run-' + s2, s2 === state));
+    }
+  }
+
+  function runPillHtml(objId) {
+    const st = runStates.get(objId);
+    if (!st || st.state === 'idle') return '';
+    const text = {
+      running: 'Running',
+      waiting: 'Needs approval',
+      done: st.ms != null ? `Done · ${formatMs(st.ms)}` : 'Done',
+      error: 'Error',
+      skipped: 'Skipped'
+    }[st.state] || '';
+    return `<span class="obj-run state-${st.state}" title="${escHtml(st.msg || text)}"><span class="obj-run-dot"></span>${escHtml(text)}</span>`;
+  }
+
+  function formatMs(ms) {
+    return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`;
+  }
+
+  function renderRunPill(objId) {
+    const el = document.getElementById('dom-' + objId);
+    if (!el) return;
+    const head = el.querySelector('.obj-head');
+    if (!head) return;
+    let slot = head.querySelector('.obj-run-slot');
+    if (!slot) {
+      slot = document.createElement('span');
+      slot.className = 'obj-run-slot';
+      const title = head.querySelector('.obj-title');
+      if (title && title.nextSibling) head.insertBefore(slot, title.nextSibling); else head.appendChild(slot);
+    }
+    slot.innerHTML = runPillHtml(objId);
+  }
+
+  function markWiresInto(objId, on) {
+    state.wires.forEach((w) => {
+      if (w.to === objId) {
+        if (on) flowingWires.add(w.id); else flowingWires.delete(w.id);
+      }
+    });
+    requestWireRender();
+  }
+
+  function startFlow(rootObj, cause) {
+    const flow = {
+      id: uid('flow'), rootId: rootObj.id, rootTitle: rootObj.title, cause,
+      visited: new Set(), steps: 0, ran: 0, skipped: 0, errors: 0,
+      cancelled: false, waiting: new Map(), done: false, startedAt: Date.now()
+    };
+    flows.add(flow);
+    lastFlow = flow;
+    return flow;
+  }
+
+  function finishFlow(flow) {
+    flow.done = true;
+    flows.delete(flow);
+    renderFlowBar(flow);
+    if (flow.steps > 1) {
+      setTimeout(() => { if (lastFlow === flow && !flows.size) renderFlowBar(null); }, 5000);
+    } else if (lastFlow === flow) {
+      renderFlowBar(null);
+    }
+  }
+
+  function cancelFlows() {
+    flows.forEach((flow) => {
+      flow.cancelled = true;
+      flow.waiting.forEach((resolve) => resolve('skip'));
+    });
+  }
+
+  function renderFlowBar(flow) {
+    const bar = document.getElementById('worldFlowBar');
+    if (!bar) return;
+    if (!flow || flow.steps <= 1) {
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
+      return;
+    }
+    const waiting = flow.waiting.size > 0;
+    const summary = `${flow.ran} ran${flow.skipped ? ` · ${flow.skipped} skipped` : ''}${flow.errors ? ` · ${flow.errors} failed` : ''}`;
+    bar.classList.remove('hidden');
+    bar.classList.toggle('done', flow.done);
+    bar.classList.toggle('has-error', flow.errors > 0);
+    bar.innerHTML = flow.done
+      ? `<span class="aw-flow-ico">${svgIcon(flow.errors ? 'close' : 'check', 14)}</span><span class="aw-flow-text"><strong>Flow ${flow.cancelled ? 'stopped' : 'finished'}</strong><span class="aw-flow-detail"> · ${escHtml(summary)}</span></span>
+         <button class="aw-btn" onclick="AssimilisWorld.openRunHistory()">${svgIcon('history', 14)}<span class="lbl">History</span></button>`
+      : `<span class="aw-flow-ico spin">${svgIcon('spark', 14)}</span><span class="aw-flow-text"><strong>${waiting ? 'Needs your approval' : 'Flow running'}</strong><span class="aw-flow-detail"> · from ${escHtml(flow.rootTitle)} · ${escHtml(summary)}</span></span>
+         <button class="aw-btn" onclick="AssimilisWorld.stopFlows()">${svgIcon('stop', 14)}<span class="lbl">Stop</span></button>`;
+  }
+
+  function requestApproval(obj, flow, runner) {
+    return new Promise((resolve) => {
+      const el = document.getElementById('dom-' + obj.id);
+      const effect = runner.effect(obj);
+      const finish = (answer) => {
+        flow.waiting.delete(obj.id);
+        const card = el && el.querySelector('.obj-approval');
+        if (card) card.remove();
+        renderFlowBar(flow);
+        resolve(answer);
+      };
+      flow.waiting.set(obj.id, finish);
+      setRunState(obj.id, 'waiting', { msg: 'Waiting for approval' });
+      renderFlowBar(flow);
+      if (!el) { finish(window.confirm(`Run ${runner.what(obj)}? It ${EFFECT_TEXT[effect]}.`) ? 'once' : 'skip'); return; }
+      const card = document.createElement('div');
+      card.className = 'obj-approval';
+      card.setAttribute('role', 'alertdialog');
+      card.innerHTML = `
+        <div class="obj-approval-text">
+          <strong>Run ${escHtml(runner.what(obj))}?</strong>
+          <span>Started by ${flow.cause === 'ai' ? 'the AI' : 'a trigger from ' + escHtml(flow.rootTitle)}. This step ${escHtml(EFFECT_TEXT[effect] || 'has side effects')}.</span>
+        </div>
+        <div class="obj-approval-actions">
+          <button class="o-btn go" data-a="once">Run once</button>
+          <button class="o-btn" data-a="always" title="Run this object without asking in future flows">Always allow</button>
+          <button class="o-btn" data-a="skip">Skip</button>
+        </div>`;
+      card.addEventListener('pointerdown', (e) => e.stopPropagation());
+      card.querySelectorAll('button').forEach((b) => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        finish(b.getAttribute('data-a'));
+      }));
+      el.appendChild(card);
+      const first = card.querySelector('button');
+      if (first) first.focus({ preventScroll: true });
+    });
+  }
+
+  // Run one object; on success fire its trigger wires (and its ERROR wires on failure).
+  async function runObject(objId, ctx) {
+    const obj = getObject(objId);
+    const runner = obj && RUNNERS[obj.type];
+    if (!runner) return 'skipped';
+    const cause = (ctx && ctx.cause) || 'manual';
+    const flow = (ctx && ctx.flow) || startFlow(obj, cause);
+    const isRoot = !(ctx && ctx.flow);
+    try {
+      if (flow.cancelled) return 'skipped';
+      if (flow.visited.has(objId)) return 'skipped';           // each object runs once per flow (no loops)
+      if (flow.steps >= FLOW_MAX_STEPS) {
+        toast(`Flow stopped after ${FLOW_MAX_STEPS} steps`);
+        flow.cancelled = true;
+        return 'skipped';
+      }
+      flow.visited.add(objId);
+      flow.steps += 1;
+      renderFlowBar(flow);
+
+      let approved = cause === 'manual';
+      if (!approved) {
+        const effect = runner.effect(obj);
+        if (effect === 'none' || obj.flowTrust === 'auto') {
+          approved = true;
+        } else {
+          const answer = await requestApproval(obj, flow, runner);
+          if (answer === 'always') { obj.flowTrust = 'auto'; saveWorld(); }
+          approved = answer === 'once' || answer === 'always';
+        }
+        if (!approved || flow.cancelled) {
+          flow.skipped += 1;
+          setRunState(objId, 'skipped', { msg: flow.cancelled ? 'Flow stopped' : 'Skipped by you' });
+          return 'skipped';
+        }
+      }
+
+      setRunState(objId, 'running');
+      markWiresInto(objId, true);
+      const t0 = Date.now();
+      try {
+        await runner.run(obj, { cause, approved: true });
+      } catch (e) {
+        console.warn('[Assimilis World] run failed', e);
+      }
+      markWiresInto(objId, false);
+      const ok = runner.ok(obj);
+      const ms = Date.now() - t0;
+      if (ok) flow.ran += 1; else flow.errors += 1;
+      setRunState(objId, ok ? 'done' : 'error', { ms });
+      renderFlowBar(flow);
+
+      // Fire triggers: success wires from normal outputs, error wires from ERROR outputs.
+      const next = [];
+      state.wires.forEach((w) => {
+        if (w.from !== objId) return;
+        const target = getObject(w.to);
+        if (!target || !isRunnable(target) || !isSignalPort(target, w.toPort || 'in')) return;
+        const fromErr = (w.fromPort || 'out') === 'err';
+        if ((ok && !fromErr) || (!ok && fromErr)) next.push(target.id);
+      });
+      for (const id of next) {
+        if (flow.cancelled) break;
+        await runObject(id, { cause: cause === 'ai' ? 'ai' : 'trigger', flow });
+      }
+      return ok ? 'done' : 'error';
+    } finally {
+      if (isRoot) finishFlow(flow);
+    }
+  }
+
+  async function openRunHistory() {
+    closeMenus();
+    const host = document.getElementById('modalHost');
+    if (!host) return;
+    host.innerHTML = `<div class="aw-modal-back" onclick="if(event.target===this)AssimilisWorld.closeModal()"><div class="aw-modal aw-history" role="dialog" aria-label="Run history">
+      <div class="aw-modal-head"><strong>Run history</strong><span class="o-muted">Runs that reached the server: MCP tools, web requests, server code</span><button class="obj-head-btn" onclick="AssimilisWorld.closeModal()" aria-label="Close">${svgIcon('close', 15)}</button></div>
+      <div class="aw-history-body"><div class="o-muted" style="padding:12px">Loading…</div></div></div></div>`;
+    const body = host.querySelector('.aw-history-body');
+    try {
+      const res = await assimilisApi('/api/world/runs?limit=60');
+      const runs = (res && res.runs) || [];
+      if (!runs.length) {
+        body.innerHTML = '<div class="o-muted" style="padding:12px">No runs yet. Run an MCP tool, a web request or server code and it appears here.</div>';
+        return;
+      }
+      body.innerHTML = `<table class="aw-history-table"><thead><tr><th>When</th><th>Object</th><th>What</th><th>Started by</th><th>Result</th><th>Time</th></tr></thead><tbody>${
+        runs.map((r) => `<tr class="out-${escHtml(r.outcome)}">
+          <td>${escHtml(new Date((r.ts || 0) * 1000).toLocaleString())}</td>
+          <td>${escHtml(r.object_title || r.object_id || '—')}</td>
+          <td><span class="aw-kind">${escHtml(r.kind)}</span> ${escHtml(r.target || '')}</td>
+          <td>${escHtml(r.cause === 'manual' ? 'you (click)' : r.cause)}${r.cause !== 'manual' ? (r.approved ? ' · approved' : ' · not approved') : ''}</td>
+          <td><span class="aw-outcome">${escHtml({ ok: 'OK', error: 'Error', refused: 'Refused', needs_approval: 'Refused: not approved' }[r.outcome] || r.outcome)}</span>${r.error ? `<div class="o-muted aw-history-err">${escHtml(r.error)}</div>` : ''}</td>
+          <td>${escHtml(formatMs(Number(r.elapsed_ms) || 0))}</td></tr>`).join('')
+      }</tbody></table>`;
+    } catch (e) {
+      body.innerHTML = `<div class="o-muted" style="padding:12px">Could not load run history: ${escHtml(e.message || String(e))}</div>`;
+    }
   }
 
   // Nearest position to (x, y) where a w x h box overlaps no object (frames are
@@ -6672,9 +7060,15 @@
     const fromMode = getPortMode(fromPorts, fromPort);
     const toMode = getPortMode(toPorts, toPort);
     const wireIsBidi = Boolean(isBidi || fromMode === 'both' || toMode === 'both');
+    const fit = wireCompatibility(fromObj, fromPort || 'out', toObj, toPort || 'in');
+    if (!fit.ok) {
+      toast(`Not connected: ${fit.reason}`);
+      requestWireRender();
+      return false;
+    }
 
     const exists = state.wires.some((w) =>
-      (w.from === fromId && w.to === toId) ||
+      (w.from === fromId && w.to === toId && (w.fromPort || 'out') === (fromPort || 'out') && (w.toPort || 'in') === (toPort || 'in')) ||
       (w.from === toId && w.to === fromId && (w.bidirectional || wireIsBidi))
     );
     if (!exists) {
@@ -6693,9 +7087,10 @@
       propagateDownstreamFrom(fromId);
       if (wireIsBidi) propagateDownstreamFrom(toId);
       toast(`Wired ${fromObj.title} ${wireIsBidi ? '⇄' : '➔'} ${toObj.title}`);
-    } else {
-      requestWireRender();
+      return true;
     }
+    requestWireRender();
+    return true;
   }
 
   // ==========================================================================
@@ -6763,7 +7158,7 @@
     setPpuAluMode,
     setPpuRegister,
     setPpuIr,
-    executePpu,
+    executePpu(objId) { return runObject(objId, { cause: 'manual' }); },
 
     // Fan-Out
     setFanoutStrategy,
@@ -6811,7 +7206,7 @@
     auditVaultBoundaries,
 
     // MCP Tool Runner
-    executeMcp,
+    executeMcp(objId) { return runObject(objId, { cause: 'manual' }); },
     discoverMcpServers,
     setMcpServer,
     setMcpTool,
@@ -6819,7 +7214,7 @@
     copyMcpResult,
 
     // REST API Client
-    executeApi,
+    executeApi(objId) { return runObject(objId, { cause: 'manual' }); },
     setApiMethod,
     setApiEndpoint,
     setApiHeaders,
@@ -6912,6 +7307,10 @@
         <button onclick="AssimilisWorld.cycleSkin()">
           <span class="ico">${svgIcon('palette', 16)}</span>
           <div><strong>Cycle Color Skin (${escHtml(curSkin)})</strong><span class="sub">Default · Poseidon · Catppuccin · Graphite · Codex · Terracotta · Neon</span></div>
+        </button>
+        <button onclick="AssimilisWorld.openRunHistory()">
+          <span class="ico">${svgIcon('history', 16)}</span>
+          <div><strong>Run history</strong><span class="sub">What ran, what started it, and whether it was approved</span></div>
         </button>
         <button onclick="AssimilisWorld.setMascotVisible(${mascotPreferred() ? 'false' : 'true'})">
           <span class="ico">${svgIcon('spark', 16)}</span>
@@ -7550,10 +7949,22 @@
       toast('Loaded ' + getAsciLanguageLabel(obj) + ' starter template');
     },
     runCode(objId) {
-      return runAsciCompiler(objId);
+      return runObject(objId, { cause: 'manual' });
     },
     runAsci(objId) {
-      return runAsciCompiler(objId);
+      return runObject(objId, { cause: 'manual' });
+    },
+    runFromHere(objId) {
+      return runObject(objId, { cause: 'manual' });
+    },
+    stopFlows() {
+      cancelFlows();
+      toast('Stopping the flow after the current step');
+    },
+    openRunHistory,
+    closeModal() {
+      const host = document.getElementById('modalHost');
+      if (host) host.innerHTML = '';
     },
     stopAsci(objId) {
       return stopAsciStream(objId);

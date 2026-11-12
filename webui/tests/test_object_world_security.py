@@ -197,8 +197,24 @@ def test_ai_requested_native_run_waits_for_a_person():
     block = block[:block.index("break;")]
     assert "obj.engineMode === 'native'" in block
     assert "obj.pendingAiRun = true" in block
-    assert block.index("obj.pendingAiRun = true") < block.index("runAsciCompiler(obj.id)")
+    assert block.index("obj.pendingAiRun = true") < block.index("runObject(obj.id, { cause: 'ai' })")
+    # The AI never starts the runner directly; the flow engine asks the person first.
+    assert "runAsciCompiler(obj.id)" not in block
     assert "asciObj.pendingAiRun = false" in NOTES_JS
+
+
+def test_canvas_started_runs_ask_and_tell_the_server():
+    engine = NOTES_JS[NOTES_JS.index("async function runObject(objId, ctx)"):]
+    engine = engine[:engine.index("async function openRunHistory")]
+    assert "let approved = cause === 'manual';" in engine
+    assert "requestApproval(obj, flow, runner)" in engine
+    assert "flow.visited.has(objId)" in engine and "FLOW_MAX_STEPS" in engine
+    fields = NOTES_JS[NOTES_JS.index("function worldRunFields(obj, ctx)"):]
+    fields = fields[:fields.index("\n  }\n")]
+    assert "world_cause" in fields and "world_approved" in fields
+    for call in ("'/api/mcp/execute', Object.assign(", "'/api/http/proxy', Object.assign(", "'/api/asci/run', Object.assign("):
+        assert call in NOTES_JS
+    assert NOTES_JS.count("worldRunFields(") >= 4
 
 
 def test_refused_native_run_is_shown_not_simulated():
