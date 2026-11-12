@@ -4,7 +4,9 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),crypto=require('node:crypto');
 const {pathToFileURL}=require('node:url');
 const STATIC='/opt/assimilis/webui/static';
-const PUPPETEER='/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer';
+// Puppeteer comes from CARMIC_PUPPETEER, else the old bot's install (until it is retired), else a global install.
+const PUPPETEER_CANDIDATES=[process.env.CARMIC_PUPPETEER,'/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer','/usr/lib/node_modules/puppeteer','/usr/local/lib/node_modules/puppeteer'].filter(Boolean);
+function puppeteerPath(){const found=PUPPETEER_CANDIDATES.find(p=>fs.existsSync(path.join(p,'package.json')));if(!found)throw Error('Puppeteer not found: set CARMIC_PUPPETEER to a puppeteer install');return found;}
 const MAX_ASSET=25*1024*1024,MAX_TOTAL=100*1024*1024;
 function safe(p){if(typeof p!=='string'||p.length>200||!p.split('/').every(x=>/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(x)&&x!=='.'&&x!=='..'))throw Error('Unsafe relative path');return p;}
 function noLinks(p){const full=path.resolve(p);let cur=path.parse(full).root;for(const bit of full.slice(cur.length).split('/').filter(Boolean)){cur=path.join(cur,bit);if(fs.lstatSync(cur).isSymbolicLink())throw Error('symlink rejected');}return full;}
@@ -60,7 +62,7 @@ async function run(job){
     });
     server.requestTimeout=15000;server.headersTimeout=10000;server.maxConnections=32;
     await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});origin='http://127.0.0.1:'+server.address().port;
-    const puppeteer=require(PUPPETEER);
+    const puppeteer=require(puppeteerPath());
     browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',userDataDir:path.join(job,'.browser'),timeout:15000,protocolTimeout:70000,env:{PATH:'/usr/bin:/bin',HOME:job,TMPDIR:path.join(job,'.tmp'),LANG:'C.UTF-8'},args:['--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--disable-component-update','--disable-extensions','--no-proxy-server','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--renderer-process-limit=2']});
     const page=await browser.newPage();await page.setExtraHTTPHeaders({'x-carmic-job':token});await page.setRequestInterception(true);await page.setBypassServiceWorker(true);
     page.on('request',req=>{if(!active||!req.url().startsWith(origin+'/assimilis/')){fail(Error('Blocked browser request: '+req.url().slice(0,250)));req.abort().catch(()=>{});}else req.continue().catch(()=>{});});

@@ -47,3 +47,17 @@ monitoring pulse) moved here from the old Chappa folder.
 `npm test`, or one file: `node tests/<name>.js`. Browser tests need
 `PUPPETEER_EXECUTABLE_PATH`. After this cleanup, 56 of 69 test files pass; the 13
 that fail also failed before it (most need the server's files or credentials).
+
+## Retiring this bot (keep the data, remove the code)
+
+Do this only after Assimilis Wha Gwan sends WhatsApp messages on the server.
+
+1. Keep everything: `python3 controlplane/legacy_import.py archive --source "<this folder>" --out /root/old-bot-archive.tar.gz`
+   (add `--include-sessions` to keep the WhatsApp logins too).
+2. Bring the chats, contacts, playbooks and business bots into Wha Gwan: `legacy_import.py extract`, then `apply`
+   and `apply-instance` for each business bot (dry runs first).
+3. Bring Eden's memory into Assimilis Memory: `python3 controlplane/memory_unify.py --eden "<this folder>/hermes/MEMORY.md" --hermes-home /root/.hermes`, then again with `--apply`.
+4. Stop the bot: `sudo systemctl stop eleveden && sudo systemctl disable eleveden`.
+5. From the repository root: `bash controlplane/retire_legacy_bot.sh` (dry run), then `--do-it`, review and commit.
+   The tracked data files move to `legacy-data/eleveden-bot/`; the code leaves git; untracked data stays on disk.
+6. Set `CARMIC_PUPPETEER` for Carmic rendering, since this folder's `node_modules` goes away.
