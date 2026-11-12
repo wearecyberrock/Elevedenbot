@@ -1,0 +1,65 @@
+# Runs the Assimilis test suites that need no production server.
+# Suites that read files under /opt/assimilis, or need nginx or a live
+# Hermes checkout, are not here; run those on the server before a deploy.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Wha Gwan hub
+        working-directory: organelle/channels/wahgwan
+        run: python -B -m unittest discover -s tests -p 'test_*.py'
+      - name: Runtime containment
+        working-directory: runtime
+        run: python -B -m unittest discover -p 'test_*.py'
+      - name: HES
+        working-directory: organelle
+        run: python -B -m unittest discover -s hes/tests -t .
+      - name: Deployment units
+        working-directory: controlplane
+        run: python -B -m unittest tests.test_deploy_units
+      - name: Hacking toolbox policy
+        run: |
+          python hackingtools/toolbox/test_policy.py
+          python hackingtools/toolbox/test_batch.py
+      - name: UWI Academic
+        run: |
+          python -m pip install --quiet -r components/uwi-academic/requirements.txt pytest
+          python -m pytest -q components/uwi-academic/tests
+
+  webui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Object World and UWI security tests
+        working-directory: webui
+        run: ./scripts/test.sh tests/test_object_world_security.py tests/test_canvas_tool_policy.py tests/test_uwi_escaping.py -q
+
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: ANANSI and the Consumer
+        working-directory: "ElevEden Platform/anansi"
+        run: node --test test/*.test.mjs
