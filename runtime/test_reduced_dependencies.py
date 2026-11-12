@@ -12,7 +12,7 @@ class ReducedArtifactTests(unittest.TestCase):
             from reduced_dependencies import verify_tree
         except ImportError:
             self.fail('reduced dependency artifact verifier missing')
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
             root = Path(directory)
             original, derived = root/'original', root/'derived'
             original.mkdir(); derived.mkdir()

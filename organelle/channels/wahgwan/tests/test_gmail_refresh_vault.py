@@ -23,7 +23,7 @@ OLD = dict(access_token='OFFLINE_VAULT_OLD', refresh_token='OFFLINE_VAULT_REFRES
 
 class RefreshVaultTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'])
+        self.temp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
         self.store = Store(root / 'store', 'offline-fixture-owner')

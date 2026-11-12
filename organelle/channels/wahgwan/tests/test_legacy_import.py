@@ -13,7 +13,7 @@ NUMBER = '+' + '1876' + '5550101'
 
 class LegacyImportTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'])
+        self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.addCleanup(self.tmp.cleanup)
         self.users = {'import':dict(id='import',role='client',tenant_id='burmonte',enabled=True),
                       'rival':dict(id='rival',role='client',tenant_id='rival',enabled=True)}

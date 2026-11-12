@@ -12,7 +12,7 @@ MODULE = Path(__file__).parents[1] / 'hub' / 'credentials.py'
 
 class VaultTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'])
+        self.temp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / 'vault'
         self.users = {name: dict(id=name, role='client', tenant_id=tenant, enabled=True)

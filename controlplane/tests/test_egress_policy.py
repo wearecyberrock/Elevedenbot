@@ -15,7 +15,7 @@ from hub.credentials import ConnectorVault
 
 class PolicyTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']);self.addCleanup(self.temp.cleanup)
+        self.temp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'));self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
         self.store = Store(root/'accounts','fixture-owner')
         self.users = [self.store.create_user(self.store.developer(),dict(username=n,role='client',tenant_id=n,

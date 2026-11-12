@@ -18,7 +18,7 @@ def text(message_id, sender=CUSTOMER, body='Hello'):
 
 class IngressTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'])
+        self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.addCleanup(self.tmp.cleanup)
         self.users = {name: dict(id=name, role='client', tenant_id=name, enabled=True) for name in ('owner','other')}
         self.store = HubStore(Path(self.tmp.name)/'hub', self.users.get)

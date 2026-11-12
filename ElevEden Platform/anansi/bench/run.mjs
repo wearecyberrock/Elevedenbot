@@ -1,13 +1,16 @@
 // Benchmark: ANANSI recall vs Hermes's default "every skill in the prompt" index, on Hermes's own 211 skills.
 // Measures input tokens per task (estimate: 4 characters per token) and whether the right skill is among what the
 // model is shown. Offline: no model calls, so it measures what goes IN; the model's answers need a live A/B test.
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadConfig } from '../lib/util.mjs';
 import { open, recall, record, sleep, tokens, markDuplicates, slice, promptSurface, T } from '../lib/anansi.mjs';
 
-const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+// fileURLToPath decodes %20 and Windows drive letters; URL.pathname does neither,
+// so the benchmark failed whenever its folder name contained a space.
+const here = path.dirname(fileURLToPath(import.meta.url));
 const cfg = loadConfig(path.resolve(here, '..')), corpus = path.join(here, 'corpus');
 const tasks = JSON.parse(fs.readFileSync(path.join(here, 'tasks.json'), 'utf8'));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'anansi-bench-'));

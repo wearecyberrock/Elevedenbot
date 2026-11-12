@@ -25,6 +25,10 @@ class MoneyPlanningTests(StoreCase):
         self.assertEqual(self.store.money(actor('dev'))['goals'],[])
 
     def test_http_goal_routes_use_actor_and_survive_later_activity(self):
+        import sys
+        from pathlib import Path
+        root = str(Path(__file__).resolve().parents[3])  # repo root, so `controlplane` imports
+        if root not in sys.path: sys.path.insert(0, root)
         from controlplane.hes_api import HesRoutes
         self.onboard(); self.onboard('client')
         routes = HesRoutes(self.store)

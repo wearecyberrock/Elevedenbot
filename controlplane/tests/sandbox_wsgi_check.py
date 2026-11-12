@@ -10,7 +10,7 @@ from deployment_app import build_application
 from waitress import create_server
 
 def main():
- with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as temp:
+ with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as temp:
   store=Store(temp,'SHAKIRCREATOR');store.set_creator_password(store.developer(),'Disposable-fixture-password')
   server=create_server(build_application(store,enable_wahgwan=True),host='127.0.0.1',port=0,threads=2)
   checks=0

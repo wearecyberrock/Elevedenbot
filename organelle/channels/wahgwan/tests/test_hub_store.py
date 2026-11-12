@@ -14,7 +14,7 @@ class HubTests(unittest.TestCase):
     def setUp(self):
         from hub import HubStore
         self.HubStore = HubStore
-        self.tmp = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'])
+        self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.root = Path(self.tmp.name) / 'hub'
         self.users = {
             'owner': dict(id='owner', role='developer', enabled=True, tenant_id=None),

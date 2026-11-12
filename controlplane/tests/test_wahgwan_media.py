@@ -33,7 +33,7 @@ class FakeHTTP:
 
 class FetcherTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'])
+        self.temp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
         self.store = Store(root / 'store', 'fixture-owner')

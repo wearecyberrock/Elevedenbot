@@ -13,7 +13,7 @@ class RootfsTests(unittest.TestCase):
             from reduced_rootfs import verify_tar
         except ImportError:
             self.fail('independent reduced rootfs verification missing')
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
             root = Path(directory)
             def archive(path, content):
                 with tarfile.open(path, 'w') as out:

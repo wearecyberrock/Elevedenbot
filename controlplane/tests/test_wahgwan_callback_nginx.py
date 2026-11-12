@@ -18,7 +18,7 @@ class CallbackNginxTests(unittest.TestCase):
         self.assertTrue(snippet.is_file(),'Scoped callback nginx configuration is required')
         nginx=shutil.which('nginx')
         if nginx is None:self.fail('Installed nginx required for actual log-policy verification')
-        with tempfile.TemporaryDirectory(prefix='wahgwan-nginx-',dir=os.environ['TMPDIR']) as tmp:
+        with tempfile.TemporaryDirectory(prefix='wahgwan-nginx-',dir=os.environ.get('TMPDIR')) as tmp:
             tmp=Path(tmp)
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]

@@ -20,7 +20,7 @@ def text(message_id, sender=CUSTOMER):
 
 class PolicyTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'])
+        self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.addCleanup(self.tmp.cleanup)
         self.users = {'owner': dict(id='owner', role='client', tenant_id='one', enabled=True),
                       'other': dict(id='other', role='client', tenant_id='two', enabled=True),

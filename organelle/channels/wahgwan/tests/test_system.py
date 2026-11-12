@@ -16,7 +16,7 @@ PRIVATE = 'Private customer words'
 
 class SystemTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'])
+        self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.addCleanup(self.tmp.cleanup)
         self.users = {name: dict(id=name, username=name.title(), role=role, tenant_id=tenant, enabled=True)
                       for name, role, tenant in [('alpha','client','alpha-ltd'),('beta','client','beta-co'),

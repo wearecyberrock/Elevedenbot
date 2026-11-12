@@ -20,7 +20,7 @@ JPEG = b'\xff\xd8\xff\xe0' + b'backup-fixture-only' * 4
 
 class HubBackupTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'])
+        self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.users = {'one':dict(id='one',role='client',tenant_id='one',enabled=True),

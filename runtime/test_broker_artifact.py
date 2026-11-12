@@ -15,7 +15,7 @@ spec.loader.exec_module(verifier)
 
 class ArtifactTests(unittest.TestCase):
     def test_derived_artifact_is_bound_to_frozen_original_not_its_own_manifest(self):
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
             root = Path(directory)
             original = root/'original'; derived = root/'derived'
             original.mkdir(); derived.mkdir()

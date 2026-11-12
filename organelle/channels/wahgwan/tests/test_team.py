@@ -17,7 +17,7 @@ CUSTOMER = '+' + '1876' + '5550101'
 
 class TeamTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'])
+        self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.addCleanup(self.tmp.cleanup)
         self.users = {name: dict(id=name, role=role, tenant_id=tenant, enabled=True)
                       for name, role, tenant in [('owner','client','one'),('other','client','two'),

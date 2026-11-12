@@ -15,7 +15,7 @@ NUMBER = '+' + '1876' + '5550101'
 
 class EngineStateTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'])
+        self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.addCleanup(self.tmp.cleanup)
         self.users = {name: dict(id=name, role=role, tenant_id=tenant, enabled=True)
                       for name, role, tenant in [('owner','client','alpha'),('other','client','beta'),('staff','staff','alpha')]}

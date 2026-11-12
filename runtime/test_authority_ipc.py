@@ -15,7 +15,7 @@ class AuthorityIPCTests(unittest.TestCase):
     def test_writer_backpressure_is_inside_the_rpc_deadline(self):
         from authority_ipc import AccountListener, BrokerConnection
         import concurrent.futures
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
             listener = AccountListener(str(Path(directory)/'authority.sock'), broker_uid=os.getuid(),
                                        check=lambda scope: True)
             connection = BrokerConnection(listener.path, account_uid=os.getuid())
@@ -40,7 +40,7 @@ class AuthorityIPCTests(unittest.TestCase):
         from authority_ipc import AccountListener
         import struct
         import time
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
             listener = AccountListener(str(Path(directory)/'authority.sock'), broker_uid=os.getuid(),
                                        check=lambda scope: True)
             stop = threading.Event()
@@ -69,7 +69,7 @@ class AuthorityIPCTests(unittest.TestCase):
         from authority_ipc import AccountListener, BrokerConnection
         import concurrent.futures
         import time
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
             release = threading.Event()
             entered = threading.Event()
             def check(scope):
@@ -103,7 +103,7 @@ class AuthorityIPCTests(unittest.TestCase):
         import struct
         for raw in (b'{"id":1,"id":2,"method":"check","args":{"scope":{}}}',
                     b'{"id":1,"method":"check","args":{"scope":{"revision":NaN}}}'):
-            with self.subTest(raw=raw), tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+            with self.subTest(raw=raw), tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
                 listener = AccountListener(str(Path(directory)/'authority.sock'), broker_uid=os.getuid(),
                                            check=lambda scope: True)
                 try:
@@ -118,7 +118,7 @@ class AuthorityIPCTests(unittest.TestCase):
     def test_wrong_peer_and_oversized_frame_are_denied(self):
         from authority_ipc import AccountListener, BrokerConnection
         import struct
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
             listener = AccountListener(str(Path(directory)/'authority.sock'), broker_uid=os.getuid()+1,
                                        check=lambda scope: True)
             try:
@@ -141,7 +141,7 @@ class AuthorityIPCTests(unittest.TestCase):
 
     def test_unknown_method_is_denied_without_dispatching_a_destination(self):
         from authority_ipc import AccountListener, BrokerConnection
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
             listener = AccountListener(str(Path(directory)/'authority.sock'), broker_uid=os.getuid(),
                                        check=lambda scope: True)
             connection = BrokerConnection(listener.path, account_uid=os.getuid())
@@ -158,7 +158,7 @@ class AuthorityIPCTests(unittest.TestCase):
     def test_disconnect_and_cancel_interrupt_inflight_requests(self):
         from authority_ipc import AccountListener, BrokerConnection
         for action in ('cancel', 'disconnect'):
-            with self.subTest(action=action), tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+            with self.subTest(action=action), tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
                 listener = AccountListener(str(Path(directory)/'authority.sock'), broker_uid=os.getuid(),
                                            check=lambda scope: True)
                 accepted = []
@@ -201,7 +201,7 @@ class AuthorityIPCTests(unittest.TestCase):
             from authority_ipc import AccountListener, BrokerConnection
         except ImportError:
             self.fail('accepted-connection authority IPC missing')
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
             valid = [True]
             listener = AccountListener(str(Path(directory)/'authority.sock'), broker_uid=os.getuid(),
                                        check=lambda scope: valid[0])

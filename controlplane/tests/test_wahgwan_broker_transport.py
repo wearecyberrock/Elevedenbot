@@ -20,7 +20,7 @@ CLOUD = dict(access_token='SYNTHETIC_ONLY', phone_number_id='12345', graph_versi
 
 class BridgeTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'])
+        self.temp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
         self.root = root

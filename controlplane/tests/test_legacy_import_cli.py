@@ -38,7 +38,7 @@ def digest(root):
 
 class LegacyImportCliTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'])
+        self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.addCleanup(self.tmp.cleanup)
         self.source = Path(self.tmp.name) / 'old-bot'
         self.source.mkdir()

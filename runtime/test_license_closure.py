@@ -12,7 +12,7 @@ class NoticeTests(unittest.TestCase):
             from license_closure import require_notice
         except ImportError:
             self.fail('bound notice verification missing')
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
             path = Path(directory)/'LICENSE'
             digest = hashlib.sha256(b'original notice').hexdigest()
             with self.assertRaises(RuntimeError):
