@@ -23,6 +23,7 @@ Treat that as the source of truth; the images here are references.
 | `variations/03-wine-plum-red.png` | Deep purple-red / plum / wine and vibrant red set |
 | `variations/04-greens.png` | Greens: vibrant, medium, deep forest, sage |
 | `variations/05-lignum-vitae-wood.webp` | Heartwood brown, leaf green, tan and lavender-blue |
+| `variations/06-plant-brown-olive.jpg` | Plant direction: brown icon with pink tendrils, olive mascot with pink eye and red bud |
 
 ## Picks
 
@@ -44,3 +45,12 @@ Treat that as the source of truth; the images here are references.
 - 02-B: white on light pink is too low contrast.
 - Don't publish the generated sheets themselves: they carry the label
   "Simplified Anthropic mascot style" and the typo "insired".
+
+## Plant direction (draft 3)
+
+Brand Assimilis as a plant rather than an animal: in botany, assimilation is
+how a plant turns light into living tissue. Palette: Moss `#556B2F`, Deep Moss
+`#26331A`, Sprout `#9BBF4A`, Heartwood `#6B3A1E`, Soil `#3A2214`, Pollen
+`#F5EEDC`, Blossom `#EFA3B8`, Berry `#A3213A`. Pink and red are used only as
+small blossom and berry accents, never as large fills. See the "Plant
+direction" board on the design canvas.
