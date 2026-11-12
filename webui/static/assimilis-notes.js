@@ -1154,13 +1154,8 @@
     if (type === 'process_bus') {
       return Object.assign(base, {
         title: (extra && extra.title) || 'Process & Task Bus',
-        telemetry: {
-          webui: 'active (running) :8790',
-          gate: 'active :8792',
-          tasks: 3,
-          cpu: '12%',
-          ram: '2.0GB / 8.0GB'
-        },
+        // Filled only from /api/system/health; null means "not loaded yet".
+        telemetry: null,
         ports: (extra && extra.ports) || {
           cmd: { mode: 'in',  label: 'CMD',       side: 'left',  top: 44, title: 'Daemon Control / Input' },
           out: { mode: 'out', label: 'TELEMETRY', side: 'right', top: 44, title: 'Process Telemetry Stream' }
@@ -1171,8 +1166,9 @@
     if (type === 'vault') {
       return Object.assign(base, {
         title: (extra && extra.title) || 'Tenant Scope Vault',
-        activeTenant: 'Prime (Owner: Shakir Russell)',
-        auditStatus: 'PASS — Boundaries Verified',
+        activeTenant: 'Prime (owner)',
+        // This node runs no isolation test; it must never claim a result.
+        auditStatus: 'NOT CHECKED',
         ports: (extra && extra.ports) || {
           verify: { mode: 'in',  label: 'TENANT_IN',  side: 'left',  top: 44, title: 'Inbound Request Scope' },
           out:    { mode: 'out', label: 'VAULT_PASS', side: 'right', top: 44, title: 'Scope-Certified Token' }
@@ -1306,10 +1302,12 @@
         return (obj.selectedSkill ? `Skill: ${obj.selectedSkill}\n` : '') + (obj.searchQuery || '');
       }
       case 'process_bus': {
-        return `[Process Bus Telemetry]: active_tasks=${obj.telemetry?.tasks || 3}, cpu=${obj.telemetry?.cpu || '12%'}`;
+        return obj.telemetry
+          ? `[Process Bus Telemetry @ ${obj.telemetry.checkedAt}]: cpu=${obj.telemetry.cpu}, memory=${obj.telemetry.memory}, disk=${obj.telemetry.disk}, status=${obj.telemetry.status}`
+          : '[Process Bus Telemetry]: not loaded (no live data yet)';
       }
       case 'vault': {
-        return `[Tenant Scope]: ${obj.activeTenant || 'Prime'} [${obj.auditStatus || 'CERTIFIED'}]`;
+        return `[Tenant Scope]: ${obj.activeTenant || 'Prime'} [isolation ${obj.auditStatus || 'NOT CHECKED'}]`;
       }
       case 'mcp': {
         if (portId === 'err') return obj.status === 'error' ? String(obj.result || '') : '';
@@ -1514,12 +1512,21 @@
           obj.language = String(rawMut.language).toLowerCase().trim();
         }
         if (rawMut.stdin !== undefined) obj.stdin = String(rawMut.stdin);
-        if (rawMut.run) {
+        let awaitingApproval = false;
+        if (rawMut.run && obj.engineMode === 'native') {
+          // Native mode runs real code on the server. An AI may ask for a run,
+          // but only the person pressing Run can approve it.
+          obj.pendingAiRun = true;
+          awaitingApproval = true;
+          refreshObjectBody(obj.id);
+          toast('The AI wants to run this code on the server. Review it, then press Run to approve.');
+        } else if (rawMut.run) {
           runAsciCompiler(obj.id);
         } else {
           refreshObjectBody(obj.id);
         }
-        description = `Updated ASCI Code on "${obj.title}" (${obj.language || 'code'})`;
+        description = `Updated ASCI Code on "${obj.title}" (${obj.language || 'code'})` +
+          (awaitingApproval ? ' — waiting for your approval to run' : '');
         break;
       }
       case 'edit_graph': {
@@ -1859,13 +1866,14 @@
     }
     if (obj.type === 'process_bus') {
       return `[Process & Task Bus Object "${obj.title}" (${obj.id})]:\n` +
-        `Daemons: assimilis-webui (:8790), assimilis-webui-gate (:8792)\n` +
-        `Telemetry: Tasks=${obj.telemetry?.tasks || 3}, CPU=${obj.telemetry?.cpu || '12%'}, RAM=${obj.telemetry?.ram || '2.0GB'}`;
+        (obj.telemetry
+          ? `Live telemetry (${obj.telemetry.checkedAt}): CPU=${obj.telemetry.cpu}, Memory=${obj.telemetry.memory}, Disk=${obj.telemetry.disk}, Status=${obj.telemetry.status}`
+          : 'Telemetry: not loaded. No live data; do not assume any service state.');
     }
     if (obj.type === 'vault') {
       return `[Tenant Scope Vault Object "${obj.title}" (${obj.id})]:\n` +
-        `Tenant: ${obj.activeTenant || 'Prime (Owner: Shakir Russell)'}\n` +
-        `Boundary Audit: ${obj.auditStatus || 'PASS — Zero Cross-Tenant Bleed'}`;
+        `Tenant: ${obj.activeTenant || 'Prime (owner)'}\n` +
+        `Boundary Audit: ${obj.auditStatus || 'NOT CHECKED'} (this node runs no isolation test; treat isolation as unverified)`;
     }
     if (obj.type === 'mcp') {
       return `[MCP Tool Object "${obj.title}" (${obj.id}) — Server: ${obj.server || 'default'} | Tool: ${obj.tool || 'none'} | Status: ${obj.status || 'idle'} (${obj.elapsedMs || 0}ms)]:\n` +
@@ -2814,6 +2822,9 @@
       await stopAsciStream(objId);
     }
 
+    // A person started this run (Run button), which approves any pending AI request.
+    asciObj.pendingAiRun = false;
+
     const langLabel = getAsciLanguageLabel(asciObj);
     const code = String(asciObj.code || '').trim();
     if (!code) {
@@ -2871,8 +2882,21 @@
           toast(`ASCI (${langLabel}): Compiled & executed via native runner`);
           return;
         }
+        if (nativeRes && nativeRes.status === 'disabled') {
+          // The server refused (switched off or no sandbox). Say so; never
+          // swap in a simulated result that looks like a real run.
+          asciObj.busy = false;
+          asciObj.compileStatus = 'error';
+          asciObj.emitExpr = '';
+          asciObj.emitPoints = [];
+          asciObj.output = `[ASCI Native — ${langLabel}]\n[STATUS]: REFUSED BY SERVER\n[REASON]: ${nativeRes.error || 'Native runs are not available.'}`;
+          updateAsciDom(asciObj);
+          saveWorld();
+          toast('Native run refused by the server');
+          return;
+        }
       } catch (_) {
-        // Native runner unavailable; fall through to AI simulation
+        // Native runner unreachable; fall through to the labelled AI simulation
       }
     }
 
@@ -3896,9 +3920,10 @@
             throw new Error('Could not initialize session');
           }
         } catch (apiErr) {
-          obj.result = `[Neural Output]: Synthesized R0 with ${opcode}`;
-          obj.flags.error = false;
-          obj.flags.match = true;
+          // The model call failed: report it. Never write a made-up result.
+          obj.result = `[PPU_ERROR]: The model call failed, so nothing was produced (${apiErr && apiErr.message ? apiErr.message : String(apiErr)})`;
+          obj.flags.error = true;
+          obj.flags.match = false;
         }
       }
     } catch (e) {
@@ -4832,76 +4857,101 @@
   }
 
   // ---- 8.15 Process & Task Bus Object ----
+  // Every figure shown here comes from GET /api/system/health. Nothing is typed in.
   function buildProcessBusBodyHtml(obj) {
+    const t = obj.telemetry;
+    const rows = t ? `
+        <div class="proc-daemon-card">
+          <div class="proc-daemon-info">
+            <div class="proc-daemon-name">CPU</div>
+            <div class="proc-daemon-sub">${escHtml(t.cpu)}</div>
+          </div>
+        </div>
+        <div class="proc-daemon-card">
+          <div class="proc-daemon-info">
+            <div class="proc-daemon-name">Memory</div>
+            <div class="proc-daemon-sub">${escHtml(t.memory)}</div>
+          </div>
+        </div>
+        <div class="proc-daemon-card">
+          <div class="proc-daemon-info">
+            <div class="proc-daemon-name">Disk</div>
+            <div class="proc-daemon-sub">${escHtml(t.disk)}</div>
+          </div>
+        </div>
+        <div class="proc-daemon-sub">Status: ${escHtml(t.status)} · checked ${escHtml(t.checkedAt)}</div>
+      ` : `
+        <div class="proc-daemon-sub">${obj.telemetryError ? escHtml(obj.telemetryError) : 'No live data yet. Press Refresh to load it from the server.'}</div>
+      `;
     return `
       <div class="proc-bus-shell" id="proc-shell-${obj.id}">
         <div style="display:flex;align-items:center;justify-content:space-between">
-          <span style="font-size:11px;font-weight:800;color:var(--text);text-transform:uppercase">Hermes Kernel Telemetry</span>
+          <span style="font-size:11px;font-weight:800;color:var(--text);text-transform:uppercase">Server health (live)</span>
           <button class="fanout-btn" onclick="AssimilisWorld.refreshProcessBus('${obj.id}')">🔄 Refresh</button>
         </div>
-
-        <div class="proc-daemon-card">
-          <div class="proc-status-dot"></div>
-          <div class="proc-daemon-info">
-            <div class="proc-daemon-name">assimilis-webui.service</div>
-            <div class="proc-daemon-sub">Port 8790 · Python 3.14 Managed Runtime · Active (running)</div>
-          </div>
-        </div>
-
-        <div class="proc-daemon-card">
-          <div class="proc-status-dot"></div>
-          <div class="proc-daemon-info">
-            <div class="proc-daemon-name">assimilis-webui-gate.service</div>
-            <div class="proc-daemon-sub">Port 8792 · Loopback Security Proxy · Active (running)</div>
-          </div>
-        </div>
-
-        <div class="proc-daemon-card">
-          <div class="proc-status-dot" style="background:#19d3f2;box-shadow:0 0 8px rgba(25,211,242,0.6)"></div>
-          <div class="proc-daemon-info">
-            <div class="proc-daemon-name">Hermes Subagent Supervisor</div>
-            <div class="proc-daemon-sub">Background isolation active · CPU: 12% · Memory: 2.0GB / 8.0GB</div>
-          </div>
-        </div>
+        ${rows}
       </div>
     `;
   }
 
   function updateProcessBusDom(obj) {
     if (!obj || obj.type !== 'process_bus') return;
+    const bodyEl = document.getElementById('body-' + obj.id);
+    if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(obj);
   }
 
-  function refreshProcessBus(objId) {
-    toast('🔄 Refreshed Process & Telemetry Stream');
+  function formatHealthBytes(n) {
+    if (!Number.isFinite(n)) return '?';
+    return (n / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+  }
+
+  function formatHealthUsage(metric) {
+    if (!metric) return 'unavailable';
+    return `${formatHealthBytes(metric.used_bytes)} of ${formatHealthBytes(metric.total_bytes)} (${metric.percent}%)`;
+  }
+
+  async function refreshProcessBus(objId) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    try {
+      const h = await assimilisApi('/api/system/health');
+      obj.telemetry = {
+        cpu: h && h.cpu ? `${h.cpu.percent}%` : 'unavailable',
+        memory: formatHealthUsage(h && h.memory),
+        disk: formatHealthUsage(h && h.disk),
+        status: (h && h.status) || 'unknown',
+        checkedAt: (h && h.checked_at) || new Date().toISOString()
+      };
+      obj.telemetryError = '';
+      toast('Server health loaded');
+    } catch (e) {
+      obj.telemetry = null;
+      obj.telemetryError = `Could not load server health: ${e && e.message ? e.message : String(e)}`;
+      toast('Could not load server health');
+    }
+    updateProcessBusDom(obj);
+    saveWorld();
   }
 
   // ---- 8.16 Tenant Scope Vault Object ----
+  // This node does not test isolation. It states that plainly instead of showing
+  // a result: real evidence comes from the control plane's isolation tests.
   function buildVaultBodyHtml(obj) {
     return `
       <div class="vault-shell" id="vault-shell-${obj.id}">
         <div style="display:flex;align-items:center;justify-content:space-between">
-          <span style="font-size:11px;font-weight:800;color:#2ecc71;text-transform:uppercase">Tenant Scope Boundary Guardian</span>
+          <span style="font-size:11px;font-weight:800;color:var(--warn);text-transform:uppercase">Tenant isolation: ${escHtml(obj.auditStatus || 'NOT CHECKED')}</span>
           <button class="fanout-btn" onclick="AssimilisWorld.auditVaultBoundaries('${obj.id}')">🛡️ Run Audit</button>
         </div>
 
         <div class="vault-scope-card">
-          <div class="vault-scope-title"><span>👑</span><span>Prime / Owner: Shakir Russell</span></div>
-          <div class="vault-scope-detail">Full server authority, private Eden memory, proprietary AGY backend access. Red is favorite color. Spider-Verse inspired.</div>
+          <div class="vault-scope-title"><span>Active scope</span></div>
+          <div class="vault-scope-detail">${escHtml(obj.activeTenant || 'Prime (owner)')}</div>
         </div>
 
-        <div class="vault-scope-card" style="border-left-color:#b82bf2">
-          <div class="vault-scope-title" style="color:#b82bf2"><span>💼</span><span>Client Scope: Burmonte</span></div>
-          <div class="vault-scope-detail">Dedicated customer context, isolated playbook, distinct system settings. Bounded internal scrolling chat.</div>
-        </div>
-
-        <div class="vault-scope-card" style="border-left-color:#19d3f2">
-          <div class="vault-scope-title" style="color:#19d3f2"><span>📱</span><span>Client Scope: Jahtaria</span></div>
-          <div class="vault-scope-detail">Client group WhatsApp context. Private automated messages from Eden, distinct from Jahtaria client identity.</div>
-        </div>
-
-        <div class="vault-scope-card" style="border-left-color:#f5a524">
-          <div class="vault-scope-title" style="color:#f5a524"><span>🌐</span><span>Platform Scope: ElevEden Bot</span></div>
-          <div class="vault-scope-detail">Runs under separate OS user eleveden. Working directory /opt/Elevedenbot. Complete process isolation.</div>
+        <div class="vault-scope-card" style="border-left-color:var(--warn)">
+          <div class="vault-scope-title"><span>Not verified here</span></div>
+          <div class="vault-scope-detail">This node runs no isolation test, so it cannot say whether one account can reach another's data. Evidence comes from the control plane's isolation tests, not from this card.</div>
         </div>
       </div>
     `;
@@ -4914,12 +4964,12 @@
   function auditVaultBoundaries(objId) {
     const obj = getObject(objId);
     if (obj) {
-      obj.auditStatus = 'PASS — All 4 Boundaries Isolated (0 Bleed)';
+      obj.auditStatus = 'NOT CHECKED';
       const bodyEl = document.getElementById('body-' + obj.id);
       if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(obj);
       saveWorld();
     }
-    toast('🛡️ Tenant Boundary Audit: 100% PASSED');
+    toast('No isolation test is connected to this node yet, so nothing was checked.');
   }
 
   // ---- 8.17 Dedicated MCP Tool Runner Object ----
@@ -5755,6 +5805,9 @@
 
   // ---- 8.6 ASCI (Agent Simulated Compiler & Interpreter) Object ----
   function getAsciStatusBadgeInfo(obj) {
+    if (obj.pendingAiRun) {
+      return { cls: 'error', text: '⚠ AI asked to run this on the server — review, then press Run' };
+    }
     if (obj.busy || obj.compileStatus === 'running') {
       return { cls: 'running', text: '⚙ Compiling…' };
     }
@@ -8098,9 +8151,11 @@
       } else if (o.type === 'eden_graph') {
         lines.push(`- **Active Eden Skills:** architecture-diagram, songsee, hermes-agent, test-driven-development`);
       } else if (o.type === 'process_bus') {
-        lines.push(`- **Daemons Monitored:** assimilis-webui (:8790), assimilis-webui-gate (:8792)`);
+        lines.push(o.telemetry
+          ? `- **Server health (${o.telemetry.checkedAt}):** CPU ${o.telemetry.cpu}, memory ${o.telemetry.memory}, disk ${o.telemetry.disk}`
+          : `- **Server health:** not loaded`);
       } else if (o.type === 'vault') {
-        lines.push(`- **Tenant Scope:** \`${o.activeTenant}\` (Isolated)`);
+        lines.push(`- **Tenant Scope:** \`${o.activeTenant}\` (isolation not checked)`);
       } else if (o.type === 'mcp') {
         lines.push(`- **MCP Server:** \`${o.server || 'default'}\` | **Tool:** \`${o.tool || 'none'}\` | **Status:** \`${o.status || 'idle'}\``);
         lines.push(`- **Arguments:** \`${(o.arguments || '').slice(0, 80)}\``);

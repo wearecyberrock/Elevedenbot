@@ -290,14 +290,36 @@ vm.runInContext(jsCode, sandbox);
     assert "ALL_ASCI_CHECKS_PASSED" in res.stdout
 
 
-def test_asci_native_backend_c_compiler():
-    """Verify backend _handle_asci_run compiles and executes C factorial program cleanly."""
+def test_asci_native_backend_refused_unless_switched_on(monkeypatch):
+    """Native runs execute real code, so they are refused until an operator switches them on."""
     import sys
     sys.path.insert(0, str(REPO))
     from api.routes import _handle_asci_run
     import api.routes
+    from api import asci_sandbox
 
-    api.routes.j = lambda h, payload, status=200: (status, payload)
+    monkeypatch.delenv(asci_sandbox.NATIVE_FLAG, raising=False)
+    monkeypatch.setattr(api.routes, "j", lambda h, payload, status=200: (status, payload))
+    status_code, res = _handle_asci_run(None, {"language": "python", "code": "print(1)"})
+    assert status_code == 200
+    assert res["supported"] is False
+    assert res["status"] == "disabled"
+    assert asci_sandbox.NATIVE_FLAG in res["error"]
+
+
+def test_asci_native_backend_c_compiler(monkeypatch):
+    """Verify backend _handle_asci_run compiles and executes C factorial program cleanly, in the sandbox."""
+    import sys
+    import pytest
+    sys.path.insert(0, str(REPO))
+    from api.routes import _handle_asci_run
+    import api.routes
+    from api import asci_sandbox
+
+    monkeypatch.setenv(asci_sandbox.NATIVE_FLAG, "1")
+    if asci_sandbox.refusal():
+        pytest.skip(f"native sandbox unavailable here: {asci_sandbox.refusal()}")
+    monkeypatch.setattr(api.routes, "j", lambda h, payload, status=200: (status, payload))
 
     c_code = (
         "#include <stdio.h>\n"

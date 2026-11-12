@@ -6766,9 +6766,6 @@ def _csrf_exempt_path(path: str) -> bool:
         "/api/auth/passkey/options",
         "/api/auth/passkey/login",
         "/api/csp-report",
-        "/api/asci/run",
-        "/api/mcp/execute",
-        "/api/http/proxy",
     }
 
 
@@ -35381,8 +35378,21 @@ def _handle_asci_run(handler, body):
     import tempfile
     import time
 
+    from api import asci_sandbox
+
     if not isinstance(body, dict):
         return bad(handler, "Invalid JSON body", status=400)
+
+    # Native runs execute real code on the server: refuse unless switched on and
+    # the sandbox (separate account, no network, resource limits) works here.
+    refusal = asci_sandbox.refusal()
+    if refusal:
+        return j(handler, {
+            "supported": False,
+            "status": "disabled",
+            "error": refusal,
+            "elapsed_ms": 0.0,
+        })
 
     code = str(body.get("code") or "")
     lang = str(body.get("language") or "python").lower().strip()
@@ -35410,7 +35420,7 @@ def _handle_asci_run(handler, body):
 
     # C
     if lang in ("c", "c99", "c11", "c17"):
-        with tempfile.TemporaryDirectory(prefix="asci_c_") as tmpdir:
+        with asci_sandbox.workdir(prefix="asci_c_") as tmpdir:
             src = os.path.join(tmpdir, "main.c")
             bin_path = os.path.join(tmpdir, "main")
             with open(src, "w", encoding="utf-8") as f:
@@ -35429,7 +35439,7 @@ def _handle_asci_run(handler, body):
                 comp_cmd = ["tcc", "-o", bin_path, src, "-lm"]
 
             try:
-                comp = subprocess.run(comp_cmd, capture_output=True, text=True, timeout=6.0)
+                comp = asci_sandbox.run(comp_cmd, capture_output=True, text=True, timeout=6.0)
             except subprocess.TimeoutExpired:
                 return j(handler, {
                     "supported": True,
@@ -35453,7 +35463,7 @@ def _handle_asci_run(handler, body):
                 })
 
             try:
-                run = subprocess.run(
+                run = asci_sandbox.run(
                     [bin_path],
                     input=stdin_data,
                     capture_output=True,
@@ -35487,14 +35497,14 @@ def _handle_asci_run(handler, body):
     elif lang in ("cpp", "c++", "cxx"):
         if not shutil.which("g++"):
             return j(handler, {"supported": False, "error": "g++ compiler is not installed on server"})
-        with tempfile.TemporaryDirectory(prefix="asci_cpp_") as tmpdir:
+        with asci_sandbox.workdir(prefix="asci_cpp_") as tmpdir:
             src = os.path.join(tmpdir, "main.cpp")
             bin_path = os.path.join(tmpdir, "main")
             with open(src, "w", encoding="utf-8") as f:
                 f.write(code)
 
             try:
-                comp = subprocess.run(
+                comp = asci_sandbox.run(
                     ["g++", "-O2", "-std=c++20", src, "-o", bin_path, "-lm"],
                     capture_output=True,
                     text=True,
@@ -35523,7 +35533,7 @@ def _handle_asci_run(handler, body):
                 })
 
             try:
-                run = subprocess.run(
+                run = asci_sandbox.run(
                     [bin_path],
                     input=stdin_data,
                     capture_output=True,
@@ -35556,13 +35566,13 @@ def _handle_asci_run(handler, body):
     # Python
     elif lang in ("python", "python3", "py"):
         py_bin = shutil.which("python3") or "/usr/bin/python3"
-        with tempfile.TemporaryDirectory(prefix="asci_py_") as tmpdir:
+        with asci_sandbox.workdir(prefix="asci_py_") as tmpdir:
             src = os.path.join(tmpdir, "main.py")
             with open(src, "w", encoding="utf-8") as f:
                 f.write(code)
 
             try:
-                run = subprocess.run(
+                run = asci_sandbox.run(
                     [py_bin, "-u", src],
                     input=stdin_data,
                     capture_output=True,
@@ -35595,13 +35605,13 @@ def _handle_asci_run(handler, body):
     # JavaScript / Node.js
     elif lang in ("javascript", "js", "node"):
         node_bin = shutil.which("node") or "/usr/bin/node"
-        with tempfile.TemporaryDirectory(prefix="asci_js_") as tmpdir:
+        with asci_sandbox.workdir(prefix="asci_js_") as tmpdir:
             src = os.path.join(tmpdir, "main.js")
             with open(src, "w", encoding="utf-8") as f:
                 f.write(code)
 
             try:
-                run = subprocess.run(
+                run = asci_sandbox.run(
                     [node_bin, src],
                     input=stdin_data,
                     capture_output=True,
@@ -35633,13 +35643,13 @@ def _handle_asci_run(handler, body):
 
     # Bash / Shell
     elif lang in ("bash", "sh", "shell"):
-        with tempfile.TemporaryDirectory(prefix="asci_sh_") as tmpdir:
+        with asci_sandbox.workdir(prefix="asci_sh_") as tmpdir:
             src = os.path.join(tmpdir, "script.sh")
             with open(src, "w", encoding="utf-8") as f:
                 f.write(code)
 
             try:
-                run = subprocess.run(
+                run = asci_sandbox.run(
                     ["bash", src],
                     input=stdin_data,
                     capture_output=True,
@@ -35829,8 +35839,11 @@ def _handle_http_proxy(handler, body):
     if not url:
         return j(handler, {"status": 400, "statusText": "Bad Request", "error": "URL is required", "elapsed_ms": 0.0})
 
-    if not (url.startswith("http://") or url.startswith("https://")):
-        return j(handler, {"status": 400, "statusText": "Bad Request", "error": "URL must start with http:// or https://", "elapsed_ms": 0.0})
+    from api import outbound_guard
+
+    refused = outbound_guard.check_url(url)
+    if refused:
+        return j(handler, {"status": 400, "statusText": "Bad Request", "error": refused, "elapsed_ms": 0.0})
 
     method = str(body.get("method") or "GET").upper().strip()
     if method not in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}:
@@ -35864,7 +35877,7 @@ def _handle_http_proxy(handler, body):
     try:
         req = urllib.request.Request(url, data=encoded_body, headers=headers, method=method)
         timeout_sec = min(max(float(body.get("timeout") or 15.0), 1.0), 45.0)
-        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+        with outbound_guard.opener().open(req, timeout=timeout_sec) as resp:
             resp_bytes = resp.read()
             resp_text = resp_bytes.decode("utf-8", errors="replace")
             try:
