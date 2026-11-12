@@ -4,11 +4,11 @@
    Library (World) > Object Groups > Objects (obj-*), wires (conn-*).
    ===================================================================== */
 
-/* Assimilis design language: about 90% neutral, green only for what is alive
+/* Assimilis design language (brand pack: green #3D8C6E, background #121820): about 90% neutral, green only for what is alive
    or selected, red only for danger. Magenta belongs to the mascot's eye and is
    not a UI colour. Skins below still override these. */
 :root {
-  --bg: #111419;
+  --bg: #121820;
   --panel: #181d29;
   --panel2: #1c2230;
   --hover: #242b3b;
@@ -19,7 +19,7 @@
   --text: #e8eaee;
   --muted: #9aa3b2;
   --dim: #687183;
-  --accent: #408e6f;
+  --accent: #3d8c6e;
   --accent2: #5fb08f;
   --on-accent: #ffffff;
   --cyan: #8a9bb5;
@@ -108,15 +108,13 @@ button { cursor: pointer; }
 }
 .aw-logo {
   width: 30px; height: 30px; flex: 0 0 30px;
-  display: grid; place-items: center;
+  display: block;
   border-radius: 8px;
-  background: var(--panel2);
-  border: 1px solid var(--line2);
-  color: var(--accent2);
-  font-weight: 800;
+  overflow: hidden;
   text-decoration: none;
 }
-.aw-logo:hover { border-color: var(--accent); }
+.aw-logo img { display: block; width: 30px; height: 30px; }
+.aw-logo:hover, .aw-logo:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; }
 .aw-divider { width: 1px; height: 22px; background: var(--line); flex: 0 0 1px; margin: 0 2px; }
 .ic { display: block; flex: 0 0 auto; }
 .aw-world-name {
@@ -315,10 +313,11 @@ button { cursor: pointer; }
 
 .aw-empty {
   position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%);
-  text-align: center; color: var(--muted); max-width: 420px; padding: 20px; pointer-events: none;
+  text-align: center; color: var(--muted); width: min(520px, calc(100% - 32px)); padding: 20px; pointer-events: none;
 }
 .aw-empty h2 { color: var(--text); margin: 0 0 8px; font-size: 1.35em; font-weight: 600; }
 .aw-empty p { line-height: 1.55; margin: 0; }
+.aw-empty-mascot { display: block; margin: 0 auto 14px; width: 112px; height: 112px; }
 .aw-empty-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
 .aw-empty .aw-btn { pointer-events: auto; }
 .aw-quick { display: inline-flex; align-items: center; gap: 2px; }

@@ -13,7 +13,7 @@
   </script>
   <title>Assimilis World — Modular Object Canvas &amp; AI Brain</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="manifest" href="manifest.json?v=install-v2" crossorigin="use-credentials">
+  <link rel="manifest" href="manifest.json?v=install-v3" crossorigin="use-credentials">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -36,13 +36,13 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.14.0-design">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.14.1-design">
 </head>
 <body>
   <!-- Top Header Bar -->
   <header class="aw-topbar">
     <button class="aw-btn icon" id="sidebarToggleBtn" title="Show or hide the sidebar" aria-label="Show or hide the sidebar" onclick="AssimilisWorld.toggleSidebar()"><span data-ic="menu"></span></button>
-    <a class="aw-logo" id="backToAssimilisLink" href="../" title="Back to Assimilis">A</a>
+    <a class="aw-logo" id="backToAssimilisLink" href="../" title="Back to Assimilis" aria-label="Back to Assimilis"><img src="brand/assimilis-icon-64.png" width="30" height="30" alt=""></a>
     <input class="aw-world-name" id="worldNameInput" type="text" value="Assimilis Object World" title="World name" aria-label="World name" onchange="AssimilisWorld.renameWorld(this.value)">
     <button class="aw-btn" id="canvasMenuBtn" onclick="AssimilisWorld.openCanvasMenu(event)" title="Switch, add or manage canvases">
       <span data-ic="layers"></span><span class="lbl" id="canvasMenuBtnLbl">Canvases</span><span data-ic="down" data-ic-size="12"></span>
@@ -98,6 +98,7 @@
 
     <!-- Empty World Prompt -->
     <div class="aw-empty" id="worldEmptyState">
+      <img class="aw-empty-mascot" src="brand/assimilis-mascot-256.png" width="112" height="112" alt="">
       <h2>An empty world</h2>
       <p>Add objects and wire their ports together. Each object is a tool: an AI Brain, a PPU, code, a note, an API call, a circuit.</p>
       <div class="aw-empty-actions">
@@ -156,6 +157,6 @@
       });
     }
   </script>
-  <script src="assimilis-notes.js?v=0.14.0-design"></script>
+  <script src="assimilis-notes.js?v=0.14.1-design"></script>
 </body>
 </html>

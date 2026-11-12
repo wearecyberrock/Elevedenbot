@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
-  "background_color": "#07040a",
-  "theme_color": "#07040a",
+  "background_color": "#121820",
+  "theme_color": "#121820",
   "categories": ["productivity", "utilities"],
   "shortcuts": [{
     "name": "Notes",
