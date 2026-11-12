@@ -41,6 +41,8 @@ from storage import PROVIDERS  # noqa: E402
 log = logging.getLogger('wahgwan.link')
 MAX_LINE = 2 * 1024 * 1024
 MAX_MEMORY_LINE = 256 * 1024  # one owner memory request (a reply with its remember block)
+# Older memories memory_unify.py may import from (see docs/ASSIMILIS_MEMORY.md).
+IMPORT_SOURCES = frozenset({'eden-memory', 'hermes-user', 'hermes-notepad', 'angel-memory'})
 SEND_TIMEOUT = 45
 INFER_TIMEOUT = 150   # Hermes may try a main provider and two fallbacks
 OWNER_TIMEOUT = 600   # Hermes, agy and Claude Code in turn
@@ -437,6 +439,16 @@ class LinkService:
         if op == 'propose' and isinstance(text, str):
             tags = message.get('tags') if isinstance(message.get('tags'), list) else []
             return dict(ok=True, memory=self.memory.add(tenant, text, source='hermes', trusted=False, tags=tags))
+        if op == 'import' and isinstance(text, str):
+            # Facts from the older memories (memory_unify.py), recorded with where they came from.
+            # Like the agent's own learning: kept unless the creator turned on review, and always undoable.
+            source = message.get('source')
+            if source not in IMPORT_SOURCES:
+                return dict(ok=False, error='source must be one of ' + ', '.join(sorted(IMPORT_SOURCES)))
+            tags = [t for t in (message.get('tags') if isinstance(message.get('tags'), list) else []) if isinstance(t, str)][:5]
+            why = message.get('why') if isinstance(message.get('why'), str) else ''
+            return dict(ok=True, memory=self.memory.add(tenant, text, source='import:' + source, trusted=False,
+                                                       tags=['imported'] + tags, why=why[:300]))
         if op == 'test_alerts':
             # The creator by default; the operator may name another account (root socket only).
             email, username = message.get('email'), message.get('user')
@@ -452,7 +464,7 @@ class LinkService:
                     return dict(ok=False, error='no such account')
                 user_id = row['id']
             return dict(ok=True, result=self.test_alerts(user_id, email=email))
-        return dict(ok=False, error='op must be recall, learn, propose, facts or test_alerts')
+        return dict(ok=False, error='op must be recall, learn, propose, import, facts or test_alerts')
 
     def _agents_closed(self, channel):
         with self.channel_lock:
