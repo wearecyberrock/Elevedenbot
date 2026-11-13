@@ -16,7 +16,9 @@ def test_conversations_recall_memories_and_show_them():
     send = block("async function sendAiBrainMessage(objId, rawText, opts)", "\n  function ")
     assert "op: 'recall', query: userText" in send and "aiObj.isConversation" in send
     assert "assistantMsg.memories" in send
-    assert "Used ${m.memories.length} memor" in JS
+    # The reply shows how many memories it used: the World's recalled ones plus the agent's own.
+    assert "const local = Array.isArray(m.memories) ? m.memories : [];" in JS
+    assert "Used ${n} memor" in JS and "${chatMemoriesHtml(m)}" in JS
 
 
 def test_remember_action_and_local_commands():

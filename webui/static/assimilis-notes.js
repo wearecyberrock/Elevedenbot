@@ -2109,16 +2109,31 @@
         const items = Array.isArray(parsed) ? parsed : [parsed];
         pushHistorySnapshot('AI Mutation (' + (items[0]?.action || 'mutate') + ')');
         items.forEach((mut) => {
+          const before = new Set(state.objects.map((o) => o.id));
           const desc = applyCanvasMutation(mut);
           if (desc) {
             appliedList.push(desc);
             toast(desc);
+            noteObjectsChanged(assistantMsg, mut, before);
           }
         });
       } catch (err) {
         console.warn('[AssimilisWorld] Failed to parse AI mutation JSON:', err, rawJson);
       }
     }
+  }
+
+  // Which objects a reply changed (the targets of its mutations and anything it created), so the
+  // chat can show them and jump to them.
+  function noteObjectsChanged(assistantMsg, mut, before) {
+    if (!assistantMsg || !mut || typeof mut !== 'object') return;
+    const list = assistantMsg.objectsChanged = assistantMsg.objectsChanged || [];
+    const ids = [mut.id, mut.objectId, mut.targetId, mut.from, mut.to].filter((x) => typeof x === 'string');
+    state.objects.forEach((o) => { if (!before.has(o.id)) ids.push(o.id); });
+    ids.forEach((id) => {
+      const o = getObject(id);
+      if (o && !o.isConversation && !list.some((x) => x.id === id) && list.length < 24) list.push({ id, title: String(o.title || o.type || '').slice(0, 60) });
+    });
   }
 
   function getNoteActivePage(noteObj) {
@@ -2457,9 +2472,11 @@
     aiObj.messages.push({ role: 'user', content: userText + (attachments.length ? '\n' + attachments.map((a) => '[attached: ' + a.name + ']').join(' ') : ''), ts: Date.now() });
     const assistantMsg = { role: 'assistant', content: '', tools: [], streaming: true, ts: Date.now() };
     if (recalled.length) assistantMsg.memories = recalled.map((e) => ({ text: e.text.slice(0, 300), storeName: e.storeName }));
+    if (upstream.length) assistantMsg.objectsRead = upstream.slice(0, 24).map((u) => ({ id: u.id, title: String(u.title || u.type || '').slice(0, 60) }));
     aiObj.messages.push(assistantMsg);
     aiObj.busy = true; updateMascotMood();
     aiObj.pendingApproval = null;
+    aiObj.pendingClarify = null;
     updateAiBrainDom(aiObj);
     saveWorld();
 
@@ -2571,6 +2588,8 @@
       assistantMsg.streaming = false;
       aiObj.busy = false; updateMascotMood();
       aiObj.pendingApproval = null;
+      aiObj.pendingClarify = null;
+      (assistantMsg.tools || []).forEach((t) => { if (!t.done && t.startedAt) t.ms = Date.now() - t.startedAt; });
       activeStreams.delete(aiObj.id);
       try { source.close(); } catch (_) {}
       updateAiBrainDom(aiObj);
@@ -2620,7 +2639,9 @@
         const d = JSON.parse(e.data);
         if (d && d.name) {
           assistantMsg.tools = assistantMsg.tools || [];
-          assistantMsg.tools.push({ id: d.id || d.tid || uid('t'), name: d.name, done: false });
+          if (assistantMsg.tools.length < 200) {
+            assistantMsg.tools.push({ id: d.id || d.tid || uid('t'), name: String(d.name), arg: toolArgSummary(d), startedAt: Date.now(), done: false });
+          }
           updateAiBrainDom(aiObj);
         }
       } catch (_) {}
@@ -2631,8 +2652,15 @@
       try {
         const d = JSON.parse(e.data);
         const tools = assistantMsg.tools || [];
-        const match = tools.find((t) => (d.id && t.id === d.id) || (d.tid && t.id === d.tid) || (!t.done && t.name === d.name));
-        if (match) match.done = true;
+        const match = tools.find((t) => !t.done && ((d.id && t.id === d.id) || (d.tid && t.id === d.tid))) ||
+          tools.find((t) => !t.done && t.name === d.name);
+        if (match) {
+          match.done = true;
+          match.error = Boolean(d.is_error);
+          match.ms = Number(d.duration) > 0 ? Number(d.duration) * 1000 : Date.now() - (match.startedAt || Date.now());
+          if (typeof d.preview === 'string' && d.preview.trim() && d.preview.trim() !== match.arg) match.result = d.preview.trim().slice(0, 1200);
+          if (!match.arg) match.arg = toolArgSummary(d);
+        }
         updateAiBrainDom(aiObj);
       } catch (_) {}
     });
@@ -2643,6 +2671,28 @@
         const d = JSON.parse(e.data);
         aiObj.pendingApproval = d;
         updateAiBrainDom(aiObj);
+      } catch (_) {}
+    });
+
+    // The agent asks a question (with answer buttons) and waits for the reply.
+    source.addEventListener('clarify', (e) => {
+      if (settled) return;
+      try {
+        const d = JSON.parse(e.data);
+        aiObj.pendingClarify = d && (d.question || (Array.isArray(d.choices_offered) && d.choices_offered.length)) ? d : null;
+        updateAiBrainDom(aiObj);
+      } catch (_) {}
+    });
+
+    // The server recalled the agent's own memories for this turn.
+    source.addEventListener('memory', (e) => {
+      if (settled) return;
+      try {
+        const d = JSON.parse(e.data);
+        if (d && (Number(d.count) > 0 || Number(d.notes) > 0)) {
+          assistantMsg.agentMemory = { count: Math.max(0, Number(d.count) || 0) + Math.max(0, Number(d.notes) || 0), notes: Math.max(0, Number(d.notes) || 0) };
+          updateAiBrainDom(aiObj);
+        }
       } catch (_) {}
     });
 
@@ -2725,10 +2775,45 @@
         mirror_token: ap.mirror_token || ''
       });
       aiObj.pendingApproval = null;
+      recordChatDecision(aiObj, { kind: 'approval', choice, what: ap.command || ap.description || ap.tool_name || '' });
       updateAiBrainDom(aiObj);
     } catch (e) {
       toast('Approval response failed: ' + e.message);
     }
+  }
+
+  // Decisions the owner made during a reply stay visible in it (what was allowed, what was answered).
+  function recordChatDecision(aiObj, decision) {
+    const last = [...(aiObj.messages || [])].reverse().find((m) => m.role === 'assistant');
+    if (!last) return;
+    last.decisions = (last.decisions || []).concat([Object.assign({ at: Date.now() }, decision)]).slice(-20);
+    saveWorld();
+  }
+
+  // Answers the agent's clarify question: a choice index, or typed text.
+  async function answerAiClarify(objId, answer) {
+    const aiObj = getObject(objId);
+    if (!aiObj || !aiObj.pendingClarify || !aiObj.sessionId) return false;
+    const c = aiObj.pendingClarify;
+    const choices = Array.isArray(c.choices_offered) ? c.choices_offered : (Array.isArray(c.choices) ? c.choices : []);
+    const value = String(typeof answer === 'number' ? (choices[answer] || '') : (answer || '')).trim();
+    if (!value) return false;
+    try {
+      await assimilisApi('/api/clarify/respond', { session_id: aiObj.sessionId, response: value, clarify_id: c.clarify_id || '' });
+    } catch (e) {
+      if (e && e.status === 409) {
+        aiObj.pendingClarify = null;
+        updateAiBrainDom(aiObj);
+        toast('That question has expired; the agent already moved on.');
+      } else {
+        toast('Could not send the answer: ' + (e.message || String(e)));
+      }
+      return false;
+    }
+    if (aiObj.pendingClarify === c) aiObj.pendingClarify = null;
+    recordChatDecision(aiObj, { kind: 'clarify', answer: value.slice(0, 300) });
+    updateAiBrainDom(aiObj);
+    return true;
   }
 
   // ==========================================================================
@@ -3624,25 +3709,8 @@
 
     const mutationBadges = [];
     text = text.replace(/<(?:canvas_mutate|CANVAS_MUTATE)>([\s\S]*?)<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, (_, jsonStr) => {
-      let desc = 'Canvas Object Mutated';
-      try {
-        const parsed = JSON.parse(jsonStr.trim());
-        const items = Array.isArray(parsed) ? parsed : [parsed];
-        const parts = items.map((m) => {
-          const act = String(m.action || m.type || '').toLowerCase();
-          if (act.includes('port')) return `Set Port ${String(m.port || 'in').toUpperCase()} to ${String(m.mode || 'both').toUpperCase()} (⇄)`;
-          if (act === 'edit_note') return `Edit Note (${m.id || ''})`;
-          if (act === 'edit_code' || act === 'edit_asci') return `Edit ASCI (${m.language || m.id || ''})`;
-          if (act === 'edit_graph') return `Edit Graph Formulas (${m.id || ''})`;
-          if (act === 'edit_math') return `Edit Math Formula (${m.expr || m.id || ''})`;
-          if (act === 'connect' || act === 'wire') return `Connect Wire (${m.from || ''} ➔ ${m.to || ''})`;
-          return `${act} (${m.id || ''})`;
-        });
-        if (parts.length) desc = parts.join(' • ');
-      } catch (_) {}
-      const idx = mutationBadges.length;
-      mutationBadges.push(`<div class="aw-mutation-badge"><span class="ico">${svgIcon('spark', 14)}</span><span class="txt"><strong>Canvas Mutated:</strong> ${esc(desc)}</span><button class="aw-revert-btn" onclick="AssimilisWorld.undo()" title="Rollback this AI canvas mutation">Revert ↶</button><span class="pill">Executed ✓</span></div>`);
-      return `@@MUT_${idx}@@`;
+      mutationBadges.push(mutationBadgeHtml(jsonStr));
+      return `@@MUT_${mutationBadges.length - 1}@@`;
     });
 
     const codeBlocks = [];
@@ -3665,6 +3733,410 @@
     });
     return out || '<p></p>';
   }
+
+  // ==========================================================================
+  // 7Z. World chat renderers — ported from the main web UI (ui.js renderMd, messages.js
+  // tool/clarify/approval cards), reading the same /api/chat/stream events. One backend, the
+  // World's own front end: code, diagrams, maths, tables, media and files render inline, and every
+  // output can be put on the canvas as an object.
+  // ==========================================================================
+  const chatOutputs = new Map();          // "objId:msgIdx:n" -> output to put on the canvas
+  const mermaidSvgCache = new Map();      // diagram source -> rendered SVG (survives token re-renders)
+  let mermaidState = 'idle';              // idle | loading | ready | failed
+  const CHAT_IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i;
+  const CHAT_AUDIO_EXT = /\.(mp3|ogg|wav|m4a|aac|flac|opus|oga)$/i;
+  const CHAT_VIDEO_EXT = /\.(mp4|webm|mkv|mov|ogv|m4v)$/i;
+  const CHAT_SAFE_DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp|avif)(?:;base64)?,[a-z0-9+/=%._~:@!$&'()*+,;-]*$/i;
+  const MERMAID_START = /^(---$|graph|flowchart|sequenceDiagram|classDiagram|classDiagram-v2|stateDiagram|stateDiagram-v2|erDiagram|journey|gantt|pie|gitGraph|mindmap|timeline|quadrantChart|requirementDiagram|C4Context|C4Container|C4Component|C4Dynamic|sankey-beta|block-beta|packet-beta|xychart-beta|kanban|architecture-beta)\b/;
+  const CODE_LANG_ALIASES = { js: 'javascript', node: 'javascript', ts: 'typescript', py: 'python', python3: 'python', sh: 'bash', shell: 'bash', zsh: 'bash', console: 'bash', 'c++': 'cpp', cs: 'csharp', 'c#': 'csharp', rs: 'rust', golang: 'go', rb: 'ruby', kt: 'kotlin', asm: 'assembly', postgres: 'sql', mysql: 'sql' };
+
+  function chatEsc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function registerChatOutput(ctx, data) {
+    const key = `${ctx.objId}:${ctx.msgIdx}:${ctx.n++}`;
+    chatOutputs.set(key, data);
+    if (chatOutputs.size > 3000) chatOutputs.delete(chatOutputs.keys().next().value);
+    return key;
+  }
+
+  function chatMediaKind(name) {
+    const clean = String(name || '').split(/[?#]/)[0];
+    if (CHAT_VIDEO_EXT.test(clean)) return 'video';
+    if (CHAT_AUDIO_EXT.test(clean)) return 'audio';
+    if (CHAT_IMAGE_EXT.test(clean)) return 'image';
+    return 'file';
+  }
+
+  // Where a reference from the agent can be loaded from. Local files go through /api/media, so
+  // the server's per-session allow-list decides (as in the main chat). Remote images are never
+  // loaded on render: the page's CSP blocks them and a click opens them instead (no beacons).
+  function chatMediaSource(ref, sessionId) {
+    let r = String(ref || '').trim();
+    if (!r) return null;
+    if (/^data:/i.test(r)) return CHAT_SAFE_DATA_IMAGE.test(r) && r.length <= 2 * 1024 * 1024 ? { url: r, kind: 'image', name: 'image' } : null;
+    if (/^file:\/\//i.test(r)) {
+      try {
+        const u = new URL(r);
+        if (u.hostname && !/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(u.hostname)) return null;
+        r = decodeURIComponent(u.pathname || '');
+      } catch (_) { return null; }
+    }
+    const name = r.split(/[?#]/)[0].split('/').pop() || r;
+    if (/^https?:\/\//i.test(r)) {
+      let same = false;
+      try { same = new URL(r).origin === window.location.origin; } catch (_) { return null; }
+      return { url: r, kind: chatMediaKind(r), name, remote: !same };
+    }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(r)) return null;                  // javascript:, blob: and friends
+    const url = apiRoot() + 'api/media?path=' + encodeURIComponent(r) + (sessionId ? '&session_id=' + encodeURIComponent(sessionId) : '');
+    return { url, kind: chatMediaKind(r), name };
+  }
+
+  function chatOutActions(key, extra) {
+    return `<span class="aw-out-actions">${extra || ''}<button type="button" class="aw-out-btn" onclick="AssimilisWorld.dropChatOutput('${key}')" title="Put this on the canvas as an object">${svgIcon('plus', 12)}On canvas</button></span>`;
+  }
+
+  function chatMediaHtml(ref, alt, ctx) {
+    const src = chatMediaSource(ref, ctx.sessionId);
+    if (!src) return `<code>${chatEsc(String(ref || '').slice(0, 80))}</code>`;
+    if (src.remote) {
+      let host = '';
+      try { host = new URL(src.url).host; } catch (_) {}
+      return `<a class="aw-out aw-out-link" href="${chatEsc(src.url)}" target="_blank" rel="noopener noreferrer" title="Not loaded automatically, so the site cannot see you read this. Opens ${chatEsc(host)}.">${svgIcon(src.kind === 'image' ? 'image' : 'globe', 13)}${src.kind === 'image' ? 'Open image' : 'Open'} · ${chatEsc(host)}</a>`;
+    }
+    const label = String(alt || src.name || src.kind).slice(0, 120);
+    const playUrl = (src.kind === 'audio' || src.kind === 'video') && src.url.includes('api/media?') ? src.url + '&inline=1' : src.url;
+    const key = registerChatOutput(ctx, { kind: src.kind, url: playUrl, name: label });
+    const open = `<a class="aw-out-btn" href="${chatEsc(src.url)}" target="_blank" rel="noopener">Open</a>`;
+    if (src.kind === 'image') {
+      return `<span class="aw-out aw-out-media"><img src="${chatEsc(src.url)}" alt="${chatEsc(label)}" loading="lazy"><span class="aw-out-foot"><span class="aw-out-name">${chatEsc(label)}</span>${chatOutActions(key, open)}</span></span>`;
+    }
+    if (src.kind === 'audio' || src.kind === 'video') {
+      const tag = src.kind === 'video'
+        ? `<video src="${chatEsc(playUrl)}" controls playsinline preload="metadata"></video>`
+        : `<audio src="${chatEsc(playUrl)}" controls preload="metadata"></audio>`;
+      return `<span class="aw-out aw-out-media aw-out-${src.kind}">${tag}<span class="aw-out-foot"><span class="aw-out-name">${chatEsc(label)}</span>${chatOutActions(key)}</span></span>`;
+    }
+    const dl = src.url.includes('api/media?') ? src.url + '&download=1' : src.url;
+    return `<span class="aw-out aw-out-file">${svgIcon('note', 14)}<span class="aw-out-name">${chatEsc(label)}</span>${chatOutActions(key, `<a class="aw-out-btn" href="${chatEsc(dl)}" download="${chatEsc(src.name)}">Download</a>`)}</span>`;
+  }
+
+  function chatTableHtml(headers, rows, ctx, plainHeaders, plainRows) {
+    const key = registerChatOutput(ctx, { kind: 'table', headers: plainHeaders || headers, rows: plainRows || rows });
+    return `<div class="aw-out aw-out-table"><div class="aw-out-scroll"><table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${headers.map((_, i) => `<td>${r[i] == null ? '' : r[i]}</td>`).join('')}</tr>`).join('')}</tbody></table></div><div class="aw-out-foot"><span class="aw-out-name">Table · ${rows.length} row${rows.length === 1 ? '' : 's'}</span>${chatOutActions(key)}</div></div>`;
+  }
+
+  function chatCodeHtml(lang, code, ctx, open) {
+    const clean = String(code || '').replace(/\n$/, '');
+    if (lang === 'mermaid' && !open) {
+      const first = clean.split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('%%')) || '';
+      if (MERMAID_START.test(first)) {
+        const key = registerChatOutput(ctx, { kind: 'diagram', code: clean.trim() });
+        const svg = mermaidSvgCache.get(clean.trim());
+        return `<div class="aw-out aw-out-diagram"><div class="aw-mermaid"${svg ? ' data-rendered="1"' : ''}>${svg || `<pre class="aw-mermaid-src">${chatEsc(clean.trim())}</pre>`}</div><div class="aw-out-foot"><span class="aw-out-name">Diagram</span>${chatOutActions(key, `<button type="button" class="aw-out-btn" onclick="AssimilisWorld.copyChatOutput('${key}')">Copy</button>`)}</div></div>`;
+      }
+    }
+    if (lang === 'csv' && !open) {
+      const lines = clean.split('\n').filter((l) => l.trim());
+      if (lines.length >= 2) {
+        const split = (l) => l.split(',').map((c) => c.trim());
+        const h = split(lines[0]);
+        const rows = lines.slice(1).map(split);
+        return chatTableHtml(h.map(chatEsc), rows.map((r) => r.map(chatEsc)), ctx, h, rows);
+      }
+    }
+    const key = registerChatOutput(ctx, { kind: 'code', lang, code: clean });
+    let body;
+    if (lang === 'diff' || lang === 'patch') {
+      body = chatEsc(clean).split('\n').map((line) => {
+        const cls = line.startsWith('@@') ? ' hunk' : (line.startsWith('+') ? ' plus' : (line.startsWith('-') ? ' minus' : ''));
+        return `<span class="aw-diff${cls}">${line}</span>`;
+      }).join('\n');
+    } else {
+      body = chatEsc(clean);
+    }
+    return `<div class="aw-out aw-out-code"><div class="aw-code-head"><span class="aw-code-lang">${chatEsc(lang || 'text')}${open ? ' · writing…' : ''}</span>${chatOutActions(key, `<button type="button" class="aw-out-btn" onclick="AssimilisWorld.copyChatOutput('${key}')">Copy</button>`)}</div><pre><code class="lang-${chatEsc(lang)}">${body}</code></pre></div>`;
+  }
+
+  function chatMathHtml(src, display) {
+    try {
+      if (window.katex && typeof window.katex.renderToString === 'function') {
+        return window.katex.renderToString(String(src), { displayMode: display, throwOnError: false, output: 'html' });
+      }
+    } catch (_) {}
+    return display ? `<pre class="aw-math-src">${chatEsc(src)}</pre>` : `<code>${chatEsc(src)}</code>`;
+  }
+
+  function mutationBadgeHtml(jsonStr) {
+    let desc = 'Canvas Object Mutated';
+    try {
+      const parsed = JSON.parse(String(jsonStr).trim());
+      const items = Array.isArray(parsed) ? parsed : [parsed];
+      const parts = items.map((m) => {
+        const act = String(m.action || m.type || '').toLowerCase();
+        if (act.includes('port')) return `Set Port ${String(m.port || 'in').toUpperCase()} to ${String(m.mode || 'both').toUpperCase()} (⇄)`;
+        if (act === 'edit_note') return `Edit Note (${m.id || ''})`;
+        if (act === 'edit_code' || act === 'edit_asci') return `Edit ASCI (${m.language || m.id || ''})`;
+        if (act === 'edit_graph') return `Edit Graph Formulas (${m.id || ''})`;
+        if (act === 'edit_math') return `Edit Math Formula (${m.expr || m.id || ''})`;
+        if (act === 'connect' || act === 'wire') return `Connect Wire (${m.from || ''} ➔ ${m.to || ''})`;
+        return `${act} (${m.id || m.title || ''})`;
+      });
+      if (parts.length) desc = parts.join(' • ');
+    } catch (_) {}
+    return `<div class="aw-mutation-badge"><span class="ico">${svgIcon('spark', 14)}</span><span class="txt"><strong>Canvas Mutated:</strong> ${chatEsc(desc)}</span><button class="aw-revert-btn" onclick="AssimilisWorld.undo()" title="Rollback this AI canvas mutation">Revert ↶</button><span class="pill">Executed ✓</span></div>`;
+  }
+
+  // Markdown for chat replies: headings, lists, quotes, tables, links, fenced code (with diff,
+  // csv and mermaid), KaTeX maths, MEDIA: tokens and images. Everything model-written is escaped;
+  // only the renderer's own tags reach innerHTML.
+  function renderChatMarkdown(md, ctx) {
+    ctx = ctx || { objId: 'x', msgIdx: 0, sessionId: '' };
+    ctx.n = ctx.n || 0;
+    const stash = [];
+    const put = (html, plain) => { stash.push({ html, plain: plain == null ? '' : String(plain) }); return '\u0000S' + (stash.length - 1) + '\u0000'; };
+    const TOKEN = /\u0000S(\d+)\u0000/g;
+    const restore = (s) => { for (let i = 0; i < 4 && s.indexOf('\u0000S') !== -1; i++) s = s.replace(TOKEN, (_, n) => stash[+n].html); return s; };
+    const plain = (s) => String(s).replace(TOKEN, (_, n) => stash[+n].plain);
+
+    let text = String(md || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<think>[\s\S]*$/i, '').replace(/\r\n?/g, '\n').trim();
+    text = text.replace(/<(?:canvas_mutate|CANVAS_MUTATE)>([\s\S]*?)<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, (_, j) => '\n' + put(mutationBadgeHtml(j)) + '\n');
+    text = text.replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*$/i, '');   // half-written mutation while streaming
+    // Fenced code (CommonMark: the closing fence matches the opener).
+    text = text.replace(/(^|\n)[ ]{0,3}(`{3,})([^\n`]*)\n(?:([\s\S]*?)\n)?[ ]{0,3}\2`*[ \t]*(?=\n|$)/g, (_, lead, _f, info, code) => {
+      const lang = (String(info || '').trim().match(/^([\w+#-]+)/) || [])[1] || '';
+      return lead + put(chatCodeHtml(lang.toLowerCase(), code || '', ctx, false), code || '');
+    });
+    // A fence still being written (streaming): show it as code so far.
+    text = text.replace(/(^|\n)[ ]{0,3}`{3,}([^\n`]*)\n([\s\S]*)$/, (_, lead, info, code) => {
+      const lang = (String(info || '').trim().match(/^([\w+#-]+)/) || [])[1] || '';
+      return lead + put(chatCodeHtml(lang.toLowerCase(), code, ctx, true), code);
+    });
+    text = text.replace(/`([^`\n]+)`/g, (_, c) => put(`<code>${chatEsc(c)}</code>`, c));
+    text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => put(chatMathHtml(m, true), m));
+    text = text.replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => put(chatMathHtml(m, true), m));
+    text = text.replace(/\\\((.+?)\\\)/g, (_, m) => put(chatMathHtml(m, false), m));
+    // Agent media: MEDIA:<path or url> tokens and markdown images.
+    text = text.replace(/MEDIA:([^\s)\]]+)/g, (_, ref) => {
+      const m = /^(.*?)([.,;:!?'"]*)$/.exec(ref);
+      return put(chatMediaHtml(m[1], '', ctx), m[1]) + m[2];
+    });
+    text = text.replace(/!\[([^\]\n]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/g, (_, alt, url) => put(chatMediaHtml(url, alt, ctx), alt || url));
+
+    const inline = (s) => {
+      s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (_, t, u) => put(`<a href="${chatEsc(u)}" target="_blank" rel="noopener noreferrer">${chatEsc(t)}</a>`, t));
+      s = s.replace(/(^|[\s(])(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"\]])/g, (_, pre, u) => pre + put(`<a href="${chatEsc(u)}" target="_blank" rel="noopener noreferrer">${chatEsc(u)}</a>`, u));
+      s = chatEsc(s);
+      s = s.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+?)__/g, '<strong>$1</strong>');
+      s = s.replace(/(^|[^*\w])\*([^*\n]+?)\*(?!\w)/g, '$1<em>$2</em>');
+      s = s.replace(/~~([^~\n]+?)~~/g, '<del>$1</del>');
+      return s;
+    };
+    const splitRow = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+    const isSep = (line) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line || '');
+
+    const lines = text.split('\n');
+    const out = [];
+    let para = [];
+    const flush = () => { if (para.length) { out.push('<p>' + para.map(inline).join('<br>') + '</p>'); para = []; } };
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const t = line.trim();
+      let m;
+      if (!t) { flush(); continue; }
+      if (/^\u0000S\d+\u0000$/.test(t)) { flush(); out.push(t); continue; }
+      if ((m = /^(#{1,6})\s+(.+?)\s*#*$/.exec(t))) { flush(); const lvl = Math.min(6, m[1].length + 2); out.push(`<h${lvl} class="aw-md-h">${inline(m[2])}</h${lvl}>`); continue; }
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) { flush(); out.push('<hr>'); continue; }
+      if (t.startsWith('>')) {
+        flush();
+        const q = [];
+        while (i < lines.length && lines[i].trim().startsWith('>')) { q.push(lines[i].trim().replace(/^>\s?/, '')); i++; }
+        i--;
+        out.push(`<blockquote>${q.map(inline).join('<br>')}</blockquote>`);
+        continue;
+      }
+      if (t.includes('|') && isSep(lines[i + 1])) {
+        flush();
+        const head = splitRow(t);
+        const rows = [];
+        i += 2;
+        while (i < lines.length && lines[i].trim() && lines[i].includes('|')) { rows.push(splitRow(lines[i])); i++; }
+        i--;
+        out.push(chatTableHtml(head.map(inline), rows.map((r) => r.map(inline)), ctx, head.map(plain), rows.map((r) => r.map(plain))));
+        continue;
+      }
+      if ((m = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line))) {
+        flush();
+        const ordered = /\d/.test(m[2]);
+        const items = [];
+        while (i < lines.length) {
+          const lm = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(lines[i]);
+          if (!lm || /\d/.test(lm[2]) !== ordered) break;
+          const depth = Math.min(4, Math.floor(lm[1].replace(/\t/g, '  ').length / 2));
+          let body = lm[3];
+          const task = /^\[([ xX])\]\s+(.*)$/.exec(body);
+          if (task) body = `<span class="aw-task${task[1] === ' ' ? '' : ' done'}">${task[1] === ' ' ? '☐' : '☑'}</span> ` + inline(task[2]);
+          else body = inline(body);
+          items.push(`<li${depth ? ` style="margin-left:${depth * 1.2}em"` : ''}>${body}</li>`);
+          i++;
+        }
+        i--;
+        out.push(ordered ? `<ol>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`);
+        continue;
+      }
+      para.push(line);
+    }
+    flush();
+    return restore(out.join('')) || '<p></p>';
+  }
+
+  function loadMermaid() {
+    if (mermaidState !== 'idle') return;
+    mermaidState = 'loading';
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/mermaid@10.9.3/dist/mermaid.min.js';
+    script.integrity = 'sha384-R63zfMfSwJF4xCR11wXii+QUsbiBIdiDzDbtxia72oGWfkT7WHJfmD/I/eeHPJyT';
+    script.crossOrigin = 'anonymous';
+    script.onload = () => {
+      if (typeof window.mermaid === 'undefined') { mermaidState = 'failed'; return; }
+      const dark = document.documentElement.dataset.theme !== 'light';
+      window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default', themeVariables: { fontFamily: 'inherit', fontSize: '14px' } });
+      mermaidState = 'ready';
+      renderChatDiagrams(document);
+    };
+    script.onerror = () => { mermaidState = 'failed'; };
+    document.head.appendChild(script);
+  }
+
+  // Draws the diagrams in a chat log. The SVG is cached by source, so a reply that is still
+  // streaming re-renders from the cache instead of redrawing on every token.
+  function renderChatDiagrams(root) {
+    if (typeof document === 'undefined' || !root) return;
+    const blocks = root.querySelectorAll('.aw-mermaid:not([data-rendered])');
+    if (!blocks.length) return;
+    if (mermaidState !== 'ready') { loadMermaid(); return; }
+    blocks.forEach(async (block) => {
+      block.dataset.rendered = '1';
+      const src = block.textContent.trim();
+      const id = 'awm-' + Math.random().toString(36).slice(2, 10);
+      try {
+        const { svg } = await window.mermaid.render(id, src);
+        mermaidSvgCache.set(src, svg);
+        if (mermaidSvgCache.size > 100) mermaidSvgCache.delete(mermaidSvgCache.keys().next().value);
+        block.innerHTML = svg;
+      } catch (_) {
+        block.classList.add('failed');
+      } finally {
+        const tmp = document.getElementById('d' + id);
+        if (tmp) tmp.remove();
+      }
+    });
+  }
+
+  // ---- Agent parts of a reply: tool timeline, objects read and changed, memories, decisions ----
+  const TOOL_LABELS = {
+    terminal: 'Ran a command', process: 'Checked a process', execute_code: 'Ran code', read_file: 'Read a file', write_file: 'Wrote a file',
+    patch: 'Edited a file', search_files: 'Searched files', web_search: 'Searched the web', web_extract: 'Read a web page',
+    browser_navigate: 'Opened a page', browser_click: 'Clicked in the browser', browser_type: 'Typed in the browser',
+    browser_snapshot: 'Looked at the page', browser_vision: 'Looked at the page', vision_analyze: 'Looked at an image',
+    image_generate: 'Made an image', text_to_speech: 'Made speech', memory: 'Used memory', session_search: 'Searched past chats',
+    skill_view: 'Used a skill', skills_list: 'Looked up skills', skill_manage: 'Updated a skill', todo: 'Updated the plan',
+    clarify: 'Asked you', delegate_task: 'Handed work to a helper', send_message: 'Sent a message', cronjob: 'Scheduled a job'
+  };
+  function toolLabel(name) {
+    const n = String(name || 'tool');
+    return TOOL_LABELS[n] || (n.startsWith('browser_') ? 'Used the browser' : (n.startsWith('mcp_') ? 'Used ' + n.slice(4).replace(/_/g, ' ') : n.replace(/_/g, ' ')));
+  }
+  function toolArgSummary(d) {
+    if (d && typeof d.preview === 'string' && d.preview.trim()) return d.preview.trim().slice(0, 160);
+    const a = (d && d.args && typeof d.args === 'object') ? d.args : {};
+    for (const k of ['command', 'query', 'url', 'path', 'prompt', 'goal', 'question', 'code', 'text']) {
+      if (typeof a[k] === 'string' && a[k].trim()) return a[k].trim().replace(/\s+/g, ' ').slice(0, 160);
+    }
+    return '';
+  }
+  function fmtMs(ms) { return ms == null ? '' : (ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + ' s'); }
+
+  function chatStepsHtml(m) {
+    const tools = Array.isArray(m.tools) ? m.tools : [];
+    if (!tools.length) return '';
+    const running = tools.filter((t) => !t.done);
+    const errors = tools.filter((t) => t.error).length;
+    const total = tools.reduce((s, t) => s + (Number(t.ms) || 0), 0);
+    const head = running.length && m.streaming
+      ? `<span class="spin">${svgIcon('spark', 12)}</span>${escHtml(toolLabel(running[running.length - 1].name))}… <span class="o-muted">· step ${tools.length}</span>`
+      : `${svgIcon(errors ? 'close' : 'check', 12)}${tools.length} step${tools.length === 1 ? '' : 's'}${total ? ` · ${fmtMs(total)}` : ''}${errors ? ` · ${errors} failed` : ''}`;
+    const rows = tools.map((t) => {
+      const st = t.error ? 'err' : (t.done ? 'done' : (m.streaming ? 'run' : 'stopped'));
+      return `<li class="ai-step ${st}"><span class="ai-step-dot"></span><span class="ai-step-main"><span class="ai-step-name">${escHtml(toolLabel(t.name))}<span class="ai-step-tool">${escHtml(t.name)}</span></span>${t.arg ? `<span class="ai-step-arg">${escHtml(t.arg)}</span>` : ''}${t.result ? `<details class="ai-step-res"><summary>Result</summary><pre>${escHtml(t.result)}</pre></details>` : ''}</span><span class="ai-step-dur">${st === 'run' ? '…' : escHtml(fmtMs(t.ms))}</span></li>`;
+    }).join('');
+    return `<details class="ai-steps"${m.streaming && running.length ? ' open' : ''}><summary>${head}</summary><ol class="ai-steps-list">${rows}</ol></details>`;
+  }
+
+  function chatObjectsHtml(m) {
+    const chip = (o) => {
+      const live = getObject(o.id);
+      return `<button type="button" class="ai-objchip${live ? '' : ' gone'}" ${live ? `onclick="AssimilisWorld.focusObject('${escHtml(o.id)}')" title="Go to ${escHtml(o.title)}"` : 'disabled title="No longer on this canvas"'}>${escHtml(String((live && live.title) || o.title || o.id).slice(0, 40))}</button>`;
+    };
+    const read = Array.isArray(m.objectsRead) ? m.objectsRead : [];
+    const changed = Array.isArray(m.objectsChanged) ? m.objectsChanged : [];
+    if (!read.length && !changed.length) return '';
+    return `<div class="ai-objs">${read.length ? `<span class="ai-objs-lbl">Read</span>${read.map(chip).join('')}` : ''}${changed.length ? `<span class="ai-objs-lbl">Changed</span>${changed.map(chip).join('')}` : ''}</div>`;
+  }
+
+  function chatMemoriesHtml(m) {
+    const local = Array.isArray(m.memories) ? m.memories : [];
+    const agent = m.agentMemory && Number(m.agentMemory.count) > 0 ? Number(m.agentMemory.count) : 0;
+    const n = local.length + agent;
+    if (!n) return '';
+    return `<details class="ai-mem"><summary>${svgIcon('memory', 12)}Used ${n} memor${n === 1 ? 'y' : 'ies'}</summary>${local.map((x) => `<div class="ai-mem-row">${escHtml(x.text)}<span>${escHtml(x.storeName || '')}</span></div>`).join('')}${agent ? `<div class="ai-mem-row">${agent} from the agent's own memory${m.agentMemory.notes ? ` and ${Number(m.agentMemory.notes)} note${Number(m.agentMemory.notes) === 1 ? '' : 's'}` : ''}<span>Assimilis memory</span></div>` : ''}</details>`;
+  }
+
+  function chatDecisionsHtml(m) {
+    if (!Array.isArray(m.decisions) || !m.decisions.length) return '';
+    const word = { once: 'You allowed once', session: 'You allowed for this chat', always: 'You always allow', deny: 'You said no to' };
+    return m.decisions.map((d) => d.kind === 'clarify'
+      ? `<div class="ai-decision">${svgIcon('check', 12)}You answered: <strong>${escHtml(d.answer)}</strong></div>`
+      : `<div class="ai-decision${d.choice === 'deny' ? ' no' : ''}">${svgIcon(d.choice === 'deny' ? 'close' : 'check', 12)}${escHtml(word[d.choice] || d.choice)}: <code>${escHtml(String(d.what || '').slice(0, 160))}</code></div>`).join('');
+  }
+
+  function chatApprovalHtml(aiObj) {
+    const ap = aiObj.pendingApproval;
+    if (!ap) return '';
+    const cmd = ap.command || ap.description || ap.tool_name || JSON.stringify(ap);
+    const why = ap.description && ap.command && ap.description !== ap.command ? ap.description : '';
+    const more = Number(ap.pending_count) > 1 ? `<span class="o-muted"> · ${Number(ap.pending_count) - 1} more waiting</span>` : '';
+    return `
+      <div class="ai-approval" role="group" aria-label="Approval needed">
+        <strong>${svgIcon('shield', 14)}The agent wants to run this${more}</strong>
+        ${why ? `<div class="ai-approval-why">${escHtml(why)}</div>` : ''}
+        <pre>${escHtml(cmd)}</pre>
+        <div class="row">
+          <button class="o-btn go" onclick="AssimilisWorld.approveAi('${aiObj.id}','once')">Allow once</button>
+          <button class="o-btn" onclick="AssimilisWorld.approveAi('${aiObj.id}','session')" title="Allow commands like this for the rest of this chat">Allow for this chat</button>
+          <button class="o-btn danger" onclick="AssimilisWorld.approveAi('${aiObj.id}','deny')">Deny</button>
+        </div>
+      </div>`;
+  }
+
+  function chatClarifyHtml(aiObj) {
+    const c = aiObj.pendingClarify;
+    if (!c) return '';
+    const q = c.question || c.description || '';
+    const choices = Array.isArray(c.choices_offered) ? c.choices_offered : (Array.isArray(c.choices) ? c.choices : []);
+    return `
+      <div class="ai-clarify" role="group" aria-label="The agent asks you">
+        <strong>${svgIcon('spark', 14)}${escHtml(q || 'The agent needs an answer')}</strong>
+        ${choices.length ? `<div class="ai-clarify-choices">${choices.map((ch, i) => `<button type="button" class="ai-clarify-choice" onclick="AssimilisWorld.answerClarify('${aiObj.id}', ${i})"><span>${i + 1}</span>${escHtml(ch)}</button>`).join('')}</div>` : ''}
+        <form class="ai-clarify-other" onsubmit="event.preventDefault();AssimilisWorld.answerClarify('${aiObj.id}', this.elements[0].value)">
+          <input type="text" placeholder="${choices.length ? 'Or type another answer' : 'Type your answer'}" aria-label="Your answer">
+          <button type="submit" class="o-btn go">Answer</button>
+        </form>
+      </div>`;
+  }
+  // ---- end World chat renderers ----
 
   // ==========================================================================
   // 8. DOM Rendering — 60fps Compositor, History Snapshots, and Object Windows
@@ -4031,6 +4503,11 @@
     if (!text) return;
     const input = document.getElementById('cmdInput');
     const conv0 = activeConversation(false);
+    if (conv0 && conv0.pendingClarify && !stagedFiles.length) {   // the agent asked something: this is the answer
+      if (input) { input.value = ''; autosizeCommand(); }
+      if (await answerAiClarify(conv0.id, text)) flashCommandHint('Answer sent');
+      return;
+    }
     if (conv0 && conv0.busy) {             // typing during an answer steers it
       if (input) { input.value = ''; autosizeCommand(); }
       await steerConversation(conv0, text);
@@ -4115,6 +4592,7 @@
         <strong>Ask anything, or tell the canvas what to do.</strong>
         <span>"open UWI" · "show my memory" · "new table called Stock" · "route refund emails to support"</span>
       </div>`;
+    renderChatDiagrams(log);
     log.scrollTop = log.scrollHeight;
   }
 
@@ -7341,7 +7819,17 @@
     return sharedAudioCtx;
   }
 
+  // A real file (dropped from the chat) plays in a normal player; otherwise the synth shows.
+  function mediaFileBodyHtml(obj, kind, url) {
+    const src = resolveMediaUrl(url);
+    const player = kind === 'video'
+      ? `<video src="${escHtml(src)}" controls playsinline preload="metadata"></video>`
+      : `<audio src="${escHtml(src)}" controls preload="metadata"></audio>`;
+    return `<div class="media-file-shell media-file-${kind}">${player}<div class="o-muted media-file-name">${escHtml(obj.title || '')} · <a href="${escHtml(src)}" target="_blank" rel="noopener">Open</a></div></div>`;
+  }
+
   function buildAudioBodyHtml(obj) {
+    if (obj.audioUrl) return mediaFileBodyHtml(obj, 'audio', obj.audioUrl);
     return `
       <div class="media-audio-shell" id="audio-shell-${obj.id}">
         <canvas class="audio-waveform-canvas" id="audio-cv-${obj.id}"></canvas>
@@ -7492,6 +7980,7 @@
 
   // ---- 8.12 Video Controller ----
   function buildVideoBodyHtml(obj) {
+    if (obj.videoUrl) return mediaFileBodyHtml(obj, 'video', obj.videoUrl);
     return `
       <div class="media-video-shell" id="video-shell-${obj.id}">
         <canvas class="video-canvas-stage" id="video-cv-${obj.id}"></canvas>
@@ -8622,45 +9111,32 @@
       const html = [];
       aiObj.messages.forEach((m, idx) => {
         if (m.role === 'user') {
-          html.push(`<div class="ai-msg user${m.steer ? ' steer' : ''}">${escHtml(m.content)}</div>`);
+          html.push(`<div class="ai-msg user${m.steer ? ' steer' : ''}${m.clarify ? ' clarify' : ''}">${escHtml(m.content)}</div>`);
         } else {
-          if (Array.isArray(m.tools) && m.tools.length) {
-            m.tools.forEach((t) => {
-              html.push(`<div class="ai-tool">${t.done ? '✓' : '⚙'} tool: ${escHtml(t.name)}</div>`);
-            });
-          }
+          const ctx = { objId: aiObj.id, msgIdx: idx, sessionId: aiObj.sessionId || '', n: 0 };
           const body = m.content
-            ? renderSimpleMarkdown(m.content)
+            ? renderChatMarkdown(m.content, ctx)
             : (m.streaming ? '<span class="ai-thinking"><img src="brand/assimilis-logo-thinking.svg" width="22" height="22" alt=""><span class="o-muted">Thinking…</span></span>' : '<span class="o-muted">(no text)</span>');
           html.push(`
             <div class="ai-msg assistant ${m.error ? 'error' : ''} ${m.streaming ? 'ai-typing' : ''}">
               ${m.reasoning ? `<details class="ai-reason"${m.streaming && !m.content ? ' open' : ''}><summary>${svgIcon('spark', 12)}${m.streaming && !m.content ? 'Thinking…' : 'Thinking'}</summary><div class="ai-reason-text">${escHtml(m.reasoning)}</div></details>` : ''}
-              ${Array.isArray(m.memories) && m.memories.length ? `<details class="ai-mem"><summary>${svgIcon('memory', 12)}Used ${m.memories.length} memor${m.memories.length === 1 ? 'y' : 'ies'}</summary>${m.memories.map((x) => `<div class="ai-mem-row">${escHtml(x.text)}<span>${escHtml(x.storeName || '')}</span></div>`).join('')}</details>` : ''}
+              ${chatMemoriesHtml(m)}
+              ${chatStepsHtml(m)}
               ${body}
+              ${chatObjectsHtml(m)}
+              ${chatDecisionsHtml(m)}
               ${!m.streaming && m.content ? `
                 <div class="meta">
-                  <button onclick="AssimilisWorld.spawnNoteFromAi('${aiObj.id}', ${idx})" title="Create a connected Note Object with this reply">Spawn Note</button>
+                  <button onclick="AssimilisWorld.copyChatMessage('${aiObj.id}', ${idx})" title="Copy this reply">Copy</button>
+                  <button onclick="AssimilisWorld.spawnNoteFromAi('${aiObj.id}', ${idx})" title="Put this reply on the canvas as a Note">On canvas as a note</button>
                 </div>
               ` : ''}
             </div>
           `);
         }
       });
-      if (aiObj.pendingApproval) {
-        const ap = aiObj.pendingApproval;
-        const cmd = ap.command || ap.description || ap.tool_name || JSON.stringify(ap);
-        html.push(`
-          <div class="ai-approval">
-            <strong>Tool Approval Requested</strong>
-            <pre>${escHtml(cmd)}</pre>
-            <div class="row">
-              <button class="o-btn go" onclick="AssimilisWorld.approveAi('${aiObj.id}','once')">Allow Once</button>
-              <button class="o-btn" onclick="AssimilisWorld.approveAi('${aiObj.id}','session')">Allow Session</button>
-              <button class="o-btn" onclick="AssimilisWorld.approveAi('${aiObj.id}','deny')">Deny</button>
-            </div>
-          </div>
-        `);
-      }
+      html.push(chatClarifyHtml(aiObj));
+      html.push(chatApprovalHtml(aiObj));
       return html.join('');
     }
   }
@@ -8691,6 +9167,7 @@
     const logEl = document.getElementById('ai-log-' + aiObj.id);
     if (!logEl) return;
     logEl.innerHTML = aiLogHtml(aiObj, false);
+    renderChatDiagrams(logEl);
     logEl.scrollTop = logEl.scrollHeight;
 
     // Update Send/Stop button in composer
@@ -11223,6 +11700,58 @@
     sendAi(objId, text) { return sendAiBrainMessage(objId, text); },
     stopAi(objId) { return stopAiBrainStream(objId); },
     approveAi(objId, choice) { return respondAiBrainApproval(objId, choice); },
+    answerClarify(objId, answer) { return answerAiClarify(objId, answer); },
+    copyChatOutput(key) {
+      const out = chatOutputs.get(key);
+      const txt = out ? (out.code != null ? out.code : (out.url || '')) : '';
+      if (!txt) { toast('Nothing to copy'); return; }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => toast('Copied')).catch(() => toast('Failed to copy'));
+    },
+    copyChatMessage(objId, msgIdx) {
+      const o = getObject(objId);
+      const m = o && Array.isArray(o.messages) ? o.messages[msgIdx] : null;
+      if (!m || !m.content) return;
+      const txt = String(m.content).replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '').trim();
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => toast('Copied')).catch(() => toast('Failed to copy'));
+    },
+    // "On canvas": a chat output becomes a real object (image, audio, video, code, table, diagram, file).
+    dropChatOutput(key) {
+      const out = chatOutputs.get(key);
+      if (!out) { toast('That output is no longer available. Scroll to it and try again.'); return null; }
+      const owner = getObject(String(key).split(':')[0]);
+      const from = owner && owner.title ? ' from ' + owner.title : '';
+      let made = null;
+      if (out.kind === 'image') {
+        made = this.spawnObject('image', undefined, undefined, { title: String(out.name || 'Image').slice(0, 80), imageUrl: out.url, src: out.url, prompt: String(out.name || '') });
+        updateImageDom(made);
+      } else if (out.kind === 'audio') {
+        made = this.spawnObject('audio', undefined, undefined, { title: String(out.name || 'Audio').slice(0, 80), audioUrl: out.url, prompt: String(out.name || '') });
+      } else if (out.kind === 'video') {
+        made = this.spawnObject('video', undefined, undefined, { title: String(out.name || 'Video').slice(0, 80), videoUrl: out.url, motionPrompt: String(out.name || '') });
+      } else if (out.kind === 'code') {
+        const raw = String(out.lang || '').toLowerCase();
+        const lang = CODE_LANG_ALIASES[raw] || raw;
+        const known = Boolean(lang && ASCI_LANGUAGES[lang] && lang !== 'custom');
+        made = this.spawnObject('code', undefined, undefined, { title: 'Code' + from, language: known ? lang : 'custom', customLanguage: known ? '' : (raw || 'text'), code: out.code });
+      } else if (out.kind === 'table') {
+        const width = Math.max(1, (out.headers || []).length);
+        made = this.spawnObject('table', undefined, undefined, {
+          title: 'Table' + from,
+          headers: (out.headers || []).map((h) => String(h).slice(0, 200)),
+          rows: (out.rows || []).slice(0, 500).map((r) => Array.from({ length: width }, (_, i) => String(r[i] == null ? '' : r[i]).slice(0, 2000)))
+        });
+      } else if (out.kind === 'diagram') {
+        const svg = mermaidSvgCache.get(out.code);
+        const content = svg
+          ? `<p><img alt="Diagram" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}" style="max-width:100%"></p><pre>${escHtml(out.code)}</pre>`
+          : `<pre>${escHtml(out.code)}</pre>`;
+        made = this.spawnObject('note', undefined, undefined, { title: 'Diagram' + from, pageTitle: 'Diagram', content });
+      } else {
+        made = this.spawnObject('note', undefined, undefined, { title: String(out.name || 'File').slice(0, 80), pageTitle: 'File', content: `<p><a href="${escHtml(out.url)}" target="_blank" rel="noopener">${escHtml(out.name || 'Open the file')}</a></p>` });
+      }
+      if (made) { flyToObject(made.id); toast(`Put "${made.title}" on the canvas`); saveWorld(); }
+      return made;
+    },
     async newAiSession(objId) {
       const obj = getObject(objId);
       if (!obj) return;

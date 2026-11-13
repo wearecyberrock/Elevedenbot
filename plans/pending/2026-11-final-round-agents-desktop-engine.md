@@ -241,3 +241,51 @@ Sources (read access, licences checked):
 * **When the World passes the retirement checklist above,** delete the old front-end files: `index.html` and the old
   chat, sessions, panels, settings and boot scripts. Their tests move to World equivalents. Point `/assimilis/` at the
   World. Keep the deleted files only in git history as the rollback.
+
+## Status update: World chat port, part 1 (2026-11-13)
+
+The World chat now has its own renderers in `assimilis-notes.js` ("7Z. World chat renderers"). They read the same
+`/api/chat/stream` events as the old front end. Nothing is embedded.
+* **Markdown:**
+  * headings, lists and task lists, quotes, links (http(s)/mailto only) and tables;
+  * KaTeX maths;
+  * fenced code with Copy, diff colouring, `csv` as a table;
+  * a code block still being streamed shows as code.
+* **Mermaid** uses the same pinned CDN build and SRI hash as the old UI, with `securityLevel: 'strict'`.
+  * The SVG is cached by source, so streaming does not redraw it on every token.
+* **Media:**
+  * `MEDIA:` tokens and markdown images go through `/api/media` with the session id, so the server allow-list
+    decides;
+  * images, audio and video play inline;
+  * other files get Download;
+  * remote images are never fetched on render (CSP and anti-beacon), only "Open image".
+* **On canvas:** every output becomes an object:
+  * image → Image;
+  * audio or video → Audio or Video, which now play a real file;
+  * code → ASCI (language mapped);
+  * table or csv → Table;
+  * diagram → Note with the SVG;
+  * file → Note with a link.
+* **Agent parts of a reply:**
+  * a live tool timeline: friendly names, the argument, duration, failures, and the result snippet on click;
+  * memories used (World recall plus the server's `memory` event);
+  * objects read (wired context) and changed (mutation targets and new objects), each a chip that jumps to it;
+  * the owner's decisions (what was allowed, what was answered).
+* **Questions and approvals:**
+  * clarify questions (`clarify` event) show numbered buttons and an "other" answer, posted to
+    `/api/clarify/respond`;
+  * typing in the prompt bar answers a pending question;
+  * approval cards show the reason and how many more are waiting: Allow once, Allow for this chat, Deny.
+* **Tests:** `webui/tests/test_object_world_chat_renderers.py` runs the renderer in node with real inputs (XSS,
+  tables, code, media, remote images, streaming).
+* **Browser check:** with Playwright, Mermaid drew, KaTeX rendered and a table dropped onto the canvas, with no
+  page errors, at desktop and phone widths.
+
+**Not done yet (next):**
+1. **The WhatsApp approval state in the chat.**
+   * The owner line's standing window lives in memory in `controlplane/wahgwan_link.py`.
+   * It needs a small authenticated read endpoint before the World can show it.
+2. **Rich outputs placed between tool steps,** as the old UI does. Today the timeline sits above the answer.
+3. **Mermaid theme on a light/dark switch.** The theme is fixed when Mermaid loads, so diagrams keep it until the
+   page reloads.
+4. **Then:** system views, settings, and the retirement checklist (see above).
