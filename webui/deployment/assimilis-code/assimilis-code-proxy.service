@@ -1,0 +1,14 @@
+[Unit]
+Description=Assimilis Code front proxy (starts OpenCode on first use, stops it when idle)
+Requires=assimilis-code.service
+After=assimilis-code.service
+Requires=assimilis-code.socket
+After=assimilis-code.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=20min 127.0.0.1:7459
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost

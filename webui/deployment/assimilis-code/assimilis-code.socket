@@ -1,0 +1,10 @@
+[Unit]
+Description=Assimilis Code (OpenCode) front socket, so the coding agent starts only when it is opened
+
+[Socket]
+ListenStream=127.0.0.1:7458
+Accept=no
+Service=assimilis-code-proxy.service
+
+[Install]
+WantedBy=sockets.target

@@ -4998,15 +4998,17 @@
     'agent-reach': { name: 'Agent Reach', tagline: 'Reads the web for your agent', glyph: 'radar', color: '#9d8ec7',
                     does: ['GitHub, YouTube, Reddit, X', 'Bilibili and V2EX', 'Jobs and stocks'], url: '../?tool=agent-reach', embed: '../?tool=agent-reach' },
     opendesign:   { name: 'Assimilis Design', tagline: 'Design workspace for agents', glyph: 'brush', color: '#b98aa2',
-                    does: ['Briefs', 'Design systems', 'Templates', 'Runs your local agent CLIs'], url: '/design', embed: null }
+                    does: ['Briefs', 'Design systems', 'Templates', 'Runs your local agent CLIs'], url: '/design', embed: null },
+    opencode:     { name: 'Assimilis Code', tagline: 'Coding agent (OpenCode)', glyph: 'code', color: '#7fb8a4',
+                    does: ['Code sessions on your projects', 'Diffs before edits', 'Shell commands ask first'], url: 'https://code.elevedenbot.tech/', embed: null }
   };
-  const APP_ORDER = ['wahgwan', 'hes', 'uwi', 'carmic', 'chappa', 'quantgent', 'agent-reach', 'opendesign'];
+  const APP_ORDER = ['wahgwan', 'hes', 'uwi', 'carmic', 'chappa', 'quantgent', 'agent-reach', 'opendesign', 'opencode'];
   // Words for the prompt bar: "open quantgent", "show the system".
   const APP_WORDS = [
     [/^(wha ?gwan|whatsapp|business whatsapp|inbox|messages|communication|comms)$/, 'wahgwan'], [/^(hes|human efficiency( system)?|my stats|quests)$/, 'hes'],
     [/^(uwi|uwi academic|academics?|school|courses|study desk)$/, 'uwi'], [/^(carmic|carmic studio|studio)$/, 'carmic'],
     [/^(chappa|security|osint|sekki)$/, 'chappa'], [/^(quantgent|trading|trading desk|deriv)$/, 'quantgent'],
-    [/^(agent reach|reach|web reader)$/, 'agent-reach'], [/^(design|assimilis design|open ?design)$/, 'opendesign'],
+    [/^(agent reach|reach|web reader)$/, 'agent-reach'], [/^(design|assimilis design|open ?design)$/, 'opendesign'], [/^(code|coding|assimilis code|open ?code)$/, 'opencode'],
     [/^(memory|assimilis memory|system|system view|system map|live map|the system|galaxy)$/, 'sysmap'],
     [/^(tools|all tools|the tools|my tools|apps)$/, 'all']
   ];

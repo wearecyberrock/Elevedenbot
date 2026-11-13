@@ -80,3 +80,21 @@ Sources (read access, licences checked):
 * Client bots keep their own approval rules.
 * Only the owner's private, verified WhatsApp line gets the new policy.
 * Real-money trading keeps its own gates (`organelle/quantgent`).
+
+## Status (2026-11-13)
+
+1. **WhatsApp approvals: done** (commit 1d75f0b3, on main).
+   * Work runs without approval and with no terminal.
+   * Commands ask once, then a 30-minute standing window; "stop" ends it.
+   * Live after the accounts/link service restarts on the VPS.
+2. **Agent objects: in progress.**
+   * **Assimilis Code (OpenCode 2.3.0)** is an Object World app, set up with
+     `webui/deployment/assimilis-code/`: socket-activated, owner gate, at `code.elevedenbot.tech`.
+     * Edits and shell commands ask first.
+     * Owner steps on the server: DNS, the certificate, `install.sh`, then connecting a model in OpenCode.
+   * **Assimilis Design** is already live at `/design` on the pinned upstream OpenDesign 0.25.1.
+     * The owner's fork is 0.27.2 and still has the ACP `resource_link` bug that `patch-acp-resources.py` fixes.
+     * Upgrading needs a 0.27.2 build on the server, so the patch's two SHA-256 pins can be re-recorded after review.
+       Do not loosen the hash check.
+3. **Desktop companion, 4. engine tools, 5. stress tests, 6. web UI retirement:** next, in that order.
+   * The stress tests need the live VPS: real models, WhatsApp and the owner's accounts.

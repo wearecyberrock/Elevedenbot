@@ -10,7 +10,7 @@ const PRECACHE_ASSETS = [
   'assimilis-notes.css',
   'assimilis-notes.css?v=0.30.0-c4',
   'assimilis-notes.js',
-  'assimilis-notes.js?v=0.30.0-c4',
+  'assimilis-notes.js?v=0.30.0-c5',
   'favicon.svg',
   'brand/assimilis-icon-64.png',
   'brand/assimilis-mascot-animated.svg',
