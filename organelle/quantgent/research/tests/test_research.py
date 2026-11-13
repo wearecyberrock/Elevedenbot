@@ -352,3 +352,21 @@ class BotStrategyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GoldSetupTests(unittest.TestCase):
+    def test_setups_decide_without_look_ahead(self):
+        import gold_setups as gs
+        cs = hs.read_csv(Path(__file__).resolve().parents[1] / "data" / "frxXAUUSD_3600.csv.gz")[:1500]
+        for name in ("trend_pullback", "squeeze_breakout", "london_breakout", "rsi2_trend"):
+            full = {t["i"]: t["side"] for t in gs.setups(cs, name, 3600)}
+            part = {t["i"]: t["side"] for t in gs.setups(cs[:1200], name, 3600)}
+            self.assertEqual({i: s for i, s in full.items() if i < 1199}, {i: s for i, s in part.items() if i < 1199}, name)
+
+    def test_recorded_result_is_what_the_report_says(self):
+        import json
+        rows = json.loads((Path(__file__).resolve().parents[1] / "reports" / "gold_setups.json").read_text())
+        lb = next(r for r in rows if r["setup"] == "london_breakout")
+        self.assertGreater(lb["oos"]["expectancy_ci"][0], 0)
+        self.assertTrue(all(x > 0 for x in lb["fold_r"]))
+        self.assertFalse(lb["passed"])                 # strict multiple-testing gate not yet passed: a candidate

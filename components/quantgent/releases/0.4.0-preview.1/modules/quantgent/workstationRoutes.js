@@ -243,6 +243,32 @@ function registerWorkstation(app, ctx) {
       const type = String(req.body.type),
         duration = Number(req.body.duration),
         stake = Number(req.body.stake);
+      if (engine.contract === "multiplier") {
+        // Gold and other candle markets: an Up/Down Multiplier. The stake field is the money at risk at the
+        // stop-loss; the stop sits 1.5 ATR away and the take-profit at 2R (or the R:R asked for).
+        if (!["MULTUP", "MULTDOWN"].includes(type)) throw new Error("Choose Up or Down.");
+        const gateM = await engine.availableBudget();
+        if (!gateM.allowed) throw new Error(gateM.reason);
+        const risk = Math.min(stake, gateM.stake);
+        if (!Number.isFinite(risk) || risk < 0.1) throw new Error("Risk must be at least 0.10 and within your current budget (" + gateM.stake + ").");
+        const atr = require("./structure").atr(engine.candles.map(require("./structure").norm)).at(-1);
+        if (!(atr > 0)) throw new Error("Not enough candles to place a stop yet.");
+        const rr = Math.min(5, Math.max(1, Number(req.body.rr) || 2));
+        const signal = { type, stopDistance: 1.5 * atr, rr, reason: "User-confirmed order ticket (stop 1.5 ATR, target " + rr + "R)" };
+        const entryPx = engine.lastPrice || engine.forming?.close || engine.candles.at(-1)?.close;
+        let order = engine.multiplierOrder(signal, risk, engine.stats.balance, entryPx);
+        if (order.skip) throw new Error(order.skip);
+        let proposal = await engine.quoteMultiplier(signal, order);
+        if (!proposal) { order = engine.multiplierOrder(signal, risk, engine.stats.balance, entryPx); if (order.skip) throw new Error(order.skip); proposal = await engine.quoteMultiplier(signal, order); }
+        if (!proposal) throw new Error("The broker refused the multiplier values.");
+        for (const [id, q] of quotes) if (q.expiresAt < Date.now() || q.email === u.email) quotes.delete(id);
+        const id = randomBytes(20).toString("hex"), expiresAt = Date.now() + 20000;
+        proposal.validUntil = expiresAt;
+        quotes.set(id, { email: u.email, entry, proposal, signal, stake: risk, expiresAt, multiplier: true });
+        return res.json({ quoteId: id, expiresAt, symbol, type, contract: "multiplier", stake: proposal.ask, multiplier: order.multiplier,
+          stopLoss: proposal.stopLoss, takeProfit: proposal.takeProfit, stopOut: proposal.stopOut, commission: proposal.commission,
+          account: engine.account.loginid, isVirtual: engine.account.isVirtual, currency: engine.account.currency });
+      }
       if (
         !["CALL", "PUT"].includes(type) ||
         !Number.isInteger(duration) ||
@@ -335,7 +361,7 @@ function registerWorkstation(app, ctx) {
       )
         throw new Error("Confirm the exact live account ID before purchase.");
       const gate = q.entry.engine.risk.allows(q.entry.engine.stats.balance);
-      if (!gate.allowed || q.proposal.ask > gate.stake + 1e-9)
+      if (!gate.allowed || (q.multiplier ? (q.proposal.stopLoss?.amount ?? Infinity) > gate.stake + 0.01 : q.proposal.ask > gate.stake + 1e-9))
         throw new Error(
           gate.reason || "Risk budget changed. Request a new quote.",
         );

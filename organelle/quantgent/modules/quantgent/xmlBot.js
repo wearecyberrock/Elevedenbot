@@ -267,12 +267,29 @@ class XmlBot {
 }
 
 /** Strategy objects for the engine: one instance per session (bots keep their own state). */
+function replayStats() {
+  try {
+    const d = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'research', 'reports', 'bots_replay.json'), 'utf8'));
+    return Object.fromEntries(d.rows.map(r => [r.id, r]));
+  } catch { return {}; }
+}
+// A bot is retired (cut) when the replay shows, on BOTH indices, that it loses clearly more than the house
+// edge: the 95% upper bound of its average profit per $1 is below -0.03 (Rise/Fall's house edge is about -0.024).
+const CUT = -0.03;
 function strategies(dir = LIB) {
-  const out = {};
+  const out = {}, replay = replayStats();
   for (const m of loadManifest(dir)) {
     if (!m.runnable || !m.id) continue;
+    const r = replay[m.id], sides = r ? ['R_10', 'R_25'].map(k => r[k]).filter(x => x && x.n >= 30) : [];
+    const ev = sides.length ? sides.reduce((a, x) => a + x.ev, 0) / sides.length : null;
+    // Also cut every bot that buys Digit Matches: that contract keeps 10.7% of each stake by design.
+    const retired = (sides.length === 2 && sides.every(x => x.ci[1] < CUT)) || m.contracts.includes('DIGITMATCH');
+    const digits = m.contracts.every(c => /^DIGIT/.test(c));
     out[m.id] = {
-      name: 'Bot · ' + m.name, xmlBot: true, tickOnly: true, warmup: 30, source: m.file, recovery: m.recovery,
+      name: 'Bot · ' + m.name + (ev === null ? ' · not enough replay trades' : ' · replay ' + (ev >= 0 ? '+' : '') + (ev * 100).toFixed(1) + '% per $1'),
+      xmlBot: true, tickOnly: true, warmup: 30, source: m.file, recovery: m.recovery, retired,
+      group: retired ? '9 Retired: loses more than the house edge (cut)' : digits ? '5 Synthetic · digit bots (random market, negative odds)' : '4 Synthetic · Rise/Fall bots (random market, negative odds)',
+      replay: r ? { R_10: r.R_10, R_25: r.R_25, ev } : null, sortKey: ev ?? -1,
       blurb: 'The bot\'s own logic from ' + m.repo + ' (' + m.file + '), run safely by Quantgent. Its stake and ' + m.recovery +
         ' recovery are ignored: stakes come from the risk engine. Contracts: ' + m.contracts.join(', ') + '. No validated edge.',
       duration: 5, durationUnit: 't',

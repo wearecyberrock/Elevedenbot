@@ -78,12 +78,40 @@ STRATEGIES.zone_bounce = {
   }
 };
 
+// London breakout (research/gold_setups.py): the first gold setup positive in every out-of-sample fold
+// (+0.32R a trade, 95% range +0.05..+0.60, 68 trades, positive at 2x costs). It misses only the strict
+// multiple-testing gate, so it is a CANDIDATE that the demo run must confirm.
+STRATEGIES.london_breakout = {
+  name: 'Gold London Breakout (H1) · candidate',
+  blurb: 'Asian range = 00:00-06:59 UTC. Between 07:00 and 10:59 UTC the first H1 close outside it is traded in that direction: stop at the range middle, target 1.5x the range, closed by 20:00 UTC. Research: positive in all 6 out-of-sample folds, not yet past the strict multiple-testing gate.',
+  candleOnly: true, granularity: 3600, warmup: 30, research: 'candidate',
+  candleSignal(candles) {
+    const last = candles.at(-1), t = new Date(last.time * 1000), h = t.getUTCHours();
+    if (h < 7 || h > 10) return null;
+    const day = Math.floor(last.time / 86400), today = candles.filter(c => Math.floor(c.time / 86400) === day);
+    const asian = today.filter(c => new Date(c.time * 1000).getUTCHours() < 7);
+    if (asian.length < 5) return null;
+    const hi = Math.max(...asian.map(c => c.high)), lo = Math.min(...asian.map(c => c.low)), mid = (hi + lo) / 2;
+    const session = today.filter(c => { const x = new Date(c.time * 1000).getUTCHours(); return x >= 7 && c.time < last.time; });
+    if (session.some(c => c.close > hi || c.close < lo)) return null;            // only the first breakout of the day
+    const holdBars = Math.max(1, 20 - h), range = hi - lo;
+    if (last.close > hi) return { type: 'MULTUP', stopDistance: last.close - mid, rr: 1.5 * range / (last.close - mid), holdBars, reason: 'London breakout above the Asian range ' + lo.toFixed(2) + '-' + hi.toFixed(2) };
+    if (last.close < lo) return { type: 'MULTDOWN', stopDistance: mid - last.close, rr: 1.5 * range / (mid - last.close), holdBars, reason: 'London breakout below the Asian range ' + lo.toFixed(2) + '-' + hi.toFixed(2) };
+    return null;
+  }
+};
+STRATEGIES.zone_bounce.research = 'rejected';
+STRATEGIES.london_breakout.group = '1 Gold · research candidate (pattern found, demo to confirm)';
+for (const id of ['zone_bounce', 'trend_follow', 'mean_reversion', 'donchian_breakout']) STRATEGIES[id].group = '2 Quantgent strategies (no edge found yet)';
+STRATEGIES.digit_differ.group = '5 Synthetic · digit bots (random market, negative odds)';
+
 const { RULES } = require('./botRules');
 for (const [key, r] of Object.entries(RULES)) {
   STRATEGIES['bot_' + key] = {
     name: 'Bot rule · ' + r.title, botRule: key, tickOnly: !!r.tickOnly,
     blurb: 'Entry rule rewritten from the Deriv bot repositories (stake and martingale recovery removed). Backtest: no edge on Volatility 10/25 Rise/Fall (research/reports/SYNTHETIC_REPORT.md).',
     warmup: Math.max(r.warmup, 10), duration: r.duration, durationUnit: 't',
+    group: '3 Rewritten bot rules (no edge found)',
     signal(prices, ctx = {}) {
       if (prices.length < this.warmup) return null;
       const side = r.rule(prices, ctx);
@@ -96,7 +124,7 @@ for (const [key, r] of Object.entries(RULES)) {
 Object.assign(STRATEGIES, require('./xmlBot').strategies());
 
 function listStrategies() {
-  return Object.entries(STRATEGIES).map(([id, s]) => ({ id, name: s.name, blurb: s.blurb, warmup: s.warmup, demoOnly: !!s.demoOnly,
-    duration: s.duration, durationUnit: s.durationUnit, kind: s.xmlBot ? 'bot' : s.botRule ? 'rule' : 'core', source: s.source || null, modes: s.candleOnly ? ['multiplier'] : s.tickOnly ? ['risefall'] : ['risefall', 'multiplier'] }));
+  return Object.entries(STRATEGIES).sort(([, a], [, b]) => (a.group || '').localeCompare(b.group || '') || (b.sortKey ?? 0) - (a.sortKey ?? 0)).map(([id, s]) => ({ id, name: s.name, blurb: s.blurb, warmup: s.warmup, demoOnly: !!s.demoOnly,
+    duration: s.duration, durationUnit: s.durationUnit, kind: s.xmlBot ? 'bot' : s.botRule ? 'rule' : 'core', group: s.group || null, research: s.research || null, retired: !!s.retired, replay: s.replay || null, source: s.source || null, modes: s.candleOnly ? ['multiplier'] : s.tickOnly ? ['risefall'] : ['risefall', 'multiplier'] }));
 }
 module.exports = { STRATEGIES, listStrategies, sma, lastDigit };

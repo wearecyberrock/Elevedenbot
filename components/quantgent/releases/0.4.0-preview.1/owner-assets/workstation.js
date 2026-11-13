@@ -577,6 +577,7 @@
     if (t.insight) text("insightDecision", "Bot (" + t.strategy.name + "): " + t.insight.decision);
     if (t.insight?.structure && t.symbol === symbol) text("insightStructure", t.insight.structure);
     const p = t.position;
+    $("closePositionGo").hidden = !p;
     text(
       "insightPosition",
       p
@@ -872,6 +873,15 @@
   function syncBotControls() {
     const mode = marketMode(symbol);
     $("candleControls").hidden = mode !== "multiplier";
+    const dir = $("direction"), wantMult = mode === "multiplier";
+    if ((dir.options[0]?.value === "MULTUP") !== wantMult) {
+      dir.replaceChildren();
+      for (const [v, label] of wantMult ? [["MULTUP", "Up ↑ (Multiplier)"], ["MULTDOWN", "Down ↓ (Multiplier)"]] : [["CALL", "Rise ↑"], ["PUT", "Fall ↓"]]) {
+        const o = document.createElement("option"); o.value = v; o.textContent = label; dir.append(o);
+      }
+    }
+    $("duration").closest("label").hidden = wantMult;
+    text("stakeLabel", wantMult ? "Risk at stop-loss" : "Stake");
     text(
       "contractMode",
       mode === "multiplier"
@@ -882,21 +892,21 @@
     if (verdict) text("contractMode", $("contractMode").textContent + " Research: " + verdict);
     const keep = $("strategy").value;
     $("strategy").replaceChildren();
-    const groups = { core: "Quantgent strategies", rule: "Bot-repo entry rules (rewritten)", bot: "Bots from the repositories (their own logic)" };
-    for (const [kind, label] of Object.entries(groups)) {
-      const items = strategyList.filter((x) => (x.kind || "core") === kind && (x.modes || ["risefall"]).includes(mode));
-      if (!items.length) continue;
+    const fits = strategyList.filter((x) => (x.modes || ["risefall"]).includes(mode));
+    for (const label of [...new Set(fits.map((x) => x.group || "2 Quantgent strategies"))].sort()) {
+      const items = fits.filter((x) => (x.group || "2 Quantgent strategies") === label);
       const g = document.createElement("optgroup");
-      g.label = label + " · " + items.length;
+      g.label = label.replace(/^\d+ /, "") + " · " + items.length;
       for (const st of items) {
         const o = document.createElement("option");
         o.value = st.id;
         o.textContent = st.name;
+        o.disabled = !!st.retired;
         g.append(o);
       }
       $("strategy").append(g);
     }
-    const preferred = mode === "multiplier" ? "zone_bounce" : "trend_follow";
+    const preferred = mode === "multiplier" ? "london_breakout" : "trend_follow";
     $("strategy").value = [...$("strategy").options].some((o) => o.value === keep) ? keep : preferred;
     $("strategy").onchange?.();
   }
@@ -939,6 +949,16 @@
       });
       $("quotePreview").hidden = false;
       $("buyGo").disabled = false;
+      if (quote.contract === "multiplier") {
+        text("quoteDetails",
+          (quote.type === "MULTUP" ? "UP" : "DOWN") + " x" + quote.multiplier + " · stake " + quote.currency + " " + fmt(quote.stake) +
+          "\nStop-loss −" + fmt(quote.stopLoss?.amount) + " at " + fmt(quote.stopLoss?.price) +
+          " · Take-profit +" + fmt(quote.takeProfit?.amount) + " at " + fmt(quote.takeProfit?.price) +
+          "\nA gap through the stop can lose up to the stake (stop-out " + fmt(quote.stopOut?.price) + "). Commission " + fmt(quote.commission) +
+          "\nAccount " + quote.account + " · " + (quote.isVirtual ? "DEMO" : "REAL MONEY"));
+        text("quoteExpiry", "Expires " + new Date(quote.expiresAt).toLocaleTimeString() + ". Close it any time with Close position now.");
+        return;
+      }
       text(
         "quoteDetails",
         quote.type +
@@ -1019,6 +1039,18 @@
       text("orderError", e.message);
     } finally {
       $("autoStart").disabled = false;
+    }
+  };
+  $("closePositionGo").onclick = async () => {
+    $("closePositionGo").disabled = true;
+    try {
+      const r = await api("order/sell", {});
+      if (r.status) state(r.status);
+      toast("Close requested at the market. The result appears when Deriv settles it.");
+    } catch (e) {
+      error(e);
+    } finally {
+      $("closePositionGo").disabled = false;
     }
   };
   async function showReview(button, load) {

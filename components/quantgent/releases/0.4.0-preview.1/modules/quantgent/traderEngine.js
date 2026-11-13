@@ -23,6 +23,7 @@ class TraderEngine extends EventEmitter {
     if (this.contract === 'risefall' && this.strategy.candleOnly) throw new Error('This strategy needs candles and trades Multipliers');
     if (this.contract === 'multiplier' && this.strategy.tickOnly) throw new Error('This strategy needs ticks and only trades Rise/Fall on synthetic indices');
     if (![60, 300, 900, 1800, 3600, 14400, 86400].includes(granularity)) throw new Error('Unsupported candle timeframe');
+    if (this.strategy.granularity) granularity = this.strategy.granularity;   // e.g. the London breakout is H1 by design
     this.granularity = granularity; this.maxHoldBars = Math.max(1, Math.min(200, Math.floor(maxHoldBars)));
     this.maxExposurePct = Math.max(1, Math.min(20, maxExposurePct)); this.candles = []; this.forming = null; this.lastPrice = null;
     this.maxHistory = Math.max(200, Math.min(1000, maxHistory));
@@ -244,11 +245,11 @@ class TraderEngine extends EventEmitter {
     this.position = { type: signal.type, entry: prop.spot ?? entry, stopPrice: prop.stopLoss?.price ?? null, targetPrice: prop.takeProfit?.price ?? null,
       stopOutPrice: prop.stopOut?.price ?? null, stake: prop.ask, stopLoss: order.stopLoss, takeProfit: order.takeProfit, multiplier: order.multiplier, openedAt: Date.now(), reason: signal.reason };
     this.pendingTrade = { proposalId: prop.id, submittedAt: Date.now(), stake: prop.ask, symbol: this.symbol, type: signal.type, multiplier: order.multiplier,
-      stopLoss: order.stopLoss, takeProfit: order.takeProfit, maxHoldSeconds: this.maxHoldBars * this.granularity };
+      stopLoss: order.stopLoss, takeProfit: order.takeProfit, maxHoldSeconds: (signal.holdBars || this.maxHoldBars) * this.granularity };
     this.save();
     markSubmitted();
     this.log('buy', 'Buy ' + signal.type + ' x' + order.multiplier + ' stake ' + prop.ask.toFixed(2) + ', stop-loss ' + order.stopLoss.toFixed(2) + ', take-profit ' + order.takeProfit.toFixed(2) + ' — ' + signal.reason);
-    const result = await this.client.buyAndSettle({ proposalId: prop.id, maxPrice: prop.ask }, { sellAfterMs: this.maxHoldBars * this.granularity * 1000 });
+    const result = await this.client.buyAndSettle({ proposalId: prop.id, maxPrice: prop.ask }, { sellAfterMs: (signal.holdBars || this.maxHoldBars) * this.granularity * 1000 });
     if (!Number.isFinite(result?.profit)) throw new Error('Invalid settlement; verify the contract in the broker account.');
     this.position = null;
     this.settle(signal, prop.ask, result);
@@ -286,6 +287,16 @@ class TraderEngine extends EventEmitter {
       insight: this.insight || null, position: this.position || null,
       account: this.account ? { loginid: this.account.loginid, currency: this.account.currency, isVirtual: this.account.isVirtual, balance: round2(this.stats.balance) } : null,
       marketContext:this.context.snapshot(), stats: this.honestStats(), risk: this.risk.snapshot(), lastProposal: this.lastProposal, recentTrades: this.trades.slice(-15).reverse() };
+  }
+  /** Close the open contract at the market now (owner request). Closing risk is always allowed, demo or real. */
+  async sellOpen() {
+    const id = this.pendingTrade?.contractId;
+    if (!id) throw new Error('No open contract to close.');
+    if (typeof this.client.sell !== 'function') throw new Error('This broker connection cannot sell.');
+    this.log('sell', 'Closing contract ' + id + ' at the market (owner request).');
+    const r = await this.client.sell(id);
+    this.log('sell', 'Sell accepted' + (Number.isFinite(r?.soldFor) ? ' for ' + r.soldFor.toFixed(2) : '') + '; waiting for settlement.');
+    return r;
   }
   setKillSwitch(on) { this.risk.killSwitch = !!on; this.save(); if (on) void this.stop(); this.log('kill', on ? 'KILL SWITCH ON — no new entries; submitted contracts still settle.' : 'Kill switch off.'); this.emit('state', this.status()); }
   log(kind, msg) { this.emit('log', { kind, msg, at: Date.now() }); }

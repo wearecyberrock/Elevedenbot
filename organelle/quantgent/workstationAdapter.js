@@ -34,6 +34,7 @@ function createOwnerWorkstation({controller,credentials,stateDir,store,marketCli
  app.get('/api/quant/status',(_q,r)=>{const s=controller.status();r.json({running:!!s.trading?.running,starting:s.busy,status:s.trading,configured:s.configured,limits:s.limits});});
  app.get('/api/quant/events',(_q,r)=>r.json({events:controller.events()}));
  app.post('/api/quant/start',json,wrap(async(q,r)=>{if(locks.size)throw Error('Reconciliation is in progress');await controller.start({...q.body,mode:q.body.mode||controller.status().mode,executionMode:'auto',stake:q.body.stakeCap});r.json({status:controller.status().trading});}));
+ app.post('/api/quant/order/sell',json,wrap(async(_q,r)=>{const e=controller.entry()?.engine;if(!e)throw Error('No session is running.');r.json({ok:true,sell:await e.sellOpen(),status:controller.status().trading});}));
  app.post('/api/quant/stop',wrap(async(_q,r)=>{await controller.cancel();r.json({ok:true});}));
  app.post('/api/quant/kill',json,wrap(async(q,r)=>{if(q.body.on===false)await controller.clearKill();else await controller.kill();r.json({ok:true});}));
  app.post('/api/quant/connect-deriv',json,wrap(async(q,r)=>{if(Object.keys(q.body||{}).length)throw Error('Use the Deriv credential settings form to save a token. This endpoint only verifies saved credentials');await controller.verify();r.json({user:publicUser()});}));

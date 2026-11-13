@@ -324,6 +324,19 @@ At the owner's request Quantgent and the research layer are one system, and Quan
   * Stakes and martingale are ignored.
   * A replay on 24 h of R_10/R_25 ticks finds no bot with evidence of profit (best Holm p = 1.00 over 222 tests).
 
+### Done on 2026-11-13 (fifth round)
+
+* **Gold research:** four more setups were pre-registered and tested once (`research/gold_setups.py`).
+  * The London breakout (H1) is positive in all 6 out-of-sample folds (+0.32R, 95% range +0.05..+0.60, 68 trades).
+  * It passes every standard gate but not the Bonferroni gate, so it is a **candidate**: the lead gold bot.
+  * The demo run must confirm it.
+* **Execution:** the manual ticket trades gold Multipliers, and an open position can be closed at the market
+  (demo or real).
+* **Bots:**
+  * grouped and ranked by replay;
+  * retired when they lose clearly more than the house edge, and all Digit Matches bots retired;
+  * synthetic bots labelled as random-market, negative odds.
+
 ### Next
 
 1. Owner: demo credentials (PAT, App ID, demo account ID) through Quantgent Settings, for the 24-hour

@@ -57,6 +57,30 @@
   * `node tools/bots-replay.js` replays all of them on the recorded ticks (`research/reports/BOTS_REPLAY.md`):
     across 222 bot-and-index tests, none shows evidence of making money.
 
+### Also in this release: gold London breakout, buy and sell on every market, organised bots
+
+* **Gold London breakout (H1), the lead gold bot.** It is a research candidate:
+  * positive in all six out-of-sample folds: +0.32R a trade, 95% range +0.05 to +0.60R, 68 trades;
+  * still positive at double costs;
+  * it misses only the strict multiple-testing gate, so the demo run must confirm it
+    (`research/reports/GOLD_SETUPS.md`).
+* **Buy and sell.** The manual ticket buys gold Up/Down Multipliers, with:
+  * risk set at the stop-loss;
+  * a stop 1.5 ATR away;
+  * a 2R take-profit.
+
+  **Close position now** sells the open contract at the market, on demo or real. Closing is never blocked.
+* **Bots organised** into these groups:
+  * gold candidate;
+  * Quantgent strategies;
+  * rewritten rules;
+  * synthetic Rise/Fall bots;
+  * synthetic digit bots.
+
+  Each bot shows its replay result and is sorted by it. Bots that lose clearly more than the house edge, and every
+  Digit Matches bot (that contract keeps 10.7% of each stake), are retired and cannot start.
+* **Synthetic indices are random**, so no bot can have an edge there. The list says so, and ranks the bots that lose least.
+
 ### Switching the server to this release (owner, on the server)
 
 This is a new release directory: pulling `main` does not change the running service. As root on the VPS:

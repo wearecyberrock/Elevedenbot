@@ -172,7 +172,7 @@ test('engine candle mode: closed candles only, a Multiplier with stop-loss insid
   await e.stop();
 });
 
-test('service: gold starts on demo as Multipliers with the zone bounce; real accounts are refused on gold', async () => {
+test('service: gold starts on demo as Multipliers with the London breakout; real needs permission', async () => {
   const fs2 = require('node:fs'), os = require('node:os');
   const { EventEmitter } = require('node:events');
   const { createService } = require('../service');
@@ -184,11 +184,11 @@ test('service: gold starts on demo as Multipliers with the zone bounce; real acc
   const app = createService({ stateDir: fs2.mkdtempSync(path.join(os.tmpdir(), 'quant-gold-')), credentials: { DERIV_PAT: 'FIXTURE_PAT', DERIV_APP_ID: '123', DERIV_ACCOUNT_ID: 'demo-1' }, clientFactory });
   try {
     assert.equal(app.status().defaults.symbol, 'frxXAUUSD');
-    assert.equal(app.status().defaults.strategyId, 'zone_bounce');
+    assert.equal(app.status().defaults.strategyId, 'london_breakout');
     assert.ok(app.status().markets.some(m => m.id === 'frxXAUUSD' && m.mode === 'multiplier'));
     await app.start({ mode: 'demo', symbol: 'frxXAUUSD', granularity: 3600, maxHoldBars: 24, stake: 1, dailyLoss: 10 });
     const t = app.status().trading;
-    assert.deepEqual([t.symbol, t.contract, t.strategy.id, t.granularity, t.candles], ['frxXAUUSD', 'multiplier', 'zone_bounce', 3600, 70]);
+    assert.deepEqual([t.symbol, t.contract, t.strategy.id, t.granularity, t.candles], ['frxXAUUSD', 'multiplier', 'london_breakout', 3600, 70]);
     await app.stop();
     await assert.rejects(() => app.start({ mode: 'demo', symbol: 'frxXAUUSD', granularity: 61 }), /timeframe/);
     await assert.rejects(() => app.start({ mode: 'demo', symbol: 'NOT_A_MARKET' }), /Unsupported/);
@@ -254,4 +254,34 @@ test('bot interpreter runs a bot\'s own logic, ignores its stake, survives runaw
   assert.ok(manifest.filter(m => m.runnable).length > 100);
   assert.ok(manifest.filter(m => m.runnable).every(m => !/risky/.test(m.why)));
   assert.ok(manifest.some(m => /risky/.test(m.why) && !m.runnable));
+});
+
+test('London breakout: first close outside the Asian range in the London window, stop at the middle, held until 20:00 UTC', () => {
+  const { STRATEGIES } = require('../modules/quantgent/strategies');
+  const day = 1794268800, c = (h, o, hi, lo, cl) => ({ time: day + h * 3600, open: o, high: hi, low: lo, close: cl });
+  const asian = [0, 1, 2, 3, 4, 5, 6].map(h => c(h, 100, 102, 98, 100));
+  const lb = STRATEGIES.london_breakout;
+  assert.equal(lb.candleSignal([...asian, c(7, 100, 101, 99, 100.5)]), null);                    // inside the range
+  const s = lb.candleSignal([...asian, c(7, 100, 104, 99, 103)]);
+  assert.equal(s.type, 'MULTUP'); assert.equal(s.stopDistance, 3); assert.equal(s.holdBars, 13); assert.ok(Math.abs(s.rr * s.stopDistance - 6) < 1e-9);
+  assert.equal(lb.candleSignal([...asian, c(7, 100, 104, 99, 103), c(8, 103, 105, 102, 104)]), null);   // only the first breakout
+  assert.equal(lb.candleSignal([...asian.slice(0, 3), c(11, 100, 104, 96, 95)]), null);          // outside the window / short range
+});
+
+test('bots are organised and the worst are cut; a retired bot cannot start; an open position can be sold', async () => {
+  const { listStrategies, STRATEGIES } = require('../modules/quantgent/strategies');
+  const l = listStrategies();
+  assert.equal(l[0].id, 'london_breakout');
+  assert.ok(l.filter(s => s.retired).length >= 1);
+  assert.ok(l.filter(s => s.kind === 'bot' && !s.retired).every(s => /^[45] Synthetic/.test(s.group)));
+  const sold = [];
+  const e = engineFor('frxXAUUSD', 'london_breakout');
+  e.client.sell = async id => { sold.push(id); return { soldFor: 0.8 }; };
+  await assert.rejects(() => e.sellOpen(), /No open contract/);
+  e.pendingTrade = { contractId: '123' };
+  await e.sellOpen();
+  assert.deepEqual(sold, ['123']);
+  assert.equal(e.granularity, 3600);
+  const retiredId = l.find(s => s.retired).id;
+  assert.equal(STRATEGIES[retiredId].retired, true);
 });
